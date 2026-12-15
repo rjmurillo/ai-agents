@@ -6,13 +6,15 @@ skill, `pr`.
 The driver routes to one procedure file per former skill under `references/`.
 These tests pin what a later edit can break without another gate noticing:
 the description cap and its triggers, the procedure table, the moved files in
-every rendered tree, the retired trees, the capability ownership, and the
-retargeted routing queries.
+every rendered tree, the retired trees, the capability ownership, the
+retargeted routing queries, and the handoffs that shipped agent and skill
+files name.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -97,6 +99,30 @@ _MOVED_FILES = (
     "scripts/pr_wait_state.py",
     "scripts/pr_wait_activity.py",
 )
+# Every tree that ships agent or skill text, plus the templates that render it.
+_HANDOFF_ROOTS = (
+    _ROOT / "src",
+    _ROOT / "templates" / "agents",
+    _ROOT / "templates" / "skills",
+)
+# A handoff calls a retired name a skill or an agent to start. A bare name is
+# not one: the `pr-review/pr-comment-responder-skills` memory and the
+# `reviewer-findings.md` procedure file keep their names. The matcher reads
+# the name-then-noun shape only; a slash command or "skill `name`" passes.
+_HANDOFF = re.compile(
+    r"(?<![\w/.-])`?(?P<name>" + "|".join(re.escape(name) for name in _RETIRED) + r")`?"
+    r"\s+(?:skill|agent)\b"
+)
+# These spans name a retired skill as history or as upstream credit, so they
+# start nothing. Only the span is exempt: the rest of its line is still read.
+# Update this pattern when one of the three source sentences changes.
+_NOT_A_HANDOFF = re.compile(
+    # pr/references/harness-differences.md: which retired bodies the table compared.
+    r"the retired Copilot body of the `pr-comment-responder` agent"
+    # pr/references/maintainer-*.md: credit for the upstream skill the procedure adapts.
+    r"|`maintainer-review` skill in openai/openai-agents-python"
+    r"|openai/openai-agents-python maintainer-review skill"
+)
 
 
 def _frontmatter(text: str) -> dict[str, _Value]:
@@ -180,6 +206,64 @@ def test_retired_skill_tree_is_absent(root: Path, name: str) -> None:
 @pytest.mark.parametrize("name", _RETIRED)
 def test_retired_template_page_and_cases_are_absent(name: str) -> None:
     verify_retired_skill_sources_absent(name)
+
+
+def _retired_handoffs(text: str) -> list[tuple[int, str]]:
+    """Find each line that hands off to a retired skill.
+
+    Args:
+        text: The text of one shipped file.
+
+    Returns:
+        The line number and retired name of each handoff.
+    """
+    found = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        live = _NOT_A_HANDOFF.sub("", line)
+        found += [(number, match.group("name")) for match in _HANDOFF.finditer(live)]
+    return found
+
+
+@pytest.mark.parametrize(
+    ("line", "names"),
+    [
+        ("Hand off to pr-comment-responder skill for final approval.", ["pr-comment-responder"]),
+        ("Route to the `pr-babysit` skill, then the modernize agent.", ["pr-babysit", "modernize"]),
+        ("Hand off to the pr skill (respond procedure).", []),
+        ("Load `pr-review/pr-comment-responder-skills` memory", []),
+        ("Follow reviewer-findings.md before you act.", []),
+        ("the retired Copilot body of the `pr-comment-responder` agent.", []),
+        ("Adapted from the openai/openai-agents-python maintainer-review skill", []),
+        ("Adapted from the `maintainer-review` skill in openai/openai-agents-python", []),
+        (
+            "Credit: openai/openai-agents-python. Hand off to the pr-babysit skill.",
+            ["pr-babysit"],
+        ),
+    ],
+)
+def test_handoff_matcher_separates_a_handoff_from_a_bare_name(line: str, names: list[str]) -> None:
+    found = [name for _number, name in _retired_handoffs(line)]
+    _verify(found == names, f"{line!r} gave {found}, expected {names}")
+
+
+def test_no_shipped_file_hands_off_to_a_retired_skill() -> None:
+    scanned = 0
+    findings = []
+    for root in _HANDOFF_ROOTS:
+        for path in sorted(p for p in root.rglob("*") if p.is_file()):
+            if "__pycache__" in path.parts:
+                continue
+            try:
+                text = read_text(path)
+            except UnicodeDecodeError:
+                continue
+            scanned += 1
+            findings += [
+                f"{path.relative_to(_ROOT)}:{number} hands off to retired `{name}`; name `pr`"
+                for number, name in _retired_handoffs(text)
+            ]
+    _verify(scanned > 0, "no shipped file was scanned")
+    _verify(not findings, "\n".join(findings))
 
 
 def test_routing_queries_target_pr_and_no_retired_skill() -> None:
