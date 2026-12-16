@@ -15,7 +15,7 @@ shell profiles requires separate authorization.
 
 ```bash
 # Via Claude Code skill system: ask security-review for a CodeQL scan
-/security-review
+/security-review run a CodeQL scan
 
 # Full scan with auto-detected languages
 ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/security-review/scripts/codeql/invoke_codeql_scan.py --operation full; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )

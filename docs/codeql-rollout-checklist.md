@@ -370,7 +370,14 @@ Paths involved:
 - `.github/workflows/test-codeql-integration.yml`
 - `.github/codeql/`
 - `.codeql/scripts/`
-- `.claude/skills/security-review/`
+- `src/claude/skills/security-review/scripts/codeql/`
+- `src/claude/skills/security-review/references/codeql-scan.md`
+
+Keep the shared `security-review` skill and its `.claude/skills/security-review` symlink.
+Restoring the link alone cannot restore the scanner. Restore the CodeQL files
+from a known good revision with the same layout. Preserve the review and
+STRIDE modes. Run `uv run --frozen python build/scripts/build_all.py`
+to regenerate the host copies, then run it again with `--check`.
 
 Rollback PR checklist:
 
