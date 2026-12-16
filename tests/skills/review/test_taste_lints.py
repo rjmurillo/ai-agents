@@ -703,18 +703,20 @@ class TestGetDiffFiles(DiffFileSelectionContract):
         with pytest.raises(ValueError):
             get_diff_files("")
 
-    def test_drops_traversal_paths(self) -> None:
-        completed = subprocess.CompletedProcess(
-            args=[],
-            returncode=0,
-            stdout="changed.py\n../escape.py\nfoo/../bar.py\n",
-        )
+    def test_drops_traversal_paths(self, tmp_path: Path) -> None:
+        names = "changed.py\n../escape.py\nfoo/../bar.py\n"
         with (
-            patch.object(core, "git_root", return_value="/repo"),
-            patch.object(subprocess, "run", return_value=completed),
+            patch.object(core, "git_root", return_value=str(tmp_path)),
+            patch.object(core, "run_git", return_value=names),
         ):
             result = get_diff_files("main")
-        assert result == ["/repo/changed.py"]
+        assert result == [str(tmp_path / "changed.py")]
+
+    def test_cached_root_uses_the_requested_directory(self, tmp_path: Path) -> None:
+        make_repo_with_diff(tmp_path)
+        nested = tmp_path / "nested"
+        nested.mkdir()
+        assert mod._git_root_for_cwd(str(nested)) == str(tmp_path.resolve())
 
 
 class TestMainDiffScope:
@@ -865,20 +867,19 @@ class TestGetDiffLineNumbersTasteLints:
         assert key.endswith("changed.py")
         assert 1 in result[key]
 
-    def test_traversal_path_excluded(self) -> None:
+    def test_traversal_path_excluded(self, tmp_path: Path) -> None:
+        # An unsafe file between two valid files must not inherit either line set.
         diff_text = (
-            "diff --git a/../escape.py b/../escape.py\n"
-            "--- a/../escape.py\n"
-            "+++ b/../escape.py\n"
-            "@@ -0,0 +1 @@\n"
-            "+bad\n"
+            "+++ b/first.py\n@@ -0,0 +1 @@\n+first\n"
+            "+++ b/../escape.py\n@@ -0,0 +2 @@\n+bad\n"
+            "+++ b/last.py\n@@ -0,0 +3 @@\n+last\n"
         )
         with (
-            patch.object(core, "git_root", return_value="/repo"),
+            patch.object(core, "git_root", return_value=str(tmp_path)),
             patch.object(core, "_run_git_diff", return_value=diff_text),
         ):
             result = get_diff_line_numbers("main")
-        assert result == {}
+        assert result == {str(tmp_path / "first.py"): {1}, str(tmp_path / "last.py"): {3}}
 
 
 class TestGetBaseFileLineCount:
