@@ -157,7 +157,7 @@ def _lib_dir_candidates() -> list[str]:
        plugin both put ``lib`` three levels above ``scripts/``.
 
     Order matches the candidate list in the canonical sibling resolver,
-    `.claude/skills/pr-comment-responder/scripts/cluster_threads.py` lines
+    `.claude/skills/pr/scripts/cluster_threads.py` lines
     518-527, quoted verbatim:
 
         candidates = []
@@ -199,7 +199,7 @@ def _resolve_lib_dir() -> str:
     and why each was rejected. It never imports from a foreign plugin.
 
     Stricter/looser/different than canonical:
-    - Stricter than `.claude/skills/pr-comment-responder/scripts/cluster_threads.py`
+    - Stricter than `.claude/skills/pr/scripts/cluster_threads.py`
       lines 529-531, which accepts a candidate on directory existence alone:
 
           for lib_dir in candidates:

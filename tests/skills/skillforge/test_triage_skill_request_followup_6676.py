@@ -136,7 +136,7 @@ def test_single_term_cap_still_holds_for_a_non_debugging_skill_on_an_error(
         ("help me with a retrospective", "retrospective"),
         ("plan how to build this", "plan"),
         ("which skill handles retrospectives?", "retrospective"),
-        ("build a skill for pr comment responses", "pr-comment-responder"),
+        ("build a skill for pr comment responses", "pr"),
     ],
 )
 def test_covered_requests_clarify_instead_of_creating_a_duplicate_on_the_real_index(
@@ -158,7 +158,7 @@ def test_which_skill_handles_pull_requests_reaches_use_existing(
     data = run_triage("which skill handles pull requests?")
 
     assert data["action"] == triage.Action.USE_EXISTING
-    assert data["top_matches"][0]["name"] == "pr-comment-responder"
+    assert data["top_matches"][0]["name"] == "pr"
     assert data["top_matches"][0]["score"] >= 60
 
 

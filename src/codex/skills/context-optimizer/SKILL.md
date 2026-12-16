@@ -1,7 +1,7 @@
 ---
 name: context-optimizer
 version: 1.2.0
-description: "Use: \"analyze skill placement\" \"compress markdown\" \"optimize context\" \"extract and index\" \"audit always-on rules\". Do NOT use: structural skill edits (use skillforge); gathering (use context-gather)."
+description: "Use: \"analyze skill placement\" \"compress markdown\" \"optimize context\" \"extract and index\" \"audit always-on rules\". Do NOT use: structural skill edits (use skillforge); gathering (use research)."
 license: Apache-2.0
 user-invocable: true
 allowed-tools:
@@ -110,7 +110,7 @@ The first question is not "skill or passive context." It is: **does the model al
 
 - Knowledge in passive context (routing, classification)
 - Actions in skill (script execution, state changes)
-- Example: pr-comment-responder is routed from the always-on AGENTS.md skill table, and its scripts stay in the skill
+- Example: pr is routed from the always-on AGENTS.md skill table, and its scripts stay in the skill
 
 ## Why This Matters
 

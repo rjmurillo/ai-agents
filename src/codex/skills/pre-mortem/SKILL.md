@@ -1,7 +1,7 @@
 ---
 name: pre-mortem
 version: 1.0.0
-description: "Imagine the project failed, then work backward to risks. Use for \"run a pre-mortem on\" or \"what could go wrong with\". Not stress-testing one decision (use decision-critic)."
+description: "Assume the project failed, then find the risks. Use for \"run a pre-mortem on\"."
 license: Apache-2.0
 metadata:
   author: SkillForge

@@ -351,7 +351,6 @@ def test_negative_control_entrypoints_after_prefixes_recreates_the_shadowing() -
 # `retrospective`, which the list's routing check does not need to name.
 CONVERTED_COMMAND_SKILLS = [
     "build",
-    "context-hub-setup",
     "plan",
     "push-pr",
     "research",

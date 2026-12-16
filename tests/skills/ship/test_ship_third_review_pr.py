@@ -92,7 +92,7 @@ class TestBodyFileIsStrictUtf8:
 class TestPushLeavesTimeForThePrCreate:
     @pytest.mark.parametrize(
         ("remaining", "expected"),
-        [(10_000.0, 540), (540.0, 420), (300.0, 180), (121.0, 1), (100.0, 1), (1.0, 1)],
+        [(10_000.0, 540), (540.0, 420), (300.0, 180), (121.0, 1), (120.25, 0.25)],
     )
     def test_push_timeout_is_capped_by_the_run_budget(
         self, owner, scripts, capsys, monkeypatch, remaining, expected
@@ -105,6 +105,8 @@ class TestPushLeavesTimeForThePrCreate:
         def spy(args, cwd=None, timeout=60, **kw):
             if args[:1] == ["push"]:
                 seen.append(timeout)
+                # The arithmetic test must not depend on real git finishing in 250ms.
+                return common.Completed(0, "", "")
             return real_git(args, cwd=cwd, timeout=timeout, **kw)
 
         monkeypatch.setattr(common, "remaining_seconds", lambda: remaining)

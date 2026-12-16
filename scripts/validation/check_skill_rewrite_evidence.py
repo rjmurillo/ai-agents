@@ -93,6 +93,13 @@ from skill_rewrite_agent_rows import read_agent, rows_digest
 from skill_rewrite_cases import CaseTree, corpus_sha256, load_cases, split_fingerprint
 from skill_rewrite_context import Context
 from skill_rewrite_expected import agent_expected, lacks_case_tree, run_subject, surface_reasons
+from skill_rewrite_owner_decision import (
+    OWNER_DECISION_FILE,
+    Decisions,
+    load_record,
+    new_decisions,
+    parse_decisions,
+)
 from skill_rewrite_receipt import MIN_GATED, Expected, verify_passes
 from skill_rewrite_skills import (
     MOVE_MIN_LINES,
@@ -215,6 +222,41 @@ def _load_passes(ctx: Context, results_dir: str) -> tuple[list[history.Pass], li
     return sorted(found, key=lambda p: p.name), problems
 
 
+def _read_record(ctx: Context, ref: str, path: str) -> Decisions:
+    """Parse the owner-decision record at *ref*, naming *ref* in each finding.
+
+    Returns:
+        The entries, or the findings.
+    """
+    try:
+        doc = load_record(ctx.git.blob(ref, path))
+    except (ValueError, UnicodeDecodeError) as exc:
+        return Decisions([], [f"{path} at {ref[:10]} is not readable JSON: {exc}"])
+    read = parse_decisions(doc)
+    return Decisions(read.entries, [f"{path} at {ref[:10]}: {f}" for f in read.findings])
+
+
+def _owner_decisions(ctx: Context, results_dir: str) -> Decisions:
+    """The owner-decision entries this branch adds, and the findings of the record file.
+
+    The file is append-only: entries at the merge base are history, kept unchanged at head.
+    A record that vanishes at head, or is not readable JSON of the fixed shape, is a finding.
+
+    Returns:
+        The added entries, and the findings.
+    """
+    path = f"{results_dir}{OWNER_DECISION_FILE}"
+    at_base = path in ctx.git.files(ctx.merge_base, path)
+    if path not in ctx.git.files(ctx.head, path):
+        return Decisions([], [f"{path} was deleted: the record is append-only"] * at_base)
+    head = _read_record(ctx, ctx.head, path)
+    base = _read_record(ctx, ctx.merge_base, path) if at_base else Decisions([], [])
+    if head.findings or base.findings:
+        return Decisions([], head.findings + base.findings)
+    added = new_decisions(head.entries, base.entries)
+    return Decisions(added.entries, [f"{path}: {f}" for f in added.findings])
+
+
 def _skill_expected(ctx: Context, name: str, head: SkillSide, tree: CaseTree) -> Expected:
     skill_dir = str(head.skill_md_path).rsplit("/", 1)[0]
     return Expected(
@@ -253,11 +295,17 @@ def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:
     results_dir = f"{ctx.subject.evidence_root}/{name}/"
     passes, load_problems = _load_passes(ctx, results_dir)
     problems += load_problems
+    decisions = Decisions([], [])
     if not agent:
-        problems += history.aggregate_history(ctx, results_dir)
+        decisions = _owner_decisions(ctx, results_dir)
+        problems += decisions.findings + history.aggregate_history(ctx, results_dir)
     expected = agent_expected(ctx, name, tree) if agent else _skill_expected(ctx, name, head, tree)
     problems += verify_passes(
-        passes, expected, lambda sha: ctx.git.is_ancestor(sha, ctx.base_ref), report=_log
+        passes,
+        expected,
+        lambda sha: ctx.git.is_ancestor(sha, ctx.base_ref),
+        report=_log,
+        owner_decisions=decisions.entries,
     )
     return problems
 

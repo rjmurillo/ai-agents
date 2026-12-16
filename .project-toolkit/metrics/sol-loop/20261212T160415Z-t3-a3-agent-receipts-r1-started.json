@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/a3-agent-receipts",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "440a90d63102797636add561e5770b24eb49a9ce3c64455b2559f680631af891",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "9b6b67391eec2b1f9dd19cd97b2f0b6ac12cb2e1",
+  "key": "t3/a3-agent-receipts",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "8009",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-12T16:04:15Z",
+  "verdict": ""
+}

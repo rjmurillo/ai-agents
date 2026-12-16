@@ -64,7 +64,10 @@ Approval gates stay pending in an unattended run.
 1. The driver ends with a table: each declared `STOP:` reason maps to one `file#anchor`.
 2. The model reads a reference only when a phase or a STOP sends it there.
 3. The driver states its call budget for one clean pass.
-4. The driver is at most 12 KiB.
+4. The driver's skill-owned bytes are at most `SKILL_BYTE_WARNING` (12 KiB) in `scripts/validation/skill_size.py`. Skill-owned bytes exclude expanded shared partials.
+   Each rendered host `SKILL.md` is at most `SKILL_BYTE_TARGET` (20 KiB) in the same module.
+   The driver declares no `size-exception`, names each partial at most once, and includes no nested partial.
+   ADR-127 Amendment 2026-12-12 defines the measures and the decision 8 test.
 
 ### R6. Reviewer briefs are files
 

@@ -37,9 +37,8 @@ _PARENT = _ROOT / "src" / "claude" / "skills" / "work-operating-model"
 _PROCEDURE = _PARENT / "references" / "world-model-diagnostic.md"
 _TEMPLATE = _ROOT / "templates" / "skills" / "work-operating-model.SKILL.md.tmpl"
 _DESCRIPTION = (
-    "Team operating-model interview, or the world model diagnostic (AI readiness). "
-    'Use for "elicit operating model", "run the world model diagnostic". '
-    "Not retrospectives (use retrospective)."
+    "Operating-model interview or AI-readiness diagnostic. "
+    'Use for "elicit operating model" or "run the world model diagnostic".'
 )
 _RENDERED_ROOTS = [
     _ROOT / ".claude" / "skills",

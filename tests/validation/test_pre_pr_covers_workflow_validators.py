@@ -106,6 +106,16 @@ EXEMPT: dict[str, str] = {
         "build/scripts/validate_plugin_version_bump.py, which pre_pr runs "
         "through checks_plugin. The wrapper adds nothing a local run can use."
     ),
+    "check_host_tier_matrix": (
+        "CI runs it on every pull request to main in "
+        "validate-host-tier-matrix.yml, and the pytest legs run it on the real "
+        "tree through tests/validation/test_check_host_tier_matrix_cli.py. A "
+        "pre_pr row is deferred: the row needs an import at the top of "
+        "pre_pr_sequence.py, and that import shifts every later line, the "
+        "lines after the end of _SEQUENCE included. ADR-078, ADR-131, REQ-022, "
+        "and REQ-024 cite lines of that file by number, and an ADR edit needs "
+        "the adr-review process."
+    ),
 }
 
 # Validators pre_pr runs in a weaker mode than CI, by design. Each row is

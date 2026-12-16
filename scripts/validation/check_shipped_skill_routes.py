@@ -65,7 +65,7 @@ turn is what lets the gate catch typos. It also removes a case-sensitivity trap:
 an earlier revision matched only lowercase names and was blind to a
 mixed-case name such as ``Skill: SkillForge``.
 
-A cell may list several skills, as ``Skill: analyze, Skill: context-gather``
+A cell may list several skills, as ``Skill: analyze, Skill: research``
 does today, so a captured name is unwrapped before it is resolved: balanced
 wrapper pairs are stripped, and so is trailing sentence punctuation, the two
 alternating so ``Skill: (autoplan).`` reduces fully. Balance is the load-bearing

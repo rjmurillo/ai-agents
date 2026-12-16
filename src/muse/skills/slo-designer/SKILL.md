@@ -1,7 +1,7 @@
 ---
 name: slo-designer
 version: 1.0.0
-description: "Design Service Level Objectives (SLOs) with SLIs, targets, alerting thresholds, and error budgets. Use when defining reliability targets, designing SLOs, or calculating error budgets."
+description: "Design SLOs: SLIs, targets, alert thresholds, error budgets."
 license: Apache-2.0
 metadata:
   source: Google SRE Book

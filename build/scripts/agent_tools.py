@@ -17,7 +17,20 @@ sys.path.insert(0, str(_SCRIPT_DIR.parent))
 
 from agent_capabilities import load_mcp_table, wildcard_grants  # noqa: E402
 
-_READONLY_TOOLS = frozenset({"Read", "Glob", "Grep", "WebSearch", "WebFetch", "ToolSearch"})
+_READONLY_TOOLS = frozenset(
+    {
+        "Read",
+        "Glob",
+        "Grep",
+        "WebSearch",
+        "WebFetch",
+        "ToolSearch",
+        # GitHub MCP groups read methods under these exact tools. The separate
+        # actions_run_trigger tool can delete logs and must stay excluded.
+        "mcp__github__actions_list",
+        "mcp__github__actions_get",
+    }
+)
 # An MCP tool name is `mcp__<server>__<words>`, the words joined by `_`. It is
 # read-only when a read verb leads the words (`get_file_contents`) or the last
 # word is `read` (`issue_read`), and no word names a mutation (`find_and_replace`,

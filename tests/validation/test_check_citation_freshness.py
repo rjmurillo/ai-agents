@@ -42,6 +42,29 @@ def test_generated_project_toolkit_artifacts_are_exempt(path: str) -> None:
     assert _is_exempt_citing_file(path)
 
 
+_AGENT_AGGREGATE = "evals/agent-rewrites/orchestrator/2026-12-10-baseline/aggregate-result.json"
+
+
+def test_agent_receipt_aggregate_is_a_point_in_time_record() -> None:
+    """An agent aggregate is the hashed raw host result, so its citations are exempt."""
+    if not _is_exempt_citing_file(_AGENT_AGGREGATE):
+        pytest.fail(f"{_AGENT_AGGREGATE} should be exempt")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "evals/agent-rewrites/orchestrator/2026-12-10-baseline/receipt.json",
+        "evals/agent-rewrites/orchestrator/notes.md",
+        "evals/agent-rewrites/orchestrator/aggregate-result.json",
+    ],
+)
+def test_other_agent_receipt_files_stay_policed(path: str) -> None:
+    """Only the aggregate is exempt; the receipt and authored files keep the gate."""
+    if _is_exempt_citing_file(path):
+        pytest.fail(f"{path} should stay policed")
+
+
 @pytest.mark.parametrize(
     ("path", "exempt"),
     (

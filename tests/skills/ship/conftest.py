@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.skills.ship.ship_helpers import load_scripts
+from tests.skills.ship.ship_helpers import ADO, CreateTarget, ado_created, load_scripts
 
 _FAKE = """\
 import json, os, sys
@@ -131,6 +131,15 @@ def scripts():
     return load_scripts()
 
 
+@pytest.fixture(autouse=True)
+def fresh_run_budget(scripts, monkeypatch):
+    """Give every test a new deadline, even when the module was loaded at collection."""
+    common = scripts[0]
+    monkeypatch.setattr(
+        common, "_RUN_DEADLINE", common.time.monotonic() + common.RUN_BUDGET_SECONDS
+    )
+
+
 @pytest.fixture
 def fakes(tmp_path, monkeypatch, scripts) -> Fakes:
     common = scripts[0]
@@ -151,10 +160,6 @@ def fakes(tmp_path, monkeypatch, scripts) -> Fakes:
     # publish takes the shared push lock under HOME; keep it off the real one.
     monkeypatch.setenv("HOME", str(root / "home"))
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
-    # Each test gets a full run budget, as each real script run does.
-    monkeypatch.setattr(
-        common, "_RUN_DEADLINE", common.time.monotonic() + common.RUN_BUDGET_SECONDS
-    )
     monkeypatch.setattr(
         common, "skill_script", lambda skill, *parts: skills.joinpath(skill, "scripts", *parts)
     )
@@ -242,6 +247,40 @@ def owner(make_repo, fakes, body_file):
         },
     )
     return repo, body_file(repo)
+
+
+@pytest.fixture
+def ado(make_repo, fakes, body_file):
+    """Set up an Azure DevOps repo with no PR and valid checks.
+
+    Returns:
+        The repo and its body file.
+    """
+    repo = make_repo(ADO)
+    fakes.no_pr_ado()
+    fakes.marker(0)
+    fakes.rule(
+        "validate_pr_description",
+        [],
+        {"stdout": json.dumps({"ErrorCount": 0, "WarningCount": 1, "Validations": {}})},
+    )
+    return repo, body_file(repo)
+
+
+@pytest.fixture(params=["github", "ado"])
+def target(request, fakes):
+    """Set up the PR create on GitHub or Azure DevOps.
+
+    Returns:
+        The target containing the repo, body, and fake host helper.
+    """
+    if request.param == "github":
+        repo, body = request.getfixturevalue("owner")
+        helper = fakes.skills / "github" / "scripts" / "pr" / "new_pr.py"
+        return CreateTarget(repo, body, helper, "--title")
+    repo, body = request.getfixturevalue("ado")
+    fakes.rule("az", ["repos", "pr", "create"], ado_created())
+    return CreateTarget(repo, body, fakes.root / "bin" / "az", "create")
 
 
 @pytest.fixture

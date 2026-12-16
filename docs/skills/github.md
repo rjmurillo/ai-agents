@@ -11,7 +11,7 @@ Runs GitHub operations through Python scripts instead of raw `gh`. You get pull 
 ## When not to use it
 
 - You want a code-quality verdict on a PR before merge: use [`review`](review.md).
-- You want to answer every review thread on a PR: use [`pr-comment-responder`](pr-comment-responder.md).
+- You want to answer every review thread on a PR: use [pr](pr.md).
 
 ## Quick start
 
@@ -111,7 +111,7 @@ In a network-restricted sandbox, the read-only scripts under `scripts/pr/` run w
 
 **Common traps.**
 
-- A reply to a review thread does not resolve it. When the thread is yours to resolve (bot-authored, or explicitly approved), call `resolve_pr_review_thread.py` after the reply. See [`pr-comment-responder`](pr-comment-responder.md).
+- A reply to a review thread does not resolve it. When the thread is yours to resolve (bot-authored, or explicitly approved), call `resolve_pr_review_thread.py` after the reply. See [pr](pr.md).
 - Post several reactions with batch mode in `add_comment_reaction.py`, not one call each.
 - Use `--marker` on `post_issue_comment.py` to avoid duplicate comments.
 - For a pasted URL, `references/url-intercept.md` picks the route by URL type: a script for a PR or issue, `gh api` for the rest. Fragments such as `#discussion_r<id>` go to the single-comment endpoint. Gist URLs go to `gh api gists/<id>`, and a pinned revision stays pinned. After routing, `scripts/url/test_url_routing.py --url <url>` checks the route; it exits 1 for an invalid URL or a URL type it does not cover.
@@ -135,7 +135,7 @@ uv run python .claude/skills/github/scripts/test_workflow_locally.py --help
 
 ## Related
 
-- [`pr-comment-responder`](pr-comment-responder.md): works review threads using these scripts.
+- [pr](pr.md): works review threads using these scripts.
 - [`push-pr`](push-pr.md): commits, pushes, and opens a PR.
 - [`autoplan`](autoplan.md): routes PR, issue, label, and milestone requests here.
 - Source: [`SKILL.md`](../../src/claude/skills/github/SKILL.md)

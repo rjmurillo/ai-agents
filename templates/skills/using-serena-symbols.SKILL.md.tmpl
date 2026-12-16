@@ -1,12 +1,12 @@
 ---
 name: using-serena-symbols
-description: "Use Serena LSP symbols for definitions, references, and file structure. Use for \"how do I find a symbol\" or trace references for this method. Not for memory guidance (use memory)."
+description: "Serena LSP symbols: definitions, references, outline. Use for \"how do I find a symbol\" or trace references for this method. Not for memory guidance (use memory)."
 license: Apache-2.0
 metadata:
   routing:
     role: conditional-adjunct
-    invoker: context-hub-setup
-    trigger: context-hub-setup lists using-serena-symbols as required once Serena is installed
+    invoker: research
+    trigger: the research skill's context hub setup lists using-serena-symbols as required once Serena is installed
     user-facing: false
 version: 1.0.0
 ---

@@ -53,7 +53,7 @@ The plugin CLI smoke used to be the one exception. The owner made it advisory on
 
    ```bash
    sed -n '/^advisory_agent_workflows:/,/^transport_preflight:/p' \
-     .claude/skills/pr-comment-responder/pr-review-config.yaml | grep 'path:'
+     .claude/skills/pr/pr-review-config.yaml | grep 'path:'
    ```
 
    ```text
@@ -323,7 +323,7 @@ Every row must match. If one does not, start at the source in the last column.
 
 | Part | You should see | Look here first |
 |---|---|---|
-| 1 | `83 passed` for the advisory test | `.claude/skills/pr-comment-responder/pr-review-config.yaml`, ADR-114 |
+| 1 | `83 passed` for the advisory test | `.claude/skills/pr/pr-review-config.yaml`, ADR-114 |
 | 2 | `9 7 37` and `50 passed` | `scripts/ci/ruleset_required_contexts.py` |
 | 3 | Both checks exit 0 | [Ruleset drift alert runbook](../runbooks/ruleset-drift-alert.md) |
 | 4 | `WOULD BLOCK` with exit 0, then `[PASS]` exit 0, then `[FAIL]` exit 1 | [Publish failure runbook](../runbooks/publish-failure.md) |

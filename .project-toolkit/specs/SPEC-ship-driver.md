@@ -122,7 +122,7 @@ Owns everything `/push-pr` did after the body is written.
 | `branch --name <type>/<slug>` | creates and switches to a feature branch | `BRANCH:` |
 | `prepare [--base <ref>]` | allocates the body file and seeds the template | `BODY_FILE: <path>` |
 | `check --title --body-file [--base <ref>]` | title, body, paths-in-diff, ADO description rules | `CHECK: title=`, `CHECK: body=`, `CHECK: paths=` |
-| `publish --title --body-file [--base <ref>] [--draft] [--require-axis A] [--paths-checked-by-hand]` | push, then create the PR | `PUSH_LOCK:`, `PUSH:`, `PR:`, `NEXT:` |
+| `publish --title --body-file [--base <ref>] [--draft] [--require-axis A] [--paths-checked-by-hand]` | push, then create the PR | `PUSH_LOCK:`, `PUSH_LOCK_CAUSE:`, `PUSH:`, `PR:`, `NEXT:` |
 
 `publish` rules, all enforced in code:
 
@@ -152,8 +152,22 @@ Owns everything `/push-pr` did after the body is written.
   A lock another push holds is `STOP: push-locked`, exit 3, and nothing is pushed.
   With no flock (Windows), no `HOME`, an unwritable lock directory, or a failed lock call, it pushes and prints `PUSH_LOCK: unavailable`.
   It pushes rather than stops there, because a stop would block every publish on that host. The cost is no serialization with the commit guard there.
+  It also prints `PUSH_LOCK_CAUSE: <cause>`, which names the first step that failed.
+  The causes are `no-flock`, `no-home`, `mkdir-failed`, `open-failed`, and `flock-failed`.
+  The last three end with the errno name of the OS error, as in `mkdir-failed EACCES`.
+  An OS error with no errno name ends with `OSError`.
+  `PUSH_LOCK: held` and `STOP: push-locked` print no cause.
+- The push may use the time left in the run budget, less a 120-second reserve for the create.
+  With no time beyond the reserve, it ends `STOP: push-failed`, exit 3, without starting git.
 - GitHub create calls `new_pr.py` as today.
 - ADO create builds a fixed argument list and runs it without a shell.
+- Off Windows each create runs in a new session, as the push does. This holds on both hosts.
+  The create may use 180 seconds, or the time left in the run budget when that is less.
+  A create timeout, a Ctrl-C, or a SIGTERM, SIGHUP, or SIGQUIT to the script triggers group cleanup.
+  The group kill requires an unreaped create leader in its own group. Children that leave that group can outlive the create.
+  Each of those ends `STOP: pr-create-failed`, exit 3. The push is already on the remote.
+  The PR may or may not exist, so the note says to rerun `publish`, which detects an open PR.
+  On Windows the create has no process group, so a timeout kills only the direct child.
 - On Windows, `az` is `az.cmd`, which runs through cmd.exe. The scripts find it on absolute `PATH` entries only, never the current directory.
   Every argument is double-quoted, and an argument holding `%`, `!`, a quote, a line break, or a trailing backslash is refused (exit 126, so a STOP).
   `check`, which `publish` reruns, fails such a title or body file path first, so the refusal never comes after the push.
@@ -192,11 +206,12 @@ A STOP detail is at most 500 characters.
 |---|---|---|---|
 | `ship_detect.py` | `HOST`, `REMOTE_HOST`, `BRANCH`, `BASE`, `HEAD`, `PR`, `PR_URL`, `PR_AUTHOR`, `PR_DRAFT`, `MODE` | `preflight`, `validate-only` | `--base` |
 | `ship_preflight.py` | the detect keys, `CHECK`, `PIPELINE_DEADLINE` | `write-body`, `report`, `publish-then-discharge`, `rerun-pipeline` | `--check` (repeatable), `--base`, `--pr`, `--draft`, `--require-axis`, `--deadline`, `--wait-seconds` (0 to 540) |
-| `ship_pr.py` | `BRANCH`, `BODY_FILE`, `CHECK`, `FINDING`, `PUSH_LOCK`, `PUSH`, `PR`, and the detect keys with `PR_AT_PREFLIGHT` in place of `PR` | `commit-then-review`, `write-body`, `compare-paths-by-hand`, `publish`, `discharge` | per subcommand, in the table above |
+| `ship_pr.py` | `BRANCH`, `BODY_FILE`, `CHECK`, `FINDING`, `PUSH_LOCK`, `PUSH_LOCK_CAUSE`, `PUSH`, `PR`, and the detect keys with `PR_AT_PREFLIGHT` in place of `PR` | `commit-then-review`, `write-body`, `compare-paths-by-hand`, `publish`, `discharge` | per subcommand, in the table above |
 
 `--wait-seconds` defaults to 480 and takes at most 540. These are upper bounds, not the wait you get.
 Each wait is clamped to the run budget (540 seconds, `RUN_BUDGET_SECONDS` in `_ship_common.py`) less a 120-second reserve for the calls after it.
 So one run waits about 420 seconds at most, and less when earlier calls used time.
+Once the run budget expires, a new child call returns timeout status without starting a child.
 On GitHub each wait is also capped at 300 seconds.
 The host kills a tool call at 600 seconds, so the caller sets its tool timeout near 600, not the default 120.
 `--deadline` can only shorten the stored 30-minute window. A value past 30 minutes from the call is refused, and an omitted value reuses the stored deadline.

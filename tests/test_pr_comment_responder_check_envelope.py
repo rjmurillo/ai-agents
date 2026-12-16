@@ -53,9 +53,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 # generated Copilot copy. The pr-comment-responder agent that once carried the
 # fence in seven copies was retired.
 CARRIER_PATHS: tuple[Path, ...] = (
-    REPO_ROOT / "src/claude/skills/pr-comment-responder/references/gates.md",
-    REPO_ROOT / ".claude/skills/pr-comment-responder/references/gates.md",
-    REPO_ROOT / "src/copilot-cli/skills/pr-comment-responder/references/gates.md",
+    REPO_ROOT / "src/claude/skills/pr/references/gates.md",
+    REPO_ROOT / ".claude/skills/pr/references/gates.md",
+    REPO_ROOT / "src/copilot-cli/skills/pr/references/gates.md",
 )
 
 ENVELOPE_COUNT_FIELDS = ("AllPassing", "FailedCount", "PendingCount")

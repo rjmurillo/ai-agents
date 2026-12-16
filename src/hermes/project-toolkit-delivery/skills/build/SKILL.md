@@ -1,7 +1,7 @@
 ---
 name: build
 version: 1.0.0
-description: "Implement a planned change in test-first vertical slices. Use for `build this` or `write the code for this task` after plan. Not deciding scope (use spec) or review (use review)."
+description: "Implement a planned change in test-first vertical slices. Use for `build this` or `write the code for this task` after plan."
 license: Apache-2.0
 argument-hint: plan-step-or-task-description
 user-invocable: true
@@ -20,8 +20,6 @@ declare done until four gates return clean.
 `start building`
 
 ## Arguments
-
-ultrathink
 
 Build: $ARGUMENTS
 
@@ -62,10 +60,11 @@ Only exit `0` clears.
 
 ### Phase 1: Assess complexity
 
-Delegate to the `analyst` agent: Read the `analyze` skill's
-`references/engineering-complexity-tiers.md`
-and the task description. Classify as Tier 1-5. Return tier, rationale, and
-recommended oversight level. Calibrate the implementation approach:
+Read the `analyze` skill's `references/engineering-complexity-tiers.md` and
+the task description. Classify the task as Tier 1-5, with a one-line rationale
+and the oversight level. Delegate this to the `analyst` agent only when the
+classification needs an investigation large enough to crowd this session's
+context. Calibrate the implementation approach:
 
 | Tier | Approach |
 |------|----------|

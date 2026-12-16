@@ -40,7 +40,7 @@ Flags: `--files` (one or more paths), `--steering-path` (the steering directory)
 
 The skill reads the `applyTo` glob patterns from each steering file's front matter. Process results in priority order, because lower-priority guidance can contradict higher. Do not hardcode steering paths or inject every steering file.
 
-Chaining: [`context-gather`](context-gather.md) runs it as a sibling preflight skill in the build chain, and the [`orchestrator`](../agents/orchestrator.md) agent consumes the matches. The skill runs on the `haiku` model tier because the work is mechanical. From a repository checkout, `uv run pytest tests/skills/steering-matcher/ -q` runs its tests. Plugin installs do not ship them.
+Chaining: the context gather in [`research`](research.md) runs it as a sibling preflight skill in the build chain, and the [`orchestrator`](../agents/orchestrator.md) agent consumes the matches. The skill runs on the `haiku` model tier because the work is mechanical. From a repository checkout, `uv run pytest tests/skills/steering-matcher/ -q` runs its tests. Plugin installs do not ship them.
 
 ## Where it runs
 
@@ -54,7 +54,7 @@ Chaining: [`context-gather`](context-gather.md) runs it as a sibling preflight s
 
 ## Related
 
-- [`context-gather`](context-gather.md): runs this skill as a preflight.
+- the context gather in [`research`](research.md): runs this skill as a preflight.
 - [`orchestrator`](../agents/orchestrator.md): consumes steering matches.
 - Source: [`SKILL.md`](../../src/claude/skills/steering-matcher/SKILL.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

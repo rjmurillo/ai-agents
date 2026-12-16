@@ -1,6 +1,6 @@
 # AI Agents: Multi-Agent Toolkit for Claude Code and GitHub Copilot CLI
 
-AI Agents is an open-source multi-agent toolkit for software development with Claude Code, GitHub Copilot CLI, and VS Code Copilot Chat. An orchestrator routes work across 19 specialized agents, including analyst, architect, code-reviewer, implementer, critic, QA, security, and DevOps, to plan, build, review, and ship code with explicit handoffs and quality gates at each stage.
+AI Agents is an open-source multi-agent toolkit for software development with Claude Code, GitHub Copilot CLI, and VS Code Copilot Chat. An orchestrator routes work across 20 specialized agents, including analyst, architect, code-reviewer, implementer, critic, QA, security, and DevOps, to plan, build, review, and ship code with explicit handoffs and quality gates at each stage.
 
 Built for platform teams, engineering managers, and organizations that want AI-assisted development with real governance: plan-to-ship lifecycle skills (`spec`, `plan`, `build`, `test`, `review`, `ship`) in both CLIs, run as slash commands in Claude Code, review gates and a session protocol in both CLIs, and ADR-steered agent behavior. Optional cross-session memory is available via Serena. Install from the plugin marketplace with `/plugin marketplace add rjmurillo/ai-agents` then `/plugin install project-toolkit@ai-agents`, in Claude Code or Copilot CLI. Apache 2.0 licensed.
 
@@ -20,7 +20,7 @@ Built for platform teams, engineering managers, and organizations that want AI-a
 - **Plan-to-ship lifecycle.** Six commands cover the path in Claude Code: `/spec`, `/plan`, `/build`, `/test`, `/review`, `/ship`. After a marketplace install, type them with the plugin prefix, such as `/project-toolkit:spec`. See [Call agents and skills](docs/call-agents-and-skills.md).
 - **Review gates that loop back.** The critic returns APPROVED, APPROVED_WITH_CONCERNS, NEEDS_REVISION, or BLOCKED. NEEDS_REVISION sends the plan back to the agent that produced it. A QA failure sends the work back to the implementer.
 - **One marketplace URL, two CLIs.** The same repository URL installs as a plugin marketplace in Claude Code and in GitHub Copilot CLI.
-- **VS Code Copilot Chat support.** Agents also load in VS Code Copilot Chat from `.github/agents/`.
+- **VS Code Copilot Chat agents.** Agent files for VS Code Copilot Chat ship in `.github/agents/`. No CI job loads them there (see [Host tiers](#host-tiers)).
 - **Apache 2.0 licensed.**
 
 ## Is AI Agents right for you?
@@ -34,7 +34,7 @@ Built for platform teams, engineering managers, and organizations that want AI-a
 **Not a fit:**
 
 - You only want a single-agent assistant. Claude Code or Copilot CLI alone covers that.
-- You need Gemini CLI. This README covers Claude Code, GitHub Copilot CLI, and VS Code Copilot Chat; Codex, Cursor, Grok Build, Pi, Hermes, and Muse have install routes in [docs/installation.md](docs/installation.md#other-hosts).
+- You need Gemini CLI. This README covers Claude Code, GitHub Copilot CLI, and VS Code Copilot Chat; Codex, Cursor, Grok Build, Pi, Hermes, and Muse have install routes in [docs/installation.md](docs/installation.md#other-hosts). [Host tiers](#host-tiers) says which hosts CI checks.
 - You want a tmux-driven pipeline across many CLIs. [AgentMux](https://github.com/markuswondrak/AgentMux) is an option there.
 
 More answers: [FAQ](docs/faq.md). Copilot CLI install: [docs/installation.md](docs/installation.md#github-copilot-cli). Which lifecycle phases fit which task: [docs/when-to-use.md](docs/when-to-use.md). Every agent: [docs/agents/README.md](docs/agents/README.md). Every skill: [docs/skills/README.md](docs/skills/README.md).
@@ -72,7 +72,7 @@ A Claude install lands the full set of agents and skills, including the six life
 
 - **Runs in:** Claude Code, GitHub Copilot CLI, or VS Code Copilot Chat. This repository ships agents, skills (some with Python scripts), rules/instructions, hooks, and marketplace metadata.
 - **Hooks and local code:** Claude Code registers two non-blocking hooks: an advisory `Stop` hook (ADR-084 rule 2a) and a fail-open `UserPromptSubmit` memory-recall hook (ADR-109 2026-11-20 amendment). Copilot CLI registers no hooks. Neither registers tool-use hooks (ADR-097). The hooks and some skills run Python scripts, so they need Python 3.10+ on PATH (see the note above).
-- **Data sent:** prompts, source context, and agent output go through the host CLI and its model. This repository runs no hosted service. Skills you invoke can reach other services: the `github` skill calls the GitHub API through `gh`, `research` and `context-gather` can use the host's web search and fetch tools, `benchmark-models` sends your prompt to the `claude`, `codex`, and `gemini` CLIs you have installed and signed in to (plus the Anthropic API if you enable its `--judge` option with `ANTHROPIC_API_KEY`), `llm-council` routes prompts to `claude`, `codex`, `copilot`, or GitHub Models (`models.github.ai` via `gh auth token`), and `sol-loop` sends review briefs to a GPT Sol model via T3 delegation (on the `codex` provider), a host-native Sol subagent, or the fallback `codex` / `droid` CLI (read-only). The plugin registers no MCP servers; any MCP server you add (for example GitHub MCP or Serena) receives the data its tools are called with.
+- **Data sent:** prompts, source context, and agent output go through the host CLI and its model. This repository runs no hosted service. Skills you invoke can reach other services: the `github` skill calls the GitHub API through `gh`, `research` can use the host's web search and fetch tools, `benchmark-models` sends your prompt to the `claude`, `codex`, and `gemini` CLIs you have installed and signed in to (plus the Anthropic API if you enable its `--judge` option with `ANTHROPIC_API_KEY`), `llm-council` routes prompts to `claude`, `codex`, `copilot`, or GitHub Models (`models.github.ai` via `gh auth token`), and `sol-loop` sends review briefs to a GPT Sol model via T3 delegation (on the `codex` provider), a host-native Sol subagent, or the fallback `codex` / `droid` CLI (read-only). The plugin registers no MCP servers; any MCP server you add (for example GitHub MCP or Serena) receives the data its tools are called with.
 - **Permissions:** the host CLI's permission prompts apply. Review shell and git actions before you accept them. Child CLIs that a skill starts follow their own settings: `benchmark-models` runs `gemini` with `--yolo` (auto-approve, not sandboxed) in a throwaway workdir.
 - **Remove access:** run `/plugin uninstall project-toolkit@ai-agents` in either CLI. See [Uninstallation](docs/installation.md#uninstallation).
 
@@ -129,6 +129,7 @@ Specialized agent roles include analyst, architect, implementer, QA, security, d
     - [Quick Install (CLI marketplace)](#quick-install-cli-marketplace)
     - [Verify Installation](#verify-installation)
     - [Supported Platforms](#supported-platforms)
+    - [Host tiers](#host-tiers)
   - [Quick Start](#quick-start)
     - [Examples](#examples)
       - [Simple Scenarios](#simple-scenarios)
@@ -247,7 +248,24 @@ The output should include `project-toolkit@ai-agents`. To exercise an agent end-
 | **GitHub Copilot CLI** | `src/copilot-cli/` | Use `--agent` flag, `/agent` to select, or call out agent by name |
 | **VS Code / GitHub Copilot** | `.github/agents/` | Use `@agent` syntax in Copilot Chat |
 
-Additional hosts (Codex, Cursor, Grok Build, Pi, Hermes, and Muse) have install routes in [docs/installation.md](docs/installation.md#other-hosts). See [docs/installation.md](docs/installation.md) for full installation documentation, including platform-specific paths, troubleshooting, and post-installation steps.
+### Host tiers
+
+A tier says how much proof CI gives for a host. [Install the toolkit on your host](docs/training/install-on-every-host.md#host-tiers) defines the tiers, says what each job checks, and gives the measured skill and agent numbers. It also says how to tell a job that ran and passed from a job that did not run.
+
+| Host | Tier | CI job |
+|------|------|--------|
+| Claude Code | Verified | `smoke-claude-plugin`, `smoke-claude-hooks` |
+| GitHub Copilot CLI | Reduced surface | `smoke-copilot` |
+| Codex | Reduced surface | `smoke-codex` |
+| Grok Build | Verified | `smoke-grok` |
+| Pi | Reduced surface | `smoke-pi` |
+| Hermes | Reduced surface | `smoke-hermes` |
+| VS Code and Visual Studio | Experimental | None |
+| Cursor | Experimental | None |
+| Muse personal agent | Experimental | None |
+| Muse Code | Experimental | None |
+
+Install routes for the hosts that this README does not cover are in [docs/installation.md](docs/installation.md#other-hosts). See [docs/installation.md](docs/installation.md) for full installation documentation, including platform-specific paths, troubleshooting, and post-installation steps.
 
 ---
 
@@ -441,6 +459,7 @@ Both bundles include every agent. Spec generation is part of the `spec` skill (i
 | **devops** | CI/CD pipelines, operational planning | Infrastructure configs, maintenance estimates | both |
 | **roadmap** | Strategic prioritization, RICE/KANO analysis | Priority stacks, cost-benefit analysis | both |
 | **retrospective** | Learning extraction | Actionable insights, skill updates | both |
+| **failure-analyst** | Root causes across 20 to 25 sampled failed runs | One proposed edit to factory code, with log evidence | both |
 | **high-level-advisor** | Strategic decisions, unblocking | Direct verdicts (DO / DON'T), Priority Stacks (P0-P2 / KILL), CONTINUE / PIVOT / CUT | both |
 | **independent-thinker** | Challenge assumptions, devil's advocate | Counter-arguments with alternatives | both |
 | **pr-test-analyzer** | Assess behavioral test coverage in pull requests | Ranked coverage gaps and recommendation | both |

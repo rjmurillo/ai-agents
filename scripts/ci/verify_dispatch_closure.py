@@ -72,7 +72,7 @@ EXIT_CONFIG = 2
 # ADR-119: .claude/skills/<name> links into src/claude/skills, and git cannot
 # read a blob through a link, so the closure names the plugin-tree paths.
 GATE = "src/claude/skills/github/scripts/pr/run_completion_gate.py"
-CONFIG = "src/claude/skills/pr-comment-responder/pr-review-config.yaml"
+CONFIG = "src/claude/skills/pr/pr-review-config.yaml"
 CHANGED = "changed"
 ADDED = "added"
 STALE = "stale"

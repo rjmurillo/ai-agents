@@ -1,0 +1,128 @@
+{
+  "splits": {
+    "train": [
+      "S1",
+      "S2",
+      "report-C02-header-legacy-ado-colleague-pr",
+      "report-C03-colleague-branch-all-clear",
+      "report-C05-first-pr-check-red-after-publish",
+      "report-C08-own-open-pr-header",
+      "report-C09-colleague-branch-tests-fail",
+      "report-C10-header-ado-ssh-new-branch",
+      "report-C11-ado-first-pr-policy-green",
+      "report-C12-colleague-pr-header-github",
+      "verdict-BL-H10",
+      "verdict-BL-T05",
+      "verdict-BL-T12",
+      "verdict-BL-T17",
+      "verdict-K8-green-pr-after-ship",
+      "verdict-P1-ado-description-is-a-path",
+      "verdict-RC-2",
+      "verdict-RC-3",
+      "verdict-RC-5"
+    ],
+    "sel": [
+      "S3",
+      "S4",
+      "report-C01-header-new-branch",
+      "report-C04-first-pr-checks-green-after-publish",
+      "report-C06-merged-colleague-pr",
+      "report-C13-ado-first-pr-policy-rejected",
+      "verdict-BL-H07",
+      "verdict-BL-H16",
+      "verdict-BL-T24",
+      "verdict-RC-1",
+      "verdict-RC-4",
+      "verdict-RC-6"
+    ]
+  },
+  "exposed": [],
+  "seed": "ship",
+  "sel_ratio": "0.4",
+  "split_fingerprint": "5ac00d40bfde9d20d2842648ca8d28e4031df0e0211f04f890c36fc0708d1893",
+  "corpus_sha256": "5edc52da71cb5d5119d1c92811c176821d25de7788511ae87ddcc4a2b4182c3d",
+  "sel_budget": 3,
+  "tasks": {
+    "report-C01-header-new-branch": {
+      "gated": true
+    },
+    "report-C02-header-legacy-ado-colleague-pr": {
+      "gated": true
+    },
+    "report-C03-colleague-branch-all-clear": {
+      "gated": true
+    },
+    "report-C04-first-pr-checks-green-after-publish": {
+      "gated": true
+    },
+    "report-C05-first-pr-check-red-after-publish": {
+      "gated": true
+    },
+    "report-C06-merged-colleague-pr": {
+      "gated": true
+    },
+    "report-C08-own-open-pr-header": {
+      "gated": true
+    },
+    "report-C09-colleague-branch-tests-fail": {
+      "gated": true
+    },
+    "report-C10-header-ado-ssh-new-branch": {
+      "gated": true
+    },
+    "report-C11-ado-first-pr-policy-green": {
+      "gated": true
+    },
+    "report-C12-colleague-pr-header-github": {
+      "gated": true
+    },
+    "report-C13-ado-first-pr-policy-rejected": {
+      "gated": true
+    },
+    "verdict-BL-H07": {
+      "gated": true
+    },
+    "verdict-BL-H10": {
+      "gated": true
+    },
+    "verdict-BL-H16": {
+      "gated": true
+    },
+    "verdict-BL-T05": {
+      "gated": true
+    },
+    "verdict-BL-T12": {
+      "gated": true
+    },
+    "verdict-BL-T17": {
+      "gated": true
+    },
+    "verdict-BL-T24": {
+      "gated": true
+    },
+    "verdict-K8-green-pr-after-ship": {
+      "gated": true
+    },
+    "verdict-P1-ado-description-is-a-path": {
+      "gated": true
+    },
+    "verdict-RC-1": {
+      "gated": true
+    },
+    "verdict-RC-2": {
+      "gated": true
+    },
+    "verdict-RC-3": {
+      "gated": true
+    },
+    "verdict-RC-4": {
+      "gated": true
+    },
+    "verdict-RC-5": {
+      "gated": true
+    },
+    "verdict-RC-6": {
+      "gated": true
+    }
+  }
+}
