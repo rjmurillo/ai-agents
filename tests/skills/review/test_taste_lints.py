@@ -8,6 +8,7 @@ import subprocess
 import sys
 import textwrap
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -957,7 +958,7 @@ class TestFileLevelViolationAgainstBase:
     """Tests for the file-level (line 0) branch of _filter_violations_for_diff."""
 
     @staticmethod
-    def _file_level(path: Path) -> mod.Violation:
+    def _file_level(path: Path) -> Any:
         return Violation(
             rule="file-size",
             severity="warning",
@@ -979,7 +980,7 @@ class TestFileLevelViolationAgainstBase:
     )
     def test_base_read_failure_counts_as_empty_base(self, tmp_path: Path, error: Exception) -> None:
         target = tmp_path / "f.py"
-        target.write_text("a\n")
+        target.write_text("a\n", encoding="utf-8")
         violation = self._file_level(target)
         with (
             patch.object(mod, "_git_root", return_value=str(tmp_path)),
@@ -993,7 +994,7 @@ class TestFileLevelViolationAgainstBase:
 
     def test_root_failure_counts_as_empty_base(self, tmp_path: Path) -> None:
         target = tmp_path / "f.py"
-        target.write_text("a\n")
+        target.write_text("a\n", encoding="utf-8")
         violation = self._file_level(target)
         with patch.object(mod, "_git_root", side_effect=RuntimeError("no repo")):
             kept = _filter_violations_for_diff(
@@ -1004,7 +1005,7 @@ class TestFileLevelViolationAgainstBase:
 
     def test_relpath_value_error_counts_as_empty_base(self, tmp_path: Path) -> None:
         target = tmp_path / "f.py"
-        target.write_text("a\n")
+        target.write_text("a\n", encoding="utf-8")
         violation = self._file_level(target)
         with (
             patch.object(mod, "_git_root", return_value=str(tmp_path)),
@@ -1025,7 +1026,7 @@ class TestFileLevelViolationAgainstBase:
         self, tmp_path: Path, base_text: str, kept_count: int
     ) -> None:
         target = tmp_path / "f.py"
-        target.write_text("a\nb\n")
+        target.write_text("a\nb\n", encoding="utf-8")
         violation = self._file_level(target)
         completed = subprocess.CompletedProcess(args=[], returncode=0, stdout=base_text)
         with (

@@ -11,8 +11,6 @@ from unittest.mock import patch
 
 import pytest
 
-from tests.require_support import require, require_equal
-
 TESTS_SKILLS_DIR = str(Path(__file__).resolve().parents[1])
 if TESTS_SKILLS_DIR not in sys.path:
     sys.path.insert(0, TESTS_SKILLS_DIR)
@@ -172,11 +170,10 @@ def test_output_option_writes_the_report_text_without_an_added_newline(
     target = tmp_path / "reports" / "new" / "scan.json"
     with patch("sys.argv", [*argv, "--output", str(target)]):
         result = main()
-    require_equal(result, EXIT_SUCCESS)
-    expected = printed.removesuffix("\n").replace("\n", os.linesep)
-    require_equal(target.read_bytes(), expected.encode("utf-8"))
-    written_line = f"golden-principles: results written to {target}\n"
-    require_equal(capsys.readouterr().out, written_line)
+    written = (result, target.read_bytes(), capsys.readouterr().out)
+    report = printed.removesuffix("\n").replace("\n", os.linesep).encode("utf-8")
+    notice = f"golden-principles: results written to {target}\n"
+    assert written == (EXIT_SUCCESS, report, notice)
 
 
 def test_output_option_refuses_a_path_that_ends_with_a_separator(
@@ -191,4 +188,4 @@ def test_output_option_refuses_a_path_that_ends_with_a_separator(
     argv = ["scan_principles.py", "--diff-scope", "main", "--output", output]
     with patch("sys.argv", argv), pytest.raises(OSError, match="reports"):
         main()
-    require(not target.exists(), f"{target} exists after the refused write")
+    assert not target.exists()
