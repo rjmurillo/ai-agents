@@ -49,11 +49,10 @@ with no worker result then runs in the main process. A worker holds both
 output streams of its gate, child processes included, and the runner prints
 them at the gate's place in the order. With `--compact`, a `[SLOW]` line then
 counts how long the runner waited for the gate, not how long the gate ran; the
-summary holds the gate's own run time. A worker
-ends when the runner is killed, and it stops its gate first. One backstop is
-for Linux only: at its hard exit a worker ends the child processes that are
-still there, and it finds them through `/proc`. The run stays serial, and a
-`NOTE:` line says
+summary holds the gate's own run time. A worker ends when the runner is
+killed, and it stops its gate first. One backstop is for Linux only: at its
+hard exit a worker ends the child processes that are still there, and it
+finds them through `/proc`. The run stays serial, and a `NOTE:` line says
 why, in two cases: without `SKIP_AUTOFIX=1`, because the Markdown Linting
 autofix rewrites files that other gates read; and when Generated Artifact
 Staleness will run, because it rewrites the generated trees while it checks
