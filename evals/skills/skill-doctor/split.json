@@ -37,7 +37,7 @@
   "seed": "skill-doctor",
   "sel_ratio": "0.8",
   "split_fingerprint": "4f148c5d1146f0c130b35ab5bb9c60b4958d832d0f083e09de85458b1d23b351",
-  "corpus_sha256": "b5b6ce36990037a8a3193a1aa13bcc5839b3dc01762153d5b720762a232a603b",
+  "corpus_sha256": "bd7540c993c0c165cdd62d1435e5c3defcaad98dc7d4a43c53638ebfe6736a87",
   "sel_budget": 3,
   "tasks": {
     "S1": {
