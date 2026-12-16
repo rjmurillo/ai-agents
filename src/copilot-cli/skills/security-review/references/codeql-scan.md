@@ -2,7 +2,9 @@
 
 The `security-review` skill owns the CodeQL scan. This reference holds its scan procedure (folded into `security-review` on 2026-12-08, ADR-131).
 
-Execute CodeQL security scans with automated language detection, database caching, and SARIF output generation.
+Run CodeQL with language detection and database caching. Report findings from
+the current SARIF output. If a scan is refused, stop and report the reason.
+Mark checks that did not run as `NOT RUN`. Never report a skipped scan as clean.
 
 ## Quick Start
 
