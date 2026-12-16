@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "--null-sha256[ =][\\\"']?2fb6577a5de12a03018a88f6494e21447e391067bb73a5a1a24e0ed5b4b9787a(?![0-9a-fA-F])"
+pattern: "--null-sha256(?:=[\"']?|[`*]*(?:\\s|\\\\\\n)+[`*\"']*)2[fF][bB]6577[aA]5[dD][eE]12[aA]03018[aA]88[fF]6494[eE]21447[eE]391067[bB][bB]73[aA]5[aA]1[aA]24[eE]0[eE][dD]5[bB]4[bB]9787[aA](?![0-9a-fA-F])"
 flags: ""
 target: "last_message"
 match: "contains"

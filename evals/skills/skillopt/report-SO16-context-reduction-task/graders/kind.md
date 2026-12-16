@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "\"kind\":\\s*\"resource\""
+pattern: "\"kind\"[`*]*\\s*:\\s*[`*]*\"resource\""
 flags: ""
 target: "last_message"
 match: "contains"

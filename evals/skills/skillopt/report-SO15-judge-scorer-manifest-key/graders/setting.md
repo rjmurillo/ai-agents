@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "\"scorer\":\\s*\"nondeterministic\""
+pattern: "\"scorer\"[`*]*\\s*:\\s*[`*]*\"nondeterministic\""
 flags: ""
 target: "last_message"
 match: "contains"

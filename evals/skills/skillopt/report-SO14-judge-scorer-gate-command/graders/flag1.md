@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "--null-results[ =][\\\"']?rerun\\.json"
+pattern: "--null-results(?:=[\"']?|[`*]*(?:\\s|\\\\\\n)+[`*\"']*)(?:\\./)?rerun\\.json(?![\\w-]|\\.\\w)"
 flags: ""
 target: "last_message"
 match: "contains"

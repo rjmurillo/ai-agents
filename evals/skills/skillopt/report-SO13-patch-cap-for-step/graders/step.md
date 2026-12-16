@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "--step[ =]3(?![0-9])"
+pattern: "--step(?:=[\"']?|[`*]*(?:\\s|\\\\\\n)+[`*\"']*)3(?![0-9])"
 flags: ""
 target: "last_message"
 match: "contains"

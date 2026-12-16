@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "--role(?:\\s+|=)[\\\"']?incumbent"
+pattern: "--role(?:=[\"']?|[`*]*(?:\\s|\\\\\\n)+[`*\"']*)incumbent(?![\\w-])"
 flags: ""
 target: "last_message"
 match: "contains"
