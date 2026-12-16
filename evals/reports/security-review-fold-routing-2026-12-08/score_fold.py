@@ -100,21 +100,22 @@ for pool, folder in (
     ctrl: dict[str, dict[str, int]] = collections.defaultdict(
         lambda: {"before": 0, "after": 0, "n": 0}
     )
-    for r in rs:
+    scored = [(r, first(r) == expected(r)) for r in rs]
+    for r, correct in scored:
         a = aim(r["id"])
         run = (r["model"].split("-")[1], str(r["char_budget"] or "default"))
         if a:
-            if r["arm"] == "before" and first(r) == a:
+            if r["arm"] == "before" and correct:
                 base += 1
                 per[a, "before"] += 1
                 runs[run][0] += 1
-            if r["arm"] == "after" and first(r) == "security-review":
+            if r["arm"] == "after" and correct:
                 after += 1
                 per[a, "after"] += 1
                 runs[run][1] += 1
         else:
             c = ctrl[r["id"]]
-            c[r["arm"]] += int(first(r) == r["skill"])
+            c[r["arm"]] += int(correct)
             c["n"] += int(r["arm"] == "before")
     n = sum(1 for r in rs if aim(r["id"]) and r["arm"] == "after")
     print(f"baseline {base}/{n} after {after}/{n} -> {'PASS' if after >= base - 1 else 'FAIL'}")
@@ -124,8 +125,8 @@ for pool, folder in (
         print("  ", s, "before", per[s, "before"], "after", per[s, "after"])
     for i, c in sorted(ctrl.items()):
         print("  ctrl", i, f"before {c['before']}/{c['n']} after {c['after']}/{c['n']}")
-    for r in rs:
-        if first(r) != expected(r):
+    for r, correct in scored:
+        if not correct:
             print(
                 "  miss", (r["arm"], r["model"].split("-")[1], r["char_budget"], r["id"], first(r))
             )
