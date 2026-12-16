@@ -152,16 +152,11 @@ class TestFlagsMatchRealDelegateContracts:
 
         assert exit_code == 3
         err = capsys.readouterr().err
-        assert "install_codeql.py" in err
         assert "user authorization" in err
-        assert "--add-to-path" not in err
-        # The hint embeds the interpreter and checkout paths. A path may itself
-        # contain "pwsh" (a branch named fix-pwsh-...), so mask them first.
-        # Masking hides the interpreter, so check its own name separately.
-        interpreter = wrapper._python_executable()
-        assert "pwsh" not in Path(interpreter).name
-        hint = err.replace(interpreter, "<python>").replace(str(tmp_path), "<repo>")
-        assert "pwsh" not in hint
+        assert "repository root" in err
+        assert "pwsh" not in err.replace(str(tmp_path), "<repo>")
+        commands = [line.strip() for line in err.splitlines() if line.startswith("  ")]
+        assert commands == ["python3 .codeql/scripts/install_codeql.py --install-path .codeql/cli"]
 
 
 class TestWrapperRunsInThisRepository:

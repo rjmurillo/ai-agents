@@ -271,10 +271,9 @@ def _run_scan(repo_root: Path, args: argparse.Namespace) -> int:
     if not codeql_cli_path.exists():
         _color_print(f"CodeQL CLI not found at: {codeql_cli_path}", "error")
         print("", file=sys.stderr)
-        _color_print("Installation requires user authorization. Once authorized, run:", "info")
-        install_script = _delegate_path(repo_root, INSTALL_SCRIPT_NAME)
+        _color_print("Installation requires user authorization. Run from the repository root:")
         print(
-            f"  {_python_executable()} {install_script}",
+            f"  python3 .codeql/scripts/{INSTALL_SCRIPT_NAME} --install-path .codeql/cli",
             file=sys.stderr,
         )
         print("", file=sys.stderr)

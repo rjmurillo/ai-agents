@@ -331,7 +331,7 @@ Report `NOT RUN`. Only after the user authorizes installation, run the
 installer from the repository root and verify the local CLI.
 
 ```bash
-python3 .codeql/scripts/install_codeql.py
+python3 .codeql/scripts/install_codeql.py --install-path .codeql/cli
 .codeql/cli/codeql version
 ```
 
