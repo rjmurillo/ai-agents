@@ -3,8 +3,9 @@
 ``test_pre_pr_pool_fallback.py`` covers a pool that a dead worker broke. This
 file covers a start that raises. A forkserver that cannot fork a worker (the
 host is at its process limit) answers the start with ``EOFError``, which is
-not an ``OSError``. Before the fix that error left ``open_gate_pool`` and
-``pre_pr.py`` ended with a traceback, although the serial run would pass.
+not an ``OSError``. A pool that takes only a list of error types for a refusal
+lets that error leave ``open_gate_pool``, and ``pre_pr.py`` then ends with a
+traceback where the serial run passes.
 
 The executor queues a gate before it starts a worker for it. So after a start
 that raises, a live worker can still run the refused gate. While its workers
