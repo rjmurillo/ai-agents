@@ -131,7 +131,12 @@ def test_real_repository_tree_passes():
     report = gate.find_page_findings(REPO_ROOT)
 
     assert report.findings == [], report.findings
-    assert report.examined > 100
+    # Both skills and agents can fold into other entries. Count the canonical
+    # templates independently so a missed or double-counted page fails here.
+    skills = list((REPO_ROOT / "templates/skills").glob("*.SKILL.md.tmpl"))
+    agents = list((REPO_ROOT / "templates/agents").glob("*.shared.md"))
+    assert skills and agents
+    assert report.examined == len(skills) + len(agents)
 
 
 def test_symlinked_skill_counts_once(tmp_path):
