@@ -46,7 +46,7 @@ A tier says how much proof CI gives for a host. The `Plugin CLI Smoke` workflow 
 | Muse personal agent | Experimental | None | 65 | None | 2026-12-14, `71bb4772db` |
 | Muse Code | Experimental | None | 65 | 15 of 20 | 2026-12-14, `71bb4772db` |
 
-The Hermes packs leave out these skills: `adr-review`, `cva-analysis`, `memory-search`, `skill-doctor`, and `stuck-detection`. The delivery pack holds `review`, `security-scan`, and `ship` since 2026-12-15. Without the knowledge and quality packs, `review` skips the reading lists that those packs hold. Its guarded local CodeQL scan reports `SKIPPED` on Hermes, also when the quality pack is installed, because `review` looks for `codeql-scan` in its own pack only.
+The Hermes packs leave out these skills: `adr-review`, `cva-analysis`, `memory-search`, `skill-doctor`, and `stuck-detection`. The delivery pack holds `review`, `security-scan`, and `ship` since 2026-12-15. Without the knowledge and quality packs, `review` skips the reading lists that those packs hold. Its guarded local CodeQL scan reports `SKIPPED` even with the quality pack installed. The wrapper ships with `security-review` in quality, and `review` looks for it only in delivery.
 
 Skills and Agents give the number of items in the host tree at the measured commit. A verified tier covers what its job loads, and no more:
 
