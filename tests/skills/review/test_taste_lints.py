@@ -712,11 +712,14 @@ class TestGetDiffFiles(DiffFileSelectionContract):
             result = get_diff_files("main")
         assert result == [str(tmp_path / "changed.py")]
 
-    def test_cached_root_uses_the_requested_directory(self, tmp_path: Path) -> None:
-        make_repo_with_diff(tmp_path)
-        nested = tmp_path / "nested"
-        nested.mkdir()
-        assert mod._git_root_for_cwd(str(nested)) == str(tmp_path.resolve())
+
+def test_git_root_uses_the_requested_directory(tmp_path: Path) -> None:
+    make_repo_with_diff(tmp_path)
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    root = mod.git_root(cwd=str(nested))
+    if Path(root) != tmp_path.resolve():
+        pytest.fail(f"git resolved {nested} to the wrong worktree: {root}")
 
 
 class TestMainDiffScope:
