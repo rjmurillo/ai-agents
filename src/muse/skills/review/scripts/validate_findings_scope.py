@@ -114,11 +114,7 @@ def _looks_like_path(value: str) -> bool:
 
 
 def _strip_line_suffix(location: str) -> str:
-    """Strip a ``:line`` or ``:line-range`` suffix from a location value.
-
-    Returns:
-        The location with the line suffix removed.
-    """
+    """Strip a ``:line`` or ``:line-range`` suffix from a location value."""
     return re.sub(r":\d+(-\d+)?$", "", location)
 
 
@@ -214,11 +210,7 @@ def extract_locations(text: str) -> list[str]:
 
 
 def _normalize_separators(path: str) -> str:
-    """Return *path* with ``\\`` separators as ``/``, for comparison only.
-
-    Returns:
-        The path with backslash separators replaced by forward slashes.
-    """
+    """Return *path* with ``\\`` separators as ``/``, for comparison only."""
     return path.replace("\\", "/")
 
 
