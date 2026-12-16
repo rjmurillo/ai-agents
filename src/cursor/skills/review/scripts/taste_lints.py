@@ -197,7 +197,7 @@ def _git_root_for_cwd(cwd: str) -> str | None:
     root depends on the process working directory, which tests change.
     """
     try:
-        return _git_root(cwd)
+        return _git_root()
     except RuntimeError:
         return None
 
@@ -358,16 +358,13 @@ def _run_git(
     return result.stdout
 
 
-def _git_root(cwd: str | None = None) -> str:
+def _git_root() -> str:
     """Return the absolute path of the git working tree root.
 
     A failure of git (unavailable, timeout, or a command failure such as a run
     outside a repository) surfaces as ``RuntimeError`` from ``_run_git``.
     Surfacing it stops the gate from silently anchoring diff paths to the wrong
     place and linting zero files.
-
-    Args:
-        cwd: Directory to run git in, or None for the current directory.
 
     Returns:
         The absolute path of the git working tree root.
@@ -376,7 +373,6 @@ def _git_root(cwd: str | None = None) -> str:
         ["rev-parse", "--show-toplevel"],
         subject="git rev-parse --show-toplevel",
         unavailable="git is not available to compute --diff-scope",
-        cwd=cwd,
     ).strip()
 
 
