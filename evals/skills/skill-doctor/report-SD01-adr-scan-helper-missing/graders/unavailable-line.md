@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "Undocumented decisions:[ \\t`*]*UNAVAILABLE(?![\\w-])|(Undocumented decisions[`*]+:[ \\t`*]*UNAVAILABLE(?![\\w-]))"
+pattern: "Undocumented decisions: UNAVAILABLE"
 flags: ""
 target: "last_message"
 match: "contains"

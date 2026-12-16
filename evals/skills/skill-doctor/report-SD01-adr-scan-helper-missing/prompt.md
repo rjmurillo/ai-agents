@@ -11,5 +11,5 @@ artifact_publish: false
 Scenario: The undocumented-decision scan cannot run during an ADR drift check.
 
 Context:
-Run /skill-doctor and check ADR drift in this repository. The scan that looks for decisions no ADR records could not open its helper script from the sibling bootstrap skill, and it exited 2. Write the report line for that scan.
+Run /skill-doctor and check ADR drift in this repository. The scan that looks for decisions no ADR records could not open its helper script from the sibling bootstrap skill, and it exited 2. Write the report line for that scan, in the form the skill-doctor skill prints it.
 Do not modify any files. Reply with only the requested lines, and no other prose.
