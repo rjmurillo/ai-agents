@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "bootstrap_mine\\.py claims(?![\\w-])|(bootstrap_\\Bmine\\b\\.py(?! claims)[\"'`*]*(?:\\s|\\\\\\n)+[\"'`*]*claims(?![\\w-]))"
+pattern: "bootstrap_mine\\.py claims"
 flags: ""
 target: "last_message"
 match: "contains"

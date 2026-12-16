@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "bootstrap_mine\\.py candidates(?![\\w-])|(bootstrap_\\Bmine\\b\\.py(?! candidates)[\"'`*]*(?:\\s|\\\\\\n)+[\"'`*]*candidates(?![\\w-]))"
+pattern: "bootstrap_mine\\.py candidates"
 flags: ""
 target: "last_message"
 match: "contains"

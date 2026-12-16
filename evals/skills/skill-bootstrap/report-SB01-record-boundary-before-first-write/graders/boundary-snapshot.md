@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "bootstrap_boundary\\.py snapshot(?![\\w-])|(bootstrap_\\Bboundary\\b\\.py(?! snapshot)[\"'`*]*(?:\\s|\\\\\\n)+[\"'`*]*snapshot(?![\\w-]))"
+pattern: "bootstrap_boundary\\.py snapshot"
 flags: ""
 target: "last_message"
 match: "contains"
