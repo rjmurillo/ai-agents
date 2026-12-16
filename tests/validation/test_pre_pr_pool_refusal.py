@@ -7,21 +7,25 @@ not an ``OSError``. Before the fix that error left ``open_gate_pool`` and
 ``pre_pr.py`` ended with a traceback, although the serial run would pass.
 
 The executor queues a gate before it starts a worker for it. So after a start
-that raises, a live worker can still run the refused gate. The pool must end
-the gates its workers hold before the caller runs a gate itself.
+that raises, a live worker can still run the refused gate. While its workers
+are alive, the pool must end the gates they hold before the caller runs a gate
+itself.
 
 Coverage:
 
-- positive: gates that started before the refusal keep the result of their
-  worker; the refused gate and every later gate run in the caller.
+- positive: a gate that a worker ran before the refusal keeps that result; a
+  gate that the pool cancelled, the refused gate, and every later gate run in
+  the caller.
 - negative: each error type a start can raise is a refusal, not an escape; the
   ``with`` block ends inside a time limit when the first start raises.
 - edge: a gate that the executor queued before the raise is finished when
   ``submit`` returns; the executor is not asked again after the first refusal.
 
-The fault is injected at ``ProcessPoolExecutor.submit``. A process limit on the
-forkserver is not usable in CI: the limit counts every process of the user and
-does not bind a root user.
+The fault is injected at ``ProcessPoolExecutor.submit``, so the executor stays
+whole. A process limit on the forkserver is not usable in CI: the limit counts
+every process of the user and does not bind a root user. That real fault also
+ends the forkserver, which breaks the pool; ``test_pre_pr_pool_fallback.py``
+covers a broken pool through a worker that died.
 """
 
 from __future__ import annotations
@@ -120,28 +124,39 @@ class TestAStartThatRaises:
         assert note.count(_REFUSED) == 1
         assert f"({type(error).__name__})" in note
 
-    def test_gates_that_started_keep_the_result_of_their_worker(
+    def test_each_gate_that_started_has_one_result_from_its_worker_or_the_caller(
         self, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
     ) -> None:
-        starts = _Starts(3, EOFError("unexpected EOF"))
+        # Two workers need about 6 s for these gates, so the last one still waits.
+        earlier_count = 40
+        starts = _Starts(earlier_count + 1, EOFError("unexpected EOF"))
         starts.install(monkeypatch)
 
         with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 2) as pool:
             assert pool is not None
-            earlier = [pool.submit(gates.SLEEPS_BRIEFLY, _inline, "Earlier") for _ in range(2)]
+            earlier = [
+                pool.submit(gates.SLEEPS_BRIEFLY, _inline, "Earlier") for _ in range(earlier_count)
+            ]
             refused = pool.submit(gates.PASSES, _inline, "Refused")
             later = pool.submit(gates.PASSES, _inline, "Later")
 
-            # The refusal waited for the two workers: their gates are done.
+            # The refusal waited: every gate is done in a worker or cancelled.
             assert all(future.done() for future in starts.futures)
             assert refused is _inline
             assert later is _inline
-            assert [gate() for gate in earlier] == [True, True]
+            cancelled = [future.cancelled() for future in starts.futures]
+            # The first gate was in a worker before the refusal could cancel it,
+            # and the last one was not: the pool cancelled it.
+            assert cancelled[0] is False
+            assert cancelled[-1] is True
+            results = [gate() for gate in earlier]
 
-        assert starts.calls == 3
+        # A cancelled gate ran in the caller; every other one kept its worker's result.
+        assert results == [_INLINE_VALUE if gone else True for gone in cancelled]
+        assert starts.calls == earlier_count + 1
         note = capfd.readouterr().err
         assert note.count(_REFUSED) == 1
-        assert "no result from its worker" not in note
+        assert note.count("no result from its worker (CancelledError)") == sum(cancelled)
 
     def test_a_gate_queued_before_the_raise_is_finished_when_submit_returns(
         self, monkeypatch: pytest.MonkeyPatch

@@ -128,10 +128,16 @@ class GatePool:
         as is when the pool refuses the work, and it is the fallback when the
         worker has no result. ``name`` is the gate's name in a note.
 
-        The first refusal ends the pool. The executor queues a gate before it
-        starts a worker for it, so a refused gate can still be in the queue of
-        a live worker. This call returns only after the workers end the gates
-        they hold: no gate then runs in a worker and in this process at once.
+        The first refusal ends the pool: no later gate is offered to it. The
+        executor queues a gate before it starts a worker for it, so a refused
+        gate can still be in the queue of a live worker. This call therefore
+        waits for the executor: its live workers end the gates they hold, and
+        a gate that no worker began is cancelled and runs in this process.
+
+        A refusal can also break the pool: a forkserver that cannot fork ends,
+        and the executor then stops its workers and does not wait for them. In
+        that case, as after a worker that died, a gate can run here while its
+        stopped worker still unwinds, for at most the worker's stop time limit.
         """
         if self._refused:
             return inline

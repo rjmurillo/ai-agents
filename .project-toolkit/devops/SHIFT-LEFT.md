@@ -44,8 +44,8 @@ output can print above that gate's `=== name ===` header. The pre-push
 `--jobs N` starts the gates in N worker processes, never more than the CPUs,
 and still reports them in sequence order. Every gate runs: a gate with no
 result from its worker runs in the main process, and a `NOTE:` line on standard
-error names it. A pool that cannot start a gate ends: its workers finish the
-gates they hold, and the other gates run in the main process. A worker holds both output streams of its gate, child processes
+error names it. A pool that cannot start a gate takes no more gates: a gate
+with no worker result then runs in the main process. A worker holds both output streams of its gate, child processes
 included, and the runner prints them at the gate's place in the order. A worker
 ends when the runner is killed, and it stops its gate first. One backstop is
 for Linux only: at its hard exit a worker ends the child processes that are
