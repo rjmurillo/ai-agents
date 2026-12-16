@@ -133,8 +133,8 @@ class GatePool:
         gate can still be in the queue of a live worker. This call therefore
         waits for the executor: its live workers end the gates that it already
         handed to them, the refused gate included when it is one of those, and
-        a gate that still waits behind them is cancelled and runs in this
-        process.
+        a gate that still waits behind them is cancelled, or never reaches a
+        worker, and runs in this process.
 
         A refusal can also break the pool: a forkserver that cannot fork ends,
         and the executor then stops its workers and does not wait for them. In
