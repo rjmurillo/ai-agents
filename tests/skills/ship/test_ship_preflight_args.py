@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.require_support import require, require_equal
+from tests.lib.expectations import expect, expect_equal
 from tests.skills.ship.ship_helpers import invoke
 
 
@@ -28,7 +28,7 @@ def _preflight(scripts, capsys, *argv):
 )
 def test_draft_exemption_needs_a_new_or_host_reported_draft(scripts, draft, pr, pr_draft, exempt):
     ctx = SimpleNamespace(pr=pr, pr_draft=pr_draft)
-    require(scripts[2].draft_exempt(ctx, draft=draft) is exempt, "draft_exempt must return a bool")
+    expect(scripts[2].draft_exempt(ctx, draft=draft) is exempt, "draft_exempt must return a bool")
 
 
 @pytest.mark.parametrize(
@@ -57,5 +57,5 @@ def test_draft_exemption_needs_a_new_or_host_reported_draft(scripts, draft, pr, 
 )
 def test_bad_arguments_name_the_first_failing_rule(scripts, capsys, argv, problem):
     code, lines = _preflight(scripts, capsys, *argv)
-    require_equal(code, 2)
-    require_equal(lines[-1], f"STOP: bad-arguments {problem}")
+    expect_equal(code, 2)
+    expect_equal(lines[-1], f"STOP: bad-arguments {problem}")

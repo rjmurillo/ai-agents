@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from tests.require_support import require_equal
+from tests.lib.expectations import expect_equal
 from tests.test_security_scan_vulnerabilities import scanner
 
 
@@ -42,12 +42,12 @@ def test_console_output_orders_vulnerability_blocks_by_severity() -> None:
     lines = scanner.format_console_output(result).split("\n")
 
     titles = [line for line in lines if line.startswith("[CWE-78] ")]
-    require_equal(
+    expect_equal(
         titles,
         [f"[CWE-78] {name}" for name in ("crit", "high-1", "high-2", "info", "med", "low")],
     )
     first = lines.index("[CWE-78] high-1")
-    require_equal(
+    expect_equal(
         lines[first : first + 7],
         [
             "[CWE-78] high-1",

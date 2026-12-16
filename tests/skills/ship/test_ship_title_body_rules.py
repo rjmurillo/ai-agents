@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.require_support import require_equal
+from tests.lib.expectations import expect_equal
 
 _EM = chr(0x2014)
 _EN = chr(0x2013)
@@ -43,9 +43,9 @@ _BODY_CASES = [
 
 @pytest.mark.parametrize(("title", "problem"), _TITLE_CASES)
 def test_title_problem_names_the_first_failing_rule(scripts, title, problem):
-    require_equal(scripts[3].checks_mod.title_problem(title), problem)
+    expect_equal(scripts[3].checks_mod.title_problem(title), problem)
 
 
 @pytest.mark.parametrize(("text", "problem"), _BODY_CASES)
 def test_body_problem_names_the_first_failing_rule(scripts, text, problem):
-    require_equal(scripts[3].checks_mod.body_problem(text), problem)
+    expect_equal(scripts[3].checks_mod.body_problem(text), problem)
