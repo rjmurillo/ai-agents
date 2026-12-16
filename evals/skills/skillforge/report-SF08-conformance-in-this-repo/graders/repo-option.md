@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "--profile(?:=[\"']?|[`*]*(?:\\s|\\\\\\n)+[`*\"']*)project(?![\\w-])"
+pattern: "--profile project"
 flags: ""
 target: "last_message"
 match: "contains"
