@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "--split train(?![\\w-])|(--split(?! train)(?:=[\"']?|[`*]*(?:\\s|\\\\\\n)+[`*\"']*)train(?![\\w-]))"
+pattern: "--split train"
 flags: ""
 target: "last_message"
 match: "contains"

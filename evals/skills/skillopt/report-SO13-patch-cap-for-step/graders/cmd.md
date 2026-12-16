@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "budget --(?:step|total)(?![\\w-])|(budget(?! --)[\"'`*]*(?:\\s|\\\\\\n)+[\"'`*]*--(?:step|total)(?![\\w-]))"
+pattern: "budget --step"
 flags: ""
 target: "last_message"
 match: "contains"
