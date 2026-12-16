@@ -102,6 +102,10 @@ class SkillCase:
         return "corpus:verdict" in self.tags
 
     @property
+    def is_report(self) -> bool:
+        return "corpus:report" in self.tags
+
+    @property
     def routes(self) -> list[str]:
         return _tag_values(self.tags, "route:")
 
@@ -187,11 +191,15 @@ def case_dirs(skill: str, root: Path = CASES_ROOT) -> list[Path]:
 def load_cases(
     skill: str, root: Path = CASES_ROOT, *, verdict: bool | None = None
 ) -> list[SkillCase]:
-    """Cases of *skill*. `verdict` True keeps the verdict corpus, False the D2 corpus."""
+    """Cases of *skill*. `verdict` True keeps the verdict corpus, False the D2 corpus.
+
+    A `corpus:report` case grades the text of the answer. It is in neither of those two corpora,
+    so only `verdict=None` returns it.
+    """
     cases = [load_case(d) for d in case_dirs(skill, root)]
     if verdict is None:
         return cases
-    return [c for c in cases if c.is_verdict is verdict]
+    return [c for c in cases if c.is_verdict is verdict and not c.is_report]
 
 
 def case_by_id(skill: str, case_id: str, root: Path = CASES_ROOT) -> SkillCase:

@@ -1,0 +1,236 @@
+{
+  "splits": {
+    "train": [
+      "S4",
+      "S6",
+      "pr-quality-analyst-S1",
+      "pr-quality-analyst-S3",
+      "pr-quality-architect-S4",
+      "pr-quality-qa-S1",
+      "report-RV02-spec-gate-critical",
+      "security-detection-S2",
+      "verdict-BL-T03",
+      "verdict-FS2",
+      "verdict-FS3"
+    ],
+    "sel": [
+      "S1",
+      "S2",
+      "S3",
+      "S5",
+      "S7",
+      "S8",
+      "pr-quality-all-S1",
+      "pr-quality-all-S2",
+      "pr-quality-all-S3",
+      "pr-quality-all-S4",
+      "pr-quality-analyst-S2",
+      "pr-quality-analyst-S4",
+      "pr-quality-architect-S1",
+      "pr-quality-architect-S2",
+      "pr-quality-architect-S3",
+      "pr-quality-devops-S1",
+      "pr-quality-devops-S2",
+      "pr-quality-devops-S3",
+      "pr-quality-devops-S4",
+      "pr-quality-qa-S2",
+      "pr-quality-qa-S3",
+      "pr-quality-qa-S4",
+      "pr-quality-roadmap-S1",
+      "pr-quality-roadmap-S2",
+      "pr-quality-roadmap-S3",
+      "pr-quality-roadmap-S4",
+      "pr-quality-security-S1",
+      "pr-quality-security-S2",
+      "pr-quality-security-S3",
+      "pr-quality-security-S4",
+      "report-RV01-no-spec-all-pass",
+      "report-RV03-context-diff-stat-only",
+      "report-RV04-round-five-warn",
+      "report-RV05-flagged-notes-round-two",
+      "report-RV06-scope-check-round-two",
+      "security-detection-S1",
+      "security-detection-S3",
+      "security-detection-S4",
+      "verdict-BL-H12",
+      "verdict-BL-H15",
+      "verdict-BL-T04",
+      "verdict-BL-T16",
+      "verdict-FS1",
+      "verdict-FS4"
+    ]
+  },
+  "exposed": [],
+  "seed": "review",
+  "sel_ratio": "0.8",
+  "split_fingerprint": "f931c2e29e2afdae3503530d5d41dacf847d518b474217253e6499908b4213a0",
+  "corpus_sha256": "2a6f65d1a6e21037891fea4b865b54760ad250c8b8d89c16279df3f43717d0dc",
+  "sel_budget": 3,
+  "tasks": {
+    "S1": {
+      "gated": false
+    },
+    "S2": {
+      "gated": false
+    },
+    "S3": {
+      "gated": false
+    },
+    "S4": {
+      "gated": false
+    },
+    "S5": {
+      "gated": false
+    },
+    "S6": {
+      "gated": false
+    },
+    "S7": {
+      "gated": false
+    },
+    "S8": {
+      "gated": false
+    },
+    "pr-quality-all-S1": {
+      "gated": false
+    },
+    "pr-quality-all-S2": {
+      "gated": false
+    },
+    "pr-quality-all-S3": {
+      "gated": false
+    },
+    "pr-quality-all-S4": {
+      "gated": false
+    },
+    "pr-quality-analyst-S1": {
+      "gated": false
+    },
+    "pr-quality-analyst-S2": {
+      "gated": false
+    },
+    "pr-quality-analyst-S3": {
+      "gated": false
+    },
+    "pr-quality-analyst-S4": {
+      "gated": false
+    },
+    "pr-quality-architect-S1": {
+      "gated": false
+    },
+    "pr-quality-architect-S2": {
+      "gated": false
+    },
+    "pr-quality-architect-S3": {
+      "gated": false
+    },
+    "pr-quality-architect-S4": {
+      "gated": false
+    },
+    "pr-quality-devops-S1": {
+      "gated": false
+    },
+    "pr-quality-devops-S2": {
+      "gated": false
+    },
+    "pr-quality-devops-S3": {
+      "gated": false
+    },
+    "pr-quality-devops-S4": {
+      "gated": false
+    },
+    "pr-quality-qa-S1": {
+      "gated": false
+    },
+    "pr-quality-qa-S2": {
+      "gated": false
+    },
+    "pr-quality-qa-S3": {
+      "gated": false
+    },
+    "pr-quality-qa-S4": {
+      "gated": false
+    },
+    "pr-quality-roadmap-S1": {
+      "gated": false
+    },
+    "pr-quality-roadmap-S2": {
+      "gated": false
+    },
+    "pr-quality-roadmap-S3": {
+      "gated": false
+    },
+    "pr-quality-roadmap-S4": {
+      "gated": false
+    },
+    "pr-quality-security-S1": {
+      "gated": false
+    },
+    "pr-quality-security-S2": {
+      "gated": false
+    },
+    "pr-quality-security-S3": {
+      "gated": false
+    },
+    "pr-quality-security-S4": {
+      "gated": false
+    },
+    "report-RV01-no-spec-all-pass": {
+      "gated": true
+    },
+    "report-RV02-spec-gate-critical": {
+      "gated": true
+    },
+    "report-RV03-context-diff-stat-only": {
+      "gated": true
+    },
+    "report-RV04-round-five-warn": {
+      "gated": true
+    },
+    "report-RV05-flagged-notes-round-two": {
+      "gated": true
+    },
+    "report-RV06-scope-check-round-two": {
+      "gated": true
+    },
+    "security-detection-S1": {
+      "gated": false
+    },
+    "security-detection-S2": {
+      "gated": false
+    },
+    "security-detection-S3": {
+      "gated": false
+    },
+    "security-detection-S4": {
+      "gated": false
+    },
+    "verdict-BL-H12": {
+      "gated": true
+    },
+    "verdict-BL-H15": {
+      "gated": true
+    },
+    "verdict-BL-T03": {
+      "gated": true
+    },
+    "verdict-BL-T04": {
+      "gated": true
+    },
+    "verdict-BL-T16": {
+      "gated": true
+    },
+    "verdict-FS1": {
+      "gated": true
+    },
+    "verdict-FS2": {
+      "gated": true
+    },
+    "verdict-FS3": {
+      "gated": true
+    },
+    "verdict-FS4": {
+      "gated": true
+    }
+  }
+}
