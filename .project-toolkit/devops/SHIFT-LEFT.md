@@ -47,7 +47,9 @@ result from its worker runs in the main process, and a `NOTE:` line on standard
 error names it. A pool that cannot start a gate takes no more gates: a gate
 with no worker result then runs in the main process. A worker holds both
 output streams of its gate, child processes included, and the runner prints
-them at the gate's place in the order. A worker
+them at the gate's place in the order. With `--compact`, a `[SLOW]` line then
+counts how long the runner waited for the gate, not how long the gate ran; the
+summary holds the gate's own run time. A worker
 ends when the runner is killed, and it stops its gate first. One backstop is
 for Linux only: at its hard exit a worker ends the child processes that are
 still there, and it finds them through `/proc`. The run stays serial, and a
