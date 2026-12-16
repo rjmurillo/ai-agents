@@ -81,7 +81,7 @@ def repo_ref(url: str) -> RepoRef | None:
     url = url.strip()
     host = common.remote_host(url)
     match = (_URL_PATH_RE if "://" in url else _SCP_PATH_RE).match(url)
-    if host is None or match is None:
+    if not host or not match:
         return None
     parts = match.group(1).strip("/").removesuffix(".git").split("/")
     if len(parts) < _OWNER_REPO_PARTS or not all(_NAME_RE.fullmatch(part) for part in parts[-2:]):

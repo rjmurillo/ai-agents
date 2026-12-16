@@ -67,7 +67,7 @@ class TestGetDiffFiles(DiffFileSelectionContract):
             stdout="changed.py\n../escape.py\nfoo/../bar.py\n",
         )
         with (
-            patch.object(core, "_git_root", return_value="/repo"),
+            patch.object(core, "git_root", return_value="/repo"),
             patch.object(core.subprocess, "run", return_value=completed),
         ):
             result = get_diff_files("main")

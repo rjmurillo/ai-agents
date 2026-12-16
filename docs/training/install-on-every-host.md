@@ -67,7 +67,7 @@ A green `CLI Smoke Result` check does not prove that a job ran. The `Smoke path 
 - **The job ran and passed**: its check shows success, and its log has a line that starts with `smoke gate OK:`.
 - **The job did not run**: its check shows skipped.
 
-The table in Goal records the runs by hand on 2026-11-11. Where the two tables differ, this table is the current claim. The host trees hold fewer skills and agents now than on 2026-11-11, so the numbers in Goal are higher. The skill totals in "Install on Hermes" are from an earlier count too, and this table is the current claim for Hermes.
+The table in Goal records the runs by hand on 2026-11-11. Where the two tables differ, this table is the current claim. The host trees hold fewer skills and agents now than on 2026-11-11, so the numbers in Goal are higher. The Hermes install check uses the pack counts from 2026-12-16.
 
 ## Before you start
 
@@ -394,7 +394,7 @@ Moving from two or three packs: 19 skills moved into two new packs (`project-too
 What to do depends on what you installed:
 
 - Both delivery and knowledge: reinstall delivery and knowledge over the old copies the way the Update step says, with `--force` after you read the findings. Then install quality and authoring with steps 1 to 3. The new delivery and knowledge packs no longer carry the moved skills, so skipping a new pack loses them. Count your skills afterwards (see "Check Hermes").
-- Only delivery: reinstall it the way the Update step says. Its remaining 29 skills keep working. Every skill that `/test` calls and Hermes ships stays in delivery; `security-scan` ships in delivery since 2026-12-15. To keep the 12 moved skills, install the quality pack.
+- Only delivery: reinstall it the way the Update step says. Its 23 skills keep working (2026-12-16). Every skill that `/test` calls and Hermes ships stays in delivery; `security-scan` ships in delivery since 2026-12-15. To keep the 12 moved skills, install the quality pack.
 - Only knowledge: reinstall it the way the Update step says. Replacing your old copy needs `--force`, though a fresh knowledge install no longer does. Its remaining 28 skills keep working. To keep the 6 moved skills, install the authoring pack. Without it, `retrospective` tells the agent to run `distill_artifact.py`, which you do not have.
 - Only quality: reinstall it the way the Update step says. `style-enforcement` is no longer in quality. It is now part of the `test` skill, which ships in delivery, so a quality-only install has no style check. Install the delivery pack to get it. A pre-commit hook that still calls `skills/style-enforcement/scripts/check_style.py` through `ptk_run.py` exits `2`. Change its path to `skills/test/scripts/check_style.py`.
 - Azure DevOps skills: `pipeline-validator` and `windows-image-updater` moved from delivery to their own pack, `project-toolkit-azure-devops`. To keep them, reinstall delivery the way the Update step says, then install the Azure DevOps pack (step 4). With an old delivery pack still installed, expect Hermes to list both skills twice. We did not measure the duplicate count for this move.
@@ -872,7 +872,7 @@ ls -d "${HERMES_HOME:-$HOME/.hermes}"/plugins/project-toolkit-authoring/skills/*
 ls -d "${HERMES_HOME:-$HOME/.hermes}"/plugins/project-toolkit-azure-devops/skills/*/ | wc -l
 ```
 
-Expect `29`, `28`, `12`, `6`, and `2` (77 skills total). Hermes gets skills only.
+Expect `23`, `20`, `10`, `5`, and `2` (60 skills total on 2026-12-16). Hermes gets skills only.
 
 Not run: a Hermes model turn that uses a skill. `hermes skills list` showed no plugin skills in our run, so do not use it as your check.
 

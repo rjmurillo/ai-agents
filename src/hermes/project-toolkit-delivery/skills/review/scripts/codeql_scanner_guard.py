@@ -61,7 +61,10 @@ _ACTIONS_SUFFIXES = (".yml", ".yaml")
 
 
 class GitError(RuntimeError):
-    """A git call needed by the pre-step failed. The message is safe to show."""
+    """Report a Git failure without exposing arguments or command output."""
+
+    def __init__(self, command: str, reason: str) -> None:
+        super().__init__(f"git {command} {reason}")
 
 
 def decode_path(raw: bytes) -> str:
@@ -121,11 +124,9 @@ def run_git(repo_root: Path, args: Sequence[str]) -> str:
             check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        message = f"git {args[0]} could not run"
-        raise GitError(message) from exc
+        raise GitError(args[0], "could not run") from exc
     if result.returncode != 0:
-        message = f"git {args[0]} failed"
-        raise GitError(message)
+        raise GitError(args[0], "failed")
     return decode_path(result.stdout)
 
 

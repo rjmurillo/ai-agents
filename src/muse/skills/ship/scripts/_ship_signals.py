@@ -82,8 +82,9 @@ class Cancellation:
             self.raise_pending()
 
     def _record(self, signum: int, _frame: FrameType | None) -> None:
-        if self._pending is None:
-            self._pending = signum
+        if self._pending is not None:
+            return
+        self._pending = signum
 
     def defer(self) -> None:
         """Record, never raise, any further cancelling signal."""

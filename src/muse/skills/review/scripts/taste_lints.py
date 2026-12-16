@@ -12,7 +12,6 @@ import functools
 import json
 import os
 import re
-import subprocess
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -21,27 +20,18 @@ from typing import TYPE_CHECKING, cast
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-# ADR-047 keeps this bootstrap inline because imports need sys.path first.
-# This file's own plugin lib wins when it holds the shared frontmatter parser,
-# so a foreign or older plugin root in the environment cannot shadow it. The
-# environment root is the fallback for a script copied outside its plugin.
-_PLUGIN_ROOT = os.environ.get("COPILOT_PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")
-_LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
-if _PLUGIN_ROOT and not os.path.isfile(_LIB_DIR / "hook_utilities" / "frontmatter_block.py"):
-    _LIB_DIR = Path(_PLUGIN_ROOT) / "lib"
+# The sibling module owns the plugin bootstrap and Git diff parsing for both scanners.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-if not os.path.isdir(_LIB_DIR):
-    _MISSING_LIB_MESSAGE = (
-        "Expected portability helper lib directory not found: "
-        f"{_LIB_DIR}. Set COPILOT_PLUGIN_ROOT or CLAUDE_PLUGIN_ROOT to the "
-        "plugin root, or run from an ai-agents checkout."
-    )
-    raise RuntimeError(_MISSING_LIB_MESSAGE)
-if str(_LIB_DIR) not in sys.path:
-    sys.path.insert(0, str(_LIB_DIR))
-
-from hook_utilities.frontmatter_block import split_frontmatter  # noqa: E402
-from hook_utilities.scan_rules import parse_scan_rules  # noqa: E402
+from scan_principles_core import (
+    get_diff_files,
+    get_diff_line_numbers,
+    git_root,
+    is_safe_path,
+    parse_scan_rules,
+    run_git,
+    split_frontmatter,
+)
 
 EXIT_SUCCESS = 0
 EXIT_ERROR = 1
@@ -197,7 +187,7 @@ def _git_root_for_cwd(cwd: str) -> str | None:
     root depends on the process working directory, which tests change.
     """
     try:
-        return _git_root()
+        return git_root(cwd=cwd)
     except RuntimeError:
         return None
 
@@ -285,16 +275,6 @@ class LintResult:
         return sum(1 for v in self.violations if v.severity == "warning")
 
 
-def is_safe_path(filepath: str) -> bool:
-    """Check if a path is safe from path traversal attacks (CWE-22).
-
-    For relative paths: rejects any path containing '..' in components.
-    For absolute paths: allows them (relies on OS permissions for access control).
-    """
-    # Absolute paths pass (rely on OS permissions); relative paths with '..' fail.
-    return os.path.isabs(filepath) or ".." not in Path(filepath).parts
-
-
 def get_staged_files() -> list[str]:
     """Get the sorted list of staged files from git.
 
@@ -302,7 +282,7 @@ def get_staged_files() -> list[str]:
     diff-scope and directory modes.
     """
     try:
-        stdout = _run_git(
+        stdout = run_git(
             ["diff", "--cached", "--name-only", "--diff-filter=ACM"],
             subject="git diff",
             unavailable="git is not available to list staged files",
@@ -312,179 +292,6 @@ def get_staged_files() -> list[str]:
     files = [f for f in stdout.splitlines() if f]
     # Filter out any paths with traversal attempts (CWE-22)
     return sorted(f for f in files if is_safe_path(f))
-
-
-# Bound git subprocess calls so a hung or wedged git process cannot stall the
-# diff-scope pre-flight indefinitely.
-_GIT_TIMEOUT_SECONDS = 30
-
-
-def _run_git(
-    args: list[str], *, subject: str, unavailable: str, suffix: str = "", cwd: str | None = None
-) -> str:
-    """Run git with the shared timeout and return its standard output.
-
-    Args:
-        args: Arguments after ``git``.
-        subject: Command label for the timeout and failure messages.
-        unavailable: Message for the case that git is not installed.
-        suffix: Text placed after the label in the timeout and failure messages.
-        cwd: Directory to run in, or None for the current directory.
-
-    Returns:
-        The standard output text of the git command.
-
-    Raises:
-        RuntimeError: git is unavailable, times out, or exits non-zero.
-    """
-    try:
-        result = subprocess.run(
-            ["git", *args],
-            capture_output=True,
-            check=True,
-            cwd=cwd,
-            encoding="utf-8",
-            errors="replace",
-            timeout=_GIT_TIMEOUT_SECONDS,
-        )
-    except FileNotFoundError as exc:
-        raise RuntimeError(unavailable) from exc
-    except subprocess.TimeoutExpired as exc:
-        message = f"{subject} timed out{suffix}"
-        raise RuntimeError(message) from exc
-    except subprocess.CalledProcessError as exc:
-        message = f"{subject} failed{suffix} (exit {exc.returncode})"
-        raise RuntimeError(message) from exc
-    return result.stdout
-
-
-def _git_root() -> str:
-    """Return the absolute path of the git working tree root.
-
-    A failure of git (unavailable, timeout, or a command failure such as a run
-    outside a repository) surfaces as ``RuntimeError`` from ``_run_git``.
-    Surfacing it stops the gate from silently anchoring diff paths to the wrong
-    place and linting zero files.
-
-    Returns:
-        The absolute path of the git working tree root.
-    """
-    return _run_git(
-        ["rev-parse", "--show-toplevel"],
-        subject="git rev-parse --show-toplevel",
-        unavailable="git is not available to compute --diff-scope",
-    ).strip()
-
-
-def get_diff_files(base: str) -> list[str]:
-    """Get list of files changed in the diff against a base branch.
-
-    Derives the list from `git diff --name-only <base>...HEAD`. Path traversal
-    candidates (CWE-22) are dropped, paths are anchored to the git root so they
-    resolve regardless of the process working directory, and the result is
-    sorted so output ordering is deterministic and consistent with the directory
-    and staged modes.
-
-    Git is unavailable or the diff command fails (for example an unknown base):
-    ``_run_git`` raises ``RuntimeError``. A git failure must not be mistaken for
-    an empty diff, which would let a standards pre-flight pass without linting.
-
-    Returns:
-        Sorted absolute paths of the changed files that pass the path safety check.
-
-    Raises:
-        ValueError: ``base`` is empty or starts with ``-`` (CWE-88 argument
-            injection: a leading dash would be parsed by git as an option).
-    """
-    if not base or base.startswith("-"):
-        message = f"invalid --diff-scope base: {base!r}"
-        raise ValueError(message)
-    root = _git_root()
-    stdout = _run_git(
-        ["diff", "--name-only", f"{base}...HEAD"],
-        subject="git diff",
-        unavailable="git is not available to compute --diff-scope",
-        suffix=f" for base {base!r}",
-    )
-    files = [f for f in stdout.splitlines() if f]
-    return sorted(os.path.join(root, f) for f in files if is_safe_path(f))
-
-
-def _parse_hunk_header(header: str) -> tuple[int, int]:
-    """Parse a unified-diff hunk header and return (start_line, line_count).
-
-    The header format is ``@@ -a,b +c,d @@`` where ``c`` is the starting line
-    in the new file and ``d`` is the number of lines in the hunk.  A missing
-    comma means the hunk is exactly one line (implicit count of 1).
-    """
-    match = re.search(r"\+(\d+)(?:,(\d+))?", header)
-    if not match:
-        return 0, 0
-    start = int(match.group(1))
-    count = int(match.group(2)) if match.group(2) is not None else 1
-    return start, count
-
-
-def _run_git_diff(base: str) -> str:
-    """Return the unified-diff output for *base*...HEAD.
-
-    A git failure surfaces as ``RuntimeError`` from ``_run_git`` so callers treat
-    an error as non-empty (fail safe: report violations rather than silently
-    skip them).
-
-    Returns:
-        The unified diff text with zero context lines.
-
-    Raises:
-        ValueError: ``base`` is empty or starts with ``-``.
-    """
-    if not base or base.startswith("-"):
-        message = f"invalid --diff-scope base: {base!r}"
-        raise ValueError(message)
-    return _run_git(
-        ["diff", "-U0", f"{base}...HEAD"],
-        subject="git diff",
-        unavailable="git is not available to compute diff lines",
-        suffix=f" for base {base!r}",
-        cwd=_git_root(),
-    )
-
-
-def get_diff_line_numbers(base: str) -> dict[str, set[int]]:
-    """Return a mapping of absolute file path to changed line numbers.
-
-    Each value is the set of *new-file* line numbers that appear in a unified
-    diff hunk for that file against ``base...HEAD``.  Only added or context
-    lines are counted; removed lines (prefixed with ``-``) are not in the new
-    file and are excluded.
-
-    When ``base`` is empty or ``None`` the function returns an empty dict so
-    callers treat every line as changed (no filtering).
-    """
-    if not base:
-        return {}
-    raw = _run_git_diff(base)
-    result: dict[str, set[int]] = {}
-    current_file: str | None = None
-    current_line = 0
-    root = _git_root()
-    for line in raw.splitlines():
-        if line.startswith("+++ "):
-            path = line[4:].strip()
-            path = path.removeprefix("b/")
-            abs_path = os.path.join(root, path)
-            current_file = abs_path if is_safe_path(path) else None
-            current_line = 0
-        elif line.startswith("@@ "):
-            start, _ = _parse_hunk_header(line)
-            current_line = start
-        elif current_file is not None and line.startswith("-"):
-            pass  # removed line; no position in new file
-        elif current_file is not None:
-            if current_line > 0:
-                result.setdefault(current_file, set()).add(current_line)
-            current_line += 1
-    return result
 
 
 def get_base_file_line_count(filepath: str) -> int:
@@ -1066,9 +873,9 @@ def _filter_violations_for_diff(
     for v in violations:
         if v.line == 0:
             try:
-                root = _git_root()
+                root = git_root()
                 rel = os.path.relpath(filepath, root)
-                old_text = _run_git(
+                old_text = run_git(
                     ["show", f"{diff_base}:{rel}"],
                     subject="git show",
                     unavailable="git is not available to read the base file",

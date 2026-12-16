@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # taste-lint: ignore file-size -- git diff-line helpers added for #4007 pushed
 # this file past 500 lines, and the #7483 opt-in helpers added to it. They
-# cannot be extracted without circular imports: they depend on _git_root,
+# cannot be extracted without circular imports: they depend on git_root,
 # _GIT_TIMEOUT_SECONDS, is_safe_path, and subprocess, all defined here. A
 # further split is tracked separately.
 """Core types, utilities, and git helpers for the golden-principles scanner.
@@ -43,6 +43,7 @@ if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
 from hook_utilities.frontmatter_block import FrontmatterStatus, split_frontmatter  # noqa: E402
+from hook_utilities.scan_rules import parse_scan_rules  # noqa: E402
 
 __all__ = [
     "AGENT_REQUIRED_SECTIONS",
@@ -70,10 +71,13 @@ __all__ = [
     "check_skill_model_adr080",
     "get_diff_files",
     "get_repo_files",
+    "git_root",
     "has_suppression",
     "is_safe_path",
+    "parse_scan_rules",
     "read_file_lines",
     "repo_adopts_principles",
+    "run_git",
     "split_frontmatter",
 ]
 
@@ -214,7 +218,7 @@ def get_repo_files(directory: str) -> list[str]:
     return sorted(files)
 
 
-def _run_git(
+def run_git(
     args: list[str], *, subject: str, unavailable: str, suffix: str = "", cwd: str | None = None
 ) -> str:
     """Run git with the shared timeout and return its standard output.
@@ -253,19 +257,20 @@ def _run_git(
     return result.stdout
 
 
-def _git_root() -> str:
+def git_root(*, cwd: str | None = None) -> str:
     """Return the absolute path of the git working tree root.
 
     A failure of git (unavailable, timeout, or a command failure such as a run
-    outside a repository) surfaces as ``RuntimeError`` from ``_run_git``.
+    outside a repository) surfaces as ``RuntimeError`` from ``run_git``.
     Surfacing it stops the gate from silently anchoring diff paths to the wrong
     place and scanning zero files.
 
     Returns:
         The absolute path of the git working tree root.
     """
-    return _run_git(
+    return run_git(
         ["rev-parse", "--show-toplevel"],
+        cwd=cwd,
         subject="git rev-parse --show-toplevel",
         unavailable="git is not available to compute --diff-scope",
     ).strip()
@@ -280,7 +285,7 @@ def get_diff_files(base: str) -> list[str]:
     sorted.
 
     Git is unavailable or the diff command fails (for example an unknown base):
-    ``_run_git`` raises ``RuntimeError``. A git failure must not be mistaken for
+    ``run_git`` raises ``RuntimeError``. A git failure must not be mistaken for
     an empty diff, which would let a standards pre-flight pass without scanning.
 
     Returns:
@@ -293,8 +298,8 @@ def get_diff_files(base: str) -> list[str]:
     if not base or base.startswith("-"):
         message = f"invalid --diff-scope base: {base!r}"
         raise ValueError(message)
-    root = _git_root()
-    stdout = _run_git(
+    root = git_root()
+    stdout = run_git(
         ["diff", "--name-only", f"{base}...HEAD"],
         subject="git diff",
         unavailable="git is not available to compute --diff-scope",
@@ -322,7 +327,7 @@ def _parse_hunk_header(header: str) -> tuple[int, int]:
 def _run_git_diff(base: str) -> str:
     """Return the unified-diff output for *base*...HEAD.
 
-    A git failure surfaces as ``RuntimeError`` from ``_run_git`` so callers can
+    A git failure surfaces as ``RuntimeError`` from ``run_git`` so callers can
     treat an error as non-empty (fail safe: report violations rather than
     silently skip them).
 
@@ -335,12 +340,12 @@ def _run_git_diff(base: str) -> str:
     if not base or base.startswith("-"):
         message = f"invalid --diff-scope base: {base!r}"
         raise ValueError(message)
-    return _run_git(
+    return run_git(
         ["diff", "-U0", f"{base}...HEAD"],
         subject="git diff",
         unavailable="git is not available to compute diff lines",
         suffix=f" for base {base!r}",
-        cwd=_git_root(),
+        cwd=git_root(),
     )
 
 
@@ -361,7 +366,7 @@ def get_diff_line_numbers(base: str) -> dict[str, set[int]]:
     result: dict[str, set[int]] = {}
     current_file: str | None = None
     current_line = 0
-    root = _git_root()
+    root = git_root()
     for line in raw.splitlines():
         if line.startswith("+++ "):
             path = line[4:].strip()
@@ -438,7 +443,7 @@ def base_adopts_principles(base: str) -> bool:
             ["git", "cat-file", "-e", f"{base}:{GOVERNANCE_DOC}"],
             capture_output=True,
             check=False,
-            cwd=_git_root(),
+            cwd=git_root(),
             timeout=_GIT_TIMEOUT_SECONDS,
         )
     except (OSError, RuntimeError, subprocess.TimeoutExpired):

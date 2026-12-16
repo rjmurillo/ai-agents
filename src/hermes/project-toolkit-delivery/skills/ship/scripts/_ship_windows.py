@@ -98,7 +98,7 @@ def command(argv: list[str]) -> list[str] | str | None:
     Raises:
         FileNotFoundError: When a bare program name is not on ``PATH`` on Windows.
     """
-    if not on_windows() or os.path.dirname(argv[0]):
+    if not on_windows() or os.path.split(argv[0])[0]:
         return argv
     found = find_program(argv[0])
     if found is None:

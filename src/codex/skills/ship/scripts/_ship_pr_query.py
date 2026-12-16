@@ -65,7 +65,10 @@ def github_pr(root: Path) -> PrQuery | common.Completed | str:
         return _NO_OPEN_PR
     raw_author = data.get("author")
     author = raw_author if isinstance(raw_author, dict) else {}
-    draft = data.get("isDraft") if isinstance(data.get("isDraft"), bool) else None
+    draft: bool | None = None
+    match data:
+        case {"isDraft": bool() as state}:
+            draft = state
     login = str(author.get("login") or "")
     target = str(data.get("baseRefName") or "")
     return (data["number"], str(data.get("url", "")), login, draft, target)
@@ -119,17 +122,19 @@ def ado_pr(root: Path, branch: str, base: str | None = None) -> PrQuery | common
     )
     if done.returncode != 0:
         return done
-    data = common.parse_json(done.stdout)
-    if not isinstance(data, list):
-        return "az returned no PR list"
-    if not data:
-        return _NO_OPEN_PR
-    chosen = _ado_row_for_base(data, base)
+    match common.parse_json(done.stdout):
+        case []:
+            return _NO_OPEN_PR
+        case list() as data:
+            chosen = _ado_row_for_base(data, base)
+        case _:
+            return "az returned no PR list"
     first = chosen if isinstance(chosen, dict) else {}
-    pr_id = first.get("pullRequestId")
-    if not isinstance(pr_id, int):
-        return "az returned no pullRequestId"
-    raw_repository = first.get("repository")
+    match first:
+        case {"pullRequestId": int() as pr_id}:
+            raw_repository = first.get("repository")
+        case _:
+            return "az returned no pullRequestId"
     repository = raw_repository if isinstance(raw_repository, dict) else {}
     web_url = str(repository.get("webUrl", ""))
     url = f"{web_url}/pullrequest/{pr_id}" if web_url else ""

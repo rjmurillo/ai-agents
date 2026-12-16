@@ -15,35 +15,14 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 from pathlib import Path
 
-# ADR-047: this file's own plugin lib wins. The environment root is the
-# fallback for a copy outside its plugin.
-_LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
-_PLUGIN_ROOT = os.environ.get("COPILOT_PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")
-if _PLUGIN_ROOT and not os.path.isfile(_LIB_DIR / "hook_utilities" / "scan_rules.py"):
-    _LIB_DIR = Path(_PLUGIN_ROOT) / "lib"
-if not os.path.isdir(_LIB_DIR):
-    _MISSING_LIB_MESSAGE = (
-        f"Plugin lib not found at {_LIB_DIR}. Set COPILOT_PLUGIN_ROOT or CLAUDE_PLUGIN_ROOT."
-    )
-    raise RuntimeError(_MISSING_LIB_MESSAGE)
-if str(_LIB_DIR) not in sys.path:
-    sys.path.insert(0, str(_LIB_DIR))
+# Import the sibling module for direct execution and importlib callers.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from hook_utilities.scan_rules import parse_scan_rules  # noqa: E402
-
-# Allow sibling-module import of scan_principles_core when this script is run
-# directly or loaded via importlib (tests). The scripts directory is not a
-# package, so sys.path must include it for a bare ``import`` to resolve.
-_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
-if _SCRIPTS_DIR not in sys.path:
-    sys.path.insert(0, _SCRIPTS_DIR)
-
-from scan_principles_core import (  # noqa: E402
+from scan_principles_core import (
     _AGENTS_PATH_PARTS,
     _SKILLS_PATH_PARTS,
     _WORKFLOWS_PATH_PARTS,
@@ -59,7 +38,6 @@ from scan_principles_core import (  # noqa: E402
     FrontmatterStatus,
     ScanResult,
     Violation,
-    _git_root,
     _has_path_parts,
     as_advisory,
     base_adopts_principles,
@@ -69,8 +47,10 @@ from scan_principles_core import (  # noqa: E402
     get_diff_files,
     get_diff_line_numbers,
     get_repo_files,
+    git_root,
     has_suppression,
     is_safe_path,
+    parse_scan_rules,
     read_file_lines,
     repo_adopts_principles,
     split_frontmatter,
@@ -91,28 +71,21 @@ def check_skill_frontmatter(filepath: str, lines: list[str]) -> list[Violation]:
         return []
 
     split = split_frontmatter("".join(lines))
-    if split.status is FrontmatterStatus.ABSENT:
-        return [
-            Violation(
-                rule="skill-frontmatter",
-                principle="GP-003",
-                severity="error",
-                file=filepath,
-                line=1,
-                message="SKILL.md missing YAML frontmatter",
-                remediation=(
-                    "AGENT_REMEDIATION: Add YAML frontmatter block at line 1.\n"
-                    "  ---\n"
-                    "  name: skill-name\n"
-                    "  version: 1.0.0\n"
-                    "  description: What it does and when to use it\n"
-                    "  license: MIT\n"
-                    "  ---"
-                ),
-            )
-        ]
-
     if not split.found:
+        if split.status is FrontmatterStatus.ABSENT:
+            message = "SKILL.md missing YAML frontmatter"
+            remediation = (
+                "AGENT_REMEDIATION: Add YAML frontmatter block at line 1.\n"
+                "  ---\n"
+                "  name: skill-name\n"
+                "  version: 1.0.0\n"
+                "  description: What it does and when to use it\n"
+                "  license: MIT\n"
+                "  ---"
+            )
+        else:
+            message = "SKILL.md has unclosed frontmatter block"
+            remediation = "AGENT_REMEDIATION: Close the frontmatter block with --- on its own line."
         return [
             Violation(
                 rule="skill-frontmatter",
@@ -120,10 +93,8 @@ def check_skill_frontmatter(filepath: str, lines: list[str]) -> list[Violation]:
                 severity="error",
                 file=filepath,
                 line=1,
-                message="SKILL.md has unclosed frontmatter block",
-                remediation=(
-                    "AGENT_REMEDIATION: Close the frontmatter block with --- on its own line."
-                ),
+                message=message,
+                remediation=remediation,
             )
         ]
 
@@ -460,7 +431,7 @@ def main() -> int:
         try:
             files = get_diff_files(args.diff_scope)
             diff_lines = get_diff_line_numbers(args.diff_scope)
-            adopted = repo_adopts_principles(_git_root()) or base_adopts_principles(args.diff_scope)
+            adopted = repo_adopts_principles(git_root()) or base_adopts_principles(args.diff_scope)
         except (ValueError, RuntimeError) as exc:
             print(f"golden-principles: {exc}", file=sys.stderr)
             return EXIT_ERROR

@@ -41,7 +41,8 @@ EXIT_ERROR = mod.EXIT_ERROR
 EXIT_VIOLATIONS = mod.EXIT_VIOLATIONS
 get_diff_line_numbers = mod.get_diff_line_numbers
 get_base_file_line_count = mod.get_base_file_line_count
-_parse_hunk_header = mod._parse_hunk_header
+core = sys.modules["scan_principles_core"]
+_parse_hunk_header = core._parse_hunk_header
 _filter_violations_for_diff = mod._filter_violations_for_diff
 _lint_file_rules = mod._lint_file_rules
 has_suppression = mod.has_suppression
@@ -673,14 +674,14 @@ class TestGetDiffFiles(DiffFileSelectionContract):
             stdout="z.py\na.py\nm.py\n",
         )
         with (
-            patch.object(mod, "_git_root", return_value="/repo"),
-            patch.object(mod.subprocess, "run", return_value=completed),
+            patch.object(core, "git_root", return_value="/repo"),
+            patch.object(subprocess, "run", return_value=completed),
         ):
             result = get_diff_files("main")
         assert result == ["/repo/a.py", "/repo/m.py", "/repo/z.py"]
 
     def test_raises_when_git_missing(self) -> None:
-        with patch.object(mod.subprocess, "run", side_effect=FileNotFoundError):
+        with patch.object(subprocess, "run", side_effect=FileNotFoundError):
             with pytest.raises(RuntimeError):
                 get_diff_files("main")
 
@@ -709,8 +710,8 @@ class TestGetDiffFiles(DiffFileSelectionContract):
             stdout="changed.py\n../escape.py\nfoo/../bar.py\n",
         )
         with (
-            patch.object(mod, "_git_root", return_value="/repo"),
-            patch.object(mod.subprocess, "run", return_value=completed),
+            patch.object(core, "git_root", return_value="/repo"),
+            patch.object(subprocess, "run", return_value=completed),
         ):
             result = get_diff_files("main")
         assert result == ["/repo/changed.py"]
@@ -873,8 +874,8 @@ class TestGetDiffLineNumbersTasteLints:
             "+bad\n"
         )
         with (
-            patch.object(mod, "_git_root", return_value="/repo"),
-            patch.object(mod, "_run_git_diff", return_value=diff_text),
+            patch.object(core, "git_root", return_value="/repo"),
+            patch.object(core, "_run_git_diff", return_value=diff_text),
         ):
             result = get_diff_line_numbers("main")
         assert result == {}
@@ -983,8 +984,8 @@ class TestFileLevelViolationAgainstBase:
         target.write_text("a\n", encoding="utf-8")
         violation = self._file_level(target)
         with (
-            patch.object(mod, "_git_root", return_value=str(tmp_path)),
-            patch.object(mod.subprocess, "run", side_effect=error),
+            patch.object(mod, "git_root", return_value=str(tmp_path)),
+            patch.object(subprocess, "run", side_effect=error),
         ):
             kept = _filter_violations_for_diff(
                 [violation], str(target), {str(target): set()}, "main"
@@ -996,7 +997,7 @@ class TestFileLevelViolationAgainstBase:
         target = tmp_path / "f.py"
         target.write_text("a\n", encoding="utf-8")
         violation = self._file_level(target)
-        with patch.object(mod, "_git_root", side_effect=RuntimeError("no repo")):
+        with patch.object(mod, "git_root", side_effect=RuntimeError("no repo")):
             kept = _filter_violations_for_diff(
                 [violation], str(target), {str(target): set()}, "main"
             )
@@ -1008,7 +1009,7 @@ class TestFileLevelViolationAgainstBase:
         target.write_text("a\n", encoding="utf-8")
         violation = self._file_level(target)
         with (
-            patch.object(mod, "_git_root", return_value=str(tmp_path)),
+            patch.object(mod, "git_root", return_value=str(tmp_path)),
             patch.object(mod.os.path, "relpath", side_effect=ValueError("other drive")),
         ):
             kept = _filter_violations_for_diff(
@@ -1030,8 +1031,8 @@ class TestFileLevelViolationAgainstBase:
         violation = self._file_level(target)
         completed = subprocess.CompletedProcess(args=[], returncode=0, stdout=base_text)
         with (
-            patch.object(mod, "_git_root", return_value=str(tmp_path)),
-            patch.object(mod.subprocess, "run", return_value=completed) as run,
+            patch.object(mod, "git_root", return_value=str(tmp_path)),
+            patch.object(subprocess, "run", return_value=completed) as run,
         ):
             kept = _filter_violations_for_diff(
                 [violation], str(target), {str(target): set()}, "main"
