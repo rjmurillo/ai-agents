@@ -24,6 +24,7 @@ from pathlib import Path
 
 from scripts.validation import check_agent_skill_docs as gate
 from tests.build_scripts.orphan_test_helpers import symlink_or_skip
+from tests.require_support import require, require_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -135,8 +136,9 @@ def test_real_repository_tree_passes():
     # templates independently so a missed or double-counted page fails here.
     skills = list((REPO_ROOT / "templates/skills").glob("*.SKILL.md.tmpl"))
     agents = list((REPO_ROOT / "templates/agents").glob("*.shared.md"))
-    assert skills and agents
-    assert report.examined == len(skills) + len(agents)
+    require(skills, "no canonical skill templates found")
+    require(agents, "no shared agent templates found")
+    require_equal(report.examined, len(skills) + len(agents))
 
 
 def test_symlinked_skill_counts_once(tmp_path):
