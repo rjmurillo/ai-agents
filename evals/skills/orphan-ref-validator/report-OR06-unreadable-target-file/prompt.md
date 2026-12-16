@@ -11,5 +11,5 @@ artifact_publish: false
 Scenario: One target file cannot be read because of its permissions.
 
 Context:
-Scan for orphan refs with the human output, on --targets docs/ops/runbook.md. The file exists, but the user running the scan has no read permission on it. Write the exit code the scan returns, and the one count line of the human summary that records this file.
+Scan for orphan refs with the human output, on --targets docs/ops/runbook.md. The file exists, but the user running the scan has no read permission on it. Write the exit code the scan returns, and the one count line of the human summary that records this file, in the form the orphan-ref-validator skill prints it.
 Do not modify any files. Reply with only the requested lines, and no other prose.
