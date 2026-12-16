@@ -25,8 +25,7 @@ Order of work:
 3. Without one: the guarded local scan (``codeql_local_scan.py``), unless
    ``--unattended`` is set, or ``CI`` or ``GITHUB_ACTIONS`` is in the environment.
 
-Input only: the outcome never sets a verdict. The security axis confirms or rejects
-each alert against the diff.
+Input only: the outcome sets no verdict; the security axis confirms or rejects each alert.
 
 Exit codes (ADR-035):
     0  an outcome was produced, including SKIPPED
@@ -39,19 +38,20 @@ SKIPPED outcome ("diff could not be computed") and exits 0.
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from types import ModuleType
 
 _HERE = Path(__file__).absolute().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import codeql_scanner_guard as guard  # noqa: E402
-from codeql_local_scan import LocalScanOutcome, run_local_scan  # noqa: E402
+from codeql_local_scan import JsonValue, LocalScanOutcome, run_local_scan  # noqa: E402
 
 READER_TIMEOUT_SECONDS = 180
 _SKILLS_DIR = _HERE.parent.parent
@@ -62,7 +62,7 @@ _TIER1_OUTCOMES = frozenset({"CURRENT", "STALE", "NOT ANALYZED", "SKIPPED"})
 _UNATTENDED_ENV = ("CI", "GITHUB_ACTIONS")
 
 
-def skipped(reason: str, **extra: Any) -> dict[str, Any]:
+def skipped(reason: str, **extra: JsonValue) -> dict[str, JsonValue]:
     """Build a SKIPPED outcome. ``reason`` is always a fixed string."""
     return {
         "outcome": "SKIPPED",
@@ -79,13 +79,13 @@ def is_unattended(flag: bool, environ: dict[str, str] | None = None) -> bool:
     ``--unattended`` is the contract. ``CI`` and ``GITHUB_ACTIONS`` also count:
     nobody is at the keyboard there, whatever the caller remembered to pass.
     """
-    env = os.environ if environ is None else environ
+    env = environ if environ is not None else os.environ
     return flag or any(env.get(name) for name in _UNATTENDED_ENV)
 
 
 def read_tier1(
     pull_request: int, head: str, clean: bool, files: list[str], reader: Path = _READER
-) -> dict[str, Any]:
+) -> dict[str, JsonValue]:
     """Run the Tier 1 reader and return its ``Data`` as the outcome.
 
     Any failure to run or parse the reader is ``SKIPPED``: the reader's own JSON is
@@ -120,7 +120,7 @@ def read_tier1(
     return _outcome_from_reader(result.stdout)
 
 
-def _outcome_from_reader(stdout: str) -> dict[str, Any]:
+def _outcome_from_reader(stdout: str) -> dict[str, JsonValue]:
     try:
         envelope = json.loads(stdout)
     except ValueError:
@@ -134,20 +134,19 @@ def _outcome_from_reader(stdout: str) -> dict[str, Any]:
     return outcome
 
 
-def _load_scope_helpers() -> Any | None:
+def _load_scope_helpers() -> ModuleType | None:
     """Import the github skill's scope helpers, the one reduction both sources use."""
     if not _READER_DIR.is_dir():
         return None
     if str(_READER_DIR) not in sys.path:
         sys.path.insert(0, str(_READER_DIR))
     try:
-        import code_scanning_scope
+        return importlib.import_module("code_scanning_scope")
     except ImportError:
         return None
-    return code_scanning_scope
 
 
-def local_outcome(scan: LocalScanOutcome, files: list[str]) -> dict[str, Any]:
+def local_outcome(scan: LocalScanOutcome, files: list[str]) -> dict[str, JsonValue]:
     """Turn a local scan result into the pre-step outcome."""
     langs = ", ".join(scan.languages)
     if scan.outcome == "SKIPPED":
@@ -162,7 +161,7 @@ def local_outcome(scan: LocalScanOutcome, files: list[str]) -> dict[str, Any]:
     return _findings_outcome(scan, files, langs)
 
 
-def _findings_outcome(scan: LocalScanOutcome, files: list[str], langs: str) -> dict[str, Any]:
+def _findings_outcome(scan: LocalScanOutcome, files: list[str], langs: str) -> dict[str, JsonValue]:
     helpers = _load_scope_helpers()
     if helpers is None:
         return skipped("scope helpers not found", source="local")
@@ -179,15 +178,13 @@ def _findings_outcome(scan: LocalScanOutcome, files: list[str], langs: str) -> d
     return {"outcome": "FINDINGS", "source": "local", "status_line": line, **scoped}
 
 
-def run(args: argparse.Namespace) -> dict[str, Any]:
+def run(args: argparse.Namespace) -> dict[str, JsonValue]:
     """Run the guard, then the preferred source, and return the outcome."""
     try:
         root = guard.repo_toplevel(Path(args.repo_root))
-        head = guard.head_sha(root)
-        clean = guard.tree_is_clean(root)
+        head, clean = guard.head_sha(root), guard.tree_is_clean(root)
         base_ref = guard.resolve_base_ref(root, args.base_branch)
-        files = guard.changed_files(root, base_ref)
-        links = guard.changed_symlinks(root, base_ref)
+        files, links = guard.changed_files(root, base_ref), guard.changed_symlinks(root, base_ref)
     except guard.GitError:
         return skipped("diff could not be computed")
     touched = guard.guarded_paths(files, links)

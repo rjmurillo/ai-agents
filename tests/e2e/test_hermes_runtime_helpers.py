@@ -164,6 +164,42 @@ def test_python_json_rejects_a_snippet_with_empty_stdout(tmp_path: Path) -> None
         hr.python_json(Path(sys.executable), "pass", {"PATH": "/usr/bin:/bin"}, cwd=tmp_path)
 
 
+_LISTED = {
+    "agent-plugin-project-toolkit-delivery-a3a6de36:review",
+    "agent-plugin-project-toolkit-delivery-a3a6de36:ship",
+    "agent-plugin-project-toolkit-quality-0f1e2d3c:codeql-scan",
+}
+
+
+def _expect_names(listed: set[str], pack: str, expected: set[str]) -> None:
+    found = hr.names_in_pack(listed, pack)
+    if found != expected:
+        pytest.fail(f"{pack}: {sorted(found)} != {sorted(expected)}")
+
+
+def test_names_in_pack_returns_the_skills_of_that_pack() -> None:
+    _expect_names(_LISTED, "project-toolkit-delivery", {"review", "ship"})
+
+
+def test_names_in_pack_leaves_out_a_skill_another_pack_lists() -> None:
+    _expect_names(_LISTED, "project-toolkit-quality", {"codeql-scan"})
+    _expect_names(_LISTED, "project-toolkit-knowledge", set())
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "agent-plugin-project-toolkit-delivery-extra-a3a6de36:review",
+        "project-toolkit-delivery:review",
+        "agent-plugin-project-toolkit-delivery-a3a6de36",
+        "agent-plugin-project-toolkit-delivery-a3a6de36:",
+        "review",
+    ],
+)
+def test_names_in_pack_ignores_a_name_outside_the_pack_namespace(name: str) -> None:
+    _expect_names({name}, "project-toolkit-delivery", set())
+
+
 _DELIVERY = "project-toolkit-delivery"
 _KNOWLEDGE = "project-toolkit-knowledge"
 _QUALITY = "project-toolkit-quality"

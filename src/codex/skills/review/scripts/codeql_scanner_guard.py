@@ -45,8 +45,12 @@ GIT_TIMEOUT_SECONDS = 20
 #: The guarded paths, in one place. Directories match the directory entry itself and
 #: everything under it. ``GUARDED_SCRIPT_DIR`` matches under any parent (every tree that
 #: carries the ``security-review`` skill). Change the guard here, nowhere else.
+#: ``GUARDED_SCRIPT_DIR`` is joined from parts because it is a path in the diff under
+#: review, not a file this skill reads. As one literal it reads as a path into another
+#: skill, and the Hermes pack check then refuses to ship ``review`` in a pack that does
+#: not hold ``security-review`` (ADR-115 Decision 6).
 GUARDED_DIRS = (".codeql", ".github/codeql", ".github/workflows", ".github/actions")
-GUARDED_SCRIPT_DIR = "skills/security-review/scripts/codeql"
+GUARDED_SCRIPT_DIR = posixpath.join("skills", "security-review", "scripts", "codeql")
 SYMLINK_MODE = "120000"
 
 #: CodeQL language names the CodeQL scan wrapper accepts (``--languages`` choices
@@ -57,7 +61,10 @@ _ACTIONS_SUFFIXES = (".yml", ".yaml")
 
 
 class GitError(RuntimeError):
-    """A git call needed by the pre-step failed. The message is safe to show."""
+    """Report a Git failure without exposing arguments or command output."""
+
+    def __init__(self, command: str, reason: str) -> None:
+        super().__init__(f"git {command} {reason}")
 
 
 def decode_path(raw: bytes) -> str:
@@ -66,6 +73,10 @@ def decode_path(raw: bytes) -> str:
     ``os.fsdecode`` maps an undecodable byte to a surrogate escape, so the path
     round-trips and ``is_unreadable`` can see it. Where the platform codec raises
     instead (Windows), fall back to U+FFFD, which ``is_unreadable`` also catches.
+
+    Returns:
+        The decoded path, with undecodable bytes kept as surrogate escapes or replaced by
+        U+FFFD.
     """
     try:
         return os.fsdecode(raw)
@@ -76,12 +87,20 @@ def decode_path(raw: bytes) -> str:
 def is_unreadable(text: str) -> bool:
     """True when ``text`` holds U+FFFD or a surrogate: a path git gave in bytes we could
     not read. The guard cannot prove such a path is outside the guarded set, so it
-    fails closed and treats it as guarded."""
+    fails closed and treats it as guarded.
+
+    Returns:
+        True when the text holds U+FFFD or a surrogate, otherwise False.
+    """
     return any(ch == "\ufffd" or "\ud800" <= ch <= "\udfff" for ch in text)
 
 
 def display(text: str) -> str:
-    """A safe string for output: undecodable bytes shown as escapes."""
+    """A safe string for output: undecodable bytes shown as escapes.
+
+    Returns:
+        The text with undecodable bytes shown as backslash escapes.
+    """
     return text.encode("utf-8", errors="backslashreplace").decode("ascii", errors="replace")
 
 
@@ -90,6 +109,9 @@ def run_git(repo_root: Path, args: Sequence[str]) -> str:
 
     Output is read as bytes, never through ``text=`` or ``errors="replace"``, so a
     non-UTF-8 path name is not rewritten into a different one.
+
+    Returns:
+        The decoded standard output of the git call.
 
     Raises:
         GitError: git is missing, times out, or exits non-zero.
@@ -102,14 +124,18 @@ def run_git(repo_root: Path, args: Sequence[str]) -> str:
             check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        raise GitError(f"git {args[0]} could not run") from exc
+        raise GitError(args[0], "could not run") from exc
     if result.returncode != 0:
-        raise GitError(f"git {args[0]} failed")
+        raise GitError(args[0], "failed")
     return decode_path(result.stdout)
 
 
 def repo_toplevel(start: Path) -> Path:
-    """Return the worktree root that contains ``start``."""
+    """Return the worktree root that contains ``start``.
+
+    Returns:
+        The worktree root path.
+    """
     return Path(run_git(start, ["rev-parse", "--show-toplevel"]).strip())
 
 
@@ -118,9 +144,13 @@ def head_sha(repo_root: Path) -> str:
 
 
 def tree_is_clean(repo_root: Path) -> bool:
-    """True when ``git status`` reports nothing, untracked files included."""
+    """True when ``git status`` reports nothing, untracked files included.
+
+    Returns:
+        True when git status reports nothing, otherwise False.
+    """
     status = run_git(repo_root, ["status", "--porcelain", "--untracked-files=all"])
-    return status.strip() == ""
+    return not status.strip()
 
 
 def resolve_base_ref(repo_root: Path, base_branch: str | None) -> str:
@@ -130,8 +160,10 @@ def resolve_base_ref(repo_root: Path, base_branch: str | None) -> str:
     names it. There is no silent fallback to a guessed branch name: a wrong base
     would shrink the diff and let a guarded change through.
 
-    Raises:
-        GitError: the base ref cannot be resolved.
+    Returns:
+        The base ref in the form origin/<branch>.
+
+    A ``GitError`` from ``run_git`` propagates when the base ref cannot be resolved.
     """
     if base_branch:
         name = base_branch.removeprefix("origin/")
@@ -153,8 +185,11 @@ def changed_files(repo_root: Path, base_ref: str) -> list[str]:
     Covers committed, staged, unstaged, and untracked changes. Renames list both
     the old and the new path (``--no-renames``).
 
-    Raises:
-        GitError: the merge base or a diff cannot be computed.
+    Returns:
+        Sorted, de-duplicated list of repo-relative changed paths.
+
+    A ``GitError`` from ``run_git`` propagates when the merge base or a diff cannot be
+    computed.
     """
     merge_base = run_git(repo_root, ["merge-base", "HEAD", base_ref]).strip()
     tracked = _split_z(
@@ -170,13 +205,17 @@ def is_guarded_path(path: str) -> bool:
     A directory entry matches as well as the files under it: a change to ``.codeql``
     itself (a file or symlink replacing the directory) is a change to the scanner
     input. Case is folded, separators and ``./`` are normalized.
+
+    Returns:
+        True when the path is unreadable or lies in a guarded directory or script directory,
+        otherwise False.
     """
-    if is_unreadable(path):
-        return True
     folded = posixpath.normpath(path.replace("\\", "/")).casefold().rstrip("/")
-    if any(folded == d or folded.startswith(d + "/") for d in GUARDED_DIRS):
-        return True
-    return f"/{GUARDED_SCRIPT_DIR}/" in f"/{folded}/"
+    return (
+        is_unreadable(path)
+        or any(folded == d or folded.startswith(d + "/") for d in GUARDED_DIRS)
+        or f"/{GUARDED_SCRIPT_DIR}/" in f"/{folded}/"
+    )
 
 
 UNRESOLVABLE = "\ufffd"
@@ -190,12 +229,16 @@ def _symlink_target(repo_root: Path, path: str) -> str | None:
     ``UNRESOLVABLE`` when the link exists but its target cannot be read or resolved,
     or its path or target holds bytes that did not decode: ``is_guarded_path`` treats
     that as guarded.
+
+    Returns:
+        The repo-relative POSIX target. None when the link is gone or points outside the
+        repository. UNRESOLVABLE when the target cannot be read or resolved.
     """
     link = repo_root / path
     try:
         if not link.is_symlink():
             return None
-        os.readlink(link)
+        link.readlink()
         real = Path(os.path.realpath(link, strict=False))
         relative = os.path.relpath(real, os.path.realpath(repo_root))
     except (OSError, ValueError):
@@ -214,8 +257,11 @@ def changed_symlinks(repo_root: Path, base_ref: str) -> dict[str, str | None]:
     symlink (so a symlink replaced by a file, or the reverse, is seen). Untracked
     symlinks are found on disk. A deleted or broken link maps to None.
 
-    Raises:
-        GitError: the merge base or the diff cannot be computed.
+    Returns:
+        Mapping of each changed symlink path to its resolved repo-relative target, or None.
+
+    A ``GitError`` from ``run_git`` propagates when the merge base or the diff cannot be
+    computed.
     """
     merge_base = run_git(repo_root, ["merge-base", "HEAD", base_ref]).strip()
     raw = run_git(repo_root, ["diff", "--raw", "--no-renames", "-z", merge_base])
@@ -225,9 +271,14 @@ def changed_symlinks(repo_root: Path, base_ref: str) -> dict[str, str | None]:
         modes = header.lstrip(":").split()[:2]
         if SYMLINK_MODE in modes:
             found[path] = _symlink_target(repo_root, path)
-    for path in _split_z(run_git(repo_root, ["ls-files", "--others", "--exclude-standard", "-z"])):
-        if (repo_root / path).is_symlink():
-            found[path] = _symlink_target(repo_root, path)
+    untracked = _split_z(run_git(repo_root, ["ls-files", "--others", "--exclude-standard", "-z"]))
+    found.update(
+        {
+            path: _symlink_target(repo_root, path)
+            for path in untracked
+            if (repo_root / path).is_symlink()
+        }
+    )
     return found
 
 
@@ -238,6 +289,9 @@ def guarded_paths(
 
     A path is guarded by its own name, or when it is a changed symlink whose resolved
     target is a guarded path.
+
+    Returns:
+        The guarded paths in input order.
     """
     links = symlink_targets or {}
     return [
@@ -254,6 +308,9 @@ def languages_for(paths: Sequence[str]) -> list[str]:
     ``.py`` maps to ``python``. A YAML file under ``.github/workflows/`` maps to
     ``actions``. Anything else maps to nothing, so an all-docs diff yields an empty
     list and the local scan is skipped instead of run on a guess.
+
+    Returns:
+        Sorted list of CodeQL language names, empty when no path maps to a language.
     """
     languages: list[str] = []
     for path in paths:

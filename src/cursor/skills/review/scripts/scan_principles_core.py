@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # taste-lint: ignore file-size -- git diff-line helpers added for #4007 pushed
 # this file past 500 lines, and the #7483 opt-in helpers added to it. They
-# cannot be extracted without circular imports: they depend on _git_root,
+# cannot be extracted without circular imports: they depend on git_root,
 # _GIT_TIMEOUT_SECONDS, is_safe_path, and subprocess, all defined here. A
 # further split is tracked separately.
 """Core types, utilities, and git helpers for the golden-principles scanner.
@@ -33,46 +33,51 @@ if _PLUGIN_ROOT and not os.path.isfile(_LIB_DIR / "hook_utilities" / "frontmatte
     _LIB_DIR = Path(_PLUGIN_ROOT) / "lib"
 
 if not os.path.isdir(_LIB_DIR):
-    raise RuntimeError(
+    _MISSING_LIB_MESSAGE = (
         "Expected portability helper lib directory not found: "
         f"{_LIB_DIR}. Set COPILOT_PLUGIN_ROOT or CLAUDE_PLUGIN_ROOT to the "
         "plugin root, or run from an ai-agents checkout."
     )
+    raise RuntimeError(_MISSING_LIB_MESSAGE)
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
 from hook_utilities.frontmatter_block import FrontmatterStatus, split_frontmatter  # noqa: E402
+from hook_utilities.scan_rules import parse_scan_rules  # noqa: E402
 
 __all__ = [
-    "EXIT_SUCCESS",
-    "EXIT_ERROR",
-    "EXIT_VIOLATIONS",
-    "SUPPRESSION_PATTERN",
-    "ALL_RULES",
-    "REQUIRED_SKILL_FIELDS",
     "AGENT_REQUIRED_SECTIONS",
-    "SHA_PIN_PATTERN",
-    "TAG_PIN_PATTERN",
+    "ALL_RULES",
+    "EXIT_ERROR",
+    "EXIT_SUCCESS",
+    "EXIT_VIOLATIONS",
     "FIRST_PARTY_ACTIONS",
-    "Violation",
-    "ScanResult",
-    "is_safe_path",
-    "read_file_lines",
-    "has_suppression",
-    "get_repo_files",
-    "get_diff_files",
+    "GOVERNANCE_DOC",
+    "REPO_POLICY_RULES",
+    "REQUIRED_SKILL_FIELDS",
+    "SHA_PIN_PATTERN",
+    "SUPPRESSION_PATTERN",
+    "TAG_PIN_PATTERN",
     "_ALLOWED_MODEL_ALIASES",
     "_COST_EXCEPTION_ALIASES",
     "_MODEL_FIELD_RE",
-    "_check_skill_model_adr080",
-    "check_script_language",
-    "check_agent_definition",
-    "GOVERNANCE_DOC",
-    "REPO_POLICY_RULES",
-    "repo_adopts_principles",
-    "base_adopts_principles",
-    "as_advisory",
     "FrontmatterStatus",
+    "ScanResult",
+    "Violation",
+    "as_advisory",
+    "base_adopts_principles",
+    "check_agent_definition",
+    "check_script_language",
+    "check_skill_model_adr080",
+    "get_diff_files",
+    "get_repo_files",
+    "git_root",
+    "has_suppression",
+    "is_safe_path",
+    "parse_scan_rules",
+    "read_file_lines",
+    "repo_adopts_principles",
+    "run_git",
     "split_frontmatter",
 ]
 
@@ -162,10 +167,7 @@ class ScanResult:
 
 def is_safe_path(filepath: str) -> bool:
     """Check if a path is safe from path traversal attacks (CWE-22)."""
-    if os.path.isabs(filepath):
-        return True
-    parts = Path(filepath).parts
-    return ".." not in parts
+    return os.path.isabs(filepath) or ".." not in Path(filepath).parts
 
 
 def _path_parts(filepath: str) -> tuple[str, ...]:
@@ -196,11 +198,8 @@ def read_file_lines(filepath: str) -> list[str]:
 
 def has_suppression(lines: list[str], rule: str) -> bool:
     """Check if file has a suppression comment for the given rule."""
-    for line in lines[:10]:
-        match = SUPPRESSION_PATTERN.search(line)
-        if match and match.group(1) == rule:
-            return True
-    return False
+    matches = (SUPPRESSION_PATTERN.search(line) for line in lines[:10])
+    return any(match is not None and match.group(1) == rule for match in matches)
 
 
 def get_repo_files(directory: str) -> list[str]:
@@ -210,7 +209,7 @@ def get_repo_files(directory: str) -> list[str]:
         dirs[:] = [
             d
             for d in dirs
-            if not d.startswith(".") or d in (".claude", ".agents", ".project-toolkit", ".github")
+            if not d.startswith(".") or d in {".claude", ".agents", ".project-toolkit", ".github"}
         ]
         for filename in filenames:
             filepath = os.path.join(root, filename)
@@ -219,31 +218,62 @@ def get_repo_files(directory: str) -> list[str]:
     return sorted(files)
 
 
-def _git_root() -> str:
-    """Return the absolute path of the git working tree root.
+def run_git(
+    args: list[str], *, subject: str, unavailable: str, suffix: str = "", cwd: str | None = None
+) -> str:
+    """Run git with the shared timeout and return its standard output.
+
+    Args:
+        args: Arguments after ``git``.
+        subject: Command label for the timeout and failure messages.
+        unavailable: Message for the case that git is not installed.
+        suffix: Text placed after the label in the timeout and failure messages.
+        cwd: Directory to run in, or None for the current directory.
+
+    Returns:
+        The standard output text of the git command.
 
     Raises:
-        RuntimeError: git is unavailable, times out, or the command fails (for
-            example when run outside a repository). Surfacing the failure stops
-            the gate from silently anchoring diff paths to the wrong place and
-            scanning zero files.
+        RuntimeError: git is unavailable, times out, or exits non-zero.
     """
     try:
         result = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
+            ["git", *args],
             capture_output=True,
             check=True,
+            cwd=cwd,
             encoding="utf-8",
             errors="replace",
             timeout=_GIT_TIMEOUT_SECONDS,
         )
     except FileNotFoundError as exc:
-        raise RuntimeError("git is not available to compute --diff-scope") from exc
+        raise RuntimeError(unavailable) from exc
     except subprocess.TimeoutExpired as exc:
-        raise RuntimeError("git rev-parse --show-toplevel timed out") from exc
+        message = f"{subject} timed out{suffix}"
+        raise RuntimeError(message) from exc
     except subprocess.CalledProcessError as exc:
-        raise RuntimeError(f"git rev-parse --show-toplevel failed (exit {exc.returncode})") from exc
-    return result.stdout.strip()
+        message = f"{subject} failed{suffix} (exit {exc.returncode})"
+        raise RuntimeError(message) from exc
+    return result.stdout
+
+
+def git_root(*, cwd: str | None = None) -> str:
+    """Return the absolute path of the git working tree root.
+
+    A failure of git (unavailable, timeout, or a command failure such as a run
+    outside a repository) surfaces as ``RuntimeError`` from ``run_git``.
+    Surfacing it stops the gate from silently anchoring diff paths to the wrong
+    place and scanning zero files.
+
+    Returns:
+        The absolute path of the git working tree root.
+    """
+    return run_git(
+        ["rev-parse", "--show-toplevel"],
+        cwd=cwd,
+        subject="git rev-parse --show-toplevel",
+        unavailable="git is not available to compute --diff-scope",
+    ).strip()
 
 
 def get_diff_files(base: str) -> list[str]:
@@ -254,32 +284,28 @@ def get_diff_files(base: str) -> list[str]:
     resolve regardless of the process working directory, and the result is
     sorted.
 
+    Git is unavailable or the diff command fails (for example an unknown base):
+    ``run_git`` raises ``RuntimeError``. A git failure must not be mistaken for
+    an empty diff, which would let a standards pre-flight pass without scanning.
+
+    Returns:
+        Sorted absolute paths of the changed files that pass the path safety check.
+
     Raises:
         ValueError: ``base`` is empty or starts with ``-`` (CWE-88 argument
             injection: a leading dash would be parsed by git as an option).
-        RuntimeError: git is unavailable or the diff command fails (for example
-            an unknown base). A git failure must not be mistaken for an empty
-            diff, which would let a standards pre-flight pass without scanning.
     """
     if not base or base.startswith("-"):
-        raise ValueError(f"invalid --diff-scope base: {base!r}")
-    root = _git_root()
-    try:
-        result = subprocess.run(
-            ["git", "diff", "--name-only", f"{base}...HEAD"],
-            capture_output=True,
-            check=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=_GIT_TIMEOUT_SECONDS,
-        )
-    except FileNotFoundError as exc:
-        raise RuntimeError("git is not available to compute --diff-scope") from exc
-    except subprocess.TimeoutExpired as exc:
-        raise RuntimeError(f"git diff timed out for base {base!r}") from exc
-    except subprocess.CalledProcessError as exc:
-        raise RuntimeError(f"git diff failed for base {base!r} (exit {exc.returncode})") from exc
-    files = [f for f in result.stdout.splitlines() if f]
+        message = f"invalid --diff-scope base: {base!r}"
+        raise ValueError(message)
+    root = git_root()
+    stdout = run_git(
+        ["diff", "--name-only", f"{base}...HEAD"],
+        subject="git diff",
+        unavailable="git is not available to compute --diff-scope",
+        suffix=f" for base {base!r}",
+    )
+    files = [f for f in stdout.splitlines() if f]
     return sorted(os.path.join(root, f) for f in files if is_safe_path(f))
 
 
@@ -301,29 +327,26 @@ def _parse_hunk_header(header: str) -> tuple[int, int]:
 def _run_git_diff(base: str) -> str:
     """Return the unified-diff output for *base*...HEAD.
 
-    Raises ``RuntimeError`` on git failure so callers can treat an error as
-    non-empty (fail safe: report violations rather than silently skip them).
+    A git failure surfaces as ``RuntimeError`` from ``run_git`` so callers can
+    treat an error as non-empty (fail safe: report violations rather than
+    silently skip them).
+
+    Returns:
+        The unified diff text with zero context lines.
+
+    Raises:
+        ValueError: ``base`` is empty or starts with ``-``.
     """
     if not base or base.startswith("-"):
-        raise ValueError(f"invalid --diff-scope base: {base!r}")
-    root = _git_root()
-    try:
-        result = subprocess.run(
-            ["git", "diff", "-U0", f"{base}...HEAD"],
-            capture_output=True,
-            check=True,
-            cwd=root,
-            encoding="utf-8",
-            errors="replace",
-            timeout=_GIT_TIMEOUT_SECONDS,
-        )
-    except FileNotFoundError as exc:
-        raise RuntimeError("git is not available to compute diff lines") from exc
-    except subprocess.TimeoutExpired as exc:
-        raise RuntimeError(f"git diff timed out for base {base!r}") from exc
-    except subprocess.CalledProcessError as exc:
-        raise RuntimeError(f"git diff failed for base {base!r} (exit {exc.returncode})") from exc
-    return result.stdout
+        message = f"invalid --diff-scope base: {base!r}"
+        raise ValueError(message)
+    return run_git(
+        ["diff", "-U0", f"{base}...HEAD"],
+        subject="git diff",
+        unavailable="git is not available to compute diff lines",
+        suffix=f" for base {base!r}",
+        cwd=git_root(),
+    )
 
 
 def get_diff_line_numbers(base: str) -> dict[str, set[int]]:
@@ -343,12 +366,11 @@ def get_diff_line_numbers(base: str) -> dict[str, set[int]]:
     result: dict[str, set[int]] = {}
     current_file: str | None = None
     current_line = 0
-    root = _git_root()
+    root = git_root()
     for line in raw.splitlines():
         if line.startswith("+++ "):
             path = line[4:].strip()
-            if path.startswith("b/"):
-                path = path[2:]
+            path = path.removeprefix("b/")
             abs_path = os.path.join(root, path)
             current_file = abs_path if is_safe_path(path) else None
             current_line = 0
@@ -371,7 +393,7 @@ def get_diff_line_numbers(base: str) -> dict[str, set[int]]:
 def check_script_language(filepath: str, lines: list[str]) -> list[Violation]:
     """GP-001: No new .sh or .bash files."""
     suffix = Path(filepath).suffix
-    if suffix not in (".sh", ".bash"):
+    if suffix not in {".sh", ".bash"}:
         return []
     if has_suppression(lines, "script-language"):
         return []
@@ -421,7 +443,7 @@ def base_adopts_principles(base: str) -> bool:
             ["git", "cat-file", "-e", f"{base}:{GOVERNANCE_DOC}"],
             capture_output=True,
             check=False,
-            cwd=_git_root(),
+            cwd=git_root(),
             timeout=_GIT_TIMEOUT_SECONDS,
         )
     except (OSError, RuntimeError, subprocess.TimeoutExpired):
@@ -442,7 +464,7 @@ def as_advisory(violation: Violation) -> Violation:
     )
 
 
-def _check_skill_model_adr080(filepath: str, frontmatter: str) -> list[Violation]:
+def check_skill_model_adr080(filepath: str, frontmatter: str) -> list[Violation]:
     """ADR-080: validate model field in skill frontmatter when present.
 
     Blank values, versioned ids, non-cost-exception aliases, and aliases
@@ -452,7 +474,7 @@ def _check_skill_model_adr080(filepath: str, frontmatter: str) -> list[Violation
     if not model_match:
         return []
     model_value = model_match.group(1).strip()
-    if model_value == "":
+    if not model_value:
         return [
             Violation(
                 rule="skill-frontmatter",
@@ -542,13 +564,12 @@ def _check_skill_model_adr080(filepath: str, frontmatter: str) -> list[Violation
 
 def check_agent_definition(filepath: str, lines: list[str]) -> list[Violation]:
     """GP-004: Agent definitions must have required frontmatter."""
-    if not filepath.endswith(".md"):
-        return []
-    if not _has_path_parts(filepath, _marker_parts(_AGENTS_PATH_MARKER)):
-        return []
-    if Path(filepath).name in ("CLAUDE.md",):
-        return []
-    if has_suppression(lines, "agent-definition"):
+    if (
+        not filepath.endswith(".md")
+        or not _has_path_parts(filepath, _marker_parts(_AGENTS_PATH_MARKER))
+        or Path(filepath).name == "CLAUDE.md"
+        or has_suppression(lines, "agent-definition")
+    ):
         return []
 
     split = split_frontmatter("".join(lines))
