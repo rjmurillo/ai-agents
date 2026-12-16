@@ -1,0 +1,104 @@
+{
+  "splits": {
+    "train": [
+      "S5",
+      "S6",
+      "e2e-PT-05",
+      "report-TS02-workflow-only-type-line"
+    ],
+    "sel": [
+      "S1",
+      "S2",
+      "S3",
+      "S4",
+      "S7",
+      "S8",
+      "e2e-PT-06",
+      "report-TS01-docs-only-type-line",
+      "report-TS05-gate5-both-triggers-skip",
+      "report-TS06-dx-trigger-config-error",
+      "report-TS07-gate5-doc-accuracy-unrun",
+      "report-TS09-gate1-fail-summary-table",
+      "report-TS10-hook-diff-routing",
+      "report-TS11-workflow-call-effect",
+      "report-TS12-handoff-after-green",
+      "verdict-BL-H14",
+      "verdict-BL-H21",
+      "verdict-BL-T22"
+    ]
+  },
+  "exposed": [],
+  "seed": "test",
+  "sel_ratio": "0.8",
+  "split_fingerprint": "654729ea9fe1a4c55d51eaacee33882bec87eb5a771fe6606ead35b6403b1aa2",
+  "corpus_sha256": "09aef45d4e883c23e9136da974ff5ed84b864b020574b5a2c0cade77e2b477f1",
+  "sel_budget": 3,
+  "tasks": {
+    "S1": {
+      "gated": false
+    },
+    "S2": {
+      "gated": false
+    },
+    "S3": {
+      "gated": false
+    },
+    "S4": {
+      "gated": false
+    },
+    "S5": {
+      "gated": false
+    },
+    "S6": {
+      "gated": false
+    },
+    "S7": {
+      "gated": false
+    },
+    "S8": {
+      "gated": false
+    },
+    "e2e-PT-05": {
+      "gated": true
+    },
+    "e2e-PT-06": {
+      "gated": true
+    },
+    "report-TS01-docs-only-type-line": {
+      "gated": true
+    },
+    "report-TS02-workflow-only-type-line": {
+      "gated": true
+    },
+    "report-TS05-gate5-both-triggers-skip": {
+      "gated": true
+    },
+    "report-TS06-dx-trigger-config-error": {
+      "gated": true
+    },
+    "report-TS07-gate5-doc-accuracy-unrun": {
+      "gated": true
+    },
+    "report-TS09-gate1-fail-summary-table": {
+      "gated": true
+    },
+    "report-TS10-hook-diff-routing": {
+      "gated": true
+    },
+    "report-TS11-workflow-call-effect": {
+      "gated": true
+    },
+    "report-TS12-handoff-after-green": {
+      "gated": true
+    },
+    "verdict-BL-H14": {
+      "gated": true
+    },
+    "verdict-BL-H21": {
+      "gated": true
+    },
+    "verdict-BL-T22": {
+      "gated": true
+    }
+  }
+}
