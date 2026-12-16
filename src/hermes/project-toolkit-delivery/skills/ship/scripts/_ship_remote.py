@@ -1,0 +1,120 @@
+"""Parse and classify a git remote URL for the ship scripts (ADR-127 decision 3 item 4).
+
+Stdlib only, Python 3.10 floor. ``_ship_common`` loads this file by path and re-exports
+``remote_host``, ``classify_host``, and ``CHILD_ENV_DROP``; ``clean`` calls ``strip_userinfo``.
+"""
+
+from __future__ import annotations
+
+import re
+import string
+
+# ADR-127 decision 3 item 4: a remote URL must match an allowed scheme list.
+# git also accepts transports such as ext::, file://, and git://; none of
+# them is a GitHub or Azure DevOps remote, so they are refused.
+ALLOWED_URL_SCHEMES = frozenset({"https", "ssh"})
+# The authority ends at the first /, ?, or # (RFC 3986), so an @ after it
+# is path, query, or fragment, never userinfo.
+_URL_HOST_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*)://(?:[^/?#@]*@)?([^/?#:\s]+)")
+_SCP_HOST_RE = re.compile(r"^(?:[^@/:\s]+@)?([^/:\s]+):(?![/:])\S")
+# One or more DNS labels: letters, digits, inner dashes. No empty label,
+# no trailing dot, no bracket literal, at least two characters in all.
+_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+_PLAIN_HOST_RE = re.compile(rf"^(?=.{{2,253}}$){_LABEL}(?:\.{_LABEL})*$")
+_ADO_HOSTS = frozenset({"dev.azure.com", "ssh.dev.azure.com"})
+# Variables that would point a child at another repository or host than the
+# checkout and its origin (ADR-127 decision 3 item 6). Calls that do not read
+# the origin remote, such as gh api, name the host with --hostname instead.
+# Git configuration (GIT_CONFIG_*, GIT_SSH_COMMAND) is user setup, not a
+# target, and passes through.
+CHILD_ENV_DROP = frozenset(
+    {
+        "GH_REPO",
+        "GH_HOST",
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_NAMESPACE",
+    }
+)
+
+
+def remote_host(url: str) -> str | None:
+    """Return the lowercase host of a git remote URL, or None when it is not allowed.
+
+    Allowed forms: ``https://`` and ``ssh://`` URLs, and the scp-like
+    ``[user@]host:path`` form. A local path, another scheme, and a transport
+    such as ``ext::`` all return None.
+
+    Returns:
+        The lowercase host, or None when the URL is not allowed.
+    """
+    url = url.strip()
+    if "://" in url:
+        match = _URL_HOST_RE.match(url)
+        if match is None or match.group(1).lower() not in ALLOWED_URL_SCHEMES:
+            return None
+        return _plain_host(match.group(2).lower())
+    if url.startswith(("/", ".", "~")):
+        return None
+    match = _SCP_HOST_RE.match(url)
+    return _plain_host(match.group(1).lower()) if match else None
+
+
+def _plain_host(host: str) -> str | None:
+    """Return ``host`` when it is a plain DNS-style name, else None.
+
+    A host is at least two characters, starts with a letter or digit, and
+    holds only letters, digits, dots, and dashes. That refuses a Windows
+    drive path (C:\\repo), an ssh option (-oX=y:z), and a bracket literal.
+
+    Returns:
+        ``host`` when it is a plain DNS-style name, else None.
+    """
+    return host if _PLAIN_HOST_RE.fullmatch(host) else None
+
+
+def classify_host(host: str) -> str:
+    """Map a parsed host to ``ado`` or ``github``. Matches the host, not a substring.
+
+    Returns:
+        ``ado`` or ``github``.
+    """
+    if host in _ADO_HOSTS or host.endswith(".visualstudio.com"):
+        return "ado"
+    return "github"
+
+
+# A token ends only at ASCII whitespace. Unicode spaces and control
+# characters stay inside it, so a password holding one is still cut.
+_ASCII_SPACE = frozenset(string.whitespace)
+
+
+def strip_userinfo(text: str) -> str:
+    """Drop everything between ``://`` and the last ``@`` of the same token.
+
+    A token is the run of non-space characters after ``://``. Cutting to the
+    last ``@`` removes a password that itself holds ``@`` or ``/``, at any
+    length. A path segment holding ``@`` is over-redacted; that is the safe
+    side. One pass over the text, so a long value stays linear.
+
+    Returns:
+        ``text`` with the userinfo of every URL removed.
+    """
+    out: list[str] = []
+    start = 0
+    while True:
+        marker = text.find("://", start)
+        if marker < 0:
+            out.append(text[start:])
+            return "".join(out)
+        token_start = marker + 3
+        token_end = token_start
+        while token_end < len(text) and text[token_end] not in _ASCII_SPACE:
+            token_end += 1
+        token = text[token_start:token_end]
+        out.extend([text[start:token_start], token[token.rfind("@") + 1 :]])
+        start = token_end

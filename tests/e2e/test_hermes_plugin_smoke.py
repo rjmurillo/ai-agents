@@ -97,6 +97,12 @@ SCRIPTS_UNDER_TEST = (
 )
 NEGATIVE_CONTROL_PACK = "project-toolkit-negctl"
 
+# Hermes opens a pull request through ``ship``, which runs ``review`` and
+# ``security-scan`` (ADR-115 Decision 6). The pack table could drop one and the
+# listing test would still pass, so the smoke names them.
+DELIVERY_PACK = "project-toolkit-delivery"
+DELIVERY_PR_PATH = frozenset({"review", "security-scan", "ship"})
+
 # The module fixture installs every pack before the first test runs. On
 # 2026-12-14 that setup took 89 s of the default 120 s budget on a 48-core
 # host, so the module sets its own budget for a slower CI runner.
@@ -206,10 +212,20 @@ def runtime(tmp_path_factory: pytest.TempPathFactory) -> Runtime:
     return Runtime(hermes, python, env, root / "home", workdir, config, verdicts)
 
 
-def listed_bare_names(rt: Runtime) -> tuple[set[str], str]:
+def listed_names(rt: Runtime) -> tuple[set[str], str]:
+    # Each name is as Hermes lists it: ``<namespace>:<skill>``.
     parsed, stderr = hr.python_json(rt.python, hr.LIST_SKILLS_SNIPPET, rt.env, cwd=rt.workdir)
     assert isinstance(parsed, list)
-    return {str(name).split(":", 1)[1] for name in parsed}, stderr
+    return {str(name) for name in parsed}, stderr
+
+
+def bare_names(names: set[str]) -> set[str]:
+    return {name.split(":", 1)[1] for name in names}
+
+
+def listed_bare_names(rt: Runtime) -> tuple[set[str], str]:
+    names, stderr = listed_names(rt)
+    return bare_names(names), stderr
 
 
 # --- guard gate ----------------------------------------------------------------
@@ -255,11 +271,15 @@ def write_manifest(pack: Path) -> None:
 def test_hermes_lists_every_packed_skill_with_no_loader_diagnostic(runtime: Runtime) -> None:
     expected = {skill for pack in runtime.config.packs for skill in pack.skills}
 
-    listed, stderr = listed_bare_names(runtime)
+    names, stderr = listed_names(runtime)
+    listed = bare_names(names)
 
     assert expected - listed == set(), f"packed but not listed: {sorted(expected - listed)}"
     assert listed - expected == set(), f"listed but not packed: {sorted(listed - expected)}"
     assert "Agent Plugin '" not in stderr, stderr[-600:]
+    lost = DELIVERY_PR_PATH - hr.names_in_pack(names, DELIVERY_PACK)
+    if lost:
+        pytest.fail(f"Hermes lists no delivery pack copy of: {sorted(lost)}")
 
 
 @pytest.mark.smoke

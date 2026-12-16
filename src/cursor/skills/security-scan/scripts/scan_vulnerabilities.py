@@ -38,11 +38,14 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import IO, Any, NoReturn, cast
+from typing import IO, TYPE_CHECKING, NoReturn, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
 
 # Sibling helpers must import when this file is loaded by path in tests.
 # Keep any sys.path change scoped to this import block.
@@ -92,6 +95,12 @@ SUPPRESSION_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+_CWE_COMMAND_INJECTION = 78
+_CWE_PATH_TRAVERSAL = 22
+_READ_ERROR_PREFIX = "Error reading "
+_LONG_OPTION_PREFIX_LENGTH = len("--")
+_SHORT_OPTION_LENGTH = len("-f")
+
 
 @dataclass
 class Vulnerability:
@@ -113,8 +122,8 @@ class ScanResult:
 
     scan_timestamp: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     files_scanned: int = 0
-    vulnerabilities: list[Any] = field(default_factory=list)
-    suppressed: list[Any] = field(default_factory=list)
+    vulnerabilities: list[Vulnerability] = field(default_factory=list)
+    suppressed: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     # Set when a failure has its own exit code, such as a git failure.
     exit_code: int | None = None
@@ -125,7 +134,11 @@ class GitEnumerationError(RuntimeError):
 
 
 def get_language(file_path: str) -> str | None:
-    """Detect language from file extension."""
+    """Detect language from file extension.
+
+    Returns:
+        The language name, or None when the file type is not supported.
+    """
     ext = Path(file_path).suffix.lower()
     language_map = {
         ".py": "python",
@@ -143,7 +156,11 @@ def get_language(file_path: str) -> str | None:
 
 
 def _get_shebang_language(file_path: str) -> str | None:
-    """Detect supported extensionless scripts from their shebang."""
+    """Detect supported extensionless scripts from their shebang.
+
+    Returns:
+        The language name, or None when no supported shell shebang is found.
+    """
     try:
         with open(file_path, encoding="utf-8") as f:
             first_line = f.readline().strip().lower()
@@ -161,9 +178,7 @@ def _get_shebang_language(file_path: str) -> str | None:
             if not arg.startswith("-"):
                 executable = Path(arg).name
                 break
-    if executable in shell_names:
-        return "bash"
-    return None
+    return "bash" if executable in shell_names else None
 
 
 _STAGED_FILES_COMMAND = ("git", "diff", "--staged", "--name-only", "--diff-filter=d")
@@ -178,6 +193,12 @@ def get_staged_files() -> list[str]:
     reach ``scan_file`` and still report an error.
 
     Note: Uses subprocess with fixed arguments (no user input) - safe from injection.
+
+    Returns:
+        The staged file paths, one entry per file.
+
+    Raises:
+        GitEnumerationError: When git fails or the git executable is missing.
     """
     try:
         # Safe: fixed command with no user input
@@ -190,13 +211,19 @@ def get_staged_files() -> list[str]:
         return [f for f in result.stdout.strip().split("\n") if f]
     except subprocess.CalledProcessError as exc:
         detail = (exc.stderr or exc.stdout or str(exc)).strip()
-        raise GitEnumerationError(f"{' '.join(_STAGED_FILES_COMMAND)} failed: {detail}") from exc
+        msg = f"{' '.join(_STAGED_FILES_COMMAND)} failed: {detail}"
+        raise GitEnumerationError(msg) from exc
     except FileNotFoundError as exc:
-        raise GitEnumerationError("git executable not found") from exc
+        msg = "git executable not found"
+        raise GitEnumerationError(msg) from exc
 
 
 def get_directory_files(directory: str) -> list[str]:
-    """Get all scannable files from a directory."""
+    """Get all scannable files from a directory.
+
+    Returns:
+        The scannable file paths found under the directory.
+    """
     supported_extensions = {".py", ".ps1", ".psm1", ".sh", ".bash", ".cs"}
     pruned_directories = {
         ".git",
@@ -211,7 +238,8 @@ def get_directory_files(directory: str) -> list[str]:
     }
     files = []
     for root, dirnames, filenames in os.walk(directory):
-        dirnames[:] = [name for name in dirnames if name.lower() not in pruned_directories]
+        for name in [name for name in dirnames if name.lower() in pruned_directories]:
+            dirnames.remove(name)
         for filename in filenames:
             file_path = os.path.join(root, filename)
             suffix = Path(filename).suffix.lower()
@@ -221,7 +249,11 @@ def get_directory_files(directory: str) -> list[str]:
 
 
 def is_line_suppressed(line: str, cwe: str) -> bool:
-    """Check if a line has a suppression comment for the given CWE."""
+    """Check if a line has a suppression comment for the given CWE.
+
+    Returns:
+        True when the line suppresses the given CWE.
+    """
     match = SUPPRESSION_PATTERN.search(line)
     if match:
         suppressed_cwe = match.group(1).upper()
@@ -232,7 +264,11 @@ def is_line_suppressed(line: str, cwe: str) -> bool:
 def scan_file(
     file_path: str, cwe_filter: list[int] | None = None
 ) -> tuple[list[Vulnerability], list[str]]:
-    """Scan a single file for vulnerabilities."""
+    """Scan a single file for vulnerabilities.
+
+    Returns:
+        The vulnerabilities found and the suppression or read-error messages.
+    """
     vulnerabilities: list[Vulnerability] = []
     suppressed: list[str] = []
 
@@ -244,28 +280,30 @@ def scan_file(
         with open(file_path, encoding="utf-8", errors="ignore") as f:
             lines = f.readlines()
     except (FileNotFoundError, PermissionError) as e:
-        return vulnerabilities, [f"Error reading {file_path}: {e}"]
+        return vulnerabilities, [f"{_READ_ERROR_PREFIX}{file_path}: {e}"]
 
     # Get patterns for this language. CWE-22 detection is delegated to CodeQL
     # (`.github/workflows/codeql-analysis.yml` runs `python-security-extended.qls`
     # on every PR); see this module's docstring for the buy-vs-build rationale.
-    cwe78_patterns = CWE78_PATTERNS.get(language, [])
+    cwe78_patterns = CWE78_PATTERNS[language]
 
     # A pattern with a "scrub_lines" hook matches against the file scrubbed once,
     # so quote and here-document state carries across lines (issue #6624).
     scrubbed: dict[int, list[str]] = {}
-    for pattern_info in cwe78_patterns if cwe_filter is None or 78 in cwe_filter else []:
+    for pattern_info in (
+        cwe78_patterns if cwe_filter is None or _CWE_COMMAND_INJECTION in cwe_filter else []
+    ):
         scrub_lines = cast(
-            Callable[[Sequence[str]], list[str]] | None, pattern_info.get("scrub_lines")
+            "Callable[[Sequence[str]], list[str]] | None", pattern_info.get("scrub_lines")
         )
         if scrub_lines is not None:
             scrubbed[id(pattern_info)] = scrub_lines(lines)
 
     for line_num, line in enumerate(lines, 1):
         # Check CWE-78 patterns
-        if cwe_filter is None or 78 in cwe_filter:
+        if cwe_filter is None or _CWE_COMMAND_INJECTION in cwe_filter:
             for pattern_info in cwe78_patterns:
-                pattern = cast(re.Pattern[str], pattern_info["pattern"])
+                pattern = cast("re.Pattern[str]", pattern_info["pattern"])
                 prepared = scrubbed.get(id(pattern_info))
                 if pattern.search(prepared[line_num - 1] if prepared else line):
                     if is_line_suppressed(line, "CWE-78"):
@@ -300,12 +338,12 @@ def format_json_output(result: ScanResult) -> str:
     `summary.delegated_cwes` field). v2 added `summary.delegated_cwes` when
     CWE-22 detection moved to CodeQL (PR #1851, see
     `.project-toolkit/architecture/ADR-054-local-security-scanning.md` amendment).
+
+    Returns:
+        The JSON text of the scan envelope.
     """
-    by_cwe: dict[str, int] = {}
-    by_severity: dict[str, int] = {}
-    for vuln in result.vulnerabilities:
-        by_cwe[vuln.cwe] = by_cwe.get(vuln.cwe, 0) + 1
-        by_severity[vuln.severity] = by_severity.get(vuln.severity, 0) + 1
+    by_cwe = dict(Counter(vuln.cwe for vuln in result.vulnerabilities))
+    by_severity = dict(Counter(vuln.severity for vuln in result.vulnerabilities))
 
     output = {
         "schema_version": _JSON_SCHEMA_VERSION,
@@ -351,7 +389,11 @@ def format_json_output(result: ScanResult) -> str:
 
 
 def _exit_code_for_result(result: ScanResult) -> int:
-    """Return the public CLI exit code for the aggregate scan result."""
+    """Pick the public CLI exit code for the aggregate scan result.
+
+    Returns:
+        The explicit exit code when set, else the code for errors, findings, or success.
+    """
     if result.exit_code is not None:
         return result.exit_code
     if result.errors:
@@ -367,21 +409,24 @@ def _json_requested(argv: list[str]) -> bool:
     Argument errors stop argparse before a namespace exists, so this reads the
     format directly. It accepts every spelling argparse does. The last valid
     value wins, so an invalid value after json still reports as JSON.
+
+    Returns:
+        True when the last valid format value in argv is json.
     """
     selected = None
     for index, arg in enumerate(argv):
         if arg == "--":
             break
         name, has_value, value = arg.partition("=")
-        if len(name) > 2 and "--format".startswith(name):
-            pass
-        elif arg.startswith("-f"):
-            has_value, value = len(arg) > 2, arg[2:].removeprefix("=")
-        else:
+        is_long_format = len(name) > _LONG_OPTION_PREFIX_LENGTH and "--format".startswith(name)
+        if not is_long_format and not arg.startswith("-f"):
             continue
+        if not is_long_format:
+            has_value = len(arg) > _SHORT_OPTION_LENGTH
+            value = arg[_SHORT_OPTION_LENGTH:].removeprefix("=")
         if not has_value:
             value = argv[index + 1] if index + 1 < len(argv) else None
-        if value in ("console", "json"):
+        if value in {"console", "json"}:
             selected = value
     return selected == "json"
 
@@ -421,7 +466,11 @@ exit codes:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    """Build the command-line parser."""
+    """Build the command-line parser.
+
+    Returns:
+        The parser for every scanner option.
+    """
     parser = _JsonAwareParser(
         description="Scan code for CWE-78 (command injection). CWE-22 path-traversal "
         "detection is delegated to CodeQL in CI; see module docstring.",
@@ -501,8 +550,8 @@ def _exit_with_error(
 def _validate_cwe_filter(args: argparse.Namespace) -> None:
     """Validate requested CWE filters and warn for delegated coverage."""
     cwe_filter = args.cwe
-    supported_cwes = {78}
-    delegated_cwes = {22}
+    supported_cwes = {_CWE_COMMAND_INJECTION}
+    delegated_cwes = {_CWE_PATH_TRAVERSAL}
     if cwe_filter:
         unsupported = set(cwe_filter) - supported_cwes - delegated_cwes
         if unsupported:
@@ -513,7 +562,7 @@ def _validate_cwe_filter(args: argparse.Namespace) -> None:
                 f"(delegated to other tools: {sorted(delegated_cwes)}).",
             )
         # JSON callers read this from `summary.delegated_cwes` instead.
-        if 22 in cwe_filter and args.format != "json":
+        if _CWE_PATH_TRAVERSAL in cwe_filter and args.format != "json":
             print(
                 "WARNING: --cwe 22 selected but CWE-22 detection is delegated to "
                 "CodeQL (see python-security-extended.qls in "
@@ -527,23 +576,33 @@ def _validate_cwe_filter(args: argparse.Namespace) -> None:
 
 
 def _validate_path(raw: str, label: str, allowed_base: Path) -> None:
-    """Reject paths outside the current working directory."""
+    """Reject paths outside the current working directory.
+
+    Raises:
+        ValueError: When the path resolves outside the allowed base directory.
+    """
     candidate = Path(raw).resolve(strict=False)
     if not candidate.is_relative_to(allowed_base):
-        raise ValueError(f"Path traversal attempt detected in {label}: {raw}")
+        msg = f"Path traversal attempt detected in {label}: {raw}"
+        raise ValueError(msg)
+
+
+def _check_input_paths(args: argparse.Namespace) -> None:
+    """Check every CLI path against the current working directory."""
+    allowed_base = Path().resolve(strict=False)
+    if args.directory:
+        _validate_path(args.directory, "--directory", allowed_base)
+    if args.output:
+        _validate_path(args.output, "--output", allowed_base)
+    if args.files:
+        for file in args.files:
+            _validate_path(file, "file", allowed_base)
 
 
 def _validate_input_paths(args: argparse.Namespace) -> None:
     """Validate CLI paths before scanning or writing output."""
     try:
-        allowed_base = Path(".").resolve(strict=False)
-        if args.directory:
-            _validate_path(args.directory, "--directory", allowed_base)
-        if args.output:
-            _validate_path(args.output, "--output", allowed_base)
-        if args.files:
-            for file in args.files:
-                _validate_path(file, "file", allowed_base)
+        _check_input_paths(args)
     except ValueError as e:
         _exit_with_error(args, str(e))
 
@@ -566,7 +625,11 @@ def _exit_without_scan(
 
 
 def _collect_files_to_scan(args: argparse.Namespace) -> list[str]:
-    """Collect explicit, staged, and directory files from CLI arguments."""
+    """Collect explicit, staged, and directory files from CLI arguments.
+
+    Returns:
+        The unique file paths to scan, in no fixed order.
+    """
     files_to_scan = []
 
     if args.git_staged:
@@ -611,7 +674,11 @@ def _collect_files_to_scan(args: argparse.Namespace) -> list[str]:
 
 
 def _filter_supported_files(files_to_scan: list[str], args: argparse.Namespace) -> list[str]:
-    """Keep files whose extension or shebang maps to a scanner language."""
+    """Keep files whose extension or shebang maps to a scanner language.
+
+    Returns:
+        The files that map to a supported language.
+    """
     supported_files = [f for f in files_to_scan if get_language(f) is not None]
 
     if not supported_files:
@@ -620,28 +687,33 @@ def _filter_supported_files(files_to_scan: list[str], args: argparse.Namespace) 
 
 
 def _scan_supported_files(supported_files: list[str], cwe_filter: list[int] | None) -> ScanResult:
-    """Scan supported files and aggregate findings."""
+    """Scan supported files and aggregate findings.
+
+    Returns:
+        The aggregate result with findings, suppressions, and read errors.
+    """
     result = ScanResult()
     result.files_scanned = len(supported_files)
 
     for file_path in supported_files:
         vulns, messages = scan_file(file_path, cwe_filter)
         result.vulnerabilities.extend(vulns)
-        for message in messages:
-            if message.startswith("Error reading "):
-                result.errors.append(message)
-            else:
-                result.suppressed.append(message)
+        result.errors.extend(m for m in messages if m.startswith(_READ_ERROR_PREFIX))
+        result.suppressed.extend(m for m in messages if not m.startswith(_READ_ERROR_PREFIX))
     return result
 
 
 def _format_console(result: ScanResult, cwe_filter: list[int] | None) -> str:
-    """Format scan results for console or text file output."""
+    """Format scan results for console or text file output.
+
+    Returns:
+        The report text, with the CWE-22 delegation note when that CWE was selected.
+    """
     output = format_console_output(result)
     # Surface CWE-22 delegation in console output too. The JSON envelope
     # carries `summary.delegated_cwes`, but a console caller running
     # `--cwe 22` should see the delegation in stdout, not just stderr.
-    if cwe_filter and 22 in cwe_filter:
+    if cwe_filter and _CWE_PATH_TRAVERSAL in cwe_filter:
         output += "\n\nCWE-22: delegated to CodeQL (see .github/workflows/codeql-analysis.yml)"
     return output
 

@@ -29,6 +29,8 @@ CHECKS_TIMEOUT_SECONDS = 300
 # Seconds of the shared run budget kept for the calls after a wait.
 RESERVE_SECONDS = 120
 MAX_LISTED = 10
+# get_pr_checks.py exits 7 for a timeout or an incomplete rollup of required checks.
+_CHECKS_INCOMPLETE_EXIT = 7
 
 
 @dataclass(frozen=True)
@@ -39,7 +41,7 @@ class Check:
 
     @property
     def failed(self) -> bool:
-        return self.state in ("FAIL", "dirty")
+        return self.state in {"FAIL", "dirty"}
 
 
 def _github_head(
@@ -50,6 +52,9 @@ def _github_head(
     The first read finds the PR as ``gh`` resolves the number. A later read
     names that repository, so it cannot drift to a PR with the same number in
     another repository.
+
+    Returns:
+        The head branch, head SHA, and owning repository, or a Halt when a query fails.
     """
     repo = ["--repo", f"{owner.host}/{owner.owner}/{owner.repo}"] if owner else []
     done = common.run(
@@ -69,8 +74,12 @@ def _github_head(
     return str(data["headRefName"]), str(data["headRefOid"]), owner
 
 
-def _binding(ctx: Context, pr: int, branch: str, sha: str, after_publish: bool) -> Check | None:
-    """Return a non-PASS check when PR ``pr`` does not carry this branch at HEAD."""
+def _binding(ctx: Context, pr: int, branch: str, sha: str, *, after_publish: bool) -> Check | None:
+    """Return a non-PASS check when PR ``pr`` does not carry this branch at HEAD.
+
+    Returns:
+        None when the PR carries the branch at HEAD, else the non-PASS check.
+    """
     if branch != ctx.branch:
         return Check("pipeline", "FAIL", f"pr={pr} head branch {branch} is not {ctx.branch}")
     if sha != ctx.head:
@@ -89,6 +98,9 @@ def _read_github_checks(
     It waits at most ``min(wait_seconds, CHECKS_TIMEOUT_SECONDS)``, and never past the
     run budget less ``RESERVE_SECONDS``. Zero reads once. The helper reads the
     repository that owns the PR, on that PR's host, never one inferred from origin.
+
+    Returns:
+        The exit code with its Data, a PENDING check, or a Halt.
     """
     left = int(common.remaining_seconds()) - RESERVE_SECONDS
     budget = max(0, min(wait_seconds, CHECKS_TIMEOUT_SECONDS, left))
@@ -111,18 +123,18 @@ def _read_github_checks(
         "json",
     ]
     done = common.run(argv, cwd=ctx.root, timeout=budget + 60, env={"GH_HOST": owner.host})
-    if done.returncode == 4:
+    if done.returncode == common.EXIT_AUTH:
         return Halt("auth-failed", common.EXIT_AUTH, "check query was not authorized")
     lines = done.stdout.strip().splitlines()
     envelope = common.parse_json(lines[-1]) if lines else None
     data = envelope.get("Data") if isinstance(envelope, dict) else None
-    if done.returncode == 7:
-        # Exit 7 is a timeout or an incomplete rollup, and it can still carry a
+    if done.returncode == _CHECKS_INCOMPLETE_EXIT:
+        # This exit is a timeout or an incomplete rollup, and it can still carry a
         # failed required check, so the Data decides when it parses.
         if isinstance(data, dict):
-            return 7, data
+            return _CHECKS_INCOMPLETE_EXIT, data
         return Check("pipeline", "PENDING", f"pr={pr} required checks still running")
-    if not isinstance(data, dict) or done.returncode not in (0, 1):
+    if not isinstance(data, dict) or done.returncode not in {0, 1}:
         error = envelope.get("Error") if isinstance(envelope, dict) else None
         message = error.get("Message") if isinstance(error, dict) else None
         reason = message or common.cause_line(done.stderr, "")
@@ -132,10 +144,14 @@ def _read_github_checks(
 
 
 def _github_verdict(ctx: Context, pr: int, code: int, data: dict[str, Any]) -> Check:
-    """Turn one get_pr_checks.py result into PASS, PENDING, or FAIL. Exit 0 alone is not green."""
+    """Turn one get_pr_checks.py result into PASS, PENDING, or FAIL. Exit 0 alone is not green.
+
+    Returns:
+        The PASS, PENDING, or FAIL check for PR ``pr``.
+    """
     if code == 0 and data.get("RequiredState") == "SUCCESS" and data.get("AllPassing") is True:
         return Check("pipeline", "PASS", f"pr={pr} head={ctx.head[:12]}")
-    if (code == 7 or data.get("RequiredState") == "PENDING") and not data.get(
+    if (code == _CHECKS_INCOMPLETE_EXIT or data.get("RequiredState") == "PENDING") and not data.get(
         "FailedRequiredChecks"
     ):
         # Read without waiting, or the wait ended early: still running, not failed.
@@ -157,12 +173,20 @@ def _github_verdict(ctx: Context, pr: int, code: int, data: dict[str, Any]) -> C
 
 
 def _more(total: int) -> str:
-    """`` (+N more)`` when a list was cut at ``MAX_LISTED``, else ''."""
+    """`` (+N more)`` when a list was cut at ``MAX_LISTED``, else ''.
+
+    Returns:
+        The ``(+N more)`` text, or an empty string.
+    """
     return f" (+{total - MAX_LISTED} more)" if total > MAX_LISTED else ""
 
 
 def _names(data: dict[str, Any], label: str, key: str) -> str:
-    """Return `` label=a,b`` for up to 10 check names under ``key``, or ''."""
+    """Return `` label=a,b`` for up to 10 check names under ``key``, or ''.
+
+    Returns:
+        The ``label=a,b`` text, or an empty string when no name is listed.
+    """
     items = list(data.get(key) or [])
     names = [str(i.get("Name", i)) if isinstance(i, dict) else str(i) for i in items[:MAX_LISTED]]
     return f" {label}=" + ",".join(names) + _more(len(items)) if names else ""
@@ -171,12 +195,16 @@ def _names(data: dict[str, Any], label: str, key: str) -> str:
 def _github_pipeline(
     ctx: Context, *, pr: int, after_publish: bool, wait_seconds: int
 ) -> Check | Halt:
-    """Read CI only for PR ``pr`` at this branch and HEAD, and re-check the head after."""
+    """Read CI only for PR ``pr`` at this branch and HEAD, and re-check the head after.
+
+    Returns:
+        The pipeline check, or a Halt when a query fails.
+    """
     before = _github_head(ctx, pr, None)
     if isinstance(before, Halt):
         return before
     branch, sha, owner = before
-    mismatch = _binding(ctx, pr, branch, sha, after_publish)
+    mismatch = _binding(ctx, pr, branch, sha, after_publish=after_publish)
     if mismatch is not None:
         return mismatch
     read = _read_github_checks(ctx, pr, owner, wait_seconds)
@@ -201,8 +229,10 @@ def _ado_policy_rows(ctx: Context, pr: int) -> list[dict[str, Any]] | Halt:
             "--id",
             str(pr),
             "--query",
-            "[?configuration.isBlocking && configuration.isEnabled && "
-            "configuration.type.displayName=='Build'].{status: status, buildId: context.buildId}",
+            (
+                "[?configuration.isBlocking && configuration.isEnabled && "
+                "configuration.type.displayName=='Build'].{status: status, buildId: context.buildId}"
+            ),
             "--output",
             "json",
         ],
@@ -230,8 +260,10 @@ def _ado_state(ctx: Context, pr: int) -> dict[str, Any] | Halt:
             "--id",
             str(pr),
             "--query",
-            "{source: sourceRefName, head: lastMergeSourceCommit.commitId, "
-            "merge: lastMergeCommit.commitId}",
+            (
+                "{source: sourceRefName, head: lastMergeSourceCommit.commitId, "
+                "merge: lastMergeCommit.commitId}"
+            ),
             "--output",
             "json",
         ],
@@ -246,7 +278,11 @@ def _ado_state(ctx: Context, pr: int) -> dict[str, Any] | Halt:
 
 
 def _is_build_id(value: object) -> bool:
-    """A host-returned build id is a positive int; a bool is not one."""
+    """A host-returned build id is a positive int; a bool is not one.
+
+    Returns:
+        True for a positive int that is not a bool.
+    """
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
@@ -295,7 +331,11 @@ def _ado_evaluate(
 
 
 def _ado_moved(ctx: Context, pr: int, state: dict[str, Any]) -> Check | Halt | None:
-    """Re-read the PR after a check; PENDING when its head or merge commit moved."""
+    """Re-read the PR after a check; PENDING when its head or merge commit moved.
+
+    Returns:
+        A PENDING check, or a Halt, when the PR moved or a read failed; else None.
+    """
     again = _ado_state(ctx, pr)
     if isinstance(again, Halt):
         return again
@@ -312,8 +352,8 @@ def _ado_pipeline(ctx: Context, *, pr: int, after_publish: bool, wait_seconds: i
     if isinstance(state, Halt):
         return state
     source = str(state.get("source") or "")
-    branch = source[len("refs/heads/") :] if source.startswith("refs/heads/") else source
-    mismatch = _binding(ctx, pr, branch, str(state.get("head") or ""), after_publish)
+    branch = source.removeprefix("refs/heads/")
+    mismatch = _binding(ctx, pr, branch, str(state.get("head") or ""), after_publish=after_publish)
     if mismatch is not None:
         return mismatch
     # Leave room for the evaluation calls after the wait, inside the run budget.
@@ -341,7 +381,7 @@ def _ado_pipeline(ctx: Context, *, pr: int, after_publish: bool, wait_seconds: i
 
 
 def check_pipeline(
-    ctx: Context, pr: int | None, wait_seconds: int, after_publish: bool
+    ctx: Context, pr: int | None, wait_seconds: int, *, after_publish: bool
 ) -> Check | Halt:
     if pr is None:
         return Check("pipeline", "DEFERRED", "no open PR yet")
