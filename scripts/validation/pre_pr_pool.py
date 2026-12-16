@@ -140,6 +140,8 @@ class GatePool:
         and the executor then stops its workers and does not wait for them. In
         that case, as after a worker that died, a gate can run here while its
         stopped worker still unwinds, for at most the worker's stop time limit.
+        The caller starts in workers only gates that do not rewrite the tree
+        (``pre_pr_jobs``), so the two runs read the same files.
         """
         if self._refused:
             return inline
