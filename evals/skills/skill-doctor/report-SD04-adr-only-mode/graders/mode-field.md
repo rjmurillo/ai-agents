@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "\\\"mode\\\"[ \\t]*:[ \\t]*\\\"adr_only\\\""
+pattern: "(?<![\\w-])mode[`*\"']*\\s*[:=][\\s`*\"']*adr_only(?![\\w-])"
 flags: ""
 target: "last_message"
 match: "contains"
