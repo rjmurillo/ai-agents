@@ -1,0 +1,63 @@
+---
+type: metrics
+id: gate-latency-w8-set-2
+title: Second set of the paired pre-push latency runs for workstream W8
+created: 2026-12-15
+status: draft
+---
+
+# Second set of runs for workstream W8
+
+This note was committed before the first run of the second set. It reads no
+run time of that set, because none existed. The method is
+`gate-latency-w8.md`, and its text is not changed.
+
+## Why the runs are made again
+
+The first set measured arm B at `6f3fa5007ef848cbd11b76cdb781926f832e1118`
+(2026-12-15). After that set, a review found a defect in
+`scripts/validation/pre_pr_pool.py`: a worker pool that could not start a
+worker ended `pre_pr.py` with a traceback. Commit `74b16b56e9` (2026-12-15)
+fixed it. That commit changes a file under `scripts/validation/`, so the
+section "What makes the numbers void" of the method applies: the numbers of
+the first set are void, and the runs are made again.
+
+The first set is not the result of this branch. Its arm B p95 over the kept
+warm `python` runs was 63.8 s, and 71.9 s over every scored run. The record of
+its 74 runs stays in the repository under a name that carries its commit,
+`gate-latency-w8/load-record-void-6f3fa5007e.json`, so both figures can be
+calculated again. The second set is reported whatever its figures are. No
+third set is made to get a better sample.
+
+## What stays
+
+Every rule of the method: the run command, the one job left out, the order
+A B A B, the samples and their counts, the percentile method, the start rule
+and the discard rule for load, the rule for runs that do not exit 0, the merge
+of the runs, and the rule for what makes the numbers void.
+
+## What changes
+
+Two values change. No rule changes.
+
+| Value | First set | Second set |
+|---|---|---|
+| Arm A, `origin/main` | `b22a41ed3ae7e199156b569865e7cb9c75dcc16e` (2026-12-15) | `2638cc2d8e7388a687b23dd22e7fe29882bb672f` (2026-12-15) |
+| Arm B | `6f3fa5007ef848cbd11b76cdb781926f832e1118` | the commit named in Results |
+
+The method puts arm B at this branch "with that `origin/main` merged in".
+After the first set, `origin/main` at `2638cc2d8e` was merged into this branch
+(merge `0e6cfab54f`, 2026-12-15), so every commit that holds the fix also holds
+that `origin/main`. An arm A at `b22a41ed3a` would then differ from arm B by
+this change and by 2 more commits of `main` (range `b22a41ed3a..2638cc2d8e`,
+2026-12-15). Arm A moves to `2638cc2d8e` to keep the two arms on one `main`.
+
+## Records
+
+The records of the second set take the names that the method gives, in
+`gate-latency-w8/`. They replace the files of the first set there, which
+described a commit that is not the measured one. The run record of the first
+set is kept under the name given above.
+
+The comparison of one process against 8 workers, gate by gate, is taken again
+at the last commit that changes a file under `scripts/`.
