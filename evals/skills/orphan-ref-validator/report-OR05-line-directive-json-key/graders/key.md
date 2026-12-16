@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "directive_suppressed"
+pattern: "(?<![\\w-])directive_suppressed(?![\\w-])"
 flags: ""
 target: "last_message"
 match: "contains"
