@@ -30,8 +30,8 @@ Delegate contracts (see canonical source files for full signatures):
     --languages, --use-cache, --ci, --format (console|sarif|json), --quick-scan
     Exit codes: 0 success, 1 findings/error, 2 config error, 3 dependency error.
 
-``.codeql/scripts/install_codeql.py`` build_parser():
-    parser.add_argument("--add-to-path", action="store_true", ...)
+``.codeql/scripts/install_codeql.py``:
+    The missing CLI hint uses the default local installation without changing PATH.
 
 Stricter/looser/different than canonical:
     - Validation collapses delegate exit ``1`` (invalid config) and delegate exit
@@ -271,14 +271,13 @@ def _run_scan(repo_root: Path, args: argparse.Namespace) -> int:
     if not codeql_cli_path.exists():
         _color_print(f"CodeQL CLI not found at: {codeql_cli_path}", "error")
         print("", file=sys.stderr)
-        _color_print("Install CodeQL CLI with:", "info")
+        _color_print("Installation requires user authorization. Once authorized, run:", "info")
         install_script = _delegate_path(repo_root, INSTALL_SCRIPT_NAME)
         print(
-            f"  {_python_executable()} {install_script} --add-to-path",
+            f"  {_python_executable()} {install_script}",
             file=sys.stderr,
         )
         print("", file=sys.stderr)
-        _color_print("Or use VSCode task: 'CodeQL: Install CLI'", "info")
         return 3
 
     _color_print(f"CodeQL CLI found at: {codeql_cli_path}", "success")

@@ -143,12 +143,18 @@ class TestFlagsMatchRealDelegateContracts:
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         (tmp_path / ".codeql").mkdir()
-        with patch.object(wrapper, "_get_repo_root", return_value=tmp_path):
+        with (
+            patch.object(wrapper, "_get_repo_root", return_value=tmp_path),
+            patch.object(wrapper.subprocess, "run") as run,
+        ):
             exit_code = wrapper.main(["--operation", "full"])
+        run.assert_not_called()
 
         assert exit_code == 3
         err = capsys.readouterr().err
-        assert "install_codeql.py --add-to-path" in err
+        assert "install_codeql.py" in err
+        assert "user authorization" in err
+        assert "--add-to-path" not in err
         # The hint embeds the interpreter and checkout paths. A path may itself
         # contain "pwsh" (a branch named fix-pwsh-...), so mask them first.
         # Masking hides the interpreter, so check its own name separately.
