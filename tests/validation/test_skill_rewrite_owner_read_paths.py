@@ -224,6 +224,7 @@ def _prompt(**fields: str) -> str:
     return "\n".join([lines[0], *extra, *lines[1:]])
 
 
+_DEEP = "[" * 100_000 + "]" * 100_000
 GRANT_CASES = [
     pytest.param(ORACLE, _prompt(allowed_tools='["Bash"]'), "allowed_tools is ['Bash']", id="tool"),
     pytest.param(ORACLE, _prompt(allowed_tools='"Bash"'), "allowed_tools is 'Bash'", id="string"),
@@ -236,11 +237,48 @@ GRANT_CASES = [
     pytest.param(ORACLE, "no frontmatter\n", "no frontmatter", id="prompt-no-block"),
     pytest.param(ORACLE, "---\nallowed_tools: [\n---\n", "is not JSON", id="prompt-bad-json"),
     pytest.param(ORACLE, "---\nallowed_tools: []\n", "not closed", id="prompt-unclosed"),
-    pytest.param(PROBE, "---\nname: zz-probe\ntools: Read\n---\n", "tools grant", id="probe-tool"),
-    pytest.param(PROBE, "---\nname: zz-probe\ntools: []\n---\n", "tools grant", id="probe-empty"),
+    pytest.param(ORACLE, TRUST_PROMPT.replace("\n", "\r\n"), "no frontmatter", id="prompt-crlf"),
+    pytest.param(
+        ORACLE,
+        TRUST_PROMPT.replace("allowed_tools: []\n", 'allowed_tools: ["Bash"]\nallowed_tools: []\n'),
+        "repeats a frontmatter key",
+        id="prompt-repeat-bad-first",
+    ),
+    pytest.param(
+        ORACLE,
+        TRUST_PROMPT.replace("allowed_tools: []\n", 'allowed_tools: []\nallowed_tools: ["Bash"]\n'),
+        "repeats a frontmatter key",
+        id="prompt-repeat-bad-last",
+    ),
+    pytest.param(
+        ORACLE,
+        _prompt(allowedTools='["Bash"]'),
+        "outside the trust prompt set: ['allowedTools']",
+        id="variant",
+    ),
+    pytest.param(
+        ORACLE,
+        TRUST_PROMPT.replace("allowed_tools:", "allowed_tools :"),
+        "outside the trust prompt set",
+        id="space-before-colon",
+    ),
+    pytest.param(
+        ORACLE, _prompt(append_system_prompt='"x"'), "['append_system_prompt']", id="system-prompt"
+    ),
+    pytest.param(
+        ORACLE, f"---\nallowed_tools: {_DEEP}\n---\n", "nested too deeply", id="deep-json"
+    ),
+    pytest.param(PROBE, "---\nname: zz-probe\ntools: Read\n---\n", "['tools']", id="probe-tool"),
+    pytest.param(PROBE, "---\nname: zz-probe\ntools: []\n---\n", "['tools']", id="probe-empty"),
+    pytest.param(PROBE, "---\nname: zz-probe\nTools: Read\n---\n", "['Tools']", id="probe-variant"),
+    pytest.param(
+        PROBE, "---\nname: zz-probe\nmcpServers: {}\n---\n", "['mcpServers']", id="probe-mcp"
+    ),
+    pytest.param(PROBE, "---\nname: zz-probe\nhooks: {}\n---\n", "['hooks']", id="probe-hooks"),
     pytest.param(PROBE, "---\nname: [oops\n---\n", "does not parse", id="probe-bad-yaml"),
     pytest.param(PROBE, "You are a probe.\n", "does not parse (ABSENT)", id="probe-no-block"),
     pytest.param(PROBE, "---\ntools: a\ntools: b\n---\n", "does not parse", id="probe-dup-key"),
+    pytest.param(PROBE, f"---\nname: {_DEEP}\n---\n", "nested too deeply", id="probe-deep"),
 ]
 
 
@@ -256,13 +294,33 @@ def test_a_trust_file_that_grants_or_fails_to_parse_is_refused(
         pytest.fail(f"expected a grant refusal naming {rel!r} and {needle!r}, got {reason!r}")
 
 
-def test_a_valid_probe_with_an_empty_block_or_extra_keys_passes(repo: Path) -> None:
+def test_a_probe_with_an_empty_block_and_a_prompt_with_an_outcome_pass(repo: Path) -> None:
     write(repo, PROBE, "---\n---\nYou are a probe.\n")
-    write(repo, ORACLE, _prompt(extra_key='"kept"'))
-    commit(repo, "empty probe block, extra case key")
+    write(repo, ORACLE, _prompt(expected_outcome='"A hello."'))
+    commit(repo, "empty probe block, allowed extra prompt key")
     reason = _reason(repo)
     if reason:
-        pytest.fail(f"refused a probe with no tools key: {reason!r}")
+        pytest.fail(f"refused an empty probe block or an allowed prompt key: {reason!r}")
+
+
+def test_a_trust_prompt_that_is_not_utf8_is_refused(repo: Path) -> None:
+    write(repo, PROBE, TRUST_PROBE)
+    write(repo, ORACLE, b"---\n\xff\n---\n")
+    commit(repo, "binary prompt")
+    reason = _reason(repo)
+    if "grants a tool" in reason or ORACLE not in reason:
+        pytest.fail(f"expected a read refusal naming {ORACLE!r}, got {reason!r}")
+
+
+def test_an_edit_hidden_from_git_status_is_still_read(repo: Path) -> None:
+    """`assume-unchanged` hides a working-tree edit from the dirty check, not from the stager."""
+    write(repo, PROBE, TRUST_PROBE)
+    commit(repo, "good probe")
+    git(repo, "update-index", "--assume-unchanged", ORACLE)
+    write(repo, ORACLE, _prompt(allowed_tools='["Bash"]'))
+    reason = _reason(repo)
+    if "allowed_tools is ['Bash']" not in reason:
+        pytest.fail(f"the hidden edit was not read: {reason!r}")
 
 
 def test_a_grant_in_a_grader_file_is_not_read(repo: Path) -> None:
