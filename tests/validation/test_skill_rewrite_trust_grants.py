@@ -137,6 +137,22 @@ def _nest_with_closers_in_strings(depth: int) -> str:
     return "[" + '"]",[' * depth + "]" * (depth + 1)
 
 
+def _alias_bomb(levels: int) -> str:
+    """Build a probe whose two equal complex keys each expand nine-fold at every level.
+
+    Returns:
+        The probe text. The loader compares the two keys with `==` and walks every expansion.
+    """
+    rows = ["a0: &a0 [x]", "b0: &b0 [x]"]
+    rows += [
+        f"{side}{level}: &{side}{level} [{', '.join([f'*{side}{level - 1}'] * 9)}]"
+        for level in range(1, levels + 1)
+        for side in "ab"
+    ]
+    keys = [f"? *a{levels}", ": 1", f"? *b{levels}", ": 1"]
+    return "\n".join(["---", "name: zz", *rows, *keys, "---", ""])
+
+
 GRANT_CASES: dict[str, tuple[str, str, str]] = {
     "tool": _o(_prompt(allowed_tools='["Bash"]'), "allowed_tools is ['Bash']"),
     "string": _o(_prompt(allowed_tools='"Bash"'), "allowed_tools is 'Bash'"),
@@ -204,6 +220,21 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
         "---\n" + "".join(f"k{i}: 1\n" for i in range(grants.MAX_LINES + 1)) + "---\n",
         "too long to read",
     ),
+    "probe-alias": _p("---\nname: &a zz\ndescription: *a\n---\n", "anchor or alias"),
+    "probe-alias-bomb": _p(_alias_bomb(8), "anchor or alias"),
+    "probe-merge-key": _p("---\nname: zz\n<<: *a\n---\n", "anchor or alias"),
+    "probe-key-flood-one-line": _p(
+        "---\nname: zz\ndescription: {" + ", ".join(f"k{i}: 1" for i in range(3000)) + "}\n---\n",
+        "too long to read",
+    ),
+    "probe-key-flood-bare-cr": _p(
+        "---\nname: zz" + "".join(f"\rk{i}: 1" for i in range(3000)) + "\n---\n",
+        "too long to read",
+    ),
+    "probe-over-char-limit": _p(
+        f"---\nname: zz\ndescription: {'x' * (grants.MAX_PROBE_CHARS + 1)}\n---\n",
+        "too long to read",
+    ),
     "probe-quotes-hide-brackets": _p(
         f'---\nname: zz\ntools: [a"b, {_nest(grants.MAX_NESTING + 1)}, c"d]\n---\n',
         "nested too deeply",
@@ -242,12 +273,18 @@ def test_numbers_and_strings_at_the_limits_are_not_refused(repo: Path) -> None:
     _expect_clean(_refusal(repo, files), "refused a 600-digit number or a string holding brackets")
 
 
-SCAN_SECONDS = 5.0
+SCAN_SECONDS = 2.0
 
 
 @pytest.mark.parametrize("target", ["prompt", "probe"])
 @pytest.mark.parametrize(
-    "pairs", ['"' + '\\"' * 40_000, '"' + '\\"' * 40_000 + "\\", '"a"' * 40_000]
+    "pairs",
+    [
+        '"' + '\\"' * 40_000,
+        '"' + '\\"' * 40_000 + "\\",
+        '"a"' * 40_000,
+        ("9" * 999 + " ") * 12_000,
+    ],
 )
 def test_a_hostile_line_is_scanned_in_linear_time(repo: Path, pairs: str, target: str) -> None:
     if target == "prompt":

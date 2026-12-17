@@ -49,12 +49,20 @@ _FENCE = re.compile(r"-{3,}\s*")
 _JSON_STRING = re.compile(r'"(?:[^"\\\n]|\\.?)*"?')
 # More digits than any committed value holds. CPython refuses an int of more than 4300 digits by
 # default and an environment variable lifts that limit, so the guard counts digits in the text.
-_LONG_NUMBER = re.compile(r"\d{1001,}")
+# The lookbehind starts a match at the start of a digit run only, which keeps the scan linear.
+_LONG_NUMBER = re.compile(r"(?<!\d)\d{1001,}")
 # Bracket depth a frontmatter value may reach.
 MAX_NESTING = 32
 # Frontmatter lines a trust file may hold. The loader of the probe compares every key with each
 # earlier key, so a hostile file of thousands of keys would stall the check.
 MAX_LINES = 100
+# Characters of probe frontmatter. The probe is plain YAML with two short values. A key flood on
+# one line has no line break to count, and the loader compares every key with each earlier key.
+MAX_PROBE_CHARS = 4096
+# An anchor or alias lets a small probe expand without bound when the loader compares keys.
+_ANCHOR_OR_ALIAS = re.compile(r"[&*]")
+_TOO_LONG = "the frontmatter is too long to read"
+_ANCHORED = "a YAML anchor or alias is not read"
 _NESTED = "a value is nested too deeply to read"
 
 
@@ -83,18 +91,25 @@ def _unreadable(lines: list[str], *, json_values: bool) -> str:
     which is never less than the depth.
 
     Returns:
-        A clause for more than `MAX_LINES` lines, a number of more than 1000 digits, or brackets
-        nested deeper than `MAX_NESTING`, else an empty string.
+        A clause for more than `MAX_LINES` lines, a number of more than 1000 digits, brackets
+        nested deeper than `MAX_NESTING`, or a probe of more than `MAX_PROBE_CHARS` characters
+        or with an anchor or alias, else an empty string.
     """
     if len(lines) > MAX_LINES:
-        return "the frontmatter is too long to read"
+        return _TOO_LONG
     text = "\n".join(lines)
     if json_values:
         text = _JSON_STRING.sub('""', text)
     if _LONG_NUMBER.search(text):
         return "a number is too long to read"
     deepest = _depth(text) if json_values else sum(text.count(c) for c in "[{")
-    return _NESTED if deepest > MAX_NESTING else ""
+    if deepest > MAX_NESTING:
+        return _NESTED
+    if json_values:
+        return ""
+    if len(text) > MAX_PROBE_CHARS:
+        return _TOO_LONG
+    return _ANCHORED if _ANCHOR_OR_ALIAS.search(text) else ""
 
 
 def _prompt_problem(path: str, text: str) -> str:
