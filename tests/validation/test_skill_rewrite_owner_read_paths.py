@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -14,6 +15,7 @@ import pytest
 
 from tests.validation.skill_rewrite_helpers import _VALIDATION, commit, git, write
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_VALIDATION))
 guard = importlib.import_module("skill_rewrite_owner_read")
 
@@ -115,21 +117,36 @@ def test_a_trust_pass_lists_at_most_five_stray_files(tmp_path: Path) -> None:
         pytest.fail(f"expected five listed stray files, got {reason!r}")
 
 
-def test_trust_probe_name_matches_the_runner() -> None:
-    runner = (Path(__file__).resolve().parents[2] / "evals" / "agents" / "run.py").read_text()
+def test_trust_probe_name_matches_the_runner(tmp_path: Path) -> None:
+    runner = (REPO_ROOT / "evals" / "agents" / "run.py").read_text(encoding="utf-8")
     match = re.search(r'^TRUST_AGENT = "([^"]+)"$', runner, re.MULTILINE)
     if match is None:
         pytest.fail("evals/agents/run.py defines no TRUST_AGENT")
-    probe = f"evals/agents/_trust/agents/{match.group(1)}.md"
-    if not guard._TRUST_BOUND.fullmatch(probe):
-        pytest.fail(f"_TRUST_BOUND does not allow the runner probe {probe}")
+    _init_repo(tmp_path)
+    write(tmp_path, f"evals/agents/_trust/agents/{match.group(1)}.md", "probe")
+    commit(tmp_path, "runner probe")
+    reason = _trust_reason(tmp_path)
+    if "outside the trust layout" in reason:
+        pytest.fail(f"the layout refuses the runner probe {match.group(1)!r}: {reason!r}")
 
 
-def test_the_tracked_trust_tree_matches_the_allowed_layout() -> None:
-    repo_root = Path(__file__).resolve().parents[2]
-    stray = guard._trust_unbound(repo_root)
-    if stray:
-        pytest.fail(f"the tracked _trust tree holds files outside the layout: {stray}")
+def test_the_tracked_trust_tree_matches_the_allowed_layout(tmp_path: Path) -> None:
+    listing = subprocess.run(
+        ["git", "ls-files", "-z", "evals/agents/_trust"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        check=True,
+    )
+    tracked = [p for p in listing.stdout.decode("utf-8").split("\0") if p]
+    if not tracked:
+        pytest.fail("the repository tracks no files under evals/agents/_trust")
+    _init_repo(tmp_path)
+    for rel in tracked:
+        write(tmp_path, rel, "x")
+    commit(tmp_path, "mirror of the tracked trust tree")
+    reason = _trust_reason(tmp_path)
+    if "outside the trust layout" in reason:
+        pytest.fail(f"the tracked _trust tree holds files outside the layout: {reason!r}")
 
 
 @pytest.mark.parametrize(
@@ -179,5 +196,6 @@ def test_an_empty_trust_tree_passes_the_layout_check(tmp_path: Path) -> None:
     git(tmp_path, "config", "user.name", "Test")
     write(tmp_path, "src/claude/.claude-plugin/plugin.json", "{}")
     commit(tmp_path, "no trust tree")
-    if guard._trust_unbound(tmp_path):
-        pytest.fail("an empty trust tree was listed as stray")
+    reason = str(guard.refusal(tmp_path, None, trust=True))
+    if "outside the trust layout" in reason:
+        pytest.fail(f"an empty trust tree was listed as stray: {reason!r}")
