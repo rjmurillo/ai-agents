@@ -20,7 +20,6 @@ Exit codes (ADR-035): 0 NEXT, 1 logic STOP, 2 config STOP, 3 external STOP,
 
 from __future__ import annotations
 
-import argparse
 import importlib.util
 import re
 import signal
@@ -30,6 +29,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, overload
 
 if TYPE_CHECKING:
+    import argparse
+
     import _ship_common as common
     import _ship_pipeline as pipeline_mod
     import ship_detect as detect_mod
@@ -89,19 +90,18 @@ def check_tree(root: Path) -> Check | Halt:
     return Check("tree", "dirty", f"files={len(entries)}")
 
 
-def draft_exempt(ctx: Context, draft: bool) -> bool:
+def draft_exempt(ctx: Context, *, draft: bool) -> bool:
     """Return whether ``--draft`` may skip the marker check.
 
-    Only a new draft PR, or an open PR the host reports as a draft, is
-    exempt. An existing non-draft PR, or one whose draft state is unknown,
-    still needs the review marker, because a push there lands on a PR that
-    can merge.
+    Only a new draft PR, or an open PR the host reports as a draft, is exempt. An
+    existing non-draft PR, or one whose draft state is unknown, still needs the review
+    marker, because a push there lands on a PR that can merge.
     """
-    return draft and (ctx.pr is None or ctx.pr_draft is True)
+    return draft and (ctx.pr is None or bool(ctx.pr_draft))
 
 
-def check_reviewed(ctx: Context, draft: bool, require_axes: list[str]) -> Check | Halt:
-    exempt = draft_exempt(ctx, draft)
+def check_reviewed(ctx: Context, *, draft: bool, require_axes: list[str]) -> Check | Halt:
+    exempt = draft_exempt(ctx, draft=draft)
     if require_axes and (exempt or ctx.mode == "contributor"):
         return Check(
             "reviewed",
@@ -137,12 +137,7 @@ def check_reviewed(ctx: Context, draft: bool, require_axes: list[str]) -> Check 
 
 
 def _no_verdict(done: common.Completed) -> Halt:
-    """Stop for a validator result that is neither a pass nor a refusal.
-
-    Returns:
-        Exit 3 when the validator gave no verdict: a signal, a timeout, or a failed start.
-        Exit 2 for any other code.
-    """
+    """Stop for a validator result that is neither a pass nor a refusal."""
     if done.returncode < 0:
         # A negative code is the signal that killed the child, so it carries no verdict.
         name = {item.value: item.name for item in signal.Signals}.get(-done.returncode, "unknown")
@@ -182,12 +177,14 @@ def _validate(args: argparse.Namespace) -> str | None:
         return "--deadline must be the PIPELINE_DEADLINE value a PENDING run printed"
     if not 0 <= args.wait_seconds <= MAX_CALL_WAIT:
         return f"--wait-seconds must be 0 to {MAX_CALL_WAIT}"
-    for axis in args.require_axis:
-        if not AXIS_RE.fullmatch(axis):
-            return "--require-axis must be a lowercase axis name"
-    if len(set(args.check)) != len(args.check):
-        return "--check repeats a check"
-    return None
+    return _list_problem(args)
+
+
+def _list_problem(args: argparse.Namespace) -> str | None:
+    """Check the repeatable options: the axis names, then the checks."""
+    if not all(AXIS_RE.fullmatch(axis) for axis in args.require_axis):
+        return "--require-axis must be a lowercase axis name"
+    return "--check repeats a check" if len(set(args.check)) != len(args.check) else None
 
 
 @overload
@@ -226,21 +223,22 @@ def bound_deadline(
     return min(stored, requested)
 
 
+def _target_pr(ctx: Context, args: argparse.Namespace) -> tuple[int | None, bool]:
+    """Return the PR to check and whether this run follows a publish (``--pr`` was given)."""
+    return (args.pr if args.pr is not None else ctx.pr), args.pr is not None
+
+
 def _run_check(
-    name: str,
-    ctx: Context,
-    args: argparse.Namespace,
-    pr: int | None,
-    wait_seconds: int,
-    after_publish: bool,
-    deadline: int,
+    name: str, ctx: Context, args: argparse.Namespace, wait_seconds: int, deadline: int
 ) -> Check | Halt:
     """Run one named check. A pipeline still pending past the deadline is a FAIL."""
-    if name == "tree":
-        return check_tree(ctx.root)
-    if name == "reviewed":
-        return check_reviewed(ctx, args.draft, args.require_axis)
-    outcome = check_pipeline(ctx, pr, wait_seconds, after_publish)
+    match name:
+        case "tree":
+            return check_tree(ctx.root)
+        case "reviewed":
+            return check_reviewed(ctx, draft=args.draft, require_axes=args.require_axis)
+    pr, after_publish = _target_pr(ctx, args)
+    outcome = check_pipeline(ctx, pr, wait_seconds, after_publish=after_publish)
     if isinstance(outcome, Check) and outcome.state == "PENDING" and time.time() >= deadline:
         waited = f"{TOTAL_WAIT_SECONDS // 60} minutes"
         return Check("pipeline", "FAIL", f"still pending after {waited}: {outcome.detail}")
@@ -251,6 +249,7 @@ def _terminal(
     result: common.Result,
     checks: list[Check],
     deadline: int,
+    *,
     ends_on_report: bool,
     contributor: bool,
 ) -> common.Result:
@@ -282,14 +281,13 @@ def run(argv: list[str]) -> tuple[common.Result, str, Path | None]:
     if isinstance(ctx, detect_mod.Halt):
         return result.stop(ctx.reason, ctx.code, ctx.detail), fmt, common.repo_root()
     detect_mod.add_context_lines(result, ctx)
-    pr = args.pr if args.pr is not None else ctx.pr
-    after_publish = args.pr is not None
+    pr, after_publish = _target_pr(ctx, args)
     deadline = bound_deadline(ctx, pr, args.deadline)
     wait_seconds = max(0, min(args.wait_seconds, deadline - int(time.time())))
 
     checks: list[Check] = []
     for name in args.check:
-        outcome = _run_check(name, ctx, args, pr, wait_seconds, after_publish, deadline)
+        outcome = _run_check(name, ctx, args, wait_seconds, deadline)
         if isinstance(outcome, Halt):
             return result.stop(outcome.reason, outcome.code, outcome.detail), fmt, ctx.root
         checks.append(outcome)
@@ -297,19 +295,19 @@ def run(argv: list[str]) -> tuple[common.Result, str, Path | None]:
     if any(check.name == "pipeline" and check.state == "PENDING" for check in checks):
         stored = bound_deadline(ctx, pr, args.deadline, store=True)
         if stored is None:
-            detail = f"cannot store the pipeline deadline under {common.SCRATCH_REL.as_posix()}"
-            return result.stop("deadline-unstored", common.EXIT_CONFIG, detail), fmt, ctx.root
+            problem = f"cannot store the pipeline deadline under {common.SCRATCH_REL.as_posix()}"
+            return result.stop("deadline-unstored", common.EXIT_CONFIG, problem), fmt, ctx.root
         deadline = stored
     contributor = ctx.mode == "contributor"
-    ends_on_report = after_publish or contributor
-    return _terminal(result, checks, deadline, ends_on_report, contributor), fmt, ctx.root
+    ends = after_publish or contributor
+    done = _terminal(result, checks, deadline, ends_on_report=ends, contributor=contributor)
+    return done, fmt, ctx.root
 
 
 def main(argv: list[str] | None = None) -> int:
-    result, fmt, root = run(sys.argv[1:] if argv is None else argv)
+    result, fmt, root = run(argv if argv is not None else sys.argv[1:])
     return common.emit(result, fmt, root)
 
 
-# Runs only in a fresh interpreter; see test_ship_edges.py::test_script_runs_under_isolated_mode
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     raise SystemExit(main())

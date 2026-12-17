@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-# tests/e2e is not on sys.path under --import-mode=importlib (no __init__.py).
+# Allow the smoke scripts to import sibling modules under --import-mode=importlib.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import local_smoke_guard

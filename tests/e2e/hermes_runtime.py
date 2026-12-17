@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -333,6 +334,25 @@ def enable_pack(
     return run(
         [hermes_bin, "plugins", "enable", name], env, cwd=cwd, timeout=INSTALL_TIMEOUT_SECONDS
     )
+
+
+def names_in_pack(names: set[str], pack_dir: str) -> set[str]:
+    """Find the skills Hermes lists for the pack ``pack_dir``.
+
+    At the pinned commit Hermes lists a pack skill as
+    ``agent-plugin-<pack_dir>-<digest>:<skill>`` (``hermes_cli/plugins_manifest.py``).
+    A name with another namespace, or with none, is not in the pack.
+
+    Returns:
+        The skill names of that pack, each without its namespace.
+    """
+    namespace = re.compile(rf"agent-plugin-{re.escape(pack_dir)}-[0-9a-f]+")
+    found: set[str] = set()
+    for name in names:
+        space, _, skill = name.partition(":")
+        if skill and namespace.fullmatch(space):
+            found.add(skill)
+    return found
 
 
 def python_json(
