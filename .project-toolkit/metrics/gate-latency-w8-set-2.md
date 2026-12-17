@@ -214,3 +214,23 @@ The quality scan at `55c9714ea7` (2026-12-17) found a cohesion
 regression before fixture creation. Arm B uses the commit adding this
 paragraph, which combines the two output cleanup paths. No run used
 the earlier revision. Keep the `-set6b` suffix and all rules above.
+
+## Replacement after the worker termination fix, 2026-12-17 UTC
+
+Set 6 measured arm B at `6e7e5133d3` (2026-12-17). The 72 runs at
+`82ca4a9e69` (2026-12-17) gave a warm Python p95 of 57.9 s for arm B
+over both kept and all scored runs. The original record is preserved
+as `gate-latency-w8/load-record-void-6e7e5133d3.json`.
+
+Commit `272784b0b2` (2026-12-17) changed worker termination, first
+submission failure handling and stderr capture in `scripts/validation/`.
+This voids set 6 under "What makes the numbers void" in
+`gate-latency-w8.md`.
+
+Set 7 uses `b3b27f5940ba38ebfc0736595a14d129136830c1` (2026-12-17)
+for arm A. Arm B is the commit adding this entry, which includes that
+same base. Use the suffix `-set7` on both fixture branches per class.
+Keep the fixture edits, alternating order, sample sizes, load rules,
+failure rules and percentile calculations. Both arms omit only
+`push-ref-policy` from the jobs selected by the fixture. Report the real
+push time separately in the pull request.
