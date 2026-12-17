@@ -43,10 +43,10 @@ import signal
 import sys
 import threading
 import time
-from collections.abc import Iterator
 from concurrent.futures import Future
 from operator import is_
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -54,6 +54,9 @@ from scripts.validation import pre_pr_pool, pre_pr_pool_worker
 from scripts.validation.evidence import CheckOutcome, EvidenceState
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -66,7 +69,9 @@ def _inline() -> CheckOutcome:
 
 
 @contextlib.contextmanager
-def _pool(jobs: int = 2, args: argparse.Namespace = _ARGS) -> Iterator[pre_pr_pool.GatePool]:
+def _pool(
+    jobs: int = 2, args: argparse.Namespace = _ARGS
+) -> Generator[pre_pr_pool.GatePool, None, None]:
     with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, args, jobs) as pool:
         if pool is None:
             pytest.fail("Expected a value for pool, got None")
@@ -189,7 +194,7 @@ class TestRealWorkers:
     ) -> None:
         with _pool() as pool:
             pooled = pool.submit(gates.STANDARD_ERROR_WITH_FIELDS, _inline)
-            with pytest.raises(FileNotFoundError, match="scripts/gone.py"):
+            with pytest.raises(FileNotFoundError, match=r"scripts/gone\.py"):
                 pooled()
 
         expect_equal(capfd.readouterr().err, "")
@@ -217,7 +222,9 @@ class TestPooledGate:
         monkeypatch.setattr(sys, "stdout", both)
         monkeypatch.setattr(sys, "stderr", both)
         future: Future[pre_pr_pool_worker.GateRun] = Future()
-        future.set_result(pre_pr_pool_worker.GateRun(True, None, "out\n", "err\n", 12.5))
+        future.set_result(
+            pre_pr_pool_worker.GateRun(value=True, output="out\n", errors="err\n", seconds=12.5)
+        )
         pooled = pre_pr_pool.PooledGate(future, _inline, "Gate")
 
         expect(is_(pooled(), True), "pooled() is True")
@@ -232,11 +239,11 @@ class TestWorkerStart:
     def test_a_process_with_no_caller_is_left_alone() -> None:
         expect(multiprocessing.parent_process() is None, "multiprocessing.parent_process() is None")
 
-        pre_pr_pool_worker._end_with_the_caller()
+        pre_pr_pool_worker.watch_caller()
 
     @staticmethod
     def test_it_adopts_the_state_the_caller_computed() -> None:
-        adopted: list[tuple[object, ...]] = []
+        adopted: list[tuple[str, ...]] = []
 
         pre_pr_pool_worker.start_worker(lambda *state: adopted.append(state), ("cache", "notes"))
 
@@ -245,7 +252,7 @@ class TestWorkerStart:
     @staticmethod
     def test_it_starts_the_watch_even_without_state(monkeypatch: pytest.MonkeyPatch) -> None:
         started = threading.Event()
-        monkeypatch.setattr(pre_pr_pool_worker, "_end_with_the_caller", started.set)
+        monkeypatch.setattr(pre_pr_pool_worker, "watch_caller", started.set)
 
         pre_pr_pool_worker.start_worker(None, ())
 
@@ -298,13 +305,12 @@ class TestWorkerEntry:
 
     @staticmethod
     def test_outside_a_worker_the_sigterm_handler_is_left_alone() -> None:
-        seen: list[object] = []
         before = signal.getsignal(signal.SIGTERM)
 
-        with pre_pr_pool_worker._stops_on_sigterm():
-            seen.append(signal.getsignal(signal.SIGTERM))
+        with pre_pr_pool_worker.stop_on_sigterm():
+            seen = signal.getsignal(signal.SIGTERM)
 
-        expect_equal(seen, [before])
+        expect_equal(seen, before)
         expect(
             signal.getsignal(signal.SIGTERM) is before, "signal.getsignal(signal.SIGTERM) is before"
         )

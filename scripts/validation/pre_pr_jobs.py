@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """``pre_pr.py --jobs``: start the gates in worker processes, read them in order.
 
 ``pre_pr.main`` opens :func:`started_gates` around the sequence loop and hands
@@ -13,7 +12,7 @@ decisions that keep that true live here:
 - how many workers the run may use. ``--jobs`` above 1 needs
   ``SKIP_AUTOFIX=1``: without it Markdown Linting rewrites files
   (``markdownlint-cli2 --fix``, ``checks_tooling.validate_markdown_lint``)
-  while other gates read them. A gate in ``_REWRITES_THE_TREE`` that will run
+  while other gates read them. A gate in ``REWRITES_THE_TREE`` that will run
   has the same effect. In both cases the run stays serial and says so. The
   count is also held to the CPUs this process may use.
 - which gates start. Only a gate the loop will run: not one the pre-push hook
@@ -42,7 +41,7 @@ one process sets no runner and takes no lock.
 One order stays: the first fetch ends before a gate reads the base ref. One
 at a time, the first gate that fetches ends before the next gate starts.
 Workers have no such order, so the caller fetches once before the pool opens
-(``_fetch_before_the_workers``).
+(``checks_ci_parity.refresh_before_workers``).
 """
 
 from __future__ import annotations
@@ -51,7 +50,7 @@ import contextlib
 import importlib
 import os
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -72,11 +71,12 @@ if TYPE_CHECKING:
     import argparse
     from pathlib import Path
 
-    from pre_pr_sequence import _Gate
+    from pre_pr_sequence import Gate
 
     from scripts.validation.evidence import GateResult
     from scripts.validation.pre_pr_pool import WorkerState
     from scripts.validation.pre_pr_pool_worker import Registry
+    from scripts.validation.pre_pr_state import ValidationState
 
 _BaseRefCache = dict[tuple[str, str, str], str | None]
 _Started = dict[str, Callable[[], "GateResult"]]
@@ -88,11 +88,15 @@ SEQUENCE_REGISTRY: Registry = ("pre_pr_sequence", "_SEQUENCE")
 #: the tree at the same time. ``build_all.py --check`` regenerates the generated
 #: trees and restores them when it ends (``check_generated_staleness.py``).
 #: The pre-push hook defers that gate to CI, so the hook still uses workers.
-_REWRITES_THE_TREE = frozenset({"Generated Artifact Staleness"})
+REWRITES_THE_TREE = frozenset({"Generated Artifact Staleness"})
 
 
 def requested_jobs(args: argparse.Namespace) -> int:
-    """Worker processes to run gates in; 1 keeps every gate in this process."""
+    """Worker processes to run gates in; 1 keeps every gate in this process.
+
+    Returns:
+        The requested count limited by available CPUs and the autofix policy.
+    """
     jobs = int(getattr(args, "jobs", 1) or 1)
     if jobs > 1 and os.environ.get("SKIP_AUTOFIX") != "1":
         note(
@@ -107,12 +111,15 @@ def fetches_in_turn(repo_root: Path) -> None:
     """Make each ``git fetch`` of this process wait for its turn in this clone.
 
     Sets ``checks_common.fetch_runner``. The runner calls
-    ``checks_common._run_subprocess`` under ``one_fetch_at_a_time``.
+    ``checks_common.run_fetch`` under ``one_fetch_at_a_time``.
     """
 
     def in_turn(command: list[str], *, env: dict[str, str], timeout: int) -> tuple[int, str, str]:
         with one_fetch_at_a_time(repo_root):
-            return checks_common._run_subprocess(command, env=env, timeout=timeout)
+            result: tuple[int, str, str] = checks_common.run_fetch(
+                command, env=env, timeout=timeout
+            )
+            return result
 
     checks_common.fetch_runner = in_turn
 
@@ -129,18 +136,6 @@ def adopt_base_ref_state(
     pre_pr_console.reset_noted(printed)
 
 
-def _fetch_before_the_workers(repo_root: Path) -> None:
-    """Refresh the base ref once, before a worker can read it.
-
-    ``checks_ci_parity._require_base_ref`` is the function the first fetching
-    gate calls, so this is that gate's fetch, moved ahead of the pool. A
-    failure is not reported here: each gate that needs a fresh ref calls the
-    function again and fails with its own message.
-    """
-    with contextlib.suppress(checks_ci_parity.BaseRefUnavailable):
-        checks_ci_parity._require_base_ref(repo_root, "The gate workers")
-
-
 def base_ref_worker_state(repo_root: Path) -> WorkerState:
     """Caller side: resolve and fetch the base ref now; return what each worker adopts.
 
@@ -148,11 +143,14 @@ def base_ref_worker_state(repo_root: Path) -> WorkerState:
     importable function and its arguments. The arguments are copies, so a
     worker never shares a mutable object with the caller. An error from the
     resolver or the fetch is noted and does not stop the state.
+
+    Returns:
+        The initializer and its snapshot of the parent process.
     """
     try:
-        checks_common._resolve_branch_base_ref(repo_root)
-        _fetch_before_the_workers(repo_root)
-    except Exception as failed:
+        checks_common.resolve_branch_base_ref(repo_root)
+        checks_ci_parity.refresh_before_workers(repo_root)
+    except (OSError, RuntimeError, ValueError) as failed:
         # The workers still need the rest of the state: with none, a worker
         # sets no fetch runner (``pre_pr_pool._computed``).
         note(
@@ -166,21 +164,25 @@ def base_ref_worker_state(repo_root: Path) -> WorkerState:
 @contextlib.contextmanager
 def started_gates(
     repo_root: Path, args: argparse.Namespace, registry: Registry = SEQUENCE_REGISTRY
-) -> Iterator[_Started]:
+) -> Generator[_Started, None, None]:
     """Start each gate the sequence will run; yield the started gates by name.
 
     Yields an empty mapping when the run is serial (see ``requested_jobs`` and
-    ``_REWRITES_THE_TREE``, or a platform with no ``forkserver``), so every
+    ``REWRITES_THE_TREE``, or a platform with no ``forkserver``), so every
     gate runs in the loop. ``registry`` is the table the loop reads.
+
+    Yields:
+        Callbacks indexed by gate name, empty for a serial run.
     """
-    table: tuple[_Gate, ...] = getattr(importlib.import_module(registry[0]), registry[1])
+    table: tuple[Gate, ...] = getattr(importlib.import_module(registry[0]), registry[1])
+    fast_stage_ran = os.environ.get(pre_pr_sequence.FAST_STAGE_RAN_ENV) == "1"
     will_run = {
         index: gate
         for index, gate in enumerate(table)
-        if not pre_pr_sequence.skip_reason(gate, args)
+        if not pre_pr_sequence.skip_reason(gate, args, fast_stage_ran=fast_stage_ran)
     }
     jobs = requested_jobs(args)
-    rewriters = sorted({gate.name for gate in will_run.values()} & _REWRITES_THE_TREE)
+    rewriters = sorted({gate.name for gate in will_run.values()} & REWRITES_THE_TREE)
     if jobs > 1 and rewriters:
         note(
             f"--jobs: {', '.join(rewriters)} rewrites files while it runs; "
@@ -214,10 +216,14 @@ def started_gates(
 
 
 def reading_started(run_validation: Callable[..., bool], started: _Started) -> Callable[..., bool]:
-    """Wrap the runner: a started gate returns its worker's result, not a second run."""
+    """Wrap the runner: a started gate returns its worker's result, not a second run.
+
+    Returns:
+        A runner that uses a worker result when the gate has one.
+    """
 
     def run(
-        name: str, state: object, callback: Callable[[], GateResult], skip: bool = False
+        name: str, state: ValidationState, callback: Callable[[], GateResult], *, skip: bool = False
     ) -> bool:
         return run_validation(name, state, started.get(name, callback), skip=skip)
 

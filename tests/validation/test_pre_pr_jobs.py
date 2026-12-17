@@ -28,12 +28,12 @@ import argparse
 import contextlib
 import os
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from pathlib import Path
-from typing import Any
 
 import pytest
 
+from scripts.validation.evidence import GateResult
 from scripts.validation.pre_pr_state import ValidationState
 from tests.lib.expectations import expect, expect_equal
 
@@ -43,24 +43,38 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 _VALIDATION_DIR = REPO_ROOT / "scripts" / "validation"
 if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
+from typing import TYPE_CHECKING
+
 import pre_pr_jobs
 import pre_pr_sequence
+
+if TYPE_CHECKING:
+    from functools import partial
+
+    from scripts.validation.pre_pr_pool import WorkerState
+    from scripts.validation.pre_pr_pool_worker import Registry
 
 
 class _RecordingPool:
     """Stands in for ``GatePool``: records what the sequence starts."""
 
     def __init__(self) -> None:
-        self.started: list[int] = []
-        self.names: list[str] = []
+        self.submissions: list[tuple[int, str]] = []
         self.opened: list[int] = []
-        self.worker_states: list[Any] = []
+        self.worker_states: list[partial[WorkerState]] = []
+
+    @property
+    def started(self) -> list[int]:
+        return [index for index, _name in self.submissions]
+
+    @property
+    def names(self) -> list[str]:
+        return [name for _index, name in self.submissions]
 
     def submit(
-        self, index: int, _inline: Callable[[], object], name: str = ""
-    ) -> Callable[[], object]:
-        self.started.append(index)
-        self.names.append(name)
+        self, index: int, _inline: Callable[[], GateResult], name: str = ""
+    ) -> Callable[[], tuple[str, int]]:
+        self.submissions.append((index, name))
         return lambda: ("pooled", index)
 
 
@@ -70,10 +84,15 @@ def recording_pool(monkeypatch: pytest.MonkeyPatch) -> _RecordingPool:
 
     @contextlib.contextmanager
     def fake_open(
-        _registry: object, _root: Path, _args: object, jobs: int, _state: object = None
-    ) -> Iterator[_RecordingPool | None]:
+        _registry: Registry,
+        _root: Path,
+        _args: argparse.Namespace,
+        jobs: int,
+        _state: partial[WorkerState] | None = None,
+    ) -> Generator[_RecordingPool | None, None, None]:
         pool.opened.append(jobs)
-        pool.worker_states.append(_state)
+        if _state is not None:
+            pool.worker_states.append(_state)
         yield pool if jobs > 1 else None
 
     monkeypatch.setattr(pre_pr_jobs, "open_gate_pool", fake_open)
@@ -86,21 +105,28 @@ def recording_pool(monkeypatch: pytest.MonkeyPatch) -> _RecordingPool:
 @pytest.fixture
 def no_rewriters(monkeypatch: pytest.MonkeyPatch) -> None:
     """Outside the hook a gate that rewrites the tree runs, which keeps a run serial."""
-    monkeypatch.setattr(pre_pr_jobs, "_REWRITES_THE_TREE", frozenset())
+    monkeypatch.setattr(pre_pr_jobs, "REWRITES_THE_TREE", frozenset())
 
 
-_Seen = list[tuple[str, Callable[[], object], bool]]
+_Seen = list[tuple[str, Callable[[], GateResult | tuple[str, int]], bool]]
 
 
-def _drive(**flags: object) -> _Seen:
+def _drive(**flags: int | bool) -> _Seen:
     """Run the real sequence, joined to the pool as ``pre_pr.main`` joins it.
 
     The runner records each callback the loop hands it.
+
+    Returns:
+        Every callback and skip flag in the order the loop reported them.
     """
     seen: _Seen = []
 
     def fake_run_validation(
-        name: str, _state: object, callback: Callable[[], object], skip: bool = False
+        name: str,
+        _state: ValidationState,
+        callback: Callable[[], GateResult | tuple[str, int]],
+        *,
+        skip: bool = False,
     ) -> bool:
         seen.append((name, callback, bool(skip)))
         return True
@@ -126,7 +152,7 @@ class TestSequenceStartsGatesInThePool:
 
         seen = _drive(jobs=8)
 
-        names = [gate.name for gate in pre_pr_sequence._SEQUENCE]
+        names = [gate.name for gate in pre_pr_sequence.gates()]
         expect_equal(recording_pool.started, list(range(len(names))))
         expect_equal(recording_pool.names, names)
         expect_equal([name for name, _cb, _skip in seen], names)
@@ -138,7 +164,7 @@ class TestSequenceStartsGatesInThePool:
     def test_a_name_on_two_rows_is_never_started_and_both_rows_still_run(
         recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        gate = pre_pr_sequence._Gate
+        gate = pre_pr_sequence.Gate
         table = (gate("Twice", _passes), gate("Once", _passes), gate("Twice", _passes))
         monkeypatch.setattr(pre_pr_sequence, "_SEQUENCE", table)
         monkeypatch.setenv("SKIP_AUTOFIX", "1")
@@ -156,6 +182,7 @@ class TestSequenceStartsGatesInThePool:
     def test_the_started_set_is_the_set_the_loop_runs(
         recording_pool: _RecordingPool,
         monkeypatch: pytest.MonkeyPatch,
+        *,
         quick: bool,
         in_the_hook: bool,
     ) -> None:
@@ -169,7 +196,7 @@ class TestSequenceStartsGatesInThePool:
         run_by_the_loop = [name for name, _cb, skip in seen if not skip]
         expect(run_by_the_loop, "run_by_the_loop")
         expect_equal(recording_pool.names, run_by_the_loop)
-        deferred = {g.name for g in pre_pr_sequence._SEQUENCE if g.already_run_by or g.ci_owned_by}
+        deferred = {g.name for g in pre_pr_sequence.gates() if g.already_run_by or g.ci_owned_by}
         expect(deferred, "deferred")
         # The hook defers these gates; outside the hook they run.
         expect(
@@ -185,7 +212,7 @@ class TestSequenceStartsGatesInThePool:
 
         seen = _drive(jobs=8, quick=True)
 
-        quick = {i for i, gate in enumerate(pre_pr_sequence._SEQUENCE) if gate.skip_when_quick}
+        quick = {i for i, gate in enumerate(pre_pr_sequence.gates()) if gate.skip_when_quick}
         expect(quick, "quick")
         expect(
             set(recording_pool.started).isdisjoint(quick),
@@ -193,7 +220,7 @@ class TestSequenceStartsGatesInThePool:
         )
         expect_equal(
             {name for name, _cb, skip in seen if skip},
-            {pre_pr_sequence._SEQUENCE[i].name for i in quick},
+            {pre_pr_sequence.gates()[i].name for i in quick},
         )
 
     @staticmethod
@@ -255,6 +282,7 @@ class TestWorkerCount:
         _drive(jobs=1)
 
         expect_equal(capsys.readouterr().err, "")
+        expect_equal(recording_pool.opened, [1])
 
     @staticmethod
     @pytest.mark.usefixtures("no_rewriters")
@@ -276,10 +304,10 @@ class TestWorkerCount:
 class TestGatesThatRewriteTheTree:
     @staticmethod
     def test_each_one_is_a_gate_that_the_hook_defers() -> None:
-        by_name = {gate.name: gate for gate in pre_pr_sequence._SEQUENCE}
+        by_name = {gate.name: gate for gate in pre_pr_sequence.gates()}
 
-        expect(pre_pr_jobs._REWRITES_THE_TREE, "pre_pr_jobs._REWRITES_THE_TREE")
-        for name in pre_pr_jobs._REWRITES_THE_TREE:
+        expect(pre_pr_jobs.REWRITES_THE_TREE, "pre_pr_jobs.REWRITES_THE_TREE")
+        for name in pre_pr_jobs.REWRITES_THE_TREE:
             # A renamed gate would leave this set naming nothing.
             expect(name in by_name, "name in by_name")
             expect(
@@ -293,6 +321,7 @@ class TestGatesThatRewriteTheTree:
         recording_pool: _RecordingPool,
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
+        *,
         in_the_hook: bool,
         workers: int,
     ) -> None:
@@ -319,8 +348,8 @@ class TestGatesThatRewriteTheTree:
         recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # A name on two rows is never started, and both rows still run here.
-        gate = pre_pr_sequence._Gate
-        (rewriter,) = pre_pr_jobs._REWRITES_THE_TREE
+        gate = pre_pr_sequence.Gate
+        (rewriter,) = pre_pr_jobs.REWRITES_THE_TREE
         table = (gate(rewriter, _passes), gate("Other", _passes), gate(rewriter, _passes))
         monkeypatch.setattr(pre_pr_sequence, "_SEQUENCE", table)
         monkeypatch.setenv("SKIP_AUTOFIX", "1")

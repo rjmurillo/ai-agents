@@ -30,17 +30,20 @@ import contextlib
 import multiprocessing
 import os
 import time
-from collections.abc import Callable
 from concurrent.futures import Future
 from operator import is_
 from pathlib import Path
+from typing import TYPE_CHECKING, Never
 
 import pytest
 
 from scripts.validation import pre_pr_pool, pre_pr_pool_worker
-from scripts.validation.evidence import CheckOutcome
+from scripts.validation.evidence import CheckOutcome, GateResult
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -72,11 +75,11 @@ def _is_alive(pid: int) -> bool:
 
 def _wait_until(done: Callable[[], bool], seconds: float) -> bool:
     deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if done():
-            return True
+    while not done():
+        if time.monotonic() >= deadline:
+            return False
         time.sleep(0.1)
-    return done()
+    return True
 
 
 class TestNoResultFromTheWorker:
@@ -128,7 +131,7 @@ class TestNoResultFromTheWorker:
         # A gate with no name in the call is named by its place in the table.
         expect(
             f"NOTE: gate {index}: {_NO_RESULT}" in capfd.readouterr().err,
-            'f"NOTE: gate {index}: {_NO_RESULT}" in capfd.readouterr().err',
+            f"Missing fallback note for gate {index}",
         )
 
     @staticmethod
@@ -157,8 +160,8 @@ class TestNoResultFromTheWorker:
 
         # A cancelled gate runs in the caller, so asking still yields a result.
         expect(
-            all(result() in (True, _INLINE_VALUE) for result in pending),
-            "all(result() in (True, _INLINE_VALUE) for result in pending)",
+            all(result() in {True, _INLINE_VALUE} for result in pending),
+            "all(result() in {True, _INLINE_VALUE} for result in pending)",
         )
 
 
@@ -186,24 +189,32 @@ class TestABlockThatRaises:
     ) -> None:
         args = argparse.Namespace(quick=False, pid_dir=str(tmp_path))
         started = time.monotonic()
-        with (
-            pytest.raises(RuntimeError, match="the loop raised"),
-            pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, args, 2) as pool,
-        ):
-            if pool is None:
-                pytest.fail("Expected a value for pool, got None")
-            waiting = [pool.submit(gate, _inline, "Waiting") for _ in range(2)]
-            pending = [pool.submit(gates.PASSES, _inline, "Pending") for _ in range(2)]
-            # Both workers are inside a gate that waits 120s.
-            files = _FILES_WHEN_WAITING[gate]
-            expect(
-                _wait_until(lambda: len(list(tmp_path.iterdir())) == files, 30),
-                "_wait_until(lambda: len(list(tmp_path.iterdir())) == files, 30)",
-            )
-            raise RuntimeError("the loop raised")
+
+        waiting: list[Callable[[], GateResult]] = []
+        pending: list[Callable[[], GateResult]] = []
+
+        def interrupt() -> None:
+            nonlocal waiting, pending
+            with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, args, 2) as pool:
+                if pool is None:
+                    pytest.fail("Expected a value for pool, got None")
+                waiting = [pool.submit(gate, _inline, "Waiting") for _ in range(2)]
+                pending = [pool.submit(gates.PASSES, _inline, "Pending") for _ in range(2)]
+                # Both workers are inside a gate that waits 120s.
+                files = _FILES_WHEN_WAITING[gate]
+                expect(
+                    _wait_until(lambda: len(list(tmp_path.iterdir())) == files, 30),
+                    "_wait_until(lambda: len(list(tmp_path.iterdir())) == files, 30)",
+                )
+                message = "the loop raised"
+                raise RuntimeError(message)
+
+        with pytest.raises(RuntimeError, match="the loop raised"):
+            interrupt()
 
         # The exit did not wait for the two gates.
-        expect(time.monotonic() - started < 60, "time.monotonic() - started < 60")
+        max_wait = 60
+        expect(time.monotonic() - started < max_wait, "Worker shutdown took 60 seconds or more")
         processes = [int(path.stem) for path in tmp_path.iterdir()]
         # A gate that waits on threads ends at the worker's hard exit, not before.
         expect(
@@ -229,7 +240,8 @@ class TestNoPool:
     @staticmethod
     def test_one_job_never_computes_worker_state() -> None:
         def worker_state() -> pre_pr_pool.WorkerState:
-            raise AssertionError("worker state is for a pool that starts")
+            message = "worker state is for a pool that starts"
+            raise AssertionError(message)
 
         with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 1, worker_state) as pool:
             expect(pool is None, "pool is None")
@@ -241,7 +253,7 @@ class TestNoPool:
         capsys: pytest.CaptureFixture[str],
         error: Exception,
     ) -> None:
-        def refuse(_method: str) -> object:
+        def refuse(_method: str) -> Never:
             raise error
 
         monkeypatch.setattr(multiprocessing, "get_context", refuse)
@@ -281,7 +293,8 @@ class TestNoPool:
         capfd: pytest.CaptureFixture[str],
     ) -> None:
         def worker_state() -> pre_pr_pool.WorkerState:
-            raise RuntimeError("gh is not installed")
+            message = "gh is not installed"
+            raise RuntimeError(message)
 
         with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 2, worker_state) as pool:
             if pool is None:
@@ -321,7 +334,8 @@ class TestPooledGateWithoutAProcess:
     @staticmethod
     def test_the_inline_run_time_is_recorded_when_the_inline_gate_raises() -> None:
         def raises() -> CheckOutcome:
-            raise ValueError("the gate raised in the caller")
+            message = "the gate raised in the caller"
+            raise ValueError(message)
 
         future: Future[pre_pr_pool_worker.GateRun] = Future()
         future.cancel()

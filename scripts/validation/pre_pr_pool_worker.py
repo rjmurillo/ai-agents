@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """The worker side of ``pre_pr_pool``: what one worker process does around one gate.
 
 ``pre_pr_pool`` starts the workers and reads their results. This module is the
@@ -21,26 +20,37 @@ from __future__ import annotations
 
 import contextlib
 import importlib
+import logging
 import multiprocessing
 import os
-import pickle
 import signal
 import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from multiprocessing.reduction import ForkingPickler
+from operator import is_
 from pathlib import Path
-from typing import TYPE_CHECKING
-
-from scripts.validation.evidence import GateResult
+from typing import TYPE_CHECKING, NamedTuple
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Callable, Generator
+    from types import FrameType
+
+    from scripts.validation.evidence import GateResult
 
 #: Where a worker finds the gate table: ``(module name, attribute name)``.
 Registry = tuple[str, str]
+WorkerArgs = tuple[
+    str
+    | Path
+    | dict[tuple[str, str, str], str | None]
+    | frozenset[str]
+    | frozenset[tuple[str, str, str]],
+    ...,
+]
+logger = logging.getLogger(__name__)
 
 _STDOUT_FD = 1
 _STDERR_FD = 2
@@ -48,7 +58,7 @@ _STDERR_FD = 2
 _STOPPED_EXIT = 1
 # A stopping worker gets this long to unwind its gate, which stops the gate's
 # child process (``subprocess_runner._TERM_GRACE`` is 5s), before the hard exit.
-_STOP_GRACE_SECONDS = 10.0
+STOP_GRACE_SECONDS = 10.0
 # How often the watch thread looks for a stop that SIGTERM began.
 _WATCH_SECONDS = 0.2
 
@@ -68,9 +78,11 @@ class _WorkerStoppedError(BaseException):
     A ``BaseException``: a gate that catches ``Exception`` must not swallow it.
     """
 
+    def __init__(self) -> None:
+        super().__init__("The gate worker received SIGTERM")
 
-@dataclass(frozen=True)
-class GateRun:
+
+class GateRun(NamedTuple):
     """What one worker hands back: the gate's result, both streams, and run time."""
 
     value: GateResult = False
@@ -81,7 +93,7 @@ class GateRun:
 
 
 @contextlib.contextmanager
-def _held(descriptor: int, text: list[str]) -> Iterator[None]:
+def _held(descriptor: int, text: list[str]) -> Generator[None, None, None]:
     """Send one standard stream to a file and append what it received to ``text``.
 
     Both the descriptor and the Python stream move, so a child process's
@@ -108,7 +120,11 @@ def _held(descriptor: int, text: list[str]) -> Iterator[None]:
 
 
 def _own_children() -> list[int]:
-    """The pids of this process's children; none where ``/proc`` does not list them."""
+    """The pids of this process's children; none where ``/proc`` does not list them.
+
+    Returns:
+        Child process IDs reported for all threads of this worker.
+    """
     found: list[int] = []
     with contextlib.suppress(OSError, ValueError):
         for task in Path(f"/proc/{os.getpid()}/task").iterdir():
@@ -135,7 +151,7 @@ def _exit_now() -> None:
 
 
 @contextlib.contextmanager
-def _stops_on_sigterm() -> Iterator[None]:
+def stop_on_sigterm() -> Generator[None, None, None]:
     """In a worker, turn SIGTERM into :class:`_WorkerStoppedError` while a gate runs.
 
     The default action would end the worker at once and leave the gate's child
@@ -151,7 +167,7 @@ def _stops_on_sigterm() -> Iterator[None]:
         yield
         return
 
-    def stop(_signum: int, _frame: object) -> None:
+    def stop(_signum: int, _frame: FrameType | None) -> None:
         # A second SIGTERM must not cut the unwinding short.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         # The watch thread reads this and starts the clock on the hard exit. A
@@ -162,12 +178,26 @@ def _stops_on_sigterm() -> Iterator[None]:
     previous = signal.signal(signal.SIGTERM, stop)
     try:
         yield
+    except _WorkerStoppedError:
+        _exit_now()
     finally:
         signal.signal(signal.SIGTERM, previous)
 
 
-def _crosses_the_boundary(error: BaseException) -> bool:
-    """True when the caller will receive ``error`` as the gate raised it.
+def _same_error(error: BaseException) -> bool:
+    # Process pools on Python 3.14 use protocol 5.
+    reduced = error.__reduce_ex__(5)
+    if isinstance(reduced, str):
+        return False
+    build, arguments, *rest = reduced
+    rebuilt = build(*arguments)
+    if rest and rest[0]:
+        rebuilt.__setstate__(rest[0])
+    return is_(type(rebuilt), type(error)) and str(rebuilt) == str(error)
+
+
+def _check_transport(error: BaseException) -> None:
+    """Reject exceptions that the caller cannot reconstruct faithfully.
 
     The caller rebuilds an exception from its pickle: it calls what
     ``__reduce_ex__`` names and then sets the state. A class whose ``__init__``
@@ -175,19 +205,18 @@ def _crosses_the_boundary(error: BaseException) -> bool:
     pool for every gate, and one that rewrites its message arrives with a
     different message. This does the same rebuild here, with no unpickling,
     and compares.
+
+    Raises:
+        RuntimeError: The exception cannot be sent without changing its type or text.
     """
+    message = f"{type(error).__name__} does not cross the process boundary"
     try:
-        pickle.dumps(error)
-        reduced = error.__reduce_ex__(pickle.HIGHEST_PROTOCOL)
-        if isinstance(reduced, str):
-            return False
-        build, arguments, *rest = reduced
-        rebuilt = build(*arguments)
-        if rest and rest[0]:
-            rebuilt.__setstate__(rest[0])
-    except Exception:
-        return False
-    return type(rebuilt) is type(error) and str(rebuilt) == str(error)
+        ForkingPickler.dumps(error)
+        matches = _same_error(error)
+    except Exception as cause:
+        raise RuntimeError(message) from cause
+    if not matches:
+        raise RuntimeError(message)
 
 
 def run_gate(registry: Registry, index: int, repo_root: Path, args: argparse.Namespace) -> GateRun:
@@ -197,6 +226,9 @@ def run_gate(registry: Registry, index: int, repo_root: Path, args: argparse.Nam
     where the serial run would have raised it, after the gate's output. That
     includes ``SystemExit``. A raise that would not arrive as it was raised
     becomes a failure of this call, so the caller runs the gate itself.
+
+    Returns:
+        The gate outcome or exception with captured output and elapsed time.
     """
     module_name, attribute = registry
     gate = getattr(importlib.import_module(module_name), attribute)[index]
@@ -205,25 +237,19 @@ def run_gate(registry: Registry, index: int, repo_root: Path, args: argparse.Nam
     output: list[str] = []
     errors: list[str] = []
     start = time.monotonic()
-    try:
-        with (
-            _stops_on_sigterm(),
-            _held(_STDOUT_FD, output),
-            _held(_STDERR_FD, errors),
-        ):
-            try:
-                value = gate.run(repo_root, args)
-            except (Exception, SystemExit) as raised:
-                error = raised
-    except _WorkerStoppedError:
-        _exit_now()
+    with stop_on_sigterm(), _held(_STDOUT_FD, output), _held(_STDERR_FD, errors):
+        try:
+            value = gate.run(repo_root, args)
+        except (Exception, SystemExit) as raised:
+            logger.debug("Gate %s raised in a worker", index, exc_info=True)
+            error = raised
     seconds = time.monotonic() - start
-    if error is not None and not _crosses_the_boundary(error):
-        raise RuntimeError(f"{type(error).__name__} does not cross the process boundary")
+    if error is not None:
+        _check_transport(error)
     return GateRun(value, error, "".join(output), "".join(errors), seconds)
 
 
-def _end_with_the_caller() -> None:
+def watch_caller() -> None:
     """Block until the caller is gone or a stop began; then end this process.
 
     When the caller is gone: SIGTERM first, sent to the main thread so that it
@@ -240,12 +266,12 @@ def _end_with_the_caller() -> None:
     if not _stop.requested and main_thread is not None:
         with contextlib.suppress(OSError):
             signal.pthread_kill(main_thread, signal.SIGTERM)
-    time.sleep(_STOP_GRACE_SECONDS)
+    time.sleep(STOP_GRACE_SECONDS)
     _exit_now()
 
 
-def start_worker(adopt: Callable[..., None] | None, state: tuple[object, ...]) -> None:
+def start_worker(adopt: Callable[..., None] | None, state: WorkerArgs) -> None:
     """Worker initializer: watch the caller, then adopt the state it computed."""
-    threading.Thread(target=_end_with_the_caller, name="pre-pr-caller-watch", daemon=True).start()
+    threading.Thread(target=watch_caller, name="pre-pr-caller-watch", daemon=True).start()
     if adopt is not None:
         adopt(*state)

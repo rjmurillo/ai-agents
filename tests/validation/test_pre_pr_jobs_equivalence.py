@@ -34,8 +34,8 @@ import os
 import re
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -57,8 +57,7 @@ import pre_pr_sequence
 _RUN_TIME = re.compile(r"completed in \d+\.\d+s")
 
 
-@dataclass(frozen=True)
-class _Report:
+class _Report(NamedTuple):
     """What one run leaves behind, with run times removed."""
 
     outcomes: tuple[tuple[str, str, str, str], ...]
@@ -72,7 +71,11 @@ _Run = Callable[..., _Report]
 
 @pytest.fixture
 def run(monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> _Run:
-    """Return a function that runs the table once and reports what it left behind."""
+    """Return a function that runs the table once and reports what it left behind.
+
+    Returns:
+        A runner that normalizes only elapsed times.
+    """
     monkeypatch.setattr(pre_pr_sequence, "_SEQUENCE", table.GATES)
     monkeypatch.setenv("SKIP_AUTOFIX", "1")
     monkeypatch.setenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, "1")
@@ -99,7 +102,7 @@ def run(monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> _
                 record.name,
                 record.status,
                 record.message,
-                "" if record.outcome is None else record.outcome.reason,
+                getattr(record.outcome, "reason", ""),
             )
             for record in state.results
         )
@@ -114,7 +117,7 @@ class TestThePooledRunReportsWhatTheSerialRunReports:
     @staticmethod
     @pytest.mark.parametrize("quick", [False, True])
     @pytest.mark.parametrize("compact", [False, True])
-    def test_outcomes_output_and_counters_agree(run: _Run, compact: bool, quick: bool) -> None:
+    def test_outcomes_output_and_counters_agree(run: _Run, *, compact: bool, quick: bool) -> None:
         serial = run(1, compact=compact, quick=quick)
         pooled = run(3, compact=compact, quick=quick)
 

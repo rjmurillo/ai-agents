@@ -33,11 +33,11 @@ from __future__ import annotations
 
 import argparse
 import time
-from collections.abc import Callable
 from concurrent.futures import Future, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from operator import is_
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -45,6 +45,11 @@ from scripts.validation import pre_pr_pool
 from scripts.validation.evidence import CheckOutcome
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from scripts.validation.pre_pr_pool_worker import GateRun, Registry
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -67,7 +72,7 @@ class _Starts:
 
     def __init__(self, fails_at: int, error: Exception, *, queue_first: bool = False) -> None:
         self.calls = 0
-        self.futures: list[Future[object]] = []
+        self.futures: list[Future[GateRun]] = []
         self._fails_at = fails_at
         self._error = error
         self._queue_first = queue_first
@@ -77,15 +82,14 @@ class _Starts:
 
         def submit(
             executor: ProcessPoolExecutor,
-            function: Callable[..., object],
+            function: Callable[..., GateRun],
             /,
-            *args: object,
-            **kwargs: object,
-        ) -> Future[object]:
+            *args: Registry | int | Path | argparse.Namespace,
+        ) -> Future[GateRun]:
             starts.calls += 1
             fails = starts.calls == starts._fails_at
             if not fails or starts._queue_first:
-                starts.futures.append(_REAL_SUBMIT(executor, function, *args, **kwargs))
+                starts.futures.append(_REAL_SUBMIT(executor, function, *args))
             if fails:
                 raise starts._error
             return starts.futures[-1]
@@ -120,7 +124,8 @@ class TestAStartThatRaises:
             refused = [pool.submit(gates.PASSES, _inline, f"Gate {n}") for n in range(3)]
 
         # No worker ever started, so neither the refusal nor the exit waits.
-        expect(time.monotonic() - began < 30, "time.monotonic() - began < 30")
+        deadline_seconds = 30
+        expect(time.monotonic() - began < deadline_seconds, "Pool refusal took 30 seconds or more")
         expect(all(gate is _inline for gate in refused), "all(gate is _inline for gate in refused)")
         # The executor is asked once. One note names the error.
         expect_equal(starts.calls, 1)

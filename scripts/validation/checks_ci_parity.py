@@ -143,6 +143,14 @@ def _stale_against_remote(base_ref: str, repo_root: Path) -> str:
     return ""
 
 
+def refresh_before_workers(repo_root: Path) -> None:
+    """Warm the same ref the first gate will require. Gates retry and report failures."""
+    try:
+        _require_base_ref(repo_root, "The gate workers")
+    except BaseRefUnavailable:
+        return
+
+
 def _require_base_ref(repo_root: Path, label: str) -> str:
     """Return the freshly fetched base ref, or raise :class:`BaseRefUnavailable`.
 

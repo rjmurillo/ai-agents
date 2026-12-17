@@ -1,7 +1,7 @@
 """Gate table for ``test_pre_pr_jobs_equivalence.py``.
 
 A ``pre_pr_pool`` worker imports its gate table by module name, so the table
-lives here and not in the test. The rows are real ``pre_pr_sequence._Gate``
+lives here and not in the test. The rows are real ``pre_pr_sequence.Gate``
 rows, one for each way a gate ends and each way the loop skips one, so the
 serial run and the pooled run are compared on every branch of the runner.
 
@@ -11,20 +11,24 @@ it, as the real gates do through ``subprocess_runner``.
 
 from __future__ import annotations
 
-import argparse
-import subprocess
 import sys
 from pathlib import Path
 
 from scripts.validation.evidence import CheckOutcome
+from scripts.validation.subprocess_runner import run_subprocess
 
 # Import the way production imports (issue #2223): the runner catches
 # ``checks_common.MissingScriptSkip`` by the class this name resolves to.
 _VALIDATION_DIR = Path(__file__).resolve().parents[2] / "scripts" / "validation"
 if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
+from typing import TYPE_CHECKING
+
 import checks_common
 import pre_pr_sequence
+
+if TYPE_CHECKING:
+    import argparse
 
 
 def _passes(repo_root: Path, _args: argparse.Namespace) -> bool:
@@ -51,31 +55,31 @@ def _fails_with_false(_repo_root: Path, _args: argparse.Namespace) -> bool:
 
 def _raises(_repo_root: Path, _args: argparse.Namespace) -> bool:
     print("before the raise")
-    raise ValueError("the validator raised")
+    message = "the validator raised"
+    raise ValueError(message)
 
 
 def _has_no_script(_repo_root: Path, _args: argparse.Namespace) -> bool:
-    raise checks_common.MissingScriptSkip("scripts/gone.py is absent")
+    message = "scripts/gone.py is absent"
+    raise checks_common.MissingScriptSkip(message)
 
 
 def _prints_what_a_child_printed(_repo_root: Path, _args: argparse.Namespace) -> bool:
-    child = subprocess.run(
-        [sys.executable, "-c", "print('line from a child process')"],
-        check=True,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=60,
+    status, stdout, stderr = run_subprocess(
+        [sys.executable, "-c", "print('line from a child process')"], timeout=60
     )
-    print(child.stdout, end="")
+    if status:
+        raise RuntimeError(stderr)
+    print(stdout, end="")
     return False
 
 
 def _must_not_run(_repo_root: Path, _args: argparse.Namespace) -> bool:
-    raise AssertionError("the loop skips this gate, so nothing may run it")
+    message = "the loop skips this gate, so nothing may run it"
+    raise AssertionError(message)
 
 
-_Gate = pre_pr_sequence._Gate
+_Gate = pre_pr_sequence.Gate
 
 GATES = (
     _Gate("Passes", _passes),

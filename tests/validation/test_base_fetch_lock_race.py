@@ -21,12 +21,13 @@ The fetch is from a repository in ``tmp_path``, so the test reaches no network.
 
 from __future__ import annotations
 
-import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 
+from scripts.validation.subprocess_runner import run_subprocess
 from tests.lib.expectations import expect, expect_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -54,15 +55,12 @@ sys.exit(0 if error == "" else f"fetch failed: {error}")
 
 
 def _git(*arguments: str, cwd: Path) -> None:
-    subprocess.run(
+    code, _, error = run_subprocess(
         ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *arguments],
         cwd=cwd,
-        check=True,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
         timeout=60,
     )
+    expect(code == 0, error)
 
 
 class TestRealFetches:
@@ -83,29 +81,15 @@ class TestRealFetches:
         monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
 
         command = [sys.executable, "-c", _FETCH_WHEN_TOLD, str(_VALIDATION_DIR)]
-        fetchers = [
-            subprocess.Popen(
-                [*command, str(checkout), str(start)],
-                cwd=REPO_ROOT,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
-                encoding="utf-8",
-                errors="replace",
-            )
-            for _ in range(8)
-        ]
-        try:
-            start.write_text("", encoding="utf-8")
-            failures = [
-                stderr.strip()
-                for fetcher in fetchers
-                for _stdout, stderr in [fetcher.communicate(timeout=60)]
-                if fetcher.returncode != 0
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            fetchers = [
+                executor.submit(
+                    run_subprocess, [*command, str(checkout), str(start)], cwd=REPO_ROOT, timeout=60
+                )
+                for _ in range(8)
             ]
-        finally:
-            for fetcher in fetchers:
-                fetcher.kill()
-                fetcher.wait(timeout=10)
-
+            start.write_text("", encoding="utf-8")
+            results = [fetcher.result(timeout=70) for fetcher in fetchers]
+        failures = [(status, stderr) for status, _, stderr in results if status]
         expect_equal(failures, [])
         expect(cache.exists(), "cache.exists()")

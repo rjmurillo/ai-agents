@@ -1,6 +1,6 @@
 """``pre_pr.py --jobs``: each process of the run fetches the base ref in its turn.
 
-``checks_common._refresh_remote_base`` takes no lock on its own. A run with
+``checks_common.refresh_remote_base`` takes no lock on its own. A run with
 gate workers sets ``checks_common.fetch_runner`` in the caller and in each
 worker (``pre_pr_jobs.fetches_in_turn``), and that runner holds the lock of
 ``base_fetch_lock`` for the fetch.
@@ -28,7 +28,6 @@ import argparse
 import contextlib
 import os
 import sys
-from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -41,18 +40,32 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 _VALIDATION_DIR = REPO_ROOT / "scripts" / "validation"
 if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
+from typing import TYPE_CHECKING
+
 import base_fetch_lock
 import checks_ci_parity
 import checks_common
 import pre_pr_jobs
 import pre_pr_sequence
 
+if TYPE_CHECKING:
+    from collections.abc import Callable, Generator
+    from functools import partial
+
+    from scripts.validation.evidence import GateResult
+    from scripts.validation.pre_pr_pool import WorkerState
+    from scripts.validation.pre_pr_pool_worker import Registry
+
 fcntl = pytest.importorskip("fcntl", reason="the lock is an fcntl.flock")
 
 
 @pytest.fixture(autouse=True)
 def cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
-    """Keep lock files out of the user's cache directory; start with no runner."""
+    """Keep lock files out of the user's cache directory; start with no runner.
+
+    Returns:
+        The temporary cache directory for this test.
+    """
     directory = tmp_path / "cache"
     monkeypatch.setenv("XDG_CACHE_HOME", str(directory))
     monkeypatch.setattr(checks_common, "fetch_runner", None)
@@ -63,7 +76,11 @@ def cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 
 
 def _is_held(path: Path) -> bool:
-    """True when another open file holds the lock on ``path``."""
+    """True when another open file holds the lock on ``path``.
+
+    Returns:
+        True if a nonblocking acquisition failed because the lock was held.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
     try:
@@ -83,7 +100,7 @@ class TestTheFetchOfAProcessThatFetchesInTurn:
         path = base_fetch_lock.lock_path(tmp_path)
         held_during_fetch: list[bool] = []
 
-        def fake_git(command: list[str], **_kwargs: object) -> tuple[int, str, str]:
+        def fake_git(command: list[str], **_kwargs: dict[str, str] | int) -> tuple[int, str, str]:
             expect_equal(command[3:5], ["fetch", "--no-tags"])
             held_during_fetch.append(_is_held(path))
             return 0, "", ""
@@ -92,7 +109,7 @@ class TestTheFetchOfAProcessThatFetchesInTurn:
         # Replaced after the runner is set: the runner reads the name at each call.
         monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
 
-        expect_equal(checks_common._refresh_remote_base("origin/main", tmp_path), "")
+        expect_equal(checks_common.refresh_remote_base("origin/main", tmp_path), "")
         expect_equal(held_during_fetch, [True])
         expect(not _is_held(path), "not _is_held(path)")
 
@@ -100,13 +117,13 @@ class TestTheFetchOfAProcessThatFetchesInTurn:
     def test_a_failed_fetch_still_reports_its_error_and_frees_the_lock(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        def fake_git(_command: list[str], **_kwargs: object) -> tuple[int, str, str]:
+        def fake_git(_command: list[str], **_kwargs: dict[str, str] | int) -> tuple[int, str, str]:
             return 128, "", "fatal: unable to access the remote\n"
 
         pre_pr_jobs.fetches_in_turn(tmp_path)
         monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
 
-        error = checks_common._refresh_remote_base("origin/main", tmp_path)
+        error = checks_common.refresh_remote_base("origin/main", tmp_path)
 
         expect_equal(error, "fatal: unable to access the remote")
         expect(
@@ -118,15 +135,16 @@ class TestTheFetchOfAProcessThatFetchesInTurn:
     def test_a_ref_that_is_not_fetched_takes_no_lock(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cache: Path
     ) -> None:
-        def fake_git(_command: list[str], **_kwargs: object) -> tuple[int, str, str]:
-            raise AssertionError("no fetch for a local ref")
+        def fake_git(_command: list[str], **_kwargs: dict[str, str] | int) -> tuple[int, str, str]:
+            message = "no fetch for a local ref"
+            raise AssertionError(message)
 
         pre_pr_jobs.fetches_in_turn(tmp_path)
         monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
 
         expect(
-            checks_common._refresh_remote_base("main", tmp_path) is None,
-            'checks_common._refresh_remote_base("main", tmp_path) is None',
+            checks_common.refresh_remote_base("main", tmp_path) is None,
+            'checks_common.refresh_remote_base("main", tmp_path) is None',
         )
         expect(not cache.exists(), "not cache.exists()")
 
@@ -139,13 +157,13 @@ class TestTheFetchOfAProcessAlone:
         path = base_fetch_lock.lock_path(tmp_path)
         held_during_fetch: list[bool] = []
 
-        def fake_git(_command: list[str], **_kwargs: object) -> tuple[int, str, str]:
+        def fake_git(_command: list[str], **_kwargs: dict[str, str] | int) -> tuple[int, str, str]:
             held_during_fetch.append(path.exists())
             return 0, "", ""
 
         monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
 
-        expect_equal(checks_common._refresh_remote_base("origin/main", tmp_path), "")
+        expect_equal(checks_common.refresh_remote_base("origin/main", tmp_path), "")
         expect_equal(held_during_fetch, [False])
         expect(not cache.exists(), "not cache.exists()")
 
@@ -153,23 +171,31 @@ class TestTheFetchOfAProcessAlone:
 class _Pool:
     """Stands in for ``GatePool``: starts nothing."""
 
-    def submit(self, index: int, _inline: object, _name: str = "") -> object:
+    @staticmethod
+    def submit(
+        index: int, _inline: Callable[[], GateResult], _name: str = ""
+    ) -> Callable[[], tuple[str, int]]:
         return lambda: ("pooled", index)
 
 
 class TestWhichProcessesFetchInTurn:
     @pytest.fixture
-    def pool(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    @staticmethod
+    def pool(monkeypatch: pytest.MonkeyPatch) -> None:
         """A pool that opens for more than one job and runs no gate."""
 
         @contextlib.contextmanager
         def fake_open(
-            _registry: object, _root: Path, _args: object, jobs: int, _state: object = None
-        ) -> Iterator[_Pool | None]:
+            _registry: Registry,
+            _root: Path,
+            _args: argparse.Namespace,
+            jobs: int,
+            _state: partial[WorkerState] | None = None,
+        ) -> Generator[_Pool | None, None, None]:
             yield _Pool() if jobs > 1 else None
 
         monkeypatch.setattr(pre_pr_jobs, "open_gate_pool", fake_open)
-        monkeypatch.setattr(pre_pr_jobs, "_REWRITES_THE_TREE", frozenset())
+        monkeypatch.setattr(pre_pr_jobs, "REWRITES_THE_TREE", frozenset())
         monkeypatch.delenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, raising=False)
         monkeypatch.setattr(os, "process_cpu_count", lambda: 8)
         monkeypatch.setenv("SKIP_AUTOFIX", "1")
@@ -208,8 +234,9 @@ class TestWhichProcessesFetchInTurn:
     def test_the_runner_is_put_back_when_the_block_raises() -> None:
         args = argparse.Namespace(quick=False, jobs=8)
 
+        message = "stop"
         with pytest.raises(RuntimeError, match="stop"), pre_pr_jobs.started_gates(REPO_ROOT, args):
-            raise RuntimeError("stop")
+            raise RuntimeError(message)
 
         expect(checks_common.fetch_runner is None, "checks_common.fetch_runner is None")
 
@@ -221,23 +248,27 @@ class TestWhichProcessesFetchInTurn:
         path = base_fetch_lock.lock_path(tmp_path)
         held_during_fetch: list[bool] = []
 
-        def fake_git(_command: list[str], **_kwargs: object) -> tuple[int, str, str]:
+        def fake_git(_command: list[str], **_kwargs: dict[str, str] | int) -> tuple[int, str, str]:
             held_during_fetch.append(_is_held(path))
             return 0, "", ""
 
         def refresh(root: Path, _who: str) -> None:
-            checks_common._refresh_remote_base("origin/main", root)
+            checks_common.refresh_remote_base("origin/main", root)
 
         @contextlib.contextmanager
         def opens_as_the_pool_does(
-            _registry: object, _root: Path, _args: object, _jobs: int, state: Callable[[], object]
-        ) -> Iterator[_Pool]:
+            _registry: Registry,
+            _root: Path,
+            _args: argparse.Namespace,
+            _jobs: int,
+            state: Callable[[], WorkerState],
+        ) -> Generator[_Pool, None, None]:
             # ``pre_pr_pool.open_gate_pool`` computes the worker state before a worker starts.
             state()
             yield _Pool()
 
         monkeypatch.setattr(pre_pr_jobs, "open_gate_pool", opens_as_the_pool_does)
-        monkeypatch.setattr(checks_common, "_resolve_branch_base_ref", lambda _root: "origin/main")
+        monkeypatch.setattr(checks_common, "resolve_branch_base_ref", lambda _root: "origin/main")
         monkeypatch.setattr(checks_ci_parity, "_require_base_ref", refresh)
         monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
 
@@ -253,7 +284,13 @@ class TestWhichProcessesFetchInTurn:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         @contextlib.contextmanager
-        def no_pool(*_arguments: object) -> Iterator[None]:
+        def no_pool(
+            _registry: Registry,
+            _root: Path,
+            _args: argparse.Namespace,
+            _jobs: int,
+            _state: Callable[[], WorkerState],
+        ) -> Generator[None, None, None]:
             yield None
 
         monkeypatch.setattr(pre_pr_jobs, "open_gate_pool", no_pool)

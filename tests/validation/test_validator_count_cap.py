@@ -14,7 +14,7 @@ the per-stage record shows that cost.
 
 How the count is taken, so a later reader counts the same things:
 
-- pre-PR gates: the rows of ``pre_pr_sequence._SEQUENCE``, which is the
+- pre-PR gates: the rows of ``pre_pr_sequence.gates()``, which is the
   ``Total Validations`` figure ``pre_pr.py`` prints.
 - lefthook jobs: every named job in ``lefthook.yml``, in every hook and at
   every group depth. Both are counted because a gate moved from the sequence
@@ -53,7 +53,6 @@ Coverage:
 from __future__ import annotations
 
 import sys
-from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 import pytest
@@ -67,7 +66,12 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 _VALIDATION_DIR = REPO_ROOT / "scripts" / "validation"
 if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
+from typing import TYPE_CHECKING
+
 import pre_pr_sequence
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping
 
 #: Pre-PR gates. Measured 137 at 9855c58d7d (2026-12-15), a commit of ``main``
 #: that the change that added this cap contains.
@@ -78,18 +82,29 @@ PRE_PR_GATE_CAP = 137
 LEFTHOOK_JOB_CAP = 77
 
 
+YamlValue = str | int | float | bool | list["YamlValue"] | dict[str, "YamlValue"] | None
+
+
 def cap_problem(kind: str, count: int, cap: int) -> str | None:
-    """Return why ``count`` breaks ``cap``, or ``None`` when it is at or under the cap."""
-    if count > cap:
-        return (
-            f"{count} {kind} against a cap of {cap}: remove or merge {count - cap}, "
-            "or raise the cap in this change and write the reason next to it"
-        )
-    return None
+    """Return why ``count`` breaks ``cap``, or ``None`` when it is at or under the cap.
+
+    Returns:
+        An explanation of the excess, or None within the limit.
+    """
+    if count <= cap:
+        return None
+    return (
+        f"{count} {kind} against a cap of {cap}: remove or merge {count - cap}, "
+        "or raise the cap in this change and write the reason next to it"
+    )
 
 
-def _each_job(jobs: object) -> Iterator[dict[str, object]]:
-    """Yield every job of a lefthook ``jobs`` list, at every group depth."""
+def each_job(jobs: YamlValue) -> Iterator[dict[str, YamlValue]]:
+    """Yield every job of a lefthook ``jobs`` list, at every group depth.
+
+    Yields:
+        Jobs in traversal order, including nested group entries.
+    """
     if not isinstance(jobs, list):
         return
     for job in jobs:
@@ -98,32 +113,39 @@ def _each_job(jobs: object) -> Iterator[dict[str, object]]:
         yield job
         group = job.get("group")
         if isinstance(group, dict):
-            yield from _each_job(group.get("jobs"))
+            yield from each_job(group.get("jobs"))
 
 
-def named_jobs(document: Mapping[str, object]) -> list[str]:
-    """Return the name of every job in a lefthook config, at every group depth."""
+def named_jobs(document: Mapping[str, YamlValue]) -> list[str]:
+    """Return the name of every job in a lefthook config, at every group depth.
+
+    Returns:
+        All names, including duplicate occurrences.
+    """
     return [
         str(job["name"])
         for hook in document.values()
         if isinstance(hook, dict)
-        for job in _each_job(hook.get("jobs"))
+        for job in each_job(hook.get("jobs"))
         if "name" in job
     ]
 
 
-def uncounted_jobs(document: Mapping[str, object]) -> list[str]:
+def uncounted_jobs(document: Mapping[str, YamlValue]) -> list[str]:
     """Return each job that ``named_jobs`` does not count, with its hook.
 
     Two shapes run a command and have no ``name`` key: a job in a ``jobs`` list
     with ``run`` or ``script`` and no name, and an entry of a ``commands`` or
     ``scripts`` map, which lefthook also reads.
+
+    Returns:
+        Uncounted commands and scripts with their hook names.
     """
     found: list[str] = []
     for hook, body in document.items():
         if not isinstance(body, dict):
             continue
-        for job in _each_job(body.get("jobs")):
+        for job in each_job(body.get("jobs")):
             command = job.get("run") or job.get("script")
             if command and "name" not in job:
                 found.append(f"{hook}: a job with no name ({command})")
@@ -137,7 +159,7 @@ def uncounted_jobs(document: Mapping[str, object]) -> list[str]:
 class TestLiveCounts:
     @staticmethod
     def test_pre_pr_gates_are_within_the_cap() -> None:
-        count = len(pre_pr_sequence._SEQUENCE)
+        count = len(pre_pr_sequence.gates())
 
         expect(
             cap_problem("pre-PR gates", count, PRE_PR_GATE_CAP) is None,
@@ -208,7 +230,7 @@ class TestCapProblem:
 class TestNamedJobs:
     @staticmethod
     def test_jobs_in_nested_groups_are_counted() -> None:
-        document: dict[str, object] = {
+        document: dict[str, YamlValue] = {
             "pre-push": {
                 "jobs": [
                     {"name": "top"},
@@ -229,13 +251,17 @@ class TestNamedJobs:
 
     @staticmethod
     def test_a_group_without_a_name_is_not_a_job() -> None:
-        document: dict[str, object] = {"pre-push": {"jobs": [{"group": {"jobs": []}}]}}
+        document: dict[str, YamlValue] = {"pre-push": {"jobs": [{"group": {"jobs": []}}]}}
 
         expect_equal(named_jobs(document), [])
 
     @staticmethod
     def test_settings_that_are_not_hooks_are_ignored() -> None:
-        document = {"output": ["failure"], "min_version": "2.1.10", "pre-push": {"piped": True}}
+        document: dict[str, YamlValue] = {
+            "output": ["failure"],
+            "min_version": "2.1.10",
+            "pre-push": {"piped": True},
+        }
 
         expect_equal(named_jobs(document), [])
 
@@ -243,13 +269,13 @@ class TestNamedJobs:
 class TestUncountedJobs:
     @staticmethod
     def test_a_job_with_a_name_is_counted() -> None:
-        document: dict[str, object] = {"pre-push": {"jobs": [{"name": "lint", "run": "ruff"}]}}
+        document: dict[str, YamlValue] = {"pre-push": {"jobs": [{"name": "lint", "run": "ruff"}]}}
 
         expect_equal(uncounted_jobs(document), [])
 
     @staticmethod
     def test_a_job_with_no_name_is_reported_with_its_hook() -> None:
-        document: dict[str, object] = {
+        document: dict[str, YamlValue] = {
             "pre-push": {"jobs": [{"name": "lint", "run": "ruff"}, {"run": "new-validator"}]}
         }
 
@@ -257,7 +283,7 @@ class TestUncountedJobs:
 
     @staticmethod
     def test_a_script_job_with_no_name_in_a_group_is_reported() -> None:
-        document: dict[str, object] = {
+        document: dict[str, YamlValue] = {
             "pre-commit": {"jobs": [{"group": {"jobs": [{"script": "check.py"}]}}]}
         }
 
@@ -266,18 +292,22 @@ class TestUncountedJobs:
     @staticmethod
     @pytest.mark.parametrize("legacy", ["commands", "scripts"])
     def test_an_entry_of_a_legacy_map_is_reported(legacy: str) -> None:
-        document: dict[str, object] = {"pre-push": {legacy: {"new-validator": {"run": "x"}}}}
+        document: dict[str, YamlValue] = {"pre-push": {legacy: {"new-validator": {"run": "x"}}}}
 
         expect_equal(uncounted_jobs(document), [f"pre-push: {legacy} entry new-validator"])
 
     @staticmethod
     def test_a_group_without_a_name_is_not_reported() -> None:
-        document: dict[str, object] = {"pre-push": {"jobs": [{"group": {"jobs": []}}]}}
+        document: dict[str, YamlValue] = {"pre-push": {"jobs": [{"group": {"jobs": []}}]}}
 
         expect_equal(uncounted_jobs(document), [])
 
     @staticmethod
     def test_settings_that_are_not_hooks_are_ignored() -> None:
-        document = {"output": ["failure"], "min_version": "2.1.10", "pre-push": {"piped": True}}
+        document: dict[str, YamlValue] = {
+            "output": ["failure"],
+            "min_version": "2.1.10",
+            "pre-push": {"piped": True},
+        }
 
         expect_equal(uncounted_jobs(document), [])

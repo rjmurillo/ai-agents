@@ -25,11 +25,10 @@ from __future__ import annotations
 import contextlib
 import os
 import signal
-import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -37,14 +36,19 @@ from scripts.validation import pre_pr_pool_worker
 from tests.lib.expectations import expect
 from tests.validation import pre_pr_pool_gates as gates
 
+if TYPE_CHECKING:
+    from collections.abc import Callable, Generator
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
-_SOONER_THAN_THE_HARD_EXIT = pre_pr_pool_worker._STOP_GRACE_SECONDS - 2
+_SOONER_THAN_THE_HARD_EXIT = pre_pr_pool_worker.STOP_GRACE_SECONDS - 2
 
 # A caller that starts two gates that never return, then waits to be killed.
 # The gate to start is the first argument.
 _CALLER_THAT_WAITS = """
 import argparse, os, sys, time
 from pathlib import Path
+os.setsid()
+os.chdir(sys.argv[2])
 from scripts.validation import pre_pr_pool
 from tests.validation import pre_pr_pool_gates as gates
 
@@ -58,11 +62,11 @@ with pre_pr_pool.open_gate_pool(gates.REGISTRY, Path.cwd(), args, 2) as pool:
 
 def _wait_until(done: Callable[[], bool], seconds: float) -> bool:
     deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if done():
-            return True
+    while not done():
+        if time.monotonic() >= deadline:
+            return False
         time.sleep(0.1)
-    return done()
+    return True
 
 
 def _group_is_empty(group: int) -> bool:
@@ -81,30 +85,44 @@ def _is_alive(pid: int) -> bool:
     return True
 
 
+def _reaped(pid: int) -> bool:
+    try:
+        child, _status = os.waitpid(pid, os.WNOHANG)
+    except ChildProcessError:
+        return True
+    return child == pid
+
+
+def _stop(pid: int, sig: int) -> None:
+    os.kill(pid, sig)
+    expect(_wait_until(lambda: _reaped(pid), 10), f"Caller {pid} did not stop")
+
+
 @contextlib.contextmanager
-def _caller(gate: int, pid_dir: Path) -> Iterator[subprocess.Popen[bytes]]:
-    """Start the caller as the leader of a new process group; kill the group after."""
-    caller = subprocess.Popen(
-        [sys.executable, "-c", _CALLER_THAT_WAITS, str(gate)],
-        cwd=REPO_ROOT,
-        env={**os.environ, gates.PID_DIR_ENV: str(pid_dir)},
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
+def _caller(gate: int, pid_dir: Path) -> Generator[int, None, None]:
+    """Run an isolated copy of the hook and clean up its process group.
+
+    Yields:
+        The caller PID, also the process group ID.
+    """
+    pid = os.posix_spawn(
+        sys.executable,
+        [sys.executable, "-c", _CALLER_THAT_WAITS, str(gate), str(REPO_ROOT)],
+        {**os.environ, gates.PID_DIR_ENV: str(pid_dir)},
     )
     try:
-        yield caller
+        yield pid
     finally:
         with contextlib.suppress(ProcessLookupError):
-            os.killpg(caller.pid, signal.SIGKILL)
-        caller.wait(timeout=10)
+            os.killpg(pid, signal.SIGKILL)
+        expect(_wait_until(lambda: _reaped(pid), 10), f"Caller {pid} survived cleanup")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="no forkserver and no process groups")
 class TestWorkersEndWithTheCaller:
     """A killed hook must leave no worker behind.
 
-    Without the watch in ``pre_pr_pool_worker._end_with_the_caller``, killing only
+    Without the watch in ``pre_pr_pool_worker.watch_caller``, killing only
     the caller leaves its forkserver, its resource tracker, and its workers
     alive, and these tests fail.
     """
@@ -114,20 +132,20 @@ class TestWorkersEndWithTheCaller:
     def test_no_process_outlives_a_killed_caller(tmp_path: Path, kill_with: int) -> None:
         with _caller(gates.WAITS_TO_BE_KILLED, tmp_path) as caller:
             # Both workers are inside a gate before the caller dies.
+            worker_count = 2
             expect(
-                _wait_until(lambda: len(list(tmp_path.glob("*.pid"))) == 2, 30),
+                _wait_until(lambda: len(list(tmp_path.glob("*.pid"))) == worker_count, 30),
                 '_wait_until(lambda: len(list(tmp_path.glob("*.pid"))) == 2, 30)',
             )
 
-            caller.send_signal(kill_with)
-            caller.wait(timeout=10)
+            _stop(caller, kill_with)
 
             # The caller led its own process group, so an empty group means the
             # workers, the forkserver, and the resource tracker are all gone.
             # Sooner than the hard exit: the workers stopped through their gates.
             expect(
-                _wait_until(lambda: _group_is_empty(caller.pid), _SOONER_THAN_THE_HARD_EXIT),
-                "_wait_until(lambda: _group_is_empty(caller.pid), _SOONER_THAN_THE_HARD_EXIT)",
+                _wait_until(lambda: _group_is_empty(caller), _SOONER_THAN_THE_HARD_EXIT),
+                "_wait_until(lambda: _group_is_empty(caller), _SOONER_THAN_THE_HARD_EXIT)",
             )
 
     @staticmethod
@@ -150,17 +168,16 @@ class TestWorkersEndWithTheCaller:
                 # The children are outside the caller's group: killing the
                 # group would not reach them.
                 expect(
-                    all(os.getpgid(child) != caller.pid for child in started()),
-                    "all(os.getpgid(child) != caller.pid for child in started())",
+                    all(os.getpgid(child) != caller for child in started()),
+                    "all(os.getpgid(child) != caller for child in started())",
                 )
 
-                caller.kill()
-                caller.wait(timeout=10)
+                _stop(caller, signal.SIGKILL)
 
                 # A gate that waits on threads ends at the worker's hard exit.
                 expect(
-                    _wait_until(lambda: _group_is_empty(caller.pid), 30),
-                    "_wait_until(lambda: _group_is_empty(caller.pid), 30)",
+                    _wait_until(lambda: _group_is_empty(caller), 30),
+                    "_wait_until(lambda: _group_is_empty(caller), 30)",
                 )
                 expect(
                     _wait_until(lambda: not any(_is_alive(c) for c in started()), 20),

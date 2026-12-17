@@ -17,12 +17,11 @@ Coverage:
 
 from __future__ import annotations
 
-import argparse
 import contextlib
 import re
-from collections.abc import Callable, Iterator
 from operator import is_
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 import yaml
@@ -30,6 +29,11 @@ import yaml
 from scripts.validation import pre_pr
 from scripts.validation.pre_pr_state import ValidationState
 from tests.lib.expectations import expect, expect_equal
+from tests.validation.test_validator_count_cap import YamlValue, each_job
+
+if TYPE_CHECKING:
+    import argparse
+    from collections.abc import Callable, Generator
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -107,12 +111,12 @@ class TestMainJoinsThePoolToTheLoop:
         @contextlib.contextmanager
         def fake_started(
             _root: Path, args: argparse.Namespace
-        ) -> Iterator[dict[str, Callable[[], bool]]]:
+        ) -> Generator[dict[str, Callable[[], bool]], None, None]:
             jobs_seen.append(args.jobs)
             yield {"Started Gate": lambda: True}
 
         def fake_sequence(
-            _root: Path, _args: argparse.Namespace, state: object, run: Callable[..., bool]
+            _root: Path, _args: argparse.Namespace, state: ValidationState, run: Callable[..., bool]
         ) -> None:
             # The loop's own callback fails, so only the started result can pass.
             run("Started Gate", state, lambda: False)
@@ -135,11 +139,11 @@ class TestMainJoinsThePoolToTheLoop:
         @contextlib.contextmanager
         def nothing_started(
             _root: Path, _args: argparse.Namespace
-        ) -> Iterator[dict[str, Callable[[], bool]]]:
+        ) -> Generator[dict[str, Callable[[], bool]], None, None]:
             yield {}
 
         def fake_sequence(
-            _root: Path, _args: argparse.Namespace, state: object, run: Callable[..., bool]
+            _root: Path, _args: argparse.Namespace, state: ValidationState, run: Callable[..., bool]
         ) -> None:
             run("Loop Gate", state, lambda: False)
 
@@ -152,19 +156,13 @@ class TestMainJoinsThePoolToTheLoop:
 
 class TestLefthookPassesJobs:
     @staticmethod
-    def _job() -> dict[str, object]:
+    def _job() -> dict[str, YamlValue]:
         document = yaml.safe_load((REPO_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
-        found: list[dict[str, object]] = []
-
-        def walk(jobs: list[dict[str, object]]) -> None:
-            for job in jobs:
-                if job.get("name") == "pre-pr-validation":
-                    found.append(job)
-                group = job.get("group")
-                if isinstance(group, dict):
-                    walk(group.get("jobs", []))
-
-        walk(document["pre-push"]["jobs"])
+        found = [
+            job
+            for job in each_job(document["pre-push"]["jobs"])
+            if job.get("name") == "pre-pr-validation"
+        ]
         expect_equal(len(found), 1)
         return found[0]
 
@@ -187,20 +185,16 @@ class TestReadingStarted:
     """The wrapped runner hands the loop's gate to the real runner, started or not."""
 
     @staticmethod
-    def _runner(
-        calls: list[tuple[str, object, object, bool]], verdict: bool
-    ) -> Callable[..., bool]:
-        def run(
-            name: str, state: object, callback: Callable[[], object], skip: bool = False
-        ) -> bool:
+    def _runner(calls: list[tuple[str, str, bool, bool]], *, verdict: bool) -> Callable[..., bool]:
+        def run(name: str, state: str, callback: Callable[[], bool], *, skip: bool = False) -> bool:
             calls.append((name, state, callback(), skip))
             return verdict
 
         return run
 
     def test_a_started_gate_returns_the_worker_result(self) -> None:
-        calls: list[tuple[str, object, object, bool]] = []
-        run = pre_pr.reading_started(self._runner(calls, True), {"Gate": lambda: False})
+        calls: list[tuple[str, str, bool, bool]] = []
+        run = pre_pr.reading_started(self._runner(calls, verdict=True), {"Gate": lambda: False})
 
         expect(
             is_(run("Gate", "state", lambda: True), True),
@@ -209,16 +203,16 @@ class TestReadingStarted:
         expect_equal(calls, [("Gate", "state", False, False)])
 
     def test_a_gate_that_was_not_started_runs_the_callback_the_loop_gave(self) -> None:
-        calls: list[tuple[str, object, object, bool]] = []
-        run = pre_pr.reading_started(self._runner(calls, True), {"Gate": lambda: False})
+        calls: list[tuple[str, str, bool, bool]] = []
+        run = pre_pr.reading_started(self._runner(calls, verdict=True), {"Gate": lambda: False})
 
         run("Other", "state", lambda: True)
 
         expect_equal(calls, [("Other", "state", True, False)])
 
     def test_the_skip_flag_and_the_runner_verdict_pass_through(self) -> None:
-        calls: list[tuple[str, object, object, bool]] = []
-        run = pre_pr.reading_started(self._runner(calls, False), {})
+        calls: list[tuple[str, str, bool, bool]] = []
+        run = pre_pr.reading_started(self._runner(calls, verdict=False), {})
 
         expect(
             is_(run("Gate", "state", lambda: True, skip=True), False),

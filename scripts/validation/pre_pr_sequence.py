@@ -901,7 +901,7 @@ def run_all_validations(
     """
     fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"
     for gate in _SEQUENCE:
-        if (reason := skip_reason(gate, args, fast_stage_ran)) == REASON_ALREADY_RUN:
+        if (reason := skip_reason(gate, args, fast_stage_ran=fast_stage_ran)) == REASON_ALREADY_RUN:
             detail = (
                 f"covered by the unconditional pre-push job {gate.already_run_by}, "
                 "which blocks the push when it fails"
@@ -933,7 +933,20 @@ def run_all_validations(
         )
 
 
-def skip_reason(gate: _Gate, args: argparse.Namespace, fast_stage_ran: bool | None = None) -> str:
+# The sequence and the worker planner use the same gate type and live registry.
+Gate = _Gate
+
+
+def gates() -> tuple[_Gate, ...]:
+    """Return the active validation registry in reporting order.
+
+    Returns:
+        The same rows the serial loop will read.
+    """
+    return _SEQUENCE
+
+
+def skip_reason(gate: _Gate, args: argparse.Namespace, *, fast_stage_ran: bool) -> str:
     """Why the loop above does not run ``gate``; empty when it runs it.
 
     The loop reads this once for every row. ``pre_pr_jobs`` reads it too, to
@@ -942,11 +955,11 @@ def skip_reason(gate: _Gate, args: argparse.Namespace, fast_stage_ran: bool | No
     the row as a ``--quick`` skip. The quick case returns the name of the flag
     and not a reason constant: the loop reads only that the answer is not
     empty, and ``run_validation`` records the reason of that skip.
-    ``fast_stage_ran`` comes from the environment when the caller does not
-    pass it.
+    Both callers read the fast stage flag once before iterating.
+
+    Returns:
+        A hook reason, the quick flag, or an empty string for an active gate.
     """
-    if fast_stage_ran is None:
-        fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"
     if fast_stage_ran and gate.already_run_by:
         return REASON_ALREADY_RUN
     if fast_stage_ran and gate.ci_owned_by:

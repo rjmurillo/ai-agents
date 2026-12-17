@@ -54,7 +54,11 @@ _Resolved = tuple[tuple[str, ...], str]
 
 @pytest.fixture(autouse=True)
 def fetches(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Path, str]]:
-    """Replace the fetch; return the calls it received."""
+    """Replace the fetch; return the calls it received.
+
+    Returns:
+        The list of fetch requests made during the test.
+    """
     calls: list[tuple[Path, str]] = []
 
     def require(repo_root: Path, label: str) -> str:
@@ -71,20 +75,25 @@ class TestWorkersShareOneBaseRefAnswer:
     """One ``gh pr view`` query and one base-ref note per run, not one per worker."""
 
     @pytest.fixture
-    def resolved(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Resolved:
-        """An empty process whose resolver answers ``origin/main`` and prints one note."""
+    @staticmethod
+    def resolved(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Resolved:
+        """An empty process whose resolver answers ``origin/main`` and prints one note.
+
+        Returns:
+            The key and message recorded by the fake resolver.
+        """
         key = (str(tmp_path), "feature", "abc123")
         note = "[base-ref] selected origin/main: open PR base branch"
 
         def resolve(_root: Path) -> str:
-            checks_common._gh_pr_base_cache[key] = "origin/main"
+            checks_common.adopt_base_ref_state({key: "origin/main"}, ())
             pre_pr_console.note_once(note)
             return "origin/main"
 
         monkeypatch.setattr(checks_common, "_gh_pr_base_cache", {})
         monkeypatch.setattr(checks_common, "_gh_pr_base_logged_failures", set())
         monkeypatch.setattr(pre_pr_console, "_noted", set())
-        monkeypatch.setattr(checks_common, "_resolve_branch_base_ref", resolve)
+        monkeypatch.setattr(checks_common, "resolve_branch_base_ref", resolve)
         return key, note
 
     @staticmethod
@@ -101,8 +110,8 @@ class TestWorkersShareOneBaseRefAnswer:
         monkeypatch.setattr(pre_pr_console, "_noted", set())
         adopt(*state)
 
-        expect_equal(checks_common._gh_pr_base_cache, {key: "origin/main"})
-        expect_equal(pre_pr_console._noted, {note})
+        expect_equal(checks_common.base_ref_state()[0], {key: "origin/main"})
+        expect_equal(pre_pr_console.noted(), {note})
 
     @staticmethod
     def test_a_failure_the_caller_logged_is_not_logged_again_by_a_worker(
@@ -112,18 +121,18 @@ class TestWorkersShareOneBaseRefAnswer:
 
         def fails(_root: Path) -> None:
             # What ``_resolve_gh_pr_base`` leaves behind when ``gh`` has no answer.
-            checks_common._gh_pr_base_logged_failures.add(key)
+            checks_common.adopt_base_ref_state({}, {key})
 
         monkeypatch.setattr(checks_common, "_gh_pr_base_cache", {})
         monkeypatch.setattr(checks_common, "_gh_pr_base_logged_failures", set())
         monkeypatch.setattr(pre_pr_console, "_noted", set())
-        monkeypatch.setattr(checks_common, "_resolve_branch_base_ref", fails)
+        monkeypatch.setattr(checks_common, "resolve_branch_base_ref", fails)
 
         adopt, state = pre_pr_jobs.base_ref_worker_state(tmp_path)
         monkeypatch.setattr(checks_common, "_gh_pr_base_logged_failures", set())
         adopt(*state)
 
-        expect_equal(checks_common._gh_pr_base_logged_failures, {key})
+        expect_equal(checks_common.base_ref_state()[1], {key})
 
     @staticmethod
     def test_the_caller_resolves_once_and_prints_the_note_once(
@@ -140,8 +149,9 @@ class TestWorkersShareOneBaseRefAnswer:
     @staticmethod
     def test_a_worker_can_import_the_adopter_by_name(resolved: _Resolved, tmp_path: Path) -> None:
         # A forkserver worker receives the function as a module and a name.
-        adopt, _state = pre_pr_jobs.base_ref_worker_state(tmp_path)
+        adopt, state = pre_pr_jobs.base_ref_worker_state(tmp_path)
 
+        expect_equal(state[1], {resolved[0]: "origin/main"})
         module = importlib.import_module(adopt.__module__)
 
         expect(
@@ -154,28 +164,28 @@ class TestWorkersShareOneBaseRefAnswer:
         key, _note = resolved
 
         _adopt, (_root, cache, _failures, _printed) = pre_pr_jobs.base_ref_worker_state(tmp_path)
-        cache[("x", "y", "z")] = None
+        cache["x", "y", "z"] = None
 
-        expect_equal(checks_common._gh_pr_base_cache, {key: "origin/main"})
+        expect_equal(checks_common.base_ref_state()[0], {key: "origin/main"})
 
     @staticmethod
     def test_the_modules_hand_out_copies_of_their_state(monkeypatch: pytest.MonkeyPatch) -> None:
         key = ("root", "feature", "abc123")
         monkeypatch.setattr(checks_common, "_gh_pr_base_cache", {key: "origin/main"})
         monkeypatch.setattr(checks_common, "_gh_pr_base_logged_failures", {key})
-        monkeypatch.setattr(pre_pr_console, "_noted", {"a note"})
+        notes = {"a note"}
+        monkeypatch.setattr(pre_pr_console, "_noted", notes)
 
         answers, logged = checks_common.base_ref_state()
         answers.clear()
         logged.clear()
 
-        expect_equal(checks_common._gh_pr_base_cache, {key: "origin/main"})
-        expect_equal(checks_common._gh_pr_base_logged_failures, {key})
+        expect_equal(checks_common.base_ref_state()[0], {key: "origin/main"})
+        expect_equal(checks_common.base_ref_state()[1], {key})
         expect_equal(pre_pr_console.noted(), {"a note"})
-        expect(
-            pre_pr_console.noted() is not pre_pr_console._noted,
-            "pre_pr_console.noted() is not pre_pr_console._noted",
-        )
+        snapshot = pre_pr_console.noted()
+        notes.clear()
+        expect_equal(snapshot, {"a note"})
 
 
 class TestTheCallerFetchesBeforeTheWorkers:
@@ -193,25 +203,26 @@ class TestTheCallerFetchesBeforeTheWorkers:
             order.append("resolve")
 
         def require(root: Path, label: str) -> str:
-            order.append("fetch")
+            expect_equal(order, ["resolve"])
             fetches.append((root, label))
             return "origin/main"
 
-        monkeypatch.setattr(checks_common, "_resolve_branch_base_ref", resolve)
+        monkeypatch.setattr(checks_common, "resolve_branch_base_ref", resolve)
         monkeypatch.setattr(checks_ci_parity, "_require_base_ref", require)
 
         pre_pr_jobs.base_ref_worker_state(tmp_path)
 
-        expect_equal(order, ["resolve", "fetch"])
+        expect_equal(order, ["resolve"])
         expect_equal(fetches, [(tmp_path, "The gate workers")])
 
     @pytest.fixture(autouse=True)
-    def no_resolver(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    @staticmethod
+    def no_resolver(monkeypatch: pytest.MonkeyPatch) -> None:
         """An empty process whose resolver has no answer and prints nothing."""
         monkeypatch.setattr(checks_common, "_gh_pr_base_cache", {})
         monkeypatch.setattr(checks_common, "_gh_pr_base_logged_failures", set())
         monkeypatch.setattr(pre_pr_console, "_noted", set())
-        monkeypatch.setattr(checks_common, "_resolve_branch_base_ref", lambda _root: None)
+        monkeypatch.setattr(checks_common, "resolve_branch_base_ref", lambda _root: None)
 
     @staticmethod
     def test_a_fetch_that_fails_stops_nothing_and_prints_nothing(
@@ -220,7 +231,8 @@ class TestTheCallerFetchesBeforeTheWorkers:
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         def unavailable(_root: Path, label: str) -> str:
-            raise checks_ci_parity.BaseRefUnavailable(f"{label} could not refresh origin/main")
+            message = f"{label} could not refresh origin/main"
+            raise checks_ci_parity.BaseRefUnavailable(message)
 
         monkeypatch.setattr(checks_ci_parity, "_require_base_ref", unavailable)
 
@@ -240,7 +252,8 @@ class TestTheCallerFetchesBeforeTheWorkers:
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         def broken(_root: Path, _label: str) -> str:
-            raise RuntimeError("not a base-ref failure")
+            message = "not a base-ref failure"
+            raise RuntimeError(message)
 
         monkeypatch.setattr(checks_ci_parity, "_require_base_ref", broken)
 

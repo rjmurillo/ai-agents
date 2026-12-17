@@ -283,8 +283,11 @@ def run_validation(
 
     # A gate that ran in a worker process (--jobs) carries its own run time; the
     # clock here would count the wait for it, which overlaps other gates.
-    measured = callback.measured_seconds if isinstance(callback, TimesItself) else None
-    outcome = outcome.with_duration(time.monotonic() - start if measured is None else measured)
+    if isinstance(callback, TimesItself) and callback.measured_seconds is not None:
+        elapsed = callback.measured_seconds
+    else:
+        elapsed = time.monotonic() - start
+    outcome = outcome.with_duration(elapsed)
     state.record(name, outcome)
 
     if state.hides(outcome):

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Run pre-PR gates in worker processes and report them in sequence order.
 
 ``pre_pr.py`` ran its gates one after another on one core, so its wall clock
@@ -26,22 +25,34 @@ gate's place in the sequence, standard error first.
 from __future__ import annotations
 
 import contextlib
+import logging
 import multiprocessing
 import sys
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from concurrent.futures import Future, ProcessPoolExecutor
-from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from scripts.validation.evidence import GateResult
-from scripts.validation.pre_pr_pool_worker import GateRun, Registry, run_gate, start_worker
+from scripts.validation.pre_pr_pool_worker import (
+    GateRun,
+    Registry,
+    WorkerArgs,
+    run_gate,
+    start_worker,
+)
 
 if TYPE_CHECKING:
     import argparse
+    from pathlib import Path
+
+    from scripts.validation.evidence import GateResult
 
 #: What ``worker_state`` returns: a function a worker can import, and its arguments.
-WorkerState = tuple[Callable[..., None] | None, tuple[object, ...]]
+WorkerState = tuple[Callable[..., None] | None, WorkerArgs]
+
+
+_NO_STATE: WorkerState = (None, ())
+logger = logging.getLogger(__name__)
 
 
 def note(message: str) -> None:
@@ -81,6 +92,7 @@ class PooledGate:
         try:
             run = self._future.result()
         except Exception as lost:
+            logger.debug("Lost worker result for %s", self._name, exc_info=True)
             # A gate's own raise arrives as data in ``run.error``. A raise here
             # is the transport: the worker died, the pool was stopped, or a
             # result would not cross the process boundary. The gate has no
@@ -142,6 +154,9 @@ class GatePool:
         stopped worker still unwinds, for at most the worker's stop time limit.
         The caller starts in workers only gates that do not rewrite the tree
         (``pre_pr_jobs``), so the two runs read the same files.
+
+        Returns:
+            A callable that waits for the gate or executes it locally.
         """
         if self._refused:
             return inline
@@ -150,6 +165,7 @@ class GatePool:
                 run_gate, self._registry, index, self._repo_root, self._args
             )
         except Exception as refused:
+            logger.debug("Pool submission failed for gate %s", index, exc_info=True)
             # Not a list of types: a forkserver that cannot fork answers with
             # ``EOFError``, and no list of what a start method raises is given.
             self._refused = True
@@ -163,17 +179,22 @@ class GatePool:
 
 
 def _computed(worker_state: Callable[[], WorkerState] | None) -> WorkerState:
-    """Call ``worker_state``; when it fails, each worker computes its own state."""
+    """Call ``worker_state``; when it fails, each worker computes its own state.
+
+    Returns:
+        Initializer arguments, empty if state preparation fails.
+    """
     if worker_state is None:
-        return None, ()
+        return _NO_STATE
     try:
         return worker_state()
     except Exception as failed:
+        logger.debug("Could not prepare gate worker state", exc_info=True)
         note(
             f"--jobs: the state for the workers was not computed "
             f"({type(failed).__name__}: {failed}); each worker computes its own."
         )
-        return None, ()
+        return _NO_STATE
 
 
 @contextlib.contextmanager
@@ -183,7 +204,7 @@ def open_gate_pool(
     args: argparse.Namespace,
     jobs: int,
     worker_state: Callable[[], WorkerState] | None = None,
-) -> Iterator[GatePool | None]:
+) -> Generator[GatePool | None, None, None]:
     """Yield a :class:`GatePool` of ``jobs`` workers, or ``None`` to run serially.
 
     ``None`` when ``jobs`` is 1 or less, and, with a note, when the platform
@@ -196,6 +217,9 @@ def open_gate_pool(
     On a normal exit the workers end after the gates they are running. When
     the block raises, work not yet started is cancelled and the workers get
     SIGTERM, so the raise does not wait for gates nobody will read.
+
+    Yields:
+        An active pool or None when this run must stay serial.
     """
     if jobs <= 1:
         yield None

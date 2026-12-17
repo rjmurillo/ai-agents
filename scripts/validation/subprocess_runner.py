@@ -454,6 +454,10 @@ def _run_subprocess(
         return -1, "", f"Command not found: {args[0]}"
 
 
+# Public entry point for worker gates and process fixtures.
+run_subprocess = _run_subprocess
+
+
 def classify_subprocess_failure(exit_code: int, stderr: str, *, default: str) -> str:
     """Return the evidence reason code for a failed :func:`_run_subprocess` call.
 

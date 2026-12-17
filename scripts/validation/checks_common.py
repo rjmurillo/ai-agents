@@ -22,7 +22,6 @@ from __future__ import annotations
 import os
 import shutil
 import sys
-from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -40,6 +39,8 @@ if TYPE_CHECKING:
     # ``classify_subprocess_failure`` reads that wrapper's return contract, so
     # it lives beside it and is re-exported here to keep one shared subprocess
     # surface for the ``checks_*`` modules. Unused here by design (noqa below).
+    from collections.abc import Callable, Iterable
+
     from scripts.validation.subprocess_runner import (
         _run_subprocess,
         classify_subprocess_failure,
@@ -432,8 +433,26 @@ def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
     return stderr.strip() or f"git fetch exit {exit_code}"
 
 
+# Worker entry points for the same resolver and fetch path used by serial gates.
+refresh_remote_base = _refresh_remote_base
+resolve_branch_base_ref = _resolve_branch_base_ref
+
+
+def run_fetch(command: list[str], *, env: dict[str, str], timeout: int) -> tuple[int, str, str]:
+    """Run the fetch with the caller's environment and timeout.
+
+    Returns:
+        The exit code, standard output and standard error from the git process.
+    """
+    return _run_subprocess(command, env=env, timeout=timeout)
+
+
 def base_ref_state() -> tuple[dict[tuple[str, str, str], str | None], set[tuple[str, str, str]]]:
-    """Copies of this run's base-ref answers and logged failures, for the gate workers."""
+    """Copies of this run's base-ref answers and logged failures, for the gate workers.
+
+    Returns:
+        Independent copies of the ref cache and the failures already reported.
+    """
     return dict(_gh_pr_base_cache), set(_gh_pr_base_logged_failures)
 
 

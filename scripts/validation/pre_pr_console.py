@@ -56,5 +56,9 @@ def reset_noted(printed: frozenset[str] = frozenset()) -> None:
 
 
 def noted() -> frozenset[str]:
-    """A copy of the notes printed this run, for the gate workers of ``pre_pr_jobs``."""
+    """A copy of the notes printed this run, for the gate workers of ``pre_pr_jobs``.
+
+    Returns:
+        A snapshot that remains unchanged when the process prints another note.
+    """
     return frozenset(_noted)

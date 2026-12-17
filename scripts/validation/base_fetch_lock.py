@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """One ``git fetch`` of the base ref at a time per clone.
 
 Several pre-PR gates refresh the base ref before they diff against it
@@ -33,12 +32,15 @@ import hashlib
 import os
 import sys
 import time
-from collections.abc import Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Generator, Mapping
 
 try:
     import fcntl as _fcntl
-except ImportError:  # pragma: no cover - Windows has no flock.
+except ImportError:  # Windows has no flock.
     fcntl = None
 else:
     fcntl = _fcntl
@@ -59,6 +61,9 @@ def _ref_store(repo_root: Path) -> Path:
     In a linked worktree ``.git`` is a file that names the worktree's own git
     directory, and ``commondir`` there names the clone's. Read from the files:
     a ``git`` call here would cost every fetch a process.
+
+    Returns:
+        The shared Git directory, or the checkout directory for a standalone repository.
     """
     dot_git = repo_root / ".git"
     try:
@@ -76,8 +81,14 @@ def _ref_store(repo_root: Path) -> Path:
 
 
 def lock_path(repo_root: Path, environ: dict[str, str] | None = None) -> Path:
-    """The lock file for ``repo_root``: one per clone, under the user's cache."""
-    source = os.environ if environ is None else environ
+    """The lock file for ``repo_root``: one per clone, under the user's cache.
+
+    Returns:
+        A cache path derived from the shared ref store.
+    """
+    source: Mapping[str, str] = os.environ
+    if environ is not None:
+        source = environ
     if cache := source.get("XDG_CACHE_HOME"):
         base = Path(cache)
     else:
@@ -90,8 +101,12 @@ def _without_the_lock(reason: str) -> None:
     print(f"NOTE: base-ref fetch runs without the clone's fetch lock ({reason}).", file=sys.stderr)
 
 
-def _take(descriptor: int) -> str:
-    """Take the lock on ``descriptor``; return why not, or "" when it is held."""
+def take_lock(descriptor: int) -> str:
+    """Take the lock on ``descriptor``; return why not, or "" when it is held.
+
+    Returns:
+        An empty string on success or the reason the lock was unavailable.
+    """
     if fcntl is None:
         return "flock unavailable"
     deadline = time.monotonic() + WAIT_SECONDS
@@ -109,8 +124,12 @@ def _take(descriptor: int) -> str:
 
 
 @contextlib.contextmanager
-def one_fetch_at_a_time(repo_root: Path) -> Iterator[bool]:
-    """Hold the clone's fetch lock for the block; yield whether it is held."""
+def one_fetch_at_a_time(repo_root: Path) -> Generator[bool, None, None]:
+    """Hold the clone's fetch lock for the block; yield whether it is held.
+
+    Yields:
+        True while the caller owns the lock, False for an unlocked fetch.
+    """
     if fcntl is None:
         yield False
         return
@@ -125,7 +144,7 @@ def one_fetch_at_a_time(repo_root: Path) -> Iterator[bool]:
         yield False
         return
     try:
-        refused = _take(descriptor)
+        refused = take_lock(descriptor)
         if refused:
             _without_the_lock(refused)
         yield not refused

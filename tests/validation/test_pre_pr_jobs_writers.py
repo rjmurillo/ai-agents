@@ -7,18 +7,18 @@ in ``pre_pr_jobs``:
 - Markdown Linting passes ``--fix`` to markdownlint unless ``SKIP_AUTOFIX=1``;
   ``requested_jobs`` keeps the run serial without that variable.
 - Generated Artifact Staleness regenerates the generated trees and restores
-  them; ``_REWRITES_THE_TREE`` names it, and a run that includes it is serial.
+  them; ``REWRITES_THE_TREE`` names it, and a run that includes it is serial.
 
 This file is the tripwire for a third one. It reads the gate modules
 (``pre_pr_sequence.py`` and each ``checks_*.py`` beside it) and fails when a
 command word that writes appears where this file does not list it. The person
-who adds it then decides: name the gate in ``_REWRITES_THE_TREE``, or show that
+who adds it then decides: name the gate in ``REWRITES_THE_TREE``, or show that
 the command cannot run under ``--jobs``, and record the place in ``_KNOWN``.
 
 Limit: it sees a command word in a gate module. A script that a gate starts
 and that writes the tree with no such word is outside what it can see, as
 Generated Artifact Staleness shows. For that kind the guard is the name in
-``_REWRITES_THE_TREE``, so a second test fails when a name there matches no
+``REWRITES_THE_TREE``, so a second test fails when a name there matches no
 gate: a renamed gate would otherwise lose its guard without a sound.
 
 Coverage: positive (the known writer is found where listed; each guarded name
@@ -57,7 +57,11 @@ _KNOWN = {
 
 
 def writer_words(source: str) -> set[str]:
-    """The writer words that ``source`` uses as whole string values."""
+    """The writer words that ``source`` uses as whole string values.
+
+    Returns:
+        The matching string literals as a set.
+    """
     return {
         node.value
         for node in ast.walk(ast.parse(source))
@@ -66,7 +70,11 @@ def writer_words(source: str) -> set[str]:
 
 
 def unguarded_names(guarded: frozenset[str], gate_names: set[str]) -> list[str]:
-    """The names in ``guarded`` that are not the name of a gate."""
+    """The names in ``guarded`` that are not the name of a gate.
+
+    Returns:
+        Sorted names whose gates no longer exist.
+    """
     return sorted(guarded - gate_names)
 
 
@@ -87,7 +95,7 @@ class TestWriterWords:
             found == set(_KNOWN),
             "A gate module gained or lost a command word that writes files. A gate that "
             "writes the tree must not overlap other gates under --jobs: name it in "
-            "pre_pr_jobs._REWRITES_THE_TREE or show its guard, then update _KNOWN.",
+            "pre_pr_jobs.REWRITES_THE_TREE or show its guard, then update _KNOWN.",
         )
 
     @staticmethod
@@ -121,10 +129,10 @@ class TestWriterWords:
 class TestGuardedNames:
     @staticmethod
     def test_each_guarded_name_is_a_gate() -> None:
-        gate_names = {gate.name for gate in pre_pr_sequence._SEQUENCE}
+        gate_names = {gate.name for gate in pre_pr_sequence.gates()}
 
-        expect(pre_pr_jobs._REWRITES_THE_TREE, "pre_pr_jobs._REWRITES_THE_TREE")
-        expect_equal(unguarded_names(pre_pr_jobs._REWRITES_THE_TREE, gate_names), [])
+        expect(pre_pr_jobs.REWRITES_THE_TREE, "pre_pr_jobs.REWRITES_THE_TREE")
+        expect_equal(unguarded_names(pre_pr_jobs.REWRITES_THE_TREE, gate_names), [])
 
     @staticmethod
     def test_a_guarded_name_that_is_no_gate_is_reported() -> None:

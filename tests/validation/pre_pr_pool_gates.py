@@ -11,16 +11,20 @@ starts once and reuses for every later pool.
 
 from __future__ import annotations
 
-import argparse
 import os
-import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 from scripts.validation.evidence import CheckOutcome
+from scripts.validation.subprocess_runner import run_subprocess
+
+if TYPE_CHECKING:
+    import argparse
+    from collections.abc import Callable
 
 CHILD_LINE = "line from a child process"
 # How a caller in another process learns the directory to put in ``args.pid_dir``.
@@ -39,6 +43,10 @@ ADOPTED: list[str] = []
 
 class GateSignalError(Exception):
     """Stands in for a control-flow exception the runner matches by class."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.gate_message = message
 
 
 class UnpicklableError(Exception):
@@ -63,7 +71,8 @@ def _fails_with_outcome(_repo_root: Path, _args: argparse.Namespace) -> CheckOut
 
 def _raises(_repo_root: Path, _args: argparse.Namespace) -> bool:
     print("before the raise")
-    raise GateSignalError("the validator raised")
+    message = "the validator raised"
+    raise GateSignalError(message)
 
 
 def _exits(_repo_root: Path, _args: argparse.Namespace) -> bool:
@@ -76,16 +85,21 @@ def _dies(_repo_root: Path, _args: argparse.Namespace) -> bool:
 
 def _prints_from_a_child(_repo_root: Path, _args: argparse.Namespace) -> bool:
     print("line from the gate")
-    subprocess.run([sys.executable, "-c", f"print({CHILD_LINE!r})"], check=True, timeout=60)
-    return True
+    pid = os.posix_spawn(
+        sys.executable, [sys.executable, "-c", f"print({CHILD_LINE!r})"], os.environ
+    )
+    return os.waitpid(pid, 0)[1] == 0
 
 
-def _returns_an_unpicklable_value(_repo_root: Path, _args: argparse.Namespace) -> object:
+def _returns_an_unpicklable_value(
+    _repo_root: Path, _args: argparse.Namespace
+) -> Callable[[], bool]:
     return lambda: True
 
 
 def _raises_an_unpicklable_error(_repo_root: Path, _args: argparse.Namespace) -> bool:
-    raise UnpicklableError("cannot cross")
+    message = "cannot cross"
+    raise UnpicklableError(message)
 
 
 def _reads_quick(_repo_root: Path, args: argparse.Namespace) -> bool:
@@ -110,13 +124,15 @@ def _waits_to_be_killed(_repo_root: Path, args: argparse.Namespace) -> bool:
 
 
 def _wait_on_a_child(pid_dir: str) -> None:
-    from scripts.validation.subprocess_runner import _run_subprocess
-
-    _run_subprocess([sys.executable, "-c", _CHILD_THAT_WAITS, pid_dir], timeout=120)
+    run_subprocess([sys.executable, "-c", _CHILD_THAT_WAITS, pid_dir], timeout=120)
 
 
 def _waits_with_a_child(_repo_root: Path, args: argparse.Namespace) -> bool:
-    """Wait on a child that runs in its own session, as a real gate's child does."""
+    """Wait on a child that runs in its own session, as a real gate's child does.
+
+    Returns:
+        True if the child finishes before the worker is stopped.
+    """
     (Path(args.pid_dir) / f"{os.getpid()}.pid").write_text("", encoding="utf-8")
     _wait_on_a_child(str(args.pid_dir))
     return True
@@ -127,6 +143,9 @@ def _waits_with_children_in_threads(_repo_root: Path, args: argparse.Namespace) 
 
     A stop in the main thread does not reach the threads, so this gate does
     not unwind until its children end.
+
+    Returns:
+        True if both threads finish before the worker is stopped.
     """
     (Path(args.pid_dir) / f"{os.getpid()}.pid").write_text("", encoding="utf-8")
     with ThreadPoolExecutor(max_workers=2) as threads:
@@ -150,15 +169,21 @@ class TwoArgumentError(Exception):
 
 
 def _raises_an_error_that_rewrites_its_message(_root: Path, _args: argparse.Namespace) -> bool:
-    raise RewritesItsMessageError("name")
+    message = "name"
+    raise RewritesItsMessageError(message)
 
 
 def _raises_a_two_argument_error(_root: Path, _args: argparse.Namespace) -> bool:
-    raise TwoArgumentError("the scan failed", 3)
+    message = "the scan failed"
+    raise TwoArgumentError(message, 3)
 
 
 def _raises_a_standard_error_with_fields(_root: Path, _args: argparse.Namespace) -> bool:
-    """Its ``args`` do not rebuild it (they hold no file name), and its pickle does."""
+    """Its ``args`` do not rebuild it (they hold no file name), and its pickle does.
+
+    Raises:
+        FileNotFoundError: The fixture reports a missing script and its file name.
+    """
     raise FileNotFoundError(2, "No such file or directory", "scripts/gone.py")
 
 

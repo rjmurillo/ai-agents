@@ -1,7 +1,7 @@
 """One ``git fetch`` of the base ref at a time per checkout.
 
 ``pre_pr.py --jobs`` runs several gates at once, and seven of them refresh the
-base ref first (``checks_common._refresh_remote_base``). Two fetches that both
+base ref first (``checks_common.refresh_remote_base``). Two fetches that both
 move ``refs/remotes/origin/<branch>`` collide, and git fails the loser with
 ``cannot lock ref``, which fails that gate. ``base_fetch_lock`` makes the
 fetches take turns. ``test_pre_pr_jobs_fetch_turn.py`` checks that the fetch
@@ -49,14 +49,22 @@ fcntl = pytest.importorskip("fcntl", reason="the lock is an fcntl.flock")
 
 @pytest.fixture
 def cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
-    """Keep the lock files of a test out of the user's cache directory."""
+    """Keep the lock files of a test out of the user's cache directory.
+
+    Returns:
+        The temporary cache directory for this test.
+    """
     directory = tmp_path / "cache"
     monkeypatch.setenv("XDG_CACHE_HOME", str(directory))
     return directory
 
 
 def _is_held(path: Path) -> bool:
-    """True when another open file holds the lock on ``path``."""
+    """True when another open file holds the lock on ``path``.
+
+    Returns:
+        True if a nonblocking acquisition failed because the lock was held.
+    """
     descriptor = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
     try:
         fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -68,7 +76,11 @@ def _is_held(path: Path) -> bool:
 
 
 def _linked_worktree(clone: Path, name: str) -> Path:
-    """Make the files git leaves for a linked worktree of ``clone``; return its root."""
+    """Make the files git leaves for a linked worktree of ``clone``; return its root.
+
+    Returns:
+        The path containing the worktree pointer.
+    """
     git_dir = clone / ".git" / "worktrees" / name
     git_dir.mkdir(parents=True)
     (git_dir / "commondir").write_text("../..\n", encoding="utf-8")
@@ -149,11 +161,12 @@ class TestOneFetchAtATime:
 
     @staticmethod
     def test_the_lock_is_free_after_a_block_that_raises(tmp_path: Path) -> None:
+        message = "fetch raised"
         with (
             pytest.raises(RuntimeError, match="fetch raised"),
             base_fetch_lock.one_fetch_at_a_time(tmp_path),
         ):
-            raise RuntimeError("fetch raised")
+            raise RuntimeError(message)
 
         expect(
             not _is_held(base_fetch_lock.lock_path(tmp_path)),
@@ -165,7 +178,7 @@ class TestOneFetchAtATime:
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cache: Path
     ) -> None:
         monkeypatch.setattr(base_fetch_lock, "fcntl", None)
-        expect_equal(base_fetch_lock._take(-1), "flock unavailable")
+        expect_equal(base_fetch_lock.take_lock(-1), "flock unavailable")
 
         with base_fetch_lock.one_fetch_at_a_time(tmp_path) as held:
             expect(is_(held, False), "held is False")
@@ -229,7 +242,10 @@ class TestOneFetchAtATime:
                 "_is_held(base_fetch_lock.lock_path(tmp_path))",
             )
 
-        expect(0.2 <= waited < 5, "0.2 <= waited < 5")
+        max_wait = 5
+        expect(
+            base_fetch_lock.WAIT_SECONDS <= waited < max_wait, f"Unexpected lock wait of {waited}s"
+        )
         expect(
             "(another fetch held it for 0.2s)" in capsys.readouterr().err,
             '"(another fetch held it for 0.2s)" in capsys.readouterr().err',
@@ -267,7 +283,8 @@ class TestOneFetchAtATime:
             @staticmethod
             def flock(descriptor: int, _operation: int) -> None:
                 opened.append(descriptor)
-                raise OSError("locks are not supported on this file system")
+                message = "locks are not supported on this file system"
+                raise OSError(message)
 
         monkeypatch.setattr(base_fetch_lock, "fcntl", _NoLocks)
 
