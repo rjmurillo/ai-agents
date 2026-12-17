@@ -2,36 +2,35 @@
 
 Reports every leg of the workflow that ``host_tier_matrix_inputs.py`` loads
 that could let a skip or failure read as a pass, that is not credential-free (an
-``environment`` or ``secrets`` key, an expression that names ``secrets``, has no end, or
-reads ``github`` other than by a property name that is not ``token``, or ``permissions`` other
-than ``contents: read``), that can run without the ``authorize`` trusted output, or that
-``smoke-result`` does not gate on. The CLI and doc checks live in ``check_host_tier_matrix.py``.
+``environment`` or ``secrets`` key, a ``${{ }}`` expression that names ``secrets`` in any
+letter case, has no end, or reads ``github`` other than by a property name that is not
+``token``, or ``permissions`` other than ``contents: read``), that can run without the
+``authorize`` trusted output, or that ``smoke-result`` does not gate on. The workflow
+top-level ``env`` reaches every leg, so its ``${{ }}`` expressions get the same three
+expression rules. The job ``if:`` trust rule lives in ``host_tier_matrix_trust.py``. The
+CLI and doc checks live in ``check_host_tier_matrix.py``.
 """
 
 from __future__ import annotations
 
 import re
 import sys
-from itertools import accumulate
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import yaml
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from host_tier_matrix_expressions import OPEN, scan_expressions
+from host_tier_matrix_expressions import OPEN, STRING_LITERAL, scan_expressions
 from host_tier_matrix_inputs import WORKFLOW, YamlValue
 from host_tier_matrix_result import (
     RESULT_JOB,
-    bare_condition,
     continues_on_error,
     leg_result_violations,
     live_run,
-    needs_list,
     result_job_violations,
     steps,
 )
+from host_tier_matrix_trust import leg_trust_violations
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -45,23 +44,17 @@ _ASSERT_COMMAND = re.compile(
 )
 _ASSERT_IF = "always()"
 
-_SECRETS_WORD = re.compile(r"\bsecrets\b")
-# Single-quoted literals, where '' escapes a quote. Removed before the github context scan.
-_STRING_LITERAL = re.compile(r"'(?:[^']|'')*'")
+# Names are case-insensitive in the GitHub Actions expressions reference, so SECRETS is the context.
+_SECRETS_WORD = re.compile(r"\bsecrets\b", re.IGNORECASE)
 # A use of the github context that is not a property read by name, or that reads token.
 # Names are case-insensitive. A name after a dot (needs.github.x) is not the context.
 _GITHUB_MISUSE = re.compile(r"(?i)(?<![\w.-])github\b(?!\s*\.\s*(?!token\b)[a-z_])")
 # The only permissions a smoke leg may declare for itself.
 LEG_PERMISSIONS: dict[str, YamlValue] = {"contents": "read"}
-_TRUSTED_TERM = "needs.authorize.outputs.trusted == 'true'"
 
 
 def leg_ids(jobs: dict[str, YamlValue]) -> list[str]:
     return [key for key in jobs if key not in NON_LEG_JOBS]
-
-
-def _as_text(value: YamlValue) -> str:
-    return str(yaml.safe_dump(value, default_flow_style=False, sort_keys=True))
 
 
 def _is_assert_step(step: dict[str, YamlValue]) -> bool:
@@ -91,7 +84,7 @@ def _leg_smoke_violations(leg: str, job: YamlValue) -> list[str]:
         violations += _assert_step_violations(leg, step)
     if continues_on_error(job):
         violations.append(f"{WORKFLOW}: leg {leg!r} has job-level continue-on-error")
-    if any("--allow-skip-marker" in _as_text(step) for step in steps(job)):
+    if any("--allow-skip-marker" in text for step in steps(job) for text in _strings(step)):
         violations.append(f"{WORKFLOW}: leg {leg!r} uses --allow-skip-marker")
     return violations
 
@@ -127,20 +120,22 @@ def _if_texts(job: YamlValue) -> list[str]:
     return [str(h["if"]) for h in holders if isinstance(h, dict) and "if" in h]
 
 
-def _misuses_github_context(job: YamlValue) -> bool:
+def _misuses_github_context(bodies: list[str]) -> bool:
     """Report any ``github`` context use that is not a property read by name, or reads token.
 
-    Scans every ``${{ }}`` body and every ``if:`` value, after the string literals are removed.
+    Scans each of ``bodies`` after its string literals are removed. A leg passes its
+    ``${{ }}`` bodies and its ``if:`` values; the workflow ``env`` passes its bodies only.
 
     Returns:
         True when one use is ``github`` alone, ``github.*``, an index, or ``github.token``.
     """
-    bodies = _expression_bodies(job) + _if_texts(job)
-    return any(_GITHUB_MISUSE.search(_STRING_LITERAL.sub("", body)) for body in bodies)
+    return any(_GITHUB_MISUSE.search(STRING_LITERAL.sub("", body)) for body in bodies)
 
 
 def _uses_secrets(value: YamlValue) -> bool:
-    return any(_SECRETS_WORD.search(body) for body in _expression_bodies(value))
+    return any(
+        _SECRETS_WORD.search(STRING_LITERAL.sub(" ", body)) for body in _expression_bodies(value)
+    )
 
 
 def _permissions_of(job: YamlValue) -> YamlValue:
@@ -151,14 +146,22 @@ def _permissions_of(job: YamlValue) -> YamlValue:
             return None
 
 
+def _github_context_message(where: str) -> str:
+    return (
+        f"{WORKFLOW}: {where} uses the github context in an expression other than a "
+        "property read by name (a property such as github.sha is allowed; "
+        "github.token, a bare github, and an index are not)"
+    )
+
+
 def leg_credential_violations(leg: str, job: YamlValue) -> list[str]:
     """List why one smoke leg is not credential-free.
 
     A leg is credential-free when it has no ``environment`` key, no ``secrets``
-    key (the reusable-workflow form), no ``${{ }}`` expression that names
-    ``secrets`` or has no end, no use of the ``github`` context other than a property read by
-    name that is not ``token``, and its own ``permissions`` value is exactly
-    ``{"contents": "read"}``.
+    key (the reusable-workflow form), no ``${{ }}`` expression that uses the ``secrets`` context
+    in any letter case or has no end, no use of the ``github`` context
+    other than a property read by name that is not ``token``, and its own
+    ``permissions`` value is exactly ``{"contents": "read"}``.
 
     Returns:
         One message per violation; empty when the leg is credential-free.
@@ -174,11 +177,8 @@ def leg_credential_violations(leg: str, job: YamlValue) -> list[str]:
         violations.append(f"{WORKFLOW}: leg {leg!r} uses secrets in an expression")
     if _has_open_expression(job):
         violations.append(f"{WORKFLOW}: leg {leg!r} has a {OPEN} expression with no end")
-    if _misuses_github_context(job):
-        violations.append(
-            f"{WORKFLOW}: leg {leg!r} uses github.token in an expression "
-            "(only a property read by name, such as github.sha, is allowed; never github.token)"
-        )
+    if _misuses_github_context(_expression_bodies(job) + _if_texts(job)):
+        violations.append(_github_context_message(f"leg {leg!r}"))
     if _permissions_of(job) != LEG_PERMISSIONS:
         violations.append(
             f"{WORKFLOW}: leg {leg!r} permissions are not exactly {LEG_PERMISSIONS!r}"
@@ -193,51 +193,9 @@ def workflow_env_violations(workflow: dict[str, YamlValue]) -> list[str]:
         violations.append(f"{WORKFLOW}: workflow-level env uses secrets in an expression")
     if _has_open_expression(env):
         violations.append(f"{WORKFLOW}: workflow-level env has a {OPEN} expression with no end")
+    if _misuses_github_context(_expression_bodies(env)):
+        violations.append(_github_context_message("workflow-level env"))
     return violations
-
-
-def _balanced(term: str) -> bool:
-    """Report whether the parentheses of ``term`` never close more than they open.
-
-    Returns:
-        True when the count never goes negative and ends at zero.
-    """
-    depths = list(accumulate((char == "(") - (char == ")") for char in term))
-    return min(depths, default=0) >= 0 and depths[-1:] in ([], [0])
-
-
-def _trust_condition_violations(leg: str, condition: str) -> list[str]:
-    """Check that ``condition`` is a top-level AND chain with the trusted term in it.
-
-    With no ``||`` and balanced terms, the leg runs only when the term is true.
-
-    Returns:
-        One message when the chain can be bypassed or lacks the term; empty otherwise.
-    """
-    terms = [term.strip() for term in condition.split("&&")]
-    if "||" in condition or not all(_balanced(term) for term in terms):
-        return [
-            (
-                f"{WORKFLOW}: leg {leg!r} if: must be an && chain with no ||, "
-                "so the authorize trusted check cannot be bypassed"
-            )
-        ]
-    if _TRUSTED_TERM not in terms:
-        return [f"{WORKFLOW}: leg {leg!r} if: lacks the authorize trusted check"]
-    return []
-
-
-def _leg_trust_violations(leg: str, job: YamlValue) -> list[str]:
-    """List why a leg can run without the ``authorize`` job's trusted output.
-
-    Returns:
-        One message per violation; empty when the leg needs ``authorize`` and tests its output.
-    """
-    violations: list[str] = []
-    if "authorize" not in needs_list(job):
-        violations.append(f"{WORKFLOW}: leg {leg!r} does not list 'authorize' in needs")
-    condition = bare_condition(job.get("if") if isinstance(job, dict) else None)
-    return violations + _trust_condition_violations(leg, condition)
 
 
 def workflow_violations(jobs: dict[str, YamlValue], checks: dict[str, str]) -> list[str]:
@@ -249,6 +207,6 @@ def workflow_violations(jobs: dict[str, YamlValue], checks: dict[str, str]) -> l
     for leg in leg_ids(jobs):
         violations += _leg_smoke_violations(leg, jobs[leg])
         violations += leg_credential_violations(leg, jobs[leg])
-        violations += _leg_trust_violations(leg, jobs[leg])
+        violations += leg_trust_violations(leg, jobs[leg])
         violations += leg_result_violations(leg, result_job, checks)
     return violations
