@@ -189,7 +189,7 @@ def test_a_paid_pass_with_a_dirty_tree_exits_2_and_never_loads_the_runner(
 
 
 @pytest.mark.parametrize(
-    ("rel", "committed", "needle"),
+    "case",
     [
         ("evals/agents/_trust/agents/zz-probe.md", False, "uncommitted or untracked"),
         ("evals/agents/_trust/notes.md", True, "outside the trust layout"),
@@ -200,11 +200,9 @@ def test_a_refused_trust_pass_exits_2(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    *,
-    rel: str,
-    committed: bool,
-    needle: str,
+    case: tuple[str, bool, str],
 ) -> None:
+    rel, committed, needle = case
     write(repo, rel, "stray")
     if committed:
         commit(repo, "stray trust file")

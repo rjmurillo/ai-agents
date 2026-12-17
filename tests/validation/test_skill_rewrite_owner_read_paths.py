@@ -45,7 +45,11 @@ def _reason(root: Path, agent: str | None = None, *, trust: bool = True) -> str:
 
 
 def _commit_then_refuse(root: Path, files: dict[str, str], agent: str | None = None) -> str:
-    """Commit the files, then return the refusal of a pass over that tree."""
+    """Commit the files, then refuse a pass over that tree.
+
+    Returns:
+        The refusal text, empty when the pass is not refused.
+    """
     for rel, text in files.items():
         write(root, rel, text)
     commit(root, "files under test")
@@ -124,7 +128,9 @@ def test_a_trust_stray_file_does_not_refuse_an_agent_pass(repo: Path) -> None:
 
 
 def test_a_trust_pass_lists_at_most_five_stray_files(repo: Path) -> None:
-    reason = _commit_then_refuse(repo, {f"{TRUST}/stray-{n}.md": "extra" for n in range(7)})
+    reason = _commit_then_refuse(
+        repo, dict.fromkeys((f"{TRUST}/stray-{n}.md" for n in range(7)), "extra")
+    )
     if "stray-4.md" not in reason or "stray-5.md" in reason:
         pytest.fail(f"expected five listed stray files, got {reason!r}")
 
