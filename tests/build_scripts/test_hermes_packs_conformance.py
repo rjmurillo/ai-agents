@@ -82,15 +82,15 @@ def test_every_shipped_skill_is_packed_or_excluded(real_config: cfg.HermesConfig
     assert checks.check_assignment(shipped, real_config) == []
 
 
-def test_the_five_guard_dangerous_skills_are_excluded(real_config: cfg.HermesConfig) -> None:
+def test_the_four_guard_dangerous_skills_are_excluded(real_config: cfg.HermesConfig) -> None:
     # memory-maintenance left this set when it folded into memory (ADR-131,
     # 2026-12-09); the fold rewrote the flagged lines. planner left it when
-    # it folded into plan (#8080).
+    # it folded into plan (#8080). security-scan left it when its two flagged
+    # documentation lines were reworded (ADR-115 Decision 6, amended 2026-12-15).
     dangerous = {
         "adr-review",
         "cva-analysis",
         "memory-search",
-        "security-scan",
         "stuck-detection",
     }
 
