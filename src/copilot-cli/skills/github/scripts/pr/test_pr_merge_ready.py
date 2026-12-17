@@ -99,7 +99,7 @@ _CONTEXTS_MAX_PAGES = 50
 
 
 _THREADS_PAGE_QUERY = """\
-query($owner: String!, $repo: String!, $number: Int!, $cursor: String!) {
+query($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
     repository(owner: $owner, name: $repo) {
         pullRequest(number: $number) {
             headRefOid
@@ -872,11 +872,13 @@ def _thread_nodes(connection: dict | None, expected: int) -> list[dict]:
     return nodes
 
 
-def _next_thread_page(owner: str, repo: str, number: int, cursor: str, head: str) -> dict:
-    data = gh_graphql(
-        _THREADS_PAGE_QUERY,
-        {"owner": owner, "repo": repo, "number": number, "cursor": cursor},
-    )
+def _fetch_thread_page(
+    owner: str, repo: str, number: int, head: str, cursor: str | None = None
+) -> dict:
+    variables = {"owner": owner, "repo": repo, "number": number}
+    if cursor is not None:
+        variables["cursor"] = cursor
+    data = gh_graphql(_THREADS_PAGE_QUERY, variables)
     match data:
         case {"repository": {"pullRequest": {"headRefOid": str(oid)} as page}} if (
             oid.strip() and oid == head
@@ -906,7 +908,7 @@ def _collect_thread_pages(
             message = "Missing initial PR head"
             raise ReviewThreadsIncompleteError(message)
         cursors.add(cursor)
-        page = _next_thread_page(owner, repo, pr_number, cursor, head)
+        page = _fetch_thread_page(owner, repo, pr_number, head, cursor)
         observed.extend(_thread_nodes(page.get("reviewThreads"), total_threads))
         return {"repository": {"pullRequest": page}}
 
@@ -914,7 +916,24 @@ def _collect_thread_pages(
     if len(threads) != total_threads or len({node["id"] for node in threads}) != total_threads:
         message = "Thread count mismatch or duplicate thread ID"
         raise ReviewThreadsIncompleteError(message)
+    if cursors and not count_unresolved_threads(threads):
+        # Reopening a thread changes neither the head nor the count. Recheck
+        # the oldest page before accepting an otherwise clean multi-page read.
+        fresh = _fetch_thread_page(owner, repo, pr_number, pr["headRefOid"])
+        threads = _refresh_first_page(threads, pr["reviewThreads"], fresh.get("reviewThreads"))
     return threads
+
+
+def _refresh_first_page(threads: list[dict], inline: dict, fresh: dict | None) -> list[dict]:
+    nodes = _thread_nodes(fresh, len(threads))
+    previous = inline["nodes"]
+    match fresh:
+        case {"pageInfo": {"hasNextPage": True, "endCursor": str(cursor)}}:
+            same_ids = [node["id"] for node in nodes] == [node["id"] for node in previous]
+            if same_ids and cursor == inline["pageInfo"]["endCursor"]:
+                return nodes + threads[len(previous) :]
+    message = "First review thread page changed during pagination"
+    raise ReviewThreadsIncompleteError(message)
 
 
 def _evaluate_review_threads(
@@ -1908,6 +1927,8 @@ def check_merge_readiness(
             f"{len(undisposed)} non-required check(s) failed without "
             f"disposition: {', '.join(undisposed)}"
         )
+    if not contexts_pages_complete:
+        reasons.append("Incomplete CI check data")
     can_merge = len(reasons) == 0
     fetched_pages_complete = threads_pages_complete and contexts_pages_complete
     _emit_merge_ready_log(

@@ -7,7 +7,9 @@ import json
 import logging
 import shlex
 import subprocess
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -737,7 +739,7 @@ def _page_commit(page):
 
 
 def _thread_page(start, stop, cursor=None, *, total=102, unresolved=()):
-    data = _clean_pr_in_state("CLEAN")
+    data = deepcopy(_OPEN_PR)
     _pull_request(data).update(
         headRefOid="ab" * 20,
         reviewThreads={
@@ -756,9 +758,17 @@ def _threads(page):
 
 
 def _assert_thread_read(*pages, complete=False, unresolved=0, total=102):
-    with patch.object(_mod, "gh_graphql", side_effect=pages) as fetch:
-        result = check_merge_readiness("o", "r", 42, expected_head_sha="ab" * 20)
+    with (
+        patch.object(_mod, "assert_gh_authenticated"),
+        patch.object(_mod, "resolve_repo_params", return_value=RepoInfo(owner="o", repo="r")),
+        patch.object(_mod, "gh_graphql", side_effect=pages) as fetch,
+        patch("sys.stdout", new_callable=StringIO) as stdout,
+    ):
+        status = main(["--pull-request", "42", "--expected-head-sha", "ab" * 20])
+        result = json.loads(stdout.getvalue())
     actual = {
+        "exit": status,
+        "can_merge": result["CanMerge"],
         "pages": fetch.call_count,
         "total": result["TotalThreads"],
         "unresolved": result["UnresolvedThreads"],
@@ -766,6 +776,8 @@ def _assert_thread_read(*pages, complete=False, unresolved=0, total=102):
         "gate": TestSupportedStatesClearTheCompletionGate.gate_accepts(result),
     }
     assert actual == {
+        "exit": 0 if complete else 1,
+        "can_merge": complete,
         "pages": len(pages),
         "total": total,
         "unresolved": unresolved,
@@ -780,11 +792,15 @@ def test_complete_pages_clear_shipped_gate():
         _thread_page(0, 100, "a"),
         _thread_page(100, 101, "b"),
         _thread_page(101, 102),
+        _thread_page(0, 100, "a"),
         complete=True,
     )
-    assert [call.args[1]["cursor"] for call in calls[1:] if "after: $cursor" in call.args[0]] == [
+    assert [
+        call.args[1].get("cursor") for call in calls[1:] if "after: $cursor" in call.args[0]
+    ] == [
         "a",
         "b",
+        None,
     ]
     for call in calls:
         query = call.args[0]
@@ -798,6 +814,23 @@ def test_complete_pages_clear_shipped_gate():
             "headRefOid",
         }
         assert fields <= set(query.split("commits(", 1)[0].split())
+
+
+def test_first_page_reopened_before_last_page_arrives():
+    _assert_thread_read(
+        _thread_page(0, 100, "a"),
+        _thread_page(100, 102),
+        _thread_page(0, 100, "a", unresolved={12}),
+        unresolved=1,
+    )
+
+
+@pytest.mark.parametrize(
+    "refresh",
+    [RuntimeError("refresh failed"), _thread_page(1, 101, "a"), _thread_page(0, 100, "b")],
+)
+def test_unverified_first_page_refresh_blocks_merge(refresh):
+    _assert_thread_read(_thread_page(0, 100, "a"), _thread_page(100, 102), refresh)
 
 
 @pytest.mark.parametrize("inline_open", [0, 100])
@@ -905,15 +938,19 @@ def test_page_cap_stops_even_with_fresh_cursors():
     _assert_thread_read(*pages)
 
 
-@pytest.mark.parametrize("has_cursor", [False, True])
-def test_complete_threads_do_not_override_incomplete_checks(has_cursor):
+@pytest.mark.parametrize("response", ["missing", "short", "timeout"])
+def test_complete_threads_do_not_override_incomplete_checks(response):
     first = _thread_page(0, 100, "a")
     commit = _page_commit(first)
     commit["oid"] = "ab" * 20
     contexts = commit["statusCheckRollup"]["contexts"]
-    contexts.update(totalCount=3, pageInfo={"hasNextPage": has_cursor, "endCursor": "checks"})
-    pages = [first, _thread_page(100, 102)]
-    if has_cursor:
+    contexts.update(
+        totalCount=3, pageInfo={"hasNextPage": response != "missing", "endCursor": "checks"}
+    )
+    pages = [first, _thread_page(100, 102), first]
+    if response == "timeout":
+        pages.append(subprocess.TimeoutExpired("query", 30))
+    elif response == "short":
         extra = {"nodes": [], "pageInfo": {"hasNextPage": False}}
         pages.append({"repository": {"object": {"statusCheckRollup": {"contexts": extra}}}})
     _assert_thread_read(*pages)
