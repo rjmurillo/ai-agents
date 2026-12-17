@@ -50,7 +50,11 @@ MAX_NESTING = 32
 
 
 def _too_deep(lines: list[str]) -> bool:
-    """Return True when the brackets of *lines* nest deeper than `MAX_NESTING`."""
+    """Count how deep the brackets and braces of *lines* nest, as text.
+
+    Returns:
+        True when the nesting is deeper than `MAX_NESTING`.
+    """
     depth = deepest = 0
     for char in "\n".join(lines):
         if char in "[{":

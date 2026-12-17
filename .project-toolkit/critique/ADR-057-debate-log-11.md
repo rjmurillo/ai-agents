@@ -112,7 +112,7 @@ Mutation results at `616bd9f7cf` over 80 tests of both files: 2, 1, 47, 1, 1, 1,
 
 ## Factual exit gates
 
-Run on 2026-12-17 at `616bd9f7cf`, where the guard code equals `354bbb3559`. Two earlier runs are superseded: `affae4e143` (15625 passed) and `84e28942e5` (`pre_pr.py` exit 0 before the nesting change).
+Run on 2026-12-17 at `616bd9f7cf`, where the guard code equals `354bbb3559`. A later edit adds a `Returns` section to the `_too_deep` docstring for the DOC201 ratchet; it changes no behavior, and the two grant and layout test files pass after it (80 passed). Two earlier runs are superseded: `affae4e143` (15625 passed) and `84e28942e5` (`pre_pr.py` exit 0 before the nesting change).
 
 - `uv run pytest` over `tests/validation/` and six touched test files: 15630 passed, 10 skipped. The two touched grant and layout test files pass on Python 3.14.8 and 3.15.2 (80 passed each).
 - `ruff check .`, `ruff format --check .`, and `mypy` on `skill_rewrite_owner_read.py`, `skill_rewrite_trust_grants.py`, `run_guards.py`, and `skill_cases.py`: exit 0.
