@@ -18,10 +18,13 @@ that disagree misleads the reader about what is verified. The gate checks:
     ``--allow-skip-marker``; that step has ``if: always()`` and no
     ``continue-on-error``, and the job has no ``continue-on-error``, so a skip
     or failure cannot read as a pass;
-  * no leg has an ``environment`` or ``secrets`` key, no leg names ``secrets``
-    or ``github.token`` in a ``${{ }}`` expression, the workflow top-level
-    ``env`` does not name ``secrets`` in one, and each leg's own ``permissions``
-    is exactly ``{"contents": "read"}``, so every leg is credential-free;
+  * no leg has an ``environment`` or ``secrets`` key, and neither a leg nor the
+    workflow top-level ``env`` names ``secrets`` (any letter case) outside a
+    string literal in a ``${{ }}`` expression,
+  * neither a leg nor the workflow top-level ``env`` reads the ``github``
+    context in a ``${{ }}`` expression other than by a property name that is not
+    ``token``, and each leg's own ``permissions`` is exactly
+    ``{"contents": "read"}``, so every leg is credential-free;
   * every leg is in the ``needs`` list of ``smoke-result``, which passes
     ``${{ needs.<leg>.result }}`` through an environment variable that names a
     check in ``PRESETS["plugin-cli-smoke"]`` with expected value ``success``,
@@ -35,8 +38,10 @@ CLI::
 
     uv run python scripts/validation/check_host_tier_matrix.py [repo-root]
 
-The workflow leg checks live in ``host_tier_matrix_legs.py``; the loaders and the
-doc table parser live in ``host_tier_matrix_inputs.py``.
+The workflow leg checks live in ``host_tier_matrix_legs.py``; the job ``if:`` trust
+rule lives in ``host_tier_matrix_trust.py``; the ``${{ }}`` scanner lives in
+``host_tier_matrix_expressions.py``; the loaders and the doc table parser live in
+``host_tier_matrix_inputs.py``.
 
 Exit codes (ADR-035):
     0 - Success (prints the hosts and legs examined)

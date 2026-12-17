@@ -26,20 +26,19 @@ _PRESET_STEP = re.compile(
 )
 # A job with needs and no such if: is skipped when a need fails or is skipped. Any other
 # expression can still skip the job, so the whole value must be one of these two.
-_RUNS_AFTER_FAILURE = ("always()", "!cancelled()")
+_RUNS_AFTER_FAILURE = re.compile(r"\s*(?:always|!\s*cancelled)\s*\(\s*\)\s*")
 
 
-def bare_condition(value: YamlValue) -> str:
-    """Reduce an ``if:`` value to its expression text.
-
-    Removes one whole-value ``${{ }}`` wrapper and collapses whitespace runs to one space.
+def _runs_after_failure(value: YamlValue) -> bool:
+    """Allow only a bare or fully wrapped call from the result job allowlist.
 
     Returns:
-        The expression text; empty when ``value`` is ``None``.
+        True for always() and !cancelled() with whitespace between tokens.
     """
-    text = str(value or "").strip()
-    wrapped = re.fullmatch(r"\$\{\{(.*)\}\}", text, re.DOTALL)
-    return " ".join((wrapped.group(1) if wrapped else text).split())
+    text = str(value or "")
+    if text.startswith("${{") and text.endswith("}}"):
+        text = text[3:-2]
+    return _RUNS_AFTER_FAILURE.fullmatch(text) is not None
 
 
 def steps(job: YamlValue) -> list[dict[str, YamlValue]]:
@@ -163,7 +162,7 @@ def _job_hiding_violations(result_job: YamlValue) -> list[str]:
         [f"{where} has job-level continue-on-error"] if continues_on_error(result_job) else []
     )
     condition = result_job.get("if") if isinstance(result_job, dict) else None
-    if "".join(bare_condition(condition).split()) not in _RUNS_AFTER_FAILURE:
+    if not _runs_after_failure(condition):
         violations.append(f"{where} if: must be exactly always() or !cancelled()")
     return violations
 
