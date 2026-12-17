@@ -12,6 +12,7 @@ The amendment lists the checks it lost.
 
 from __future__ import annotations
 
+import json
 import re
 from typing import TYPE_CHECKING
 
@@ -144,40 +145,41 @@ def _case_grant(path: str, text: str) -> str:
     Returns:
         The finding for *path*, or an empty string when the prompt grants nothing.
     """
-    loaded = _load_prompt(path, text)
-    if isinstance(loaded, str):
-        return loaded
+    unreadable = _prompt_unreadable(path, text)
+    if unreadable:
+        return unreadable
+    meta, _ = skill_cases.parse_frontmatter(text, path)
     lines = text.split("\n")
     keys = [line.partition(": ")[0] for line in lines[1 : lines.index("---", 1)]]
     extra = sorted(set(keys) - _TRUST_PROMPT_KEYS)
-    tools = loaded.get("allowed_tools", "absent")
-    publish = loaded.get("artifact_publish", "absent")
+    tools = meta.get("allowed_tools", "absent")
+    publish = meta.get("artifact_publish", "absent")
     problems = (
         (len(keys) != len(set(keys)), "repeats a frontmatter key"),
         (bool(extra), f"keys outside the trust prompt set: {extra}"),
         (tools != [], f"allowed_tools is {tools!r}, not []"),
-        (type(publish) is not bool or bool(publish), f"artifact_publish is {publish!r}, not false"),
+        (json.dumps(publish) != "false", f"artifact_publish is {publish!r}, not false"),
     )
     return next((f"{path}: {why}" for bad, why in problems if bad), "")
 
 
-def _load_prompt(path: str, text: str) -> dict[str, object] | str:
-    """Parse one trust case prompt, or describe why it cannot be read.
+def _prompt_unreadable(path: str, text: str) -> str:
+    """Describe why one trust case prompt cannot be read, or return an empty string.
 
     Returns:
-        The frontmatter mapping, or the finding for *path*.
+        The finding for *path*, or an empty string when the frontmatter parses.
     """
     if _EXOTIC_BREAKS.search(text):
         return f"{path}: holds a line break other than LF"
     try:
-        meta, _ = skill_cases.parse_frontmatter(text, path)
+        skill_cases.parse_frontmatter(text, path)
     except skill_cases.CaseTreeError as exc:
         return str(exc)
     except RecursionError:
         return f"{path}: a frontmatter value is nested too deeply to read"
     except ValueError as exc:
         return f"{path}: a frontmatter value cannot be read: {exc}"
-    return dict(meta)
+    return ""
 
 
 def _probe_grant(path: str, text: str) -> str:
