@@ -235,6 +235,7 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
         f"---\nname: zz\ndescription: {'x' * (grants.MAX_PROBE_CHARS + 1)}\n---\n",
         "too long to read",
     ),
+    "probe-anchor-only": _p("---\nname: &a zz\n---\n", "anchor, alias, or tag"),
     "probe-tag-bool": _p("---\nname: zz\ndescription: !!bool x\n---\n", "anchor, alias, or tag"),
     "probe-tag-timestamp": _p("---\nname: zz\ndescription: !!timestamp x\n---\n", "or tag"),
     "probe-tag-int-empty": _p("---\nname: zz\ndescription: !!int\n---\n", "or tag"),
@@ -328,6 +329,13 @@ def test_brackets_in_the_probe_body_are_not_counted_as_nesting(repo: Path) -> No
     body = _nest(grants.MAX_NESTING + 1)
     reason = _refusal(repo, {PROBE: f"{_PROBE_HEAD}---\n{body}\n"})
     _expect_clean(reason, "counted brackets after the closing fence")
+
+
+def test_the_size_limit_is_at_most_one_mebibyte() -> None:
+    if grants.MAX_FILE_BYTES > 2**20:
+        pytest.fail(
+            f"MAX_FILE_BYTES is {grants.MAX_FILE_BYTES}, over the 1 MiB the memory bound needs"
+        )
 
 
 @pytest.mark.parametrize("rel", [ORACLE, PROBE])

@@ -248,12 +248,13 @@ def _read(repo: Path, path: str) -> str:
         msg = f"{path}: is not a regular file"
         raise ValueError(msg)
     try:
-        size = target.stat().st_size
-        text = target.read_bytes().decode("utf-8") if size <= MAX_FILE_BYTES else ""
+        with target.open("rb") as handle:
+            data = handle.read(MAX_FILE_BYTES + 1)
+        text = data.decode("utf-8") if len(data) <= MAX_FILE_BYTES else ""
     except (OSError, UnicodeDecodeError) as exc:
         msg = f"{path}: {exc}"
         raise ValueError(msg) from exc
-    if size > MAX_FILE_BYTES:
+    if len(data) > MAX_FILE_BYTES:
         msg = f"{path}: is too large to read"
         raise ValueError(msg)
     return text
