@@ -842,23 +842,79 @@ def stale_dirty_suspected(mergeable: str | None, merge_state_status: str | None)
     ) in _STALE_DIRTY_STATE
 
 
-def _thread_nodes(connection: dict, expected: int) -> list[dict]:
-    """Reject malformed pages before the pager can count them as evidence."""
-    if not isinstance(connection, dict):
-        raise ReviewThreadsIncompleteError("Missing thread connection")
-    total = connection.get("totalCount")
-    nodes = connection.get("nodes")
-    if type(total) is not int or total != expected or not isinstance(nodes, list):
-        raise ReviewThreadsIncompleteError("Missing nodes or inconsistent thread count")
-    if expected and not nodes:
-        raise ReviewThreadsIncompleteError("Empty thread page")
+def _thread_total(connection: dict | None) -> int | None:
+    match connection:
+        case {"totalCount": bool()}:
+            return None
+        case {"totalCount": int(total)} if total >= 0:
+            return total
+        case _:
+            return None
+
+
+def _thread_nodes(connection: dict | None, expected: int) -> list[dict]:
+    match connection:
+        case {"nodes": list(nodes)} if _thread_total(connection) == expected:
+            if expected and not nodes:
+                message = "Empty review thread page"
+                raise ReviewThreadsIncompleteError(message)
+        case _:
+            message = "Missing review threads or inconsistent total"
+            raise ReviewThreadsIncompleteError(message)
+
     for node in nodes:
-        thread_id = node.get("id") if isinstance(node, dict) else None
-        if not isinstance(thread_id, str) or not thread_id.strip():
-            raise ReviewThreadsIncompleteError("Missing thread ID")
-        if not isinstance(node.get("isResolved"), bool):
-            raise ReviewThreadsIncompleteError("Missing thread resolution state")
+        match node:
+            case {"id": str(thread_id), "isResolved": bool()} if thread_id.strip():
+                continue
+            case _:
+                message = "Invalid review thread ID or resolution state"
+                raise ReviewThreadsIncompleteError(message)
     return nodes
+
+
+def _next_thread_page(owner: str, repo: str, number: int, cursor: str, head: str) -> dict:
+    data = gh_graphql(
+        _THREADS_PAGE_QUERY,
+        {"owner": owner, "repo": repo, "number": number, "cursor": cursor},
+    )
+    match data:
+        case {"repository": {"pullRequest": {"headRefOid": str(oid)} as page}} if (
+            oid.strip() and oid == head
+        ):
+            return page
+        case _:
+            message = "Missing or changed PR head"
+            raise ReviewThreadsIncompleteError(message)
+
+
+def _collect_thread_pages(
+    pr: dict, owner: str, repo: str, pr_number: int, observed: list[dict]
+) -> list[dict]:
+    total_threads = _thread_total(pr.get("reviewThreads")) or 0
+    cursors: set[str] = set()
+
+    def fetch_page(cursor: str | None) -> dict:
+        # Feed the inline snapshot to the same strict pager as its continuations.
+        if cursor is None:
+            _thread_nodes(pr.get("reviewThreads"), total_threads)
+            return {"repository": {"pullRequest": pr}}
+        if not isinstance(cursor, str) or not cursor.strip() or cursor in cursors:
+            message = "Invalid or repeated thread cursor"
+            raise ReviewThreadsIncompleteError(message)
+        head = pr.get("headRefOid")
+        if not head:
+            message = "Missing initial PR head"
+            raise ReviewThreadsIncompleteError(message)
+        cursors.add(cursor)
+        page = _next_thread_page(owner, repo, pr_number, cursor, head)
+        observed.extend(_thread_nodes(page.get("reviewThreads"), total_threads))
+        return {"repository": {"pullRequest": page}}
+
+    threads = collect_all_review_threads(fetch_page, pr_number)
+    if len(threads) != total_threads or len({node["id"] for node in threads}) != total_threads:
+        message = "Thread count mismatch or duplicate thread ID"
+        raise ReviewThreadsIncompleteError(message)
+    return threads
 
 
 def _evaluate_review_threads(
@@ -869,44 +925,23 @@ def _evaluate_review_threads(
     repo: str,
     pr_number: int,
 ) -> tuple[int, int, bool]:
-    """Verify the whole connection and retain known blockers even on page failure."""
+    """Verify the whole connection and retain known blockers even on page failure.
+
+    Returns:
+        Unresolved count, reported total, and whether all threads are proven resolved.
+    """
     if ignore_threads:
         return 0, 0, True
 
     inline = pr.get("reviewThreads")
-    if not isinstance(inline, dict):
-        inline = {}
-    total = inline.get("totalCount")
-    total_threads = total if type(total) is int and total >= 0 else 0
-    head = pr.get("headRefOid")
-    cursors: set[str] = set()
+    total_threads = _thread_total(inline) or 0
     observed: list[dict] = []
-
-    def fetch_page(cursor: str | None) -> dict:
-        # Feed the inline snapshot to the same strict pager as its continuations.
-        if cursor is None:
-            _thread_nodes(inline, total_threads)
-            return {"repository": {"pullRequest": pr}}
-        if not isinstance(cursor, str) or not cursor.strip() or cursor in cursors:
-            raise ReviewThreadsIncompleteError("Invalid or repeated thread cursor")
-        if not isinstance(head, str) or not head.strip():
-            raise ReviewThreadsIncompleteError("Missing initial PR head")
-        cursors.add(cursor)
-        data = gh_graphql(
-            _THREADS_PAGE_QUERY,
-            {"owner": owner, "repo": repo, "number": pr_number, "cursor": cursor},
-        )
-        repository = data.get("repository") if isinstance(data, dict) else None
-        page = repository.get("pullRequest") if isinstance(repository, dict) else None
-        if not isinstance(page, dict) or page.get("headRefOid") != head:
-            raise ReviewThreadsIncompleteError("Missing or changed PR head")
-        observed.extend(_thread_nodes(page.get("reviewThreads") or {}, total_threads))
-        return data
-
-    nodes = inline.get("nodes")
-    if not isinstance(nodes, list):
-        nodes = []
-    inline_unresolved_count = count_unresolved_threads([n for n in nodes if isinstance(n, dict)])
+    match inline:
+        case {"nodes": list(items)}:
+            nodes = [node for node in items if isinstance(node, dict)]
+        case _:
+            nodes = []
+    inline_unresolved_count = count_unresolved_threads(nodes)
     if total_threads > len(nodes):
         logger.info(
             "op=merge_ready_threads_paginating pr=%d total=%d inline_nodes=%d",
@@ -915,11 +950,7 @@ def _evaluate_review_threads(
             len(nodes),
         )
     try:
-        threads = collect_all_review_threads(fetch_page, pr_number)
-        if len(threads) != total_threads or len({node["id"] for node in threads}) != total_threads:
-            raise ReviewThreadsIncompleteError("Thread count mismatch or duplicate thread ID")
-        unresolved_count = max(inline_unresolved_count, count_unresolved_threads(threads))
-        pages_complete = True
+        threads = _collect_thread_pages(pr, owner, repo, pr_number, observed)
     except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
         logger.warning(
             "op=merge_ready_threads_paginate_error pr=%d err=%s", pr_number, safe_log_str(str(exc))
@@ -927,6 +958,9 @@ def _evaluate_review_threads(
         reasons.append("Incomplete review thread data")
         unresolved_count = inline_unresolved_count + count_unresolved_threads(observed)
         pages_complete = False
+    else:
+        unresolved_count = max(inline_unresolved_count, count_unresolved_threads(threads))
+        pages_complete = True
 
     if unresolved_count > 0:
         reasons.append(f"{unresolved_count} unresolved review thread(s)")
@@ -977,11 +1011,13 @@ def _paginate_contexts(
         nodes = contexts_obj.get("nodes") or []
         extras.extend(nodes)
         page_info = contexts_obj.get("pageInfo") or {}
-        if page_info.get("hasNextPage") is not True:
-            return extras, page_info.get("hasNextPage") is False
-        cursor = page_info.get("endCursor")
-        if not cursor:
-            return extras, False
+        match page_info:
+            case {"hasNextPage": False}:
+                return extras, True
+            case {"hasNextPage": True, "endCursor": str(next_cursor)} if next_cursor.strip():
+                cursor = next_cursor
+            case _:
+                return extras, False
     return extras, False
 
 

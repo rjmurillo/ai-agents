@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import shlex
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -14,6 +15,7 @@ import pytest
 import yaml
 
 from scripts.github_core.api import RepoInfo
+from scripts.github_core.review_thread_pager import REVIEW_THREADS_MAX_PAGES
 from tests.skills.claude_skills_import import import_skill_script
 
 _mod = import_skill_script(".claude/skills/github/scripts/pr/test_pr_merge_ready.py")
@@ -725,181 +727,196 @@ def _pr_payload_with_totals(
     }
 
 
-def _thread_page(start, stop, cursor=None, *, total=102):
+def _pull_request(page):
+    return page["repository"]["pullRequest"]
+
+
+def _page_commit(page):
+    commits = _pull_request(page)["commits"]
+    return commits["nodes"][0]["commit"]
+
+
+def _thread_page(start, stop, cursor=None, *, total=102, unresolved=()):
     data = _clean_pr_in_state("CLEAN")
-    pr = data["repository"]["pullRequest"]
-    pr["headRefOid"] = "ab" * 20
-    pr["reviewThreads"] = {
-        "totalCount": total,
-        "pageInfo": {"hasNextPage": cursor is not None, "endCursor": cursor},
-        "nodes": [{"id": f"t{i}", "isResolved": True} for i in range(start, stop)],
-    }
+    _pull_request(data).update(
+        headRefOid="ab" * 20,
+        reviewThreads={
+            "totalCount": total,
+            "pageInfo": {"hasNextPage": cursor is not None, "endCursor": cursor},
+            "nodes": [
+                {"id": f"t{i}", "isResolved": i not in unresolved} for i in range(start, stop)
+            ],
+        },
+    )
     return data
 
 
 def _threads(page):
-    return page["repository"]["pullRequest"]["reviewThreads"]
+    return _pull_request(page)["reviewThreads"]
 
 
-def _read_thread_pages(*pages):
+def _assert_thread_read(*pages, complete=False, unresolved=0, total=102):
     with patch.object(_mod, "gh_graphql", side_effect=pages) as fetch:
         result = check_merge_readiness("o", "r", 42, expected_head_sha="ab" * 20)
-    assert fetch.call_count == len(pages)
-    return result
+    actual = {
+        "pages": fetch.call_count,
+        "total": result["TotalThreads"],
+        "unresolved": result["UnresolvedThreads"],
+        "complete": result["fetched_pages_complete"],
+        "gate": TestSupportedStatesClearTheCompletionGate.gate_accepts(result),
+    }
+    assert actual == {
+        "pages": len(pages),
+        "total": total,
+        "unresolved": unresolved,
+        "complete": complete,
+        "gate": complete,
+    }
+    return fetch.call_args_list
 
 
-class TestReviewThreadPagination:
-    def test_complete_pages_clear_shipped_gate(self):
-        pages = [_thread_page(0, 100, "a"), _thread_page(100, 101, "b"), _thread_page(101, 102)]
-        with patch.object(_mod, "gh_graphql", side_effect=pages) as fetch:
-            result = check_merge_readiness("o", "r", 42, expected_head_sha="ab" * 20)
-        assert result["fetched_pages_complete"] is True
-        assert result["TotalThreads"] == 102
-        assert result["UnresolvedThreads"] == 0
-        predicate = TestSupportedStatesClearTheCompletionGate._shipped_predicate()
-        assert _gate._eval_pass_when_python(result, predicate) is True
-        assert [call.args[1]["cursor"] for call in fetch.call_args_list[1:]] == ["a", "b"]
-        for call in fetch.call_args_list:
-            query = call.args[0].split("reviewThreads(", 1)[1].split("commits(", 1)[0]
-            for field in ("totalCount", "pageInfo", "endCursor", "hasNextPage", "id", "isResolved"):
-                assert field in query
-            assert "headRefOid" in call.args[0]
-        assert "after: $cursor" in fetch.call_args_list[1].args[0]
-
-    @pytest.mark.parametrize("inline_open", [0, 100])
-    def test_counts_late_unresolved_threads(self, inline_open, caplog):
-        import logging
-
-        first = _thread_page(0, 100, "a", total=150)
-        last = _thread_page(100, 150, total=150)
-        for node in _threads(first)["nodes"][:inline_open] + _threads(last)["nodes"][-5:]:
-            node["isResolved"] = False
-        with caplog.at_level(logging.INFO, logger="test_pr_merge_ready"):
-            result = _read_thread_pages(first, last)
-        assert "op=merge_ready_threads_paginating" in caplog.text
-        assert result["UnresolvedThreads"] == inline_open + 5
-        assert result["CanMerge"] is False
-        assert result["fetched_pages_complete"] is False
-
-    @pytest.mark.parametrize(
-        "failure",
-        [
-            RuntimeError("GraphQL errors: unavailable"),
-            OSError("transport"),
-            subprocess.TimeoutExpired("query", 30),
-            {"repository": {"pullRequest": None}},
-        ],
+def test_complete_pages_clear_shipped_gate():
+    calls = _assert_thread_read(
+        _thread_page(0, 100, "a"),
+        _thread_page(100, 101, "b"),
+        _thread_page(101, 102),
+        complete=True,
     )
-    def test_failed_last_page_preserves_known_unresolved(self, failure):
-        first = _thread_page(0, 100, "a")
-        second = _thread_page(100, 101, "b")
-        for node in _threads(first)["nodes"][:42] + _threads(second)["nodes"]:
-            node["isResolved"] = False
-        result = _read_thread_pages(first, second, failure)
-        assert result["UnresolvedThreads"] == 43
-        assert result["fetched_pages_complete"] is False
-        assert result["CanMerge"] is False
+    assert [call.args[1]["cursor"] for call in calls[1:] if "after: $cursor" in call.args[0]] == [
+        "a",
+        "b",
+    ]
+    for call in calls:
+        query = call.args[0]
+        fields = {
+            "totalCount",
+            "pageInfo",
+            "endCursor",
+            "hasNextPage",
+            "id",
+            "isResolved",
+            "headRefOid",
+        }
+        assert fields <= set(query.split("commits(", 1)[0].split())
 
-    def test_empty_fallback_cannot_prove_completion(self):
-        result = _read_thread_pages(_thread_page(0, 100, "a"), _thread_page(100, 100))
-        assert result["fetched_pages_complete"] is False
-        assert result["CanMerge"] is False
 
-    @pytest.mark.parametrize(
-        "bad_node",
-        [
-            {"id": "t0", "isResolved": True},
-            {"id": " ", "isResolved": True},
-            {"isResolved": True},
-            {"id": "t101"},
-            {"id": "t101", "isResolved": 1},
-            None,
-        ],
+@pytest.mark.parametrize("inline_open", [0, 100])
+def test_counts_late_unresolved_threads(inline_open, caplog):
+    first = _thread_page(0, 100, "a", total=150, unresolved=range(inline_open))
+    last = _thread_page(100, 150, total=150, unresolved=range(145, 150))
+    with caplog.at_level(logging.INFO, logger="test_pr_merge_ready"):
+        _assert_thread_read(first, last, unresolved=inline_open + 5, total=150)
+    assert "op=merge_ready_threads_paginating" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        RuntimeError("GraphQL errors: unavailable"),
+        OSError("transport"),
+        subprocess.TimeoutExpired("query", 30),
+        {"repository": {"pullRequest": None}},
+    ],
+)
+def test_failed_last_page_preserves_known_unresolved(failure):
+    first = _thread_page(0, 100, "a", unresolved=range(42))
+    second = _thread_page(100, 101, "b", unresolved={100})
+    _assert_thread_read(first, second, failure, unresolved=43)
+
+
+def test_empty_fallback_cannot_prove_completion():
+    _assert_thread_read(_thread_page(0, 100, "a"), _thread_page(100, 100))
+
+
+@pytest.mark.parametrize(
+    "bad_node",
+    [
+        {"id": "t0", "isResolved": True},
+        {"id": " ", "isResolved": True},
+        {"isResolved": True},
+        {"id": "t101"},
+        {"id": "t101", "isResolved": 1},
+        None,
+    ],
+)
+def test_rejects_duplicate_or_malformed_nodes(bad_node):
+    last = _thread_page(100, 102)
+    _threads(last)["nodes"][-1] = bad_node
+    _assert_thread_read(_thread_page(0, 100, "a"), last)
+
+
+@pytest.mark.parametrize(
+    "info",
+    [
+        None,
+        {},
+        {"hasNextPage": 0},
+        {"hasNextPage": True},
+        {"hasNextPage": True, "endCursor": "a"},
+        {"hasNextPage": True, "endCursor": " "},
+    ],
+)
+def test_requires_valid_page_info_and_progress(info):
+    last = _thread_page(100, 102)
+    _threads(last)["pageInfo"] = info
+    _assert_thread_read(_thread_page(0, 100, "a"), last)
+
+
+@pytest.mark.parametrize("head", [None, "", "cd" * 20])
+def test_each_page_must_match_inline_head(head):
+    middle = _thread_page(100, 101, "b")
+    _pull_request(middle)["headRefOid"] = head
+    _assert_thread_read(_thread_page(0, 100, "a"), middle)
+
+
+@pytest.mark.parametrize(("stop", "total"), [(101, 102), (103, 102), (102, 103), (102, None)])
+def test_requires_exact_and_stable_count(stop, total):
+    _assert_thread_read(_thread_page(0, 100, "a"), _thread_page(100, stop, total=total))
+
+
+@pytest.mark.parametrize(
+    "connection", [None, "bad", {"nodes": 1}, {"nodes": [], "totalCount": False}]
+)
+def test_malformed_inline_page_fails_closed(connection):
+    first = _thread_page(0, 0, total=0)
+    _pull_request(first)["reviewThreads"] = connection
+    _assert_thread_read(first, total=0)
+
+
+def test_truncated_inline_page_without_cursor_keeps_floor():
+    first = _thread_page(0, 100, unresolved={0})
+    _assert_thread_read(first, unresolved=1)
+
+
+def test_cannot_page_without_inline_head():
+    first = _thread_page(0, 100, "a")
+    del _pull_request(first)["headRefOid"]
+    _assert_thread_read(first)
+
+
+def test_stops_on_non_consecutive_cursor_loop():
+    _assert_thread_read(
+        _thread_page(0, 50, "a"), _thread_page(50, 70, "b"), _thread_page(70, 90, "a")
     )
-    def test_rejects_duplicate_or_malformed_nodes(self, bad_node):
-        last = _thread_page(100, 102)
-        _threads(last)["nodes"][-1] = bad_node
-        result = _read_thread_pages(_thread_page(0, 100, "a"), last)
-        assert result["fetched_pages_complete"] is False
 
-    @pytest.mark.parametrize(
-        "info",
-        [
-            None,
-            {},
-            {"hasNextPage": 0},
-            {"hasNextPage": True},
-            {"hasNextPage": True, "endCursor": "a"},
-            {"hasNextPage": True, "endCursor": " "},
-        ],
-    )
-    def test_requires_valid_page_info_and_progress(self, info):
-        last = _thread_page(100, 102)
-        _threads(last)["pageInfo"] = info
-        assert not _read_thread_pages(_thread_page(0, 100, "a"), last)["fetched_pages_complete"]
 
-    @pytest.mark.parametrize("head", [None, "", "cd" * 20])
-    def test_each_page_must_match_inline_head(self, head):
-        middle = _thread_page(100, 101, "b")
-        middle["repository"]["pullRequest"]["headRefOid"] = head
-        assert not _read_thread_pages(_thread_page(0, 100, "a"), middle)["fetched_pages_complete"]
+def test_page_cap_stops_even_with_fresh_cursors():
+    pages = [_thread_page(i, i + 1, f"cursor{i}") for i in range(REVIEW_THREADS_MAX_PAGES)]
+    _assert_thread_read(*pages)
 
-    @pytest.mark.parametrize("stop,total", [(101, 102), (103, 102), (102, 103), (102, None)])
-    def test_requires_exact_and_stable_count(self, stop, total):
-        last = _thread_page(100, stop, total=total)
-        result = _read_thread_pages(_thread_page(0, 100, "a"), last)
-        assert result["fetched_pages_complete"] is False
 
-    @pytest.mark.parametrize(
-        "connection", [None, "bad", {"nodes": 1}, {"nodes": [], "totalCount": False}]
-    )
-    def test_malformed_inline_page_fails_closed(self, connection):
-        first = _thread_page(0, 0, total=0)
-        first["repository"]["pullRequest"]["reviewThreads"] = connection
-        assert not _read_thread_pages(first)["fetched_pages_complete"]
-
-    def test_truncated_inline_page_without_cursor_keeps_floor(self):
-        first = _thread_page(0, 100)
-        _threads(first)["nodes"][0]["isResolved"] = False
-        result = _read_thread_pages(first)
-        assert result["UnresolvedThreads"] == 1
-        assert result["fetched_pages_complete"] is False
-
-    def test_cannot_page_without_inline_head(self):
-        first = _thread_page(0, 100, "a")
-        del first["repository"]["pullRequest"]["headRefOid"]
-        assert not _read_thread_pages(first)["fetched_pages_complete"]
-
-    def test_stops_on_non_consecutive_cursor_loop(self):
-        pages = [_thread_page(0, 50, "a"), _thread_page(50, 70, "b"), _thread_page(70, 90, "a")]
-        assert not _read_thread_pages(*pages)["fetched_pages_complete"]
-
-    def test_page_cap_stops_even_with_fresh_cursors(self):
-        from github_core.review_thread_pager import REVIEW_THREADS_MAX_PAGES
-
-        pages = [_thread_page(i, i + 1, f"cursor{i}") for i in range(REVIEW_THREADS_MAX_PAGES)]
-        assert not _read_thread_pages(*pages)["fetched_pages_complete"]
-
-    def test_short_final_check_page_cannot_clear_gate(self):
-        first = _thread_page(0, 100, "a")
-        commit = first["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]
-        commit["oid"] = "ab" * 20
-        contexts = commit["statusCheckRollup"]["contexts"]
-        contexts["totalCount"] = 3
-        contexts["pageInfo"] = {"hasNextPage": True, "endCursor": "checks"}
+@pytest.mark.parametrize("has_cursor", [False, True])
+def test_complete_threads_do_not_override_incomplete_checks(has_cursor):
+    first = _thread_page(0, 100, "a")
+    commit = _page_commit(first)
+    commit["oid"] = "ab" * 20
+    contexts = commit["statusCheckRollup"]["contexts"]
+    contexts.update(totalCount=3, pageInfo={"hasNextPage": has_cursor, "endCursor": "checks"})
+    pages = [first, _thread_page(100, 102)]
+    if has_cursor:
         extra = {"nodes": [], "pageInfo": {"hasNextPage": False}}
-        checks = {"repository": {"object": {"statusCheckRollup": {"contexts": extra}}}}
-        result = _read_thread_pages(first, _thread_page(100, 102), checks)
-        assert result["fetched_pages_complete"] is False
-
-    def test_complete_threads_do_not_override_incomplete_checks(self):
-        first = _thread_page(0, 100, "a")
-        commit = first["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]
-        commit["statusCheckRollup"]["contexts"]["totalCount"] = 2
-        result = _read_thread_pages(first, _thread_page(100, 102))
-        assert result["fetched_pages_complete"] is False
-        predicate = TestSupportedStatesClearTheCompletionGate._shipped_predicate()
-        assert _gate._eval_pass_when_python(result, predicate) is False
+        pages.append({"repository": {"object": {"statusCheckRollup": {"contexts": extra}}}})
+    _assert_thread_read(*pages)
 
 
 def _first_check_page():
@@ -914,9 +931,10 @@ def _first_check_page():
         for i in range(100)
     ]
     data = _pr_payload_with_totals(contexts_total=150, contexts_nodes=nodes)
-    commit = data["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]
+    commit = _page_commit(data)
     commit["oid"] = "abc123"
-    commit["statusCheckRollup"]["contexts"]["pageInfo"] = {
+    contexts = commit["statusCheckRollup"]["contexts"]
+    contexts["pageInfo"] = {
         "hasNextPage": True,
         "endCursor": "cursor-1",
     }
@@ -3021,6 +3039,10 @@ class TestSupportedStatesClearTheCompletionGate:
             f"no criterion named {cls._CRITERION!r} in {cls._CONFIG_PATH}",
         )
 
+    @classmethod
+    def gate_accepts(cls, result):
+        return _gate._eval_pass_when_python(result, cls._shipped_predicate())
+
     def _readiness_for(self, merge_state):
         pr_data = _clean_pr_in_state(merge_state)
         with patch("test_pr_merge_ready.gh_graphql", return_value=pr_data):
@@ -3040,7 +3062,7 @@ class TestSupportedStatesClearTheCompletionGate:
             f"{merge_state} is in _SUPPORTED_MERGE_STATES but did not reach "
             f"T1; reasons: {result['Reasons']}"
         )
-        assert _gate._eval_pass_when_python(result, self._shipped_predicate()) is True, (
+        assert self.gate_accepts(result) is True, (
             f"{merge_state} reaches T1 (attempt merge) and then fails the "
             f"mandatory completion gate in pr-review-config.yaml, so the PR "
             f"dead-ends with no work left to do"
@@ -3056,7 +3078,7 @@ class TestSupportedStatesClearTheCompletionGate:
         result = self._readiness_for(merge_state)
 
         assert result["Tier"] == "UNSUPPORTED"
-        assert _gate._eval_pass_when_python(result, self._shipped_predicate()) is False
+        assert self.gate_accepts(result) is False
 
 
 def _failing_bot_pr() -> dict:
