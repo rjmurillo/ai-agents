@@ -2,8 +2,8 @@
 
 Each test builds a small repository tree under `tmp_path`.
 `test_the_committed_tree_equals_the_manifest_of_a_frozen_protocol` counts the lines that
-`harness_problems` keeps. A change to a file outside `evals/workflow_value/` must not fail
-that test, and a change to a harness file or to the protocol must.
+`harness_problems` keeps. Only a changed or missing lean builder is excluded
+from the reported problems. The run itself still checks the builder hash.
 """
 
 from __future__ import annotations
@@ -116,3 +116,9 @@ def test_a_frozen_block_without_the_builder_hash_or_the_manifest_is_counted(
         harness_problems(wv_freeze.problems(cfg, repo)),
         ["the protocol is frozen and holds no manifest"],
     )
+
+
+def test_only_the_lean_builder_is_exempt_from_the_commit_check() -> None:
+    other = ["scripts/other.py: missing", "scripts/other.py: changed after the freeze"]
+    lines = [f"{wv_freeze.LEAN_BUILDER}: missing", *other]
+    verify_equal(harness_problems(lines), other)

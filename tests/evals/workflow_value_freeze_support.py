@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from evals.workflow_value import wv_freeze
+
 PACKAGE = Path("evals") / "workflow_value"
 
 
@@ -34,9 +36,9 @@ def _repo(tmp_path: Path) -> Path:
 def harness_problems(lines: list[str]) -> list[str]:
     """Keep the problem lines that the test at every commit counts.
 
-    A line that says a file outside the harness package changed or is missing is left out.
-    Other work changes those files, such as the lean builder script, and only a run start
-    refuses them. Every line about the protocol or a harness file stays.
+    A line that says the lean builder script changed or is missing is left out. Other work
+    changes that script, and `wv_freeze.py check` and a run start still refuse it. Every
+    other line stays.
 
     Returns:
         The lines that the test at every commit counts, in their order.
@@ -44,8 +46,8 @@ def harness_problems(lines: list[str]) -> list[str]:
     kept = []
     for line in lines:
         name, _, state = line.partition(": ")
-        outside = "/" in name and not name.startswith(f"{PACKAGE.as_posix()}/")
-        if not (outside and state in {"changed after the freeze", "missing"}):
+        builder = name == wv_freeze.LEAN_BUILDER
+        if not (builder and state in {"changed after the freeze", "missing"}):
             kept.append(line)
     return kept
 
