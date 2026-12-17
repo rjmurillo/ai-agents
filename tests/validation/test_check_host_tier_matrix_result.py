@@ -91,6 +91,13 @@ def test_result_job_with_continue_on_error(repo: Path, capsys: pytest.CaptureFix
         "!cancelled() && needs.changes.result == 'success'",
         "${{ always() && false }}",
         "always() && always()",
+        "al ways()",
+        "! cancel led()",
+        "${{ always() }} ${{ always() }}",
+        "${{ always()",
+        "always() }}",
+        "${{ always() }}\n",
+        " ${{ always() }}",
     ],
 )
 def test_result_job_that_skips_after_a_failed_or_skipped_leg(
