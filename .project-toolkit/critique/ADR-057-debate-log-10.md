@@ -90,3 +90,4 @@ The `/review` axes ran on `140766b932` after the debate. The edits below clarify
 - The benefit claim about PR #8169 is narrowed to the one measured instance.
 - `_nul_split` replaces three copies of the NUL-split idiom. Behavior is unchanged.
 - The owner-read names stay, as Decision item 1 records. A rename touches the amendment, the ledger, and this log, so it is a separate change.
+- Line citations into `skill_rewrite_owner_read.py` in the claims ledger are re-anchored after `_nul_split` moved the functions. `evals/agents/run.py` keeps its line count, so its citations hold.
