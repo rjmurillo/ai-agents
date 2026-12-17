@@ -60,3 +60,22 @@ Changes after round 2:
 - Commit `a6717652e4`: four cases pin NEL and PS, in a prompt and in the probe. Dropping `\x85`, `\u2028`, or `\u2029` now fails 2 tests each.
 - Log 11 no longer says that `96a203b040` added `_depth`; `cc91441e20` did. The exit gates of the final head are in the section below.
 - Not changed: a TAB at a value edge (P2, no grant by the repository reader), and the CR-anywhere refusal (P2, intended).
+
+## Round 3
+
+Commits under review: `ce07113524` (the probe fence count), `a6717652e4` (NEL and PS cases), and `1efac910d1` (the documents), the delta from `e3ee691d7a`. Votes: three Accept, one Disagree-and-Commit, two Block. All six seats ran on Python 3.14.8 and 3.15.2 where they ran code. Two seats (security and analyst) saw uncommitted edits to the guard and its tests in the worktree while they ran. Both said they reviewed `1efac910d1` as committed.
+
+| Seat | Vote | Main findings |
+|---|---|---|
+| Architect | Accept | No P0 or P1. 30 probe shapes against five emulated readers and 40 control-character inputs passed no key beyond `name` and `description`. |
+| Critic | Accept | No P0 or P1. 23 shapes and 30000 random ones passed none. P2: two mutants survive (count only exact `---` lines, and skip the last line), ledger row 205 does not name the two-fence rule, and a `tools:` line at column 0 inside a quoted scalar passes (no YAML parser reads it as a key; it predates the delta). |
+| Independent thinker | Block | P1: a doubled opening fence is already two fence lines, so the count is 2. With a closer that the count does not see (`---x`, `--- # end`, or none) or a whitespace-only block, the probe passed, and a regex that closes the block at the first `\n---` reads `tools` through js-yaml and npm `yaml`. The repo loader reads an empty block. The thinker did not show that any host loader reads it this way. The pinned test `test_a_probe_with_an_empty_block_and_a_prompt_with_an_outcome_pass` accepted an empty block on purpose. |
+| Security | Block | P1: the same bypass with `---x`, `--- #c`, or `---.` as the last line. The five frontmatter regexes the seat extracted from the `claude` 2.1.351 binary read nothing from this shape, so the Block drops to Disagree-and-Commit if the panel counts only host-proven readers. A prompt has no fence count, and a second block after a clean first block passes; only a whole-file multi-document reader sees it. Counting lines that start with `---` closed it in a copy. |
+| Analyst | Disagree-and-Commit | P1: the same shape (`---x`, `--- x`, `---# c`), with the same reader and the same host evidence. The fix named is `ln.startswith("---")`. P2: the line ranges of ledger row 205 were stale. |
+| High-level advisor | Accept | No P0 or P1. 31 probe shapes against six readers: only a whole-stream `parseAllDocuments` reader saw `tools` on a passing shape, and the probe docstring states that the body is not read. P2: decide whether bodies need a whole-stream check. |
+
+Changes after round 3:
+
+- Commit `85491f4f35`: the probe check refuses a probe with no `name`, which closes every shape with an empty block. It also counts each line that starts with `---` as a fence, which counts `---x`, `--- #c`, and `---.`. The test that accepted an empty block now covers only the prompt. Seven cases cover the empty block, a loose closer, a doubled fence with no closer, a whitespace block, a four-dash body line, a loose last line, and a fence on the last line without a newline. Dropping the fence count fails 7 tests, dropping the `name` check fails 2, counting only exact `---` lines fails 4, counting by `_FENCE.fullmatch` fails 3, and skipping the last line fails 2.
+- The line ranges of ledger row 205 and the `trust_grants` line of row 204 are updated.
+- Not changed: a second block after a clean first block in a prompt, and a `---` line inside a block scalar. Both are P2 and no reader tried reads a key from them.
