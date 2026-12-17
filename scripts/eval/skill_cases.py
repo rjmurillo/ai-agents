@@ -28,8 +28,8 @@ class CaseTreeError(ValueError):
     """A case file is missing frontmatter or holds a value that is not JSON."""
 
 
-def parse_frontmatter(text: str, where: str) -> tuple[dict[str, object], str]:
-    """Split `---` frontmatter of `key: <json>` lines from the body."""
+def frontmatter_lines(text: str, where: str) -> tuple[list[str], list[str]]:
+    """Split a case file at its `---` fences into the frontmatter lines and the body lines."""
     lines = text.split("\n")
     if not lines or lines[0] != "---":
         raise CaseTreeError(f"{where}: no frontmatter")
@@ -37,8 +37,14 @@ def parse_frontmatter(text: str, where: str) -> tuple[dict[str, object], str]:
         end = lines.index("---", 1)
     except ValueError as exc:
         raise CaseTreeError(f"{where}: frontmatter is not closed") from exc
+    return lines[1:end], lines[end + 1 :]
+
+
+def parse_frontmatter(text: str, where: str) -> tuple[dict[str, object], str]:
+    """Split `---` frontmatter of `key: <json>` lines from the body."""
+    head, rest = frontmatter_lines(text, where)
     meta: dict[str, object] = {}
-    for line in lines[1:end]:
+    for line in head:
         key, sep, raw = line.partition(": ")
         if not sep:
             raise CaseTreeError(f"{where}: bad frontmatter line {line!r}")
@@ -46,7 +52,7 @@ def parse_frontmatter(text: str, where: str) -> tuple[dict[str, object], str]:
             meta[key] = json.loads(raw)
         except json.JSONDecodeError as exc:
             raise CaseTreeError(f"{where}: {key} is not JSON: {exc}") from exc
-    return meta, "\n".join(lines[end + 1 :])
+    return meta, "\n".join(rest)
 
 
 def _tag_values(tags: list[str], prefix: str) -> list[str]:

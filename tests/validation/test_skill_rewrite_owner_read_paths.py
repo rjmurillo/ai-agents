@@ -1,7 +1,7 @@
 """`_unbound` and `_trust_unbound` read tracked paths with `git ls-files -z`.
 
 Non-ASCII paths stay unquoted, and the `_trust` tree is bound to its allowed layout. The same
-tree grants no tool and publishes nothing: `_trust_grants` reads the keys of each prompt and of the
+tree grants no tool and publishes nothing: `trust_grants` reads the keys of each prompt and of the
 probe agent, the `allowed_tools` and `artifact_publish` values, and the case directory names.
 """
 
@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from scripts.eval import skill_cases
 from tests.validation.skill_rewrite_helpers import (
     _VALIDATION,
     TRUST_PROBE,
@@ -27,6 +28,7 @@ from tests.validation.skill_rewrite_helpers import (
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_VALIDATION))
 guard = importlib.import_module("skill_rewrite_owner_read")
+grants = importlib.import_module("skill_rewrite_trust_grants")
 
 LAYOUT_REFUSAL = "outside the trust layout"
 TRUST = "evals/agents/_trust"
@@ -188,9 +190,9 @@ def test_the_tracked_trust_tree_matches_the_allowed_layout(repo: Path) -> None:
 
 
 def test_the_committed_trust_tree_grants_nothing(bare: Path) -> None:
-    """Runs on the committed files, so a commit that grants a tool turns CI red."""
+    """Runs on the committed bytes, so a commit that grants a tool or breaks a fence is red."""
     for rel in _tracked_trust():
-        write(bare, rel, (REPO_ROOT / rel).read_text(encoding="utf-8"))
+        write(bare, rel, (REPO_ROOT / rel).read_bytes())
     commit(bare, "committed trust tree")
     reason = _reason(bare)
     if reason:
@@ -366,6 +368,27 @@ def test_an_empty_untracked_case_directory_named_after_a_local_skill_is_refused(
     reason = _reason(repo)
     if "stages the repo-local skill" not in reason:
         pytest.fail(f"expected a staged-skill refusal for an empty directory, got {reason!r}")
+
+
+def test_the_trust_prompt_keys_match_the_converter_output() -> None:
+    """The converter writes every key but `model`, so the guard key set is the output plus it."""
+    seen: set[str] = set()
+    for path in REPO_ROOT.glob("evals/agents/*/verdict-*/prompt.md"):
+        head, _ = skill_cases.frontmatter_lines(path.read_text(encoding="utf-8"), str(path))
+        seen |= {line.partition(": ")[0] for line in head}
+    if seen != grants.PROMPT_KEYS - {"model"}:
+        pytest.fail(f"converter output keys {sorted(seen)} differ from the guard key set")
+
+
+def test_a_caught_error_with_no_message_still_refuses(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def boom(*_args: object, **_kwargs: object) -> list[str]:
+        raise ValueError
+
+    monkeypatch.setattr(guard, "_refusal_reasons", boom)
+    if _reason(repo) != "ValueError":
+        pytest.fail("an error with an empty message did not refuse")
 
 
 @pytest.mark.skipif(
