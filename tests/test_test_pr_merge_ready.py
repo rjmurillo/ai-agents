@@ -902,6 +902,27 @@ class TestReviewThreadPagination:
         assert _gate._eval_pass_when_python(result, predicate) is False
 
 
+def _first_check_page():
+    nodes = [
+        {
+            "__typename": "CheckRun",
+            "name": f"ci-{i}",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "isRequired": False,
+        }
+        for i in range(100)
+    ]
+    data = _pr_payload_with_totals(contexts_total=150, contexts_nodes=nodes)
+    commit = data["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]
+    commit["oid"] = "abc123"
+    commit["statusCheckRollup"]["contexts"]["pageInfo"] = {
+        "hasNextPage": True,
+        "endCursor": "cursor-1",
+    }
+    return data
+
+
 class TestFetchedPagesCompleteFlag:
     def test_complete_within_first_page(self):
         payload = _pr_payload_with_totals(
@@ -952,52 +973,7 @@ class TestFetchedPagesCompleteFlag:
         # the remainder via a follow-up query and reports
         # fetched_pages_complete=True. This is the live-PR scenario:
         # accumulated CI runs grow past the inline 100-cap.
-        first_page_nodes = [
-            {
-                "__typename": "CheckRun",
-                "name": f"ci-{i}",
-                "status": "COMPLETED",
-                "conclusion": "SUCCESS",
-                "isRequired": False,
-            }
-            for i in range(100)
-        ]
-        merge_ready_payload = {
-            "repository": {
-                "pullRequest": {
-                    "number": 1,
-                    "state": "OPEN",
-                    "isDraft": False,
-                    "mergeable": "MERGEABLE",
-                    "mergeStateStatus": "CLEAN",
-                    "reviewThreads": {
-                        "totalCount": 0,
-                        "nodes": [],
-                        "pageInfo": {"hasNextPage": False},
-                    },
-                    "commits": {
-                        "nodes": [
-                            {
-                                "commit": {
-                                    "oid": "abc123",
-                                    "statusCheckRollup": {
-                                        "state": "SUCCESS",
-                                        "contexts": {
-                                            "totalCount": 150,
-                                            "pageInfo": {
-                                                "hasNextPage": True,
-                                                "endCursor": "cursor-1",
-                                            },
-                                            "nodes": first_page_nodes,
-                                        },
-                                    },
-                                },
-                            },
-                        ],
-                    },
-                },
-            },
-        }
+        merge_ready_payload = _first_check_page()
         # Follow-up page: 50 more contexts, hasNextPage=False.
         followup_payload = {
             "repository": {
@@ -1035,52 +1011,7 @@ class TestFetchedPagesCompleteFlag:
     def test_pagination_failure_keeps_incomplete(self):
         # Same setup but the follow-up call raises RuntimeError. The
         # script must report fetched_pages_complete=False (fail closed).
-        first_page_nodes = [
-            {
-                "__typename": "CheckRun",
-                "name": f"ci-{i}",
-                "status": "COMPLETED",
-                "conclusion": "SUCCESS",
-                "isRequired": False,
-            }
-            for i in range(100)
-        ]
-        merge_ready_payload = {
-            "repository": {
-                "pullRequest": {
-                    "number": 1,
-                    "state": "OPEN",
-                    "isDraft": False,
-                    "mergeable": "MERGEABLE",
-                    "mergeStateStatus": "CLEAN",
-                    "reviewThreads": {
-                        "totalCount": 0,
-                        "nodes": [],
-                        "pageInfo": {"hasNextPage": False},
-                    },
-                    "commits": {
-                        "nodes": [
-                            {
-                                "commit": {
-                                    "oid": "abc123",
-                                    "statusCheckRollup": {
-                                        "state": "SUCCESS",
-                                        "contexts": {
-                                            "totalCount": 150,
-                                            "pageInfo": {
-                                                "hasNextPage": True,
-                                                "endCursor": "cursor-1",
-                                            },
-                                            "nodes": first_page_nodes,
-                                        },
-                                    },
-                                },
-                            },
-                        ],
-                    },
-                },
-            },
-        }
+        merge_ready_payload = _first_check_page()
         with patch(
             "test_pr_merge_ready.gh_graphql",
             side_effect=[
