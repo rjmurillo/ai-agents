@@ -78,4 +78,23 @@ Changes after round 3:
 
 - Commit `85491f4f35`: the probe check refuses a probe with no `name`, which closes every shape with an empty block. It also counts each line that starts with `---` as a fence, which counts `---x`, `--- #c`, and `---.`. The test that accepted an empty block now covers only the prompt. Seven cases cover the empty block, a loose closer, a doubled fence with no closer, a whitespace block, a four-dash body line, a loose last line, and a fence on the last line without a newline. Dropping the fence count fails 7 tests, dropping the `name` check fails 2, counting only exact `---` lines fails 4, counting by `_FENCE.fullmatch` fails 3, and skipping the last line fails 2.
 - The line ranges of ledger row 205 and the `trust_grants` line of row 204 are updated.
-- Not changed: a second block after a clean first block in a prompt, and a `---` line inside a block scalar. Both are P2 and no reader tried reads a key from them.
+- Not changed: a second block after a clean first block in a prompt, and a `---` line inside a block scalar. Both are P2 and no reader that takes the first block reads a key from them.
+
+## Round 4
+
+Commits under review: `85491f4f35` (the probe name and fence checks) and `8c7cb67e57` (the documents), the delta from `1efac910d1`. Votes: three Accept, two Disagree-and-Commit, one Block. All six seats ran on a copy or a clone of the commit, and the worktree held no uncommitted edit.
+
+| Seat | Vote | Main findings |
+|---|---|---|
+| Architect | Accept | No P0 or P1. 218036 fuzzed probes, 5992 of which passed the guard, showed no key beyond `name` and `description` to a reader that takes the first block. P2: a multi-block or whole-stream reader reads a key from an indented `  ---` line in a scalar and from a YAML body after the closing fence. |
+| Critic | Disagree-and-Commit | No P1 that lets a granting file pass a strict reader. P1 (document): ledger row 205 listed an empty probe block both as passing and as refused, and its first sentence omitted the new rules. P2: a quoted scalar with `tools: Bash` at column 0 passes; no test pins an opening fence of exactly `---`. |
+| Independent thinker | Disagree-and-Commit | Probe `description: "a` then `tools: Bash` then `c: x"` passes. PyYAML reads two keys and a line-oriented reader reads `tools`. npm `yaml` and js-yaml raise on it. The thinker did not show that the host reads it. The shape predates the round 4 delta. |
+| Security | Block | P1: the same shape, with double-quoted, single-quoted, and `permissionMode: bypassPermissions` variants. `claude plugin validate --strict --json` (2.1.351, no model call) listed the probe under the `name` written inside the quoted scalar, so the host reads a top-level key from inside a scalar. The seat did not observe `tools`, and no oracle for tools exists. The round 3 critic had filed the shape as P2. |
+| Analyst | Accept | No P0 or P1. About 2070 shapes through 10 block extractors and 5 readers; the only hits came from a line-regex scanner, a whole-stream reader, and an error-tolerant reader on a quoted scalar. P2: row 205 text contradicted itself, the row 204 SHA label was stale, a null `name` passes, and a body line after a form feed or NBSP and `---` passes. |
+| High-level advisor | Accept | No P0 or P1. 24 shapes, 10 of which passed, through six readers; none read a key beyond the two. P2: `name:` or `name: ''` passes the name check. |
+
+Changes after round 4:
+
+- Commit `61500af55f`: the probe needs a `name` that is non-empty text. Each frontmatter line must be one `name:` or `description:` line with its text, and the line count must equal the key count, so a quoted or folded value cannot span lines. Nine cases cover a null name, an empty name, double and single quoted values that span lines, a repeated key inside a scalar, a folded scalar, a blank line, a comment line, and a quoted key. Dropping the one-line check fails 7 tests, the line-count comparison 1, the line pattern 1, and testing `name` by presence 2.
+- Ledger rows 204 and 205 and the amendment follow the code: line ranges, counts (114 grant tests, 84 cases, 140 in both files), the refusal list, and thirty-nine mutations. The empty-block sentence that contradicted the refusal case is removed.
+- Not changed: a body line after a form feed, NBSP, or other separator and `---`, and a YAML mapping in the probe body. The body is not read, and `trust_grants` states it. A whole-stream reader sees such a body.
