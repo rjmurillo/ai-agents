@@ -12,7 +12,7 @@ Workstream W4 of the v0.7.0 gap closure plan compared three ways to package the 
 - Each run had a new sandbox, a new home folder, a new `CLAUDE_CONFIG_DIR`, no MCP servers, `WebFetch` and `WebSearch` off, and a bubblewrap jail that hides the caller's home. The plugin loaded through `--plugin-dir`.
 - Prompt tokens of a run are input plus cache-read plus cache-creation tokens, summed over `modelUsage` of the result event. An overhead run sends "Reply with the single word OK." with `--max-turns 1`.
 - A `Skill` call counts as accepted when its tool result is not an error.
-- Stage 2 chain probes ran on the `duration` fixture of the workflow value harness (W2, PR 8146, read at `ab3489087f`). That fixture gives a `git@github.com:` origin served from a local bare repository and a stand-in `gh`. The W2 files were read, not changed.
+- Stage 2 chain probes ran on the `duration` fixture of the workflow value harness (W2, PR 8146, read at `ab3489087f` on 2026-12-15). That fixture gives a `git@github.com:` origin served from a local bare repository and a stand-in `gh`. The W2 files were read, not changed.
 - No Copilot CLI session and no Codex session ran. The owner ruled out live Copilot sessions.
 - A chain row holds two more fields. `final_text` is the first 400 characters of the final text of the run, with each home folder path shortened to `~`. `gate_scripts_run_by_bash` names each review gate script (`assess.py`, `doc_accuracy.py`, `scan_principles.py`, `taste_lints.py`) that a `Bash` call of the run names.
 - The `prompt` of a stage 2 chain row is the first 120 characters, and its `prompt_tokens` is the sum over the whole run. Both are the values that the W2 harness records.
@@ -117,7 +117,7 @@ Row `p3-lean-named` shows that the host does not refuse every `Skill` call on th
 
 ## What W2 adds
 
-The workflow value run (PR 8146, run 1 at `ab3489087f`, to be replicated) reports for Claude Code: the toolkit arm accepted 19 of 19 `Skill` calls in its chain probe, the lean arm 1 of 15, and the toolkit arm used 1.289 to 1.322 times the tokens of the base arm for each accepted outcome. The toolkit arm of that run is the default install. This report did not run the W2 task set.
+The workflow value run (PR 8146, run 1 at `ab3489087f` on 2026-12-15) reports for Claude Code: the toolkit arm accepted 19 of 19 `Skill` calls in its chain probe, the lean arm 1 of 15, and the toolkit arm used 1.289 to 1.322 times the tokens of the base arm for each accepted outcome. The toolkit arm of that run is the default install. This report did not run the W2 task set.
 
 ## Limits
 

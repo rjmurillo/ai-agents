@@ -227,12 +227,12 @@ def test_help_states_the_chaining_limit(capsys: pytest.CaptureFixture[str]) -> N
     with pytest.raises(SystemExit) as stop:
         lean.main(["--help"])
     expect_equal(stop.value.code, EXIT_OK)
-    # argparse wraps the note, and it breaks a line after a hyphen.
-    shown = "".join(capsys.readouterr().out.split())
+    output = capsys.readouterr().out
+    expect("the slash command must stay intact", ok="/project-toolkit:<skill>" in output)
+    shown = "".join(output.split())
     for fact in (
         "Claude Code refuses a Skill tool call",
         "not to do the work another way",
-        "/project-toolkit:<skill>",
         "The full plugin is the default install",
         "docs/installation.md, Lean profile",
     ):

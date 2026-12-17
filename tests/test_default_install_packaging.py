@@ -44,7 +44,11 @@ def frontmatter_keys(text: str) -> list[str]:
     first, *rest = text.replace("\r\n", "\n").split("\n")
     if first != "---" or "---" not in rest:
         return []
-    block = yaml.safe_load("\n".join(rest[: rest.index("---")]))
+    try:
+        block = yaml.safe_load("\n".join(rest[: rest.index("---")]))
+    except yaml.YAMLError:
+        # unread_skills reports all affected skill names in one failure.
+        return []
     return [str(name).lower() for name in block] if isinstance(block, dict) else []
 
 
@@ -100,6 +104,7 @@ def test_the_scan_finds_the_key_and_names_an_unread_file(tmp_path: Path, line: s
         "open": "---\nname: open\n---\nbody\n",
         "shut": f"---\nname: shut\n{line}\n---\nbody\n",
         "bare": "A skill file with no frontmatter.\n",
+        "broken": "---\nname: [invalid\n---\nbody\n",
     }
     for name, text in skills.items():
         (tmp_path / "skills" / name).mkdir(parents=True)
@@ -107,7 +112,7 @@ def test_the_scan_finds_the_key_and_names_an_unread_file(tmp_path: Path, line: s
     found = hidden_skills(tmp_path)
     expect(f"expected ['shut'], got {found}", ok=found == ["shut"])
     unread = unread_skills(tmp_path)
-    expect(f"expected ['bare'], got {unread}", ok=unread == ["bare"])
+    expect(f"expected ['bare', 'broken'], got {unread}", ok=unread == ["bare", "broken"])
 
 
 def test_a_fence_is_a_whole_line() -> None:
