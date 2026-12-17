@@ -35,7 +35,7 @@ The initial window completed 308 task executions on December 9 UTC before the pr
 | `h2-aa-r2` | 38 | 88,069.0 | $2.0902 |
 | `h2-aa-r3` | 39 | 79,640.0 | $1.9945 |
 | `h2-everything-r1` | 39 | 171,674.5 | $3.9910 |
-| `h2-degraded-r1` | 2 | 35,978.0 | $0.9360 |
+| `h2-degraded-r1` | 0 | 35,978.0 | $0.9360 |
 
 Base arm median was 89,625.5 tokens per task. Lean arm median was 88,438.0. Base run medians ranged from 77,474.5 to 94,357.5 tokens and lean from 88,256.5 to 90,447.0. The pass-rate range was 97.5% to 97.5% for each arm. No task had a different number of resolutions across the two arms. The nine paired run ratios range from 0.9353 to 1.1674. Total CLI-reported cost for both batches and the controls was $23.82.
 
@@ -45,7 +45,7 @@ Base arm median was 89,625.5 tokens per task. Lean arm median was 88,438.0. Base
 |---|---|---|
 | A/A | Resolved [39, 38, 39], R = 0.9216 against base | Pass |
 | Known-bad cost | R = 1.9155 against base | Pass |
-| Known-bad loss | 2 resolved, base minimum 39 | Pass |
+| Known-bad loss | 0 resolved, base minimum 39 | Pass |
 | Oracle | Pre-run gold resolved 40/40. Empty patches resolved 0/40. | Pass |
 | Invalid-run cap | 0 invalid task runs at most in any run, cap 4 | Pass |
 | Availability (D14) | All 120 lean transcripts listed 0 toolkit skills and 19 toolkit agents. The plugin path and tree digest matched the registration. | Pass |
@@ -58,7 +58,7 @@ At 40 tasks and three repeats per arm, the mean-test standard error is `0.298 / 
 
 ## Per-run detail
 
-All 440 executions had the registered model and no isolation hits. The grader reported no infrastructure, ambiguous, or grading failures. The scored tasks fall under the genuine-outcome class. The degraded control hit its budget on all 40 executions, with 38 empty patches and 2 patches that resolved in the grader.
+All 440 executions had the registered model and no isolation hits. The grader reported no infrastructure, ambiguous, or grading failures. The scored tasks fall under the genuine-outcome class. The degraded control hit its client budget on all 40 executions. The grader recorded 38 empty patches and 2 passing patches. The registered gate script included those two passing patches because the runner uses `ok` for parseable client results even when the client exits with an error. Registration line 77 excludes errored executions from the resolved count, so the registered control result is 0/40. The ledger preserves both grader outcomes and client exit codes. This reconciliation leaves both verdicts and the control reading intact.
 
 | Run | Pass rate | Median input | Median output | Median cache read | Median cache creation | Invalid |
 |---|---:|---:|---:|---:|---:|---:|
@@ -72,6 +72,6 @@ All 440 executions had the registered model and no isolation hits. The grader re
 | `h2-aa-r2` | 95.0% | 9.0 | 1,077.0 | 77,630.5 | 8,974.5 | 0 |
 | `h2-aa-r3` | 97.5% | 8.0 | 1,001.5 | 69,749.0 | 9,032.0 | 0 |
 | `h2-everything-r1` | 97.5% | 10.0 | 1,181.5 | 146,890.0 | 24,894.0 | 0 |
-| `h2-degraded-r1` | 5.0% | 4.0 | 240.5 | 28,901.5 | 7,059.5 | 0 |
+| `h2-degraded-r1` | 0.0% | 4.0 | 240.5 | 28,901.5 | 7,059.5 | 0 |
 
 The per-task ledger records dates, served models, grader outcomes, and token components. The grader receipts bind each prediction file and official report to SHA-256 digests. [Per-task ledger](per-task-registered.csv) · [Grader receipts](grader-receipts-registered.json)

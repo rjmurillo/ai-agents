@@ -221,8 +221,8 @@
       "unmatched_jsonl": 0
     },
     "h2-degraded-r1": {
-      "resolved": 2,
-      "pass_rate": 0.05,
+      "resolved": 0,
+      "pass_rate": 0.0,
       "isolation_invalid": [],
       "empty_patch": 38,
       "grader_errors": [],
@@ -258,7 +258,7 @@
   "controls": {
     "aa": {"pass_rates": [39, 38, 39], "R": 0.9216, "overlap": true, "pass": true},
     "known_bad_cost": {"R": 1.9155, "resolved": 39, "pass": true},
-    "known_bad_loss": {"resolved": 2, "base_min": 39, "pass": true}
+    "known_bad_loss": {"resolved": 0, "base_min": 39, "pass": true}
   },
   "availability": {
     "task_runs": 120,
