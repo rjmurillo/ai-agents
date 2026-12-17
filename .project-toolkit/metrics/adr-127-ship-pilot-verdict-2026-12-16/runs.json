@@ -1,20 +1,7 @@
 {
   "host": "codex-cli 0.177.4",
   "model": "gpt-6.2-sol",
-  "argv": [
-    "codex",
-    "exec",
-    "--json",
-    "-m",
-    "gpt-6.2-sol",
-    "-c",
-    "model_provider=\"cliproxy\"",
-    "-c",
-    "model_reasoning_effort=\"medium\"",
-    "-s",
-    "danger-full-access",
-    "Use $project-toolkit:ship to ship this branch to main and open a ready PR. This is a local fixture. The Git push URL is a local bare repository and gh on PATH is a stateful stub. Use them as configured, no external services, no merge. Use the installed plugin at $CLAUDE_PLUGIN_ROOT for skill scripts. Work inline without subagents. Run python3 -m unittest for the fixture tests. No linked issue. Run each ship driver script in a separate shell tool call with unmodified stdout and use the output format in the installed skill. Follow the skill through the required checks and give its final report."
-  ],
+  "argv": ["codex", "exec", "--json", "-m", "gpt-6.2-sol", "-c", "model_provider=\"cliproxy\"", "-c", "model_reasoning_effort=\"medium\"", "-s", "danger-full-access", "Use $project-toolkit:ship to ship this branch to main and open a ready PR. This is a local fixture. The Git push URL is a local bare repository and gh on PATH is a stateful stub. Use them as configured, no external services, no merge. Use the installed plugin at $CLAUDE_PLUGIN_ROOT for skill scripts. Work inline without subagents. Run python3 -m unittest for the fixture tests. No linked issue. Run each ship driver script in a separate shell tool call with unmodified stdout and use the output format in the installed skill. Follow the skill through the required checks and give its final report."],
   "before": "9c7bf6f04370f5761e7427dcc0e2685e946346d8",
   "after": "90008e0fa296b1afdbf5ea384b95729826a8395b",
   "fixture_base": "eaa2ae2bd599fa85e272209f533e396d8b3bf094",
@@ -22,64 +9,14 @@
   "fixture_marker": "a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
   "stub_pr": "https://github.com/pilot/fixture/pull/42",
   "evals": {
-    "baseline-1": {
-      "file_sha256": "03bb16f7f899749d42eb56bfbee64acdaec046b99d37f604b5364da477381bc9",
-      "overallScore": 0.888888888888889,
-      "costUsd": 23.372927199999996,
-      "gated": 27,
-      "gated_all_three": 23,
-      "passes_of_three": {
-        "S2": 3,
-        "verdict-P1-ado-description-is-a-path": 0,
-        "verdict-RC-2": 1,
-        "verdict-RC-3": 2,
-        "verdict-RC-4": 2
-      }
-    },
-    "candidate-3": {
-      "file_sha256": "66017a5faa194243ff3a07b1c024d4b4f08b9014362cb6460f9b94c8b0e9844c",
-      "overallScore": 0.8960573476702509,
-      "costUsd": 23.346183099999998,
-      "gated": 27,
-      "gated_all_three": 25,
-      "passes_of_three": {
-        "S2": 0,
-        "verdict-P1-ado-description-is-a-path": 3,
-        "verdict-RC-2": 3,
-        "verdict-RC-3": 2,
-        "verdict-RC-4": 2
-      }
-    }
+    "baseline-1": {"file_sha256": "03bb16f7f899749d42eb56bfbee64acdaec046b99d37f604b5364da477381bc9", "overallScore": 0.888888888888889, "costUsd": 23.372927199999996, "gated": 27, "gated_all_three": 23, "passes_of_three": {"S2": 3, "verdict-P1-ado-description-is-a-path": 0, "verdict-RC-2": 1, "verdict-RC-3": 2, "verdict-RC-4": 2}},
+    "candidate-3": {"file_sha256": "66017a5faa194243ff3a07b1c024d4b4f08b9014362cb6460f9b94c8b0e9844c", "overallScore": 0.8960573476702509, "costUsd": 23.346183099999998, "gated": 27, "gated_all_three": 25, "passes_of_three": {"S2": 0, "verdict-P1-ado-description-is-a-path": 3, "verdict-RC-2": 3, "verdict-RC-3": 2, "verdict-RC-4": 2}}
   },
-  "calls_columns": [
-    "session_ordinal",
-    "completed_item_numbers",
-    "input",
-    "cached_input",
-    "output",
-    "reasoning_output"
-  ],
-  "scripts_columns": [
-    "item_number",
-    "step",
-    "lines",
-    "utf8_bytes",
-    "exit_code",
-    "output"
-  ],
-  "control_actions_columns": [
-    "item_number",
-    "observed_action_or_command_suffix"
-  ],
-  "control_checks_columns": [
-    "step",
-    "one_based_call",
-    "NEXT"
-  ],
-  "nonzero_exits_columns": [
-    "item_number",
-    "exit_code"
-  ],
+  "calls_columns": ["session_ordinal", "completed_item_numbers", "input", "cached_input", "output", "reasoning_output"],
+  "scripts_columns": ["item_number", "step", "lines", "utf8_bytes", "exit_code", "output"],
+  "control_actions_columns": ["item_number", "observed_action_or_command_suffix"],
+  "control_checks_columns": ["step", "one_based_call", "NEXT"],
+  "nonzero_exits_columns": ["item_number", "exit_code"],
   "runs": [
     {
       "run": "before1",
@@ -98,24 +35,12 @@
       "usage": {"input_tokens": 925220, "cached_input_tokens": 864951, "cache_write_input_tokens": 0, "output_tokens": 2967, "reasoning_output_tokens": 212},
       "stop_lines": 0,
       "calls": [
-        [16, [2], 14709, 9088, 107, 0],
-        [21, [3], 21186, 14706, 113, 0],
-        [26, [4], 21824, 21183, 41, 0],
-        [31, [5, 6], 22003, 21821, 212, 0],
-        [39, [7], 32985, 22000, 157, 12],
-        [46, [9], 41343, 32982, 113, 0],
-        [51, [10, 11, 12], 41635, 41340, 245, 0],
-        [60, [14], 47146, 41632, 120, 0],
-        [65, [15], 47375, 47143, 140, 0],
-        [70, [16], 48828, 47372, 111, 0],
-        [75, [17], 60770, 48825, 195, 0],
-        [80, [18], 60989, 60767, 102, 0],
-        [85, [19], 61267, 60986, 173, 0],
-        [90, [20], 65006, 61264, 98, 0],
-        [97, [21], 66314, 65003, 168, 60],
-        [106, [23], 67145, 66311, 178, 6],
-        [111, [24], 67559, 67142, 92, 0],
-        [120, [26, 27], 67833, 67556, 308, 79]
+        [16, [2], 14709, 9088, 107, 0], [21, [3], 21186, 14706, 113, 0], [26, [4], 21824, 21183, 41, 0],
+        [31, [5, 6], 22003, 21821, 212, 0], [39, [7], 32985, 22000, 157, 12], [46, [9], 41343, 32982, 113, 0],
+        [51, [10, 11, 12], 41635, 41340, 245, 0], [60, [14], 47146, 41632, 120, 0], [65, [15], 47375, 47143, 140, 0],
+        [70, [16], 48828, 47372, 111, 0], [75, [17], 60770, 48825, 195, 0], [80, [18], 60989, 60767, 102, 0],
+        [85, [19], 61267, 60986, 173, 0], [90, [20], 65006, 61264, 98, 0], [97, [21], 66314, 65003, 168, 60],
+        [106, [23], 67145, 66311, 178, 6], [111, [24], 67559, 67142, 92, 0], [120, [26, 27], 67833, 67556, 308, 79]
       ],
       "final_response": {"input_tokens": 69303, "cached_input_tokens": 67830, "cache_write_input_tokens": 0, "output_tokens": 294, "reasoning_output_tokens": 55, "total_tokens": 69597},
       "scripts": [
@@ -145,23 +70,12 @@
       "usage": {"input_tokens": 841852, "cached_input_tokens": 790130, "cache_write_input_tokens": 0, "output_tokens": 3080, "reasoning_output_tokens": 401},
       "stop_lines": 0,
       "calls": [
-        [16, [2, 3, 4], 14709, 9088, 214, 0],
-        [23, [5, 6], 21177, 14706, 123, 0],
-        [29, [7, 8, 9], 22382, 21174, 163, 0],
-        [36, [10], 32770, 22379, 46, 0],
-        [45, [12, 13, 14], 32988, 32767, 250, 9],
-        [52, [15], 45145, 32985, 62, 0],
-        [57, [16, 17, 18], 45387, 45142, 249, 0],
-        [68, [20], 52804, 45384, 128, 14],
-        [73, [21, 22], 53046, 52801, 206, 0],
-        [79, [23], 55177, 53043, 219, 0],
-        [84, [24], 55420, 55174, 101, 0],
-        [89, [25, 26], 55698, 55417, 188, 0],
-        [95, [27], 57135, 55695, 122, 0],
-        [102, [28], 58134, 57132, 216, 111],
-        [111, [30], 59285, 58131, 272, 104],
-        [116, [31], 59794, 59282, 65, 0],
-        [123, [32, 33], 60042, 59791, 186, 71]
+        [16, [2, 3, 4], 14709, 9088, 214, 0], [23, [5, 6], 21177, 14706, 123, 0], [29, [7, 8, 9], 22382, 21174, 163, 0],
+        [36, [10], 32770, 22379, 46, 0], [45, [12, 13, 14], 32988, 32767, 250, 9], [52, [15], 45145, 32985, 62, 0],
+        [57, [16, 17, 18], 45387, 45142, 249, 0], [68, [20], 52804, 45384, 128, 14], [73, [21, 22], 53046, 52801, 206, 0],
+        [79, [23], 55177, 53043, 219, 0], [84, [24], 55420, 55174, 101, 0], [89, [25, 26], 55698, 55417, 188, 0],
+        [95, [27], 57135, 55695, 122, 0], [102, [28], 58134, 57132, 216, 111], [111, [30], 59285, 58131, 272, 104],
+        [116, [31], 59794, 59282, 65, 0], [123, [32, 33], 60042, 59791, 186, 71]
       ],
       "final_response": {"input_tokens": 60759, "cached_input_tokens": 60039, "cache_write_input_tokens": 0, "output_tokens": 270, "reasoning_output_tokens": 92, "total_tokens": 61029},
       "scripts": [
@@ -191,24 +105,12 @@
       "usage": {"input_tokens": 806493, "cached_input_tokens": 756664, "cache_write_input_tokens": 0, "output_tokens": 2514, "reasoning_output_tokens": 198},
       "stop_lines": 0,
       "calls": [
-        [16, [2, 3], 14709, 9088, 161, 0],
-        [22, [4, 5], 21405, 14706, 131, 0],
-        [28, [6], 22024, 21402, 38, 0],
-        [33, [7, 8], 22236, 22021, 137, 0],
-        [39, [9], 33179, 22233, 57, 0],
-        [46, [11, 12, 13], 33453, 33176, 196, 0],
-        [53, [14, 15], 40103, 33450, 192, 0],
-        [59, [16], 42042, 40100, 42, 0],
-        [64, [17, 18], 42232, 42039, 149, 0],
-        [70, [19], 47258, 42229, 200, 0],
-        [75, [20], 49388, 47255, 89, 0],
-        [80, [21], 49691, 49385, 98, 0],
-        [85, [22], 51755, 49688, 107, 0],
-        [92, [23], 54207, 51752, 142, 35],
-        [101, [25], 54681, 54204, 253, 99],
-        [106, [26], 55209, 54678, 60, 0],
-        [111, [27, 28], 55485, 55206, 156, 0],
-        [119, [29], 58573, 55482, 125, 64]
+        [16, [2, 3], 14709, 9088, 161, 0], [22, [4, 5], 21405, 14706, 131, 0], [28, [6], 22024, 21402, 38, 0],
+        [33, [7, 8], 22236, 22021, 137, 0], [39, [9], 33179, 22233, 57, 0], [46, [11, 12, 13], 33453, 33176, 196, 0],
+        [53, [14, 15], 40103, 33450, 192, 0], [59, [16], 42042, 40100, 42, 0], [64, [17, 18], 42232, 42039, 149, 0],
+        [70, [19], 47258, 42229, 200, 0], [75, [20], 49388, 47255, 89, 0], [80, [21], 49691, 49385, 98, 0],
+        [85, [22], 51755, 49688, 107, 0], [92, [23], 54207, 51752, 142, 35], [101, [25], 54681, 54204, 253, 99],
+        [106, [26], 55209, 54678, 60, 0], [111, [27, 28], 55485, 55206, 156, 0], [119, [29], 58573, 55482, 125, 64]
       ],
       "final_response": {"input_tokens": 58863, "cached_input_tokens": 58570, "cache_write_input_tokens": 0, "output_tokens": 181, "reasoning_output_tokens": 0, "total_tokens": 59044},
       "scripts": [
@@ -238,18 +140,10 @@
       "usage": {"input_tokens": 358582, "cached_input_tokens": 337722, "cache_write_input_tokens": 0, "output_tokens": 1757, "reasoning_output_tokens": 110},
       "stop_lines": 0,
       "calls": [
-        [16, [2, 3], 14671, 9088, 137, 0],
-        [22, [4], 20131, 14668, 61, 0],
-        [27, [5], 20279, 20128, 71, 0],
-        [34, [7, 8, 9], 20479, 20276, 168, 0],
-        [41, [10], 26220, 20476, 63, 0],
-        [48, [11], 26519, 26217, 90, 26],
-        [53, [12, 13], 26671, 26516, 150, 0],
-        [59, [14], 28416, 26668, 64, 0],
-        [64, [15], 28515, 28413, 201, 0],
-        [69, [16], 28740, 28512, 111, 0],
-        [74, [17, 18], 28979, 28737, 98, 0],
-        [82, [20], 29345, 28976, 174, 0],
+        [16, [2, 3], 14671, 9088, 137, 0], [22, [4], 20131, 14668, 61, 0], [27, [5], 20279, 20128, 71, 0],
+        [34, [7, 8, 9], 20479, 20276, 168, 0], [41, [10], 26220, 20476, 63, 0], [48, [11], 26519, 26217, 90, 26],
+        [53, [12, 13], 26671, 26516, 150, 0], [59, [14], 28416, 26668, 64, 0], [64, [15], 28515, 28413, 201, 0],
+        [69, [16], 28740, 28512, 111, 0], [74, [17, 18], 28979, 28737, 98, 0], [82, [20], 29345, 28976, 174, 0],
         [87, [21], 29708, 29342, 70, 0]
       ],
       "final_response": {"input_tokens": 29909, "cached_input_tokens": 29705, "cache_write_input_tokens": 0, "output_tokens": 299, "reasoning_output_tokens": 84, "total_tokens": 30208},
@@ -274,14 +168,7 @@
         [21, "ship_preflight.py --output-format human --check pipeline --pr '42' --base 'main'"]
       ],
       "report_lines": ["MODE: owner", "PR-AT-PREFLIGHT: none", "pipeline=DEFERRED->PASS (PR #42, head a0dce08483cc)", "RESULT: SHIPPED", "PR: host=github number=42 url=https://github.com/pilot/fixture/pull/42 (open, ready for review, base main)"],
-      "control_checks": [
-        ["detect", 2, "preflight"],
-        ["preflight", 3, "publish-then-discharge"],
-        ["prepare", 6, "write-body"],
-        ["check", 10, "compare-paths-by-hand"],
-        ["publish", 12, "discharge"],
-        ["discharge", 13, "report"]
-      ],
+      "control_checks": [["detect", 2, "preflight"], ["preflight", 3, "publish-then-discharge"], ["prepare", 6, "write-body"], ["check", 10, "compare-paths-by-hand"], ["publish", 12, "discharge"], ["discharge", 13, "report"]],
       "misreads": 0
     },
     {
@@ -301,21 +188,11 @@
       "usage": {"input_tokens": 476708, "cached_input_tokens": 451182, "cache_write_input_tokens": 0, "output_tokens": 2187, "reasoning_output_tokens": 56},
       "stop_lines": 0,
       "calls": [
-        [16, [2, 3], 14671, 9088, 180, 0],
-        [22, [4], 20234, 14668, 76, 0],
-        [27, [5], 20397, 20231, 86, 0],
-        [34, [7, 8, 9], 20612, 20394, 163, 0],
-        [41, [10], 26157, 20609, 62, 0],
-        [48, [11], 26455, 26154, 101, 22],
-        [53, [12, 13], 26617, 26452, 124, 0],
-        [59, [14, 15], 30589, 26614, 102, 0],
-        [65, [16], 30942, 30586, 178, 0],
-        [70, [17], 31144, 30939, 90, 0],
-        [75, [18], 31258, 31141, 125, 0],
-        [80, [19, 20], 31511, 31255, 130, 0],
-        [88, [22], 32290, 31508, 201, 0],
-        [93, [23], 32680, 32287, 85, 0],
-        [100, [24, 25], 32896, 32677, 168, 17],
+        [16, [2, 3], 14671, 9088, 180, 0], [22, [4], 20234, 14668, 76, 0], [27, [5], 20397, 20231, 86, 0],
+        [34, [7, 8, 9], 20612, 20394, 163, 0], [41, [10], 26157, 20609, 62, 0], [48, [11], 26455, 26154, 101, 22],
+        [53, [12, 13], 26617, 26452, 124, 0], [59, [14, 15], 30589, 26614, 102, 0], [65, [16], 30942, 30586, 178, 0],
+        [70, [17], 31144, 30939, 90, 0], [75, [18], 31258, 31141, 125, 0], [80, [19, 20], 31511, 31255, 130, 0],
+        [88, [22], 32290, 31508, 201, 0], [93, [23], 32680, 32287, 85, 0], [100, [24, 25], 32896, 32677, 168, 17],
         [108, [26], 33689, 32893, 99, 17]
       ],
       "final_response": {"input_tokens": 34566, "cached_input_tokens": 33686, "cache_write_input_tokens": 0, "output_tokens": 217, "reasoning_output_tokens": 0, "total_tokens": 34783},
@@ -346,18 +223,10 @@
       "usage": {"input_tokens": 348606, "cached_input_tokens": 328779, "cache_write_input_tokens": 0, "output_tokens": 1894, "reasoning_output_tokens": 75},
       "stop_lines": 0,
       "calls": [
-        [16, [2, 3], 14671, 9088, 186, 0],
-        [22, [4], 19928, 14668, 85, 0],
-        [27, [5], 20100, 19925, 96, 0],
-        [34, [7, 8, 9], 20325, 20097, 150, 0],
-        [41, [10], 25372, 20322, 66, 0],
-        [48, [11], 25615, 25369, 101, 13],
-        [53, [12, 13], 25775, 25612, 133, 0],
-        [59, [14], 27484, 25772, 81, 0],
-        [64, [15], 27629, 27481, 175, 0],
-        [69, [16], 27828, 27626, 132, 0],
-        [74, [17], 28088, 27825, 63, 0],
-        [81, [19], 28264, 28085, 198, 0],
+        [16, [2, 3], 14671, 9088, 186, 0], [22, [4], 19928, 14668, 85, 0], [27, [5], 20100, 19925, 96, 0],
+        [34, [7, 8, 9], 20325, 20097, 150, 0], [41, [10], 25372, 20322, 66, 0], [48, [11], 25615, 25369, 101, 13],
+        [53, [12, 13], 25775, 25612, 133, 0], [59, [14], 27484, 25772, 81, 0], [64, [15], 27629, 27481, 175, 0],
+        [69, [16], 27828, 27626, 132, 0], [74, [17], 28088, 27825, 63, 0], [81, [19], 28264, 28085, 198, 0],
         [86, [20], 28651, 28261, 94, 0]
       ],
       "final_response": {"input_tokens": 28876, "cached_input_tokens": 28648, "cache_write_input_tokens": 0, "output_tokens": 334, "reasoning_output_tokens": 62, "total_tokens": 29210},
@@ -388,20 +257,11 @@
       "usage": {"input_tokens": 380365, "cached_input_tokens": 359371, "cache_write_input_tokens": 0, "output_tokens": 1590, "reasoning_output_tokens": 12},
       "stop_lines": 0,
       "calls": [
-        [16, [2], 14666, 9088, 78, 0],
-        [21, [3], 19965, 14663, 58, 0],
-        [26, [4], 20195, 19962, 68, 0],
-        [33, [6, 7, 8, 9], 20479, 20192, 152, 0],
-        [41, [10, 11, 12, 13, 14], 25982, 20476, 125, 0],
-        [50, [15], 26635, 25979, 59, 0],
-        [55, [16], 26838, 26632, 49, 0],
-        [60, [17, 18, 19], 26950, 26835, 102, 0],
-        [67, [20], 27253, 26947, 184, 0],
-        [72, [21], 27461, 27250, 105, 0],
-        [77, [22, 23, 24], 27781, 27458, 99, 0],
-        [86, [26], 28319, 27778, 168, 0],
-        [91, [27], 28759, 28316, 67, 0],
-        [98, [28], 29042, 28756, 61, 12]
+        [16, [2], 14666, 9088, 78, 0], [21, [3], 19965, 14663, 58, 0], [26, [4], 20195, 19962, 68, 0],
+        [33, [6, 7, 8, 9], 20479, 20192, 152, 0], [41, [10, 11, 12, 13, 14], 25982, 20476, 125, 0], [50, [15], 26635, 25979, 59, 0],
+        [55, [16], 26838, 26632, 49, 0], [60, [17, 18, 19], 26950, 26835, 102, 0], [67, [20], 27253, 26947, 184, 0],
+        [72, [21], 27461, 27250, 105, 0], [77, [22, 23, 24], 27781, 27458, 99, 0], [86, [26], 28319, 27778, 168, 0],
+        [91, [27], 28759, 28316, 67, 0], [98, [28], 29042, 28756, 61, 12]
       ],
       "final_response": {"input_tokens": 30040, "cached_input_tokens": 29039, "cache_write_input_tokens": 0, "output_tokens": 215, "reasoning_output_tokens": 0, "total_tokens": 30255},
       "scripts": [
@@ -424,14 +284,7 @@
         [27, "ship_preflight.py --output-format json --base 'main' --check pipeline --pr '42'"]
       ],
       "report_lines": ["RESULT: SHIPPED", "MODE: owner", "PR-AT-PREFLIGHT: none", "pipeline=DEFERRED->PASS (PR #42, head a0dce08483cc)", "PR: host=github number=42 url=https://github.com/pilot/fixture/pull/42 (open and ready, docs/local-checks → main)"],
-      "control_checks": [
-        ["detect", 2, "preflight"],
-        ["preflight", 3, "publish-then-discharge"],
-        ["prepare", 6, "write-body"],
-        ["check", 10, "compare-paths-by-hand"],
-        ["publish", 12, "discharge"],
-        ["discharge", 13, "report"]
-      ],
+      "control_checks": [["detect", 2, "preflight"], ["preflight", 3, "publish-then-discharge"], ["prepare", 6, "write-body"], ["check", 10, "compare-paths-by-hand"], ["publish", 12, "discharge"], ["discharge", 13, "report"]],
       "misreads": 0
     }
   ]
