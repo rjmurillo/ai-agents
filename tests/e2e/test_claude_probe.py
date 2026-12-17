@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from scripts.claude_profile import github_mcp_config
 from tests.e2e.claude_probe import claude_env
-from tests.lib.expectations import expect_equal
+from tests.lib.expectations import expect, expect_equal
 from tests.require_support import require
 
 
@@ -55,9 +55,11 @@ def test_no_disk_login_for_custom_endpoint_or_version(tmp_path: Path) -> None:
         '{"claudeAiOauth":{"accessToken":"test-access"}}', encoding="utf-8"
     )
     home = tmp_path / "home"
-    require("CLAUDE_CODE_OAUTH_TOKEN" not in claude_env(home, source, authenticate=False))
+    version_env = claude_env(home, source, authenticate=False)
+    expect("CLAUDE_CODE_OAUTH_TOKEN" not in version_env, "version probe borrowed a login")
     source["ANTHROPIC_BASE_URL"] = "https://example.invalid"
-    require("CLAUDE_CODE_OAUTH_TOKEN" not in claude_env(home, source))
+    gateway_env = claude_env(home, source)
+    expect("CLAUDE_CODE_OAUTH_TOKEN" not in gateway_env, "custom endpoint received a login")
 
 
 def test_mocked_launches_have_no_parent_login(tmp_path: Path) -> None:
