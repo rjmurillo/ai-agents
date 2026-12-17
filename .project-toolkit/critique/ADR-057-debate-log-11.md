@@ -1,0 +1,41 @@
+# ADR Debate Log 11: The `_trust` tool and publish grant check
+
+## Summary
+
+- Date: 2026-12-17
+- Prior debate log: `ADR-057-debate-log-10.md`, closed. This log covers the edit that answers a review finding on PR #8173.
+- Review finding: `build_trust_root` (`evals/agents/run.py`) stages the trust case prompts with their settings, so a committed change to a trust case tool grant reached a paid `--trust` pass with no check.
+- Scope: the grant check in `scripts/validation/skill_rewrite_owner_read.py` (`_case_grant`, `_probe_grant`, `_staged_skill`, `_read`, `_trust_grants`), its tests in `tests/validation/test_skill_rewrite_owner_read_paths.py`, Decision item 2 and the Consequences of [Amendment 2026-12-17](../analysis/ADR-057-amendment-2026-12-17-retire-owner-read-attestation.md), and the Amendment 2026-12-17 section of `ADR-057-claims-ledger.md`.
+- Panel: full six-seat panel (architect, critic, independent thinker, security, analyst, high-level advisor), because the edit adds executable enforcement.
+- Settled by the owner before the debate: the human owner attestation stays retired. Seats could not argue to restore it. The same gap for `evals/agents/<agent>/` cases is flagged in the amendment by instruction and is not part of this edit.
+- Seat votes are model output, not independent evidence. The exit gates and the mutation runs in the ledger carry the evidence.
+
+## Round 1
+
+Commit under review: `16b4d09eb5` plus the amendment and ledger edits. Votes: six Disagree-and-Commit.
+
+| Seat | Vote | Main findings |
+|---|---|---|
+| Architect | Disagree-and-Commit | P1: a repeated key in a case prompt passes when the last value is clean, because `skill_cases.parse_frontmatter` keeps the last copy and the probe path rejects repeats. P1: the ledger said "read with" where only the guard reads. P1: "binds the probe tool settings" overstated a check that passes an absent `tools` key. |
+| Critic | Disagree-and-Commit | P1: the repeated key. P1: the probe check runs against the inherit-all default. P1: the case check was a two-key denylist, so `allowedTools` and `permission_mode` passed. |
+| Independent thinker | Disagree-and-Commit | P1: the repeated key. P1: `allowed_tools: []` is not shown to mean no tools. P1: the unread key list missed `env`, `append_system_prompt`, `plugins`, and `disallowed_tools`. |
+| Security | Disagree-and-Commit | P1: parser differential on a repeated key and on key variants. P1: probe check inverted against the inherit default. P2: `RecursionError` on deep JSON. P2: the guard read `HEAD` while the stager copies the working tree. |
+| Analyst | Disagree-and-Commit | Wrong sibling-test count, an unanchored `718c19858f` claim, and a condition 5 absence claim with no search behind it. P2: the repeated key. |
+| High-level advisor | Disagree-and-Commit | P1: the repeated key. P2: the agent-case gap sat deep in the Consequences. P2: a guard edit meets no judge-path check. |
+
+Changes after round 1 (commit `fa76e933a2`): refuse a repeated key; refuse any prompt key outside eight listed keys and any probe key beyond `name` and `description`; read files from the working tree; refuse a value that nests too deep with a reason. The amendment moves the agent-case gap to the top of the negative list, says the guard pins values and does not prove deny-all, and names the unread keys. The ledger adds the `718c19858f` row from `git show 680237fcaa:evals/agents/owner-read.json` and the condition 5 search.
+
+## Round 2
+
+State under review: `fa76e933a2` plus the edited documents. Votes: Accept from the analyst and the high-level advisor; Disagree-and-Commit from the architect, critic, independent thinker, and security seat.
+
+| Seat | Vote | Main findings |
+|---|---|---|
+| Architect | Disagree-and-Commit | P2 only: the CRLF claim held for prompts and not for the probe; the amendment omitted `SPEC-plugin-eval-migration.md:279`; the key set is a hand copy; an unreadable file drops the other reasons; the Review trigger had no verb for one clause. |
+| Critic | Disagree-and-Commit | P2 only: mixed-type probe keys raised `TypeError`; U+2028 inside a JSON value could split a line for a host reader; a `----` line inside the probe block moved the closing fence; a stale test docstring. |
+| Independent thinker | Disagree-and-Commit | P2 only: CRLF probe claim; a docstring firmer than the evidence on inherited tools; the key set not pinned; the 145-prompt check read the working tree and named a commit. |
+| Security | Disagree-and-Commit | P1: a trust case directory named after a repo-local skill makes `build_root` (`evals/skills/run.py:71-80`) copy that skill into the staged plugin, and the guard did not look. P2: `sorted` on mixed keys; U+2028; index flags hide edits from the dirty check. |
+| Analyst | Accept | P2: sibling test count, the debate log 10 symbols, a stale test docstring. |
+| High-level advisor | Accept | P2: the Review trigger read as two triggers; the deny-all caveat belonged in the negative list. |
+
+Changes after round 2 (commit `123e196fd3`): refuse a case name that stages a repo-local skill, with a shipped-skill name still allowed; refuse U+0085, U+2028, and U+2029; require probe fences of exactly `---`, which also refuses a CRLF probe; sort probe keys as strings. The amendment lists each refusal, cites the spec line, says the key set is a hand copy, notes that an index flag hides edits from files only the dirty check covers, and states the Review trigger as three events. The ledger fixes the test counts and the revision form of the 145-prompt check.
