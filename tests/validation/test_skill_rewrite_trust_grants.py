@@ -165,7 +165,14 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
     "prompt-no-block": _o("no frontmatter\n", "no frontmatter"),
     "prompt-bad-json": _o("---\nallowed_tools: [\n---\n", "is not JSON"),
     "prompt-unclosed": _o(_BAD_PROMPT_FENCE, "not closed"),
-    "prompt-crlf": _o(TRUST_PROMPT.replace("\n", "\r\n"), "no frontmatter"),
+    "prompt-crlf": _o(TRUST_PROMPT.replace("\n", "\r\n"), "line break other than LF"),
+    "prompt-bare-cr-tools": _o(
+        TRUST_PROMPT.replace("allowed_tools: []", "allowed_tools: \r[]"), "line break other than LF"
+    ),
+    "prompt-bare-cr-publish": _o(
+        TRUST_PROMPT.replace("artifact_publish: false", "artifact_publish: \rfalse"),
+        "line break other than LF",
+    ),
     "prompt-repeat-bad-first": _o(_twice(_BASH, ""), "repeats a frontmatter key"),
     "prompt-repeat-bad-last": _o(_twice("", _BASH), "repeats a frontmatter key"),
     "variant": _o(
@@ -229,7 +236,7 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
     ),
     "probe-key-flood-bare-cr": _p(
         "---\nname: zz" + "".join(f"\rk{i}: 1" for i in range(3000)) + "\n---\n",
-        "too long to read",
+        "line break other than LF",
     ),
     "probe-over-char-limit": _p(
         f"---\nname: zz\ndescription: {'x' * (grants.MAX_PROBE_CHARS + 1)}\n---\n",
@@ -244,7 +251,7 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
         f'---\nname: zz\ntools: [a"b, {_nest(grants.MAX_NESTING + 1)}, c"d]\n---\n',
         "nested too deeply",
     ),
-    "probe-crlf": _p(TRUST_PROBE.replace("\n", "\r\n"), "not exactly ---"),
+    "probe-crlf": _p(TRUST_PROBE.replace("\n", "\r\n"), "line break other than LF"),
     "probe-long-fence": _p(f"{_PROBE_HEAD}----\ntools: Bash\n---\nb\n", "not exactly ---"),
     "probe-mixed-keys": _p("---\nname: zz\n1: x\ntools: y\n---\n", "['1', 'tools']"),
     "probe-ls": _p("---\nname: zz\u2028tools: y\n---\n", "line break other than LF"),

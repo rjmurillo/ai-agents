@@ -42,7 +42,7 @@ PROMPT_KEYS = frozenset(
 # The probe may carry `name` and `description` only.
 PROBE_KEYS = frozenset({"name", "description"})
 # Line breaks other than LF: a host may read them as line ends where the guard does not.
-_EXOTIC_BREAKS = re.compile(r"[\x85\u2028\u2029]")
+_EXOTIC_BREAKS = re.compile(r"[\r\x85\u2028\u2029]")
 _FENCE = re.compile(r"-{3,}\s*")
 # One JSON string literal on one line, or the rest of the line when the string is not closed. The
 # pattern cannot fail, so the scan never retries from a later quote and takes linear time.
