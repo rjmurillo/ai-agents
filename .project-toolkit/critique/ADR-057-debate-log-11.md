@@ -131,22 +131,49 @@ Panel round 8 re-checked `496b324442` with five seats (the high-level advisor di
 | Seat | P1 finding | Handling |
 |---|---|---|
 | Analyst | This log said "four seats" for a round with six. | Fixed in this log. |
-| Independent thinker and security | The loader of the probe (`frontmatter_block.py:229`) is quadratic in the key count: 30000 keys took 14 seconds, and 125000 keys took four minutes. The guard did not stop it. | `_unreadable` refuses more than `MAX_LINES` (100) frontmatter lines, for the probe and for case prompts. A 30000-key probe now takes 4 ms. Two cases and a mutation cover it. |
+| Independent thinker and security | The loader of the probe (`frontmatter_block.py:229`) is quadratic in the key count: 30000 keys took 14 seconds, and 125000 keys took four minutes. The guard did not stop it. | `_unreadable` refuses more than `MAX_LINES` (100) frontmatter lines, for the probe and for case prompts. A 30000-key probe with one key per line now takes 4 ms. Two cases and a mutation cover it. Round 9 found the case of many keys on one line. |
 
 P2 notes from round 8, not changed: a quote inside a JSON key can hide brackets from the count, and the file still refuses; the ledger row names the backtracking pattern.
 
-Mutation results at `a4eb71693e` over 100 tests of both files: 2, 1, 59, 1, 1, 1, 2, 1, 20, 8, 1, 1, 2, 1, 2, 1, 1, 2, 2, and 2 failed for the twenty mutations in the ledger. The unmutated run passed 100.
+Mutation results at `a4eb71693e` over 100 tests of both files: 2, 1, 59, 1, 1, 1, 2, 1, 20, 8, 1, 1, 2, 1, 2, 1, 1, 2, 2, and 2 failed for the twenty mutations of that date. The unmutated run passed 100. The ledger holds the final list.
 
-The fix in `a4eb71693e` changes executable enforcement and no seat reviewed it after the code was written. It adds one line check with two cases and a mutation.
+The fix in `a4eb71693e` changed executable enforcement, and no seat had reviewed it after the code was written. Round 9 reviewed it.
+
+Panel round 9 reviewed `cf7b20e03f` with the six seats, P0 and P1 only. The architect voted Block. The critic, the independent thinker, the security seat, the analyst, and the high-level advisor voted Disagree-and-Commit. No seat found a granting file that passes. The P1 findings, handled at `f2eac42326`, `9d26cbeeed`, and `95b38be5af`:
+
+| Seat | P1 finding | Handling |
+|---|---|---|
+| Architect, critic, independent thinker, and security | The line cap does not bound the stall of the probe loader. Three shapes hung the guard: aliases that expand without bound (a probe of 28 lines took 46.3 seconds, and one of 38 lines did not finish in 30 seconds), a key flood on one line (40000 keys took 24.6 seconds), and keys separated by a bare CR. The docs said "can still run for seconds" and "the line cap bounds the key count". | `_unreadable` refuses a probe of more than `MAX_PROBE_CHARS` (4096) characters and any `&` or `*` before the loader runs. Cases and two mutations cover them. The amendment and the ledger no longer say the line cap bounds the keys. |
+| Security | A trust file has no size cap, and the digit regex takes quadratic time in the length of a digit run. | Round 10 measured the size case. A file of more than 1 MiB is refused at `9d26cbeeed`. The digit scan stays quadratic and the cap bounds it (1.43 s for 1 MiB of 999-digit runs). |
+| Analyst | The ledger said 2 seconds where the test bound was 5 seconds. The gates paragraph said "only docs differ" after code commits. A SHA label was stale. Ledger rows 200, 201, and 230 held a wrong file list and a wrong count of hits. | The test bound is 2 seconds again. The gates, the SHA labels, and the three rows are corrected. |
+| High-level advisor | The sentence "the cause does not matter for the guard" overclaims. The Decision predates round 9. The advisor asked for no more guard code. | The sentence is scoped to case prompts. The Decision names rounds 9 to 11. The request for no more guard code is not taken, because four other seats measured hangs and the advisor ran none. |
+
+Panel round 10 reviewed `f2eac42326` with four seats (architect, critic, independent thinker, security), P0 and P1 only. The architect, the independent thinker, and the security seat voted Block. The critic voted Accept and found no P1. The P1 findings, handled at `9d26cbeeed`:
+
+| Seat | P1 finding | Handling |
+|---|---|---|
+| Architect, independent thinker, and security | A probe with a YAML tag (`description: !!bool x`, `!!timestamp x`, `!!int`, `!!map [a]`) made PyYAML raise KeyError, AttributeError, IndexError, or TypeError. No caller catches them, so the guard crashed with a traceback. The thinker's fuzz of 5280 probes found 368 KeyError, 168 AttributeError, 35 TypeError, and 24 IndexError. | The probe refuses any `!` in its frontmatter. Four cases and a mutation cover it. |
+| Security | A prompt of 50 MB has no size cap. I measured it: 50 MB in one JSON string took 2.4 seconds and a peak of 5456 MB, and ended in MemoryError under a 6 GB limit. | `_read` refuses a tracked trust file of more than `MAX_FILE_BYTES` (1 MiB, 1048576 bytes) before it decodes the file. Four cases and two mutations cover it. |
+
+Panel round 11 re-checked `9d26cbeeed` with three seats (architect, independent thinker, security). The independent thinker voted Accept after a fuzz of 102030 probes and 120623 prompts with no escaping exception. The architect and the security seat voted Disagree-and-Commit. The security seat had no shell, so its time and memory figures are estimates, and it measured nothing. Their findings, handled at `95b38be5af`:
+
+| Seat | Finding | Handling |
+|---|---|---|
+| Architect | P1, test gap: no test held `&` alone, so the `&` could leave the pattern and all tests passed. No test pinned the value of `MAX_FILE_BYTES`, so a limit of 100 MiB passed. | A probe case with `&` alone, and a test that the limit is at most 1 MiB. Two mutations cover them (1 and 1). |
+| Security | P2: the file can grow between the size check and the read. P2: the digit scan is quadratic. | `_read` reads at most `MAX_FILE_BYTES + 1` bytes and refuses a longer read. The digit scan is bounded by the cap and stated in the ledger. |
+
+No seat reviewed `95b38be5af`. It applies the two fixes the round 11 seats named, adds two tests, and changes `_read` only.
+
+Mutation results at `95b38be5af` over 116 tests of both files are in the ledger: twenty-seven mutations, each failed at least one test, and the unmutated run passed 116.
 
 ## Factual exit gates
 
-Run on 2026-12-17 at `a4eb71693e`, where only docs differ from the head of this log.
+Run on 2026-12-17 at `95b38be5af`, the last commit that changes code or tests. Later commits change docs only.
 
-- `uv run pytest` over `tests/validation/` and six touched test files: 15650 passed, 10 skipped. The two grant and layout test files pass on Python 3.14.8 and 3.15.2 (100 passed each), with `PYTHONINTMAXSTRDIGITS` set to 0, 640, and 4300, and the grant file passed with a recursion limit of 200 and of 1,000,000 at `cc91441e20`.
+- `uv run pytest` over `tests/validation/` and six touched test files: 15666 passed, 10 skipped. The two grant and layout test files pass on Python 3.14.8 and 3.15.2 (116 passed each), with `PYTHONINTMAXSTRDIGITS` set to 0, 640, and 4300, and the grant file passed with a recursion limit of 200 and of 1,000,000 (90 passed each).
 - `ruff check .`, `ruff format --check .`, and `mypy` on `skill_rewrite_owner_read.py`, `skill_rewrite_trust_grants.py`, `run_guards.py`, and `skill_cases.py`: exit 0.
 - `check_adr_lifecycle`, `generate_adr_index --check`, `build_all.py --check`, `citation_reverse_pass`, and `check_skill_rewrite_evidence` (0 findings): exit 0.
-- `pre_pr.py` at `9f52fa260e` failed the Count Ratchets gate: six anti-slop ruff counts rose against the merge base, all from test code and one error label. A later commit moved the timing test onto the public guard, named its time bound, documented two return values, and shortened the label in `skill_rewrite_owner_read.py`. No seat reviewed that commit. The test and mutation counts above did not change, and the backtracking mutation still fails 2 of 100 tests.
+- `pre_pr.py` at `9f52fa260e` failed the Count Ratchets gate: six anti-slop ruff counts rose against the merge base, from test code and one error label. Later commits cleared them, and the count of each rule at the final head does not exceed the merge base. The `pre_pr.py` result at the final head is in the PR body.
 - Results of `code-qualities-assessment` and `pre_pr.py` at the final head are in the PR body.
 
 ## Dissent and residual items
@@ -155,13 +182,14 @@ Run on 2026-12-17 at `a4eb71693e`, where only docs differ from the head of this 
 - The guard pins `[]` and `false`. No result shows that `allowed_tools: []` denies tools. The amendment says so.
 - The `evals/agents/<agent>/` cases carry no pre-pass grant check. 145 verdict prompts carry the converter constants, and CI parity binds them. Flagged by instruction, not fixed.
 - Prompt text, grader text, the probe body, and the values of `name`, `description`, `model`, `max_turns`, `tags`, and `expected_outcome` are unread.
-- The cause of the CI failure at `80effe3194` is unproved. The fix removes the dependence on the parser, so the cause does not matter for the guard.
+- The cause of the CI failure at `80effe3194` is unproved. For a case prompt, the fix removes the dependence on the parser, so the cause does not matter for that guard. The probe path still depends on the loader, and the probe checks bound its input.
 - The nesting count is textual. It counts brackets inside strings and comments, so it can refuse a file the parser would read. That fails closed.
-- A probe value that nests in block style under a key other than `name` or `description`, and a YAML anchor or alias, skip the count. They refuse through the key check or the parser, and the reason can vary with the interpreter.
-- The duplicate-key loader of the probe (`frontmatter_block.py`) compares list keys with `==`. A hostile probe of anchors and aliases made of 726 bytes ran for seconds in the panel test. The line cap bounds the key count and leaves this case. That code is outside this change and the probe is a reviewed file.
+- A probe value that nests in block style under a key other than `name` or `description` skips the count. It refuses through the key check or the parser, and the reason can vary with the interpreter.
+- The duplicate-key loader of the probe (`frontmatter_block.py`) compares list keys with `==`. It is outside this change. The probe checks keep its input to at most 4096 characters, with no anchor, alias, or tag, so the loader sees a small plain mapping.
+- The digit scan is quadratic in the length of one digit run. The 1 MiB file cap bounds it at about 1.4 seconds.
 - The guard splits frontmatter on `\n` only, so a lone `\r` after a comment or a quote can hide a bracket from the count. The parser then refuses the file by another rule.
 - A YAML integer written with underscores evades the digit count. It refuses by type or key, and only the default integer limit refuses it earlier.
 
 ## Decision
 
-Accept. Round 5 ended with four Accept votes and two Disagree-and-Commit votes whose P1 findings are fixed. Round 6 ended with two Accept votes and four Disagree-and-Commit votes. Round 7 ended with no Accept vote: its Block and Disagree-and-Commit P1 findings are fixed or stated as limits above. The grant check ships with Amendment 2026-12-17. Approved to proceed to review and merge gates.
+Accept. Round 5 ended with four Accept votes and two Disagree-and-Commit votes whose P1 findings are fixed. Round 6 ended with two Accept votes and four Disagree-and-Commit votes. Round 7 ended with no Accept vote: its Block and Disagree-and-Commit P1 findings are fixed or stated as limits above. The grant check ships with Amendment 2026-12-17. Rounds 8 to 11 changed the guard further, and the sections above give their votes: round 9 ended with one Block and five Disagree-and-Commit votes, round 10 with three Block votes and one Accept vote, and round 11 with one Accept vote and two Disagree-and-Commit votes. Every P1 finding of those rounds is fixed or stated as a limit above, and no seat reviewed `95b38be5af`. Approved to proceed to review and merge gates.
