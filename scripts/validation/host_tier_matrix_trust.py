@@ -35,10 +35,11 @@ def _balanced(term: str) -> bool:
     """
     expected: list[str] = []
     for char in term:
-        if char in _CLOSERS:
+        if char in ")]":
+            if not expected or expected.pop() != char:
+                return False
+        elif char in _CLOSERS:
             expected.append(_CLOSERS[char])
-        elif char in ")]" and (not expected or expected.pop() != char):
-            return False
     return not expected
 
 
@@ -85,10 +86,8 @@ def _trust_condition_violations(leg: str, value: YamlValue) -> list[str]:
     condition = unwrapped_condition(str(value or ""))
     masked = _mask_literals(condition or "")
     if condition is None or OPEN in masked or CLOSE in masked:
-        return [
-            f"{WORKFLOW}: leg {leg!r} if: must be bare or use one {OPEN} {CLOSE} wrapper "
-            "around the entire value"
-        ]
+        rule = f"must be bare or use one {OPEN} {CLOSE} wrapper around the entire value"
+        return [f"{WORKFLOW}: leg {leg!r} if: {rule}"]
     terms = _split_on_and(condition, masked)
     if "||" in masked or not all(_balanced(term) for term in _split_on_and(masked, masked)):
         return [
