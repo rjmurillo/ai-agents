@@ -97,7 +97,7 @@ CI failed at `80effe3194`: `Run Python Tests` and `pytest (split-1)` failed on `
 
 The interpreter version did not explain it. The CI log shows Python 3.14.8, the version of the local run, and the case passed locally plain, with `--cov`, and with `-n 4 --cov`. The CI failure did not reproduce with the old code at the default recursion limit. The symptom did reproduce under one condition: with the recursion limit at 1,000,000 on a thread with a 512 MB stack, the old code parsed the 100000-deep value, and four cases failed with another reason. This shows one way to produce the symptom. It does not show that the CI worker had that condition, so the CI cause is unproved.
 
-Change at `354bbb3559`: `_too_deep` counted the brackets of the frontmatter text against `MAX_NESTING` (32) before any parser ran, for case prompts and the probe. The `RecursionError` arms stayed as a backstop.
+Change at `354bbb3559`: `_too_deep` counted the brackets of the frontmatter text against `MAX_NESTING` (32) before any parser ran, for case prompts and the probe. The `RecursionError` arms stayed as a backstop. Commit `96a203b040` renamed `_too_deep` to `_unreadable` and added `_depth`.
 
 Panel round 6 reviewed that change with the six seats (architect, critic, independent thinker, security, analyst, high-level advisor), P0 and P1 only. No seat found a P0. Two seats voted Accept and four voted Disagree-and-Commit on P1 findings:
 
@@ -146,7 +146,7 @@ Panel round 9 reviewed `cf7b20e03f` with the six seats, P0 and P1 only. The arch
 | Architect, critic, independent thinker, and security | The line cap does not bound the stall of the probe loader. Three shapes hung the guard: aliases that expand without bound (a probe of 28 lines took 46.3 seconds, and one of 38 lines did not finish in 30 seconds), a key flood on one line (40000 keys took 24.6 seconds), and keys separated by a bare CR. The docs said "can still run for seconds" and "the line cap bounds the key count". | `_unreadable` refuses a probe of more than `MAX_PROBE_CHARS` (4096) characters and any `&` or `*` before the loader runs. Cases and two mutations cover them. The amendment and the ledger no longer say the line cap bounds the keys. |
 | Security | A trust file has no size cap, and the digit regex takes quadratic time in the length of a digit run. | Round 10 measured the size case. A file of more than 1 MiB is refused at `9d26cbeeed`. The digit scan stays quadratic and the cap bounds it (1.43 s for 1 MiB of 999-digit runs). |
 | Analyst | The ledger said 2 seconds where the test bound was 5 seconds. The gates paragraph said "only docs differ" after code commits. A SHA label was stale. Ledger rows 200, 201, and 230 held a wrong file list and a wrong count of hits. | The test bound is 2 seconds again. The gates, the SHA labels, and the three rows are corrected. |
-| High-level advisor | The sentence "the cause does not matter for the guard" overclaims. The Decision predates round 9. The advisor asked for no more guard code. | The sentence is scoped to case prompts. The Decision names rounds 9 to 11. The request for no more guard code is not taken, because four other seats measured hangs and the advisor ran none. |
+| High-level advisor | The sentence "the cause does not matter for the guard" overclaims. The Decision predates round 9. The advisor asked for no more guard code. | The sentence is scoped to case prompts. The Decision names rounds 9 and 10. The request for no more guard code is not taken, because four other seats measured hangs and the advisor ran none. |
 
 Panel round 10 reviewed `f2eac42326` with four seats (architect, critic, independent thinker, security), P0 and P1 only. The architect, the independent thinker, and the security seat voted Block. The critic voted Accept and found no P1. The P1 findings, handled at `9d26cbeeed`:
 
@@ -155,26 +155,18 @@ Panel round 10 reviewed `f2eac42326` with four seats (architect, critic, indepen
 | Architect, independent thinker, and security | A probe with a YAML tag (`description: !!bool x`, `!!timestamp x`, `!!int`, `!!map [a]`) made PyYAML raise KeyError, AttributeError, IndexError, or TypeError. No caller catches them, so the guard crashed with a traceback. The thinker's fuzz of 5280 probes found 368 KeyError, 168 AttributeError, 35 TypeError, and 24 IndexError. | The probe refuses any `!` in its frontmatter. Four cases and a mutation cover it. |
 | Security | A prompt of 50 MB has no size cap. I measured it: 50 MB in one JSON string took 2.4 seconds and a peak of 5456 MB, and ended in MemoryError under a 6 GB limit. | `_read` refuses a tracked trust file of more than `MAX_FILE_BYTES` (1 MiB, 1048576 bytes) before it decodes the file. Four cases and two mutations cover it. |
 
-Panel round 11 re-checked `9d26cbeeed` with three seats (architect, independent thinker, security). The independent thinker voted Accept after a fuzz of 102030 probes and 120623 prompts with no escaping exception. The architect and the security seat voted Disagree-and-Commit. The security seat had no shell, so its time and memory figures are estimates, and it measured nothing. Their findings, handled at `95b38be5af`:
-
-| Seat | Finding | Handling |
-|---|---|---|
-| Architect | P1, test gap: no test held `&` alone, so the `&` could leave the pattern and all tests passed. No test pinned the value of `MAX_FILE_BYTES`, so a limit of 100 MiB passed. | A probe case with `&` alone, and a test that the limit is at most 1 MiB. Two mutations cover them (1 and 1). |
-| Security | P2: the file can grow between the size check and the read. P2: the digit scan is quadratic. | `_read` reads at most `MAX_FILE_BYTES + 1` bytes and refuses a longer read. The digit scan is bounded by the cap and stated in the ledger. |
-
-No seat reviewed `95b38be5af`. It applies the two fixes the round 11 seats named, adds two tests, and changes `_read` only.
+Log 11 closes at round 10, the cap in the Round Cap section of `debate-protocol.md`. The three-seat re-check of `9d26cbeeed`, the fixes at `95b38be5af`, and the later review are in `ADR-057-debate-log-12.md`, which names this log as its prior log.
 
 Mutation results at `95b38be5af` over 116 tests of both files are in the ledger: twenty-seven mutations, each failed at least one test, and the unmutated run passed 116.
 
 ## Factual exit gates
 
-Run on 2026-12-17 at `95b38be5af`, the last commit that changes code or tests. Later commits change docs only.
+Run on 2026-12-17 at `95b38be5af`, the last code commit that log 11 covers. Log 12 records the gates at the final head.
 
 - `uv run pytest` over `tests/validation/` and six touched test files: 15666 passed, 10 skipped. The two grant and layout test files pass on Python 3.14.8 and 3.15.2 (116 passed each), with `PYTHONINTMAXSTRDIGITS` set to 0, 640, and 4300, and the grant file passed with a recursion limit of 200 and of 1,000,000 (90 passed each).
 - `ruff check .`, `ruff format --check .`, and `mypy` on `skill_rewrite_owner_read.py`, `skill_rewrite_trust_grants.py`, `run_guards.py`, and `skill_cases.py`: exit 0.
 - `check_adr_lifecycle`, `generate_adr_index --check`, `build_all.py --check`, `citation_reverse_pass`, and `check_skill_rewrite_evidence` (0 findings): exit 0.
-- `pre_pr.py` at `9f52fa260e` failed the Count Ratchets gate: six anti-slop ruff counts rose against the merge base, from test code and one error label. Later commits cleared them, and the count of each rule at the final head does not exceed the merge base. The `pre_pr.py` result at the final head is in the PR body.
-- Results of `code-qualities-assessment` and `pre_pr.py` at the final head are in the PR body.
+- `pre_pr.py` at `9f52fa260e` failed the Count Ratchets gate: six anti-slop ruff counts rose against the merge base, from test code and one error label. Later commits cleared them, and the count of each rule at the final head does not exceed the merge base.
 
 ## Dissent and residual items
 
@@ -192,4 +184,4 @@ Run on 2026-12-17 at `95b38be5af`, the last commit that changes code or tests. L
 
 ## Decision
 
-Accept. Round 5 ended with four Accept votes and two Disagree-and-Commit votes whose P1 findings are fixed. Round 6 ended with two Accept votes and four Disagree-and-Commit votes. Round 7 ended with no Accept vote: its Block and Disagree-and-Commit P1 findings are fixed or stated as limits above. The grant check ships with Amendment 2026-12-17. Rounds 8 to 11 changed the guard further, and the sections above give their votes: round 9 ended with one Block and five Disagree-and-Commit votes, round 10 with three Block votes and one Accept vote, and round 11 with one Accept vote and two Disagree-and-Commit votes. Every P1 finding of those rounds is fixed or stated as a limit above, and no seat reviewed `95b38be5af`. Approved to proceed to review and merge gates.
+Accept. Round 5 ended with four Accept votes and two Disagree-and-Commit votes whose P1 findings are fixed. Round 6 ended with two Accept votes and four Disagree-and-Commit votes. Round 7 ended with no Accept vote: its Block and Disagree-and-Commit P1 findings are fixed or stated as limits above. The grant check ships with Amendment 2026-12-17. Rounds 8 to 10 changed the guard further, and the sections above give their votes: round 9 ended with one Block and five Disagree-and-Commit votes, and round 10 with three Block votes and one Accept vote. Every P1 finding of those rounds is fixed or stated as a limit above. Log 11 closes at round 10, and log 12 holds the review that follows. Approved to proceed to review and merge gates.
