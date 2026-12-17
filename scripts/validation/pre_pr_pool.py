@@ -74,9 +74,26 @@ def _replay(stream: str | Path, destination: TextIO) -> None:
     if isinstance(stream, str):
         destination.write(stream)
         return
-    with stream.open(encoding="utf-8", newline="") as source:
+    with stream.open(encoding="utf-8", errors="replace", newline="") as source:
         shutil.copyfileobj(source, destination, STREAM_LIMIT)
     stream.unlink()
+
+
+def _stderr_tail(path: Path) -> None:
+    """Snapshot the flushed tail without waiting for an unfinished writer."""
+    try:
+        with path.open("rb") as source:
+            size = source.seek(0, os.SEEK_END)
+            source.seek(max(0, size - STREAM_LIMIT))
+            tail = source.read(min(size, STREAM_LIMIT))
+    except FileNotFoundError:
+        return  # A queued gate may never have started.
+    except OSError as error:
+        note(f"Cannot read interrupted worker stderr ({type(error).__name__}).")
+        return
+    if size > STREAM_LIMIT:
+        note(f"Interrupted worker stderr truncated to the last {STREAM_LIMIT} bytes.")
+    sys.stderr.write(tail.decode("utf-8", errors="replace"))
 
 
 class PoolTimeoutError(TimeoutError):
@@ -196,8 +213,10 @@ class PooledGate:
         inline: Callable[[], GateResult],
         name: str,
         deadline: PoolDeadline | None = None,
+        stderr: Path | None = None,
     ) -> None:
         self._deadline = deadline or PoolDeadline()
+        self._stderr = stderr
         self._future = future
         self._inline = inline
         self._name = name
@@ -209,6 +228,8 @@ class PooledGate:
         except Exception as lost:
             # A stalled gate must fail, never start again in the caller.
             if self._deadline.expired:
+                if self._stderr is not None:
+                    _stderr_tail(self._stderr)
                 raise
             logger.debug("Lost worker result for %s", self._name, exc_info=True)
             # A gate's own raise arrives as data in ``run.error``. A raise here
@@ -225,6 +246,10 @@ class PooledGate:
                 return self._inline()
             finally:
                 self.measured_seconds = time.monotonic() - start
+        # Short stderr travels with the result. Keep the live file until
+        # delivery so a timeout during result transport can still read it.
+        if self._stderr is not None and isinstance(run.errors, str):
+            self._stderr.unlink(missing_ok=True)
         _replay(run.errors, sys.stderr)
         _replay(run.output, sys.stdout)
         self.measured_seconds = run.seconds
@@ -251,6 +276,7 @@ class GatePool:
         self._directory = directory
         self._deadline = PoolDeadline()
         self._closed = False
+        self._submitted = 0
 
     def _drain(self, done: Future[None]) -> None:
         try:
@@ -297,7 +323,8 @@ class GatePool:
         The first refusal ends the pool: no later gate is offered to it. The
         executor queues a gate before it starts a worker for it, so a refused
         gate can still be in the queue of a live worker. This call therefore
-        waits for the executor: its live workers end the gates that it already
+        stops workers immediately if no earlier submission succeeded.
+        Otherwise it waits for the executor: its live workers end the gates it
         handed to them, the refused gate included when it is one of those, and
         a gate that still waits behind them is cancelled, or never reaches a
         worker, and runs in this process.
@@ -316,10 +343,16 @@ class GatePool:
         """
         if self._closed:
             return inline
+        stderr = self._directory / f"{self._submitted}.stderr"
         try:
             with self._deadline.startup():
                 future = self._executor.submit(
-                    run_gate, self._registry, index, self._repo_root, self._args, self._directory
+                    run_gate,
+                    self._registry,
+                    index,
+                    self._repo_root,
+                    self._args,
+                    stderr,
                 )
         except Exception as refused:
             if self._deadline.expired:
@@ -329,9 +362,12 @@ class GatePool:
                 f"--jobs: the worker pool takes no more gates ({type(refused).__name__}); "
                 "the gates not yet started run in this process."
             )
-            self.close()
+            # Before the first successful submit there is nothing to drain.
+            # A failed manager launch can leave a thread that cannot be joined.
+            self.close(abort=self._submitted == 0)
             return inline
-        return PooledGate(future, inline, name or f"gate {index}", self._deadline)
+        self._submitted += 1
+        return PooledGate(future, inline, name or f"gate {index}", self._deadline, stderr)
 
 
 def _computed(worker_state: Callable[[], WorkerState] | None) -> WorkerState:
@@ -392,7 +428,7 @@ def open_gate_pool(
                 max_workers=jobs,
                 mp_context=context,
                 initializer=start_worker,
-                initargs=_computed(worker_state),
+                initargs=(*_computed(worker_state), Path(directory)),
             )
         except (ValueError, OSError, NotImplementedError) as refused:
             note(

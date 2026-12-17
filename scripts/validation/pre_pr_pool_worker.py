@@ -96,7 +96,7 @@ class GateRun(NamedTuple):
 
 @contextlib.contextmanager
 def _held(
-    descriptor: int, text: list[str | Path], directory: Path | None
+    descriptor: int, text: list[str | Path], directory: Path | None, live: Path | None = None
 ) -> Generator[None, None, None]:
     """Send one standard stream to a file and append what it received to ``text``.
 
@@ -109,8 +109,12 @@ def _held(
     is_stdout = descriptor == _STDOUT_FD
     redirect = contextlib.redirect_stdout if is_stdout else contextlib.redirect_stderr
     # ``newline=""``: a gate's carriage returns come back as the gate wrote them.
-    with tempfile.TemporaryFile(
-        "w+", encoding="utf-8", errors="replace", buffering=1, newline=""
+    with (
+        live.open("x+", encoding="utf-8", errors="replace", buffering=1, newline="")
+        if live is not None
+        else tempfile.TemporaryFile(
+            "w+", encoding="utf-8", errors="replace", buffering=1, newline=""
+        )
     ) as sink:
         (sys.stdout if is_stdout else sys.stderr).flush()
         saved = os.dup(descriptor)
@@ -130,6 +134,8 @@ def _held(
         prefix = sink.read(STREAM_LIMIT + 1)
         if len(prefix) <= STREAM_LIMIT:
             text.append(prefix)
+        elif live is not None:
+            text.append(live)
         else:
             if directory is None:
                 message = "Large gate output requires a pool spill directory"
@@ -248,7 +254,7 @@ def run_gate(
     index: int,
     repo_root: Path,
     args: argparse.Namespace,
-    directory: Path | None = None,
+    stderr: Path | None = None,
 ) -> GateRun:
     """Worker entry: run gate ``index`` of the registry and hold both its streams.
 
@@ -256,10 +262,13 @@ def run_gate(
     where the serial run would have raised it, after the gate's output. That
     includes ``SystemExit``. A raise that would not arrive as it was raised
     becomes a failure of this call, so the caller runs the gate itself.
+    The pool supplies a unique stderr path before launch. A direct caller
+    without a path can only receive short streams in memory.
 
     Returns:
         The gate outcome or exception with captured output and elapsed time.
     """
+    directory = stderr.parent if stderr is not None else None
     module_name, attribute = registry
     gate = getattr(importlib.import_module(module_name), attribute)[index]
     value: GateResult = False
@@ -270,7 +279,7 @@ def run_gate(
     with (
         stop_on_sigterm(),
         _held(_STDOUT_FD, output, directory),
-        _held(_STDERR_FD, errors, directory),
+        _held(_STDERR_FD, errors, directory, stderr),
     ):
         try:
             value = gate.run(repo_root, args)
@@ -283,7 +292,7 @@ def run_gate(
     return GateRun(value, error, output[0], errors[0], seconds)
 
 
-def watch_caller() -> None:
+def watch_caller(directory: Path | None = None) -> None:
     """Block until the caller is gone or a stop began; then end this process.
 
     When the caller is gone: SIGTERM first, sent to the main thread so that it
@@ -295,6 +304,10 @@ def watch_caller() -> None:
     if caller is None:
         return
     while caller.is_alive() and not _stop.requested:
+        # Pool teardown removes its private directory. This also starts
+        # the hard exit timer if a gate has blocked or ignored SIGTERM.
+        if directory is not None and not directory.exists():
+            break
         caller.join(_WATCH_SECONDS)
     main_thread = threading.main_thread().ident
     if not _stop.requested and main_thread is not None:
@@ -304,9 +317,16 @@ def watch_caller() -> None:
     _exit_now()
 
 
-def start_worker(adopt: Callable[..., None] | None, state: WorkerArgs) -> None:
+def start_worker(
+    adopt: Callable[..., None] | None, state: WorkerArgs, directory: Path | None = None
+) -> None:
     """Start the caller watch and adopt cached state in the fresh process."""
     os.environ["SKIP_AUTOFIX"] = "1"
-    threading.Thread(target=watch_caller, name="pre-pr-caller-watch", daemon=True).start()
+    if multiprocessing.parent_process() is not None:
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
+    threading.Thread(
+        target=watch_caller, args=(directory,), name="pre-pr-caller-watch", daemon=True
+    ).start()
     if adopt is not None:
         adopt(*state)

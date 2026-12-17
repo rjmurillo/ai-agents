@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.validation import pre_pr_pool_worker
-from tests.lib.expectations import expect
+from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 
 if TYPE_CHECKING:
@@ -45,7 +45,7 @@ _SOONER_THAN_THE_HARD_EXIT = pre_pr_pool_worker.STOP_GRACE_SECONDS - 2
 # A caller that starts two gates that never return, then waits to be killed.
 # The gate to start is the first argument.
 _CALLER_THAT_WAITS = """
-import argparse, os, sys, time
+import argparse, os, signal, sys, time
 from pathlib import Path
 os.setsid()
 os.chdir(sys.argv[2])
@@ -53,6 +53,20 @@ from scripts.validation import pre_pr_pool
 from tests.validation import pre_pr_pool_gates as gates
 
 args = argparse.Namespace(quick=False, pid_dir=os.environ[gates.PID_DIR_ENV])
+if len(sys.argv) > 3:
+    if sys.argv[3] == "blocked":
+        signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+    else:
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
+    before = signal.pthread_sigmask(signal.SIG_BLOCK, [])
+    pre_pr_pool.POOL_SECONDS = 2.0
+    try:
+        with pre_pr_pool.open_gate_pool(gates.REGISTRY, Path.cwd(), args, 2) as pool:
+            pool.submit(int(sys.argv[1]), lambda: False)()
+    except pre_pr_pool.PoolTimeoutError:
+        if before == signal.pthread_sigmask(signal.SIG_BLOCK, []):
+            Path(args.pid_dir, "timed-out").touch()
+    sys.exit()
 with pre_pr_pool.open_gate_pool(gates.REGISTRY, Path.cwd(), args, 2) as pool:
     for _ in range(2):
         pool.submit(int(sys.argv[1]), lambda: True)
@@ -99,7 +113,7 @@ def _stop(pid: int, sig: int) -> None:
 
 
 @contextlib.contextmanager
-def _caller(gate: int, pid_dir: Path) -> Generator[int, None, None]:
+def _caller(gate: int, pid_dir: Path, *extra: str) -> Generator[int, None, None]:
     """Run an isolated copy of the hook and clean up its process group.
 
     Yields:
@@ -107,7 +121,7 @@ def _caller(gate: int, pid_dir: Path) -> Generator[int, None, None]:
     """
     pid = os.posix_spawn(
         sys.executable,
-        [sys.executable, "-c", _CALLER_THAT_WAITS, str(gate), str(REPO_ROOT)],
+        [sys.executable, "-c", _CALLER_THAT_WAITS, str(gate), str(REPO_ROOT), *extra],
         {**os.environ, gates.PID_DIR_ENV: str(pid_dir)},
     )
     try:
@@ -200,3 +214,12 @@ class TestWorkersEndWithTheCaller:
             for child in started():
                 with contextlib.suppress(ProcessLookupError):
                     os.kill(child, signal.SIGKILL)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX process groups")
+@pytest.mark.parametrize("mask", ["blocked", "unblocked"])
+def test_deadline_ends_the_interpreter_despite_the_parent_mask(tmp_path: Path, mask: str) -> None:
+    with _caller(gates.WAITS_TO_BE_KILLED, tmp_path, mask) as caller:
+        expect(_wait_until(lambda: _reaped(caller), 8), "Interpreter waited for a stalled gate")
+        expect((tmp_path / "timed-out").exists(), "Missing timeout or changed parent mask")
+        expect_equal(len(list(tmp_path.glob("*.pid"))), 1)

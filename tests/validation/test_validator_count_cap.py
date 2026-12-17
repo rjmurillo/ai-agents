@@ -161,19 +161,15 @@ class TestLiveCounts:
     def test_pre_pr_gates_are_within_the_cap() -> None:
         count = len(pre_pr_jobs.gates())
 
-        expect(
-            cap_problem("pre-PR gates", count, PRE_PR_GATE_CAP) is None,
-            'cap_problem("pre-PR gates", count, PRE_PR_GATE_CAP) is None',
-        )
+        if problem := cap_problem("pre-PR gates", count, PRE_PR_GATE_CAP):
+            pytest.fail(problem)
 
     @staticmethod
     def test_lefthook_jobs_are_within_the_cap() -> None:
         document = yaml.safe_load((REPO_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
 
-        expect(
-            cap_problem("lefthook jobs", len(named_jobs(document)), LEFTHOOK_JOB_CAP) is None,
-            'cap_problem("lefthook jobs", len(named_jobs(document)), LEFTHOOK_JOB_CAP) is None',
-        )
+        if problem := cap_problem("lefthook jobs", len(named_jobs(document)), LEFTHOOK_JOB_CAP):
+            pytest.fail(problem)
 
     @staticmethod
     def test_no_lefthook_job_is_outside_the_count() -> None:

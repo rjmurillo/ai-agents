@@ -48,9 +48,11 @@ in sequence order. If a worker dies or cannot send the result,
 the main process runs that gate and prints a note. When the pool refuses
 a gate, it stops taking work. The main process runs the remaining gates.
 A worker captures both output streams, including writes by child
-processes. The caller replays the streams in gate order. A worker sends
-streams over 65,536 characters as files. In compact mode, the caller
-also spools stdout to disk above 65,536 bytes. It drops quiet output and
+processes. The caller replays the streams in gate order. Workers keep
+stderr in a file per submission. If a result times out, the caller prints
+up to the last 65,536 bytes of flushed stderr. Completed gates retain
+all stderr. Workers send stdout over 65,536 characters as a file.
+In compact mode, the caller also spools stdout to disk above 65,536 bytes. It drops quiet output and
 copies the rest to the log in chunks. A `[SLOW]` line reports a wait in
 the caller. The summary uses the gate's own time for completed work.
 After a result timeout, the failed row identifies its duration as caller
@@ -63,15 +65,18 @@ Startup, result waits and shutdown share a 210 s deadline. Each submission
 has at most 30 s to start. A timeout fails validation. Startup uses a
 temporary alarm on the POSIX main thread. A blocked alarm, an earlier alarm
 or a repeating timer forces serial fallback. If the caller cannot start a
-shutdown thread, it requests worker termination. Workers watch for caller
-exit. On Linux, a worker checks `/proc` for child processes to stop before
-a hard exit.
+shutdown thread, it requests worker termination. If the first submission
+fails, the caller stops workers without joining a manager that may never
+have started. Workers unblock SIGTERM and watch for caller exit or removal
+of the pool directory. On Linux, a worker checks `/proc` for child processes
+to stop before a hard exit.
 
 The caller selects serial execution before pool setup if autofix is enabled
 or Generated Artifact Staleness will run. Both can rewrite files. A run
-selected as serial takes no fetch lock. Outside the POSIX main thread or when
-pool setup fails, serial gates can follow an initial locked fetch. The
-runner prints a note for these fallbacks.
+selected as serial takes no fetch lock. Outside the POSIX main thread the
+runner skips the initial pool fetch. Executor construction can fail after
+the initial locked fetch. In either fallback, the runner prints a note and
+restores the previous lock before running gates in the caller.
 
 Before workers start, the caller checks the base ref. CI supplies its own
 fetch. Outside CI, the caller fetches a simple branch name from `origin`.

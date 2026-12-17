@@ -6,6 +6,7 @@ import argparse
 import errno
 import os
 import sys
+import tempfile
 import time
 from concurrent.futures import Future
 from operator import is_
@@ -69,12 +70,15 @@ def test_large_output_streams_without_losing_line_endings(
         return True
 
     monkeypatch.setattr(gates, "GATES", (SimpleNamespace(run=gate),))
-    run = worker.run_gate(gates.REGISTRY, 0, tmp_path, _ARGS, tmp_path)
+    run = worker.run_gate(gates.REGISTRY, 0, tmp_path, _ARGS, tmp_path / "stderr")
     expect_equal(isinstance(run.output, Path), extra > 0)
     expect_equal(isinstance(run.errors, Path), extra > 0)
     future: Future[worker.GateRun] = Future()
     future.set_result(run)
-    expect(is_(pool.PooledGate(future, _never_inline, "output")(), True), "gate failed")
+    expect(
+        is_(pool.PooledGate(future, _never_inline, "output", stderr=tmp_path / "stderr")(), True),
+        "gate failed",
+    )
     expect_equal(tuple(capfd.readouterr()), (content, content))
     expect_equal(list(tmp_path.iterdir()), [])
 
@@ -168,3 +172,27 @@ def test_child_scan_continues_after_a_thread_exits(
         patch.setattr(Path, "iterdir", lambda _root: iter((tmp_path / "gone", live)))
         children = worker.child_pids()
     expect_equal(children, [12345, 12346])
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
+def test_timeout_replays_bounded_stderr_in_order_and_cleans_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    args = argparse.Namespace(quick=False, pid_dir=str(tmp_path), diagnostic=True)
+    monkeypatch.setattr(pool, "POOL_SECONDS", 3.0)
+    with pool.open_gate_pool(gates.REGISTRY, tmp_path, args, 2) as opened:
+        if opened is None:
+            pytest.fail("Expected a worker pool")
+        stalled = opened.submit(gates.WAITS_TO_BE_KILLED, _never_inline, "stalled")
+        completed = opened.submit(gates.WRITES_TO_STDERR, _never_inline, "completed")
+        with pytest.raises(pool.PoolTimeoutError):
+            stalled()
+        expect(is_(completed(), True), "Lost neighbor result")
+        (directory,) = tmp_path.glob("pre-pr-*")
+    text = capsys.readouterr().err
+    expect_equal(text.count("stalled diagnostic"), 1)
+    expect_equal(text.count("note on stderr"), 1)
+    expect(text.endswith("stalled diagnostic\nnote on stderr\n"), "Reordered stderr")
+    expect(text.count("x") < worker.STREAM_LIMIT, "Timeout replay was unbounded")
+    expect(not directory.exists(), "Stderr files survived shutdown")

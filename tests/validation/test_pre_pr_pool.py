@@ -258,7 +258,7 @@ class TestWorkerStart:
     def test_it_starts_the_watch_even_without_state(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("SKIP_AUTOFIX", "0")
         started = threading.Event()
-        monkeypatch.setattr(pre_pr_pool_worker, "watch_caller", started.set)
+        monkeypatch.setattr(pre_pr_pool_worker, "watch_caller", lambda _directory: started.set())
 
         pre_pr_pool_worker.start_worker(None, ())
 

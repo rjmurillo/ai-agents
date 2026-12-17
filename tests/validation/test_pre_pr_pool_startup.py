@@ -44,12 +44,13 @@ def test_drain_thread_failure_stops_workers_and_preserves_refusal_fallback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, refuse: bool
 ) -> None:
     executor = Mock()
-    executor.submit.side_effect = RuntimeError("cannot start worker")
+    executor.submit.side_effect = [Future(), RuntimeError("cannot start worker")]
     opened = pool.GatePool(executor, gates.REGISTRY, tmp_path, _ARGS, tmp_path)
     start = Mock(side_effect=RuntimeError("cannot start drain"))
     monkeypatch.setattr(threading.Thread, "start", start)
     inline = Mock(return_value=True)
     if refuse:
+        opened.submit(1, inline)
         expect(opened.submit(0, inline)(), "Refused gate did not run")
         inline.assert_called_once()
     opened.close()
@@ -156,7 +157,7 @@ def test_unavailable_alarm_preserves_the_caller_timer_and_runs_inline(
     inline.assert_called_once()
     arm.assert_not_called()
     executor.submit.assert_not_called()
-    executor.shutdown.assert_called_once()
+    executor.terminate_workers.assert_called_once()
 
 
 def test_timer_start_failure_still_reports_compact_failure(
@@ -167,3 +168,31 @@ def test_timer_start_failure_still_reports_compact_failure(
     expect(not pre_pr.run_validation("fixture", state, lambda: False), "Failure accepted")
     text = capsys.readouterr().out
     expect("slow timer unavailable" in text and "[FAIL] fixture" in text, "Missing failure")
+
+
+@_POSIX
+def test_manager_launch_failure_uses_inline_once_per_gate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    real_start = threading.Thread.start
+    failed: list[str] = []
+
+    def start(thread: threading.Thread) -> None:
+        if not failed and type(thread).__name__ == "_ExecutorManagerThread":
+            failed.append(thread.name)
+            message = "manager launch refused"
+            raise RuntimeError(message)
+        real_start(thread)
+
+    monkeypatch.setattr(threading.Thread, "start", start)
+    first = Mock(return_value=True)
+    later = Mock(return_value=False)
+    with pool.open_gate_pool(gates.REGISTRY, tmp_path, _ARGS, 2) as opened:
+        if opened is None:
+            pytest.fail("Expected a pool")
+        expect(opened.submit(gates.PASSES, first)(), "First gate was lost")
+        expect(not opened.submit(gates.PASSES, later)(), "Later gate was lost")
+    expect_equal(len(failed), 1)
+    first.assert_called_once()
+    later.assert_called_once()
+    expect_equal(capsys.readouterr().err.count("takes no more gates"), 1)

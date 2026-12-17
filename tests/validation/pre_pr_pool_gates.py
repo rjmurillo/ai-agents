@@ -130,6 +130,8 @@ def _writes_to_both_streams(_repo_root: Path, _args: argparse.Namespace) -> bool
 
 def _waits_to_be_killed(_repo_root: Path, args: argparse.Namespace) -> bool:
     (Path(args.pid_dir) / f"{os.getpid()}.pid").write_text("", encoding="utf-8")
+    if getattr(args, "diagnostic", False):
+        print("x" * 70000 + "stalled diagnostic", file=sys.stderr, flush=True)
     time.sleep(120)
     return True
 
