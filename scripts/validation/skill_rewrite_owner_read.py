@@ -1,13 +1,16 @@
-"""The owner-read guard of the agent runner: refuse a paid pass the owner has not read.
+"""Mechanical tree and staging guard for the agent runner.
 
 `evals/agents/run.py` loads this module only when a paid pass needs it, because it imports
 `skill_rewrite_skills`, which imports PyYAML. Under an interpreter without it the runner refuses
 the pass with a reason (exit 2) and no traceback.
+
+Human `owner-read.json` attestation was retired by ADR-057 Amendment 2026-12-17. The guard
+retains all mechanical checks on tree cleanliness, tracked regular inputs, agent case layout
+bounds, and gitignored files that staging copies.
 """
 
 from __future__ import annotations
 
-import json
 import re
 from typing import TYPE_CHECKING
 
@@ -17,11 +20,15 @@ from skill_rewrite_skills import Git, GitError
 if TYPE_CHECKING:
     from pathlib import Path
 
-OWNER_READ_FILE = "owner-read.json"
-# The bound paths of the owner read (ADR-057 Amendment 2026-12-01 item 6): the prompt and the
-# graders of every verdict case of an agent whose name does not start with an underscore.
+# Allowed tracked layout for an agent corpus directory (minus `split.json`, handled in `_unbound`):
+# the prompt and graders of every verdict case whose agent name does not start with `_`.
 _BOUND = re.compile(r"evals/agents/[^_/][^/]*/verdict-[^/]+/(?:prompt\.md|graders/[^/]+\.md)")
-_TRUST_PREFIX = "evals/agents/_trust/"
+# Allowed tracked layout for `evals/agents/_trust/`: the probe agent that `build_trust_root` copies,
+# and the prompt and graders of each trust case. test_trust_probe_name_matches_the_runner pins
+# the probe name to `TRUST_AGENT` in `evals/agents/run.py`.
+_TRUST_BOUND = re.compile(
+    r"evals/agents/_trust/(?:agents/zz-probe\.md|cases/[^/]+/(?:prompt\.md|graders/[^/]+\.md))"
+)
 _GUARDED = ("evals/agents", "src/claude", ".claude/skills")
 # test_plugin_exclusions_match_the_stager pins this to SCRATCH_IGNORE in the adapter.
 PLUGIN_COPY_IGNORES = frozenset({".git", ".in_use", "evals", "__pycache__"})
@@ -29,7 +36,7 @@ PLUGIN_COPY_IGNORES = frozenset({".git", ".in_use", "evals", "__pycache__"})
 _LEDGER_PATH = "evals/agents/ledger.jsonl"
 
 
-def _git(repo: Path, *args: str, stdin: str = "") -> str:
+def _git(repo: Path, *args: str) -> str:
     """Run one git command in *repo* through the `Git` reader of the rewrite gate.
 
     Returns:
@@ -39,54 +46,9 @@ def _git(repo: Path, *args: str, stdin: str = "") -> str:
         ValueError: Git cannot start, times out, or exits non-zero.
     """
     try:
-        return str(Git(repo).text(*args, stdin=stdin.encode("utf-8") if stdin else None))
+        return str(Git(repo).text(*args))
     except GitError as exc:
         raise ValueError(str(exc)) from exc
-
-
-def read_hash(repo: Path, ref: str = "HEAD", *, trust: bool = False) -> tuple[str, int]:
-    """Hash the `git ls-tree -r <ref> -- evals/agents` rows the owner read, and count them.
-
-    The rows are the bound paths of every agent (`_BOUND`), or every path under
-    `evals/agents/_trust/` for the trust read. The hash is `git hash-object --stdin` over those
-    rows, one per line, as `ls-tree` prints them for an ASCII path.
-
-    Returns:
-        The hash and the number of rows.
-    """
-    rows = []
-    # `-z` keeps a non-ASCII path unquoted, so it stays in the filter and the hash.
-    for row in _git(repo, "ls-tree", "-r", "-z", ref, "--", "evals/agents").split("\0"):
-        path = row.partition("\t")[2]
-        if path.startswith(_TRUST_PREFIX) if trust else _BOUND.fullmatch(path):
-            rows.append(row + "\n")
-    return _git(repo, "hash-object", "--stdin", stdin="".join(rows)).strip(), len(rows)
-
-
-def _owner_read_problem(repo: Path, *, trust: bool) -> str:
-    """Compare the recorded owner read with the tree at HEAD.
-
-    Returns:
-        The reason the recorded owner read does not cover HEAD, or an empty string.
-    """
-    scope = _TRUST_PREFIX if trust else "evals/agents/<agent>/verdict-*/"
-    path = repo / "evals" / "agents" / OWNER_READ_FILE
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        return f"{path} is missing or not JSON ({exc}); no owner read covers {scope}"
-    entry = data.get("trust") if trust and isinstance(data, dict) else data
-    recorded = entry.get("hash") if isinstance(entry, dict) else None
-    if not isinstance(recorded, str):
-        what = "records no `trust` hash" if trust else "records no `hash`"
-        return f"a pass needs an owner read of {scope}, and {OWNER_READ_FILE} {what}"
-    actual, _ = read_hash(repo, trust=trust)
-    if actual != recorded:
-        return (
-            f"the hash of {scope} at HEAD is {actual}, but {OWNER_READ_FILE} records {recorded}: "
-            "the owner has not read this change"
-        )
-    return ""
 
 
 def _dirty(repo: Path) -> list[str]:
@@ -100,19 +62,35 @@ def _dirty(repo: Path) -> list[str]:
 
 
 def _unbound(repo: Path, agent: str) -> list[str]:
-    """Tracked files under `evals/agents/<agent>/` that the owner read does not bind.
+    """Tracked files under `evals/agents/<agent>/` outside the case layout and `split.json`.
 
     `shutil.copytree` in `build_agent_root` copies the whole agent directory into the staged
-    root, so a tracked file outside the bound paths reaches the session unread. `split.json` is
-    a gate input that the session never uses. This guard reads `git ls-files`, so it sees tracked
-    files only; `_ignored` covers the gitignored files of the same directory.
+    root, so a tracked file outside the expected case layout reaches the session unexpectedly.
+    `split.json` is a gate input that the session never uses. This guard reads `git ls-files -z`,
+    so it sees tracked files only without octal quoting of non-ASCII names; `_ignored` covers the
+    gitignored files of the same directory.
 
     Returns:
         The repository paths of those files.
     """
     prefix = f"evals/agents/{agent}/"
-    tracked = _git(repo, "ls-files", "--", prefix).splitlines()
+    out = _git(repo, "ls-files", "-z", "--", prefix)
+    tracked = [p for p in out.split("\0") if p]
     return [p for p in tracked if not _BOUND.fullmatch(p) and p != f"{prefix}split.json"]
+
+
+def _trust_unbound(repo: Path) -> list[str]:
+    """Tracked files under `evals/agents/_trust/` outside the allowed trust layout.
+
+    The retired owner-read hash was the only check that bound this tree. `build_trust_root`
+    copies `_trust/cases/` whole, so a tracked file outside the layout reaches the session. This
+    guard reads `git ls-files -z`, like `_unbound`.
+
+    Returns:
+        The repository paths of those files.
+    """
+    out = _git(repo, "ls-files", "-z", "--", "evals/agents/_trust/")
+    return [p for p in out.split("\0") if p and not _TRUST_BOUND.fullmatch(p)]
 
 
 def _ignored(repo: Path, prefix: str) -> list[str]:
@@ -137,9 +115,6 @@ def _refusal_reasons(repo: Path, agent: str | None, *, trust: bool) -> list[str]
     git = Git(repo)
     regular_files(git, "HEAD", "src/claude/")  # called for its GitError on a non-regular input
     reasons = [f"uncommitted or untracked changes: {', '.join(sorted(dirty)[:5])}" if dirty else ""]
-    reasons.append(_owner_read_problem(repo, trust=False))
-    if trust:
-        reasons.append(_owner_read_problem(repo, trust=True))
     plugin_ignored = [
         p
         for p in _ignored(repo, "src/claude/")
@@ -153,7 +128,14 @@ def _refusal_reasons(repo: Path, agent: str | None, *, trust: bool) -> list[str]
         stray = _unbound(repo, agent)
         if stray:
             reasons.append(
-                f"evals/agents/{agent}/ holds tracked files the owner read skips: {stray[:5]}"
+                f"evals/agents/{agent}/ holds tracked files outside the case layout: {stray[:5]}"
+            )
+    if trust:
+        trust_stray = _trust_unbound(repo)
+        if trust_stray:
+            reasons.append(
+                f"evals/agents/_trust/ holds tracked files outside the trust layout: "
+                f"{trust_stray[:5]}"
             )
     tree = "_trust" if trust else agent
     if tree is None:
@@ -172,11 +154,10 @@ def refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
     """The reason to refuse a paid pass, or an empty string.
 
     A paid pass is any pass that is not a dry run. It needs: no uncommitted or untracked change
-    under `evals/agents/`, `src/claude/`, or `.claude/skills/`; the bound-path hash at HEAD equal
-    to the one in `owner-read.json`; only regular tracked plugin and selected case inputs;
-    no gitignored plugin files that staging copies; and, for an agent pass, no tracked file outside
-    the bound paths and no gitignored case file. A `--trust` pass also needs a matching `trust`
-    hash for `evals/agents/_trust/`.
+    under `evals/agents/`, `src/claude/`, or `.claude/skills/`; only regular tracked plugin and
+    selected case inputs; no gitignored plugin files that staging copies; for an agent pass,
+    no tracked file outside the case layout or `split.json` and no gitignored case file; and, for
+    a `--trust` pass, no tracked file outside the trust layout and no gitignored trust file.
 
     Args:
         repo: Repository root.

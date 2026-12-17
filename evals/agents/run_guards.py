@@ -1,4 +1,4 @@
-"""Guards of `evals/agents/run.py`: input checks, the owner-read refusal, and the option peek.
+"""Guards of `evals/agents/run.py`: input checks, the paid-pass tree guard, and option peek.
 
 `run.py` loads this file by path. It holds no state and starts no process.
 """
@@ -36,7 +36,7 @@ def require_regular_inputs(repo: Path, root: Path) -> None:
 def owner_read_refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
     """The reason to refuse a paid pass, or an empty string.
 
-    A paid pass is any pass that is not a dry run. The checks live in
+    A paid pass is any pass that is not a dry run. The mechanical tree and staging checks live in
     `scripts/validation/skill_rewrite_owner_read.py`, `refusal`, which this function loads.
 
     Returns:
