@@ -126,14 +126,22 @@ _SEED_CHILD = (
 
 
 def _base_ref(base: str | None) -> str:
-    """``origin/<base>`` as new_pr.py builds it, or "" for the default base ref."""
+    """``origin/<base>`` as new_pr.py builds it, or "" for the default base ref.
+
+    Returns:
+        The ref, or an empty string for the default base.
+    """
     if not base:
         return ""
     return base if base.startswith("origin/") else f"origin/{base}"
 
 
 def _windows_body_file(args: argparse.Namespace, result: common.Result, root: Path) -> Path | None:
-    """Seed a body file through the guarded scratch writer; None after a STOP."""
+    """Seed a body file through the guarded scratch writer; None after a STOP.
+
+    Returns:
+        The path of the new body file, or None after a STOP.
+    """
     helper = common.skill_script("github", "pr", "prepare_pr_body.py")
     if not helper.is_file():
         result.stop("prepare-failed", common.EXIT_CONFIG, "prepare_pr_body.py not found")
@@ -194,6 +202,9 @@ def _read_body(body: Path, result: common.Result) -> str | None:
     """Read a body file as strict UTF-8; None after ``STOP: bad-body-file``.
 
     A lossy decode would publish U+FFFD in place of the author's bytes.
+
+    Returns:
+        The body text, or None after a STOP.
     """
     try:
         return body.read_text(encoding="utf-8")
@@ -228,7 +239,11 @@ def cmd_check(args: argparse.Namespace, result: common.Result, _root: Path) -> c
 
 
 def _push(ctx: Context, result: common.Result) -> bool:
-    """Push under the shared per-branch push lock, so the commit guard sees the push."""
+    """Push under the shared per-branch push lock, so the commit guard sees the push.
+
+    Returns:
+        True when the push succeeded; False after a STOP.
+    """
     with common.push_lock(ctx.branch, lambda cause: result.add("PUSH_LOCK_CAUSE", cause)) as lock:
         if lock == "busy":
             result.stop("push-locked", common.EXIT_EXTERNAL, _LOCK_BUSY)
@@ -259,7 +274,7 @@ def _push_now(ctx: Context, result: common.Result) -> bool:
         )
     elif any(signal in lowered for signal in _PUSH_AUTH_SIGNALS):
         result.stop("auth-failed", common.EXIT_AUTH, "push was not authorized")
-    elif done.returncode == 124:
+    elif done.returncode == common.TIMEOUT_CODE:
         cause = common.cause_line(done.stderr, "push timed out")
         result.stop("push-failed", common.EXIT_EXTERNAL, f"{cause}; {_UNSURE_PUSH_NOTE}")
     else:
@@ -269,7 +284,11 @@ def _push_now(ctx: Context, result: common.Result) -> bool:
 
 
 def _review_gate(ctx: Context, args: argparse.Namespace, result: common.Result) -> bool:
-    """Refuse a dirty tree or an unreviewed HEAD; return False after a STOP."""
+    """Refuse a dirty tree or an unreviewed HEAD; return False after a STOP.
+
+    Returns:
+        True when the tree is clean and the review gate passes; False after a STOP.
+    """
     tree = preflight_mod.check_tree(ctx.root)
     if isinstance(tree, Halt):
         result.stop(tree.reason, tree.code, tree.detail)
@@ -277,12 +296,12 @@ def _review_gate(ctx: Context, args: argparse.Namespace, result: common.Result) 
     if tree.failed:
         result.stop("tree-dirty", common.EXIT_LOGIC, tree.detail)
         return False
-    reviewed = preflight_mod.check_reviewed(ctx, args.draft, args.require_axis)
+    reviewed = preflight_mod.check_reviewed(ctx, draft=args.draft, require_axes=args.require_axis)
     if isinstance(reviewed, Halt):
         result.stop(reviewed.reason, reviewed.code, reviewed.detail)
         return False
     result.add("CHECK", f"reviewed={reviewed.state} {reviewed.detail}".rstrip())
-    if reviewed.state not in ("PASS", "SKIPPED"):
+    if reviewed.state not in {"PASS", "SKIPPED"}:
         result.stop("head-not-reviewed", common.EXIT_LOGIC, reviewed.detail)
         return False
     return True
@@ -295,6 +314,9 @@ def _checked_snapshot(
 
     The host gets the snapshot, never the original path, so the bytes that
     passed the checks are the bytes that publish.
+
+    Returns:
+        The snapshot path, or None after a STOP.
     """
     text = _read_body(body, result)
     if text is None:
@@ -405,11 +427,9 @@ def run(argv: list[str]) -> tuple[common.Result, str, Path | None]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    result, fmt, root = run(sys.argv[1:] if argv is None else argv)
+    result, fmt, root = run(argv if argv is not None else sys.argv[1:])
     return common.emit(result, fmt, root)
 
 
-if (
-    __name__ == "__main__"
-):  # pragma: no cover - runs only in a fresh interpreter; see test_ship_edges.py::test_script_runs_under_isolated_mode
+if __name__ == "__main__":
     raise SystemExit(main())

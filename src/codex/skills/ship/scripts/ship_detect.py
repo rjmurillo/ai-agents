@@ -161,11 +161,13 @@ def _open_pr(root: Path, host: str, branch: str, base: str | None) -> pr_query_m
         if host == "github"
         else pr_query_mod.ado_pr(root, branch, base)
     )
-    if isinstance(found, str):
-        return Halt("pr-query-failed", common.EXIT_EXTERNAL, found)
-    if isinstance(found, common.Completed):
-        return query_halt("pr-query-failed", found)
-    return found
+    match found:
+        case str():
+            return Halt("pr-query-failed", common.EXIT_EXTERNAL, found)
+        case common.Completed():
+            return query_halt("pr-query-failed", found)
+        case _:
+            return found
 
 
 def unsafe_checkout(root: Path) -> Halt | None:
@@ -213,7 +215,7 @@ def _checkout(cwd: Path | None) -> tuple[Path, str, str, str, str] | Halt:
         )
     branch_done = common.git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=root)
     branch = branch_done.stdout.strip()
-    if branch_done.returncode != 0 or branch in ("", "HEAD"):
+    if branch_done.returncode != 0 or branch in {"", "HEAD"}:
         return Halt("detached-head", common.EXIT_CONFIG, "HEAD is not on a branch")
     if not common.safe_ref(branch):
         return Halt("bad-arguments", common.EXIT_CONFIG, "branch name is not a plain ref")
@@ -260,11 +262,23 @@ def base_arg_error(base: str | None, *, strict: bool = False) -> str | None:
     first stage admits any valid branch (``valid_branch``) too, since an open PR may target
     one such as ``release/2026+hotfix``; ``detect`` then holds it to that PR's own target.
     """
-    if base is None:
-        return None
-    if common.safe_ref(base) or (not strict and pr_query_mod.valid_branch(base)):
+    if base is None or common.safe_ref(base) or (not strict and pr_query_mod.valid_branch(base)):
         return None
     return "--base is not a plain ref"
+
+
+def _target_branch(
+    pr: int | None, pr_target: str, base: str | None, origin_default: str
+) -> str | Halt:
+    """Pick the branch the diff is against."""
+    if pr is not None:
+        # An open PR fixes the base: its diff is against its own target branch.
+        return _pr_base(pr, pr_target, base)
+    # A new PR sends --base to the host and, on Windows, through cmd.exe: the strict rule.
+    error = base_arg_error(base, strict=True)
+    if error is not None:
+        return Halt("bad-arguments", common.EXIT_CONFIG, error)
+    return base or origin_default
 
 
 def detect(cwd: Path | None = None, base: str | None = None) -> Context | Halt:
@@ -274,7 +288,6 @@ def detect(cwd: Path | None = None, base: str | None = None) -> Context | Halt:
         return checkout
     root, host, host_name, branch, head = checkout
     origin_default = default_branch(root)
-    target = base or origin_default
     pr_query = _open_pr(root, host, branch, base)
     if isinstance(pr_query, Halt):
         return pr_query
@@ -282,19 +295,12 @@ def detect(cwd: Path | None = None, base: str | None = None) -> Context | Halt:
     mode = _mode(root, host, pr, author, host_name)
     if isinstance(mode, Halt):
         return mode
-    if pr is not None:
-        # An open PR fixes the base: its diff is against its own target branch.
-        pr_base = _pr_base(pr, pr_target, base)
-        if isinstance(pr_base, Halt):
-            return pr_base
-        target = pr_base
-    elif (error := base_arg_error(base, strict=True)) is not None:
-        # A new PR sends --base to the host and, on Windows, through cmd.exe: the strict rule.
-        return Halt("bad-arguments", common.EXIT_CONFIG, error)
+    target = _target_branch(pr, pr_target, base, origin_default)
+    if isinstance(target, Halt):
+        return target
     # The same set publish refuses, so the refusal comes in phase 1.
     if mode == "owner" and pr is None and branch in protected_branches(target, origin_default):
         return Halt("on-base-branch", common.EXIT_LOGIC, f"on {branch}; create a feature branch")
-    base_remote, base_shown = repo_mod.base_remote(root, pr, pr_url)
     return Context(
         root,
         host,
@@ -307,8 +313,7 @@ def detect(cwd: Path | None = None, base: str | None = None) -> Context | Halt:
         author,
         mode,
         pr_draft,
-        base_remote,
-        base_shown,
+        *repo_mod.base_remote(root, pr, pr_url),
     )
 
 
@@ -324,7 +329,7 @@ def add_context_lines(result: common.Result, ctx: Context, *, pr_key: str = "PR"
     if ctx.pr_author:
         result.add("PR_AUTHOR", ctx.pr_author)
     if ctx.pr is not None:
-        result.add("PR_DRAFT", "unknown" if ctx.pr_draft is None else str(ctx.pr_draft).lower())
+        result.add("PR_DRAFT", str(ctx.pr_draft).lower() if ctx.pr_draft is not None else "unknown")
     result.add("MODE", ctx.mode)
 
 
@@ -353,11 +358,9 @@ def run(argv: list[str]) -> tuple[common.Result, str, Path | None]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    result, fmt, root = run(sys.argv[1:] if argv is None else argv)
+    result, fmt, root = run(argv if argv is not None else sys.argv[1:])
     return common.emit(result, fmt, root)
 
 
-if (
-    __name__ == "__main__"
-):  # pragma: no cover - runs only in a fresh interpreter; see test_ship_edges.py::test_script_runs_under_isolated_mode
+if __name__ == "__main__":
     raise SystemExit(main())

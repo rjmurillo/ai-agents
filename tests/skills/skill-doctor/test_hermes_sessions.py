@@ -7,7 +7,7 @@ import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -22,9 +22,8 @@ from session_test_helpers import run_collector
 
 
 class HermesCollectorTests(unittest.TestCase):
-    def _make_db(self, root):
-        import sqlite3
-
+    @staticmethod
+    def _make_db(root):
         db_path = root / "state.db"
         conn = sqlite3.connect(db_path)
         conn.execute(
@@ -68,22 +67,16 @@ class HermesCollectorTests(unittest.TestCase):
             self.assertIsNotNone(parsed)
             meta, stats, entries, skills_used = parsed
             self.assertEqual(meta["id"], "s1")
+            self.assertEqual(meta["started_at"], datetime.fromtimestamp(base, tz=UTC).isoformat())
             self.assertEqual(
-                meta["started_at"], datetime.fromtimestamp(base, tz=timezone.utc).isoformat()
-            )
-            self.assertEqual(
-                meta["timestamp"], datetime.fromtimestamp(base + 2, tz=timezone.utc).isoformat()
+                meta["timestamp"], datetime.fromtimestamp(base + 2, tz=UTC).isoformat()
             )
             self.assertEqual(stats["user_turns"], 1)
             self.assertEqual(stats["assistant_turns"], 1)
             self.assertEqual(stats["tool_calls"], 2)
             self.assertEqual(stats["error_outputs"], 1)
-            self.assertEqual(
-                stats["first_ts"], datetime.fromtimestamp(base, tz=timezone.utc).isoformat()
-            )
-            self.assertEqual(
-                stats["last_ts"], datetime.fromtimestamp(base + 2, tz=timezone.utc).isoformat()
-            )
+            self.assertEqual(stats["first_ts"], datetime.fromtimestamp(base, tz=UTC).isoformat())
+            self.assertEqual(stats["last_ts"], datetime.fromtimestamp(base + 2, tz=UTC).isoformat())
             self.assertEqual(skills_used, ["my-skill"])
 
     def test_parse_hermes_session_skips_injected_user_content(self):
@@ -137,7 +130,7 @@ class HermesCollectorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             conn = self._make_db(root)
-            old, new = 1_000_000_000.0, datetime.now(tz=timezone.utc).timestamp()
+            old, new = 1_000_000_000.0, datetime.now(tz=UTC).timestamp()
             for sid, started_at, last_activity_at, ended_at in (
                 ("old", old, old, old),
                 ("recent", new - 30, new - 30, new - 30),
@@ -151,7 +144,7 @@ class HermesCollectorTests(unittest.TestCase):
             conn.close()
 
             records, scanned = find_hermes_sessions(
-                [root / "state.db"], datetime.fromtimestamp(new - 60, tz=timezone.utc)
+                [root / "state.db"], datetime.fromtimestamp(new - 60, tz=UTC)
             )
 
             self.assertEqual(scanned, 2)
@@ -174,7 +167,7 @@ class HermesCollectorTests(unittest.TestCase):
                 """CREATE TABLE messages (
                     session_id TEXT, role TEXT, content TEXT, timestamp REAL)"""
             )
-            ts = datetime.now(tz=timezone.utc).timestamp()
+            ts = datetime.now(tz=UTC).timestamp()
             conn.execute(
                 "INSERT INTO sessions VALUES ('bad','cli','/tmp',NULL,NULL,NULL,?,?,?)",
                 (ts, ts, ts),
@@ -183,7 +176,7 @@ class HermesCollectorTests(unittest.TestCase):
             conn.close()
 
             records, scanned = find_hermes_sessions(
-                [db_path], datetime.fromtimestamp(ts - 60, tz=timezone.utc)
+                [db_path], datetime.fromtimestamp(ts - 60, tz=UTC)
             )
 
             self.assertEqual(records, [])
@@ -379,7 +372,7 @@ class HermesCollectorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with closing(self._make_db(root)) as conn:
-                ts = datetime.now(timezone.utc).timestamp()
+                ts = datetime.now(UTC).timestamp()
                 conn.execute(
                     "INSERT INTO sessions VALUES ('args','cli',?,NULL,NULL,NULL,?,?,?)",
                     (str(root), ts, ts, ts),
@@ -421,7 +414,7 @@ class HermesCollectorTests(unittest.TestCase):
                     conn.execute(statement)
                     conn.commit()
                 with collect_diagnostics():
-                    found = find_hermes_sessions([root / "state.db"], datetime.now(timezone.utc))
+                    found = find_hermes_sessions([root / "state.db"], datetime.now(UTC))
                     self.assertEqual(found, ([], 0))
                     self.assertEqual(collection_issue_counts(), {"schema_failures": 1})
 
@@ -429,7 +422,7 @@ class HermesCollectorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with closing(self._make_db(root)) as conn:
-                ts = datetime.now(timezone.utc).timestamp()
+                ts = datetime.now(UTC).timestamp()
                 conn.execute(
                     "INSERT INTO sessions VALUES ('ok','cli','/tmp',NULL,NULL,NULL,?,?,?)",
                     (ts, ts, ts),
@@ -439,7 +432,7 @@ class HermesCollectorTests(unittest.TestCase):
             broken.write_text("not sqlite: private-transcript")
             with collect_diagnostics():
                 records, scanned = find_hermes_sessions(
-                    [broken, root / "state.db"], datetime.fromtimestamp(ts - 60, timezone.utc)
+                    [broken, root / "state.db"], datetime.fromtimestamp(ts - 60, UTC)
                 )
                 self.assertEqual(scanned, 1)
                 self.assertEqual(records[0][1]["id"], "ok")
@@ -458,7 +451,7 @@ class HermesCollectorTests(unittest.TestCase):
     def test_hermes_os_failure_is_diagnostic(self):
         with patch("session_databases.open_warp_database", side_effect=OSError("unreadable")):
             with collect_diagnostics():
-                found = find_hermes_sessions([Path("/unreadable")], datetime.now(timezone.utc))
+                found = find_hermes_sessions([Path("/unreadable")], datetime.now(UTC))
                 self.assertEqual(found, ([], 0))
                 self.assertEqual(collection_issue_counts(), {"database_failures": 1})
 

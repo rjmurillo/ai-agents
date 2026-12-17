@@ -51,7 +51,7 @@ artifacts:
            dx-review, git-advanced-workflows,
            github, merge-resolver,
            orphan-ref-validator, plan, pr,
-           push-pr, quality-grades, research,
+           push-pr, quality-grades, research, review, security-scan, ship,
            steering-matcher, sync, test,
            validate-pr-description]
       quality:
@@ -86,10 +86,10 @@ artifacts:
       adr-review: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       cva-analysis: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       memory-search: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
-      security-scan: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       stuck-detection: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
-      review: "Refers to excluded skill(s): security-scan."
-      ship: "Refers to excluded skill(s): review."
+      # 2026-12-15: security-scan, review, and ship left this list and ship in
+      # delivery, which now holds 399 files. The budget is full: one more delivery
+      # file fails the build until the owner rules on it (issue #7591).
     # A file of a packed skill that no pack carries. The key is
     # `<skill>/<path inside the skill>`. A key that matches no file fails the build.
     excludedFiles:
