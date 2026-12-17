@@ -157,3 +157,24 @@ The figures can be calculated again from that file.
 | `workflows`, warm | B, after | 5 | 81.4 | not given | 81.2 | 82.3 |
 
 The fourth set is the result of this branch whatever its figures are.
+
+## Replacement after the worker policy fix, 2026-12-17 UTC
+
+Set 4 measured arm B at `0f61ca1104` (2026-12-17). The results at
+`c2db93b3ef` (2026-12-17) cover 72 runs. The kept and every-run warm
+Python p95 values for arm B were both 60.1 s. The original load record
+is preserved as `gate-latency-w8/load-record-void-0f61ca1104.json`.
+
+Commit `44e9394c7f` (2026-12-17) changes the worker and pool under
+`scripts/validation/`. It corrects stale policy settings, lost results
+after a timeout and incomplete child discovery. That change voids set 4
+under "What makes the numbers void" in `gate-latency-w8.md`.
+
+For set 5, arm A uses `680237fcaa7d4c09af5cc0d297c401ac0e5f94a4`
+(2026-12-17). Arm B uses the commit that adds this entry, which includes
+the same main commit. Both fixture branches for each change class use
+the suffix `-set5`. Preserve the edits, alternating order, samples,
+load rules, failure rules and percentile calculations. Both arms omit
+only `push-ref-policy` from the jobs selected by the fixture. Report the
+real push time separately. The correction to the original estimate
+changes no sampling or acceptance rule.

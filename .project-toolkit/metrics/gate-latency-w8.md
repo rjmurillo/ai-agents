@@ -105,6 +105,13 @@ The exclusion applies only to these measured runs. The real `git push` of this
 branch runs every job, with a review marker at the branch head. Results give
 that push's hook time as one more data point.
 
+**Correction, 2026-12-17.** The addition proposed above cannot estimate
+a run of all 25 jobs. Each fixture selects a different subset, and the
+0.73 s observation covers only one job on one arm. Keep the original
+registration for the record. Use the elapsed time from the real push as
+specified in "What makes the numbers void". Report it in the pull request
+description so the measurement leaves the review marker intact.
+
 ### Order, count, and percentiles
 
 - **Order.** A B A B: one run of arm A, then one run of arm B, one hook at a
