@@ -8,7 +8,9 @@ The [December 10 report](report.md) covers the mixed-model completion. This repo
 
 ## Method
 
-The [H2 registration](registration.md) at `1537b31003f190a5f93164e0d13b29c73369fb18` fixed the base at `e3836716466cd8933c936c8281309ff78e52450c`, the seed at `20261207`, and the [40 held-out SWE-bench Verified instances](ids_h2.json). Base loaded no plugin. Lean loaded the pinned toolkit tree with its 80 skills available for user invocation. Each arm ran three times. The three A/A runs and the two known-bad controls used the same tasks.
+The H2 registration, pushed on 2026-12-09 UTC at `1537b31003f190a5f93164e0d13b29c73369fb18`, fixed the base at `e3836716466cd8933c936c8281309ff78e52450c`, the seed at `20261207`, and the [40 held-out SWE-bench Verified instances](ids_h2.json). Base loaded no plugin. Lean loaded the pinned toolkit tree with its 80 skills available for user invocation. Each arm ran three times. The three A/A runs and the two known-bad controls used the same tasks. [H2 registration](registration.md)
+
+The registration file has SHA-256 `fea956695f685b91f985e8f4da8dfc96052faa5040d5b3e327367ba99c3e638a`.
 
 Both batches used Claude Code 2.1.339, `claude-sonnet-5-5` at high effort, the local hub, and the registered runner. Hub logs for the December 17 interval showed OAuth traffic with zero errors or failovers for the registered model. The logs include other sessions. SWE-bench 5.0.2 graded the predictions. The token metric sums input, output, cache creation, and cache read from `modelUsage` per task. The arm median is the median of its three run medians.
 
@@ -50,6 +52,8 @@ Base arm median was 89,625.5 tokens per task. Lean arm median was 88,438.0. The 
 
 The grader reported 0 errors. The runs had 0 timeouts and 0 missing token records. The REQ-10 readings are **Fail: no net improvement** without imputation and **Fail: no net improvement** with the registered maximum-token imputation. Every task had a token record, so neither reading needed to impute a value.
 
-The D11 target requires R at most 1.25 and a pass-rate outcome other than Lower after validity checks. The D8 grid tests for a gain separately. Activation counts appear in [the run data](runs-registered.json).
+The D11 target requires R at most 1.25 and a pass-rate outcome other than Lower after validity checks. The D8 grid tests for a gain separately. Activation counts appear in the run data. [Run data](runs-registered.json)
+
+The registration estimates about 80% power for an 8.6 percentage point effect under the range rule at 40 tasks and three repeats per arm.
 
 The per-task ledger records dates, served models, grader outcomes, and token components. The grader receipts bind each prediction file and official report to SHA-256 digests. [Per-task ledger](per-task-registered.csv) · [Grader receipts](grader-receipts-registered.json)
