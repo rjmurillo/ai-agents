@@ -62,7 +62,7 @@ MAX_PROBE_CHARS = 4096
 # makes the loader raise an error type that no caller handles, such as `!!bool x`.
 _ANCHOR_ALIAS_TAG = re.compile(r"[&*!]")
 # Bytes of one trust file. A prompt or the probe holds a few hundred bytes. A file of 50 MB took
-# 5 GB of memory in the nesting scan, so a file of more than one MiB is refused unread.
+# 5 GB of memory in the nesting scan, so a read stops after one MiB and a longer file is refused.
 MAX_FILE_BYTES = 1_048_576
 _TOO_LONG = "the frontmatter is too long to read"
 _INDIRECT = "a YAML anchor, alias, or tag is not read"
