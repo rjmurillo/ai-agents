@@ -54,7 +54,7 @@ The grader reported 0 errors. The runs had 0 timeouts and 0 missing token record
 
 The D11 target requires R at most 1.25 and a pass-rate outcome other than Lower after validity checks. The D8 grid tests for a gain separately. The transcript scan recorded zero model-started Skill calls in all 120 lean executions. Activation is data only under D8 B2. [Run data](runs-registered.json)
 
-At 40 tasks and three repeats per arm, the mean-test standard error is `0.298 / sqrt(40 × 3) = 0.0272`. The estimated detectable effect is `2.8 × 0.0272 = 0.0762`, or 7.6 percentage points. For the registered range rule, the spec simulation gives 66% power at 7 points and 83% at 9 points. Interpolating with `7 + (80 − 66) / (83 − 66) × (9 − 7)` gives about 8.6 points. [Detectable-effect calculation](../../../../.project-toolkit/specs/SPEC-paired-ab-eval-gate.md#detectable-effect)
+At 40 tasks and three repeats per arm, the mean-test standard error is `0.298 / sqrt(40 × 3) = 0.0272`. The estimated detectable effect is `2.8 × 0.0272 = 0.0762`, or 7.6 percentage points. For the registered range rule, the spec simulation gives 66% power at 7 points and 83% at 9 points. Interpolating with `7 + (80 − 66) / (83 − 66) × (9 − 7)` gives about 8.6 points. [Detectable-effect calculation](../../../.project-toolkit/specs/SPEC-paired-ab-eval-gate.md#detectable-effect)
 
 ## Per-run detail
 
