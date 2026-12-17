@@ -97,6 +97,7 @@ def skip_or_fail_on_copilot_block(result: subprocess.CompletedProcess[str]) -> N
 # "credit balance is too low" is the exhausted-credit message.
 CLAUDE_AUTH_BLOCK_PATTERNS: tuple[str, ...] = (
     "oauth session expired",
+    "not logged in · please run /login",
     "failed to authenticate",
     "could not be refreshed",
 )
@@ -135,6 +136,6 @@ def skip_or_fail_on_claude_block(run: subprocess.CompletedProcess[str], subject:
             "budget. Re-run after the budget resets or the rate limit clears."
         )
     skip_or_fail_unmarked(
-        f"Claude OAuth session expired or could not authenticate for {subject}; "
-        "rotate the credential."
+        f"Claude OAuth session expired or could not authenticate for {subject}. "
+        "Check that the probe has a valid login. Renew it if expired."
     )
