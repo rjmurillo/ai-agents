@@ -20,7 +20,7 @@ required checks.
 
 The output JSON includes a ``fetched_pages_complete`` field that is true
 only when both ``reviewThreads`` and ``statusCheckRollup.contexts`` were
-returned in their entirety by the inline GraphQL query. The /pr-review
+fetched in full and no unresolved thread was found. The /pr-review
 completion gate's pass_when expression requires this flag to be true; a
 partial fetch that happens to find no failing checks is not evidence
 that no failing checks exist. This addresses the pagination-cliff
@@ -74,7 +74,6 @@ from github_core.api import (
     assert_gh_authenticated,
     count_unresolved_threads,
     error_and_exit,
-    get_unresolved_review_threads,
     gh_graphql,
     resolve_repo_params,
     safe_log_str,
@@ -86,6 +85,7 @@ from github_core.checks_rollup import (
     partition_rows_by_run,
 )
 from github_core.not_found import is_pr_not_found
+from github_core.review_thread_pager import ReviewThreadsIncompleteError, collect_all_review_threads
 
 # ---------------------------------------------------------------------------
 # GraphQL query
@@ -96,6 +96,21 @@ from github_core.not_found import is_pr_not_found
 # refuse to spin forever and surface the truncation as
 # fetched_pages_complete=False.
 _CONTEXTS_MAX_PAGES = 50
+
+
+_THREADS_PAGE_QUERY = """\
+query($owner: String!, $repo: String!, $number: Int!, $cursor: String!) {
+    repository(owner: $owner, name: $repo) {
+        pullRequest(number: $number) {
+            headRefOid
+            reviewThreads(first: 100, after: $cursor) {
+                totalCount
+                pageInfo { hasNextPage endCursor }
+                nodes { id isResolved }
+            }
+        }
+    }
+}"""
 
 
 # Follow-up query used when the merge-ready inline page truncates the
@@ -161,6 +176,7 @@ query($owner: String!, $repo: String!, $number: Int!) {
             }
             reviewThreads(first: 100) {
                 totalCount
+                pageInfo { hasNextPage endCursor }
                 nodes {
                     id
                     isResolved
@@ -826,6 +842,25 @@ def stale_dirty_suspected(mergeable: str | None, merge_state_status: str | None)
     ) in _STALE_DIRTY_STATE
 
 
+def _thread_nodes(connection: dict, expected: int) -> list[dict]:
+    """Reject malformed pages before the pager can count them as evidence."""
+    if not isinstance(connection, dict):
+        raise ReviewThreadsIncompleteError("Missing thread connection")
+    total = connection.get("totalCount")
+    nodes = connection.get("nodes")
+    if type(total) is not int or total != expected or not isinstance(nodes, list):
+        raise ReviewThreadsIncompleteError("Missing nodes or inconsistent thread count")
+    if expected and not nodes:
+        raise ReviewThreadsIncompleteError("Empty thread page")
+    for node in nodes:
+        thread_id = node.get("id") if isinstance(node, dict) else None
+        if not isinstance(thread_id, str) or not thread_id.strip():
+            raise ReviewThreadsIncompleteError("Missing thread ID")
+        if not isinstance(node.get("isResolved"), bool):
+            raise ReviewThreadsIncompleteError("Missing thread resolution state")
+    return nodes
+
+
 def _evaluate_review_threads(
     pr: dict[str, Any],
     ignore_threads: bool,
@@ -834,57 +869,68 @@ def _evaluate_review_threads(
     repo: str,
     pr_number: int,
 ) -> tuple[int, int, bool]:
-    """Count unresolved threads and append reason.
-
-    Returns ``(unresolved, total, pages_complete)``. ``pages_complete`` is
-    True when the inline ``reviewThreads(first: 100)`` page returned every
-    thread (``totalCount <= len(nodes)``); False when the page truncated.
-    The flag is purely about the inline GraphQL response: even if the
-    paginated fallback below produces an exact ``unresolved`` count, a
-    truncated inline page means the snapshot is partial and the
-    /pr-review completion gate fails closed via ``fetched_pages_complete``.
-
-    The merge-ready GraphQL query embeds a ``reviewThreads(first: 100)``
-    inline page to keep the round-trip cheap. When ``totalCount`` exceeds
-    the page size, the inline page is a lower bound; we MUST fall back to
-    the paginated ``get_unresolved_review_threads`` to avoid the same
-    silent-truncation failure mode that motivated PR #1894 for
-    ``get_pr_review_threads`` (PR #1887 retrospective). The fallback only
-    fires when the page is incomplete, so the fast path stays cheap.
-    """
+    """Verify the whole connection and retain known blockers even on page failure."""
     if ignore_threads:
         return 0, 0, True
-    threads = pr.get("reviewThreads", {})
-    total_threads = threads.get("totalCount", 0)
-    nodes = threads.get("nodes", [])
-    pages_complete = total_threads <= len(nodes)
 
+    inline = pr.get("reviewThreads")
+    if not isinstance(inline, dict):
+        inline = {}
+    total = inline.get("totalCount")
+    total_threads = total if type(total) is int and total >= 0 else 0
+    head = pr.get("headRefOid")
+    cursors: set[str] = set()
+    observed: list[dict] = []
+
+    def fetch_page(cursor: str | None) -> dict:
+        # Feed the inline snapshot to the same strict pager as its continuations.
+        if cursor is None:
+            _thread_nodes(inline, total_threads)
+            return {"repository": {"pullRequest": pr}}
+        if not isinstance(cursor, str) or not cursor.strip() or cursor in cursors:
+            raise ReviewThreadsIncompleteError("Invalid or repeated thread cursor")
+        if not isinstance(head, str) or not head.strip():
+            raise ReviewThreadsIncompleteError("Missing initial PR head")
+        cursors.add(cursor)
+        data = gh_graphql(
+            _THREADS_PAGE_QUERY,
+            {"owner": owner, "repo": repo, "number": pr_number, "cursor": cursor},
+        )
+        repository = data.get("repository") if isinstance(data, dict) else None
+        page = repository.get("pullRequest") if isinstance(repository, dict) else None
+        if not isinstance(page, dict) or page.get("headRefOid") != head:
+            raise ReviewThreadsIncompleteError("Missing or changed PR head")
+        observed.extend(_thread_nodes(page.get("reviewThreads") or {}, total_threads))
+        return data
+
+    nodes = inline.get("nodes")
+    if not isinstance(nodes, list):
+        nodes = []
+    inline_unresolved_count = count_unresolved_threads([n for n in nodes if isinstance(n, dict)])
     if total_threads > len(nodes):
-        # Calculate inline count as a lower bound before the paginated call.
-        # This preserves the "never allow false-zero" invariant per PR #1887
-        # retrospective: if the paginated call fails and returns [], we fall
-        # back to the inline count rather than incorrectly reporting 0.
-        inline_unresolved_count = count_unresolved_threads(nodes)
-
-        # Inline first:100 page truncated. Fall back to paginated helper
-        # so unresolved_count is exact, not a lower bound.
         logger.info(
             "op=merge_ready_threads_paginating pr=%d total=%d inline_nodes=%d",
             pr_number,
             total_threads,
             len(nodes),
         )
-        unresolved_threads = get_unresolved_review_threads(owner, repo, pr_number)
-        # Use inline count as floor: if paginated call fails (returns []),
-        # fall back to the known lower bound from the inline page.
-        unresolved_count = max(inline_unresolved_count, len(unresolved_threads))
-    else:
-        # Single source of truth for "unresolved" semantics; both branches
-        # honor the same rule.
-        unresolved_count = count_unresolved_threads(nodes)
+    try:
+        threads = collect_all_review_threads(fetch_page, pr_number)
+        if len(threads) != total_threads or len({node["id"] for node in threads}) != total_threads:
+            raise ReviewThreadsIncompleteError("Thread count mismatch or duplicate thread ID")
+        unresolved_count = max(inline_unresolved_count, count_unresolved_threads(threads))
+        pages_complete = True
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+        logger.warning(
+            "op=merge_ready_threads_paginate_error pr=%d err=%s", pr_number, safe_log_str(str(exc))
+        )
+        reasons.append("Incomplete review thread data")
+        unresolved_count = inline_unresolved_count + count_unresolved_threads(observed)
+        pages_complete = False
 
     if unresolved_count > 0:
         reasons.append(f"{unresolved_count} unresolved review thread(s)")
+        pages_complete = False
     return unresolved_count, total_threads, pages_complete
 
 
@@ -917,7 +963,7 @@ def _paginate_contexts(
                     "cursor": cursor,
                 },
             )
-        except RuntimeError as exc:
+        except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
             logger.warning(
                 "op=merge_ready_contexts_paginate_error pr=%d oid=%s err=%s",
                 pr_number,
@@ -931,8 +977,8 @@ def _paginate_contexts(
         nodes = contexts_obj.get("nodes") or []
         extras.extend(nodes)
         page_info = contexts_obj.get("pageInfo") or {}
-        if not page_info.get("hasNextPage", False):
-            return extras, True
+        if page_info.get("hasNextPage") is not True:
+            return extras, page_info.get("hasNextPage") is False
         cursor = page_info.get("endCursor")
         if not cursor:
             return extras, False
@@ -1318,10 +1364,11 @@ def _evaluate_ci_checks(
                     page_info.get("endCursor"),
                 )
                 contexts.extend(extras)
-                if not ok:
-                    pages_complete = False
+                pages_complete = ok and total_contexts == len(contexts)
+            elif page_info.get("hasNextPage"):
+                pages_complete = False
             elif total_contexts is not None:
-                pages_complete = total_contexts <= len(contexts)
+                pages_complete = total_contexts == len(contexts)
 
             rollup_rows = len(contexts)
             _classify_check_contexts(
