@@ -76,15 +76,16 @@ pair. The table covers scored runs. No run ended above the limit of 32.
 ### The measured commit and later changes
 
 On 2026-12-17 UTC the remote base advanced during the measurement.
-The fixture commits stayed fixed. The merge of `90008e0fa2..0505272f61`
+The fixture commits stayed fixed. The merges of `90008e0fa2..8598533ae6`
 on 2026-12-17 UTC changed `pyproject.toml` and `uv.lock` on the method's
 list, updating Semgrep. The merged tree also includes changes to the
-Claude smoke fixture, plugin scanner dependencies and ADR-127 records.
+Claude smoke fixture, plugin scanner dependencies, scanner action pin,
+scanner lock test and ADR-127 records.
 The full push tests the merged tree. If that push exceeds 120 s, the
 method requires a new measurement of arm B.
 
 To check for later changes outside merges, run the following command.
-The result at `ab027d3078` on 2026-12-17 UTC was empty.
+The result at `a8943fd04d` on 2026-12-17 UTC was empty.
 
 ```text
 git log --oneline --first-parent --no-merges dcbacc2a4b..HEAD -- lefthook.yml pyproject.toml uv.lock scripts/validation scripts/metrics
