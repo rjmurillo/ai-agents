@@ -12,51 +12,39 @@ The method is in `gate-latency-w8.md`. It was committed before any scored run.
 
 ## Paired runs of the whole pre-push hook
 
-The target is met. Over the 20 kept pairs of the warm `python` sample at `6f3fa5007e` on 2026-12-15, the arm B p95 is 63.8 s, and it is 71.9 s over every scored run, against a target of 120 s.
+The second set met the 120 s target. On 2026-12-16 the warm Python p95 fell
+from 173.5 s to 61.6 s over 20 kept pairs. Arm B also took 61.6 s at p95
+across all 22 scored pairs. The first set is void. See `gate-latency-w8-set-2.md`
+for the worker startup fix and the registration of the second set.
 
-Arm A is `origin/main` at `b22a41ed3a`. Arm B is this branch at `6f3fa5007e`,
-which holds that commit of `origin/main`. Every run was made on 2026-12-15 in
-one session on one host, in the order A B A B. The times are the wall clock of
-the whole hook.
+Arm A used `2638cc2d8e` and arm B used `ca6a89434d` (both 2026-12-15).
+Each sample alternated A and B on the same 48-CPU host. Each report names
+the fixture commit on top of the measured commit. Times cover the hook
+except for the one job excluded in both arms by the method.
 
 | Sample | Arm | Scored runs | Kept | p50 (s) | p95 (s) | Min (s) | Max (s) | Every-run p95 (s) | Every-run max (s) |
 |---|---|---|---|---|---|---|---|---|---|
-| `python`, warm | A, before | 21 | 20 | 170.2 | 179.1 | 167.2 | 185.7 | 179.1 | 185.7 |
-| `python`, warm | B, after | 21 | 20 | 55.7 | 63.8 | 54.7 | 71.9 | 71.9 | 73.9 |
-| `python`, cold | A, before | 3 | 3 | 168.7 | not given | 167.0 | 170.6 | not given | 170.6 |
-| `python`, cold | B, after | 3 | 3 | 54.9 | not given | 54.9 | 56.0 | not given | 56.0 |
-| `markdown`, warm | A, before | 5 | 5 | 148.9 | not given | 148.6 | 161.1 | not given | 161.1 |
-| `markdown`, warm | B, after | 5 | 5 | 54.6 | not given | 53.1 | 64.0 | not given | 64.0 |
-| `workflows`, warm | A, before | 5 | 5 | 196.3 | not given | 195.1 | 199.9 | not given | 199.9 |
-| `workflows`, warm | B, after | 5 | 5 | 83.2 | not given | 81.5 | 85.5 | not given | 85.5 |
+| `python`, warm | A, before | 22 | 20 | 168.4 | 173.5 | 166.9 | 173.9 | 218.7 | 256.8 |
+| `python`, warm | B, after | 22 | 20 | 55.2 | 61.6 | 54.7 | 62.2 | 61.6 | 62.2 |
+| `python`, cold | A, before | 3 | 3 | 171.8 | not given | 167.8 | 172.5 | not given | 172.5 |
+| `python`, cold | B, after | 3 | 3 | 56.1 | not given | 55.1 | 57.1 | not given | 57.1 |
+| `markdown`, warm | A, before | 5 | 5 | 149.9 | not given | 147.0 | 163.2 | not given | 163.2 |
+| `markdown`, warm | B, after | 5 | 5 | 54.1 | not given | 53.2 | 54.9 | not given | 54.9 |
+| `workflows`, warm | A, before | 5 | 5 | 193.6 | not given | 193.1 | 195.2 | not given | 195.2 |
+| `workflows`, warm | B, after | 5 | 5 | 81.5 | not given | 81.3 | 82.0 | not given | 82.0 |
 
-How to read the table:
+- The nearest-rank p95 is the second largest of 20 values. The smaller
+  samples have too few pairs for a p95 claim.
+- The one-minute load exceeded 32 at the end of arm A in warm Python pairs
+  17 and 19 on 2026-12-16. The rule excludes both arms of each pair.
+  Pairs 21 and 22 replaced them. The every-run columns include both exclusions.
+- All 70 scored runs on 2026-12-16 exited 0 with status `complete`. No status
+  changed when the reports were combined. Six warm-up runs also exited 0.
+- Cold Python medians exceeded warm medians by 3.4 s in arm A and 0.9 s in
+  arm B. Only the three local caches listed in the method were cold.
 
-- **Kept and every-run.** The kept figures are over the pairs that the load
-  rule kept. The every-run figures are over every scored run, with the
-  discarded pair put back. The target is read against the larger arm B p95,
-  which is 71.9 s.
-- **p95.** Nearest rank. With 20 runs it is the 19th value, the second largest
-  run, so it is close to the maximum and one run moves it. The largest arm B
-  run of this sample took 73.9 s.
-- **Small samples.** The cold sample has 3 pairs and the other classes have 5
-  pairs each, so the table gives no p95 for them.
-- **Discarded pair.** Pair 6 of the warm `python` sample. The 1-minute load at
-  the end of its arm B run was 32.68, above the 32.0 of the rule. Its runs
-  took 174.8 s in arm A and 73.9 s in arm B. Pair 21 replaced it. No other
-  pair was discarded.
-- **Exit codes.** All 68 scored runs of 2026-12-15 exited 0, and the instrument marked each one `complete`.
-  No status changed in the merge, and no session stopped. The method says
-  `truncated` for a run that does not exit 0; the instrument also has the
-  status `timeout` for a run that passes its own time limit. Neither status is
-  in these records.
-- **Cold against warm.** The cold runs were not slower: at p50, 168.7 s
-  against 170.2 s in arm A and 54.9 s against 55.7 s in arm B. The three
-  caches that a cold run moves away save little in this hook. A developer
-  meets the warm state on a normal push, as the method says.
-- **Jobs.** The pre-push hook has 25 named jobs in `lefthook.yml` at `6f3fa5007e` (2026-12-15). `push-ref-policy`
-  is left out in both arms; it took 0.73 s in the arm A probe, so add that
-  for the hook with every job. Three more jobs did not start in the `python`
+- **Jobs.** The pre-push hook has 25 named jobs in `lefthook.yml` at `ca6a89434d` (2026-12-15). `push-ref-policy`
+  is left out in both arms; its cost is outside this sample. Three more jobs did not start in the `python`
   class, because their `glob` matches no file of the fixture change:
   `workflow-local-run`, `hook-anchoring-e2e`, and `plugin-load-e2e`. The
   `markdown` and `workflows` classes also start no `python-lint-advisory` and
@@ -76,45 +64,37 @@ times of each stage and of each gate are in `gate-latency-w8-stages.md`.
 
 `gate-latency-w8/load-record.json` has one row per run: the start time, the
 load averages, the running tasks, the CPU pressure, the wait for the start
-rule, the status, and the wall clock. This table sums up the scored runs of 2026-12-15:
+rule, the status, and the wall clock. This table sums up the scored runs of 2026-12-16.
 
 | Sample | Arm | Runs | Load at start: min, median, max | Running tasks at start: min, median, max | Load at end: max | Seconds waited for the start rule: total |
 |---|---|---|---|---|---|---|
-| `python`, warm | A, before | 21 | 4.82, 10.92, 15.04 | 1, 3, 8 | 15.58 | 240 |
-| `python`, warm | B, after | 21 | 2.04, 5.78, 15.58 | 1, 3, 26 | 32.68 | 0 |
-| `python`, cold | A, before | 3 | 3.88, 9.76, 11.15 | 2, 2, 2 | 2.78 | 0 |
-| `python`, cold | B, after | 3 | 1.50, 2.05, 2.78 | 1, 2, 3 | 11.15 | 0 |
-| `markdown`, warm | A, before | 5 | 4.84, 10.08, 15.16 | 1, 2, 6 | 9.14 | 30 |
-| `markdown`, warm | B, after | 5 | 2.58, 3.35, 9.14 | 2, 6, 14 | 17.60 | 0 |
-| `workflows`, warm | A, before | 5 | 3.22, 11.21, 13.87 | 1, 2, 14 | 8.42 | 0 |
-| `workflows`, warm | B, after | 5 | 3.00, 4.25, 8.42 | 1, 3, 8 | 14.15 | 0 |
+| `python`, warm | A, before | 22 | 4.24, 6.96, 15.32 | 1, 2, 29 | 64.48 | 45 |
+| `python`, warm | B, after | 22 | 1.60, 4.29, 13.99 | 1, 2, 7 | 23.46 | 285 |
+| `python`, cold | A, before | 3 | 6.04, 8.29, 10.88 | 2, 2, 2 | 5.38 | 0 |
+| `python`, cold | B, after | 3 | 1.82, 4.24, 5.38 | 1, 7, 8 | 10.88 | 0 |
+| `markdown`, warm | A, before | 5 | 3.88, 9.69, 12.26 | 1, 2, 3 | 13.09 | 0 |
+| `markdown`, warm | B, after | 5 | 1.58, 4.59, 13.09 | 1, 2, 8 | 10.78 | 0 |
+| `workflows`, warm | A, before | 5 | 2.28, 3.20, 4.11 | 1, 1, 2 | 1.63 | 0 |
+| `workflows`, warm | B, after | 5 | 1.21, 1.35, 1.63 | 1, 1, 2 | 4.11 | 0 |
 
-Arm B started at a lower load than arm A in every sample. An arm B run starts
-when a run of arm A ends, and that run has one gate process. An arm A run
-starts when a run of arm B ends, and that run has 8 gate workers. The method
-fixed the order A B A B, and the load rule does not remove this difference. In the
-warm `python` sample the runs that started above a load of 10.0 were not
-slower by much: 11 runs of arm A with a median of 172.6 s against 170.1 s for
-the other 10, and 5 runs of arm B with a median of 56.9 s against 55.6 s for
-the other 16.
+The order was fixed. Warm Python runs in arm B started at a lower median
+load than those in arm A. The load rule does not control for this difference.
 
-### The measured commit, and what came after it
+### The measured commit and later changes
 
-The measured commit is `6f3fa5007e` (2026-12-15). No later commit of this branch changes the
-hook, its environment, the gate runner, or the instrument. This command
-prints nothing at the head of the pull request:
+The measured commit is `ca6a89434d` (2026-12-15). This command checks for
+later changes to the hook, its environment, the runner or the instrument.
 
 ```text
-git log --oneline --first-parent --no-merges 6f3fa5007e..HEAD -- lefthook.yml pyproject.toml uv.lock scripts/validation scripts/metrics
+git log --oneline --first-parent --no-merges ca6a89434d..HEAD -- lefthook.yml pyproject.toml uv.lock scripts/validation scripts/metrics
 ```
 
-`origin/main` was merged after the runs: the range `b22a41ed3a..2638cc2d8e` on 2026-12-15, which holds 2 commits.
-On the list of the method it changes `pyproject.toml` and these files under
-`scripts/validation/`: `check_host_tier_matrix.py`, `cli_smoke_paths.py`,
-`host_tier_matrix_expressions.py`, `host_tier_matrix_inputs.py`,
-`host_tier_matrix_legs.py`, `host_tier_matrix_result.py`,
-`run_workflow_local_test.py`, and `smoke_result.py`. It changes no row of
-`pre_pr_sequence._SEQUENCE` and no line of `lefthook.yml`.
+The merge from `origin/main` brought in `2638cc2d8e..90008e0fa2` (2026-12-17 UTC).
+On the method's list the range changes `pyproject.toml`, `uv.lock`,
+`scripts/validation/unused_arguments_baseline.txt` and
+`scripts/validation/validate_review_marker.py`. It leaves `lefthook.yml` and
+the pre-PR gate sequence unchanged. The paired figures apply to the measured
+commits only.
 
 ### Two departures from the method
 
@@ -125,8 +105,8 @@ On the list of the method it changes `pyproject.toml` and these files under
   above 500 lines. The layout step stops when the new file does not load to
   the same value, so no value differs.
 - **The time of the real push.** The method says that Results gives the time
-  lefthook reports for the push of the pull request head. That time is in the
-  pull request description and not in this file. The push needs the review
+  lefthook reports for the push of the pull request head. Record that time in the
+  pull request description. The push needs the review
   marker at the branch head, and a commit after the marker makes the marker
   stale.
 
@@ -197,17 +177,19 @@ The record of that is `gate-latency-w8/pre-pr-one-process-against-workers.json`.
 It holds one hook-mode run of each kind on one clean tree, with the state and
 the time of every gate in both runs:
 
-| Run at `1e38b3c41e` (2026-12-15) | Exit | Wall clock (s) | 1-minute load at start | Gate rows |
+| Run at `2cf07c690b` (2026-12-16) | Exit | Wall clock (s) | 1-minute load at start | Gate rows |
 |---|---|---|---|---|
-| One process | 0 | 141.7 | 8.93 | 137 |
-| 8 workers | 0 | 28.1 | 5.64 | 137 |
+| One process | 0 | 140.6 | 4.95 | 137 |
+| 8 workers | 0 | 27.5 | 1.66 | 137 |
 
-The two runs gave the same 137 rows in the same order at `1e38b3c41e` on 2026-12-15, and no gate differs in state.
+The two runs gave the same 137 rows in the same order at `2cf07c690b` on 2026-12-16.
+Both had 126 passes, 8 skips and 3 advisory failures. The record names
+the three advisory checks. Neither run had a blocking failure.
 This is the `pre-pr-validation` job alone, not the whole hook. The paired runs
 of the whole hook are the measure of the 120 s target.
 
 No validator was retired, cached, or moved to CI only. Worker processes cut
-this job by about 114 s with no check removed, so the three other levers were
+this job by about 113 s with no check removed, so the three other levers were
 not built. Each one costs something that worker processes do not:
 
 | Option | Cost that kept it out |
@@ -254,7 +236,7 @@ cap. It runs in the CI check `Run Python Tests`.
 | lefthook jobs | Every named job in `lefthook.yml`, in every hook and at every group depth | 77 at `9855c58d7d` (2026-12-15) | 77 |
 
 `9855c58d7d` is a commit of `main` that this branch contains, and the cap test
-names the same commit. Arm A of the method, `b22a41ed3a`, is a later commit of
+names the same commit. Arm A of the second set, `2638cc2d8e` (2026-12-15), is a later commit of
 `main`; `lefthook.yml` and `scripts/validation/pre_pr_sequence.py` do not
 differ between the two. A count at `1e38b3c41e` on 2026-12-15 gave the same 137 and 77.
 The same test fails on a lefthook job that has no name, and on an entry of a
