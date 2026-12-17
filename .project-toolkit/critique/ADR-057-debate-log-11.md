@@ -76,13 +76,29 @@ Change after `pre_pr.py`: the Count Ratchets step failed on the guard code (tast
 
 Changes after `/review` round 1 (head `4143dc29ae`), made with no panel round: the review found the grant check made `skill_rewrite_owner_read.py` too large, too coupled, and too low on cohesion. The check moved to `skill_rewrite_trust_grants.py`, and `_trust_reasons` calls `trust_grants`. `skill_cases.frontmatter_lines` is now the one fence reader, and the guard takes its keys from it. `test_the_trust_prompt_keys_match_the_converter_output` pins the key set to the committed agent prompts, so the key set is no longer a hand copy. `refusal` returns the exception type name when a caught error has no message. The committed-tree test copies bytes. The grant tests moved to `test_skill_rewrite_trust_grants.py` behind shared helpers, because the paths test file lost non-redundancy and coupling points. The amendment says three checks go beyond the brief (the key allowlist, the line-break scan, the staged-skill check) and that only a local pass runs the staged-skill check. The ledger no longer carries the mutation miscount note: at `468435bcd1` the third mutation was reported as 41 failed tests, and the analyst's count of the test file gave 42, and 43 with the next test. Mutation results at `a6a0d85c9a`: 2, 1, 43, 1, 1, 1, 1, and 18 failed tests of 75 for the eight mutations listed in the ledger.
 
+## Round 5
+
+State under review: `affae4e143`, covering the module split, the shared fence reader, the test split, and the docs re-anchor made after `/review` round 1. Seats reported P0 and P1 findings only. Votes: Accept from the architect, critic, independent thinker, and security seat; Disagree-and-Commit from the analyst and the high-level advisor, both resolved below.
+
+| Seat | Vote | Main findings |
+|---|---|---|
+| Architect | Accept | No behavior change from the move. P1 (docs): the amendment named `_case_grant`, which no longer exists, and named only the old module for the self-edit gap. Fixed. |
+| Critic | Accept | Re-ran the eight ledger mutations on an archive copy: 2, 1, 43, 1, 1, 1, 1, 18 failed of 75, the same as the ledger. Ran eight more; each failed 1 to 6 tests. No `GRANT_CASES` entry lost meaning. |
+| Independent thinker | Accept | 40 hostile inputs against the shared fence reader and the probe loader. Each was refused or granted nothing. The host reader stays unproved. |
+| Security | Accept | No bypass from the split, no fail-open path, no traversal or symlink read in `_read` or `_staged_skill`. `JUDGE_PATHS` covers every module the gate loads. |
+| Analyst | Disagree-and-Commit | P1: the stale `_case_grant` name. P1: "no committed prompt carries `model`" was false, since both `_trust` prompts do. Both fixed in the amendment. |
+| High-level advisor | Disagree-and-Commit | The staged-skill check goes beyond the brief and the PR body must say so. The names claim more than the code proves, so the PR body carries the limit. The PR body must say the human read is gone, nothing replaces it for the 145 agent cases, and the decision to leave them unguarded is the owner's. |
+
+The advisor point on scope is accepted: the amendment names the key allowlist, the line-break scan, and the staged-skill check as beyond the brief. The PR body repeats it.
+
 ## Factual exit gates
 
-Run at the head of this commit. Results are in the PR body.
+Run at `affae4e143`, where the code equals `a6a0d85c9a`. Only docs changed after it.
 
-- `uv run pytest` over `tests/validation/` and the five touched test files.
-- `ruff check`, `ruff format --check`, `mypy` on `skill_rewrite_owner_read.py` and `run_guards.py`.
-- `check_adr_lifecycle`, `generate_adr_index --check`, `citation_reverse_pass`, `check_skill_rewrite_evidence`, and `pre_pr.py`.
+- `uv run pytest` over `tests/validation/` and six touched test files: 15625 passed, 10 skipped.
+- `ruff check`, `ruff format --check`, and `mypy` on `skill_rewrite_owner_read.py`, `skill_rewrite_trust_grants.py`, `run_guards.py`, and `skill_cases.py`: exit 0.
+- `check_adr_lifecycle`, `generate_adr_index --check`, `build_all.py --check`, `citation_reverse_pass`, and `check_skill_rewrite_evidence` (0 findings): exit 0.
+- `code-qualities-assessment` against `origin/main`: exit 0. The coupling drop of `skill_rewrite_owner_read.py` (8.0 to 7.0) is admitted under issue 7525, no third-party import added.
 
 ## Dissent and residual items
 
@@ -93,4 +109,4 @@ Run at the head of this commit. Results are in the PR body.
 
 ## Decision
 
-Accept. Round 4 ended with six Accept votes and no open P0 or P1. The grant check ships with Amendment 2026-12-17. Approved to proceed to review and merge gates.
+Accept. Round 5 ended with four Accept votes and two Disagree-and-Commit votes whose P1 findings are fixed. The grant check ships with Amendment 2026-12-17. Approved to proceed to review and merge gates.
