@@ -61,6 +61,7 @@ def test_union_has_no_duplicates() -> None:
         "scripts/validation/assert_trusted_smoke_context.py",
         "scripts/validation/smoke_result.py",
         "tests/integration/test_e2e_install.py",
+        "scripts/eval/_cli_credential_sources.py",
         "tests/e2e/copilot_hook_probe.py",
         "tests/e2e/smoke_skip_policy.py",
         "build/scripts/agent_toml.py",
@@ -114,3 +115,9 @@ def test_empty_change_list_does_not_run() -> None:
 
 def test_one_matching_path_among_many_triggers_a_run() -> None:
     assert _should_run(["README.md", "src/claude/skills/x.md", "docs/a.md"]) is True
+
+
+def test_credential_reader_triggers_both_pre_push_jobs() -> None:
+    reader = "scripts/eval/_cli_credential_sources.py"
+    if reader not in paths.HOOK_E2E_GLOBS or reader not in paths.PLUGIN_E2E_GLOBS:
+        pytest.fail("the Claude login reader must trigger both smoke jobs")

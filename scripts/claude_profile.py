@@ -5,12 +5,15 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 from .eval._cli_credential_sources import claude_disk_token
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+Profile = dict[str, Any]
 
 
 def _parent_home(env: Mapping[str, str]) -> Path | None:
@@ -18,30 +21,59 @@ def _parent_home(env: Mapping[str, str]) -> Path | None:
     return Path(env[key]) if env.get(key) else None
 
 
-def github_mcp_config(env: Mapping[str, str]) -> Path | None:
-    """Use the existing file as MCP input only. Never copy expanded PAT headers.
-
-    Returns:
-        The user configuration path if it registers github, otherwise None.
-    """
-    override = env.get("CLAUDE_CONFIG_DIR")
-    root = Path(override) if override else _parent_home(env)
-    path = root / ".claude.json" if root else None
-    if path is None or not path.is_file():
-        return None
+def _read_config(path: Path) -> Profile:
+    if not path.is_file():
+        return {}
     try:
         config = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return None
-    servers = config.get("mcpServers") if isinstance(config, dict) else None
-    return path.resolve() if isinstance(servers, dict) and "github" in servers else None
+        return {}
+    return config if isinstance(config, dict) else {}
 
 
-def claude_access_token(source: Mapping[str, str]) -> str | None:
+def _github(scope: Profile) -> Profile:
+    servers = scope.get("mcpServers") or {}
+    return servers.get("github") or {}
+
+
+def github_mcp_config(env: Mapping[str, str], cwd: Path) -> Profile:
+    """Select a private registration only when it takes precedence over the project.
+
+    Returns:
+        The local or user server. Leave project discovery and trust to Claude.
+    """
+    override = env.get("CLAUDE_CONFIG_DIR")
+    root = Path(override) if override else _parent_home(env)
+    config = _read_config(root / ".claude.json") if root else {}
+    projects = config.get("projects") or {}
+    checkout = cwd.resolve()
+    local = projects.get(str(checkout)) or projects.get(checkout.as_posix())
+    if server := _github(local or {}):
+        return server
+    if _github(_read_config(cwd / ".mcp.json")):
+        return {}
+    return _github(config)
+
+
+def _gateway(values: Profile) -> dict[str, str]:
+    # Keep endpoint and token together. Never combine settings with shell credentials.
+    url = values.get("ANTHROPIC_BASE_URL")
+    token = values.get("ANTHROPIC_AUTH_TOKEN")
+    if not (isinstance(url, str) and isinstance(token, str) and token.strip()):
+        return {}
+    endpoint = urlsplit(url)
+    local = endpoint.hostname in {"localhost", "127.0.0.1", "::1"}
+    secure = endpoint.scheme == "https" or (local and endpoint.scheme == "http")
+    if secure and endpoint.hostname and endpoint.username is None:
+        return {"ANTHROPIC_BASE_URL": url, "ANTHROPIC_AUTH_TOKEN": token}
+    return {}
+
+
+def claude_login(source: Mapping[str, str]) -> dict[str, str]:
     """Respect explicit auth and never forward a stored login to a custom endpoint.
 
     Returns:
-        A valid access token for the disposable child, or None.
+        A settings gateway pair or a valid OAuth access token for the child.
     """
     auth = (
         "ANTHROPIC_API_KEY",
@@ -50,8 +82,19 @@ def claude_access_token(source: Mapping[str, str]) -> str | None:
         "ANTHROPIC_BASE_URL",
     )
     if any(source.get(key) for key in auth):
-        return None
-    if source.get("CLAUDE_CONFIG_DIR", "").strip():
-        return claude_disk_token(source)
+        return {}
+    override = source.get("CLAUDE_CONFIG_DIR", "").strip()
     home = _parent_home(source)
-    return claude_disk_token({**source, "HOME": str(home)}) if home else None
+    root = Path(override) if override else home / ".claude" if home else None
+    if not root:
+        return {}
+    settings = _read_config(root / "settings.json")
+    values = settings.get("env") or {}
+    if "ANTHROPIC_BASE_URL" in values:
+        return _gateway(values)
+    for key in ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"):
+        value = values.get(key)
+        if isinstance(value, str) and value.strip():
+            return {key: value}
+    token = claude_disk_token({"CLAUDE_CONFIG_DIR": str(root)})
+    return {"CLAUDE_CODE_OAUTH_TOKEN": token} if token else {}

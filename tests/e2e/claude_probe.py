@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import json
+import re
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-from scripts.claude_profile import claude_access_token
+from scripts.claude_profile import claude_login
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from pathlib import Path
+
+    from scripts.claude_profile import Profile
 
 
 def claude_env(
@@ -46,7 +50,48 @@ def claude_env(
     env.update(roots)
     env["DISABLE_AUTOUPDATER"] = "1"
     if authenticate:
-        token = claude_access_token(source)
-        if token:
-            env["CLAUDE_CODE_OAUTH_TOKEN"] = token
+        env.update(claude_login(source))
     return env
+
+
+def github_mcp_file(server: Profile, child: dict[str, str]) -> Path | None:
+    """Use Claude's variable expansion to keep literal credentials out of files and argv.
+
+    Returns:
+        A config with only the selected server and references to child variables.
+
+    Raises:
+        ValueError: The server uses an unsupported transport.
+    """
+    if not server:
+        return None
+    values: dict[str, str] = {}
+
+    def reference(value: str) -> str:
+        name = f"SMOKE_GITHUB_MCP_{len(values)}"
+        values[name] = re.sub(
+            r"\$\{(\w+)(?::-([^}]*))?\}",
+            lambda m: child.get(m[1], m[2] or ""),
+            value,
+        )
+        return "${" + name + "}"
+
+    kind = server.get("type", "stdio")
+    if kind not in {"stdio", "http", "sse"}:
+        message = "Unsupported GitHub MCP transport"
+        raise ValueError(message)
+    config: Profile = {
+        "type": kind,
+        **{key: reference(server[key]) for key in ("command", "url") if key in server},
+        **{
+            key: {k: reference(v) for k, v in server[key].items()}
+            for key in ("env", "headers")
+            if key in server
+        },
+    }
+    if "args" in server:
+        config["args"] = [reference(arg) for arg in server["args"]]
+    child.update(values)
+    path = Path(child["CLAUDE_CONFIG_DIR"]) / "github.json"
+    path.write_text(json.dumps({"mcpServers": {"github": config}}), encoding="utf-8")
+    return path

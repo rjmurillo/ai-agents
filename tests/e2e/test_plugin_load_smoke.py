@@ -114,7 +114,7 @@ import tomllib
 import yaml
 
 from scripts.claude_profile import github_mcp_config
-from tests.e2e.claude_probe import claude_env
+from tests.e2e.claude_probe import claude_env, github_mcp_file
 from tests.lib.expectations import expect_equal
 from tests.require_support import require
 from tests.step_mutants import function_mutant_of
@@ -1277,16 +1277,14 @@ def test_claude_security_runtime_grants_no_shell_with_executor_control() -> None
 def _github_mcp_probe_command(claude: str, config: Path | None = None) -> list[str]:
     """Build the live GitHub MCP probe command with hooks turned off.
 
-    The probe keeps the machine's MCP configuration, so it also loaded the
-    machine's hooks. A user-level `UserPromptSubmit` hook that took 90s delayed
-    the init event past most of the CLI timeout, and the run failed instead of
-    reaching its skip. `disableAllHooks` changes no MCP server, and the probe
-    tests the analyst's MCP grant, not hooks.
+    Load only the selected private GitHub registration when supplied. Otherwise
+    let Claude discover project servers. Disable hooks to avoid prompt delays.
+    The launcher isolates the profile because startup cleanup runs without hooks.
     """
     return [
         claude,
         "-p",
-        *(["--mcp-config", str(config)] if config else []),
+        *(["--strict-mcp-config", "--mcp-config", str(config)] if config else []),
         "--settings",
         json.dumps({"disableAllHooks": True}),
         "--agent",
@@ -1333,7 +1331,7 @@ def test_live_github_mcp_probe_runs_the_hooks_off_command(
 
     module = sys.modules[__name__]
     monkeypatch.setattr(module, "resolve_executable", lambda _name: "claude")
-    monkeypatch.setattr(module, "github_mcp_config", lambda _: None)
+    monkeypatch.setattr(module, "github_mcp_config", lambda *_: {})
     monkeypatch.setattr(module, "_run_cli", _capture)
 
     with pytest.raises(_ProbeCommandCapturedError):
@@ -1358,11 +1356,16 @@ def test_claude_analyst_makes_a_live_github_mcp_read() -> None:
     provision no such server.
     """
     try:
-        run = _run_claude(
-            _github_mcp_probe_command(resolve_executable("claude"), github_mcp_config(os.environ)),
-            cwd=REPO_ROOT,
-            timeout=_CLI_TIMEOUT_SECONDS,
-        )
+        with TemporaryDirectory(prefix="github-smoke-") as home:
+            source = _clean_env()
+            env = claude_env(Path(home), source)
+            config = github_mcp_file(github_mcp_config(source, REPO_ROOT), env)
+            run = _run_cli(
+                _github_mcp_probe_command(resolve_executable("claude"), config),
+                cwd=REPO_ROOT,
+                timeout=_CLI_TIMEOUT_SECONDS,
+                env=env,
+            )
     except subprocess.TimeoutExpired as exc:
         _skip_or_fail_claude_timeout("claude live github MCP probe", exc)
     if run.returncode != 0:
@@ -4040,10 +4043,11 @@ assert not (config / ".credentials.json").exists()
 assert os.environ["CLAUDE_CODE_OAUTH_TOKEN"] == "test-access"
 assert "test-refresh" not in os.environ.values()
 assert "test-header" not in str(sys.argv)
-assert "test-header" not in os.environ.values()
+assert "test-header" not in (config / "github.json").read_text()
 assert not (config / ".claude.json").exists()
 source = Path(sys.argv[sys.argv.index("--mcp-config") + 1])
-assert json.loads(source.read_text())["mcpServers"]["github"]["headers"]["X-Test"] == "test-header"
+header = json.loads(source.read_text())["mcpServers"]["github"]["headers"]["X-Test"]
+assert os.environ[header[2:-1]] == "test-header"
 Path(sys.argv[1]).write_text(str(config), encoding="utf-8")
 print(sys.argv[2])
 """
@@ -4099,7 +4103,8 @@ def test_github_probe_isolates_cleanup_and_keeps_the_read(
         args: list[str], *, env: dict[str, str], timeout: int, cwd: Path
     ) -> subprocess.CompletedProcess[str]:
         expect_equal(cwd, REPO_ROOT)
-        require(args == _github_mcp_probe_command("claude", source.resolve()))
+        file = Path(env["CLAUDE_CONFIG_DIR"]) / "github.json"
+        require(args == _github_mcp_probe_command("claude", file))
         require(json.loads(args[args.index("--settings") + 1]) == {"disableAllHooks": True})
         script = [
             sys.executable,
