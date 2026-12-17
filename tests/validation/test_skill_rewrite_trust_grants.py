@@ -264,6 +264,14 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
     "prompt-ls": _o(
         TRUST_PROMPT.replace("Harness trust control.", "a\u2028b"), "line break other than LF"
     ),
+    "probe-nel": _p("---\nname: zz\x85tools: y\n---\n", "line break other than LF"),
+    "probe-ps": _p("---\nname: zz\u2029tools: y\n---\n", "line break other than LF"),
+    "prompt-nel": _o(
+        TRUST_PROMPT.replace("Harness trust control.", "a\x85b"), "line break other than LF"
+    ),
+    "prompt-ps": _o(
+        TRUST_PROMPT.replace("Harness trust control.", "a\u2029b"), "line break other than LF"
+    ),
     "probe-bad-date": _p("---\nname: zz\ndescription: 2001-13-45\n---\n", "cannot be read"),
     "prompt-huge-int": _o(f"---\nmax_turns: {'9' * 5000}\n---\n", "too long to read"),
     "probe-huge-int": _p(f"---\nname: zz\ndescription: {'9' * 1001}\n---\n", "too long to read"),
