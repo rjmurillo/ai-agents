@@ -252,6 +252,12 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
         "nested too deeply",
     ),
     "probe-crlf": _p(TRUST_PROBE.replace("\n", "\r\n"), "line break other than LF"),
+    "probe-doubled-open-fence": _p(
+        "---\n---\nname: zz\ntools: Bash\n---\nb\n", "fence lines, not 2"
+    ),
+    "probe-fence-in-body": _p(
+        "---\nname: zz\n---\nb\n---\ntools: Bash\n---\n", "fence lines, not 2"
+    ),
     "probe-long-fence": _p(f"{_PROBE_HEAD}----\ntools: Bash\n---\nb\n", "not exactly ---"),
     "probe-mixed-keys": _p("---\nname: zz\n1: x\ntools: y\n---\n", "['1', 'tools']"),
     "probe-ls": _p("---\nname: zz\u2028tools: y\n---\n", "line break other than LF"),

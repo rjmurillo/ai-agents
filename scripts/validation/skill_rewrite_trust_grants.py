@@ -67,6 +67,8 @@ MAX_FILE_BYTES = 1_048_576
 _TOO_LONG = "the frontmatter is too long to read"
 _INDIRECT = "a YAML anchor, alias, or tag is not read"
 _NESTED = "a value is nested too deeply to read"
+# A probe holds its opening and closing fence and no other fence line.
+PROBE_FENCES = 2
 
 
 def _depth(text: str) -> int:
@@ -174,6 +176,7 @@ def _probe_grant(path: str, text: str) -> str:
     frontmatter checks, which rejects a repeated key. A file that does not parse refuses. Any key
     beyond the two, `tools` among them, refuses, so the probe cannot gain a tool, a server, a hook,
     or a permission mode. The fences must be exactly `---`, because the loader accepts longer ones.
+    No other line may be a fence, because a reader may close the block at a later one.
     An absent `tools` key passes. `.claude/rules/claude-agents.md` treats that as inheriting tools.
 
     Returns:
@@ -187,8 +190,10 @@ def _probe_grant(path: str, text: str) -> str:
     meta = loaded.metadata or {}
     extra = sorted(map(str, set(meta) - PROBE_KEYS))
     nested = sorted(k for k in PROBE_KEYS if not isinstance(meta.get(k), (str, type(None))))
+    fences = sum(1 for ln in lines if _FENCE.fullmatch(ln))
     problems = (
         (lines[0] != "---" or closing != "---", "the frontmatter fences are not exactly ---"),
+        (fences != PROBE_FENCES, f"the probe holds {fences} fence lines, not {PROBE_FENCES}"),
         (bool(extra), f"declares keys beyond name and description: {extra}"),
         (bool(nested), f"{nested} must be text, because a block value nests without brackets"),
     )
