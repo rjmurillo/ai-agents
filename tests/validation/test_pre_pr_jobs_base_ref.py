@@ -20,7 +20,7 @@ The caller also fetches the base ref once before the pool opens:
 
 - positive: one call of the function the first fetching gate calls, for this
   checkout, after the resolver and before the state is returned.
-- negative: a fetch that fails stops nothing and prints nothing.
+- negative: a failed fetch prints a retry note without remote details and lets gates retry.
 - edge: an error that is not a base-ref failure is noted, and the workers still get
   the state.
 

@@ -102,6 +102,13 @@ def _raises_an_unpicklable_error(_repo_root: Path, _args: argparse.Namespace) ->
     raise UnpicklableError(message)
 
 
+def _reads_marker_policy(_repo_root: Path, args: argparse.Namespace) -> bool:
+    return all(
+        os.environ.get(key) == args.marker_policy
+        for key in ("REVIEW_MARKER_ENFORCED", "CI", "GITHUB_ACTIONS")
+    )
+
+
 def _reads_quick(_repo_root: Path, args: argparse.Namespace) -> bool:
     return bool(args.quick)
 
@@ -226,6 +233,7 @@ PRINTS_CARRIAGE_RETURNS = 16
 SLEEPS_BRIEFLY = 17
 READS_WHAT_THE_WORKER_ADOPTED = 18
 STANDARD_ERROR_WITH_FIELDS = 19
+READS_MARKER_POLICY = 20
 
 GATES = (
     SimpleNamespace(run=_passes),
@@ -248,6 +256,7 @@ GATES = (
     SimpleNamespace(run=_sleeps_briefly),
     SimpleNamespace(run=_reads_what_the_worker_adopted),
     SimpleNamespace(run=_raises_a_standard_error_with_fields),
+    SimpleNamespace(run=_reads_marker_policy),
 )
 
 REGISTRY = (__name__, "GATES")

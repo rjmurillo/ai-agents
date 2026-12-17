@@ -250,7 +250,9 @@ class TestWorkerStart:
         adopted: list[tuple[str, ...]] = []
 
         pre_pr_pool_worker.start_worker(
-            lambda *state: adopted.append((*state, os.environ["SKIP_AUTOFIX"])), ("cache", "notes")
+            lambda *state: adopted.append((*state, os.environ["SKIP_AUTOFIX"])),
+            ("cache", "notes"),
+            {},
         )
 
         expect_equal(adopted, [("cache", "notes", "1")])
@@ -261,7 +263,7 @@ class TestWorkerStart:
         started = threading.Event()
         monkeypatch.setattr(pre_pr_pool_worker, "watch_caller", started.set)
 
-        pre_pr_pool_worker.start_worker(None, ())
+        pre_pr_pool_worker.start_worker(None, (), {})
 
         expect(started.wait(timeout=5), "started.wait(timeout=5)")
 

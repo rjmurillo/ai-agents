@@ -41,8 +41,10 @@ in the log. A child process a gate starts writes to the terminal directly, so it
 output can print above that gate's `=== name ===` header. The pre-push
 `pre-pr-validation` job passes `--compact`.
 
-`--jobs N` starts the gates in N worker processes, never more than the CPUs,
-and still reports them in sequence order. If a worker dies or cannot send the result,
+`--jobs N` caps the worker count at the available CPU count. An effective
+count of one or less runs the gates in the caller without a pool or a
+worker-count notice. This includes a one-CPU cap. The runner reports gates
+in sequence order. If a worker dies or cannot send the result,
 the main process runs that gate and prints a note. When the pool refuses
 a gate, it stops taking work. The main process runs the remaining gates.
 A worker holds both
@@ -54,19 +56,26 @@ killed, and it stops its gate first. One backstop is for Linux only: at its
 hard exit a worker ends the child processes that are still there, and it
 finds them through `/proc`.
 
-Each worker sets `SKIP_AUTOFIX=1` before it adopts the caller's state.
+Each pool takes `REVIEW_MARKER_ENFORCED`, `CI` and `GITHUB_ACTIONS` from the
+current caller, even when it reuses a forkserver. Workers set `SKIP_AUTOFIX=1`.
 A stream longer than 65,536 characters goes to a temporary file. The caller
 streams it back in order. Worker result waits and shutdown share a 210 s
-deadline. A timeout fails validation and stops the pool.
+deadline. A timeout fails validation. The runner still reports completed
+results in order, marks unfinished waits as interrupted and stops the pool.
 
 The caller selects serial execution before pool setup if autofix is enabled
 or Generated Artifact Staleness will run. Both can rewrite files. A run
 selected as serial takes no fetch lock. A missing `forkserver` also selects
 serial execution. If pool creation fails after setup starts, serial gates
-can follow an initial locked fetch. Each fallback prints a note.
+can follow an initial locked fetch. The runner prints a note for these
+fallbacks.
 
-Before workers start, the caller refreshes the base ref. A failed refresh
-prints a note and gates retry. Fetches share a lock
+Before workers start, the caller checks the base ref. CI supplies its own
+fetch. Outside CI, the caller fetches a simple branch name from `origin`.
+For a branch name with a slash, it compares the cached ref with
+`git ls-remote`. On a mismatch, run `git fetch origin <branch>` and retry.
+An initial failure prints a retry note without remote details. Gates that
+require the base check it again. Worker-mode fetches share a lock
 (`scripts/validation/base_fetch_lock.py`). After a 30 s wait, a fetch
 can run without the lock and prints a note.
 The pre-push `pre-pr-validation` job passes `--jobs 8`; the paired measurement

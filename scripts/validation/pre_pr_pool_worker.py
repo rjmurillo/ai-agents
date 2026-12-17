@@ -142,18 +142,19 @@ def _held(
                 text.append(Path(spill.name))
 
 
-def _own_children() -> list[int]:
+def child_pids() -> list[int]:
     """The pids of this process's children; none where ``/proc`` does not list them.
 
     Returns:
         Child process IDs reported for all threads of this worker.
     """
     found: list[int] = []
-    with contextlib.suppress(OSError, ValueError):
+    with contextlib.suppress(OSError):
         for task in Path(f"/proc/{os.getpid()}/task").iterdir():
-            found.extend(
-                int(pid) for pid in (task / "children").read_text(encoding="utf-8").split()
-            )
+            # A thread can exit between listing its directory and reading it.
+            with contextlib.suppress(OSError, ValueError):
+                children = (task / "children").read_text(encoding="utf-8")
+                found.extend(int(pid) for pid in children.split())
     return found
 
 
@@ -164,7 +165,7 @@ def _exit_now() -> None:
     from threads still has them, and nothing else would stop them: each runs in
     a session of its own, and the worker that held their timeout is gone.
     """
-    for child in _own_children():
+    for child in child_pids():
         with contextlib.suppress(OSError):
             if os.getpgid(child) == child:
                 os.killpg(child, signal.SIGKILL)
@@ -303,10 +304,17 @@ def watch_caller() -> None:
     _exit_now()
 
 
-def start_worker(adopt: Callable[..., None] | None, state: WorkerArgs) -> None:
-    """Worker initializer: watch the caller, then adopt the state it computed."""
-    # The forkserver may predate the caller's read-only environment.
+def start_worker(
+    adopt: Callable[..., None] | None, state: WorkerArgs, policy: dict[str, str | None]
+) -> None:
+    """Apply this pool's policy before adopting state from the caller."""
+    # The forkserver may have started under a different gate policy.
     os.environ["SKIP_AUTOFIX"] = "1"
+    for key, value in policy.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
     threading.Thread(target=watch_caller, name="pre-pr-caller-watch", daemon=True).start()
     if adopt is not None:
         adopt(*state)

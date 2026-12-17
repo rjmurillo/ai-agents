@@ -28,6 +28,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import multiprocessing
+import os
 import shutil
 import sys
 import tempfile
@@ -75,7 +76,7 @@ def _replay(stream: str | Path, destination: TextIO) -> None:
     stream.unlink()
 
 
-class _PoolDeadline:
+class PoolDeadline:
     """One deadline for result waits, refusal cleanup and ordinary shutdown."""
 
     def __init__(self) -> None:
@@ -96,12 +97,16 @@ class _PoolDeadline:
         Raises:
             TimeoutError: The pool ran out of time.
         """
-        message = f"Worker pool deadline exceeded while waiting for {name}"
-        if self._expired:
-            raise TimeoutError(message)
+        # The runner records the timeout and continues in sequence order.
+        # Later results may already hold diagnostics from completed gates.
+        remaining = 0.0 if self._expired else max(0.0, self._end - time.monotonic())
         try:
-            return future.result(timeout=max(0, self._end - time.monotonic()))
+            return future.result(timeout=remaining)
         except TimeoutError as exc:
+            if self._expired:
+                message = f"Worker pool deadline interrupted {name} before its result was available"
+            else:
+                message = f"Worker pool deadline exceeded while waiting for {name}"
             self._expired = True
             raise TimeoutError(message) from exc
 
@@ -136,9 +141,9 @@ class PooledGate:
         future: Future[GateRun],
         inline: Callable[[], GateResult],
         name: str,
-        deadline: _PoolDeadline | None = None,
+        deadline: PoolDeadline | None = None,
     ) -> None:
-        self._deadline = deadline or _PoolDeadline()
+        self._deadline = deadline or PoolDeadline()
         self._future = future
         self._inline = inline
         self._name = name
@@ -190,7 +195,7 @@ class GatePool:
         self._repo_root = repo_root
         self._args = args
         self._directory = directory
-        self._deadline = _PoolDeadline()
+        self._deadline = PoolDeadline()
         self._closed = False
 
     def close(self, *, abort: bool = False) -> None:
@@ -319,7 +324,13 @@ def open_gate_pool(
                 max_workers=jobs,
                 mp_context=context,
                 initializer=start_worker,
-                initargs=_computed(worker_state),
+                initargs=(
+                    *_computed(worker_state),
+                    {
+                        key: os.environ.get(key)
+                        for key in ("REVIEW_MARKER_ENFORCED", "CI", "GITHUB_ACTIONS")
+                    },
+                ),
             )
         except (ValueError, OSError) as refused:
             note(

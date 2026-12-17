@@ -116,3 +116,54 @@ def test_deadline_stops_live_workers_on_read_or_shutdown(
             return
         time.sleep(0.05)
     pytest.fail("Worker still alive after shutdown")
+
+
+@pytest.mark.skipif(
+    "forkserver" not in multiprocessing.get_all_start_methods(), reason="requires forkserver"
+)
+def test_each_pool_reads_the_callers_marker_policy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for policy in ("0", "1", "true", None):
+        for key in ("REVIEW_MARKER_ENFORCED", "CI", "GITHUB_ACTIONS"):
+            if policy is None:
+                monkeypatch.delenv(key, raising=False)
+            else:
+                monkeypatch.setenv(key, policy)
+        args = argparse.Namespace(marker_policy=policy)
+        with pool.open_gate_pool(gates.REGISTRY, tmp_path, args, 2) as opened:
+            if opened is None:
+                pytest.fail("Expected a worker pool")
+            read = opened.submit(gates.READS_MARKER_POLICY, _never_inline)
+            expect(is_(read(), True), f"Worker missed marker policy {policy!r}")
+
+
+def test_timeout_keeps_completed_findings_and_duration(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(pool, "POOL_SECONDS", 0.0)
+    deadline = pool.PoolDeadline()
+    stalled: Future[worker.GateRun] = Future()
+    ready: Future[worker.GateRun] = Future()
+    ready.set_result(worker.GateRun(value=False, output="out\n", errors="finding\n", seconds=1.25))
+    with pytest.raises(TimeoutError, match=r"deadline exceeded.*stalled"):
+        pool.PooledGate(stalled, _never_inline, "stalled", deadline)()
+    completed = pool.PooledGate(ready, _never_inline, "ready", deadline)
+    expect(is_(completed(), False), "Lost completed failure")
+    expect_equal(completed.measured_seconds, 1.25)
+    expect_equal(tuple(capsys.readouterr()), ("out\n", "finding\n"))
+    with pytest.raises(TimeoutError, match=r"interrupted.*pending"):
+        pool.PooledGate(stalled, _never_inline, "pending", deadline)()
+    expect(deadline.expired, "Reading a completed result cleared the timeout")
+
+
+def test_child_scan_continues_after_a_thread_exits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    live = tmp_path / "live"
+    live.mkdir()
+    (live / "children").write_text("12345 12346", encoding="utf-8")
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "iterdir", lambda _root: iter((tmp_path / "gone", live)))
+        children = worker.child_pids()
+    expect_equal(children, [12345, 12346])
