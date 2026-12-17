@@ -1,7 +1,7 @@
 ---
 id: ADR-064
 status: accepted
-date: 2026-12-15
+date: 2026-12-17
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -17,7 +17,7 @@ Accepted. Implemented on 2026-09-08 by issue #5632.
 
 ## Date
 
-2026-06-01. Amended 2026-12-15: see Amendment 2026-12-15 below.
+2026-06-01. Amended 2026-12-15. The 2026-12-17 correction to Related Decisions distinguishes the two plugin layouts.
 
 ## Context
 
@@ -479,7 +479,7 @@ skill and reaches Accepted only after consensus.
 - [ADR-012-skill-catalog-mcp.md](ADR-012-skill-catalog-mcp.md). Skill catalog governance.
 - [ADR-040-skill-frontmatter-standardization.md](ADR-040-skill-frontmatter-standardization.md). Skill frontmatter contract.
 - `DESIGN-REVIEW-vscode-copilot-parity-plan.md`. The parity plan this ADR advances.
-- [ADR-072-jtbd-plugin-architecture.md](ADR-072-jtbd-plugin-architecture.md). The plugin partition that Amendment 2026-12-15 measured as core plus packs and did not adopt.
+- [ADR-072-jtbd-plugin-architecture.md](ADR-072-jtbd-plugin-architecture.md). Decision 1 targets a meta-plugin that requires four capability plugins. The 2026-12-15 amendment measured a separate design with a core plugin and five opt-in packs.
 - [ADR-109-template-first-plugin-distribution.md](ADR-109-template-first-plugin-distribution.md). Decision 4, one Claude plugin, which Amendment 2026-12-15 keeps.
 - [ADR-115-native-plugin-support-per-host.md](ADR-115-native-plugin-support-per-host.md). Decision 6, the Hermes packs, which Amendment 2026-12-15 does not bind.
 
