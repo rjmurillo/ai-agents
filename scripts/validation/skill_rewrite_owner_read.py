@@ -5,8 +5,8 @@
 the pass with a reason (exit 2) and no traceback.
 
 Human `owner-read.json` attestation was retired by ADR-057 Amendment 2026-12-17. The guard
-retains all mechanical checks on tree cleanliness, tracked regular inputs, agent case layout
-bounds, and gitignored files that staging copies.
+retains the other mechanical checks: tree cleanliness, tracked regular inputs, agent case layout
+bounds, and gitignored files that staging copies. The amendment lists the checks it lost.
 """
 
 from __future__ import annotations
@@ -63,6 +63,15 @@ def _dirty(repo: Path) -> list[str]:
     return [line[3:] for line in out.splitlines() if line[3:] != _LEDGER_PATH]
 
 
+def _nul_split(out: str) -> list[str]:
+    """Split `git ... -z` output into paths, dropping the empty tail entry.
+
+    Returns:
+        The repository paths in the output.
+    """
+    return [p for p in out.split("\0") if p]
+
+
 def _unbound(repo: Path, agent: str) -> list[str]:
     """Tracked files under `evals/agents/<agent>/` outside the case layout and `split.json`.
 
@@ -77,7 +86,7 @@ def _unbound(repo: Path, agent: str) -> list[str]:
     """
     prefix = f"evals/agents/{agent}/"
     out = _git(repo, "ls-files", "-z", "--", prefix)
-    tracked = [p for p in out.split("\0") if p]
+    tracked = _nul_split(out)
     return [p for p in tracked if not _BOUND.fullmatch(p) and p != f"{prefix}split.json"]
 
 
@@ -94,7 +103,7 @@ def _trust_unbound(repo: Path) -> list[str]:
         The repository paths of those files.
     """
     out = _git(repo, "ls-files", "-z", "--", "evals/agents/_trust/")
-    return [p for p in out.split("\0") if p and not _TRUST_BOUND.fullmatch(p)]
+    return [p for p in _nul_split(out) if not _TRUST_BOUND.fullmatch(p)]
 
 
 def _ignored(repo: Path, prefix: str) -> list[str]:
@@ -106,7 +115,7 @@ def _ignored(repo: Path, prefix: str) -> list[str]:
         The repository paths of those files.
     """
     out = _git(repo, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", prefix)
-    return [p for p in out.split("\0") if p]
+    return _nul_split(out)
 
 
 def _refusal_reasons(repo: Path, agent: str | None, *, trust: bool) -> list[str]:

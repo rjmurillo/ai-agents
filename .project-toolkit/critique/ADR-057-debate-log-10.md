@@ -15,7 +15,7 @@
 
 | Gate | Result | Evidence |
 |---|---|---|
-| Tests | VERIFIED | 25 tests in `tests/validation/test_skill_rewrite_owner_read_paths.py` pass. The five touched test files and `tests/validation` pass (15415 passed, 10 skipped before the last test additions; the owner-read test files pass at 128 after them). |
+| Tests | VERIFIED | 25 tests in `tests/validation/test_skill_rewrite_owner_read_paths.py` pass. The five touched test files and `tests/validation` pass (`uv run pytest tests/validation -n 4` at `140766b932` on 2026-12-17: 15423 passed, 10 skipped). |
 | Converter parity | VERIFIED | A scratch copy of `evals/agents` with `qa/notes.md` added fails `convert_agent_scenarios.py --check` with exit 1 and `extra: qa/notes.md`. |
 | Removed symbols | VERIFIED | `git grep` for `read_hash`, `OWNER_READ_FILE`, `_owner_read_problem`, and `_TRUST_PREFIX` over `scripts evals tests docs src .github` returns 0 hits. |
 | PR #8009 | VERIFIED | `gh pr view 8009`: MERGED, 2026-12-12T17:54:50Z, merge commit `9e5b10e4084e`. The body holds a security review dated 2026-12-06 at `054a36dce3` with five conditions. |
@@ -78,4 +78,15 @@ The P2 notes of round 5 were applied after the votes: "unless the path contains 
 
 ## Decision
 
-All six seats accept Amendment 2026-12-17. The human owner-read attestation is retired, every mechanical guard stays, `_trust_unbound` closes the one binding the removed hash gave to the `_trust` tree, and the amendment names each check that is lost.
+All six seats accept Amendment 2026-12-17. The human owner-read attestation is retired, every mechanical guard except the content hash stays, `_trust_unbound` closes the one binding the removed hash gave to the `_trust` tree, and the amendment names each check that is lost.
+
+## Post-debate edits from /review round 1
+
+The `/review` axes ran on `140766b932` after the debate. The edits below clarify wording or add disclosure. None changes a decision. Seat votes are model output and are not independent evidence. The exit gates above carry the evidence.
+
+- Module docstring, amendment alternatives table, and Decision line now say "the other mechanical checks" or "every guard except the content hash".
+- The alternatives table adds the CODEOWNERS option, rejected as a new human gate, and flagged for the owner.
+- Consequences adds the lost pass-to-content record. Reversibility adds the stale-hash note.
+- The benefit claim about PR #8169 is narrowed to the one measured instance.
+- `_nul_split` replaces three copies of the NUL-split idiom. Behavior is unchanged.
+- The owner-read names stay, as Decision item 1 records. A rename touches the amendment, the ledger, and this log, so it is a separate change.

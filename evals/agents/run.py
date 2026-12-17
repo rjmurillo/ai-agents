@@ -11,7 +11,8 @@ keeps the cost ceiling, `--no-publish`, and the ledger logic in one place.
     python3 evals/agents/run.py --agent qa --probe --out ~/src/scratch/plugin-eval/a3 ...
 
 The cost line goes to `evals/agents/ledger.jsonl`, labeled `agent:<name>`. A paid pass (no
-`--dry-run`) runs the clean-tree guard (`owner_read_refusal`). Host flags go after `--`.
+`--dry-run`) runs the tree and staging guard (`owner_read_refusal`; the name is historical, see
+ADR-057 Amendment 2026-12-17). Host flags go after `--`.
 
 A paid `--agent` pass also writes `<out>/aggregate-result.json`: the host result with each
 with-arm run class stored under `skilloptClass` (ADR-057 Amendment 2026-12-02), read from the

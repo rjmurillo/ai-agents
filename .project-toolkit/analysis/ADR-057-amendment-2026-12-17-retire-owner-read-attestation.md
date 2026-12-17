@@ -42,9 +42,10 @@ Decision-maker: the repository owner, 2026-12-17. The owner directed that the ow
 
 | Alternative | Benefit | Cost or reason rejected |
 |---|---|---|
-| Keep the manual `owner-read.json` hash | An explicit owner commit after each case change | Contradicts the owner directive. Blocks autonomous PRs. Proves no human read. |
+| Keep the manual `owner-read.json` hash | An explicit owner commit after each case change | Contradicts the owner directive. Stopped the case change in PR #8169 until a hash commit. Proves no human read. |
 | Compute and commit the hash with a tool | Satisfies the old tests with no schema edit | Produces a self-signed record that attests nothing. |
-| Retire the hash, add the `_trust` layout check, keep the other guards (chosen) | Removes the human step. Keeps each deterministic check. Closes the one binding the `trust` hash gave to `_trust`. | Loses the human read and the content tripwire. See Consequences. |
+| Route `evals/agents/` through CODEOWNERS | A named reviewer for case and `_trust` content | Adds a human gate. The owner directive removes the human from this loop. Flagged for the owner, not changed. |
+| Retire the hash, add the `_trust` layout check, keep the other guards (chosen) | Removes the human step. Keeps every guard except the content hash. Closes the one binding the `trust` hash gave to `_trust`. | Loses the human read and the content tripwire. See Consequences. |
 
 ## Consequences
 
@@ -58,6 +59,7 @@ Negative and residual risk. Each line names a check or signal that is lost, or a
 - **Lost: the content tripwire, in the paid pass and in CI.** The hashes covered the content and the membership of every verdict prompt and grader, and of every tracked `_trust` file. A changed, added, deleted, or renamed file stopped a paid pass and turned CI red until a hash commit. For `_trust`, no remaining check does that. For a PR that gates no body, only the CI converter parity test remains for an agent tree (next bullet). The hash never stopped a committer who also updated the hash.
 - **Content held only by two checks.** Case content under `evals/agents/<agent>/` is held by the CI converter parity test, which compares each case to its source row, and the source rows are editable in the same PR. A gated PR also holds the case tree through the `cases_sha256` match of its receipts, which fires at merge time, not before a paid pass.
 - **`_trust` content has no content check.** The converter skips directories that start with `_` (`scripts/eval/convert_agent_scenarios.py:216,225`). `check_skill_rewrite_evidence.py` applies its `JUDGE_PATHS` refusal only to a PR that gates a skill or agent body. A PR that changes only the probe agent, a trust prompt, or a trust grader merges with no content check. These files run in a paid session under `--trust-plugin`.
+- **Lost: the pass-to-content record.** `owner-read.json` held a content hash, a commit, and a date. The ledger line of a paid pass carries a free-text `note` and no commit or case hash, so after this change no repository record ties a paid pass to the case content it ran.
 - **Not covered: a case-only or `_trust`-only PR.** No receipt or judge-path check applies to it.
 - **Local review only.** The `agent-safety` axis of the local `review` skill (`src/claude/skills/review/references/agent-safety.md`) can read a diff for unsafe case content. It runs in the session of the author. A search of `.github` on 2026-12-17 finds `agent-safety` only in `.github/scripts/quality_gate_agents.py:15,28`, and no workflow calls that script. No workflow under `.github/workflows` names the axis. CI does not enforce it.
 - **No enforced reviewer for case safety.** The sentences of item 6 that name "reviewed" tasks stand (Decision item 5), but no guard enforces the review, and the conditions of the 2026-12-06 approval are a PR-body convention, except as Decision item 5 records.
@@ -68,4 +70,4 @@ Review trigger: reassess this amendment if a case, a grader, or a `_trust` file 
 
 ## Reversibility
 
-Revert the PR that introduces this amendment. That restores `evals/agents/owner-read.json`, `read_hash`, and `_owner_read_problem`. It changes no schema and no receipt format. A PR merged in the meantime would then need a fresh hash commit.
+Revert the PR that introduces this amendment. That restores `evals/agents/owner-read.json`, `read_hash`, and `_owner_read_problem`. It changes no schema and no receipt format. The restored hash was recorded at `718c19858f` (2026-12-14). Any case change merged after that commit makes the restored guard refuse, so a rollback needs a fresh hash commit by the owner.
