@@ -2,15 +2,20 @@
 
 A regex that ends a body at the first ``}}`` also ends it inside a single-quoted
 string, so ``${{ format('}}') == github.token }}`` would hide ``github.token``.
-The scanner keeps string state instead. This module imports nothing from the
+The scanner keeps string state instead. The module also owns the single-quoted
+string-literal pattern the leg and trust checks share. It imports nothing from the
 other host tier matrix modules.
 """
 
 from __future__ import annotations
 
+import re
+
 OPEN = "${{"
 CLOSE = "}}"
 _QUOTE = "'"
+# Single-quoted literals, where '' escapes a quote.
+STRING_LITERAL = re.compile(r"'(?:[^']|'')*'")
 
 
 def _end_of(text: str, start: int) -> int:
@@ -50,3 +55,26 @@ def scan_expressions(text: str) -> tuple[list[str], bool]:
         bodies.append(text[start:end])
         position = text.find(OPEN, end + len(CLOSE))
     return bodies, False
+
+
+def unwrap_whole_value(text: str) -> str | None:
+    """Find the one ``${{ }}`` expression that makes up the whole of ``text``, if any.
+
+    Sourced: GitHub Docs, "Using conditions to control job execution", says ``${{ }}``
+    inside a larger ``if:`` value makes it a string, and a string is truthy. The gate
+    also reads whitespace outside the expression and a quoted ``${{`` as mixed text. That
+    is a deliberate strict choice, not a documented runner behavior: it fails closed and
+    rejects what it cannot prove the runner reads as one expression.
+
+    Returns:
+        The stripped text when it holds no expression, the body of the one expression
+        that starts at the first character and ends at the last, or None for an open
+        expression, two or more expressions, or an expression with any other character.
+    """
+    bodies, open_end = scan_expressions(text)
+    if open_end:
+        return None
+    if not bodies:
+        return text.strip()
+    whole = len(OPEN) + len(bodies[0]) + len(CLOSE) == len(text)
+    return bodies[0] if len(bodies) == 1 and text.startswith(OPEN) and whole else None
