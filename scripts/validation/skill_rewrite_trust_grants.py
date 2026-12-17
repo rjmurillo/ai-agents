@@ -44,8 +44,9 @@ PROBE_KEYS = frozenset({"name", "description"})
 # Line breaks other than LF: a host may read them as line ends where the guard does not.
 _EXOTIC_BREAKS = re.compile(r"[\x85\u2028\u2029]")
 _FENCE = re.compile(r"-{3,}\s*")
-# One JSON string literal on one line. Brackets inside it do not nest.
-_JSON_STRING = re.compile(r'"(?:[^"\\\n]|\\.)*"')
+# One JSON string literal on one line, or the rest of the line when the string is not closed. The
+# pattern cannot fail, so the scan never retries from a later quote and takes linear time.
+_JSON_STRING = re.compile(r'"(?:[^"\\\n]|\\.?)*"?')
 # More digits than any committed value holds. CPython refuses an int of more than 4300 digits by
 # default and an environment variable lifts that limit, so the guard counts digits in the text.
 _LONG_NUMBER = re.compile(r"\d{1001,}")
@@ -54,20 +55,8 @@ MAX_NESTING = 32
 _NESTED = "a value is nested too deeply to read"
 
 
-def _unreadable(lines: list[str]) -> str:
-    """Name why the frontmatter *lines* are too large to read, from the text alone.
-
-    The check drops string literals, then counts digits and brackets. It runs before any parser,
-    so the answer does not depend on the recursion limit, the C stack, or the integer digit limit
-    of the interpreter that runs it.
-
-    Returns:
-        A clause for a number of more than 1000 digits or brackets nested deeper than
-        `MAX_NESTING`, else an empty string.
-    """
-    text = _JSON_STRING.sub('""', "\n".join(lines))
-    if _LONG_NUMBER.search(text):
-        return "a number is too long to read"
+def _depth(text: str) -> int:
+    """Return the deepest bracket or brace nesting of *text*, counted as text."""
     depth = deepest = 0
     for char in text:
         if char in "[{":
@@ -75,6 +64,27 @@ def _unreadable(lines: list[str]) -> str:
             deepest = max(deepest, depth)
         elif char in "]}":
             depth = max(depth - 1, 0)
+    return deepest
+
+
+def _unreadable(lines: list[str], *, json_values: bool) -> str:
+    """Name why the frontmatter *lines* are too large to read, from the text alone.
+
+    The check runs before any parser, so the answer does not depend on the recursion limit, the C
+    stack, or the integer digit limit of the interpreter. JSON values drop string literals, then
+    count the nesting depth. YAML quoting differs, so a YAML value counts every opening bracket,
+    which is never less than the depth.
+
+    Returns:
+        A clause for a number of more than 1000 digits or brackets nested deeper than
+        `MAX_NESTING`, else an empty string.
+    """
+    text = "\n".join(lines)
+    if json_values:
+        text = _JSON_STRING.sub('""', text)
+    if _LONG_NUMBER.search(text):
+        return "a number is too long to read"
+    deepest = _depth(text) if json_values else sum(text.count(c) for c in "[{")
     return _NESTED if deepest > MAX_NESTING else ""
 
 
@@ -118,7 +128,7 @@ def _prompt_unreadable(path: str, text: str) -> str:
         return f"{path}: holds a line break other than LF"
     try:
         head, _ = skill_cases.frontmatter_lines(text, path)
-        if problem := _unreadable(head):
+        if problem := _unreadable(head, json_values=True):
             return f"{path}: {problem}"
         skill_cases.parse_frontmatter(text, path)
     except skill_cases.CaseTreeError as exc:
@@ -168,7 +178,7 @@ def _load_probe(path: str, text: str) -> FrontmatterResult | str:
         return f"{path}: holds a line break other than LF"
     lines = text.split("\n")
     closing = next((i for i, ln in enumerate(lines[1:], 1) if _FENCE.fullmatch(ln)), len(lines))
-    if problem := _unreadable(lines[1:closing]):
+    if problem := _unreadable(lines[1:closing], json_values=False):
         return f"{path}: {problem}"
     try:
         result = parse_frontmatter(text, yaml)

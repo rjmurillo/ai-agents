@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
@@ -187,6 +188,14 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
     "probe-long-fence-over-limit": _p(
         f"---\nname: {_nest(grants.MAX_NESTING + 1)}\n----\nbody\n", "nested too deeply"
     ),
+    "probe-closers-in-strings": _p(
+        f"---\nname: zz\ntools: {_nest_with_closers_in_strings(grants.MAX_NESTING + 1)}\n---\n",
+        "nested too deeply",
+    ),
+    "probe-quotes-hide-brackets": _p(
+        f'---\nname: zz\ntools: [a"b, {_nest(grants.MAX_NESTING + 1)}, c"d]\n---\n',
+        "nested too deeply",
+    ),
     "probe-crlf": _p(TRUST_PROBE.replace("\n", "\r\n"), "not exactly ---"),
     "probe-long-fence": _p(f"{_PROBE_HEAD}----\ntools: Bash\n---\nb\n", "not exactly ---"),
     "probe-mixed-keys": _p("---\nname: zz\n1: x\ntools: y\n---\n", "['1', 'tools']"),
@@ -219,6 +228,17 @@ def test_numbers_and_strings_at_the_limits_are_not_refused(repo: Path) -> None:
     outcome = json.dumps(_nest(grants.MAX_NESTING + 8))
     files = {ORACLE: _prompt(max_turns="9" * 600, expected_outcome=outcome)}
     _expect_clean(_refusal(repo, files), "refused a 600-digit number or a string holding brackets")
+
+
+@pytest.mark.parametrize("json_values", [True, False])
+@pytest.mark.parametrize(
+    "pairs", ['"' + '\\"' * 40_000, '"' + '\\"' * 40_000 + "\\", '"a"' * 40_000]
+)
+def test_a_hostile_line_is_scanned_in_linear_time(pairs: str, json_values: bool) -> None:
+    start = time.perf_counter()
+    grants._unreadable([pairs], json_values=json_values)
+    if time.perf_counter() - start > 2.0:
+        pytest.fail("the nesting scan took more than 2 seconds on an 80 KB line")
 
 
 @pytest.mark.parametrize("rel", [ORACLE, PROBE])
