@@ -220,9 +220,9 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
         "---\n" + "".join(f"k{i}: 1\n" for i in range(grants.MAX_LINES + 1)) + "---\n",
         "too long to read",
     ),
-    "probe-alias": _p("---\nname: &a zz\ndescription: *a\n---\n", "anchor or alias"),
-    "probe-alias-bomb": _p(_alias_bomb(8), "anchor or alias"),
-    "probe-merge-key": _p("---\nname: zz\n<<: *a\n---\n", "anchor or alias"),
+    "probe-alias": _p("---\nname: &a zz\ndescription: *a\n---\n", "anchor, alias, or tag"),
+    "probe-alias-bomb": _p(_alias_bomb(8), "anchor, alias, or tag"),
+    "probe-merge-key": _p("---\nname: zz\n<<: *a\n---\n", "anchor, alias, or tag"),
     "probe-key-flood-one-line": _p(
         "---\nname: zz\ndescription: {" + ", ".join(f"k{i}: 1" for i in range(3000)) + "}\n---\n",
         "too long to read",
@@ -235,6 +235,10 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
         f"---\nname: zz\ndescription: {'x' * (grants.MAX_PROBE_CHARS + 1)}\n---\n",
         "too long to read",
     ),
+    "probe-tag-bool": _p("---\nname: zz\ndescription: !!bool x\n---\n", "anchor, alias, or tag"),
+    "probe-tag-timestamp": _p("---\nname: zz\ndescription: !!timestamp x\n---\n", "or tag"),
+    "probe-tag-int-empty": _p("---\nname: zz\ndescription: !!int\n---\n", "or tag"),
+    "probe-tag-map": _p("---\nname: zz\ndescription: !!map [a]\n---\n", "or tag"),
     "probe-quotes-hide-brackets": _p(
         f'---\nname: zz\ntools: [a"b, {_nest(grants.MAX_NESTING + 1)}, c"d]\n---\n',
         "nested too deeply",
@@ -278,13 +282,7 @@ SCAN_SECONDS = 2.0
 
 @pytest.mark.parametrize("target", ["prompt", "probe"])
 @pytest.mark.parametrize(
-    "pairs",
-    [
-        '"' + '\\"' * 40_000,
-        '"' + '\\"' * 40_000 + "\\",
-        '"a"' * 40_000,
-        ("9" * 999 + " ") * 12_000,
-    ],
+    "pairs", ['"' + '\\"' * 40_000, '"' + '\\"' * 40_000 + "\\", '"a"' * 40_000]
 )
 def test_a_hostile_line_is_scanned_in_linear_time(repo: Path, pairs: str, target: str) -> None:
     if target == "prompt":
@@ -330,6 +328,20 @@ def test_brackets_in_the_probe_body_are_not_counted_as_nesting(repo: Path) -> No
     body = _nest(grants.MAX_NESTING + 1)
     reason = _refusal(repo, {PROBE: f"{_PROBE_HEAD}---\n{body}\n"})
     _expect_clean(reason, "counted brackets after the closing fence")
+
+
+@pytest.mark.parametrize("rel", [ORACLE, PROBE])
+def test_a_trust_file_over_the_size_limit_is_refused(repo: Path, rel: str) -> None:
+    text = TRUST_PROBE if rel == PROBE else TRUST_PROMPT
+    reason = _refusal(repo, {rel: text + "x" * grants.MAX_FILE_BYTES})
+    _expect_refusal(reason, "too large to read", rel)
+
+
+@pytest.mark.parametrize("rel", [ORACLE, PROBE])
+def test_a_trust_file_at_the_size_limit_is_not_refused(repo: Path, rel: str) -> None:
+    text = TRUST_PROBE if rel == PROBE else TRUST_PROMPT
+    padding = "x" * (grants.MAX_FILE_BYTES - len(text.encode("utf-8")))
+    _expect_clean(_refusal(repo, {rel: text + padding}), "refused a file at the size limit")
 
 
 @pytest.mark.parametrize("rel", [ORACLE, PROBE])

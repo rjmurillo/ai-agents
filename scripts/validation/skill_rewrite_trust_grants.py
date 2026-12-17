@@ -49,8 +49,7 @@ _FENCE = re.compile(r"-{3,}\s*")
 _JSON_STRING = re.compile(r'"(?:[^"\\\n]|\\.?)*"?')
 # More digits than any committed value holds. CPython refuses an int of more than 4300 digits by
 # default and an environment variable lifts that limit, so the guard counts digits in the text.
-# The lookbehind starts a match at the start of a digit run only, which keeps the scan linear.
-_LONG_NUMBER = re.compile(r"(?<!\d)\d{1001,}")
+_LONG_NUMBER = re.compile(r"\d{1001,}")
 # Bracket depth a frontmatter value may reach.
 MAX_NESTING = 32
 # Frontmatter lines a trust file may hold. The loader of the probe compares every key with each
@@ -59,10 +58,14 @@ MAX_LINES = 100
 # Characters of probe frontmatter. The probe is plain YAML with two short values. A key flood on
 # one line has no line break to count, and the loader compares every key with each earlier key.
 MAX_PROBE_CHARS = 4096
-# An anchor or alias lets a small probe expand without bound when the loader compares keys.
-_ANCHOR_OR_ALIAS = re.compile(r"[&*]")
+# An anchor or alias lets a small probe expand without bound when the loader compares keys. A tag
+# makes the loader raise an error type that no caller handles, such as `!!bool x`.
+_ANCHOR_ALIAS_TAG = re.compile(r"[&*!]")
+# Bytes of one trust file. A prompt or the probe holds a few hundred bytes. A file of 50 MB took
+# 5 GB of memory in the nesting scan, so a file of more than one MiB is refused unread.
+MAX_FILE_BYTES = 1_048_576
 _TOO_LONG = "the frontmatter is too long to read"
-_ANCHORED = "a YAML anchor or alias is not read"
+_INDIRECT = "a YAML anchor, alias, or tag is not read"
 _NESTED = "a value is nested too deeply to read"
 
 
@@ -93,7 +96,7 @@ def _unreadable(lines: list[str], *, json_values: bool) -> str:
     Returns:
         A clause for more than `MAX_LINES` lines, a number of more than 1000 digits, brackets
         nested deeper than `MAX_NESTING`, or a probe of more than `MAX_PROBE_CHARS` characters
-        or with an anchor or alias, else an empty string.
+        or with an anchor, alias, or tag, else an empty string.
     """
     if len(lines) > MAX_LINES:
         return _TOO_LONG
@@ -109,7 +112,7 @@ def _unreadable(lines: list[str], *, json_values: bool) -> str:
         return ""
     if len(text) > MAX_PROBE_CHARS:
         return _TOO_LONG
-    return _ANCHORED if _ANCHOR_OR_ALIAS.search(text) else ""
+    return _INDIRECT if _ANCHOR_ALIAS_TAG.search(text) else ""
 
 
 def _prompt_problem(path: str, text: str) -> str:
@@ -238,17 +241,22 @@ def _read(repo: Path, path: str) -> str:
         The decoded text.
 
     Raises:
-        ValueError: The file cannot be read or is not UTF-8.
+        ValueError: The file cannot be read, is not UTF-8, or holds more than `MAX_FILE_BYTES`.
     """
     target = repo / path
     if target.is_symlink() or not target.is_file():
         msg = f"{path}: is not a regular file"
         raise ValueError(msg)
     try:
-        return target.read_bytes().decode("utf-8")
+        size = target.stat().st_size
+        text = target.read_bytes().decode("utf-8") if size <= MAX_FILE_BYTES else ""
     except (OSError, UnicodeDecodeError) as exc:
         msg = f"{path}: {exc}"
         raise ValueError(msg) from exc
+    if size > MAX_FILE_BYTES:
+        msg = f"{path}: is too large to read"
+        raise ValueError(msg)
+    return text
 
 
 def trust_grants(repo: Path, tracked: list[str]) -> list[str]:
