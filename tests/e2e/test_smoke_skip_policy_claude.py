@@ -32,6 +32,7 @@ finally:
         ("Credit balance is too low", "quota"),
         ('{"api_error_status": 429, "result": "monthly spend limit"}', "quota"),
         ("weekly limit resets Monday", "quota"),
+        ("Not logged in · Please run /login", "auth"),
         ("OAuth session expired and could not be refreshed", "auth"),
         ("Failed to authenticate: token invalid", "auth"),
         ("some unknown error", None),
@@ -60,16 +61,19 @@ def test_claude_quota_skip_text_says_the_cli_cannot_tell_a_rate_limit_apart() ->
     assert "does not distinguish quota, credit, and rate limit" in text
 
 
+@pytest.mark.parametrize("error", ["oauth session expired", "Not logged in · Please run /login"])
 def test_claude_auth_block_fails_in_ci_and_skips_unmarked_locally(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, error: str
 ) -> None:
-    run = claude_run("oauth session expired")
+    run = claude_run(error)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
-    with pytest.raises(pytest.fail.Exception):
+    with pytest.raises(pytest.fail.Exception, match="Check that the probe has a valid login"):
         skip_or_fail_on_claude_block(run, "claude run")
     monkeypatch.delenv("GITHUB_ACTIONS")
     monkeypatch.delenv("CI", raising=False)
-    with pytest.raises(pytest.skip.Exception) as skipped:
+    with pytest.raises(
+        pytest.skip.Exception, match="Check that the probe has a valid login"
+    ) as skipped:
         skip_or_fail_on_claude_block(run, "claude run")
     assert QUOTA_SKIP_MARKER not in str(skipped.value)
 

@@ -1,7 +1,7 @@
 ---
 name: buy-vs-build-framework
 version: 1.0.1
-description: "Strategic decision with tiered TCO. Use for build/buy/partner/defer with TCO. Do NOT use for \"is there an existing library for this\" (use programming-advisor)."
+description: "Build, buy, partner, or defer with tiered TCO. Not a library search (use programming-advisor)."
 license: Apache-2.0
 metadata:
   author: SkillForge

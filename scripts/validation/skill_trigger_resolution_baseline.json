@@ -13,13 +13,10 @@
         "harness contract"
       ],
       "ai-agents-portability-campaign": [
-        "new copilot cli release, recheck the contract",
-        "port hooks to a new harness",
         "run the portability campaign"
       ],
       "analyze": [
-        "analyze this codebase",
-        "find code smells"
+        "analyze this codebase"
       ],
       "autoplan": [
         "do it",
@@ -46,8 +43,7 @@
         "push this branch"
       ],
       "quality-grades": [
-        "grade quality",
-        "run quality grades"
+        "grade quality"
       ],
       "security-scan": [
         "scan for command injection"
@@ -57,9 +53,6 @@
       ],
       "spec": [
         "spec this out"
-      ],
-      "test": [
-        "prove this works"
       ]
     }
   }

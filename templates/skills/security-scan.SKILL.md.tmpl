@@ -1,7 +1,7 @@
 ---
 name: security-scan
 version: 2.0.0
-description: "Detect CWE-78 command injection patterns in Python, PowerShell, Bash, C# before PR. Use for \"scan for command injection\". Do NOT use for threat review (use security-review)."
+description: "Detect CWE-78 command injection in Python, PowerShell, Bash, C#. Use for \"scan for command injection\". Do NOT use for threat review (use security-review)."
 license: Apache-2.0
 metadata:
   routing:
@@ -179,7 +179,7 @@ With `--format json`, stdout carries exactly one JSON envelope on every exit, an
 
 ### Bash Here-Documents: Quote the Delimiter
 
-An unquoted delimiter (`<<EOF`) makes the shell expand the body, so the scanner flags each `$var` there as an unquoted expansion. This includes plain help text such as `Usage: $0 --dest $target`. Quote the delimiter (`<<'EOF'`, `<<"EOF"`, or `<<\EOF`) and the body is not expanded. The scanner then blanks it only when every command that reads the body is a known print or filter command such as `cat`, `echo`, `printf`, `tee`, `read`, `grep`, `sed`, `awk`, or `jq`. Any other reader (a shell, `ssh`, `sudo`, `psql`, or a pipe into one, as in `cat <<'EOF' | sh`) may run the body, so it is still scanned.
+An unquoted delimiter (`<<EOF`) makes the shell expand the body, so the scanner flags each `$var` there as an unquoted expansion. This includes plain help text such as `Usage: $0 --dest $target`. Quote the delimiter (`<<'EOF'`, `<<"EOF"`, or `<<\EOF`) and the body is not expanded. The scanner then blanks it only when every command that reads the body is a known print or filter command such as `cat`, `echo`, `printf`, `tee`, `read`, `grep`, `sed`, `awk`, or `jq`. Any other reader (a shell, `ssh`, `psql`, a command that raises privilege, or a pipe into one, as in `cat <<'EOF' | sh`) may run the body, so it is still scanned.
 
 ```bash
 cat <<'EOF'

@@ -45,7 +45,7 @@ gaps.
 | Phase | What happens |
 | --- | --- |
 | 0. Existing-PR check | Runs `check_existing_pr_for_issue.py` from the `github` skill before branching for an issue. Exit `1` means an open PR claims it: stop and use that PR. Exits `2` to `4` stop and report. |
-| 1. Assess complexity | The `analyst` agent classifies the task as Tier 1 to 5. Tiers 1 and 2 are implemented directly. Tier 3 validates the approach first. Tiers 4 and 5 start with a proof of concept and design sign-off. |
+| 1. Assess complexity | The session classifies the task as Tier 1 to 5, and delegates to the `analyst` agent only when the classification needs a large investigation. Tiers 1 and 2 are implemented directly. Tier 3 validates the approach first. Tiers 4 and 5 start with a proof of concept and design sign-off. |
 | 2. Pre-mortem | Runs [`pre-mortem`](pre-mortem.md) and records the top 2 to 3 risks in the plan or handoff. |
 | 2b. Provenance and authority | Decides whether the change can alter validation semantics (see below). |
 | 3. Implement | The `implementer` agent works each slice: read the AC, write a failing test, write the minimum code, refactor, self-apply any new detector, commit. |
@@ -65,7 +65,7 @@ On `"decision": "skip"`, record the reason and go to Phase 3. On `"activate"`, t
 **Mandatory exit gates.** Run in order, and all four must return clean:
 
 1. [`code-qualities-assessment`](code-qualities-assessment.md) with `--changed-only --base origin/main --gate-mode regression`.
-2. [`review`](review.md#taste-lints), following its taste lints procedure, against the changed files. Error-level violations reject the build. A host that ships no `review` skill (Hermes) reports `taste lints NOT RUN` and goes on.
+2. [`review`](review.md#taste-lints), following its taste lints procedure, against the changed files. Error-level violations reject the build. A host that ships no `review` skill reports `taste lints NOT RUN` and goes on.
 3. The documentation gate: the `test` skill's `doc_accuracy_trigger.py`, then the [`technical-writing`](technical-writing.md) skill's doc accuracy procedure when it activates.
 4. [`orphan-ref-validator`](orphan-ref-validator.md). `VERDICT: CRITICAL_FAIL` or `VERDICT: ERROR` rejects the build.
 

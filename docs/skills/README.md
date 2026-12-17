@@ -19,7 +19,7 @@ These skills cover the path from an idea to a merged pull request. Most people n
 | Prove the change works | `/project-toolkit:test` | `Use the /test skill to ...` |
 | Review the branch before merge | `/project-toolkit:review` | `Use the /review skill to ...` |
 | Run pre-flight checks and open the pull request | `/project-toolkit:ship` | `Use the /ship skill to ...` |
-| Answer review comments on a pull request | `/project-toolkit:pr-comment-responder` | `Use the /pr-comment-responder skill to ...` |
+| Answer review comments on a pull request | `/project-toolkit:pr` | `Use the /pr skill to ...` |
 
 Claude Code puts plugin skills under the plugin's name, so you type the `project-toolkit:` prefix. In a Claude Code session inside a checkout of `rjmurillo/ai-agents`, the short form such as `/spec` also works. [Call agents and skills](../call-agents-and-skills.md) has the details.
 
@@ -50,13 +50,8 @@ The **Slash command** column tells you how the skill is meant to start:
 | --- | --- | --- |
 | [`git-advanced-workflows`](git-advanced-workflows.md) | match | Rebase, cherry-pick, bisect, and recover with reflog |
 | [`github`](github.md) | match | Do PR, issue, label, and merge work through tested scripts; read pasted GitHub URLs through the API |
-| [`maintainer-review`](maintainer-review.md) | by name | Decide to merge, request changes, supersede, or close |
 | [`merge-resolver`](merge-resolver.md) | by name | Resolve merge conflicts from history and commit intent |
-| [`modernize`](modernize.md) | `/modernize` | Check an old PR still belongs, then rebase, rework, or close it |
-| [`pr-babysit`](pr-babysit.md) | `/pr-babysit` | Watch one PR until it is ready, or fix many open PRs by tier (`pr-autofix`) |
-| [`pr-comment-responder`](pr-comment-responder.md) | `/pr-comment-responder` | Work every review thread on one PR to a final status |
-| [`reviewer-findings`](reviewer-findings.md) | match | Verify a review finding before you act on it |
-| [`takeover`](takeover.md) | `/takeover` | Finish someone else's PR or branch and keep their credit |
+| [`pr`](pr.md) | `/pr` | Act on one PR: answer review threads, verify findings, take over another contributor's PR, modernize a stale PR, or make a maintainer decision |
 | [`validate-pr-description`](validate-pr-description.md) | `/validate-pr-description` | Check a PR title and body against repository rules |
 
 ## Memory and context

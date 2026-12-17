@@ -225,7 +225,7 @@ class TestRepositoryPolicyOptIn:
     def test_base_adoption_is_false_when_git_fails(self, error: Exception) -> None:
         # A git failure reads as "not adopted at base". The caller still checks
         # HEAD, so this never relaxes an adopting working tree.
-        with patch.object(core, "_git_root", return_value="/repo"):
+        with patch.object(core, "git_root", return_value="/repo"):
             with patch("subprocess.run", side_effect=error):
                 assert core.base_adopts_principles("main") is False
 

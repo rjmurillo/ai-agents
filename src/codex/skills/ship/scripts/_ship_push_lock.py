@@ -9,9 +9,12 @@ from __future__ import annotations
 import contextlib
 import errno
 import os
-from collections.abc import Callable, Iterator
 from pathlib import Path
-from types import ModuleType
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Generator
+    from types import ModuleType
 
 _fcntl: ModuleType | None
 try:
@@ -27,7 +30,11 @@ PUSH_LOCK_REL = Path("src") / "scratch" / "locks"
 
 
 def push_lock_path(branch: str) -> Path | None:
-    """Return the shared push lock file for ``branch``, or None when HOME is unset."""
+    """Return the shared push lock file for ``branch``, or None when HOME is unset.
+
+    Returns:
+        The lock file path, or None when ``HOME`` is unset or empty.
+    """
     home = os.environ.get("HOME", "")
     if not home:
         return None
@@ -35,11 +42,25 @@ def push_lock_path(branch: str) -> Path | None:
 
 
 @contextlib.contextmanager
-def push_lock(branch: str, report: Callable[[str], None] | None = None) -> Iterator[str]:
+def push_lock(
+    branch: str, report: Callable[[str], None] | None = None
+) -> Generator[str, None, None]:
     """Take the shared push lock without waiting; yield held, busy, or unavailable.
 
     Children never inherit the lock. If unavailable, call ``report`` (when
-    provided) with the first failing operation and, for OS errors, its errno name.
+    provided) with the cause, which names the first step that failed:
+
+    * ``no-flock``: this host has no ``fcntl`` module, as on Windows;
+    * ``no-home``: ``HOME`` is unset or empty, so there is no lock path;
+    * ``mkdir-failed``: the lock directory could not be created;
+    * ``open-failed``: the lock file could not be opened;
+    * ``flock-failed``: the lock call failed for a reason other than a held lock.
+
+    The last three end with the errno name of the OS error, as in
+    ``mkdir-failed EACCES``, or with ``OSError`` when the error has no name.
+
+    Yields:
+        ``held``, ``busy``, or ``unavailable``.
     """
     fd = -1
     state = "unavailable"

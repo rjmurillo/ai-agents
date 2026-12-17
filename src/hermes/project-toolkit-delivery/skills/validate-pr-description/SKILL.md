@@ -1,7 +1,7 @@
 ---
 name: validate-pr-description
 version: 1.0.0
-description: "Validate a PR title and body for conventional commits, issue links, and template compliance. Use for `validate my PR description`. Not opening PRs (use push-pr)."
+description: "Check PR title and body: conventional commits, issue links, template."
 license: Apache-2.0
 argument-hint: '[pr-title path-to-body-file]'
 user-invocable: true

@@ -1,0 +1,1 @@
+../../src/copilot-cli/agents/failure-analyst.agent.md

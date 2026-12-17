@@ -41,7 +41,7 @@ The `verbatim` kind favors the `before` arm by design, since it quotes that arm.
 
 | Boundary row | Expected skill | What it checks |
 |---|---|---|
-| `github:verdict-only` | `github` | A merge verdict with no thread work stays out of `pr-comment-responder`, which works threads and can push fixes |
+| `github:verdict-only` | `github` | A merge verdict with no thread work stays out of `pr`, which works threads and can push fixes |
 | `retrospective:systemic-correction` | `retrospective` | A correction that shows a repeated, systemic failure goes to a retro, not to `reflect` |
 
 ## Files
@@ -77,6 +77,29 @@ python3 evals/skill-description-routing/score.py <out-dir> <out-dir>/results-son
 Run the models one at a time. Two runs at once double the worker count.
 
 A run resumes. A row already in the output file is skipped unless it errored.
+
+## Description visibility observer
+
+`observe_listing.py` runs one cheap Claude Code turn per arm and cap with session persistence on, then parses the initial `skill_listing` attachment in the temporary transcript. It writes `listing-visibility.json`, which maps every listed skill to `true` when its entry carried a description and `false` when the entry carried only the name. Use it for the shown-versus-name-only report split. It does not replace a routing row and does not change the gates.
+
+```bash
+uv run python evals/skill-description-routing/observe_listing.py \
+  --arms evals/reports/description-trim-routing-2026-12-09/arms.json \
+  --out evals/reports/description-trim-routing-2026-12-09/listing-visibility.json
+```
+
+`split_visibility.py` joins that map with scored result pairs. It writes one block per model and cap, with correct rates for description, name-only, and missing target entries.
+
+```bash
+uv run python evals/skill-description-routing/split_visibility.py \
+  --queries evals/reports/description-trim-routing-2026-12-09/queries.json \
+  --visibility evals/reports/description-trim-routing-2026-12-09/listing-visibility.json \
+  --out evals/reports/description-trim-routing-2026-12-09/visibility-split.json \
+  evals/reports/description-trim-routing-2026-12-09/default-claude-opus-5-5.jsonl \
+  evals/reports/description-trim-routing-2026-12-09/default-claude-sonnet-5-5.jsonl \
+  evals/reports/description-trim-routing-2026-12-09/lifted-claude-opus-5-5.jsonl \
+  evals/reports/description-trim-routing-2026-12-09/lifted-claude-sonnet-5-5.jsonl
+```
 
 ## The serving model
 

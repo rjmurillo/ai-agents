@@ -49,11 +49,10 @@ artifacts:
           [agent-harness-reference, ai-agents-external-claims, analyze, benchmark-models,
            build, code-qualities-assessment,
            dx-review, git-advanced-workflows,
-           github, maintainer-review, merge-resolver,
-           modernize, orphan-ref-validator, plan,
-           pr-babysit, pr-comment-responder,
-           push-pr, quality-grades, research, reviewer-findings,
-           steering-matcher, sync, takeover, test,
+           github, merge-resolver,
+           orphan-ref-validator, plan, pr,
+           push-pr, quality-grades, research, review, security-scan, ship,
+           steering-matcher, sync, test,
            validate-pr-description]
       quality:
         description: "Project Toolkit skills for security and reliability engineering, code and documentation standards, metrics, and independent model review."
@@ -87,14 +86,14 @@ artifacts:
       adr-review: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       cva-analysis: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       memory-search: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
-      security-scan: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       stuck-detection: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
-      review: "Refers to excluded skill(s): security-scan."
-      ship: "Refers to excluded skill(s): review."
+      # 2026-12-15: security-scan, review, and ship left this list and ship in
+      # delivery, which now holds 399 files. The budget is full: one more delivery
+      # file fails the build until the owner rules on it (issue #7591).
     # A file of a packed skill that no pack carries. The key is
     # `<skill>/<path inside the skill>`. A key that matches no file fails the build.
     excludedFiles:
-      pr-comment-responder/references/rule-lossless-queue-reads.md: "Folded path rule kept out of Hermes pack budget (PR #7541)."
+      pr/references/rule-lossless-queue-reads.md: "Folded path rule kept out of Hermes pack budget (PR #7541)."
       build/references/rule-code-quality.md: "Folded path rule; references observability in the quality pack."
       build/references/rule-powershell.md: "Folded path rule kept out of Hermes pack budget (PR #7541)."
       build/references/rule-csharp.md: "Folded path rule kept out of Hermes pack budget (PR #7541)."

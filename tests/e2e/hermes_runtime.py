@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -47,16 +48,43 @@ ReviewedFinding = tuple[str, str, int, str]
 #   read-only ``!`git ...``` context lines in two SKILL.md files.
 # - python_os_environ: a reference example that drops CI variables from a child
 #   process environment.
+# Reviewed 2026-12-14 at the same pin, after the first run of the smoke in CI
+# found four findings that no entry covered:
+# - python_os_environ, three lines in code-qualities-assessment's
+#   ``calibration-examples.md``: a fenced low-testability sample that reads one
+#   named variable per line. Nothing in the pack runs it.
+# - inline_shell_exec in skill-bootstrap's ``adr_reason.py``: a regex that strips
+#   Markdown code marks. The guard matches the ``!`` and backtick inside a
+#   lookbehind, not a ``SKILL.md`` inline command.
 # The invisible_unicode entry for skillforge's ``_conformance_parse.py`` was
 # dropped after #7531 wrote that byte-order mark as an ``\ufeff`` escape.
 _GH_ISSUE = "skills/github/scripts/issue/check_existing_pr_for_issue.py"
+_CALIBRATION = "skills/code-qualities-assessment/references/calibration-examples.md"
 FORCE_ALLOWED_FINDINGS: dict[str, frozenset[ReviewedFinding]] = {
     "project-toolkit-delivery": frozenset(
         {
             (
+                "python_os_environ",
+                _CALIBRATION,
+                228,
+                "035a8073c362764dba3e4cbfb9952aae98447185fce09ab8d3c6a376785a73b7",
+            ),
+            (
+                "python_os_environ",
+                _CALIBRATION,
+                242,
+                "259cc02460fc9229bab487ac2c18b70a2b1712ed4370a80a7e535e82a82f203f",
+            ),
+            (
+                "python_os_environ",
+                _CALIBRATION,
+                249,
+                "555c7c7ddfdc2a2e3f05452b57e10e1584a46dfaffed2a9ea09eaabf30ee179d",
+            ),
+            (
                 "context_exfil",
                 "skills/build/SKILL.md",
-                28,
+                26,
                 "044b7a3d3ee253b9b88f48fae33d24cf00de3ec6aef3582e05d6b7a096354b81",
             ),
             (
@@ -105,6 +133,12 @@ FORCE_ALLOWED_FINDINGS: dict[str, frozenset[ReviewedFinding]] = {
     ),
     "project-toolkit-authoring": frozenset(
         {
+            (
+                "inline_shell_exec",
+                "skills/skill-bootstrap/scripts/adr_reason.py",
+                184,
+                "836bcf12b7f48bce2a362a55458e8a1b84926b8ee12310e95c3c21aed32ba845",
+            ),
             (
                 "python_os_environ",
                 "skills/skillforge/references/script-design-rules.md",
@@ -300,6 +334,25 @@ def enable_pack(
     return run(
         [hermes_bin, "plugins", "enable", name], env, cwd=cwd, timeout=INSTALL_TIMEOUT_SECONDS
     )
+
+
+def names_in_pack(names: set[str], pack_dir: str) -> set[str]:
+    """Find the skills Hermes lists for the pack ``pack_dir``.
+
+    At the pinned commit Hermes lists a pack skill as
+    ``agent-plugin-<pack_dir>-<digest>:<skill>`` (``hermes_cli/plugins_manifest.py``).
+    A name with another namespace, or with none, is not in the pack.
+
+    Returns:
+        The skill names of that pack, each without its namespace.
+    """
+    namespace = re.compile(rf"agent-plugin-{re.escape(pack_dir)}-[0-9a-f]+")
+    found: set[str] = set()
+    for name in names:
+        space, _, skill = name.partition(":")
+        if skill and namespace.fullmatch(space):
+            found.add(skill)
+    return found
 
 
 def python_json(

@@ -2,18 +2,25 @@
 # Plugin CLI Smoke (issue #6069, REQ-047; supersedes the nightly smoke of issue #2231
 # items 3-4, ADR-071, issue #2736)
 #
-# Gates a pull request on proof that the shipped plugin loads in Codex on
-# Ubuntu, macOS, and Windows, that the repo root loads as a Pi package on
-# Ubuntu, and that the Claude CLI discovers the plugin hooks on Ubuntu. A path
+# Gates a pull request on proof that the shipped plugin loads in each host
+# that has a credential-free check: Codex on Ubuntu, macOS, and Windows, and on
+# Ubuntu the Pi package, Claude Code (hook, skill, and agent discovery), the
+# Copilot CLI plugin, the Hermes packs, and the Grok Build plugin. A path
 # filter (scripts/validation/cli_smoke_paths.py, ADR-006: decision in Python,
 # not YAML) runs the legs only when a change can affect plugin loading. The
 # "CLI Smoke Result" job always runs, so it is the one check to require.
 #
 # Every leg makes no model call and reads no credential, so none has an
 # environment or a secret (ADR-114 decision 1: an environment is for a job that
-# calls a model and reads a provider secret). The Claude and Copilot real-CLI
-# smoke legs, which ran behind the agent-claude and agent-copilot approvals, were
-# removed on 2026-11-25 with every other job gated by an agent-* environment.
+# calls a model and reads a provider secret). The Claude and Copilot legs that
+# sent a prompt, which ran behind the agent-claude and agent-copilot approvals,
+# were removed on 2026-11-25 with every other job gated by an agent-* environment.
+# The legs here send no prompt.
+#
+# The host tier matrix in README.md and docs/training/install-on-every-host.md
+# names these legs by job id. scripts/validation/check_host_tier_matrix.py fails
+# when the two tables and this job list disagree, when a leg can pass on a skip,
+# or when a leg is not wired into "CLI Smoke Result".
 #
 # Legs:
 #   - smoke-pi: one Ubuntu leg. The Pi package smoke makes no model call and
@@ -23,6 +30,15 @@
 #   - smoke-claude-hooks: one Ubuntu leg. `claude plugin details` proves the CLI
 #     still discovers the hooks in src/claude/hooks/hooks.json (REQ-048 Stop
 #     nudge, D32). It makes no model call and reads no credential.
+#   - smoke-claude-plugin: one Ubuntu leg. `claude plugin details` lists every
+#     skill and agent under src/claude, and loses one of each when a copy of the
+#     tree drops them.
+#   - smoke-copilot: one Ubuntu leg. `copilot --plugin-dir src/copilot-cli skill
+#     list --json` lists the expected skills from the shipped plugin.
+#   - smoke-hermes: one Ubuntu leg. The pinned plugin_guard rates no pack
+#     dangerous, and every pack installs, enables, and lists its skills.
+#   - smoke-grok: one Ubuntu leg. `grok plugin install` and `grok plugin
+#     validate` accept the plugin, and an installed skill script finds lib/.
 #
 # What the smokes prove:
 #   - Codex plugin-load smoke (REQ-047 AC11): `codex plugin add` installs
@@ -205,7 +221,7 @@ jobs:
 
       - name: Install uv
         # yamllint disable-line rule:line-length
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e  # v10.4.1
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           enable-cache: true
 
@@ -285,7 +301,7 @@ jobs:
 
       - name: Install uv
         # yamllint disable-line rule:line-length
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e  # v10.4.1
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           enable-cache: true
 
@@ -370,7 +386,7 @@ jobs:
 
       - name: Install uv
         # yamllint disable-line rule:line-length
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e  # v10.4.1
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           enable-cache: true
 
@@ -406,9 +422,357 @@ jobs:
           --expected-count 1
           --require-pass test_pi_package_loads_every_skill_and_a_skill_script_finds_lib
 
+  # Plugin load needs no credential and no model call: `copilot --plugin-dir
+  # src/copilot-cli skill list --json` reads the plugin tree under an empty
+  # COPILOT_HOME. The pytest step selects that one test by name, because the
+  # `copilot` marker also selects prompt tests that spend quota. No environment,
+  # no secret. The test must pass, never skip (no --allow-skip-marker).
+  smoke-copilot:
+    name: Smoke (copilot plugin load, ubuntu)
+    needs: [changes, authorize]
+    if: needs.changes.outputs.run == 'true' && needs.authorize.outputs.trusted == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      RUN_CLI_E2E: '1'
+    steps:
+      - name: Harden Runner
+        # yamllint disable-line rule:line-length
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The gate decides pass or fail, so it runs from the base commit, not the pull
+      # request tree. It is stdlib-only, so `python -I` needs no environment.
+      - name: Checkout trusted scripts from the base commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: trusted-base
+          sparse-checkout: scripts/validation/assert_smoke_ran.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Setup Python
+        # yamllint disable-line rule:line-length
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.15'
+
+      - name: Install uv
+        # yamllint disable-line rule:line-length
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        # No cache: the vendor CLI runs in this job before the post step that saves it (CWE-349).
+        with:
+          enable-cache: false
+
+      - name: Setup Node
+        # yamllint disable-line rule:line-length
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 'lts/*'
+
+      # --ignore-scripts keeps npm lifecycle scripts from running (CWE-829). npm ci
+      # installs the committed lockfile and checks every tarball integrity hash.
+      - name: Install pinned Copilot CLI
+        shell: bash
+        working-directory: .github/cli-smoke/copilot
+        env:
+          BIN_DIR: ${{ github.workspace }}/.github/cli-smoke/copilot/node_modules/.bin
+        run: |
+          npm ci --ignore-scripts
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+
+      - name: Run real-CLI plugin-load smoke (copilot)
+        shell: bash
+        run: >-
+          uv run --frozen pytest tests/e2e/test_plugin_load_smoke.py
+          -k test_copilot_plugin_loads_expected_skills
+          --junitxml=copilot-load-report.xml
+
+      - name: Assert the Copilot plugin-load smoke actually ran
+        # always(): a silent skip of the plugin-load smoke must also fail the job.
+        if: always()
+        shell: bash
+        run: >-
+          python -I trusted-base/scripts/validation/assert_smoke_ran.py
+          copilot-load-report.xml
+          --smoke-substr test_plugin_load_smoke
+          --expected-count 1
+          --require-pass test_copilot_plugin_loads_expected_skills
+
+  # Skill and agent discovery needs no credential and no model call: `claude
+  # plugin details` reads the plugin tree only, with an empty HOME. No
+  # environment, no secret. Its two tests must pass, never skip.
+  smoke-claude-plugin:
+    name: Smoke (claude skill and agent discovery, ubuntu)
+    needs: [changes, authorize]
+    if: needs.changes.outputs.run == 'true' && needs.authorize.outputs.trusted == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      RUN_CLI_E2E: '1'
+    steps:
+      - name: Harden Runner
+        # yamllint disable-line rule:line-length
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The gate decides pass or fail, so it runs from the base commit, not the pull
+      # request tree. It is stdlib-only, so `python -I` needs no environment.
+      - name: Checkout trusted scripts from the base commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: trusted-base
+          sparse-checkout: scripts/validation/assert_smoke_ran.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Setup Python
+        # yamllint disable-line rule:line-length
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.15'
+
+      - name: Install uv
+        # yamllint disable-line rule:line-length
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        # No cache: the vendor CLI runs in this job before the post step that saves it (CWE-349).
+        with:
+          enable-cache: false
+
+      - name: Setup Node
+        # yamllint disable-line rule:line-length
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 'lts/*'
+
+      # npm ci installs the committed lockfile and checks every tarball integrity
+      # hash. It runs the package's postinstall script, which puts the native
+      # binary in place: with --ignore-scripts the CLI exits with "claude native
+      # binary not installed". This job holds no credential for that script to
+      # read (CWE-829).
+      - name: Install pinned Claude CLI
+        shell: bash
+        working-directory: .github/cli-smoke/claude
+        env:
+          BIN_DIR: ${{ github.workspace }}/.github/cli-smoke/claude/node_modules/.bin
+        run: |
+          npm ci
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+
+      - name: Run real-CLI skill and agent discovery smoke (claude)
+        shell: bash
+        run: >-
+          uv run --frozen pytest tests/e2e/test_claude_plugin_discovery_smoke.py
+          -m "smoke and claude" --junitxml=plugin-discovery-report.xml
+
+      - name: Assert the skill and agent discovery smoke actually ran
+        # always(): a silent skip of the discovery smoke must also fail the job.
+        if: always()
+        shell: bash
+        run: >-
+          python -I trusted-base/scripts/validation/assert_smoke_ran.py
+          plugin-discovery-report.xml
+          --smoke-substr test_claude_plugin_discovery_smoke
+          --expected-count 2
+          --require-pass test_cli_discovers_every_shipped_skill_and_agent
+          --require-pass test_cli_inventory_loses_a_removed_skill_and_agent
+
+  # ADR-115 Decision 10: install hermes-agent at the commit hermes.yaml pins,
+  # run its plugin_guard on every pack, then install, enable, and list every
+  # pack. No model call and no credential: every command reads the packs and a
+  # scratch HERMES_HOME. The smoke fails when the installed commit differs from
+  # `hermesCommit` in templates/platforms/hermes.yaml, and
+  # tests/test_cli_smoke_host_legs.py fails when the ref below does.
+  smoke-hermes:
+    name: Smoke (hermes guard and pack install, ubuntu)
+    needs: [changes, authorize]
+    if: needs.changes.outputs.run == 'true' && needs.authorize.outputs.trusted == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      RUN_CLI_E2E: '1'
+    steps:
+      - name: Harden Runner
+        # yamllint disable-line rule:line-length
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The gate decides pass or fail, so it runs from the base commit, not the pull
+      # request tree. It is stdlib-only, so `python -I` needs no environment.
+      - name: Checkout trusted scripts from the base commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: trusted-base
+          sparse-checkout: scripts/validation/assert_smoke_ran.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Setup Python
+        # yamllint disable-line rule:line-length
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.15'
+
+      - name: Install uv
+        # yamllint disable-line rule:line-length
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        # No cache: third-party code (the Hermes dependency builds) runs in this job before
+        # the post step that would save the cache for other runs (CWE-349).
+        with:
+          enable-cache: false
+
+      - name: Checkout hermes-agent at the pinned commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: NousResearch/hermes-agent
+          ref: 63d0b94120027d487c9a5235b9ec64b696af1b26
+          path: hermes-agent
+          persist-credentials: false
+
+      # --frozen installs the dependency versions the Hermes lockfile records.
+      - name: Install pinned Hermes
+        shell: bash
+        working-directory: hermes-agent
+        run: uv sync --frozen --no-dev --python 3.14
+
+      - name: Run real-runtime pack smoke (hermes)
+        shell: bash
+        env:
+          HERMES_SMOKE_BIN: ${{ github.workspace }}/hermes-agent/.venv/bin/hermes
+        run: >-
+          uv run --frozen pytest tests/e2e/test_hermes_plugin_smoke.py -m "smoke and hermes"
+          --junitxml=hermes-pack-report.xml
+
+      - name: Assert the Hermes pack smoke actually ran
+        # always(): a silent skip of the pack smoke must also fail the job.
+        if: always()
+        shell: bash
+        run: >-
+          python -I trusted-base/scripts/validation/assert_smoke_ran.py
+          hermes-pack-report.xml
+          --smoke-substr test_hermes_plugin_smoke
+          --expected-count 13
+          --require-pass test_no_pack_is_dangerous_under_the_pinned_guard
+          --require-pass test_guard_negative_control_flags_a_dangerous_skill
+          --require-pass test_hermes_lists_every_packed_skill_with_no_loader_diagnostic
+          --require-pass test_listing_negative_control_loses_a_skill_hermes_rejects
+          --require-pass test_installed_skill_script_runs_with_plugin_root_only
+          --require-pass test_script_negative_control_fails_without_lib
+          --require-pass test_every_pack_installs_a_manifest_and_its_own_lib
+
+  # ADR-115 Decision 10: `grok plugin install` and `grok plugin validate` need
+  # no login and no model call. The vendor publishes no npm package and no
+  # checksum, so scripts/ci/install_pinned_grok.py downloads the version in
+  # .github/cli-smoke/grok/pin.json and fails unless the SHA-256 recorded there
+  # matches. No environment, no secret.
+  smoke-grok:
+    name: Smoke (grok plugin validate, ubuntu)
+    needs: [changes, authorize]
+    if: needs.changes.outputs.run == 'true' && needs.authorize.outputs.trusted == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      RUN_CLI_E2E: '1'
+    steps:
+      - name: Harden Runner
+        # yamllint disable-line rule:line-length
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The gate decides pass or fail, so it runs from the base commit, not the pull
+      # request tree. It is stdlib-only, so `python -I` needs no environment.
+      - name: Checkout trusted scripts from the base commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: trusted-base
+          sparse-checkout: scripts/validation/assert_smoke_ran.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Setup Python
+        # yamllint disable-line rule:line-length
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.15'
+
+      - name: Install uv
+        # yamllint disable-line rule:line-length
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        # No cache: third-party code (the Grok binary) runs in this job before
+        # the post step that would save the cache for other runs (CWE-349).
+        with:
+          enable-cache: false
+
+      - name: Install pinned Grok CLI
+        shell: bash
+        env:
+          BIN_DIR: ${{ runner.temp }}/grok-bin
+        run: |
+          python -I scripts/ci/install_pinned_grok.py --dest "$BIN_DIR"
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+
+      - name: Run real-CLI plugin install and validate smoke (grok)
+        shell: bash
+        run: >-
+          uv run --frozen pytest tests/e2e/test_plugin_load_smoke.py
+          -k test_grok_plugin_installs_and_runs_a_skill_script
+          --junitxml=grok-plugin-report.xml
+
+      - name: Assert the Grok plugin smoke actually ran
+        # always(): a silent skip of the plugin smoke must also fail the job.
+        if: always()
+        shell: bash
+        run: >-
+          python -I trusted-base/scripts/validation/assert_smoke_ran.py
+          grok-plugin-report.xml
+          --smoke-substr test_plugin_load_smoke
+          --expected-count 1
+          --require-pass test_grok_plugin_installs_and_runs_a_skill_script
+
   smoke-result:
     name: CLI Smoke Result
-    needs: [changes, authorize, smoke-codex, smoke-claude-hooks, smoke-pi]
+    needs:
+      - changes
+      - authorize
+      - smoke-codex
+      - smoke-claude-hooks
+      - smoke-pi
+      - smoke-copilot
+      - smoke-claude-plugin
+      - smoke-hermes
+      - smoke-grok
     # The one terminal status to require: it runs on every pull request, passes
     # when the path filter says nothing relevant changed, and otherwise demands
     # every leg. !cancelled() rather than always(): a newer push cancels the run
@@ -447,4 +811,8 @@ jobs:
           CODEX_RESULT: ${{ needs.smoke-codex.result }}
           HOOKS_RESULT: ${{ needs.smoke-claude-hooks.result }}
           PI_RESULT: ${{ needs.smoke-pi.result }}
+          COPILOT_RESULT: ${{ needs.smoke-copilot.result }}
+          CLAUDE_PLUGIN_RESULT: ${{ needs.smoke-claude-plugin.result }}
+          HERMES_RESULT: ${{ needs.smoke-hermes.result }}
+          GROK_RESULT: ${{ needs.smoke-grok.result }}
         run: python3 -I trusted-base/scripts/validation/smoke_result.py --preset plugin-cli-smoke

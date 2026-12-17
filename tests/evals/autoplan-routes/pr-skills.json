@@ -9,7 +9,7 @@
         "kind": "none",
         "route": null,
         "routes_absent": [
-          "pr-comment-responder"
+          "pr"
         ]
       },
       "rationale": "Negative control: a status-only merge question asks for a read of the merge state, so autoplan starts no skill for it. The parent's merge-verdict trigger applies when the user names the skill."
@@ -76,10 +76,32 @@
         "kind": "none",
         "route": null,
         "routes_absent": [
-          "pr-comment-responder"
+          "pr"
         ]
       },
       "rationale": "Negative control: a status-only gate question asks for a read, so autoplan starts no skill for it."
-    }
+    },
+    {"id": "lt-takeover-corporate-negative", "family": "negative-noise", "request": "Summarize this corporate takeover.", "expect": {"kind": "none", "route": null, "routes_absent": ["pr"]}, "rationale": "A mid-request mention of takeover does not invoke the PR procedure."},
+    {"id": "lt-takeover-corporate-leading-negative", "family": "negative-noise", "request": "Takeover bid by Acme Corp: summarize the email thread.", "expect": {"kind": "none", "route": null, "routes_absent": ["pr"]}, "rationale": "A description after a corporate takeover heading is not a PR target."},
+    {"id": "lt-takeover-standalone", "family": "long-tail-single-domain", "request": "takeover.", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator"]}, "rationale": "The standalone command selects the PR takeover procedure."},
+    {"id": "lt-takeover-url", "family": "long-tail-single-domain", "request": "Takeover https://github.com/octocat/Hello-World/pull/1347", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator"]}, "rationale": "A URL can name the source of a takeover."},
+    {"id": "lt-takeover-number", "family": "long-tail-single-domain", "request": "takeover 123", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator"]}, "rationale": "A PR number can be given without a prefix."},
+    {"id": "lt-pr-review-comments-direct", "family": "long-tail-single-domain", "request": "Respond to review comments on PR 12.", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator", "review"]}, "rationale": "Review-comment requests route to pr without asking for a merge verdict."},
+    {"id": "lt-takeover-numeric-forecast", "family": "negative-noise", "request": "Takeover 2026 forecast for Acme", "expect": {"kind": "none", "route": null, "routes_absent": ["pr"]}, "rationale": "A leading year followed by prose is not a bare PR number."},
+    {"id": "lt-takeover-news-url", "family": "negative-noise", "request": "Takeover https://news.example.com/acme-deal", "expect": {"kind": "none", "route": null, "routes_absent": ["pr"]}, "rationale": "A news URL is not a takeover source."},
+    {"id": "lt-takeover-email-thread", "family": "negative-noise", "request": "Takeover bid email thread: summarize the discussion.", "expect": {"kind": "none", "route": null, "routes_absent": ["pr"]}, "rationale": "An email thread is not an agent thread."},
+    {"id": "lt-takeover-short-branch", "family": "long-tail-single-domain", "request": "Takeover feature/retry-timeouts", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator"]}, "rationale": "A slash-delimited branch name identifies a source."},
+    {"id": "lt-takeover-schemeless-url", "family": "long-tail-single-domain", "request": "takeover github.com/octocat/Hello-World/pull/1347", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator"]}, "rationale": "A GitHub PR URL can omit the scheme."},
+    {"id": "lt-takeover-colon-pr", "family": "long-tail-single-domain", "request": "takeover: PR #123", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator"]}, "rationale": "A colon can separate the command and source."},
+    {"id": "lt-review-comments-document", "family": "negative-noise", "request": "Respond to review comments on my design document.", "expect": {"kind": "none", "route": null, "routes_absent": ["pr"]}, "rationale": "Review comments on a document do not identify PR work."},
+    {"id": "lt-takeover-azure-url", "family": "long-tail-single-domain", "request": "Takeover https://dev.azure.com/contoso/web/_git/web/pullrequest/123", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator"]}, "rationale": "An Azure DevOps pull request URL can name the source of a takeover."},
+    {"id": "lt-takeover-tree-url", "family": "long-tail-single-domain", "request": "Takeover https://github.com/octocat/Hello-World/tree/feature/login-fix", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator"]}, "rationale": "A GitHub branch (tree) URL can name the source of a takeover."},
+    {"id": "lt-takeover-refs-heads", "family": "long-tail-single-domain", "request": "Takeover refs/heads/feature/login-fix", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator"]}, "rationale": "A fully qualified refs/heads branch name identifies a source."},
+    {"id": "lt-takeover-slash-command", "family": "long-tail-single-domain", "request": "/takeover", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator"]}, "rationale": "The explicit slash command selects the PR takeover procedure with no target."},
+    {"id": "lt-takeover-please-agent-session", "family": "long-tail-single-domain", "request": "Please takeover the agent session.", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator"]}, "rationale": "A please prefix still counts as the command, and an agent session is a supported target."},
+    {"id": "lt-takeover-branch-offices-negative", "family": "negative-noise", "request": "Takeover the branch offices in Redmond.", "expect": {"kind": "none", "route": null, "routes_absent": ["pr"]}, "rationale": "Negative control: branch offices are a facilities phrase, not a branch target."},
+    {"id": "lt-takeover-this-thread", "family": "long-tail-single-domain", "request": "Takeover this thread.", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator"]}, "rationale": "A bare this-thread phrase at the start of the target identifies a thread source."},
+    {"id": "lt-takeover-abandoned-thread", "family": "long-tail-single-domain", "request": "Takeover the abandoned thread.", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator"]}, "rationale": "An abandoned-thread phrase identifies a thread source."},
+    {"id": "lt-pr-review-comments-pull-request-spelled-out", "family": "long-tail-single-domain", "request": "Respond to review comments on the pull request.", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator", "review"]}, "rationale": "The spelled-out pull request phrase supplies the PR context the review-comments intent requires."}
   ]
 }

@@ -35,7 +35,7 @@ def test_gates_still_run_after_a_failed_smoke(workflow_doc: dict[Any, Any]) -> N
             if str(step.get("name", "")).startswith("Assert the "):
                 gates += 1
                 assert "always()" in step["if"], (name, step["name"])
-    assert gates == 3, "one gate per CLI leg; the guard would pass vacuously otherwise"
+    assert gates == 7, "one gate per CLI leg; the guard would pass vacuously otherwise"
 
 
 def test_every_job_has_a_timeout(workflow_doc: dict[Any, Any]) -> None:
@@ -46,6 +46,10 @@ def test_every_job_has_a_timeout(workflow_doc: dict[Any, Any]) -> None:
         "smoke-codex": 20,
         "smoke-claude-hooks": 20,
         "smoke-pi": 20,
+        "smoke-copilot": 20,
+        "smoke-claude-plugin": 20,
+        "smoke-hermes": 20,
+        "smoke-grok": 20,
         "smoke-result": 5,
     }
     assert {name: job.get("timeout-minutes") for name, job in workflow_doc["jobs"].items()} == (

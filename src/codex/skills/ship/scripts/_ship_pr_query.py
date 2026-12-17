@@ -32,10 +32,11 @@ from __future__ import annotations
 
 import re
 import sys
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     import _ship_common as common
 else:
     common = sys.modules["_ship_common"]
@@ -64,7 +65,10 @@ def github_pr(root: Path) -> PrQuery | common.Completed | str:
         return _NO_OPEN_PR
     raw_author = data.get("author")
     author = raw_author if isinstance(raw_author, dict) else {}
-    draft = data.get("isDraft") if isinstance(data.get("isDraft"), bool) else None
+    draft: bool | None = None
+    match data:
+        case {"isDraft": bool() as state}:
+            draft = state
     login = str(author.get("login") or "")
     target = str(data.get("baseRefName") or "")
     return (data["number"], str(data.get("url", "")), login, draft, target)
@@ -75,6 +79,9 @@ def _ado_row_for_base(rows: list[object], base: str | None) -> object:
 
     With ``--base``, the first row that targets it; when none does, the first row,
     so ``detect`` still stops with ``base-mismatch``. Without ``--base``, the first row.
+
+    Returns:
+        The chosen row.
     """
     if base is None:
         return rows[0]
@@ -87,6 +94,9 @@ def _ado_draft(rows: list[object]) -> bool | None:
     """True only when every active PR is a draft: a push updates every PR from the branch.
 
     False when any of them is ready, None when the state of one is unknown.
+
+    Returns:
+        True when every PR is a draft, False when any PR is ready, else None.
     """
     states = [row.get("isDraft") if isinstance(row, dict) else None for row in rows]
     if any(state is False for state in states):
@@ -112,17 +122,19 @@ def ado_pr(root: Path, branch: str, base: str | None = None) -> PrQuery | common
     )
     if done.returncode != 0:
         return done
-    data = common.parse_json(done.stdout)
-    if not isinstance(data, list):
-        return "az returned no PR list"
-    if not data:
-        return _NO_OPEN_PR
-    chosen = _ado_row_for_base(data, base)
+    match common.parse_json(done.stdout):
+        case []:
+            return _NO_OPEN_PR
+        case list() as data:
+            chosen = _ado_row_for_base(data, base)
+        case _:
+            return "az returned no PR list"
     first = chosen if isinstance(chosen, dict) else {}
-    pr_id = first.get("pullRequestId")
-    if not isinstance(pr_id, int):
-        return "az returned no pullRequestId"
-    raw_repository = first.get("repository")
+    match first:
+        case {"pullRequestId": int() as pr_id}:
+            raw_repository = first.get("repository")
+        case _:
+            return "az returned no pullRequestId"
     repository = raw_repository if isinstance(raw_repository, dict) else {}
     web_url = str(repository.get("webUrl", ""))
     url = f"{web_url}/pullrequest/{pr_id}" if web_url else ""
@@ -135,8 +147,12 @@ def ado_pr(root: Path, branch: str, base: str | None = None) -> PrQuery | common
 
 
 def valid_branch(name: str) -> bool:
-    """Return whether ``name`` is a branch git accepts under ``refs/heads/``, and safe to print."""
-    if not name or len(name) > MAX_BRANCH_CHARS or name in ("HEAD", "@"):
+    """Return whether ``name`` is a branch git accepts under ``refs/heads/``, and safe to print.
+
+    Returns:
+        True when ``name`` is a valid branch name that is safe to print.
+    """
+    if not name or len(name) > MAX_BRANCH_CHARS or name in {"HEAD", "@"}:
         return False
     if name.startswith(("-", "/")) or name.endswith(("/", ".")):
         return False

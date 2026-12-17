@@ -135,10 +135,10 @@ def test_unknown_agent_exits_config_error_naming_both_locations(env, capsys):
 
 
 def test_agent_retired_into_a_skill_loads_the_skill_text(env):
-    env["REVIEW_AGENT"] = "pr-comment-responder"
+    env["REVIEW_AGENT"] = "pr"
     assert run_main(env) == 0
     system = FakeClient.last_kwargs["system"]
-    assert "name: pr-comment-responder" in system
+    assert "name: pr\n" in system
     assert system.endswith(claude.UNTRUSTED_CONTENT_NOTICE)
 
 

@@ -7,10 +7,19 @@ from pathlib import Path
 
 import pytest
 
-# tests/e2e is not on sys.path under --import-mode=importlib (no __init__.py).
+# Allow the smoke scripts to import sibling modules under --import-mode=importlib.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import local_smoke_guard
+
+
+@pytest.fixture(autouse=True)
+def _isolate_mock_claude_login(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Only live Claude tests may look up a stored login before process launch."""
+    if request.node.get_closest_marker("claude") is None:
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "mock-claude"))
 
 
 def pytest_configure(config: pytest.Config) -> None:

@@ -70,7 +70,9 @@ def _bootstrapped_scripts() -> list[str]:
         if path.is_symlink() or not path.is_file():
             continue
         text = path.read_text(encoding="utf-8")
-        if _BOOTSTRAP in text and any(probe in text for probe in _PROBES):
+        # Both review CLIs load the plugin library through their shared scanner.
+        direct = _BOOTSTRAP in text and any(probe in text for probe in _PROBES)
+        if direct or "from scan_principles_core import" in text:
             found.append(rel)
     return sorted(found)
 

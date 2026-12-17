@@ -71,7 +71,7 @@ _CANONICAL_CONTRACT_PATHS = (
     ".claude/skills/ai-agents-docs-of-record/SKILL.md",
     ".claude/skills/memory/references/gate.md",
     ".claude/skills/merge-resolver/SKILL.md",
-    ".claude/skills/pr-comment-responder/references/gates.md",
+    ".claude/skills/pr/references/gates.md",
     ".claude/skills/security-scan/references/autonomous-execution-guardrails.md",
     ".github/agents/critic.agent.md",
     ".github/agents/implementer.agent.md",

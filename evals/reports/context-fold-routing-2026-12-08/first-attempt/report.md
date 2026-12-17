@@ -65,4 +65,4 @@ From `scripts/skill_description_budget.py`, main `efdcb043f` against this branch
 ## Not run, recorded as debt
 
 - Copilot CLI arm (REQ-7) and the shown-versus-name-only split (REQ-5): no harness compares catalogs on Copilot CLI.
-- The rendered orchestrator agent still names `context-gather` in its "Graceful degradation" line (`templates/agents/orchestrator.shared.md:310`, `templates/agents/partials/orchestrator-pre-close-sequence.mustache:42`, and the six rendered copies). Changing it fires the ADR-127 agent gate, which needs an agent eval receipt; that is outside this fold. The orphan-ref scanner does not read agent files, so no gate reports it.
+- The rendered orchestrator agent still names `context-gather` in its "Graceful degradation" line (`templates/agents/orchestrator.shared.md:308`, `templates/agents/partials/orchestrator-pre-close-sequence.mustache:42`, and the six rendered copies). Changing it fires the ADR-127 agent gate, which needs an agent eval receipt; that is outside this fold. The orphan-ref scanner does not read agent files, so no gate reports it.

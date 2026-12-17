@@ -27,6 +27,11 @@ _EVAL_RUN_RECORD = re.compile(
     # The skill commits them with the branch, and JSON cannot carry an ignore
     # marker, so a later fix that moves the cited code would block the branch.
     r"|^\.project-toolkit/metrics/sol-loop/[^/]+\.json$"
+    # ADR-057 agent receipt aggregates hold the raw host result, model replies
+    # included. skillopt receipt-write hashes the parsed JSON (canonical form)
+    # and the evidence check keeps the file append-only, so no citation inside
+    # can be corrected.
+    r"|^evals/agent-rewrites/[^/]+/[^/]+/aggregate-result\.json$"
 )
 
 # Historical trees this gate exempts beyond stale_script_refs's tuple:

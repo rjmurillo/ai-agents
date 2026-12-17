@@ -433,7 +433,7 @@ def _print_summary(results: dict[str, Any]) -> None:
                 )
             if item.get("hasUnresolvedThreads"):
                 print(
-                    "    -> Has unresolved review threads, run /pr-comment-responder",
+                    "    -> Has unresolved review threads, run /pr",
                     file=sys.stderr,
                 )
 

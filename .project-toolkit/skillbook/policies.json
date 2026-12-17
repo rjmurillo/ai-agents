@@ -440,7 +440,7 @@
     },
     {
       "id": "pol-pr-responder-address-every-comment",
-      "owner_agent": "pr-comment-responder",
+      "owner_agent": "pr",
       "name": "Acknowledge and resolve every reviewer comment, tracking each to a resolution",
       "description": "Gather full comment context, acknowledge every piece of feedback, and map each comment to a resolution status before closing the review.",
       "tier": "hypothesis",
@@ -455,7 +455,7 @@
       "created_at": 1778976000,
       "last_tested_at": 0,
       "version": 1,
-      "source": "templates/skills/pr-comment-responder.SKILL.md.tmpl"
+      "source": "templates/skills/pr.SKILL.md.tmpl"
     },
     {
       "id": "pol-task-decomposer-atomic-items",

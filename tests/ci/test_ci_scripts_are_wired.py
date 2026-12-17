@@ -229,6 +229,14 @@ _NOT_WORKFLOW_INVOKED: dict[str, str] = {
         "scheduled workflow invokes the detector, while both test files verify "
         "the shared contract."
     ),
+    "pinned_grok_http.py": (
+        "Library imported by install_pinned_grok.py, which plugin-cli-smoke.yml "
+        "invokes; it holds the HTTPS fetch and has no main()."
+    ),
+    "pinned_grok_download.py": (
+        "Library imported by install_pinned_grok.py, which plugin-cli-smoke.yml "
+        "invokes; it holds the download retry loop and has no main()."
+    ),
 }
 _NOT_WORKFLOW_INVOKED.update(dict.fromkeys(_ORPHANED_BY_AGENT_JOB_REMOVAL, _ORPHANED_REASON))
 
