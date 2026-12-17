@@ -155,6 +155,27 @@ def _argv(tmp_path: Path, *head: str, dry: bool) -> list[str]:
     return [*head, "--out", str(tmp_path / "work"), *rest, *(["--dry-run"] if dry else [])]
 
 
+def _paid_refusal(
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *head: str,
+) -> tuple[int, str]:
+    """Run a paid pass the guard refuses, with no runner load and no staged root.
+
+    Returns:
+        The exit code and the standard error text.
+    """
+    monkeypatch.setattr(run, "REPO", repo)
+    monkeypatch.setattr(run, "_skills_run", lambda: pytest.fail("the runner was loaded"))
+    code = run.main(_argv(tmp_path, *head, dry=False))
+    err = capsys.readouterr().err
+    if (tmp_path / "work/root").exists():
+        pytest.fail("a refused pass built a root")
+    return code, err
+
+
 def test_a_paid_pass_with_a_dirty_tree_exits_2_and_never_loads_the_runner(
     repo: Path,
     tmp_path: Path,
@@ -162,49 +183,34 @@ def test_a_paid_pass_with_a_dirty_tree_exits_2_and_never_loads_the_runner(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     write(repo, "src/claude/agents/qa.md", "uncommitted")
-    monkeypatch.setattr(run, "REPO", repo)
-    monkeypatch.setattr(run, "_skills_run", lambda: pytest.fail("the runner was loaded"))
-    code = run.main(_argv(tmp_path, "--agent", "qa", dry=False))
-    err = capsys.readouterr().err
+    code, err = _paid_refusal(repo, tmp_path, monkeypatch, capsys, "--agent", "qa")
     if code != run.EXIT_CONFIG or "a paid pass is refused" not in err:
         pytest.fail(f"exit {code}, stderr {err!r}")
-    if (tmp_path / "work/root").exists():
-        pytest.fail("a refused pass built a root")
 
 
-def test_a_trust_pass_with_a_dirty_tree_exits_2(
+@pytest.mark.parametrize(
+    ("rel", "committed", "needle"),
+    [
+        ("evals/agents/_trust/agents/zz-probe.md", False, "uncommitted or untracked"),
+        ("evals/agents/_trust/notes.md", True, "outside the trust layout"),
+    ],
+)
+def test_a_refused_trust_pass_exits_2(
     repo: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    *,
+    rel: str,
+    committed: bool,
+    needle: str,
 ) -> None:
-    write(repo, "evals/agents/_trust/agents/zz-probe.md", "uncommitted")
-    monkeypatch.setattr(run, "REPO", repo)
-    monkeypatch.setattr(run, "_skills_run", lambda: pytest.fail("the runner was loaded"))
-    code = run.main(_argv(tmp_path, "--trust", dry=False))
-    err = capsys.readouterr().err
-    if code != run.EXIT_CONFIG or "uncommitted or untracked" not in err:
+    write(repo, rel, "stray")
+    if committed:
+        commit(repo, "stray trust file")
+    code, err = _paid_refusal(repo, tmp_path, monkeypatch, capsys, "--trust")
+    if code != run.EXIT_CONFIG or needle not in err:
         pytest.fail(f"exit {code}, stderr {err!r}")
-    if (tmp_path / "work/root").exists():
-        pytest.fail("a refused trust pass built a root")
-
-
-def test_a_trust_pass_with_a_stray_trust_file_exits_2(
-    repo: Path,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    write(repo, "evals/agents/_trust/notes.md", "stray")
-    commit(repo, "stray trust file")
-    monkeypatch.setattr(run, "REPO", repo)
-    monkeypatch.setattr(run, "_skills_run", lambda: pytest.fail("the runner was loaded"))
-    code = run.main(_argv(tmp_path, "--trust", dry=False))
-    err = capsys.readouterr().err
-    if code != run.EXIT_CONFIG or "outside the trust layout" not in err:
-        pytest.fail(f"exit {code}, stderr {err!r}")
-    if (tmp_path / "work/root").exists():
-        pytest.fail("a refused trust pass built a root")
 
 
 def test_a_dry_run_is_never_refused_for_a_dirty_tree(

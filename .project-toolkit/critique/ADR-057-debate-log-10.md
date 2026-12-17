@@ -91,3 +91,4 @@ The `/review` axes ran on `140766b932` after the debate. The edits below clarify
 - `_nul_split` replaces three copies of the NUL-split idiom. Behavior is unchanged.
 - The owner-read names stay, as Decision item 1 records. A rename touches the amendment, the ledger, and this log, so it is a separate change.
 - Line citations into `skill_rewrite_owner_read.py` in the claims ledger are re-anchored after `_nul_split` moved the functions. `evals/agents/run.py` keeps its line count, so its citations hold.
+- The two new test files were refactored to share fixtures and one helper, which clears the `code-qualities-assessment` non-redundancy regression (exit 10 before, exit 0 after). The 25 tests and every assertion stay.

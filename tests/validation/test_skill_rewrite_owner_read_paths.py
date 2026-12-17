@@ -18,57 +18,70 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_VALIDATION))
 guard = importlib.import_module("skill_rewrite_owner_read")
 
+LAYOUT_REFUSAL = "outside the trust layout"
+TRUST = "evals/agents/_trust"
 
-def _init_repo(tmp_path: Path) -> None:
+
+@pytest.fixture
+def bare(tmp_path: Path) -> Path:
     git(tmp_path, "init", "-q", "-b", "main")
     git(tmp_path, "config", "user.email", "test@example.com")
     git(tmp_path, "config", "user.name", "Test")
     write(tmp_path, "src/claude/.claude-plugin/plugin.json", "{}")
-    write(tmp_path, "evals/agents/qa/verdict-S1/prompt.md", "prompt qa")
-    write(tmp_path, "evals/agents/_trust/cases/oracle/prompt.md", "oracle")
     commit(tmp_path, "base")
+    return tmp_path
 
 
-def test_a_non_ascii_stray_file_is_refused_unquoted(tmp_path: Path) -> None:
-    _init_repo(tmp_path)
-    write(tmp_path, "evals/agents/qa/caf\u00e9.md", "extra")
-    commit(tmp_path, "non-ascii stray file")
-    reason = guard.refusal(tmp_path, "qa", trust=False)
+@pytest.fixture
+def repo(bare: Path) -> Path:
+    write(bare, "evals/agents/qa/verdict-S1/prompt.md", "prompt qa")
+    write(bare, f"{TRUST}/cases/oracle/prompt.md", "oracle")
+    commit(bare, "cases")
+    return bare
+
+
+def _reason(root: Path, agent: str | None = None, *, trust: bool = True) -> str:
+    return str(guard.refusal(root, agent, trust=trust))
+
+
+def _commit_then_refuse(root: Path, files: dict[str, str], agent: str | None = None) -> str:
+    """Commit the files, then return the refusal of a pass over that tree."""
+    for rel, text in files.items():
+        write(root, rel, text)
+    commit(root, "files under test")
+    return _reason(root, agent, trust=agent is None)
+
+
+def test_a_non_ascii_stray_file_is_refused_unquoted(repo: Path) -> None:
+    reason = _commit_then_refuse(repo, {"evals/agents/qa/caf\u00e9.md": "extra"}, "qa")
     if "outside the case layout" not in reason or "caf\u00e9.md" not in reason:
         pytest.fail(f"expected unquoted non-ASCII stray refusal, got {reason!r}")
 
 
-def _trust_reason(tmp_path: Path) -> str:
-    return str(guard.refusal(tmp_path, None, trust=True))
-
-
-def test_a_legitimate_non_ascii_case_path_is_not_refused(tmp_path: Path) -> None:
-    _init_repo(tmp_path)
-    write(tmp_path, "evals/agents/qa/verdict-S\u00e9/prompt.md", "prompt")
-    write(tmp_path, "evals/agents/qa/verdict-S\u00e9/graders/caf\u00e9.md", "grader")
-    commit(tmp_path, "non-ascii case")
-    reason = str(guard.refusal(tmp_path, "qa", trust=False))
+def test_a_legitimate_non_ascii_case_path_is_not_refused(repo: Path) -> None:
+    files = {
+        "evals/agents/qa/verdict-S\u00e9/prompt.md": "prompt",
+        "evals/agents/qa/verdict-S\u00e9/graders/caf\u00e9.md": "grader",
+    }
+    reason = _commit_then_refuse(repo, files, "qa")
     if reason:
         pytest.fail(f"refused a legitimate non-ASCII case path: {reason!r}")
 
 
-def test_a_non_ascii_trust_file_is_refused_unquoted(tmp_path: Path) -> None:
-    _init_repo(tmp_path)
-    write(tmp_path, "evals/agents/_trust/cases/oracle/caf\u00e9.md", "extra")
-    commit(tmp_path, "non-ascii trust file")
-    reason = _trust_reason(tmp_path)
-    if "outside the trust layout" not in reason or "caf\u00e9.md" not in reason:
+def test_a_non_ascii_trust_file_is_refused_unquoted(repo: Path) -> None:
+    reason = _commit_then_refuse(repo, {f"{TRUST}/cases/oracle/caf\u00e9.md": "extra"})
+    if LAYOUT_REFUSAL not in reason or "caf\u00e9.md" not in reason:
         pytest.fail(f"expected unquoted non-ASCII trust refusal, got {reason!r}")
 
 
-def test_the_allowed_trust_layout_is_accepted(tmp_path: Path) -> None:
-    _init_repo(tmp_path)
-    write(tmp_path, "evals/agents/_trust/agents/zz-probe.md", "probe")
-    write(tmp_path, "evals/agents/_trust/cases/known-bad/prompt.md", "bad")
-    write(tmp_path, "evals/agents/_trust/cases/known-bad/graders/inverted.md", "grader")
-    write(tmp_path, "evals/agents/_trust/cases/oracle/graders/token.md", "grader")
-    commit(tmp_path, "trust layout")
-    reason = _trust_reason(tmp_path)
+def test_the_allowed_trust_layout_is_accepted(repo: Path) -> None:
+    files = {
+        f"{TRUST}/agents/zz-probe.md": "probe",
+        f"{TRUST}/cases/known-bad/prompt.md": "bad",
+        f"{TRUST}/cases/known-bad/graders/inverted.md": "grader",
+        f"{TRUST}/cases/oracle/graders/token.md": "grader",
+    }
+    reason = _commit_then_refuse(repo, files)
     if reason:
         pytest.fail(f"refused the allowed trust layout: {reason!r}")
 
@@ -76,120 +89,78 @@ def test_the_allowed_trust_layout_is_accepted(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "rel",
     [
-        "evals/agents/_trust/README.md",
-        "evals/agents/_trust/notes.json",
-        "evals/agents/_trust/agents/other.md",
-        "evals/agents/_trust/agents/zz-probe.md.bak",
-        "evals/agents/_trust/agents/sub/zz-probe.md",
-        "evals/agents/_trust/cases/oracle/notes.md",
-        "evals/agents/_trust/cases/oracle/graders/sub/deep.md",
-        "evals/agents/_trust/cases/oracle/graders/token.json",
-        "evals/agents/_trust/cases/prompt.md",
-        "evals/agents/_trust/cases/oracle/split.json",
+        f"{TRUST}/README.md",
+        f"{TRUST}/notes.json",
+        f"{TRUST}/agents/other.md",
+        f"{TRUST}/agents/zz-probe.md.bak",
+        f"{TRUST}/agents/sub/zz-probe.md",
+        f"{TRUST}/cases/oracle/notes.md",
+        f"{TRUST}/cases/oracle/graders/sub/deep.md",
+        f"{TRUST}/cases/oracle/graders/token.json",
+        f"{TRUST}/cases/prompt.md",
+        f"{TRUST}/cases/oracle/split.json",
+        f"{TRUST}/cases/my case/prompt.md",
+        f"{TRUST}/cases/-flag/prompt.md",
+        f"{TRUST}/cases/oracle/graders/.hidden-name.md",
+        f"{TRUST}/cases/oracle/graders/two words.md",
+        pytest.param(
+            f"{TRUST}/cases/oracle/graders/a\nb.md",
+            marks=pytest.mark.skipif(
+                sys.platform == "win32", reason="Windows cannot create this name"
+            ),
+        ),
     ],
 )
-def test_a_tracked_file_outside_the_trust_layout_is_refused(tmp_path: Path, rel: str) -> None:
-    _init_repo(tmp_path)
-    write(tmp_path, rel, "extra")
-    commit(tmp_path, "stray trust file")
-    reason = _trust_reason(tmp_path)
-    if "outside the trust layout" not in reason or rel not in reason:
-        pytest.fail(f"expected a trust layout refusal naming {rel}, got {reason!r}")
+def test_a_tracked_file_outside_the_trust_layout_is_refused(repo: Path, rel: str) -> None:
+    reason = _commit_then_refuse(repo, {rel: "extra"})
+    if LAYOUT_REFUSAL not in reason or repr(rel)[1:-1] not in reason:
+        pytest.fail(f"expected a trust layout refusal naming {rel!r}, got {reason!r}")
 
 
-def test_a_trust_stray_file_does_not_refuse_an_agent_pass(tmp_path: Path) -> None:
-    _init_repo(tmp_path)
-    write(tmp_path, "evals/agents/_trust/README.md", "extra")
-    commit(tmp_path, "stray trust file")
-    reason = str(guard.refusal(tmp_path, "qa", trust=False))
+def test_a_trust_stray_file_does_not_refuse_an_agent_pass(repo: Path) -> None:
+    reason = _commit_then_refuse(repo, {f"{TRUST}/README.md": "extra"}, "qa")
     if reason:
         pytest.fail(f"a trust stray file refused an agent pass: {reason!r}")
 
 
-def test_a_trust_pass_lists_at_most_five_stray_files(tmp_path: Path) -> None:
-    _init_repo(tmp_path)
-    for n in range(7):
-        write(tmp_path, f"evals/agents/_trust/stray-{n}.md", "extra")
-    commit(tmp_path, "many stray trust files")
-    reason = _trust_reason(tmp_path)
+def test_a_trust_pass_lists_at_most_five_stray_files(repo: Path) -> None:
+    reason = _commit_then_refuse(repo, {f"{TRUST}/stray-{n}.md": "extra" for n in range(7)})
     if "stray-4.md" not in reason or "stray-5.md" in reason:
         pytest.fail(f"expected five listed stray files, got {reason!r}")
 
 
-def test_trust_probe_name_matches_the_runner(tmp_path: Path) -> None:
+def test_trust_probe_name_matches_the_runner(repo: Path) -> None:
     runner = (REPO_ROOT / "evals" / "agents" / "run.py").read_text(encoding="utf-8")
     match = re.search(r'^TRUST_AGENT = "([^"]+)"$', runner, re.MULTILINE)
     if match is None:
         pytest.fail("evals/agents/run.py defines no TRUST_AGENT")
-    _init_repo(tmp_path)
-    write(tmp_path, f"evals/agents/_trust/agents/{match.group(1)}.md", "probe")
-    commit(tmp_path, "runner probe")
-    reason = _trust_reason(tmp_path)
-    if "outside the trust layout" in reason:
+    reason = _commit_then_refuse(repo, {f"{TRUST}/agents/{match.group(1)}.md": "probe"})
+    if reason:
         pytest.fail(f"the layout refuses the runner probe {match.group(1)!r}: {reason!r}")
 
 
-def test_the_tracked_trust_tree_matches_the_allowed_layout(tmp_path: Path) -> None:
-    listing = git(REPO_ROOT, "ls-files", "-z", "evals/agents/_trust")
+def test_the_tracked_trust_tree_matches_the_allowed_layout(repo: Path) -> None:
+    listing = git(REPO_ROOT, "ls-files", "-z", TRUST)
     tracked = [p for p in listing.split("\0") if p]
     if not tracked:
         pytest.fail("the repository tracks no files under evals/agents/_trust")
-    _init_repo(tmp_path)
-    for rel in tracked:
-        write(tmp_path, rel, "x")
-    commit(tmp_path, "mirror of the tracked trust tree")
-    reason = _trust_reason(tmp_path)
-    if "outside the trust layout" in reason:
+    reason = _commit_then_refuse(repo, dict.fromkeys(tracked, "x"))
+    if LAYOUT_REFUSAL in reason:
         pytest.fail(f"the tracked _trust tree holds files outside the layout: {reason!r}")
 
 
-@pytest.mark.parametrize(
-    "rel",
-    [
-        "evals/agents/_trust/cases/my case/prompt.md",
-        "evals/agents/_trust/cases/-flag/prompt.md",
-        "evals/agents/_trust/cases/oracle/graders/.hidden-name.md",
-        "evals/agents/_trust/cases/oracle/graders/two words.md",
-    ],
-)
-def test_a_trust_name_outside_the_safe_character_set_is_refused(tmp_path: Path, rel: str) -> None:
-    _init_repo(tmp_path)
-    write(tmp_path, rel, "extra")
-    commit(tmp_path, "unsafe trust name")
-    reason = _trust_reason(tmp_path)
-    if "outside the trust layout" not in reason:
-        pytest.fail(f"expected a trust layout refusal for {rel!r}, got {reason!r}")
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows cannot create these names")
-def test_a_newline_in_a_trust_file_name_is_refused(tmp_path: Path) -> None:
-    _init_repo(tmp_path)
-    write(tmp_path, "evals/agents/_trust/cases/oracle/graders/a\nb.md", "extra")
-    commit(tmp_path, "newline name")
-    reason = _trust_reason(tmp_path)
-    if "outside the trust layout" not in reason:
-        pytest.fail(f"expected a trust layout refusal for a newline name, got {reason!r}")
-
-
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows symlinks need privileges")
-def test_a_tracked_symlink_at_an_allowed_trust_name_is_refused(tmp_path: Path) -> None:
-    _init_repo(tmp_path)
-    link = tmp_path / "evals/agents/_trust/cases/oracle/graders/token.md"
+def test_a_tracked_symlink_at_an_allowed_trust_name_is_refused(repo: Path) -> None:
+    link = repo / TRUST / "cases/oracle/graders/token.md"
     link.parent.mkdir(parents=True)
-    link.symlink_to(tmp_path / "evals/agents/_trust/cases/oracle/prompt.md")
-    commit(tmp_path, "symlink grader")
-    reason = _trust_reason(tmp_path)
-    if "non-regular" not in reason or "outside the trust layout" in reason:
+    link.symlink_to(repo / TRUST / "cases/oracle/prompt.md")
+    reason = _commit_then_refuse(repo, {})
+    if "non-regular" not in reason or LAYOUT_REFUSAL in reason:
         pytest.fail(f"expected the regular-input refusal, got {reason!r}")
 
 
-def test_an_empty_trust_tree_passes_the_layout_check(tmp_path: Path) -> None:
+def test_an_empty_trust_tree_passes_the_layout_check(bare: Path) -> None:
     """The layout is an allowlist: a missing probe fails later, in `build_trust_root`."""
-    git(tmp_path, "init", "-q", "-b", "main")
-    git(tmp_path, "config", "user.email", "test@example.com")
-    git(tmp_path, "config", "user.name", "Test")
-    write(tmp_path, "src/claude/.claude-plugin/plugin.json", "{}")
-    commit(tmp_path, "no trust tree")
-    reason = str(guard.refusal(tmp_path, None, trust=True))
-    if "outside the trust layout" in reason:
+    reason = _reason(bare)
+    if LAYOUT_REFUSAL in reason:
         pytest.fail(f"an empty trust tree was listed as stray: {reason!r}")
