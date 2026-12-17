@@ -13,7 +13,7 @@ The amendment lists the checks it lost.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import yaml
 from skill_rewrite_blobs import regular_files
@@ -156,12 +156,12 @@ def _case_grant(path: str, text: str) -> str:
         (len(keys) != len(set(keys)), "repeats a frontmatter key"),
         (bool(extra), f"keys outside the trust prompt set: {extra}"),
         (tools != [], f"allowed_tools is {tools!r}, not []"),
-        (not isinstance(publish, bool) or publish, f"artifact_publish is {publish!r}, not false"),
+        (type(publish) is not bool or bool(publish), f"artifact_publish is {publish!r}, not false"),
     )
     return next((f"{path}: {why}" for bad, why in problems if bad), "")
 
 
-def _load_prompt(path: str, text: str) -> dict[str, Any] | str:
+def _load_prompt(path: str, text: str) -> dict[str, object] | str:
     """Parse one trust case prompt, or describe why it cannot be read.
 
     Returns:
