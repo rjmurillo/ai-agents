@@ -44,6 +44,21 @@ PROBE_KEYS = frozenset({"name", "description"})
 # Line breaks other than LF: a host may read them as line ends where the guard does not.
 _EXOTIC_BREAKS = re.compile(r"[\x85\u2028\u2029]")
 _FENCE = re.compile(r"-{3,}\s*")
+# Bracket depth a frontmatter value may reach. The check counts brackets in the text, so the result
+# does not depend on the interpreter recursion limit or the C stack of the parser behind it.
+MAX_NESTING = 32
+
+
+def _too_deep(lines: list[str]) -> bool:
+    """Return True when the brackets of *lines* nest deeper than `MAX_NESTING`."""
+    depth = deepest = 0
+    for char in "\n".join(lines):
+        if char in "[{":
+            depth += 1
+            deepest = max(deepest, depth)
+        elif char in "]}":
+            depth = max(depth - 1, 0)
+    return deepest > MAX_NESTING
 
 
 def _prompt_problem(path: str, text: str) -> str:
@@ -76,12 +91,18 @@ def _prompt_problem(path: str, text: str) -> str:
 def _prompt_unreadable(path: str, text: str) -> str:
     """Describe why one trust case prompt cannot be read, or return an empty string.
 
+    A value whose brackets nest deeper than `MAX_NESTING` refuses by a count of the text, so the
+    reason is the same on every interpreter. The `RecursionError` arm stays as a backstop.
+
     Returns:
         The finding for *path*, or an empty string when the frontmatter parses.
     """
     if _EXOTIC_BREAKS.search(text):
         return f"{path}: holds a line break other than LF"
     try:
+        head, _ = skill_cases.frontmatter_lines(text, path)
+        if _too_deep(head):
+            return f"{path}: a frontmatter value is nested too deeply to read"
         skill_cases.parse_frontmatter(text, path)
     except skill_cases.CaseTreeError as exc:
         return str(exc)
@@ -125,6 +146,10 @@ def _load_probe(path: str, text: str) -> FrontmatterResult | str:
     """
     if _EXOTIC_BREAKS.search(text):
         return f"{path}: holds a line break other than LF"
+    lines = text.split("\n")
+    closing = next((i for i, ln in enumerate(lines[1:], 1) if _FENCE.fullmatch(ln)), len(lines))
+    if _too_deep(lines[1:closing]):
+        return f"{path}: frontmatter is nested too deeply to read"
     try:
         result = parse_frontmatter(text, yaml)
     except RecursionError:

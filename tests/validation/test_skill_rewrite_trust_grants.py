@@ -115,6 +115,12 @@ def _twice(first: str, last: str) -> str:
 
 
 _BASH = 'allowed_tools: ["Bash"]\n'
+
+
+def _nest(depth: int) -> str:
+    return "[" * depth + "]" * depth
+
+
 GRANT_CASES: dict[str, tuple[str, str, str]] = {
     "tool": _o(_prompt(allowed_tools='["Bash"]'), "allowed_tools is ['Bash']"),
     "string": _o(_prompt(allowed_tools='"Bash"'), "allowed_tools is 'Bash'"),
@@ -138,6 +144,12 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
     ),
     "system-prompt": _o(_prompt(append_system_prompt='"x"'), "['append_system_prompt']"),
     "deep-json": _o(f"---\nallowed_tools: {_DEEP}\n---\n", "nested too deeply"),
+    "json-over-limit": _o(
+        f"---\nallowed_tools: {_nest(grants.MAX_NESTING + 1)}\n---\n", "nested too deeply"
+    ),
+    "json-at-limit": _o(
+        f"---\nallowed_tools: {_nest(grants.MAX_NESTING)}\n---\n", "allowed_tools is [["
+    ),
     "probe-tool": _p(f"{_PROBE_HEAD}tools: Read\n---\n", "['tools']"),
     "probe-empty": _p(f"{_PROBE_HEAD}tools: []\n---\n", "['tools']"),
     "probe-variant": _p(f"{_PROBE_HEAD}Tools: Read\n---\n", "['Tools']"),
@@ -147,6 +159,9 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
     "probe-no-block": _p("You are a probe.\n", "does not parse (ABSENT)"),
     "probe-dup-key": _p("---\ntools: a\ntools: b\n---\n", "does not parse"),
     "probe-deep": _p(f"---\nname: {_DEEP}\n---\n", "nested too deeply"),
+    "probe-over-limit": _p(
+        f"---\nname: {_nest(grants.MAX_NESTING + 1)}\n---\n", "nested too deeply"
+    ),
     "probe-crlf": _p(TRUST_PROBE.replace("\n", "\r\n"), "not exactly ---"),
     "probe-long-fence": _p(f"{_PROBE_HEAD}----\ntools: Bash\n---\nb\n", "not exactly ---"),
     "probe-mixed-keys": _p("---\nname: zz\n1: x\ntools: y\n---\n", "['1', 'tools']"),
