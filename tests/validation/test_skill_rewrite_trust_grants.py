@@ -192,6 +192,14 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
         f"---\nname: zz\ntools: {_nest_with_closers_in_strings(grants.MAX_NESTING + 1)}\n---\n",
         "nested too deeply",
     ),
+    "probe-many-keys": _p(
+        "---\nname: zz\n" + "".join(f"k{i}: 1\n" for i in range(grants.MAX_LINES)) + "---\n",
+        "too long to read",
+    ),
+    "prompt-many-keys": _o(
+        "---\n" + "".join(f"k{i}: 1\n" for i in range(grants.MAX_LINES + 1)) + "---\n",
+        "too long to read",
+    ),
     "probe-quotes-hide-brackets": _p(
         f'---\nname: zz\ntools: [a"b, {_nest(grants.MAX_NESTING + 1)}, c"d]\n---\n',
         "nested too deeply",
@@ -238,7 +246,7 @@ def test_a_hostile_line_is_scanned_in_linear_time(pairs: str, json_values: bool)
     start = time.perf_counter()
     grants._unreadable([pairs], json_values=json_values)
     if time.perf_counter() - start > 2.0:
-        pytest.fail("the nesting scan took more than 2 seconds on an 80 KB line")
+        pytest.fail("the nesting scan took more than 2 seconds on a long line")
 
 
 @pytest.mark.parametrize("rel", [ORACLE, PROBE])

@@ -52,6 +52,9 @@ _JSON_STRING = re.compile(r'"(?:[^"\\\n]|\\.?)*"?')
 _LONG_NUMBER = re.compile(r"\d{1001,}")
 # Bracket depth a frontmatter value may reach.
 MAX_NESTING = 32
+# Frontmatter lines a trust file may hold. The loader of the probe compares every key with each
+# earlier key, so a hostile file of thousands of keys would stall the check.
+MAX_LINES = 100
 _NESTED = "a value is nested too deeply to read"
 
 
@@ -76,9 +79,11 @@ def _unreadable(lines: list[str], *, json_values: bool) -> str:
     which is never less than the depth.
 
     Returns:
-        A clause for a number of more than 1000 digits or brackets nested deeper than
-        `MAX_NESTING`, else an empty string.
+        A clause for more than `MAX_LINES` lines, a number of more than 1000 digits, or brackets
+        nested deeper than `MAX_NESTING`, else an empty string.
     """
+    if len(lines) > MAX_LINES:
+        return "the frontmatter is too long to read"
     text = "\n".join(lines)
     if json_values:
         text = _JSON_STRING.sub('""', text)
