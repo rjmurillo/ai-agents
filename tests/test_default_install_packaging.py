@@ -47,48 +47,32 @@ def frontmatter_keys(text: str) -> list[str]:
     try:
         block = yaml.safe_load("\n".join(rest[: rest.index("---")]))
     except yaml.YAMLError:
-        # unread_skills reports all affected skill names in one failure.
+        # The install check reports all affected skill names in one failure.
         return []
     return [str(name).lower() for name in block] if isinstance(block, dict) else []
 
 
-def hidden_skills(tree: Path) -> list[str]:
-    """Name each skill under `tree` whose frontmatter holds the key.
-
-    The value and the letter case of the key do not matter.
+def scan_skills(tree: Path) -> tuple[list[str], list[str]]:
+    """Read every skill once, including those in nested plugin folders.
 
     Returns:
-        The folder name of each such skill, sorted.
+        Hidden and unreadable skill folders, relative to the skills root.
     """
-    return sorted(
-        skill_md.parent.name
-        for skill_md in tree.glob("skills/*/SKILL.md")
-        if KEY in frontmatter_keys(skill_md.read_text(encoding="utf-8"))
-    )
-
-
-def unread_skills(tree: Path) -> list[str]:
-    """Name each skill under `tree` whose frontmatter this file cannot read.
-
-    The key check cannot see such a skill, so the shipped trees must hold none.
-
-    Returns:
-        The folder name of each such skill, sorted.
-    """
-    return sorted(
-        skill_md.parent.name
-        for skill_md in tree.glob("skills/*/SKILL.md")
-        if not frontmatter_keys(skill_md.read_text(encoding="utf-8"))
-    )
+    root = tree / "skills"
+    skills = {
+        path.parent.relative_to(root).as_posix(): frontmatter_keys(path.read_text(encoding="utf-8"))
+        for path in sorted(root.rglob("SKILL.md"))
+    }
+    expect(f"{tree} has no skills", ok=bool(skills))
+    hidden = [name for name, keys in skills.items() if KEY in keys]
+    unread = [name for name, keys in skills.items() if not keys]
+    return hidden, unread
 
 
 @pytest.mark.parametrize("host", sorted(HOSTS))
 def test_no_shipped_skill_hides_from_the_model(host: str) -> None:
-    tree = REPO / HOSTS[host][1]
-    expect(f"{tree} has no skills", ok=any(tree.glob("skills/*/SKILL.md")))
-    unread = unread_skills(tree)
+    hidden, unread = scan_skills(REPO / HOSTS[host][1])
     expect(f"{host}: no frontmatter read for {unread}", ok=not unread)
-    hidden = hidden_skills(tree)
     expect(
         f"{host}: {hidden} set {KEY}. The full plugin is the default install; a hidden "
         "skill needs a new amendment to ADR-064 (amendment 2026-12-15, decision 2)",
@@ -103,16 +87,19 @@ def test_the_scan_finds_the_key_and_names_an_unread_file(tmp_path: Path, line: s
     skills = {
         "open": "---\nname: open\n---\nbody\n",
         "shut": f"---\nname: shut\n{line}\n---\nbody\n",
+        "pack/nested/shut": f"---\nname: shut\n{line}\n---\nbody\n",
+        "pack/nested/broken": "---\nname: [invalid\n---\nbody\n",
         "bare": "A skill file with no frontmatter.\n",
         "broken": "---\nname: [invalid\n---\nbody\n",
     }
     for name, text in skills.items():
         (tmp_path / "skills" / name).mkdir(parents=True)
         (tmp_path / "skills" / name / "SKILL.md").write_text(text, encoding="utf-8")
-    found = hidden_skills(tmp_path)
-    expect(f"expected ['shut'], got {found}", ok=found == ["shut"])
-    unread = unread_skills(tmp_path)
-    expect(f"expected ['bare', 'broken'], got {unread}", ok=unread == ["bare", "broken"])
+    found, unread = scan_skills(tmp_path)
+    expect(f"unexpected hidden skills: {found}", ok=found == ["pack/nested/shut", "shut"])
+    expect(
+        f"unexpected unread skills: {unread}", ok=unread == ["bare", "broken", "pack/nested/broken"]
+    )
 
 
 def test_a_fence_is_a_whole_line() -> None:
