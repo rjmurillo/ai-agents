@@ -16,7 +16,7 @@ Coverage:
   block that raises ends the running workers at once and does not wait for
   their gates; a ``worker_state`` that raises leaves a pool that still works.
 - edge: ``--jobs 1`` opens no pool, prints nothing, and never computes worker
-  state; a platform with no ``forkserver`` opens no pool and says so; the
+  state; a platform without POSIX alarms opens no pool and says so; the
   refusal note prints once, however many gates the pool refuses.
 
 ``TestNoResultFromTheWorker`` and ``TestABlockThatRaises`` start real worker
@@ -83,9 +83,7 @@ def _wait_until(done: Callable[[], bool], seconds: float) -> bool:
     return True
 
 
-@pytest.mark.skipif(
-    "forkserver" not in multiprocessing.get_all_start_methods(), reason="requires forkserver"
-)
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
 class TestNoResultFromTheWorker:
     @staticmethod
     def test_a_dead_worker_runs_its_gate_in_the_caller_and_says_so(
@@ -169,9 +167,7 @@ class TestNoResultFromTheWorker:
         )
 
 
-@pytest.mark.skipif(
-    "forkserver" not in multiprocessing.get_all_start_methods(), reason="requires forkserver"
-)
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
 class TestABlockThatRaises:
     """The block raised, so nobody reads the gates that are still running.
 
@@ -287,9 +283,7 @@ class TestNoPool:
         expect(str(error) in note, "str(error) in note")
 
     @staticmethod
-    @pytest.mark.skipif(
-        "forkserver" not in multiprocessing.get_all_start_methods(), reason="requires forkserver"
-    )
+    @pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
     def test_workers_adopt_the_caller_state_before_their_first_gate() -> None:
         calls: list[int] = []
 
@@ -310,9 +304,7 @@ class TestNoPool:
         expect_equal(gates.ADOPTED, [])
 
     @staticmethod
-    @pytest.mark.skipif(
-        "forkserver" not in multiprocessing.get_all_start_methods(), reason="requires forkserver"
-    )
+    @pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
     def test_worker_state_that_raises_leaves_a_pool_that_works(
         capfd: pytest.CaptureFixture[str],
     ) -> None:

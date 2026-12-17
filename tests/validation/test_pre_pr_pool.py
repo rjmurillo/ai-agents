@@ -4,7 +4,7 @@ The pre-push ``pre-pr-validation`` job ran its gates one after another and was
 the largest part of a push. ``pre_pr_pool`` starts each gate in a worker
 process, and the runner still reads the results in sequence order.
 
-The tests in ``TestRealWorkers`` start real ``forkserver`` workers on the gate
+The tests in ``TestRealWorkers`` start real spawned workers on the gate
 table in ``pre_pr_pool_gates.py``, because the claims are about a process
 boundary: output held in another process, an exception raised in this one.
 ``TestWorkerEntry`` and ``TestWorkerStart`` call the worker's functions in this
@@ -83,9 +83,7 @@ def _descriptor(number: int) -> tuple[int, int]:
     return status.st_dev, status.st_ino
 
 
-@pytest.mark.skipif(
-    "forkserver" not in multiprocessing.get_all_start_methods(), reason="requires forkserver"
-)
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
 class TestRealWorkers:
     """Claims about the process boundary, checked with real worker processes."""
 
@@ -252,7 +250,6 @@ class TestWorkerStart:
         pre_pr_pool_worker.start_worker(
             lambda *state: adopted.append((*state, os.environ["SKIP_AUTOFIX"])),
             ("cache", "notes"),
-            {},
         )
 
         expect_equal(adopted, [("cache", "notes", "1")])
@@ -263,7 +260,7 @@ class TestWorkerStart:
         started = threading.Event()
         monkeypatch.setattr(pre_pr_pool_worker, "watch_caller", started.set)
 
-        pre_pr_pool_worker.start_worker(None, (), {})
+        pre_pr_pool_worker.start_worker(None, ())
 
         expect(started.wait(timeout=5), "started.wait(timeout=5)")
 

@@ -10,13 +10,14 @@ included, when the gate fails.
 from __future__ import annotations
 
 import contextlib
-import io
 import sys
+import tempfile
 import threading
 from types import TracebackType
 
 #: Seconds a held gate may run before its name is printed anyway.
 SLOW_AFTER_SECONDS = 30.0
+_BUFFER_BYTES = 64 * 1024
 
 
 class HeldOutput:
@@ -38,7 +39,17 @@ class HeldOutput:
     def __init__(self, enabled: bool, label: str = "") -> None:
         self._label = label
         self._stdout = sys.stdout
-        self._buffer = io.StringIO() if enabled else None
+        self._buffer = (
+            tempfile.SpooledTemporaryFile(
+                max_size=_BUFFER_BYTES,
+                mode="w+",
+                encoding="utf-8",
+                errors="surrogatepass",
+                newline="",
+            )
+            if enabled
+            else None
+        )
         self._redirect = (
             contextlib.redirect_stdout(self._buffer) if self._buffer is not None else None
         )
@@ -53,7 +64,11 @@ class HeldOutput:
             self._redirect.__enter__()
             self._timer = threading.Timer(SLOW_AFTER_SECONDS, self._announce_slow)
             self._timer.daemon = True
-            self._timer.start()
+            try:
+                self._timer.start()
+            except (RuntimeError, OSError):
+                self._timer = None
+                self._stdout.write(f"[RUNNING] {self._label} (slow timer unavailable)\n")
         return self
 
     def __exit__(
@@ -72,7 +87,15 @@ class HeldOutput:
             # reaches the caller's release, so its output is written here.
             self.release()
 
+    def discard(self) -> None:
+        """Close the spool without printing a quiet gate."""
+        if self._buffer is not None:
+            self._buffer.close()
+
     def release(self) -> None:
         """Write everything held to the real stdout."""
         if self._buffer is not None:
-            self._stdout.write(self._buffer.getvalue())
+            with self._buffer as stream:
+                stream.seek(0)
+                while chunk := stream.read(_BUFFER_BYTES):
+                    self._stdout.write(chunk)

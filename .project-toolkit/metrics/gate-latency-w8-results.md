@@ -77,7 +77,8 @@ pair. The table covers scored runs. No run ended with a one-minute load above 32
 | `workflows`, warm | B, after | 5 | 1.26, 6.59, 8.00 | 1, 2, 10 | 9.25 | 0 |
 
 The run order was A then B for each pair. Arm B started at a lower
-median load than A in all four samples. Each arm could affect the load
+median load than A in both Python samples and in Markdown. In workflows,
+arm B started at 6.59 versus 6.31 for arm A. Each arm could affect the load
 the next run saw. The comparison does not isolate that effect. Only
 one run waited for load to drop, for 15 s in the cold Python sample.
 See `gate-latency-w8/load-record.json` for all 72 runs.

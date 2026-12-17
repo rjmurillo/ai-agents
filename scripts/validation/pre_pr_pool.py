@@ -12,9 +12,9 @@ the pool refused the work, the result would not cross the process boundary)
 runs in the calling process, and a note on standard error names it.
 A pool timeout fails validation and stops the workers instead.
 
-Workers start with ``forkserver``, as ``scripts/validation/ordered_process_pool.py``
-does: the caller may hold threads, and ``fork`` would copy their locks.
-``spawn`` is also safe and was not measured. A worker imports the gate table
+POSIX workers start with ``spawn`` so each process inherits the current
+environment at launch. No worker waits for a forkserver to report its PID.
+A worker imports the gate table
 by name, so the caller passes where the table lives (a module name and an
 attribute), never a closure.
 
@@ -30,6 +30,7 @@ import logging
 import multiprocessing
 import os
 import shutil
+import signal
 import sys
 import tempfile
 import threading
@@ -50,6 +51,7 @@ from scripts.validation.pre_pr_pool_worker import (
 
 if TYPE_CHECKING:
     import argparse
+    from types import FrameType
     from typing import TextIO
 
     from scripts.validation.evidence import GateResult
@@ -63,6 +65,7 @@ logger = logging.getLogger(__name__)
 
 # Reserve 30 s of the hook's 240 s run budget for cleanup and reporting.
 POOL_SECONDS = 210.0
+START_SECONDS = 30.0
 _T = TypeVar("_T")
 
 
@@ -76,8 +79,12 @@ def _replay(stream: str | Path, destination: TextIO) -> None:
     stream.unlink()
 
 
+class PoolTimeoutError(TimeoutError):
+    """A pool deadline expired without a gate completion time."""
+
+
 class PoolDeadline:
-    """One deadline for result waits, refusal cleanup and ordinary shutdown."""
+    """One deadline for startup, result waits and shutdown."""
 
     def __init__(self) -> None:
         self._end = time.monotonic() + POOL_SECONDS
@@ -88,6 +95,47 @@ class PoolDeadline:
         """Whether a wait has already exceeded this pool's deadline."""
         return self._expired
 
+    @contextlib.contextmanager
+    def startup(self) -> Generator[None, None, None]:
+        """Interrupt submit in the caller so it unwinds the executor lock.
+
+        A thread waiting to terminate the executor needs the same lock as
+        submit. Only the main thread can install the temporary alarm. Leave
+        periodic and earlier alarms alone and refuse that submission.
+
+        Yields:
+            One bounded call to the executor.
+        """
+
+        def interrupt(_signum: int, _frame: FrameType | None) -> None:
+            self._expired = True
+            message = "Worker pool deadline exceeded during startup"
+            raise PoolTimeoutError(message)
+
+        start = time.monotonic()
+        limit = min(START_SECONDS, self._end - start)
+        if limit <= 0:
+            interrupt(0, None)
+        if signal.SIGALRM in signal.pthread_sigmask(signal.SIG_BLOCK, []):
+            message = "Worker startup alarm is blocked"
+            raise RuntimeError(message)
+        prior = signal.getsignal(signal.SIGALRM)
+        remaining, interval = signal.getitimer(signal.ITIMER_REAL)
+        if prior is None or interval or 0 < remaining <= limit:
+            message = "Caller alarm conflicts with worker startup"
+            raise RuntimeError(message)
+        signal.signal(signal.SIGALRM, interrupt)
+        try:
+            signal.setitimer(signal.ITIMER_REAL, limit)
+            yield
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, prior)
+            if remaining:
+                signal.setitimer(
+                    signal.ITIMER_REAL, max(1e-6, remaining - (time.monotonic() - start))
+                )
+
     def read(self, future: Future[_T], name: str) -> _T:
         """Wait only for the remaining time, even when the runner catches failures.
 
@@ -95,7 +143,7 @@ class PoolDeadline:
             The completed result.
 
         Raises:
-            TimeoutError: The pool ran out of time.
+            PoolTimeoutError: The pool ran out of time.
         """
         # The runner records the timeout and continues in sequence order.
         # Later results may already hold diagnostics from completed gates.
@@ -108,7 +156,7 @@ class PoolDeadline:
             else:
                 message = f"Worker pool deadline exceeded while waiting for {name}"
             self._expired = True
-            raise TimeoutError(message) from exc
+            raise PoolTimeoutError(message) from exc
 
 
 def note(message: str) -> None:
@@ -217,7 +265,12 @@ class GatePool:
             else:
                 done.set_result(None)
 
-        threading.Thread(target=drain, name="pre-pr-drain", daemon=True).start()
+        try:
+            threading.Thread(target=drain, name="pre-pr-drain", daemon=True).start()
+        except (RuntimeError, OSError) as error:
+            self._executor.terminate_workers()
+            note(f"--jobs: cannot start shutdown thread ({type(error).__name__}). Stopped workers.")
+            return
         try:
             self._deadline.read(done, "worker shutdown")
         except BaseException:
@@ -241,26 +294,30 @@ class GatePool:
         a gate that still waits behind them is cancelled, or never reaches a
         worker, and runs in this process.
 
-        A refusal can also break the pool: a forkserver that cannot fork ends,
-        and the executor then stops its workers and does not wait for them. In
-        that case, as after a worker that died, a gate can run here while its
+        A refusal can also break the pool. The executor can then stop its
+        workers without waiting for them. In that case, as after a worker
+        that died, a gate can run here while its
         stopped worker still unwinds, for at most the worker's stop time limit.
         The caller starts in workers only gates that do not rewrite the tree
         (``pre_pr_jobs``), so the two runs read the same files.
 
         Returns:
             A callable that waits for the gate or executes it locally.
+
+        Raises:
+            PoolTimeoutError: Launch exceeded its deadline.
         """
         if self._closed:
             return inline
         try:
-            future = self._executor.submit(
-                run_gate, self._registry, index, self._repo_root, self._args, self._directory
-            )
+            with self._deadline.startup():
+                future = self._executor.submit(
+                    run_gate, self._registry, index, self._repo_root, self._args, self._directory
+                )
+        except PoolTimeoutError:
+            raise
         except Exception as refused:
             logger.debug("Pool submission failed for gate %s", index, exc_info=True)
-            # Not a list of types: a forkserver that cannot fork answers with
-            # ``EOFError``, and no list of what a start method raises is given.
             note(
                 f"--jobs: the worker pool takes no more gates ({type(refused).__name__}); "
                 "the gates not yet started run in this process."
@@ -300,7 +357,7 @@ def open_gate_pool(
     """Yield a :class:`GatePool` of ``jobs`` workers, or ``None`` to run serially.
 
     ``None`` when ``jobs`` is 1 or less, and, with a note, when the platform
-    has no ``forkserver`` start method (Windows) or the pool cannot be created.
+    lacks POSIX alarms, the caller is a background thread or setup fails.
 
     ``worker_state`` is called just before the pool is created, so a pool that
     then cannot start has called it too. It returns an importable function and
@@ -318,21 +375,18 @@ def open_gate_pool(
         return
     with contextlib.ExitStack() as stack:
         try:
-            context = multiprocessing.get_context("forkserver")
+            context = multiprocessing.get_context("spawn")
+            if os.name != "posix" or threading.current_thread() is not threading.main_thread():
+                message = "worker startup needs the POSIX main thread"
+                raise ValueError(message)
             directory = stack.enter_context(tempfile.TemporaryDirectory(prefix="pre-pr-"))
             executor = ProcessPoolExecutor(
                 max_workers=jobs,
                 mp_context=context,
                 initializer=start_worker,
-                initargs=(
-                    *_computed(worker_state),
-                    {
-                        key: os.environ.get(key)
-                        for key in ("REVIEW_MARKER_ENFORCED", "CI", "GITHUB_ACTIONS")
-                    },
-                ),
+                initargs=_computed(worker_state),
             )
-        except (ValueError, OSError) as refused:
+        except (ValueError, OSError, NotImplementedError) as refused:
             note(
                 f"--jobs: no worker pool on this platform ({type(refused).__name__}: {refused}); "
                 "running the gates one at a time."

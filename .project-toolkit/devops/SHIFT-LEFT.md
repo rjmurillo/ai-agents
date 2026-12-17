@@ -33,13 +33,13 @@ uv run --frozen python scripts/validation/pre_pr.py --quick
 `--quick`, `--markdown-lint-only`, `--compact`, `--jobs`, and `--summary-json` are
 the flags. The runner reads every argument it declares.
 
-`--compact` prints only the gates that did not pass. A gate that passes, or that
-the pre-push fast stage already ran, prints nothing. Any other skip, and every
-failing gate, keeps its own output (file and line), name, and verdict. A gate still running after 30 seconds prints one `[SLOW]` line with its
-name, so a job that Lefthook kills at its timeout still leaves the hung gate's name
-in the log. A child process a gate starts writes to the terminal directly, so its
-output can print above that gate's `=== name ===` header. The pre-push
-`pre-pr-validation` job passes `--compact`.
+The pre-push `pre-pr-validation` job uses `--compact`. It hides stdout
+for a pass or a skip because the fast stage already ran the gate. For
+other results the runner prints the gate's name, output and verdict.
+Stderr stays visible. In serial mode a child process can write directly
+to the terminal before the header. After 30 s a timer prints `[SLOW]`
+with the gate name. If the timer cannot start, the runner prints the
+name immediately.
 
 `--jobs N` caps the worker count at the available CPU count. An effective
 count of one or less runs the gates in the caller without a pool or a
@@ -47,28 +47,31 @@ worker-count notice. This includes a one-CPU cap. The runner reports gates
 in sequence order. If a worker dies or cannot send the result,
 the main process runs that gate and prints a note. When the pool refuses
 a gate, it stops taking work. The main process runs the remaining gates.
-A worker holds both
-output streams of its gate, child processes included, and the runner prints
-them at the gate's place in the order. With `--compact`, a `[SLOW]` line then
-counts how long the runner waited for the gate, not how long the gate ran; the
-summary holds the gate's own run time. A worker ends when the runner is
-killed, and it stops its gate first. One backstop is for Linux only: at its
-hard exit a worker ends the child processes that are still there, and it
-finds them through `/proc`.
+A worker captures both output streams, including writes by child
+processes. The caller replays the streams in gate order. A worker sends
+streams over 65,536 characters as files. In compact mode, the caller
+also spools stdout to disk above 65,536 bytes. It drops quiet output and
+copies the rest to the log in chunks. A `[SLOW]` line reports a wait in
+the caller. The summary uses the gate's own time for completed work.
+After a result timeout, the failed row identifies its duration as caller
+wait time. The caller still reports completed results, marks other
+unfinished waits as interrupted and stops the pool.
 
-Each pool takes `REVIEW_MARKER_ENFORCED`, `CI` and `GITHUB_ACTIONS` from the
-current caller, even when it reuses a forkserver. Workers set `SKIP_AUTOFIX=1`.
-A stream longer than 65,536 characters goes to a temporary file. The caller
-streams it back in order. Worker result waits and shutdown share a 210 s
-deadline. A timeout fails validation. The runner still reports completed
-results in order, marks unfinished waits as interrupted and stops the pool.
+Each worker uses `spawn` and inherits the environment at launch, including
+citation and review enforcement settings. Workers set `SKIP_AUTOFIX=1`.
+Startup, result waits and shutdown share a 210 s deadline. Each submission
+has at most 30 s to start. A timeout fails validation. Startup uses a
+temporary alarm on the POSIX main thread. A blocked alarm, an earlier alarm
+or a repeating timer forces serial fallback. If the caller cannot start a
+shutdown thread, it requests worker termination. Workers watch for caller
+exit. On Linux, a worker checks `/proc` for child processes to stop before
+a hard exit.
 
 The caller selects serial execution before pool setup if autofix is enabled
 or Generated Artifact Staleness will run. Both can rewrite files. A run
-selected as serial takes no fetch lock. A missing `forkserver` also selects
-serial execution. If pool creation fails after setup starts, serial gates
-can follow an initial locked fetch. The runner prints a note for these
-fallbacks.
+selected as serial takes no fetch lock. Outside the POSIX main thread or when
+pool setup fails, serial gates can follow an initial locked fetch. The
+runner prints a note for these fallbacks.
 
 Before workers start, the caller checks the base ref. CI supplies its own
 fetch. Outside CI, the caller fetches a simple branch name from `origin`.

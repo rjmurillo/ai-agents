@@ -7,8 +7,8 @@ signal, and a hook that is killed cannot shut its pool down.
 Coverage:
 
 - negative: the caller dies by ``SIGKILL`` and by ``SIGTERM`` while both workers
-  are inside a gate; its process group is then empty, so the workers, the
-  forkserver, and the resource tracker are all gone.
+  are inside a gate; its process group is then empty, so the workers and
+  the resource tracker are gone.
 - edge: a gate's child process runs in a session of its own, outside the
   caller's process group; it is gone too, because the worker stops through
   the gate and the gate stops its child. The children of a gate that waits on
@@ -23,7 +23,6 @@ suite's per-test timeout.
 from __future__ import annotations
 
 import contextlib
-import multiprocessing
 import os
 import signal
 import sys
@@ -120,14 +119,14 @@ def _caller(gate: int, pid_dir: Path) -> Generator[int, None, None]:
 
 
 @pytest.mark.skipif(
-    "forkserver" not in multiprocessing.get_all_start_methods(),
-    reason="no forkserver and no process groups",
+    os.name != "posix",
+    reason="requires POSIX process groups",
 )
 class TestWorkersEndWithTheCaller:
     """A killed hook must leave no worker behind.
 
     Without the watch in ``pre_pr_pool_worker.watch_caller``, killing only
-    the caller leaves its forkserver, its resource tracker, and its workers
+    the caller leaves its resource tracker and its workers
     alive, and these tests fail.
     """
 
@@ -145,7 +144,7 @@ class TestWorkersEndWithTheCaller:
             _stop(caller, getattr(signal, kill_with))
 
             # The caller led its own process group, so an empty group means the
-            # workers, the forkserver, and the resource tracker are all gone.
+            # workers and the resource tracker are all gone.
             # Sooner than the hard exit: the workers stopped through their gates.
             expect(
                 _wait_until(lambda: _group_is_empty(caller), _SOONER_THAN_THE_HARD_EXIT),

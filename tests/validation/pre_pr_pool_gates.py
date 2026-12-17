@@ -4,9 +4,7 @@ A ``pre_pr_pool`` worker imports its gate table by module name, so the gates a
 test hands to a real pool must live in an importable module, not in the test
 function. Each entry has the one attribute the worker reads: ``run``.
 
-A gate that waits to be killed reads ``args.pid_dir``, not the environment: a
-worker inherits the environment of the forkserver, which one test process
-starts once and reuses for every later pool.
+A gate that waits to be killed reads its PID directory from the test arguments.
 """
 
 from __future__ import annotations
@@ -105,7 +103,13 @@ def _raises_an_unpicklable_error(_repo_root: Path, _args: argparse.Namespace) ->
 def _reads_marker_policy(_repo_root: Path, args: argparse.Namespace) -> bool:
     return all(
         os.environ.get(key) == args.marker_policy
-        for key in ("REVIEW_MARKER_ENFORCED", "CI", "GITHUB_ACTIONS")
+        for key in (
+            "REVIEW_MARKER_ENFORCED",
+            "CI",
+            "GITHUB_ACTIONS",
+            "STRICT_CANONICAL_CHECK",
+            "GH_REPO",
+        )
     )
 
 

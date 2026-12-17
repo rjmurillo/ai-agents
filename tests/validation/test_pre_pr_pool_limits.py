@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import errno
-import multiprocessing
 import os
 import sys
 import time
@@ -80,9 +79,7 @@ def test_large_output_streams_without_losing_line_endings(
     expect_equal(list(tmp_path.iterdir()), [])
 
 
-@pytest.mark.skipif(
-    "forkserver" not in multiprocessing.get_all_start_methods(), reason="requires forkserver"
-)
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
 @pytest.mark.parametrize("read", [True, False])
 def test_deadline_stops_live_workers_on_read_or_shutdown(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, read: bool
@@ -118,14 +115,18 @@ def test_deadline_stops_live_workers_on_read_or_shutdown(
     pytest.fail("Worker still alive after shutdown")
 
 
-@pytest.mark.skipif(
-    "forkserver" not in multiprocessing.get_all_start_methods(), reason="requires forkserver"
-)
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
 def test_each_pool_reads_the_callers_marker_policy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     for policy in ("0", "1", "true", None):
-        for key in ("REVIEW_MARKER_ENFORCED", "CI", "GITHUB_ACTIONS"):
+        for key in (
+            "REVIEW_MARKER_ENFORCED",
+            "CI",
+            "GITHUB_ACTIONS",
+            "STRICT_CANONICAL_CHECK",
+            "GH_REPO",
+        ):
             if policy is None:
                 monkeypatch.delenv(key, raising=False)
             else:

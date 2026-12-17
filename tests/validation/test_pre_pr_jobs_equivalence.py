@@ -2,7 +2,7 @@
 
 The other ``--jobs`` tests replace one side of the join: the pool records, or
 the runner records. This file replaces neither. Real gates run in real
-``forkserver`` workers, the real ``pre_pr.run_validation`` records them, and
+spawned workers, the real ``pre_pr.run_validation`` records them, and
 the real loop in ``pre_pr_sequence.run_all_validations`` decides the order and
 the skips. The same table then runs with one job, and the two runs must agree
 on every recorded outcome, on both output streams, and on the counters.
@@ -30,7 +30,6 @@ holds only what Python prints. ``test_pre_pr_pool.py`` covers the worker side.
 from __future__ import annotations
 
 import argparse
-import multiprocessing
 import os
 import re
 import sys
@@ -114,8 +113,8 @@ def run(monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> _
 
 
 @pytest.mark.skipif(
-    "forkserver" not in multiprocessing.get_all_start_methods(),
-    reason="no forkserver, so --jobs runs serially",
+    os.name != "posix",
+    reason="no POSIX workers, so --jobs runs serially",
 )
 class TestThePooledRunReportsWhatTheSerialRunReports:
     @staticmethod

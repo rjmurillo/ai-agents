@@ -1,0 +1,160 @@
+"""Exercise launch, shutdown and reporting failures through the real caller."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import signal
+import threading
+import time
+from concurrent.futures import Future
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+
+from scripts.validation import pre_pr
+from scripts.validation import pre_pr_pool as pool
+from scripts.validation import pre_pr_pool_worker as worker
+from tests.lib.expectations import expect, expect_equal
+from tests.validation import pre_pr_pool_gates as gates
+
+_ARGS = argparse.Namespace(quick=False)
+_POSIX = pytest.mark.skipif(os.name != "posix", reason="worker startup requires POSIX")
+
+
+@_POSIX
+def test_unsupported_semaphore_limits_fall_back_to_serial(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    constructor = Mock(side_effect=NotImplementedError("system provides too few semaphores"))
+    monkeypatch.setattr(pool, "ProcessPoolExecutor", constructor)
+    with pool.open_gate_pool(gates.REGISTRY, tmp_path, _ARGS, 2) as opened:
+        expect(opened is None, "An unsupported pool must run serially")
+    constructor.assert_called_once()
+    expect("too few semaphores" in capsys.readouterr().err, "Missing fallback reason")
+
+
+@pytest.mark.parametrize("refuse", [False, True])
+def test_drain_thread_failure_stops_workers_and_preserves_refusal_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, refuse: bool
+) -> None:
+    executor = Mock()
+    executor.submit.side_effect = RuntimeError("cannot start worker")
+    opened = pool.GatePool(executor, gates.REGISTRY, tmp_path, _ARGS, tmp_path)
+    start = Mock(side_effect=RuntimeError("cannot start drain"))
+    monkeypatch.setattr(threading.Thread, "start", start)
+    inline = Mock(return_value=True)
+    if refuse:
+        expect(opened.submit(0, inline)(), "Refused gate did not run")
+        inline.assert_called_once()
+    opened.close()
+    opened.close()
+    start.assert_called_once()
+    executor.terminate_workers.assert_called_once()
+
+
+@_POSIX
+def test_launch_deadline_interrupts_a_blocked_submit_inside_the_executor_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A wait in submit holds the same lock that termination needs.
+    lock = threading.Lock()
+    executor = Mock()
+    guard = 2.0
+
+    def stall(*_args: object) -> None:
+        with lock:
+            time.sleep(guard)
+
+    def terminate() -> None:
+        expect(not lock.locked(), "Startup must release the lock before termination")
+
+    executor.submit.side_effect = stall
+    executor.terminate_workers.side_effect = terminate
+    monkeypatch.setattr(pool, "ProcessPoolExecutor", Mock(return_value=executor))
+    monkeypatch.setattr(pool, "POOL_SECONDS", 0.1)
+    old = signal.getsignal(signal.SIGALRM)
+    before = signal.getitimer(signal.ITIMER_REAL)
+    began = time.monotonic()
+    with pytest.raises(TimeoutError, match="startup"):
+        with pool.open_gate_pool(gates.REGISTRY, tmp_path, _ARGS, 2) as opened:
+            if opened is None:
+                pytest.fail("Expected a pool")
+            opened.submit(0, lambda: False)
+    expect(time.monotonic() - began < guard, "Startup stayed blocked")
+    executor.terminate_workers.assert_called_once()
+    expect_equal(signal.getsignal(signal.SIGALRM), old)
+    after = signal.getitimer(signal.ITIMER_REAL)
+    expect_equal(after[1], before[1])
+    expect(before[0] - guard <= after[0] <= before[0], "Changed the caller's alarm")
+
+
+@pytest.mark.parametrize("passed", [True, False])
+def test_compact_worker_output_spills_and_closes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    passed: bool,
+) -> None:
+    marker = "sample\r\n" * worker.STREAM_LIMIT
+    path = tmp_path / "stdout"
+    path.write_text(marker, encoding="utf-8", newline="")
+    future: Future[worker.GateRun] = Future()
+    future.set_result(worker.GateRun(value=passed, output=path, errors="", seconds=1.0))
+    callback = pool.PooledGate(future, lambda: False, "large")
+    held = pre_pr.HeldOutput(True, "large")
+    monkeypatch.setattr(pre_pr, "HeldOutput", lambda *_args: held)
+    state = pre_pr.ValidationState(compact=True)
+    expect_equal(pre_pr.run_validation("large", state, callback), passed)
+    expect(not path.exists(), "The worker spill survived replay")
+    expect(getattr(held._buffer, "_rolled", False), "Compact output remained in memory")
+    expect(getattr(held._buffer, "closed", False), "Compact file stayed open")
+    text = capsys.readouterr().out
+    if passed:
+        expect_equal(text, "")
+    else:
+        expect(marker in text, "Failure lost worker output")
+
+
+def test_timeout_duration_is_reported_as_wait_time(capsys: pytest.CaptureFixture[str]) -> None:
+    state = pre_pr.ValidationState(compact=True)
+    deadline = pool.PoolDeadline()
+    deadline._end = time.monotonic()
+    for name in ("expired", "interrupted"):
+        callback = pool.PooledGate(Future(), lambda: True, name, deadline)
+        expect(not pre_pr.run_validation(name, state, callback), "Timeout accepted")
+        expect("caller wait" in state.outcomes()[-1].detail, "Summary lacks duration source")
+        text = capsys.readouterr().out
+        expect("caller wait" in text and "completed in" not in text, "Claimed a completion")
+
+
+@_POSIX
+@pytest.mark.parametrize("blocked", [True, False])
+def test_unavailable_alarm_preserves_the_caller_timer_and_runs_inline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, blocked: bool
+) -> None:
+    executor = Mock()
+    opened = pool.GatePool(executor, gates.REGISTRY, tmp_path, _ARGS, tmp_path)
+    mask = {signal.SIGALRM} if blocked else set()
+    monkeypatch.setattr(signal, "pthread_sigmask", Mock(return_value=mask))
+    monkeypatch.setattr(signal, "getitimer", Mock(return_value=(1.0, 0.0)))
+    arm = Mock()
+    monkeypatch.setattr(signal, "setitimer", arm)
+    inline = Mock(return_value=True)
+    expect(opened.submit(0, inline)(), "Unavailable alarm lost a gate")
+    inline.assert_called_once()
+    arm.assert_not_called()
+    executor.submit.assert_not_called()
+    executor.shutdown.assert_called_once()
+
+
+def test_timer_start_failure_still_reports_compact_failure(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(threading.Timer, "start", Mock(side_effect=RuntimeError("no threads")))
+    state = pre_pr.ValidationState(compact=True)
+    expect(not pre_pr.run_validation("fixture", state, lambda: False), "Failure accepted")
+    text = capsys.readouterr().out
+    expect("slow timer unavailable" in text and "[FAIL] fixture" in text, "Missing failure")

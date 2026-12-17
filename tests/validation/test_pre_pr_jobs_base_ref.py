@@ -148,7 +148,7 @@ class TestWorkersShareOneBaseRefAnswer:
 
     @staticmethod
     def test_a_worker_can_import_the_adopter_by_name(resolved: _Resolved, tmp_path: Path) -> None:
-        # A forkserver worker receives the function as a module and a name.
+        # A spawned worker receives the function as a module and a name.
         adopt, state = pre_pr_jobs.base_ref_worker_state(tmp_path)
 
         expect_equal(state[1], {resolved[0]: "origin/main"})

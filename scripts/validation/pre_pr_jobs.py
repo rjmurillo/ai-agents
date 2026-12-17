@@ -166,7 +166,7 @@ def started_gates(
     """Start each gate the sequence will run; yield the started gates by name.
 
     Yields an empty mapping when the run is serial (see ``requested_jobs`` and
-    ``REWRITES_THE_TREE``, or a platform with no ``forkserver``), so every
+    ``REWRITES_THE_TREE``, or outside the POSIX main thread), so every
     gate runs in the loop. ``registry`` is the table the loop reads.
 
     Yields:

@@ -203,7 +203,7 @@ from scripts.validation.evidence import (
     exit_code_for,
     pre_pr_policy,
 )
-from scripts.validation.pre_pr_pool import TimesItself
+from scripts.validation.pre_pr_pool import PoolTimeoutError, TimesItself
 
 # The verdict reporters, extracted for the same size ceiling that produced
 # ``pre_pr_sequence`` (issue #3073). Package path, for the ``EvidenceState``
@@ -260,6 +260,7 @@ def run_validation(
         state.record(name, outcome)
         return True
 
+    waiting = False
     held = HeldOutput(state.compact, name)
     with held:
         print()
@@ -274,11 +275,15 @@ def run_validation(
                 name, reason=REASON_SCRIPT_ABSENT, detail=f"Skipped: {exc}"
             )
         except Exception as exc:
+            waiting = isinstance(exc, PoolTimeoutError)
             # FAIL rather than UNKNOWN: this preserves the pre-#5635 exit behavior
             # for a raising validator. The reason code is what changed, so a reader
             # can tell a crash from a real finding without reading the log.
             outcome = CheckOutcome.failed(
-                name, reason=REASON_VALIDATOR_RAISED, detail=f"Validation error: {exc}"
+                name,
+                reason=REASON_VALIDATOR_RAISED,
+                detail=f"Validation error: {exc}"
+                + (" (duration is caller wait time)" if waiting else ""),
             )
 
     # A gate that ran in a worker process (--jobs) carries its own run time; the
@@ -291,12 +296,14 @@ def run_validation(
     state.record(name, outcome)
 
     if state.hides(outcome):
+        held.discard()
         return _POLICY.accepts(outcome)
     held.release()
     print()
     examined = "" if outcome.examined is None else f" (examined {outcome.examined})"
     label = display_state(outcome, _POLICY)
-    print(f"[{label}] {name} completed in {outcome.duration_seconds:.2f}s{examined}")
+    timing = "caller wait" if waiting else "completed in"
+    print(f"[{label}] {name} {timing} {outcome.duration_seconds:.2f}s{examined}")
     if outcome.state is not EvidenceState.PASS:
         # Only a non-PASS row earns the full evidence line. Printing it for
         # every gate would bury the handful that need reading, and a PASS has

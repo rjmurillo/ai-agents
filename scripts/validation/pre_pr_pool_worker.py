@@ -304,17 +304,9 @@ def watch_caller() -> None:
     _exit_now()
 
 
-def start_worker(
-    adopt: Callable[..., None] | None, state: WorkerArgs, policy: dict[str, str | None]
-) -> None:
-    """Apply this pool's policy before adopting state from the caller."""
-    # The forkserver may have started under a different gate policy.
+def start_worker(adopt: Callable[..., None] | None, state: WorkerArgs) -> None:
+    """Start the caller watch and adopt cached state in the fresh process."""
     os.environ["SKIP_AUTOFIX"] = "1"
-    for key, value in policy.items():
-        if value is None:
-            os.environ.pop(key, None)
-        else:
-            os.environ[key] = value
     threading.Thread(target=watch_caller, name="pre-pr-caller-watch", daemon=True).start()
     if adopt is not None:
         adopt(*state)
