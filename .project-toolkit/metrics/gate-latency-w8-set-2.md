@@ -209,3 +209,8 @@ corrects the worker and test code and replaces that commit as arm B.
 Arm A stays at `3d741045c3` (2026-12-17). Use the suffix `-set6b`
 for both arms to keep the unused branches intact. No sample or decision
 rule changes.
+
+The quality scan at `55c9714ea7` (2026-12-17) found a cohesion
+regression before fixture creation. Arm B uses the commit adding this
+paragraph, which combines the two output cleanup paths. No run used
+the earlier revision. Keep the `-set6b` suffix and all rules above.

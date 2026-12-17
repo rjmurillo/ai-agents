@@ -38,19 +38,12 @@ def _spool() -> Generator[tempfile.SpooledTemporaryFile[str], None, None]:
 
 
 class HeldOutput:
-    """Hold stdout written inside a ``with`` block until :meth:`release` is called.
+    """Keep stdout until the runner decides whether to print it.
 
-    With ``enabled`` False the block writes straight through and
-    :meth:`release` does nothing. Output a child process writes to the inherited
-    file descriptor is not held. That keeps failure text, never hides it, but a
-    failing gate's child output can print above the ``=== name ===`` header
-    that :meth:`release` writes later. An exception leaving the block releases
-    what was held.
-
-    Lefthook kills a job at its timeout with SIGKILL, which no handler can
-    catch, so held output dies with it and a hung gate would leave no name in
-    the log. A gate still running after ``SLOW_AFTER_SECONDS`` therefore prints
-    one ``[SLOW]`` line naming ``label`` straight to the real stdout.
+    When disabled, stdout passes through. A serial gate's child can also
+    write directly to the inherited descriptor before the gate header.
+    Exceptions release all held output. A slow gate prints its name before
+    the hook timeout because SIGKILL would otherwise erase the only clue.
     """
 
     def __init__(self, enabled: bool, label: str = "") -> None:
@@ -95,14 +88,10 @@ class HeldOutput:
             # reaches the caller's release, so its output is written here.
             self.release()
 
-    def discard(self) -> None:
-        """Close the spool without printing a quiet gate."""
-        self._files.close()
-
-    def release(self) -> None:
-        """Write everything held to the real stdout."""
+    def release(self, *, quiet: bool = False) -> None:
+        """Close the spool and print its contents unless the gate is quiet."""
         with self._files:
-            if self._buffer is not None:
+            if not quiet and self._buffer is not None:
                 self._buffer.seek(0)
                 while chunk := self._buffer.read(_BUFFER_BYTES):
                     self._stdout.write(chunk)

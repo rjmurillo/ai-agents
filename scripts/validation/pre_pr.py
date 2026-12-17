@@ -295,10 +295,10 @@ def run_validation(
     outcome = outcome.with_duration(elapsed)
     state.record(name, outcome)
 
-    if state.hides(outcome):
-        held.discard()
+    quiet = state.hides(outcome)
+    held.release(quiet=quiet)
+    if quiet:
         return _POLICY.accepts(outcome)
-    held.release()
     print()
     examined = "" if outcome.examined is None else f" (examined {outcome.examined})"
     label = display_state(outcome, _POLICY)
