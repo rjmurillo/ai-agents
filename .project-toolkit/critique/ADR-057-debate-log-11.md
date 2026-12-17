@@ -54,3 +54,37 @@ State under review: `565a4e4118`. Seats reported P0 and P1 findings only. Votes:
 | High-level advisor | Disagree-and-Commit | P1: the amendment did not say the guard fails to stop a PR that edits the guard, its key set, or its tests. P1: the deny-all caveat sat two bullets from the line that names `[]` and `false`. |
 
 Changes after round 3 (commit `468435bcd1`): read any tracked file named `prompt.md` under `cases/` as a case prompt; take case names from the directory; refuse a file that is not regular; refuse a frontmatter value the reader cannot decode, with the file name. The amendment adds the self-edit sentence and the deny-all clause to the Threat bullet, corrects the CI test wording, and lists `expected_outcome` among the unread values in the guard docstring. The ledger records the head counts: 72 tests, 35 grant cases, and four new mutations (2, 1, 41, and 1 tests failed).
+
+## Round 4
+
+State under review: `6edb4c8424`. Seats reported P0 and P1 findings only. Votes: Accept from the architect, critic, independent thinker, security seat, and high-level advisor; Disagree-and-Commit from the analyst, who moved to Accept after a re-check of the two fixes.
+
+| Seat | Vote | Main findings |
+|---|---|---|
+| Architect | Accept | No P0 or P1. Ran 22 crafted inputs through the case and probe checks; every grant refused. P2: `scripts/eval/skill_cases.py` is outside `JUDGE_PATHS`; the symlink exemption was unstated. |
+| Critic | Accept | No P0 or P1. Tried untracked, hidden, ignored, nested-repo, symlinked, and index-flagged files in a scratch clone; each was refused or harmless. P2: `refusal` did not catch `OSError` from `cases.iterdir()`; the `refusal` docstring omitted the ledger exception; a block scalar in the probe reads as text under PyYAML. |
+| Independent thinker | Accept | No P0 or P1. Ran 17 hostile frontmatter inputs. P2: `--disallow-tools` is not reachable through `run_args.py`; an inheritance wording. |
+| Security | Accept | No P0 or P1. P2: the self-edit sentence named only the guard; `OSError` from `iterdir` raised a traceback; user-level config and the operator environment were not named. |
+| Analyst | Disagree-and-Commit, then Accept | P1: the mutation 3 count (41) was one short of the test file count (42). P1: the mutation results named an older head. Both fixed; the analyst accepted after the re-check. P2: ADR-078 line 415 alone names `owner-read.json`; "under `cases/`" understated what the code reads. |
+| High-level advisor | Accept | No P0 or P1. Said another round buys parser-differential hardening that a self-edit defeats. P2: a summary at the top of the amendment; the key set is a hand copy. |
+
+Changes after round 4: `refusal` catches `OSError` and a test covers an unreadable `cases/` directory (73 tests). The `refusal` docstring names the ledger exception. All five mutations re-ran at one head (2, 1, 43, 1, and 1 tests failed). The amendment says the guard reads any tracked `prompt.md` under `_trust/`, exempts a symlinked skill, names the case parser and the stager as unguarded in the same PR, says the guard does not read user-level config or the operator environment, and says the probe is read with PyYAML. Not changed: the `evals/skills/run.py:71-80` cite stays (line 71 starts the staging loop), and the hand-copied key set and the `--disallow-tools` gap stay as disclosed limits.
+
+## Factual exit gates
+
+Run at the head of this commit. Results are in the PR body.
+
+- `uv run pytest` over `tests/validation/` and the five touched test files.
+- `ruff check`, `ruff format --check`, `mypy` on `skill_rewrite_owner_read.py` and `run_guards.py`.
+- `check_adr_lifecycle`, `generate_adr_index --check`, `citation_reverse_pass`, `check_skill_rewrite_evidence`, and `pre_pr.py`.
+
+## Dissent and residual items
+
+- A PR that edits the guard, its key set, its tests, the case parser, or the stager meets no check on the judge path when it gates no body. The amendment says so.
+- The guard pins `[]` and `false`. No result shows that `allowed_tools: []` denies tools. The amendment says so.
+- The `evals/agents/<agent>/` cases carry no pre-pass grant check. 145 verdict prompts carry the converter constants, and CI parity binds them. Flagged by instruction, not fixed.
+- Prompt text, grader text, the probe body, and the values of `name`, `description`, `model`, `max_turns`, `tags`, and `expected_outcome` are unread.
+
+## Decision
+
+Accept. Round 4 ended with six Accept votes and no open P0 or P1. The grant check ships with Amendment 2026-12-17. Approved to proceed to review and merge gates.
