@@ -70,6 +70,8 @@ State under review: `6edb4c8424`. Seats reported P0 and P1 findings only. Votes:
 
 Changes after round 4: `refusal` catches `OSError` and a test covers an unreadable `cases/` directory (73 tests). The `refusal` docstring names the ledger exception. All five mutations re-ran at one head (2, 1, 43, 1, and 1 tests failed). The amendment says the guard reads any tracked `prompt.md` under `_trust/`, exempts a symlinked skill, names the case parser and the stager as unguarded in the same PR, says the guard does not read user-level config or the operator environment, and says the probe is read with PyYAML. Not changed: the `evals/skills/run.py:71-80` cite stays (line 71 starts the staging loop), and the hand-copied key set and the `--disallow-tools` gap stay as disclosed limits.
 
+Change after the full `tests/validation/` run: `test_every_module_the_gate_and_both_runners_load_is_a_judge_path` failed because the guard imports `scripts/eval/skill_cases.py` and no judge path covered it. `JUDGE_PATHS` in `check_skill_rewrite_evidence.py` gains that module (line 320). Three seats had noted the parser sat outside `JUDGE_PATHS`; the test made the gap a failure.
+
 ## Factual exit gates
 
 Run at the head of this commit. Results are in the PR body.
