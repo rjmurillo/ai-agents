@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import importlib
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -131,13 +130,8 @@ def test_trust_probe_name_matches_the_runner(tmp_path: Path) -> None:
 
 
 def test_the_tracked_trust_tree_matches_the_allowed_layout(tmp_path: Path) -> None:
-    listing = subprocess.run(
-        ["git", "ls-files", "-z", "evals/agents/_trust"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        check=True,
-    )
-    tracked = [p for p in listing.stdout.decode("utf-8").split("\0") if p]
+    listing = git(REPO_ROOT, "ls-files", "-z", "evals/agents/_trust")
+    tracked = [p for p in listing.split("\0") if p]
     if not tracked:
         pytest.fail("the repository tracks no files under evals/agents/_trust")
     _init_repo(tmp_path)
