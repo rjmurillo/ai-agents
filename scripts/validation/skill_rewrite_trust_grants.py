@@ -44,25 +44,38 @@ PROBE_KEYS = frozenset({"name", "description"})
 # Line breaks other than LF: a host may read them as line ends where the guard does not.
 _EXOTIC_BREAKS = re.compile(r"[\x85\u2028\u2029]")
 _FENCE = re.compile(r"-{3,}\s*")
-# Bracket depth a frontmatter value may reach. The check counts brackets in the text, so the result
-# does not depend on the interpreter recursion limit or the C stack of the parser behind it.
+# One JSON string literal on one line. Brackets inside it do not nest.
+_JSON_STRING = re.compile(r'"(?:[^"\\\n]|\\.)*"')
+# More digits than any committed value holds. CPython refuses an int of more than 4300 digits by
+# default and an environment variable lifts that limit, so the guard counts digits in the text.
+_LONG_NUMBER = re.compile(r"\d{1001,}")
+# Bracket depth a frontmatter value may reach.
 MAX_NESTING = 32
+_NESTED = "a value is nested too deeply to read"
 
 
-def _too_deep(lines: list[str]) -> bool:
-    """Count how deep the brackets and braces of *lines* nest, as text.
+def _unreadable(lines: list[str]) -> str:
+    """Name why the frontmatter *lines* are too large to read, from the text alone.
+
+    The check drops string literals, then counts digits and brackets. It runs before any parser,
+    so the answer does not depend on the recursion limit, the C stack, or the integer digit limit
+    of the interpreter that runs it.
 
     Returns:
-        True when the nesting is deeper than `MAX_NESTING`.
+        A clause for a number of more than 1000 digits or brackets nested deeper than
+        `MAX_NESTING`, else an empty string.
     """
+    text = _JSON_STRING.sub('""', "\n".join(lines))
+    if _LONG_NUMBER.search(text):
+        return "a number is too long to read"
     depth = deepest = 0
-    for char in "\n".join(lines):
+    for char in text:
         if char in "[{":
             depth += 1
             deepest = max(deepest, depth)
         elif char in "]}":
             depth = max(depth - 1, 0)
-    return deepest > MAX_NESTING
+    return _NESTED if deepest > MAX_NESTING else ""
 
 
 def _prompt_problem(path: str, text: str) -> str:
@@ -105,13 +118,13 @@ def _prompt_unreadable(path: str, text: str) -> str:
         return f"{path}: holds a line break other than LF"
     try:
         head, _ = skill_cases.frontmatter_lines(text, path)
-        if _too_deep(head):
-            return f"{path}: a frontmatter value is nested too deeply to read"
+        if problem := _unreadable(head):
+            return f"{path}: {problem}"
         skill_cases.parse_frontmatter(text, path)
     except skill_cases.CaseTreeError as exc:
         return str(exc)
     except RecursionError:
-        return f"{path}: a frontmatter value is nested too deeply to read"
+        return f"{path}: {_NESTED}"
     except ValueError as exc:
         return f"{path}: a frontmatter value cannot be read: {exc}"
     return ""
@@ -134,10 +147,13 @@ def _probe_grant(path: str, text: str) -> str:
         return loaded
     lines = text.split("\n")
     closing = next((ln for ln in lines[1:] if _FENCE.fullmatch(ln)), None)
-    extra = sorted(map(str, set(loaded.metadata or {}) - PROBE_KEYS))
+    meta = loaded.metadata or {}
+    extra = sorted(map(str, set(meta) - PROBE_KEYS))
+    nested = sorted(k for k in PROBE_KEYS if not isinstance(meta.get(k), (str, type(None))))
     problems = (
         (lines[0] != "---" or closing != "---", "the frontmatter fences are not exactly ---"),
         (bool(extra), f"declares keys beyond name and description: {extra}"),
+        (bool(nested), f"{nested} must be text, because a block value nests without brackets"),
     )
     return next((f"{path}: {why}" for bad, why in problems if bad), "")
 
@@ -152,12 +168,12 @@ def _load_probe(path: str, text: str) -> FrontmatterResult | str:
         return f"{path}: holds a line break other than LF"
     lines = text.split("\n")
     closing = next((i for i, ln in enumerate(lines[1:], 1) if _FENCE.fullmatch(ln)), len(lines))
-    if _too_deep(lines[1:closing]):
-        return f"{path}: frontmatter is nested too deeply to read"
+    if problem := _unreadable(lines[1:closing]):
+        return f"{path}: {problem}"
     try:
         result = parse_frontmatter(text, yaml)
     except RecursionError:
-        return f"{path}: frontmatter is nested too deeply to read"
+        return f"{path}: {_NESTED}"
     except ValueError as exc:
         return f"{path}: a frontmatter value cannot be read: {exc}"
     if not result.ok:
@@ -209,9 +225,10 @@ def trust_grants(repo: Path, tracked: list[str]) -> list[str]:
     file, refuses. Case names come from the directory, as `build_root` takes them, because git
     lists no empty directory. A tracked file named `prompt.md` at any depth is read as a case
     prompt, because the host may treat it as one. This check binds the keys and the
-    `allowed_tools` and `artifact_publish` values of each prompt, and the keys of the probe. It
-    does not read prompt text, grader text, grader frontmatter, the probe body, or the values of
-    `expected_outcome`, `model`, `max_turns`, `tags`, `name`, and `description`. It refuses a
+    `allowed_tools` and `artifact_publish` values of each prompt, and the keys of the probe. The
+    probe `name` and `description` must be text. It does not read prompt text, grader text, grader
+    frontmatter, the probe body, or the values of `expected_outcome`, `model`, `max_turns`,
+    `tags`, and the prompt `name` and `description`. It refuses a
     case name that stages a repo-local skill. The caller does not re-check that skill name
     against the CI tree, so that refusal holds on a local pass only.
 

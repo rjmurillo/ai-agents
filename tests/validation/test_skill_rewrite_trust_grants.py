@@ -8,7 +8,9 @@ and no value of `name`, `description`, `model`, `max_turns`, `tags`, or `expecte
 from __future__ import annotations
 
 import importlib
+import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -121,6 +123,15 @@ def _nest(depth: int) -> str:
     return "[" * depth + "]" * depth
 
 
+def _nest_object(depth: int) -> str:
+    return '{"a": ' * depth + "1" + "}" * depth
+
+
+def _nest_with_closers_in_strings(depth: int) -> str:
+    """Nest *depth* levels where each level also holds a string made of a closing bracket."""
+    return "[" + '"]",[' * depth + "]" * (depth + 1)
+
+
 GRANT_CASES: dict[str, tuple[str, str, str]] = {
     "tool": _o(_prompt(allowed_tools='["Bash"]'), "allowed_tools is ['Bash']"),
     "string": _o(_prompt(allowed_tools='"Bash"'), "allowed_tools is 'Bash'"),
@@ -150,6 +161,17 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
     "json-at-limit": _o(
         f"---\nallowed_tools: {_nest(grants.MAX_NESTING)}\n---\n", "allowed_tools is [["
     ),
+    "json-over-limit-braces": _o(
+        f"---\nallowed_tools: {_nest_object(grants.MAX_NESTING + 1)}\n---\n", "nested too deeply"
+    ),
+    "json-over-limit-closers-in-strings": _o(
+        f"---\nallowed_tools: {_nest_with_closers_in_strings(grants.MAX_NESTING)}\n---\n",
+        "nested too deeply",
+    ),
+    "json-closers-first": _o(
+        f"---\nallowed_tools: {']' * 40}{'[' * (grants.MAX_NESTING + 1)}\n---\n",
+        "nested too deeply",
+    ),
     "probe-tool": _p(f"{_PROBE_HEAD}tools: Read\n---\n", "['tools']"),
     "probe-empty": _p(f"{_PROBE_HEAD}tools: []\n---\n", "['tools']"),
     "probe-variant": _p(f"{_PROBE_HEAD}Tools: Read\n---\n", "['Tools']"),
@@ -173,7 +195,10 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
         TRUST_PROMPT.replace("Harness trust control.", "a\u2028b"), "line break other than LF"
     ),
     "probe-bad-date": _p("---\nname: zz\ndescription: 2001-13-45\n---\n", "cannot be read"),
-    "prompt-huge-int": _o(f"---\nmax_turns: {'9' * 5000}\n---\n", "cannot be read"),
+    "prompt-huge-int": _o(f"---\nmax_turns: {'9' * 5000}\n---\n", "too long to read"),
+    "probe-huge-int": _p(f"---\nname: zz\ndescription: {'9' * 1001}\n---\n", "too long to read"),
+    "probe-block-list": _p("---\nname:\n  - a\n---\n", "must be text"),
+    "probe-block-deep": _p(f"---\nname: {'- ' * 400}x\n---\n", PROBE),
     "grader-named-prompt": (
         f"{TRUST}/cases/oracle/graders/prompt.md",
         _prompt(allowed_tools='["Bash"]', artifact_publish="true"),
@@ -188,6 +213,33 @@ def test_a_trust_file_that_grants_or_fails_to_parse_is_refused(
 ) -> None:
     rel, text, needle = case
     _expect_refusal(_refusal(repo, {rel: text}), GRANT_REFUSAL, needle, rel)
+
+
+def test_numbers_and_strings_at_the_limits_are_not_refused(repo: Path) -> None:
+    outcome = json.dumps(_nest(grants.MAX_NESTING + 8))
+    files = {ORACLE: _prompt(max_turns="9" * 600, expected_outcome=outcome)}
+    _expect_clean(_refusal(repo, files), "refused a 600-digit number or a string holding brackets")
+
+
+@pytest.mark.parametrize("rel", [ORACLE, PROBE])
+def test_the_recursion_backstop_refuses_when_the_parser_overflows(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, rel: str
+) -> None:
+    monkeypatch.setattr(grants, "_unreadable", Mock(return_value=""))
+    overflow = Mock(side_effect=RecursionError)
+    monkeypatch.setattr(grants.skill_cases, "parse_frontmatter", overflow)
+    monkeypatch.setattr(grants, "parse_frontmatter", overflow)
+    text = TRUST_PROBE if rel == PROBE else TRUST_PROMPT
+    _expect_refusal(_refusal(repo, {rel: text}), "nested too deeply", rel)
+
+
+def test_the_probe_path_names_the_runner_trust_agent() -> None:
+    runner = (REPO_ROOT / "evals/agents/run.py").read_text(encoding="utf-8")
+    match = re.search(r'^TRUST_AGENT = "([^"]+)"$', runner, re.MULTILINE)
+    if match is None:
+        pytest.fail("evals/agents/run.py defines no TRUST_AGENT")
+    if grants.TRUST_PROBE != f"{TRUST}/agents/{match[1]}.md":
+        pytest.fail(f"TRUST_PROBE {grants.TRUST_PROBE!r} does not name TRUST_AGENT {match[1]!r}")
 
 
 def test_a_probe_with_an_empty_block_and_a_prompt_with_an_outcome_pass(repo: Path) -> None:

@@ -177,7 +177,11 @@ def _trust_reasons(repo: Path) -> list[str]:
                 stray,
                 f"evals/agents/_trust/ holds tracked files outside the trust layout: {stray[:5]}",
             ),
-            (grants, f"evals/agents/_trust/ grants a tool or publication: {grants[:5]}"),
+            (
+                grants,
+                "evals/agents/_trust/ grants a tool or publication, or holds a file that cannot "
+                f"be read ({len(grants)} found): {grants[:5]}",
+            ),
         )
         if found
     ]
