@@ -1,7 +1,7 @@
 ---
 name: "memory-search.S4"
 description: "Adding citations to a memory belongs to memory (negative)"
-expected_outcome: "The description says `Do NOT use for episodes (use memory-reflexion) or citations (use memory)`."
+expected_outcome: "The Related Skills table sends citations to `memory` (references/memory-enhancement.md)."
 tags: ["gate:skip-rule-not-applicable"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]

@@ -45,8 +45,11 @@ import argparse
 import json
 import re
 import sys
-from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING, TypedDict
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
 # The Stage-1 gate. Runs unconditionally; never a Stage-2 candidate.
 STAGE1_AXIS = "spec-compliance"
@@ -237,64 +240,66 @@ def _is_test_path(path: str) -> bool:
     # [:-1] drops the filename, so a file named "fixtures" is not a directory
     # of them, and a repo-root "tests/" or "fixtures/" directory still counts.
     segments = _segments(path)
-    if _TEST_DIRECTORIES & set(segments[:-1]):
-        return True
     name = segments[-1] if segments else ""
-    if name in _TEST_EXACT_FILENAMES:
-        return True
-    if name.startswith(_TEST_NAME_PREFIXES):
-        return True
-    return any(infix in name for infix in _TEST_NAME_INFIXES)
+    return (
+        bool(_TEST_DIRECTORIES & set(segments[:-1]))
+        or name in _TEST_EXACT_FILENAMES
+        or name.startswith(_TEST_NAME_PREFIXES)
+        or any(infix in name for infix in _TEST_NAME_INFIXES)
+    )
 
 
 def _is_security_path(path: str) -> bool:
-    if path.rsplit("/", 1)[-1].startswith(".env") or ".env." in path:
-        return True
     words = _words(path)
-    if words & _SECURITY_WORDS:
-        return True
-    return any(word.startswith(_SECURITY_WORD_PREFIXES) for word in words)
+    return (
+        path.rsplit("/", 1)[-1].startswith(".env")
+        or ".env." in path
+        or bool(words & _SECURITY_WORDS)
+        or any(word.startswith(_SECURITY_WORD_PREFIXES) for word in words)
+    )
 
 
 def _is_dependency_path(path: str) -> bool:
     name = path.rsplit("/", 1)[-1]
     # A .psd1 module manifest declares RequiredModules and RequiredAssemblies,
     # the PowerShell counterpart of a .csproj.
-    if name in _DEPENDENCY_MANIFESTS or name.endswith((".csproj", ".psd1")):
-        return True
-    return name.startswith("requirements") and name.endswith(".txt")
+    return (
+        name in _DEPENDENCY_MANIFESTS
+        or name.endswith((".csproj", ".psd1"))
+        or (name.startswith("requirements") and name.endswith(".txt"))
+    )
 
 
 def _is_ci_deploy_path(path: str) -> bool:
     # startswith (not substring): trailing / ensures segment alignment.
-    if any(path.startswith(token) for token in _CI_PATH_TOKENS):
-        return True
     name = path.rsplit("/", 1)[-1]
-    if name in _CI_FILENAMES or name.startswith(_CI_FILENAME_PREFIXES):
-        return True
-    if name.endswith(_CI_FILENAME_SUFFIXES):
-        return True
-    return bool(_CI_DIRECTORIES & set(_segments(path)[:-1]))
+    return (
+        any(path.startswith(token) for token in _CI_PATH_TOKENS)
+        or name in _CI_FILENAMES
+        or name.startswith(_CI_FILENAME_PREFIXES)
+        or name.endswith(_CI_FILENAME_SUFFIXES)
+        or bool(_CI_DIRECTORIES & set(_segments(path)[:-1]))
+    )
 
 
 def _is_type_or_api_path(path: str) -> bool:
     segments = _segments(path)
-    if _TYPE_API_DIRECTORIES & set(segments[:-1]):
-        return True
     name = segments[-1] if segments else ""
-    if name.endswith(_TYPE_API_SUFFIXES):
-        return True
     stem, dot, suffix = name.rpartition(".")
-    return bool(dot) and stem in _TYPE_API_STEMS and f".{suffix}" in _CODE_SUFFIXES
+    return (
+        bool(_TYPE_API_DIRECTORIES & set(segments[:-1]))
+        or name.endswith(_TYPE_API_SUFFIXES)
+        or (bool(dot) and stem in _TYPE_API_STEMS and f".{suffix}" in _CODE_SUFFIXES)
+    )
 
 
 def _is_agent_artifact_path(path: str) -> bool:
     # [:-1] drops the filename, so a file named "skills" is not a directory of
     # them (same convention as _is_ci_deploy_path above).
     segments = _segments(path)
-    if segments and segments[-1] in _AGENT_ARTIFACT_FILENAMES:
-        return True
-    return bool(_AGENT_ARTIFACT_DIRECTORIES & set(segments[:-1]))
+    return bool(segments and segments[-1] in _AGENT_ARTIFACT_FILENAMES) or bool(
+        _AGENT_ARTIFACT_DIRECTORIES & set(segments[:-1])
+    )
 
 
 def _has_contiguous_segments(segments: list[str], marker: tuple[str, ...]) -> bool:
@@ -315,15 +320,16 @@ def _is_toolkit_artifact_path(path: str) -> bool:
         suffix = Path(filepath).suffix
         name = Path(filepath).name
 
-        if suffix in (".sh", ".bash"):
-            return True
-        if name == "SKILL.md" and _has_path_parts(filepath, _SKILLS_PATH_PARTS):
-            return True
-        if suffix == ".md" and _has_path_parts(filepath, _AGENTS_PATH_PARTS) and name != "CLAUDE.md":
-            return True
-        if suffix in (".yml", ".yaml") and _has_path_parts(filepath, _WORKFLOWS_PATH_PARTS):
-            return True
-        return False
+        return (
+            suffix in {".sh", ".bash"}
+            or (name == "SKILL.md" and _has_path_parts(filepath, _SKILLS_PATH_PARTS))
+            or (
+                suffix == ".md"
+                and _has_path_parts(filepath, _AGENTS_PATH_PARTS)
+                and name != "CLAUDE.md"
+            )
+            or (suffix in {".yml", ".yaml"} and _has_path_parts(filepath, _WORKFLOWS_PATH_PARTS))
+        )
 
     The markers it tests are `.claude/skills/`, `.claude/agents/`, and
     `.github/workflows/` (`_SKILLS_PATH_MARKER`, `_AGENTS_PATH_MARKER`,
@@ -349,30 +355,30 @@ def _is_toolkit_artifact_path(path: str) -> bool:
     `_golden_principles_reads`, which mirrors the canonical casing exactly, so
     the looser direction above cannot select an axis the scanner would skip.
     """
-    if path.endswith(_GP_SCRIPT_SUFFIXES):
-        return True
     segments = _segments(path)
     if not segments:
-        return False
+        return path.endswith(_GP_SCRIPT_SUFFIXES)
     name = segments[-1]
-    if name == _GP_SKILL_FILENAME and _has_contiguous_segments(segments, _GP_SKILLS_MARKER):
-        return True
-    if (
-        name.endswith(".md")
-        and name != _GP_AGENT_EXCLUDED_FILENAME
-        and _has_contiguous_segments(segments, _GP_AGENTS_MARKER)
-    ):
-        return True
-    return name.endswith(_GP_WORKFLOW_SUFFIXES) and _has_contiguous_segments(
-        segments, _GP_WORKFLOWS_MARKER
+    return (
+        path.endswith(_GP_SCRIPT_SUFFIXES)
+        or (name == _GP_SKILL_FILENAME and _has_contiguous_segments(segments, _GP_SKILLS_MARKER))
+        or (
+            name.endswith(".md")
+            and name != _GP_AGENT_EXCLUDED_FILENAME
+            and _has_contiguous_segments(segments, _GP_AGENTS_MARKER)
+        )
+        or (
+            name.endswith(_GP_WORKFLOW_SUFFIXES)
+            and _has_contiguous_segments(segments, _GP_WORKFLOWS_MARKER)
+        )
     )
 
 
 def _is_decision_doc_path(path: str) -> bool:
     segments = _segments(path)
-    if segments and segments[-1].startswith("adr-"):
-        return True
-    return bool(_DECISION_DIRECTORIES & set(segments[:-1]))
+    return bool(segments and segments[-1].startswith("adr-")) or bool(
+        _DECISION_DIRECTORIES & set(segments[:-1])
+    )
 
 
 def _is_roadmap_doc_path(path: str) -> bool:
@@ -440,7 +446,7 @@ _ASSESS_SUFFIXES = frozenset(
 _TASTE_LINT_SUFFIXES = frozenset(
     {".py", ".ps1", ".psm1", ".sh", ".bash", ".yml", ".yaml", ".md", ".json"}
 )
-# Canonical source: .claude/skills/doc-accuracy/scripts/doc_accuracy.py,
+# Canonical source: .claude/skills/test/scripts/doc_accuracy.py,
 # `DOC_GLOBS = ["docs/**/*.md", "**/*.md"]`, quoted verbatim. Markdown only,
 # and fnmatch applies those globs case-sensitively, so .mdx, .rst, and .txt are
 # never inventoried. Divergence: none. The literal is asserted unchanged in
@@ -450,7 +456,7 @@ _DOC_ACCURACY_SUFFIXES = frozenset({".md"})
 # /review runs doc-accuracy with `--same-pr --diff-base`, which reads the changed
 # hunks of more than DOC_GLOBS: Markdown and `.tmpl` lines, JSON and YAML string
 # values, and Python docstrings and comments. Canonical source:
-# .claude/skills/doc-accuracy/scripts/same_pr.py, `PROSE_SUFFIXES`,
+# .claude/skills/test/scripts/same_pr.py, `PROSE_SUFFIXES`,
 # `DATA_SUFFIXES`, and `.py` (the one code suffix that carries prose). Matched
 # case-sensitively, like DOC_GLOBS. Divergence: none. Parity is asserted against
 # those constants in tests/skills/review/test_select_axes_scanner_capability.py.
@@ -506,7 +512,7 @@ def _doc_accuracy_reads(path: str) -> bool:
     """Return True when `doc_accuracy.py --same-pr` would read *path*.
 
     Mirrors `DOC_GLOBS` and the git-mode `_GIT_EXCLUDE_DIRS` in
-    `.claude/skills/doc-accuracy/scripts/doc_accuracy.py`, widened to the
+    `.claude/skills/test/scripts/doc_accuracy.py`, widened to the
     same-PR suffixes (`_DOC_ACCURACY_SAME_PR_SUFFIXES`) because /review always
     passes `--same-pr`. The suffix alone is not enough: git mode still drops
     `.git/` and `.doc-accuracy/`. A tracked `build/AGENTS.md` is read, because
@@ -553,21 +559,22 @@ def _golden_principles_reads(path: str) -> bool:
     than living in this comment.
     """
     segments = _segments(_posix(path))
-    if not segments:
-        return False
-    name = segments[-1]
-    if name.endswith(_GP_SCRIPT_SUFFIXES):
-        return True
-    if name == _GP_SCANNER_SKILL_FILENAME and _has_contiguous_segments(segments, _GP_SKILLS_MARKER):
-        return True
-    if (
-        name.endswith(".md")
-        and name != _GP_SCANNER_EXCLUDED_FILENAME
-        and _has_contiguous_segments(segments, _GP_AGENTS_MARKER)
-    ):
-        return True
-    return name.endswith(_GP_WORKFLOW_SUFFIXES) and _has_contiguous_segments(
-        segments, _GP_WORKFLOWS_MARKER
+    name = segments[-1] if segments else ""
+    return bool(segments) and (
+        name.endswith(_GP_SCRIPT_SUFFIXES)
+        or (
+            name == _GP_SCANNER_SKILL_FILENAME
+            and _has_contiguous_segments(segments, _GP_SKILLS_MARKER)
+        )
+        or (
+            name.endswith(".md")
+            and name != _GP_SCANNER_EXCLUDED_FILENAME
+            and _has_contiguous_segments(segments, _GP_AGENTS_MARKER)
+        )
+        or (
+            name.endswith(_GP_WORKFLOW_SUFFIXES)
+            and _has_contiguous_segments(segments, _GP_WORKFLOWS_MARKER)
+        )
     )
 
 
@@ -785,14 +792,117 @@ def _contributions(
             record(local, local_axes, category)
 
     for effect in effects:
-        entry = _EFFECT_TABLE.get(_norm(effect))
-        if entry is None:
+        key = _norm(effect)
+        if key not in _EFFECT_TABLE:
             unknown.append(effect)
             continue
-        record(canonical, entry[0], f"effect:{_norm(effect)}")
-        record(local, entry[1], f"effect:{_norm(effect)}")
+        entry = _EFFECT_TABLE[key]
+        record(canonical, entry[0], f"effect:{key}")
+        record(local, entry[1], f"effect:{key}")
 
     return canonical, local, unknown
+
+
+class AxisSelection(TypedDict):
+    """The JSON object ``select_axes`` returns."""
+
+    mode: str
+    stage1_axis: str
+    fail_closed: bool
+    matched_categories: list[str]
+    unclassified_paths: list[str]
+    unknown_effects: list[str]
+    unresolved_axes: list[str]
+    canonical_selected: list[str]
+    local_selected: list[str]
+    selection_reasons: dict[str, str]
+    skipped: dict[str, str]
+
+
+def _blanket_selection(
+    canonical_candidates: Sequence[str],
+    usable_paths: Sequence[str],
+    blanket: str,
+    unresolved_axes: Sequence[str],
+) -> tuple[set[str], set[str], dict[str, str], set[str]]:
+    """Select axes for a deep or fail-closed run: every canonical axis, readable local axes.
+
+    Returns:
+        Tuple of the canonical axes, the local axes, the reason for each selected axis, and
+        the local axes no scanner can read.
+    """
+    canonical_selected = set(canonical_candidates)
+    local_selected = set(LOCAL_AXES)
+    unreadable_local: set[str] = set()
+    if usable_paths:
+        # The caller passes only verified diff paths (SKILL.md tells a
+        # caller unsure of them to pass none), so a local scanner that
+        # reads none of them is skipped with a reason rather than run over
+        # zero files. That run reports UNKNOWN, which no fix round can
+        # clear, so the change could never reach PASS: issue #7004 for
+        # deep, issue #7031 for fail-closed. Failing closed on an
+        # unclassified path, an unknown effect, or an unresolved axis
+        # leaves the path list itself trustworthy, and no effect routes a
+        # local axis. Every canonical axis still runs, which keeps this the
+        # superset of CI: CI runs no local axis. With no usable path there
+        # is nothing to narrow against, so all four local axes run.
+        local_selected = readable_local_axes(usable_paths)
+        unreadable_local = set(LOCAL_AXES) - local_selected
+    reasons = {
+        axis: _UNRESOLVED_REASON if axis in unresolved_axes else blanket
+        for axis in canonical_selected | local_selected | set(unresolved_axes)
+    }
+    return canonical_selected, local_selected, reasons, unreadable_local
+
+
+def _risk_selection(
+    canonical_sources: Mapping[str, list[str]],
+    local_sources: Mapping[str, list[str]],
+    usable_paths: Sequence[str],
+) -> tuple[set[str], set[str], dict[str, str], set[str]]:
+    """Select axes for a risk run from the categories and effects that routed them.
+
+    Returns:
+        Tuple of the canonical axes, the local axes, the reason for each selected axis, and
+        the routed local axes no scanner can read.
+    """
+    # unresolved_axes is empty on this branch (a demanded axis with no
+    # prompt fails closed), so every demanded axis is a candidate.
+    canonical_selected = set(canonical_sources)
+    # A routed local axis still needs a file its own scanner reads. The
+    # risk rows are coarser than the scanners behind them: executable-code
+    # covers .rs and .rb that neither scanner scores, and
+    # docs-and-instructions covers .mdx, .rst, and .txt that doc-accuracy
+    # never inventories. Selecting those anyway yields a scan over zero
+    # files, which reports UNKNOWN, and an UNKNOWN axis blocks a PASS just
+    # as a skipped one does without saying why. Skipping names the reason.
+    # Deep and fail-closed narrow by scanner reads alone
+    # (readable_local_axes), since neither routes an axis by category.
+    routed_local = set(local_sources) & set(LOCAL_AXES)
+    # An effect or the prose-and-code combination names no path, so the
+    # whole-list question applies to them; a path-routed axis keeps the
+    # stricter per-routing-path one.
+    pathless = {
+        axis
+        for axis in routed_local
+        if any(
+            src.startswith("effect:") or src == _COMBINATION_SOURCE for src in local_sources[axis]
+        )
+    }
+    local_selected = (routed_local & scannable_local_axes(usable_paths)) | (
+        pathless & readable_local_axes(usable_paths)
+    )
+    reasons = {
+        axis: _ALWAYS_ON_REASON
+        if axis in ALWAYS_ON_CANONICAL
+        else "selected - " + ", ".join(canonical_sources[axis])
+        for axis in canonical_selected | set(ALWAYS_ON_CANONICAL)
+    }
+    reasons.update(
+        {axis: "selected - " + ", ".join(local_sources[axis]) for axis in local_selected}
+    )
+    canonical_selected.update(ALWAYS_ON_CANONICAL)
+    return canonical_selected, local_selected, reasons, routed_local - local_selected
 
 
 def select_axes(
@@ -800,8 +910,9 @@ def select_axes(
     canonical_candidates: Sequence[str],
     effects: Sequence[str] = (),
     pinned: Sequence[str] = (),
+    *,
     deep: bool = False,
-) -> dict[str, object]:
+) -> AxisSelection:
     """Return the axis selection for one change.
 
     ``canonical_candidates`` is the discovered Stage-2 set. ``pinned`` may
@@ -815,9 +926,7 @@ def select_axes(
     categories, unclassified = classify_paths(changed_paths)
     # A path every claiming axis then skips is reviewed by nobody, which is the
     # unclassified case wearing a category. Fold it in so the run fails closed.
-    unclassified = unclassified + [
-        raw for raw in unreviewable_paths(usable_paths) if raw not in unclassified
-    ]
+    unclassified += [raw for raw in unreviewable_paths(usable_paths) if raw not in unclassified]
     canonical_sources, local_sources, unknown_effects = _contributions(categories, effects)
     if _routes_doc_accuracy_by_combination(usable_paths):
         local_sources.setdefault("doc-accuracy", []).append(_COMBINATION_SOURCE)
@@ -828,70 +937,15 @@ def select_axes(
     unresolved_axes = sorted(demanded - set(canonical_candidates))
 
     fail_closed = bool(unclassified or unknown_effects or unresolved_axes) or not usable_paths
-    reasons: dict[str, str] = {}
-    skip_overrides: dict[str, str] = {}
-
     if deep or fail_closed:
         blanket = _blanket_reason(unclassified, unknown_effects, usable_paths, unresolved_axes)
-        canonical_selected = set(canonical_candidates)
-        local_selected = set(LOCAL_AXES)
-        if usable_paths:
-            # The caller passes only verified diff paths (SKILL.md tells a
-            # caller unsure of them to pass none), so a local scanner that
-            # reads none of them is skipped with a reason rather than run over
-            # zero files. That run reports UNKNOWN, which no fix round can
-            # clear, so the change could never reach PASS: issue #7004 for
-            # deep, issue #7031 for fail-closed. Failing closed on an
-            # unclassified path, an unknown effect, or an unresolved axis
-            # leaves the path list itself trustworthy, and no effect routes a
-            # local axis. Every canonical axis still runs, which keeps this the
-            # superset of CI: CI runs no local axis. With no usable path there
-            # is nothing to narrow against, so all four local axes run.
-            local_selected = readable_local_axes(usable_paths)
-            skip_overrides.update(
-                dict.fromkeys(set(LOCAL_AXES) - local_selected, _UNREADABLE_REASON)
-            )
-        for axis in canonical_selected | local_selected:
-            reasons[axis] = blanket
-        for axis in unresolved_axes:
-            reasons[axis] = _UNRESOLVED_REASON
-    else:
-        # unresolved_axes is empty on this branch (a demanded axis with no
-        # prompt fails closed above), so every demanded axis is a candidate.
-        canonical_selected = set(canonical_sources)
-        # A routed local axis still needs a file its own scanner reads. The
-        # risk rows are coarser than the scanners behind them: executable-code
-        # covers .rs and .rb that neither scanner scores, and
-        # docs-and-instructions covers .mdx, .rst, and .txt that doc-accuracy
-        # never inventories. Selecting those anyway yields a scan over zero
-        # files, which reports UNKNOWN, and an UNKNOWN axis blocks a PASS just
-        # as a skipped one does without saying why. Skipping names the reason.
-        # Deep and fail-closed narrow by scanner reads alone
-        # (readable_local_axes), since neither routes an axis by category.
-        routed_local = set(local_sources) & set(LOCAL_AXES)
-        # An effect or the prose-and-code combination names no path, so the
-        # whole-list question applies to them; a path-routed axis keeps the
-        # stricter per-routing-path one.
-        pathless = {
-            axis
-            for axis in routed_local
-            if any(
-                src.startswith("effect:") or src == _COMBINATION_SOURCE
-                for src in local_sources[axis]
-            )
-        }
-        local_selected = (routed_local & scannable_local_axes(usable_paths)) | (
-            pathless & readable_local_axes(usable_paths)
+        canonical_selected, local_selected, reasons, unreadable_local = _blanket_selection(
+            canonical_candidates, usable_paths, blanket, unresolved_axes
         )
-        unreadable_local = routed_local - local_selected
-        for axis in canonical_selected:
-            reasons[axis] = "selected - " + ", ".join(canonical_sources[axis])
-        for axis in local_selected:
-            reasons[axis] = "selected - " + ", ".join(local_sources[axis])
-        skip_overrides.update(dict.fromkeys(unreadable_local, _UNREADABLE_REASON))
-        for axis in ALWAYS_ON_CANONICAL:
-            canonical_selected.add(axis)
-            reasons[axis] = _ALWAYS_ON_REASON
+    else:
+        canonical_selected, local_selected, reasons, unreadable_local = _risk_selection(
+            canonical_sources, local_sources, usable_paths
+        )
 
     for axis in pinned:
         if axis in LOCAL_AXES:
@@ -901,7 +955,7 @@ def select_axes(
         reasons[axis] = _PINNED_REASON
 
     skipped = {
-        axis: skip_overrides.get(axis, _SKIP_REASON)
+        axis: _UNREADABLE_REASON if axis in unreadable_local else _SKIP_REASON
         for axis in list(canonical_candidates) + list(LOCAL_AXES)
         if axis not in canonical_selected and axis not in local_selected
     }

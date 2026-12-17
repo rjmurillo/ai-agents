@@ -8,12 +8,12 @@ this file is the one place the doctrine lives.
 
 Boundaries: publication wording and thread conduct belong to the
 review-conversation protocol
-(the `pr-comment-responder` skill's `references/review-conversation.md`), not to
+(the `pr` skill's `references/review-conversation.md`), not to
 this contract. Maintainability, cohesion,
 coupling, and YAGNI scoring belong to the code-quality axis and
 `code-qualities-assessment`; this contract points to that axis instead of
 scoring those qualities itself. Documentation-claim verification belongs to
-`doc-accuracy`.
+the `technical-writing` skill's `doc-accuracy` procedure.
 
 ## Scope and coverage accounting
 
@@ -181,7 +181,7 @@ its place by explaining why: invariants, constraints, non-obvious trade-offs,
 or information the code cannot express on its own. A stale or contradicted
 comment is a defect. A comment or TODO the diff's own context invalidates is
 in scope for this review; verifying a comment's factual claim against
-external sources belongs to `doc-accuracy`.
+external sources belongs to the `technical-writing` skill's `doc-accuracy` procedure.
 
 ## Code-intent analysis
 

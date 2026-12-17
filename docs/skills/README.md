@@ -19,7 +19,7 @@ These skills cover the path from an idea to a merged pull request. Most people n
 | Prove the change works | `/project-toolkit:test` | `Use the /test skill to ...` |
 | Review the branch before merge | `/project-toolkit:review` | `Use the /review skill to ...` |
 | Run pre-flight checks and open the pull request | `/project-toolkit:ship` | `Use the /ship skill to ...` |
-| Answer review comments on a pull request | `/project-toolkit:pr-comment-responder` | `Use the /pr-comment-responder skill to ...` |
+| Answer review comments on a pull request | `/project-toolkit:pr` | `Use the /pr skill to ...` |
 
 Claude Code puts plugin skills under the plugin's name, so you type the `project-toolkit:` prefix. In a Claude Code session inside a checkout of `rjmurillo/ai-agents`, the short form such as `/spec` also works. [Call agents and skills](../call-agents-and-skills.md) has the details.
 
@@ -50,25 +50,15 @@ The **Slash command** column tells you how the skill is meant to start:
 | --- | --- | --- |
 | [`git-advanced-workflows`](git-advanced-workflows.md) | match | Rebase, cherry-pick, bisect, and recover with reflog |
 | [`github`](github.md) | match | Do PR, issue, label, and merge work through tested scripts; read pasted GitHub URLs through the API |
-| [`maintainer-review`](maintainer-review.md) | by name | Decide to merge, request changes, supersede, or close |
 | [`merge-resolver`](merge-resolver.md) | by name | Resolve merge conflicts from history and commit intent |
-| [`modernize`](modernize.md) | `/modernize` | Check an old PR still belongs, then rebase, rework, or close it |
-| [`pr-babysit`](pr-babysit.md) | `/pr-babysit` | Watch one PR until it is ready, or fix many open PRs by tier (`pr-autofix`) |
-| [`pr-comment-responder`](pr-comment-responder.md) | `/pr-comment-responder` | Work every review thread on one PR to a final status |
-| [`reviewer-findings`](reviewer-findings.md) | match | Verify a review finding before you act on it |
-| [`takeover`](takeover.md) | `/takeover` | Finish someone else's PR or branch and keep their credit |
+| [`pr`](pr.md) | `/pr` | Act on one PR: answer review threads, verify findings, take over another contributor's PR, modernize a stale PR, or make a maintainer decision |
 | [`validate-pr-description`](validate-pr-description.md) | `/validate-pr-description` | Check a PR title and body against repository rules |
 
 ## Memory and context
 
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
-| [`context-gather`](context-gather.md) | match | Collect memory, library docs, and web sources before you plan |
-| [`context-hub-setup`](context-hub-setup.md) | `/context-hub-setup` | Check that the Serena and Context7 plugins are installed |
-| [`memory`](memory.md) | match | Find the right memory operation, consolidate, cite, mark obsolete, or write a documentary report |
-| [`memory-gate`](memory-gate.md) | match | Search memory before you change something, as a blocking gate |
-| [`memory-maintenance`](memory-maintenance.md) | match | Run memory health checks and cleanup |
-| [`memory-reflexion`](memory-reflexion.md) | match | Record a session episode for later learning |
+| [`memory`](memory.md) | match | Gate a change on memory, save facts, record episodes, check health, consolidate, cite, or mark obsolete |
 | [`memory-search`](memory-search.md) | match | Search project memory with a token budget |
 | [`retrospective`](retrospective.md) | `/retrospective` | Run a structured retrospective, capture one lesson (reflect mode), or save a recovery point (checkpoint mode) |
 | [`using-serena-symbols`](using-serena-symbols.md) | match | Find symbols and references with Serena's language server |
@@ -92,7 +82,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`decision-question`](decision-question.md) | match | Ask the user only when blocked, with a complete decision brief |
 | [`destructive-change-safety`](destructive-change-safety.md) | `/destructive-change-safety` | Prove blast radius and recovery before a delete or overwrite |
 | [`evidence-provenance`](evidence-provenance.md) | `/evidence-provenance` | Check whether evidence is independent, a check really ran, and who owns a file |
-| [`prose-self-check`](prose-self-check.md) | match | Catch AI-sounding phrasing in the agent's own writing |
 | [`stuck-detection`](stuck-detection.md) | match | Detect agent loops and nudge a change of approach |
 
 ## Code quality
@@ -135,14 +124,10 @@ The **Slash command** column tells you how the skill is meant to start:
 
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
-| [`api-doc-authoring`](api-doc-authoring.md) | `/api-doc-authoring` | Write API docs around a developer task, with tested examples |
-| [`codebase-documenter`](codebase-documenter.md) | match | Scaffold README, architecture, and API docs from templates |
-| [`doc-accuracy`](doc-accuracy.md) | match | Check docs against the code and list what is wrong |
 | [`dx-review`](dx-review.md) | `/dx-review` | Audit developer experience: onboarding, setup, and first run |
-| [`fix-markdown-fences`](fix-markdown-fences.md) | match | Repair broken Markdown code fences |
 | [`orphan-ref-validator`](orphan-ref-validator.md) | match | Find specs and plans that name skills or scripts that do not exist |
-| [`research`](research.md) | `/research` | Research a topic in depth and map it onto your project |
-| [`technical-writing`](technical-writing.md) | `/technical-writing` | Write, edit, or audit docs pages in the site's conventions and one stylebook |
+| [`research`](research.md) | `/research` | Research a topic in depth and map it onto your project; gather context, check Serena and Context7 setup |
+| [`technical-writing`](technical-writing.md) | `/technical-writing` | Write, edit, or audit docs pages in one stylebook; write API guides with tested examples; check docs against code; scaffold README and architecture docs; check your own prose for AI tells; repair broken Markdown fences |
 
 ## Skill and agent authoring
 

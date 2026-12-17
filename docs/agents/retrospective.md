@@ -77,7 +77,7 @@ Long rubrics live in the `retrospective` skill's `references/` folder: `framewor
 
 Root cause patterns are stored under categories: Cross-Cutting Concerns, Fail-Safe Design, Test-Implementation Drift, Premature Validation, Context Loss, and Skill Gap. If a similar pattern exists with more than 70 percent similarity, the agent updates it instead of creating a new one.
 
-The agent runs the `prose-self-check` skill on prose artifacts. It cannot delegate. Its handoff options:
+The agent runs the `technical-writing` skill on prose artifacts. It cannot delegate. Its handoff options:
 
 | Target | When | Purpose |
 | --- | --- | --- |
@@ -108,6 +108,6 @@ retrospective: analyze why main went red after PR 123, build the execution trace
 - [`retrospective`](../skills/retrospective.md): the skill that holds the references.
 - The [`retrospective`](../skills/retrospective.md) skill's reflect mode: a lighter reflection pass.
 - [`memory`](../skills/memory.md): persists the learnings.
-- [`prose-self-check`](../skills/prose-self-check.md): audits the prose.
+- [`technical-writing`](../skills/technical-writing.md): audits the prose with its prose self-check procedure.
 - Source template: [`retrospective.shared.md`](../../templates/agents/retrospective.shared.md)
 - How to call agents on each host: [Call agents and skills](../call-agents-and-skills.md)

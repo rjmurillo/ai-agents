@@ -38,7 +38,7 @@ A grep cannot tell these apart. A reviewer can. When the target exists only upst
 
 ### Why it is invisible in development
 
-This repository self-hosts its own plugins. `.claude/` is both the plugin source and the live configuration, so every upstream reference resolves here and the tests pass here. CI no longer loads the shipped `src/copilot-cli/` plugin from a separate working directory: the Copilot plugin-load smoke leg was deleted on 2026-11-25, and only the Codex and Pi legs and Claude hook discovery run, so Copilot plugin isolation has no CI coverage. What no gate checked, until issue #3565 added the frontmatter check below, was whether the *prose inside a shipped file* names a path the consumer does not have.
+This repository self-hosts its own plugins. `.claude/` is both the plugin source and the live configuration, so every upstream reference resolves here and the tests pass here. CI loads the shipped `src/copilot-cli/` plugin from a separate working directory only to list its skills (the `smoke-copilot` leg of `plugin-cli-smoke.yml`). No leg runs a Copilot hook or skill script there, so that part of plugin isolation has no CI coverage. What no gate checked, until issue #3565 added the frontmatter check below, was whether the *prose inside a shipped file* names a path the consumer does not have.
 
 ## The mechanism already exists
 
@@ -94,7 +94,7 @@ The two `templates/` patterns are deliberately narrow. Do not widen them to a ba
 - A bundled `templates/` directory inside a skill, for example `.claude/skills/threat-modeling/templates/threat-model-template.md`. Ships with the plugin and resolves fine.
 - A framework convention in prose, for example Flask's `templates/` named in a project-detection table. Not a path anyone resolves.
 
-`assets/templates/` under a skill compounds it: a pattern matching the bare substring would flag shipped files such as `.claude/skills/codebase-documenter/assets/templates/API.template.md`.
+`assets/templates/` under a skill compounds it: a pattern matching the bare substring would flag shipped files such as `.claude/skills/technical-writing/assets/templates/API.template.md`.
 
 The declaration is the wrong tool for these. In the four baselined ratchets it suppresses every portability check for the whole file, so applying it to silence a legitimate `templates/` mention would also hide a later real `.agents/` regression in the same file. Narrow the pattern instead of declaring the file.
 

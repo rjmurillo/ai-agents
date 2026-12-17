@@ -84,7 +84,7 @@ uv run pytest tests/ -x                                    # full default suite,
 uv run pytest tests/test_ai_review.py -x                   # one file
 uv run pytest tests/ -m unit                               # by marker
 uv run pytest tests/skills/NAME/ --collect-only -q         # prove new skill tests are collected
-uv run pytest tests/skills/prose-self-check/ -q            # one skill's suite
+uv run pytest tests/skills/technical-writing/prose_self_check/ -q            # one skill's suite
 ```
 
 Markers (`pyproject.toml [tool.pytest.ini_options].markers`): `unit`, `integration`, `safe_push_transport`, `security`, `smoke`, `claude`, `copilot`, `codex`, `grok`, `pi`, `hermes`, `muse`, `cursor`, `windows_path`. `safe_push_transport` means the test touches a non-local transport and is excluded from on-demand `git_hook_policy.py pytest` runs. `smoke` means real-CLI tests needing auth/credits or an installed CLI, run on pull requests by `plugin-cli-smoke.yml` (except `grok`, `hermes`, and `muse`, which no CI leg selects: run them locally with `RUN_CLI_E2E=1`; `muse` also needs a Muse login); the smoke gate asserts they were not skipped. `claude`, `copilot`, and `codex` name the CLI a real-CLI test needs; each CLI smoke leg selects `smoke and <cli>`. `windows_path` means the test exercises Windows path handling and must run on a Windows runner. Always `uv run pytest`, never bare `pytest` or `python3 -m pytest` outside the venv: PyYAML and friends live in the uv venv (see `ai-agents-build-and-env`).

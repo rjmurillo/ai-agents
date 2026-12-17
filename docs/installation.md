@@ -64,14 +64,14 @@ Usage examples in Copilot Chat:
 Seven more hosts have an install route. The [install training page](training/install-on-every-host.md) has a section for each, with a check that shows the toolkit loaded, plus update, stale-install, and uninstall steps:
 
 - [Codex](training/install-on-every-host.md#install-on-codex)
-- [Cursor](training/install-on-every-host.md#install-on-cursor)
+- [Cursor](training/install-on-every-host.md#install-on-cursor) (experimental)
 - [Grok Build](training/install-on-every-host.md#install-on-grok-build)
 - [Pi](training/install-on-every-host.md#install-on-pi)
 - [Hermes](training/install-on-every-host.md#install-on-hermes)
 - [Muse personal agent](training/install-on-every-host.md#install-on-muse) (experimental)
 - [Muse Code](training/install-on-every-host.md#install-on-muse-code) (experimental)
 
-The same page compares all ten hosts, including Claude Code, Copilot CLI, and VS Code.
+The same page compares every host, including Claude Code, Copilot CLI, and VS Code. Its [host tiers](training/install-on-every-host.md#host-tiers) table says which hosts a CI job checks. An experimental host has no CI job.
 
 ## Component-Level Installation
 
@@ -166,9 +166,8 @@ The [marketplace install](#fastest-start) already includes `business-strategy`.
 
 ## GitHub MCP prerequisite
 
-Four Claude agents (`analyst`, `security`, `code-reviewer`, `comment-analyzer`)
-and the `github`, `pr-comment-responder`, and `pr-babysit` skills name `mcp__github__*`
-tools. The plugin does not provide the server behind them. Claude Code has no
+The `github` and `pr` skills and agents such as `analyst` and `failure-analyst`
+use `mcp__github__*` tools. The plugin does not provide the server behind them. Claude Code has no
 built-in `github` MCP server, and this repository's `.mcp.json` registers only
 `serena` and `deepwiki`.
 
@@ -189,6 +188,13 @@ claude mcp add --scope user --transport http github \
   https://api.githubcopilot.com/mcp/ \
   --header "Authorization: Bearer $GITHUB_PAT"
 ```
+
+For `failure-analyst`, the [default toolsets](https://github.com/github/github-mcp-server/blob/v2.3.0/README.md#default-toolset)
+omit Actions. Add `--header "X-MCP-Toolsets: default,actions"` and
+`--header "X-MCP-Readonly: true"` to the command above for a read-only setup.
+Grant the token read access to Actions and Contents on the selected repository.
+Confirm that `actions_list`, `actions_get`, `get_job_logs` and `get_file_contents`
+are available. The smoke test below checks file access only.
 
 Use a fine-grained token with read-only access to the repositories you
 review. The shell expands `$GITHUB_PAT` before `claude` starts, so the token
@@ -266,7 +272,7 @@ What changes:
   start another skill that way, so in the lean profile you start those skills
   yourself. Examples: the `ship` security check (`security-scan`), the `build`
   `pre-mortem` and `test` steps and its exit gates (`code-qualities-assessment`,
-  `review`, `doc-accuracy`, `orphan-ref-validator`), the `spec` steps that start
+  `review`, `technical-writing`, `orphan-ref-validator`), the `spec` steps that start
   `adr-generator` and then `adr-review`, the `review` local axes, and the
   `architect` agent step that starts `adr-review`. The list comes from
   `grep -rl 'Skill(skill=' src/claude`, which finds 15 files; the full list is

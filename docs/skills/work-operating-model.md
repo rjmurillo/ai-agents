@@ -150,7 +150,7 @@ Unless you decline, the diagnostic saves three entries to repository memory, key
 > [!NOTE]
 > Serena memory writes go to the checkout where the Serena server started. From a linked worktree, the skill does not write memory. It returns the content to the parent session instead.
 
-The diagnostic has no scripts. Companion skills named in the source: the five-layer interview above after the diagnostic, [`panning-for-gold`](panning-for-gold.md) when it surfaces unstructured brain dumps, and [`codebase-documenter`](codebase-documenter.md) for an engineering-organization follow-up.
+The diagnostic has no scripts. Companion skills named in the source: the five-layer interview above after the diagnostic, [`panning-for-gold`](panning-for-gold.md) when it surfaces unstructured brain dumps, and the [`technical-writing`](technical-writing.md) skill's codebase documenter procedure for an engineering-organization follow-up.
 
 ## Where it runs
 
@@ -165,7 +165,7 @@ The diagnostic has no scripts. Companion skills named in the source: the five-la
 ## Related
 
 - [`panning-for-gold`](panning-for-gold.md): extracts threads from unstructured brain dumps.
-- [`codebase-documenter`](codebase-documenter.md): documentation pass for engineering organizations.
+- [`technical-writing`](technical-writing.md): its codebase documenter procedure runs the documentation pass for engineering organizations.
 - [`analyst`](../agents/analyst.md): code and repo investigation.
 - [`retrospective`](../agents/retrospective.md): bounded past periods.
 - [`spec`](spec.md): calls this skill for Tier 5 PRD context.

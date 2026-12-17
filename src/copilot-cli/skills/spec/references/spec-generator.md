@@ -8,7 +8,7 @@ This procedure supersedes the former `spec-generator` agent. The change exists b
 
 ## Prose Self-Check
 
-Before emitting any prose artifact (spec narrative, requirements, design, tasks, PR or issue body), run the `prose-self-check` skill: four-layer AI-vernacular audit; weight structural and semantic findings above lexical; do not flag low-signal words on presence alone.
+Before emitting any prose artifact (spec narrative, requirements, design, tasks, PR or issue body), run the `technical-writing` skill (procedure: `references/prose-self-check.md`): four-layer AI-vernacular audit; weight structural and semantic findings above lexical; do not flag low-signal words on presence alone.
 
 ## When this runs
 

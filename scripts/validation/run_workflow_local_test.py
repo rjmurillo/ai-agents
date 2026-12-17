@@ -1202,7 +1202,9 @@ def _act_job_filters(
     once and measured 9m30s per leg on an idle machine, past the stage budget.
     It also skips a reporter job whose inputs act's synthetic payload cannot
     produce (``_ACT_REPORTER_JOBS``). Only the full act stage sets it: the dry
-    run starts no container, so it still checks the job's wiring.
+    run starts no container, so it still checks the job's wiring. When
+    ``full_stage`` is false the function also drops any job that a kept job
+    needs, because act plans the needs of a selected job. It keeps every job when that leaves none.
     """
     wf_path = repo_root / wf
     bodies = _workflow_job_bodies(wf_path)
@@ -1234,7 +1236,17 @@ def _act_job_filters(
         )
     dropped = {*skipped, *dependents}
     if len(bodies) > 1 or dropped:
-        return [["-j", job] for job in bodies if job not in dropped]
+        kept = [job for job in bodies if job not in dropped]
+        if not full_stage:
+            # act plans the needs of a selected job, so a dry run of a job that
+            # a kept job needs only repeats that plan. plugin-cli-smoke.yml
+            # measured 567s for ten filters, past the 300s pre-PR budget: each
+            # filter planned the two shared jobs again and no leg body, because
+            # a leg is gated on outputs the dry run does not produce. The full
+            # stage keeps every filter: its limitation checks read per-job output.
+            needed = {need for job in kept for need in _job_needs(bodies[job])}
+            kept = [job for job in kept if job not in needed] or kept
+        return [["-j", job] for job in kept]
     return [[]]
 
 
@@ -1481,12 +1493,14 @@ def _is_act_duplicate_base_limitation(text: str) -> bool:
 #      ``couldn't find remote ref`` instead, and keeps blocking. git prints the
 #      same line for any unknown 40-hex SHA, so a test pins what the workflow
 #      can feed it: every trusted checkout takes the base.sha expression with a
-#      github.sha fallback and sets no ``repository:``.
+#      github.sha fallback and sets no ``repository:``. The one checkout that
+#      names another repository (hermes-agent, a literal 40-hex ref) is not in
+#      _ACT_SMOKE_CHECKOUT_STEPS, so its failure always blocks.
 #   2. With a pushed commit the checkout works, and cli_smoke_paths.py exits 2
 #      with "--base and --head are required for pull_request".
 # GitHub populates both SHAs, so CI never hits either. The hook skipped this
 # workflow while it referenced provider secrets; it runs under act since the
-# Claude and Copilot smoke legs were deleted (2026-11-25).
+# Claude and Copilot smoke legs that read them were deleted (2026-11-25).
 #
 # Pinned like the rules above: a job of this workflow, the two act lines
 # adjacent and carrying the same label, and every ``Failure - Main`` line in the

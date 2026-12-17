@@ -1,7 +1,7 @@
 ---
 name: research
 version: 1.0.0
-description: "Research an external topic, write a 3000-5000-word analysis, map it to this project, draft the follow-up issue. Use for `research this topic`. Not repo search (use memory or grep)."
+description: "Use for `research this topic` (analysis, issue); `gather context` before planning (memory, Context7, DeepWiki, web); `set up context hub` (Serena, Context7 MCP prerequisites)."
 license: Apache-2.0
 argument-hint: topic-and-context
 user-invocable: true
@@ -34,7 +34,10 @@ workflow instead of inside it.
 Security note: the two Bash entries are scoped to script directories. The
 github skill's scripts let this skill reach GitHub discourse without raw
 shell, and file an issue only when the user asked for one. The `ai-agents-external-claims` scripts run
-the claim gate's ledger validator, which reads local files only. Wildcards are Claude Code tool patterns, not shell globs; the
+the claim gate's ledger validator, which reads local files only. The
+Context7 and DeepWiki entries name each read tool the gather procedure uses,
+not a server wildcard. DeepWiki servers name the question tool
+`ask_question` or `ask_wiki_question`, so both are listed. Wildcards are Claude Code tool patterns, not shell globs; the
 Bash tool executor must sanitize arguments to prevent command injection
 (CWE-78).
 
@@ -42,6 +45,20 @@ Bash tool executor must sanitize arguments to prevent command injection
 
 `research this topic`, `what does the literature say about X`,
 `analyze this external practice for us`, `research and incorporate`
+
+## Context procedures
+
+Two context procedures folded into this skill (ADR-131 Amendment 2026-12-08).
+Each one is a separate job. When a request matches one, read its reference and
+follow it in place of the research workflow. The Arguments check, the front
+gate, the claim gate, the five phases, the quality gates, and the budget below
+bind only the external research workflow. The context gather is also the first
+step of Phase 1 of that workflow.
+
+| Request | Reference |
+|---|---|
+| `gather context before planning`, `what do we know about X`: collect memory, Context7, DeepWiki, and web context into a summary | [context-gather.md](references/context-gather.md), with the source strategy in [context-retrieval.md](references/context-retrieval.md) |
+| `set up context hub`, `check my plugin prerequisites`: check Serena and Context7, list missing parts with install commands | [context-hub-setup.md](references/context-hub-setup.md) |
 
 ## Arguments
 
@@ -139,8 +156,10 @@ ledger, because each one restates a different set of claims.
 
 ## Process
 
-1. **Research.** Check existing knowledge, fetch the given URLs, search the web,
-   then synthesize principles, frameworks, examples, and failure modes.
+1. **Research.** Check existing knowledge first: run the context gather in
+   [references/context-gather.md](references/context-gather.md) for the topic.
+   Then fetch the given URLs, search the web, and synthesize principles,
+   frameworks, examples, and failure modes.
 
    **Bound the search.** If three tool calls have not surfaced anything useful, stop searching and switch to first-principles reasoning. Document what you tried (which tool, what query, what came back) so the user can extend the search if the answer matters more than your time budget suggests.
 2. **Analysis.** Draft the analysis document, using the skeleton in

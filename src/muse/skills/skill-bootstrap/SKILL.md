@@ -1,7 +1,7 @@
 ---
 name: skill-bootstrap
 version: 1.0.0
-description: "Mine repo history, reviews, and agent sessions into evaluated project skills. Use for `bootstrap skills`. Do NOT use for usage diagnosis (use skill-doctor)."
+description: "Mine repo history into evaluated skills. Do NOT use for usage diagnosis (use skill-doctor)."
 license: Apache-2.0
 metadata:
   domains: [skill-creation, onboarding, workflow, knowledge-handoff]
@@ -76,7 +76,7 @@ skill does nothing; only an explicit request starts a run.
 | Save a workflow you just finished as a skill | `skillify` |
 | Improve a skill against a scored eval set | `skillopt` |
 | Decide placement or compress a skill without an eval | `context-optimizer` |
-| Scaffold README or architecture templates | `codebase-documenter` |
+| Scaffold README or architecture templates | `technical-writing` (procedure: `references/codebase-documenter.md`) |
 | Refresh an existing library | This skill: run [drift](#maintenance-drift-loop) and Phase 2 diagnosis; pass verified improvements as `--update` |
 
 ## Prerequisites

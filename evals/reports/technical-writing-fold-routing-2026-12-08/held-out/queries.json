@@ -1,0 +1,107 @@
+[
+ {
+  "id": "technical-writing:doc-accuracy:held-out-h1",
+  "skill": "technical-writing",
+  "kind": "held-out",
+  "query": "The README says the CLI exits 3 on a config error; read the source and tell me if that claim and the other documented flags still hold.",
+  "removed_skill": "doc-accuracy"
+ },
+ {
+  "id": "technical-writing:doc-accuracy:held-out-h2",
+  "skill": "technical-writing",
+  "kind": "held-out",
+  "query": "We renamed several functions last sprint. Find every place in docs/ that still describes the old signatures or behavior.",
+  "removed_skill": "doc-accuracy"
+ },
+ {
+  "id": "technical-writing:doc-accuracy:held-out-h3",
+  "skill": "technical-writing",
+  "kind": "held-out",
+  "query": "Audit CONTRIBUTING.md against the actual build scripts and list each stale command or path it tells people to run.",
+  "removed_skill": "doc-accuracy"
+ },
+ {
+  "id": "technical-writing:api-doc-authoring:held-out-h1",
+  "skill": "technical-writing",
+  "kind": "held-out",
+  "query": "Write a developer guide for our GET /v1/devices endpoint around the task of listing a tenant's devices, with request samples you actually ran.",
+  "removed_skill": "api-doc-authoring"
+ },
+ {
+  "id": "technical-writing:api-doc-authoring:held-out-h2",
+  "skill": "technical-writing",
+  "kind": "held-out",
+  "query": "We need a quickstart for the billing REST API: one end-to-end call sequence a new integrator can copy, with the real responses.",
+  "removed_skill": "api-doc-authoring"
+ },
+ {
+  "id": "technical-writing:api-doc-authoring:held-out-h3",
+  "skill": "technical-writing",
+  "kind": "held-out",
+  "query": "Document the error responses of the webhook registration endpoint, with an example request for each failure and how to recover.",
+  "removed_skill": "api-doc-authoring"
+ },
+ {
+  "id": "technical-writing:prose-self-check:held-out-h1",
+  "skill": "technical-writing",
+  "kind": "held-out",
+  "query": "Here is the retro paragraph I drafted with Claude; before I post it, flag any phrasing that sounds machine-generated.",
+  "removed_skill": "prose-self-check"
+ },
+ {
+  "id": "technical-writing:prose-self-check:held-out-h2",
+  "skill": "technical-writing",
+  "kind": "held-out",
+  "query": "Scan my ADR draft for AI tells like filler intensifiers, hedges, and contrastive \"not X but Y\" lines before I commit it.",
+  "removed_skill": "prose-self-check"
+ },
+ {
+  "id": "technical-writing:prose-self-check:held-out-h3",
+  "skill": "technical-writing",
+  "kind": "held-out",
+  "query": "Does this release announcement I wrote read like an LLM wrote it? Check my wording before it goes out.",
+  "removed_skill": "prose-self-check"
+ },
+ {
+  "id": "technical-writing:fix-markdown-fences:held-out-h1",
+  "skill": "technical-writing",
+  "kind": "held-out",
+  "query": "Half of CHANGELOG.md renders as one giant code block on GitHub; some triple backticks never close. Repair them.",
+  "removed_skill": "fix-markdown-fences"
+ },
+ {
+  "id": "technical-writing:fix-markdown-fences:held-out-h2",
+  "skill": "technical-writing",
+  "kind": "held-out",
+  "query": "A python code block in docs/setup.md swallows the headings after it because its closing fence has a language tag. Fix the fences.",
+  "removed_skill": "fix-markdown-fences"
+ },
+ {
+  "id": "technical-writing:fix-markdown-fences:held-out-h3",
+  "skill": "technical-writing",
+  "kind": "held-out",
+  "query": "After a bad merge several .md files have unbalanced ``` markers; find and fix the broken fence closings across the docs folder.",
+  "removed_skill": "fix-markdown-fences"
+ },
+ {
+  "id": "technical-writing:codebase-documenter:held-out-h1",
+  "skill": "technical-writing",
+  "kind": "held-out",
+  "query": "Our new Go service has zero docs. Generate the starter README, ARCHITECTURE, and API documents for it from standard templates.",
+  "removed_skill": "codebase-documenter"
+ },
+ {
+  "id": "technical-writing:codebase-documenter:held-out-h2",
+  "skill": "technical-writing",
+  "kind": "held-out",
+  "query": "Create the initial documentation skeleton for this inherited repo: a readme, an architecture overview, and code comment guidelines.",
+  "removed_skill": "codebase-documenter"
+ },
+ {
+  "id": "technical-writing:codebase-documenter:held-out-h3",
+  "skill": "technical-writing",
+  "kind": "held-out",
+  "query": "Bootstrap docs for this monorepo package that has none: give me README and ARCHITECTURE files following a standard layout.",
+  "removed_skill": "codebase-documenter"
+ }
+]

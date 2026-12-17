@@ -70,6 +70,6 @@ The skill never applies the `description-validation-bypass` label. A human maint
 
 - [`ship`](ship.md): runs pre-flight gates, then calls this skill to open the PR.
 - [`validate-pr-description`](validate-pr-description.md): validates PR metadata alone.
-- [`takeover`](takeover.md): uses this skill to file a replacement PR.
+- [pr](pr.md) (takeover): uses this skill to file a replacement PR.
 - Source: [`SKILL.md`](../../src/claude/skills/push-pr/SKILL.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

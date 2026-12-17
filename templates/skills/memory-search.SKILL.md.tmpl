@@ -1,7 +1,7 @@
 ---
 name: memory-search
 version: 0.1.0
-description: "Recall memory with token-budget warnings. Use when you say `search memory`, `what do we know about X`, or `recall prior context`. Do NOT use for episodes (memory-reflexion) or citations (use memory)."
+description: "Recall memory under a token budget: `search memory`, `what do we know about X`, `recall prior context`. Do NOT use for writes (use memory)."
 license: Apache-2.0
 metadata:
   adr: ADR-038, ADR-063, ADR-103, ADR-106
@@ -85,6 +85,6 @@ If no stored memory applies, use current repository evidence.
 | Skill | When to Use |
 |-------|-------------|
 | `memory` | Write a durable fact or choose a memory operation |
-| `memory-gate` | Recover prior rationale before changing an existing system |
-| `memory-reflexion` | Read or record a completed session episode |
+| `memory` (references/gate.md) | Recover prior rationale before changing an existing system |
+| `memory` (references/reflexion.md) | Read or record a completed session episode |
 | `memory` (references/memory-enhancement.md) | Add citations and verify code references |

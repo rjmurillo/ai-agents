@@ -1,0 +1,52 @@
+[
+ {
+  "id": "held-gather-1",
+  "intent": "context-gather",
+  "query": "Before we plan the migration to the new auth library, pull together what we already know from memory, the library's official docs, and any recent write-ups online."
+ },
+ {
+  "id": "held-gather-2",
+  "intent": "context-gather",
+  "query": "Collect background on how Redis Streams consumer groups handle redelivery. Check our notes, the DeepWiki page for the repo, and the web, then summarize what you found."
+ },
+ {
+  "id": "held-gather-3",
+  "intent": "context-gather",
+  "query": "Research first, no code yet."
+ },
+ {
+  "id": "held-gather-4",
+  "intent": "context-gather",
+  "query": "I'm about to design a rate limiter for our API gateway. Can you look through memory, up-to-date library docs, and public articles so I have everything relevant in one place before I start the plan?"
+ },
+ {
+  "id": "held-gather-5",
+  "intent": "context-gather",
+  "query": "Get me the background on how Terraform handles state locking with S3 backends. Pull from past notes, the current docs, and what people are saying online."
+ },
+ {
+  "id": "held-hub-1",
+  "intent": "context-hub-setup",
+  "query": "Is my machine ready to use Serena and Context7? Tell me what is missing and give me the install commands."
+ },
+ {
+  "id": "held-hub-2",
+  "intent": "context-hub-setup",
+  "query": "I just cloned this repo on a fresh laptop. Check whether the Serena language server and the Context7 MCP are installed, and list whatever I still need to set up."
+ },
+ {
+  "id": "held-hub-3",
+  "intent": "context-hub-setup",
+  "query": "Verify Serena and Context7 prerequisites."
+ },
+ {
+  "id": "held-hub-4",
+  "intent": "context-hub-setup",
+  "query": "Our new teammate says code navigation and library docs lookups aren't working in their agent. Can you audit which of the required tools are absent and print the commands to install each one?"
+ },
+ {
+  "id": "held-hub-5",
+  "intent": "context-hub-setup",
+  "query": "Run a prerequisite check for the context tooling in this project and report anything not installed, along with how to fix it."
+ }
+]

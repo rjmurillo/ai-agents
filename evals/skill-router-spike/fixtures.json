@@ -20,19 +20,19 @@
   {
     "id": "context-01-gather",
     "query": "Gather context before I start planning this feature. What do we know before I begin?",
-    "candidates": ["context-gather", "context-optimizer"],
-    "correct": "context-gather"
+    "candidates": ["research", "context-optimizer"],
+    "correct": "research"
   },
   {
     "id": "context-02-optimize",
     "query": "Compress this skill's markdown and decide Skill vs Passive Context placement to reduce tokens.",
-    "candidates": ["context-gather", "context-optimizer"],
+    "candidates": ["research", "context-optimizer"],
     "correct": "context-optimizer"
   },
   {
     "id": "context-03-optimize-placement",
     "query": "Analyze this skill for optimal placement and convert it to the pipe-delimited compressed format.",
-    "candidates": ["context-optimizer", "context-gather"],
+    "candidates": ["context-optimizer", "research"],
     "correct": "context-optimizer"
   },
   {

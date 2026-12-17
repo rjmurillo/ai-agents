@@ -37,6 +37,20 @@ def arm_findings(case_id: str, arm: Record, *, strict_scoring: bool) -> list[str
     return found
 
 
+def strict_skill_findings(case_id: str, runs: list[Record], expected: set[str]) -> list[str]:
+    """The strict scoring finding for one skill case arm (ADR-057 Amendment 2026-12-12).
+
+    Skill aggregates store no run class, so only the agent explicit-scoring check applies.
+
+    Returns:
+        The missing explicit scoring finding, or nothing.
+    """
+    clean = [r for r in runs if isinstance(r, dict)]
+    if len(clean) == len(runs) and agent_arm_stats(clean, expected)["explicit"]:
+        return []
+    return [f"case {case_id} lacks explicit deterministic scoring evidence"]
+
+
 def agent_counts(
     case_id: str,
     runs: list[Any],

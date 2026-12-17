@@ -57,7 +57,7 @@ Remove three skill directories, update one cross-reference file, delete four dea
 
 **Responsibilities:**
 - Replace any `doc-coverage` or `doc-sync` references with `doc-accuracy`
-- Apply the same update to `src/copilot-cli/skills/codebase-documenter/SKILL.md` (the published copy)
+- Apply the same update to `src/copilot-cli/skills/technical-writing/references/codebase-documenter.md` (the published copy)
 
 **Interfaces:** Single file edit; no downstream imports.
 

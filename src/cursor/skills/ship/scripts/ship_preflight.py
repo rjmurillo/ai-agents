@@ -20,15 +20,17 @@ Exit codes (ADR-035): 0 NEXT, 1 logic STOP, 2 config STOP, 3 external STOP,
 
 from __future__ import annotations
 
-import argparse
 import importlib.util
 import re
+import signal
 import sys
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, overload
 
 if TYPE_CHECKING:
+    import argparse
+
     import _ship_common as common
     import _ship_pipeline as pipeline_mod
     import ship_detect as detect_mod
@@ -65,7 +67,12 @@ TOTAL_WAIT_SECONDS = 1800
 DEFAULT_CALL_WAIT = 480
 MAX_CALL_WAIT = 540
 AXIS_RE = re.compile(r"^[a-z][a-z0-9-]*$")
-_PASS_AXES_RE = re.compile(r"/review@([a-z0-9,-]+)")
+# Axis names use the character class of ``_MARKER_VALUE_RE`` in the review skill's
+# validate_review_marker.py, so a name the validator accepts is never cut short here.
+# test_pass_axes_grammar_matches_the_marker_validator fails when the two differ.
+# Looser than canonical: comma placement is not checked, because only a list the
+# validator accepted reaches this pattern.
+_PASS_AXES_RE = re.compile(r"/review@([A-Za-z0-9_,-]+)")
 
 
 def check_tree(root: Path) -> Check | Halt:
@@ -74,7 +81,8 @@ def check_tree(root: Path) -> Check | Halt:
     done = common.git(["status", "--porcelain", "--", ".", scratch], cwd=root)
     if done.returncode != 0:
         cause = common.cause_line(done.stderr, "git status failed")
-        code = common.EXIT_EXTERNAL if done.returncode in (124, 126, 127) else common.EXIT_CONFIG
+        gave_no_result = done.returncode in common.NO_RESULT_CODES
+        code = common.EXIT_EXTERNAL if gave_no_result else common.EXIT_CONFIG
         return Halt("no-repo", code, cause)
     entries = [line for line in done.stdout.splitlines() if line.strip()]
     if not entries:
@@ -82,19 +90,18 @@ def check_tree(root: Path) -> Check | Halt:
     return Check("tree", "dirty", f"files={len(entries)}")
 
 
-def draft_exempt(ctx: Context, draft: bool) -> bool:
+def draft_exempt(ctx: Context, *, draft: bool) -> bool:
     """Return whether ``--draft`` may skip the marker check.
 
-    Only a new draft PR, or an open PR the host reports as a draft, is
-    exempt. An existing non-draft PR, or one whose draft state is unknown,
-    still needs the review marker, because a push there lands on a PR that
-    can merge.
+    Only a new draft PR, or an open PR the host reports as a draft, is exempt. An
+    existing non-draft PR, or one whose draft state is unknown, still needs the review
+    marker, because a push there lands on a PR that can merge.
     """
-    return draft and (ctx.pr is None or ctx.pr_draft is True)
+    return draft and (ctx.pr is None or bool(ctx.pr_draft))
 
 
-def check_reviewed(ctx: Context, draft: bool, require_axes: list[str]) -> Check | Halt:
-    exempt = draft_exempt(ctx, draft)
+def check_reviewed(ctx: Context, *, draft: bool, require_axes: list[str]) -> Check | Halt:
+    exempt = draft_exempt(ctx, draft=draft)
     if require_axes and (exempt or ctx.mode == "contributor"):
         return Check(
             "reviewed",
@@ -115,15 +122,32 @@ def check_reviewed(ctx: Context, draft: bool, require_axes: list[str]) -> Check 
     done = common.run(argv, cwd=ctx.root)
     if done.returncode == 0:
         match = _PASS_AXES_RE.search(done.stdout)
-        axes = match.group(1) if match else "unknown"
+        if match is None:
+            # Exit 0 with no axis list leaves the coverage unknown, and unknown is never a PASS.
+            detail = "validator exit 0 named no reviewed axes; review coverage is unknown"
+            return Halt("validator-config", common.EXIT_CONFIG, detail)
         # The spec shape is ``axes=<list>``, so a refusal note follows it.
+        axes = match.group(1)
         return Check("reviewed", "PASS", f"axes={axes}" + (f"; {refused}" if refused else ""))
     if done.returncode == 1:
         lines = [line for line in done.stderr.splitlines() if line.strip()]
         cause = lines[-1] if lines else "no valid review marker"
         return Check("reviewed", "FAIL", f"{refused}; {cause}" if refused else cause)
+    return _no_verdict(done)
+
+
+def _no_verdict(done: common.Completed) -> Halt:
+    """Stop for a validator result that is neither a pass nor a refusal."""
+    if done.returncode < 0:
+        # A negative code is the signal that killed the child, so it carries no verdict.
+        name = {item.value: item.name for item in signal.Signals}.get(-done.returncode, "unknown")
+        detail = f"validator killed by signal {-done.returncode} ({name})"
+        return Halt("validator-config", common.EXIT_EXTERNAL, f"{detail}; no review verdict")
     last = [line for line in done.stderr.splitlines() if line.strip()][-1:]
     detail = f"validator exit {done.returncode}" + (f": {last[0]}" if last else "")
+    if done.returncode in common.NO_RESULT_CODES:
+        # A timeout or a child that could not start gave no verdict either.
+        return Halt("validator-config", common.EXIT_EXTERNAL, f"{detail}; no review verdict")
     return Halt("validator-config", common.EXIT_CONFIG, detail)
 
 
@@ -153,12 +177,14 @@ def _validate(args: argparse.Namespace) -> str | None:
         return "--deadline must be the PIPELINE_DEADLINE value a PENDING run printed"
     if not 0 <= args.wait_seconds <= MAX_CALL_WAIT:
         return f"--wait-seconds must be 0 to {MAX_CALL_WAIT}"
-    for axis in args.require_axis:
-        if not AXIS_RE.fullmatch(axis):
-            return "--require-axis must be a lowercase axis name"
-    if len(set(args.check)) != len(args.check):
-        return "--check repeats a check"
-    return None
+    return _list_problem(args)
+
+
+def _list_problem(args: argparse.Namespace) -> str | None:
+    """Check the repeatable options: the axis names, then the checks."""
+    if not all(AXIS_RE.fullmatch(axis) for axis in args.require_axis):
+        return "--require-axis must be a lowercase axis name"
+    return "--check repeats a check" if len(set(args.check)) != len(args.check) else None
 
 
 @overload
@@ -197,21 +223,22 @@ def bound_deadline(
     return min(stored, requested)
 
 
+def _target_pr(ctx: Context, args: argparse.Namespace) -> tuple[int | None, bool]:
+    """Return the PR to check and whether this run follows a publish (``--pr`` was given)."""
+    return (args.pr if args.pr is not None else ctx.pr), args.pr is not None
+
+
 def _run_check(
-    name: str,
-    ctx: Context,
-    args: argparse.Namespace,
-    pr: int | None,
-    wait_seconds: int,
-    after_publish: bool,
-    deadline: int,
+    name: str, ctx: Context, args: argparse.Namespace, wait_seconds: int, deadline: int
 ) -> Check | Halt:
     """Run one named check. A pipeline still pending past the deadline is a FAIL."""
-    if name == "tree":
-        return check_tree(ctx.root)
-    if name == "reviewed":
-        return check_reviewed(ctx, args.draft, args.require_axis)
-    outcome = check_pipeline(ctx, pr, wait_seconds, after_publish)
+    match name:
+        case "tree":
+            return check_tree(ctx.root)
+        case "reviewed":
+            return check_reviewed(ctx, draft=args.draft, require_axes=args.require_axis)
+    pr, after_publish = _target_pr(ctx, args)
+    outcome = check_pipeline(ctx, pr, wait_seconds, after_publish=after_publish)
     if isinstance(outcome, Check) and outcome.state == "PENDING" and time.time() >= deadline:
         waited = f"{TOTAL_WAIT_SECONDS // 60} minutes"
         return Check("pipeline", "FAIL", f"still pending after {waited}: {outcome.detail}")
@@ -222,6 +249,7 @@ def _terminal(
     result: common.Result,
     checks: list[Check],
     deadline: int,
+    *,
     ends_on_report: bool,
     contributor: bool,
 ) -> common.Result:
@@ -253,14 +281,13 @@ def run(argv: list[str]) -> tuple[common.Result, str, Path | None]:
     if isinstance(ctx, detect_mod.Halt):
         return result.stop(ctx.reason, ctx.code, ctx.detail), fmt, common.repo_root()
     detect_mod.add_context_lines(result, ctx)
-    pr = args.pr if args.pr is not None else ctx.pr
-    after_publish = args.pr is not None
+    pr, after_publish = _target_pr(ctx, args)
     deadline = bound_deadline(ctx, pr, args.deadline)
     wait_seconds = max(0, min(args.wait_seconds, deadline - int(time.time())))
 
     checks: list[Check] = []
     for name in args.check:
-        outcome = _run_check(name, ctx, args, pr, wait_seconds, after_publish, deadline)
+        outcome = _run_check(name, ctx, args, wait_seconds, deadline)
         if isinstance(outcome, Halt):
             return result.stop(outcome.reason, outcome.code, outcome.detail), fmt, ctx.root
         checks.append(outcome)
@@ -268,19 +295,19 @@ def run(argv: list[str]) -> tuple[common.Result, str, Path | None]:
     if any(check.name == "pipeline" and check.state == "PENDING" for check in checks):
         stored = bound_deadline(ctx, pr, args.deadline, store=True)
         if stored is None:
-            detail = f"cannot store the pipeline deadline under {common.SCRATCH_REL.as_posix()}"
-            return result.stop("deadline-unstored", common.EXIT_CONFIG, detail), fmt, ctx.root
+            problem = f"cannot store the pipeline deadline under {common.SCRATCH_REL.as_posix()}"
+            return result.stop("deadline-unstored", common.EXIT_CONFIG, problem), fmt, ctx.root
         deadline = stored
     contributor = ctx.mode == "contributor"
-    ends_on_report = after_publish or contributor
-    return _terminal(result, checks, deadline, ends_on_report, contributor), fmt, ctx.root
+    ends = after_publish or contributor
+    done = _terminal(result, checks, deadline, ends_on_report=ends, contributor=contributor)
+    return done, fmt, ctx.root
 
 
 def main(argv: list[str] | None = None) -> int:
-    result, fmt, root = run(sys.argv[1:] if argv is None else argv)
+    result, fmt, root = run(argv if argv is not None else sys.argv[1:])
     return common.emit(result, fmt, root)
 
 
-# Runs only in a fresh interpreter; see test_ship_edges.py::test_script_runs_under_isolated_mode
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     raise SystemExit(main())

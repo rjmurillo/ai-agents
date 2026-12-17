@@ -66,6 +66,14 @@ github-research:
     - github/get_file_contents
     - github/list_commits
 
+github-run-logs:
+  description: Read failed runs, job logs and source at the failing revision
+  tools:
+    - github/actions_list
+    - github/actions_get
+    - github/get_job_logs
+    - github/get_file_contents
+
 github-oversight:
   description: Issue and PR monitoring with CI/CD status
   tools:

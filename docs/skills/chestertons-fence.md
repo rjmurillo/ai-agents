@@ -83,7 +83,7 @@ Anti-patterns to avoid:
 | Skipping PR/ADR search | Loses original design rationale | Always check git history and PRs |
 | Proposing replacement without evidence | Cannot compare tradeoffs | Document original constraints first |
 
-[`memory-gate`](memory-gate.md) points here for the full four-phase investigation.
+[`memory` (gate)](memory.md#memory-first-gate) points here for the full four-phase investigation.
 
 ## Where it runs
 
@@ -98,7 +98,7 @@ Anti-patterns to avoid:
 ## Related
 
 - [`pre-mortem`](pre-mortem.md): forward-risk analysis, the complement of this backward look.
-- [`memory-gate`](memory-gate.md): invokes this skill for the full investigation.
+- [`memory` (gate)](memory.md#memory-first-gate): invokes this skill for the full investigation.
 - [`review`](review.md): consumes the code-intent evidence this skill gathers.
 - Source: [`SKILL.md`](../../src/claude/skills/chestertons-fence/SKILL.md)
 - Reference: [`references/chestertons-fence-mental-model.md`](../../src/claude/skills/chestertons-fence/references/chestertons-fence-mental-model.md)

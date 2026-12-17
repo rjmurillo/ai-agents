@@ -11,10 +11,10 @@ Reviews your branch or pull request before merge. It runs a spec-compliance gate
 
 ## When not to use it
 
-- You want one quality check on its own: use [`code-qualities-assessment`](code-qualities-assessment.md) or [`doc-accuracy`](doc-accuracy.md) directly. For a full review, let `review` select them.
+- You want one quality check on its own: use [`code-qualities-assessment`](code-qualities-assessment.md) or the [`technical-writing`](technical-writing.md) skill's doc accuracy procedure directly. For a full review, let `review` select them.
 - You want to prove the change works: use [`test`](test.md).
 - You want to run pre-flight checks and open the PR: use [`ship`](ship.md).
-- You want to answer reviewer comments on a PR: use [`pr-comment-responder`](pr-comment-responder.md).
+- You want to answer reviewer comments on a PR: use [pr](pr.md).
 
 ## Quick start
 
@@ -56,7 +56,7 @@ Hand-off (ADR-123): Writes `review-marker`. Next: [`ship`](ship.md). `metadata.i
 
 1. Stage 1 is the `spec-compliance` gate. A Stage-1 `CRITICAL_FAIL` stops the review. Every other axis shows `SKIPPED`. A Stage-1 `UNKNOWN` (no spec found) does not stop it.
 2. Stage 2 runs the axes that `select_axes.py` picks from the changed paths and diff effects. `analyst` always runs. Callers can pin more axes.
-3. Local-only axes run after the canonical axes. `code-qualities-assessment` and `doc-accuracy` run as sibling skills. `golden-principles` and `taste-lints` run from this skill's own scripts and follow [Golden principles](#golden-principles) and [Taste lints](#taste-lints). In a repository without `.agents/governance/golden-principles.md`, a new shell script yields `WARN` on the `golden-principles` axis, not `FAIL`.
+3. Local-only axes run after the canonical axes. `code-qualities-assessment` runs as a sibling skill. The `doc-accuracy` axis runs the `technical-writing` skill's doc accuracy procedure. `golden-principles` and `taste-lints` run from this skill's own scripts and follow [Golden principles](#golden-principles) and [Taste lints](#taste-lints). In a repository without `.agents/governance/golden-principles.md`, a new shell script yields `WARN` on the `golden-principles` axis, not `FAIL`.
 4. A deep review runs every canonical axis. Ask for a "deep" or "full" review, or run it as a pre-merge gate.
 
 The canonical axes are `analyst`, `architect`, `qa`, `security`, `devops`, `roadmap`, `reliability`, `observability`, `agent-safety`, `decision-rigor`, and `code-quality`. Each has a prompt at `references/<axis>.md`.
@@ -174,7 +174,7 @@ Merge rules (canonical source: `merge_verdicts` in [`.claude/lib/ai_review_commo
 | All `PASS` or `COMPLIANT` | `PASS` |
 | No input | `UNKNOWN` |
 
-[`pr-comment-responder`](pr-comment-responder.md) points local quality gates here before a push. `review` stays the pre-merge gate and writes the marker that [`ship`](ship.md) validates.
+[pr](pr.md) points local quality gates here before a push. `review` stays the pre-merge gate and writes the marker that [`ship`](ship.md) validates.
 
 To add a seventh axis, add its criteria file to the `review` skill's references. Then, in `src/claude/skills/review/resources/pr-quality.md`, add one row to the Axes table and one to the summary table, and run `uv run python build/scripts/build_all.py`.
 
@@ -461,13 +461,13 @@ Cost: `pr-quality` ran under a read-only `allowed-tools` list of five git comman
 | Codex | Yes |
 | Cursor | Yes |
 | Muse | Yes |
-| Hermes | No. `review` is not in the Hermes pack, so the pre-push gate, taste lints and golden principles do not run there. `build` exit gate 2 reports `taste lints NOT RUN`. |
+| Hermes | Yes, in the delivery pack since 2026-12-15. Six axis prompts name reading lists in `decision-critic`, `chestertons-fence`, and `observability`; the reviewer skips a list when the knowledge or quality pack that holds it is not installed. The guarded local CodeQL scan reports `SKIPPED` on Hermes, also when the quality pack is installed: `codeql-scan` ships in the quality pack, and `review` looks for it in its own pack only. |
 
 ## Related
 
 - [`test`](test.md): run it before `review`.
 - [`ship`](ship.md): runs pre-flight checks and requires the review marker.
-- [`pr-comment-responder`](pr-comment-responder.md): answers review comments and gives a completion-gate verdict.
+- [pr](pr.md): answers review comments and gives a completion-gate verdict.
 - [`analyst`](../agents/analyst.md): the axis that always runs.
 - Source: [`SKILL.md`](../../src/claude/skills/review/SKILL.md)
 - Axis prompts: [`spec-compliance.md`](../../src/claude/skills/review/references/spec-compliance.md)

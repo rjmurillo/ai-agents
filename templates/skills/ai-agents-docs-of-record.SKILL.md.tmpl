@@ -197,7 +197,7 @@ Prose rules (canonical: `.claude/rules/voice.md`, `.claude/rules/universal.md`):
 - Block-style YAML arrays only in frontmatter
   (`.agents/governance/PROJECT-CONSTRAINTS.md`, Frontmatter constraints table;
   ADR-040 Amendment). Inline `['a', 'b']` breaks Copilot CLI parsing.
-- Run `prose-self-check` before emitting any session-log narrative, ADR
+- Run `technical-writing` (procedure: `references/prose-self-check.md`) before emitting any session-log narrative, ADR
   context section, retro, or PR description.
 
 The following text defines these rules:
@@ -228,7 +228,7 @@ Fix stale docs on contact. Worked example from before commit b320f4ac1:
 repointed it to `build/generate_agents.py`. Zero `.ps1` build scripts
 exist (ADR-042 Python migration). When you touch a stale doc: fix the lines on
 your path, quote the canonical source per FM-9, and flag (do not silently expand
-into) the rest. Behavioral claims in docs are verified with `doc-accuracy`.
+into) the rest. Behavioral claims in docs are verified with `technical-writing` (procedure: `references/doc-accuracy.md`).
 
 ## Anti-Patterns
 

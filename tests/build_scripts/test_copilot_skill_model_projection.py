@@ -26,7 +26,6 @@ from frontmatter_key_drop import drop_frontmatter_keys  # noqa: E402
 _OUT = Path("/nonexistent/skills")
 _KEYS = frozenset({"model", "model-rationale"})
 _PINNED_SKILLS = {
-    "fix-markdown-fences",
     "observability",
     "steering-matcher",
     "stuck-detection",

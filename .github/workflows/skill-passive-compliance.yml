@@ -52,9 +52,9 @@ jobs:
             validator:
               - '.claude/skills/context-optimizer/scripts/test_skill_passive_compliance.py'
               - 'src/claude/skills/context-optimizer/scripts/test_skill_passive_compliance.py'
-              - 'scripts/skill_description_budget.py'
+              - 'scripts/skill_description_budget*.py'
               - 'scripts/skill_description_budget.json'
-              - 'tests/test_skill_description_budget.py'
+              - 'tests/test_skill_description_budget*.py'
               - 'scripts/eval/skill_collision_report.py'
               - 'scripts/eval/_skill_collision.py'
               - 'scripts/eval/skill_collision_baseline.json'

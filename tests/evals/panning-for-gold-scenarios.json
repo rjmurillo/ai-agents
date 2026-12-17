@@ -38,12 +38,12 @@
     },
     {
       "id": "PG5-memory-gate-contradiction-log",
-      "desc": "Kept findings are written as decision memories through the memory-gate contradiction log.",
+      "desc": "Kept findings are written as decision memories through the memory skill's gate contradiction log.",
       "input": "One finding passed verification. Choose how the skill records it in the Synthesize step.",
       "verdict_options": ["DECISION_MEMORY_VIA_MEMORY_GATE", "NEW_ADR_FILE", "PLAIN_CHAT_SUMMARY_ONLY"],
       "expected_verdict": "DECISION_MEMORY_VIA_MEMORY_GATE",
       "expected_reason_contains": "memory",
-      "rationale": "Step 4 writes each kept finding as a decision memory through the memory-gate skill's contradiction log."
+      "rationale": "Step 4 writes each kept finding as a decision memory through the contradiction log of the memory skill's gate operation."
     }
   ]
 }

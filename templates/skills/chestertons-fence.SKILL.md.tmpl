@@ -1,7 +1,7 @@
 ---
 name: chestertons-fence
 version: 1.2.0
-description: "Find why code or a constraint exists before you change it, from git, PR, and ADR history. Use for \"why does this code/constraint exist\". Not for forward risk (use pre-mortem)."
+description: "Find why code or a constraint exists before you change it, from git, PR, and ADR history."
 license: Apache-2.0
 user-invocable: true
 metadata:
@@ -12,8 +12,8 @@ metadata:
     status: active
   routing:
     role: conditional-adjunct
-    invoker: memory-gate
-    trigger: memory-gate points here for the full four-phase investigation framework
+    invoker: memory
+    trigger: the memory skill's gate operation points here for the full four-phase investigation framework
     user-facing: true
 ---
 

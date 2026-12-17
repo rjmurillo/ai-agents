@@ -64,7 +64,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.lib.vendored_copy import copy_vendored_entry
+from tests.e2e import claude_probe, smoke_skip_policy
+from tests.lib import test_axis_schema, vendored_copy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CLAUDE_DIR = REPO_ROOT / ".claude"
@@ -139,7 +140,7 @@ def build_vendored_plugin(target: Path) -> Path:
             missing.append(entry)
             continue
         dst = target_claude / entry
-        copy_vendored_entry(src, dst)
+        vendored_copy.copy_vendored_entry(src, dst)
     assert not missing, (
         f"vendored fixture: required source entries missing under {CLAUDE_DIR}: {missing}"
     )
@@ -287,6 +288,7 @@ def extract_final_verdict_line(output: str) -> str | None:
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.claude
 @requires_claude_e2e
 def test_review_runs_end_to_end_in_vendored_checkout(tmp_path: Path) -> None:
     """`claude -p /review` completes inside a vendored checkout (#1984 Y13).
@@ -309,20 +311,24 @@ def test_review_runs_end_to_end_in_vendored_checkout(tmp_path: Path) -> None:
     for var in ("CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR", "COPILOT_PLUGIN_ROOT"):
         env.pop(var, None)
 
+    claude = shutil.which("claude")
+    if not claude:
+        pytest.skip("claude CLI missing from PATH")
     try:
         run = subprocess.run(
-            ["claude", "-p", _REVIEW_PROMPT, "--plugin-dir", str(plugin_root)],
+            [claude, "-p", _REVIEW_PROMPT, "--plugin-dir", str(plugin_root)],
             cwd=workdir,
             capture_output=True,
             encoding="utf-8",
             errors="replace",
             timeout=_REVIEW_TIMEOUT_S,
             check=False,
-            env=env,
+            env=claude_probe.claude_env(tmp_path / "home", env),
         )
     except subprocess.TimeoutExpired:
         pytest.skip(f"claude /review exceeded {_REVIEW_TIMEOUT_S}s (CLI/infra latency)")
 
+    smoke_skip_policy.skip_or_fail_on_claude_block(run, "vendored Claude review")
     # 1. exits without error.
     assert run.returncode == 0, (
         f"/review exited {run.returncode}. "
@@ -420,15 +426,9 @@ def test_discovered_axis_count_matches_canonical_plus_chained(
     test tracks the single source of truth and the row-count assertion in the
     E2E cannot silently drift.
     """
-    sys.path.insert(0, str(REPO_ROOT))
-    try:
-        from tests.lib.test_axis_schema import CANONICAL_ROLES
-    finally:
-        sys.path.remove(str(REPO_ROOT))
-
     root = build_vendored_plugin(tmp_path / "p")
     count = discover_axis_count(root)
-    assert count == len(CANONICAL_ROLES) + len(CHAINED_SKILL_AXES)
+    assert count == len(test_axis_schema.CANONICAL_ROLES) + len(CHAINED_SKILL_AXES)
     # The stale issue literal (9) must be a floor we have since exceeded; if a
     # future change drops below it, that is a coverage regression worth a look.
     assert count >= 9

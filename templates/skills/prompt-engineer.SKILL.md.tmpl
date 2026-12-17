@@ -1,6 +1,6 @@
 ---
 name: prompt-engineer
-description: "Optimize system prompts and agent instructions. Use for \"optimize this prompt\" or \"review my agent prompt\". Not eval-gated tuning (use skillopt) or placement (use context-optimizer)."
+description: "Optimize system prompts and agent instructions. Use for \"optimize this prompt\"."
 license: Apache-2.0
 metadata:
   routing:
@@ -8,7 +8,7 @@ metadata:
     invoker: user
     trigger: a user asks to optimize a system prompt
     user-facing: true
-    rationale: Automatic routing would be noisy. Prompt rewrites change agent behavior, so they run only on request. prose-self-check lists it only for comparison.
+    rationale: Automatic routing would be noisy. Prompt rewrites change agent behavior, so they run only on request. technical-writing lists it only for comparison.
 version: 1.0.0
 ---
 

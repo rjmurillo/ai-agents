@@ -17,7 +17,7 @@ from typing import Any, cast
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "evals/docs-review-catch-rate/links/corpus.json"
 CHECK = ROOT / "scripts/validation/check_md_links.py"
-PROSE = ROOT / "src/claude/skills/prose-self-check/scripts/prose_lint.py"
+PROSE = ROOT / "src/claude/skills/technical-writing/scripts/prose_lint.py"
 CONTEXT = "skills/github/scripts/pr/get_pr_context.py"
 STYLE_KINDS = {"heading-case", "link-text", "vague-opener", "example-email", "token-shaped"}
 FINDING = re.compile(r"^(.+?):(\d+): (missing-target|missing-anchor|stale-allowance): (.*)$")

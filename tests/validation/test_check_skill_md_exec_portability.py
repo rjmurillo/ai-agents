@@ -390,9 +390,7 @@ class TestPrAutofixConverted:
 
     def test_pr_autofix_has_no_bare_invocations(self) -> None:
         root = Path(__file__).resolve().parents[2]
-        skill = (
-            root / "src" / "copilot-cli" / "skills" / "pr-babysit" / "references" / "pr-autofix.md"
-        )
+        skill = root / "src" / "copilot-cli" / "skills" / "pr" / "references" / "pr-autofix.md"
         if not skill.is_file():
             pytest.skip("pr-autofix SKILL.md not in this checkout")
         assert cep.count_exec_invocations(skill.read_text(encoding="utf-8")) == 0

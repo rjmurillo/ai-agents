@@ -41,17 +41,17 @@
       "rationale": "Positive dx-review activation."
     },
     {
-      "id": "lt-api-doc-authoring",
+      "id": "lt-technical-writing-api",
       "family": "long-tail-single-domain",
       "request": "Document this API for developers with a quickstart and an API guide.",
       "expect": {
         "kind": "specialist",
-        "route": "api-doc-authoring",
+        "route": "technical-writing",
         "routes_absent": [
           "orchestrator"
         ]
       },
-      "rationale": "Positive api-doc-authoring activation (#5414); must not fall through to dx-review or the orchestrator."
+      "rationale": "Positive technical-writing activation through the api documentation intents (#5414); must not fall through to dx-review or the orchestrator."
     },
     {
       "id": "lt-technical-writing",
@@ -61,8 +61,7 @@
         "kind": "specialist",
         "route": "technical-writing",
         "routes_absent": [
-          "orchestrator",
-          "api-doc-authoring"
+          "orchestrator"
         ]
       },
       "rationale": "Positive technical-writing activation through one intent (write a tutorial); a docs page request must not fall through to the orchestrator."
@@ -73,12 +72,12 @@
       "request": "Document this API for developers with a quickstart.",
       "expect": {
         "kind": "specialist",
-        "route": "api-doc-authoring",
+        "route": "technical-writing",
         "routes_absent": [
-          "technical-writing"
+          "orchestrator"
         ]
       },
-      "rationale": "Negative control: an endpoint API request stays with api-doc-authoring after technical-writing adds its intents."
+      "rationale": "An endpoint API request routes to technical-writing, which absorbed the api-doc-authoring intents."
     },
     {
       "id": "lt-technical-writing-guide-negative",
@@ -368,7 +367,7 @@
         "routes_absent": [
           "orchestrator",
           "skillforge",
-          "codebase-documenter"
+          "technical-writing"
         ]
       },
       "rationale": "Positive skill-bootstrap activation (#6580); a project library request must not fall through to single-skill authoring, doc scaffolding, or the orchestrator."
@@ -493,8 +492,9 @@
       },
       "rationale": "An unknown skill reference resolves to none, never a guessed route."
     },
-    {"id": "lt-pr-review-merge-verdict", "family": "long-tail-single-domain", "request": "Respond to review comments on PR 12 and tell me if it can merge.", "expect": {"kind": "specialist", "route": "pr-comment-responder", "routes_absent": ["orchestrator", "review"]}, "rationale": "pr-comment-responder is a routed front door (ADR-123 change); its intent covers the merge verdict."},
-    {"id": "lt-pr-review-code-review-negative", "family": "negative-noise", "request": "Do a PR review of my branch.", "expect": {"kind": "none", "route": null, "routes_absent": ["pr-comment-responder"]}, "rationale": "Negative control: a code-review request must not route to pr-comment-responder, which answers existing review comments."},
-    {"id": "lt-takeover-bare", "family": "long-tail-single-domain", "request": "Takeover the stalled branch from yesterday.", "expect": {"kind": "specialist", "route": "takeover", "routes_absent": ["orchestrator"]}, "rationale": "The description quotes the bare word takeover, so an intent now covers it."}
+    {"id": "lt-pr-review-merge-verdict", "family": "long-tail-single-domain", "request": "Respond to review comments on PR 12 and tell me if it can merge.", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator", "review"]}, "rationale": "pr is a routed front door (ADR-123 change); its respond intent covers the merge verdict."},
+    {"id": "lt-pr-review-code-review-negative", "family": "negative-noise", "request": "Do a PR review of my branch.", "expect": {"kind": "none", "route": null, "routes_absent": ["pr"]}, "rationale": "Negative control: a code-review request must not route to pr, which answers existing review comments."},
+    {"id": "lt-takeover-bare", "family": "long-tail-single-domain", "request": "Takeover the stalled branch from yesterday.", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator"]}, "rationale": "The takeover branch intent covers the bare spelling when a branch is the target."},
+    {"id": "lt-takeover-noun-negative", "family": "negative-noise", "request": "Estimate the TCO of the vendor takeover.", "expect": {"kind": "specialist", "route": "buy-vs-build-framework", "routes_absent": ["pr"]}, "rationale": "Negative control: takeover as a noun must not pull a cost question to pr."}
   ]
 }

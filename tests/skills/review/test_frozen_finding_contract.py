@@ -252,18 +252,9 @@ class TestLaterRoundDoesNotBlockOnPreExistingDefect:
 # ---------------------------------------------------------------------------
 
 _REVIEW = PROJECT_ROOT / ".claude" / "skills" / "review" / "SKILL.md"
-_PR_REVIEW = (
-    PROJECT_ROOT / ".claude" / "skills" / "pr-comment-responder" / "references" / "pr-review.md"
-)
-_RESPONDER = PROJECT_ROOT / ".claude" / "skills" / "pr-comment-responder" / "SKILL.md"
-_PROTOCOL = (
-    PROJECT_ROOT
-    / ".claude"
-    / "skills"
-    / "pr-comment-responder"
-    / "references"
-    / "review-conversation.md"
-)
+_PR_REVIEW = PROJECT_ROOT / ".claude" / "skills" / "pr" / "references" / "pr-review.md"
+_RESPONDER = PROJECT_ROOT / ".claude" / "skills" / "pr" / "references" / "respond.md"
+_PROTOCOL = PROJECT_ROOT / ".claude" / "skills" / "pr" / "references" / "review-conversation.md"
 
 
 def _section(text: str, heading: str) -> str:

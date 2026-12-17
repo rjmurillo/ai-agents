@@ -76,7 +76,7 @@ uv run python scripts/validation/check_adr_uniqueness.py --print-next
 The exit gates run in order against the saved draft. Each result is `VERIFIED`, `NOT RUN`, `UNAVAILABLE`, or `FAILED`.
 
 1. Claims ledger: one row per factual claim, with kind, command, and result.
-2. Documentation accuracy: the [`doc-accuracy`](doc-accuracy.md) skill, Phase 4.
+2. Documentation accuracy: the [`technical-writing`](technical-writing.md) skill's doc accuracy procedure, Phase 4.
 3. Self-consistency: each Decision item against the others and against Consequences.
 4. Refuting seat: one `analyst` agent refutes only the claims ledger against the repository tree.
 5. ADR review hand-off: the ledger path and contents go to `adr-review`.
@@ -187,7 +187,7 @@ Not every choice needs an ADR. [Fabian Kleiser's post](https://www.fabian-kleise
 
 - [`adr-review`](adr-review.md): validates the ADR this skill writes, through a multi-agent debate.
 - [`chestertons-fence`](chestertons-fence.md): investigates why an existing system looks the way it does.
-- [`doc-accuracy`](doc-accuracy.md): checks documentation claims against source in exit gate 2.
+- [`technical-writing`](technical-writing.md): its doc accuracy procedure checks documentation claims against source in exit gate 2.
 - [`analyst`](../agents/analyst.md): runs the refuting seat in exit gate 4.
 - Source: [`SKILL.md`](../../src/claude/skills/adr-generator/SKILL.md)
 - References: [`adr-templates-catalog.md`](../../src/claude/skills/adr-generator/references/adr-templates-catalog.md), [`quality-checklist.md`](../../src/claude/skills/adr-generator/references/quality-checklist.md), [`ad-quality-frameworks.md`](../../src/claude/skills/adr-generator/references/ad-quality-frameworks.md), [`adr-best-practices.md`](../../src/claude/skills/adr-generator/references/adr-best-practices.md)

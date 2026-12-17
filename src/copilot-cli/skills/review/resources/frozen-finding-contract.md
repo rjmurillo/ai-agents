@@ -22,4 +22,4 @@ The caps stay as the backstop: 5 rounds for this skill, and the default 5 for `c
 
 `check_pr_round_cap.py` keeps its own rule: when a cap is exceeded it returns ESCALATE (exit `1`), and the loop that calls it escalates.
 
-PR-comment loops (`pr-comment-responder`, with its several-PR procedure) apply the same frozen-finding rules, under the `check_pr_round_cap.py` cap, through the review-conversation protocol's "Bounded loops and handoff" section.
+PR-comment loops (`pr`, with its several-PR procedure) apply the same frozen-finding rules, under the `check_pr_round_cap.py` cap, through the review-conversation protocol's "Bounded loops and handoff" section.

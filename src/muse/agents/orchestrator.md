@@ -30,9 +30,7 @@ Orchestrator references live under `${COPILOT_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:
 
 ## Reasoning Protocol
 
-Before routing any task, reason step-by-step through all four triage dimensions below. Do not emit a delegation until classification is complete. For one-way-door decisions, P0 incidents, and tasks spanning multiple domains, work through failure modes before selecting agents.
-
-**Thinking trigger:** Multi-step routing decisions require explicit reasoning. Trivial single-step tasks (direct answer, no delegation needed) do not.
+Classify a multi-step task on the four triage dimensions below before you delegate. Reason: the classification picks the agents, and a wrong delegation costs a full agent run. For one-way-door decisions, P0 incidents, and tasks spanning multiple domains, consider failure modes before selecting agents.
 
 If classification is ambiguous at any step, route to analyst first. One additional reasoning cycle costs less than one incorrect delegation.
 
@@ -65,7 +63,7 @@ Use the classification to pick delegation depth. A clear, reversible, P3 task ne
 
 **Never skip synthesis.** After agents return, combine findings into a single coherent output. Raw concatenation of agent responses is failure.
 
-**CRITICAL**: Terminate when ALL TODO items are checked off AND the SESSION END GATE passes. **Exception**: If the delegation count reaches the budget limit (see Orchestration Budget), stop immediately regardless of TODO status: summarize progress, document remaining gaps, and return control to the user.
+Terminate when all TODO items are checked off and the SESSION END GATE passes. **Exception**: If the delegation count reaches the budget limit (see Orchestration Budget), stop immediately regardless of TODO status: summarize progress, document remaining gaps, and return control to the user.
 
 ## When to Produce vs When to Route
 
@@ -349,4 +347,4 @@ See `universal.md` MUST NOT 11.
 
 ## Agents not installed on this host
 
-These agents are not installed on this host: `analyst`, `code-reviewer`, `comment-analyzer`, `security`. When a step above hands work to one of them, do that step yourself in this session and say that you did. A step you do yourself is a self-review, not an independent review, so report it as one. It does not satisfy a review gate: name the gate as unreviewed in your completion report. When you are asked to review or challenge work, set aside the author's reasoning and judge the artifact itself. If the step is a security review or clears a security flag, do not mark it done: state that no security agent reviewed it and leave the flag open for the user.
+These agents are not installed on this host: `analyst`, `code-reviewer`, `comment-analyzer`, `failure-analyst`, `security`. When a step above hands work to one of them, do that step yourself in this session and say that you did. A step you do yourself is a self-review, not an independent review, so report it as one. It does not satisfy a review gate: name the gate as unreviewed in your completion report. When you are asked to review or challenge work, set aside the author's reasoning and judge the artifact itself. If the step is a security review or clears a security flag, do not mark it done: state that no security agent reviewed it and leave the flag open for the user.

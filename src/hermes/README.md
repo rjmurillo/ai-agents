@@ -13,28 +13,24 @@ Project Toolkit skills for GitHub pull request work, planning, build, test, and 
 - `agent-harness-reference`
 - `ai-agents-external-claims`
 - `analyze`
-- `api-doc-authoring`
 - `benchmark-models`
 - `build`
 - `code-qualities-assessment`
-- `doc-accuracy`
 - `dx-review`
 - `git-advanced-workflows`
 - `github`
-- `maintainer-review`
 - `merge-resolver`
-- `modernize`
 - `orphan-ref-validator`
 - `plan`
-- `pr-babysit`
-- `pr-comment-responder`
+- `pr`
 - `push-pr`
 - `quality-grades`
 - `research`
-- `reviewer-findings`
+- `review`
+- `security-scan`
+- `ship`
 - `steering-matcher`
 - `sync`
-- `takeover`
 - `test`
 - `validate-pr-description`
 
@@ -45,7 +41,6 @@ Project Toolkit skills for security and reliability engineering, code and docume
 - `chaos-experiment`
 - `codeql-scan`
 - `destructive-change-safety`
-- `fix-markdown-fences`
 - `llm-council`
 - `observability`
 - `security-review`
@@ -64,9 +59,6 @@ Project Toolkit skills for memory, context, decisions, requirements, strategy, a
 - `business-strategy`
 - `buy-vs-build-framework`
 - `chestertons-fence`
-- `codebase-documenter`
-- `context-gather`
-- `context-hub-setup`
 - `decision-critic`
 - `decision-question`
 - `domain-design`
@@ -87,7 +79,6 @@ Project Toolkit skills for memory, context, decisions, requirements, strategy, a
 Project Toolkit skills for creating, measuring, and tuning skills, context placement, and agent prose.
 
 - `context-optimizer`
-- `prose-self-check`
 - `skill-bootstrap`
 - `skillforge`
 - `skillify`
@@ -106,13 +97,7 @@ These skills ship in no pack.
 
 - `adr-review`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `cva-analysis`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
-- `memory-gate`: Refers to excluded skill(s): memory-search.
-- `memory-maintenance`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
-- `memory-reflexion`: Refers to excluded skill(s): memory-maintenance and memory-search.
 - `memory-search`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
-- `review`: Refers to excluded skill(s): security-scan.
-- `security-scan`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
-- `ship`: Refers to excluded skill(s): review.
 - `skill-doctor`: The bundled renderer asset exceeds Hermes' 1 MiB per-file limit.
 - `stuck-detection`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 
@@ -125,7 +110,7 @@ These files of a shipped skill ship in no pack.
 - `build/references/rule-powershell.md`: Folded path rule kept out of Hermes pack budget (PR #7541).
 - `plan/scripts/planner/executor.py`: The planner skill never shipped to Hermes (ADR-115 Decision 6 excluded it); its scripts stay out after the fold into plan (ADR-131 Amendment 2026-12-08).
 - `plan/scripts/planner/planner.py`: The planner skill never shipped to Hermes (ADR-115 Decision 6 excluded it); its scripts stay out after the fold into plan (ADR-131 Amendment 2026-12-08).
-- `pr-comment-responder/references/rule-lossless-queue-reads.md`: Folded path rule kept out of Hermes pack budget (PR #7541).
+- `pr/references/rule-lossless-queue-reads.md`: Folded path rule kept out of Hermes pack budget (PR #7541).
 - `push-pr/references/rule-push-lock.md`: Folded path rule kept out of Hermes pack budget (PR #7563).
 - `retrospective/scripts/copilot_journal.py`: Needs the skill-doctor parser, which Hermes does not ship, so --journal always reports unavailable there.
 - `test/references/rule-testing.md`: Folded path rule kept out of Hermes pack budget (PR #7563).

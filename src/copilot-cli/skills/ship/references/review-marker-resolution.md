@@ -1,7 +1,8 @@
 # Resolving the review-marker validator
 
-`ship` pre-flight check 3 runs `validate_review_marker.py` from the `review`
-skill. Resolving it takes a root walk rather than a fixed path, because the
+`ship_preflight.py` runs `validate_review_marker.py` from the `review`
+skill. The resolver below is for diagnosing a missing validator outside the driver.
+In `/ship`, follow the driver's `CHECK`, `NEXT`, and `STOP` lines. Resolving it takes a root walk rather than a fixed path, because the
 script's location differs between this checkout, a Claude plugin cache, and a
 Copilot CLI install.
 

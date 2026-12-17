@@ -11,10 +11,11 @@ from __future__ import annotations
 import re
 import sys
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     import _ship_common as common
 else:
     common = sys.modules["_ship_common"]
@@ -28,6 +29,8 @@ _URL_PATH_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*/([^?#\s]*)")
 _SCP_PATH_RE = re.compile(r"^(?:[^@/:\s]+@)?[^/:\s]+:([^/\s]\S*)$")
 _NAME_RE = re.compile(r"[A-Za-z0-9_.-]+")
 _REMOTE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+# A remote URL path names the repository by its last two parts: owner and repository.
+_OWNER_REPO_PARTS = 2
 
 
 @dataclass(frozen=True)
@@ -55,7 +58,11 @@ class RepoRef:
 
 
 def pr_repo(url: str, pr: int) -> RepoRef | None:
-    """The repository that owns PR ``pr``, read from its URL; None when the URL is not that PR's."""
+    """The repository that owns PR ``pr``, read from its URL; None when the URL is not that PR's.
+
+    Returns:
+        The repository, or None when ``url`` is not that PR's URL.
+    """
     match = _PR_URL_RE.match(url)
     if match is None or int(match["number"]) != pr:
         return None
@@ -67,14 +74,17 @@ def repo_ref(url: str) -> RepoRef | None:
 
     Reads ``https://``, ``ssh://``, and scp-like URLs, with or without ``.git``, a trailing
     slash, userinfo, or a port. The last two path parts are the owner and repository.
+
+    Returns:
+        The repository, or None when ``url`` is not an allowed ``owner/repo`` form.
     """
     url = url.strip()
     host = common.remote_host(url)
     match = (_URL_PATH_RE if "://" in url else _SCP_PATH_RE).match(url)
-    if host is None or match is None:
+    if not host or not match:
         return None
     parts = match.group(1).strip("/").removesuffix(".git").split("/")
-    if len(parts) < 2 or not all(_NAME_RE.fullmatch(part) for part in parts[-2:]):
+    if len(parts) < _OWNER_REPO_PARTS or not all(_NAME_RE.fullmatch(part) for part in parts[-2:]):
         return None
     return RepoRef(host, parts[-2], parts[-1])
 
@@ -93,8 +103,11 @@ def upstream(root: Path, pr: int | None, pr_url: str) -> RepoRef | None:
 
     None also covers a PR URL that does not parse (Azure DevOps) and an origin
     URL that does not name an owner and repository: both keep ``origin``.
+
+    Returns:
+        The PR's repository when it differs from origin, else None.
     """
-    owner = None if pr is None else pr_repo(pr_url, pr)
+    owner = pr_repo(pr_url, pr) if pr is not None else None
     origin = _remote_repo(root, "origin") if owner is not None else None
     if owner is None or origin is None or owner.slug == origin.slug:
         return None
@@ -108,6 +121,9 @@ def remote_for(root: Path, repo: RepoRef) -> str | None:
     on the port-443 ssh host of the PR host (``ssh.github.com`` for ``github.com``) with the
     same owner and repository is accepted. A remote on any other host, a mirror or an ssh
     config alias, never matches: its ref can be stale, so the caller stops instead.
+
+    Returns:
+        The remote name, or None when no remote names ``repo``.
     """
     names = common.git(["remote"], cwd=root).stdout.split()
     port_443 = None
@@ -128,6 +144,9 @@ def base_remote(root: Path, pr: int | None, pr_url: str) -> tuple[str | None, st
     ``origin`` with an empty label when no other repository owns the PR. For a PR that
     belongs to another repository, the remote that names it with the ``<owner>/<repo>``
     label; ``None`` with that label when no remote names it.
+
+    Returns:
+        The remote name or None, and the repository label (empty for origin).
     """
     owner = upstream(root, pr, pr_url)
     if owner is None:

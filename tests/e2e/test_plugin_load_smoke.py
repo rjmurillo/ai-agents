@@ -69,14 +69,15 @@ problems: a hook fires or it does not, on every version.
 This is the plugin-LOAD smoke. The plugin-HOOK anchoring smoke lives in
 ``tests/e2e/test_cli_hook_e2e.py``. Until 2026-11-25 both ran in the same PR
 workflow (``.github/workflows/plugin-cli-smoke.yml``) under ``RUN_CLI_E2E=1``. Of
-the two files, that workflow now runs only this file's Codex cases. The pre-push jobs
+the two files, that workflow now runs only this file's Codex cases and the two
+no-prompt tests named at the end of this docstring. The pre-push jobs
 ``plugin-load-e2e`` and ``hook-anchoring-e2e`` run the non-Copilot cases of both
-files; no workflow or hook runs the Copilot cases.
+files; no workflow or hook runs the Copilot cases that send a prompt.
 
 Why opt-in: these spawn real CLIs that need authentication and spend model
 credits, which bare CI does not have. They run wherever the CLIs are installed
-and ``RUN_CLI_E2E=1`` is set (local dev, the pre-push jobs, and the CLI smoke job
-for the Codex cases, which reads no secret); elsewhere
+and ``RUN_CLI_E2E=1`` is set (local dev, the pre-push jobs, and the CLI smoke jobs
+for the Codex cases and the two no-prompt tests, which read no secret); elsewhere
 they SKIP with a loud reason so a skipped run never reads as a passed run. The
 fast, always-on guards are the unit checks at the bottom of this file: they pin
 the expected-skills set against the shipped plugin trees, and pin the fired-hook
@@ -85,7 +86,11 @@ detector's positive and negative controls, with no CLI.
 Run locally:
     RUN_CLI_E2E=1 uv run pytest tests/e2e/test_plugin_load_smoke.py -v -m "not copilot"
 
-CI has no Copilot leg since the agent-copilot smoke leg was deleted.
+CI runs one Copilot test from this file, ``test_copilot_plugin_loads_expected_skills``
+(the smoke-copilot job), and one Grok test,
+``test_grok_plugin_installs_and_runs_a_skill_script`` (the smoke-grok job). Neither
+sends a prompt. The Copilot tests that send a prompt have had no CI leg since the
+agent-copilot smoke leg was deleted.
 """
 
 from __future__ import annotations
@@ -97,15 +102,20 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import warnings
 from collections.abc import Callable, Mapping
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import NoReturn, Protocol, TypeVar
 
 import pytest
 import tomllib
 import yaml
 
+from scripts.claude_profile import github_mcp_config
+from tests.e2e.claude_probe import claude_env, github_mcp_file
+from tests.lib.expectations import expect_equal
 from tests.require_support import require
 from tests.step_mutants import function_mutant_of
 
@@ -405,6 +415,14 @@ def _run_cli(
     )
 
 
+def _run_claude(
+    args: list[str], *, timeout: int, cwd: Path | None = None
+) -> subprocess.CompletedProcess[str]:
+    with TemporaryDirectory(prefix="claude-smoke-") as home:
+        env = claude_env(Path(home), _clean_env(), authenticate="-p" in args)
+        return _run_cli(args, timeout=timeout, cwd=cwd, env=env)
+
+
 class _MarkerSource(Protocol):
     def get_closest_marker(self, name: str) -> object | None: ...
 
@@ -420,7 +438,8 @@ def _probe_cli_startup(cli: str) -> str | None:
         return None
     try:
         flags = ["--no-auto-update"] if cli == "copilot" else []
-        _run_cli([resolved, *flags, "--version"], timeout=_STARTUP_PROBE_TIMEOUT_SECONDS)
+        run = _run_claude if cli == "claude" else _run_cli
+        run([resolved, *flags, "--version"], timeout=_STARTUP_PROBE_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         return (
             f"{cli} CLI did not answer `--version` within {_STARTUP_PROBE_TIMEOUT_SECONDS}s. "
@@ -546,12 +565,14 @@ def _skip_or_fail_claude_timeout(subject: str, exc: subprocess.TimeoutExpired) -
 
 def _claude_init_tools(agent: str) -> set[str]:
     try:
-        run = _run_cli(
+        run = _run_claude(
             [
                 resolve_executable("claude"),
                 "-p",
                 "--agent",
                 agent,
+                "--settings",
+                json.dumps({"disableAllHooks": True}),
                 "--setting-sources",
                 "project",
                 "--strict-mcp-config",
@@ -911,7 +932,7 @@ def test_claude_agent_inventory_excludes_the_non_agent_documents(tmp_path: Path)
     absence assertion for the wrong reason.
     """
     try:
-        details = _run_cli(
+        details = _run_claude(
             [
                 resolve_executable("claude"),
                 "--plugin-dir",
@@ -1136,7 +1157,7 @@ def test_claude_plugin_loads_expected_skills(tmp_path: Path) -> None:
     ``src/claude/.claude-plugin/plugin.json`` appears in ``plugin details``,
     proving the CLI loaded the shipped plugin rather than failing silently.
     """
-    version = _run_cli(
+    version = _run_claude(
         [resolve_executable("claude"), "--version"],
         timeout=_VERSION_TIMEOUT_SECONDS,
     )
@@ -1145,7 +1166,7 @@ def test_claude_plugin_loads_expected_skills(tmp_path: Path) -> None:
     manifest_name = _read_manifest_name(_CLAUDE_MANIFEST)
 
     try:
-        listing = _run_cli(
+        listing = _run_claude(
             [
                 resolve_executable("claude"),
                 "--plugin-dir",
@@ -1165,7 +1186,7 @@ def test_claude_plugin_loads_expected_skills(tmp_path: Path) -> None:
     )
 
     try:
-        details = _run_cli(
+        details = _run_claude(
             [
                 resolve_executable("claude"),
                 "--plugin-dir",
@@ -1253,18 +1274,17 @@ def test_claude_security_runtime_grants_no_shell_with_executor_control() -> None
     )
 
 
-def _github_mcp_probe_command(claude: str) -> list[str]:
+def _github_mcp_probe_command(claude: str, config: Path | None = None) -> list[str]:
     """Build the live GitHub MCP probe command with hooks turned off.
 
-    The probe keeps the machine's MCP configuration, so it also loaded the
-    machine's hooks. A user-level `UserPromptSubmit` hook that took 90s delayed
-    the init event past most of the CLI timeout, and the run failed instead of
-    reaching its skip. `disableAllHooks` changes no MCP server, and the probe
-    tests the analyst's MCP grant, not hooks.
+    Load only the selected private GitHub registration when supplied. Otherwise
+    let Claude discover project servers. Disable hooks to avoid prompt delays.
+    The launcher isolates the profile because startup cleanup runs without hooks.
     """
     return [
         claude,
         "-p",
+        *(["--strict-mcp-config", "--mcp-config", str(config)] if config else []),
         "--settings",
         json.dumps({"disableAllHooks": True}),
         "--agent",
@@ -1311,6 +1331,7 @@ def test_live_github_mcp_probe_runs_the_hooks_off_command(
 
     module = sys.modules[__name__]
     monkeypatch.setattr(module, "resolve_executable", lambda _name: "claude")
+    monkeypatch.setattr(module, "github_mcp_config", lambda *_: {})
     monkeypatch.setattr(module, "_run_cli", _capture)
 
     with pytest.raises(_ProbeCommandCapturedError):
@@ -1327,26 +1348,31 @@ def test_claude_analyst_makes_a_live_github_mcp_read() -> None:
 
     The tool-name probes above run with an empty MCP config, so they prove which
     names the loader permits, not that a `github` server backs them. This run
-    keeps the machine's own MCP configuration, issues a real
-    `mcp__github__get_file_contents` read through the analyst agent, and asserts
+    selects a private GitHub registration or lets Claude discover project servers.
+    It issues a `mcp__github__get_file_contents` read through the analyst and asserts
     a non-error result with content. It skips, naming the prerequisite, when no
     connected server called `github` exists: see "GitHub MCP prerequisite" in
     docs/installation.md. It is not a `smoke` test because the CI runners
     provision no such server.
     """
     try:
-        run = _run_cli(
-            _github_mcp_probe_command(resolve_executable("claude")),
-            cwd=REPO_ROOT,
-            timeout=_CLI_TIMEOUT_SECONDS,
-        )
+        with TemporaryDirectory(prefix="github-smoke-") as home:
+            source = _clean_env()
+            env = claude_env(Path(home), source)
+            config = github_mcp_file(github_mcp_config(source, REPO_ROOT), source, env)
+            run = _run_cli(
+                _github_mcp_probe_command(resolve_executable("claude"), config),
+                cwd=REPO_ROOT,
+                timeout=_CLI_TIMEOUT_SECONDS,
+                env=env,
+            )
     except subprocess.TimeoutExpired as exc:
         _skip_or_fail_claude_timeout("claude live github MCP probe", exc)
     if run.returncode != 0:
         _skip_on_claude_block(run, "live github MCP probe")
         raise AssertionError(
             f"claude live github MCP probe failed (rc={run.returncode}). "
-            f"stdout={run.stdout[-600:]!r} stderr={run.stderr[-600:]!r}"
+            f"stdout={_redacted_tail(run.stdout)} stderr={_redacted_tail(run.stderr)}"
         )
     events = _json_events(run)
     init_events = [
@@ -3998,6 +4024,133 @@ def test_tool_call_outcome_survives_malformed_events() -> None:
 
 def test_tool_result_text_returns_empty_for_unsupported_content() -> None:
     assert _tool_result_text({"content": 7}) == ""
+
+
+# A real child checks the environment after platform-specific subprocess handling.
+_FAKE_CLAUDE = """
+import json, os, sys, time
+from pathlib import Path
+
+home = Path(os.environ["HOME"])
+profile = Path(os.environ["USERPROFILE"])
+config = Path(os.environ["CLAUDE_CONFIG_DIR"])
+for root in (home / ".claude", profile / ".claude", config):
+    sentinel = root / "projects" / "synthetic" / "old.jsonl"
+    if sentinel.exists() and time.time() - sentinel.stat().st_mtime > 30 * 86400:
+        sentinel.write_text("swept")
+assert home == profile == config.parent
+assert not (config / ".credentials.json").exists()
+assert os.environ["CLAUDE_CODE_OAUTH_TOKEN"] == "test-access"
+assert "test-refresh" not in os.environ.values()
+assert "test-header" not in str(sys.argv)
+assert "test-header" not in (config / "github.json").read_text()
+assert not (config / ".claude.json").exists()
+source = Path(sys.argv[sys.argv.index("--mcp-config") + 1])
+header = json.loads(source.read_text())["mcpServers"]["github"]["headers"]["X-Test"]
+assert os.environ[header[2:-1]] == "test-header " + str(Path(sys.argv[1]).parent / "profile")
+Path(sys.argv[1]).write_text(str(config), encoding="utf-8")
+print(sys.argv[2])
+"""
+
+
+@pytest.mark.parametrize("custom_config", [False, True])
+def test_github_probe_isolates_cleanup_and_keeps_the_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, custom_config: bool
+) -> None:
+    home, profile, custom = (tmp_path / name for name in ("home", "profile", "custom"))
+    sentinels = []
+    for root in (home / ".claude", profile / ".claude", custom):
+        sentinel = root / "projects" / "synthetic" / "old.jsonl"
+        sentinel.parent.mkdir(parents=True)
+        sentinel.write_text("keep", encoding="utf-8")
+        old = time.time() - 41 * 86400
+        os.utime(sentinel, (old, old))
+        sentinels.append(sentinel)
+
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(profile))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    if custom_config:
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(custom))
+    for key in (
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "ANTHROPIC_BASE_URL",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    parent = profile if os.name == "nt" else home
+    config = custom if custom_config else parent / ".claude"
+    source = (custom if custom_config else parent) / ".claude.json"
+    github = {
+        "type": "http",
+        "url": "https://example.invalid",
+        "headers": {"X-Test": "test-header ${USERPROFILE}"},
+    }
+    source.write_text(json.dumps({"mcpServers": {"github": github}}), encoding="utf-8")
+    oauth = {"accessToken": "test-access", "refreshToken": "test-refresh"}
+    (config / ".credentials.json").write_text(
+        json.dumps({"claudeAiOauth": oauth}), encoding="utf-8"
+    )
+    events = [
+        _init_event({"name": "github", "status": "connected"}),
+        *_call_events(result_content="# ai-agents"),
+    ]
+    receipt = tmp_path / "receipt"
+    real_run = _run_cli
+
+    def launch(
+        args: list[str], *, env: dict[str, str], timeout: int, cwd: Path
+    ) -> subprocess.CompletedProcess[str]:
+        expect_equal(cwd, REPO_ROOT)
+        file = Path(env["CLAUDE_CONFIG_DIR"]) / "github.json"
+        require(args == _github_mcp_probe_command("claude", file))
+        require(json.loads(args[args.index("--settings") + 1]) == {"disableAllHooks": True})
+        script = [
+            sys.executable,
+            "-c",
+            _FAKE_CLAUDE,
+            str(receipt),
+            "\n".join(map(json.dumps, events)),
+        ]
+        return real_run([*script, *args[1:]], env=env, cwd=cwd, timeout=timeout)
+
+    monkeypatch.setattr(sys.modules[__name__], "resolve_executable", lambda _: "claude")
+    monkeypatch.setattr(sys.modules[__name__], "_run_cli", launch)
+    test_claude_analyst_makes_a_live_github_mcp_read()
+    require(all(path.read_text(encoding="utf-8") == "keep" for path in sentinels))
+    require(not Path(receipt.read_text(encoding="utf-8")).exists())
+
+
+def test_startup_and_grant_checks_use_disposable_profiles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setattr(shutil, "which", lambda _: "claude.cmd")
+    monkeypatch.setattr(sys.modules[__name__], "resolve_executable", lambda _: "claude.cmd")
+    profiles: list[Path] = []
+
+    def capture(
+        args: list[str], *, env: dict[str, str], timeout: int, cwd: Path | None
+    ) -> subprocess.CompletedProcess[str]:
+        require(timeout > 0)
+        require(cwd is None or cwd == REPO_ROOT)
+        config = Path(env["CLAUDE_CONFIG_DIR"])
+        require(config.is_dir() and config != tmp_path)
+        require(config.parent == Path(env["HOME"]) == Path(env["USERPROFILE"]))
+        profiles.append(config)
+        if "--version" not in args:
+            require(args[args.index("--agent") + 1] == "analyst")
+            require("--strict-mcp-config" in args)
+            require(json.loads(args[args.index("--mcp-config") + 1]) == {"mcpServers": {}})
+        event = {"type": "system", "subtype": "init", "tools": ["Read"]}
+        return subprocess.CompletedProcess(args, 0, json.dumps(event), "")
+
+    monkeypatch.setattr(sys.modules[__name__], "_run_cli", capture)
+    require(_probe_cli_startup("claude") is None)
+    expect_equal(_claude_init_tools("analyst"), {"Read"})
+    require(profiles[0] != profiles[1])
+    require(not any(path.exists() for path in profiles))
 
 
 def test_installation_doc_documents_the_github_mcp_prerequisite() -> None:

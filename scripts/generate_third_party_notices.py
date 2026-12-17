@@ -100,7 +100,7 @@ FORKED_COMPONENTS: dict[str, dict[str, str]] = {
         "license": "MIT",
         "url": "https://github.com/t3dotgg/tstack",
         "author": "Theo Browne",
-        "local_path": "src/claude/skills/takeover",
+        "local_path": "src/claude/skills/pr",
         "license_text": (
             "MIT License\n\nCopyright (c) 2026 Theo Browne\n\n" + _MIT_PERMISSION_TEXT
         ),
@@ -117,7 +117,7 @@ FORKED_COMPONENTS: dict[str, dict[str, str]] = {
         "license": "MIT",
         "url": "https://github.com/openai/openai-agents-python",
         "author": "OpenAI",
-        "local_path": "src/claude/skills/maintainer-review",
+        "local_path": "src/claude/skills/pr",
         "license_text": ("MIT License\n\nCopyright (c) 2025 OpenAI\n\n" + _MIT_PERMISSION_TEXT),
         "license_blank_line_prefix": "",
     },
@@ -125,7 +125,7 @@ FORKED_COMPONENTS: dict[str, dict[str, str]] = {
         "license": "MIT",
         "url": "https://github.com/t3dotgg/tstack",
         "author": "Theo Browne",
-        "local_path": "src/claude/skills/modernize",
+        "local_path": "src/claude/skills/pr",
         "license_text": (
             "MIT License\n\nCopyright (c) 2026 Theo Browne\n\n" + _MIT_PERMISSION_TEXT
         ),
@@ -143,7 +143,7 @@ FORKED_COMPONENTS: dict[str, dict[str, str]] = {
         "license": "MIT",
         "url": "https://github.com/garrytan/gstack",
         "author": "Garry Tan",
-        "local_path": "src/claude/skills/modernize",
+        "local_path": "src/claude/skills/pr",
         "license_text": ("MIT License\n\nCopyright (c) 2026 Garry Tan\n\n" + _MIT_PERMISSION_TEXT),
         "license_blank_line_prefix": "",
     },
@@ -151,7 +151,7 @@ FORKED_COMPONENTS: dict[str, dict[str, str]] = {
         "license": "MIT",
         "url": "https://github.com/t3dotgg/tstack",
         "author": "Theo Browne",
-        "local_path": "src/claude/skills/pr-babysit",
+        "local_path": "src/claude/skills/pr",
         "license_text": (
             "MIT License\n\nCopyright (c) 2026 Theo Browne\n\n" + _MIT_PERMISSION_TEXT
         ),

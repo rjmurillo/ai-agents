@@ -42,10 +42,10 @@ These skills do the work:
 | Skill | Use it to |
 |---|---|
 | `memory-search` | Find memories by keyword. |
-| `memory-gate` | Check memory before you change something that already exists. |
+| `memory` (gate) | Check memory before you change something that already exists. |
 | `memory` | Retain a verified project finding or choose a memory operation. |
 | `memory` (consolidation reference) | Merge duplicates and tidy the index ([#4832](https://github.com/rjmurillo/ai-agents/pull/4832)). |
-| `memory-reflexion` | Extract an episode from an existing session log. New session logs are no longer created, so you rarely need it. |
+| `memory` (reflexion) | Extract an episode from an existing session log. New session logs are no longer created, so you rarely need it. |
 
 ## Steps
 
@@ -82,7 +82,7 @@ These skills do the work:
    **Source**: Session 04 retrospective - User correction
    ```
 
-3. Search before you change something. The `memory-gate` skill makes this step required: before you change code, a rule, or a protocol, search memory for why it exists. Say `memory-first gate` to your agent, or run the search yourself.
+3. Search before you change something. The `memory` skill's gate operation makes this step required: before you change code, a rule, or a protocol, search memory for why it exists. Say `memory-first gate` to your agent, or run the search yourself.
 
    ```bash
    uv run python .claude/skills/memory/scripts/search_memory.py "pre-commit hook" --max-results 3 --format table
@@ -178,6 +178,6 @@ This page relies on these sources. Read them for the full detail:
 
 - [ADR-106](../../.project-toolkit/architecture/ADR-106-serena-only-memory-architecture.md): the Serena-only decision.
 - [Memory README](../../.serena/memories/README.md): directory layout, index format, and size limits.
-- [memory-search](../../src/claude/skills/memory-search/SKILL.md), [memory-gate](../../src/claude/skills/memory-gate/SKILL.md), and [memory](../../src/claude/skills/memory/SKILL.md) (which carries the consolidation reference): the memory skills.
+- [memory-search](../../src/claude/skills/memory-search/SKILL.md) and [memory](../../src/claude/skills/memory/SKILL.md): the search skill and the memory skill. The memory skill's [gate](../../src/claude/skills/memory/references/gate.md) operation and its consolidation reference live under `references/`.
 - [reflect mode](../../src/claude/skills/retrospective/references/reflect.md) and [retrospective](../../src/claude/skills/retrospective/SKILL.md): the learning modes of one skill.
 - [invoke_reflect_nudge.py](../../.claude/hooks/Stop/invoke_reflect_nudge.py): the nudge, with its exit-code contract and patterns.

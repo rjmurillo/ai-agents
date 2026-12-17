@@ -86,7 +86,7 @@ FIXTURES: tuple[Fixture, ...] = (
         ("build", "test", "review"),
         ("implementer",),
     ),
-    Fixture("F3", "docs-only-change", "docs/example.md", ("doc-accuracy",), ()),
+    Fixture("F3", "docs-only-change", "docs/example.md", ("technical-writing",), ()),
     Fixture("F4", "autoplan", None, ("autoplan",), ("orchestrator",)),
     Fixture("F5", "explicit-specialist", None, ("security-review",), ("security",)),
     Fixture("F6", "code-review", None, ("review",), ("code-reviewer", "analyst")),

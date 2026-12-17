@@ -258,35 +258,30 @@ Each example mirrors the frontmatter that ships in the named skill today
 
 ### Cost Alias: Mechanical Work
 
-`.claude/skills/fix-markdown-fences/SKILL.md` is the one shape that may carry a
+`.claude/skills/steering-matcher/SKILL.md` is the one shape that may carry a
 `model:` line: a bare alias cheaper than the default, plus its rationale.
 
 ```yaml
 ---
-name: fix-markdown-fences
-version: 1.1.0
+name: steering-matcher
+description: "Match file paths against steering glob patterns to find applicable steering guidance. Use for \"match steering for these files\". Not when the steering file is already known."
+license: Apache-2.0
+version: 1.0.0
 model: haiku
 model-rationale: cost. The 'haiku' rolling alias resolves via the platform model_tiers map to a tier priced below the sonnet-tier harness default; this unit is routing/mechanical work where the cheaper tier suffices (ADR-080 rule 3).
-description: >-
-  Repair malformed markdown code fence closings. Use when you say "fix markdown
-  fences", "repair code block closings", or "markdown rendering broken".
-license: Apache-2.0
 ---
 ```
 
 ### Inherited Default: Standard Workflow
 
-`.claude/skills/doc-accuracy/SKILL.md` carries no `model:` line, so it runs on
+`.claude/skills/github/SKILL.md` carries no `model:` line, so it runs on
 whatever the harness runs.
 
 ```yaml
 ---
-name: doc-accuracy
-version: 1.0.0
-description: >-
-  Multi-phase documentation verification treating code as source of truth. Use
-  when you say "check documentation accuracy", "verify code examples compile",
-  or "audit docs vs code".
+name: github
+version: 4.0.0
+description: "Run GitHub operations (PRs, issues, labels, merges) via scripts, not raw gh. BLOCKING for any github.com or gist URL or \"analyze this PR\": read via API, never fetch HTML. Use for \"create a PR\"."
 license: Apache-2.0
 ---
 ```
@@ -323,9 +318,9 @@ with no block, an invalid role, a role/invoker contradiction, or a malformed
 metadata:
   routing:
     role: nested-helper
-    invoker: doc-accuracy
-    trigger: doc-accuracy runs the fence repair
-    user-facing: true
+    invoker: research
+    trigger: the research skill's context gather runs steering-matcher as a sibling preflight skill in the build chain
+    user-facing: false
 ```
 
 ### The six roles

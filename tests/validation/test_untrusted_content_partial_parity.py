@@ -53,7 +53,7 @@ def test_no_skill_template_restates_the_policy_it_includes() -> None:
         "security-review",
         "pipeline-validator",
         "spec",
-        "pr-comment-responder",
+        "pr",
     )
     for name in consumers:
         text = (_REPO_ROOT / "templates" / "skills" / f"{name}.SKILL.md.tmpl").read_text(

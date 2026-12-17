@@ -30,6 +30,7 @@ def _install_linter(repo: Path) -> None:
     destination = repo / _LINTER_RELATIVE
     destination.parent.mkdir(parents=True)
     shutil.copy(source, destination)
+    shutil.copy(source.with_name("scan_principles_core.py"), destination.parent)
     for package in ("ai_review_common", "hook_utilities"):
         shutil.copytree(
             source.parents[3] / "lib" / package,

@@ -69,9 +69,10 @@ jobs:
 
       # Issue #4316: a commit pushed after its PR merged is dropped silently.
       # Warn, never block: exit 1 means findings, and a finding is for a human
-      # to judge, not a reason to fail the sweep.
+      # to judge, not a reason to fail the sweep. The reporter exits 0 for
+      # findings and for a detector crash, so the step needs no
+      # continue-on-error: that flag hid only a reporter that could not run.
       - name: Detect orphan commits on merged PR branches
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: >-

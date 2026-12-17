@@ -152,5 +152,5 @@ The problem and why it matters now.
 ## Other artifact types
 
 - Architecture decision records: use the `adr-generator` skill.
-- API guides built around endpoints: use the `api-doc-authoring` skill.
+- API guides built around endpoints: follow [api-doc-authoring.md](api-doc-authoring.md).
 - PRDs and specifications: use the `spec` skill.
