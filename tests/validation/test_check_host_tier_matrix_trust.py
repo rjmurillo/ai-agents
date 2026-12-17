@@ -107,7 +107,7 @@ _LACKS = f"{_LEG} if: lacks the authorize trusted check"
 _CHAIN = (
     f"{_LEG} if: must be an && chain with no ||, so the authorize trusted check cannot be bypassed"
 )
-_MIXED = f"{_LEG} if: has a ${{{{ }}}} that is not the whole value"
+_MIXED = f"{_LEG} if: must be bare or use one ${{{{ }}}} wrapper around the entire value"
 
 
 def _wrap(text: str) -> str:
@@ -118,6 +118,9 @@ def _wrap(text: str) -> str:
 _VIOLATING_IFS: dict[str, list[str]] = {
     # An if: that is not a top-level AND chain can run without the trusted term.
     _CHAIN: [
+        f"{_TRUSTED} && x[(])",
+        f"{_TRUSTED} && x[0]]",
+        f"{_TRUSTED} && x[0",
         f"always() && ({_TRUSTED} || true)",
         f"{_TRUSTED} || true",
         f"({_CHANGES} && {_TRUSTED} && true) == false",
@@ -143,11 +146,9 @@ _VIOLATING_IFS: dict[str, list[str]] = {
         # The trusted comparison inside an index is not a term of the chain.
         f"x[{_TRUSTED}]",
     ],
-    # Text mixed with ${{ }} reads as a non-empty string, so the leg always runs. The gate
-    # does not strip the value (a strict choice), so a trailing newline or a leading
-    # space is also a format string. It reads ${{ }} before it knows about quotes (also
-    # strict), so a wrapper inside a quoted literal of an unwrapped value is still mixed.
+    # The gate rejects partial wrappers, extra delimiters and surrounding whitespace.
     _MIXED: [
+        "${{ " + _TRUSTED,
         f"{_TRUSTED} && ${{{{ false }}}}",
         f"${{{{ 'a' }}}} && {_TRUSTED} && ${{{{ 'b' }}}}",
         f"${{{{ 'a' }}}} && {_TRUSTED}",
@@ -180,7 +181,9 @@ _PASSING_IFS: list[str] = [
     f"{_TRUSTED} && needs.changes.outputs.run == 'a && b'",
     # A balanced index in another term is data, and a bracket in a literal is not an index.
     f"{_TRUSTED} && fromJSON('[1]')[0] == 1",
+    f"{_TRUSTED} && x[items[0]] == (y[1])",
     f"{_TRUSTED} && x == '['",
+    f"{_TRUSTED} && x[items[0]] == (y[1])",
     f"{_TRUSTED} && x == ']' && y == '['",
 ]
 

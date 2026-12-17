@@ -10,7 +10,6 @@ top-level ``&&`` chain that holds the trusted term. The expression text helpers
 
 from __future__ import annotations
 
-import re
 import sys
 from pathlib import Path
 
@@ -21,10 +20,7 @@ from host_tier_matrix_inputs import WORKFLOW, YamlValue
 from host_tier_matrix_result import needs_list, unwrapped_condition
 
 _TRUSTED_TERM = "needs.authorize.outputs.trusted == 'true'"
-
-
-_NOT_BRACKET = re.compile(r"[^()\[\]]")
-_EMPTY_PAIR = re.compile(r"\(\)|\[\]")
+_CLOSERS = {"(": ")", "[": "]"}
 
 
 def _balanced(term: str) -> bool:
@@ -37,10 +33,13 @@ def _balanced(term: str) -> bool:
     Returns:
         True when each closer matches the latest open ``(`` or ``[`` and none stays open.
     """
-    brackets = _NOT_BRACKET.sub("", term)
-    while (reduced := _EMPTY_PAIR.sub("", brackets)) != brackets:
-        brackets = reduced
-    return not brackets
+    expected: list[str] = []
+    for char in term:
+        if char in _CLOSERS:
+            expected.append(_CLOSERS[char])
+        elif char in ")]" and (not expected or expected.pop() != char):
+            return False
+    return not expected
 
 
 def _mask_literals(text: str) -> str:
@@ -71,17 +70,14 @@ def _split_on_and(text: str, masked: str) -> list[str]:
 def _trust_condition_violations(leg: str, value: YamlValue) -> list[str]:
     """Check that the ``if:`` ``value`` is a top-level AND chain with the trusted term in it.
 
-    The value is judged unmasked for ``${{ }}``: text plus an expression, two
-    expressions, or an open expression is a mixed value. GitHub Docs, "Using conditions
-    to control job execution", says ``${{ }}`` inside a larger ``if:`` value turns it into
-    a string, and a string is truthy, so the leg would always run. How the gate reads
-    whitespace outside the one expression and a quoted ``${{`` is a strict choice that
-    fails closed (see ``unwrap_whole_value``). Only a value with no expression
-    or with one whole-value expression goes on. With no ``||`` and balanced terms, the
-    leg then runs only when the term is true. The ``&&`` and ``||`` operators, the
-    parentheses, the index brackets, and a stray ``}}`` count only outside a string
-    literal. Each top-level term must have balanced parentheses and brackets, so an
-    ``&&`` inside an index such as ``x[a && trusted && b]`` never reads as a term.
+    The gate accepts a bare condition or a single whole-value expression.
+    It rejects malformed delimiters and mixed wrappers without predicting
+    how the runner handles them. Whitespace outside the wrapper and a quoted
+    opener in a bare value also fail the gate (see ``unwrap_whole_value``).
+    The gate checks the trusted term at the top level of the AND chain.
+    It ignores operators, parentheses, index brackets and stray ``}}`` inside
+    string literals. Each term must have balanced parentheses and brackets,
+    so ``x[a && trusted && b]`` cannot supply the trusted term.
 
     Returns:
         One message when the chain can be bypassed or lacks the term; empty otherwise.
@@ -89,11 +85,10 @@ def _trust_condition_violations(leg: str, value: YamlValue) -> list[str]:
     condition = unwrapped_condition(str(value or ""))
     masked = _mask_literals(condition or "")
     if condition is None or OPEN in masked or CLOSE in masked:
-        mixed = (
-            f"{WORKFLOW}: leg {leg!r} if: has a {OPEN} {CLOSE} that is not the whole value, "
-            "or an unclosed one, so GitHub reads it as a string that is always true"
-        )
-        return [mixed]
+        return [
+            f"{WORKFLOW}: leg {leg!r} if: must be bare or use one {OPEN} {CLOSE} wrapper "
+            "around the entire value"
+        ]
     terms = _split_on_and(condition, masked)
     if "||" in masked or not all(_balanced(term) for term in _split_on_and(masked, masked)):
         return [
