@@ -23,6 +23,7 @@ suite's per-test timeout.
 from __future__ import annotations
 
 import contextlib
+import multiprocessing
 import os
 import signal
 import sys
@@ -118,7 +119,10 @@ def _caller(gate: int, pid_dir: Path) -> Generator[int, None, None]:
         expect(_wait_until(lambda: _reaped(pid), 10), f"Caller {pid} survived cleanup")
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="no forkserver and no process groups")
+@pytest.mark.skipif(
+    "forkserver" not in multiprocessing.get_all_start_methods(),
+    reason="no forkserver and no process groups",
+)
 class TestWorkersEndWithTheCaller:
     """A killed hook must leave no worker behind.
 
@@ -128,8 +132,8 @@ class TestWorkersEndWithTheCaller:
     """
 
     @staticmethod
-    @pytest.mark.parametrize("kill_with", [signal.SIGKILL, signal.SIGTERM])
-    def test_no_process_outlives_a_killed_caller(tmp_path: Path, kill_with: int) -> None:
+    @pytest.mark.parametrize("kill_with", ["SIGKILL", "SIGTERM"])
+    def test_no_process_outlives_a_killed_caller(tmp_path: Path, kill_with: str) -> None:
         with _caller(gates.WAITS_TO_BE_KILLED, tmp_path) as caller:
             # Both workers are inside a gate before the caller dies.
             worker_count = 2
@@ -138,7 +142,7 @@ class TestWorkersEndWithTheCaller:
                 '_wait_until(lambda: len(list(tmp_path.glob("*.pid"))) == 2, 30)',
             )
 
-            _stop(caller, kill_with)
+            _stop(caller, getattr(signal, kill_with))
 
             # The caller led its own process group, so an empty group means the
             # workers, the forkserver, and the resource tracker are all gone.
@@ -151,7 +155,17 @@ class TestWorkersEndWithTheCaller:
     @staticmethod
     @pytest.mark.parametrize(
         ("gate", "children"),
-        [(gates.WAITS_WITH_A_CHILD, 2), (gates.WAITS_WITH_CHILDREN_IN_THREADS, 4)],
+        [
+            (gates.WAITS_WITH_A_CHILD, 2),
+            pytest.param(
+                gates.WAITS_WITH_CHILDREN_IN_THREADS,
+                4,
+                marks=pytest.mark.skipif(
+                    not Path("/proc/thread-self/children").is_file(),
+                    reason="requires per-thread child discovery",
+                ),
+            ),
+        ],
     )
     def test_a_gate_child_in_its_own_session_ends_too(
         tmp_path: Path, gate: int, children: int

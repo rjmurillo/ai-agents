@@ -42,7 +42,6 @@ _VALIDATION_DIR = REPO_ROOT / "scripts" / "validation"
 if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
 import pre_pr_jobs
-import pre_pr_sequence
 
 #: Command words that make a tool write files in place.
 _WRITER_WORDS = frozenset(
@@ -129,7 +128,7 @@ class TestWriterWords:
 class TestGuardedNames:
     @staticmethod
     def test_each_guarded_name_is_a_gate() -> None:
-        gate_names = {gate.name for gate in pre_pr_sequence.gates()}
+        gate_names = {gate.name for gate in pre_pr_jobs.gates()}
 
         expect(pre_pr_jobs.REWRITES_THE_TREE, "pre_pr_jobs.REWRITES_THE_TREE")
         expect_equal(unguarded_names(pre_pr_jobs.REWRITES_THE_TREE, gate_names), [])

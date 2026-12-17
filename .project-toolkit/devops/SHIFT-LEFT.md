@@ -42,26 +42,33 @@ output can print above that gate's `=== name ===` header. The pre-push
 `pre-pr-validation` job passes `--compact`.
 
 `--jobs N` starts the gates in N worker processes, never more than the CPUs,
-and still reports them in sequence order. Every gate runs: a gate with no
-result from its worker runs in the main process, and a `NOTE:` line on standard
-error names it. A pool that cannot start a gate takes no more gates: a gate
-with no worker result then runs in the main process. A worker holds both
+and still reports them in sequence order. If a worker dies or cannot send the result,
+the main process runs that gate and prints a note. When the pool refuses
+a gate, it stops taking work. The main process runs the remaining gates.
+A worker holds both
 output streams of its gate, child processes included, and the runner prints
 them at the gate's place in the order. With `--compact`, a `[SLOW]` line then
 counts how long the runner waited for the gate, not how long the gate ran; the
 summary holds the gate's own run time. A worker ends when the runner is
 killed, and it stops its gate first. One backstop is for Linux only: at its
 hard exit a worker ends the child processes that are still there, and it
-finds them through `/proc`. The run stays serial, and a `NOTE:` line says
-why, in two cases: without `SKIP_AUTOFIX=1`, because the Markdown Linting
-autofix rewrites files that other gates read; and when Generated Artifact
-Staleness will run, because it rewrites the generated trees while it checks
-them (the pre-push hook defers that gate to CI). With workers, the caller
-refreshes the base ref once before the workers start. After that, the gates
-that refresh it take turns at `git fetch`
-(`scripts/validation/base_fetch_lock.py`). A fetch waits for its turn at most
-30 s, then runs without the lock, and a `NOTE:` line says so. A run with no
-workers takes no lock.
+finds them through `/proc`.
+
+Each worker sets `SKIP_AUTOFIX=1` before it adopts the caller's state.
+A stream longer than 65,536 characters goes to a temporary file. The caller
+streams it back in order. Worker result waits and shutdown share a 210 s
+deadline. A timeout fails validation and stops the pool.
+
+The caller selects serial execution before pool setup if autofix is enabled
+or Generated Artifact Staleness will run. Both can rewrite files. A run
+selected as serial takes no fetch lock. A missing `forkserver` also selects
+serial execution. If pool creation fails after setup starts, serial gates
+can follow an initial locked fetch. Each fallback prints a note.
+
+Before workers start, the caller refreshes the base ref. A failed refresh
+prints a note and gates retry. Fetches share a lock
+(`scripts/validation/base_fetch_lock.py`). After a 30 s wait, a fetch
+can run without the lock and prints a note.
 The pre-push `pre-pr-validation` job passes `--jobs 8`; the paired measurement
 of that hook is `.project-toolkit/metrics/gate-latency-w8.md`.
 

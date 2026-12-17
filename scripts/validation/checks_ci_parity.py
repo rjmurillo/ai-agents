@@ -143,7 +143,7 @@ def refresh_before_workers(repo_root: Path) -> None:
     try:
         _require_base_ref(repo_root, "The gate workers")
     except BaseRefUnavailable:
-        return
+        print("NOTE: initial base refresh failed. Gates will retry.", file=sys.stderr)
 
 
 def _require_base_ref(repo_root: Path, label: str) -> str:

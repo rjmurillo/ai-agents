@@ -29,6 +29,7 @@ import argparse
 import contextlib
 import multiprocessing
 import os
+import signal
 import time
 from concurrent.futures import Future
 from operator import is_
@@ -82,6 +83,9 @@ def _wait_until(done: Callable[[], bool], seconds: float) -> bool:
     return True
 
 
+@pytest.mark.skipif(
+    "forkserver" not in multiprocessing.get_all_start_methods(), reason="requires forkserver"
+)
 class TestNoResultFromTheWorker:
     @staticmethod
     def test_a_dead_worker_runs_its_gate_in_the_caller_and_says_so(
@@ -165,6 +169,9 @@ class TestNoResultFromTheWorker:
         )
 
 
+@pytest.mark.skipif(
+    "forkserver" not in multiprocessing.get_all_start_methods(), reason="requires forkserver"
+)
 class TestABlockThatRaises:
     """The block raised, so nobody reads the gates that are still running.
 
@@ -181,7 +188,13 @@ class TestABlockThatRaises:
         [
             gates.WAITS_TO_BE_KILLED,
             gates.WAITS_WITH_A_CHILD,
-            gates.WAITS_WITH_CHILDREN_IN_THREADS,
+            pytest.param(
+                gates.WAITS_WITH_CHILDREN_IN_THREADS,
+                marks=pytest.mark.skipif(
+                    not Path("/proc/thread-self/children").is_file(),
+                    reason="requires per-thread child discovery",
+                ),
+            ),
         ],
     )
     def test_running_workers_end_at_once_and_pending_gates_run_in_the_caller(
@@ -209,23 +222,28 @@ class TestABlockThatRaises:
                 message = "the loop raised"
                 raise RuntimeError(message)
 
-        with pytest.raises(RuntimeError, match="the loop raised"):
-            interrupt()
+        try:
+            with pytest.raises(RuntimeError, match="the loop raised"):
+                interrupt()
 
-        # The exit did not wait for the two gates.
-        max_wait = 60
-        expect(time.monotonic() - started < max_wait, "Worker shutdown took 60 seconds or more")
-        processes = [int(path.stem) for path in tmp_path.iterdir()]
-        # A gate that waits on threads ends at the worker's hard exit, not before.
-        expect(
-            _wait_until(lambda: not any(_is_alive(pid) for pid in processes), 30),
-            "_wait_until(lambda: not any(_is_alive(pid) for pid in processes), 30)",
-        )
-        expect(
-            all(result() is _INLINE_VALUE for result in waiting + pending),
-            "all(result() is _INLINE_VALUE for result in waiting + pending)",
-        )
-        expect_equal(capfd.readouterr().err.count(_NO_RESULT), 4)
+            # The exit did not wait for the two gates.
+            max_wait = 60
+            expect(time.monotonic() - started < max_wait, "Worker shutdown took 60 seconds or more")
+            processes = [int(path.stem) for path in tmp_path.iterdir()]
+            # A gate that waits on threads ends at the worker's hard exit, not before.
+            expect(
+                _wait_until(lambda: not any(_is_alive(pid) for pid in processes), 30),
+                "_wait_until(lambda: not any(_is_alive(pid) for pid in processes), 30)",
+            )
+            expect(
+                all(result() is _INLINE_VALUE for result in waiting + pending),
+                "all(result() is _INLINE_VALUE for result in waiting + pending)",
+            )
+            expect_equal(capfd.readouterr().err.count(_NO_RESULT), 4)
+        finally:
+            for path in tmp_path.glob("*.child"):
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(int(path.stem), signal.SIGKILL)
 
 
 class TestNoPool:
@@ -269,6 +287,9 @@ class TestNoPool:
         expect(str(error) in note, "str(error) in note")
 
     @staticmethod
+    @pytest.mark.skipif(
+        "forkserver" not in multiprocessing.get_all_start_methods(), reason="requires forkserver"
+    )
     def test_workers_adopt_the_caller_state_before_their_first_gate() -> None:
         calls: list[int] = []
 
@@ -289,6 +310,9 @@ class TestNoPool:
         expect_equal(gates.ADOPTED, [])
 
     @staticmethod
+    @pytest.mark.skipif(
+        "forkserver" not in multiprocessing.get_all_start_methods(), reason="requires forkserver"
+    )
     def test_worker_state_that_raises_leaves_a_pool_that_works(
         capfd: pytest.CaptureFixture[str],
     ) -> None:

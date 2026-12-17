@@ -23,6 +23,7 @@ import importlib
 import logging
 import multiprocessing
 import os
+import shutil
 import signal
 import sys
 import tempfile
@@ -52,6 +53,7 @@ WorkerArgs = tuple[
 ]
 logger = logging.getLogger(__name__)
 
+STREAM_LIMIT = 64 * 1024
 _STDOUT_FD = 1
 _STDERR_FD = 2
 # A stopped worker has no result and no reader, so its exit status is only 1.
@@ -87,13 +89,15 @@ class GateRun(NamedTuple):
 
     value: GateResult = False
     error: BaseException | None = None
-    output: str = ""
-    errors: str = ""
+    output: str | Path = ""
+    errors: str | Path = ""
     seconds: float = 0.0
 
 
 @contextlib.contextmanager
-def _held(descriptor: int, text: list[str]) -> Generator[None, None, None]:
+def _held(
+    descriptor: int, text: list[str | Path], directory: Path | None
+) -> Generator[None, None, None]:
     """Send one standard stream to a file and append what it received to ``text``.
 
     Both the descriptor and the Python stream move, so a child process's
@@ -112,11 +116,27 @@ def _held(descriptor: int, text: list[str]) -> Generator[None, None, None]:
             with redirect(sink):
                 yield
         finally:
-            sink.flush()
-            os.dup2(saved, descriptor)
-            os.close(saved)
-            sink.seek(0)
-            text.append(sink.read())
+            try:
+                try:
+                    sink.flush()
+                finally:
+                    os.dup2(saved, descriptor)
+            finally:
+                os.close(saved)
+        sink.seek(0)
+        prefix = sink.read(STREAM_LIMIT + 1)
+        if len(prefix) <= STREAM_LIMIT:
+            text.append(prefix)
+        else:
+            if directory is None:
+                message = "Large gate output requires a pool spill directory"
+                raise BufferError(message)
+            with tempfile.NamedTemporaryFile(
+                "w", dir=directory, encoding="utf-8", newline="", delete=False
+            ) as spill:
+                spill.write(prefix)
+                shutil.copyfileobj(sink, spill, STREAM_LIMIT)
+                text.append(Path(spill.name))
 
 
 def _own_children() -> list[int]:
@@ -219,7 +239,13 @@ def _check_transport(error: BaseException) -> None:
         raise RuntimeError(message)
 
 
-def run_gate(registry: Registry, index: int, repo_root: Path, args: argparse.Namespace) -> GateRun:
+def run_gate(
+    registry: Registry,
+    index: int,
+    repo_root: Path,
+    args: argparse.Namespace,
+    directory: Path | None = None,
+) -> GateRun:
     """Worker entry: run gate ``index`` of the registry and hold both its streams.
 
     A raise is returned as data, so the caller raises it in its own process,
@@ -234,10 +260,14 @@ def run_gate(registry: Registry, index: int, repo_root: Path, args: argparse.Nam
     gate = getattr(importlib.import_module(module_name), attribute)[index]
     value: GateResult = False
     error: BaseException | None = None
-    output: list[str] = []
-    errors: list[str] = []
+    output: list[str | Path] = []
+    errors: list[str | Path] = []
     start = time.monotonic()
-    with stop_on_sigterm(), _held(_STDOUT_FD, output), _held(_STDERR_FD, errors):
+    with (
+        stop_on_sigterm(),
+        _held(_STDOUT_FD, output, directory),
+        _held(_STDERR_FD, errors, directory),
+    ):
         try:
             value = gate.run(repo_root, args)
         except (Exception, SystemExit) as raised:
@@ -246,7 +276,7 @@ def run_gate(registry: Registry, index: int, repo_root: Path, args: argparse.Nam
     seconds = time.monotonic() - start
     if error is not None:
         _check_transport(error)
-    return GateRun(value, error, "".join(output), "".join(errors), seconds)
+    return GateRun(value, error, output[0], errors[0], seconds)
 
 
 def watch_caller() -> None:
@@ -272,6 +302,8 @@ def watch_caller() -> None:
 
 def start_worker(adopt: Callable[..., None] | None, state: WorkerArgs) -> None:
     """Worker initializer: watch the caller, then adopt the state it computed."""
+    # The forkserver may predate the caller's read-only environment.
+    os.environ["SKIP_AUTOFIX"] = "1"
     threading.Thread(target=watch_caller, name="pre-pr-caller-watch", daemon=True).start()
     if adopt is not None:
         adopt(*state)

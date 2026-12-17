@@ -32,6 +32,7 @@ covers a broken pool through a worker that died.
 from __future__ import annotations
 
 import argparse
+import multiprocessing
 import time
 from concurrent.futures import Future, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
@@ -97,6 +98,9 @@ class _Starts:
         monkeypatch.setattr(ProcessPoolExecutor, "submit", submit)
 
 
+@pytest.mark.skipif(
+    "forkserver" not in multiprocessing.get_all_start_methods(), reason="requires forkserver"
+)
 class TestAStartThatRaises:
     @staticmethod
     @pytest.mark.parametrize(
@@ -196,3 +200,23 @@ class TestAStartThatRaises:
             expect(refused is _inline, "refused is _inline")
             expect(refused() is _INLINE_VALUE, "refused() is _INLINE_VALUE")
             expect(is_(earlier(), True), "earlier() is True")
+
+    @staticmethod
+    def test_refusal_cannot_wait_forever_for_an_earlier_gate(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        starts = _Starts(2, EOFError("unexpected EOF"))
+        starts.install(monkeypatch)
+        monkeypatch.setattr(pre_pr_pool, "POOL_SECONDS", 3.0)
+        args = argparse.Namespace(quick=False, pid_dir=str(tmp_path))
+        began = time.monotonic()
+        with pytest.raises(TimeoutError, match="worker shutdown"):
+            with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, args, 2) as pool:
+                if pool is None:
+                    pytest.fail("Expected a worker pool")
+                pool.submit(gates.WAITS_TO_BE_KILLED, _inline)
+                while not list(tmp_path.glob("*.pid")) and time.monotonic() - began < 2:
+                    time.sleep(0.02)
+                pool.submit(gates.PASSES, _inline)
+        expect(time.monotonic() - began < 10, "refused submission exceeded the deadline")
+        expect_equal(starts.calls, 2)

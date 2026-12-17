@@ -152,7 +152,7 @@ class TestSequenceStartsGatesInThePool:
 
         seen = _drive(jobs=8)
 
-        names = [gate.name for gate in pre_pr_sequence.gates()]
+        names = [gate.name for gate in pre_pr_jobs.gates()]
         expect_equal(recording_pool.started, list(range(len(names))))
         expect_equal(recording_pool.names, names)
         expect_equal([name for name, _cb, _skip in seen], names)
@@ -196,7 +196,7 @@ class TestSequenceStartsGatesInThePool:
         run_by_the_loop = [name for name, _cb, skip in seen if not skip]
         expect(run_by_the_loop, "run_by_the_loop")
         expect_equal(recording_pool.names, run_by_the_loop)
-        deferred = {g.name for g in pre_pr_sequence.gates() if g.already_run_by or g.ci_owned_by}
+        deferred = {g.name for g in pre_pr_jobs.gates() if g.already_run_by or g.ci_owned_by}
         expect(deferred, "deferred")
         # The hook defers these gates; outside the hook they run.
         expect(
@@ -212,7 +212,7 @@ class TestSequenceStartsGatesInThePool:
 
         seen = _drive(jobs=8, quick=True)
 
-        quick = {i for i, gate in enumerate(pre_pr_sequence.gates()) if gate.skip_when_quick}
+        quick = {i for i, gate in enumerate(pre_pr_jobs.gates()) if gate.skip_when_quick}
         expect(quick, "quick")
         expect(
             set(recording_pool.started).isdisjoint(quick),
@@ -220,7 +220,7 @@ class TestSequenceStartsGatesInThePool:
         )
         expect_equal(
             {name for name, _cb, skip in seen if skip},
-            {pre_pr_sequence.gates()[i].name for i in quick},
+            {pre_pr_jobs.gates()[i].name for i in quick},
         )
 
     @staticmethod
@@ -304,7 +304,7 @@ class TestWorkerCount:
 class TestGatesThatRewriteTheTree:
     @staticmethod
     def test_each_one_is_a_gate_that_the_hook_defers() -> None:
-        by_name = {gate.name: gate for gate in pre_pr_sequence.gates()}
+        by_name = {gate.name: gate for gate in pre_pr_jobs.gates()}
 
         expect(pre_pr_jobs.REWRITES_THE_TREE, "pre_pr_jobs.REWRITES_THE_TREE")
         for name in pre_pr_jobs.REWRITES_THE_TREE:

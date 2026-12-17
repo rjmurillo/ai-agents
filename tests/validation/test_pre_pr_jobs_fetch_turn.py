@@ -1,20 +1,20 @@
 """``pre_pr.py --jobs``: each process of the run fetches the base ref in its turn.
 
 ``checks_common.refresh_remote_base`` takes no lock on its own. A run with
-gate workers sets ``checks_common.fetch_runner`` in the caller and in each
-worker (``pre_pr_jobs.fetches_in_turn``), and that runner holds the lock of
-``base_fetch_lock`` for the fetch.
+gate workers sets ``checks_common.fetch_lock`` in the caller and in each
+worker (``pre_pr_jobs.fetches_in_turn``), so the fetch uses the lock from
+``base_fetch_lock``.
 
 Coverage:
 
 - positive: after ``fetches_in_turn`` the fetch runs while the lock is held; a
-  worker sets the runner when it adopts the caller's state; the caller holds
-  the runner while the pool is open, and its first fetch, which the pool
+  worker sets the lock factory when it adopts the caller's state; the caller holds
+  the lock factory while the pool is open, and its first fetch, which the pool
   starts when it computes the worker state, holds the lock.
-- negative: with no runner set, the fetch takes no lock and makes no lock
-  file; a run in one process sets no runner.
+- negative: with no lock factory set, the fetch takes no lock and makes no lock
+  file; a run in one process sets no lock factory.
 - edge: a failed fetch still reports its error and frees the lock; a ref that
-  is not fetched takes no lock; the caller's runner is put back when the pool
+  is not fetched takes no lock; the caller's lock factory is put back when the pool
   closes, also when the block raises, and before the gates run when no pool
   opens for a run that asked for workers.
 
@@ -61,14 +61,14 @@ fcntl = pytest.importorskip("fcntl", reason="the lock is an fcntl.flock")
 
 @pytest.fixture(autouse=True)
 def cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
-    """Keep lock files out of the user's cache directory; start with no runner.
+    """Keep lock files out of the user's cache directory; start with no lock factory.
 
     Returns:
         The temporary cache directory for this test.
     """
     directory = tmp_path / "cache"
     monkeypatch.setenv("XDG_CACHE_HOME", str(directory))
-    monkeypatch.setattr(checks_common, "fetch_runner", None)
+    monkeypatch.setattr(checks_common, "fetch_lock", None)
     # Under CI the function returns before the fetch.
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
@@ -106,7 +106,7 @@ class TestTheFetchOfAProcessThatFetchesInTurn:
             return 0, "", ""
 
         pre_pr_jobs.fetches_in_turn(tmp_path)
-        # Replaced after the runner is set: the runner reads the name at each call.
+        # The fetch must still use the current subprocess function after lock setup.
         monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
 
         expect_equal(checks_common.refresh_remote_base("origin/main", tmp_path), "")
@@ -151,7 +151,7 @@ class TestTheFetchOfAProcessThatFetchesInTurn:
 
 class TestTheFetchOfAProcessAlone:
     @staticmethod
-    def test_with_no_runner_the_fetch_takes_no_lock_and_makes_no_lock_file(
+    def test_with_no_lock_factory_the_fetch_takes_no_lock_and_makes_no_lock_file(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cache: Path
     ) -> None:
         path = base_fetch_lock.lock_path(tmp_path)
@@ -201,44 +201,44 @@ class TestWhichProcessesFetchInTurn:
         monkeypatch.setenv("SKIP_AUTOFIX", "1")
 
     @staticmethod
-    def test_a_worker_sets_the_runner_when_it_adopts_the_state(tmp_path: Path) -> None:
+    def test_a_worker_sets_the_lock_factory_when_it_adopts_the_state(tmp_path: Path) -> None:
         pre_pr_jobs.adopt_base_ref_state(tmp_path, {}, frozenset(), frozenset())
 
-        if checks_common.fetch_runner is None:
-            pytest.fail("Expected a value for checks_common.fetch_runner, got None")
+        if checks_common.fetch_lock is None:
+            pytest.fail("Expected a value for checks_common.fetch_lock, got None")
 
     @staticmethod
     @pytest.mark.usefixtures("pool")
-    def test_the_caller_holds_the_runner_while_the_pool_is_open() -> None:
+    def test_the_caller_holds_the_lock_factory_while_the_pool_is_open() -> None:
         args = argparse.Namespace(quick=False, jobs=8)
 
         with pre_pr_jobs.started_gates(REPO_ROOT, args):
-            inside = checks_common.fetch_runner
+            inside = checks_common.fetch_lock
 
         if inside is None:
             pytest.fail("Expected a value for inside, got None")
-        expect(checks_common.fetch_runner is None, "checks_common.fetch_runner is None")
+        expect(checks_common.fetch_lock is None, "checks_common.fetch_lock is None")
 
     @staticmethod
     @pytest.mark.usefixtures("pool")
-    def test_a_run_in_one_process_sets_no_runner() -> None:
+    def test_a_run_in_one_process_sets_no_lock_factory() -> None:
         args = argparse.Namespace(quick=False, jobs=1)
 
         with pre_pr_jobs.started_gates(REPO_ROOT, args):
-            inside = checks_common.fetch_runner
+            inside = checks_common.fetch_lock
 
         expect(inside is None, "inside is None")
 
     @staticmethod
     @pytest.mark.usefixtures("pool")
-    def test_the_runner_is_put_back_when_the_block_raises() -> None:
+    def test_the_lock_factory_is_put_back_when_the_block_raises() -> None:
         args = argparse.Namespace(quick=False, jobs=8)
 
         message = "stop"
         with pytest.raises(RuntimeError, match="stop"), pre_pr_jobs.started_gates(REPO_ROOT, args):
             raise RuntimeError(message)
 
-        expect(checks_common.fetch_runner is None, "checks_common.fetch_runner is None")
+        expect(checks_common.fetch_lock is None, "checks_common.fetch_lock is None")
 
     @staticmethod
     @pytest.mark.usefixtures("pool")
@@ -280,7 +280,7 @@ class TestWhichProcessesFetchInTurn:
 
     @staticmethod
     @pytest.mark.usefixtures("pool")
-    def test_the_runner_is_put_back_before_the_gates_run_when_no_pool_opens(
+    def test_the_lock_factory_is_put_back_before_the_gates_run_when_no_pool_opens(
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         @contextlib.contextmanager
@@ -298,7 +298,7 @@ class TestWhichProcessesFetchInTurn:
         with pre_pr_jobs.started_gates(
             REPO_ROOT, argparse.Namespace(quick=False, jobs=8)
         ) as started:
-            inside = checks_common.fetch_runner
+            inside = checks_common.fetch_lock
 
         expect_equal(started, {})
         expect(inside is None, "inside is None")

@@ -33,10 +33,10 @@ decisions that keep that true live here:
 
 One write stays shared: several gates run ``git fetch`` on the base ref
 (``checks_common._refresh_remote_base``). ``fetches_in_turn`` gives the caller
-and each worker a fetch runner that holds the lock of ``base_fetch_lock``, so
-two processes of a run never update the same ref together. The caller sets its
-runner before the pool opens, so its first fetch holds the lock too. A run in
-one process sets no runner and takes no lock.
+and each worker the lock from ``base_fetch_lock``, to serialize refreshes
+unless the lock times out. The caller sets its
+lock before the pool opens, so its first fetch holds the lock too. A run selected
+as serial before pool setup takes no lock.
 
 One order stays: the first fetch ends before a gate reads the base ref. One
 at a time, the first gate that fetches ends before the next gate starts.
@@ -108,20 +108,18 @@ def requested_jobs(args: argparse.Namespace) -> int:
 
 
 def fetches_in_turn(repo_root: Path) -> None:
-    """Make each ``git fetch`` of this process wait for its turn in this clone.
+    """Serialize base refreshes in this clone while workers run."""
+    checks_common.fetch_lock = partial(one_fetch_at_a_time, repo_root)
 
-    Sets ``checks_common.fetch_runner``. The runner calls
-    ``checks_common.run_fetch`` under ``one_fetch_at_a_time``.
+
+def gates(registry: Registry = SEQUENCE_REGISTRY) -> tuple[Gate, ...]:
+    """Read the live registry by the same name each worker imports.
+
+    Returns:
+        Gate rows in reporting order.
     """
-
-    def in_turn(command: list[str], *, env: dict[str, str], timeout: int) -> tuple[int, str, str]:
-        with one_fetch_at_a_time(repo_root):
-            result: tuple[int, str, str] = checks_common.run_fetch(
-                command, env=env, timeout=timeout
-            )
-            return result
-
-    checks_common.fetch_runner = in_turn
+    table: tuple[Gate, ...] = getattr(importlib.import_module(registry[0]), registry[1])
+    return table
 
 
 def adopt_base_ref_state(
@@ -152,7 +150,7 @@ def base_ref_worker_state(repo_root: Path) -> WorkerState:
         checks_ci_parity.refresh_before_workers(repo_root)
     except (OSError, RuntimeError, ValueError) as failed:
         # The workers still need the rest of the state: with none, a worker
-        # sets no fetch runner (``pre_pr_pool._computed``).
+        # sets no fetch lock (``pre_pr_pool._computed``).
         note(
             f"--jobs: the base ref was not resolved before the workers started "
             f"({type(failed).__name__}: {failed}); each gate resolves it."
@@ -174,7 +172,7 @@ def started_gates(
     Yields:
         Callbacks indexed by gate name, empty for a serial run.
     """
-    table: tuple[Gate, ...] = getattr(importlib.import_module(registry[0]), registry[1])
+    table = gates(registry)
     fast_stage_ran = os.environ.get(pre_pr_sequence.FAST_STAGE_RAN_ENV) == "1"
     will_run = {
         index: gate
@@ -193,7 +191,7 @@ def started_gates(
     # never starts: both rows run in the loop.
     rows = Counter(gate.name for gate in table)
     worker_state = partial(base_ref_worker_state, repo_root)
-    runner_before = checks_common.fetch_runner
+    lock_before = checks_common.fetch_lock
     try:
         if jobs > 1:
             # Before the pool opens: the pool calls ``worker_state``, which runs
@@ -203,8 +201,8 @@ def started_gates(
         with open_gate_pool(registry, repo_root, args, jobs, worker_state) as pool:
             started: _Started = {}
             if pool is None:
-                # No workers after all: one process has no fetch to wait for.
-                checks_common.fetch_runner = runner_before
+                # Serial gates need no lock after setup.
+                checks_common.fetch_lock = lock_before
             else:
                 for index, gate in will_run.items():
                     if rows[gate.name] == 1:
@@ -212,7 +210,7 @@ def started_gates(
                         started[gate.name] = pool.submit(index, inline, gate.name)
             yield started
     finally:
-        checks_common.fetch_runner = runner_before
+        checks_common.fetch_lock = lock_before
 
 
 def reading_started(run_validation: Callable[..., bool], started: _Started) -> Callable[..., bool]:
@@ -225,6 +223,6 @@ def reading_started(run_validation: Callable[..., bool], started: _Started) -> C
     def run(
         name: str, state: ValidationState, callback: Callable[[], GateResult], *, skip: bool = False
     ) -> bool:
-        return run_validation(name, state, started.get(name, callback), skip=skip)
+        return run_validation(name, state, started.pop(name, callback), skip=skip)
 
     return run

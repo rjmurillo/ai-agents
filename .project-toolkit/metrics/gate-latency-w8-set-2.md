@@ -98,3 +98,19 @@ Commit `dcbacc2a4b3c8250c7c42674a12b71bc396704c4` (2026-12-17 UTC)
 corrected them, including one inside the validation directory. This is
 the new arm B base. Both arms now use `-set3c`. No set 3 or set 3b
 fixture was timed. Arm A and the method are unchanged.
+
+## Replacement after worker review, 2026-12-17 UTC
+
+The third set measured `dcbacc2a4b` (2026-12-17 UTC). Its results and
+load record remain in the history at `db7876cc58` (2026-12-17 UTC).
+Review found unbounded waits and output retention. The fixes change
+the validation runner and invalidate those timings under the original
+method in `gate-latency-w8.md`.
+
+For set 4, arm A uses `cff9edab670f0bf839fe3e50fd77168ccd6e6a39`
+(2026-12-17 UTC). Arm B uses the commit that records this entry and
+includes that main commit. Both fixture branch names use the suffix
+`-set4`. Keep the original fixture edits, alternating order, sample
+counts, load thresholds, failure rules, reporting and percentile method.
+Both arms omit only `push-ref-policy` from the jobs selected by each
+fixture. Record the actual push separately with all applicable jobs enabled.

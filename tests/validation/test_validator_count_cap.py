@@ -14,7 +14,7 @@ the per-stage record shows that cost.
 
 How the count is taken, so a later reader counts the same things:
 
-- pre-PR gates: the rows of ``pre_pr_sequence.gates()``, which is the
+- pre-PR gates: the rows of ``pre_pr_jobs.gates()``, which is the
   ``Total Validations`` figure ``pre_pr.py`` prints.
 - lefthook jobs: every named job in ``lefthook.yml``, in every hook and at
   every group depth. Both are counted because a gate moved from the sequence
@@ -68,7 +68,7 @@ if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
 from typing import TYPE_CHECKING
 
-import pre_pr_sequence
+import pre_pr_jobs
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -159,7 +159,7 @@ def uncounted_jobs(document: Mapping[str, YamlValue]) -> list[str]:
 class TestLiveCounts:
     @staticmethod
     def test_pre_pr_gates_are_within_the_cap() -> None:
-        count = len(pre_pr_sequence.gates())
+        count = len(pre_pr_jobs.gates())
 
         expect(
             cap_problem("pre-PR gates", count, PRE_PR_GATE_CAP) is None,

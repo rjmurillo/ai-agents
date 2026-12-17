@@ -30,6 +30,7 @@ holds only what Python prints. ``test_pre_pr_pool.py`` covers the worker side.
 from __future__ import annotations
 
 import argparse
+import multiprocessing
 import os
 import re
 import sys
@@ -112,7 +113,10 @@ def run(monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> _
     return run_once
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="no forkserver, so --jobs runs serially")
+@pytest.mark.skipif(
+    "forkserver" not in multiprocessing.get_all_start_methods(),
+    reason="no forkserver, so --jobs runs serially",
+)
 class TestThePooledRunReportsWhatTheSerialRunReports:
     @staticmethod
     @pytest.mark.parametrize("quick", [False, True])

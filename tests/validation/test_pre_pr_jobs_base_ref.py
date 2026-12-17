@@ -66,8 +66,8 @@ def fetches(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Path, str]]:
         return "origin/main"
 
     monkeypatch.setattr(checks_ci_parity, "_require_base_ref", require)
-    # A worker sets the fetch runner when it adopts; put it back after the test.
-    monkeypatch.setattr(checks_common, "fetch_runner", None)
+    # A worker sets the fetch lock when it adopts; put it back after the test.
+    monkeypatch.setattr(checks_common, "fetch_lock", None)
     return calls
 
 
@@ -225,7 +225,7 @@ class TestTheCallerFetchesBeforeTheWorkers:
         monkeypatch.setattr(checks_common, "resolve_branch_base_ref", lambda _root: None)
 
     @staticmethod
-    def test_a_fetch_that_fails_stops_nothing_and_prints_nothing(
+    def test_a_failed_fetch_preserves_worker_state_and_reports_no_remote_detail(
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
@@ -243,7 +243,8 @@ class TestTheCallerFetchesBeforeTheWorkers:
         )
         expect_equal(state, (tmp_path, {}, frozenset(), frozenset()))
         captured = capsys.readouterr()
-        expect_equal(captured.out + captured.err, "")
+        expect_equal(captured.out, "")
+        expect_equal(captured.err, "NOTE: initial base refresh failed. Gates will retry.\n")
 
     @staticmethod
     def test_an_error_that_is_not_a_base_ref_failure_is_noted_and_the_state_is_returned(

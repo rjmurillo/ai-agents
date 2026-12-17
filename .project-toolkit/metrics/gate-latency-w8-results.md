@@ -10,7 +10,15 @@ status: draft
 
 The method is in `gate-latency-w8.md`. It was committed before any scored run.
 
-## Paired runs of the whole pre-push hook
+## Scope of the measurements
+
+The third set is historical. The changes to worker deadlines, output and
+fetch diagnostics require a new set under the registered method. The
+0.73 s probe in the method does not estimate a full push. The Python
+fixture ran 21 jobs. Job coverage depends on the changed paths. Adding
+the time for one job cannot recover a measurement of all 25 jobs.
+
+## Paired runs of the pre-push hook
 
 The third set met the 120 s target. On 2026-12-17 UTC, the p95 across
 20 warm Python pairs fell from 167.3 s to 56.5 s. Both arms excluded

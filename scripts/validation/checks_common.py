@@ -8,6 +8,7 @@ legacy name remains available here for existing checks.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import sys
@@ -186,8 +187,8 @@ def _branch_head_cache_key(repo_root: Path) -> tuple[str, str, str] | None:
 _gh_pr_base_cache: dict[tuple[str, str, str], str | None] = {}
 # Keys already warned about a transient failure, so repeats don't re-log.
 _gh_pr_base_logged_failures: set[tuple[str, str, str]] = set()
-# Runs the fetch of ``_refresh_remote_base`` when set (``pre_pr_jobs.fetches_in_turn``).
-fetch_runner: Callable[..., tuple[int, str, str]] | None = None
+# A run with workers serializes its fetches in this clone.
+fetch_lock: Callable[[], contextlib.AbstractContextManager[bool]] | None = None
 
 
 def _reset_gh_base_cache() -> None:
@@ -396,7 +397,8 @@ def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
     clean_env["LC_ALL"] = "C"
 
     command = ["git", "-C", str(repo_root), "fetch", "--no-tags", "--quiet", "origin", branch]
-    exit_code, _, stderr = (fetch_runner or _run_subprocess)(command, env=clean_env, timeout=15)
+    with fetch_lock() if fetch_lock else contextlib.nullcontext():
+        exit_code, _, stderr = _run_subprocess(command, env=clean_env, timeout=15)
     if exit_code == 0:
         return ""
     return stderr.strip() or f"git fetch exit {exit_code}"
@@ -405,15 +407,6 @@ def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
 # Worker entry points for the same resolver and fetch path used by serial gates.
 refresh_remote_base = _refresh_remote_base
 resolve_branch_base_ref = _resolve_branch_base_ref
-
-
-def run_fetch(command: list[str], *, env: dict[str, str], timeout: int) -> tuple[int, str, str]:
-    """Run the fetch with the caller's environment and timeout.
-
-    Returns:
-        The exit code, standard output and standard error from the git process.
-    """
-    return _run_subprocess(command, env=env, timeout=timeout)
 
 
 def base_ref_state() -> tuple[dict[tuple[str, str, str], str | None], set[tuple[str, str, str]]]:

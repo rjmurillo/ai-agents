@@ -83,6 +83,9 @@ def _descriptor(number: int) -> tuple[int, int]:
     return status.st_dev, status.st_ino
 
 
+@pytest.mark.skipif(
+    "forkserver" not in multiprocessing.get_all_start_methods(), reason="requires forkserver"
+)
 class TestRealWorkers:
     """Claims about the process boundary, checked with real worker processes."""
 
@@ -242,15 +245,19 @@ class TestWorkerStart:
         pre_pr_pool_worker.watch_caller()
 
     @staticmethod
-    def test_it_adopts_the_state_the_caller_computed() -> None:
+    def test_it_adopts_the_state_the_caller_computed(monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("SKIP_AUTOFIX", "0")
         adopted: list[tuple[str, ...]] = []
 
-        pre_pr_pool_worker.start_worker(lambda *state: adopted.append(state), ("cache", "notes"))
+        pre_pr_pool_worker.start_worker(
+            lambda *state: adopted.append((*state, os.environ["SKIP_AUTOFIX"])), ("cache", "notes")
+        )
 
-        expect_equal(adopted, [("cache", "notes")])
+        expect_equal(adopted, [("cache", "notes", "1")])
 
     @staticmethod
     def test_it_starts_the_watch_even_without_state(monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("SKIP_AUTOFIX", "0")
         started = threading.Event()
         monkeypatch.setattr(pre_pr_pool_worker, "watch_caller", started.set)
 

@@ -10,6 +10,7 @@ run. Which gates may overlap is the caller's decision (``pre_pr_jobs``).
 No gate is dropped. A gate with no result from its worker (the worker died,
 the pool refused the work, the result would not cross the process boundary)
 runs in the calling process, and a note on standard error names it.
+A pool timeout fails validation and stops the workers instead.
 
 Workers start with ``forkserver``, as ``scripts/validation/ordered_process_pool.py``
 does: the caller may hold threads, and ``fork`` would copy their locks.
@@ -27,13 +28,18 @@ from __future__ import annotations
 import contextlib
 import logging
 import multiprocessing
+import shutil
 import sys
+import tempfile
+import threading
 import time
 from collections.abc import Callable, Generator
 from concurrent.futures import Future, ProcessPoolExecutor
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from pathlib import Path
+from typing import TYPE_CHECKING, Protocol, TypeVar, runtime_checkable
 
 from scripts.validation.pre_pr_pool_worker import (
+    STREAM_LIMIT,
     GateRun,
     Registry,
     WorkerArgs,
@@ -43,7 +49,7 @@ from scripts.validation.pre_pr_pool_worker import (
 
 if TYPE_CHECKING:
     import argparse
-    from pathlib import Path
+    from typing import TextIO
 
     from scripts.validation.evidence import GateResult
 
@@ -53,6 +59,46 @@ WorkerState = tuple[Callable[..., None] | None, WorkerArgs]
 
 _NO_STATE: WorkerState = (None, ())
 logger = logging.getLogger(__name__)
+
+# Reserve 30 s of the hook's 240 s run budget for cleanup and reporting.
+POOL_SECONDS = 210.0
+_T = TypeVar("_T")
+
+
+def _replay(stream: str | Path, destination: TextIO) -> None:
+    """Replay a short string or stream a large result from the pool directory."""
+    if isinstance(stream, str):
+        destination.write(stream)
+        return
+    with stream.open(encoding="utf-8", newline="") as source:
+        shutil.copyfileobj(source, destination, STREAM_LIMIT)
+    stream.unlink()
+
+
+class _PoolDeadline:
+    """One deadline for result waits, refusal cleanup and ordinary shutdown."""
+
+    def __init__(self) -> None:
+        self.end = time.monotonic() + POOL_SECONDS
+        self.expired = False
+
+    def read(self, future: Future[_T], name: str) -> _T:
+        """Wait only for the remaining time, even when the runner catches failures.
+
+        Returns:
+            The completed result.
+
+        Raises:
+            TimeoutError: The pool ran out of time.
+        """
+        message = f"Worker pool deadline exceeded while waiting for {name}"
+        if self.expired:
+            raise TimeoutError(message)
+        try:
+            return future.result(timeout=max(0, self.end - time.monotonic()))
+        except TimeoutError as exc:
+            self.expired = True
+            raise TimeoutError(message) from exc
 
 
 def note(message: str) -> None:
@@ -81,8 +127,13 @@ class PooledGate:
     """
 
     def __init__(
-        self, future: Future[GateRun], inline: Callable[[], GateResult], name: str
+        self,
+        future: Future[GateRun],
+        inline: Callable[[], GateResult],
+        name: str,
+        deadline: _PoolDeadline | None = None,
     ) -> None:
+        self._deadline = deadline or _PoolDeadline()
         self._future = future
         self._inline = inline
         self._name = name
@@ -90,7 +141,10 @@ class PooledGate:
 
     def __call__(self) -> GateResult:
         try:
-            run = self._future.result()
+            run = self._deadline.read(self._future, self._name)
+        except TimeoutError:
+            # A stalled gate must fail, never start again in the caller.
+            raise
         except Exception as lost:
             logger.debug("Lost worker result for %s", self._name, exc_info=True)
             # A gate's own raise arrives as data in ``run.error``. A raise here
@@ -107,8 +161,8 @@ class PooledGate:
                 return self._inline()
             finally:
                 self.measured_seconds = time.monotonic() - start
-        sys.stderr.write(run.errors)
-        sys.stdout.write(run.output)
+        _replay(run.errors, sys.stderr)
+        _replay(run.output, sys.stdout)
         self.measured_seconds = run.seconds
         if run.error is not None:
             raise run.error
@@ -124,12 +178,40 @@ class GatePool:
         registry: Registry,
         repo_root: Path,
         args: argparse.Namespace,
+        directory: Path,
     ) -> None:
         self._executor = executor
         self._registry = registry
         self._repo_root = repo_root
         self._args = args
-        self._refused = False
+        self._directory = directory
+        self._deadline = _PoolDeadline()
+        self._closed = False
+
+    def close(self, *, abort: bool = False) -> None:
+        """Drain even jobs queued before a submission error, within the shared deadline."""
+        if self._closed:
+            return
+        self._closed = True
+        if abort or self._deadline.expired:
+            self._executor.terminate_workers()
+            return
+        done: Future[None] = Future()
+
+        def drain() -> None:
+            try:
+                self._executor.shutdown(wait=True, cancel_futures=True)
+            except BaseException as error:
+                done.set_exception(error)
+            else:
+                done.set_result(None)
+
+        threading.Thread(target=drain, name="pre-pr-drain", daemon=True).start()
+        try:
+            self._deadline.read(done, "worker shutdown")
+        except BaseException:
+            self._executor.terminate_workers()
+            raise
 
     def submit(
         self, index: int, inline: Callable[[], GateResult], name: str = ""
@@ -158,24 +240,23 @@ class GatePool:
         Returns:
             A callable that waits for the gate or executes it locally.
         """
-        if self._refused:
+        if self._closed:
             return inline
         try:
             future = self._executor.submit(
-                run_gate, self._registry, index, self._repo_root, self._args
+                run_gate, self._registry, index, self._repo_root, self._args, self._directory
             )
         except Exception as refused:
             logger.debug("Pool submission failed for gate %s", index, exc_info=True)
             # Not a list of types: a forkserver that cannot fork answers with
             # ``EOFError``, and no list of what a start method raises is given.
-            self._refused = True
             note(
                 f"--jobs: the worker pool takes no more gates ({type(refused).__name__}); "
                 "the gates not yet started run in this process."
             )
-            self._executor.shutdown(wait=True, cancel_futures=True)
+            self.close()
             return inline
-        return PooledGate(future, inline, name or f"gate {index}")
+        return PooledGate(future, inline, name or f"gate {index}", self._deadline)
 
 
 def _computed(worker_state: Callable[[], WorkerState] | None) -> WorkerState:
@@ -224,27 +305,27 @@ def open_gate_pool(
     if jobs <= 1:
         yield None
         return
-    try:
-        context = multiprocessing.get_context("forkserver")
-        executor = ProcessPoolExecutor(
-            max_workers=jobs,
-            mp_context=context,
-            initializer=start_worker,
-            initargs=_computed(worker_state),
-        )
-    except (ValueError, OSError) as refused:
-        note(
-            f"--jobs: no worker pool on this platform ({type(refused).__name__}: {refused}); "
-            "running the gates one at a time."
-        )
-        yield None
-        return
-    raised = True
-    try:
-        yield GatePool(executor, registry, repo_root, args)
-        raised = False
-    finally:
-        if raised:
-            executor.terminate_workers()
-        else:
-            executor.shutdown(wait=True, cancel_futures=True)
+    with contextlib.ExitStack() as stack:
+        try:
+            context = multiprocessing.get_context("forkserver")
+            directory = stack.enter_context(tempfile.TemporaryDirectory(prefix="pre-pr-"))
+            executor = ProcessPoolExecutor(
+                max_workers=jobs,
+                mp_context=context,
+                initializer=start_worker,
+                initargs=_computed(worker_state),
+            )
+        except (ValueError, OSError) as refused:
+            note(
+                f"--jobs: no worker pool on this platform ({type(refused).__name__}: {refused}); "
+                "running the gates one at a time."
+            )
+            yield None
+            return
+        pool = GatePool(executor, registry, repo_root, args, Path(directory))
+        raised = True
+        try:
+            yield pool
+            raised = False
+        finally:
+            pool.close(abort=raised)
