@@ -122,3 +122,38 @@ The code quality check also flagged mutable deadline state. The commit
 that adds this paragraph corrects those findings and replaces the arm B
 base above. No fixture has been timed for set 4. Arm A and the method
 stay the same.
+
+## Record of the void third set, 2026-12-17 UTC
+
+The third set measured arm A at `90008e0fa2` (2026-12-17) and arm B at `dcbacc2a4b` (2026-12-17).
+The set is void. It is not the result of this branch.
+
+After `dcbacc2a4b` (2026-12-17) these commits of this branch changed files on the method's list.
+The section "What makes the numbers void" of `gate-latency-w8.md` applies.
+
+- `0f61ca1104` (2026-12-17): refactor(validation): encapsulate the deadline and isolate timeout assertions
+- `1708f33c3e` (2026-12-17): fix(validation): bound worker waits and output and preserve fetch diagnostics
+
+This command printed those 2 commits at `0f61ca1104` (2026-12-17).
+
+```text
+git log --oneline --first-parent --no-merges dcbacc2a4b..0f61ca1104 -- lefthook.yml pyproject.toml uv.lock scripts/validation scripts/metrics
+```
+
+The record of the 72 runs of the third set stays as `gate-latency-w8/load-record-void-dcbacc2a4b.json`, from `db7876cc58` (2026-12-17).
+It has the same bytes as `gate-latency-w8/load-record.json` at `db7876cc58` (2026-12-17), git blob `5cb7af3a6a`.
+The table gives its kept runs. The load rule discarded 0 runs of that set at `db7876cc58` (2026-12-17).
+The figures can be calculated again from that file.
+
+| Sample | Arm | Kept runs | p50 (s) | p95 (s) | Min (s) | Max (s) |
+|---|---|---|---|---|---|---|
+| `python`, warm | A, before | 20 | 165.2 | 167.3 | 163.2 | 169.6 |
+| `python`, warm | B, after | 20 | 55.0 | 56.5 | 54.3 | 58.2 |
+| `python`, cold | A, before | 3 | 166.0 | not given | 163.6 | 166.7 |
+| `python`, cold | B, after | 3 | 55.6 | not given | 54.5 | 55.9 |
+| `markdown`, warm | A, before | 5 | 146.3 | not given | 144.7 | 154.3 |
+| `markdown`, warm | B, after | 5 | 53.9 | not given | 52.8 | 61.9 |
+| `workflows`, warm | A, before | 5 | 190.6 | not given | 190.3 | 195.1 |
+| `workflows`, warm | B, after | 5 | 81.4 | not given | 81.2 | 82.3 |
+
+The fourth set is the result of this branch whatever its figures are.

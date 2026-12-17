@@ -1,0 +1,193 @@
+{
+  "date_utc": "2026-12-17",
+  "commit": "0f61ca11048406604a03c8cd64fa2bc819ef9958",
+  "sample": "selection-regression-sample.json",
+  "command": "uv run python scripts/validation/git_hook_policy.py pytest",
+  "method": "Start from the same SQLite backup for each run. Reverse the fix on the listed source path only. Restore the original bytes and check the worktree before the next run.",
+  "catch_rule": "A listed test must fail after reversal and its full name must be absent from the clean selection log.",
+  "seed": {
+    "commit": "0f61ca11048406604a03c8cd64fa2bc819ef9958",
+    "local_only": true,
+    "ci_eligible": false,
+    "exit": 1,
+    "failed": [
+      "tests/ci/test_verify_dispatch_closure_exempt_links.py::test_the_live_closure_stays_clear_of_every_exempt_install_tree"
+    ],
+    "sha256": "98a7d7e5d496e9f8eb850702ff2c2e0b2689e9a4661c4c183260088067ed0649",
+    "log_sha256": "812833a6af8549668046c3d64aec79c09a1bc8c8b565213b9adbe689a7bae7b1"
+  },
+  "first_seed_build": {
+    "exit": 1,
+    "failures": [
+      "tests/skills/review/test_codeql_local_scan.py::TestRunWrapper::test_a_timeout_kills_the_whole_process_group",
+      "tests/ci/test_verify_dispatch_closure_exempt_links.py::test_the_live_closure_stays_clear_of_every_exempt_install_tree"
+    ]
+  },
+  "control": {
+    "exit": 1,
+    "seconds": 42.8,
+    "load": 8.02,
+    "log_sha256": "534ee08cde8345642b1674cbe08fc717faa8f99fd883e2b598ca0016958d5fe3",
+    "selected": 5688,
+    "failed": [
+      "tests/ci/test_verify_dispatch_closure_exempt_links.py::test_the_live_closure_stays_clear_of_every_exempt_install_tree"
+    ],
+    "partitions": [
+      "pytest partition tests/test_safe_push_pr_branch.py (+1 more): exit 0 in 2.9s",
+      "pytest partition tests/test_pr_autofix_late_live_state_gate.py: exit 0 in 2.9s",
+      "pytest partition tests/mutation: exit 0 in 11.8s",
+      "pytest partition tests: exit 1 in 42.3s"
+    ]
+  },
+  "items": [
+    {
+      "id": "S1",
+      "fix_commit": "fa02d075e6a9fb4feaebde947560acbe9eeeb983",
+      "source_paths": [
+        "scripts/eval/eval-prompt-change.py"
+      ],
+      "exit": 1,
+      "wall_seconds": 46.6,
+      "load_at_start": 10.59,
+      "selected": 5976,
+      "log_sha256": "60eff3e801f41cf202af64bb2e89f14c11f2b80e81776b263954959f091508e5",
+      "listed": 5,
+      "caught_by": [
+        "tests/eval/test_eval_prompt_change_output_path.py::TestMissingParentIsCreated::test_full_run_creates_nested_parent_and_writes_results",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestMissingParentIsCreated::test_relative_nested_output_is_created_under_cwd",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestMissingParentIsCreated::test_dry_run_creates_parent_but_not_the_results_file",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestMissingParentIsCreated::test_results_shape_matches_a_run_into_an_existing_folder",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_file_in_the_parent_chain_exits_two[parent-is-file-full-run]"
+      ],
+      "also_in_control": [],
+      "not_selected": [],
+      "other_failures_by_file": {
+        "tests/eval/test_eval_prompt_change_output_path.py": 18
+      },
+      "failed_count": 24
+    },
+    {
+      "id": "S2",
+      "fix_commit": "1e40b872f7582b29799fa39628226c2fd9a385c9",
+      "source_paths": [
+        "build/scripts/check_surface_parity.py"
+      ],
+      "exit": 1,
+      "wall_seconds": 48.6,
+      "load_at_start": 15.25,
+      "selected": 5833,
+      "log_sha256": "e9408c91a66d93f744dd859cee54254ca4859529b129fe4fdefb80328105e1ac",
+      "listed": 5,
+      "caught_by": [
+        "tests/build_scripts/test_check_surface_parity.py::test_include_matching_a_file_is_clean[include0]",
+        "tests/build_scripts/test_check_surface_parity.py::test_include_matching_a_file_is_clean[include1]",
+        "tests/build_scripts/test_check_surface_parity.py::test_include_matching_a_file_is_clean[include2]",
+        "tests/build_scripts/test_check_surface_parity.py::test_include_matching_no_file_is_reported[gone.md]",
+        "tests/build_scripts/test_check_surface_parity.py::test_include_matching_no_file_is_reported[*.txt]"
+      ],
+      "also_in_control": [],
+      "not_selected": [],
+      "other_failures_by_file": {
+        "tests/build_scripts/test_check_surface_parity.py": 2,
+        "tests/build_scripts/test_check_surface_parity_inventory.py": 1
+      },
+      "failed_count": 9
+    },
+    {
+      "id": "S3",
+      "fix_commit": "fcc294fe8e5e08716a82afd45402de0e8884d3d9",
+      "source_paths": [
+        "scripts/hook_utilities/frontmatter_block.py"
+      ],
+      "exit": 1,
+      "wall_seconds": 59.9,
+      "load_at_start": 15.81,
+      "selected": 5854,
+      "log_sha256": "a77a3202b8b278fd99ad04a70720a87adec6c2f6ca8d608d3b7c5a1c6c1b7431",
+      "listed": 4,
+      "caught_by": [
+        "tests/test_frontmatter_block_merge_keys.py::test_a_quoted_merge_spelling_beside_a_real_merge_key_loads[merge-then-double]",
+        "tests/test_frontmatter_block_merge_keys.py::test_a_quoted_merge_spelling_beside_a_real_merge_key_loads[double-then-merge]",
+        "tests/test_frontmatter_block_merge_keys.py::test_a_quoted_merge_spelling_beside_a_real_merge_key_loads[merge-then-single]",
+        "tests/test_frontmatter_block_merge_keys.py::test_a_quoted_merge_spelling_beside_a_real_merge_key_loads[single-then-merge]"
+      ],
+      "also_in_control": [],
+      "not_selected": [],
+      "other_failures_by_file": {},
+      "failed_count": 5
+    },
+    {
+      "id": "S4",
+      "fix_commit": "121b254960b60a28b30720832e0683fa8d81d565",
+      "source_paths": [
+        "scripts/ci/_link_exemption.py"
+      ],
+      "exit": 1,
+      "wall_seconds": 58.5,
+      "load_at_start": 14.41,
+      "selected": 5786,
+      "log_sha256": "0c321473adfda50cfd21ec915af15af9af8b145b7f374b6be0d040b19d404320",
+      "listed": 2,
+      "caught_by": [
+        "tests/ci/test_verify_dispatch_closure_exempt_links.py::TestExemptInstallLinks::test_new_rule_and_instruction_links_exit_zero"
+      ],
+      "also_in_control": [
+        "tests/ci/test_verify_dispatch_closure_exempt_links.py::test_the_live_closure_stays_clear_of_every_exempt_install_tree"
+      ],
+      "not_selected": [],
+      "other_failures_by_file": {},
+      "failed_count": 2
+    },
+    {
+      "id": "S5",
+      "fix_commit": "7c510abdae59af18558234fe9e61232d5418c8b9",
+      "source_paths": [
+        "scripts/validation/validate_review_marker.py"
+      ],
+      "exit": 1,
+      "wall_seconds": 58.7,
+      "load_at_start": 14.03,
+      "selected": 5900,
+      "log_sha256": "67fff5f3cff82209cdc15eb4b823d11486b3b247545000cba64a1601ce6f9261",
+      "listed": 5,
+      "caught_by": [
+        "tests/validation/test_validate_review_marker_axes.py::test_validate_ref_deep_marker_declares_every_axis",
+        "tests/validation/test_validate_review_marker_axes.py::test_validate_ref_missing_required_axis_is_not_verified",
+        "tests/validation/test_validate_review_marker_axes.py::test_validate_ref_required_axis_present_in_subset_passes",
+        "tests/validation/test_validate_review_marker_axes.py::test_validate_ref_stale_marker_fails_even_when_axis_required",
+        "tests/validation/test_validate_review_marker_axes.py::test_main_require_axis_exit_1_when_absent"
+      ],
+      "also_in_control": [],
+      "not_selected": [],
+      "other_failures_by_file": {},
+      "failed_count": 6
+    },
+    {
+      "id": "S6",
+      "fix_commit": "8dee560224d6b6c23ffedac2579afdc60358acdd",
+      "source_paths": [
+        "scripts/validation/lefthook_runner.py"
+      ],
+      "exit": 1,
+      "wall_seconds": 42.3,
+      "load_at_start": 14.79,
+      "selected": 5764,
+      "log_sha256": "9ebe1383b98541d3e08f337713ed958a931273cf365356d3f4a1943414cfb2ab",
+      "listed": 5,
+      "caught_by": [
+        "tests/test_lefthook_delete_only.py::test_delete_only_push_adds_the_ref_guard_tag",
+        "tests/test_lefthook_delete_only.py::test_delete_only_push_with_several_deletes_adds_the_tag",
+        "tests/test_lefthook_delete_only.py::test_delete_only_push_says_tree_jobs_were_skipped"
+      ],
+      "also_in_control": [],
+      "not_selected": [
+        "tests/test_lefthook_delete_only.py::test_runner_tag_matches_the_config_tag",
+        "tests/test_lefthook_delete_only.py::test_exactly_the_ref_guard_jobs_carry_the_tag"
+      ],
+      "other_failures_by_file": {
+        "tests/test_lefthook_delete_only.py": 1
+      },
+      "failed_count": 5
+    }
+  ]
+}
