@@ -1,8 +1,8 @@
 """`_unbound` and `_trust_unbound` read tracked paths with `git ls-files -z`.
 
 Non-ASCII paths stay unquoted, and the `_trust` tree is bound to its allowed layout. The same
-tree grants no tool and publishes nothing: `_trust_grants` reads `allowed_tools`,
-`artifact_publish`, and the probe agent `tools` key.
+tree grants no tool and publishes nothing: `_trust_grants` reads the keys of each prompt and of the
+probe agent, the `allowed_tools` and `artifact_publish` values, and the case directory names.
 """
 
 from __future__ import annotations
@@ -279,6 +279,25 @@ GRANT_CASES = [
     pytest.param(PROBE, "You are a probe.\n", "does not parse (ABSENT)", id="probe-no-block"),
     pytest.param(PROBE, "---\ntools: a\ntools: b\n---\n", "does not parse", id="probe-dup-key"),
     pytest.param(PROBE, f"---\nname: {_DEEP}\n---\n", "nested too deeply", id="probe-deep"),
+    pytest.param(PROBE, TRUST_PROBE.replace("\n", "\r\n"), "not exactly ---", id="probe-crlf"),
+    pytest.param(
+        PROBE,
+        "---\nname: zz-probe\n----\ntools: Bash\n---\nb\n",
+        "not exactly ---",
+        id="probe-long-fence",
+    ),
+    pytest.param(
+        PROBE, "---\nname: zz\n1: x\ntools: y\n---\n", "['1', 'tools']", id="probe-mixed-keys"
+    ),
+    pytest.param(
+        PROBE, "---\nname: zz\u2028tools: y\n---\n", "line break other than LF", id="probe-ls"
+    ),
+    pytest.param(
+        ORACLE,
+        TRUST_PROMPT.replace("Harness trust control.", "a\u2028b"),
+        "line break other than LF",
+        id="prompt-ls",
+    ),
 ]
 
 
@@ -303,13 +322,34 @@ def test_a_probe_with_an_empty_block_and_a_prompt_with_an_outcome_pass(repo: Pat
         pytest.fail(f"refused an empty probe block or an allowed prompt key: {reason!r}")
 
 
-def test_a_trust_prompt_that_is_not_utf8_is_refused(repo: Path) -> None:
+@pytest.mark.parametrize("rel", [ORACLE, PROBE])
+def test_a_trust_file_that_is_not_utf8_is_refused(repo: Path, rel: str) -> None:
     write(repo, PROBE, TRUST_PROBE)
-    write(repo, ORACLE, b"---\n\xff\n---\n")
-    commit(repo, "binary prompt")
+    write(repo, rel, b"---\n\xff\n---\n")
+    commit(repo, "binary file")
     reason = _reason(repo)
-    if "grants a tool" in reason or ORACLE not in reason:
-        pytest.fail(f"expected a read refusal naming {ORACLE!r}, got {reason!r}")
+    if "grants a tool" in reason or rel not in reason:
+        pytest.fail(f"expected a read refusal naming {rel!r}, got {reason!r}")
+
+
+def test_a_case_named_after_a_repo_local_skill_is_refused(repo: Path) -> None:
+    write(repo, PROBE, TRUST_PROBE)
+    write(repo, ".claude/skills/localskill/SKILL.md", "skill")
+    write(repo, f"{TRUST}/cases/localskill/graders/g.md", "grader only")
+    commit(repo, "a case named after a local skill")
+    reason = _reason(repo)
+    if "stages the repo-local skill" not in reason or "localskill" not in reason:
+        pytest.fail(f"expected a staged-skill refusal, got {reason!r}")
+
+
+def test_a_case_named_after_a_shipped_skill_is_not_refused(repo: Path) -> None:
+    write(repo, PROBE, TRUST_PROBE)
+    write(repo, ".claude/skills/oracle/SKILL.md", "skill")
+    write(repo, "src/claude/skills/oracle/SKILL.md", "skill")
+    commit(repo, "a case named after a shipped skill")
+    reason = _reason(repo)
+    if reason:
+        pytest.fail(f"refused a case that names a shipped skill: {reason!r}")
 
 
 def test_an_edit_hidden_from_git_status_is_still_read(repo: Path) -> None:

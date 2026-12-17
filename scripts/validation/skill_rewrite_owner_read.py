@@ -53,6 +53,9 @@ _TRUST_PROMPT_KEYS = frozenset(
     }
 )
 _TRUST_PROBE_KEYS = frozenset({"name", "description"})
+# Line breaks other than LF: a host may read them as line ends where the guard does not.
+_EXOTIC_BREAKS = re.compile("[\x85\u2028\u2029]")
+_FENCE = re.compile(r"-{3,}\s*")
 _GUARDED = ("evals/agents", "src/claude", ".claude/skills")
 # test_plugin_exclusions_match_the_stager pins this to SCRATCH_IGNORE in the adapter.
 PLUGIN_COPY_IGNORES = frozenset({".git", ".in_use", "evals", "__pycache__"})
@@ -140,6 +143,8 @@ def _case_grant(path: str, text: str) -> str:
     Returns:
         The finding for *path*, or an empty string when the prompt grants nothing.
     """
+    if _EXOTIC_BREAKS.search(text):
+        return f"{path}: holds a line break other than LF"
     try:
         meta, _ = skill_cases.parse_frontmatter(text, path)
     except skill_cases.CaseTreeError as exc:
@@ -166,21 +171,44 @@ def _probe_grant(path: str, text: str) -> str:
     The probe is an agent file, so its frontmatter is YAML. It uses the loader of the other
     frontmatter checks, which rejects a repeated key. A file that does not parse refuses. Any key
     beyond the two, `tools` among them, refuses, so the probe cannot gain a tool, a server, a hook,
-    or a permission mode. An absent `tools` key passes: it means the probe inherits its tools.
+    or a permission mode. The fences must be exactly `---`, because the loader accepts longer ones.
+    An absent `tools` key passes. `.claude/rules/claude-agents.md` treats that as inheriting tools.
 
     Returns:
         The finding for *path*, or an empty string when the probe declares no other key.
     """
+    if _EXOTIC_BREAKS.search(text):
+        return f"{path}: holds a line break other than LF"
     try:
         result = parse_frontmatter(text, yaml)
     except RecursionError:
         return f"{path}: frontmatter is nested too deeply to read"
     if not result.ok:
         return f"{path}: frontmatter does not parse ({result.status.name})"
-    extra = sorted(set(result.metadata or {}) - _TRUST_PROBE_KEYS)
+    lines = text.split("\n")
+    closing = next((ln for ln in lines[1:] if _FENCE.fullmatch(ln)), None)
+    if lines[0] != "---" or closing != "---":
+        return f"{path}: the frontmatter fences are not exactly ---"
+    extra = sorted(map(str, set(result.metadata or {}) - _TRUST_PROBE_KEYS))
     if extra:
         return f"{path}: declares keys beyond name and description: {extra}"
     return ""
+
+
+def _staged_skill(repo: Path, name: str) -> str:
+    """Describe a trust case directory whose name makes `build_root` stage a repo-local skill.
+
+    `build_root` in `evals/skills/run.py` copies `.claude/skills/<case>` into the staged plugin
+    when the case name is not a skill of `src/claude/skills/` and the local entry is a directory.
+
+    Returns:
+        The finding for the case directory *name*, or an empty string.
+    """
+    local = repo / ".claude" / "skills" / name
+    shipped = repo / "src" / "claude" / "skills" / name
+    if shipped.is_dir() or not local.is_dir() or local.is_symlink():
+        return ""
+    return f"evals/agents/_trust/cases/{name}: the name stages the repo-local skill {local.name}"
 
 
 def _read(repo: Path, path: str) -> str:
@@ -207,13 +235,16 @@ def _trust_grants(repo: Path) -> list[str]:
     does not hide it here. A file that cannot be read refuses. This check binds the keys and the
     `allowed_tools` and `artifact_publish` values of each prompt, and the keys of the probe. It
     does not read prompt text, grader text, grader frontmatter, the probe body, or the values of
-    `model`, `max_turns`, `tags`, `name`, and `description`.
+    `model`, `max_turns`, `tags`, `name`, and `description`. It also refuses a case name that
+    stages a repo-local skill.
 
     Returns:
         One finding per file that grants, or does not parse.
     """
     tracked = _nul_split(_git(repo, "ls-files", "-z", "--", "evals/agents/_trust/"))
-    findings = []
+    prefix = "evals/agents/_trust/cases/"
+    names = sorted({p[len(prefix) :].split("/")[0] for p in tracked if p.startswith(prefix)})
+    findings = [_staged_skill(repo, name) for name in names]
     for path in tracked:
         if path == _TRUST_PROBE:
             findings.append(_probe_grant(path, _read(repo, path)))
