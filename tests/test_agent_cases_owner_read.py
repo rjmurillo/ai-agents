@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.validation.skill_rewrite_helpers import commit, git, write
+from tests.validation.skill_rewrite_helpers import TRUST_PROBE, TRUST_PROMPT, commit, git, write
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -54,8 +54,8 @@ def repo(tmp_path: Path) -> Path:
         write(root, f"src/claude/agents/{agent}.md", "agent")
         write(root, f"evals/agents/{agent}/verdict-S1/prompt.md", f"prompt {agent}")
         write(root, f"evals/agents/{agent}/verdict-S1/graders/g.md", f"grader {agent}")
-    write(root, "evals/agents/_trust/cases/oracle/prompt.md", "oracle")
-    write(root, "evals/agents/_trust/agents/zz-probe.md", "probe")
+    write(root, "evals/agents/_trust/cases/oracle/prompt.md", TRUST_PROMPT)
+    write(root, "evals/agents/_trust/agents/zz-probe.md", TRUST_PROBE)
     write(root, "evals/agents/run.py", "# runner")
     write(root, ".claude/skills/demo/SKILL.md", "skill")
     commit(root, "base")
@@ -87,7 +87,7 @@ def test_a_clean_committed_case_edit_needs_no_owner_read(repo: Path) -> None:
 
 
 def test_a_clean_committed_trust_edit_needs_no_owner_read(repo: Path) -> None:
-    write(repo, "evals/agents/_trust/agents/zz-probe.md", "edited probe without owner-read.json")
+    write(repo, "evals/agents/_trust/agents/zz-probe.md", TRUST_PROBE + "Edited body.\n")
     commit(repo, "edit trust")
     reason = _refusal(repo, None, trust=True)
     if reason:

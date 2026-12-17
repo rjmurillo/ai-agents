@@ -1,6 +1,8 @@
 """`_unbound` and `_trust_unbound` read tracked paths with `git ls-files -z`.
 
-Non-ASCII paths stay unquoted, and the `_trust` tree is bound to its allowed layout.
+Non-ASCII paths stay unquoted, and the `_trust` tree is bound to its allowed layout. The same
+tree grants no tool and publishes nothing: `_trust_grants` reads `allowed_tools`,
+`artifact_publish`, and the probe agent `tools` key.
 """
 
 from __future__ import annotations
@@ -12,7 +14,14 @@ from pathlib import Path
 
 import pytest
 
-from tests.validation.skill_rewrite_helpers import _VALIDATION, commit, git, write
+from tests.validation.skill_rewrite_helpers import (
+    _VALIDATION,
+    TRUST_PROBE,
+    TRUST_PROMPT,
+    commit,
+    git,
+    write,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_VALIDATION))
@@ -20,6 +29,8 @@ guard = importlib.import_module("skill_rewrite_owner_read")
 
 LAYOUT_REFUSAL = "outside the trust layout"
 TRUST = "evals/agents/_trust"
+PROBE = f"{TRUST}/agents/zz-probe.md"
+ORACLE = f"{TRUST}/cases/oracle/prompt.md"
 
 
 @pytest.fixture
@@ -35,13 +46,26 @@ def bare(tmp_path: Path) -> Path:
 @pytest.fixture
 def repo(bare: Path) -> Path:
     write(bare, "evals/agents/qa/verdict-S1/prompt.md", "prompt qa")
-    write(bare, f"{TRUST}/cases/oracle/prompt.md", "oracle")
+    write(bare, f"{TRUST}/cases/oracle/prompt.md", TRUST_PROMPT)
     commit(bare, "cases")
     return bare
 
 
 def _reason(root: Path, agent: str | None = None, *, trust: bool = True) -> str:
     return str(guard.refusal(root, agent, trust=trust))
+
+
+def _body(rel: str) -> str:
+    """Valid trust content for a probe or case prompt path, a small stub for any other path.
+
+    Returns:
+        The file text to commit.
+    """
+    if rel == PROBE:
+        return TRUST_PROBE
+    if rel.startswith(f"{TRUST}/cases/") and rel.endswith("/prompt.md"):
+        return TRUST_PROMPT
+    return "x"
 
 
 def _commit_then_refuse(root: Path, rels: list[str], agent: str | None = None) -> str:
@@ -51,7 +75,7 @@ def _commit_then_refuse(root: Path, rels: list[str], agent: str | None = None) -
         The refusal text, empty when the pass is not refused.
     """
     for rel in rels:
-        write(root, rel, "x")
+        write(root, rel, _body(rel))
     commit(root, "files under test")
     return _reason(root, agent, trust=agent is None)
 
@@ -143,14 +167,33 @@ def test_trust_probe_name_matches_the_runner(repo: Path) -> None:
         pytest.fail(f"the layout refuses the runner probe {match.group(1)!r}: {reason!r}")
 
 
-def test_the_tracked_trust_tree_matches_the_allowed_layout(repo: Path) -> None:
+def _tracked_trust() -> list[str]:
+    """List the `_trust` files this repository tracks.
+
+    Returns:
+        The repository paths, never empty.
+    """
     listing = git(REPO_ROOT, "ls-files", "-z", TRUST)
     tracked = [p for p in listing.split("\0") if p]
     if not tracked:
         pytest.fail("the repository tracks no files under evals/agents/_trust")
-    reason = _commit_then_refuse(repo, tracked)
+    return tracked
+
+
+def test_the_tracked_trust_tree_matches_the_allowed_layout(repo: Path) -> None:
+    reason = _commit_then_refuse(repo, _tracked_trust())
     if LAYOUT_REFUSAL in reason:
         pytest.fail(f"the tracked _trust tree holds files outside the layout: {reason!r}")
+
+
+def test_the_committed_trust_tree_grants_nothing(bare: Path) -> None:
+    """Runs on the committed files, so a commit that grants a tool turns CI red."""
+    for rel in _tracked_trust():
+        write(bare, rel, (REPO_ROOT / rel).read_text(encoding="utf-8"))
+    commit(bare, "committed trust tree")
+    reason = _reason(bare)
+    if reason:
+        pytest.fail(f"the committed _trust tree is refused: {reason!r}")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows symlinks need privileges")
@@ -168,3 +211,82 @@ def test_an_empty_trust_tree_passes_the_layout_check(bare: Path) -> None:
     reason = _reason(bare)
     if LAYOUT_REFUSAL in reason:
         pytest.fail(f"an empty trust tree was listed as stray: {reason!r}")
+
+
+def _prompt(**fields: str) -> str:
+    """Build a trust prompt from the valid one, replacing or adding frontmatter lines.
+
+    Returns:
+        The prompt text.
+    """
+    lines = [ln for ln in TRUST_PROMPT.split("\n") if ln.split(":")[0] not in fields]
+    extra = [f"{key}: {value}" for key, value in fields.items() if value]
+    return "\n".join([lines[0], *extra, *lines[1:]])
+
+
+GRANT_CASES = [
+    pytest.param(ORACLE, _prompt(allowed_tools='["Bash"]'), "allowed_tools is ['Bash']", id="tool"),
+    pytest.param(ORACLE, _prompt(allowed_tools='"Bash"'), "allowed_tools is 'Bash'", id="string"),
+    pytest.param(ORACLE, _prompt(allowed_tools="null"), "allowed_tools is None", id="null"),
+    pytest.param(ORACLE, _prompt(allowed_tools=""), "allowed_tools is 'absent'", id="no-tools-key"),
+    pytest.param(ORACLE, _prompt(artifact_publish="true"), "artifact_publish is True", id="pub"),
+    pytest.param(ORACLE, _prompt(artifact_publish="0"), "artifact_publish is 0", id="pub-zero"),
+    pytest.param(ORACLE, _prompt(artifact_publish=""), "artifact_publish is 'absent'", id="no-pub"),
+    pytest.param(ORACLE, "---\n---\nbody\n", "allowed_tools is 'absent'", id="empty-block"),
+    pytest.param(ORACLE, "no frontmatter\n", "no frontmatter", id="prompt-no-block"),
+    pytest.param(ORACLE, "---\nallowed_tools: [\n---\n", "is not JSON", id="prompt-bad-json"),
+    pytest.param(ORACLE, "---\nallowed_tools: []\n", "not closed", id="prompt-unclosed"),
+    pytest.param(PROBE, "---\nname: zz-probe\ntools: Read\n---\n", "tools grant", id="probe-tool"),
+    pytest.param(PROBE, "---\nname: zz-probe\ntools: []\n---\n", "tools grant", id="probe-empty"),
+    pytest.param(PROBE, "---\nname: [oops\n---\n", "does not parse", id="probe-bad-yaml"),
+    pytest.param(PROBE, "You are a probe.\n", "does not parse (ABSENT)", id="probe-no-block"),
+    pytest.param(PROBE, "---\ntools: a\ntools: b\n---\n", "does not parse", id="probe-dup-key"),
+]
+
+
+@pytest.mark.parametrize(("rel", "text", "needle"), GRANT_CASES)
+def test_a_trust_file_that_grants_or_fails_to_parse_is_refused(
+    repo: Path, rel: str, text: str, needle: str
+) -> None:
+    write(repo, PROBE, TRUST_PROBE)
+    write(repo, rel, text)
+    commit(repo, "trust edit")
+    reason = _reason(repo)
+    if "grants a tool or publication" not in reason or needle not in reason or rel not in reason:
+        pytest.fail(f"expected a grant refusal naming {rel!r} and {needle!r}, got {reason!r}")
+
+
+def test_a_valid_probe_with_an_empty_block_or_extra_keys_passes(repo: Path) -> None:
+    write(repo, PROBE, "---\n---\nYou are a probe.\n")
+    write(repo, ORACLE, _prompt(extra_key='"kept"'))
+    commit(repo, "empty probe block, extra case key")
+    reason = _reason(repo)
+    if reason:
+        pytest.fail(f"refused a probe with no tools key: {reason!r}")
+
+
+def test_a_grant_in_a_grader_file_is_not_read(repo: Path) -> None:
+    write(repo, PROBE, TRUST_PROBE)
+    write(repo, f"{TRUST}/cases/oracle/graders/g.md", _prompt(allowed_tools='["Bash"]'))
+    commit(repo, "grader text")
+    reason = _reason(repo)
+    if reason:
+        pytest.fail(f"a grader file was read as a prompt: {reason!r}")
+
+
+def test_a_trust_grant_does_not_refuse_an_agent_pass(repo: Path) -> None:
+    write(repo, ORACLE, _prompt(allowed_tools='["Bash"]'))
+    commit(repo, "granting trust prompt")
+    reason = _reason(repo, "qa", trust=False)
+    if reason:
+        pytest.fail(f"a trust grant refused an agent pass: {reason!r}")
+
+
+def test_a_trust_pass_lists_at_most_five_grants(repo: Path) -> None:
+    names = [f"{TRUST}/cases/c{n}/prompt.md" for n in range(7)]
+    for rel in names:
+        write(repo, rel, _prompt(artifact_publish="true"))
+    commit(repo, "seven publishing prompts")
+    reason = _reason(repo)
+    if "c4/prompt.md" not in reason or "c5/prompt.md" in reason:
+        pytest.fail(f"expected five listed grants, got {reason!r}")

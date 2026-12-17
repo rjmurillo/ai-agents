@@ -6,7 +6,8 @@ the pass with a reason (exit 2) and no traceback.
 
 Human `owner-read.json` attestation was retired by ADR-057 Amendment 2026-12-17. The guard
 retains the other mechanical checks: tree cleanliness, tracked regular inputs, agent case layout
-bounds, and gitignored files that staging copies. The amendment lists the checks it lost.
+bounds, and gitignored files that staging copies. It adds a trust tool and publish grant check.
+The amendment lists the checks it lost.
 """
 
 from __future__ import annotations
@@ -14,8 +15,12 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+import yaml
 from skill_rewrite_blobs import regular_files
 from skill_rewrite_skills import Git, GitError
+
+from scripts.eval import skill_cases
+from scripts.hook_utilities.frontmatter_block import parse_frontmatter
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -31,6 +36,8 @@ _TRUST_BOUND = re.compile(
     rf"evals/agents/_trust/(?:agents/zz-probe\.md|cases/{_TRUST_NAME}/"
     rf"(?:prompt\.md|graders/{_TRUST_NAME}\.md))"
 )
+_TRUST_CASE_PROMPT = re.compile(rf"evals/agents/_trust/cases/{_TRUST_NAME}/prompt\.md")
+_TRUST_PROBE = "evals/agents/_trust/agents/zz-probe.md"
 _GUARDED = ("evals/agents", "src/claude", ".claude/skills")
 # test_plugin_exclusions_match_the_stager pins this to SCRATCH_IGNORE in the adapter.
 PLUGIN_COPY_IGNORES = frozenset({".git", ".in_use", "evals", "__pycache__"})
@@ -106,6 +113,66 @@ def _trust_unbound(repo: Path) -> list[str]:
     return [p for p in _nul_split(out) if not _TRUST_BOUND.fullmatch(p)]
 
 
+def _case_grant(path: str, text: str) -> str:
+    """Describe the tool or publish grant of one trust case prompt, or return an empty string.
+
+    Case files hold JSON values, so `skill_cases.parse_frontmatter` reads them, as it does for
+    the skill cases. Both keys must be present: the repository does not document what the host
+    does with an absent `allowed_tools` or `artifact_publish`, so an absent key refuses.
+
+    Returns:
+        The finding for *path*, or an empty string when the prompt grants nothing.
+    """
+    try:
+        meta, _ = skill_cases.parse_frontmatter(text, path)
+    except skill_cases.CaseTreeError as exc:
+        return str(exc)
+    if meta.get("allowed_tools") != []:
+        return f"{path}: allowed_tools is {meta.get('allowed_tools', 'absent')!r}, not []"
+    if meta.get("artifact_publish") is not False:
+        return f"{path}: artifact_publish is {meta.get('artifact_publish', 'absent')!r}, not false"
+    return ""
+
+
+def _probe_grant(path: str, text: str) -> str:
+    """Describe a `tools` grant in the trust probe agent, or return an empty string.
+
+    The probe is an agent file, so its frontmatter is YAML. It uses the loader of the other
+    frontmatter checks, which rejects a repeated key. A file that does not parse refuses.
+
+    Returns:
+        The finding for *path*, or an empty string when the probe declares no `tools` key.
+    """
+    result = parse_frontmatter(text, yaml)
+    if not result.ok:
+        return f"{path}: frontmatter does not parse ({result.status.name})"
+    if "tools" in (result.metadata or {}):
+        return f"{path}: declares a tools grant"
+    return ""
+
+
+def _trust_grants(repo: Path) -> list[str]:
+    """Findings for tracked trust files that grant a tool or publish a report.
+
+    `build_trust_root` stages the case prompts and the probe agent with their settings, and the
+    retired owner-read hash was the only check on those settings. It reads each file from `HEAD`,
+    which the dirty check makes equal to the working tree. A file that cannot be read refuses.
+    This check binds `allowed_tools`, `artifact_publish`, and the probe `tools` key. It does not
+    read prompt text, grader text, the probe body, `model`, `max_turns`, `tags`, or the names.
+
+    Returns:
+        One finding per file that grants, or does not parse.
+    """
+    tracked = _nul_split(_git(repo, "ls-files", "-z", "--", "evals/agents/_trust/"))
+    findings = []
+    for path in tracked:
+        if path == _TRUST_PROBE:
+            findings.append(_probe_grant(path, _git(repo, "show", f"HEAD:{path}")))
+        elif _TRUST_CASE_PROMPT.fullmatch(path):
+            findings.append(_case_grant(path, _git(repo, "show", f"HEAD:{path}")))
+    return [f for f in findings if f]
+
+
 def _ignored(repo: Path, prefix: str) -> list[str]:
     """Gitignored files under the supplied repository path.
 
@@ -150,6 +217,9 @@ def _refusal_reasons(repo: Path, agent: str | None, *, trust: bool) -> list[str]
                 f"evals/agents/_trust/ holds tracked files outside the trust layout: "
                 f"{trust_stray[:5]}"
             )
+        grants = _trust_grants(repo)
+        if grants:
+            reasons.append(f"evals/agents/_trust/ grants a tool or publication: {grants[:5]}")
     tree = "_trust" if trust else agent
     if tree is None:
         return reasons
@@ -170,7 +240,8 @@ def refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
     under `evals/agents/`, `src/claude/`, or `.claude/skills/`; only regular tracked plugin and
     selected case inputs; no gitignored plugin files that staging copies; for an agent pass,
     no tracked file outside the case layout or `split.json` and no gitignored case file; and, for
-    a `--trust` pass, no tracked file outside the trust layout and no gitignored trust file.
+    a `--trust` pass, no tracked file outside the trust layout, no gitignored trust file, and no
+    tool grant, publish setting, or unparseable file among the trust prompts and the probe.
 
     Args:
         repo: Repository root.
