@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
@@ -13,6 +14,9 @@ from scripts.claude_profile import claude_login, github_mcp_config
 from tests.e2e.claude_probe import claude_env, github_mcp_file
 from tests.lib.expectations import expect, expect_equal
 from tests.require_support import require
+
+if TYPE_CHECKING:
+    from scripts.claude_profile import Profile
 
 
 def test_profile_overrides_windows_aliases_and_preserves_explicit_auth(tmp_path: Path) -> None:
@@ -173,3 +177,21 @@ def test_stdio_mcp_values_stay_in_the_child(tmp_path: Path) -> None:
         expect(Path(child[name]).is_relative_to(tmp_path.resolve()), "parent profile restored")
     with pytest.raises(ValueError, match="Unsupported GitHub MCP transport"):
         github_mcp_file({"type": "unknown"}, source, child)
+
+
+@pytest.mark.parametrize(
+    "server",
+    [
+        {"type": "http", "headers": None},
+        {"command": ["test-value"]},
+        {"args": "test-value"},
+        {"env": {"KEY": ["test-value"]}},
+        {"headers": {"Authorization": None}},
+    ],
+)
+def test_malformed_server_fails_before_export(tmp_path: Path, server: Profile) -> None:
+    child = {"CLAUDE_CONFIG_DIR": str(tmp_path)}
+    with pytest.raises(ValueError, match=r"^Invalid GitHub MCP server fields$"):
+        github_mcp_file(server, {}, child)
+    expect_equal(child, {"CLAUDE_CONFIG_DIR": str(tmp_path)})
+    expect(not (tmp_path / "github.json").exists(), "wrote an invalid server")

@@ -54,6 +54,22 @@ def claude_env(
     return env
 
 
+def _valid_server_fields(server: Profile) -> bool:
+    args = server.get("args")
+    mappings = [server[key] for key in ("env", "headers") if key in server]
+    return (
+        (
+            "args" not in server
+            or (isinstance(args, list) and all(isinstance(arg, str) for arg in args))
+        )
+        and all(isinstance(server[key], str) for key in ("command", "url") if key in server)
+        and all(
+            isinstance(mapping, dict) and all(isinstance(v, str) for v in mapping.values())
+            for mapping in mappings
+        )
+    )
+
+
 def github_mcp_file(
     server: Profile, source: Mapping[str, str], child: dict[str, str]
 ) -> Path | None:
@@ -63,7 +79,7 @@ def github_mcp_file(
         A config with only the selected server and references to child variables.
 
     Raises:
-        ValueError: The server uses an unsupported transport.
+        ValueError: The transport or a server field is invalid.
     """
     if not server:
         return None
@@ -81,8 +97,11 @@ def github_mcp_file(
         return "${" + name + "}"
 
     kind = server.get("type", "stdio")
-    if kind not in {"stdio", "http", "sse"}:
+    if not isinstance(kind, str) or kind not in {"stdio", "http", "sse"}:
         message = "Unsupported GitHub MCP transport"
+        raise ValueError(message)
+    if not _valid_server_fields(server):
+        message = "Invalid GitHub MCP server fields"
         raise ValueError(message)
     config: Profile = {
         "type": kind,
