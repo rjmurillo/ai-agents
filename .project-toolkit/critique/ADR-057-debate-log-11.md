@@ -95,26 +95,46 @@ The advisor point on scope is accepted: the amendment names the key allowlist, t
 
 CI failed at `80effe3194`: `Run Python Tests` and `pytest (split-1)` failed on `test_a_trust_file_that_grants_or_fails_to_parse_is_refused[deep-json]` (run 50137277291, also on a rerun). The refusal held, but its reason was the grant text, not the nesting text the test expects. 12372 other tests in that split passed.
 
-The interpreter version did not explain it. The CI log shows Python 3.14.8, the version of the local run, and the case passed locally plain, with `--cov`, and with `-n 4 --cov`. The CI failure did not reproduce with the old code at the default recursion limit. The symptom did reproduce under one condition: with the recursion limit at 1,000,000 on a thread with a 512 MB stack, the old code parsed the 100000-deep value, and four cases (`deep-json`, `json-over-limit`, `probe-deep`, `probe-over-limit`) failed with another reason. The new code passed the same run. This shows one way to produce the symptom. It does not show that the CI worker had that condition, so the CI cause is unproved.
+The interpreter version did not explain it. The CI log shows Python 3.14.8, the version of the local run, and the case passed locally plain, with `--cov`, and with `-n 4 --cov`. The CI failure did not reproduce with the old code at the default recursion limit. The symptom did reproduce under one condition: with the recursion limit at 1,000,000 on a thread with a 512 MB stack, the old code parsed the 100000-deep value, and four cases failed with another reason. This shows one way to produce the symptom. It does not show that the CI worker had that condition, so the CI cause is unproved.
 
-Change at `354bbb3559`: `_too_deep` counts the brackets of the frontmatter text against `MAX_NESTING` (32) before any parser runs. It covers case prompts (`_prompt_unreadable`) and the probe (`_load_probe`). The `RecursionError` arms stay as a backstop with the same message. Cases `json-over-limit`, `json-at-limit`, and `probe-over-limit` pin the limit. `deep-json` and `probe-deep` stay.
+Change at `354bbb3559`: `_too_deep` counted the brackets of the frontmatter text against `MAX_NESTING` (32) before any parser ran, for case prompts and the probe. The `RecursionError` arms stayed as a backstop.
 
-Panel round 6 reviewed that change with the six seats (architect, critic, independent thinker, security, analyst, high-level advisor), P0 and P1 only. No seat found a P0. Security and the independent thinker voted Accept. The architect, critic, analyst, and high-level advisor voted Disagree-and-Commit on P1 findings, all handled:
+Panel round 6 reviewed that change with the six seats (architect, critic, independent thinker, security, analyst, high-level advisor), P0 and P1 only. No seat found a P0. Two seats voted Accept and four voted Disagree-and-Commit on P1 findings:
 
 | Seat | P1 finding | Handling |
 |---|---|---|
-| Architect | The count sees brackets only. A 400-level block-style YAML mapping in the probe passes at a recursion limit of 1,000,000 and refuses at the default, so that case depends on the interpreter. The accepted probe grants nothing. | Scoped in the amendment and the ledger to bracket nesting. The probe gap is a stated limit. |
-| Critic | The ledger count for the `artifact_publish` mutation did not reproduce as worded. Letting `0` pass alone fails 1 test, and a count of 2 needs a mutation that also passes an absent key. | The ledger lists both mutations with their counts. |
-| Analyst | The gates lead sentence said "final" for figures run at `affae4e143`. | The gates were re-run on the final tree and the section is rewritten. |
-| High-level advisor | "Which the host decides" was stated as fact while the cause is unproved. The residual list missed three limits. No test pinned that the probe fence scan agrees with the loader. | Reworded as a hypothesis. Three residual items added. Two cases added at `616bd9f7cf`: a probe closed by a four-dash fence, and brackets after the closing fence. |
+| Architect | The count saw brackets only. Block-style YAML nesting in the probe depended on the interpreter. | Handled at `96a203b040` by the probe text check, and the remaining case is a stated limit. |
+| Critic | The ledger count for the `artifact_publish` mutation did not reproduce as worded. | The ledger lists two mutations with their counts. |
+| Analyst | The gates lead sentence said "final" for stale figures. | The gates were re-run and the section is rewritten. |
+| High-level advisor | "Which the host decides" was stated as fact while the cause is unproved. Three residual limits were missing. No test pinned the probe fence scan. | Reworded as a hypothesis, residual items added, and two cases added at `616bd9f7cf`. |
 
-Mutation results at `616bd9f7cf` over 80 tests of both files: 2, 1, 47, 1, 1, 1, 2, 1, 19, 3, and 1 failed for the eleven mutations in the ledger. The unmutated run passed 80.
+A fresh `/review` (a new invocation, round 1, at `5862d07c96`) ran Stage 1, nine axes, and three local axes. Stage 1 returned WARN, and the long change-list sentences of this log were split at `5862d07c96`. Nine axes returned WARN. The three local axes passed. The counted findings that touched this change, and their handling at `96a203b040`:
+
+- A closing bracket inside a JSON string lowered the count, so a deep value with string closers reached the parser (security). `_unreadable` now drops string literals for case prompts.
+- A number of thousands of digits passed under `PYTHONINTMAXSTRDIGITS=0` (decision-rigor and correctness). `_unreadable` now refuses a run of more than 1000 digits in the text.
+- A block-style YAML value in the probe depended on the interpreter (reliability and decision-rigor). A probe `name` or `description` must now be text.
+- No test used braces, the stop-at-zero rule, or the `RecursionError` backstop (qa). Cases and two backstop tests cover them.
+- `TRUST_PROBE` was not pinned to `TRUST_AGENT` (analyst). A test pins it.
+- The refusal label also headed unreadable files, with no count (analyst and observability). The label names unreadable files and the number of findings.
+
+Panel round 7 reviewed `96a203b040` with the six seats, P0 and P1 only. No seat found a granting file that passes. Four seats voted Block or Disagree-and-Commit on P1 findings, handled at `cc91441e20`:
+
+| Seat | P1 finding | Handling |
+|---|---|---|
+| Architect | The string pattern fits JSON but not YAML, where a quote in a plain scalar hides brackets. The ledger claim of one reason on every interpreter was too wide. | The probe counts every opening bracket, with strings kept. The ledger and the amendment scope the claim to case prompts. |
+| Security and independent thinker | The string pattern took quadratic time: 80 KB took about 13 seconds. | A string now always matches, and an unterminated one runs to the end of the line. A timing test and a mutation cover it. |
+| Analyst and critic | The ledger said 47 cases; the test held 45. One mutation count did not reproduce. | Counts re-derived at `cc91441e20`: 47 cases after two probe cases were added, and 19 mutations re-run. |
+| High-level advisor | The check grows toward a parser, and the probe string handling under-counted. The CI cause was not stated as unproved in the docs. | The amendment states the cause is unproved. The probe path no longer drops strings. The advisor's proposal to relax the tests to "any refusal" is not taken, because the task requires one stable reason for a nested `allowed_tools` value. |
+
+Mutation results at `cc91441e20` over 98 tests of both files: 2, 1, 57, 1, 1, 1, 2, 1, 20, 8, 1, 1, 2, 1, 2, 1, 1, 2, and 2 failed for the nineteen mutations in the ledger. The unmutated run passed 98.
+
+The fixes in `96a203b040` and `cc91441e20` change executable enforcement, and panel round 7 reviewed them. The panel did not review the final docs of this section.
 
 ## Factual exit gates
 
-Run on 2026-12-17 at `616bd9f7cf`, where the guard code equals `354bbb3559`. A later edit adds a `Returns` section to the `_too_deep` docstring for the DOC201 ratchet; it changes no behavior, and the two grant and layout test files pass after it (80 passed). Two earlier runs are superseded: `affae4e143` (15625 passed) and `84e28942e5` (`pre_pr.py` exit 0 before the nesting change).
+Run on 2026-12-17 at `cc91441e20`, where only docs differ from the head of this log.
 
-- `uv run pytest` over `tests/validation/` and six touched test files: 15630 passed, 10 skipped. The two touched grant and layout test files pass on Python 3.14.8 and 3.15.2 (80 passed each).
+- `uv run pytest` over `tests/validation/` and six touched test files: 15648 passed, 10 skipped. The two grant and layout test files pass on Python 3.14.8 and 3.15.2 (98 passed each), with `PYTHONINTMAXSTRDIGITS` set to 0, 640, and 4300, and the grant file passes with a recursion limit of 200 and of 1,000,000.
 - `ruff check .`, `ruff format --check .`, and `mypy` on `skill_rewrite_owner_read.py`, `skill_rewrite_trust_grants.py`, `run_guards.py`, and `skill_cases.py`: exit 0.
 - `check_adr_lifecycle`, `generate_adr_index --check`, `build_all.py --check`, `citation_reverse_pass`, and `check_skill_rewrite_evidence` (0 findings): exit 0.
 - Results of `code-qualities-assessment` and `pre_pr.py` at the final head are in the PR body.
@@ -127,8 +147,11 @@ Run on 2026-12-17 at `616bd9f7cf`, where the guard code equals `354bbb3559`. A l
 - Prompt text, grader text, the probe body, and the values of `name`, `description`, `model`, `max_turns`, `tags`, and `expected_outcome` are unread.
 - The cause of the CI failure at `80effe3194` is unproved. The fix removes the dependence on the parser, so the cause does not matter for the guard.
 - The nesting count is textual. It counts brackets inside strings and comments, so it can refuse a file the parser would read. That fails closed.
-- Block-style YAML nesting and aliases in the probe skip the count. They reach the parser, so that case depends on the interpreter. A probe that parses grants nothing.
+- A probe value that nests in block style under a key other than `name` or `description`, and a YAML anchor or alias, skip the count. They refuse through the key check or the parser, and the reason can vary with the interpreter.
+- The duplicate-key loader of the probe (`frontmatter_block.py`) compares list keys with `==`. A hostile probe of anchors and aliases made of 726 bytes ran for seconds in the panel test. That code is outside this change and the probe is a reviewed file.
+- The guard splits frontmatter on `\n` only, so a lone `\r` after a comment or a quote can hide a bracket from the count. The parser then refuses the file by another rule.
+- A YAML integer written with underscores evades the digit count. It refuses by type or key, and only the default integer limit refuses it earlier.
 
 ## Decision
 
-Accept. Round 5 ended with four Accept votes and two Disagree-and-Commit votes whose P1 findings are fixed. Round 6 ended with two Accept votes and four Disagree-and-Commit votes whose P1 findings are fixed or stated as limits. The grant check ships with Amendment 2026-12-17. Approved to proceed to review and merge gates.
+Accept. Round 5 ended with four Accept votes and two Disagree-and-Commit votes whose P1 findings are fixed. Round 6 ended with two Accept votes and four Disagree-and-Commit votes. Round 7 ended with no Accept vote: its Block and Disagree-and-Commit P1 findings are fixed or stated as limits above. The grant check ships with Amendment 2026-12-17. Approved to proceed to review and merge gates.
