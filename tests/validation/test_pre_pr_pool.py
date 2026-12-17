@@ -41,6 +41,7 @@ import multiprocessing
 import os
 import signal
 import sys
+import threading
 import time
 from collections.abc import Iterator
 from concurrent.futures import Future
@@ -210,8 +211,13 @@ class TestWorkerStart:
 
         assert adopted == [("cache", "notes")]
 
-    def test_it_accepts_no_state(self) -> None:
+    def test_it_starts_the_watch_even_without_state(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        started = threading.Event()
+        monkeypatch.setattr(pre_pr_pool_worker, "_end_with_the_caller", started.set)
+
         pre_pr_pool_worker.start_worker(None, ())
+
+        assert started.wait(timeout=5)
 
 
 class TestWorkerEntry:

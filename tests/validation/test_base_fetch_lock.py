@@ -147,6 +147,7 @@ class TestOneFetchAtATime:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cache: Path
     ) -> None:
         monkeypatch.setattr(base_fetch_lock, "fcntl", None)
+        assert base_fetch_lock._take(-1) == "flock unavailable"
 
         with base_fetch_lock.one_fetch_at_a_time(tmp_path) as held:
             assert held is False

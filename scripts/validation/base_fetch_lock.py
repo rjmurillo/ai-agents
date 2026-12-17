@@ -37,9 +37,11 @@ from collections.abc import Iterator
 from pathlib import Path
 
 try:
-    import fcntl
+    import fcntl as _fcntl
 except ImportError:  # pragma: no cover - Windows has no flock.
-    fcntl = None  # type: ignore[assignment]
+    fcntl = None
+else:
+    fcntl = _fcntl
 
 #: The longest a fetch waits for the lock, counted from its own start. One
 #: holder's fetch ends within the 15 s timeout of
@@ -90,6 +92,8 @@ def _without_the_lock(reason: str) -> None:
 
 def _take(descriptor: int) -> str:
     """Take the lock on ``descriptor``; return why not, or "" when it is held."""
+    if fcntl is None:
+        return "flock unavailable"
     deadline = time.monotonic() + WAIT_SECONDS
     while True:
         try:
