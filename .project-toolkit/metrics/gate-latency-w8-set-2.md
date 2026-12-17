@@ -178,3 +178,25 @@ load rules, failure rules and percentile calculations. Both arms omit
 only `push-ref-policy` from the jobs selected by the fixture. Report the
 real push time separately. The correction to the original estimate
 changes no sampling or acceptance rule.
+
+## Replacement after the worker startup fix, 2026-12-17 UTC
+
+Set 5 measured arm B at `0d207d0736` (2026-12-17). The 72 runs at
+`7c20d28a96` (2026-12-17) gave 57.5 s for both kept and every-run
+warm Python p95 in arm B. The original load record is preserved as
+`gate-latency-w8/load-record-void-0d207d0736.json`.
+
+Commit `4a568af221` (2026-12-17) changes worker startup, environment
+inheritance, cleanup, timeout reporting and compact output under
+`scripts/validation/`. That voids set 5 under "What makes the numbers
+void" in `gate-latency-w8.md`. The earlier report reversed the starting
+load comparison for workflows. The median was 6.31 for A and 6.59 for B.
+The correction changes no run, load decision or percentile.
+
+Set 6 uses `3d741045c38bede94b2349dc0dbc918e5332553c` (2026-12-17)
+for arm A and the commit adding this entry for arm B. Arm B contains
+the same main commit. Both fixture branches per change class use the
+suffix `-set6`. Keep the fixture edits, alternating order, samples,
+load rules, failure rules and percentile calculations. Both arms omit
+only `push-ref-policy` from jobs selected by each fixture. Report the
+real push time separately in the pull request.
