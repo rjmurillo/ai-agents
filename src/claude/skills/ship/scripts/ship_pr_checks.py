@@ -75,33 +75,32 @@ def _validate_description() -> Path:
 
 
 def title_problem(title: str) -> str | None:
-    if not title.strip() or title != title.strip():
-        return "title is empty or padded"
-    if title.startswith(("@", "-")):
-        return "title must not start with @ or -"
-    if any(dash in title for dash in _DASHES):
-        return "title has an em or en dash"
-    if any(char in title for char in _TITLE_FORBIDDEN):
-        return "title has a quote, dollar sign, or backtick"
-    if common.CONTROL_RE.search(title):
-        return "title has a control character"
-    if not _CONVENTIONAL_RE.match(title):
-        return "title is not a conventional commit"
-    return None
+    # The first rule that fails names the problem, so the order is part of the contract.
+    checks = (
+        (not title.strip() or title != title.strip(), "title is empty or padded"),
+        (title.startswith(("@", "-")), "title must not start with @ or -"),
+        (any(dash in title for dash in _DASHES), "title has an em or en dash"),
+        (
+            any(char in title for char in _TITLE_FORBIDDEN),
+            "title has a quote, dollar sign, or backtick",
+        ),
+        (common.CONTROL_RE.search(title) is not None, "title has a control character"),
+        (not _CONVENTIONAL_RE.match(title), "title is not a conventional commit"),
+    )
+    return next((message for failed, message in checks if failed), None)
 
 
 def body_problem(text: str) -> str | None:
-    if BODY_MARKER in text:
-        return "body still holds the replace-with-PR-body marker"
-    if any(dash in text for dash in _DASHES):
-        return "body has an em or en dash"
-    # The same rule as pr_validations.validate_no_escaped_newlines: a body made
-    # of literal backslash-n sequences, with no real line break.
-    if "\\n" in text and "\n" not in text.strip():
-        return "body has an escaped newline"
-    if not text.strip():
-        return "body is empty"
-    return None
+    # The first rule that fails names the problem, so the order is part of the contract.
+    # The escaped-newline rule is the same as pr_validations.validate_no_escaped_newlines:
+    # a body made of literal backslash-n sequences, with no real line break.
+    checks = (
+        (BODY_MARKER in text, "body still holds the replace-with-PR-body marker"),
+        (any(dash in text for dash in _DASHES), "body has an em or en dash"),
+        ("\\n" in text and "\n" not in text.strip(), "body has an escaped newline"),
+        (not text.strip(), "body is empty"),
+    )
+    return next((message for failed, message in checks if failed), None)
 
 
 def _not_run(result: common.Result, reason: str) -> None:
@@ -109,7 +108,11 @@ def _not_run(result: common.Result, reason: str) -> None:
 
 
 def _base_files(ctx: Context, ref: str) -> list[str] | None:
-    """Repository paths to copy from ``ref``, or None when it has no validator."""
+    """Repository paths to copy from ``ref``, or None when it has no validator.
+
+    Returns:
+        The repository paths, or None when ``ref`` has no validator.
+    """
     if common.git(["cat-file", "-e", f"{ref}:{BASE_VALIDATOR}"], cwd=ctx.root).returncode != 0:
         return None
     files = [BASE_VALIDATOR]
@@ -125,7 +128,11 @@ def _base_files(ctx: Context, ref: str) -> list[str] | None:
 
 
 def _write_private_tree(ctx: Context, ref: str, files: list[str], tree: Path) -> str | None:
-    """Copy each base file into ``tree`` with owner-only modes; the failure cause, or None."""
+    """Copy each base file into ``tree`` with owner-only modes; the failure cause, or None.
+
+    Returns:
+        The failure cause, or None when every file was copied.
+    """
     for rel in files:
         parts = Path(rel).parts
         if not parts or parts[0] != "scripts" or ".." in parts or Path(rel).is_absolute():
@@ -145,7 +152,11 @@ def _write_private_tree(ctx: Context, ref: str, files: list[str], tree: Path) ->
 
 
 def _locate_base(ctx: Context, base: str, result: common.Result) -> tuple[str, str] | None:
-    """The remote-tracking ref and display name of the PR's target, or None after a NOT-RUN line."""
+    """The remote-tracking ref and display name of the PR's target, or None after a NOT-RUN line.
+
+    Returns:
+        The remote-tracking ref and the display name, or None after a NOT-RUN line.
+    """
     remote = ctx.base_remote
     target = f"{ctx.base_shown}:{base}" if ctx.base_shown else ""
     if remote is None:
@@ -163,8 +174,9 @@ def _locate_base(ctx: Context, base: str, result: common.Result) -> tuple[str, s
 def _check_paths(ctx: Context, body_file: Path, base: str, result: common.Result) -> bool | None:
     """Run the base branch's paths-in-diff validator from a private copy.
 
-    Returns True on a pass, False on a failure, and None when it could not run.
-    A None is not a pass: the model must compare the paths by hand.
+    Returns:
+        True on a pass, False on a failure, and None when it could not run.
+        A None is not a pass: the model must compare the paths by hand.
     """
     located = _locate_base(ctx, base, result)
     if located is None:
@@ -212,7 +224,11 @@ def _check_paths(ctx: Context, body_file: Path, base: str, result: common.Result
 
 
 def critical_findings(output: str) -> list[str]:
-    """``<issue>: <file>`` for each ``[CRITICAL]`` block the validator printed."""
+    """``<issue>: <file>`` for each ``[CRITICAL]`` block the validator printed.
+
+    Returns:
+        One ``<issue>: <file>`` string per ``[CRITICAL]`` block, else the bare ``[CRITICAL]`` lines.
+    """
     findings: list[str] = []
     issue = None
     for line in output.splitlines():
@@ -230,7 +246,11 @@ def critical_findings(output: str) -> list[str]:
 def _check_ado_description(
     ctx: Context, title: str, body_file: Path, result: common.Result
 ) -> bool:
-    """Run the offline Azure DevOps description validator; return False on a failure."""
+    """Run the offline Azure DevOps description validator; return False on a failure.
+
+    Returns:
+        True when the validator passed; False on a failure.
+    """
     helper = _validate_description()
     if not helper.is_file():
         result.add("CHECK", "description=FAIL validate_pr_description.py not found")
@@ -253,6 +273,9 @@ def description_problem(returncode: int, stdout: str, stderr: str = "") -> str |
     Without --fail-on-violation the helper exits 0 even on an error, so the
     report's ErrorCount decides, not the exit code. A nonzero exit carries the
     helper's last stderr line.
+
+    Returns:
+        The first failure text, or None when the report holds no error.
     """
     if returncode != 0:
         cause = common.cause_line(stderr, "")
@@ -284,6 +307,9 @@ def run_checks(ctx: Context, title: str, body_file: Path, result: common.Result)
     """Run every body and title check; add CHECK lines; return failed check names.
 
     A check that could not run is reported as ``<name>:not-run``.
+
+    Returns:
+        The names of the failed checks, then ``<name>:not-run`` for each check that did not run.
     """
     text = body_file.read_text(encoding="utf-8")
     # az is az.cmd on Windows: refuse what cmd.exe would rewrite before any push.
@@ -307,6 +333,10 @@ def run_checks(ctx: Context, title: str, body_file: Path, result: common.Result)
 
 
 def split_not_run(outcome: list[str]) -> tuple[list[str], bool]:
-    """Separate real failures from the paths check that could not run."""
+    """Separate real failures from the paths check that could not run.
+
+    Returns:
+        The failed check names, and whether any check did not run.
+    """
     failed = [name for name in outcome if not name.endswith(":not-run")]
     return failed, len(failed) != len(outcome)

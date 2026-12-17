@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -66,7 +67,7 @@ class TestGetDiffFiles(DiffFileSelectionContract):
             stdout="changed.py\n../escape.py\nfoo/../bar.py\n",
         )
         with (
-            patch.object(core, "_git_root", return_value="/repo"),
+            patch.object(core, "git_root", return_value="/repo"),
             patch.object(core.subprocess, "run", return_value=completed),
         ):
             result = get_diff_files("main")
@@ -152,3 +153,39 @@ class TestMainDiffScope:
         with patch("sys.argv", ["scan_principles.py", "--diff-scope", "main"]):
             result = main()
         assert result == EXIT_VIOLATIONS
+
+
+def test_output_option_writes_the_report_text_without_an_added_newline(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """``--output`` writes the text of standard output, less the last newline."""
+    make_repo_with_diff(tmp_path, core.GOVERNANCE_DOC)
+    monkeypatch.chdir(tmp_path)
+    argv = ["scan_principles.py", "--diff-scope", "main", "--format", "json"]
+    with patch("sys.argv", argv):
+        main()
+    printed = capsys.readouterr().out
+    target = tmp_path / "reports" / "new" / "scan.json"
+    with patch("sys.argv", [*argv, "--output", str(target)]):
+        result = main()
+    written = (result, target.read_bytes(), capsys.readouterr().out)
+    report = printed.removesuffix("\n").replace("\n", os.linesep).encode("utf-8")
+    notice = f"golden-principles: results written to {target}\n"
+    assert written == (EXIT_SUCCESS, report, notice)
+
+
+def test_output_option_refuses_a_path_that_ends_with_a_separator(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``--output out/`` fails, and no file named ``out`` appears in its place."""
+    make_repo_with_diff(tmp_path, core.GOVERNANCE_DOC)
+    monkeypatch.chdir(tmp_path)
+    target = tmp_path / "reports" / "out"
+    output = f"{target}{os.sep}"
+    argv = ["scan_principles.py", "--diff-scope", "main", "--output", output]
+    with patch("sys.argv", argv), pytest.raises(OSError, match="reports"):
+        main()
+    assert not target.exists()
