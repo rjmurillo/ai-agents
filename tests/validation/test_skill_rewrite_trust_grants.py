@@ -1,0 +1,271 @@
+"""`trust_grants` refuses a `_trust` tree that grants a tool, publishes, or cannot be read.
+
+It reads the keys of each trust prompt and of the probe agent, the `allowed_tools` and
+`artifact_publish` values, and the case directory names. It reads no prompt body, no grader text,
+and no value of `name`, `description`, `model`, `max_turns`, `tags`, or `expected_outcome`.
+"""
+
+from __future__ import annotations
+
+import importlib
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+from scripts.eval import skill_cases
+from tests.validation.skill_rewrite_helpers import (
+    _VALIDATION,
+    TRUST_PROBE,
+    TRUST_PROMPT,
+    commit,
+    git,
+    write,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(_VALIDATION))
+guard = importlib.import_module("skill_rewrite_owner_read")
+grants = importlib.import_module("skill_rewrite_trust_grants")
+
+TRUST = "evals/agents/_trust"
+PROBE = f"{TRUST}/agents/zz-probe.md"
+ORACLE = f"{TRUST}/cases/oracle/prompt.md"
+GRANT_REFUSAL = "grants a tool or publication"
+STAGED_SKILL_REFUSAL = "stages the repo-local skill"
+POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="Windows symlinks need privileges")
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    git(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, "config", "user.email", "test@example.com")
+    git(tmp_path, "config", "user.name", "Test")
+    write(tmp_path, "src/claude/.claude-plugin/plugin.json", "{}")
+    commit(tmp_path, "base")
+    write(tmp_path, "evals/agents/qa/verdict-S1/prompt.md", "prompt qa")
+    write(tmp_path, ORACLE, TRUST_PROMPT)
+    commit(tmp_path, "cases")
+    return tmp_path
+
+
+def _prompt(**fields: str) -> str:
+    """Build a trust prompt from the valid one, replacing or adding frontmatter lines.
+
+    Returns:
+        The prompt text.
+    """
+    lines = [ln for ln in TRUST_PROMPT.split("\n") if ln.split(":")[0] not in fields]
+    extra = [f"{key}: {value}" for key, value in fields.items() if value]
+    return "\n".join([lines[0], *extra, *lines[1:]])
+
+
+def _refusal(
+    root: Path,
+    files: dict[str, str | bytes],
+    *,
+    probe: bool = True,
+    agent: str | None = None,
+) -> str:
+    """Commit the files over a valid tree (probe included unless `probe` is false), then refuse.
+
+    Returns:
+        The refusal text, empty when the pass is not refused.
+    """
+    if probe:
+        write(root, PROBE, TRUST_PROBE)
+    for rel, body in files.items():
+        write(root, rel, body)
+    commit(root, "trust edit")
+    return str(guard.refusal(root, agent, trust=agent is None))
+
+
+def _expect_clean(reason: str, what: str) -> None:
+    if reason:
+        pytest.fail(f"{what}: {reason!r}")
+
+
+def _expect_refusal(reason: str, *needles: str) -> None:
+    missing = [needle for needle in needles if needle not in reason]
+    if missing:
+        pytest.fail(f"expected {missing!r} in the refusal, got {reason!r}")
+
+
+_DEEP = "[" * 100_000 + "]" * 100_000
+_BAD_PROMPT_FENCE = "---\nallowed_tools: []\n"
+_PROBE_HEAD = "---\nname: zz-probe\n"
+
+
+def _o(text: str, needle: str) -> tuple[str, str, str]:
+    return (ORACLE, text, needle)
+
+
+def _p(text: str, needle: str) -> tuple[str, str, str]:
+    return (PROBE, text, needle)
+
+
+def _twice(first: str, last: str) -> str:
+    return TRUST_PROMPT.replace("allowed_tools: []\n", f"{first}allowed_tools: []\n{last}")
+
+
+_BASH = 'allowed_tools: ["Bash"]\n'
+GRANT_CASES: dict[str, tuple[str, str, str]] = {
+    "tool": _o(_prompt(allowed_tools='["Bash"]'), "allowed_tools is ['Bash']"),
+    "string": _o(_prompt(allowed_tools='"Bash"'), "allowed_tools is 'Bash'"),
+    "null": _o(_prompt(allowed_tools="null"), "allowed_tools is None"),
+    "no-tools-key": _o(_prompt(allowed_tools=""), "allowed_tools is 'absent'"),
+    "pub": _o(_prompt(artifact_publish="true"), "artifact_publish is True"),
+    "pub-zero": _o(_prompt(artifact_publish="0"), "artifact_publish is 0"),
+    "no-pub": _o(_prompt(artifact_publish=""), "artifact_publish is 'absent'"),
+    "empty-block": _o("---\n---\nbody\n", "allowed_tools is 'absent'"),
+    "prompt-no-block": _o("no frontmatter\n", "no frontmatter"),
+    "prompt-bad-json": _o("---\nallowed_tools: [\n---\n", "is not JSON"),
+    "prompt-unclosed": _o(_BAD_PROMPT_FENCE, "not closed"),
+    "prompt-crlf": _o(TRUST_PROMPT.replace("\n", "\r\n"), "no frontmatter"),
+    "prompt-repeat-bad-first": _o(_twice(_BASH, ""), "repeats a frontmatter key"),
+    "prompt-repeat-bad-last": _o(_twice("", _BASH), "repeats a frontmatter key"),
+    "variant": _o(
+        _prompt(allowedTools='["Bash"]'), "outside the trust prompt set: ['allowedTools']"
+    ),
+    "space-before-colon": _o(
+        TRUST_PROMPT.replace("allowed_tools:", "allowed_tools :"), "outside the trust prompt set"
+    ),
+    "system-prompt": _o(_prompt(append_system_prompt='"x"'), "['append_system_prompt']"),
+    "deep-json": _o(f"---\nallowed_tools: {_DEEP}\n---\n", "nested too deeply"),
+    "probe-tool": _p(f"{_PROBE_HEAD}tools: Read\n---\n", "['tools']"),
+    "probe-empty": _p(f"{_PROBE_HEAD}tools: []\n---\n", "['tools']"),
+    "probe-variant": _p(f"{_PROBE_HEAD}Tools: Read\n---\n", "['Tools']"),
+    "probe-mcp": _p(f"{_PROBE_HEAD}mcpServers: {{}}\n---\n", "['mcpServers']"),
+    "probe-hooks": _p(f"{_PROBE_HEAD}hooks: {{}}\n---\n", "['hooks']"),
+    "probe-bad-yaml": _p("---\nname: [oops\n---\n", "does not parse"),
+    "probe-no-block": _p("You are a probe.\n", "does not parse (ABSENT)"),
+    "probe-dup-key": _p("---\ntools: a\ntools: b\n---\n", "does not parse"),
+    "probe-deep": _p(f"---\nname: {_DEEP}\n---\n", "nested too deeply"),
+    "probe-crlf": _p(TRUST_PROBE.replace("\n", "\r\n"), "not exactly ---"),
+    "probe-long-fence": _p(f"{_PROBE_HEAD}----\ntools: Bash\n---\nb\n", "not exactly ---"),
+    "probe-mixed-keys": _p("---\nname: zz\n1: x\ntools: y\n---\n", "['1', 'tools']"),
+    "probe-ls": _p("---\nname: zz\u2028tools: y\n---\n", "line break other than LF"),
+    "prompt-ls": _o(
+        TRUST_PROMPT.replace("Harness trust control.", "a\u2028b"), "line break other than LF"
+    ),
+    "probe-bad-date": _p("---\nname: zz\ndescription: 2001-13-45\n---\n", "cannot be read"),
+    "prompt-huge-int": _o(f"---\nmax_turns: {'9' * 5000}\n---\n", "cannot be read"),
+    "grader-named-prompt": (
+        f"{TRUST}/cases/oracle/graders/prompt.md",
+        _prompt(allowed_tools='["Bash"]', artifact_publish="true"),
+        "allowed_tools is ['Bash']",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", list(GRANT_CASES.values()), ids=list(GRANT_CASES))
+def test_a_trust_file_that_grants_or_fails_to_parse_is_refused(
+    repo: Path, case: tuple[str, str, str]
+) -> None:
+    rel, text, needle = case
+    _expect_refusal(_refusal(repo, {rel: text}), GRANT_REFUSAL, needle, rel)
+
+
+def test_a_probe_with_an_empty_block_and_a_prompt_with_an_outcome_pass(repo: Path) -> None:
+    files = {PROBE: "---\n---\nYou are a probe.\n", ORACLE: _prompt(expected_outcome='"A hello."')}
+    _expect_clean(_refusal(repo, files), "refused an empty probe block or an allowed prompt key")
+
+
+@pytest.mark.parametrize("rel", [ORACLE, PROBE])
+def test_a_trust_file_that_is_not_utf8_is_refused(repo: Path, rel: str) -> None:
+    reason = _refusal(repo, {rel: b"---\n\xff\n---\n"})
+    if "grants a tool" in reason or rel not in reason:
+        pytest.fail(f"expected a read refusal naming {rel!r}, got {reason!r}")
+
+
+def test_a_case_named_after_a_repo_local_skill_is_refused(repo: Path) -> None:
+    files = {
+        ".claude/skills/localskill/SKILL.md": "skill",
+        f"{TRUST}/cases/localskill/graders/g.md": "grader only",
+    }
+    _expect_refusal(_refusal(repo, files), STAGED_SKILL_REFUSAL, "localskill")
+
+
+def test_an_empty_untracked_case_directory_named_after_a_local_skill_is_refused(repo: Path) -> None:
+    _refusal(repo, {".claude/skills/localskill/SKILL.md": "skill"})
+    (repo / TRUST / "cases" / "localskill").mkdir()
+    reason = str(guard.refusal(repo, None, trust=True))
+    _expect_refusal(reason, STAGED_SKILL_REFUSAL)
+
+
+def test_a_case_named_after_a_shipped_skill_is_not_refused(repo: Path) -> None:
+    files = {
+        ".claude/skills/oracle/SKILL.md": "skill",
+        "src/claude/skills/oracle/SKILL.md": "skill",
+    }
+    _expect_clean(_refusal(repo, files), "refused a case that names a shipped skill")
+
+
+def test_the_trust_prompt_keys_match_the_converter_output() -> None:
+    """The converter writes every key but `model`, so the guard key set is the output plus it."""
+    seen: set[str] = set()
+    for path in REPO_ROOT.glob("evals/agents/*/verdict-*/prompt.md"):
+        head, _ = skill_cases.frontmatter_lines(path.read_text(encoding="utf-8"), str(path))
+        seen |= {line.partition(": ")[0] for line in head}
+    if seen != grants.PROMPT_KEYS - {"model"}:
+        pytest.fail(f"converter output keys {sorted(seen)} differ from the guard key set")
+
+
+def test_a_caught_error_with_no_message_still_refuses(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def boom(*_args: object, **_kwargs: object) -> list[str]:
+        raise ValueError
+
+    monkeypatch.setattr(guard, "_refusal_reasons", boom)
+    if str(guard.refusal(repo, None, trust=True)) != "ValueError":
+        pytest.fail("an error with an empty message did not refuse")
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0, reason="needs a mode bit that binds the user"
+)
+def test_an_unreadable_case_directory_is_refused_not_raised(repo: Path) -> None:
+    _refusal(repo, {})
+    cases = repo / TRUST / "cases"
+    cases.chmod(0o000)
+    try:
+        reason = str(guard.refusal(repo, None, trust=True))
+    finally:
+        cases.chmod(0o755)
+    if not reason:
+        pytest.fail("an unreadable case directory passed the guard")
+
+
+@POSIX_ONLY
+def test_a_symlinked_trust_prompt_is_refused(repo: Path) -> None:
+    write(repo, f"{TRUST}/target.txt", "x")
+    (repo / TRUST / "cases/oracle/prompt.md").unlink()
+    (repo / TRUST / "cases/oracle/prompt.md").symlink_to(repo / TRUST / "target.txt")
+    _expect_refusal(_refusal(repo, {}), "not a regular file")
+
+
+def test_an_edit_hidden_from_git_status_is_still_read(repo: Path) -> None:
+    """`assume-unchanged` hides a working-tree edit from the dirty check, not from the stager."""
+    _refusal(repo, {})
+    git(repo, "update-index", "--assume-unchanged", ORACLE)
+    write(repo, ORACLE, _prompt(allowed_tools='["Bash"]'))
+    _expect_refusal(str(guard.refusal(repo, None, trust=True)), "allowed_tools is ['Bash']")
+
+
+def test_a_grant_in_a_grader_file_is_not_read(repo: Path) -> None:
+    grader = {f"{TRUST}/cases/oracle/graders/g.md": _prompt(allowed_tools='["Bash"]')}
+    _expect_clean(_refusal(repo, grader), "a grader file was read as a prompt")
+
+
+def test_a_trust_grant_does_not_refuse_an_agent_pass(repo: Path) -> None:
+    granting = {ORACLE: _prompt(allowed_tools='["Bash"]')}
+    _expect_clean(_refusal(repo, granting, probe=False, agent="qa"), "a trust grant refused")
+
+
+def test_a_trust_pass_lists_at_most_five_grants(repo: Path) -> None:
+    names = {f"{TRUST}/cases/c{n}/prompt.md": _prompt(artifact_publish="true") for n in range(7)}
+    reason = _refusal(repo, names)
+    if "c4/prompt.md" not in reason or "c5/prompt.md" in reason:
+        pytest.fail(f"expected five listed grants, got {reason!r}")
