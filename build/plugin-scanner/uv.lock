@@ -26,7 +26,7 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "plugin-scanner", specifier = "==3.61.0" }]
+requires-dist = [{ name = "plugin-scanner", specifier = "==3.62.0" }]
 
 [[package]]
 name = "annotated-types"
@@ -328,6 +328,29 @@ wheels = [
 ]
 
 [[package]]
+name = "hol-guard"
+version = "3.62.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "jsonschema" },
+    { name = "keyring" },
+    { name = "mcp" },
+    { name = "packaging" },
+    { name = "pyyaml" },
+    { name = "requests" },
+    { name = "rich" },
+    { name = "sigstore" },
+    { name = "typing-extensions" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/06/1b/174a2b9fcbe02b72c64500841d330570cb25e0c7272455d424ace95566ca/hol_guard-3.62.0-py3-none-any.whl", hash = "sha256:aedee82a75d284ab35cda147b20217750470faebdc38ef26fa1ef2768d4ea5ed", size = 6542430, upload-time = "2026-12-09T12:37:12.271Z" },
+    { url = "https://files.pythonhosted.org/packages/8f/b7/859b633e3fc5740f774ce79366145d99afac2e2fc7dce48516e649765db9/hol_guard-3.62.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:debba61510b99af904d7ee4aaf96184ca39931320d00e27be9153a483487da1d", size = 41774440, upload-time = "2026-12-09T12:37:15.292Z" },
+    { url = "https://files.pythonhosted.org/packages/7e/90/92ca24f9776265eb0882f73f053d2b5d710c52c5d219af870f6419fa14d3/hol_guard-3.62.0-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:8ddee7ca7fdc3f01ccc9c8687d5f07f93ead25e3b5d489a07efb6a0636a37f99", size = 43480579, upload-time = "2026-12-09T12:37:18.674Z" },
+    { url = "https://files.pythonhosted.org/packages/18/7e/c6169d2a254ab7dc97c54d470666304351a7b03fa8bbf37817521c21881b/hol_guard-3.62.0-py3-none-win_amd64.whl", hash = "sha256:f2c68df3866a08b94c41e65f991ccfe9ee9c46c9373fc6a8cf3f9cda1eba2a5e", size = 41425420, upload-time = "2026-12-09T12:37:22.001Z" },
+]
+
+[[package]]
 name = "httpcore"
 version = "1.0.9"
 source = { registry = "https://pypi.org/simple" }
@@ -546,22 +569,13 @@ wheels = [
 
 [[package]]
 name = "plugin-scanner"
-version = "3.61.0"
+version = "3.62.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cryptography" },
-    { name = "jsonschema" },
-    { name = "keyring" },
-    { name = "mcp" },
-    { name = "packaging" },
-    { name = "pyyaml" },
-    { name = "requests" },
-    { name = "rich" },
-    { name = "sigstore" },
-    { name = "typing-extensions" },
+    { name = "hol-guard" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/16/64/79a9418c889fe2a8a097302d1cb7336ae02d254ba80d4d7385ede7bba8b6/plugin_scanner-3.61.0-py3-none-any.whl", hash = "sha256:8e7dcb7dd1e72fcac77cce2781eacc44ee57c770ce230cdcd8f454afc32ff22a", size = 6198409, upload-time = "2026-11-23T13:39:29.697Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/16/7c23424fe1d7bb16b1a0e17859759df667006ec197f12897b2e8518caae2/plugin_scanner-3.62.0-py3-none-any.whl", hash = "sha256:3175249e7820532c65f002374e67a7f709810672824ec64e5b63e754f41009a4", size = 6152, upload-time = "2026-12-09T12:37:31.754Z" },
 ]
 
 [[package]]
