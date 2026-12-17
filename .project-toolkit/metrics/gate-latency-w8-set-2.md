@@ -78,3 +78,17 @@ starts at the commit that records this note. Each fixture branch adds
 `-set3` to its existing name to preserve the previous fixtures. Keep
 all load exclusions, failed runs and both p95 figures under the same rules.
 The change to the lock requires this run regardless of the prior result.
+
+### Final fixture bases for set 3, 2026-12-17 UTC
+
+Before any set 3 run, the count checks required further worker changes.
+Commit `f9a618a680` cleared the anti-slop increases and `82c8eeda78` brought
+the three shared modules back under the file limit on 2026-12-17 UTC.
+The original set 3 fixtures were never measured. This entry replaces
+their branch names and arm B base.
+
+- Arm A uses `90008e0fa296b1afdbf5ea384b95729826a8395b` (2026-12-17 UTC).
+- Arm B uses `82c8eeda785d46045f5afbb6b7fd59281f7f4747` (2026-12-17 UTC).
+- Both use the suffix `-set3b` to preserve the unused fixture branches.
+  The fixture edits, sample order, load rules, and reporting rules stay
+  as specified in `gate-latency-w8.md`.
