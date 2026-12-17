@@ -44,6 +44,8 @@ PROBE_KEYS = frozenset({"name", "description"})
 # Line breaks other than LF: a host may read them as line ends where the guard does not.
 _EXOTIC_BREAKS = re.compile(r"[\r\x85\u2028\u2029]")
 _FENCE = re.compile(r"-{3,}\s*")
+# The one line a probe key may take: the key and a text on the same line.
+_PROBE_LINE = re.compile(r"(?:name|description): \S.*")
 # One JSON string literal on one line, or the rest of the line when the string is not closed. The
 # pattern cannot fail, so the scan never retries from a later quote and takes linear time.
 _JSON_STRING = re.compile(r'"(?:[^"\\\n]|\\.?)*"?')
@@ -177,7 +179,9 @@ def _probe_grant(path: str, text: str) -> str:
     beyond the two, `tools` among them, refuses, so the probe cannot gain a tool, a server, a hook,
     or a permission mode. The fences must be exactly `---`, because the loader accepts longer ones.
     No other line may start with `---`, because a reader may close the block at a later one.
-    A probe with no `name` refuses: an empty block is the shape where a later block can hide a key.
+    A probe with no `name` text refuses: an empty block is the shape where a later block can hide a
+    key. Each frontmatter line must hold one key and its text, so a quoted value cannot span lines
+    and carry a `key: value` line that a line reader takes for a key.
     An absent `tools` key passes. `.claude/rules/claude-agents.md` treats that as inheriting tools.
 
     Returns:
@@ -192,12 +196,15 @@ def _probe_grant(path: str, text: str) -> str:
     extra = sorted(map(str, set(meta) - PROBE_KEYS))
     nested = sorted(k for k in PROBE_KEYS if not isinstance(meta.get(k), (str, type(None))))
     fences = sum(1 for ln in lines if ln.startswith("---"))
+    block = lines[1 : lines.index(closing, 1)] if closing is not None else []
+    single = len(block) == len(meta) and all(_PROBE_LINE.fullmatch(ln) for ln in block)
     problems = (
         (lines[0] != "---" or closing != "---", "the frontmatter fences are not exactly ---"),
         (fences != PROBE_FENCES, f"the probe holds {fences} fence lines, not {PROBE_FENCES}"),
         (bool(extra), f"declares keys beyond name and description: {extra}"),
         (bool(nested), f"{nested} must be text, because a block value nests without brackets"),
-        ("name" not in meta, "the probe declares no name"),
+        (not isinstance(meta.get("name"), str) or not meta["name"], "the probe declares no name"),
+        (not single, "a probe key must sit on one line, as name: or description: and its text"),
     )
     return next((f"{path}: {why}" for bad, why in problems if bad), "")
 

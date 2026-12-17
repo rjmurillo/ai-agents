@@ -153,6 +153,11 @@ def _alias_bomb(levels: int) -> str:
     return "\n".join(["---", "name: zz", *rows, *keys, "---", ""])
 
 
+_ONE_LINE = "must sit on one line"
+_FENCE_COUNT = "fence lines, not 2"
+_NO_NAME = "declares no name"
+_LF_ONLY = "line break other than LF"
+
 GRANT_CASES: dict[str, tuple[str, str, str]] = {
     "tool": _o(_prompt(allowed_tools='["Bash"]'), "allowed_tools is ['Bash']"),
     "string": _o(_prompt(allowed_tools='"Bash"'), "allowed_tools is 'Bash'"),
@@ -165,13 +170,13 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
     "prompt-no-block": _o("no frontmatter\n", "no frontmatter"),
     "prompt-bad-json": _o("---\nallowed_tools: [\n---\n", "is not JSON"),
     "prompt-unclosed": _o(_BAD_PROMPT_FENCE, "not closed"),
-    "prompt-crlf": _o(TRUST_PROMPT.replace("\n", "\r\n"), "line break other than LF"),
+    "prompt-crlf": _o(TRUST_PROMPT.replace("\n", "\r\n"), _LF_ONLY),
     "prompt-bare-cr-tools": _o(
-        TRUST_PROMPT.replace("allowed_tools: []", "allowed_tools: \r[]"), "line break other than LF"
+        TRUST_PROMPT.replace("allowed_tools: []", "allowed_tools: \r[]"), _LF_ONLY
     ),
     "prompt-bare-cr-publish": _o(
         TRUST_PROMPT.replace("artifact_publish: false", "artifact_publish: \rfalse"),
-        "line break other than LF",
+        _LF_ONLY,
     ),
     "prompt-repeat-bad-first": _o(_twice(_BASH, ""), "repeats a frontmatter key"),
     "prompt-repeat-bad-last": _o(_twice("", _BASH), "repeats a frontmatter key"),
@@ -236,7 +241,7 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
     ),
     "probe-key-flood-bare-cr": _p(
         "---\nname: zz" + "".join(f"\rk{i}: 1" for i in range(3000)) + "\n---\n",
-        "line break other than LF",
+        _LF_ONLY,
     ),
     "probe-over-char-limit": _p(
         f"---\nname: zz\ndescription: {'x' * (grants.MAX_PROBE_CHARS + 1)}\n---\n",
@@ -251,38 +256,39 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
         f'---\nname: zz\ntools: [a"b, {_nest(grants.MAX_NESTING + 1)}, c"d]\n---\n',
         "nested too deeply",
     ),
-    "probe-crlf": _p(TRUST_PROBE.replace("\n", "\r\n"), "line break other than LF"),
-    "probe-empty-block": _p("---\n---\nYou are a probe.\n", "declares no name"),
-    "probe-doubled-open-bad-closer": _p(
-        "---\n---\nname: zz\ntools: Bash\n---x\n", "fence lines, not 2"
+    "probe-crlf": _p(TRUST_PROBE.replace("\n", "\r\n"), _LF_ONLY),
+    "probe-empty-block": _p("---\n---\nYou are a probe.\n", _NO_NAME),
+    "probe-doubled-open-bad-closer": _p("---\n---\nname: zz\ntools: Bash\n---x\n", _FENCE_COUNT),
+    "probe-doubled-open-no-closer": _p("---\n---\nname: zz\ntools: Bash\n", _NO_NAME),
+    "probe-whitespace-block": _p("---\n  \n---\nname: zz\ntools: Bash\n---x\n", _FENCE_COUNT),
+    "probe-dashes-in-body": _p("---\nname: zz\n---\nb\n----\n", _FENCE_COUNT),
+    "probe-loose-fence-last-line": _p("---\nname: zz\n---\nb\n--- #c", _FENCE_COUNT),
+    "probe-fence-on-last-line": _p("---\nname: zz\n---\nb\n---", _FENCE_COUNT),
+    "probe-quoted-key": _p('---\n"name": zz\ndescription: d\n---\nb\n', _ONE_LINE),
+    "probe-null-name": _p("---\nname:\ndescription: d\n---\nb\n", _NO_NAME),
+    "probe-empty-name": _p('---\nname: ""\ndescription: d\n---\nb\n', _NO_NAME),
+    "probe-quoted-spans-lines": _p(
+        '---\nname: zz\ndescription: "a: b\ntools: Bash\nc: x"\n---\nb\n', _ONE_LINE
     ),
-    "probe-doubled-open-no-closer": _p("---\n---\nname: zz\ntools: Bash\n", "declares no name"),
-    "probe-whitespace-block": _p(
-        "---\n  \n---\nname: zz\ntools: Bash\n---x\n", "fence lines, not 2"
+    "probe-single-quoted-spans-lines": _p(
+        "---\nname: zz\ndescription: 'a: b\nmcpServers: x\nc: y'\n---\nb\n", _ONE_LINE
     ),
-    "probe-dashes-in-body": _p("---\nname: zz\n---\nb\n----\n", "fence lines, not 2"),
-    "probe-loose-fence-last-line": _p("---\nname: zz\n---\nb\n--- #c", "fence lines, not 2"),
-    "probe-fence-on-last-line": _p("---\nname: zz\n---\nb\n---", "fence lines, not 2"),
-    "probe-doubled-open-fence": _p(
-        "---\n---\nname: zz\ntools: Bash\n---\nb\n", "fence lines, not 2"
+    "probe-repeated-key-line-in-scalar": _p(
+        '---\nname: zz\ndescription: "a\nname: y"\n---\nb\n', _ONE_LINE
     ),
-    "probe-fence-in-body": _p(
-        "---\nname: zz\n---\nb\n---\ntools: Bash\n---\n", "fence lines, not 2"
-    ),
+    "probe-folded-scalar": _p("---\nname: zz\ndescription: >\n  text\n---\nb\n", _ONE_LINE),
+    "probe-blank-line-in-block": _p("---\nname: zz\n\ndescription: d\n---\nb\n", _ONE_LINE),
+    "probe-comment-line-in-block": _p("---\nname: zz\n# c\ndescription: d\n---\nb\n", _ONE_LINE),
+    "probe-doubled-open-fence": _p("---\n---\nname: zz\ntools: Bash\n---\nb\n", _FENCE_COUNT),
+    "probe-fence-in-body": _p("---\nname: zz\n---\nb\n---\ntools: Bash\n---\n", _FENCE_COUNT),
     "probe-long-fence": _p(f"{_PROBE_HEAD}----\ntools: Bash\n---\nb\n", "not exactly ---"),
     "probe-mixed-keys": _p("---\nname: zz\n1: x\ntools: y\n---\n", "['1', 'tools']"),
-    "probe-ls": _p("---\nname: zz\u2028tools: y\n---\n", "line break other than LF"),
-    "prompt-ls": _o(
-        TRUST_PROMPT.replace("Harness trust control.", "a\u2028b"), "line break other than LF"
-    ),
-    "probe-nel": _p("---\nname: zz\x85tools: y\n---\n", "line break other than LF"),
-    "probe-ps": _p("---\nname: zz\u2029tools: y\n---\n", "line break other than LF"),
-    "prompt-nel": _o(
-        TRUST_PROMPT.replace("Harness trust control.", "a\x85b"), "line break other than LF"
-    ),
-    "prompt-ps": _o(
-        TRUST_PROMPT.replace("Harness trust control.", "a\u2029b"), "line break other than LF"
-    ),
+    "probe-ls": _p("---\nname: zz\u2028tools: y\n---\n", _LF_ONLY),
+    "prompt-ls": _o(TRUST_PROMPT.replace("Harness trust control.", "a\u2028b"), _LF_ONLY),
+    "probe-nel": _p("---\nname: zz\x85tools: y\n---\n", _LF_ONLY),
+    "probe-ps": _p("---\nname: zz\u2029tools: y\n---\n", _LF_ONLY),
+    "prompt-nel": _o(TRUST_PROMPT.replace("Harness trust control.", "a\x85b"), _LF_ONLY),
+    "prompt-ps": _o(TRUST_PROMPT.replace("Harness trust control.", "a\u2029b"), _LF_ONLY),
     "probe-bad-date": _p("---\nname: zz\ndescription: 2001-13-45\n---\n", "cannot be read"),
     "prompt-huge-int": _o(f"---\nmax_turns: {'9' * 5000}\n---\n", "too long to read"),
     "probe-huge-int": _p(f"---\nname: zz\ndescription: {'9' * 1001}\n---\n", "too long to read"),
