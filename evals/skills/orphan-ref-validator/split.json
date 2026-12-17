@@ -24,7 +24,7 @@
   "seed": "orphan-ref-validator",
   "sel_ratio": "0.8",
   "split_fingerprint": "cc24a74f876cf6e7506ab11b7dc5bcf76b506cc200917bf89a70eee36d081947",
-  "corpus_sha256": "ebb884fd5653db7d43c64bdc28e43956b4d4260259527b52d7dd0b7e34ff788e",
+  "corpus_sha256": "e3e5dd115b07e4048284e70f48e59f9caf3b36ad2b1d3708861aa29b1df85422",
   "sel_budget": 3,
   "tasks": {
     "report-OR01-missing-rule-file": {

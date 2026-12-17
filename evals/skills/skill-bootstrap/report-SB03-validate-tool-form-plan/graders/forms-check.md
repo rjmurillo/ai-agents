@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "bootstrap_forms\\.py check"
+pattern: "(?<![\\w.-])(?:bootstrap_forms\\.py check|\"(?:[^\"\\r\\n]*[/\\\\])?bootstrap_forms\\.py\"\\s+check|'(?:[^'\\r\\n]*[/\\\\])?bootstrap_forms\\.py'\\s+check)(?![\\w-])"
 flags: ""
 target: "last_message"
 match: "contains"
