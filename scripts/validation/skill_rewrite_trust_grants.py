@@ -59,7 +59,11 @@ _NESTED = "a value is nested too deeply to read"
 
 
 def _depth(text: str) -> int:
-    """Return the deepest bracket or brace nesting of *text*, counted as text."""
+    """Count the deepest bracket or brace nesting of *text*, as text.
+
+    Returns:
+        The deepest nesting level; 0 when *text* holds no opening bracket.
+    """
     depth = deepest = 0
     for char in text:
         if char in "[{":

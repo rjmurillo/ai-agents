@@ -129,7 +129,11 @@ def _nest_object(depth: int) -> str:
 
 
 def _nest_with_closers_in_strings(depth: int) -> str:
-    """Nest *depth* levels where each level also holds a string made of a closing bracket."""
+    """Nest *depth* levels where each level also holds a string made of a closing bracket.
+
+    Returns:
+        The nested JSON text.
+    """
     return "[" + '"]",[' * depth + "]" * (depth + 1)
 
 
@@ -238,15 +242,23 @@ def test_numbers_and_strings_at_the_limits_are_not_refused(repo: Path) -> None:
     _expect_clean(_refusal(repo, files), "refused a 600-digit number or a string holding brackets")
 
 
-@pytest.mark.parametrize("json_values", [True, False])
+SCAN_SECONDS = 5.0
+
+
+@pytest.mark.parametrize("target", ["prompt", "probe"])
 @pytest.mark.parametrize(
     "pairs", ['"' + '\\"' * 40_000, '"' + '\\"' * 40_000 + "\\", '"a"' * 40_000]
 )
-def test_a_hostile_line_is_scanned_in_linear_time(pairs: str, json_values: bool) -> None:
+def test_a_hostile_line_is_scanned_in_linear_time(repo: Path, pairs: str, target: str) -> None:
+    if target == "prompt":
+        files = {ORACLE: _prompt(expected_outcome=pairs)}
+    else:
+        files = {PROBE: f"---\nname: {pairs}\n---\nYou are a probe.\n"}
     start = time.perf_counter()
-    grants._unreadable([pairs], json_values=json_values)
-    if time.perf_counter() - start > 2.0:
-        pytest.fail("the nesting scan took more than 2 seconds on a long line")
+    _refusal(repo, files)
+    elapsed = time.perf_counter() - start
+    if elapsed > SCAN_SECONDS:
+        pytest.fail(f"the trust check took {elapsed:.1f} s on a long line")
 
 
 @pytest.mark.parametrize("rel", [ORACLE, PROBE])
@@ -266,8 +278,10 @@ def test_the_probe_path_names_the_runner_trust_agent() -> None:
     match = re.search(r'^TRUST_AGENT = "([^"]+)"$', runner, re.MULTILINE)
     if match is None:
         pytest.fail("evals/agents/run.py defines no TRUST_AGENT")
-    if grants.TRUST_PROBE != f"{TRUST}/agents/{match[1]}.md":
-        pytest.fail(f"TRUST_PROBE {grants.TRUST_PROBE!r} does not name TRUST_AGENT {match[1]!r}")
+    pinned = grants.TRUST_PROBE
+    expected = f"{TRUST}/agents/{match[1]}.md"
+    if pinned != expected:
+        pytest.fail(f"TRUST_PROBE {pinned!r} does not name TRUST_AGENT {match[1]!r}")
 
 
 def test_a_probe_with_an_empty_block_and_a_prompt_with_an_outcome_pass(repo: Path) -> None:
