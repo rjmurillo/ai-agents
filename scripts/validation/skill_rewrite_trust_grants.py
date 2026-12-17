@@ -182,6 +182,8 @@ def _probe_grant(path: str, text: str) -> str:
     A probe with no `name` text refuses: an empty block is the shape where a later block can hide a
     key. Each frontmatter line must hold one key and its text, so a quoted value cannot span lines
     and carry a `key: value` line that a line reader takes for a key.
+    A `description` that is present and null (`null`, `~`) refuses, because both probe keys are
+    text. An absent `description` passes.
     An absent `tools` key passes. `.claude/rules/claude-agents.md` treats that as inheriting tools.
 
     Returns:
@@ -204,6 +206,7 @@ def _probe_grant(path: str, text: str) -> str:
         (bool(extra), f"declares keys beyond name and description: {extra}"),
         (bool(nested), f"{nested} must be text, because a block value nests without brackets"),
         (not isinstance(meta.get("name"), str) or not meta["name"], "the probe declares no name"),
+        ("description" in meta and meta["description"] is None, "the probe description is null"),
         (not single, "a probe key must sit on one line, as name: or description: and its text"),
     )
     return next((f"{path}: {why}" for bad, why in problems if bad), "")

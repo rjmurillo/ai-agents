@@ -69,6 +69,15 @@ def _prompt(**fields: str) -> str:
     return "\n".join([lines[0], *extra, *lines[1:]])
 
 
+def _stage(root: Path, files: Mapping[str, str | bytes], *, probe: bool = True) -> None:
+    """Commit the files over a valid tree, with the probe unless `probe` is false."""
+    if probe:
+        write(root, PROBE, TRUST_PROBE)
+    for rel, body in files.items():
+        write(root, rel, body)
+    commit(root, "trust edit")
+
+
 def _refusal(
     root: Path,
     files: Mapping[str, str | bytes],
@@ -81,11 +90,7 @@ def _refusal(
     Returns:
         The refusal text, empty when the pass is not refused.
     """
-    if probe:
-        write(root, PROBE, TRUST_PROBE)
-    for rel, body in files.items():
-        write(root, rel, body)
-    commit(root, "trust edit")
+    _stage(root, files, probe=probe)
     return str(guard.refusal(root, agent, trust=agent is None))
 
 
@@ -156,6 +161,7 @@ def _alias_bomb(levels: int) -> str:
 _ONE_LINE = "must sit on one line"
 _FENCE_COUNT = "fence lines, not 2"
 _NO_NAME = "declares no name"
+_NULL_DESCRIPTION = "the probe description is null"
 _LF_ONLY = "line break other than LF"
 
 GRANT_CASES: dict[str, tuple[str, str, str]] = {
@@ -267,6 +273,9 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
     "probe-quoted-key": _p('---\n"name": zz\ndescription: d\n---\nb\n', _ONE_LINE),
     "probe-null-name": _p("---\nname:\ndescription: d\n---\nb\n", _NO_NAME),
     "probe-empty-name": _p('---\nname: ""\ndescription: d\n---\nb\n', _NO_NAME),
+    "probe-null-description": _p("---\nname: zz\ndescription: null\n---\nb\n", _NULL_DESCRIPTION),
+    "probe-tilde-description": _p("---\nname: zz\ndescription: ~\n---\nb\n", _NULL_DESCRIPTION),
+    "probe-bare-description": _p("---\nname: zz\ndescription:\n---\nb\n", _NULL_DESCRIPTION),
     "probe-quoted-spans-lines": _p(
         '---\nname: zz\ndescription: "a: b\ntools: Bash\nc: x"\n---\nb\n', _ONE_LINE
     ),
@@ -328,11 +337,12 @@ def test_a_hostile_line_is_scanned_in_linear_time(repo: Path, pairs: str, target
         files = {ORACLE: _prompt(expected_outcome=pairs)}
     else:
         files = {PROBE: f"---\nname: {pairs}\n---\nYou are a probe.\n"}
-    start = time.perf_counter()
-    _refusal(repo, files)
-    elapsed = time.perf_counter() - start
+    _stage(repo, files)
+    start = time.process_time()
+    guard.refusal(repo, None, trust=True)
+    elapsed = time.process_time() - start
     if elapsed > SCAN_SECONDS:
-        pytest.fail(f"the trust check took {elapsed:.1f} s on a long line")
+        pytest.fail(f"the trust check used {elapsed:.1f} s of CPU on a long line")
 
 
 @pytest.mark.parametrize("rel", [ORACLE, PROBE])
