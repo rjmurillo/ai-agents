@@ -39,3 +39,18 @@ State under review: `fa76e933a2` plus the edited documents. Votes: Accept from t
 | High-level advisor | Accept | P2: the Review trigger read as two triggers; the deny-all caveat belonged in the negative list. |
 
 Changes after round 2 (commit `123e196fd3`): refuse a case name that stages a repo-local skill, with a shipped-skill name still allowed; refuse U+0085, U+2028, and U+2029; require probe fences of exactly `---`, which also refuses a CRLF probe; sort probe keys as strings. The amendment lists each refusal, cites the spec line, says the key set is a hand copy, notes that an index flag hides edits from files only the dirty check covers, and states the Review trigger as three events. The ledger fixes the test counts and the revision form of the 145-prompt check.
+
+## Round 3
+
+State under review: `565a4e4118`. Seats reported P0 and P1 findings only. Votes: Accept from the architect and the independent thinker; Disagree-and-Commit from the high-level advisor, the analyst, and the security seat; Block from the critic.
+
+| Seat | Vote | Main findings |
+|---|---|---|
+| Architect | Accept | No P0 or P1. Ran 15 prompt and 17 probe mutations; every grant refused. P2: the CI test wording ("cannot see an uncommitted edit") was wrong, and `run_guards.py` still said the guard needs only PyYAML. |
+| Critic | Block | P1: a tracked `graders/prompt.md` fits the grader layout, is never read, and the host may run it as a case. Reproduced in a scratch clone with `allowed_tools: ["Bash","Write"]` and `artifact_publish: true`; the refusal returned an empty string. P2: a symlink read could raise `MemoryError`. |
+| Independent thinker | Accept | No P0 or P1. Five mutations each failed a test. P2: a sibling test count, an inheritance claim firmer than its source, and the cost of the parser differentials. |
+| Security | Disagree-and-Commit | P1: an untracked empty directory named after a repo-local skill is invisible to `git ls-files`, so the staged-skill check missed it while `build_root` copies the skill. P2: `expected_outcome` missing from the unread-value list. |
+| Analyst | Disagree-and-Commit | P1: the ledger said seven sibling tests and listed eight functions; the mutation 1 count had no artifact. Every guard anchor, the 145 prompts, and the 5 files matched. |
+| High-level advisor | Disagree-and-Commit | P1: the amendment did not say the guard fails to stop a PR that edits the guard, its key set, or its tests. P1: the deny-all caveat sat two bullets from the line that names `[]` and `false`. |
+
+Changes after round 3 (commit `468435bcd1`): read any tracked file named `prompt.md` under `cases/` as a case prompt; take case names from the directory; refuse a file that is not regular; refuse a frontmatter value the reader cannot decode, with the file name. The amendment adds the self-edit sentence and the deny-all clause to the Threat bullet, corrects the CI test wording, and lists `expected_outcome` among the unread values in the guard docstring. The ledger records the head counts: 72 tests, 35 grant cases, and four new mutations (2, 1, 41, and 1 tests failed).
