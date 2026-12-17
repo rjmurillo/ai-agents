@@ -117,7 +117,7 @@ A fresh `/review` (a new invocation, round 1, at `5862d07c96`) ran Stage 1, nine
 - `TRUST_PROBE` was not pinned to `TRUST_AGENT` (analyst). A test pins it.
 - The refusal label also headed unreadable files, with no count (analyst and observability). The label names unreadable files and the number of findings.
 
-Panel round 7 reviewed `96a203b040` with the six seats, P0 and P1 only. No seat found a granting file that passes. Four seats voted Block or Disagree-and-Commit on P1 findings, handled at `cc91441e20`:
+Panel round 7 reviewed `96a203b040` with the six seats, P0 and P1 only. No seat found a granting file that passes. All six seats voted Block or Disagree-and-Commit on P1 findings, handled at `cc91441e20`:
 
 | Seat | P1 finding | Handling |
 |---|---|---|
@@ -126,15 +126,24 @@ Panel round 7 reviewed `96a203b040` with the six seats, P0 and P1 only. No seat 
 | Analyst and critic | The ledger said 47 cases; the test held 45. One mutation count did not reproduce. | Counts re-derived at `cc91441e20`: 47 cases after two probe cases were added, and 19 mutations re-run. |
 | High-level advisor | The check grows toward a parser, and the probe string handling under-counted. The CI cause was not stated as unproved in the docs. | The amendment states the cause is unproved. The probe path no longer drops strings. The advisor's proposal to relax the tests to "any refusal" is not taken, because the task requires one stable reason for a nested `allowed_tools` value. |
 
-Mutation results at `cc91441e20` over 98 tests of both files: 2, 1, 57, 1, 1, 1, 2, 1, 20, 8, 1, 1, 2, 1, 2, 1, 1, 2, and 2 failed for the nineteen mutations in the ledger. The unmutated run passed 98.
+Panel round 8 re-checked `496b324442` with five seats (the high-level advisor did not sit). The architect and the critic voted Accept. The critic re-ran all nineteen mutations and matched every count. The analyst, the independent thinker, and the security seat voted Disagree-and-Commit on P1 findings:
 
-The fixes in `96a203b040` and `cc91441e20` change executable enforcement, and panel round 7 reviewed them. The panel did not review the final docs of this section.
+| Seat | P1 finding | Handling |
+|---|---|---|
+| Analyst | This log said "four seats" for a round with six. | Fixed in this log. |
+| Independent thinker and security | The loader of the probe (`frontmatter_block.py:229`) is quadratic in the key count: 30000 keys took 14 seconds, and 125000 keys took four minutes. The guard did not stop it. | `_unreadable` refuses more than `MAX_LINES` (100) frontmatter lines, for the probe and for case prompts. A 30000-key probe now takes 4 ms. Two cases and a mutation cover it. |
+
+P2 notes from round 8, not changed: a quote inside a JSON key can hide brackets from the count, and the file still refuses; the ledger row names the backtracking pattern.
+
+Mutation results at `a4eb71693e` over 100 tests of both files: 2, 1, 59, 1, 1, 1, 2, 1, 20, 8, 1, 1, 2, 1, 2, 1, 1, 2, 2, and 2 failed for the twenty mutations in the ledger. The unmutated run passed 100.
+
+The fix in `a4eb71693e` changes executable enforcement and no seat reviewed it after the code was written. It adds one line check with two cases and a mutation.
 
 ## Factual exit gates
 
-Run on 2026-12-17 at `cc91441e20`, where only docs differ from the head of this log.
+Run on 2026-12-17 at `a4eb71693e`, where only docs differ from the head of this log.
 
-- `uv run pytest` over `tests/validation/` and six touched test files: 15648 passed, 10 skipped. The two grant and layout test files pass on Python 3.14.8 and 3.15.2 (98 passed each), with `PYTHONINTMAXSTRDIGITS` set to 0, 640, and 4300, and the grant file passes with a recursion limit of 200 and of 1,000,000.
+- `uv run pytest` over `tests/validation/` and six touched test files: 15650 passed, 10 skipped. The two grant and layout test files pass on Python 3.14.8 and 3.15.2 (100 passed each), with `PYTHONINTMAXSTRDIGITS` set to 0, 640, and 4300, and the grant file passed with a recursion limit of 200 and of 1,000,000 at `cc91441e20`.
 - `ruff check .`, `ruff format --check .`, and `mypy` on `skill_rewrite_owner_read.py`, `skill_rewrite_trust_grants.py`, `run_guards.py`, and `skill_cases.py`: exit 0.
 - `check_adr_lifecycle`, `generate_adr_index --check`, `build_all.py --check`, `citation_reverse_pass`, and `check_skill_rewrite_evidence` (0 findings): exit 0.
 - Results of `code-qualities-assessment` and `pre_pr.py` at the final head are in the PR body.
@@ -148,7 +157,7 @@ Run on 2026-12-17 at `cc91441e20`, where only docs differ from the head of this 
 - The cause of the CI failure at `80effe3194` is unproved. The fix removes the dependence on the parser, so the cause does not matter for the guard.
 - The nesting count is textual. It counts brackets inside strings and comments, so it can refuse a file the parser would read. That fails closed.
 - A probe value that nests in block style under a key other than `name` or `description`, and a YAML anchor or alias, skip the count. They refuse through the key check or the parser, and the reason can vary with the interpreter.
-- The duplicate-key loader of the probe (`frontmatter_block.py`) compares list keys with `==`. A hostile probe of anchors and aliases made of 726 bytes ran for seconds in the panel test. That code is outside this change and the probe is a reviewed file.
+- The duplicate-key loader of the probe (`frontmatter_block.py`) compares list keys with `==`. A hostile probe of anchors and aliases made of 726 bytes ran for seconds in the panel test. The line cap bounds the key count and leaves this case. That code is outside this change and the probe is a reviewed file.
 - The guard splits frontmatter on `\n` only, so a lone `\r` after a comment or a quote can hide a bracket from the count. The parser then refuses the file by another rule.
 - A YAML integer written with underscores evades the digit count. It refuses by type or key, and only the default integer limit refuses it earlier.
 
