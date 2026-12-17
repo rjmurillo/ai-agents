@@ -19,7 +19,7 @@ from typing import NoReturn
 
 import pytest
 
-from scripts.eval.claude_smoke import claude_env
+from tests.e2e import claude_probe, smoke_skip_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -32,7 +32,6 @@ try:
     sys.path.insert(0, str(REPO_ROOT))
     sys.path.insert(0, str(REPO_ROOT / "build" / "scripts"))
     import copilot_hook_probe
-    import smoke_skip_policy
     from plugin_run_launcher import render_locator
 
     from scripts.cli_exec import resolve_executable
@@ -336,7 +335,7 @@ def run_skill(plugin: Path, cwd: Path, skill: str, env: dict[str, str]) -> Obser
             errors="replace",
             timeout=TIMEOUT_SECONDS,
             check=False,
-            env=claude_env(cwd.parent / "home", env),
+            env=claude_probe.claude_env(cwd.parent / "home", env),
         )
     except subprocess.TimeoutExpired as exc:
         _fail_on_timeout(skill, exc)

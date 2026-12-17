@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 from typing import NoReturn
 
-from scripts.eval.claude_smoke import claude_env
+from tests.e2e import claude_probe, smoke_skip_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # smoke_skip_policy lives beside this module; importlib mode does not add the dir.
@@ -29,7 +29,6 @@ try:
 finally:
     sys.path[:] = _original_sys_path
 
-from smoke_skip_policy import PLUGIN_ROOT_ENV_KEYS, skip_or_fail_on_claude_block  # noqa: E402
 
 # A review of a two-file diff reads one artifact and answers. 180s bounds a slow
 # model turn; a hang is a defect.
@@ -186,7 +185,7 @@ def clean_env() -> dict[str, str]:
     """Env with the inherited PLUGIN_ROOT_ENV_KEYS vars stripped (smoke_skip_policy.py)."""
     env = os.environ.copy()
     for key in list(env):
-        if key.upper() in PLUGIN_ROOT_ENV_KEYS:
+        if key.upper() in smoke_skip_policy.PLUGIN_ROOT_ENV_KEYS:
             env.pop(key, None)
     return env
 
@@ -235,12 +234,12 @@ def run_security_review(artifact: Path) -> list[dict[str, object]]:
             errors="replace",
             timeout=REVIEW_TIMEOUT_SECONDS,
             check=False,
-            env=claude_env(artifact.parent / "home", clean_env()),
+            env=claude_probe.claude_env(artifact.parent / "home", clean_env()),
         )
     except subprocess.TimeoutExpired as exc:
         fail_on_timeout(subject, exc)
     if run.returncode != 0:
-        skip_or_fail_on_claude_block(run, subject)
+        smoke_skip_policy.skip_or_fail_on_claude_block(run, subject)
         raise AssertionError(
             f"{subject} failed (rc={run.returncode}). "
             f"stdout={_redacted_tail(run.stdout)} stderr={_redacted_tail(run.stderr)}"

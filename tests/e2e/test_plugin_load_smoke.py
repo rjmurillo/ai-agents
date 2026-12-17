@@ -113,7 +113,9 @@ import pytest
 import tomllib
 import yaml
 
-from scripts.eval.claude_smoke import claude_env, github_mcp_config
+from scripts.claude_profile import github_mcp_config
+from tests.e2e.claude_probe import claude_env
+from tests.lib.expectations import expect_equal
 from tests.require_support import require
 from tests.step_mutants import function_mutant_of
 
@@ -4096,7 +4098,7 @@ def test_github_probe_isolates_cleanup_and_keeps_the_read(
     def launch(
         args: list[str], *, env: dict[str, str], timeout: int, cwd: Path
     ) -> subprocess.CompletedProcess[str]:
-        require(cwd == REPO_ROOT)
+        expect_equal(cwd, REPO_ROOT)
         require(args == _github_mcp_probe_command("claude", source.resolve()))
         require(json.loads(args[args.index("--settings") + 1]) == {"disableAllHooks": True})
         script = [
@@ -4141,7 +4143,7 @@ def test_startup_and_grant_checks_use_disposable_profiles(
 
     monkeypatch.setattr(sys.modules[__name__], "_run_cli", capture)
     require(_probe_cli_startup("claude") is None)
-    require(_claude_init_tools("analyst") == {"Read"})
+    expect_equal(_claude_init_tools("analyst"), {"Read"})
     require(profiles[0] != profiles[1])
     require(not any(path.exists() for path in profiles))
 

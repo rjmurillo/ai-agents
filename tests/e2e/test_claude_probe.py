@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from scripts.eval.claude_smoke import claude_env, github_mcp_config
+from scripts.claude_profile import github_mcp_config
+from tests.e2e.claude_probe import claude_env
+from tests.lib.expectations import expect_equal
 from tests.require_support import require
 
 
@@ -30,17 +32,17 @@ def test_profile_overrides_windows_aliases_and_preserves_explicit_auth(tmp_path:
     require(env["SYSTEMROOT"] == "system" and env["PATH"] == "path")
     for key in ("APPDATA", "LOCALAPPDATA", "XDG_STATE_HOME", "CLAUDE_CONFIG_DIR"):
         require(Path(env[key]).is_relative_to(tmp_path.resolve()))
-    require(source["Home"] == "old")
+    expect_equal(source["Home"], "old")
 
 
 def test_no_disk_login_for_custom_endpoint_or_version(tmp_path: Path) -> None:
     source = {"CLAUDE_CONFIG_DIR": str(tmp_path)}
-    require(github_mcp_config(source) is None)
+    expect_equal(github_mcp_config(source), None)
     (tmp_path / ".claude.json").mkdir()
-    require(github_mcp_config(source) is None)
+    expect_equal(github_mcp_config(source), None)
     (tmp_path / ".claude.json").rename(tmp_path / "not-a-file")
     (tmp_path / ".claude.json").write_text('{"mcpServers":{"other":{}}}', encoding="utf-8")
-    require(github_mcp_config(source) is None)
+    expect_equal(github_mcp_config(source), None)
     (tmp_path / ".credentials.json").write_text(
         '{"claudeAiOauth":{"accessToken":"test-access"}}', encoding="utf-8"
     )

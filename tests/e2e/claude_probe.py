@@ -2,39 +2,13 @@
 
 from __future__ import annotations
 
-import json
-import os
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ._cli_credential_sources import claude_disk_token
+from scripts.claude_profile import claude_access_token
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-
-
-def _parent_home(env: Mapping[str, str]) -> Path:
-    key = "USERPROFILE" if os.name == "nt" else "HOME"
-    return Path(env[key]) if env.get(key) else Path.home()
-
-
-def github_mcp_config(env: Mapping[str, str]) -> Path | None:
-    """Use the existing file as MCP input only. Never copy expanded PAT headers.
-
-    Returns:
-        The user configuration path if it registers github, otherwise None.
-    """
-    override = env.get("CLAUDE_CONFIG_DIR")
-    root = Path(override) if override else _parent_home(env)
-    path = root / ".claude.json"
-    if not path.is_file():
-        return None
-    try:
-        config = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return None
-    servers = config.get("mcpServers") if isinstance(config, dict) else None
-    return path.resolve() if isinstance(servers, dict) and "github" in servers else None
+    from pathlib import Path
 
 
 def claude_env(
@@ -71,15 +45,8 @@ def claude_env(
     env = {k: v for k, v in source.items() if k.upper() not in roots and k.upper() not in drop}
     env.update(roots)
     env["DISABLE_AUTOUPDATER"] = "1"
-    # Respect exported credentials. Never forward a stored login to a custom endpoint.
-    auth = (
-        "ANTHROPIC_API_KEY",
-        "ANTHROPIC_AUTH_TOKEN",
-        "CLAUDE_CODE_OAUTH_TOKEN",
-        "ANTHROPIC_BASE_URL",
-    )
-    if authenticate and not any(source.get(key) for key in auth):
-        token = claude_disk_token({**source, "HOME": str(_parent_home(source))})
+    if authenticate:
+        token = claude_access_token(source)
         if token:
             env["CLAUDE_CODE_OAUTH_TOKEN"] = token
     return env

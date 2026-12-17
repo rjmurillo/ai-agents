@@ -30,14 +30,13 @@ from pathlib import Path
 
 import pytest
 
-from scripts.eval.claude_smoke import claude_env
+from tests.e2e import claude_probe, smoke_skip_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(REPO_ROOT))
 
 import copilot_hook_probe  # noqa: E402
-import smoke_skip_policy  # noqa: E402
 
 from scripts.cli_exec import resolve_executable  # noqa: E402
 
@@ -106,7 +105,7 @@ def test_friction_stop_nudge_reaches_the_user_and_not_model_context(tmp_path: Pa
     userland = tmp_path / "userland"
     userland.mkdir()
     state = tmp_path / "state"
-    env = claude_env(tmp_path / "home", copilot_hook_probe.clean_env())
+    env = claude_probe.claude_env(tmp_path / "home", copilot_hook_probe.clean_env())
     env["XDG_STATE_HOME"] = str(state)
     env["AI_AGENTS_RETRO_NUDGE_THRESHOLD"] = "1"
 
