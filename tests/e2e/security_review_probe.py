@@ -19,8 +19,6 @@ from typing import NoReturn
 from tests.e2e import claude_probe, smoke_skip_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-# smoke_skip_policy lives beside this module; importlib mode does not add the dir.
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 _original_sys_path = sys.path.copy()
 try:
     sys.path.insert(0, str(REPO_ROOT / "scripts"))

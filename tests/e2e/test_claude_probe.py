@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts.claude_profile import github_mcp_config
 from tests.e2e.claude_probe import claude_env
@@ -36,7 +37,7 @@ def test_profile_overrides_windows_aliases_and_preserves_explicit_auth(tmp_path:
     expect_equal(source["Home"], "old")
 
 
-def test_no_disk_login_for_custom_endpoint_or_version(tmp_path: Path) -> None:
+def test_absent_or_unrelated_mcp_config(tmp_path: Path) -> None:
     source = {"CLAUDE_CONFIG_DIR": str(tmp_path)}
     expect_equal(github_mcp_config(source), None)
     (tmp_path / ".claude.json").mkdir()
@@ -44,6 +45,12 @@ def test_no_disk_login_for_custom_endpoint_or_version(tmp_path: Path) -> None:
     (tmp_path / ".claude.json").rename(tmp_path / "not-a-file")
     (tmp_path / ".claude.json").write_text('{"mcpServers":{"other":{}}}', encoding="utf-8")
     expect_equal(github_mcp_config(source), None)
+    with patch.object(Path, "read_text", side_effect=FileNotFoundError):
+        expect_equal(github_mcp_config(source), None)
+
+
+def test_no_disk_login_for_custom_endpoint_or_version(tmp_path: Path) -> None:
+    source = {"CLAUDE_CONFIG_DIR": str(tmp_path)}
     (tmp_path / ".credentials.json").write_text(
         '{"claudeAiOauth":{"accessToken":"test-access"}}', encoding="utf-8"
     )
@@ -57,3 +64,12 @@ def test_mocked_launches_have_no_parent_login(tmp_path: Path) -> None:
     expect_equal(os.environ.get("CLAUDE_CONFIG_DIR"), str(tmp_path / "mock-claude"))
     expect_equal(github_mcp_config({}), None)
     require("CLAUDE_CODE_OAUTH_TOKEN" not in claude_env(tmp_path / "home", {}))
+
+
+def test_expired_login_stays_out_of_the_child(tmp_path: Path) -> None:
+    source = {"CLAUDE_CONFIG_DIR": str(tmp_path)}
+    (tmp_path / ".credentials.json").write_text(
+        '{"claudeAiOauth":{"accessToken":"expired","expiresAt":1}}', encoding="utf-8"
+    )
+    env = claude_env(tmp_path / "home", source)
+    expect_equal(env.get("CLAUDE_CODE_OAUTH_TOKEN"), None)
