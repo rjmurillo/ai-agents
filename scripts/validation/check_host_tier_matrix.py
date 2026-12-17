@@ -19,8 +19,8 @@ that disagree misleads the reader about what is verified. The gate checks:
     ``continue-on-error``, and the job has no ``continue-on-error``, so a skip
     or failure cannot read as a pass;
   * no leg has an ``environment`` or ``secrets`` key, and neither a leg nor the
-    workflow top-level ``env`` names ``secrets`` (any letter case) in a
-    ``${{ }}`` expression;
+    workflow top-level ``env`` names ``secrets`` (any letter case) outside a
+    string literal in a ``${{ }}`` expression,
   * neither a leg nor the workflow top-level ``env`` reads the ``github``
     context in a ``${{ }}`` expression other than by a property name that is not
     ``token``, and each leg's own ``permissions`` is exactly

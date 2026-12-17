@@ -139,7 +139,9 @@ def _misuses_github_context(bodies: list[str]) -> bool:
 
 
 def _uses_secrets(value: YamlValue) -> bool:
-    return any(_SECRETS_WORD.search(body) for body in _expression_bodies(value))
+    return any(
+        _SECRETS_WORD.search(STRING_LITERAL.sub(" ", body)) for body in _expression_bodies(value)
+    )
 
 
 def _permissions_of(job: YamlValue) -> YamlValue:
@@ -162,8 +164,8 @@ def leg_credential_violations(leg: str, job: YamlValue) -> list[str]:
     """List why one smoke leg is not credential-free.
 
     A leg is credential-free when it has no ``environment`` key, no ``secrets``
-    key (the reusable-workflow form), no ``${{ }}`` expression that names
-    ``secrets`` in any letter case or has no end, no use of the ``github`` context
+    key (the reusable-workflow form), no ``${{ }}`` expression that uses the ``secrets`` context
+    in any letter case or has no end, no use of the ``github`` context
     other than a property read by name that is not ``token``, and its own
     ``permissions`` value is exactly ``{"contents": "read"}``.
 
