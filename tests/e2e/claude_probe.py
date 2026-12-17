@@ -54,7 +54,9 @@ def claude_env(
     return env
 
 
-def github_mcp_file(server: Profile, child: dict[str, str]) -> Path | None:
+def github_mcp_file(
+    server: Profile, source: Mapping[str, str], child: dict[str, str]
+) -> Path | None:
     """Use Claude's variable expansion to keep literal credentials out of files and argv.
 
     Returns:
@@ -65,13 +67,15 @@ def github_mcp_file(server: Profile, child: dict[str, str]) -> Path | None:
     """
     if not server:
         return None
+    # Resolve private server paths against the registering profile. Claude keeps
+    # the disposable roots even when a server command refers to the original HOME.
     values: dict[str, str] = {}
 
     def reference(value: str) -> str:
         name = f"SMOKE_GITHUB_MCP_{len(values)}"
         values[name] = re.sub(
             r"\$\{(\w+)(?::-([^}]*))?\}",
-            lambda m: child.get(m[1], m[2] or ""),
+            lambda m: source.get(m[1], m[2] or ""),
             value,
         )
         return "${" + name + "}"

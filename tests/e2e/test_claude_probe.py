@@ -144,21 +144,32 @@ def test_github_scope_precedence(tmp_path: Path) -> None:
 
 
 def test_stdio_mcp_values_stay_in_the_child(tmp_path: Path) -> None:
-    child = {"CLAUDE_CONFIG_DIR": str(tmp_path), "NAME": "test-name"}
-    server = {
-        "command": "test-cli",
-        "args": ["${NAME}", "${OTHER:-test-default}"],
-        "env": {"KEY": "test-key"},
+    source = {
+        "HOME": "test-home",
+        "USERPROFILE": "test-profile",
+        "CLAUDE_CONFIG_DIR": "test-config",
+        "APPDATA": "test-appdata",
+        "XDG_CONFIG_HOME": "test-xdg",
     }
-    expect_equal(github_mcp_file({}, child), None)
-    path = github_mcp_file(server, child)
+    child = claude_env(tmp_path, source, authenticate=False)
+    server = {
+        "command": "${HOME}/test-cli",
+        "args": ["${USERPROFILE}", "${CLAUDE_CONFIG_DIR}", "${OTHER:-test-default}"],
+        "env": {"KEY": "${APPDATA}/${XDG_CONFIG_HOME}"},
+    }
+    expect_equal(github_mcp_file({}, source, child), None)
+    path = github_mcp_file(server, source, child)
     require(path is not None)
-    text = (tmp_path / "github.json").read_text(encoding="utf-8")
+    text = (tmp_path / ".claude" / "github.json").read_text(encoding="utf-8")
     expect("test-" not in text, "literal server values in the config")
     entry = json.loads(text)["mcpServers"]["github"]
-    expect_equal(child[entry["command"][2:-1]], "test-cli")
-    expect_equal([child[arg[2:-1]] for arg in entry["args"]], ["test-name", "test-default"])
+    expect_equal(child[entry["command"][2:-1]], "test-home/test-cli")
+    expect_equal(
+        [child[arg[2:-1]] for arg in entry["args"]], ["test-profile", "test-config", "test-default"]
+    )
     key = entry["env"]["KEY"]
-    expect_equal(child[key[2:-1]], "test-key")
+    expect_equal(child[key[2:-1]], "test-appdata/test-xdg")
+    for name in source:
+        expect(Path(child[name]).is_relative_to(tmp_path.resolve()), "parent profile restored")
     with pytest.raises(ValueError, match="Unsupported GitHub MCP transport"):
-        github_mcp_file({"type": "unknown"}, child)
+        github_mcp_file({"type": "unknown"}, source, child)

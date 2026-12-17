@@ -1359,7 +1359,7 @@ def test_claude_analyst_makes_a_live_github_mcp_read() -> None:
         with TemporaryDirectory(prefix="github-smoke-") as home:
             source = _clean_env()
             env = claude_env(Path(home), source)
-            config = github_mcp_file(github_mcp_config(source, REPO_ROOT), env)
+            config = github_mcp_file(github_mcp_config(source, REPO_ROOT), source, env)
             run = _run_cli(
                 _github_mcp_probe_command(resolve_executable("claude"), config),
                 cwd=REPO_ROOT,
@@ -4047,7 +4047,7 @@ assert "test-header" not in (config / "github.json").read_text()
 assert not (config / ".claude.json").exists()
 source = Path(sys.argv[sys.argv.index("--mcp-config") + 1])
 header = json.loads(source.read_text())["mcpServers"]["github"]["headers"]["X-Test"]
-assert os.environ[header[2:-1]] == "test-header"
+assert os.environ[header[2:-1]] == "test-header " + str(Path(sys.argv[1]).parent / "profile")
 Path(sys.argv[1]).write_text(str(config), encoding="utf-8")
 print(sys.argv[2])
 """
@@ -4085,7 +4085,7 @@ def test_github_probe_isolates_cleanup_and_keeps_the_read(
     github = {
         "type": "http",
         "url": "https://example.invalid",
-        "headers": {"X-Test": "test-header"},
+        "headers": {"X-Test": "test-header ${USERPROFILE}"},
     }
     source.write_text(json.dumps({"mcpServers": {"github": github}}), encoding="utf-8")
     oauth = {"accessToken": "test-access", "refreshToken": "test-refresh"}
