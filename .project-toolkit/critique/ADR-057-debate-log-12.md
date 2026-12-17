@@ -98,3 +98,33 @@ Changes after round 4:
 - Commit `61500af55f`: the probe needs a `name` that is non-empty text. Each frontmatter line must be one `name:` or `description:` line with its text, and the line count must equal the key count, so a quoted or folded value cannot span lines. Nine cases cover a null name, an empty name, double and single quoted values that span lines, a repeated key inside a scalar, a folded scalar, a blank line, a comment line, and a quoted key. Dropping the one-line check fails 7 tests, the line-count comparison 1, the line pattern 1, and testing `name` by presence 2.
 - Ledger rows 204 and 205 and the amendment follow the code: line ranges, counts (114 grant tests, 84 cases, 140 in both files), the refusal list, and thirty-nine mutations. The empty-block sentence that contradicted the refusal case is removed.
 - Not changed: a body line after a form feed, NBSP, or other separator and `---`, and a YAML mapping in the probe body. The body is not read, and `trust_grants` states it. A whole-stream reader sees such a body.
+
+## Round 5
+
+Commits under review: `61500af55f` (the one-line probe key rule) and `b3a4c71801` (the documents), the delta from `8c7cb67e57`. Votes: six Accept. All six seats ran on a clone of the commit, and the worktree held no uncommitted edit.
+
+| Seat | Vote | Main findings |
+|---|---|---|
+| Architect | Accept | No P0 or P1. 60000 fuzzed values and 70 hand shapes went through PyYAML, npm `yaml`, js-yaml, a line regex, and `claude plugin validate --strict --json` with no extra key. P2: `description: ~` passes. |
+| Critic | Accept | No P0 or P1. About 100 shapes and 60000 random probes showed no extra key. P2: loosening the line pattern to `(?:name\|description):.*` still passes all tests, and the guard does not pin the probe `name` to `TRUST_AGENT`. |
+| Independent thinker | Accept | No P0 or P1. 30010 generated shapes (8978 passed the guard) and about 2400 host runs showed no extra key. The guard forces one line per parsed key, so a value that spans lines is refused. P2: the host reads `name: 1e3` and `0o7` as numbers, a `---` inside a value changes the name the host reads, and `"x"#y` reads differently. None adds a key. |
+| Security | Accept | No P0 or P1. 120000 generated probes (14353 unique passing) through nine readers showed no extra key. The host named the same agent as PyYAML in 26 of 31 passing shapes; the other five fall in the P2 classes above. |
+| Analyst | Accept | No P0 or P1. 207240 probes (94026 passed) showed no extra key. Every SHA, line number, and count in the documents matched. P2: one amendment sentence was stale, "description must be text" is not enforced for a null value, and the tests pin the path of the probe, not its `name`. |
+| High-level advisor | Accept | No P0 or P1. 11858 shaped probes and 60000 random ones showed no extra key. The PR ships. |
+
+Changes after round 5: the amendment sentence about a host that reads the block by lines is replaced by the one-line rule, and the sentence on a probe `name` or `description` says that neither can be a list or a mapping and that the `name` is non-empty text. No code changed.
+
+## Dissent and residual items
+
+- The P2 findings of rounds 3 to 5 stay open, and none shows a key beyond `name` and `description` to a reader that takes the first block. They are: a `---` inside a value changes the name the host reads, a number-like `name` (`1e3`, `0o7`) is text in PyYAML and a number in the JS readers, `"x"#y` reads differently in the host, a null `description` passes, the guard does not pin the probe `name` to `TRUST_AGENT`, and the line pattern has no test that fails when it loosens to `(?:name|description):.*`.
+- A probe body is not read. A reader of the whole stream sees a body that is a YAML mapping as a second document. The `trust_grants` docstring states this.
+- A case prompt has no fence count. A second block after a clean first block passes. No reader that takes the first block reads a key from it.
+- No oracle for `tools` exists: `claude plugin validate` shows the agent name only. The host reader of a paid pass is unproved. The guard fails closed where it can.
+- The six mutants the critic found in round 1 survive: the values of `MAX_NESTING` and `MAX_LINES`, the `except ValueError` arm of `_prompt_unreadable`, brace-closer counting, the join character of the line scan, and the symlink exemption of `_staged_skill`. They are test gaps, not code defects.
+- A paid `--agent` pass runs no grant check on the 145 verdict prompts. Flagged by instruction in the amendment, not fixed here.
+- Every item in the residual list of log 11 still holds.
+
+## Decision
+
+Accept. Rounds 1 to 5 of this log ran the six seats on the final guard. Round 1 ended with four Accept and two Disagree-and-Commit votes, round 2 with four Accept and two Disagree-and-Commit, round 3 with three Accept, one Disagree-and-Commit, and two Block, round 4 with three Accept, two Disagree-and-Commit, and one Block, and round 5 with six Accept. Every P1 finding of rounds 1 to 4 is fixed at `5752c90a8f`, `ce07113524`, `85491f4f35`, or `61500af55f`, with cases that fail when the check is dropped, or is stated as a limit above. Round 5 reviewed the code as it ships. The grant check ships with Amendment 2026-12-17.
+
