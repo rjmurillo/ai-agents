@@ -3,7 +3,7 @@ type: metrics
 id: gate-latency-w8-results
 title: Results of the paired pre-push latency runs for workstream W8
 created: 2026-12-15
-status: superseded
+status: draft
 ---
 
 # Results of the paired pre-push latency runs for workstream W8
@@ -12,40 +12,35 @@ The method is in `gate-latency-w8.md`. It was committed before any scored run.
 
 ## Paired runs of the whole pre-push hook
 
-The second set is void for the current code. The lock change in
-`7c4e633dfa` (2026-12-16) requires new measurements under the method.
-The figures below describe the historical second set only. On 2026-12-16 the warm Python p95 fell
-from 173.5 s to 61.6 s over 20 kept pairs. Arm B also took 61.6 s at p95
-across all 22 scored pairs. The first set is void. See `gate-latency-w8-set-2.md`
-for the worker startup fix and the registration of the second set.
+The third set met the 120 s target. On 2026-12-17 UTC, the p95 across
+20 warm Python pairs fell from 167.3 s to 56.5 s. Both arms excluded
+`push-ref-policy` as registered. The sample measures the other hook jobs
+on the fixture branches. The real push must run every job.
 
-Arm A used `2638cc2d8e` and arm B used `ca6a89434d` (both 2026-12-15).
-Each sample alternated A and B on the same 48-CPU host. Each report names
-the fixture commit on top of the measured commit. Times cover the hook
-except for the one job excluded in both arms by the method.
+Arm A used `90008e0fa2` and arm B used `dcbacc2a4b` on 2026-12-17 UTC.
+Both ran on one 48-CPU Linux host with Python 3.14.8. Each report names
+the fixture commit on top of its arm. The histories of the two superseded
+sets and the replacement registration are in `gate-latency-w8-set-2.md`.
 
 | Sample | Arm | Scored runs | Kept | p50 (s) | p95 (s) | Min (s) | Max (s) | Every-run p95 (s) | Every-run max (s) |
 |---|---|---|---|---|---|---|---|---|---|
-| `python`, warm | A, before | 22 | 20 | 168.4 | 173.5 | 166.9 | 173.9 | 218.7 | 256.8 |
-| `python`, warm | B, after | 22 | 20 | 55.2 | 61.6 | 54.7 | 62.2 | 61.6 | 62.2 |
-| `python`, cold | A, before | 3 | 3 | 171.8 | not given | 167.8 | 172.5 | not given | 172.5 |
-| `python`, cold | B, after | 3 | 3 | 56.1 | not given | 55.1 | 57.1 | not given | 57.1 |
-| `markdown`, warm | A, before | 5 | 5 | 149.9 | not given | 147.0 | 163.2 | not given | 163.2 |
-| `markdown`, warm | B, after | 5 | 5 | 54.1 | not given | 53.2 | 54.9 | not given | 54.9 |
-| `workflows`, warm | A, before | 5 | 5 | 193.6 | not given | 193.1 | 195.2 | not given | 195.2 |
-| `workflows`, warm | B, after | 5 | 5 | 81.5 | not given | 81.3 | 82.0 | not given | 82.0 |
+| `python`, warm | A, before | 20 | 20 | 165.2 | 167.3 | 163.2 | 169.6 | 167.3 | 169.6 |
+| `python`, warm | B, after | 20 | 20 | 55.0 | 56.5 | 54.3 | 58.2 | 56.5 | 58.2 |
+| `python`, cold | A, before | 3 | 3 | 166.0 | not given | 163.6 | 166.7 | not given | 166.7 |
+| `python`, cold | B, after | 3 | 3 | 55.6 | not given | 54.5 | 55.9 | not given | 55.9 |
+| `markdown`, warm | A, before | 5 | 5 | 146.3 | not given | 144.7 | 154.3 | not given | 154.3 |
+| `markdown`, warm | B, after | 5 | 5 | 53.9 | not given | 52.8 | 61.9 | not given | 61.9 |
+| `workflows`, warm | A, before | 5 | 5 | 190.6 | not given | 190.3 | 195.1 | not given | 195.1 |
+| `workflows`, warm | B, after | 5 | 5 | 81.4 | not given | 81.2 | 82.3 | not given | 82.3 |
 
-- The nearest-rank p95 is the second largest of 20 values. The smaller
-  samples have too few pairs for a p95 claim.
-- The one-minute load exceeded 32 at the end of arm A in warm Python pairs
-  17 and 19 on 2026-12-16. The rule excludes both arms of each pair.
-  Pairs 21 and 22 replaced them. The every-run columns include both exclusions.
-- All 70 scored runs on 2026-12-16 exited 0 with status `complete`. No status
-  changed when the reports were combined. Six warm-up runs also exited 0.
-- Cold Python medians exceeded warm medians by 3.4 s in arm A and 0.9 s in
-  arm B. Only the three local caches listed in the method were cold.
+The nearest-rank p95 is the second largest of the 20 warm Python runs.
+The smaller samples support medians and ranges only. All 66 scored runs
+and six warm-ups on 2026-12-17 exited 0, with no tree changes or discarded
+pairs. Combining the single-run reports changed no run status. The
+instrument records CLI exclusions. The common exclusion here came from
+the environment variable `LEFTHOOK_EXCLUDE`, as the method specifies.
 
-- **Jobs.** The pre-push hook has 25 named jobs in `lefthook.yml` at `ca6a89434d` (2026-12-15). `push-ref-policy`
+- **Jobs.** The pre-push hook has 25 named jobs in `lefthook.yml` at `dcbacc2a4b` (2026-12-17). `push-ref-policy`
   is left out in both arms. Its cost is outside this sample. Three more jobs did not start in the `python`
   class, because their `glob` matches no file of the fixture change:
   `workflow-local-run`, `hook-anchoring-e2e`, and `plugin-load-e2e`. The
@@ -64,39 +59,36 @@ times of each stage and of each gate are in `gate-latency-w8-stages.md`.
 
 ### Load on the host
 
-`gate-latency-w8/load-record.json` has one row per run: the start time, the
-load averages, the running tasks, the CPU pressure, the wait for the start
-rule, the status, and the wall clock. This table sums up the scored runs of 2026-12-16.
+The 2026-12-17 load record includes both arms of each warm-up and scored
+pair. The table covers scored runs. No run ended above the limit of 32.
 
 | Sample | Arm | Runs | Load at start: min, median, max | Running tasks at start: min, median, max | Load at end: max | Seconds waited for the start rule: total |
 |---|---|---|---|---|---|---|
-| `python`, warm | A, before | 22 | 4.24, 6.96, 15.32 | 1, 2, 29 | 64.48 | 45 |
-| `python`, warm | B, after | 22 | 1.60, 4.29, 13.99 | 1, 2, 7 | 23.46 | 285 |
-| `python`, cold | A, before | 3 | 6.04, 8.29, 10.88 | 2, 2, 2 | 5.38 | 0 |
-| `python`, cold | B, after | 3 | 1.82, 4.24, 5.38 | 1, 7, 8 | 10.88 | 0 |
-| `markdown`, warm | A, before | 5 | 3.88, 9.69, 12.26 | 1, 2, 3 | 13.09 | 0 |
-| `markdown`, warm | B, after | 5 | 1.58, 4.59, 13.09 | 1, 2, 8 | 10.78 | 0 |
-| `workflows`, warm | A, before | 5 | 2.28, 3.20, 4.11 | 1, 1, 2 | 1.63 | 0 |
-| `workflows`, warm | B, after | 5 | 1.21, 1.35, 1.63 | 1, 1, 2 | 4.11 | 0 |
-
-The order was fixed. Warm Python runs in arm B started at a lower median
-load than those in arm A. The load rule does not control for this difference.
+| `python`, warm | A, before | 20 | 3.71, 6.72, 12.82 | 1, 2, 4 | 9.87 | 15 |
+| `python`, warm | B, after | 20 | 1.69, 3.77, 9.87 | 1, 2, 11 | 16.01 | 0 |
+| `python`, cold | A, before | 3 | 4.11, 5.06, 7.61 | 1, 2, 3 | 4.32 | 0 |
+| `python`, cold | B, after | 3 | 1.87, 3.54, 4.32 | 1, 2, 2 | 6.68 | 0 |
+| `markdown`, warm | A, before | 5 | 4.27, 5.45, 9.87 | 1, 2, 3 | 4.68 | 0 |
+| `markdown`, warm | B, after | 5 | 1.48, 3.14, 4.47 | 1, 2, 3 | 5.99 | 0 |
+| `workflows`, warm | A, before | 5 | 2.75, 4.15, 6.71 | 1, 2, 3 | 3.79 | 0 |
+| `workflows`, warm | B, after | 5 | 1.29, 1.68, 3.79 | 1, 1, 2 | 6.71 | 0 |
 
 ### The measured commit and later changes
 
-The second set measured `ca6a89434d` (2026-12-15). This command checks for
-later changes to the hook, its environment, the runner or the instrument.
+On 2026-12-17 UTC the remote base advanced during the measurement.
+The fixture commits stayed fixed. The merge of `90008e0fa2..0505272f61`
+on 2026-12-17 UTC changed `pyproject.toml` and `uv.lock` on the method's
+list, updating Semgrep. The merged tree also includes changes to the
+Claude smoke fixture, plugin scanner dependencies and ADR-127 records.
+The full push tests the merged tree. If that push exceeds 120 s, the
+method requires a new measurement of arm B.
+
+To check for later changes outside merges, run the following command.
+The result at `ab027d3078` on 2026-12-17 UTC was empty.
 
 ```text
-git log --oneline --first-parent --no-merges ca6a89434d..HEAD -- lefthook.yml pyproject.toml uv.lock scripts/validation scripts/metrics
+git log --oneline --first-parent --no-merges dcbacc2a4b..HEAD -- lefthook.yml pyproject.toml uv.lock scripts/validation scripts/metrics
 ```
-
-The merge from `origin/main` brought in `2638cc2d8e..90008e0fa2` (2026-12-17 UTC).
-On the method's list the range changes `pyproject.toml`, `uv.lock`,
-`scripts/validation/unused_arguments_baseline.txt` and
-`scripts/validation/validate_review_marker.py`. It leaves `lefthook.yml` and
-the pre-PR gate sequence unchanged. The paired figures apply to the measured
-commits only.
 
 ### Two departures from the method
 
@@ -156,10 +148,14 @@ Limits of this result:
   defects of this branch at that commit, fixed in `9d525bced7` and `ddb0aa20ae`
   (2026-12-15). The other two passed in the whole-suite run at `6cd7e635ad`
   (2026-12-15), which had no failure.
-- **This branch changes no selection file.** This command prints nothing:
+- **Scope of the selection proof.** The selection scripts, hook and test
+  configuration did not change between the sample and the measured arm.
+  The two dependency files changed on main. This sample gives evidence
+  for the recorded seed only. To check the selection code, run the
+  following command. It printed no paths on 2026-12-17.
 
 ```text
-git diff --stat 5e67f010ab..HEAD -- scripts/validation/git_hook_policy.py scripts/validation/testmon_seed.py scripts/validation/testmon_seed_build.py pyproject.toml uv.lock conftest.py tests/conftest.py lefthook.yml
+git diff --stat 5e67f010ab..dcbacc2a4b -- scripts/validation/git_hook_policy.py scripts/validation/testmon_seed.py scripts/validation/testmon_seed_build.py conftest.py tests/conftest.py lefthook.yml
 ```
 
 An earlier run is in `gate-latency-w8/selection-regression-result.json`. It
@@ -179,20 +175,22 @@ The record of that is `gate-latency-w8/pre-pr-one-process-against-workers.json`.
 It holds one hook-mode run of each kind on one clean tree, with the state and
 the time of every gate in both runs:
 
-| Run at `2cf07c690b` (2026-12-16) | Exit | Wall clock (s) | 1-minute load at start | Gate rows |
+| Run at `44196bb78a` (2026-12-17) | Exit | Wall clock (s) | 1-minute load at start | Gate rows |
 |---|---|---|---|---|
-| One process | 0 | 140.6 | 4.95 | 137 |
-| 8 workers | 0 | 27.5 | 1.66 | 137 |
+| One process | 0 | 137.9 | 1.53 | 137 |
+| 8 workers | 0 | 27.0 | 1.47 | 137 |
 
-The two runs gave the same 137 rows in the same order at `2cf07c690b` on 2026-12-16.
-Both had 126 passes, 8 skips and 3 advisory failures. The record names
-the three advisory checks. Neither run had a blocking failure.
-This is the `pre-pr-validation` job alone, not the whole hook. The paired runs
-of the whole hook are the measure of the 120 s target.
+Both runs on 2026-12-17 returned the same 137 gate names in the same
+order with identical states, reasons and finding counts. Each had 126
+passes, eight skips and three advisory failures. The temporary worktree
+check examined 2,831 entries in one process and 2,833 with workers.
+The check reads the live temporary directory. Neither run had a blocking
+failure. This comparison times only the pre-PR job. The paired hook
+runs above determine the 120 s result.
 
-No validator was retired, cached, or moved to CI only. Worker processes cut
-this job by about 113 s with no check removed, so the three other levers were
-not built. Each one costs something that worker processes do not:
+The workers saved 110.9 s in this comparison. All validators kept their
+existing enforcement. The following options would change what a developer
+can verify locally.
 
 | Option | Cost that kept it out |
 |---|---|
@@ -238,7 +236,7 @@ cap. It runs in the CI check `Run Python Tests`.
 | lefthook jobs | Every named job in `lefthook.yml`, in every hook and at every group depth | 77 at `9855c58d7d` (2026-12-15) | 77 |
 
 `9855c58d7d` is a commit of `main` that this branch contains, and the cap test
-names the same commit. Arm A of the second set, `2638cc2d8e` (2026-12-15), is a later commit of
+names the same commit. Arm A of the third set, `90008e0fa2` (2026-12-17), is a later commit of
 `main`; `lefthook.yml` and `scripts/validation/pre_pr_sequence.py` do not
 differ between the two. A count at `1e38b3c41e` on 2026-12-15 gave the same 137 and 77.
 The same test fails on a lefthook job that has no name, and on an entry of a
