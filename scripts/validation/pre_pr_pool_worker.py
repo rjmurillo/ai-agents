@@ -102,6 +102,9 @@ def _held(
 
     Both the descriptor and the Python stream move, so a child process's
     writes are held with the gate's own.
+
+    Raises:
+        BufferError: A direct caller supplied no directory for a large result.
     """
     is_stdout = descriptor == _STDOUT_FD
     redirect = contextlib.redirect_stdout if is_stdout else contextlib.redirect_stderr

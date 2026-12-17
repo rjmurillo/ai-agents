@@ -79,8 +79,13 @@ class _PoolDeadline:
     """One deadline for result waits, refusal cleanup and ordinary shutdown."""
 
     def __init__(self) -> None:
-        self.end = time.monotonic() + POOL_SECONDS
-        self.expired = False
+        self._end = time.monotonic() + POOL_SECONDS
+        self._expired = False
+
+    @property
+    def expired(self) -> bool:
+        """Whether a wait has already exceeded this pool's deadline."""
+        return self._expired
 
     def read(self, future: Future[_T], name: str) -> _T:
         """Wait only for the remaining time, even when the runner catches failures.
@@ -92,12 +97,12 @@ class _PoolDeadline:
             TimeoutError: The pool ran out of time.
         """
         message = f"Worker pool deadline exceeded while waiting for {name}"
-        if self.expired:
+        if self._expired:
             raise TimeoutError(message)
         try:
-            return future.result(timeout=max(0, self.end - time.monotonic()))
+            return future.result(timeout=max(0, self._end - time.monotonic()))
         except TimeoutError as exc:
-            self.expired = True
+            self._expired = True
             raise TimeoutError(message) from exc
 
 
@@ -142,10 +147,10 @@ class PooledGate:
     def __call__(self) -> GateResult:
         try:
             run = self._deadline.read(self._future, self._name)
-        except TimeoutError:
-            # A stalled gate must fail, never start again in the caller.
-            raise
         except Exception as lost:
+            # A stalled gate must fail, never start again in the caller.
+            if self._deadline.expired:
+                raise
             logger.debug("Lost worker result for %s", self._name, exc_info=True)
             # A gate's own raise arrives as data in ``run.error``. A raise here
             # is the transport: the worker died, the pool was stopped, or a
@@ -202,6 +207,7 @@ class GatePool:
             try:
                 self._executor.shutdown(wait=True, cancel_futures=True)
             except BaseException as error:
+                logger.debug("Worker shutdown failed", exc_info=True)
                 done.set_exception(error)
             else:
                 done.set_result(None)

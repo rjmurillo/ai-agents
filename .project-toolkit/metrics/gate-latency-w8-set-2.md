@@ -114,3 +114,11 @@ includes that main commit. Both fixture branch names use the suffix
 counts, load thresholds, failure rules, reporting and percentile method.
 Both arms omit only `push-ref-policy` from the jobs selected by each
 fixture. Record the actual push separately with all applicable jobs enabled.
+
+### Final fixture base before set 4, 2026-12-17 UTC
+
+The count checks found nine rule increases at `1708f33c3e` (2026-12-17).
+The code quality check also flagged mutable deadline state. The commit
+that adds this paragraph corrects those findings and replaces the arm B
+base above. No fixture has been timed for set 4. Arm A and the method
+stay the same.

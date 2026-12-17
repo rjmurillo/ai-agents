@@ -210,13 +210,19 @@ class TestAStartThatRaises:
         monkeypatch.setattr(pre_pr_pool, "POOL_SECONDS", 3.0)
         args = argparse.Namespace(quick=False, pid_dir=str(tmp_path))
         began = time.monotonic()
-        with pytest.raises(TimeoutError, match="worker shutdown"):
+        startup_limit = 2
+        wait_limit = 10
+
+        def exercise_gate() -> None:
             with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, args, 2) as pool:
                 if pool is None:
                     pytest.fail("Expected a worker pool")
                 pool.submit(gates.WAITS_TO_BE_KILLED, _inline)
-                while not list(tmp_path.glob("*.pid")) and time.monotonic() - began < 2:
+                while not list(tmp_path.glob("*.pid")) and time.monotonic() - began < startup_limit:
                     time.sleep(0.02)
                 pool.submit(gates.PASSES, _inline)
-        expect(time.monotonic() - began < 10, "refused submission exceeded the deadline")
+
+        with pytest.raises(TimeoutError, match="worker shutdown"):
+            exercise_gate()
+        expect(time.monotonic() - began < wait_limit, "refused submission exceeded the deadline")
         expect_equal(starts.calls, 2)

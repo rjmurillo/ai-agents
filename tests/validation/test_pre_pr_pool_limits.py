@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import multiprocessing
 import os
 import sys
 import time
 from concurrent.futures import Future
+from operator import is_
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -52,7 +54,7 @@ def test_capture_restores_and_closes_saved_descriptors_on_flush_failure(
     expect_equal([os.fstat(fd) for fd in (1, 2)], before)
     expect_equal(len(saved), 2)
     for descriptor in saved:
-        with pytest.raises(OSError):
+        with pytest.raises(OSError, match=os.strerror(errno.EBADF)):
             os.fstat(descriptor)
 
 
@@ -73,7 +75,7 @@ def test_large_output_streams_without_losing_line_endings(
     expect_equal(isinstance(run.errors, Path), extra > 0)
     future: Future[worker.GateRun] = Future()
     future.set_result(run)
-    expect(pool.PooledGate(future, _never_inline, "output")() is True, "gate failed")
+    expect(is_(pool.PooledGate(future, _never_inline, "output")(), True), "gate failed")
     expect_equal(tuple(capfd.readouterr()), (content, content))
     expect_equal(list(tmp_path.iterdir()), [])
 
@@ -83,24 +85,31 @@ def test_large_output_streams_without_losing_line_endings(
 )
 @pytest.mark.parametrize("read", [True, False])
 def test_deadline_stops_live_workers_on_read_or_shutdown(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, read: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, read: bool
 ) -> None:
     args = argparse.Namespace(quick=False, pid_dir=str(tmp_path))
     monkeypatch.setattr(pool, "POOL_SECONDS", 3.0)
     began = time.monotonic()
-    with pytest.raises(TimeoutError, match="deadline exceeded"):
+    startup_limit = 2
+    wait_limit = 10
+
+    def exercise_gate() -> None:
         with pool.open_gate_pool(gates.REGISTRY, tmp_path, args, 2) as opened:
             if opened is None:
                 pytest.fail("Expected a worker pool")
             blocked = opened.submit(gates.WAITS_TO_BE_KILLED, _never_inline)
-            while not list(tmp_path.glob("*.pid")) and time.monotonic() - began < 2:
+            while not list(tmp_path.glob("*.pid")) and time.monotonic() - began < startup_limit:
                 time.sleep(0.02)
             if read:
                 blocked()
-    expect(time.monotonic() - began < 10, "deadline did not bound the wait")
+
+    with pytest.raises(TimeoutError, match="deadline exceeded"):
+        exercise_gate()
+    expect(time.monotonic() - began < wait_limit, "deadline did not bound the wait")
     (record,) = tmp_path.glob("*.pid")
     pid = int(record.stem)
-    while time.monotonic() - began < 15:
+    cleanup_limit = 15
+    while time.monotonic() - began < cleanup_limit:
         try:
             os.kill(pid, 0)
         except ProcessLookupError:
