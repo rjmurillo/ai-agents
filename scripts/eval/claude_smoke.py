@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Mapping
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from scripts.eval._cli_credential_sources import claude_disk_token
+from ._cli_credential_sources import claude_disk_token
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 def _parent_home(env: Mapping[str, str]) -> Path:
@@ -16,10 +19,16 @@ def _parent_home(env: Mapping[str, str]) -> Path:
 
 
 def github_mcp_config(env: Mapping[str, str]) -> Path | None:
-    """Use the existing file as MCP input only. Never copy expanded PAT headers."""
+    """Use the existing file as MCP input only. Never copy expanded PAT headers.
+
+    Returns:
+        The user configuration path if it registers github, otherwise None.
+    """
     override = env.get("CLAUDE_CONFIG_DIR")
     root = Path(override) if override else _parent_home(env)
     path = root / ".claude.json"
+    if not path.is_file():
+        return None
     try:
         config = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -31,7 +40,11 @@ def github_mcp_config(env: Mapping[str, str]) -> Path | None:
 def claude_env(
     home: Path, source: Mapping[str, str], *, authenticate: bool = True
 ) -> dict[str, str]:
-    """Pin every profile root before launch. Hooks do not control startup cleanup."""
+    """Pin every profile root before launch. Hooks do not control startup cleanup.
+
+    Returns:
+        The child environment with isolated state and optional stored login.
+    """
     home = home.resolve()
     config = home / ".claude"
     config.mkdir(parents=True, exist_ok=True)

@@ -48,7 +48,7 @@ HOOK_E2E_GLOBS: tuple[str, ...] = (
     ".claude/settings.json",
     "scripts/validation/validate_hook_anchoring.py",
     "tests/e2e/test_cli_hook_e2e.py",
-    "tests/e2e/claude_probe.py",
+    "scripts/eval/claude_smoke.py",
     "tests/e2e/copilot_hook_probe.py",
     "tests/e2e/smoke_skip_policy.py",
 )
@@ -73,7 +73,7 @@ PLUGIN_E2E_GLOBS: tuple[str, ...] = (
     "tests/e2e/test_plugin_load_smoke.py",
     "tests/e2e/test_pi_package_smoke.py",
     "tests/e2e/test_claude_hook_discovery_smoke.py",
-    "tests/e2e/claude_probe.py",
+    "scripts/eval/claude_smoke.py",
     "tests/e2e/copilot_hook_probe.py",
     "tests/e2e/smoke_skip_policy.py",
     ".github/workflows/plugin-cli-smoke.yml",

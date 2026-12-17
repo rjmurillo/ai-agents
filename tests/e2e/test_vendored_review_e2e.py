@@ -65,7 +65,8 @@ from pathlib import Path
 import pytest
 
 from scripts.cli_exec import resolve_executable
-from tests.e2e.claude_probe import claude_env
+from scripts.eval.claude_smoke import claude_env
+from tests.e2e.smoke_skip_policy import skip_or_fail_on_claude_block
 from tests.lib.vendored_copy import copy_vendored_entry
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -325,6 +326,7 @@ def test_review_runs_end_to_end_in_vendored_checkout(tmp_path: Path) -> None:
     except subprocess.TimeoutExpired:
         pytest.skip(f"claude /review exceeded {_REVIEW_TIMEOUT_S}s (CLI/infra latency)")
 
+    skip_or_fail_on_claude_block(run, "vendored Claude review")
     # 1. exits without error.
     assert run.returncode == 0, (
         f"/review exited {run.returncode}. "

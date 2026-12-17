@@ -102,6 +102,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import warnings
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -112,7 +113,7 @@ import pytest
 import tomllib
 import yaml
 
-from tests.e2e.claude_probe import claude_env, github_mcp_config
+from scripts.eval.claude_smoke import claude_env, github_mcp_config
 from tests.require_support import require
 from tests.step_mutants import function_mutant_of
 
@@ -4018,6 +4019,131 @@ def test_tool_call_outcome_survives_malformed_events() -> None:
 
 def test_tool_result_text_returns_empty_for_unsupported_content() -> None:
     assert _tool_result_text({"content": 7}) == ""
+
+
+# A real child checks the environment after platform-specific subprocess handling.
+_FAKE_CLAUDE = """
+import json, os, sys, time
+from pathlib import Path
+
+home = Path(os.environ["HOME"])
+profile = Path(os.environ["USERPROFILE"])
+config = Path(os.environ["CLAUDE_CONFIG_DIR"])
+for root in (home / ".claude", profile / ".claude", config):
+    sentinel = root / "projects" / "synthetic" / "old.jsonl"
+    if sentinel.exists() and time.time() - sentinel.stat().st_mtime > 30 * 86400:
+        sentinel.write_text("swept")
+assert home == profile == config.parent
+assert not (config / ".credentials.json").exists()
+assert os.environ["CLAUDE_CODE_OAUTH_TOKEN"] == "test-access"
+assert "test-refresh" not in os.environ.values()
+assert "test-header" not in str(sys.argv)
+assert "test-header" not in os.environ.values()
+assert not (config / ".claude.json").exists()
+source = Path(sys.argv[sys.argv.index("--mcp-config") + 1])
+assert json.loads(source.read_text())["mcpServers"]["github"]["headers"]["X-Test"] == "test-header"
+Path(sys.argv[1]).write_text(str(config), encoding="utf-8")
+print(sys.argv[2])
+"""
+
+
+@pytest.mark.parametrize("custom_config", [False, True])
+def test_github_probe_isolates_cleanup_and_keeps_the_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, custom_config: bool
+) -> None:
+    home, profile, custom = (tmp_path / name for name in ("home", "profile", "custom"))
+    sentinels = []
+    for root in (home / ".claude", profile / ".claude", custom):
+        sentinel = root / "projects" / "synthetic" / "old.jsonl"
+        sentinel.parent.mkdir(parents=True)
+        sentinel.write_text("keep", encoding="utf-8")
+        old = time.time() - 41 * 86400
+        os.utime(sentinel, (old, old))
+        sentinels.append(sentinel)
+
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(profile))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    if custom_config:
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(custom))
+    for key in (
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "ANTHROPIC_BASE_URL",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    parent = profile if os.name == "nt" else home
+    config = custom if custom_config else parent / ".claude"
+    source = (custom if custom_config else parent) / ".claude.json"
+    github = {
+        "type": "http",
+        "url": "https://example.invalid",
+        "headers": {"X-Test": "test-header"},
+    }
+    source.write_text(json.dumps({"mcpServers": {"github": github}}), encoding="utf-8")
+    oauth = {"accessToken": "test-access", "refreshToken": "test-refresh"}
+    (config / ".credentials.json").write_text(
+        json.dumps({"claudeAiOauth": oauth}), encoding="utf-8"
+    )
+    events = [
+        _init_event({"name": "github", "status": "connected"}),
+        *_call_events(result_content="# ai-agents"),
+    ]
+    receipt = tmp_path / "receipt"
+    real_run = _run_cli
+
+    def launch(
+        args: list[str], *, env: dict[str, str], timeout: int, cwd: Path
+    ) -> subprocess.CompletedProcess[str]:
+        require(cwd == REPO_ROOT)
+        require(args == _github_mcp_probe_command("claude", source.resolve()))
+        require(json.loads(args[args.index("--settings") + 1]) == {"disableAllHooks": True})
+        script = [
+            sys.executable,
+            "-c",
+            _FAKE_CLAUDE,
+            str(receipt),
+            "\n".join(map(json.dumps, events)),
+        ]
+        return real_run([*script, *args[1:]], env=env, cwd=cwd, timeout=timeout)
+
+    monkeypatch.setattr(sys.modules[__name__], "resolve_executable", lambda _: "claude")
+    monkeypatch.setattr(sys.modules[__name__], "_run_cli", launch)
+    test_claude_analyst_makes_a_live_github_mcp_read()
+    require(all(path.read_text(encoding="utf-8") == "keep" for path in sentinels))
+    require(not Path(receipt.read_text(encoding="utf-8")).exists())
+
+
+def test_startup_and_grant_checks_use_disposable_profiles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setattr(shutil, "which", lambda _: "claude.cmd")
+    monkeypatch.setattr(sys.modules[__name__], "resolve_executable", lambda _: "claude.cmd")
+    profiles: list[Path] = []
+
+    def capture(
+        args: list[str], *, env: dict[str, str], timeout: int, cwd: Path | None
+    ) -> subprocess.CompletedProcess[str]:
+        require(timeout > 0)
+        require(cwd is None or cwd == REPO_ROOT)
+        config = Path(env["CLAUDE_CONFIG_DIR"])
+        require(config.is_dir() and config != tmp_path)
+        require(config.parent == Path(env["HOME"]) == Path(env["USERPROFILE"]))
+        profiles.append(config)
+        if "--version" not in args:
+            require(args[args.index("--agent") + 1] == "analyst")
+            require("--strict-mcp-config" in args)
+            require(json.loads(args[args.index("--mcp-config") + 1]) == {"mcpServers": {}})
+        event = {"type": "system", "subtype": "init", "tools": ["Read"]}
+        return subprocess.CompletedProcess(args, 0, json.dumps(event), "")
+
+    monkeypatch.setattr(sys.modules[__name__], "_run_cli", capture)
+    require(_probe_cli_startup("claude") is None)
+    require(_claude_init_tools("analyst") == {"Read"})
+    require(profiles[0] != profiles[1])
+    require(not any(path.exists() for path in profiles))
 
 
 def test_installation_doc_documents_the_github_mcp_prerequisite() -> None:

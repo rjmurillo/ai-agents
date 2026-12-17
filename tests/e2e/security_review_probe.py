@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 from typing import NoReturn
 
-from tests.e2e.claude_probe import claude_env
+from scripts.eval.claude_smoke import claude_env
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # smoke_skip_policy lives beside this module; importlib mode does not add the dir.
