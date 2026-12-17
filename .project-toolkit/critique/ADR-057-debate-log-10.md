@@ -67,7 +67,7 @@ Changes after round 4: line 38 now names the search scope, says conditions 2, 4,
 | Analyst | Accept | P1-D closed. P2: say "import directly" in a ledger row. |
 | High-level advisor | Accept | No P0 or P1. P2: the A3 conditions 2, 4, and 5 have no guard (a disclosed gap). |
 
-The P2 notes of round 5 were applied after the votes: "unless the path contains `.project-toolkit/scratch`" in Decision item 4 (line 38), "except as Decision item 5 records" in Consequences, and "import directly" plus the adapter `env=` evidence in the ledger. No seat changed a vote on them.
+The P2 notes of round 5 were applied after the votes: "unless the path contains `.project-toolkit/scratch`" in Decision item 5 (line 38), "except as Decision item 5 records" in Consequences, and "import directly" plus the adapter `env=` evidence in the ledger. No seat changed a vote on them.
 
 ## Dissent and residual items
 
