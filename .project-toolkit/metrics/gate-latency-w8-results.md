@@ -3,7 +3,7 @@ type: metrics
 id: gate-latency-w8-results
 title: Results of the paired pre-push latency runs for workstream W8
 created: 2026-12-15
-status: measured
+status: superseded
 ---
 
 # Results of the paired pre-push latency runs for workstream W8
@@ -12,7 +12,9 @@ The method is in `gate-latency-w8.md`. It was committed before any scored run.
 
 ## Paired runs of the whole pre-push hook
 
-The second set met the 120 s target. On 2026-12-16 the warm Python p95 fell
+The second set is void for the current code. The lock change in
+`7c4e633dfa` (2026-12-16) requires new measurements under the method.
+The figures below describe the historical second set only. On 2026-12-16 the warm Python p95 fell
 from 173.5 s to 61.6 s over 20 kept pairs. Arm B also took 61.6 s at p95
 across all 22 scored pairs. The first set is void. See `gate-latency-w8-set-2.md`
 for the worker startup fix and the registration of the second set.
@@ -82,7 +84,7 @@ load than those in arm A. The load rule does not control for this difference.
 
 ### The measured commit and later changes
 
-The measured commit is `ca6a89434d` (2026-12-15). This command checks for
+The second set measured `ca6a89434d` (2026-12-15). This command checks for
 later changes to the hook, its environment, the runner or the instrument.
 
 ```text

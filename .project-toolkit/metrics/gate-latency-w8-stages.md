@@ -3,12 +3,13 @@ type: metrics
 id: gate-latency-w8-stages
 title: Stage and gate times of the paired pre-push latency runs for workstream W8
 created: 2026-12-15
-status: measured
+status: superseded
 ---
 
 # Stage and gate times of the paired pre-push runs for workstream W8
 
-The second set ran on 2026-12-16 UTC. Arm A used `2638cc2d8e` and arm B
+These historical times cover the second set, before the lock fix in
+`7c4e633dfa` (2026-12-16). The second set ran on 2026-12-16 UTC. Arm A used `2638cc2d8e` and arm B
 used `ca6a89434d` (both 2026-12-15). See `gate-latency-w8-results.md`
 for exclusions, host load and whole-hook times.
 

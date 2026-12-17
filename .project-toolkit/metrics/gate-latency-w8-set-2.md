@@ -3,7 +3,7 @@ type: metrics
 id: gate-latency-w8-set-2
 title: Second set of the paired pre-push latency runs for workstream W8
 created: 2026-12-15
-status: draft
+status: superseded
 ---
 
 # Second set of runs for workstream W8
@@ -61,3 +61,20 @@ set is kept under the name given above.
 
 The comparison of one process against 8 workers, gate by gate, is taken again
 at the last commit that changes a file under `scripts/`.
+
+## Replacement after the lock fix, 2026-12-16
+
+The type suppression in the optional file lock raised the type-ignore count
+from 35 to 36. A worker test raised the count of tests without an assertion
+from 465 to 466. Both checks failed on 2026-12-16 at `49972b3fd6`.
+The fix in `7c4e633dfa` (2026-12-16) changes
+`scripts/validation/base_fetch_lock.py`. Under the original method this
+voids the second set. Its load record and tables remain in the history at
+`49972b3fd6` (2026-12-16).
+
+Use the same method for the replacement runs. Arm A starts at
+`90008e0fa2` (2026-12-17 UTC), the main commit included in arm B. Arm B
+starts at the commit that records this note. Each fixture branch adds
+`-set3` to its existing name to preserve the previous fixtures. Keep
+all load exclusions, failed runs and both p95 figures under the same rules.
+The change to the lock requires this run regardless of the prior result.
