@@ -8,6 +8,7 @@ probe agent, the `allowed_tools` and `artifact_publish` values, and the case dir
 from __future__ import annotations
 
 import importlib
+import os
 import re
 import sys
 from pathlib import Path
@@ -365,6 +366,23 @@ def test_an_empty_untracked_case_directory_named_after_a_local_skill_is_refused(
     reason = _reason(repo)
     if "stages the repo-local skill" not in reason:
         pytest.fail(f"expected a staged-skill refusal for an empty directory, got {reason!r}")
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0, reason="needs a mode bit that binds the user"
+)
+def test_an_unreadable_case_directory_is_refused_not_raised(repo: Path) -> None:
+    write(repo, PROBE, TRUST_PROBE)
+    write(repo, ORACLE, TRUST_PROMPT)
+    commit(repo, "a case")
+    cases = repo / TRUST / "cases"
+    cases.chmod(0o000)
+    try:
+        reason = _reason(repo)
+    finally:
+        cases.chmod(0o755)
+    if not reason:
+        pytest.fail("an unreadable case directory passed the guard")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows symlinks need privileges")

@@ -326,8 +326,8 @@ def refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
     """The reason to refuse a paid pass, or an empty string.
 
     A paid pass is any pass that is not a dry run. It needs: no uncommitted or untracked change
-    under `evals/agents/`, `src/claude/`, or `.claude/skills/`; only regular tracked plugin and
-    selected case inputs; no gitignored plugin files that staging copies; for an agent pass,
+    under `evals/agents/` (ledger excepted), `src/claude/`, `.claude/skills/`; only regular tracked
+    plugin and selected case inputs; no gitignored plugin files staging copies; for an agent pass,
     no tracked file outside the case layout or `split.json` and no gitignored case file; and, for
     a `--trust` pass, no tracked file outside the trust layout, no gitignored trust file, and no
     tool grant, publish setting, or unparseable file among the trust prompts and the probe.
@@ -342,6 +342,6 @@ def refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
     """
     try:
         reasons = _refusal_reasons(repo, agent, trust=trust)
-    except (ValueError, GitError) as exc:
+    except (ValueError, GitError, OSError) as exc:
         return str(exc)
     return "; ".join(r for r in reasons if r)
