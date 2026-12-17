@@ -58,7 +58,7 @@ At 40 tasks and three repeats per arm, the mean-test standard error is `0.298 / 
 
 ## Per-run detail
 
-All 440 executions had the registered model and no isolation hits. The grader reported no infrastructure, ambiguous, or grading failures. The scored tasks fall under the genuine-outcome class. The degraded control hit its client budget on all 40 executions. The grader recorded 38 empty patches and 2 passing patches. The registered gate script included those two passing patches because the runner uses `ok` for parseable client results even when the client exits with an error. Registration line 77 excludes errored executions from the resolved count, so the registered control result is 0/40. The ledger preserves both grader outcomes and client exit codes. This reconciliation leaves both verdicts and the control reading intact.
+All 440 executions had the registered model and no isolation hits. The grader reported no infrastructure, ambiguous, or grading failures. The scored tasks fall under the genuine-outcome class. The degraded control hit its client budget on all 40 executions. The grader recorded 38 empty patches and 2 passing patches. The registered gate script starts with the grader’s resolved IDs and excludes isolation hits. It does not check client exit codes when it counts resolutions. Registration line 77 excludes errored executions from the resolved count, so the registered control result is 0/40. The ledger preserves both grader outcomes and client exit codes. This reconciliation leaves both verdicts and the control reading intact.
 
 | Run | Pass rate | Median input | Median output | Median cache read | Median cache creation | Invalid |
 |---|---:|---:|---:|---:|---:|---:|
