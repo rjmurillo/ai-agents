@@ -52,6 +52,15 @@ def test_absent_or_unrelated_mcp_config(tmp_path: Path) -> None:
         expect_equal(github_mcp_config(source, tmp_path), {})
 
 
+@pytest.mark.parametrize("data", [b"{", b"\xff", b"[]", b'{"projects":1,"mcpServers":"bad"}'])
+def test_invalid_mcp_config_is_unavailable(tmp_path: Path, data: bytes) -> None:
+    source = {"CLAUDE_CONFIG_DIR": str(tmp_path)}
+    (tmp_path / ".claude.json").write_bytes(data)
+    expect_equal(github_mcp_config(source, tmp_path), {})
+    with patch.object(Path, "read_text", side_effect=PermissionError):
+        expect_equal(github_mcp_config(source, tmp_path), {})
+
+
 def test_no_disk_login_for_custom_endpoint_or_version(tmp_path: Path) -> None:
     source = {"CLAUDE_CONFIG_DIR": str(tmp_path)}
     (tmp_path / ".credentials.json").write_text(
@@ -99,6 +108,7 @@ def test_gateway_login_uses_only_the_pair_from_settings(tmp_path: Path) -> None:
         ("https://gateway.invalid", ""),
         ("http://gateway.invalid", "test-auth"),
         ("https://user@gateway.invalid", "test-auth"),
+        ("https://[broken", "test-auth"),
         ("", "test-auth"),
     ],
 )

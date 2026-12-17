@@ -1348,8 +1348,8 @@ def test_claude_analyst_makes_a_live_github_mcp_read() -> None:
 
     The tool-name probes above run with an empty MCP config, so they prove which
     names the loader permits, not that a `github` server backs them. This run
-    keeps the machine's own MCP configuration, issues a real
-    `mcp__github__get_file_contents` read through the analyst agent, and asserts
+    selects a private GitHub registration or lets Claude discover project servers.
+    It issues a `mcp__github__get_file_contents` read through the analyst and asserts
     a non-error result with content. It skips, naming the prerequisite, when no
     connected server called `github` exists: see "GitHub MCP prerequisite" in
     docs/installation.md. It is not a `smoke` test because the CI runners
@@ -1372,7 +1372,7 @@ def test_claude_analyst_makes_a_live_github_mcp_read() -> None:
         _skip_on_claude_block(run, "live github MCP probe")
         raise AssertionError(
             f"claude live github MCP probe failed (rc={run.returncode}). "
-            f"stdout={run.stdout[-600:]!r} stderr={run.stderr[-600:]!r}"
+            f"stdout={_redacted_tail(run.stdout)} stderr={_redacted_tail(run.stderr)}"
         )
     events = _json_events(run)
     init_events = [

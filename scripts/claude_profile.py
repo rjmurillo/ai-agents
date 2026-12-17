@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 Profile = dict[str, Any]
+JsonValue = Profile | list["JsonValue"] | str | int | float | bool | None
 
 
 def _parent_home(env: Mapping[str, str]) -> Path | None:
@@ -21,19 +22,23 @@ def _parent_home(env: Mapping[str, str]) -> Path | None:
     return Path(env[key]) if env.get(key) else None
 
 
+def _mapping(value: JsonValue) -> Profile:
+    return value if isinstance(value, dict) else {}
+
+
 def _read_config(path: Path) -> Profile:
     if not path.is_file():
         return {}
     try:
         config = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
+    except (OSError, ValueError):
         return {}
-    return config if isinstance(config, dict) else {}
+    return _mapping(config)
 
 
 def _github(scope: Profile) -> Profile:
-    servers = scope.get("mcpServers") or {}
-    return servers.get("github") or {}
+    servers = _mapping(scope.get("mcpServers"))
+    return _mapping(servers.get("github"))
 
 
 def github_mcp_config(env: Mapping[str, str], cwd: Path) -> Profile:
@@ -45,10 +50,10 @@ def github_mcp_config(env: Mapping[str, str], cwd: Path) -> Profile:
     override = env.get("CLAUDE_CONFIG_DIR")
     root = Path(override) if override else _parent_home(env)
     config = _read_config(root / ".claude.json") if root else {}
-    projects = config.get("projects") or {}
+    projects = _mapping(config.get("projects"))
     checkout = cwd.resolve()
     local = projects.get(str(checkout)) or projects.get(checkout.as_posix())
-    if server := _github(local or {}):
+    if server := _github(_mapping(local)):
         return server
     if _github(_read_config(cwd / ".mcp.json")):
         return {}
@@ -61,7 +66,10 @@ def _gateway(values: Profile) -> dict[str, str]:
     token = values.get("ANTHROPIC_AUTH_TOKEN")
     if not (isinstance(url, str) and isinstance(token, str) and token.strip()):
         return {}
-    endpoint = urlsplit(url)
+    try:
+        endpoint = urlsplit(url)
+    except ValueError:
+        return {}
     local = endpoint.hostname in {"localhost", "127.0.0.1", "::1"}
     secure = endpoint.scheme == "https" or (local and endpoint.scheme == "http")
     if secure and endpoint.hostname and endpoint.username is None:
@@ -89,7 +97,7 @@ def claude_login(source: Mapping[str, str]) -> dict[str, str]:
     if not root:
         return {}
     settings = _read_config(root / "settings.json")
-    values = settings.get("env") or {}
+    values = _mapping(settings.get("env"))
     if "ANTHROPIC_BASE_URL" in values:
         return _gateway(values)
     for key in ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"):
