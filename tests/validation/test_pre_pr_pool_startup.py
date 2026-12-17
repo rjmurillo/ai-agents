@@ -5,10 +5,11 @@ from __future__ import annotations
 import argparse
 import os
 import signal
+import tempfile
 import threading
 import time
 from concurrent.futures import Future
-from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
@@ -18,6 +19,9 @@ from scripts.validation import pre_pr_pool as pool
 from scripts.validation import pre_pr_pool_worker as worker
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _ARGS = argparse.Namespace(quick=False)
 _POSIX = pytest.mark.skipif(os.name != "posix", reason="worker startup requires POSIX")
@@ -63,25 +67,29 @@ def test_launch_deadline_interrupts_a_blocked_submit_inside_the_executor_lock(
     executor = Mock()
     guard = 2.0
 
-    def stall(*_args: object) -> None:
+    def stall() -> None:
         with lock:
             time.sleep(guard)
 
     def terminate() -> None:
         expect(not lock.locked(), "Startup must release the lock before termination")
 
-    executor.submit.side_effect = stall
+    executor.submit.side_effect = lambda *_args: stall()
     executor.terminate_workers.side_effect = terminate
     monkeypatch.setattr(pool, "ProcessPoolExecutor", Mock(return_value=executor))
     monkeypatch.setattr(pool, "POOL_SECONDS", 0.1)
     old = signal.getsignal(signal.SIGALRM)
     before = signal.getitimer(signal.ITIMER_REAL)
     began = time.monotonic()
-    with pytest.raises(TimeoutError, match="startup"):
+
+    def launch() -> None:
         with pool.open_gate_pool(gates.REGISTRY, tmp_path, _ARGS, 2) as opened:
             if opened is None:
                 pytest.fail("Expected a pool")
             opened.submit(0, lambda: False)
+
+    with pytest.raises(TimeoutError, match="startup"):
+        launch()
     expect(time.monotonic() - began < guard, "Startup stayed blocked")
     executor.terminate_workers.assert_called_once()
     expect_equal(signal.getsignal(signal.SIGALRM), old)
@@ -91,7 +99,7 @@ def test_launch_deadline_interrupts_a_blocked_submit_inside_the_executor_lock(
 
 
 @pytest.mark.parametrize("passed", [True, False])
-def test_compact_worker_output_spills_and_closes(
+def test_compact_worker_output_spills_and_cleans_the_worker_file(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -104,13 +112,12 @@ def test_compact_worker_output_spills_and_closes(
     future: Future[worker.GateRun] = Future()
     future.set_result(worker.GateRun(value=passed, output=path, errors="", seconds=1.0))
     callback = pool.PooledGate(future, lambda: False, "large")
-    held = pre_pr.HeldOutput(True, "large")
-    monkeypatch.setattr(pre_pr, "HeldOutput", lambda *_args: held)
+    disk = Mock(wraps=tempfile.TemporaryFile)
+    monkeypatch.setattr(tempfile, "TemporaryFile", disk)
     state = pre_pr.ValidationState(compact=True)
     expect_equal(pre_pr.run_validation("large", state, callback), passed)
     expect(not path.exists(), "The worker spill survived replay")
-    expect(getattr(held._buffer, "_rolled", False), "Compact output remained in memory")
-    expect(getattr(held._buffer, "closed", False), "Compact file stayed open")
+    disk.assert_called_once()
     text = capsys.readouterr().out
     if passed:
         expect_equal(text, "")
@@ -118,10 +125,12 @@ def test_compact_worker_output_spills_and_closes(
         expect(marker in text, "Failure lost worker output")
 
 
-def test_timeout_duration_is_reported_as_wait_time(capsys: pytest.CaptureFixture[str]) -> None:
+def test_timeout_duration_is_reported_as_wait_time(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
     state = pre_pr.ValidationState(compact=True)
+    monkeypatch.setattr(pool, "POOL_SECONDS", 0.0)
     deadline = pool.PoolDeadline()
-    deadline._end = time.monotonic()
     for name in ("expired", "interrupted"):
         callback = pool.PooledGate(Future(), lambda: True, name, deadline)
         expect(not pre_pr.run_validation(name, state, callback), "Timeout accepted")

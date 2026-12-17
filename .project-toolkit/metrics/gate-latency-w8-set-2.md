@@ -200,3 +200,12 @@ suffix `-set6`. Keep the fixture edits, alternating order, samples,
 load rules, failure rules and percentile calculations. Both arms omit
 only `push-ref-policy` from jobs selected by each fixture. Report the
 real push time separately in the pull request.
+
+### Final fixture base before set 6, 2026-12-17 UTC
+
+The full pre-PR check at `e211b3294c` (2026-12-17) found increases
+in 13 lint rules before any timed run. The commit adding this paragraph
+corrects the worker and test code and replaces that commit as arm B.
+Arm A stays at `3d741045c3` (2026-12-17). Use the suffix `-set6b`
+for both arms to keep the unused branches intact. No sample or decision
+rule changes.

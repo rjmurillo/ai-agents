@@ -261,6 +261,7 @@ class TestNoPool:
             expect(pool is None, "pool is None")
 
     @staticmethod
+    @pytest.mark.skipif(os.name != "posix", reason="only POSIX requests a worker context")
     @pytest.mark.parametrize("error", [ValueError("cannot find context"), OSError("no processes")])
     def test_a_platform_that_cannot_start_workers_opens_no_pool_and_says_so(
         monkeypatch: pytest.MonkeyPatch,

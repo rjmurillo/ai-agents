@@ -82,6 +82,9 @@ def _replay(stream: str | Path, destination: TextIO) -> None:
 class PoolTimeoutError(TimeoutError):
     """A pool deadline expired without a gate completion time."""
 
+    def __init__(self, phase: str) -> None:
+        super().__init__(f"Worker pool deadline {phase}")
+
 
 class PoolDeadline:
     """One deadline for startup, result waits and shutdown."""
@@ -105,11 +108,14 @@ class PoolDeadline:
 
         Yields:
             One bounded call to the executor.
+
+        Raises:
+            RuntimeError: The caller cannot lend the startup alarm.
         """
 
         def interrupt(_signum: int, _frame: FrameType | None) -> None:
             self._expired = True
-            message = "Worker pool deadline exceeded during startup"
+            message = "exceeded during startup"
             raise PoolTimeoutError(message)
 
         start = time.monotonic()
@@ -152,9 +158,9 @@ class PoolDeadline:
             return future.result(timeout=remaining)
         except TimeoutError as exc:
             if self._expired:
-                message = f"Worker pool deadline interrupted {name} before its result was available"
+                message = f"interrupted {name} before its result was available"
             else:
-                message = f"Worker pool deadline exceeded while waiting for {name}"
+                message = f"exceeded while waiting for {name}"
             self._expired = True
             raise PoolTimeoutError(message) from exc
 
@@ -246,6 +252,15 @@ class GatePool:
         self._deadline = PoolDeadline()
         self._closed = False
 
+    def _drain(self, done: Future[None]) -> None:
+        try:
+            self._executor.shutdown(wait=True, cancel_futures=True)
+        except BaseException as error:
+            logger.debug("Worker shutdown failed", exc_info=True)
+            done.set_exception(error)
+        else:
+            done.set_result(None)
+
     def close(self, *, abort: bool = False) -> None:
         """Drain even jobs queued before a submission error, within the shared deadline."""
         if self._closed:
@@ -256,17 +271,10 @@ class GatePool:
             return
         done: Future[None] = Future()
 
-        def drain() -> None:
-            try:
-                self._executor.shutdown(wait=True, cancel_futures=True)
-            except BaseException as error:
-                logger.debug("Worker shutdown failed", exc_info=True)
-                done.set_exception(error)
-            else:
-                done.set_result(None)
-
         try:
-            threading.Thread(target=drain, name="pre-pr-drain", daemon=True).start()
+            threading.Thread(
+                target=self._drain, args=(done,), name="pre-pr-drain", daemon=True
+            ).start()
         except (RuntimeError, OSError) as error:
             self._executor.terminate_workers()
             note(f"--jobs: cannot start shutdown thread ({type(error).__name__}). Stopped workers.")
@@ -301,11 +309,10 @@ class GatePool:
         The caller starts in workers only gates that do not rewrite the tree
         (``pre_pr_jobs``), so the two runs read the same files.
 
+        A startup timeout fails the run even when submission has queued work.
+
         Returns:
             A callable that waits for the gate or executes it locally.
-
-        Raises:
-            PoolTimeoutError: Launch exceeded its deadline.
         """
         if self._closed:
             return inline
@@ -314,9 +321,9 @@ class GatePool:
                 future = self._executor.submit(
                     run_gate, self._registry, index, self._repo_root, self._args, self._directory
                 )
-        except PoolTimeoutError:
-            raise
         except Exception as refused:
+            if self._deadline.expired:
+                raise
             logger.debug("Pool submission failed for gate %s", index, exc_info=True)
             note(
                 f"--jobs: the worker pool takes no more gates ({type(refused).__name__}); "
@@ -373,12 +380,13 @@ def open_gate_pool(
     if jobs <= 1:
         yield None
         return
+    if os.name != "posix" or threading.current_thread() is not threading.main_thread():
+        note("--jobs: worker startup needs the POSIX main thread. Running serially.")
+        yield None
+        return
     with contextlib.ExitStack() as stack:
         try:
             context = multiprocessing.get_context("spawn")
-            if os.name != "posix" or threading.current_thread() is not threading.main_thread():
-                message = "worker startup needs the POSIX main thread"
-                raise ValueError(message)
             directory = stack.enter_context(tempfile.TemporaryDirectory(prefix="pre-pr-"))
             executor = ProcessPoolExecutor(
                 max_workers=jobs,

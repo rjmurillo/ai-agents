@@ -13,11 +13,28 @@ import contextlib
 import sys
 import tempfile
 import threading
-from types import TracebackType
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
+    from types import TracebackType
 
 #: Seconds a held gate may run before its name is printed anyway.
 SLOW_AFTER_SECONDS = 30.0
 _BUFFER_BYTES = 64 * 1024
+
+
+@contextlib.contextmanager
+def _spool() -> Generator[tempfile.SpooledTemporaryFile[str], None, None]:
+    """Keep small output in memory and close any spill file after the verdict.
+
+    Yields:
+        A text stream that preserves the gate's line endings.
+    """
+    with tempfile.SpooledTemporaryFile(
+        max_size=_BUFFER_BYTES, mode="w+", encoding="utf-8", errors="surrogatepass", newline=""
+    ) as stream:
+        yield stream
 
 
 class HeldOutput:
@@ -39,17 +56,8 @@ class HeldOutput:
     def __init__(self, enabled: bool, label: str = "") -> None:
         self._label = label
         self._stdout = sys.stdout
-        self._buffer = (
-            tempfile.SpooledTemporaryFile(
-                max_size=_BUFFER_BYTES,
-                mode="w+",
-                encoding="utf-8",
-                errors="surrogatepass",
-                newline="",
-            )
-            if enabled
-            else None
-        )
+        self._files = contextlib.ExitStack()
+        self._buffer = self._files.enter_context(_spool()) if enabled else None
         self._redirect = (
             contextlib.redirect_stdout(self._buffer) if self._buffer is not None else None
         )
@@ -89,13 +97,12 @@ class HeldOutput:
 
     def discard(self) -> None:
         """Close the spool without printing a quiet gate."""
-        if self._buffer is not None:
-            self._buffer.close()
+        self._files.close()
 
     def release(self) -> None:
         """Write everything held to the real stdout."""
-        if self._buffer is not None:
-            with self._buffer as stream:
-                stream.seek(0)
-                while chunk := stream.read(_BUFFER_BYTES):
+        with self._files:
+            if self._buffer is not None:
+                self._buffer.seek(0)
+                while chunk := self._buffer.read(_BUFFER_BYTES):
                     self._stdout.write(chunk)
