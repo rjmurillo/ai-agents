@@ -167,9 +167,9 @@ def _trust_reasons(repo: Path) -> list[str]:
         The layout reason and the grant reason, each present only when it applies.
     """
     stray = _trust_unbound(repo)
-    grants = trust_grants(
-        repo, _nul_split(_git(repo, "ls-files", "-z", "--", "evals/agents/_trust/"))
-    )
+    tree = "evals/agents/_trust/"
+    grants = trust_grants(repo, _nul_split(_git(repo, "ls-files", "-z", "--", tree)))
+    found_grants = f"({len(grants)} found): {grants[:5]}"
     return [
         reason
         for found, reason in (
@@ -179,8 +179,7 @@ def _trust_reasons(repo: Path) -> list[str]:
             ),
             (
                 grants,
-                "evals/agents/_trust/ grants a tool or publication, or holds a file that cannot "
-                f"be read ({len(grants)} found): {grants[:5]}",
+                f"{tree} grants a tool or publication, or holds an unreadable file {found_grants}",
             ),
         )
         if found

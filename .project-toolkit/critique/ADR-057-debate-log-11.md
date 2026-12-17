@@ -146,6 +146,7 @@ Run on 2026-12-17 at `a4eb71693e`, where only docs differ from the head of this 
 - `uv run pytest` over `tests/validation/` and six touched test files: 15650 passed, 10 skipped. The two grant and layout test files pass on Python 3.14.8 and 3.15.2 (100 passed each), with `PYTHONINTMAXSTRDIGITS` set to 0, 640, and 4300, and the grant file passed with a recursion limit of 200 and of 1,000,000 at `cc91441e20`.
 - `ruff check .`, `ruff format --check .`, and `mypy` on `skill_rewrite_owner_read.py`, `skill_rewrite_trust_grants.py`, `run_guards.py`, and `skill_cases.py`: exit 0.
 - `check_adr_lifecycle`, `generate_adr_index --check`, `build_all.py --check`, `citation_reverse_pass`, and `check_skill_rewrite_evidence` (0 findings): exit 0.
+- `pre_pr.py` at `9f52fa260e` failed the Count Ratchets gate: six anti-slop ruff counts rose against the merge base, all from test code and one error label. A later commit moved the timing test onto the public guard, named its time bound, documented two return values, and shortened the label in `skill_rewrite_owner_read.py`. No seat reviewed that commit. The test and mutation counts above did not change, and the backtracking mutation still fails 2 of 100 tests.
 - Results of `code-qualities-assessment` and `pre_pr.py` at the final head are in the PR body.
 
 ## Dissent and residual items
