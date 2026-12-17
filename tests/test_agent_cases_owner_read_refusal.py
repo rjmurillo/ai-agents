@@ -189,6 +189,24 @@ def test_a_trust_pass_with_a_dirty_tree_exits_2(
         pytest.fail("a refused trust pass built a root")
 
 
+def test_a_trust_pass_with_a_stray_trust_file_exits_2(
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write(repo, "evals/agents/_trust/notes.md", "stray")
+    commit(repo, "stray trust file")
+    monkeypatch.setattr(run, "REPO", repo)
+    monkeypatch.setattr(run, "_skills_run", lambda: pytest.fail("the runner was loaded"))
+    code = run.main(_argv(tmp_path, "--trust", dry=False))
+    err = capsys.readouterr().err
+    if code != run.EXIT_CONFIG or "outside the trust layout" not in err:
+        pytest.fail(f"exit {code}, stderr {err!r}")
+    if (tmp_path / "work/root").exists():
+        pytest.fail("a refused trust pass built a root")
+
+
 def test_a_dry_run_is_never_refused_for_a_dirty_tree(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

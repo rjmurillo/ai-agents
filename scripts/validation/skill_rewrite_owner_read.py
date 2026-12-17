@@ -26,8 +26,10 @@ _BOUND = re.compile(r"evals/agents/[^_/][^/]*/verdict-[^/]+/(?:prompt\.md|grader
 # Allowed tracked layout for `evals/agents/_trust/`: the probe agent that `build_trust_root` copies,
 # and the prompt and graders of each trust case. test_trust_probe_name_matches_the_runner pins
 # the probe name to `TRUST_AGENT` in `evals/agents/run.py`.
+_TRUST_NAME = r"[A-Za-z0-9][A-Za-z0-9_.-]*"
 _TRUST_BOUND = re.compile(
-    r"evals/agents/_trust/(?:agents/zz-probe\.md|cases/[^/]+/(?:prompt\.md|graders/[^/]+\.md))"
+    rf"evals/agents/_trust/(?:agents/zz-probe\.md|cases/{_TRUST_NAME}/"
+    rf"(?:prompt\.md|graders/{_TRUST_NAME}\.md))"
 )
 _GUARDED = ("evals/agents", "src/claude", ".claude/skills")
 # test_plugin_exclusions_match_the_stager pins this to SCRATCH_IGNORE in the adapter.
@@ -83,8 +85,10 @@ def _trust_unbound(repo: Path) -> list[str]:
     """Tracked files under `evals/agents/_trust/` outside the allowed trust layout.
 
     The retired owner-read hash was the only check that bound this tree. `build_trust_root`
-    copies `_trust/cases/` whole, so a tracked file outside the layout reaches the session. This
-    guard reads `git ls-files -z`, like `_unbound`.
+    copies `_trust/cases/` whole and the one probe file. The layout is stricter than that copy:
+    it also refuses a tracked file the stager never copies, so the tree stays one known shape.
+    It is an allowlist, so an empty tree or a missing probe passes here and fails in the copy.
+    This guard reads `git ls-files -z`, like `_unbound`.
 
     Returns:
         The repository paths of those files.

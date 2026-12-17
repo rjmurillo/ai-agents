@@ -41,6 +41,16 @@ def _trust_reason(tmp_path: Path) -> str:
     return str(guard.refusal(tmp_path, None, trust=True))
 
 
+def test_a_legitimate_non_ascii_case_path_is_not_refused(tmp_path: Path) -> None:
+    _init_repo(tmp_path)
+    write(tmp_path, "evals/agents/qa/verdict-S\u00e9/prompt.md", "prompt")
+    write(tmp_path, "evals/agents/qa/verdict-S\u00e9/graders/caf\u00e9.md", "grader")
+    commit(tmp_path, "non-ascii case")
+    reason = str(guard.refusal(tmp_path, "qa", trust=False))
+    if reason:
+        pytest.fail(f"refused a legitimate non-ASCII case path: {reason!r}")
+
+
 def test_a_non_ascii_trust_file_is_refused_unquoted(tmp_path: Path) -> None:
     _init_repo(tmp_path)
     write(tmp_path, "evals/agents/_trust/cases/oracle/caf\u00e9.md", "extra")
@@ -108,8 +118,11 @@ def test_a_trust_pass_lists_at_most_five_stray_files(tmp_path: Path) -> None:
 def test_trust_probe_name_matches_the_runner() -> None:
     runner = (Path(__file__).resolve().parents[2] / "evals" / "agents" / "run.py").read_text()
     match = re.search(r'^TRUST_AGENT = "([^"]+)"$', runner, re.MULTILINE)
-    if match is None or f"agents/{match.group(1)}\\.md" not in guard._TRUST_BOUND.pattern:
-        pytest.fail(f"_TRUST_BOUND does not name the runner probe {match and match.group(1)!r}")
+    if match is None:
+        pytest.fail("evals/agents/run.py defines no TRUST_AGENT")
+    probe = f"evals/agents/_trust/agents/{match.group(1)}.md"
+    if not guard._TRUST_BOUND.fullmatch(probe):
+        pytest.fail(f"_TRUST_BOUND does not allow the runner probe {probe}")
 
 
 def test_the_tracked_trust_tree_matches_the_allowed_layout() -> None:
@@ -117,3 +130,54 @@ def test_the_tracked_trust_tree_matches_the_allowed_layout() -> None:
     stray = guard._trust_unbound(repo_root)
     if stray:
         pytest.fail(f"the tracked _trust tree holds files outside the layout: {stray}")
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "evals/agents/_trust/cases/my case/prompt.md",
+        "evals/agents/_trust/cases/-flag/prompt.md",
+        "evals/agents/_trust/cases/oracle/graders/.hidden-name.md",
+        "evals/agents/_trust/cases/oracle/graders/two words.md",
+    ],
+)
+def test_a_trust_name_outside_the_safe_character_set_is_refused(tmp_path: Path, rel: str) -> None:
+    _init_repo(tmp_path)
+    write(tmp_path, rel, "extra")
+    commit(tmp_path, "unsafe trust name")
+    reason = _trust_reason(tmp_path)
+    if "outside the trust layout" not in reason:
+        pytest.fail(f"expected a trust layout refusal for {rel!r}, got {reason!r}")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows cannot create these names")
+def test_a_newline_in_a_trust_file_name_is_refused(tmp_path: Path) -> None:
+    _init_repo(tmp_path)
+    write(tmp_path, "evals/agents/_trust/cases/oracle/graders/a\nb.md", "extra")
+    commit(tmp_path, "newline name")
+    reason = _trust_reason(tmp_path)
+    if "outside the trust layout" not in reason:
+        pytest.fail(f"expected a trust layout refusal for a newline name, got {reason!r}")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows symlinks need privileges")
+def test_a_tracked_symlink_at_an_allowed_trust_name_is_refused(tmp_path: Path) -> None:
+    _init_repo(tmp_path)
+    link = tmp_path / "evals/agents/_trust/cases/oracle/graders/token.md"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(tmp_path / "evals/agents/_trust/cases/oracle/prompt.md")
+    commit(tmp_path, "symlink grader")
+    reason = _trust_reason(tmp_path)
+    if "non-regular" not in reason or "outside the trust layout" in reason:
+        pytest.fail(f"expected the regular-input refusal, got {reason!r}")
+
+
+def test_an_empty_trust_tree_passes_the_layout_check(tmp_path: Path) -> None:
+    """The layout is an allowlist: a missing probe fails later, in `build_trust_root`."""
+    git(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, "config", "user.email", "test@example.com")
+    git(tmp_path, "config", "user.name", "Test")
+    write(tmp_path, "src/claude/.claude-plugin/plugin.json", "{}")
+    commit(tmp_path, "no trust tree")
+    if guard._trust_unbound(tmp_path):
+        pytest.fail("an empty trust tree was listed as stray")
