@@ -79,7 +79,7 @@ starts at the commit that records this note. Each fixture branch adds
 all load exclusions, failed runs and both p95 figures under the same rules.
 The change to the lock requires this run regardless of the prior result.
 
-### Final fixture bases for set 3, 2026-12-17 UTC
+### Fixture bases for set 3, 2026-12-17 UTC
 
 Before any set 3 run, the count checks required further worker changes.
 Commit `f9a618a680` cleared the anti-slop increases and `82c8eeda78` brought
@@ -92,3 +92,9 @@ their branch names and arm B base.
 - Both use the suffix `-set3b` to preserve the unused fixture branches.
   The fixture edits, sample order, load rules, and reporting rules stay
   as specified in `gate-latency-w8.md`.
+
+The reverse citation check found two shifted references before measurement.
+Commit `dcbacc2a4b3c8250c7c42674a12b71bc396704c4` (2026-12-17 UTC)
+corrected them, including one inside the validation directory. This is
+the new arm B base. Both arms now use `-set3c`. No set 3 or set 3b
+fixture was timed. Arm A and the method are unchanged.
