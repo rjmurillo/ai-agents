@@ -343,7 +343,7 @@ exact string have now drifted three times: an earlier revision said lines 86 and
 `dependencies` validator above them in this very change moved them again. Five of six seats read that comment as a standing platform law and
 blocked on it. The forbidden-key check applies when the resolved manifest
 path ends in one of the three patterns in `_is_repo_marketplace_manifest`.
-For example, the check applies to `example/src/claude/.claude-plugin/plugin.json`.
+One such ending is `src/claude/.claude-plugin/plugin.json`.
 
 ### 4. Milestoned, with M5 as the contract-breaking step
 
