@@ -72,7 +72,7 @@ Changes after round 4: `refusal` catches `OSError` and a test covers an unreadab
 
 Change after the full `tests/validation/` run: `test_every_module_the_gate_and_both_runners_load_is_a_judge_path` failed because the guard imports `scripts/eval/skill_cases.py` and no judge path covered it. `JUDGE_PATHS` in `check_skill_rewrite_evidence.py` gains that module (line 320). Three seats had noted the parser sat outside `JUDGE_PATHS`; the test made the gap a failure.
 
-Change after `pre_pr.py`: the Count Ratchets step failed on the guard code (taste complexity of `_refusal_reasons`, and the ruff and scb counts PLR0911, EM102, TRY003, RUF039, `is-true-false-strict`, `verbose-list-append-loop`). The guard now checks that a prompt parses in `_prompt_unreadable`, applies the key and value checks in `_prompt_problem`, and loads the probe in `_load_probe`, checks a list of problems, builds the findings in a comprehension through `_file_grant`, moves the `_trust` reasons into `_trust_reasons`, builds exception messages in a variable, writes the break pattern as a raw string, and compares the publish flag with `json.dumps(...) != "false"`, which refuses `0` and `"false"` as well as `true`. Five further scb counts (`generic-with-any`, `isinstance-bool-exclusion`, `object-type-annotation`, `type-equality`, `defensive-if-return-same`) rose in the first two refactors and were cleared by dropping the typed mapping and the type tests. Behavior is unchanged: the same 73 tests pass and the same five mutations fail 2, 1, 43, 1, and 1 tests, and a sixth mutation that lets `artifact_publish: 0` pass fails 1. The ledger and the amendment cite the new lines.
+Change after `pre_pr.py`: the Count Ratchets step failed on the guard code. The failing counts were the taste complexity of `_refusal_reasons`, and the ruff and scb counts PLR0911, EM102, TRY003, RUF039, `is-true-false-strict`, and `verbose-list-append-loop`. The guard now splits into these parts. `_prompt_unreadable` checks that a prompt parses. `_prompt_problem` applies the key and value checks. `_load_probe` loads the probe. The guard checks a list of problems and builds the findings in a comprehension through `_file_grant`. `_trust_reasons` holds the `_trust` reasons. Exception messages are built in a variable, and the break pattern is a raw string. The publish flag is compared with `json.dumps(...) != "false"`, which refuses `0` and `"false"` as well as `true`. Five further scb counts rose in the first two refactors: `generic-with-any`, `isinstance-bool-exclusion`, `object-type-annotation`, `type-equality`, and `defensive-if-return-same`. Dropping the typed mapping and the type tests cleared them. Behavior is unchanged: the same 73 tests pass. The same five mutations fail 2, 1, 43, 1, and 1 tests. A sixth mutation that lets `artifact_publish: 0` pass fails 1. The ledger and the amendment cite the new lines.
 
 Changes after `/review` round 1 (head `4143dc29ae`), made with no panel round: the review found the grant check made `skill_rewrite_owner_read.py` too large, too coupled, and too low on cohesion. The check moved to `skill_rewrite_trust_grants.py`, and `_trust_reasons` calls `trust_grants`. `skill_cases.frontmatter_lines` is now the one fence reader, and the guard takes its keys from it. `test_the_trust_prompt_keys_match_the_converter_output` pins the key set to the committed agent prompts, so the key set is no longer a hand copy. `refusal` returns the exception type name when a caught error has no message. The committed-tree test copies bytes. The grant tests moved to `test_skill_rewrite_trust_grants.py` behind shared helpers, because the paths test file lost non-redundancy and coupling points. The amendment says three checks go beyond the brief (the key allowlist, the line-break scan, the staged-skill check) and that only a local pass runs the staged-skill check. The ledger no longer carries the mutation miscount note: at `468435bcd1` the third mutation was reported as 41 failed tests, and the analyst's count of the test file gave 42, and 43 with the next test. Mutation results at `a6a0d85c9a`: 2, 1, 43, 1, 1, 1, 1, and 18 failed tests of 75 for the eight mutations listed in the ledger.
 
@@ -91,14 +91,33 @@ State under review: `affae4e143`, covering the module split, the shared fence re
 
 The advisor point on scope is accepted: the amendment names the key allowlist, the line-break scan, and the staged-skill check as beyond the brief. The PR body repeats it.
 
+## CI failure after round 5
+
+CI failed at `80effe3194`: `Run Python Tests` and `pytest (split-1)` failed on `test_a_trust_file_that_grants_or_fails_to_parse_is_refused[deep-json]` (run 50137277291, also on a rerun). The refusal held, but its reason was the grant text, not the nesting text the test expects. 12372 other tests in that split passed.
+
+The interpreter version did not explain it. The CI log shows Python 3.14.8, the version of the local run, and the case passed locally plain, with `--cov`, and with `-n 4 --cov`. The CI failure did not reproduce with the old code at the default recursion limit. The symptom did reproduce under one condition: with the recursion limit at 1,000,000 on a thread with a 512 MB stack, the old code parsed the 100000-deep value, and four cases (`deep-json`, `json-over-limit`, `probe-deep`, `probe-over-limit`) failed with another reason. The new code passed the same run. This shows one way to produce the symptom. It does not show that the CI worker had that condition, so the CI cause is unproved.
+
+Change at `354bbb3559`: `_too_deep` counts the brackets of the frontmatter text against `MAX_NESTING` (32) before any parser runs. It covers case prompts (`_prompt_unreadable`) and the probe (`_load_probe`). The `RecursionError` arms stay as a backstop with the same message. Cases `json-over-limit`, `json-at-limit`, and `probe-over-limit` pin the limit. `deep-json` and `probe-deep` stay.
+
+Panel round 6 reviewed that change with the six seats (architect, critic, independent thinker, security, analyst, high-level advisor), P0 and P1 only. No seat found a P0. Security and the independent thinker voted Accept. The architect, critic, analyst, and high-level advisor voted Disagree-and-Commit on P1 findings, all handled:
+
+| Seat | P1 finding | Handling |
+|---|---|---|
+| Architect | The count sees brackets only. A 400-level block-style YAML mapping in the probe passes at a recursion limit of 1,000,000 and refuses at the default, so that case depends on the interpreter. The accepted probe grants nothing. | Scoped in the amendment and the ledger to bracket nesting. The probe gap is a stated limit. |
+| Critic | The ledger count for the `artifact_publish` mutation did not reproduce as worded. Letting `0` pass alone fails 1 test, and a count of 2 needs a mutation that also passes an absent key. | The ledger lists both mutations with their counts. |
+| Analyst | The gates lead sentence said "final" for figures run at `affae4e143`. | The gates were re-run on the final tree and the section is rewritten. |
+| High-level advisor | "Which the host decides" was stated as fact while the cause is unproved. The residual list missed three limits. No test pinned that the probe fence scan agrees with the loader. | Reworded as a hypothesis. Three residual items added. Two cases added at `616bd9f7cf`: a probe closed by a four-dash fence, and brackets after the closing fence. |
+
+Mutation results at `616bd9f7cf` over 80 tests of both files: 2, 1, 47, 1, 1, 1, 2, 1, 19, 3, and 1 failed for the eleven mutations in the ledger. The unmutated run passed 80.
+
 ## Factual exit gates
 
-Run at `affae4e143`, where the code equals `a6a0d85c9a`. Only docs changed after it.
+Run on 2026-12-17 at `616bd9f7cf`, where the guard code equals `354bbb3559`. Two earlier runs are superseded: `affae4e143` (15625 passed) and `84e28942e5` (`pre_pr.py` exit 0 before the nesting change).
 
-- `uv run pytest` over `tests/validation/` and six touched test files: 15625 passed, 10 skipped.
-- `ruff check`, `ruff format --check`, and `mypy` on `skill_rewrite_owner_read.py`, `skill_rewrite_trust_grants.py`, `run_guards.py`, and `skill_cases.py`: exit 0.
+- `uv run pytest` over `tests/validation/` and six touched test files: 15630 passed, 10 skipped. The two touched grant and layout test files pass on Python 3.14.8 and 3.15.2 (80 passed each).
+- `ruff check .`, `ruff format --check .`, and `mypy` on `skill_rewrite_owner_read.py`, `skill_rewrite_trust_grants.py`, `run_guards.py`, and `skill_cases.py`: exit 0.
 - `check_adr_lifecycle`, `generate_adr_index --check`, `build_all.py --check`, `citation_reverse_pass`, and `check_skill_rewrite_evidence` (0 findings): exit 0.
-- `code-qualities-assessment` against `origin/main`: exit 0. The coupling drop of `skill_rewrite_owner_read.py` (8.0 to 7.0) is admitted under issue 7525, no third-party import added.
+- Results of `code-qualities-assessment` and `pre_pr.py` at the final head are in the PR body.
 
 ## Dissent and residual items
 
@@ -106,7 +125,10 @@ Run at `affae4e143`, where the code equals `a6a0d85c9a`. Only docs changed after
 - The guard pins `[]` and `false`. No result shows that `allowed_tools: []` denies tools. The amendment says so.
 - The `evals/agents/<agent>/` cases carry no pre-pass grant check. 145 verdict prompts carry the converter constants, and CI parity binds them. Flagged by instruction, not fixed.
 - Prompt text, grader text, the probe body, and the values of `name`, `description`, `model`, `max_turns`, `tags`, and `expected_outcome` are unread.
+- The cause of the CI failure at `80effe3194` is unproved. The fix removes the dependence on the parser, so the cause does not matter for the guard.
+- The nesting count is textual. It counts brackets inside strings and comments, so it can refuse a file the parser would read. That fails closed.
+- Block-style YAML nesting and aliases in the probe skip the count. They reach the parser, so that case depends on the interpreter. A probe that parses grants nothing.
 
 ## Decision
 
-Accept. Round 5 ended with four Accept votes and two Disagree-and-Commit votes whose P1 findings are fixed. The grant check ships with Amendment 2026-12-17. Approved to proceed to review and merge gates.
+Accept. Round 5 ended with four Accept votes and two Disagree-and-Commit votes whose P1 findings are fixed. Round 6 ended with two Accept votes and four Disagree-and-Commit votes whose P1 findings are fixed or stated as limits. The grant check ships with Amendment 2026-12-17. Approved to proceed to review and merge gates.
