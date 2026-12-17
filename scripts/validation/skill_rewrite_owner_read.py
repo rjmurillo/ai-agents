@@ -36,7 +36,6 @@ _TRUST_BOUND = re.compile(
     rf"evals/agents/_trust/(?:agents/zz-probe\.md|cases/{_TRUST_NAME}/"
     rf"(?:prompt\.md|graders/{_TRUST_NAME}\.md))"
 )
-_TRUST_CASE_PROMPT = re.compile(rf"evals/agents/_trust/cases/{_TRUST_NAME}/prompt\.md")
 _TRUST_PROBE = "evals/agents/_trust/agents/zz-probe.md"
 # The keys a trust prompt may carry: those the skill-case converter writes, plus `model`.
 # The probe may carry `name` and `description` only.
@@ -151,6 +150,8 @@ def _case_grant(path: str, text: str) -> str:
         return str(exc)
     except RecursionError:
         return f"{path}: a frontmatter value is nested too deeply to read"
+    except ValueError as exc:
+        return f"{path}: a frontmatter value cannot be read: {exc}"
     lines = text.split("\n")
     keys = [line.partition(": ")[0] for line in lines[1 : lines.index("---", 1)]]
     if len(keys) != len(set(keys)):
@@ -183,6 +184,8 @@ def _probe_grant(path: str, text: str) -> str:
         result = parse_frontmatter(text, yaml)
     except RecursionError:
         return f"{path}: frontmatter is nested too deeply to read"
+    except ValueError as exc:
+        return f"{path}: a frontmatter value cannot be read: {exc}"
     if not result.ok:
         return f"{path}: frontmatter does not parse ({result.status.name})"
     lines = text.split("\n")
@@ -220,8 +223,11 @@ def _read(repo: Path, path: str) -> str:
     Raises:
         ValueError: The file cannot be read or is not UTF-8.
     """
+    target = repo / path
+    if target.is_symlink() or not target.is_file():
+        raise ValueError(f"{path}: is not a regular file")
     try:
-        return (repo / path).read_bytes().decode("utf-8")
+        return target.read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         raise ValueError(f"{path}: {exc}") from exc
 
@@ -232,23 +238,26 @@ def _trust_grants(repo: Path) -> list[str]:
     `build_trust_root` stages the trust case prompts and the probe agent with their settings, and
     the retired owner-read hash was the only check on those settings. This reads each file from
     the working tree, as the stager does, so an index flag that hides an edit from `git status`
-    does not hide it here. A file that cannot be read refuses. This check binds the keys and the
-    `allowed_tools` and `artifact_publish` values of each prompt, and the keys of the probe. It
-    does not read prompt text, grader text, grader frontmatter, the probe body, or the values of
-    `model`, `max_turns`, `tags`, `name`, and `description`. It also refuses a case name that
-    stages a repo-local skill.
+    does not hide it here. A file that cannot be read, or is not a regular file, refuses. Case
+    names come from the directory, as `build_root` takes them, because git lists no empty
+    directory. A tracked file named `prompt.md` at any depth is read as a case prompt, because
+    the host may treat it as one. This check binds the keys and the `allowed_tools` and
+    `artifact_publish` values of each prompt, and the keys of the probe. It does not read prompt
+    text, grader text, grader frontmatter, the probe body, or the values of `expected_outcome`,
+    `model`, `max_turns`, `tags`, `name`, and `description`. It refuses a case name that stages a
+    repo-local skill.
 
     Returns:
         One finding per file that grants, or does not parse.
     """
     tracked = _nul_split(_git(repo, "ls-files", "-z", "--", "evals/agents/_trust/"))
-    prefix = "evals/agents/_trust/cases/"
-    names = sorted({p[len(prefix) :].split("/")[0] for p in tracked if p.startswith(prefix)})
+    cases = repo / "evals" / "agents" / "_trust" / "cases"
+    names = sorted(p.name for p in cases.iterdir() if p.is_dir()) if cases.is_dir() else []
     findings = [_staged_skill(repo, name) for name in names]
     for path in tracked:
         if path == _TRUST_PROBE:
             findings.append(_probe_grant(path, _read(repo, path)))
-        elif _TRUST_CASE_PROMPT.fullmatch(path):
+        elif path.endswith("/prompt.md"):
             findings.append(_case_grant(path, _read(repo, path)))
     return [f for f in findings if f]
 

@@ -44,7 +44,7 @@ def owner_read_refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
     """
     if agent is not None and not AGENT_NAME.fullmatch(agent):
         return f"bad agent name {agent!r}"
-    # The guard module imports PyYAML through the rewrite gate. Under an interpreter without it,
+    # The guard imports PyYAML and the repository `scripts` package. Where either fails to load,
     # the pass is refused with a reason (exit 2), not stopped with a traceback.
     if str(VALIDATION) not in sys.path:
         sys.path.insert(0, str(VALIDATION))

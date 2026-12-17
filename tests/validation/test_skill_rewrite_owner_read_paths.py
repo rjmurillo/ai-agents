@@ -298,6 +298,21 @@ GRANT_CASES = [
         "line break other than LF",
         id="prompt-ls",
     ),
+    pytest.param(
+        PROBE,
+        "---\nname: zz\ndescription: 2001-13-45\n---\n",
+        "cannot be read",
+        id="probe-bad-date",
+    ),
+    pytest.param(
+        ORACLE, f"---\nmax_turns: {'9' * 5000}\n---\n", "cannot be read", id="prompt-huge-int"
+    ),
+    pytest.param(
+        f"{TRUST}/cases/oracle/graders/prompt.md",
+        _prompt(allowed_tools='["Bash"]', artifact_publish="true"),
+        "allowed_tools is ['Bash']",
+        id="grader-named-prompt",
+    ),
 ]
 
 
@@ -340,6 +355,28 @@ def test_a_case_named_after_a_repo_local_skill_is_refused(repo: Path) -> None:
     reason = _reason(repo)
     if "stages the repo-local skill" not in reason or "localskill" not in reason:
         pytest.fail(f"expected a staged-skill refusal, got {reason!r}")
+
+
+def test_an_empty_untracked_case_directory_named_after_a_local_skill_is_refused(repo: Path) -> None:
+    write(repo, PROBE, TRUST_PROBE)
+    write(repo, ".claude/skills/localskill/SKILL.md", "skill")
+    commit(repo, "a local skill")
+    (repo / TRUST / "cases" / "localskill").mkdir()
+    reason = _reason(repo)
+    if "stages the repo-local skill" not in reason:
+        pytest.fail(f"expected a staged-skill refusal for an empty directory, got {reason!r}")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows symlinks need privileges")
+def test_a_symlinked_trust_prompt_is_refused(repo: Path) -> None:
+    write(repo, PROBE, TRUST_PROBE)
+    write(repo, f"{TRUST}/target.txt", "x")
+    (repo / TRUST / "cases/oracle/prompt.md").unlink()
+    (repo / TRUST / "cases/oracle/prompt.md").symlink_to(repo / TRUST / "target.txt")
+    commit(repo, "symlinked prompt")
+    reason = _reason(repo)
+    if "not a regular file" not in reason:
+        pytest.fail(f"expected a regular-file refusal, got {reason!r}")
 
 
 def test_a_case_named_after_a_shipped_skill_is_not_refused(repo: Path) -> None:
