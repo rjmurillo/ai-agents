@@ -29,7 +29,14 @@ class CaseTreeError(ValueError):
 
 
 def frontmatter_lines(text: str, where: str) -> tuple[list[str], list[str]]:
-    """Split a case file at its `---` fences into the frontmatter lines and the body lines."""
+    """Split a case file at its `---` fences into the frontmatter lines and the body lines.
+
+    Returns:
+        The lines between the fences, then the lines after the closing fence.
+
+    Raises:
+        CaseTreeError: The file has no opening fence, or the frontmatter is not closed.
+    """
     lines = text.split("\n")
     if not lines or lines[0] != "---":
         raise CaseTreeError(f"{where}: no frontmatter")

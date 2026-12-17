@@ -10,7 +10,9 @@ from __future__ import annotations
 import importlib
 import os
 import sys
+from collections.abc import Mapping
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -63,7 +65,7 @@ def _prompt(**fields: str) -> str:
 
 def _refusal(
     root: Path,
-    files: dict[str, str | bytes],
+    files: Mapping[str, str | bytes],
     *,
     probe: bool = True,
     agent: str | None = None,
@@ -215,10 +217,7 @@ def test_the_trust_prompt_keys_match_the_converter_output() -> None:
 def test_a_caught_error_with_no_message_still_refuses(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def boom(*_args: object, **_kwargs: object) -> list[str]:
-        raise ValueError
-
-    monkeypatch.setattr(guard, "_refusal_reasons", boom)
+    monkeypatch.setattr(guard, "_refusal_reasons", Mock(side_effect=ValueError))
     if str(guard.refusal(repo, None, trust=True)) != "ValueError":
         pytest.fail("an error with an empty message did not refuse")
 
