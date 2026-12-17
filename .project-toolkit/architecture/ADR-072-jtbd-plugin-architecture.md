@@ -302,8 +302,8 @@ facts, neither a platform limit:
 - Commit `c04f8a1ee6` (2026-09-11) added the dependency check ahead of M4.
   At that revision none of the three tracked `.claude-plugin/plugin.json`
   files declared `dependencies`. In `build/scripts/validate_plugin_manifests.py`,
-  `ALLOWED_KEYS` includes `dependencies`. The function `_validate_dependencies`
-  requires a list of non-empty, trimmed strings. It rejects entries that
+  the manifest validator accepts the `dependencies` key. The function
+  `_validate_dependencies` requires a list of non-empty, trimmed strings. It rejects entries that
   match `_DEPENDENCY_VERSION_SPECIFIER_RE`.
   The pattern matches `<`, `>`, `<=`, `>=`, `!=`, `==` and `~`. It also
   matches `@` or `^` immediately followed by a digit. For example, the
@@ -341,9 +341,9 @@ comment above `_MARKETPLACE_RUNTIME_FORBIDDEN_KEYS`, and the error string inside
 exact string have now drifted three times: an earlier revision said lines 86 and
 120 with 120 blank, a later one said 86, 99 and 133, and adding the
 `dependencies` validator above them in this very change moved them again. Five of six seats read that comment as a standing platform law and
-blocked on it. The forbidden-key check it guards is also narrower than it reads:
-`_is_repo_marketplace_manifest` matches three hardcoded paths, so a new
-capability-plugin root at any other path is unaffected by it today.
+blocked on it. The forbidden-key check applies when the resolved manifest
+path ends in one of the three patterns in `_is_repo_marketplace_manifest`.
+For example, the check applies to `example/src/claude/.claude-plugin/plugin.json`.
 
 ### 4. Milestoned, with M5 as the contract-breaking step
 
