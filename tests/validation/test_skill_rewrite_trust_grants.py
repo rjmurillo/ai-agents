@@ -162,6 +162,9 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
     "probe-over-limit": _p(
         f"---\nname: {_nest(grants.MAX_NESTING + 1)}\n---\n", "nested too deeply"
     ),
+    "probe-long-fence-over-limit": _p(
+        f"---\nname: {_nest(grants.MAX_NESTING + 1)}\n----\nbody\n", "nested too deeply"
+    ),
     "probe-crlf": _p(TRUST_PROBE.replace("\n", "\r\n"), "not exactly ---"),
     "probe-long-fence": _p(f"{_PROBE_HEAD}----\ntools: Bash\n---\nb\n", "not exactly ---"),
     "probe-mixed-keys": _p("---\nname: zz\n1: x\ntools: y\n---\n", "['1', 'tools']"),
@@ -190,6 +193,12 @@ def test_a_trust_file_that_grants_or_fails_to_parse_is_refused(
 def test_a_probe_with_an_empty_block_and_a_prompt_with_an_outcome_pass(repo: Path) -> None:
     files = {PROBE: "---\n---\nYou are a probe.\n", ORACLE: _prompt(expected_outcome='"A hello."')}
     _expect_clean(_refusal(repo, files), "refused an empty probe block or an allowed prompt key")
+
+
+def test_brackets_in_the_probe_body_are_not_counted_as_nesting(repo: Path) -> None:
+    body = _nest(grants.MAX_NESTING + 1)
+    reason = _refusal(repo, {PROBE: f"{_PROBE_HEAD}---\n{body}\n"})
+    _expect_clean(reason, "counted brackets after the closing fence")
 
 
 @pytest.mark.parametrize("rel", [ORACLE, PROBE])
