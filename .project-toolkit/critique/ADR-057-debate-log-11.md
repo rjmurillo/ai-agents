@@ -97,7 +97,7 @@ CI failed at `80effe3194`: `Run Python Tests` and `pytest (split-1)` failed on `
 
 The interpreter version did not explain it. The CI log shows Python 3.14.8, the version of the local run, and the case passed locally plain, with `--cov`, and with `-n 4 --cov`. The CI failure did not reproduce with the old code at the default recursion limit. The symptom did reproduce under one condition: with the recursion limit at 1,000,000 on a thread with a 512 MB stack, the old code parsed the 100000-deep value, and four cases failed with another reason. This shows one way to produce the symptom. It does not show that the CI worker had that condition, so the CI cause is unproved.
 
-Change at `354bbb3559`: `_too_deep` counted the brackets of the frontmatter text against `MAX_NESTING` (32) before any parser ran, for case prompts and the probe. The `RecursionError` arms stayed as a backstop. Commit `96a203b040` renamed `_too_deep` to `_unreadable` and added `_depth`.
+Change at `354bbb3559`: `_too_deep` counted the brackets of the frontmatter text against `MAX_NESTING` (32) before any parser ran, for case prompts and the probe. The `RecursionError` arms stayed as a backstop. Commit `96a203b040` renamed `_too_deep` to `_unreadable`.
 
 Panel round 6 reviewed that change with the six seats (architect, critic, independent thinker, security, analyst, high-level advisor), P0 and P1 only. No seat found a P0. Two seats voted Accept and four voted Disagree-and-Commit on P1 findings:
 

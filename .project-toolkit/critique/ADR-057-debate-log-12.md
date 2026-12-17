@@ -40,3 +40,23 @@ Changes after round 1:
 - Log 11, the amendment, and ledger row 201 are corrected for the analyst findings. The amendment names both hashes of the removed file.
 - The 23 failures the analyst saw are in three git-hook test files of a fresh clone. The same files pass in the real worktree, which the Stage-1 review and the exit gates below confirm. The analyst did not run them on `origin/main`.
 - The `--agent` gap, the six surviving mutants, and the `sys.path` note are not changed. The first is flagged by instruction. The other two are not P0 or P1 and no criterion requires them.
+
+## Round 2
+
+Commits under review: `5752c90a8f` (the CR check) and `e3ee691d7a` (the documents), the delta from `cfe0efb973`. Votes: four Accept, two Disagree-and-Commit. All six seats ran on Python 3.14.8 and 3.15.2 where they ran code.
+
+| Seat | Vote | Main findings |
+|---|---|---|
+| Architect | Accept | No P0 or P1. The bare CR is refused for prompts and the probe. About 190000 fuzz candidates per interpreter, one with an injected hidden grant, found no other bypass. Dropping `\r` fails 5 tests. |
+| Critic | Accept | No P0 or P1. 26 characters at every position passed no grant. Dropping `\r` fails the same 5 tests. |
+| Independent thinker | Disagree-and-Commit | No P0. P1: dropping U+0085 or U+2029 from the pattern failed 0 of 118 tests, and each is the only barrier for its character. P2: a TAB at the start or end of a prompt value passes the guard, and the same line fails to parse as YAML. The repository reader still reads the value as `[]` or `false`, so it is no grant by that reader. |
+| Security | Accept | No P0 or P1. 254 characters and two-character sequences gave 203854 guard calls per interpreter with no escaped exception and no grant. The no-grant result for CR bypasses rests on the `splitlines` reader alone, because PyYAML and the Bun model both raise on the line. One host run wrote a cost of 0. |
+| Analyst | Disagree-and-Commit | P1, not from the delta: a probe with a doubled opening fence (`---`, `---`, `name: zz`, `tools: Bash`, `---`) reads as empty frontmatter through the repo loader. A reader that closes the block at a later fence reads `tools: Bash` as a key. The analyst found two such regexes as literals in the `claude` 2.1.351 binary and could not prove that either loads agent files. Two document errors: log 11 said `96a203b040` added `_depth` (it was `cc91441e20`), and two lines pointed to an exit-gates section this log lacked. |
+| High-level advisor | Accept | No P0 or P1. 5950 cases per interpreter and 400000 fuzzed inputs found no grant. P2: a CR anywhere in a trust file now refuses, the body included, and `probe-key-flood-bare-cr` no longer reaches the 4096-character cap, which `probe-over-char-limit` still covers. `.gitattributes` sets `eol=lf`, so no committed file holds a CR on Windows. |
+
+Changes after round 2:
+
+- Commit `ce07113524`: the probe check counts fence lines and refuses any count other than two. Two cases cover a doubled opening fence and a fence in the body. Dropping the count fails 2 tests.
+- Commit `a6717652e4`: four cases pin NEL and PS, in a prompt and in the probe. Dropping `\x85`, `\u2028`, or `\u2029` now fails 2 tests each.
+- Log 11 no longer says that `96a203b040` added `_depth`; `cc91441e20` did. The exit gates of the final head are in the section below.
+- Not changed: a TAB at a value edge (P2, no grant by the repository reader), and the CR-anywhere refusal (P2, intended).
