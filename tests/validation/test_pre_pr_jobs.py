@@ -35,6 +35,7 @@ from typing import Any
 import pytest
 
 from scripts.validation.pre_pr_state import ValidationState
+from tests.lib.expectations import expect, expect_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -117,21 +118,25 @@ def _passes(_repo_root: Path, _args: argparse.Namespace) -> bool:
 
 @pytest.mark.usefixtures("no_rewriters")
 class TestSequenceStartsGatesInThePool:
+    @staticmethod
     def test_every_gate_is_started_and_read_in_table_order(
-        self, recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
+        recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("SKIP_AUTOFIX", "1")
 
         seen = _drive(jobs=8)
 
         names = [gate.name for gate in pre_pr_sequence._SEQUENCE]
-        assert recording_pool.started == list(range(len(names)))
-        assert recording_pool.names == names
-        assert [name for name, _cb, _skip in seen] == names
-        assert [cb() for _name, cb, _skip in seen] == [("pooled", i) for i in range(len(names))]
+        expect_equal(recording_pool.started, list(range(len(names))))
+        expect_equal(recording_pool.names, names)
+        expect_equal([name for name, _cb, _skip in seen], names)
+        expect_equal(
+            [cb() for _name, cb, _skip in seen], [("pooled", i) for i in range(len(names))]
+        )
 
+    @staticmethod
     def test_a_name_on_two_rows_is_never_started_and_both_rows_still_run(
-        self, recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
+        recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         gate = pre_pr_sequence._Gate
         table = (gate("Twice", _passes), gate("Once", _passes), gate("Twice", _passes))
@@ -140,15 +145,15 @@ class TestSequenceStartsGatesInThePool:
 
         seen = _drive(jobs=8)
 
-        assert recording_pool.names == ["Once"]
-        assert [name for name, _cb, _skip in seen] == ["Twice", "Once", "Twice"]
+        expect_equal(recording_pool.names, ["Once"])
+        expect_equal([name for name, _cb, _skip in seen], ["Twice", "Once", "Twice"])
         # Each ``Twice`` row runs the callback the loop gave it, in this process.
-        assert [cb() for _name, cb, _skip in seen] == [True, ("pooled", 1), True]
+        expect_equal([cb() for _name, cb, _skip in seen], [True, ("pooled", 1), True])
 
+    @staticmethod
     @pytest.mark.parametrize("quick", [False, True])
     @pytest.mark.parametrize("in_the_hook", [False, True])
     def test_the_started_set_is_the_set_the_loop_runs(
-        self,
         recording_pool: _RecordingPool,
         monkeypatch: pytest.MonkeyPatch,
         quick: bool,
@@ -162,51 +167,64 @@ class TestSequenceStartsGatesInThePool:
 
         # The loop decides what runs; the started rows must be the same ones.
         run_by_the_loop = [name for name, _cb, skip in seen if not skip]
-        assert run_by_the_loop
-        assert recording_pool.names == run_by_the_loop
+        expect(run_by_the_loop, "run_by_the_loop")
+        expect_equal(recording_pool.names, run_by_the_loop)
         deferred = {g.name for g in pre_pr_sequence._SEQUENCE if g.already_run_by or g.ci_owned_by}
-        assert deferred
+        expect(deferred, "deferred")
         # The hook defers these gates; outside the hook they run.
-        assert deferred.isdisjoint(recording_pool.names) is in_the_hook
+        expect(
+            deferred.isdisjoint(recording_pool.names) is in_the_hook,
+            "deferred.isdisjoint(recording_pool.names) is in_the_hook",
+        )
 
+    @staticmethod
     def test_a_quick_skipped_gate_is_never_started_and_is_still_recorded(
-        self, recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
+        recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("SKIP_AUTOFIX", "1")
 
         seen = _drive(jobs=8, quick=True)
 
         quick = {i for i, gate in enumerate(pre_pr_sequence._SEQUENCE) if gate.skip_when_quick}
-        assert quick
-        assert set(recording_pool.started).isdisjoint(quick)
-        assert {name for name, _cb, skip in seen if skip} == {
-            pre_pr_sequence._SEQUENCE[i].name for i in quick
-        }
+        expect(quick, "quick")
+        expect(
+            set(recording_pool.started).isdisjoint(quick),
+            "set(recording_pool.started).isdisjoint(quick)",
+        )
+        expect_equal(
+            {name for name, _cb, skip in seen if skip},
+            {pre_pr_sequence._SEQUENCE[i].name for i in quick},
+        )
 
+    @staticmethod
     def test_the_pool_gets_the_base_ref_state_for_this_checkout(
-        self, recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
+        recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("SKIP_AUTOFIX", "1")
 
         _drive(jobs=8)
 
         (worker_state,) = recording_pool.worker_states
-        assert worker_state.func is pre_pr_jobs.base_ref_worker_state
-        assert worker_state.args == (REPO_ROOT,)
+        expect(
+            worker_state.func is pre_pr_jobs.base_ref_worker_state,
+            "worker_state.func is pre_pr_jobs.base_ref_worker_state",
+        )
+        expect_equal(worker_state.args, (REPO_ROOT,))
 
 
 class TestWorkerCount:
+    @staticmethod
     def test_no_jobs_attribute_runs_every_gate_in_this_process(
-        self, recording_pool: _RecordingPool
+        recording_pool: _RecordingPool,
     ) -> None:
         _drive()
 
-        assert recording_pool.opened == [1]
-        assert recording_pool.started == []
+        expect_equal(recording_pool.opened, [1])
+        expect_equal(recording_pool.started, [])
 
+    @staticmethod
     @pytest.mark.parametrize("autofix", [None, "0", ""])
     def test_jobs_without_skip_autofix_stays_serial_and_says_so(
-        self,
         recording_pool: _RecordingPool,
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
@@ -219,12 +237,15 @@ class TestWorkerCount:
 
         _drive(jobs=8)
 
-        assert recording_pool.opened == [1]
-        assert recording_pool.started == []
-        assert "--jobs needs SKIP_AUTOFIX=1" in capsys.readouterr().err
+        expect_equal(recording_pool.opened, [1])
+        expect_equal(recording_pool.started, [])
+        expect(
+            "--jobs needs SKIP_AUTOFIX=1" in capsys.readouterr().err,
+            '"--jobs needs SKIP_AUTOFIX=1" in capsys.readouterr().err',
+        )
 
+    @staticmethod
     def test_one_job_prints_no_note(
-        self,
         recording_pool: _RecordingPool,
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
@@ -233,12 +254,12 @@ class TestWorkerCount:
 
         _drive(jobs=1)
 
-        assert capsys.readouterr().err == ""
+        expect_equal(capsys.readouterr().err, "")
 
+    @staticmethod
     @pytest.mark.usefixtures("no_rewriters")
     @pytest.mark.parametrize(("cpus", "workers"), [(64, 8), (8, 8), (2, 2), (1, 1), (None, 1)])
     def test_the_worker_count_is_held_to_the_cpus(
-        self,
         recording_pool: _RecordingPool,
         monkeypatch: pytest.MonkeyPatch,
         cpus: int | None,
@@ -249,22 +270,26 @@ class TestWorkerCount:
 
         _drive(jobs=8)
 
-        assert recording_pool.opened == [workers]
+        expect_equal(recording_pool.opened, [workers])
 
 
 class TestGatesThatRewriteTheTree:
-    def test_each_one_is_a_gate_that_the_hook_defers(self) -> None:
+    @staticmethod
+    def test_each_one_is_a_gate_that_the_hook_defers() -> None:
         by_name = {gate.name: gate for gate in pre_pr_sequence._SEQUENCE}
 
-        assert pre_pr_jobs._REWRITES_THE_TREE
+        expect(pre_pr_jobs._REWRITES_THE_TREE, "pre_pr_jobs._REWRITES_THE_TREE")
         for name in pre_pr_jobs._REWRITES_THE_TREE:
             # A renamed gate would leave this set naming nothing.
-            assert name in by_name
-            assert by_name[name].already_run_by or by_name[name].ci_owned_by
+            expect(name in by_name, "name in by_name")
+            expect(
+                by_name[name].already_run_by or by_name[name].ci_owned_by,
+                "by_name[name].already_run_by or by_name[name].ci_owned_by",
+            )
 
+    @staticmethod
     @pytest.mark.parametrize(("in_the_hook", "workers"), [(False, 1), (True, 8)])
     def test_a_run_in_which_one_will_run_stays_serial_and_says_so(
-        self,
         recording_pool: _RecordingPool,
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
@@ -278,13 +303,20 @@ class TestGatesThatRewriteTheTree:
 
         _drive(jobs=8)
 
-        assert recording_pool.opened == [workers]
-        assert bool(recording_pool.started) is in_the_hook
+        expect_equal(recording_pool.opened, [workers])
+        expect(
+            bool(recording_pool.started) is in_the_hook,
+            "bool(recording_pool.started) is in_the_hook",
+        )
         note = "Generated Artifact Staleness rewrites files while it runs"
-        assert (note in capsys.readouterr().err) is not in_the_hook
+        expect(
+            (note in capsys.readouterr().err) is not in_the_hook,
+            "(note in capsys.readouterr().err) is not in_the_hook",
+        )
 
+    @staticmethod
     def test_one_on_two_rows_still_keeps_the_run_serial(
-        self, recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
+        recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # A name on two rows is never started, and both rows still run here.
         gate = pre_pr_sequence._Gate
@@ -295,4 +327,4 @@ class TestGatesThatRewriteTheTree:
 
         _drive(jobs=8)
 
-        assert recording_pool.opened == [1]
+        expect_equal(recording_pool.opened, [1])

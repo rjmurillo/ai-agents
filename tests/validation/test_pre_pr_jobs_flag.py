@@ -21,6 +21,7 @@ import argparse
 import contextlib
 import re
 from collections.abc import Callable, Iterator
+from operator import is_
 from pathlib import Path
 
 import pytest
@@ -28,6 +29,7 @@ import yaml
 
 from scripts.validation import pre_pr
 from scripts.validation.pre_pr_state import ValidationState
+from tests.lib.expectations import expect, expect_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -43,15 +45,17 @@ class _Measured:
 
 
 class TestRunnerRecordsTheWorkerRunTime:
-    def test_a_measured_callback_sets_the_recorded_duration(self) -> None:
+    @staticmethod
+    def test_a_measured_callback_sets_the_recorded_duration() -> None:
         state = ValidationState()
 
         pre_pr.run_validation("Gate", state, _Measured(12.5))
 
-        assert state.results[0].duration == 12.5
+        expect_equal(state.results[0].duration, 12.5)
 
+    @staticmethod
     def test_a_callback_that_ran_in_this_process_uses_the_runner_clock(
-        self, monkeypatch: pytest.MonkeyPatch
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         ticks = iter([100.0, 103.0])
         monkeypatch.setattr(pre_pr.time, "monotonic", lambda: next(ticks))
@@ -59,36 +63,44 @@ class TestRunnerRecordsTheWorkerRunTime:
 
         pre_pr.run_validation("Gate", state, _Measured(None))
 
-        assert state.results[0].duration == 3.0
+        expect_equal(state.results[0].duration, 3.0)
 
-    def test_a_plain_function_uses_the_runner_clock(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    @staticmethod
+    def test_a_plain_function_uses_the_runner_clock(monkeypatch: pytest.MonkeyPatch) -> None:
         ticks = iter([10.0, 10.25])
         monkeypatch.setattr(pre_pr.time, "monotonic", lambda: next(ticks))
         state = ValidationState()
 
         pre_pr.run_validation("Gate", state, lambda: True)
 
-        assert state.results[0].duration == 0.25
+        expect_equal(state.results[0].duration, 0.25)
 
 
 class TestCli:
-    def test_jobs_defaults_to_one(self) -> None:
-        assert pre_pr.build_parser().parse_args([]).jobs == 1
+    @staticmethod
+    def test_jobs_defaults_to_one() -> None:
+        expect_equal(pre_pr.build_parser().parse_args([]).jobs, 1)
 
-    def test_jobs_parses_a_count(self) -> None:
-        assert pre_pr.build_parser().parse_args(["--jobs", "8"]).jobs == 8
+    @staticmethod
+    def test_jobs_parses_a_count() -> None:
+        expect_equal(pre_pr.build_parser().parse_args(["--jobs", "8"]).jobs, 8)
 
-    def test_jobs_rejects_a_word(self, capsys: pytest.CaptureFixture[str]) -> None:
+    @staticmethod
+    def test_jobs_rejects_a_word(capsys: pytest.CaptureFixture[str]) -> None:
         with pytest.raises(SystemExit) as raised:
             pre_pr.build_parser().parse_args(["--jobs", "many"])
 
-        assert raised.value.code == 2
-        assert "invalid int value" in capsys.readouterr().err
+        expect_equal(raised.value.code, 2)
+        expect(
+            "invalid int value" in capsys.readouterr().err,
+            '"invalid int value" in capsys.readouterr().err',
+        )
 
 
 class TestMainJoinsThePoolToTheLoop:
+    @staticmethod
     def test_main_records_the_started_gate_and_not_a_second_run(
-        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         jobs_seen: list[int] = []
 
@@ -109,12 +121,16 @@ class TestMainJoinsThePoolToTheLoop:
         monkeypatch.setattr(pre_pr, "run_all_validations", fake_sequence)
         monkeypatch.delenv("PRE_PR_SUMMARY_JSON", raising=False)
 
-        assert pre_pr.main(["--jobs", "8"]) == 0
-        assert jobs_seen == [8]
-        assert "[PASS] Started Gate" in capsys.readouterr().out
+        expect_equal(pre_pr.main(["--jobs", "8"]), 0)
+        expect_equal(jobs_seen, [8])
+        expect(
+            "[PASS] Started Gate" in capsys.readouterr().out,
+            '"[PASS] Started Gate" in capsys.readouterr().out',
+        )
 
+    @staticmethod
     def test_a_gate_that_was_not_started_is_recorded_from_the_loop(
-        self, monkeypatch: pytest.MonkeyPatch
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         @contextlib.contextmanager
         def nothing_started(
@@ -131,7 +147,7 @@ class TestMainJoinsThePoolToTheLoop:
         monkeypatch.setattr(pre_pr, "run_all_validations", fake_sequence)
         monkeypatch.delenv("PRE_PR_SUMMARY_JSON", raising=False)
 
-        assert pre_pr.main([]) == 1
+        expect_equal(pre_pr.main([]), 1)
 
 
 class TestLefthookPassesJobs:
@@ -149,20 +165,22 @@ class TestLefthookPassesJobs:
                     walk(group.get("jobs", []))
 
         walk(document["pre-push"]["jobs"])
-        assert len(found) == 1
+        expect_equal(len(found), 1)
         return found[0]
 
     def test_the_pre_push_job_passes_jobs_above_one(self) -> None:
         match = re.search(r"pre_pr\.py\b.*--jobs (\d+)\b", str(self._job()["run"]))
 
-        assert match is not None
-        assert int(match.group(1)) > 1
+        if match is None:
+            pytest.fail("Expected a value for match, got None")
+        expect(int(match.group(1)) > 1, "int(match.group(1)) > 1")
 
     def test_the_pre_push_job_sets_the_skip_autofix_that_jobs_needs(self) -> None:
         env = self._job()["env"]
 
-        assert isinstance(env, dict)
-        assert env["SKIP_AUTOFIX"] == "1"
+        if not isinstance(env, dict):
+            pytest.fail("Expected env to be a dict")
+        expect_equal(env["SKIP_AUTOFIX"], "1")
 
 
 class TestReadingStarted:
@@ -184,8 +202,11 @@ class TestReadingStarted:
         calls: list[tuple[str, object, object, bool]] = []
         run = pre_pr.reading_started(self._runner(calls, True), {"Gate": lambda: False})
 
-        assert run("Gate", "state", lambda: True) is True
-        assert calls == [("Gate", "state", False, False)]
+        expect(
+            is_(run("Gate", "state", lambda: True), True),
+            'run("Gate", "state", lambda: True) is True',
+        )
+        expect_equal(calls, [("Gate", "state", False, False)])
 
     def test_a_gate_that_was_not_started_runs_the_callback_the_loop_gave(self) -> None:
         calls: list[tuple[str, object, object, bool]] = []
@@ -193,11 +214,14 @@ class TestReadingStarted:
 
         run("Other", "state", lambda: True)
 
-        assert calls == [("Other", "state", True, False)]
+        expect_equal(calls, [("Other", "state", True, False)])
 
     def test_the_skip_flag_and_the_runner_verdict_pass_through(self) -> None:
         calls: list[tuple[str, object, object, bool]] = []
         run = pre_pr.reading_started(self._runner(calls, False), {})
 
-        assert run("Gate", "state", lambda: True, skip=True) is False
-        assert calls == [("Gate", "state", True, True)]
+        expect(
+            is_(run("Gate", "state", lambda: True, skip=True), False),
+            'run("Gate", "state", lambda: True, skip=True) is False',
+        )
+        expect_equal(calls, [("Gate", "state", True, True)])

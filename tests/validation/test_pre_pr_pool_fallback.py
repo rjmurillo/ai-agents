@@ -32,12 +32,14 @@ import os
 import time
 from collections.abc import Callable
 from concurrent.futures import Future
+from operator import is_
 from pathlib import Path
 
 import pytest
 
 from scripts.validation import pre_pr_pool, pre_pr_pool_worker
 from scripts.validation.evidence import CheckOutcome
+from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -78,61 +80,86 @@ def _wait_until(done: Callable[[], bool], seconds: float) -> bool:
 
 
 class TestNoResultFromTheWorker:
+    @staticmethod
     def test_a_dead_worker_runs_its_gate_in_the_caller_and_says_so(
-        self, capfd: pytest.CaptureFixture[str]
+        capfd: pytest.CaptureFixture[str],
     ) -> None:
         with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 2) as pool:
-            assert pool is not None
+            if pool is None:
+                pytest.fail("Expected a value for pool, got None")
             dying = pool.submit(gates.DIES, _inline, "Dying Gate")
-            assert isinstance(dying, pre_pr_pool.PooledGate)
+            if not isinstance(dying, pre_pr_pool.PooledGate):
+                pytest.fail("Expected dying to be a pre_pr_pool.PooledGate")
 
-            assert dying() is _INLINE_VALUE
+            expect(dying() is _INLINE_VALUE, "dying() is _INLINE_VALUE")
 
             # The note carries the pool's own words for what happened to the worker.
             note = "NOTE: Dying Gate: no result from its worker (BrokenProcessPool: A process"
-            assert note in capfd.readouterr().err
+            expect(note in capfd.readouterr().err, "note in capfd.readouterr().err")
             # The run time is the run in this process, so the record is not empty.
-            assert dying.measured_seconds is not None
+            if dying.measured_seconds is None:
+                pytest.fail("Expected a value for dying.measured_seconds, got None")
 
             # The pool is broken now. Work it refuses also runs in the caller,
             # and one note covers every refusal.
-            assert pool.submit(gates.PASSES, _inline, "Later Gate") is _inline
-            assert pool.submit(gates.PASSES, _inline, "Last Gate") is _inline
-            assert capfd.readouterr().err.count(_REFUSED) == 1
+            expect(
+                pool.submit(gates.PASSES, _inline, "Later Gate") is _inline,
+                'pool.submit(gates.PASSES, _inline, "Later Gate") is _inline',
+            )
+            expect(
+                pool.submit(gates.PASSES, _inline, "Last Gate") is _inline,
+                'pool.submit(gates.PASSES, _inline, "Last Gate") is _inline',
+            )
+            expect_equal(capfd.readouterr().err.count(_REFUSED), 1)
 
+    @staticmethod
     @pytest.mark.parametrize("index", [gates.UNPICKLABLE_VALUE, gates.UNPICKLABLE_ERROR])
     def test_a_result_that_cannot_cross_the_boundary_runs_in_the_caller(
-        self, index: int, capfd: pytest.CaptureFixture[str]
+        index: int, capfd: pytest.CaptureFixture[str]
     ) -> None:
         with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 2) as pool:
-            assert pool is not None
-            assert pool.submit(index, _inline)() is _INLINE_VALUE
+            if pool is None:
+                pytest.fail("Expected a value for pool, got None")
+            expect(
+                pool.submit(index, _inline)() is _INLINE_VALUE,
+                "pool.submit(index, _inline)() is _INLINE_VALUE",
+            )
 
         # A gate with no name in the call is named by its place in the table.
-        assert f"NOTE: gate {index}: {_NO_RESULT}" in capfd.readouterr().err
+        expect(
+            f"NOTE: gate {index}: {_NO_RESULT}" in capfd.readouterr().err,
+            'f"NOTE: gate {index}: {_NO_RESULT}" in capfd.readouterr().err',
+        )
 
+    @staticmethod
     @pytest.mark.parametrize("index", [gates.REWRITES_ITS_MESSAGE, gates.TWO_ARGUMENT_ERROR])
     def test_a_raise_that_would_arrive_changed_runs_in_the_caller_and_keeps_the_pool(
-        self, index: int, capfd: pytest.CaptureFixture[str]
+        index: int, capfd: pytest.CaptureFixture[str]
     ) -> None:
         with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 2) as pool:
-            assert pool is not None
+            if pool is None:
+                pytest.fail("Expected a value for pool, got None")
             changed = pool.submit(index, _inline, "Changed")
             later = pool.submit(gates.PASSES, _inline, "Later")
 
-            assert changed() is _INLINE_VALUE
+            expect(changed() is _INLINE_VALUE, "changed() is _INLINE_VALUE")
             # One gate had no result. The pool is whole: the next one has its own.
-            assert later() is True
+            expect(is_(later(), True), "later() is True")
 
-        assert capfd.readouterr().err.count(_NO_RESULT) == 1
+        expect_equal(capfd.readouterr().err.count(_NO_RESULT), 1)
 
-    def test_work_not_asked_for_is_done_or_cancelled_on_a_normal_exit(self) -> None:
+    @staticmethod
+    def test_work_not_asked_for_is_done_or_cancelled_on_a_normal_exit() -> None:
         with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 2) as pool:
-            assert pool is not None
+            if pool is None:
+                pytest.fail("Expected a value for pool, got None")
             pending = [pool.submit(gates.PASSES, _inline) for _ in range(6)]
 
         # A cancelled gate runs in the caller, so asking still yields a result.
-        assert all(result() in (True, _INLINE_VALUE) for result in pending)
+        expect(
+            all(result() in (True, _INLINE_VALUE) for result in pending),
+            "all(result() in (True, _INLINE_VALUE) for result in pending)",
+        )
 
 
 class TestABlockThatRaises:
@@ -145,6 +172,7 @@ class TestABlockThatRaises:
     ends at its time limit and kills the children it still has.
     """
 
+    @staticmethod
     @pytest.mark.parametrize(
         "gate",
         [
@@ -154,7 +182,7 @@ class TestABlockThatRaises:
         ],
     )
     def test_running_workers_end_at_once_and_pending_gates_run_in_the_caller(
-        self, tmp_path: Path, capfd: pytest.CaptureFixture[str], gate: int
+        tmp_path: Path, capfd: pytest.CaptureFixture[str], gate: int
     ) -> None:
         args = argparse.Namespace(quick=False, pid_dir=str(tmp_path))
         started = time.monotonic()
@@ -162,43 +190,53 @@ class TestABlockThatRaises:
             pytest.raises(RuntimeError, match="the loop raised"),
             pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, args, 2) as pool,
         ):
-            assert pool is not None
+            if pool is None:
+                pytest.fail("Expected a value for pool, got None")
             waiting = [pool.submit(gate, _inline, "Waiting") for _ in range(2)]
             pending = [pool.submit(gates.PASSES, _inline, "Pending") for _ in range(2)]
             # Both workers are inside a gate that waits 120s.
             files = _FILES_WHEN_WAITING[gate]
-            assert _wait_until(lambda: len(list(tmp_path.iterdir())) == files, 30)
+            expect(
+                _wait_until(lambda: len(list(tmp_path.iterdir())) == files, 30),
+                "_wait_until(lambda: len(list(tmp_path.iterdir())) == files, 30)",
+            )
             raise RuntimeError("the loop raised")
 
         # The exit did not wait for the two gates.
-        assert time.monotonic() - started < 60
+        expect(time.monotonic() - started < 60, "time.monotonic() - started < 60")
         processes = [int(path.stem) for path in tmp_path.iterdir()]
         # A gate that waits on threads ends at the worker's hard exit, not before.
-        assert _wait_until(lambda: not any(_is_alive(pid) for pid in processes), 30)
-        assert all(result() is _INLINE_VALUE for result in waiting + pending)
-        assert capfd.readouterr().err.count(_NO_RESULT) == 4
+        expect(
+            _wait_until(lambda: not any(_is_alive(pid) for pid in processes), 30),
+            "_wait_until(lambda: not any(_is_alive(pid) for pid in processes), 30)",
+        )
+        expect(
+            all(result() is _INLINE_VALUE for result in waiting + pending),
+            "all(result() is _INLINE_VALUE for result in waiting + pending)",
+        )
+        expect_equal(capfd.readouterr().err.count(_NO_RESULT), 4)
 
 
 class TestNoPool:
-    def test_one_job_opens_no_pool_and_prints_nothing(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    @staticmethod
+    def test_one_job_opens_no_pool_and_prints_nothing(capsys: pytest.CaptureFixture[str]) -> None:
         for jobs in (1, 0, -3):
             with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, jobs) as pool:
-                assert pool is None
+                expect(pool is None, "pool is None")
 
-        assert capsys.readouterr().err == ""
+        expect_equal(capsys.readouterr().err, "")
 
-    def test_one_job_never_computes_worker_state(self) -> None:
+    @staticmethod
+    def test_one_job_never_computes_worker_state() -> None:
         def worker_state() -> pre_pr_pool.WorkerState:
             raise AssertionError("worker state is for a pool that starts")
 
         with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 1, worker_state) as pool:
-            assert pool is None
+            expect(pool is None, "pool is None")
 
+    @staticmethod
     @pytest.mark.parametrize("error", [ValueError("cannot find context"), OSError("no processes")])
     def test_a_platform_that_cannot_start_workers_opens_no_pool_and_says_so(
-        self,
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
         error: Exception,
@@ -209,13 +247,17 @@ class TestNoPool:
         monkeypatch.setattr(multiprocessing, "get_context", refuse)
 
         with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 4) as pool:
-            assert pool is None
+            expect(pool is None, "pool is None")
 
         note = capsys.readouterr().err
-        assert "NOTE: --jobs: no worker pool on this platform" in note
-        assert str(error) in note
+        expect(
+            "NOTE: --jobs: no worker pool on this platform" in note,
+            '"NOTE: --jobs: no worker pool on this platform" in note',
+        )
+        expect(str(error) in note, "str(error) in note")
 
-    def test_workers_adopt_the_caller_state_before_their_first_gate(self) -> None:
+    @staticmethod
+    def test_workers_adopt_the_caller_state_before_their_first_gate() -> None:
         calls: list[int] = []
 
         def worker_state() -> pre_pr_pool.WorkerState:
@@ -223,42 +265,61 @@ class TestNoPool:
             return gates.adopt, ("adopted",)
 
         with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 2, worker_state) as pool:
-            assert pool is not None
+            if pool is None:
+                pytest.fail("Expected a value for pool, got None")
             # The gate runs in a worker and reads what that worker adopted.
-            assert pool.submit(gates.READS_WHAT_THE_WORKER_ADOPTED, _inline)() is True
+            expect(
+                is_(pool.submit(gates.READS_WHAT_THE_WORKER_ADOPTED, _inline)(), True),
+                "pool.submit(gates.READS_WHAT_THE_WORKER_ADOPTED, _inline)() is True",
+            )
 
-        assert calls == [1]
-        assert gates.ADOPTED == []
+        expect_equal(calls, [1])
+        expect_equal(gates.ADOPTED, [])
 
+    @staticmethod
     def test_worker_state_that_raises_leaves_a_pool_that_works(
-        self, capfd: pytest.CaptureFixture[str]
+        capfd: pytest.CaptureFixture[str],
     ) -> None:
         def worker_state() -> pre_pr_pool.WorkerState:
             raise RuntimeError("gh is not installed")
 
         with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 2, worker_state) as pool:
-            assert pool is not None
-            assert pool.submit(gates.PASSES, _inline)() is True
+            if pool is None:
+                pytest.fail("Expected a value for pool, got None")
+            expect(
+                is_(pool.submit(gates.PASSES, _inline)(), True),
+                "pool.submit(gates.PASSES, _inline)() is True",
+            )
 
         note = capfd.readouterr().err
-        assert "the state for the workers was not computed" in note
-        assert "RuntimeError: gh is not installed" in note
+        expect(
+            "the state for the workers was not computed" in note,
+            '"the state for the workers was not computed" in note',
+        )
+        expect(
+            "RuntimeError: gh is not installed" in note,
+            '"RuntimeError: gh is not installed" in note',
+        )
 
 
 class TestPooledGateWithoutAProcess:
     """``PooledGate`` over a future this test completes: no worker needed."""
 
-    def test_a_cancelled_gate_runs_in_the_caller(self, capsys: pytest.CaptureFixture[str]) -> None:
+    @staticmethod
+    def test_a_cancelled_gate_runs_in_the_caller(capsys: pytest.CaptureFixture[str]) -> None:
         future: Future[pre_pr_pool_worker.GateRun] = Future()
         future.cancel()
         pooled = pre_pr_pool.PooledGate(future, _inline, "Cancelled Gate")
 
-        assert pooled() is _INLINE_VALUE
-        assert "Cancelled Gate: no result from its worker (CancelledError)" in (
-            capsys.readouterr().err
+        expect(pooled() is _INLINE_VALUE, "pooled() is _INLINE_VALUE")
+        expect(
+            "Cancelled Gate: no result from its worker (CancelledError)"
+            in (capsys.readouterr().err),
+            "Missing cancellation diagnostic for Cancelled Gate",
         )
 
-    def test_the_inline_run_time_is_recorded_when_the_inline_gate_raises(self) -> None:
+    @staticmethod
+    def test_the_inline_run_time_is_recorded_when_the_inline_gate_raises() -> None:
         def raises() -> CheckOutcome:
             raise ValueError("the gate raised in the caller")
 
@@ -269,4 +330,5 @@ class TestPooledGateWithoutAProcess:
         with contextlib.suppress(ValueError):
             pooled()
 
-        assert pooled.measured_seconds is not None
+        if pooled.measured_seconds is None:
+            pytest.fail("Expected a value for pooled.measured_seconds, got None")

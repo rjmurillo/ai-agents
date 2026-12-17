@@ -36,12 +36,14 @@ import time
 from collections.abc import Callable
 from concurrent.futures import Future, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
+from operator import is_
 from pathlib import Path
 
 import pytest
 
 from scripts.validation import pre_pr_pool
 from scripts.validation.evidence import CheckOutcome
+from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -92,6 +94,7 @@ class _Starts:
 
 
 class TestAStartThatRaises:
+    @staticmethod
     @pytest.mark.parametrize(
         "error",
         [
@@ -103,7 +106,6 @@ class TestAStartThatRaises:
         ],
     )
     def test_the_first_start_that_raises_runs_every_gate_in_the_caller(
-        self,
         monkeypatch: pytest.MonkeyPatch,
         capfd: pytest.CaptureFixture[str],
         error: Exception,
@@ -113,20 +115,22 @@ class TestAStartThatRaises:
         began = time.monotonic()
 
         with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 2) as pool:
-            assert pool is not None
+            if pool is None:
+                pytest.fail("Expected a value for pool, got None")
             refused = [pool.submit(gates.PASSES, _inline, f"Gate {n}") for n in range(3)]
 
         # No worker ever started, so neither the refusal nor the exit waits.
-        assert time.monotonic() - began < 30
-        assert all(gate is _inline for gate in refused)
+        expect(time.monotonic() - began < 30, "time.monotonic() - began < 30")
+        expect(all(gate is _inline for gate in refused), "all(gate is _inline for gate in refused)")
         # The executor is asked once. One note names the error.
-        assert starts.calls == 1
+        expect_equal(starts.calls, 1)
         note = capfd.readouterr().err
-        assert note.count(_REFUSED) == 1
-        assert f"({type(error).__name__})" in note
+        expect_equal(note.count(_REFUSED), 1)
+        expect(f"({type(error).__name__})" in note, 'f"({type(error).__name__})" in note')
 
+    @staticmethod
     def test_each_gate_that_started_has_one_result_from_its_worker_or_the_caller(
-        self, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+        monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
     ) -> None:
         # Two workers need about 6 s for these gates, so the last one still waits.
         earlier_count = 40
@@ -134,7 +138,8 @@ class TestAStartThatRaises:
         starts.install(monkeypatch)
 
         with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 2) as pool:
-            assert pool is not None
+            if pool is None:
+                pytest.fail("Expected a value for pool, got None")
             earlier = [
                 pool.submit(gates.SLEEPS_BRIEFLY, _inline, "Earlier") for _ in range(earlier_count)
             ]
@@ -142,39 +147,47 @@ class TestAStartThatRaises:
             later = pool.submit(gates.PASSES, _inline, "Later")
 
             # The refusal waited: every gate is done in a worker or cancelled.
-            assert all(future.done() for future in starts.futures)
-            assert refused is _inline
-            assert later is _inline
+            expect(
+                all(future.done() for future in starts.futures),
+                "all(future.done() for future in starts.futures)",
+            )
+            expect(refused is _inline, "refused is _inline")
+            expect(later is _inline, "later is _inline")
             cancelled = [future.cancelled() for future in starts.futures]
             # The first gate was in a worker before the refusal could cancel it,
             # and the last one was not: the pool cancelled it.
-            assert cancelled[0] is False
-            assert cancelled[-1] is True
+            expect(is_(cancelled[0], False), "cancelled[0] is False")
+            expect(is_(cancelled[-1], True), "cancelled[-1] is True")
             results = [gate() for gate in earlier]
 
         # A cancelled gate ran in the caller; every other one kept its worker's result.
-        assert results == [_INLINE_VALUE if gone else True for gone in cancelled]
-        assert starts.calls == earlier_count + 1
+        expect_equal(results, [_INLINE_VALUE if gone else True for gone in cancelled])
+        expect_equal(starts.calls, earlier_count + 1)
         note = capfd.readouterr().err
-        assert note.count(_REFUSED) == 1
-        assert note.count("no result from its worker (CancelledError)") == sum(cancelled)
+        expect_equal(note.count(_REFUSED), 1)
+        expect_equal(note.count("no result from its worker (CancelledError)"), sum(cancelled))
 
+    @staticmethod
     def test_a_gate_queued_before_the_raise_is_finished_when_submit_returns(
-        self, monkeypatch: pytest.MonkeyPatch
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         starts = _Starts(2, EOFError("unexpected EOF"), queue_first=True)
         starts.install(monkeypatch)
 
         with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 2) as pool:
-            assert pool is not None
+            if pool is None:
+                pytest.fail("Expected a value for pool, got None")
             earlier = pool.submit(gates.SLEEPS_BRIEFLY, _inline, "Earlier")
             refused = pool.submit(gates.SLEEPS_BRIEFLY, _inline, "Queued, then refused")
 
             # The executor holds two gates: the earlier one and the refused one.
             # Neither is still running, so the caller's run of the refused
             # gate cannot overlap a worker's run of it.
-            assert len(starts.futures) == 2
-            assert all(future.done() for future in starts.futures)
-            assert refused is _inline
-            assert refused() is _INLINE_VALUE
-            assert earlier() is True
+            expect_equal(len(starts.futures), 2)
+            expect(
+                all(future.done() for future in starts.futures),
+                "all(future.done() for future in starts.futures)",
+            )
+            expect(refused is _inline, "refused is _inline")
+            expect(refused() is _INLINE_VALUE, "refused() is _INLINE_VALUE")
+            expect(is_(earlier(), True), "earlier() is True")

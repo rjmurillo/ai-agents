@@ -27,6 +27,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _VALIDATION_DIR = REPO_ROOT / "scripts" / "validation"
 
@@ -64,8 +66,9 @@ def _git(*arguments: str, cwd: Path) -> None:
 
 
 class TestRealFetches:
+    @staticmethod
     def test_eight_processes_fetch_a_moved_ref_and_none_fails(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         cache = tmp_path / "cache"
         monkeypatch.setenv("XDG_CACHE_HOME", str(cache))
@@ -104,5 +107,5 @@ class TestRealFetches:
                 fetcher.kill()
                 fetcher.wait(timeout=10)
 
-        assert failures == []
-        assert cache.exists()
+        expect_equal(failures, [])
+        expect(cache.exists(), "cache.exists()")

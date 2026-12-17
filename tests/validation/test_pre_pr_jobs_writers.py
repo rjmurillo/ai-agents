@@ -33,6 +33,8 @@ import ast
 import sys
 from pathlib import Path
 
+from tests.lib.expectations import expect, expect_equal
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # Import the way production imports (issue #2223), as the registry tests do.
@@ -73,49 +75,59 @@ def _gate_modules() -> list[Path]:
 
 
 class TestWriterWords:
-    def test_the_gate_modules_use_a_writer_word_only_where_listed(self) -> None:
+    @staticmethod
+    def test_the_gate_modules_use_a_writer_word_only_where_listed() -> None:
         found = {
             (module.name, word)
             for module in _gate_modules()
             for word in writer_words(module.read_text(encoding="utf-8"))
         }
 
-        assert found == set(_KNOWN), (
+        expect(
+            found == set(_KNOWN),
             "A gate module gained or lost a command word that writes files. A gate that "
             "writes the tree must not overlap other gates under --jobs: name it in "
-            "pre_pr_jobs._REWRITES_THE_TREE or show its guard, then update _KNOWN."
+            "pre_pr_jobs._REWRITES_THE_TREE or show its guard, then update _KNOWN.",
         )
 
-    def test_a_writer_word_in_a_command_is_reported(self) -> None:
+    @staticmethod
+    def test_a_writer_word_in_a_command_is_reported() -> None:
         source = 'command = ["tool", "--check"]\ncommand.append("--fix")\n'
 
-        assert writer_words(source) == {"--fix"}
+        expect_equal(writer_words(source), {"--fix"})
 
-    def test_the_word_in_prose_or_in_a_longer_string_is_not_a_command(self) -> None:
+    @staticmethod
+    def test_the_word_in_prose_or_in_a_longer_string_is_not_a_command() -> None:
         source = (
             '"""Runs the tool. It never passes --fix."""\n'
             "# --write would change the tree\n"
             'HELP = "pass --update to refresh the baseline"\n'
         )
 
-        assert writer_words(source) == set()
+        expect_equal(writer_words(source), set())
 
-    def test_the_scan_reads_the_gate_table_and_the_check_modules(self) -> None:
+    @staticmethod
+    def test_the_scan_reads_the_gate_table_and_the_check_modules() -> None:
         names = {module.name for module in _gate_modules()}
 
-        assert "pre_pr_sequence.py" in names
-        assert "checks_tooling.py" in names
-        assert all(module.is_file() for module in _gate_modules())
+        expect("pre_pr_sequence.py" in names, '"pre_pr_sequence.py" in names')
+        expect("checks_tooling.py" in names, '"checks_tooling.py" in names')
+        expect(
+            all(module.is_file() for module in _gate_modules()),
+            "all(module.is_file() for module in _gate_modules())",
+        )
 
 
 class TestGuardedNames:
-    def test_each_guarded_name_is_a_gate(self) -> None:
+    @staticmethod
+    def test_each_guarded_name_is_a_gate() -> None:
         gate_names = {gate.name for gate in pre_pr_sequence._SEQUENCE}
 
-        assert pre_pr_jobs._REWRITES_THE_TREE
-        assert unguarded_names(pre_pr_jobs._REWRITES_THE_TREE, gate_names) == []
+        expect(pre_pr_jobs._REWRITES_THE_TREE, "pre_pr_jobs._REWRITES_THE_TREE")
+        expect_equal(unguarded_names(pre_pr_jobs._REWRITES_THE_TREE, gate_names), [])
 
-    def test_a_guarded_name_that_is_no_gate_is_reported(self) -> None:
+    @staticmethod
+    def test_a_guarded_name_that_is_no_gate_is_reported() -> None:
         guarded = frozenset({"Generated Artifact Staleness", "Renamed Away"})
 
-        assert unguarded_names(guarded, {"Generated Artifact Staleness"}) == ["Renamed Away"]
+        expect_equal(unguarded_names(guarded, {"Generated Artifact Staleness"}), ["Renamed Away"])

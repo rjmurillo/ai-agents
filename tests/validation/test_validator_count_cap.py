@@ -59,6 +59,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.lib.expectations import expect, expect_equal
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # Import the way production imports (issue #2223), as the registry tests do.
@@ -133,51 +135,79 @@ def uncounted_jobs(document: Mapping[str, object]) -> list[str]:
 
 
 class TestLiveCounts:
-    def test_pre_pr_gates_are_within_the_cap(self) -> None:
+    @staticmethod
+    def test_pre_pr_gates_are_within_the_cap() -> None:
         count = len(pre_pr_sequence._SEQUENCE)
 
-        assert cap_problem("pre-PR gates", count, PRE_PR_GATE_CAP) is None
+        expect(
+            cap_problem("pre-PR gates", count, PRE_PR_GATE_CAP) is None,
+            'cap_problem("pre-PR gates", count, PRE_PR_GATE_CAP) is None',
+        )
 
-    def test_lefthook_jobs_are_within_the_cap(self) -> None:
+    @staticmethod
+    def test_lefthook_jobs_are_within_the_cap() -> None:
         document = yaml.safe_load((REPO_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
 
-        assert cap_problem("lefthook jobs", len(named_jobs(document)), LEFTHOOK_JOB_CAP) is None
+        expect(
+            cap_problem("lefthook jobs", len(named_jobs(document)), LEFTHOOK_JOB_CAP) is None,
+            'cap_problem("lefthook jobs", len(named_jobs(document)), LEFTHOOK_JOB_CAP) is None',
+        )
 
-    def test_no_lefthook_job_is_outside_the_count(self) -> None:
+    @staticmethod
+    def test_no_lefthook_job_is_outside_the_count() -> None:
         document = yaml.safe_load((REPO_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
 
-        assert uncounted_jobs(document) == []
+        expect_equal(uncounted_jobs(document), [])
 
 
 class TestCapProblem:
-    def test_a_count_at_the_cap_passes(self) -> None:
-        assert cap_problem("pre-PR gates", 137, 137) is None
+    @staticmethod
+    def test_a_count_at_the_cap_passes() -> None:
+        expect(
+            cap_problem("pre-PR gates", 137, 137) is None,
+            'cap_problem("pre-PR gates", 137, 137) is None',
+        )
 
-    def test_one_over_the_cap_is_reported_with_the_action(self) -> None:
+    @staticmethod
+    def test_one_over_the_cap_is_reported_with_the_action() -> None:
         problem = cap_problem("pre-PR gates", 138, 137)
 
-        assert problem is not None
-        assert "138 pre-PR gates against a cap of 137" in problem
-        assert "remove or merge 1" in problem
-        assert "raise the cap in this change" in problem
+        if problem is None:
+            pytest.fail("Expected a value for problem, got None")
+        expect(
+            "138 pre-PR gates against a cap of 137" in problem,
+            '"138 pre-PR gates against a cap of 137" in problem',
+        )
+        expect("remove or merge 1" in problem, '"remove or merge 1" in problem')
+        expect(
+            "raise the cap in this change" in problem, '"raise the cap in this change" in problem'
+        )
 
-    def test_far_over_the_cap_names_the_count_to_remove(self) -> None:
+    @staticmethod
+    def test_far_over_the_cap_names_the_count_to_remove() -> None:
         problem = cap_problem("lefthook jobs", 90, 77)
 
-        assert problem is not None
-        assert "remove or merge 13" in problem
+        if problem is None:
+            pytest.fail("Expected a value for problem, got None")
+        expect("remove or merge 13" in problem, '"remove or merge 13" in problem')
 
+    @staticmethod
     @pytest.mark.parametrize("count", [136, 77, 0])
-    def test_a_count_under_the_cap_passes(self, count: int) -> None:
-        assert cap_problem("pre-PR gates", count, 137) is None
+    def test_a_count_under_the_cap_passes(count: int) -> None:
+        expect(
+            cap_problem("pre-PR gates", count, 137) is None,
+            'cap_problem("pre-PR gates", count, 137) is None',
+        )
 
+    @staticmethod
     @pytest.mark.parametrize(("count", "cap"), [(0, 0), (1, 1)])
-    def test_small_counts_at_the_cap_pass(self, count: int, cap: int) -> None:
-        assert cap_problem("jobs", count, cap) is None
+    def test_small_counts_at_the_cap_pass(count: int, cap: int) -> None:
+        expect(cap_problem("jobs", count, cap) is None, 'cap_problem("jobs", count, cap) is None')
 
 
 class TestNamedJobs:
-    def test_jobs_in_nested_groups_are_counted(self) -> None:
+    @staticmethod
+    def test_jobs_in_nested_groups_are_counted() -> None:
         document: dict[str, object] = {
             "pre-push": {
                 "jobs": [
@@ -195,51 +225,59 @@ class TestNamedJobs:
             "pre-commit": {"jobs": [{"name": "other-hook"}]},
         }
 
-        assert named_jobs(document) == ["top", "inner", "innermost", "other-hook"]
+        expect_equal(named_jobs(document), ["top", "inner", "innermost", "other-hook"])
 
-    def test_a_group_without_a_name_is_not_a_job(self) -> None:
+    @staticmethod
+    def test_a_group_without_a_name_is_not_a_job() -> None:
         document: dict[str, object] = {"pre-push": {"jobs": [{"group": {"jobs": []}}]}}
 
-        assert named_jobs(document) == []
+        expect_equal(named_jobs(document), [])
 
-    def test_settings_that_are_not_hooks_are_ignored(self) -> None:
+    @staticmethod
+    def test_settings_that_are_not_hooks_are_ignored() -> None:
         document = {"output": ["failure"], "min_version": "2.1.10", "pre-push": {"piped": True}}
 
-        assert named_jobs(document) == []
+        expect_equal(named_jobs(document), [])
 
 
 class TestUncountedJobs:
-    def test_a_job_with_a_name_is_counted(self) -> None:
+    @staticmethod
+    def test_a_job_with_a_name_is_counted() -> None:
         document: dict[str, object] = {"pre-push": {"jobs": [{"name": "lint", "run": "ruff"}]}}
 
-        assert uncounted_jobs(document) == []
+        expect_equal(uncounted_jobs(document), [])
 
-    def test_a_job_with_no_name_is_reported_with_its_hook(self) -> None:
+    @staticmethod
+    def test_a_job_with_no_name_is_reported_with_its_hook() -> None:
         document: dict[str, object] = {
             "pre-push": {"jobs": [{"name": "lint", "run": "ruff"}, {"run": "new-validator"}]}
         }
 
-        assert uncounted_jobs(document) == ["pre-push: a job with no name (new-validator)"]
+        expect_equal(uncounted_jobs(document), ["pre-push: a job with no name (new-validator)"])
 
-    def test_a_script_job_with_no_name_in_a_group_is_reported(self) -> None:
+    @staticmethod
+    def test_a_script_job_with_no_name_in_a_group_is_reported() -> None:
         document: dict[str, object] = {
             "pre-commit": {"jobs": [{"group": {"jobs": [{"script": "check.py"}]}}]}
         }
 
-        assert uncounted_jobs(document) == ["pre-commit: a job with no name (check.py)"]
+        expect_equal(uncounted_jobs(document), ["pre-commit: a job with no name (check.py)"])
 
+    @staticmethod
     @pytest.mark.parametrize("legacy", ["commands", "scripts"])
-    def test_an_entry_of_a_legacy_map_is_reported(self, legacy: str) -> None:
+    def test_an_entry_of_a_legacy_map_is_reported(legacy: str) -> None:
         document: dict[str, object] = {"pre-push": {legacy: {"new-validator": {"run": "x"}}}}
 
-        assert uncounted_jobs(document) == [f"pre-push: {legacy} entry new-validator"]
+        expect_equal(uncounted_jobs(document), [f"pre-push: {legacy} entry new-validator"])
 
-    def test_a_group_without_a_name_is_not_reported(self) -> None:
+    @staticmethod
+    def test_a_group_without_a_name_is_not_reported() -> None:
         document: dict[str, object] = {"pre-push": {"jobs": [{"group": {"jobs": []}}]}}
 
-        assert uncounted_jobs(document) == []
+        expect_equal(uncounted_jobs(document), [])
 
-    def test_settings_that_are_not_hooks_are_ignored(self) -> None:
+    @staticmethod
+    def test_settings_that_are_not_hooks_are_ignored() -> None:
         document = {"output": ["failure"], "min_version": "2.1.10", "pre-push": {"piped": True}}
 
-        assert uncounted_jobs(document) == []
+        expect_equal(uncounted_jobs(document), [])

@@ -33,6 +33,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # Import the way production imports (issue #2223), as the registry tests do.
@@ -74,14 +76,15 @@ def _is_held(path: Path) -> bool:
 
 
 class TestTheFetchOfAProcessThatFetchesInTurn:
+    @staticmethod
     def test_the_fetch_runs_while_the_lock_is_held(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         path = base_fetch_lock.lock_path(tmp_path)
         held_during_fetch: list[bool] = []
 
         def fake_git(command: list[str], **_kwargs: object) -> tuple[int, str, str]:
-            assert command[3:5] == ["fetch", "--no-tags"]
+            expect_equal(command[3:5], ["fetch", "--no-tags"])
             held_during_fetch.append(_is_held(path))
             return 0, "", ""
 
@@ -89,12 +92,13 @@ class TestTheFetchOfAProcessThatFetchesInTurn:
         # Replaced after the runner is set: the runner reads the name at each call.
         monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
 
-        assert checks_common._refresh_remote_base("origin/main", tmp_path) == ""
-        assert held_during_fetch == [True]
-        assert not _is_held(path)
+        expect_equal(checks_common._refresh_remote_base("origin/main", tmp_path), "")
+        expect_equal(held_during_fetch, [True])
+        expect(not _is_held(path), "not _is_held(path)")
 
+    @staticmethod
     def test_a_failed_fetch_still_reports_its_error_and_frees_the_lock(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         def fake_git(_command: list[str], **_kwargs: object) -> tuple[int, str, str]:
             return 128, "", "fatal: unable to access the remote\n"
@@ -104,11 +108,15 @@ class TestTheFetchOfAProcessThatFetchesInTurn:
 
         error = checks_common._refresh_remote_base("origin/main", tmp_path)
 
-        assert error == "fatal: unable to access the remote"
-        assert not _is_held(base_fetch_lock.lock_path(tmp_path))
+        expect_equal(error, "fatal: unable to access the remote")
+        expect(
+            not _is_held(base_fetch_lock.lock_path(tmp_path)),
+            "not _is_held(base_fetch_lock.lock_path(tmp_path))",
+        )
 
+    @staticmethod
     def test_a_ref_that_is_not_fetched_takes_no_lock(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cache: Path
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cache: Path
     ) -> None:
         def fake_git(_command: list[str], **_kwargs: object) -> tuple[int, str, str]:
             raise AssertionError("no fetch for a local ref")
@@ -116,13 +124,17 @@ class TestTheFetchOfAProcessThatFetchesInTurn:
         pre_pr_jobs.fetches_in_turn(tmp_path)
         monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
 
-        assert checks_common._refresh_remote_base("main", tmp_path) is None
-        assert not cache.exists()
+        expect(
+            checks_common._refresh_remote_base("main", tmp_path) is None,
+            'checks_common._refresh_remote_base("main", tmp_path) is None',
+        )
+        expect(not cache.exists(), "not cache.exists()")
 
 
 class TestTheFetchOfAProcessAlone:
+    @staticmethod
     def test_with_no_runner_the_fetch_takes_no_lock_and_makes_no_lock_file(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cache: Path
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cache: Path
     ) -> None:
         path = base_fetch_lock.lock_path(tmp_path)
         held_during_fetch: list[bool] = []
@@ -133,9 +145,9 @@ class TestTheFetchOfAProcessAlone:
 
         monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
 
-        assert checks_common._refresh_remote_base("origin/main", tmp_path) == ""
-        assert held_during_fetch == [False]
-        assert not cache.exists()
+        expect_equal(checks_common._refresh_remote_base("origin/main", tmp_path), "")
+        expect_equal(held_during_fetch, [False])
+        expect(not cache.exists(), "not cache.exists()")
 
 
 class _Pool:
@@ -162,42 +174,49 @@ class TestWhichProcessesFetchInTurn:
         monkeypatch.setattr(os, "process_cpu_count", lambda: 8)
         monkeypatch.setenv("SKIP_AUTOFIX", "1")
 
-    def test_a_worker_sets_the_runner_when_it_adopts_the_state(self, tmp_path: Path) -> None:
+    @staticmethod
+    def test_a_worker_sets_the_runner_when_it_adopts_the_state(tmp_path: Path) -> None:
         pre_pr_jobs.adopt_base_ref_state(tmp_path, {}, frozenset(), frozenset())
 
-        assert checks_common.fetch_runner is not None
+        if checks_common.fetch_runner is None:
+            pytest.fail("Expected a value for checks_common.fetch_runner, got None")
 
+    @staticmethod
     @pytest.mark.usefixtures("pool")
-    def test_the_caller_holds_the_runner_while_the_pool_is_open(self) -> None:
+    def test_the_caller_holds_the_runner_while_the_pool_is_open() -> None:
         args = argparse.Namespace(quick=False, jobs=8)
 
         with pre_pr_jobs.started_gates(REPO_ROOT, args):
             inside = checks_common.fetch_runner
 
-        assert inside is not None
-        assert checks_common.fetch_runner is None
+        if inside is None:
+            pytest.fail("Expected a value for inside, got None")
+        expect(checks_common.fetch_runner is None, "checks_common.fetch_runner is None")
 
+    @staticmethod
     @pytest.mark.usefixtures("pool")
-    def test_a_run_in_one_process_sets_no_runner(self) -> None:
+    def test_a_run_in_one_process_sets_no_runner() -> None:
         args = argparse.Namespace(quick=False, jobs=1)
 
         with pre_pr_jobs.started_gates(REPO_ROOT, args):
             inside = checks_common.fetch_runner
 
-        assert inside is None
+        expect(inside is None, "inside is None")
 
+    @staticmethod
     @pytest.mark.usefixtures("pool")
-    def test_the_runner_is_put_back_when_the_block_raises(self) -> None:
+    def test_the_runner_is_put_back_when_the_block_raises() -> None:
         args = argparse.Namespace(quick=False, jobs=8)
 
         with pytest.raises(RuntimeError, match="stop"), pre_pr_jobs.started_gates(REPO_ROOT, args):
             raise RuntimeError("stop")
 
-        assert checks_common.fetch_runner is None
+        expect(checks_common.fetch_runner is None, "checks_common.fetch_runner is None")
 
+    @staticmethod
     @pytest.mark.usefixtures("pool")
     def test_the_first_fetch_of_the_caller_holds_the_lock(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         path = base_fetch_lock.lock_path(tmp_path)
         held_during_fetch: list[bool] = []
@@ -225,12 +244,13 @@ class TestWhichProcessesFetchInTurn:
         with pre_pr_jobs.started_gates(tmp_path, argparse.Namespace(quick=False, jobs=8)):
             pass
 
-        assert held_during_fetch == [True]
-        assert not _is_held(path)
+        expect_equal(held_during_fetch, [True])
+        expect(not _is_held(path), "not _is_held(path)")
 
+    @staticmethod
     @pytest.mark.usefixtures("pool")
     def test_the_runner_is_put_back_before_the_gates_run_when_no_pool_opens(
-        self, monkeypatch: pytest.MonkeyPatch
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         @contextlib.contextmanager
         def no_pool(*_arguments: object) -> Iterator[None]:
@@ -243,5 +263,5 @@ class TestWhichProcessesFetchInTurn:
         ) as started:
             inside = checks_common.fetch_runner
 
-        assert started == {}
-        assert inside is None
+        expect_equal(started, {})
+        expect(inside is None, "inside is None")

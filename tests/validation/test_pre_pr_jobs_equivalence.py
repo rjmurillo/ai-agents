@@ -41,6 +41,7 @@ import pytest
 
 from scripts.validation import pre_pr, pre_pr_pool
 from scripts.validation.pre_pr_state import ValidationState
+from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_equivalence_gates as table
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -85,8 +86,11 @@ def run(monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> _
         capfd.readouterr()
         with pre_pr_jobs.started_gates(REPO_ROOT, args, table.REGISTRY) as started:
             if jobs > 1:
-                assert started
-                assert all(isinstance(gate, pre_pr_pool.PooledGate) for gate in started.values())
+                expect(started, "started")
+                expect(
+                    all(isinstance(gate, pre_pr_pool.PooledGate) for gate in started.values()),
+                    "all(isinstance(gate, pre_pr_pool.PooledGate) for gate in started.values())",
+                )
             runner = pre_pr_jobs.reading_started(pre_pr.run_validation, started)
             pre_pr_sequence.run_all_validations(REPO_ROOT, args, state, runner)
         printed, errors = capfd.readouterr()
@@ -107,37 +111,43 @@ def run(monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> _
 
 @pytest.mark.skipif(sys.platform == "win32", reason="no forkserver, so --jobs runs serially")
 class TestThePooledRunReportsWhatTheSerialRunReports:
+    @staticmethod
     @pytest.mark.parametrize("quick", [False, True])
     @pytest.mark.parametrize("compact", [False, True])
-    def test_outcomes_output_and_counters_agree(
-        self, run: _Run, compact: bool, quick: bool
-    ) -> None:
+    def test_outcomes_output_and_counters_agree(run: _Run, compact: bool, quick: bool) -> None:
         serial = run(1, compact=compact, quick=quick)
         pooled = run(3, compact=compact, quick=quick)
 
-        assert pooled.outcomes == serial.outcomes
-        assert pooled.counters == serial.counters
-        assert pooled.printed == serial.printed
-        assert pooled.errors == serial.errors
+        expect_equal(pooled.outcomes, serial.outcomes)
+        expect_equal(pooled.counters, serial.counters)
+        expect_equal(pooled.printed, serial.printed)
+        expect_equal(pooled.errors, serial.errors)
 
-    def test_the_serial_run_has_every_kind_of_outcome(self, run: _Run) -> None:
+    @staticmethod
+    def test_the_serial_run_has_every_kind_of_outcome(run: _Run) -> None:
         # The comparison above proves nothing on a table where every gate
         # passes, so pin what the serial side holds.
         serial = run(1, compact=False, quick=True)
 
         by_name = {name: (status, reason) for name, status, _message, reason in serial.outcomes}
-        assert [name for name, *_rest in serial.outcomes] == [gate.name for gate in table.GATES]
-        assert by_name["Passes"][0] == "PASS"
-        assert by_name["Fails With An Outcome"][0] == "FAIL"
-        assert by_name["Fails With False"][0] == "FAIL"
-        assert by_name["Raises"] == ("FAIL", pre_pr.REASON_VALIDATOR_RAISED)
-        assert by_name["Has No Script"] == ("SKIP", pre_pr.REASON_SCRIPT_ABSENT)
-        assert by_name["Skipped When Quick"] == ("SKIP", pre_pr.REASON_QUICK_MODE)
-        assert {by_name[name][0] for name in table.DEFERRED} == {"SKIP"}
-        assert "warning on stderr\n" in serial.errors
-        assert "line from a child process\n" in serial.printed
+        expect_equal(
+            [name for name, *_rest in serial.outcomes], [gate.name for gate in table.GATES]
+        )
+        expect_equal(by_name["Passes"][0], "PASS")
+        expect_equal(by_name["Fails With An Outcome"][0], "FAIL")
+        expect_equal(by_name["Fails With False"][0], "FAIL")
+        expect_equal(by_name["Raises"], ("FAIL", pre_pr.REASON_VALIDATOR_RAISED))
+        expect_equal(by_name["Has No Script"], ("SKIP", pre_pr.REASON_SCRIPT_ABSENT))
+        expect_equal(by_name["Skipped When Quick"], ("SKIP", pre_pr.REASON_QUICK_MODE))
+        expect_equal({by_name[name][0] for name in table.DEFERRED}, {"SKIP"})
+        expect("warning on stderr\n" in serial.errors, '"warning on stderr\\n" in serial.errors')
+        expect(
+            "line from a child process\n" in serial.printed,
+            '"line from a child process\\n" in serial.printed',
+        )
 
-    def test_no_gate_of_the_pooled_run_fell_back_to_this_process(self, run: _Run) -> None:
+    @staticmethod
+    def test_no_gate_of_the_pooled_run_fell_back_to_this_process(run: _Run) -> None:
         pooled = run(3, compact=False, quick=False)
 
-        assert "NOTE:" not in pooled.errors
+        expect("NOTE:" not in pooled.errors, '"NOTE:" not in pooled.errors')

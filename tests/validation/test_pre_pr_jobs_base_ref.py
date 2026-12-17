@@ -35,6 +35,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # Import the way production imports (issue #2223), as the registry tests do.
@@ -85,24 +87,26 @@ class TestWorkersShareOneBaseRefAnswer:
         monkeypatch.setattr(checks_common, "_resolve_branch_base_ref", resolve)
         return key, note
 
+    @staticmethod
     def test_the_caller_state_is_adopted_by_a_worker(
-        self, resolved: _Resolved, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+        resolved: _Resolved, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         key, note = resolved
 
         adopt, state = pre_pr_jobs.base_ref_worker_state(tmp_path)
-        assert state == (tmp_path, {key: "origin/main"}, frozenset(), frozenset({note}))
+        expect_equal(state, (tmp_path, {key: "origin/main"}, frozenset(), frozenset({note})))
 
         # A worker starts empty, adopts, and then answers without a query or a note.
         monkeypatch.setattr(checks_common, "_gh_pr_base_cache", {})
         monkeypatch.setattr(pre_pr_console, "_noted", set())
         adopt(*state)
 
-        assert checks_common._gh_pr_base_cache == {key: "origin/main"}
-        assert pre_pr_console._noted == {note}
+        expect_equal(checks_common._gh_pr_base_cache, {key: "origin/main"})
+        expect_equal(pre_pr_console._noted, {note})
 
+    @staticmethod
     def test_a_failure_the_caller_logged_is_not_logged_again_by_a_worker(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         key = (str(tmp_path), "feature", "abc123")
 
@@ -119,10 +123,10 @@ class TestWorkersShareOneBaseRefAnswer:
         monkeypatch.setattr(checks_common, "_gh_pr_base_logged_failures", set())
         adopt(*state)
 
-        assert checks_common._gh_pr_base_logged_failures == {key}
+        expect_equal(checks_common._gh_pr_base_logged_failures, {key})
 
+    @staticmethod
     def test_the_caller_resolves_once_and_prints_the_note_once(
-        self,
         resolved: _Resolved,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
@@ -131,29 +135,31 @@ class TestWorkersShareOneBaseRefAnswer:
 
         pre_pr_jobs.base_ref_worker_state(tmp_path)
 
-        assert capsys.readouterr().err.count(note) == 1
+        expect_equal(capsys.readouterr().err.count(note), 1)
 
-    def test_a_worker_can_import_the_adopter_by_name(
-        self, resolved: _Resolved, tmp_path: Path
-    ) -> None:
+    @staticmethod
+    def test_a_worker_can_import_the_adopter_by_name(resolved: _Resolved, tmp_path: Path) -> None:
         # A forkserver worker receives the function as a module and a name.
         adopt, _state = pre_pr_jobs.base_ref_worker_state(tmp_path)
 
         module = importlib.import_module(adopt.__module__)
 
-        assert getattr(module, adopt.__qualname__) is adopt
+        expect(
+            getattr(module, adopt.__qualname__) is adopt,
+            "getattr(module, adopt.__qualname__) is adopt",
+        )
 
-    def test_the_state_is_a_copy(self, resolved: _Resolved, tmp_path: Path) -> None:
+    @staticmethod
+    def test_the_state_is_a_copy(resolved: _Resolved, tmp_path: Path) -> None:
         key, _note = resolved
 
         _adopt, (_root, cache, _failures, _printed) = pre_pr_jobs.base_ref_worker_state(tmp_path)
         cache[("x", "y", "z")] = None
 
-        assert checks_common._gh_pr_base_cache == {key: "origin/main"}
+        expect_equal(checks_common._gh_pr_base_cache, {key: "origin/main"})
 
-    def test_the_modules_hand_out_copies_of_their_state(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    @staticmethod
+    def test_the_modules_hand_out_copies_of_their_state(monkeypatch: pytest.MonkeyPatch) -> None:
         key = ("root", "feature", "abc123")
         monkeypatch.setattr(checks_common, "_gh_pr_base_cache", {key: "origin/main"})
         monkeypatch.setattr(checks_common, "_gh_pr_base_logged_failures", {key})
@@ -163,17 +169,20 @@ class TestWorkersShareOneBaseRefAnswer:
         answers.clear()
         logged.clear()
 
-        assert checks_common._gh_pr_base_cache == {key: "origin/main"}
-        assert checks_common._gh_pr_base_logged_failures == {key}
-        assert pre_pr_console.noted() == {"a note"}
-        assert pre_pr_console.noted() is not pre_pr_console._noted
+        expect_equal(checks_common._gh_pr_base_cache, {key: "origin/main"})
+        expect_equal(checks_common._gh_pr_base_logged_failures, {key})
+        expect_equal(pre_pr_console.noted(), {"a note"})
+        expect(
+            pre_pr_console.noted() is not pre_pr_console._noted,
+            "pre_pr_console.noted() is not pre_pr_console._noted",
+        )
 
 
 class TestTheCallerFetchesBeforeTheWorkers:
     """One at a time, the first fetch ends before the next gate reads the ref."""
 
+    @staticmethod
     def test_the_caller_fetches_once_after_it_resolves(
-        self,
         fetches: list[tuple[Path, str]],
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
@@ -193,8 +202,8 @@ class TestTheCallerFetchesBeforeTheWorkers:
 
         pre_pr_jobs.base_ref_worker_state(tmp_path)
 
-        assert order == ["resolve", "fetch"]
-        assert fetches == [(tmp_path, "The gate workers")]
+        expect_equal(order, ["resolve", "fetch"])
+        expect_equal(fetches, [(tmp_path, "The gate workers")])
 
     @pytest.fixture(autouse=True)
     def no_resolver(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -204,8 +213,8 @@ class TestTheCallerFetchesBeforeTheWorkers:
         monkeypatch.setattr(pre_pr_console, "_noted", set())
         monkeypatch.setattr(checks_common, "_resolve_branch_base_ref", lambda _root: None)
 
+    @staticmethod
     def test_a_fetch_that_fails_stops_nothing_and_prints_nothing(
-        self,
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
@@ -217,13 +226,15 @@ class TestTheCallerFetchesBeforeTheWorkers:
 
         adopt, state = pre_pr_jobs.base_ref_worker_state(tmp_path)
 
-        assert adopt is pre_pr_jobs.adopt_base_ref_state
-        assert state == (tmp_path, {}, frozenset(), frozenset())
+        expect(
+            adopt is pre_pr_jobs.adopt_base_ref_state, "adopt is pre_pr_jobs.adopt_base_ref_state"
+        )
+        expect_equal(state, (tmp_path, {}, frozenset(), frozenset()))
         captured = capsys.readouterr()
-        assert captured.out + captured.err == ""
+        expect_equal(captured.out + captured.err, "")
 
+    @staticmethod
     def test_an_error_that_is_not_a_base_ref_failure_is_noted_and_the_state_is_returned(
-        self,
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
@@ -236,6 +247,11 @@ class TestTheCallerFetchesBeforeTheWorkers:
         adopt, state = pre_pr_jobs.base_ref_worker_state(tmp_path)
 
         # With no state a worker would set no fetch runner.
-        assert adopt is pre_pr_jobs.adopt_base_ref_state
-        assert state == (tmp_path, {}, frozenset(), frozenset())
-        assert "(RuntimeError: not a base-ref failure)" in capsys.readouterr().err
+        expect(
+            adopt is pre_pr_jobs.adopt_base_ref_state, "adopt is pre_pr_jobs.adopt_base_ref_state"
+        )
+        expect_equal(state, (tmp_path, {}, frozenset(), frozenset()))
+        expect(
+            "(RuntimeError: not a base-ref failure)" in capsys.readouterr().err,
+            '"(RuntimeError: not a base-ref failure)" in capsys.readouterr().err',
+        )

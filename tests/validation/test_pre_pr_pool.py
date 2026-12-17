@@ -45,12 +45,14 @@ import threading
 import time
 from collections.abc import Iterator
 from concurrent.futures import Future
+from operator import is_
 from pathlib import Path
 
 import pytest
 
 from scripts.validation import pre_pr_pool, pre_pr_pool_worker
 from scripts.validation.evidence import CheckOutcome, EvidenceState
+from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -66,7 +68,8 @@ def _inline() -> CheckOutcome:
 @contextlib.contextmanager
 def _pool(jobs: int = 2, args: argparse.Namespace = _ARGS) -> Iterator[pre_pr_pool.GatePool]:
     with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, args, jobs) as pool:
-        assert pool is not None
+        if pool is None:
+            pytest.fail("Expected a value for pool, got None")
         yield pool
 
 
@@ -78,8 +81,9 @@ def _descriptor(number: int) -> tuple[int, int]:
 class TestRealWorkers:
     """Claims about the process boundary, checked with real worker processes."""
 
+    @staticmethod
     def test_a_worker_returns_the_gate_value_and_holds_its_output(
-        self, capfd: pytest.CaptureFixture[str]
+        capfd: pytest.CaptureFixture[str],
     ) -> None:
         with _pool() as pool:
             passing = pool.submit(gates.PASSES, _inline)
@@ -87,65 +91,87 @@ class TestRealWorkers:
 
             # Nothing prints until the caller asks, in the order it asks.
             failed = failing()
-            assert capfd.readouterr().out == "docs/probe.md:3 finding\n"
-            assert passing() is True
-            assert capfd.readouterr().out == f"[OK] scanned {REPO_ROOT.name}\n"
+            expect_equal(capfd.readouterr().out, "docs/probe.md:3 finding\n")
+            expect(is_(passing(), True), "passing() is True")
+            expect_equal(capfd.readouterr().out, f"[OK] scanned {REPO_ROOT.name}\n")
 
-        assert isinstance(failed, CheckOutcome)
-        assert (failed.state, failed.detail) == (EvidenceState.FAIL, gates.FAILED_DETAIL)
+        if not isinstance(failed, CheckOutcome):
+            pytest.fail("Expected failed to be a CheckOutcome")
+        expect_equal((failed.state, failed.detail), (EvidenceState.FAIL, gates.FAILED_DETAIL))
 
-    def test_a_worker_reports_its_own_run_time_not_the_wait_for_it(self) -> None:
+    @staticmethod
+    def test_a_worker_reports_its_own_run_time_not_the_wait_for_it() -> None:
         with _pool() as pool:
             pooled = pool.submit(gates.SLEEPS_BRIEFLY, _inline)
-            assert isinstance(pooled, pre_pr_pool.PooledGate)
-            assert pooled.measured_seconds is None
+            if not isinstance(pooled, pre_pr_pool.PooledGate):
+                pytest.fail("Expected pooled to be a pre_pr_pool.PooledGate")
+            expect(pooled.measured_seconds is None, "pooled.measured_seconds is None")
             # The caller asks late, as it does for a gate far down the order.
             time.sleep(gates.SLEEP_SECONDS * 4)
             pooled()
 
-        assert pooled.measured_seconds is not None
-        assert gates.SLEEP_SECONDS <= pooled.measured_seconds < gates.SLEEP_SECONDS * 3
+        if pooled.measured_seconds is None:
+            pytest.fail("Expected a value for pooled.measured_seconds, got None")
+        expect(
+            gates.SLEEP_SECONDS <= pooled.measured_seconds < gates.SLEEP_SECONDS * 3,
+            "gates.SLEEP_SECONDS <= pooled.measured_seconds < gates.SLEEP_SECONDS * 3",
+        )
 
+    @staticmethod
     def test_a_child_process_output_is_held_with_the_gate_output(
-        self, capfd: pytest.CaptureFixture[str]
+        capfd: pytest.CaptureFixture[str],
     ) -> None:
         with _pool() as pool:
             pooled = pool.submit(gates.PRINTS_FROM_A_CHILD, _inline)
             pool.submit(gates.PASSES, _inline)()
             capfd.readouterr()
-            assert pooled() is True
+            expect(is_(pooled(), True), "pooled() is True")
 
-        assert capfd.readouterr().out == f"line from the gate\n{gates.CHILD_LINE}\n"
+        expect_equal(capfd.readouterr().out, f"line from the gate\n{gates.CHILD_LINE}\n")
 
-    def test_both_streams_are_held_until_the_caller_asks(
-        self, capfd: pytest.CaptureFixture[str]
-    ) -> None:
+    @staticmethod
+    def test_both_streams_are_held_until_the_caller_asks(capfd: pytest.CaptureFixture[str]) -> None:
         with _pool() as pool:
             pooled = pool.submit(gates.WRITES_TO_BOTH_STREAMS, _inline)
             pool.submit(gates.PASSES, _inline)()
             # The gate ended in its worker, and nothing of it is on this
             # process's streams yet.
-            assert "line on" not in "".join(capfd.readouterr())
-            assert pooled() is True
+            expect(
+                "line on" not in "".join(capfd.readouterr()),
+                '"line on" not in "".join(capfd.readouterr())',
+            )
+            expect(is_(pooled(), True), "pooled() is True")
 
-        assert capfd.readouterr() == ("line on stdout\n", "line on stderr\n")
+        expect_equal(capfd.readouterr(), ("line on stdout\n", "line on stderr\n"))
 
+    @staticmethod
     def test_carriage_returns_arrive_as_the_gate_wrote_them(
-        self, capfd: pytest.CaptureFixture[str]
+        capfd: pytest.CaptureFixture[str],
     ) -> None:
         with _pool() as pool:
-            assert pool.submit(gates.PRINTS_CARRIAGE_RETURNS, _inline)() is True
+            expect(
+                is_(pool.submit(gates.PRINTS_CARRIAGE_RETURNS, _inline)(), True),
+                "pool.submit(gates.PRINTS_CARRIAGE_RETURNS, _inline)() is True",
+            )
 
-        assert capfd.readouterr().out == "progress 10%\rprogress 100%\r\n"
+        expect_equal(capfd.readouterr().out, "progress 10%\rprogress 100%\r\n")
 
-    def test_the_worker_receives_the_caller_arguments(self) -> None:
+    @staticmethod
+    def test_the_worker_receives_the_caller_arguments() -> None:
         with _pool(args=argparse.Namespace(quick=True)) as pool:
-            assert pool.submit(gates.READS_QUICK, _inline)() is True
+            expect(
+                is_(pool.submit(gates.READS_QUICK, _inline)(), True),
+                "pool.submit(gates.READS_QUICK, _inline)() is True",
+            )
         with _pool(args=argparse.Namespace(quick=False)) as pool:
-            assert pool.submit(gates.READS_QUICK, _inline)() is False
+            expect(
+                is_(pool.submit(gates.READS_QUICK, _inline)(), False),
+                "pool.submit(gates.READS_QUICK, _inline)() is False",
+            )
 
+    @staticmethod
     def test_a_gate_raise_is_raised_in_the_caller_after_its_output(
-        self, capfd: pytest.CaptureFixture[str]
+        capfd: pytest.CaptureFixture[str],
     ) -> None:
         with _pool() as pool:
             pooled = pool.submit(gates.RAISES, _inline)
@@ -153,35 +179,38 @@ class TestRealWorkers:
                 pooled()
 
         captured = capfd.readouterr()
-        assert captured.out == "before the raise\n"
+        expect_equal(captured.out, "before the raise\n")
         # The raise is the gate's own, so no note says the worker had no result.
-        assert captured.err == ""
+        expect_equal(captured.err, "")
 
+    @staticmethod
     def test_a_standard_error_with_fields_is_raised_in_the_caller_with_no_second_run(
-        self, capfd: pytest.CaptureFixture[str]
+        capfd: pytest.CaptureFixture[str],
     ) -> None:
         with _pool() as pool:
             pooled = pool.submit(gates.STANDARD_ERROR_WITH_FIELDS, _inline)
             with pytest.raises(FileNotFoundError, match="scripts/gone.py"):
                 pooled()
 
-        assert capfd.readouterr().err == ""
+        expect_equal(capfd.readouterr().err, "")
 
-    def test_a_gate_exit_is_raised_in_the_caller_and_the_pool_survives(self) -> None:
+    @staticmethod
+    def test_a_gate_exit_is_raised_in_the_caller_and_the_pool_survives() -> None:
         with _pool() as pool:
             exiting = pool.submit(gates.EXITS, _inline)
             later = pool.submit(gates.PASSES, _inline)
             with pytest.raises(SystemExit) as raised:
                 exiting()
-            assert raised.value.code == 3
-            assert later() is True
+            expect_equal(raised.value.code, 3)
+            expect(is_(later(), True), "later() is True")
 
 
 class TestPooledGate:
     """``PooledGate`` over a result this test supplies: no worker needed."""
 
+    @staticmethod
     def test_standard_error_is_written_before_standard_output(
-        self, monkeypatch: pytest.MonkeyPatch
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         # One stream for both, so their order shows.
         both = io.StringIO()
@@ -191,79 +220,91 @@ class TestPooledGate:
         future.set_result(pre_pr_pool_worker.GateRun(True, None, "out\n", "err\n", 12.5))
         pooled = pre_pr_pool.PooledGate(future, _inline, "Gate")
 
-        assert pooled() is True
-        assert both.getvalue() == "err\nout\n"
-        assert pooled.measured_seconds == 12.5
+        expect(is_(pooled(), True), "pooled() is True")
+        expect_equal(both.getvalue(), "err\nout\n")
+        expect_equal(pooled.measured_seconds, 12.5)
 
 
 class TestWorkerStart:
     """``start_worker`` in this process, which has no caller to watch."""
 
-    def test_a_process_with_no_caller_is_left_alone(self) -> None:
-        assert multiprocessing.parent_process() is None
+    @staticmethod
+    def test_a_process_with_no_caller_is_left_alone() -> None:
+        expect(multiprocessing.parent_process() is None, "multiprocessing.parent_process() is None")
 
         pre_pr_pool_worker._end_with_the_caller()
 
-    def test_it_adopts_the_state_the_caller_computed(self) -> None:
+    @staticmethod
+    def test_it_adopts_the_state_the_caller_computed() -> None:
         adopted: list[tuple[object, ...]] = []
 
         pre_pr_pool_worker.start_worker(lambda *state: adopted.append(state), ("cache", "notes"))
 
-        assert adopted == [("cache", "notes")]
+        expect_equal(adopted, [("cache", "notes")])
 
-    def test_it_starts_the_watch_even_without_state(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    @staticmethod
+    def test_it_starts_the_watch_even_without_state(monkeypatch: pytest.MonkeyPatch) -> None:
         started = threading.Event()
         monkeypatch.setattr(pre_pr_pool_worker, "_end_with_the_caller", started.set)
 
         pre_pr_pool_worker.start_worker(None, ())
 
-        assert started.wait(timeout=5)
+        expect(started.wait(timeout=5), "started.wait(timeout=5)")
 
 
 class TestWorkerEntry:
     """``run_gate`` in this process: what one worker does around one gate."""
 
+    @staticmethod
     def test_it_holds_standard_output_and_restores_the_descriptor(
-        self, capfd: pytest.CaptureFixture[str]
+        capfd: pytest.CaptureFixture[str],
     ) -> None:
         before = _descriptor(1)
         run = pre_pr_pool_worker.run_gate(gates.REGISTRY, gates.PASSES, REPO_ROOT, _ARGS)
         print("printed after the gate")
 
-        assert _descriptor(1) == before
-        assert (run.output, run.errors) == (f"[OK] scanned {REPO_ROOT.name}\n", "")
-        assert capfd.readouterr().out == "printed after the gate\n"
+        expect_equal(_descriptor(1), before)
+        expect_equal((run.output, run.errors), (f"[OK] scanned {REPO_ROOT.name}\n", ""))
+        expect_equal(capfd.readouterr().out, "printed after the gate\n")
 
+    @staticmethod
     def test_it_holds_standard_error_and_restores_the_descriptor(
-        self, capfd: pytest.CaptureFixture[str]
+        capfd: pytest.CaptureFixture[str],
     ) -> None:
         before = _descriptor(2)
         run = pre_pr_pool_worker.run_gate(gates.REGISTRY, gates.WRITES_TO_STDERR, REPO_ROOT, _ARGS)
 
-        assert _descriptor(2) == before
-        assert (run.output, run.errors) == ("", "note on stderr\n")
-        assert capfd.readouterr().err == ""
+        expect_equal(_descriptor(2), before)
+        expect_equal((run.output, run.errors), ("", "note on stderr\n"))
+        expect_equal(capfd.readouterr().err, "")
 
-    def test_it_restores_both_descriptors_when_the_gate_raises(self) -> None:
+    @staticmethod
+    def test_it_restores_both_descriptors_when_the_gate_raises() -> None:
         before = _descriptor(1), _descriptor(2)
         run = pre_pr_pool_worker.run_gate(gates.REGISTRY, gates.RAISES, REPO_ROOT, _ARGS)
 
-        assert (_descriptor(1), _descriptor(2)) == before
-        assert isinstance(run.error, gates.GateSignalError)
-        assert run.output == "before the raise\n"
+        expect_equal((_descriptor(1), _descriptor(2)), before)
+        if not isinstance(run.error, gates.GateSignalError):
+            pytest.fail("Expected run.error to be a gates.GateSignalError")
+        expect_equal(run.output, "before the raise\n")
 
-    def test_it_returns_a_system_exit_as_data(self) -> None:
+    @staticmethod
+    def test_it_returns_a_system_exit_as_data() -> None:
         run = pre_pr_pool_worker.run_gate(gates.REGISTRY, gates.EXITS, REPO_ROOT, _ARGS)
 
-        assert isinstance(run.error, SystemExit)
-        assert run.error.code == 3
+        if not isinstance(run.error, SystemExit):
+            pytest.fail("Expected run.error to be a SystemExit")
+        expect_equal(run.error.code, 3)
 
-    def test_outside_a_worker_the_sigterm_handler_is_left_alone(self) -> None:
+    @staticmethod
+    def test_outside_a_worker_the_sigterm_handler_is_left_alone() -> None:
         seen: list[object] = []
         before = signal.getsignal(signal.SIGTERM)
 
         with pre_pr_pool_worker._stops_on_sigterm():
             seen.append(signal.getsignal(signal.SIGTERM))
 
-        assert seen == [before]
-        assert signal.getsignal(signal.SIGTERM) is before
+        expect_equal(seen, [before])
+        expect(
+            signal.getsignal(signal.SIGTERM) is before, "signal.getsignal(signal.SIGTERM) is before"
+        )
