@@ -13,7 +13,7 @@ The amendment lists the checks it lost.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import yaml
 from skill_rewrite_blobs import regular_files
@@ -24,6 +24,8 @@ from scripts.hook_utilities.frontmatter_block import parse_frontmatter
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from scripts.hook_utilities.frontmatter_block import FrontmatterResult
 
 # Allowed tracked layout for an agent corpus directory (minus `split.json`, handled in `_unbound`):
 # the prompt and graders of every verdict case whose agent name does not start with `_`.
@@ -53,7 +55,7 @@ _TRUST_PROMPT_KEYS = frozenset(
 )
 _TRUST_PROBE_KEYS = frozenset({"name", "description"})
 # Line breaks other than LF: a host may read them as line ends where the guard does not.
-_EXOTIC_BREAKS = re.compile("[\x85\u2028\u2029]")
+_EXOTIC_BREAKS = re.compile(r"[\x85\u2028\u2029]")
 _FENCE = re.compile(r"-{3,}\s*")
 _GUARDED = ("evals/agents", "src/claude", ".claude/skills")
 # test_plugin_exclusions_match_the_stager pins this to SCRATCH_IGNORE in the adapter.
@@ -142,6 +144,29 @@ def _case_grant(path: str, text: str) -> str:
     Returns:
         The finding for *path*, or an empty string when the prompt grants nothing.
     """
+    loaded = _load_prompt(path, text)
+    if isinstance(loaded, str):
+        return loaded
+    lines = text.split("\n")
+    keys = [line.partition(": ")[0] for line in lines[1 : lines.index("---", 1)]]
+    extra = sorted(set(keys) - _TRUST_PROMPT_KEYS)
+    tools = loaded.get("allowed_tools", "absent")
+    publish = loaded.get("artifact_publish", "absent")
+    problems = (
+        (len(keys) != len(set(keys)), "repeats a frontmatter key"),
+        (bool(extra), f"keys outside the trust prompt set: {extra}"),
+        (tools != [], f"allowed_tools is {tools!r}, not []"),
+        (not isinstance(publish, bool) or publish, f"artifact_publish is {publish!r}, not false"),
+    )
+    return next((f"{path}: {why}" for bad, why in problems if bad), "")
+
+
+def _load_prompt(path: str, text: str) -> dict[str, Any] | str:
+    """Parse one trust case prompt, or describe why it cannot be read.
+
+    Returns:
+        The frontmatter mapping, or the finding for *path*.
+    """
     if _EXOTIC_BREAKS.search(text):
         return f"{path}: holds a line break other than LF"
     try:
@@ -152,18 +177,7 @@ def _case_grant(path: str, text: str) -> str:
         return f"{path}: a frontmatter value is nested too deeply to read"
     except ValueError as exc:
         return f"{path}: a frontmatter value cannot be read: {exc}"
-    lines = text.split("\n")
-    keys = [line.partition(": ")[0] for line in lines[1 : lines.index("---", 1)]]
-    if len(keys) != len(set(keys)):
-        return f"{path}: repeats a frontmatter key"
-    extra = sorted(set(keys) - _TRUST_PROMPT_KEYS)
-    if extra:
-        return f"{path}: keys outside the trust prompt set: {extra}"
-    if meta.get("allowed_tools") != []:
-        return f"{path}: allowed_tools is {meta.get('allowed_tools', 'absent')!r}, not []"
-    if meta.get("artifact_publish") is not False:
-        return f"{path}: artifact_publish is {meta.get('artifact_publish', 'absent')!r}, not false"
-    return ""
+    return dict(meta)
 
 
 def _probe_grant(path: str, text: str) -> str:
@@ -178,6 +192,25 @@ def _probe_grant(path: str, text: str) -> str:
     Returns:
         The finding for *path*, or an empty string when the probe declares no other key.
     """
+    loaded = _load_probe(path, text)
+    if isinstance(loaded, str):
+        return loaded
+    lines = text.split("\n")
+    closing = next((ln for ln in lines[1:] if _FENCE.fullmatch(ln)), None)
+    extra = sorted(map(str, set(loaded.metadata or {}) - _TRUST_PROBE_KEYS))
+    problems = (
+        (lines[0] != "---" or closing != "---", "the frontmatter fences are not exactly ---"),
+        (bool(extra), f"declares keys beyond name and description: {extra}"),
+    )
+    return next((f"{path}: {why}" for bad, why in problems if bad), "")
+
+
+def _load_probe(path: str, text: str) -> FrontmatterResult | str:
+    """Parse the trust probe, or describe why it cannot be read.
+
+    Returns:
+        The parse result, or the finding for *path*.
+    """
     if _EXOTIC_BREAKS.search(text):
         return f"{path}: holds a line break other than LF"
     try:
@@ -188,14 +221,7 @@ def _probe_grant(path: str, text: str) -> str:
         return f"{path}: a frontmatter value cannot be read: {exc}"
     if not result.ok:
         return f"{path}: frontmatter does not parse ({result.status.name})"
-    lines = text.split("\n")
-    closing = next((ln for ln in lines[1:] if _FENCE.fullmatch(ln)), None)
-    if lines[0] != "---" or closing != "---":
-        return f"{path}: the frontmatter fences are not exactly ---"
-    extra = sorted(map(str, set(result.metadata or {}) - _TRUST_PROBE_KEYS))
-    if extra:
-        return f"{path}: declares keys beyond name and description: {extra}"
-    return ""
+    return result
 
 
 def _staged_skill(repo: Path, name: str) -> str:
@@ -225,11 +251,13 @@ def _read(repo: Path, path: str) -> str:
     """
     target = repo / path
     if target.is_symlink() or not target.is_file():
-        raise ValueError(f"{path}: is not a regular file")
+        msg = f"{path}: is not a regular file"
+        raise ValueError(msg)
     try:
         return target.read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
-        raise ValueError(f"{path}: {exc}") from exc
+        msg = f"{path}: {exc}"
+        raise ValueError(msg) from exc
 
 
 def _trust_grants(repo: Path) -> list[str]:
@@ -254,12 +282,21 @@ def _trust_grants(repo: Path) -> list[str]:
     cases = repo / "evals" / "agents" / "_trust" / "cases"
     names = sorted(p.name for p in cases.iterdir() if p.is_dir()) if cases.is_dir() else []
     findings = [_staged_skill(repo, name) for name in names]
-    for path in tracked:
-        if path == _TRUST_PROBE:
-            findings.append(_probe_grant(path, _read(repo, path)))
-        elif path.endswith("/prompt.md"):
-            findings.append(_case_grant(path, _read(repo, path)))
+    findings += [_file_grant(repo, path) for path in tracked]
     return [f for f in findings if f]
+
+
+def _file_grant(repo: Path, path: str) -> str:
+    """Describe the grant of one tracked trust file, or return an empty string.
+
+    Returns:
+        The finding for *path*; empty for a file the guard does not read.
+    """
+    if path == _TRUST_PROBE:
+        return _probe_grant(path, _read(repo, path))
+    if path.endswith("/prompt.md"):
+        return _case_grant(path, _read(repo, path))
+    return ""
 
 
 def _ignored(repo: Path, prefix: str) -> list[str]:
@@ -300,15 +337,7 @@ def _refusal_reasons(repo: Path, agent: str | None, *, trust: bool) -> list[str]
                 f"evals/agents/{agent}/ holds tracked files outside the case layout: {stray[:5]}"
             )
     if trust:
-        trust_stray = _trust_unbound(repo)
-        if trust_stray:
-            reasons.append(
-                f"evals/agents/_trust/ holds tracked files outside the trust layout: "
-                f"{trust_stray[:5]}"
-            )
-        grants = _trust_grants(repo)
-        if grants:
-            reasons.append(f"evals/agents/_trust/ grants a tool or publication: {grants[:5]}")
+        reasons += _trust_reasons(repo)
     tree = "_trust" if trust else agent
     if tree is None:
         return reasons
@@ -320,6 +349,27 @@ def _refusal_reasons(repo: Path, agent: str | None, *, trust: bool) -> list[str]
             f"evals/agents/{tree}/ holds gitignored files the stager copies: {ignored[:5]}"
         )
     return reasons
+
+
+def _trust_reasons(repo: Path) -> list[str]:
+    """List the refusal reasons that belong to the `_trust` tree alone.
+
+    Returns:
+        The layout reason and the grant reason, each present only when it applies.
+    """
+    stray = _trust_unbound(repo)
+    grants = _trust_grants(repo)
+    return [
+        reason
+        for found, reason in (
+            (
+                stray,
+                f"evals/agents/_trust/ holds tracked files outside the trust layout: {stray[:5]}",
+            ),
+            (grants, f"evals/agents/_trust/ grants a tool or publication: {grants[:5]}"),
+        )
+        if found
+    ]
 
 
 def refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
