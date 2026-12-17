@@ -145,9 +145,15 @@ def _case_grant(path: str, text: str) -> str:
     Returns:
         The finding for *path*, or an empty string when the prompt grants nothing.
     """
-    unreadable = _prompt_unreadable(path, text)
-    if unreadable:
-        return unreadable
+    return _prompt_unreadable(path, text) or _prompt_problem(path, text)
+
+
+def _prompt_problem(path: str, text: str) -> str:
+    """Describe the first key or value problem of a prompt that parses, or return nothing.
+
+    Returns:
+        The finding for *path*, or an empty string.
+    """
     meta, _ = skill_cases.parse_frontmatter(text, path)
     lines = text.split("\n")
     keys = [line.partition(": ")[0] for line in lines[1 : lines.index("---", 1)]]
