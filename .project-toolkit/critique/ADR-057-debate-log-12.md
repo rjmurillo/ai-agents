@@ -114,6 +114,21 @@ Commits under review: `61500af55f` (the one-line probe key rule) and `b3a4c71801
 
 Changes after round 5: the amendment sentence about a host that reads the block by lines is replaced by the one-line rule, and the sentence on a probe `name` or `description` says that neither can be a list or a mapping and that the `name` is non-empty text. No code changed.
 
+## Round 6
+
+Commits under review: `61a21cb890` (a null probe description refuses, and the linear-time test times only the guard call) and `ae5056e5aa` (the amendment and the ledger), the delta from `69f1417a19`. Votes: six Accept. The architect, critic, independent thinker, and advisor ran code. The security and analyst seats had no shell and read the source only, so they did not run the tests.
+
+| Seat | Vote | Main findings |
+|---|---|---|
+| Architect | Accept | No P0 or P1. 23 probe variants on Python 3.14.8 and 3.15.2 gave the same result: `null`, `Null`, `NULL`, `~`, `null # c`, and a bare `description:` refuse with one reason. 143 tests pass on both. Dropping the null check fails 3 tests. A backtracking string regex fails 2 of the 6 timing cases. P2: an empty description passes. |
+| Critic | Accept | No P0 or P1. Every null spelling refuses with one reason, the committed probe passes, and 143 tests pass on both interpreters. P2: an empty description (`""`, `>`, `\|`) passes, as an absent one does. |
+| Independent thinker | Accept | No P0 or P1. 143 of 143 pass on both interpreters. A quadratic mutant fails the timing test at 13.6 s of CPU. P2: the old guard also passes the new timing test, because its scan was already linear and the edit moved only the timer. A stall that uses no CPU would not register in `process_time`. A whitespace-only `name` passes. |
+| Security | Accept (source read only) | No P0 or P1. The loader is the strict `SafeLoader` subclass, and a present `description` that parses to `None` now refuses. No tests were run. |
+| Analyst | Accept (source read only) | No P0 or P1. Counts match the code: 117 grant tests, 87 cases, 143 in both files, forty mutations, and the ranges in ledger row 205. P2: an empty text description passes. The probe cases of the timing test stop at `MAX_PROBE_CHARS` before the string scan, so only the prompt cases exercise `_JSON_STRING`. |
+| High-level advisor | Accept | No P0 or P1. No null or non-text probe value passes, and 143 tests pass on both interpreters. |
+
+Changes after round 6: this section, the residual list, and the decision. No code changed.
+
 ## Factual exit gates
 
 Run on 2026-12-17 at `644b78bda5`. The last commit that changes code or tests is `61500af55f`. The commits after it change documents only, and the commit that adds this section changes this log only.
@@ -127,7 +142,7 @@ Run on 2026-12-17 at `644b78bda5`. The last commit that changes code or tests is
 
 ## Dissent and residual items
 
-- The P2 findings of rounds 3 to 5 stay open, and none shows a key beyond `name` and `description` to a reader that takes the first block. They are: a `---` inside a value changes the name the host reads, a number-like `name` (`1e3`, `0o7`) is text in PyYAML and a number in the JS readers, `"x"#y` reads differently in the host, a null `description` passes, the guard does not pin the probe `name` to `TRUST_AGENT`, and the line pattern has no test that fails when it loosens to `(?:name|description):.*`.
+- The P2 findings of rounds 3 to 6 stay open, and none shows a key beyond `name` and `description` to a reader that takes the first block. They are: a `---` inside a value changes the name the host reads, a number-like `name` (`1e3`, `0o7`) is text in PyYAML and a number in the JS readers, `"x"#y` reads differently in the host, an empty text `description` (`""`, `>`) passes as an absent one does, a whitespace-only `name` passes, the CPU-time bound of the timing test does not see a stall that uses no CPU, the guard does not pin the probe `name` to `TRUST_AGENT`, and the line pattern has no test that fails when it loosens to `(?:name|description):.*`.
 - A probe body is not read. A reader of the whole stream sees a body that is a YAML mapping as a second document. The `trust_grants` docstring states this.
 - A case prompt has no fence count. A second block after a clean first block passes. No reader that takes the first block reads a key from it.
 - No oracle for `tools` exists: `claude plugin validate` shows the agent name only. The host reader of a paid pass is unproved. The guard fails closed where it can.
@@ -137,5 +152,5 @@ Run on 2026-12-17 at `644b78bda5`. The last commit that changes code or tests is
 
 ## Decision
 
-Accept. Rounds 1 to 5 of this log ran the six seats on the final guard. Round 1 ended with four Accept and two Disagree-and-Commit votes, round 2 with four Accept and two Disagree-and-Commit, round 3 with three Accept, one Disagree-and-Commit, and two Block, round 4 with three Accept, two Disagree-and-Commit, and one Block, and round 5 with six Accept. Every P1 finding of rounds 1 to 4 is fixed at `5752c90a8f`, `ce07113524`, `85491f4f35`, or `61500af55f`, with cases that fail when the check is dropped, or is stated as a limit above. Round 5 reviewed the code as it ships. The grant check ships with Amendment 2026-12-17.
+Accept. Rounds 1 to 6 of this log ran the six seats on the final guard. Round 1 ended with four Accept and two Disagree-and-Commit votes, round 2 with four Accept and two Disagree-and-Commit, round 3 with three Accept, one Disagree-and-Commit, and two Block, round 4 with three Accept, two Disagree-and-Commit, and one Block, round 5 with six Accept, and round 6 with six Accept. Every P1 finding of rounds 1 to 4 is fixed at `5752c90a8f`, `ce07113524`, `85491f4f35`, or `61500af55f`, with cases that fail when the check is dropped, or is stated as a limit above. Round 6 reviewed the null description rule of `61a21cb890` and the timing test. The grant check ships with Amendment 2026-12-17.
 
