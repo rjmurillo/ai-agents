@@ -1,20 +1,9 @@
 #!/usr/bin/env python3
 """Shared infrastructure for the pre-PR validation check modules.
 
-Extracted from ``scripts/validation/pre_pr.py`` (issue #2223) so the pre-PR
-runner stays under the file-size limit and the area-specific check modules
-(``checks_tooling``, ``checks_dash``, ``checks_spec``, ``checks_plugin``,
-``checks_coverage``) share one home for the SKIP control-flow signal and the
-git base-ref resolution helpers.
-
-The subprocess wrapper itself lives in ``subprocess_runner`` (issue #4955, so
-the timeout path can preserve partial child output without pushing this module
-past the file-size ceiling) and is re-exported here as ``_run_subprocess``.
-
-This began as a behavior-preserving move from ``pre_pr.py``. Later fixes can
-land in these extracted modules directly while ``pre_pr`` re-exports them so
-``from scripts.validation.pre_pr import MissingScriptSkip`` and the rest keep
-working for existing callers and tests.
+Gate modules share the SKIP signal and Git base resolution here (#2223).
+The subprocess runner retains partial output on timeout (#4955). Its
+legacy name remains available here for existing checks.
 """
 
 from __future__ import annotations
@@ -32,13 +21,8 @@ if str(_SCRIPT_DIR) not in sys.path:
 from pre_pr_console import note_once, reset_noted  # noqa: E402
 
 if TYPE_CHECKING:
-    # Type checkers resolve the sibling via its package path so the wrapper's
-    # ``tuple[int, str, str]`` return type is preserved. Runtime uses the bare
-    # import because ``pre_pr`` and ``checks_ratchet`` load this module as a
-    # top-level name after inserting ``_SCRIPT_DIR`` on ``sys.path``.
-    # ``classify_subprocess_failure`` reads that wrapper's return contract, so
-    # it lives beside it and is re-exported here to keep one shared subprocess
-    # surface for the ``checks_*`` modules. Unused here by design (noqa below).
+    # Check the package path but load the bare sibling at runtime.
+    # pre_pr and checks_ratchet add the script directory to sys.path.
     from collections.abc import Callable, Iterable
 
     from scripts.validation.subprocess_runner import (
@@ -209,12 +193,8 @@ fetch_runner: Callable[..., tuple[int, str, str]] | None = None
 def _reset_gh_base_cache() -> None:
     """Clear the gh PR-base cache and its logged-failure set (item 3).
 
-    The cache key, ``(repo_root, branch, HEAD sha)``, is a proxy for "did
-    the checkout change", not "did the remote PR change": two in-process
-    invocations of ``pre_pr.py`` with an unchanged branch/HEAD would
-    otherwise reuse a prior invocation's answer. ``pre_pr.main()`` calls
-    this once at the top, scoping the cache to one invocation while still
-    sharing it across every gate within that run.
+    The remote base can change without a local change. pre_pr.main clears
+    the cache once per invocation so the gates can safely share one query.
     """
     _gh_pr_base_cache.clear()
     _gh_pr_base_logged_failures.clear()
@@ -224,21 +204,10 @@ def _reset_gh_base_cache() -> None:
 def _gh_base_ref(repo_root: Path) -> str | None:
     """Return ``origin/<baseRefName>`` for the open PR, or None.
 
-    Asks gh for the PR's base branch, then prefixes ``origin/`` so callers
-    can pass the result to ``git diff`` directly. :func:`_gh_base_ref_probe`
-    is the expensive part (``gh pr view``, ~0.42-0.49s/call); this wrapper
-    caches ITS result keyed on ``(repo_root, branch, HEAD sha)`` so both
-    resolver functions share one query per branch/HEAD state. A transient
-    failure is NOT cached (retrying is correct once the condition clears);
-    only success or a confirmed "no open PR" is cached, and the first
-    non-authoritative failure per key is logged once, not once per gate.
-    Retries with the upstream head branch per :func:`_gh_base_ref_probe`
-    (issue #4382).
-
-    A same-named, but NOT behaviorally identical, helper used to live in
-    ``.claude/hooks/PreToolUse/push_guard_base.py`` and lacked this retry.
-    Issue #5154 deleted that file with the push guards, so this is now the
-    only copy.
+    Both resolvers share a query per checkout, branch and HEAD. Cache a
+    success or a confirmed absence. Log the first transient failure per
+    key and retry on the next call. The probe also tries the upstream
+    branch when its name differs (#4382).
     """
     if not shutil.which("gh"):
         return None

@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
 """Pre-PR gates for validators that pull-request workflows run and pre_pr did not.
 
-Issue #5676. Issue #5670 found four ``Validate Vendor Portability`` validators
-with no ``pre_pr.py`` gate, and PR #5673 fixed that job alone. Every other
-workflow still had the hole: a validator added to a workflow did not have to be
-added here, and a branch could print "RESULT: All validations passed" and then
-fail a required check, including ``Validate Generated Files`` and ``Validate PR``.
+A green local result must cover validators required on a pull request.
+Issues #5670 and #5676 exposed missing checks across workflows.
 
 Each wrapper runs the same command the workflow runs, from the repository root,
 so a local pass predicts the remote result.
@@ -19,8 +16,6 @@ pull-request workflows do not, and a job pre_pr never runs costs a rejected
 ``tests/validation/test_pre_pr_covers_pre_push_jobs.py`` reads every pre-push
 job and fails when one has neither a gate nor a reasoned exemption.
 
-The wrappers live in their own module because ``checks_spec.py`` is at the
-500-line ceiling ``scripts/ci/taste_count_ratchet.py`` enforces.
 """
 
 from __future__ import annotations
