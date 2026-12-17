@@ -176,7 +176,8 @@ def _probe_grant(path: str, text: str) -> str:
     frontmatter checks, which rejects a repeated key. A file that does not parse refuses. Any key
     beyond the two, `tools` among them, refuses, so the probe cannot gain a tool, a server, a hook,
     or a permission mode. The fences must be exactly `---`, because the loader accepts longer ones.
-    No other line may be a fence, because a reader may close the block at a later one.
+    No other line may start with `---`, because a reader may close the block at a later one.
+    A probe with no `name` refuses: an empty block is the shape where a later block can hide a key.
     An absent `tools` key passes. `.claude/rules/claude-agents.md` treats that as inheriting tools.
 
     Returns:
@@ -190,12 +191,13 @@ def _probe_grant(path: str, text: str) -> str:
     meta = loaded.metadata or {}
     extra = sorted(map(str, set(meta) - PROBE_KEYS))
     nested = sorted(k for k in PROBE_KEYS if not isinstance(meta.get(k), (str, type(None))))
-    fences = sum(1 for ln in lines if _FENCE.fullmatch(ln))
+    fences = sum(1 for ln in lines if ln.startswith("---"))
     problems = (
         (lines[0] != "---" or closing != "---", "the frontmatter fences are not exactly ---"),
         (fences != PROBE_FENCES, f"the probe holds {fences} fence lines, not {PROBE_FENCES}"),
         (bool(extra), f"declares keys beyond name and description: {extra}"),
         (bool(nested), f"{nested} must be text, because a block value nests without brackets"),
+        ("name" not in meta, "the probe declares no name"),
     )
     return next((f"{path}: {why}" for bad, why in problems if bad), "")
 

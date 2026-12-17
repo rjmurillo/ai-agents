@@ -252,6 +252,17 @@ GRANT_CASES: dict[str, tuple[str, str, str]] = {
         "nested too deeply",
     ),
     "probe-crlf": _p(TRUST_PROBE.replace("\n", "\r\n"), "line break other than LF"),
+    "probe-empty-block": _p("---\n---\nYou are a probe.\n", "declares no name"),
+    "probe-doubled-open-bad-closer": _p(
+        "---\n---\nname: zz\ntools: Bash\n---x\n", "fence lines, not 2"
+    ),
+    "probe-doubled-open-no-closer": _p("---\n---\nname: zz\ntools: Bash\n", "declares no name"),
+    "probe-whitespace-block": _p(
+        "---\n  \n---\nname: zz\ntools: Bash\n---x\n", "fence lines, not 2"
+    ),
+    "probe-dashes-in-body": _p("---\nname: zz\n---\nb\n----\n", "fence lines, not 2"),
+    "probe-loose-fence-last-line": _p("---\nname: zz\n---\nb\n--- #c", "fence lines, not 2"),
+    "probe-fence-on-last-line": _p("---\nname: zz\n---\nb\n---", "fence lines, not 2"),
     "probe-doubled-open-fence": _p(
         "---\n---\nname: zz\ntools: Bash\n---\nb\n", "fence lines, not 2"
     ),
@@ -341,9 +352,9 @@ def test_the_probe_path_names_the_runner_trust_agent() -> None:
         pytest.fail(f"TRUST_PROBE {pinned!r} does not name TRUST_AGENT {match[1]!r}")
 
 
-def test_a_probe_with_an_empty_block_and_a_prompt_with_an_outcome_pass(repo: Path) -> None:
-    files = {PROBE: "---\n---\nYou are a probe.\n", ORACLE: _prompt(expected_outcome='"A hello."')}
-    _expect_clean(_refusal(repo, files), "refused an empty probe block or an allowed prompt key")
+def test_a_prompt_with_an_outcome_passes(repo: Path) -> None:
+    files = {ORACLE: _prompt(expected_outcome='"A hello."')}
+    _expect_clean(_refusal(repo, files), "refused an allowed prompt key")
 
 
 def test_brackets_in_the_probe_body_are_not_counted_as_nesting(repo: Path) -> None:
