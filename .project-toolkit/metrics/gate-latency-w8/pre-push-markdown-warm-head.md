@@ -70,4 +70,3 @@ A `group (N)` row is lefthook's own total for a group, which is the sum of its m
 | 2 | 0 | complete | 54.937 | 54.790 | 22 | False | 0 | 13.09 | 10.78 |
 | 3 | 0 | complete | 53.200 | 53.060 | 22 | False | 0 | 1.93 | 3.88 |
 | 4 | 0 | complete | 53.312 | 53.180 | 22 | False | 0 | 1.58 | 3.37 |
-

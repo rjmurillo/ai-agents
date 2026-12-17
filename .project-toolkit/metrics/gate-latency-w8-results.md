@@ -44,7 +44,7 @@ except for the one job excluded in both arms by the method.
   arm B. Only the three local caches listed in the method were cold.
 
 - **Jobs.** The pre-push hook has 25 named jobs in `lefthook.yml` at `ca6a89434d` (2026-12-15). `push-ref-policy`
-  is left out in both arms; its cost is outside this sample. Three more jobs did not start in the `python`
+  is left out in both arms. Its cost is outside this sample. Three more jobs did not start in the `python`
   class, because their `glob` matches no file of the fixture change:
   `workflow-local-run`, `hook-anchoring-e2e`, and `plugin-load-e2e`. The
   `markdown` and `workflows` classes also start no `python-lint-advisory` and
