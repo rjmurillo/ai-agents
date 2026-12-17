@@ -15,9 +15,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from host_tier_matrix_expressions import CLOSE, OPEN, STRING_LITERAL
+from host_tier_matrix_expressions import CLOSE, OPEN, STRING_LITERAL, unwrap_whole_value
 from host_tier_matrix_inputs import WORKFLOW, YamlValue
-from host_tier_matrix_result import needs_list, unwrapped_condition
+from host_tier_matrix_result import needs_list
 
 _TRUSTED_TERM = "needs.authorize.outputs.trusted == 'true'"
 _CLOSERS = {"(": ")", "[": "]"}
@@ -83,9 +83,10 @@ def _trust_condition_violations(leg: str, value: YamlValue) -> list[str]:
     Returns:
         One message when the chain can be bypassed or lacks the term; empty otherwise.
     """
-    condition = unwrapped_condition(str(value or ""))
-    masked = _mask_literals(condition or "")
-    if condition is None or OPEN in masked or CLOSE in masked:
+    body = unwrap_whole_value(str(value or ""))
+    condition = " ".join((body or "").split())
+    masked = _mask_literals(condition)
+    if body is None or OPEN in masked or CLOSE in masked:
         rule = f"must be bare or use one {OPEN} {CLOSE} wrapper around the entire value"
         return [f"{WORKFLOW}: leg {leg!r} if: {rule}"]
     terms = _split_on_and(condition, masked)

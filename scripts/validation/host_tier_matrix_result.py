@@ -15,7 +15,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from host_tier_matrix_expressions import unwrap_whole_value
 from host_tier_matrix_inputs import PRESET_NAME, WORKFLOW, YamlValue
 
 RESULT_JOB = "smoke-result"
@@ -27,40 +26,19 @@ _PRESET_STEP = re.compile(
 )
 # A job with needs and no such if: is skipped when a need fails or is skipped. Any other
 # expression can still skip the job, so the whole value must be one of these two.
-_RUNS_AFTER_FAILURE = ("always()", "!cancelled()")
+_RUNS_AFTER_FAILURE = re.compile(r"\s*(?:always|!\s*cancelled)\s*\(\s*\)\s*")
 
 
-def unwrapped_condition(text: str) -> str | None:
-    """Unwrap the whole-value ``${{ }}`` of ``text``, then collapse each whitespace run.
-
-    The trust rule and ``bare_condition`` both read an ``if:`` value this way.
+def _runs_after_failure(value: YamlValue) -> bool:
+    """Allow only a bare or fully wrapped call from the result job allowlist.
 
     Returns:
-        The condition text with single spaces, or None when ``unwrap_whole_value`` is None.
-    """
-    match unwrap_whole_value(text):
-        case None:
-            return None
-        case body:
-            return " ".join(body.split())
-
-
-def bare_condition(value: YamlValue) -> str:
-    """Reduce an ``if:`` value to its expression text.
-
-    Removes one whole-value ``${{ }}`` wrapper with ``unwrapped_condition``, so a value
-    such as ``${{ a }} && ${{ b }}`` is not one wrapper. The value is not stripped before
-    the wrapper test: the gate fails closed, so a value that mixes text or whitespace
-    with an expression stays whole and never equals a plain condition.
-
-    Returns:
-        The expression text; empty when ``value`` is ``None``.
+        True for always() and !cancelled() with whitespace between tokens.
     """
     text = str(value or "")
-    collapsed = unwrapped_condition(text)
-    if collapsed is None:
-        return " ".join(text.split())
-    return collapsed
+    if text.startswith("${{") and text.endswith("}}"):
+        text = text[3:-2]
+    return _RUNS_AFTER_FAILURE.fullmatch(text) is not None
 
 
 def steps(job: YamlValue) -> list[dict[str, YamlValue]]:
@@ -184,7 +162,7 @@ def _job_hiding_violations(result_job: YamlValue) -> list[str]:
         [f"{where} has job-level continue-on-error"] if continues_on_error(result_job) else []
     )
     condition = result_job.get("if") if isinstance(result_job, dict) else None
-    if "".join(bare_condition(condition).split()) not in _RUNS_AFTER_FAILURE:
+    if not _runs_after_failure(condition):
         violations.append(f"{where} if: must be exactly always() or !cancelled()")
     return violations
 

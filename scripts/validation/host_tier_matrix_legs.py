@@ -18,8 +18,6 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import yaml
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from host_tier_matrix_expressions import OPEN, STRING_LITERAL, scan_expressions
@@ -59,10 +57,6 @@ def leg_ids(jobs: dict[str, YamlValue]) -> list[str]:
     return [key for key in jobs if key not in NON_LEG_JOBS]
 
 
-def _as_text(value: YamlValue) -> str:
-    return str(yaml.safe_dump(value, default_flow_style=False, sort_keys=True))
-
-
 def _is_assert_step(step: dict[str, YamlValue]) -> bool:
     run = live_run(step)
     return "--require-pass" in run and bool(_ASSERT_COMMAND.search(run))
@@ -90,7 +84,7 @@ def _leg_smoke_violations(leg: str, job: YamlValue) -> list[str]:
         violations += _assert_step_violations(leg, step)
     if continues_on_error(job):
         violations.append(f"{WORKFLOW}: leg {leg!r} has job-level continue-on-error")
-    if any("--allow-skip-marker" in _as_text(step) for step in steps(job)):
+    if any("--allow-skip-marker" in text for step in steps(job) for text in _strings(step)):
         violations.append(f"{WORKFLOW}: leg {leg!r} uses --allow-skip-marker")
     return violations
 

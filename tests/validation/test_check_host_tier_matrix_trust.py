@@ -181,7 +181,6 @@ _PASSING_IFS: list[str] = [
     f"{_TRUSTED} && needs.changes.outputs.run == 'a && b'",
     # A balanced index in another term is data, and a bracket in a literal is not an index.
     f"{_TRUSTED} && fromJSON('[1]')[0] == 1",
-    f"{_TRUSTED} && x[items[0]] == (y[1])",
     f"{_TRUSTED} && x == '['",
     f"{_TRUSTED} && x[items[0]] == (y[1])",
     f"{_TRUSTED} && x == ']' && y == '['",
