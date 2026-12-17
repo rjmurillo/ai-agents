@@ -2,7 +2,7 @@
   "splits": {
     "train": [
       "report-OR02-missing-copilot-instruction",
-      "report-OR05-line-directive-json-key",
+      "report-OR10-historical-deletion-spec",
       "report-OR12-zero-files-declared-scope"
     ],
     "sel": [
@@ -12,7 +12,6 @@
       "report-OR07-clean-scan-summary",
       "report-OR08-baseline-matches-json-counts",
       "report-OR09-finding-object-json",
-      "report-OR10-historical-deletion-spec",
       "report-OR11-vendored-partial-tree",
       "report-OR13-architecture-records-in-scope",
       "report-OR14-skill-md-drift-triage",
@@ -23,8 +22,8 @@
   "exposed": [],
   "seed": "orphan-ref-validator",
   "sel_ratio": "0.8",
-  "split_fingerprint": "cc24a74f876cf6e7506ab11b7dc5bcf76b506cc200917bf89a70eee36d081947",
-  "corpus_sha256": "e3e5dd115b07e4048284e70f48e59f9caf3b36ad2b1d3708861aa29b1df85422",
+  "split_fingerprint": "b947b0676ab2c43d5da84b84bc6a2f30cbc6af9834cca7b28a6612e52dda626d",
+  "corpus_sha256": "748db20f4a80cc130ff94d9eeb7c942ab4430a96cb1bdf028410ec582b4e69e9",
   "sel_budget": 3,
   "tasks": {
     "report-OR01-missing-rule-file": {
@@ -34,9 +33,6 @@
       "gated": true
     },
     "report-OR03-slash-command-citation": {
-      "gated": true
-    },
-    "report-OR05-line-directive-json-key": {
       "gated": true
     },
     "report-OR06-unreadable-target-file": {
