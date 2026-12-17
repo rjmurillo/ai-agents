@@ -51,3 +51,5 @@ Base arm median was 89,625.5 tokens per task. Lean arm median was 88,438.0. The 
 The grader reported 0 errors. The runs had 0 timeouts and 0 missing token records. The REQ-10 readings are **Fail: no net improvement** without imputation and **Fail: no net improvement** with the registered maximum-token imputation. Every task had a token record, so neither reading needed to impute a value.
 
 The D11 target requires R at most 1.25 and a pass-rate outcome other than Lower after validity checks. The D8 grid tests for a gain separately. Activation counts appear in [the run data](runs-registered.json).
+
+The per-task ledger records dates, served models, grader outcomes, and token components. The grader receipts bind each prediction file and official report to SHA-256 digests. [Per-task ledger](per-task-registered.csv) · [Grader receipts](grader-receipts-registered.json)
