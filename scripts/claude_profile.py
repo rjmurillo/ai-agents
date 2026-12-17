@@ -13,9 +13,9 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 
-def _parent_home(env: Mapping[str, str]) -> Path:
+def _parent_home(env: Mapping[str, str]) -> Path | None:
     key = "USERPROFILE" if os.name == "nt" else "HOME"
-    return Path(env[key]) if env.get(key) else Path.home()
+    return Path(env[key]) if env.get(key) else None
 
 
 def github_mcp_config(env: Mapping[str, str]) -> Path | None:
@@ -26,8 +26,8 @@ def github_mcp_config(env: Mapping[str, str]) -> Path | None:
     """
     override = env.get("CLAUDE_CONFIG_DIR")
     root = Path(override) if override else _parent_home(env)
-    path = root / ".claude.json"
-    if not path.is_file():
+    path = root / ".claude.json" if root else None
+    if path is None or not path.is_file():
         return None
     try:
         config = json.loads(path.read_text(encoding="utf-8"))
@@ -51,4 +51,7 @@ def claude_access_token(source: Mapping[str, str]) -> str | None:
     )
     if any(source.get(key) for key in auth):
         return None
-    return claude_disk_token({**source, "HOME": str(_parent_home(source))})
+    if source.get("CLAUDE_CONFIG_DIR", "").strip():
+        return claude_disk_token(source)
+    home = _parent_home(source)
+    return claude_disk_token({**source, "HOME": str(home)}) if home else None

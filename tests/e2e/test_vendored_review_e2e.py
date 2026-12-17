@@ -288,6 +288,7 @@ def extract_final_verdict_line(output: str) -> str | None:
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.claude
 @requires_claude_e2e
 def test_review_runs_end_to_end_in_vendored_checkout(tmp_path: Path) -> None:
     """`claude -p /review` completes inside a vendored checkout (#1984 Y13).

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from scripts.claude_profile import github_mcp_config
@@ -50,3 +51,9 @@ def test_no_disk_login_for_custom_endpoint_or_version(tmp_path: Path) -> None:
     require("CLAUDE_CODE_OAUTH_TOKEN" not in claude_env(home, source, authenticate=False))
     source["ANTHROPIC_BASE_URL"] = "https://example.invalid"
     require("CLAUDE_CODE_OAUTH_TOKEN" not in claude_env(home, source))
+
+
+def test_mocked_launches_have_no_parent_login(tmp_path: Path) -> None:
+    expect_equal(os.environ.get("CLAUDE_CONFIG_DIR"), str(tmp_path / "mock-claude"))
+    expect_equal(github_mcp_config({}), None)
+    require("CLAUDE_CODE_OAUTH_TOKEN" not in claude_env(tmp_path / "home", {}))
