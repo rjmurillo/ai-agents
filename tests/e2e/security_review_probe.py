@@ -16,6 +16,8 @@ import sys
 from pathlib import Path
 from typing import NoReturn
 
+from tests.e2e.claude_probe import claude_env
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # smoke_skip_policy lives beside this module; importlib mode does not add the dir.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -195,6 +197,8 @@ def claude_review_args(artifact: Path) -> list[str]:
         "-p",
         "--agent",
         "security",
+        "--settings",
+        json.dumps({"disableAllHooks": True}),
         "--setting-sources",
         "project",
         "--strict-mcp-config",
@@ -231,7 +235,7 @@ def run_security_review(artifact: Path) -> list[dict[str, object]]:
             errors="replace",
             timeout=REVIEW_TIMEOUT_SECONDS,
             check=False,
-            env=clean_env(),
+            env=claude_env(artifact.parent / "home", clean_env()),
         )
     except subprocess.TimeoutExpired as exc:
         fail_on_timeout(subject, exc)

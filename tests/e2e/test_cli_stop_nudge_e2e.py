@@ -30,6 +30,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.e2e.claude_probe import claude_env
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(REPO_ROOT))
@@ -104,7 +106,7 @@ def test_friction_stop_nudge_reaches_the_user_and_not_model_context(tmp_path: Pa
     userland = tmp_path / "userland"
     userland.mkdir()
     state = tmp_path / "state"
-    env = copilot_hook_probe.clean_env()
+    env = claude_env(tmp_path / "home", copilot_hook_probe.clean_env())
     env["XDG_STATE_HOME"] = str(state)
     env["AI_AGENTS_RETRO_NUDGE_THRESHOLD"] = "1"
 
@@ -143,7 +145,7 @@ def test_friction_stop_nudge_reaches_the_user_and_not_model_context(tmp_path: Pa
 
     sid = session_id(stream_events(run.stdout))
     assert sid, "no session_id in the CLI stream"
-    config_home = Path(env.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    config_home = Path(env["CLAUDE_CONFIG_DIR"])
     transcript = find_transcript(config_home, sid)
     assert transcript is not None, f"session transcript for {sid} not found under {config_home}"
     assert context_records_with(transcript, NUDGE_PHRASE) == [], (

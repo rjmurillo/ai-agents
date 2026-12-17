@@ -19,6 +19,8 @@ from typing import NoReturn
 
 import pytest
 
+from tests.e2e.claude_probe import claude_env
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # tests/e2e has no __init__.py under --import-mode=importlib, and the launcher and
@@ -334,7 +336,7 @@ def run_skill(plugin: Path, cwd: Path, skill: str, env: dict[str, str]) -> Obser
             errors="replace",
             timeout=TIMEOUT_SECONDS,
             check=False,
-            env=env,
+            env=claude_env(cwd.parent / "home", env),
         )
     except subprocess.TimeoutExpired as exc:
         _fail_on_timeout(skill, exc)

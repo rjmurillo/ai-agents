@@ -32,6 +32,7 @@ finally:
         ("Credit balance is too low", "quota"),
         ('{"api_error_status": 429, "result": "monthly spend limit"}', "quota"),
         ("weekly limit resets Monday", "quota"),
+        ("Not logged in · Please run /login", "auth"),
         ("OAuth session expired and could not be refreshed", "auth"),
         ("Failed to authenticate: token invalid", "auth"),
         ("some unknown error", None),

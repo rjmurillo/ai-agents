@@ -54,6 +54,8 @@ from typing import TypeVar
 
 import pytest
 
+from tests.e2e.claude_probe import claude_env
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # tests/e2e is not on sys.path under --import-mode=importlib (no __init__.py), so
 # add it for the sibling copilot_hook_probe import.
@@ -329,7 +331,7 @@ def test_claude_plugin_dir_hook_resolves(tmp_path: Path) -> None:
             encoding="utf-8",
             timeout=240,
             check=False,
-            env=_clean_env(),
+            env=claude_env(tmp_path / "home", _clean_env()),
         )
     except subprocess.TimeoutExpired:
         smoke_skip_policy.skip_or_fail_unmarked("claude run exceeded 240s (CLI/infra latency)")

@@ -29,6 +29,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.e2e.claude_probe import claude_env
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(REPO_ROOT))
@@ -109,7 +111,7 @@ def run_claude(
             errors="replace",
             timeout=TIMEOUT_SECONDS,
             check=False,
-            env=env,
+            env=claude_env(consumer.parent / "home", env),
         )
     except subprocess.TimeoutExpired:
         smoke_skip_policy.skip_or_fail_unmarked(f"claude run exceeded {TIMEOUT_SECONDS}s")

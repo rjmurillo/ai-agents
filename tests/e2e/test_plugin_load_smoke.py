@@ -105,12 +105,14 @@ import sys
 import warnings
 from collections.abc import Callable, Mapping
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import NoReturn, Protocol, TypeVar
 
 import pytest
 import tomllib
 import yaml
 
+from tests.e2e.claude_probe import claude_env, github_mcp_config
 from tests.require_support import require
 from tests.step_mutants import function_mutant_of
 
@@ -410,6 +412,14 @@ def _run_cli(
     )
 
 
+def _run_claude(
+    args: list[str], *, timeout: int, cwd: Path | None = None
+) -> subprocess.CompletedProcess[str]:
+    with TemporaryDirectory(prefix="claude-smoke-") as home:
+        env = claude_env(Path(home), _clean_env(), authenticate="-p" in args)
+        return _run_cli(args, timeout=timeout, cwd=cwd, env=env)
+
+
 class _MarkerSource(Protocol):
     def get_closest_marker(self, name: str) -> object | None: ...
 
@@ -425,7 +435,8 @@ def _probe_cli_startup(cli: str) -> str | None:
         return None
     try:
         flags = ["--no-auto-update"] if cli == "copilot" else []
-        _run_cli([resolved, *flags, "--version"], timeout=_STARTUP_PROBE_TIMEOUT_SECONDS)
+        run = _run_claude if cli == "claude" else _run_cli
+        run([resolved, *flags, "--version"], timeout=_STARTUP_PROBE_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         return (
             f"{cli} CLI did not answer `--version` within {_STARTUP_PROBE_TIMEOUT_SECONDS}s. "
@@ -551,12 +562,14 @@ def _skip_or_fail_claude_timeout(subject: str, exc: subprocess.TimeoutExpired) -
 
 def _claude_init_tools(agent: str) -> set[str]:
     try:
-        run = _run_cli(
+        run = _run_claude(
             [
                 resolve_executable("claude"),
                 "-p",
                 "--agent",
                 agent,
+                "--settings",
+                json.dumps({"disableAllHooks": True}),
                 "--setting-sources",
                 "project",
                 "--strict-mcp-config",
@@ -916,7 +929,7 @@ def test_claude_agent_inventory_excludes_the_non_agent_documents(tmp_path: Path)
     absence assertion for the wrong reason.
     """
     try:
-        details = _run_cli(
+        details = _run_claude(
             [
                 resolve_executable("claude"),
                 "--plugin-dir",
@@ -1141,7 +1154,7 @@ def test_claude_plugin_loads_expected_skills(tmp_path: Path) -> None:
     ``src/claude/.claude-plugin/plugin.json`` appears in ``plugin details``,
     proving the CLI loaded the shipped plugin rather than failing silently.
     """
-    version = _run_cli(
+    version = _run_claude(
         [resolve_executable("claude"), "--version"],
         timeout=_VERSION_TIMEOUT_SECONDS,
     )
@@ -1150,7 +1163,7 @@ def test_claude_plugin_loads_expected_skills(tmp_path: Path) -> None:
     manifest_name = _read_manifest_name(_CLAUDE_MANIFEST)
 
     try:
-        listing = _run_cli(
+        listing = _run_claude(
             [
                 resolve_executable("claude"),
                 "--plugin-dir",
@@ -1170,7 +1183,7 @@ def test_claude_plugin_loads_expected_skills(tmp_path: Path) -> None:
     )
 
     try:
-        details = _run_cli(
+        details = _run_claude(
             [
                 resolve_executable("claude"),
                 "--plugin-dir",
@@ -1258,7 +1271,7 @@ def test_claude_security_runtime_grants_no_shell_with_executor_control() -> None
     )
 
 
-def _github_mcp_probe_command(claude: str) -> list[str]:
+def _github_mcp_probe_command(claude: str, config: Path | None = None) -> list[str]:
     """Build the live GitHub MCP probe command with hooks turned off.
 
     The probe keeps the machine's MCP configuration, so it also loaded the
@@ -1270,6 +1283,7 @@ def _github_mcp_probe_command(claude: str) -> list[str]:
     return [
         claude,
         "-p",
+        *(["--mcp-config", str(config)] if config else []),
         "--settings",
         json.dumps({"disableAllHooks": True}),
         "--agent",
@@ -1316,6 +1330,7 @@ def test_live_github_mcp_probe_runs_the_hooks_off_command(
 
     module = sys.modules[__name__]
     monkeypatch.setattr(module, "resolve_executable", lambda _name: "claude")
+    monkeypatch.setattr(module, "github_mcp_config", lambda _: None)
     monkeypatch.setattr(module, "_run_cli", _capture)
 
     with pytest.raises(_ProbeCommandCapturedError):
@@ -1340,8 +1355,8 @@ def test_claude_analyst_makes_a_live_github_mcp_read() -> None:
     provision no such server.
     """
     try:
-        run = _run_cli(
-            _github_mcp_probe_command(resolve_executable("claude")),
+        run = _run_claude(
+            _github_mcp_probe_command(resolve_executable("claude"), github_mcp_config(os.environ)),
             cwd=REPO_ROOT,
             timeout=_CLI_TIMEOUT_SECONDS,
         )

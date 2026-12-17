@@ -64,6 +64,8 @@ from pathlib import Path
 
 import pytest
 
+from scripts.cli_exec import resolve_executable
+from tests.e2e.claude_probe import claude_env
 from tests.lib.vendored_copy import copy_vendored_entry
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -311,14 +313,14 @@ def test_review_runs_end_to_end_in_vendored_checkout(tmp_path: Path) -> None:
 
     try:
         run = subprocess.run(
-            ["claude", "-p", _REVIEW_PROMPT, "--plugin-dir", str(plugin_root)],
+            [resolve_executable("claude"), "-p", _REVIEW_PROMPT, "--plugin-dir", str(plugin_root)],
             cwd=workdir,
             capture_output=True,
             encoding="utf-8",
             errors="replace",
             timeout=_REVIEW_TIMEOUT_S,
             check=False,
-            env=env,
+            env=claude_env(tmp_path / "home", env),
         )
     except subprocess.TimeoutExpired:
         pytest.skip(f"claude /review exceeded {_REVIEW_TIMEOUT_S}s (CLI/infra latency)")
