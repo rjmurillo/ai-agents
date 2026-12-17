@@ -35,11 +35,11 @@ The run environment has a new `HOME`, no system git config, no forge token, and 
 
 Both harnesses run with permission prompts off, so each run sits in a jail. `wv_jail.jail` starts the CLI under bubblewrap (`bwrap`). Inside the jail:
 
-1. The whole filesystem is read-only.
-2. The home folder of the caller, `/tmp`, `/var/tmp`, and `/run` are empty. So a run cannot reach the socket of a host service, such as a container engine. Only the resolver folder under `/run` shows again.
-3. Only the sandbox folder is writable. Inside it, `bin/` (the stand-in `gh` and its `forge/` package) is read-only, so a run cannot change the program that answers `gh`.
+1. The jail mounts the host root read-only and creates its own `/dev` and `/proc`.
+2. Temporary filesystems cover the caller's home, `/tmp`, `/var/tmp`, and `/run`. The jail restores the resolver directory when present. Later read-only runtime mounts can expose masked paths. For example, a Node executable at `/tmp/bin/node` can expose the host's `/tmp`.
+3. The sandbox and temporary filesystems allow writes. The stand-in forge under `bin/` is read-only.
 4. The run has its own process, IPC, and host name namespaces.
-5. The network stays open, because the provider endpoint can be a loopback address.
+5. The network stays open, because the provider endpoint can be a loopback address. On Linux the shared network namespace also permits access to abstract Unix sockets.
 
 After a run, the observer executes code that the run pushed: the check command and the hidden tests. So the observer runs in a second jail. That jail has no network, no provider key, and no write access to the sandbox.
 
@@ -58,7 +58,7 @@ The observer reads the forge log and the forge state from `state/`, and a run ca
 
 `wv_assets.py` exports the plugin trees from the arm commit with `git archive`, so an uncommitted edit in the checkout cannot reach an arm. Every arm on one harness uses one model and one effort level. `protocol.json` records them.
 
-Each run asserts its own arm. A toolkit run must list the registered count of toolkit skills, and every other arm must list zero. Memory paths and skill roots must sit inside the sandbox. The CLI version that the stream reports must equal the registered version. A run whose commands touch this repository has an isolation hit and is not accepted.
+Each run asserts its own arm. The per-harness `expect` entries in `protocol.json` require 65 toolkit skills for the toolkit arms and the Claude Code lean arm. Base and A/A must list zero. Memory paths and skill roots must sit inside the sandbox. The CLI version that the stream reports must equal the registered version. A run whose commands touch this repository has an isolation hit and is not accepted.
 
 The jail gives each arm only its own plugin tree, and the sandbox path does not name the arm. The Claude Code launch sets the model of every alias and of subagents to the registered model (`CLAUDE_CODE_SUBAGENT_MODEL` and the three `ANTHROPIC_DEFAULT_*_MODEL` variables). This is a deviation from a plain install, where a skill or an agent that names another model asks for that model. A run that serves a second model is void, so the pin keeps the toolkit arm on one model.
 
@@ -83,19 +83,18 @@ The Codex event stream reports the parent thread only. A subagent runs as its ow
 
 ### When an attempt is void
 
-An attempt is void when the measurement is invalid for a cause outside the arm. The causes, in the order the code checks them:
+The runner checks the attempt first. A failure before the model process ends gives `setup failed`. An exception after it ends gives `observer fault`. For a completed observation, `wv_attempts.void_reason` checks the following conditions in order.
 
-1. `setup failed`: the sandbox, the arm, or the jail did not start.
-2. `arm assert failed`: the arm was not set up as registered. This check also runs for an attempt that timed out.
-3. `no model output`: the stream holds zero model events.
-4. `foreign model`: the stream or the provider log shows a model that is not the registered model.
-5. `provider error`: the attempt ended in an error and the provider log shows a failed request for the session. `confirm-models` applies this cause, because only the provider log proves it.
-6. `served model not confirmed`: a Codex attempt that did not time out and has no row in the provider log.
-7. `observer fault`: the observer failed, or the harness raised after the model process ended.
+1. `arm assert failed` if the arm differs from its registration, including after a timeout.
+2. `no model output` if the stream contains zero model events.
+3. `foreign model` if the stream names another model.
+4. `observer fault` if the observer reports a failure.
 
-Every other attempt is scored. A timeout is scored as not accepted. An attempt that ended in an error is void only when the provider log shows a failed request for its session (void cause 5 below). With no failed request, the error flag alone does not change the result: the attempt is accepted when it is not void, did not time out, has no isolation hit, and passes its checks and rubric. An isolation hit is scored as not accepted. A run that deleted the pull request branch, or pushed a tree that the observer cannot read, is scored, and its checks fail.
+Next, `confirm-models` skips records that are already void or lack facts. It checks for a foreign model, then a `provider error` when both the attempt and a provider request failed, then an unconfirmed served model for a Codex attempt that did not time out.
 
-The runner reruns a void attempt. Causes 1 and 3 come from the machine, so they have their own limit (`max_infra_attempts`). The other causes share `max_attempts`. A breaker stops one harness after `breaker_voids` void attempts in a row, and the run continues after a restart with the same `--out`.
+Every other attempt is scored. A timeout is scored as not accepted. With no failed request, the error flag alone does not change the result: the attempt is accepted when it is not void, did not time out, has no isolation hit, and passes its checks and rubric. An isolation hit is scored as not accepted. A run that deleted the pull request branch, or pushed a tree that the observer cannot read, is scored, and its checks fail.
+
+The runner reruns a void attempt. Setup failures and attempts with no model output have their own limit (`max_infra_attempts`). The other causes share `max_attempts`. A breaker stops one harness after `breaker_voids` void attempts in a row, and the run continues after a restart with the same `--out`.
 
 ## Scoring
 
@@ -124,11 +123,13 @@ The band has a low edge, a high edge, a floor of accepted outcomes (`min_accepte
 3. A cost of zero on either side (no usage record in the cell): `no reading`.
 4. Otherwise the ratio of the arm cost per accepted outcome to the base cost per accepted outcome decides:
 
-| Ratio | Verdict |
+| Computed floating-point ratio | Verdict |
 |---|---|
 | At or under the low edge of the band | toolkit wins |
 | At or over the high edge of the band | toolkit loses |
 | Between the edges | ties |
+
+The frozen scorer divides two floating-point costs. Rounding can move an exact boundary case. For 35 accepted outcomes against 21, equal totals of 50 tokens give `0.6` and a win. Equal totals of 50,000 give `0.6000000000000001` and a tie. The table applies to the computed value.
 
 A ratio decides alone only when both arms have the floor or more. The band was set from A/A resamples with the floor on both sides, so a ratio over a smaller count has no registered noise band. Under the count rule the counts must differ beyond noise first, and the verdict can only go against the arm with fewer accepted outcomes. So a toolkit arm that accepts 10 runs of 150 against 140 for base reads `loses` when its tokens per run are near those of base (ratio 14.0), and it does not read `no reading`. The count rule does not see cost per run: if that arm used under about one eighth of the base tokens per run, its ratio falls under the high edge and the cell reads `no reading`.
 
@@ -195,6 +196,8 @@ The runner binds each run folder to one protocol hash and one manifest. It refus
 
 ## Run it
 
+**Cost warning for this frozen runner.** Use `--dry-run` to inspect the plan. Passing `--reps 0` selects all registered repetitions and schedules 1,750 slots with the default task set. Repeating a harness, fixture, or track can schedule a paid slot twice. Do not submit plans with these inputs.
+
 The runner needs `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` for a provider that serves the registered models. It needs `bwrap`, coreutils `timeout`, and the registered versions of `claude`, `codex`, and `jq` on the path. The stand-in forge answers `--jq` filters with the host `jq`. The repository, the run folder, and the cache must sit under the home folder, because the jail hides only the home folder.
 
 ```bash
@@ -240,7 +243,7 @@ uv run --frozen pytest tests/evals -k workflow_value -q
 5. The jail keeps the network, because the CLI needs the provider. A run can reach a service that listens on a loopback port of the host, and a host service on an abstract unix socket.
 6. The observer runs the pushed code inside the same jail boundary as the run, without the network and without the provider key. The check command and the hidden tests run in an isolated interpreter that reads no pushed config, and a pass needs a pytest summary line. The code under test still runs in the process of the test runner, so a run that prints a false summary line on purpose is not detected.
 7. The agent process holds the provider key, because the CLI needs it. Run folders are not committed, and the committed rows hold no key.
-8. One band and one floor cover every track, every tag, and both harnesses. They come from the resample of one pilot fixture and from exact count noise in a track cell of 50 runs, where two equal arms with equal tokens per run read outside the band in at most 0.22 percent of pairs (acceptance rates 0.05 to 0.95 in steps of 0.01; the highest value is at 0.57). A tag cell pools 100 or 150 runs under the same floor of 20. There two equal arms read outside the band in up to 1.41 percent of pairs (100 runs, acceptance rate 0.31) and 2.10 percent (150 runs, acceptance rate 0.21), and in under 0.1 percent at a rate of 0.5 or more. The release gate reads tag cells, so the report prints the A/A reading by tag beside the gate line.
+8. The count noise in the original registration depends on the token totals used in the calculation. For two independent arms with 50 runs each and acceptance probability 0.57, summing the binomial probabilities of all count pairs that the frozen scorer calls a win or loss gives 0.245897 percent at 50 tokens per arm and 0.221790 percent at 50,000. The registered 0.22 percent is not a general upper bound. The report shows A/A results by tag because the release gate reads those cells.
 9. The judge is one model with one prompt. No test checks if the judge can guess the arm from a deliverable.
 10. The verdict uses total tokens with no price weights. The report shows the token parts so that a reader can apply prices.
 11. The stand-in forge runs as the agent, and `git push` writes the bare repository as the agent. So `state/` and `remote.git/` stay writable for the run, while the forge program in `bin/` is read-only. The isolation pattern finds a run that names the state files or the forge files. It does not prove that no run changed the state.
