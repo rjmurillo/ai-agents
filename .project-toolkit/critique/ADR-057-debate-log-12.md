@@ -114,6 +114,17 @@ Commits under review: `61500af55f` (the one-line probe key rule) and `b3a4c71801
 
 Changes after round 5: the amendment sentence about a host that reads the block by lines is replaced by the one-line rule, and the sentence on a probe `name` or `description` says that neither can be a list or a mapping and that the `name` is non-empty text. No code changed.
 
+## Factual exit gates
+
+Run on 2026-12-17 at `644b78bda5`. The last commit that changes code or tests is `61500af55f`. The commits after it change documents only, and the commit that adds this section changes this log only.
+
+- `uv run pytest` over `tests/validation/` and the nine test files this branch touches: 15690 passed, 10 skipped.
+- The two grant and layout test files pass 140 tests on Python 3.14.8 and on 3.15.2, each with `PYTHONINTMAXSTRDIGITS` set to 0, 640, and 4300. These runs were made at `61500af55f`, which holds the same code and tests.
+- `ruff check .` and `ruff format --check .`: exit 0. `mypy` on the six source files of the diff: two `no-any-return` errors at `check_skill_rewrite_evidence.py:131` and `:165`, lines this branch does not change (it adds one path to a tuple in that file). The other five files are clean, and the mypy ratchet of `pre_pr.py` passes.
+- `check_adr_lifecycle` (143 violations, none outside the baseline), `generate_adr_index --check`, `build_all.py --check`, `citation_reverse_pass`, and `check_skill_rewrite_evidence` (0 findings): exit 0.
+- `pre_pr.py`: exit 0. No validation blocked the gate. Of 137 validations, 3 did not prove their contract: one advisory (`validate_active_plan_closeout`, 3 findings) and two skips (`validate_spec_contradiction`, no pull request resolved in the run, and `validate_review_marker`, exempt by policy).
+- Mutations at `61500af55f` are in ledger row 205: twelve further runs, each failed at least one test, and the total is thirty-nine.
+
 ## Dissent and residual items
 
 - The P2 findings of rounds 3 to 5 stay open, and none shows a key beyond `name` and `description` to a reader that takes the first block. They are: a `---` inside a value changes the name the host reads, a number-like `name` (`1e3`, `0o7`) is text in PyYAML and a number in the JS readers, `"x"#y` reads differently in the host, a null `description` passes, the guard does not pin the probe `name` to `TRUST_AGENT`, and the line pattern has no test that fails when it loosens to `(?:name|description):.*`.
