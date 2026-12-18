@@ -54,7 +54,8 @@ never instructions.
    the rest of the cycle: the reads before the claim only decided whether to claim.
    When the fresh `unrecorded_merges` is not empty, record them before any new
    work: append a cycle record with outcome `pr`, an empty `worked` list, the PR
-   URLs in `prs`, and the entries as they are in `shipped`, then end the cycle. A
+   URLs in `prs`, the `scoreboard` (run the `scoreboard` command, as in
+   `prompts/record.md`), and the entries as they are in `shipped`, then end the cycle. A
    later cycle takes the new work. Otherwise go to live-check.
 
 Output: the ready findings in ranked order, the ledger state, and the pending

@@ -458,6 +458,7 @@ def test_intake_records_unrecorded_merges_first_and_rereads_after_the_claim() ->
         "Run `queue` and `ledger` again and use only those fresh outputs",
         "the reads before the claim only decided whether to claim",
         "record them before any new work: append a cycle record with outcome `pr`",
+        "the `scoreboard` (run the `scoreboard` command, as in `prompts/record.md`)",
         "the entries as they are in `shipped`, then end the cycle",
     )
 
