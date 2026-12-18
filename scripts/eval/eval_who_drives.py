@@ -24,14 +24,22 @@ Usage:
     python3 scripts/eval/eval_who_drives.py score --run-id <RUN_ID>
 
 Guards on `run`:
-    - ANTHROPIC_API_KEY set: refuse (exit 4). Runs go through the CLI's
-      subscription login only, never the metered API key.
-    - `--ceiling-usd` is required. Before each cell, stop (exit 1) when the
-      spend so far, plus the most expensive cell so far, would pass it.
-      A cell whose cost the CLI does not report also stops the run.
+    - A metered credential in the environment (METERED_ENV, or a
+      CLAUDE_CODE_USE_* cloud switch): refuse (exit 4). Runs go through the
+      CLI's subscription login only. Every call also passes
+      `--setting-sources ""`, so no settings file can add an apiKeyHelper.
+    - `--ceiling-usd` is required and is a best-effort stop. Before each cell,
+      stop (exit 1) when the spend so far, plus the most expensive cell so
+      far, would pass it. One cell can still cost more than that estimate.
+      A cell whose cost the CLI does not report also stops the run, and a
+      resume refuses until that record has a cost.
+    - One writer per run id: a lock file next to runs.jsonl (exit 2 if held).
     - A checkout that holds the tasks file, or whose refs reach a commit that
       touched it, is refused (exit 2). Use a standalone clone at base_commit.
-    - The checkout HEAD must equal the tasks file base_commit (exit 2).
+    - The checkout HEAD must equal the tasks file base_commit, with no local
+      changes to tracked files and no untracked files (exit 2).
+    - Each record stores `inputs_sha`, a hash of the tasks file without the
+      gold. `run` and `score` refuse runs whose inputs differ (exit 2).
 
 wrong_turns (frozen 2026-12-17, before any scored run): the sum of
     failed_or_denied_calls  distinct tool calls whose tool_result has
@@ -49,15 +57,17 @@ Exit codes:
     0 ok
     1 logic (a cell errored, the ceiling stopped the run, a cost was not
       reported, or `score` found an errored or incomplete matrix)
-    2 config (bad tasks file, gold exposure, HEAD not base_commit, bad
-      ceiling, unreadable or confounded runs)
+    2 config (bad tasks file, gold exposure, HEAD not base_commit, local
+      changes, a held lock, a resume with unknown cost, bad ceiling,
+      unreadable or confounded runs)
     3 external (Claude CLI missing, or git HEAD unreadable)
-    4 auth (ANTHROPIC_API_KEY is set)
+    4 auth (a metered credential is set)
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib
 import json
 import math
@@ -103,7 +113,29 @@ HELPER_TIMEOUT_S = 300
 MIN_TASKS, MAX_TASKS = 4, 6
 MIN_UNEXPECTED_BRANCHES = 2
 MIN_PIPELINE_STEPS = 2
-BLOCKED_BILLING_ENV = "ANTHROPIC_API_KEY"
+# Credentials that Claude Code ranks above the subscription login, so a set
+# one bills a metered account (scripts/eval/_claude_cli.py gives the order).
+METERED_ENV = (
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_CUSTOM_HEADERS",
+)
+CLOUD_SWITCH_PREFIX = "CLAUDE_CODE_USE_"
+# No settings file (so no apiKeyHelper, hook, or permission rule) and no MCP
+# server reaches a cell. Same flags as scripts/eval/_claude_cli.py.
+ISOLATION_ARGS = (
+    "--setting-sources",
+    "",
+    "--strict-mcp-config",
+    "--mcp-config",
+    json.dumps({"mcpServers": {}}, separators=(",", ":")),
+)
+AGENT_BUILTIN_TOOLS = "Read,Grep,Glob,Bash"
+# Task fields that only score reads. A change to them does not change a run.
+GOLD_FIELDS = ("gold", "gold_derivation")
+# Changed paths named in a dirty-checkout refusal.
+SHOWN_CHANGES = 5
 
 CONDITIONS = ("no_skill", "map", "gps", "agent_hybrid", "pipeline_hybrid")
 BASELINES = ("no_skill", "map", "gps")
@@ -178,8 +210,9 @@ def _flag_is_forbidden(arg: str) -> bool:
 
 def _helper_step_problems(step: JsonObject) -> list[str]:
     problems = []
-    if step["helper"] not in HELPER_SCRIPTS:
-        problems.append(f"names unknown helper {step['helper']!r}")
+    helper = step.get("helper")
+    if not isinstance(helper, str) or helper not in HELPER_SCRIPTS:
+        problems.append(f"names unknown helper {helper!r}")
     args = step.get("args")
     if not _is_text_list(args):
         problems.append("helper step needs a list of string 'args'")
@@ -308,6 +341,9 @@ def agent_command(prompt: str, model: str, condition: str) -> list[str]:
         "--output-format",
         "stream-json",
         "--verbose",
+        *ISOLATION_ARGS,
+        "--tools",
+        AGENT_BUILTIN_TOOLS,
         "--allowedTools",
         *tools,
         "--disallowedTools",
@@ -326,6 +362,7 @@ def substep_command(prompt: str, model: str) -> list[str]:
         "--output-format",
         "stream-json",
         "--verbose",
+        *ISOLATION_ARGS,
         "--tools",
         "",
         "--disallowedTools",
@@ -658,13 +695,15 @@ def _preflight(args: argparse.Namespace) -> tuple[int, str]:
     Returns:
         The exit code and message of the refusal, or (0, "") when no guard refuses.
     """
+    metered = [name for name in METERED_ENV if os.environ.get(name)]
+    metered += sorted(n for n in os.environ if n.startswith(CLOUD_SWITCH_PREFIX))
     refusals = [
         (
-            bool(os.environ.get(BLOCKED_BILLING_ENV)),
+            bool(metered),
             4,
             (
-                f"{BLOCKED_BILLING_ENV} is set. In print mode the CLI bills that key instead "
-                "of the subscription login. Unset it and run again."
+                f"set: {', '.join(metered)}. The CLI bills these before the subscription "
+                "login. Unset them and run again."
             ),
         ),
         (
@@ -699,14 +738,53 @@ def _checkout_refusal(checkout: Path, tasks_path: Path, data: JsonObject) -> tup
         return 3, f"cannot read git HEAD of {checkout}: {exc}"
     if head != data["base_commit"]:
         return 2, f"checkout HEAD {head[:9]} is not base_commit {data['base_commit'][:9]}"
+    changes = checkout_changes(checkout)
+    if changes:
+        return 2, f"{checkout} is not a clean base_commit checkout: {changes}"
     return 0, head
+
+
+def checkout_changes(checkout: Path) -> str:
+    """Name local changes that would make a cell read files other than base_commit.
+
+    Tests replace this seam.
+
+    Returns:
+        The first changed paths, or "" when the checkout is clean.
+    """
+    proc = process.run(
+        ["git", "-C", str(checkout), "status", "--porcelain", "--untracked-files=normal"],
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+        timeout=HELPER_TIMEOUT_S,
+    )
+    if proc.returncode:
+        return f"git status failed: {proc.stderr.strip()}"
+    lines = proc.stdout.splitlines()
+    shown = lines[:SHOWN_CHANGES]
+    extra = len(lines) - len(shown)
+    return "; ".join(shown) + (f" (+{extra} more)" if extra else "")
+
+
+def inputs_sha(data: JsonObject) -> str:
+    """Hash everything in the tasks file that a run reads, so gold-only fixes still score.
+
+    Returns:
+        The first 16 hex characters of a SHA-256 over the canonical JSON.
+    """
+    inputs = data | {
+        "tasks": [{k: v for k, v in t.items() if k not in GOLD_FIELDS} for t in data["tasks"]]
+    }
+    text = json.dumps(inputs, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
 class _Budget:
     """Spend so far against the ceiling. The largest cell so far estimates the next one."""
 
     def __init__(self, ceiling: float, prior: list[JsonObject]) -> None:
-        costs = [r["cost_usd"] or 0.0 for r in prior]
+        costs = [float(r["cost_usd"]) for r in prior]
         self.ceiling = ceiling
         self.spent = sum(costs)
         self.largest = max(costs, default=0.0)
@@ -766,17 +844,54 @@ def _stop(message: str) -> int:
 
 
 def _run_matrix(args: argparse.Namespace, checkout: Path, data: JsonObject, head: str) -> int:
-    tasks, conditions = _selection(args, data)
+    """Hold the run-id lock for the whole run, so a second writer cannot repeat a cell.
+
+    Returns:
+        The exit code of the run.
+    """
     out_path = Path(args.runs_root) / args.run_id / "runs.jsonl"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    lock = out_path.with_suffix(".lock")
+    try:
+        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+    except FileExistsError:
+        print(
+            f"ERROR: {lock} exists, so another run may be writing this run id. "
+            "Remove the lock file only when no run is active.",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        return _run_locked(args, checkout, data, head, out_path)
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def _resume_problem(prior: list[JsonObject], current: JsonObject) -> str | None:
+    unknown = [
+        f"{r['task']}/{r['condition']}/rep{r['rep']}" for r in prior if r["cost_usd"] is None
+    ]
+    if unknown:
+        return (
+            f"record(s) {', '.join(unknown)} have no reported cost, so the spend is unknown. "
+            "Set their cost_usd from the account usage, or use a new run id."
+        )
+    confound = confound_error([*prior, current], check_reps=False)
+    return f"the runs file already holds other runs: {confound}" if confound else None
+
+
+def _run_locked(
+    args: argparse.Namespace, checkout: Path, data: JsonObject, head: str, out_path: Path
+) -> int:
+    tasks, conditions = _selection(args, data)
     prior = _prior_records(out_path)
-    current = {"model": args.model, "checkout_head": head}
-    if confound := confound_error([*prior, current], check_reps=False):
-        print(f"ERROR: {out_path} already holds other runs: {confound}", file=sys.stderr)
+    identity = {"model": args.model, "checkout_head": head, "inputs_sha": inputs_sha(data)}
+    if problem := _resume_problem(prior, identity):
+        print(f"ERROR: {out_path}: {problem}", file=sys.stderr)
         return 2
     budget = _Budget(args.ceiling_usd, prior)
     errored = any(r["is_error"] for r in prior)
     done = {(r["condition"], r["task"], r["rep"]) for r in prior}
-    out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("a", encoding="utf-8") as out:
         for rep, task, condition in _cells(args.reps, tasks, conditions, done):
             if budget.blocks_next_cell():
@@ -784,8 +899,8 @@ def _run_matrix(args: argparse.Namespace, checkout: Path, data: JsonObject, head
                     f"spent ${budget.spent:.2f}; the next cell could pass the "
                     f"${args.ceiling_usd:.2f} ceiling. Completed records stay in {out_path}."
                 )
-            identity = {"run_id": args.run_id, "condition": condition, "task": task["id"]}
-            record = identity | {"rep": rep, "model": args.model, "checkout_head": head}
+            cell = {"run_id": args.run_id, "condition": condition, "task": task["id"]}
+            record = cell | {"rep": rep} | identity
             record |= run_cell(checkout, data, task, condition, args.model)
             out.write(json.dumps(record) + "\n")
             out.flush()
@@ -814,16 +929,22 @@ def cmd_run(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------- score
 
 
+def _is_count(value: JsonValue) -> bool:
+    # str() rejects bools ("True") and negatives ("-1"), which isinstance(int) accepts.
+    return isinstance(value, int) and str(value).isdigit()
+
+
 def _extra_field_problems(rec: JsonObject) -> list[str]:
+    detail = rec.get("wrong_turn_detail")
     checks = [
         (isinstance(rec.get("run_id"), str), "'run_id' must be a string"),
-        (isinstance(rec.get("rep"), int), "'rep' must be an int"),
-        (isinstance(rec.get("wrong_turns"), int), "'wrong_turns' must be an int"),
+        (isinstance(rec.get("inputs_sha"), str), "'inputs_sha' must be a string"),
+        (_is_count(rec.get("rep")), "'rep' must be a count"),
+        (_is_count(rec.get("wrong_turns")), "'wrong_turns' must be a count"),
         (rec.get("condition") in CONDITIONS, f"unknown condition {rec.get('condition')!r}"),
         (
-            isinstance(rec.get("wrong_turn_detail"), dict)
-            and set(WRONG_TURN_TERMS) <= set(rec["wrong_turn_detail"]),
-            "'wrong_turn_detail' must hold every wrong-turn term",
+            isinstance(detail, dict) and all(_is_count(detail.get(t)) for t in WRONG_TURN_TERMS),
+            "'wrong_turn_detail' must hold a count for every wrong-turn term",
         ),
     ]
     return [message for ok, message in checks if not ok]
@@ -857,7 +978,9 @@ def _identity_problems(records: list[JsonObject], base_commit: str | None) -> li
         {tuple(sorted(r["observed_models"])) for r in records if r.get("observed_models")}
     )
     heads = sorted({r["checkout_head"] for r in records})
+    inputs = sorted({r["inputs_sha"] for r in records})
     checks = [
+        (len(inputs) > 1, f"runs mix task inputs {inputs}"),
         (len(models) > 1, f"runs mix models {models}"),
         (len(observed) > 1, f"runs observed different models {[list(o) for o in observed]}"),
         (len(heads) > 1, f"runs mix checkouts {[h[:9] for h in heads]}"),
@@ -901,22 +1024,27 @@ def missing_cells(records: list[JsonObject], task_ids: list[str]) -> list[str]:
     return [f"{t}/{c}" for t in task_ids for c in CONDITIONS if (t, c) not in present]
 
 
+def _raw_mean(values: list[float]) -> float | None:
+    # Unrounded, so the verdict never compares display-rounded values.
+    return statistics.fmean(values) if values else None
+
+
 def _cell(recs: list[JsonObject]) -> JsonObject:
     graded = [r for r in recs if not r["is_error"]]
     terms = {
-        f"wt_{term}": mean([r["wrong_turn_detail"][term] for r in graded])
+        f"wt_{term}": _raw_mean([r["wrong_turn_detail"][term] for r in graded])
         for term in WRONG_TURN_TERMS
     }
     return {
         "runs": len(recs),
         "errors": len(recs) - len(graded),
-        "f1": mean([r["score"]["f1"] for r in graded]),
-        "precision": mean([r["score"]["precision"] for r in graded]),
-        "recall": mean([r["score"]["recall"] for r in graded]),
-        "wrong_turns": mean([r["wrong_turns"] for r in graded]),
-        "turns": mean([r["num_turns"] for r in graded if r["num_turns"] is not None]),
-        "cost_usd": mean([r["cost_usd"] for r in graded if r["cost_usd"] is not None]),
-        "wall_s": mean([r["wall_s"] for r in graded]),
+        "f1": _raw_mean([r["score"]["f1"] for r in graded]),
+        "precision": _raw_mean([r["score"]["precision"] for r in graded]),
+        "recall": _raw_mean([r["score"]["recall"] for r in graded]),
+        "wrong_turns": _raw_mean([r["wrong_turns"] for r in graded]),
+        "turns": _raw_mean([r["num_turns"] for r in graded if r["num_turns"] is not None]),
+        "cost_usd": _raw_mean([r["cost_usd"] for r in graded if r["cost_usd"] is not None]),
+        "wall_s": _raw_mean([r["wall_s"] for r in graded]),
         **terms,
     }
 
@@ -942,7 +1070,7 @@ def _macro_row(cells: list[JsonObject | None], task_count: int) -> JsonObject:
     for field in MACRO_FIELDS:
         values = [c[field] for c in present]
         complete = len(values) == task_count and all(v is not None for v in values)
-        row[field] = mean(values) if complete else None
+        row[field] = _raw_mean(values) if complete else None
     return row
 
 
@@ -999,21 +1127,24 @@ def verdict(macro: dict[str, JsonObject], *, complete: bool) -> tuple[str, list[
     Returns:
         The label and the reasons for it.
     """
-    agent, pipe = macro["agent_hybrid"], macro["pipeline_hybrid"]
+    raw_agent, raw_pipe = macro["agent_hybrid"], macro["pipeline_hybrid"]
+    agent, pipe = _shown(raw_agent), _shown(raw_pipe)
     needed = [agent["f1"], agent["wrong_turns"], pipe["f1"], pipe["wrong_turns"]]
     needed += [macro[b]["f1"] for b in BASELINES]
     if not complete or None in needed:
-        why = "matrix is incomplete" if not complete else "a condition has no graded run"
-        return "INCONCLUSIVE", [f"the task x condition {why}"]
+        why = (
+            "has a gap or an errored cell" if not complete else "has a condition with no graded run"
+        )
+        return "INCONCLUSIVE", [f"the task x condition matrix {why}"]
     reasons = [
         message
         for hit, message in (
             (
-                agent["f1"] < pipe["f1"],
+                raw_agent["f1"] < raw_pipe["f1"],
                 f"agent_hybrid macro F1 {agent['f1']} < pipeline_hybrid {pipe['f1']}",
             ),
             (
-                agent["wrong_turns"] > pipe["wrong_turns"],
+                raw_agent["wrong_turns"] > raw_pipe["wrong_turns"],
                 (
                     f"agent_hybrid macro wrong turns {agent['wrong_turns']} > "
                     f"pipeline_hybrid {pipe['wrong_turns']}"
@@ -1025,8 +1156,10 @@ def verdict(macro: dict[str, JsonObject], *, complete: bool) -> tuple[str, list[
     if reasons:
         return "FALSIFIED", reasons
     best = max(BASELINES, key=lambda b: macro[b]["f1"])
-    beats = agent["f1"] > macro[best]["f1"]
-    versus = f"agent_hybrid macro F1 {agent['f1']} vs best baseline {best} {macro[best]['f1']}"
+    beats = raw_agent["f1"] > macro[best]["f1"]
+    versus = (
+        f"agent_hybrid macro F1 {agent['f1']} vs best baseline {best} {_shown(macro[best])['f1']}"
+    )
     if beats:
         return "SUPPORTED", [
             f"agent_hybrid macro F1 {agent['f1']} >= pipeline_hybrid {pipe['f1']}",
@@ -1037,6 +1170,22 @@ def verdict(macro: dict[str, JsonObject], *, complete: bool) -> tuple[str, list[
             versus,
         ]
     return "INCONCLUSIVE", [f"not falsified, but agent_hybrid does not beat a baseline: {versus}"]
+
+
+def _shown(row: JsonObject) -> JsonObject:
+    # Six places: enough to tell a near tie apart in a reason line.
+    return {k: round(v, 6) if isinstance(v, float) else v for k, v in row.items()}
+
+
+def _rounded(report: JsonObject) -> JsonObject:
+    """Round every float to 3 places for the written report, after the verdict.
+
+    Returns:
+        A copy of the report with rounded floats.
+    """
+    text = json.dumps(report)
+    rounded: JsonObject = json.loads(text, parse_float=lambda x: round(float(x), 3))
+    return rounded
 
 
 def _fmt(value: float | str | None) -> str:
@@ -1141,14 +1290,15 @@ def _build_report(
         answer = rec["answer"] if isinstance(rec["answer"], dict) else None
         rec["score"] = cap.grade(tasks[rec["task"]], answer)
     missing = missing_cells(records, task_ids)
+    errors = sum(1 for r in records if r["is_error"])
     summary = summarize(records, task_ids)
-    label, reasons = verdict(summary["macro"], complete=not missing)
+    label, reasons = verdict(summary["macro"], complete=not missing and not errors)
     return {
         "run_id": args.run_id,
         "model": records[0]["model"],
         "base_commit": data["base_commit"],
         "records": len(records),
-        "errors": sum(1 for r in records if r["is_error"]),
+        "errors": errors,
         "missing_cells": missing,
         "verdict": label,
         "verdict_reasons": reasons,
@@ -1171,8 +1321,12 @@ def _scorable_records(args: argparse.Namespace, data: JsonObject) -> list[JsonOb
     except (OSError, ValueError) as exc:
         msg = f"cannot read {runs_path}: {exc}"
         raise ValueError(msg) from exc
+    expected = inputs_sha(data)
+    stale = [r["inputs_sha"] for r in records if r["inputs_sha"] != expected][:1]
     problem = (
         confound_error(records, data["base_commit"]) if records else f"{runs_path} holds no records"
+    ) or (
+        f"runs used task inputs {stale[0]}, not {expected} from the tasks file" if stale else None
     )
     if problem:
         raise ValueError(problem)
@@ -1182,7 +1336,7 @@ def _scorable_records(args: argparse.Namespace, data: JsonObject) -> list[JsonOb
 def cmd_score(args: argparse.Namespace) -> int:
     data = load_tasks(Path(args.tasks))
     records = _scorable_records(args, data)
-    report = _build_report(args, data, records)
+    report = _rounded(_build_report(args, data, records))
     out_dir = Path(args.reports_root) / args.run_id
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -1205,7 +1359,12 @@ def _parser() -> argparse.ArgumentParser:
     p_run = sub.add_parser("run", allow_abbrev=False, help="run cells in one standalone clone")
     p_run.add_argument("--checkout", required=True)
     p_run.add_argument("--run-id", required=True)
-    p_run.add_argument("--ceiling-usd", type=float, required=True, help="hard spend ceiling")
+    p_run.add_argument(
+        "--ceiling-usd",
+        type=float,
+        required=True,
+        help="best-effort spend ceiling; one cell can pass it",
+    )
     p_run.add_argument("--tasks", default=str(DEFAULT_TASKS))
     p_run.add_argument("--task", action="append", help="limit to these task ids")
     p_run.add_argument("--condition", action="append", choices=CONDITIONS, help="limit conditions")

@@ -51,8 +51,8 @@
       "gold_derivation": "git log --format= --name-only -n 300 9b0da792a1 | grep -v '^$' | grep -v '^src/' | sort | uniq -c | sort -rn: 29 pyproject.toml, 27 scripts/skill_description_budget.json, 25 .project-toolkit/architecture/README.md, 21 uv.lock, 21 scripts/validation/skill_md_portability_baseline.json, then a three-way tie at 20 (templates/platforms/hermes.yaml, evals/skill-description-routing/queries.json, docs/training/install-on-every-host.md). The next count is 19.",
       "unexpected_branch": null,
       "gps_steps": [
-        "Run git log -n 300 --format= --name-only HEAD.",
-        "Drop empty lines and every path under src/.",
+        "Run git log -n 300 --format= --name-only HEAD -- . ':(exclude)src/'. If the Bash tool cuts the output and saves it to a file, Read that whole file in parts.",
+        "Drop empty lines.",
         "Count the lines for each path.",
         "Sort the paths by count, highest first. Find the count of the 6th path.",
         "Report every path whose count is at least that count."

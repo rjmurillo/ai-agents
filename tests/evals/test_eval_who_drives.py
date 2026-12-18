@@ -18,7 +18,11 @@ _SPEC = importlib.util.spec_from_file_location("eval_who_drives", SCRIPT)
 if _SPEC is None or _SPEC.loader is None:
     pytest.fail(f"cannot load {SCRIPT}")
 wd = importlib.util.module_from_spec(_SPEC)
+# The runner puts scripts/eval on sys.path to import its siblings. Restore the
+# path after the load, so that directory cannot shadow imports in later tests.
+_SAVED_PATH = list(sys.path)
 _SPEC.loader.exec_module(wd)
+sys.path[:] = _SAVED_PATH
 
 JsonObject = dict[str, Any]
 # A field value in a task or a run record.
@@ -59,8 +63,11 @@ def _step(data: JsonObject, task_index: int, step_index: int) -> JsonObject:
 
 
 @pytest.fixture(autouse=True)
-def _no_billing_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(wd.BLOCKED_BILLING_ENV, raising=False)
+def _no_metered_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in wd.METERED_ENV:
+        monkeypatch.delenv(name, raising=False)
+    for name in [n for n in wd.os.environ if n.startswith(wd.CLOUD_SWITCH_PREFIX)]:
+        monkeypatch.delenv(name)
 
 
 def _write(folder: Path, data: JsonObject, name: str = "tasks.json") -> Path:
@@ -89,6 +96,10 @@ def _base_head(_checkout: Path) -> str:
     return BASE
 
 
+def _clean(_checkout: Path) -> str:
+    return ""
+
+
 @pytest.fixture
 def clone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Make a fake standalone clone at base_commit, with a CLI on PATH and no gold exposure.
@@ -99,6 +110,7 @@ def clone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(wd.shutil, "which", _which)
     monkeypatch.setattr(wd, "gold_exposure", _no_exposure)
     monkeypatch.setattr(wd, "checkout_head", _base_head)
+    monkeypatch.setattr(wd, "checkout_changes", _clean)
     return _checkout(tmp_path)
 
 
@@ -171,6 +183,7 @@ BAD_SCHEMAS = [
     (_task_edit(0, _drop("unexpected_branch")), "unexpected_branch"),
     (_task_edit(0, _set("gps_steps", [])), "gps_steps"),
     (_step_edit(_set("helper", "rm")), "unknown helper"),
+    (_step_edit(_set("helper", [])), "unknown helper"),
     (_step_edit(lambda s: s["args"].extend(["--out", "x.json"])), "forbidden flag"),
     (_step_edit(lambda s: s["args"].append("--out=x.json")), "forbidden flag"),
     (_task_edit(1, lambda t: t["pipeline_steps"].reverse()), "only the last pipeline step"),
@@ -230,6 +243,27 @@ def test_substep_command_grants_no_tools() -> None:
     _expect("no allowlist", ok="--allowedTools" not in command)
 
 
+def _flag_value(command: list[str], flag: str) -> str:
+    return command[command.index(flag) + 1]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [wd.substep_command("p", "m"), *(wd.agent_command("p", "m", c) for c in wd.CONDITIONS[:4])],
+)
+def test_every_command_drops_settings_files_and_mcp_servers(command: list[str]) -> None:
+    _expect_equal(_flag_value(command, "--setting-sources"), "", "--setting-sources value")
+    _expect("strict MCP config", ok="--strict-mcp-config" in command)
+    mcp = json.loads(_flag_value(command, "--mcp-config"))
+    _expect_equal(mcp, {"mcpServers": {}}, "MCP config")
+
+
+def test_agent_commands_limit_the_built_in_tools() -> None:
+    for condition in wd.CONDITIONS[:4]:
+        command = wd.agent_command("p", "m", condition)
+        _expect_equal(_flag_value(command, "--tools"), "Read,Grep,Glob,Bash", condition)
+
+
 def test_condition_prompts_differ_only_in_their_guidance() -> None:
     task = REAL["tasks"][0]
     for condition in wd.CONDITIONS[:4]:
@@ -247,12 +281,90 @@ def test_condition_prompts_differ_only_in_their_guidance() -> None:
 # ---------------------------------------------------------------- run guards
 
 
-def test_run_refuses_when_api_key_is_set(
-    clone: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    "name", ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_X"]
+)
+def test_run_refuses_a_metered_credential(
+    clone: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    name: str,
 ) -> None:
-    monkeypatch.setenv(wd.BLOCKED_BILLING_ENV, "sk-test")
+    monkeypatch.setenv(name, "set-by-test")
     monkeypatch.setattr(wd, "invoke_cli", _refuse_model_call)
     _expect_equal(wd.main(_run_args(clone, tmp_path, "--ceiling-usd", "5")), 4, "exit")
+    err = capsys.readouterr().err
+    _expect_in(name, err, "refusal names the variable")
+    _expect("value not printed", ok="set-by-test" not in err)
+
+
+def _dirty(_checkout: Path) -> str:
+    return " M .claude/skills/plan/SKILL.md"
+
+
+def test_run_refuses_a_checkout_with_local_changes(
+    clone: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(wd, "checkout_changes", _dirty)
+    monkeypatch.setattr(wd, "invoke_cli", _refuse_model_call)
+    _expect_equal(wd.main(_run_args(clone, tmp_path, "--ceiling-usd", "5")), 2, "exit")
+
+
+def test_checkout_changes_reads_git_status(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "a.txt").write_text("a\n", encoding="utf-8")
+    _git(tmp_path, "add", "a.txt")
+    _git(tmp_path, "commit", "-q", "-m", "a")
+    _expect_equal(wd.checkout_changes(tmp_path), "", "clean checkout")
+    (tmp_path / "a.txt").write_text("b\n", encoding="utf-8")
+    (tmp_path / "new.txt").write_text("n\n", encoding="utf-8")
+    changes = wd.checkout_changes(tmp_path)
+    _expect_in("a.txt", changes, "modified file")
+    _expect_in("new.txt", changes, "untracked file")
+
+
+def test_checkout_changes_reports_a_git_failure(tmp_path: Path) -> None:
+    _expect_in("git status failed", wd.checkout_changes(tmp_path / "none"), "failure text")
+
+
+def test_run_refuses_a_run_id_another_run_holds(
+    clone: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lock = tmp_path / "runs" / "r1" / "runs.lock"
+    lock.parent.mkdir(parents=True)
+    lock.write_text("", encoding="utf-8")
+    monkeypatch.setattr(wd, "invoke_cli", _refuse_model_call)
+    _expect_equal(wd.main(_run_args(clone, tmp_path, "--ceiling-usd", "5")), 2, "exit")
+    _expect("the other run's lock stays", ok=lock.exists())
+
+
+def test_run_refuses_to_resume_after_a_cell_with_unknown_cost(
+    clone: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write_prior(tmp_path, _record("no_skill", TASK_IDS[0], cost_usd=None))
+    monkeypatch.setattr(wd, "invoke_cli", _refuse_model_call)
+    _expect_equal(wd.main(_run_args(clone, tmp_path, "--ceiling-usd", "5")), 2, "exit")
+    _expect_in("no reported cost", capsys.readouterr().err, "refusal")
+
+
+def test_run_refuses_to_resume_with_changed_task_inputs(
+    clone: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_prior(tmp_path, _record("no_skill", TASK_IDS[0], inputs_sha="0" * 16))
+    monkeypatch.setattr(wd, "invoke_cli", _refuse_model_call)
+    _expect_equal(wd.main(_run_args(clone, tmp_path, "--ceiling-usd", "5")), 2, "exit")
+
+
+def test_inputs_sha_ignores_gold_but_not_guidance() -> None:
+    base = wd.inputs_sha(REAL)
+    gold_fix = copy.deepcopy(REAL)
+    gold_fix["tasks"][0]["gold"] = []
+    gold_fix["tasks"][0]["gold_derivation"] = "other"
+    _expect_equal(wd.inputs_sha(gold_fix), base, "gold-only change")
+    guidance = copy.deepcopy(REAL)
+    guidance["map_guidance"] += " More."
+    _expect("guidance change", ok=wd.inputs_sha(guidance) != base)
 
 
 def test_run_requires_a_ceiling(clone: Path, tmp_path: Path) -> None:
@@ -408,6 +520,7 @@ def test_full_mocked_run_writes_every_cell_and_resumes_without_repeats(
     scores = {(r["score"]["f1"], r["wrong_turns"]) for r in records}
     _expect_equal(scores, {(1.0, 0)}, "f1 and wrong turns")
     _expect_equal(wd.main(args), 0, "resume exit")
+    _expect("lock removed", ok=not (tmp_path / "runs" / "r1" / "runs.lock").exists())
     _expect_equal(len(path.read_text(encoding="utf-8").splitlines()), len(records), "no repeats")
 
 
@@ -612,6 +725,7 @@ def _record(
         "wall_s": 1.0,
         "is_error": False,
         "observed_models": OBSERVED,
+        "inputs_sha": wd.inputs_sha(REAL),
     }
     return record | overrides
 
@@ -694,6 +808,35 @@ def test_score_exits_1_when_a_cell_errored(tmp_path: Path) -> None:
     _expect_equal((code, _report(out)["errors"]), (1, len(TASK_IDS)), "exit and errors")
 
 
+def test_errored_cells_keep_the_verdict_inconclusive(tmp_path: Path) -> None:
+    miss: JsonObject = {"gold": False}
+    errored = _matrix({"agent_hybrid": {"is_error": True, "error_kind": "cli_error"}}, rep=1)
+    winning = _matrix({"no_skill": miss, "map": miss, "gps": miss})
+    _, out = _score(tmp_path, [*winning, *errored])
+    _expect_equal(_report(out)["verdict"], "INCONCLUSIVE", "verdict")
+
+
+def test_verdict_compares_unrounded_means() -> None:
+    row: JsonObject = {"f1": 2 / 105, "wrong_turns": 0.0}
+    agent: JsonObject = {"f1": 2 / 106, "wrong_turns": 0.0}
+    baseline: JsonObject = {"f1": 0.0, "wrong_turns": 0.0}
+    macro = {"agent_hybrid": agent, "pipeline_hybrid": row, "no_skill": baseline}
+    macro |= {"map": baseline, "gps": baseline}
+    label, reasons = wd.verdict(macro, complete=True)
+    _expect_equal(label, "FALSIFIED", "verdict")
+    _expect_in("0.018868 < pipeline_hybrid 0.019048", reasons[0], "reason digits")
+
+
+def test_report_json_rounds_means_to_three_places(tmp_path: Path) -> None:
+    records = _matrix()
+    records[0]["num_turns"] = 1
+    records[5]["num_turns"] = 2
+    _, out = _score(tmp_path, records)
+    row = _report(out)["macro"][records[0]["condition"]]
+    turns = row["turns"]
+    _expect_equal(turns, round(turns, 3), "rounded mean")
+
+
 @pytest.mark.parametrize(
     ("override", "message"),
     [
@@ -728,7 +871,22 @@ def test_score_ignores_records_without_an_observed_model(tmp_path: Path) -> None
     _expect_equal(_score(tmp_path, records)[0], 0, "exit")
 
 
-@pytest.mark.parametrize("field", ["wrong_turns", "wrong_turn_detail", "run_id"])
+def test_score_refuses_runs_from_other_task_inputs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    records = [r | {"inputs_sha": "0" * 16} for r in _matrix()]
+    _expect_equal(_score(tmp_path, records)[0], 2, "exit")
+    _expect_in("task inputs", capsys.readouterr().err, "refusal")
+
+
+@pytest.mark.parametrize("value", ["1", True, -1, 1.5])
+def test_score_refuses_a_wrong_turn_term_that_is_not_a_count(tmp_path: Path, value: Field) -> None:
+    records = _matrix()
+    records[0]["wrong_turn_detail"]["repeated_calls"] = value
+    _expect_equal(_score(tmp_path, records)[0], 2, "exit")
+
+
+@pytest.mark.parametrize("field", ["wrong_turns", "wrong_turn_detail", "run_id", "inputs_sha"])
 def test_score_refuses_a_malformed_record(tmp_path: Path, field: str) -> None:
     records = _matrix()
     del records[0][field]
