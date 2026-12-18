@@ -4,6 +4,7 @@ Stdlib only, Python 3.10 floor. ``RepoRef`` names a repository on a host. ``pr_r
 reads it from a PR URL and ``repo_ref`` from a git remote URL. ``upstream`` and
 ``remote_for`` use them to find the repository that owns a PR and the remote that
 tracks it. ``base_remote`` combines them: the remote that holds an open PR's target branch.
+``web_host`` maps a remote host to the web host a PR URL must name.
 """
 
 from __future__ import annotations
@@ -31,6 +32,9 @@ _NAME_RE = re.compile(r"[A-Za-z0-9_.-]+")
 _REMOTE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 # A remote URL path names the repository by its last two parts: owner and repository.
 _OWNER_REPO_PARTS = 2
+# The port-443 ssh endpoint and the web host whose repositories it serves. Only this pair
+# is mapped: an Enterprise host that starts with "ssh." keeps its own name.
+_PORT_443_WEB_HOSTS = {"ssh.github.com": "github.com"}
 
 
 @dataclass(frozen=True)
@@ -67,6 +71,21 @@ def pr_repo(url: str, pr: int) -> RepoRef | None:
     if match is None or int(match["number"]) != pr:
         return None
     return RepoRef(match["host"].lower(), match["owner"], match["repo"])
+
+
+def web_host(remote_host: str) -> str | None:
+    """The web host that a git remote host serves, or None when it names no web host.
+
+    ``ssh.github.com`` serves ``github.com``. Any other host with a dot is its own web
+    host. A host with no dot, such as the ssh config alias ``work-gh``, names no host
+    that ``gh`` can query, so it returns None.
+
+    Returns:
+        The lowercase web host, or None for a host with no dot.
+    """
+    host = remote_host.lower()
+    host = _PORT_443_WEB_HOSTS.get(host, host)
+    return host if "." in host else None
 
 
 def repo_ref(url: str) -> RepoRef | None:

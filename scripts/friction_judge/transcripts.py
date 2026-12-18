@@ -238,7 +238,7 @@ def _add_session(
         cluster.last = max(cluster.last, *stamps)
 
 
-def _cluster_finding(key: str, cluster: _Cluster) -> Finding:
+def _cluster_finding(key: str, cluster: _Cluster, total_sessions: int) -> Finding:
     tool, _, line = key.partition("|")
     line = redact_text(line)
     denial = cluster.denials * 2 >= cluster.occurrences
@@ -266,7 +266,10 @@ def _cluster_finding(key: str, cluster: _Cluster) -> Finding:
             f"{len(cluster.sessions)} sessions "
             f"from {len(cluster.threads)} T3 threads. {advice}"
         ),
+        fix_detail=tool,
         counts={
+            "failed_runs": len(cluster.sessions),
+            "total_runs": total_sessions,
             "failed_tool_calls": cluster.occurrences,
             "sessions": len(cluster.sessions),
             "t3_threads": len(cluster.threads),
@@ -289,6 +292,9 @@ def tool_failure_findings(
     result inside the window. Every assistant record in the file feeds the pairing;
     only results inside the window can emit a failure.
 
+    A finding's run rate is the sessions that show the failure over the
+    sessions that had records in the window.
+
     Returns:
         The findings, most costly first, and the number of sessions that had
         records in the window.
@@ -305,7 +311,7 @@ def tool_failure_findings(
             ]
             _add_session(clusters, path, records, paired)
     findings = [
-        _cluster_finding(key, cluster)
+        _cluster_finding(key, cluster, sessions_read)
         for key, cluster in clusters.items()
         if len(cluster.sessions) >= min_sessions and cluster.occurrences >= min_occurrences
     ]

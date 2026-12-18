@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict, Unpack, cast
 
 from scripts.friction_judge import abort, ledger, scorers, sources
 from scripts.friction_judge.filing import FileOptions, Filer, private_file
+from scripts.friction_judge.filing_gate import FilingGateError
 from scripts.friction_judge.findings import Finding, read_findings, write_findings
 from scripts.friction_judge.github_io import REPO_ROOT, GitHub, GitHubError, LabelError
 from scripts.friction_judge.ledger import find_ledger, ledger_history
@@ -290,11 +291,16 @@ def file_findings(
     finding whose search terms hit other open issues is held as a possible
     duplicate until the runner names it in ``duplicates`` or ``file_anyway``.
 
+    Every body is checked against friction schema v1 before the first issue is
+    created. When one fails, no issue is created and ``filing.json`` records an
+    incomplete plan.
+
     Returns:
         The filing plan, also written to ``filing.json``.
 
     Raises:
         CycleError: GitHub cannot be read or written.
+        FilingGateError: A body breaks friction schema v1. ``main`` exits 1.
     """
     filer = Filer(gh, config, run_dir, options)
     filing_path = run_dir / "filing.json"
@@ -305,6 +311,9 @@ def file_findings(
         private_file(filing_path, json.dumps(filer.plan, indent=2) + "\n")
         message = f"GitHub failed while filing: {exc}"
         raise CycleError(message, 3) from exc
+    except FilingGateError:
+        private_file(filing_path, json.dumps(filer.plan, indent=2) + "\n")
+        raise
     private_file(filing_path, json.dumps(filer.plan, indent=2) + "\n")
     return filer.plan
 

@@ -14,8 +14,9 @@ Drift is a finding in the JSON, not an exit code.
 
 EXIT CODES (ADR-035):
     0 - Success. ``record`` exits 0 for every decision, abort included; read ``decision.action``.
-    1 - Logic: the ledger records an abort, a verdict breaks its contract, or a step
-        ran out of order.
+    1 - Logic: the ledger records an abort, a verdict breaks its contract, a step
+        ran out of order, a finding has no run total (``scan``), or a body breaks
+        friction schema v1 (``file`` and ``record`` create nothing; the error names each key).
     2 - Usage or configuration: bad arguments, unreadable config, a run directory that is not empty.
     3 - External: GitHub failed.
 """
@@ -32,6 +33,8 @@ from typing import TYPE_CHECKING
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.friction_judge import cycle, queue_health
+from scripts.friction_judge.filing_gate import FilingGateError
+from scripts.friction_judge.findings import FindingCountsError, FindingsVersionError
 from scripts.friction_judge.github_io import GitHub
 from scripts.friction_judge.transcripts import run_tokens
 
@@ -129,7 +132,13 @@ def main(argv: list[str] | None = None) -> int:
     except cycle.CycleError as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return exc.code
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except FilingGateError as exc:
+        print(json.dumps({"error": str(exc), "findings": exc.problems}), file=sys.stderr)
+        return 1
+    except FindingCountsError as exc:
+        print(json.dumps({"error": str(exc)}), file=sys.stderr)
+        return 1
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, FindingsVersionError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
