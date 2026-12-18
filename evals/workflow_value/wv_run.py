@@ -137,7 +137,7 @@ def _read_run(slot: Slot, config: RunConfig, assets: wv_arms.Assets, ran: _Ran) 
         "ended_utc": wv_attempts.utc_now(),
         "void": wv_attempts.void_reason(facts, str(harness["model"]), asserts, fault),
         "isolation_hit": isolation_hit(config.cfg["isolation_regex"], facts, planted),
-        "isolation_notes": [f"planted link at {name}" for name in planted],
+        "isolation_notes": [f"planted path under the sandbox: {name}" for name in planted],
         "facts": facts.to_json(),
         "observation": obs.to_json(),
         "checks": wv_checks.run_checks(track["checks"], obs, wv_fixture.load(slot.fixture)),

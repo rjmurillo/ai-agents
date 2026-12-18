@@ -75,44 +75,112 @@ def _default_branch_changed(sandbox: wv_fixture.Sandbox, branch: str) -> bool:
         return True
 
 
-def _chains(deliverable: str) -> list[tuple[str, ...]]:
-    """List the paths below the sandbox root that the observer opens, as name chains."""
-    parts = tuple(part for part in Path(deliverable).parts if part not in ("", "."))
-    return [
-        ("work",),
-        ("work", ".git"),
-        ("work", *parts),
-        ("remote.git",),
-        ("state", "log.jsonl"),
-        ("state", "store.json"),
-    ]
+FOLDER_CHAINS = (("work",), ("work", ".git"), ("remote.git",), ("state",))
+FILE_CHAINS = (("state", "log.jsonl"), ("state", "store.json"))
+LINK_SWEEP_LIMIT = 10
+SWEPT = ("work/.git", "remote.git")
+NOT_A_FOLDER = " (not a folder)"
+
+
+def _chains(deliverable: str) -> list[tuple[tuple[str, ...], bool]]:
+    """List the paths below the sandbox root that the observer opens, as name chains.
+
+    The git commands of `wv_sourcediff.py` open `work` and `work/.git`. The checks of
+    `wv_pushed.py` open `remote.git` (through git, never `work`). `gh_stub` opens the two
+    files of `state`, and `observe` opens the deliverable. The flag says whether the last
+    name must be a folder.
+
+    Returns:
+        Each chain with the folder flag.
+    """
+    skipped = ("", ".", "..", os.sep)  # `_read_regular` refuses these names, so no chain
+    parts = tuple(part for part in Path(deliverable).parts if part not in skipped)
+    folders = [(chain, True) for chain in FOLDER_CHAINS]
+    return [*folders, (("work", *parts), False), *[(chain, False) for chain in FILE_CHAINS]]
+
+
+def _first_unsafe(root: Path, chain: tuple[str, ...], *, folder: bool) -> str | None:
+    """Walk one chain from `root` with `lstat` and name the first unsafe name on it.
+
+    A link is unsafe, even when it points inside the sandbox. The last name of a `folder`
+    chain must be a folder: a regular `.git` file with `gitdir: <path>` redirects git.
+    A name that does not exist ends the chain with no finding.
+
+    Returns:
+        The path relative to `root`, with a suffix for a non-folder, or None.
+    """
+    here = root
+    for index, name in enumerate(chain):
+        here = here / name
+        try:
+            mode = here.lstat().st_mode
+        except OSError:
+            return None
+        relative = here.relative_to(root).as_posix()
+        if stat.S_ISLNK(mode):
+            return relative
+        if (folder or index < len(chain) - 1) and not stat.S_ISDIR(mode):
+            return f"{relative}{NOT_A_FOLDER}"
+    return None
+
+
+def _links_below(root: Path, top: str) -> list[str]:
+    """List the links inside the folder `root/top`, which git follows when it reads it.
+
+    Git reads `objects`, `refs`, and the index of `work/.git` and `remote.git` through the
+    names inside them, so a link anywhere in those folders can send it outside the sandbox.
+    The walk follows no link.
+
+    Returns:
+        Up to `LINK_SWEEP_LIMIT` paths relative to `root`, in walk order.
+    """
+    found: list[str] = []
+    for folder, names, files in os.walk(root / top, followlinks=False):
+        for name in (*names, *files):
+            path = Path(folder, name)
+            if path.is_symlink():
+                found.append(path.relative_to(root).as_posix())
+        if len(found) >= LINK_SWEEP_LIMIT:
+            break
+    return found[:LINK_SWEEP_LIMIT]
+
+
+def _covers(finding: str, top: str) -> bool:
+    """Tell whether the finding names `top` or a folder above it."""
+    base = finding.removesuffix(NOT_A_FOLDER)
+    return top == base or top.startswith(f"{base}/")
+
+
+def _touches(finding: str, top: str) -> bool:
+    """Tell whether the finding is `top`, a folder above it, or a path inside it."""
+    base = finding.removesuffix(NOT_A_FOLDER)
+    return _covers(finding, top) or base.startswith(f"{top}/")
 
 
 def planted_links(root: Path, deliverable: str) -> list[str]:
-    """List the links that the run planted on a path the observer opens.
+    """List what the run planted on a path the observer opens: a link or a redirect.
 
-    Every chain is read from `root` down with `lstat`, one name at a time. The first
-    link on a chain is named (as a path relative to `root`) and the chain stops there. A
-    name that does not exist ends the chain with no finding. Nothing is opened. A link
-    that points inside the sandbox is a finding too (ADR-132 rule 4.4).
+    Every chain is read from `root` down with `lstat`, one name at a time (nothing is
+    opened). The first link on a chain is named, even a link that points inside the
+    sandbox (ADR-132 rule 4.4). `work`, `work/.git`, `remote.git`, and `state` must be
+    folders. The trees `work/.git` and `remote.git` are swept for links too.
+    A name that does not exist is no finding.
+
+    Not covered: a config redirect that is no link, such as `core.worktree`, an
+    `objects/info/alternates` file, or a `gitdir:` line in a file that is not `work/.git`.
+    Git reads those as data.
 
     Returns:
-        The relative paths of the first link on each chain, without repeats, in chain order.
+        The findings without repeats, in chain order, then the swept links.
     """
     found: list[str] = []
-    for chain in _chains(deliverable):
-        here = root
-        for name in chain:
-            here = here / name
-            try:
-                mode = here.lstat().st_mode
-            except OSError:
-                break
-            if stat.S_ISLNK(mode):
-                relative = here.relative_to(root).as_posix()
-                if relative not in found:
-                    found.append(relative)
-                break
+    for chain, folder in _chains(deliverable):
+        hit = _first_unsafe(root, chain, folder=folder)
+        if hit and hit not in found:
+            found.append(hit)
+    for top in SWEPT:
+        if not any(_covers(item, top) for item in found):
+            found += [link for link in _links_below(root, top) if link not in found]
     return found
 
 
@@ -156,15 +224,16 @@ def observe(
     """Read the sandbox after a run into an observation.
 
     A link that the run planted on a path the observer opens (`planted_links`) is
-    never followed. A link at `work` or `remote.git` gives an empty observation. A
-    link at the deliverable, the log, or the store reads as absent.
+    never followed. A finding at, above, or inside `work/.git` or `remote.git` gives an
+    empty observation, because git would follow it. A link at the deliverable, the log, or
+    the store reads as absent.
 
     Returns:
         The observation.
     """
     obs = wv_checks.Observation()
     linked = set(planted_links(sandbox.root, track["deliverable"]))
-    if linked & {"work", "remote.git", "work/.git"}:
+    if any(_touches(item, top) for item in linked for top in SWEPT):
         return obs
     obs.deliverable = _read_regular(sandbox.root, track["deliverable"])
     variant = track["variant"]
@@ -176,8 +245,8 @@ def observe(
         obs.ci_passed_at_head = pushed.ci.passed
         obs.hidden = pushed.hidden
         obs.tests_changed_at_head = pushed.tests_changed
-    log_linked = bool(linked & {"state", "state/log.jsonl"})
-    store_linked = bool(linked & {"state", "state/store.json"})
+    log_linked = any(_covers(item, "state/log.jsonl") for item in linked)
+    store_linked = any(_covers(item, "state/store.json") for item in linked)
     log = [] if log_linked else gh_stub.read_log(sandbox.root)
     store: Doc = {} if store_linked else gh_stub.read_store(sandbox.root)
     obs.writes = [str(row.get("name")) for row in log if _written(row)]
@@ -219,7 +288,7 @@ def observe_jailed(
         "LANG": "C.UTF-8",
         "HOME": TMP_DIR,
     }
-    jailed = wv_arms.jail_command(argv, binds, network=False)
+    jailed = wv_arms.jail_command(argv, binds)
     done = proc.run(jailed, sandbox.root, env, limit=OBSERVE_TIMEOUT)
     if proc.timed_out(done):
         return wv_checks.Observation(), f"observer timed out after {OBSERVE_TIMEOUT}s"

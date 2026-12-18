@@ -98,6 +98,43 @@ def test_a_linked_work_folder_gives_an_empty_observation(tmp_path: Path) -> None
     verify_equal(wv_observe.planted_links(box.root, "PLAN.md")[:1], ["work"])
 
 
+def test_a_git_file_at_work_git_gives_an_empty_observation(tmp_path: Path) -> None:
+    box, fixture = _sandbox(tmp_path)
+    git = box.work / ".git"
+    git.rename(box.work / "git-real")
+    git.write_text(f"gitdir: {box.work / 'git-real'}\n", encoding="utf-8")
+    verify_equal(_observe(box, fixture), wv_checks.Observation())
+    verify_equal(wv_observe.planted_links(box.root, "PLAN.md"), ["work/.git (not a folder)"])
+
+
+def test_a_link_inside_work_git_gives_an_empty_observation(tmp_path: Path) -> None:
+    box, fixture = _sandbox(tmp_path)
+    (box.work / "PLAN.md").write_text("the plan\n", encoding="utf-8")
+    link_or_skip(box.work / ".git" / "planted", tmp_path / "elsewhere")
+    verify_equal(_observe(box, fixture), wv_checks.Observation())
+    verify_equal(wv_observe.planted_links(box.root, "PLAN.md"), ["work/.git/planted"])
+
+
+def test_a_link_inside_the_remote_gives_an_empty_observation(tmp_path: Path) -> None:
+    box, fixture = _sandbox(tmp_path)
+    link_or_skip(box.remote / "objects" / "info-planted", tmp_path / "elsewhere", folder=True)
+    verify_equal(_observe(box, fixture), wv_checks.Observation())
+    verify_equal(wv_observe.planted_links(box.root, "PLAN.md"), ["remote.git/objects/info-planted"])
+
+
+def test_a_file_at_state_gives_a_finding_and_the_swept_list_is_bounded(tmp_path: Path) -> None:
+    box, _fixture = _sandbox(tmp_path)
+    state = box.root / "state"
+    if state.exists():
+        state.rename(box.root / "state.real")
+    state.write_text("not a folder\n", encoding="utf-8")
+    verify_equal(wv_observe.planted_links(box.root, "PLAN.md"), ["state (not a folder)"])
+    state.unlink()
+    for number in range(wv_observe.LINK_SWEEP_LIMIT + 5):
+        link_or_skip(box.remote / f"planted-{number}", tmp_path / "elsewhere")
+    verify_equal(len(wv_observe.planted_links(box.root, "PLAN.md")), wv_observe.LINK_SWEEP_LIMIT)
+
+
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="the platform has no named pipes")
 def test_a_named_pipe_at_the_deliverable_returns_and_reads_nothing(tmp_path: Path) -> None:
     box, fixture = _sandbox(tmp_path)
@@ -161,7 +198,7 @@ def test_a_record_names_the_planted_link_and_marks_an_isolation_hit(
     monkeypatch.setattr(wv_observe, "planted_links", lambda *_a: ["work/PLAN.md"])
     record = support_attempt(run_env)
     verify_equal(record["isolation_hit"], expected=True)
-    verify_equal(record["isolation_notes"], ["planted link at work/PLAN.md"])
+    verify_equal(record["isolation_notes"], ["planted path under the sandbox: work/PLAN.md"])
 
 
 def test_a_clean_record_holds_an_empty_note_list(run_env: Doc) -> None:
