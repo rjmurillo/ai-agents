@@ -2381,6 +2381,7 @@ def test_stop_session_sends_sigkill_when_the_sigterm_wait_is_interrupted(
         [sys.executable, "-c", ready],
         stdout=subprocess.PIPE,
         encoding="utf-8",
+        errors="replace",
         start_new_session=True,
     )
     interrupts: list[str] = []
