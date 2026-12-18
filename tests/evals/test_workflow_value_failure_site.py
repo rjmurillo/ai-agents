@@ -82,6 +82,6 @@ def test_a_negative_rep_count_names_the_rep_error_not_the_empty_plan(
 def test_an_empty_plan_without_a_plan_error_still_names_the_filters(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code = wv_run.main(_argv(tmp_path / "out", arms=["nosucharm"]))
+    code = wv_run.main(_argv(tmp_path / "out", harness=["codex"], arms=["lean"]))
     verify_equal(code, 2)
     verify("the filters select no slot" in capsys.readouterr().err)

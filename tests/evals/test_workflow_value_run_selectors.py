@@ -74,3 +74,38 @@ def test_a_dry_run_refuses_a_plan_that_a_real_run_refuses(
     verify_equal(code, 2)
     verify(seen.err.startswith("error: "), f"{flag}: {seen.err!r}")
     verify("slots" not in seen.out, seen.out)
+
+
+ARMS = sorted({arm for harness in CFG["harnesses"].values() for arm in harness["arms"]})
+
+
+def test_an_unknown_arm_gives_one_error_line_and_exit_2(tmp_path: Path, capsys: Json) -> None:
+    code = wv_run.main(_argv(tmp_path / "out", arms=["bsae"]))
+    err = capsys.readouterr().err.splitlines()
+    verify_equal(code, 2)
+    verify_equal(len(err), 1)
+    verify(err[0].startswith("error: --arms bsae: not an arm of the protocol"), err[0])
+    verify(all(name in err[0] for name in ARMS), err[0])
+    verify(not (tmp_path / "out").exists())
+
+
+def test_an_unknown_arm_among_known_ones_is_refused_in_a_dry_run(
+    tmp_path: Path, capsys: Json
+) -> None:
+    code = wv_run.main([*_argv(tmp_path / "out", arms=["base", "bogus"]), "--dry-run"])
+    verify_equal(code, 2)
+    verify("--arms bogus:" in capsys.readouterr().err)
+
+
+def test_an_unknown_harness_and_an_unknown_arm_give_two_lines(tmp_path: Path, capsys: Json) -> None:
+    code = wv_run.main(_argv(tmp_path / "out", harness=["bogus"], arms=["bogus"]))
+    err = capsys.readouterr().err.splitlines()
+    verify_equal(code, 2)
+    verify(err[0].startswith("error: --harness bogus:"), err[0])
+    verify(err[1].startswith("error: --arms bogus:"), err[1])
+
+
+def test_an_arm_of_one_harness_is_known_for_the_protocol(tmp_path: Path, capsys: Json) -> None:
+    code = wv_run.main([*_argv(tmp_path / "out", harness=["claude"], arms=["lean"]), "--dry-run"])
+    verify_equal(code, 0)
+    verify(capsys.readouterr().out.endswith("1 slots\n"))

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import threading
 import time
@@ -301,10 +302,13 @@ def test_main_builds_the_assets_once_and_prints_no_error_for_a_normal_plan(
 def test_a_dry_run_of_an_empty_plan_still_prints_zero_slots_and_exits_0(
     run_env: Json, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    protocol = _protocol(run_env)
+    cfg = json.loads(_protocol(run_env).read_text(encoding="utf-8"))
+    cfg["harnesses"]["claude"]["arms"] = ["base", "lean"]
+    protocol = _protocol(run_env, harnesses=cfg["harnesses"])
     monkeypatch.setattr(wv_run, "load_json", support._load_json)
     argv = [*_argv(run_env, protocol), "--dry-run"]
-    argv[argv.index("--arms") + 1] = "nosuch"
+    argv[argv.index("--arms") + 1] = "lean"
+    argv[argv.index("--harness") + 1] = "codex"
     code = wv_run.main(argv)
     verify_equal(code, 0)
     verify_equal(capsys.readouterr().out.splitlines(), ["0 slots"])

@@ -70,21 +70,31 @@ def _task_name_errors(args: argparse.Namespace, tasks: Doc) -> list[str]:
 
 
 def selector_errors(args: argparse.Namespace, cfg: Doc) -> list[str]:
-    """Find a `--harness` name that the protocol does not register.
+    """Find a `--harness` or `--arms` name that the protocol does not register.
 
-    `plan_slots` reads `cfg["harnesses"][name]`, so a name it does not know raised a
-    bare `KeyError`. A run checks the names before it plans.
+    `plan_slots` reads `cfg["harnesses"][name]`, so a harness it does not know raised a
+    bare `KeyError`. An arm name that no harness lists selected no slot and gave no error,
+    so a typo ran a smaller plan than the person meant. A run checks the names before it
+    plans.
 
     Returns:
-        One line that names the unknown values and the registered ones, or an empty list.
+        One line for each flag with an unknown name, with the registered names, or an
+        empty list.
     """
     known = sorted(cfg["harnesses"])
-    unknown = [name for name in args.harness or [] if name not in known]
-    if not unknown:
-        return []
-    return [
-        f"--harness {', '.join(unknown)}: not a harness of the protocol (use {', '.join(known)})"
-    ]
+    arms = sorted({arm for harness in cfg["harnesses"].values() for arm in harness["arms"]})
+    lines: list[str] = []
+    for flag, given, registered, noun in (
+        ("--harness", args.harness, known, "a harness"),
+        ("--arms", args.arms, arms, "an arm"),
+    ):
+        unknown = [name for name in given or [] if name not in registered]
+        if unknown:
+            lines.append(
+                f"{flag} {', '.join(unknown)}: not {noun} of the protocol "
+                f"(use {', '.join(registered)})"
+            )
+    return lines
 
 
 def print_errors(errors: list[str]) -> None:
