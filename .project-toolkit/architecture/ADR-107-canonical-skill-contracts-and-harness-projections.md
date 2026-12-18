@@ -2,7 +2,7 @@
 # taste-lint: ignore file-size, one decision record; splitting it breaks the audit trail the review round produced.
 id: ADR-107
 status: accepted
-date: 2026-09-09
+date: 2026-12-18
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -306,7 +306,7 @@ into a follow-up as though it were scoped. Until one exists, items 1 to 5 and 7 
 reviewers, not gates.
 
 **Invariant 6 checks the projected grants.**
-The original pilot used `push-pr`.
+The original pilot used `push-pr` (see "History of invariant 6").
 On 2026-12-17 the pilot moved to `ship` for #7587 and #7588. The source and projection
 both declare `Bash(git diff:*)` and `Edit(.project-toolkit/scratch/pr-body-*.md)`.
 The checker compares the complete `allowed-tools` sets (`repo-observed`).
@@ -752,3 +752,24 @@ Issue states below were read with `gh issue view` on 2026-09-09 (`repo-observed`
 - The former `generated-artifacts` rule (now at `.claude/skills/ai-agents-generation-and-release/references/rule-generated-artifacts.md`), `.claude/rules/canonical-source-mirror.md`,
   `.claude/rules/templates.md`, `.claude/rules/claude-agents.md`,
   `.claude/rules/plugin-self-containment.md`.
+
+## History of invariant 6, kept on 2026-12-18
+
+This section records history. It sets no rule. It sits at the end so that the line numbers
+other records cite in this file do not move.
+
+Before the pilot moved, section 5 said: "The justification for C3 is item 6, which is
+measurably violated today." Its invariant 6 paragraph said that the `push-pr` source and its
+Copilot CLI projection declared argument-scoped entries including `Bash(git push:*)`, and that
+the skill body named that scoping as what made auto-approval safe. Whether Copilot honored,
+ignored, or widened the scoping was `hypothesis`, because ADR-085 Finding 1 records no
+committed permission surface on that harness. That paragraph concluded: "Either way the
+invariant is unverified rather than preserved, and no gate reads it." Issue #5691 owned
+settling it, and the class carried `none` until then.
+
+The move changes what the pilot can fail on. The `ship` grants scope `Bash` to `git diff`,
+`git log`, and the three `ship` driver scripts, plus the scoped `Edit`. The push now runs inside
+`ship_pr.py publish`, which rechecks the tree, review proof, and body before it pushes. On
+2026-12-18 no `SKILL.md` or skill template in this repository declares a `Bash(git push` grant
+(`git grep`, `repo-observed`). So the pilot now proves that the projection keeps the grant set
+intact. It no longer exercises a raw scoped `git push` grant, the case that motivated C3.

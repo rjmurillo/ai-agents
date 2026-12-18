@@ -18,3 +18,18 @@ Scope: the "Post-merge note, 2026-12-18" paragraph under ADR-131 Amendment 2026-
 | Frontmatter `date` moves to 2026-12-18 on ADR-049 and ADR-131 | quote | ADR-073 frontmatter defaults: `date` is the last-updated date | VERIFIED; ADR-064 already read 2026-12-18 |
 | Only the repository owner writes the decision record | quote | `scripts/validation/skill_rewrite_owner_decision.py` docstring | VERIFIED: "CODEOWNERS routes the file to the owner"; the record is valid only with an owner decision cited in the PR body |
 | The 2026-12-17 Copilot CLI listing was 14,436 | count | `git show 3eec01e986:scripts/skill_description_budget.json` | VERIFIED |
+
+## ADR-107 invariant 6 history note, 2026-12-18
+
+Added after the fresh `/review` round 1 decision-rigor axis found the in-place rewrite of invariant 6 removed its original rationale.
+
+| Claim | Kind | Command | Result |
+|---|---|---|---|
+| The section said "The justification for C3 is item 6, which is measurably violated today." | quote | `git show origin/main:.project-toolkit/architecture/ADR-107-canonical-skill-contracts-and-harness-projections.md`, line 294 | VERIFIED |
+| `push-pr` and its projection declared argument-scoped entries including `Bash(git push:*)`; the body named the scoping as what made auto-approval safe; #5691 owned settling it | quote | same file at `origin/main`, lines 308 to 317 | VERIFIED |
+| The paragraph concluded "Either way the invariant is unverified rather than preserved, and no gate reads it"; the `hypothesis` label rested on ADR-085 Finding 1; the class carried `none` | quote | `origin/main` ADR-107 lines 314 to 318 | VERIFIED |
+| No `SKILL.md` or skill template declares a `Bash(git push` grant on 2026-12-18 | absence | `git grep -n 'Bash(git push' -- '*SKILL.md' '*SKILL*.tmpl'`; the pathspec covers every skill file in the repository | VERIFIED: no match. The unscoped `git grep 'Bash(git push'` hits are `deny` entries in `.claude/settings.json` and `templates/hooks/settings.tmpl`, plus docs and archived plans, none a skill grant |
+| The `ship` grants scope `Bash` to `git diff`, `git log`, and the three driver scripts, plus the scoped `Edit` | quote | `allowed-tools` at `src/claude/skills/ship/SKILL.md` line 6 | VERIFIED |
+| `ship_pr.py publish` rechecks the tree, review proof, and body before it pushes | behavior | `ship` SKILL.md Publish section: "Publish rechecks the tree, review proof, and body before pushing" | VERIFIED |
+| ADR-107 frontmatter `date` moves to 2026-12-18 | quote | ADR-073: `date` is the last-updated date | VERIFIED |
+| The note sits at the end of ADR-107, so lines that ADR-108, ADR-109, and memory cite (61 to 63, 712 to 714, 728) keep their positions | path | `git grep -nE 'ADR-107-canonical-skill-contracts-and-harness-projections\.md:[0-9]'`; `sed -n 728p` reads "- ADR-109 (template-first plugin distribution, `accepted` 2026-09-11): widens" | VERIFIED |
