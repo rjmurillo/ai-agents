@@ -8,6 +8,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+import pytest
+
 from evals.workflow_value import (
     wv_arms,
     wv_assets,
@@ -27,9 +29,16 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    import pytest
-
     from evals.workflow_value.wv_types import Doc
+
+
+@pytest.fixture(autouse=True)
+def _provider_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    # probe_once reads the provider endpoint from the environment (wv_arms.provider).
+    # Set a fake one so these tests give the same result with or without a real one.
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "test-key")
+
 
 PROBE_CFG: Doc = {
     "arm_commit": "c0ffee",

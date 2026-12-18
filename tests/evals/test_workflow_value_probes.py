@@ -36,6 +36,14 @@ SCORED_LIMIT, PROBE_LIMIT, EXIT_CODE, SECONDS = 600.0, 1800.0, 3, 12.5
 DIGEST = wv_freeze.fields_digest(CFG)
 
 
+@pytest.fixture(autouse=True)
+def _provider_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    # probe_once reads the provider endpoint from the environment (wv_arms.provider).
+    # Set a fake one so these tests give the same result with or without a real one.
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "test-key")
+
+
 def test_probe_limit_prefers_the_probe_setting() -> None:
     verify_equal(wv_probes.probe_limit(CFG), PROBE_LIMIT)
     verify_equal(wv_probes.probe_limit({"timeout_s": 600}), SCORED_LIMIT)
