@@ -1,0 +1,119 @@
+"""Command line for one friction judge cycle.
+
+Run from the repository root:
+
+    uv run --frozen python -m scripts.friction_judge scan --run-dir DIR
+    uv run --frozen python -m scripts.friction_judge ingest --run-dir DIR --verdicts FILE
+    uv run --frozen python -m scripts.friction_judge file --run-dir DIR [--dry-run]
+    uv run --frozen python -m scripts.friction_judge record --run-dir DIR --scan-started ISO
+
+Each step prints one JSON object on stdout.
+
+EXIT CODES (ADR-035):
+    0 - Success. ``record`` exits 0 for every decision, abort included; read ``decision.action``.
+    1 - Logic: the ledger records an abort, a verdict breaks its contract, or a step
+        ran out of order.
+    2 - Usage or configuration: bad arguments, unreadable config, a run directory that is not empty.
+    3 - External: GitHub failed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+from scripts.friction_judge import cycle
+from scripts.friction_judge.github_io import GitHub
+from scripts.friction_judge.transcripts import run_tokens
+
+
+def _pair(value: str) -> tuple[str, int]:
+    key, sep, number = value.partition("=")
+    if not sep or not number.isdigit():
+        raise argparse.ArgumentTypeError(f"expected KEY=ISSUE_NUMBER, got {value!r}")
+    return key, int(number)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="friction_judge",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--config", type=Path, default=cycle.DEFAULT_CONFIG)
+    sub = parser.add_subparsers(dest="command", required=True)
+    scan = sub.add_parser("scan", help="read the sources and write findings and samples")
+    scan.add_argument(
+        "--run-dir", type=Path, required=True, help="new or empty directory outside the repository"
+    )
+    ingest = sub.add_parser("ingest", help="turn scorer verdicts into findings")
+    ingest.add_argument("--run-dir", type=Path, required=True)
+    ingest.add_argument("--verdicts", type=Path, required=True, help="JSON list of verdicts")
+    file_cmd = sub.add_parser("file", help="dedupe and file the findings")
+    file_cmd.add_argument("--run-dir", type=Path, required=True)
+    file_cmd.add_argument("--dry-run", action="store_true")
+    file_cmd.add_argument(
+        "--duplicate", type=_pair, action="append", default=[], metavar="KEY=ISSUE"
+    )
+    file_cmd.add_argument("--file-anyway", action="append", default=[], metavar="KEY")
+    rec = sub.add_parser("record", help="append the cycle to the ledger and decide the cadence")
+    rec.add_argument("--run-dir", type=Path, required=True)
+    rec.add_argument(
+        "--scan-started",
+        default="",
+        help="ISO time the cycle started; earlier tokens in the transcript do not count",
+    )
+    rec.add_argument(
+        "--scan-transcript",
+        type=Path,
+        help="this run's transcript; default: newest for the working directory",
+    )
+    rec.add_argument("--dry-run", action="store_true")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        config = cycle.load_config(args.config)
+        gh = GitHub(config["repo"]["owner"], config["repo"]["name"])
+        env = cycle.environment()
+        now = datetime.now(UTC)
+        if args.command == "scan":
+            result = cycle.scan(config, gh, cycle.prepare_run_dir(args.run_dir), now, env)
+        elif args.command == "ingest":
+            verdicts = json.loads(args.verdicts.read_text(encoding="utf-8"))
+            if not isinstance(verdicts, list):
+                raise cycle.CycleError("verdicts file must hold a JSON list", 2)
+            result = cycle.ingest(config, args.run_dir, verdicts)
+        elif args.command == "file":
+            result = cycle.file_findings(
+                config,
+                gh,
+                args.run_dir,
+                dry_run=args.dry_run,
+                duplicates=dict(args.duplicate),
+                file_anyway=set(args.file_anyway),
+            )
+        else:
+            root_env = config["sources"]["transcripts"]["root_env"]
+            transcript = args.scan_transcript or cycle.scan_transcript(env, Path.cwd(), root_env)
+            tokens = run_tokens(transcript, args.scan_started)
+            result = cycle.record(
+                config, gh, args.run_dir, scan_tokens=tokens, now=now, dry_run=args.dry_run
+            )
+    except cycle.CycleError as exc:
+        print(json.dumps({"error": str(exc)}), file=sys.stderr)
+        return exc.code
+    except (OSError, json.JSONDecodeError) as exc:
+        print(json.dumps({"error": str(exc)}), file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
