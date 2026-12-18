@@ -4,6 +4,7 @@ Stdlib only, Python 3.10 floor. ``RepoRef`` names a repository on a host. ``pr_r
 reads it from a PR URL and ``repo_ref`` from a git remote URL. ``upstream`` and
 ``remote_for`` use them to find the repository that owns a PR and the remote that
 tracks it. ``base_remote`` combines them: the remote that holds an open PR's target branch.
+``web_host`` maps a remote host to the web host a PR URL must name.
 """
 
 from __future__ import annotations

@@ -208,8 +208,11 @@ def _github_pipeline(
 ) -> Check | Halt:
     """Read CI only for PR ``pr`` at this branch and HEAD, and re-check the head after.
 
+    The host is pinned from the origin remote before the first query (issue #7786).
+
     Returns:
-        The pipeline check, or a Halt when a query fails.
+        The pipeline check, or a Halt when a query fails, when origin names no
+        GitHub web host, or when a PR URL names another host.
     """
     # Pin the host from the origin remote before any query: the PR URL that gh
     # returns is data and never picks where an authenticated call goes.
