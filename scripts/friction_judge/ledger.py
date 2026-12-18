@@ -37,12 +37,16 @@ def render_record(record: dict[str, Any]) -> str:
     return f"{CYCLE_MARKER}\n{summary}\n\n```json\n{payload}\n```\n"
 
 
-def parse_records(comments: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Cycle records in comment order. Comments without the marker are ignored."""
+def parse_records(comments: list[dict[str, Any]], author: str) -> list[dict[str, Any]]:
+    """Cycle records in comment order, from ``author`` only.
+
+    A comment from anyone else, or without the marker, is ignored: a forged
+    record could otherwise stop the judge or change its cadence.
+    """
     records = []
     for comment in comments:
         body = str(comment.get("body") or "")
-        if CYCLE_MARKER not in body:
+        if not author or comment.get("author") != author or CYCLE_MARKER not in body:
             continue
         match = _JSON_BLOCK.search(body)
         if match:

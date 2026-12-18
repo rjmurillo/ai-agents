@@ -6,8 +6,8 @@
   "cadence": {"initial_minutes": 360, "backoff_factor": 2, "max_minutes": 10080},
   "window": {"first_cycle_hours": 168, "max_hours": 336},
   "thresholds": {
-    "hub_error_min_count": 5,
-    "hub_failover_min_retries": 10,
+    "hub_error_min_count": 10,
+    "hub_failover_min_retries": 50,
     "spend_multiplier": 1000,
     "spend_min_tokens": 100000000,
     "actions_min_failures": 3,

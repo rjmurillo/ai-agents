@@ -73,6 +73,10 @@ class GitHub:
             self.call("issue/get_issue_context.py", "--issue", str(number)).get("body") or ""
         )
 
+    def issue_state(self, number: int) -> str:
+        data = self.call("issue/get_issue_context.py", "--issue", str(number))
+        return str(data.get("state") or "").upper()
+
     def issue_comments(self, number: int) -> list[dict[str, Any]]:
         data = self.call("issue/get_issue_comments.py", "--issue", str(number))
         return list(data["comments"])

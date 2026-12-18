@@ -33,7 +33,11 @@ The judge keeps no state on the host that runs it.
 - Cycle records: comments on the open issue titled `Friction judge ledger`
   (label `friction-judge`). Each record holds the window, source states, new and
   duplicate issues, the scan cost in tokens, the token-measured friction, and
-  the cadence decision. Nobody needs to read it; the judge reads it.
+  the cadence decision. Nobody needs to read it; the judge reads it. The judge
+  reads only comments by the ledger issue's author, so a forged comment cannot
+  stop the loop or change its cadence. A duplicate the runner names for an issue
+  without a key marker stays in the ledger, and later cycles skip that finding
+  while the issue stays open.
 
 The sources need these environment variables on the host: `HUB_CLICKHOUSE_URL`
 and `HUB_CLICKHOUSE_READER_PASSWORD` (or `HUB_CLICKHOUSE_READER_PASSWORD_FILE`)

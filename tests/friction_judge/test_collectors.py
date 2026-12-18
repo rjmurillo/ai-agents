@@ -105,6 +105,25 @@ class TestHub:
         assert finding.first_seen == "2026-12-15T10:40:28Z"
         assert "HAVING n >= 5" in query.sql[0]
 
+    def test_error_class_is_redacted_before_it_reaches_an_issue(self) -> None:
+        secret = "ghp_" + "c" * 36
+        row = {
+            "client_status": 401,
+            "status": 401,
+            "provider": "codex",
+            "msg_class": f"bad token {secret}",
+            "sample": "",
+            "n": 9,
+            "sessions": 1,
+            "never_sent": 0,
+            "first": START,
+            "last": END,
+            "ids": [],
+            "models": [],
+        }
+        [finding] = hub.error_findings(FakeQuery([row]), START, END, 5)
+        assert secret not in json.dumps(finding.to_dict())
+
     def test_bad_timestamp_never_reaches_sql(self) -> None:
         with pytest.raises(ValueError, match="bad timestamp"):
             hub.error_findings(FakeQuery(), "2026-12-11'; DROP", END, 5)

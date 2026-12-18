@@ -91,11 +91,13 @@ class TestDecide:
             cycle_id="c1", duplicates={}, decision={"action": "continue", "cadence_minutes": 360}
         )
         comments = [
-            {"body": "unrelated"},
-            {"body": ledger.render_record(record)},
-            {"body": f"{ledger.CYCLE_MARKER}\n```json\n{{bad\n```"},
+            {"author": "judge", "body": "unrelated"},
+            {"author": "judge", "body": ledger.render_record(record)},
+            {"author": "mallory", "body": ledger.render_record(record | {"cycle_id": "forged"})},
+            {"author": "judge", "body": f"{ledger.CYCLE_MARKER}\n```json\n{{bad\n```"},
         ]
-        assert ledger.parse_records(comments) == [record]
+        assert ledger.parse_records(comments, "judge") == [record]
+        assert ledger.parse_records(comments, "") == []
 
 
 def _verdict(session: str, score: float, **overrides: Any) -> dict[str, Any]:
@@ -248,6 +250,7 @@ class FakeGitHub(GitHub):
         self.comments: dict[int, list[dict[str, Any]]] = {}
         self.created: list[dict[str, Any]] = []
         self.fail = False
+        self.closed: set[int] = set()
 
     def list_issues(
         self, *, label: str | None = None, search: str | None = None, state: str = "open"
@@ -262,10 +265,13 @@ class FakeGitHub(GitHub):
                 for n in numbers
             ]
         return [
-            {"number": n, "title": i["title"]}
+            {"number": n, "title": i["title"], "author": i.get("author", "judge")}
             for n, i in self.issues.items()
-            if label in i["labels"]
+            if label in i["labels"] and n not in self.closed
         ]
+
+    def issue_state(self, number: int) -> str:
+        return "CLOSED" if number in self.closed else "OPEN"
 
     def issue_body(self, number: int) -> str:
         return str(self.issues[number]["body"])
@@ -294,10 +300,13 @@ class FakeGitHub(GitHub):
         return {"number": number}
 
     def comment(self, number: int, body_file: Path) -> dict[str, Any]:
-        self.comments.setdefault(number, []).append({"body": body_file.read_text(encoding="utf-8")})
+        body = body_file.read_text(encoding="utf-8")
+        self.comments.setdefault(number, []).append({"author": "judge", "body": body})
         return {}
 
-    def workflow_runs(self, *, branch: str, status: str, limit: int = 100) -> list[dict[str, Any]]:
+    def workflow_runs(
+        self, *, branch: str, status: str, workflow: str | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
         raise GitHubError("actions down")
 
 
@@ -408,7 +417,7 @@ class TestCycle:
         )
         ledger_issue = result["ledger_issue"]
         assert gh.issues[ledger_issue]["labels"] == ["friction-judge"]
-        [stored] = ledger.parse_records(gh.comments[ledger_issue])
+        [stored] = ledger.parse_records(gh.comments[ledger_issue], "judge")
         assert stored["friction_tokens"] == 500
         assert stored["new_filed"] == [1000, 1001, 1002]
         assert stored["decision"]["action"] == "continue"
@@ -424,6 +433,7 @@ class TestCycle:
         )["number"]
         gh.comments[number] = [
             {
+                "author": "judge",
                 "body": ledger.render_record(
                     {
                         "cycle_id": "c0",
@@ -433,7 +443,7 @@ class TestCycle:
                         "window_end": "2026-12-11T00:00:00Z",
                         "decision": {"action": "continue", "cadence_minutes": 360},
                     }
-                )
+                ),
             }
         ]
         cycle.file_findings(CONFIG, gh, run_dir, dry_run=True, duplicates={}, file_anyway=set())
@@ -451,6 +461,7 @@ class TestCycle:
         )
         gh.comments[3] = [
             {
+                "author": "judge",
                 "body": ledger.render_record(
                     {
                         "cycle_id": "c",
@@ -458,12 +469,76 @@ class TestCycle:
                         "duplicates": {},
                         "decision": {"action": "abort", "cadence_minutes": 360, "reason": "r"},
                     }
-                )
+                ),
             }
         ]
         with pytest.raises(cycle.CycleError, match="abort") as caught:
-            cycle.scan(CONFIG, gh, tmp_path, datetime(2026, 12, 18, tzinfo=UTC), {})
+            cycle.scan(CONFIG, gh, tmp_path / "a", datetime(2026, 12, 18, tzinfo=UTC), {})
         assert caught.value.code == 1
+
+        gh.comments[3][0]["author"] = "mallory"
+        (tmp_path / "b").mkdir()
+        result = cycle.scan(CONFIG, gh, tmp_path / "b", datetime(2026, 12, 18, tzinfo=UTC), {})
+        assert result["ledger_issue"] == 3
+
+    def test_scan_clamps_a_recorded_cadence_and_future_window(self, tmp_path: Path) -> None:
+        gh = FakeGitHub(
+            {3: {"title": CONFIG["ledger"]["title"], "labels": ["friction-judge"], "body": ""}}
+        )
+        record = {
+            "cycle_id": "c",
+            "new_filed": [],
+            "duplicates": {},
+            "window_end": "2099-01-01T00:00:00Z",
+            "decision": {"action": "continue", "cadence_minutes": 1},
+        }
+        gh.comments[3] = [{"author": "judge", "body": ledger.render_record(record)}]
+        result = cycle.scan(CONFIG, gh, tmp_path, datetime(2026, 12, 18, tzinfo=UTC), {})
+        assert result["cadence_minutes"] == CONFIG["cadence"]["initial_minutes"]
+        assert result["window_start"] == result["window_end"] == "2026-12-18T00:00:00Z"
+
+    def test_ledger_remembers_a_duplicate_while_its_issue_is_open(self, run_dir: Path) -> None:
+        gh = FakeGitHub(
+            {3: {"title": CONFIG["ledger"]["title"], "labels": ["friction-judge"], "body": ""}},
+            {"possible dup": [42]},
+        )
+        record = {
+            "cycle_id": "c",
+            "new_filed": [],
+            "duplicates": {"actions:red:maybe": 42},
+            "decision": {"action": "continue", "cadence_minutes": 360},
+        }
+        gh.comments[3] = [{"author": "judge", "body": ledger.render_record(record)}]
+        plan = cycle.file_findings(
+            CONFIG, gh, run_dir, dry_run=True, duplicates={}, file_anyway=set()
+        )
+        assert plan["duplicates"]["actions:red:maybe"] == 42
+        gh.closed.add(42)
+        plan = cycle.file_findings(
+            CONFIG, gh, run_dir, dry_run=True, duplicates={}, file_anyway=set()
+        )
+        assert plan["possible_duplicates"]["actions:red:maybe"] == [42]
+
+    def test_a_second_filing_pass_keeps_the_first_pass_issues(self, run_dir: Path) -> None:
+        gh = FakeGitHub(search_hits={"possible dup": [42]})
+        first = cycle.file_findings(
+            CONFIG, gh, run_dir, dry_run=False, duplicates={}, file_anyway=set()
+        )
+        second = cycle.file_findings(
+            CONFIG,
+            gh,
+            run_dir,
+            dry_run=False,
+            duplicates={"actions:red:maybe": 1000},
+            file_anyway=set(),
+        )
+        assert (
+            first["filed"]
+            == second["filed"]
+            == {"actions:red:known": 1000, "actions:red:fresh": 1001}
+        )
+        assert second["duplicates"] == {"actions:red:maybe": 1000}
+        assert len(gh.created) == 2
 
     def test_scan_marks_each_missing_source_unavailable(self, tmp_path: Path) -> None:
         result = cycle.scan(

@@ -113,7 +113,7 @@ def error_findings(query: Query, start: str, end: str, min_count: int) -> list[F
     findings = []
     for row in query(sql):
         provider = row["provider"] or "none"
-        msg_class = row["msg_class"] or f"status-{row['status']}"
+        msg_class = redact_text(row["msg_class"] or f"status-{row['status']}")
         key = f"hub:error:{row['client_status']}:{slug(provider, 16)}:{slug(msg_class, 40)}"
         sample = redact_text(row["sample"] or "")[:400]
         never = int(row["never_sent"])

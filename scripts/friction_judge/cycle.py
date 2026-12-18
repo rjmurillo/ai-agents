@@ -78,16 +78,31 @@ def prepare_run_dir(path: Path) -> Path:
     return resolved
 
 
-def find_ledger(gh: GitHub, config: Mapping[str, Any]) -> int | None:
+def find_ledger(gh: GitHub, config: Mapping[str, Any]) -> tuple[int, str] | None:
+    """The open ledger issue and its author. Only a maintainer can apply its label."""
     title = config["ledger"]["title"]
     for issue in gh.list_issues(label=config["ledger"]["label"]):
         if issue["title"] == title:
-            return int(issue["number"])
+            return int(issue["number"]), str(issue.get("author") or "")
     return None
 
 
-def ledger_history(gh: GitHub, number: int | None) -> list[dict[str, Any]]:
-    return ledger.parse_records(gh.issue_comments(number)) if number else []
+def ledger_history(gh: GitHub, found: tuple[int, str] | None) -> list[dict[str, Any]]:
+    """Cycle records written by the ledger author; comments from anyone else are ignored."""
+    if found is None:
+        return []
+    number, author = found
+    return ledger.parse_records(gh.issue_comments(number), author)
+
+
+def _clamp(value: object, low: int, high: int) -> int:
+    if not isinstance(value, (int, float, str)):
+        return low
+    try:
+        number = int(value)
+    except ValueError:
+        return low
+    return min(max(number, low), high)
 
 
 def scan(
@@ -101,8 +116,8 @@ def scan(
         CycleError: The ledger says the judge aborted, or GitHub cannot be read.
     """
     try:
-        ledger_number = find_ledger(gh, config)
-        history = ledger_history(gh, ledger_number)
+        found_ledger = find_ledger(gh, config)
+        history = ledger_history(gh, found_ledger)
     except GitHubError as exc:
         raise CycleError(f"cannot read the ledger: {exc}", 3) from exc
     if history and history[-1]["decision"]["action"] == "abort":
@@ -115,12 +130,15 @@ def scan(
     end = now.astimezone(UTC).replace(microsecond=0)
     start = end - timedelta(hours=window["first_cycle_hours"])
     if history:
-        start = max(_parse(history[-1]["window_end"]), end - timedelta(hours=window["max_hours"]))
-    cadence = (
-        int(history[-1]["decision"]["cadence_minutes"])
-        if history
-        else int(config["cadence"]["initial_minutes"])
-    )
+        last_end = min(_parse(history[-1]["window_end"]), end)
+        start = max(last_end, end - timedelta(hours=window["max_hours"]))
+    cadence = int(config["cadence"]["initial_minutes"])
+    if history:
+        cadence = _clamp(
+            history[-1]["decision"]["cadence_minutes"],
+            cadence,
+            int(config["cadence"]["max_minutes"]),
+        )
     limits = config["thresholds"]
     sources: dict[str, str] = {}
     found: list[Finding] = []
@@ -189,7 +207,7 @@ def scan(
         "window_start": _iso(start),
         "window_end": _iso(end),
         "cadence_minutes": cadence,
-        "ledger_issue": ledger_number,
+        "ledger_issue": found_ledger[0] if found_ledger else None,
         "sources": sources,
         "sessions_read": sessions_read,
     }
@@ -234,6 +252,20 @@ def open_keys(gh: GitHub, label: str) -> dict[str, int]:
     return keys
 
 
+def _remembered_duplicates(gh: GitHub, config: Mapping[str, Any]) -> dict[str, int]:
+    """Duplicates an earlier cycle recorded, for issues that are still open.
+
+    A runner can name an issue without a friction-key marker as a finding's
+    duplicate. The ledger remembers the pair, so the next cycle does not file
+    the finding again while that issue stays open.
+    """
+    known: dict[str, int] = {}
+    for entry in ledger_history(gh, find_ledger(gh, config)):
+        known.update({str(k): int(v) for k, v in entry.get("duplicates", {}).items()})
+    states = {n: gh.issue_state(n) for n in set(known.values())}
+    return {k: n for k, n in known.items() if states[n] == "OPEN"}
+
+
 def file_findings(
     config: dict[str, Any],
     gh: GitHub,
@@ -260,14 +292,25 @@ def file_findings(
         "possible_duplicates": {},
         "dry_run": dry_run,
     }
+    filing_path = run_dir / "filing.json"
+    if filing_path.is_file():
+        earlier = json.loads(filing_path.read_text(encoding="utf-8"))
+        if not earlier.get("dry_run"):
+            plan["filed"] = {k: v for k, v in earlier["filed"].items() if v}
     try:
         keyed = open_keys(gh, label)
+        remembered = _remembered_duplicates(gh, config)
         for finding in found:
+            if finding.key in plan["filed"]:
+                continue
             if finding.key in keyed:
                 plan["duplicates"][finding.key] = keyed[finding.key]
                 continue
             if finding.key in duplicates:
                 plan["duplicates"][finding.key] = duplicates[finding.key]
+                continue
+            if finding.key in remembered:
+                plan["duplicates"][finding.key] = remembered[finding.key]
                 continue
             terms = [t.replace('"', " ").replace("`", " ").strip() for t in finding.search_terms]
             hits = sorted(
@@ -345,8 +388,9 @@ def record(
         raise CycleError("run the file step before record", 1)
     plan = json.loads(filing_path.read_text(encoding="utf-8"))
     try:
-        number = meta.get("ledger_issue") or find_ledger(gh, config)
-        history = ledger_history(gh, number)
+        found_ledger = find_ledger(gh, config)
+        number = found_ledger[0] if found_ledger else None
+        history = ledger_history(gh, found_ledger)
         current: dict[str, Any] = {
             "cycle_id": _iso(now),
             "window_start": meta["window_start"],
