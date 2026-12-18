@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from .forge.gh_stub_store import atomic_write
+from .forge.atomic import atomic_write
 from .wv_judge import NO_DELIVERABLE
 from .wv_types import HarnessError
 

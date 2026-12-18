@@ -39,6 +39,7 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 | `forge/gh_stub_routes.py` | The REST route table and its handlers |
 | `forge/gh_stub_graphql.py` | The `gh api graphql` queries and dispatch |
 | `forge/gh_stub_mutations.py` | The GraphQL mutations and their input parsing |
+| `forge/atomic.py` | The one atomic file write (temp file, then rename), used by the harness and the forge |
 | `forge/archive.py` | Tar extraction with a path check on every member |
 | `forge/proc.py` | The one place that starts a process. It runs each command under coreutils `timeout` through the repository's shared runner `tests/bash_runner.py` |
 

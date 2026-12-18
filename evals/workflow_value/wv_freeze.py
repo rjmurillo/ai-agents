@@ -37,7 +37,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .forge.gh_stub_store import atomic_write
+from .forge.atomic import atomic_write
 
 if TYPE_CHECKING:
     from .wv_types import Doc

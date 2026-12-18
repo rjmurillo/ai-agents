@@ -10,8 +10,9 @@ import json
 from functools import cached_property
 from typing import TYPE_CHECKING, NamedTuple
 
+from .atomic import atomic_write
 from .gh_stub_args import Args, Doc, Json
-from .gh_stub_store import StubError, atomic_write, evaluate_ci, git, jload, locked, read_store, ts
+from .gh_stub_store import StubError, evaluate_ci, git, jload, locked, read_store, ts
 
 if TYPE_CHECKING:
     from pathlib import Path

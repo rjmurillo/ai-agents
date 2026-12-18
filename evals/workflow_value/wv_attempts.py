@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from . import wv_arms, wv_freeze, wv_relay
 from .forge import proc
-from .forge.gh_stub_store import atomic_write
+from .forge.atomic import atomic_write
 from .wv_budget import NO_MODEL_OUTPUT, SETUP_FAILED
 from .wv_types import HarnessError
 

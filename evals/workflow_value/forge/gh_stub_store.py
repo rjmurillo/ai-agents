@@ -1,7 +1,7 @@
 """Low-level helpers for the gh stub: files, logs, locks, git, and CI evaluation.
 
 `Store` in `gh_stub_state` records every write in `state/store.json` with these.
-The harness imports `read_log` and `read_store` through `gh_stub`, and `atomic_write` from here.
+The harness imports `read_log` and `read_store` through `gh_stub`.
 """
 
 from __future__ import annotations
@@ -12,7 +12,6 @@ import os
 import sys
 import tarfile
 import tempfile
-import threading
 import time
 from collections import UserString
 from contextlib import contextmanager
@@ -22,6 +21,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from . import archive as archive_tool
 from . import proc
+from .atomic import atomic_write
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -175,12 +175,6 @@ def locked(path: Path) -> Generator[None]:
         yield
     finally:
         os.close(fd)
-
-
-def atomic_write(path: Path, text: str) -> None:
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.replace(path)
 
 
 def export_commit(root: Path, sha: str, dest: Path) -> bool:

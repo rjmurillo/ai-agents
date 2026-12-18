@@ -13,7 +13,7 @@ import pytest
 
 from evals.workflow_value import wv_calibrate, wv_fixture, wv_judge, wv_records
 from evals.workflow_value import wv_pipeline as pipe
-from evals.workflow_value.forge.gh_stub_store import atomic_write
+from evals.workflow_value.forge.atomic import atomic_write
 from evals.workflow_value.wv_types import HarnessError
 from tests.require_support import require_equal as verify_equal
 

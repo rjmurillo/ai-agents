@@ -45,7 +45,7 @@ from . import (
     wv_judge,
     wv_observe,
 )
-from .forge.gh_stub_store import atomic_write
+from .forge.atomic import atomic_write
 from .wv_run_exec import arm_asserts, execute, isolation_hit
 from .wv_run_ident import _identity, _make_sandbox, opaque_name
 from .wv_run_launch import jailed_launch

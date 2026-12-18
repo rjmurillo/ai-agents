@@ -42,7 +42,7 @@ from . import (
     wv_relay,
     wv_run,
 )
-from .forge.gh_stub_store import atomic_write
+from .forge.atomic import atomic_write
 from .wv_probe_breaker import run_all
 from .wv_run_launch import jailed_launch
 from .wv_types import HarnessError

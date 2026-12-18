@@ -6,7 +6,7 @@ import json
 from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_budget
-from evals.workflow_value.forge.gh_stub_store import atomic_write
+from evals.workflow_value.forge.atomic import atomic_write
 from tests.evals.test_workflow_value_attempt_stage import SLOT, _attempt, state
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
