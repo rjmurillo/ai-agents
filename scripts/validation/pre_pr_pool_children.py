@@ -10,7 +10,9 @@ that still ran would overlap that run with no time limit on it.
 So a worker writes down the children it has while a gate runs, and the caller
 stops the recorded ones before it runs the gate itself. One record is a pid and
 the start time the kernel reports for it. The caller signals a pid only while
-both still match, so it never signals a process that got the pid later.
+both still match. That check narrows the race with a pid that the kernel gave
+to a later process; it does not close it. The check and the signal are two
+steps, and a process that ends between them can leave its pid to another.
 
 Both sides read ``/proc``. Where ``/proc`` gives no child list or no start
 time, nothing is recorded and nothing is stopped, as before this module.
@@ -90,8 +92,13 @@ def _recorded(path: Path) -> list[tuple[int, str]]:
     return found
 
 
-def _signal(pid: int, signum: int) -> None:
-    """Signal the session that ``pid`` leads, or ``pid`` alone when it leads none."""
+def signal_child(pid: int, signum: int) -> None:
+    """Signal the session that ``pid`` leads, or ``pid`` alone when it leads none.
+
+    The one place that decides which of the two a gate child gets: the caller
+    uses it for a recorded child, and a worker for the children it still has
+    at its hard exit (``pre_pr_pool_stop``).
+    """
     with contextlib.suppress(OSError):
         if os.getpgid(pid) == pid:
             os.killpg(pid, signum)
@@ -110,12 +117,12 @@ def stop_recorded(path: Path) -> int:
     """
     running = [(pid, started) for pid, started in _recorded(path) if start_time(pid) == started]
     for pid, _started in running:
-        _signal(pid, signal.SIGTERM)
+        signal_child(pid, signal.SIGTERM)
     deadline = time.monotonic() + TERM_GRACE_SECONDS
     left = running
     while left and time.monotonic() < deadline:
         time.sleep(_POLL_SECONDS)
         left = [(pid, started) for pid, started in left if start_time(pid) == started]
     for pid, _started in left:
-        _signal(pid, signal.SIGKILL)
+        signal_child(pid, signal.SIGKILL)
     return len(running)

@@ -55,10 +55,13 @@ _stop = _Stop()
 
 
 class _Children:
-    """Where the watch thread records the children of the gate that runs now."""
+    """The child record of the gate that runs now: its path, and the pids already in it.
 
-    path: Path | None = None
-    known: set[int]
+    One pair, replaced in one assignment. The watch thread reads it once for
+    each pass, so it never writes the pids of one gate under the path of another.
+    """
+
+    current: tuple[Path, set[int]] | None = None
 
 
 _children = _Children()
@@ -98,11 +101,7 @@ def _exit_now() -> None:
     a session of its own, and the worker that held their timeout is gone.
     """
     for child in child_pids():
-        with contextlib.suppress(OSError):
-            if os.getpgid(child) == child:
-                os.killpg(child, signal.SIGKILL)
-            else:
-                os.kill(child, signal.SIGKILL)
+        pre_pr_pool_children.signal_child(child, signal.SIGKILL)
     os._exit(_STOPPED_EXIT)
 
 
@@ -146,12 +145,21 @@ def recorded_children(record: Path | None) -> Generator[None, None, None]:
 
     ``None`` records nothing: a direct caller of ``run_gate`` has no pool directory.
     """
-    _children.known = set()
-    _children.path = record
+    if record is not None:
+        _children.current = (record, set())
     try:
         yield
     finally:
-        _children.path = None
+        _children.current = None
+
+
+def record_gate_children() -> None:
+    """One pass of the watch thread: record the new children of the gate that runs now.
+
+    The caller stops the recorded children when this worker dies with no result.
+    """
+    if (current := _children.current) is not None:
+        pre_pr_pool_children.record(*current, child_pids())
 
 
 def watch_caller(directory: Path | None = None) -> None:
@@ -170,9 +178,7 @@ def watch_caller(directory: Path | None = None) -> None:
         # the hard exit timer if a gate has blocked or ignored SIGTERM.
         if directory is not None and not directory.exists():
             break
-        # The caller stops these children when this worker dies with no result.
-        if (record := _children.path) is not None:
-            pre_pr_pool_children.record(record, _children.known, child_pids())
+        record_gate_children()
         caller.join(_WATCH_SECONDS)
     if directory is not None and not caller.is_alive():
         # A caller that was killed cannot remove the pool's directory, and its
