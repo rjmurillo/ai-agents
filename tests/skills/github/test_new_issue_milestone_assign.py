@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal
+
 from .new_issue_harness import (
     FakeGh,
     _make_proc,
@@ -33,31 +35,38 @@ def test_check_then_create_with_milestone_in_one_call(capsys, tmp_path, monkeypa
 
     rc, gh = _run(ARGS, FakeGh(extra_routes={MILESTONES: LIST_OK}))
 
-    assert rc == 0
-    assert gh.verbs() == [MILESTONES, ("label", "create"), ("issue", "create")]
-    assert "--paginate" in gh.find(*MILESTONES)
+    expect_equal(rc, 0)
+    expect_equal(gh.verbs(), [MILESTONES, ("label", "create"), ("issue", "create")])
+    expect("--paginate" in gh.find(*MILESTONES), "the milestone lookup is not paginated")
     create = _create_call(gh)
-    assert create[create.index("--milestone") + 1] == "v0.7.0"
-    assert create[create.index("--repo") + 1] == "owner/repo"
-    assert gh.milestone_edits() == []
+    expect_equal(create[create.index("--milestone") + 1], "v0.7.0")
+    expect_equal(create[create.index("--repo") + 1], "owner/repo")
+    expect_equal(gh.milestone_edits(), [])
     data = json.loads(capsys.readouterr().out)
-    assert (data["Success"], data["Data"]["milestone"]) == (True, "v0.7.0")
-    assert "milestone=v0.7.0\n" in out.read_text(encoding="utf-8")
+    expect_equal((data["Success"], data["Data"]["milestone"]), (True, "v0.7.0"))
+    expect(
+        "milestone=v0.7.0\n" in out.read_text(encoding="utf-8"), "GITHUB_OUTPUT lacks the milestone"
+    )
 
 
 def test_absent_milestone_leaves_create_without_flag():
     rc, gh = _run(["--title", "Title", "--source", "human"], FakeGh())
 
-    assert rc == 0
-    assert "--milestone" not in _create_call(gh)
+    expect_equal(rc, 0)
+    expect(
+        "--milestone" not in _create_call(gh),
+        "the create call carries a milestone nobody asked for",
+    )
 
 
 def test_human_summary_names_milestone(capsys):
     with patch("subprocess.run", side_effect=FakeGh(extra_routes={MILESTONES: LIST_OK})):
         rc = main([*ARGS, "--output-format", "human"])
 
-    assert rc == 0
-    assert "[milestone v0.7.0]" in capsys.readouterr().out
+    expect_equal(rc, 0)
+    expect(
+        "[milestone v0.7.0]" in capsys.readouterr().out, "the summary does not name the milestone"
+    )
 
 
 def test_labels_apply_after_create_without_a_milestone_edit():
@@ -65,12 +74,12 @@ def test_labels_apply_after_create_without_a_milestone_edit():
 
     rc, gh = _run([*ARGS, "--labels", "bug"], gh)
 
-    assert rc == 0
+    expect_equal(rc, 0)
     edits = [c for c in gh.calls if c[1:3] == ["issue", "edit"]]
-    assert len(edits) == 1
-    assert "--add-label" in edits[0]
-    assert "--milestone" in _create_call(gh)
-    assert gh.milestone_edits() == []
+    expect_equal(len(edits), 1)
+    expect("--add-label" in edits[0], "the one edit is not the label edit")
+    expect("--milestone" in _create_call(gh), "the create call has no milestone")
+    expect_equal(gh.milestone_edits(), [])
 
 
 def test_label_failure_after_create_keeps_issue_number_and_milestone(capsys):
@@ -81,11 +90,11 @@ def test_label_failure_after_create_keeps_issue_number_and_milestone(capsys):
 
     rc, gh = _run([*ARGS, "--labels", "bug"], gh)
 
-    assert rc == 3
-    assert "--milestone" in _create_call(gh)
+    expect_equal(rc, 3)
+    expect("--milestone" in _create_call(gh), "the create call has no milestone")
     data = json.loads(capsys.readouterr().out)
-    assert data["Data"]["issue_number"] == 42
-    assert data["Data"]["url"].endswith("/issues/42")
+    expect_equal(data["Data"]["issue_number"], 42)
+    expect(data["Data"]["url"].endswith("/issues/42"), "the envelope lacks the issue url")
 
 
 @pytest.mark.parametrize(
@@ -103,8 +112,11 @@ def test_create_failure_with_milestone_makes_no_issue_number(
 
     rc, gh = _run(ARGS, gh)
 
-    assert rc == code
+    expect_equal(rc, code)
     data = json.loads(capsys.readouterr().out)
-    assert data["Error"]["Type"] == error_type
-    assert "issue_number" not in (data["Data"] or {})
-    assert [c for c in gh.calls if c[1:3] == ["issue", "edit"]] == []
+    expect_equal(data["Error"]["Type"], error_type)
+    expect("issue_number" not in (data["Data"] or {}), "a failed create published an issue number")
+    expect(
+        [c for c in gh.calls if c[1:3] == ["issue", "edit"]] == [],
+        "a milestone edit ran after a failed create",
+    )

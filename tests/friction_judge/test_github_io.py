@@ -210,7 +210,7 @@ def test_a_post_create_failure_keeps_the_created_issue_number(body: Path) -> Non
     expect_equal(len(run.calls), 1)
 
 
-@pytest.mark.parametrize("number", ["91", True, None, 0.5])
+@pytest.mark.parametrize("number", ["abc", True, None, 0.5, -3])
 def test_a_non_integer_issue_number_is_not_recovered(body: Path, number: object) -> None:
     failed: Envelope = cast(
         "Envelope", {"Success": False, "Error": "boom", "Data": {"issue_number": number}}

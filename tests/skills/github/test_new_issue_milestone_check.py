@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 import pytest
 
+from tests.lib.expectations import expect_equal
+
 from .new_issue_harness import (
     FakeGh,
     _make_proc,
@@ -99,6 +101,6 @@ def test_surrounding_whitespace_is_stripped_before_lookup(capsys):
 
     assert rc == 0
     create = gh.find("issue", "create")
-    assert create[create.index("--milestone") + 1] == "v0.7.0"
-    assert gh.milestone_edits() == []
+    expect_equal(create[create.index("--milestone") + 1], "v0.7.0")
+    expect_equal(gh.milestone_edits(), [])
     assert json.loads(capsys.readouterr().out)["Data"]["milestone"] == "v0.7.0"

@@ -216,12 +216,12 @@ class GitHub:
                 *milestone_args,
             )
         except GitHubError as exc:
-            created_number = exc.data.get("issue_number")
-            if isinstance(created_number, int) and not isinstance(created_number, bool):
+            created_number = str(exc.data.get("issue_number", ""))
+            if created_number.isdigit():
                 # new_issue.py created this issue, then a later step failed. The number is
                 # authoritative, so no marker check is needed. The retry labels it.
                 message = f"issue #{created_number} exists without labels: {exc}"
-                raise LabelError(created_number, message) from exc
+                raise LabelError(int(created_number), message) from exc
             candidate = exc.data.get("existing_issue")
             if not (candidate and str(candidate.get("number", "")).isdigit()):
                 raise
