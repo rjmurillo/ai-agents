@@ -95,14 +95,17 @@ agent-copilot smoke leg was deleted.
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
+import types
 import warnings
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -396,13 +399,116 @@ def _copilot_probe_env() -> dict[str, str]:
     }
 
 
+_SESSION_STOP_SECONDS = 10.0
+_PROMPT_RETURN_SECONDS = 12
+_SESSION_DRAIN_SECONDS = 5.0
+
+
+def _session_alive(pgid: int, leader: subprocess.Popen[str] | None = None) -> bool:
+    """Report whether any process is left in group ``pgid``.
+
+    A dead but unreaped group leader still counts as alive, so pass ``leader`` to
+    reap it while the group is being stopped.
+
+    Returns:
+        True while the group still has a process.
+    """
+    if leader is not None:
+        leader.poll()
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def _signal_session(pgid: int, sig: signal.Signals, leader: subprocess.Popen[str] | None) -> None:
+    """Send ``sig`` to a live group and wait up to ``_SESSION_STOP_SECONDS`` for it to end."""
+    if not _session_alive(pgid, leader):
+        return
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(pgid, sig)
+    deadline = time.monotonic() + _SESSION_STOP_SECONDS
+    while _session_alive(pgid, leader) and time.monotonic() < deadline:
+        time.sleep(0.05)
+
+
+def _stop_session(pgid: int, leader: subprocess.Popen[str] | None = None) -> None:
+    """Stop and wait out every process left in the CLI's process group (issue #8213).
+
+    The CLI exits before the project MCP servers it started (Serena) finish their
+    own shutdown, and they keep writing into the disposable HOME. Cleanup of that
+    HOME then fails with ``Directory not empty``. SIGTERM first, SIGKILL after
+    ``_SESSION_STOP_SECONDS``. SIGKILL also goes out when an exception, such as
+    ``KeyboardInterrupt`` or a pytest timeout, interrupts the SIGTERM wait.
+    """
+    try:
+        _signal_session(pgid, signal.SIGTERM, leader)
+    finally:
+        _signal_session(pgid, signal.SIGKILL, leader)
+
+
+def _collect_after_timeout(proc: subprocess.Popen[str]) -> tuple[str, str]:
+    """Stop the timed-out CLI's group, then read what the pipes still hold.
+
+    The group stops first because a descendant that holds a pipe open would keep
+    an unbounded read from ever returning. A holder outside the group still can,
+    so the read is bounded and keeps the partial output when it times out.
+
+    Returns:
+        The decoded stdout and stderr read so far.
+    """
+    _stop_session(proc.pid, proc)
+    try:
+        return proc.communicate(timeout=_SESSION_DRAIN_SECONDS)
+    except subprocess.TimeoutExpired as exc:
+        return _decode_partial(exc.output), _decode_partial(exc.stderr)
+
+
+def _run_cli_in_own_session(
+    args: list[str], *, timeout: int, cwd: Path | None, env: Mapping[str, str]
+) -> subprocess.CompletedProcess[str]:
+    """Run ``args`` as a session leader and stop its whole group before returning.
+
+    Returns:
+        The completed process, with the group already stopped.
+
+    Raises:
+        subprocess.TimeoutExpired: The CLI ran past ``timeout``. It carries the
+            partial output.
+    """
+    proc = subprocess.Popen(
+        args,
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        encoding="utf-8",
+        errors="replace",
+        env=dict(env),
+        start_new_session=True,
+    )
+    try:
+        try:
+            stdout, stderr = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            stdout, stderr = _collect_after_timeout(proc)
+            raise subprocess.TimeoutExpired(args, timeout, output=stdout, stderr=stderr) from exc
+    finally:
+        _stop_session(proc.pid, proc)
+    return subprocess.CompletedProcess(args, proc.returncode, stdout, stderr)
+
+
 def _run_cli(
     args: list[str],
     *,
     timeout: int,
     cwd: Path | None = None,
     env: Mapping[str, str] | None = None,
+    own_session: bool = False,
 ) -> subprocess.CompletedProcess[str]:
+    resolved = _clean_env() if env is None else dict(env)
+    if own_session and hasattr(os, "killpg"):
+        return _run_cli_in_own_session(args, timeout=timeout, cwd=cwd, env=resolved)
     return subprocess.run(
         args,
         cwd=cwd,
@@ -411,7 +517,7 @@ def _run_cli(
         errors="replace",
         timeout=timeout,
         check=False,
-        env=_clean_env() if env is None else dict(env),
+        env=resolved,
     )
 
 
@@ -1365,6 +1471,7 @@ def test_claude_analyst_makes_a_live_github_mcp_read() -> None:
                 cwd=REPO_ROOT,
                 timeout=_CLI_TIMEOUT_SECONDS,
                 env=env,
+                own_session=True,
             )
     except subprocess.TimeoutExpired as exc:
         _skip_or_fail_claude_timeout("claude live github MCP probe", exc)
@@ -2164,6 +2271,146 @@ def _fake_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str) -> Pat
 
 
 _posix_only = pytest.mark.skipif(sys.platform == "win32", reason="fake CLI is a POSIX shell script")
+
+
+@_posix_only
+def test_own_session_stops_a_child_that_outlives_the_cli(tmp_path: Path) -> None:
+    """A child that keeps running after the CLI exits is stopped before return (issue #8213)."""
+    late = tmp_path / "late"
+    child = (
+        f"import pathlib, time; time.sleep(1.5); pathlib.Path({late.as_posix()!r}).write_text('x')"
+    )
+    # The child drops the CLI's pipes, as an MCP server does, so only the session stop ends it.
+    cli = (
+        "import subprocess, sys; d = subprocess.DEVNULL; "
+        f"subprocess.Popen([sys.executable, '-c', {child!r}], stdin=d, stdout=d, stderr=d)"
+    )
+
+    run = _run_cli([sys.executable, "-c", cli], timeout=30, env=dict(os.environ), own_session=True)
+
+    expect_equal(run.returncode, 0)
+    time.sleep(2.5)
+    require(not late.exists(), "the child outlived the CLI and wrote after _run_cli returned")
+
+
+def _hung_cli_with_pipe_holder(*, child_seconds: int, new_session: bool) -> list[str]:
+    """A CLI that hangs while its child holds the inherited stdout and stderr open.
+
+    The CLI prints ``<cli pid> <child pid>`` first, so a timeout's partial output
+    names both processes.
+
+    Returns:
+        The command line to run.
+    """
+    child = f"import time; time.sleep({child_seconds})"
+    script = (
+        "import os, subprocess, sys, time; "
+        f"argv = [sys.executable, '-c', {child!r}]; "
+        f"c = subprocess.Popen(argv, start_new_session={new_session}); "
+        "print(os.getpid(), c.pid, flush=True); time.sleep(60)"
+    )
+    return [sys.executable, "-c", script]
+
+
+def _wait_until_group_is_gone(pgid: int, seconds: float) -> bool:
+    deadline = time.monotonic() + seconds
+    while _session_alive(pgid) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    return not _session_alive(pgid)
+
+
+@_posix_only
+def test_own_session_timeout_stops_the_group_before_reading_the_pipes() -> None:
+    """A pipe-holding child must not stall the timeout path (PR #8219 review)."""
+    started = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired) as caught:
+        _run_cli(
+            _hung_cli_with_pipe_holder(child_seconds=20, new_session=False),
+            timeout=3,
+            env=dict(os.environ),
+            own_session=True,
+        )
+    elapsed = time.monotonic() - started
+
+    require(
+        elapsed < _PROMPT_RETURN_SECONDS,
+        f"the timeout waited {elapsed:.1f}s on a child that holds the pipe",
+    )
+    cli_pid, _child_pid = _decode_partial(caught.value.output).split()
+    require(_wait_until_group_is_gone(int(cli_pid), 5), "the group outlived the timeout")
+
+
+@_posix_only
+def test_own_session_timeout_keeps_partial_output_when_a_pipe_holder_escapes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A holder outside the group cannot be stopped. The drain is bounded and keeps the output."""
+    monkeypatch.setattr(sys.modules[__name__], "_SESSION_DRAIN_SECONDS", 0.5)
+    escaped_pid = 0
+    try:
+        started = time.monotonic()
+        with pytest.raises(subprocess.TimeoutExpired) as caught:
+            _run_cli(
+                _hung_cli_with_pipe_holder(child_seconds=30, new_session=True),
+                timeout=3,
+                env=dict(os.environ),
+                own_session=True,
+            )
+        elapsed = time.monotonic() - started
+        _cli_pid, child_pid = _decode_partial(caught.value.output).split()
+        escaped_pid = int(child_pid)
+    finally:
+        if escaped_pid:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(escaped_pid, signal.SIGKILL)
+
+    require(
+        elapsed < _PROMPT_RETURN_SECONDS,
+        f"the drain waited {elapsed:.1f}s on a child outside the group",
+    )
+
+
+@_posix_only
+def test_stop_session_sends_sigkill_when_the_sigterm_wait_is_interrupted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """KeyboardInterrupt or a pytest timeout during the SIGTERM wait must still end the group."""
+    ready = "import signal, sys, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+    ready += "print('ready', flush=True); time.sleep(60)"
+    proc = subprocess.Popen(
+        [sys.executable, "-c", ready],
+        stdout=subprocess.PIPE,
+        encoding="utf-8",
+        errors="replace",
+        start_new_session=True,
+    )
+    interrupts: list[str] = []
+    real_sleep = time.sleep
+
+    def interrupt_once(seconds: float) -> None:
+        if interrupts:
+            real_sleep(seconds)
+            return
+        interrupts.append("raised")
+        raise KeyboardInterrupt
+
+    try:
+        require(proc.stdout is not None and proc.stdout.readline().strip() == "ready")
+        monkeypatch.setattr(
+            sys.modules[__name__],
+            "time",
+            types.SimpleNamespace(monotonic=time.monotonic, sleep=interrupt_once),
+        )
+        with pytest.raises(KeyboardInterrupt):
+            _stop_session(proc.pid, proc)
+        monkeypatch.undo()
+        expect_equal(proc.wait(timeout=10), -signal.SIGKILL)
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
+        if proc.stdout is not None:
+            proc.stdout.close()
 
 
 @_posix_only
@@ -2995,14 +3242,10 @@ def _codex_prompt_skill_names(prompt_text: str, plugin_name: str) -> set[str]:
 def _run_codex(
     args: list[str], *, env: dict[str, str], cwd: Path
 ) -> subprocess.CompletedProcess[str]:
-    result = subprocess.run(
+    result = _run_cli(
         [resolve_executable("codex"), *args],
-        cwd=cwd,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
         timeout=_CODEX_COMMAND_TIMEOUT_SECONDS,
-        check=False,
+        cwd=cwd,
         env=env,
     )
     assert result.returncode == 0, (
@@ -3196,14 +3439,10 @@ def _codex_agent_roles(prompt_stdout: str) -> set[str]:
 def _run_agent_installer(
     installer: Path, args: list[str], *, env: dict[str, str], cwd: Path
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    return _run_cli(
         [sys.executable, "-I", str(installer), *args],
-        cwd=cwd,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
         timeout=_CODEX_SCRIPT_TIMEOUT_SECONDS,
-        check=False,
+        cwd=cwd,
         env=env,
     )
 
@@ -3443,15 +3682,8 @@ def _grok_details_path(details_stdout: str) -> Path | None:
 def _run_grok(
     args: list[str], *, env: dict[str, str], cwd: Path
 ) -> subprocess.CompletedProcess[str]:
-    result = subprocess.run(
-        [resolve_executable("grok"), *args],
-        cwd=cwd,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=_GROK_COMMAND_TIMEOUT_SECONDS,
-        check=False,
-        env=env,
+    result = _run_cli(
+        [resolve_executable("grok"), *args], timeout=_GROK_COMMAND_TIMEOUT_SECONDS, cwd=cwd, env=env
     )
     assert result.returncode == 0, (
         f"grok {' '.join(args)} failed (rc={result.returncode}). "
@@ -3464,14 +3696,10 @@ def _run_installed_script(
     script: Path, *, env: dict[str, str], cwd: Path
 ) -> subprocess.CompletedProcess[str]:
     """Run an installed skill script under ``python -I`` without asserting the exit."""
-    return subprocess.run(
+    return _run_cli(
         [sys.executable, "-I", str(script), "--help"],
-        cwd=cwd,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
         timeout=_GROK_SCRIPT_TIMEOUT_SECONDS,
-        check=False,
+        cwd=cwd,
         env=env,
     )
 
@@ -4100,9 +4328,10 @@ def test_github_probe_isolates_cleanup_and_keeps_the_read(
     real_run = _run_cli
 
     def launch(
-        args: list[str], *, env: dict[str, str], timeout: int, cwd: Path
+        args: list[str], *, env: dict[str, str], timeout: int, cwd: Path, own_session: bool
     ) -> subprocess.CompletedProcess[str]:
         expect_equal(cwd, REPO_ROOT)
+        require(own_session)
         file = Path(env["CLAUDE_CONFIG_DIR"]) / "github.json"
         require(args == _github_mcp_probe_command("claude", file))
         require(json.loads(args[args.index("--settings") + 1]) == {"disableAllHooks": True})
@@ -4113,7 +4342,9 @@ def test_github_probe_isolates_cleanup_and_keeps_the_read(
             str(receipt),
             "\n".join(map(json.dumps, events)),
         ]
-        return real_run([*script, *args[1:]], env=env, cwd=cwd, timeout=timeout)
+        return real_run(
+            [*script, *args[1:]], env=env, cwd=cwd, timeout=timeout, own_session=own_session
+        )
 
     monkeypatch.setattr(sys.modules[__name__], "resolve_executable", lambda _: "claude")
     monkeypatch.setattr(sys.modules[__name__], "_run_cli", launch)

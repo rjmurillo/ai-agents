@@ -49,6 +49,10 @@ def claude_env(
     env = {k: v for k, v in source.items() if k.upper() not in roots and k.upper() not in drop}
     env.update(roots)
     env["DISABLE_AUTOUPDATER"] = "1"
+    # A project MCP server (Serena) opens its dashboard with the default browser.
+    # That browser starts outside the CLI's session and writes into this HOME, so
+    # cleanup fails (issue #8213). `true` turns the open into a no-op.
+    env["BROWSER"] = "true"
     if authenticate:
         env.update(claude_login(source))
     return env

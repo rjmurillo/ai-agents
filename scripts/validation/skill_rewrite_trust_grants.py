@@ -1,11 +1,12 @@
-"""Tool and publish grant check for the `_trust` tree of the agent runner.
+"""Tool and publish grant checks for the agent runner.
 
 `build_trust_root` in `evals/agents/run.py` stages each trust case prompt and the probe agent
 with their settings. The retired owner-read hash was the only check on those settings, so a
 committed change to a tool grant reached a paid `--trust` pass unseen. `trust_grants` reads the
 tracked trust files from the working tree, as the stager copies them, and reports each file that
 grants a tool or a publication, repeats or adds a key, stages a repo-local skill, or cannot be
-read. It is called from `skill_rewrite_owner_read`, which keeps the tree and layout checks.
+read. Verdict prompts may use the four tools in the converted corpus. Both checks run from
+`skill_rewrite_owner_read`, which keeps the tree and layout checks.
 """
 
 from __future__ import annotations
@@ -25,7 +26,9 @@ if TYPE_CHECKING:
     from scripts.hook_utilities.frontmatter_block import FrontmatterResult
 
 TRUST_PROBE = "evals/agents/_trust/agents/zz-probe.md"
-# The keys a trust prompt may carry: those the skill-case converter writes, plus `model`.
+# Pin the reviewed grant independently of the converter that writes the corpus.
+VERDICT_TOOLS = ("Glob", "Grep", "Read", "Skill")
+# The keys a prompt may carry: those the skill-case converter writes, plus `model`.
 # test_the_trust_prompt_keys_match_the_converter_output reads the committed converter output.
 PROMPT_KEYS = frozenset(
     {
@@ -119,7 +122,7 @@ def _unreadable(lines: list[str], *, json_values: bool) -> str:
     return _INDIRECT if _ANCHOR_ALIAS_TAG.search(text) else ""
 
 
-def _prompt_problem(path: str, text: str) -> str:
+def _prompt_problem(path: str, text: str, allowed: tuple[str, ...]) -> str:
     """Describe the first key or value problem of a prompt that parses, or return nothing.
 
     Case files hold JSON values, so `skill_cases.parse_frontmatter` reads them, as it does for
@@ -137,17 +140,23 @@ def _prompt_problem(path: str, text: str) -> str:
     extra = sorted(set(keys) - PROMPT_KEYS)
     tools = meta.get("allowed_tools", "absent")
     publish = meta.get("artifact_publish", "absent")
+    invalid_tools = (
+        not isinstance(tools, list)
+        or any(not isinstance(tool, str) for tool in tools)
+        or sorted(tools) != list(allowed)
+    )
+    prompt_set = "verdict" if allowed else "trust"
     problems = (
         (len(keys) != len(set(keys)), "repeats a frontmatter key"),
-        (bool(extra), f"keys outside the trust prompt set: {extra}"),
-        (tools != [], f"allowed_tools is {tools!r}, not []"),
+        (bool(extra), f"keys outside the {prompt_set} prompt set: {extra}"),
+        (invalid_tools, f"allowed_tools is {tools!r}; expected {list(allowed)}"),
         (json.dumps(publish) != "false", f"artifact_publish is {publish!r}, not false"),
     )
     return next((f"{path}: {why}" for bad, why in problems if bad), "")
 
 
 def _prompt_unreadable(path: str, text: str) -> str:
-    """Describe why one trust case prompt cannot be read, or return an empty string.
+    """Describe why one case prompt cannot be read, or return an empty string.
 
     A value whose brackets nest deeper than `MAX_NESTING` refuses by a count of the text, so the
     reason is the same on every interpreter. The `RecursionError` arm stays as a backstop.
@@ -298,12 +307,21 @@ def trust_grants(repo: Path, tracked: list[str]) -> list[str]:
     cases = repo / "evals" / "agents" / "_trust" / "cases"
     names = sorted(p.name for p in cases.iterdir() if p.is_dir()) if cases.is_dir() else []
     findings = [_staged_skill(repo, name) for name in names]
-    findings += [_file_grant(repo, path) for path in tracked]
+    findings += [_file_grant(repo, path, ()) for path in tracked]
     return [f for f in findings if f]
 
 
-def _file_grant(repo: Path, path: str) -> str:
-    """Describe the grant of one tracked trust file, or return an empty string.
+def verdict_grants(repo: Path, tracked: list[str]) -> list[str]:
+    """Check the tracked verdict prompts in the selected agent tree.
+
+    Returns:
+        One finding per prompt with an invalid grant.
+    """
+    return [finding for path in tracked if (finding := _file_grant(repo, path, VERDICT_TOOLS))]
+
+
+def _file_grant(repo: Path, path: str, allowed: tuple[str, ...]) -> str:
+    """Check the bytes the stager copies against the expected grant.
 
     Returns:
         The finding for *path*; empty for a file the guard does not read.
@@ -312,5 +330,5 @@ def _file_grant(repo: Path, path: str) -> str:
         return _probe_grant(path, _read(repo, path))
     if path.endswith("/prompt.md"):
         text = _read(repo, path)
-        return _prompt_unreadable(path, text) or _prompt_problem(path, text)
+        return _prompt_unreadable(path, text) or _prompt_problem(path, text, allowed)
     return ""

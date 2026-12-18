@@ -36,6 +36,9 @@ read the files of this pass. An `--agent` pass exit code is the host result, and
 prove the host selected the agent. A host timeout exits 3 on both passes and reads no result
 file; the runner logs the ceiling, as the spend is unknown.
 
+The trust cases declare `allowed_tools: []`. The host otherwise exposes default tools for that
+setting, so `--trust` also removes them with the host's `--disallow-tools` option.
+
 Every `--agent` and `--trust` pass, dry runs included, refuses with exit 2 any argument the
 runner would send to the host, before or after `--`, outside an allowlist (`--runs`,
 `--ablation`, `--case`, `--model`, `--concurrency`/`-j`, `--keep-temp`), and a `--judge-model`
@@ -332,8 +335,7 @@ def main(argv: list[str] | None = None) -> int:
     ledger = REPO / "evals" / "agents" / LEDGER_FILE
     # The aggregate reads each run trace (`tracePath`) under the host scaffold directory, which
     # the host keeps only with `--keep-temp`, so an agent pass always sends it.
-    if args.agent:
-        rest = list(run_args.with_keep_temp(rest))
+    rest = run_args.with_pass_flags(rest, trust=args.trust)
     code, timed_out = runner.run_pass(["--skill", label, *rest], build=build, ledger=ledger)
     # A healthy trust pass also returns 3, so only the reason tells a timeout apart.
     if result is None or code == EXIT_CONFIG or timed_out:
