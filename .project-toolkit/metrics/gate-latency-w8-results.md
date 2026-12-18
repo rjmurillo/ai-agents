@@ -53,9 +53,11 @@ and the cause is not recorded. A second session started `measure.py`
 again at 08:30 UTC on 2026-12-18. It kept the 64 runs on disk and made
 the 8 runs of workflow pairs 2 to 5. So the unscored pair and scored
 pair 1 come from the first session, and scored pairs 2 to 5 from the
-second. Arm A took 197.1 s in pair 1 and 199.7 s to 205.2 s in pairs
-2 to 5 on 2026-12-18. Arm B took 87.1 s in pair 1 and 83.8 s to 86.9 s
-in pairs 2 to 5 on 2026-12-18. The local `origin/main` differed between
+second. The second session ran no unscored pair before pair 2. Arm A
+took 197.1 s in pair 1 and 199.7 s to 205.2 s in pairs 2 to 5 on
+2026-12-18. That is 2.6 s to 8.1 s more than pair 1. Arm B took 87.1 s
+in pair 1 and 83.8 s to 86.9 s in pairs 2 to 5 on 2026-12-18. That is
+0.2 s to 3.3 s less than pair 1. The local `origin/main` differed between
 the sessions, as the section on later changes shows. The `workflows`
 figures are a median and a range over two sessions, not one session.
 
@@ -252,8 +254,9 @@ to eight worker processes. The parent reports the results in table order.
 A lost result can run again in the parent. A pool timeout fails validation.
 
 The comparison is in `gate-latency-w8/pre-pr-one-process-against-workers.json`.
-It holds one hook-mode run of each kind on one clean tree, with the state and
-the time of every gate in both runs.
+It holds one hook-mode run of each kind on one clean tree. Each gate row
+gives the state, the reason, the finding count, the examined count and the
+time in both runs.
 
 | Run at `bd57d1fac5` (2026-12-17) | Exit | Wall clock (s) | 1-minute load at start | Gate rows |
 |---|---|---|---|---|
@@ -264,7 +267,9 @@ Both runs on 2026-12-18 UTC returned the same 137 gate names in the same
 order with identical states, reasons and finding counts. Each had 126
 passes, eight skips and three advisory failures. The temporary worktree
 check examined 3,138 entries in one process and 3,141 with workers.
-The check reads the live temporary directory. Neither run had a blocking
+The check reads the live temporary directory. The record lists each
+difference between the runs in its `gates_whose_..._differs` fields.
+That examined count is the only entry. Neither run had a blocking
 failure. This comparison times only the pre-PR job. The paired hook
 runs above determine the 120 s result.
 

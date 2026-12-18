@@ -15,8 +15,11 @@ test is `pre_pr.py --jobs 8` in the pre-push `pre-pr-validation` job
 processes and reported in sequence order. No gate is retired, cached, or moved.
 
 The method below was committed before any scored run. The results are in
-`gate-latency-w8-results.md`. They were added after the runs, with no change
-to the method text. "Results" in this file means that file.
+`gate-latency-w8-results.md`. They were added after the runs. Two dated
+notes changed the method text after that: the correction of 2026-12-17 in
+"The one job left out" and the note of 2026-12-18 in "What makes the numbers
+void". The original text stays beside each. "Results" in this file means
+that file.
 
 ## Method
 
@@ -229,6 +232,10 @@ the merged tree the record is this:
 - The push of the pull request head runs the whole hook on the merged tree,
   every job included. Results gives the time lefthook reports for that push.
 - If that time is above 120 s, arm B is measured again at the merged head.
+
+**Note, 2026-12-18.** The correction of 2026-12-17 in "The one job left out"
+moved that push time from Results to the pull request description. The
+trigger of 120 s did not change.
 
 This section replaced an earlier rule, under which a merge of `origin/main`
 that changed the list also voided the numbers. The change was made on

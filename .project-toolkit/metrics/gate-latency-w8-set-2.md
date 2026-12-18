@@ -70,7 +70,11 @@ from 465 to 466. Both checks failed on 2026-12-16 at `49972b3fd6`.
 The fix in `7c4e633dfa` (2026-12-16) changes
 `scripts/validation/base_fetch_lock.py`. Under the original method this
 voids the second set. Its load record and tables remain in the history at
-`49972b3fd6` (2026-12-16).
+`49972b3fd6` (2026-12-16). At `49972b3fd6` (2026-12-16) its warm Python table
+has 22 scored pairs. The load rule discarded pairs 17 and 19 and kept 20. Over the kept
+pairs, p95 was 173.5 s in arm A and 61.6 s in arm B. Over every scored run,
+p95 was 218.7 s in arm A and 61.6 s in arm B. Read the record with
+`git show 49972b3fd6:.project-toolkit/metrics/gate-latency-w8/load-record.json`.
 
 Use the same method for the replacement runs. Arm A starts at
 `90008e0fa2` (2026-12-17 UTC), the main commit included in arm B. Arm B
