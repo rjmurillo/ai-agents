@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_freeze
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 PACKAGE = Path("evals") / "workflow_value"
 
@@ -52,7 +56,7 @@ def _has_hash(path: Path, held: str | None) -> bool:
 
 
 def harness_problems(
-    lines: list[str], repo: Path, reviewed: dict[str, str] | None = None
+    lines: list[str], repo: Path, reviewed: Mapping[str, str] = REVIEWED_AFTER_FREEZE
 ) -> list[str]:
     """Keep the problem lines that the test at every commit counts.
 
@@ -64,12 +68,11 @@ def harness_problems(
     Returns:
         The lines that the test at every commit counts, in their order.
     """
-    pins = REVIEWED_AFTER_FREEZE if reviewed is None else reviewed
     kept = []
     for line in lines:
         name, _, state = line.partition(": ")
         builder = name == wv_freeze.LEAN_BUILDER and state in {CHANGED, "missing"}
-        pinned = state == CHANGED and _has_hash(repo / name, pins.get(name))
+        pinned = state == CHANGED and _has_hash(repo / name, reviewed.get(name))
         if not (builder or pinned):
             kept.append(line)
     return kept

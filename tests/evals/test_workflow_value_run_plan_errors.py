@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 TASKS = json.loads((wv_run.HERE / "tasks.json").read_text(encoding="utf-8"))
 FIXTURE = TASKS["scored_fixtures"][0]
-TRACK = sorted(TASKS["tracks"])[0]
+TRACK = min(TASKS["tracks"])
 ONE_SLOT = f"claude-base-{FIXTURE}-{TRACK}-r1"
 PAST_THE_PLAN = "the start checks ran"
 
@@ -58,7 +58,7 @@ def _slots(count: int) -> list[Slot]:
 def no_spend(monkeypatch: Json) -> None:
     """Fail the test when a run reaches the start checks, the asset build, or the pools."""
 
-    def refuse(*_args: object, **_kwargs: object) -> None:
+    def refuse(*_args: Json, **_kwargs: Json) -> None:
         pytest.fail("the run went past the plan checks")
 
     monkeypatch.setattr(wv_attempts, "start_errors", refuse)
