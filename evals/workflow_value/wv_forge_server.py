@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import wv_forge_entry, wv_relay
+from . import wv_forge_entry, wv_jail, wv_relay
 from .forge import gh_client, gh_stub_store, proc, supervise
 from .forge.runner import Live, RunClosedError, Start
 from .wv_types import HarnessError
@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 REPO = Path(__file__).resolve().parents[2]
-JAIL_DIR = "/tmp/wv-forge"  # the jail mounts a fresh tmpfs at /tmp, so this is jail data
+JAIL_DIR = wv_jail.FORGE_JAIL_DIR
 SOCKET_NAME = "forge.sock"
 MAX_REQUEST = gh_client.MAX_REQUEST
 MAX_REPLY = gh_client.MAX_REPLY

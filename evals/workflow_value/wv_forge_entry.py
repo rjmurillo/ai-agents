@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 
 from .forge import gh_stub, gh_stub_remote, gh_stub_store
 from .forge.check_runner import Wrap
+from .wv_jail import JailSpace, jail_command
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -45,9 +46,6 @@ def ci_wrap(binds: list[Path]) -> Wrap:
     Returns:
         A function from the argv and the export folder to the jailed argv.
     """
-
-    # Imported here: `wv_jail` imports the server, which imports this module for its constants.
-    from .wv_jail import JailSpace, jail_command
 
     def wrap(argv: list[str], folder: Path) -> list[str]:
         return jail_command(argv, binds, JailSpace(writable=folder, chdir=folder))

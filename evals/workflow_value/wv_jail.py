@@ -7,12 +7,16 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from . import wv_forge_server, wv_relay
+from . import wv_relay
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
     from .wv_arms import Launch
     from .wv_assets import Assets
+
+# The jail mounts a fresh tmpfs at /tmp, so this is jail data. The forge server and the in-jail
+# client import the value from here, so the jail does not import the server.
+FORGE_JAIL_DIR = "/tmp/wv-forge"
 
 
 class JailSpace(NamedTuple):
@@ -21,7 +25,7 @@ class JailSpace(NamedTuple):
     `locked` names folders inside `writable` that the run can read and not change.
     `relay` names the host folder of the egress relay. The jail mounts it read-only at
     `wv_relay.JAIL_DIR`, after the empty `/tmp`. `forge` names the host folder of the forge
-    server socket. The jail mounts it read-only at `wv_forge_server.JAIL_DIR`.
+    server socket. The jail mounts it read-only at `FORGE_JAIL_DIR`.
     """
 
     writable: Path | None = None
@@ -247,7 +251,7 @@ def jail_command(argv: list[str], binds: list[Path], space: JailSpace | None = N
     if space.relay is not None:
         out += ["--ro-bind", str(space.relay), wv_relay.JAIL_DIR]
     if space.forge is not None:
-        out += ["--ro-bind", str(space.forge), wv_forge_server.JAIL_DIR]
+        out += ["--ro-bind", str(space.forge), FORGE_JAIL_DIR]
     for bind in binds:
         out += ["--ro-bind", str(bind), str(bind)]
     if space.writable is not None:
