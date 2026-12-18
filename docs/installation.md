@@ -307,8 +307,8 @@ What changes:
   `/project-toolkit:security-scan`, and Claude Code accepted the `Skill` call
   for that skill. In a third run the message held `project-toolkit:security-scan`
   with no leading slash, and Claude Code refused the call.
-- The refusal is not certain. Run 1 of the workflow value harness (W2, PR 8146, at `ab3489087f`, 2026-12-15, to be replicated) reports 14 of 15 such calls refused on its lean arm and 1 accepted.
-  The cause of that accepted call is not known.
+- The refusal is not certain. The two runs of the workflow value harness (W2, PR 8146, open and not merged on 2026-12-18, head `ba2e25bb6e` of 2026-12-15) report 14 of 15 and 5 of 6 such calls refused on the lean arm, and 1 accepted in each run.
+  The cause of the accepted call is not known for either run.
 - A step that needs a refused skill is not done until that skill runs. For
   `build`, the task stays incomplete until each exit gate passes. Start each
   refused skill yourself in the same session, then ask Claude to continue

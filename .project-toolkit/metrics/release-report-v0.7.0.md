@@ -244,9 +244,9 @@ each Claude Code request.
   `modelUsage` of the result event. Each number is the median of 3 runs. The 3 runs of
   each configuration differ by at most 2 tokens.
 - The same method on 2026-12-15 at `e5aa2497f9` (2026-12-14) gave +6,388 for the full plugin, and
-  W2 run 1 at `ab3489087f` (to be replicated) reports +6,398.
+  W2 run 1 and run 2 each report +6,398 (PR 8146 at head `ba2e25bb6e`, 2026-12-15; open and not merged on 2026-12-18, so not on `main`).
 - Not measured: Copilot CLI and Codex. No Copilot session ran, by owner ruling.
-- Open after this measure: the ADR-064 amendment of 2026-12-15 keeps this overhead for v0.7.0. It sets no rule for the case where W2 run 2 also reads a tie, and its condition to reopen the hybrid has no owner, threshold, or date.
+- Open after this measure: the ADR-064 amendment of 2026-12-15 keeps this overhead for v0.7.0. It sets no rule for a tie in W2 run 2, and the run 2 on the PR 8146 branch (head `ba2e25bb6e`, 2026-12-15, not merged) reads a tie. Its condition to reopen the hybrid has no owner, threshold, or date.
 - Chain step of `review`: not exercised. `review` made 0 `Skill` calls in 4 runs on the default install at `9855c58d7d` (2026-12-15). Stage 1 stopped 2 of those runs, and the other 2 started the gate scripts through `Bash`. The chain probes accepted each `Skill` call of `build`, `test`, and `ship` (1 run each at `9855c58d7d`, 2026-12-15). The `review` step stays an open gap of this workstream.
 - Rows and method detail: `evals/reports/packaging-options-2026-12-15/report.md`.
 

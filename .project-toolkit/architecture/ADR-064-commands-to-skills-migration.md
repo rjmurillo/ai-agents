@@ -1,7 +1,7 @@
 ---
 id: ADR-064
 status: accepted
-date: 2026-12-17
+date: 2026-12-18
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -17,7 +17,7 @@ Accepted. Implemented on 2026-09-08 by issue #5632.
 
 ## Date
 
-2026-06-01. Amended 2026-12-15. The 2026-12-17 correction to Related Decisions distinguishes the two plugin layouts.
+2026-06-01. Amended 2026-12-15. The 2026-12-17 correction to Related Decisions distinguishes the two plugin layouts. The 2026-12-18 correction puts the 1 refused direct probe of the hybrid on the tree that gave it, and cites W2 run 1 and run 2 as unmerged evidence.
 
 ## Context
 
@@ -354,8 +354,8 @@ amendment repeats the relayed text, so a reader can open it there.
   skill, and the refusal text tells the model not to do the work another way.
   The host does not refuse every call. Decision 3 gives the measured counts.
 - Call steps of the form `Skill(skill="...")` are in 9 files under `src/claude` at `9855c58d7d` (2026-12-15), and they name 25 skills.
-- The workflow value run (W2, PR 8146, run 1 at `ab3489087f`, to be replicated) put the toolkit arm at 1.289 to 1.322 times the tokens of the base arm for each accepted outcome on Claude Code, and the lean arm at 1.064 to 1.101 times.
-  Its band for a tie is 0.6 to 1.667, so each reading is a tie. That report is on the PR 8146 branch (`evals/reports/workflow-value-paired-2026-12-15/report.md`), not on `main`.
+- The workflow value runs (W2, PR 8146) are unmerged evidence. Run 1, read at `ab3489087f` (2026-12-15), put the toolkit arm at 1.289 to 1.322 times the tokens of the base arm for each accepted outcome on Claude Code, and the lean arm at 1.064 to 1.101 times. Run 2, the run of record of W2, reads 1.278 to 1.384 and 1.086 to 1.130 at the PR head `ba2e25bb6e` (2026-12-15).
+  The band for a tie is 0.6 to 1.667, so each reading is a tie. Both reports are on the PR 8146 branch (`evals/reports/workflow-value-paired-2026-12-15/`), not on `main`: PR 8146 was open, not merged, at head `ba2e25bb6e` (2026-12-15) on 2026-12-18.
 - Scope of the measures: each number of this amendment comes from Claude Code.
   No Copilot CLI session ran, by owner ruling, so the overhead of the Copilot CLI tree (64 skills at `9855c58d7d`, 2026-12-15) is not measured.
   An overhead run is one request with a one-line prompt; prompt tokens include cached input; no cost conversion was made.
@@ -381,7 +381,7 @@ amendment repeats the relayed text, so a reader can open it there.
    each `Skill` call for a skill whose slash name the user's message did not
    hold (7 of 7 calls in 2 runs; one of those prompts held the skill id
    `project-toolkit:security-scan` with no leading slash), and it accepted 1 call for a skill whose slash name the user's
-   message held (1 run). W2 run 1 (to be replicated) reports 14 of 15 chained calls refused on its lean arm; the one accepted call was `review`, started from `build`.
+   message held (1 run). W2 reports 14 of 15 chained calls refused on its lean arm in run 1 and 5 of 6 in run 2 (unmerged, PR 8146 head `ba2e25bb6e`, 2026-12-15); the one accepted call of each run was `review`, started from `build`.
    The host text tells the model not to do the work another way. No run
    measured what the model does after a refusal.
    `scripts/build_lean_plugin.py --help` and `docs/installation.md` state the limit.
@@ -403,7 +403,7 @@ The chain counts ran on a repository of 3 files, not on the W2 fixture. Scratch 
 | Option | Overhead per request | Chained `Skill` calls accepted | Why not chosen |
 |---|---|---|---|
 | Lean default: all 65 skills hidden, at `e5aa2497f9` (2026-12-14) | +2,436 tokens | `test`: 0 of 6; `build` not measured; `ship` made no call (stopped at its detect step) | Each `Skill` call of the `test` run was refused, and the final text of that run reports the verdict ERROR: gate 5 could not complete. The rows do not show the cause |
-| Hybrid: 26 skills listed, 39 hidden, at `e5aa2497f9` (2026-12-14) | +3,985 tokens | `build`: 4 of 4; `test`: 5 of 5; `ship` made no call (stopped at its detect step) | 39 skills are hidden from the model. The host refused the 1 direct probe of a hidden skill (`research`, on the tree with 16 hidden skills). No probe ran on the tree with 39 hidden skills, and no probe measured how often a prose route reaches a hidden skill |
+| Hybrid: 26 skills listed, 39 hidden, at `e5aa2497f9` (2026-12-14) | +3,985 tokens | `build`: 4 of 4; `test`: 5 of 5; `ship` made no call (stopped at its detect step) | 39 skills are hidden from the model. The host refused the 1 direct probe of a hidden skill on this tree (`research`, row `p4-hybrid-leaf` of the report, 1 run on 2026-12-15). No probe measured how often a prose route reaches a hidden skill |
 | Hybrid: 49 skills listed, 16 hidden, at `e5aa2497f9` (2026-12-14) | +5,502 tokens | Not measured | Saves 886 tokens of 6,388 |
 | Core plugin of 40 skills plus 5 opt-in packs, at `e5aa2497f9` (2026-12-14) | +4,965 tokens for the core; +6,543 with all packs | Not measured | 25 skills leave the default install; the Copilot CLI plugin reference, read on 2026-12-15, names no dependency field |
 
@@ -421,16 +421,16 @@ Positive:
 - No `Skill` call was refused on the full plugin at `9855c58d7d` (2026-12-15): in 1 run each, `build` made 2 calls, `test` made 3, and `ship` made 1, and each was accepted.
   `review` made no `Skill` call in 4 runs on 2026-12-15, so no probe exercised its chain step. The two skills it names carry no key, and one direct call for each was accepted; that shows no refusal, not that `review` chains.
   How often the model follows each call step is not measured. The report, section "Chain probes", holds each run.
-- W2 run 1 at `ab3489087f` (2026-12-15, to be replicated) reports 19 of 19 `Skill` calls accepted on its toolkit arm, which is this default install. Those 19 calls come from a chain probe of 12 runs, on the tree of `e5aa2497f9` (2026-12-14), that started `build`, `review`, `ship`, or `test` by name. The probe is not scored, and its 3 `review` runs made no `Skill` call. The 250 task runs of that arm on Claude Code hold 1 `Skill` call. W2 run 2 closes the task-set half of the W4 done condition when PR 8146 merges.
+- W2 run 1 at `ab3489087f` (2026-12-15) reports 19 of 19 `Skill` calls accepted on its toolkit arm, which is this default install; run 2 reports 22 of 22 at the PR 8146 head `ba2e25bb6e` (2026-12-15). Both runs are unmerged evidence. The 19 calls of run 1 come from a chain probe of 12 runs, on the tree of `e5aa2497f9` (2026-12-14), that started `build`, `review`, `ship`, or `test` by name. The probe is not scored, and its 3 `review` runs made no `Skill` call. The 250 task runs of that arm on Claude Code hold 1 `Skill` call in each run. W2 run 2 closes the task-set half of the W4 done condition when PR 8146 merges.
 - One packaging path stays in the generator and in the marketplace files.
 
 Negative:
 
 - The 6,389 token overhead on each Claude Code request stays for v0.7.0.
 - This decision forgoes the saving of the hybrid with 26 listed skills until decision 4 reopens the question: 2,403 of 6,388 tokens for each request, about 38 percent, on trees built from `e5aa2497f9` (2026-12-14).
-- Neither packaging that W2 run 1 measured is a toolkit win (Context), so
+- Neither packaging that the two W2 runs measured is a toolkit win (Context), so
   this decision does not move the v0.7.0 value gate. This record does not
-  decide what the release does if run 2 also reads a tie.
+  decide what the release does now that run 2, not merged, also reads a tie.
 - No run measured how well the model routes with 65 skills listed.
 - A user who installs the lean profile gets refused chain calls. The documents
   say so; the build does not prevent the install.
@@ -441,7 +441,7 @@ Negative:
   only the guards inside those skills limit it. The lean profile is not a
   guard for them. It is not the default. It does not stop a call for a skill
   whose slash name the user's message holds, this record does not know why
-  the host accepted 1 of the 15 calls on the W2 lean arm, and no run measured
+  the host accepted 1 call of each run on the W2 lean arm (1 of 15, then 1 of 6), and no run measured
   a call for `ship`, `push-pr`, or `pr` on it. A later change that hides one
   of them now edits the test of decision 2.
 

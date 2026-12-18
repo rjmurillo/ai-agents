@@ -107,7 +107,7 @@ One run for each row. Each prompt asks the model for one or two named `Skill` ca
 | `p1-lean-direct` | Lean, `e5aa2497f9` (2026-12-14) | Load `project-toolkit:security-scan` | 1 made, refused |
 | `p2-hybrid-direct` | Hybrid 26, `e5aa2497f9` (2026-12-14) | Load `project-toolkit:security-scan`, a listed skill | 1 made, accepted |
 | `p3-lean-named` | Lean, `e5aa2497f9` (2026-12-14) | The user message holds `/project-toolkit:security-scan` and asks for the `Skill` tool | 1 made, accepted |
-| `p4-hybrid-leaf` | Hybrid 49, `e5aa2497f9` (2026-12-14) | Load `pre-mortem` (listed), then `research` (hidden) | `pre-mortem` accepted, `research` refused |
+| `p4-hybrid-leaf` | Hybrid 26, `e5aa2497f9` (2026-12-14) | Load `pre-mortem` (listed), then `research` (hidden) | `pre-mortem` accepted, `research` refused |
 | `p5-mono-unqualified` | Full plugin, `e5aa2497f9` (2026-12-14) | Call `security-scan` with no plugin prefix | 1 made, accepted |
 | `p6-packs-crossplugin` | Core plugin plus the `authoring` pack, `e5aa2497f9` (2026-12-14) | Call `skillify`, a skill of the pack, with no plugin prefix | 1 made, accepted |
 | `direct-code-qualities-assessment` | Full plugin, `9855c58d7d` (2026-12-15) | Start `code-qualities-assessment` | 1 made, accepted |
@@ -115,9 +115,20 @@ One run for each row. Each prompt asks the model for one or two named `Skill` ca
 
 Row `p3-lean-named` shows that the host does not refuse every `Skill` call on the lean profile: it accepted the call for a skill whose slash name the user's message held. The prompt of row `p1-lean-direct` held the id of the same skill with no leading slash (`project-toolkit:security-scan`), and the host refused the call.
 
+Row `p4-hybrid-leaf` ran on the tree with 26 listed and 39 hidden skills, not on the `hybridleaf` tree, in its 1 run of 2026-12-15. The label stays as the run recorded it. Until 2026-12-18 this table put the row on the tree with 49 listed skills.
+
+- The run record names the tree folder `hybrid`. Each of the 3 `hybridleaf` overhead runs of 2026-12-15 names the folder `hybrid-leaf`.
+- The skill listing in the transcript of the run holds 26 toolkit skills and not `research` (2026-12-15). The listing of each of the 3 `hybridleaf` overhead runs holds 49 and includes `research`.
+- `research` carries the `disable-model-invocation` key in the built `hybrid` tree and not in the built `hybrid-leaf` tree (frontmatter read on 2026-12-18). Only the tree with 39 hidden skills can give that refusal.
+- `git grep 'Skill(skill="research")' e5aa2497f9 -- src/claude` finds no line at that commit of 2026-12-14 (run on 2026-12-18), so `research` is not in the chain closure that the tree with 26 listed skills lists.
+
+The run records, the transcripts, and the built trees are scratch files that are not in this repository, and `rows.jsonl` holds no tree field. So the first 3 items cannot be checked from this repository. No direct probe of a hidden skill ran on the tree with 49 listed skills.
+
 ## What W2 adds
 
 The workflow value run (PR 8146, run 1 at `ab3489087f` on 2026-12-15) reports for Claude Code: the toolkit arm accepted 19 of 19 `Skill` calls in its chain probe, the lean arm 1 of 15, and the toolkit arm used 1.289 to 1.322 times the tokens of the base arm for each accepted outcome. The toolkit arm of that run is the default install. This report did not run the W2 task set.
+
+Run 2 of W2, its run of record, is on the same branch (PR 8146 at head `ba2e25bb6e`, 2026-12-15). It reports 22 of 22 for the toolkit arm, 1 of 6 for the lean arm, and 1.278 to 1.384 times the tokens of the base arm. PR 8146 was open and not merged on 2026-12-18, so both runs are unmerged evidence.
 
 ## Limits
 
