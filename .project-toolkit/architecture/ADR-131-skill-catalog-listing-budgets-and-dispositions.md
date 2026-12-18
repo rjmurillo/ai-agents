@@ -1,7 +1,7 @@
 ---
 id: ADR-131
 status: accepted
-date: 2026-12-17
+date: 2026-12-18
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -318,13 +318,15 @@ Round 2 passed routing on 24 of 24 target runs, but its `ship` description dropp
 
 At `680237fcaa`, `scripts/skill_description_budget.py` measured 64 entries and 14,709 listing characters in `src/copilot-cli/skills`. The 2026-12-17 build has 63 entries and 14,436 characters. Removing `push-pr` saved 251 characters. The two description edits saved 22 more (154 vs 177 in `github`, 105 vs 104 in `ship`). The listing leaves 564 under the inferred 15,000 limit. The Hermes delivery pack drops from 399 files to 398. The retired template declared no capability owner.
 
-The new ceilings in `scripts/skill_description_budget.json` equal the measured counts.
+On 2026-12-17, the new ceilings in `scripts/skill_description_budget.json` equaled the measured counts.
 
 | Root | Description characters | Listing characters |
 |---|---|---|
 | `.claude/skills` | 11,044 | 19,932 |
 | `src/claude/skills` | 7,894 | 14,736 |
 | `src/copilot-cli/skills` | 7,701 | 14,436 |
+
+Post-merge note, 2026-12-18. The retirement branch merged main at `2d3436367e`, which brings #8228 (`ship` scripts) and #8211 (the `friction` skill). The table above and the 564-character margin are the 2026-12-17 branch measurement. After the merge, the measured ceilings in `scripts/skill_description_budget.json` are 11,176 and 20,165 for `.claude/skills`, 8,026 and 14,969 for `src/claude/skills`, and 7,833 and 14,669 for `src/copilot-cli/skills`. The Copilot CLI listing leaves 331 characters under the inferred 15,000 limit. The merge also moved the `ship` skill tree, so the 0-findings gate result above holds only for the pre-merge tree. Two new passes ran on 2026-12-18: [`2026-12-18-baseline`](../../evals/skill-rewrites/ship/2026-12-18-baseline/receipt.json) on main's tree (aggregate `overallScore` 0.882, pass rate 0.882) and [`2026-12-18-candidate`](../../evals/skill-rewrites/ship/2026-12-18-candidate/receipt.json) on the head tree (`overallScore` 0.921, pass rate 0.914), whose prompt surface equals candidate 2. Both receipts record `served_model_verified: false`, because traces record no model field. With them, `check_skill_rewrite_evidence.py` fails with one finding: three skill trees have a first whole-corpus pass, so the owner decides (ADR-127 decision 9). The check stays red until the repository owner writes that decision record.
 
 ## Consequences
 

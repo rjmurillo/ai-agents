@@ -1,5 +1,5 @@
 ---
-id: ADR-064
+id: ADR-064  # taste-lint: ignore file-size, one decision record at the 500-line lifecycle cap; amendments go to separate records, and a split into helpers, types, and constants has no meaning for it.
 status: accepted
 date: 2026-12-18
 decision-makers: [rjmurillo]

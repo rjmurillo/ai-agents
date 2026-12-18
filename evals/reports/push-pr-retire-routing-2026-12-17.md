@@ -145,3 +145,20 @@ Main moved to `a5933fb3e8` after the rebase run, and PR #8216 changed eval code.
 | Opus | 80000 | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
 
 All 24 target runs selected `push-pr` before removal and `ship` after removal. The wrong-route change is 0 percentage points in every row. This is the second run in a row with no change from Round 3, so the routing description work stops here. The [raw runs](push-pr-retire-routing-2026-12-17/final-2026-12-18/) are four JSONL files.
+
+## Run on the merged catalog, 2026-12-18
+
+The branch merged main at `2d3436367e`, which adds the `friction` skill (#8211). So we built both arms again from that base and ran the Round 3 queries once more.
+
+- The before arm is the 82 skill entries at `2d3436367e` that `extract_arms.py` reads, plus `push-pr` from `src/claude/skills/push-pr/SKILL.md` at `2d3436367e`: 83 skills. The after arm is the 82 skills of the merged branch. `changed.json` lists `github` and `ship`.
+- The queries, the first-call rule, and the +0.03 limit are the Round 3 ones. Claude Code 2.1.352 ran each query once per arm, model, and cap, with two workers.
+- All 80 runs completed with zero errors, on the requested model. Each run listed 100 skills before and 99 after. Wall time was 54 to 57 seconds for each model and cap.
+
+| Model | Cap | Original before | Original after | Held-out before | Held-out after | Controls before | Controls after |
+|---|---|---|---|---|---|---|---|
+| Sonnet | default | 3/3 | 3/3 | 3/3 | 3/3 | 3/4 | 4/4 |
+| Opus | default | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
+| Sonnet | 80000 | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
+| Opus | 80000 | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
+
+All 24 target runs selected `push-pr` before removal and `ship` after removal. The one before-arm control miss is the Round 3 one: on Sonnet default, `validate-pr-description:close` made no tool call. No after-arm control failed, so the wrong-route change is 0 or lower in every row. The [raw runs](push-pr-retire-routing-2026-12-17/merged-2026-12-18/) hold the 80 records.

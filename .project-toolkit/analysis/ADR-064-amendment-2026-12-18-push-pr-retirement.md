@@ -44,7 +44,7 @@ merged on 2026-12-18 as `d2a0c27fe5`, which meets the condition.
 Positive:
 
 - One skill publishes a PR, and it runs its preflight before the push.
-- The `push-pr` entry took 251 characters of the Copilot CLI listing in `src/copilot-cli/skills`. With the `ship` and `github` description edits of ADR-131 Amendment 2026-12-17, the listing falls from 14,709 characters at `d2a0c27fe5` to 14,436 on the retirement branch (2026-12-18).
+- The `push-pr` entry took 251 characters of the Copilot CLI listing in `src/copilot-cli/skills`. With the `ship` and `github` description edits of ADR-131 Amendment 2026-12-17, the listing falls from 14,709 characters at `d2a0c27fe5` to 14,436 on the retirement branch (2026-12-17). After the merge of main `2d3436367e`, which adds the `friction` skill, the listing is 14,669 (2026-12-18).
 - The Hermes `delivery` pack drops from 399 to 398 files, one below its budget of 399, on 2026-12-18.
 
 Negative:
