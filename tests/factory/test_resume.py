@@ -137,7 +137,11 @@ def test_a_forged_resumed_record_does_not_clear_the_abort(
 
 
 def _streak_with_orphan(monkeypatch: pytest.MonkeyPatch, *, merged: bool) -> FakeGitHub:
-    """Build a no-pr record plus an orphaned claim: the abort limit, as review round six does."""
+    """Build a no-pr record plus an orphaned claim: the abort limit, as review round six does.
+
+    Returns:
+        The fake, with one merged loop PR when ``merged`` is true.
+    """
     stale = (NOW - timedelta(minutes=2 * 240 + 60)).isoformat()
     fake = FakeGitHub(monkeypatch, [cycle_comment(record(1, "no-pr"), 1), claim_comment(stale, 2)])
     merged_pr: JsonObject = {
