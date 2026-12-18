@@ -43,3 +43,22 @@ Commit 02df970146, snapshot 2026-12-18:
 - attempted: 5, issues 8181, 8182, 8183, 8187 and 8198, all from attempt-marker comments
   (commit 02df970146, snapshot 2026-12-18).
 - comment_derived_states: 5 (commit 02df970146, snapshot 2026-12-18).
+
+## After
+
+Commit 25c1898207, snapshot 2026-12-18:
+
+- ready: 5 (commit 25c1898207, snapshot 2026-12-18). Issue 8186 is ready by the rate path
+  at 7 failed of 7 runs. Issues 8181, 8182, 8183 and 8187 are ready by the count path:
+  their `friction:attempted` label is absent in the snapshot, so the old comment marker no
+  longer holds them.
+- below_threshold: 4 (commit 25c1898207, snapshot 2026-12-18). Issue 8189 has 7 sessions
+  and no run total, so it stays on the count path. Issues 8193, 8194 and 8195 have 1 failed
+  run each.
+- needs_format: 9 (commit 25c1898207, snapshot 2026-12-18). Issues 8198 and 8200 to 8207
+  each name `## Evidence: failed_runs (or sessions, scored_sessions)` and
+  `## Measured cost: a line with a known unit`.
+- attempted: 0, blocked: 0, unmeasured: 0, shipped: 0, untrusted: 0 (commit 25c1898207,
+  snapshot 2026-12-18).
+- comment_derived_states: 0 (commit 25c1898207, snapshot 2026-12-18), by construction: the
+  queue reads no comments.
