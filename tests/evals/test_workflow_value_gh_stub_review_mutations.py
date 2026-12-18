@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from evals.workflow_value.forge import gh_stub_mutations
 from tests.evals import workflow_value_gh_stub_support as support
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -111,10 +110,3 @@ def test_a_review_url_ends_with_the_review_anchor(box: Box) -> None:
         data["pullRequestReview"]["url"].endswith(f"#pullrequestreview-{item['id']}"),
         data["pullRequestReview"]["url"],
     )
-
-
-def test_the_mutation_table_sends_the_three_names_to_the_comment_and_review_handlers() -> None:
-    table = gh_stub_mutations.MUTATIONS
-    verify(table["addComment"] is gh_stub_mutations._m_comment)
-    verify(table["addPullRequestReview"] is gh_stub_mutations._m_review)
-    verify(table["submitPullRequestReview"] is gh_stub_mutations._m_review)

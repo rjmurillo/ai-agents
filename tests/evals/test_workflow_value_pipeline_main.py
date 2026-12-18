@@ -92,27 +92,29 @@ def test_judge_exits_1_when_a_judge_fault_remains(
 @pytest.mark.usefixtures("provider_set")
 def test_judge_uses_4_workers_by_default(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     workers: list[int] = []
-    monkeypatch.setattr(
-        wv_pipeline, "run_judge", lambda _r, _t, _c, count: workers.append(count) or 0
-    )
+
+    def run_judge(_runs: Json, _tasks: Json, _cfg: Json, count: int) -> int:
+        workers.append(count)
+        return 0
+
+    monkeypatch.setattr(wv_pipeline, "run_judge", run_judge)
     verify_equal(wv_pipeline.main(["judge", "--runs", str(tmp_path)]), 0)
     verify_equal(workers, [4])
 
 
 @pytest.mark.usefixtures("provider_set")
 @pytest.mark.parametrize(
-    ("wrong", "code", "printed"),
+    "case",
     [([], 0, "\n"), (["case a read wrongly"], 1, "case a read wrongly\n")],
     ids=["all-right", "one-wrong"],
 )
 def test_calibrate_exits_1_when_a_case_was_read_wrongly(
-    wrong: list[str],
-    code: int,
-    printed: str,
+    case: tuple[list[str], int, str],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    wrong, code, printed = case
     monkeypatch.setattr(wv_pipeline, "calibrate", lambda *_a: wrong)
     verify_equal(wv_pipeline.main(["calibrate", "--runs", str(tmp_path)]), code)
     verify_equal(capsys.readouterr().out, printed)
