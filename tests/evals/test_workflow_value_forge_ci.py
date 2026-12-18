@@ -134,7 +134,7 @@ def test_a_jailed_check_writes_only_its_folder_and_has_no_network(
     try:
         done = check_runner.run_check(
             folder,
-            ["python", "-c", CHECK_PROBE, str(port)],
+            ["python", "-c", CHECK_PROBE, str(port), str(tmp_path / "state-file")],
             SYSTEM_PYTHON,
             limit=30,
             wrap=_jail_wrap([]),

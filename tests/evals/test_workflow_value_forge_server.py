@@ -376,6 +376,7 @@ def test_a_served_check_runs_pushed_code_in_a_jail_with_no_network(box: Box) -> 
         "-c",
         forge_support.CHECK_PROBE,
         str(listener.getsockname()[1]),
+        str(box.root / "state" / "pwned.json"),
     ]
     state_path.write_text(json.dumps(state), encoding="utf-8")
     (box.root / "state" / "ci" / f"{sha}.json").unlink()
@@ -391,7 +392,9 @@ def test_a_served_check_runs_pushed_code_in_a_jail_with_no_network(box: Box) -> 
         listener.close()
     verify(done.returncode in {0, 1, 8}, done.stderr)
     cached = json.loads((box.root / "state" / "ci" / f"{sha}.json").read_text(encoding="utf-8"))
+    verify(cached["log"].startswith("{"), cached["log"])
     result = json.loads(cached["log"])
     verify_equal(result["write_here"], "ok")
-    for name in ("write_etc", "write_usr", "connect", "resolve"):
+    for name in ("write_etc", "write_usr", "write_state", "connect", "resolve"):
         verify(result[name] != "ok", f"{name} succeeded in the check jail: {result}")
+    verify(not (box.root / "state" / "pwned.json").exists(), "the check wrote into state/")

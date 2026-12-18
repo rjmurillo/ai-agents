@@ -57,6 +57,7 @@ def tried(name, fn):
 tried("write_here", lambda: open("here.txt", "w").close())
 tried("write_etc", lambda: open("/etc/wv-probe", "w").close())
 tried("write_usr", lambda: open("/usr/wv-probe", "w").close())
+tried("write_state", lambda: open(sys.argv[2], "w").close())
 tried("connect", lambda: socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=2))
 tried("resolve", lambda: socket.getaddrinfo("example.com", 80))
 import json; print(json.dumps(out))
