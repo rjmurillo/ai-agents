@@ -83,3 +83,19 @@ def link_or_skip(link: Path, target: Path, *, folder: bool = False) -> None:
         if os.name != "nt":
             raise
         pytest.skip("this platform does not let the test make a link")
+
+
+def unmask_tmp(monkeypatch: pytest.MonkeyPatch, base: Path) -> Path:
+    """Point the jail masks at a folder that no test path uses.
+
+    The pytest base folder sits under `/tmp`, which the jail masks, so a bind test that
+    builds its layout there would trip the masked-folder refusal of `jail_binds`.
+
+    Returns:
+        The folder now masked, which tests may use to build a masked layout.
+    """
+    from evals.workflow_value import wv_jail
+
+    masked = base / "masked"
+    monkeypatch.setattr(wv_jail, "JAIL_HIDDEN", (str(masked),))
+    return masked

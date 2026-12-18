@@ -17,6 +17,7 @@ import pytest
 from evals.workflow_value import wv_arms as arms
 from evals.workflow_value import wv_assets
 from evals.workflow_value.wv_types import HarnessError
+from tests.evals.workflow_value_support import unmask_tmp
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -66,6 +67,7 @@ def test_claude_launch_pins_every_model_variable_to_the_run_model(
 
 def _binds(tmp_path: Path, arm: str, monkeypatch: pytest.MonkeyPatch) -> list[Path]:
     monkeypatch.setattr(shutil, "which", lambda _tool: None)
+    unmask_tmp(monkeypatch, tmp_path)
     return arms.jail_binds(_assets(tmp_path), arm)
 
 

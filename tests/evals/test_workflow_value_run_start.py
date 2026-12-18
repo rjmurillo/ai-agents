@@ -106,6 +106,27 @@ def test_main_exits_2_with_an_error_line_when_a_start_check_fails(
     verify_equal(capsys.readouterr().err.splitlines(), ["error: one", "error: two"])
 
 
+def test_main_exits_2_with_an_error_line_when_a_runtime_bind_is_refused(
+    run_env: Json, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    protocol = _protocol(run_env)
+    _patch_start(monkeypatch)
+    seen: Json = {}
+
+    def bind_errors(_assets: wv_arms.Assets, slot_arms: list[str]) -> list[str]:
+        seen["arms"] = slot_arms
+        return ["arm base: a bind would restore the masked folder /tmp: /tmp/bin/node"]
+
+    monkeypatch.setattr(wv_attempts, "bind_errors", bind_errors)
+    monkeypatch.setattr(wv_run, "run_attempt", lambda *_a: pytest.fail("a refused bind ran a slot"))
+    verify_equal(wv_run.main(_argv(run_env, protocol)), 2)
+    verify_equal(seen["arms"], ["base"])
+    verify_equal(
+        capsys.readouterr().err.splitlines(),
+        ["error: arm base: a bind would restore the masked folder /tmp: /tmp/bin/node"],
+    )
+
+
 def test_main_resolves_paths_and_builds_assets_with_the_lean_flags(
     run_env: Json, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

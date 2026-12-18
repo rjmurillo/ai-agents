@@ -289,6 +289,10 @@ def main(argv: list[str] | None = None) -> int:
     assets = _start(args, cfg, slots)
     if assets is None:
         return 2
+    bind_errors = wv_attempts.bind_errors(assets, [slot.arm for slot in slots])
+    if bind_errors:
+        print_errors(bind_errors)
+        return 2
     breaker = wv_attempts.Breaker(int(cfg["breaker_voids"]))
     config = RunConfig(cfg, tasks, wv_freeze.sha256_file(args.protocol), breaker)
     return _drive(slots, config, assets, args)

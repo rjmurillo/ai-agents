@@ -12,6 +12,7 @@ import pytest
 
 from evals.workflow_value import wv_arms as arms
 from evals.workflow_value.wv_types import HarnessError
+from tests.evals.workflow_value_support import unmask_tmp
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -27,6 +28,7 @@ class Layout:
         self.home = tmp_path / "home"
         self.home.mkdir()
         monkeypatch.setenv("HOME", str(self.home))
+        unmask_tmp(monkeypatch, tmp_path)
 
     def assets(self, python: Path, root: Path | None = None) -> arms.Assets:
         """Build assets with a venv under `root` and the interpreter `python`.
@@ -88,7 +90,7 @@ def test_a_bind_above_the_home_folder_is_refused_and_named(
     verify(str(raised.value).endswith(f": {tmp_path.resolve()}"), str(raised.value))
 
 
-def test_a_normal_layout_under_home_returns_the_same_paths(
+def test_a_normal_layout_under_home_binds_the_dedicated_prefixes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     lay = Layout(tmp_path, monkeypatch)
@@ -99,7 +101,6 @@ def test_a_normal_layout_under_home_returns_the_same_paths(
     expected = {
         lay.home / "venv",
         lay.home / ".local" / "share" / "py",
-        node.parent,
         node.parent.parent,
     }
     verify_equal(set(arms.jail_binds(assets, "base")), expected)
@@ -115,6 +116,6 @@ def test_paths_outside_home_are_still_returned(
     binds = arms.jail_binds(lay.assets(python), "base")
     verify_equal(
         set(binds),
-        {tmp_path / "venv", tmp_path / "usr" / "local", node.parent, node.parent.parent},
+        {tmp_path / "venv", tmp_path / "usr" / "local", node.parent.parent},
     )
     verify_equal(binds, sorted(binds))

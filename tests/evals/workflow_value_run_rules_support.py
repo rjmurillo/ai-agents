@@ -151,6 +151,7 @@ def _argv(env: Json, protocol: Path) -> list[str]:
 def _patch_start(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(wv_run, "load_json", _load_json)
     monkeypatch.setattr(wv_attempts, "start_errors", lambda *_a: [])
+    monkeypatch.setattr(wv_attempts, "bind_errors", lambda *_a: [])
     monkeypatch.setattr(wv_arms, "provider", lambda: ("u", "t"))
     monkeypatch.setattr(wv_arms, "build_assets", lambda *_a, **_k: _assets(Path("/x")))
 

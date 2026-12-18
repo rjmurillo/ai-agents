@@ -39,37 +39,152 @@ def _arm_binds(assets: Assets, arm: str) -> list[Path]:
     return extra[arm]
 
 
+# A folder is a dedicated install prefix of a tool only when it sits this many folders below
+# the hidden home. `~/.local` (1), `~/.cargo` (1), and `~/.local/share` (2) are shared by many
+# tools. `~/.nvm/versions/node/v26` (4) and `~/.local/share/uv/python/cpython-3.14` (5) are not.
+DEDICATED_DEPTH = 3
+ELF_MAGIC = b"\x7fELF"
+
+
+def _is_elf(path: Path) -> bool:
+    """Tell whether `path` is an ELF binary, which runs from one file with no folder beside it."""
+    try:
+        with path.open("rb") as handle:
+            return handle.read(len(ELF_MAGIC)) == ELF_MAGIC
+    except OSError:
+        return False
+
+
+def _masked_by(path: Path) -> str | None:
+    """Name the masked folder that a bind of `path` would restore.
+
+    A bind comes after the masks in the jail command. A bind at, below, or above a masked
+    folder shows the host content of that folder again.
+
+    Returns:
+        The masked folder, or None when the bind leaves every mask in place.
+    """
+    real = path.resolve()
+    for masked in JAIL_HIDDEN:
+        folder = Path(masked).resolve()
+        if real.is_relative_to(folder) or folder.is_relative_to(real):
+            return masked
+    return None
+
+
+def _bind_refusal(path: Path, home: Path) -> str | None:
+    """Return why a bind of `path` is unsafe, or None when it is safe.
+
+    Returns:
+        The reason: the bind shows the whole hidden home, or restores a masked folder.
+    """
+    real = path.resolve()
+    if home.is_relative_to(real):
+        return f"a bind would show the hidden home {home}: {path}"
+    masked = _masked_by(path)
+    if masked is not None:
+        return f"a bind would restore the masked folder {masked}: {path}"
+    return None
+
+
+def _dedicated_refusal(prefix: Path, home: Path, tool: str) -> str | None:
+    """Return why `prefix` may not be bound whole for `tool`, or None when it may.
+
+    A prefix below the hidden home is dedicated to one install only when it sits at least
+    `DEDICATED_DEPTH` folders below the home. A shallower one (`~/.local`) holds the files
+    of other tools, and binding it shows them to the run.
+
+    Returns:
+        The reason, or None when the prefix is outside the home or dedicated.
+    """
+    real = prefix.resolve()
+    if not real.is_relative_to(home):
+        return None
+    if len(real.relative_to(home).parts) >= DEDICATED_DEPTH:
+        return None
+    return f"{tool} needs its install prefix {prefix}, which is a shared folder of the hidden home {home}"
+
+
+def _tool_binds(tool: str, home: Path) -> tuple[list[Path], list[str]]:
+    """Return the narrowest binds that let `tool` run, and the reasons it cannot.
+
+    An ELF binary runs from its own file, so only that file (and the link that names it) is
+    bound. A script needs the folders beside it, so its install prefix is bound, and only
+    when the prefix is dedicated (`bin/<tool>` inside a prefix of at least `DEDICATED_DEPTH`
+    folders below the home).
+
+    Returns:
+        The paths to bind and the refusal reasons.
+    """
+    found = shutil.which(tool)
+    if not found:
+        return [], []
+    link = Path(found)
+    real = link.resolve()
+    if _is_elf(real):
+        return [link, real], []
+    prefix = link.parent.parent
+    reason = _dedicated_refusal(prefix, home, tool)
+    if reason is None and real.is_relative_to(home):
+        reason = _script_refusal(link, real, prefix, tool)
+    return ([] if reason else [prefix]), ([reason] if reason else [])
+
+
+def _script_refusal(link: Path, real: Path, prefix: Path, tool: str) -> str | None:
+    """Return why the script `tool` cannot be bound by its prefix, or None when it can."""
+    if link.parent.name != "bin":
+        return f"{tool} at {link} is not in the bin folder of an install prefix"
+    if not real.is_relative_to(prefix.resolve()):
+        return f"{tool} at {link} resolves to {real}, outside its prefix {prefix}"
+    return None
+
+
+def _interpreter_binds(python: str, home: Path) -> tuple[list[Path], list[str]]:
+    """Return the bind of the check interpreter prefix and the reasons it cannot be bound.
+
+    The interpreter needs its standard library beside it, so the whole prefix is bound,
+    and only when it is dedicated.
+
+    Returns:
+        The paths to bind and the refusal reasons.
+    """
+    prefix = Path(python).resolve().parent.parent
+    reason = _dedicated_refusal(prefix, home, "the check interpreter")
+    return ([] if reason else [prefix]), ([reason] if reason else [])
+
+
 def jail_binds(assets: Assets, arm: str) -> list[Path]:
     """Return the read-only paths a jailed run needs when they sit under the hidden home.
 
-    Every arm gets the check interpreter, its venv, and the install folders of
-    the two CLIs and of node. The toolkit arm also gets the export. The lean
-    arm also gets the lean folder. No arm sees the plugin tree of another arm.
-    The observer and a base run pass `base`.
+    Every arm gets the check interpreter, its venv, and what the two CLIs and node need.
+    The toolkit arm also gets the export. The lean arm also gets the lean folder. No arm
+    sees the plugin tree of another arm. The observer and a base run pass `base`.
 
-    A bind that is the home folder, or a folder above it, would show the whole
-    hidden home to the run, so it is refused. A tool at `~/bin/node` gives such
-    a path.
+    A bind must not show the hidden home beyond the tool: a bind of the home, or of a
+    folder above it, is refused. A bind must not restore a masked folder (`JAIL_HIDDEN`),
+    so `/tmp/bin/node` is refused. The binary of an ELF tool binds as a file. The install
+    prefix of a script (Codex) and of the interpreter binds whole, and only when it is
+    dedicated (`DEDICATED_DEPTH`), so a flat `~/.local/bin/python3` is refused.
 
     Returns:
         The sorted paths that exist.
 
     Raises:
-        HarnessError: When a wanted path is the home folder or a folder above it.
+        HarnessError: When a wanted path is unsafe. The message names each one.
     """
-    wanted = [assets.venv_bin.parent, Path(assets.python).resolve().parent.parent]
-    wanted += _arm_binds(assets, arm)
-    for tool in ("claude", "codex", "node"):
-        found = shutil.which(tool)
-        if found:
-            wanted += [Path(found).parent, Path(found).resolve().parent]
-            if tool == "node":
-                wanted.append(Path(found).resolve().parent.parent)
     home = Path.home().resolve()
-    shows_home = sorted(str(path) for path in wanted if home.is_relative_to(path.resolve()))
-    if shows_home:
-        msg = f"a bind would show the hidden home {home}: {', '.join(shows_home)}"
-        raise HarnessError(msg)
+    wanted = [assets.venv_bin.parent, *_arm_binds(assets, arm)]
+    problems: list[str] = []
+    interpreter, reasons = _interpreter_binds(assets.python, home)
+    wanted += interpreter
+    problems += reasons
+    for tool in ("claude", "codex", "node"):
+        paths, reasons = _tool_binds(tool, home)
+        wanted += paths
+        problems += reasons
+    problems += [reason for path in wanted if (reason := _bind_refusal(path, home))]
+    if problems:
+        raise HarnessError("; ".join(dict.fromkeys(problems)))
     return sorted({path for path in wanted if path.exists()})
 
 

@@ -16,6 +16,7 @@ import pytest
 from evals.workflow_value import wv_arms as arms
 from evals.workflow_value import wv_jail
 from evals.workflow_value.wv_types import HarnessError
+from tests.evals.workflow_value_support import unmask_tmp
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -114,10 +115,11 @@ def test_jail_binds_lists_assets_and_tool_folders_that_exist(
     node_bin = tmp_path / "node" / "bin"
     for folder in (export, venv_bin, py_home, tool_bin, node_bin):
         folder.mkdir(parents=True)
+    unmask_tmp(monkeypatch, tmp_path)
     (py_home / "python3").write_text("", encoding="utf-8")
     (venv_bin / "python").symlink_to(py_home / "python3")
-    (tool_bin / "claude").write_text("", encoding="utf-8")
-    (node_bin / "node").write_text("", encoding="utf-8")
+    (tool_bin / "claude").write_bytes(wv_jail.ELF_MAGIC)
+    (node_bin / "node").write_bytes(wv_jail.ELF_MAGIC)
     found = {"claude": str(tool_bin / "claude"), "node": str(node_bin / "node")}
     monkeypatch.setattr(shutil, "which", found.get)
     assets = arms.Assets("sha", export, None, None, str(venv_bin / "python"), venv_bin)
@@ -129,9 +131,8 @@ def test_jail_binds_lists_assets_and_tool_folders_that_exist(
             export,
             tmp_path / "venv",
             tmp_path / "py",
-            tool_bin,
-            node_bin,
-            tmp_path / "node",
+            tool_bin / "claude",
+            node_bin / "node",
         },
     )
 

@@ -178,6 +178,25 @@ def _number(text: str) -> str:
     return found.group(0) if found else text
 
 
+def bind_errors(assets: wv_arms.Assets, slot_arms: list[str]) -> list[str]:
+    """Check the runtime binds of every arm of the plan, before the first run.
+
+    `jail_binds` refuses a bind that restores a masked folder or shows shared content of
+    the hidden home (a flat `~/.local/bin` install). Called per attempt it would void each
+    attempt as `setup failed`, so the start checks call it once per arm.
+
+    Returns:
+        One line per refusal, without repeats. An empty list means every arm can bind.
+    """
+    found: list[str] = []
+    for arm in sorted(set(slot_arms)):
+        try:
+            wv_arms.jail_binds(assets, arm)
+        except HarnessError as exc:
+            found.append(f"arm {arm}: {exc}")
+    return found
+
+
 def check_versions(cfg: Doc, harnesses: list[str]) -> list[str]:
     """Compare the CLI versions and the jq version with the protocol.
 
