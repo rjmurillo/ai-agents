@@ -85,11 +85,23 @@ def _default_runner(argv: Sequence[str]) -> ProcessResult:
 
 
 class GitHub:
-    """Call one github skill script per operation and return its ``Data``."""
+    """Call one github skill script per operation and return its ``Data``.
 
-    def __init__(self, owner: str, repo: str, runner: Runner | None = None) -> None:
+    ``milestone`` is the milestone every issue this client creates carries. A
+    caller that files an issue cannot forget it, and ``new_issue.py`` checks the
+    title before it creates anything, so a bad milestone creates no issue.
+    """
+
+    def __init__(
+        self,
+        owner: str,
+        repo: str,
+        runner: Runner | None = None,
+        milestone: str | None = None,
+    ) -> None:
         self.owner = owner
         self.repo = repo
+        self.milestone = milestone
         self._run = runner or _default_runner
 
     def call(self, script: str, *args: str) -> ScriptData:
@@ -171,6 +183,7 @@ class GitHub:
                 carry the marker and so cannot be shown to be this issue.
         """
         scrubbed = _scrubbed(body_file)
+        milestone_args = ["--milestone", self.milestone] if self.milestone else []
         try:
             created = self.call(
                 "issue/new_issue.py",
@@ -184,6 +197,7 @@ class GitHub:
                 scrub_home(blocked_by),
                 "--signal",
                 scrub_home(signal),
+                *milestone_args,
             )
         except GitHubError as exc:
             candidate = exc.data.get("existing_issue")

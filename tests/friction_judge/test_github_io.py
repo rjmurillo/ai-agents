@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, NamedTuple, cast
 
 import pytest
 
+from scripts.friction_judge import __main__ as cli
 from scripts.friction_judge import cycle
 from scripts.friction_judge.findings import scrub_home
 from scripts.friction_judge.github_io import GitHub, GitHubError, LabelError, identity_marker
@@ -46,6 +47,14 @@ class RecordingRunner:
         script = next(name for name in self.answers if args[1].endswith(name))
         code, envelope = self.answers[script]
         return Completed(code, json.dumps(envelope))
+
+
+class _EmptyQueue:
+    """Answer every list with no issues, so the queue command runs with no GitHub."""
+
+    def __call__(self, _argv: Sequence[str]) -> Completed:
+        data = {"issues": [], "count": 0, "truncated": False}
+        return Completed(0, json.dumps({"Success": True, "Data": data, "Error": None}))
 
 
 def _github(run: RecordingRunner) -> GitHub:
@@ -88,6 +97,40 @@ def test_labels_are_applied_after_creation_by_the_script_that_creates_them(body:
     expect("--labels" not in create, "the create call carried --labels")
     expect_equal(label[label.index("--issue") + 1], "42")
     expect_equal(label[label.index("--labels") + 1 :][:1], ["friction"])
+
+
+def test_the_client_milestone_goes_to_the_create_call(body: Path) -> None:
+    run = RecordingRunner({"new_issue.py": _ok({"number": 7})})
+    _new_issue(GitHub("o", "r", cast("Runner", run), milestone="Future"), body, [])
+    [create] = run.calls
+    expect_equal(create[create.index("--milestone") + 1], "Future")
+
+
+def test_a_client_without_a_milestone_sends_no_milestone_flag(body: Path) -> None:
+    run = RecordingRunner({"new_issue.py": _ok({"number": 7})})
+    _new_issue(_github(run), body, [])
+    expect("--milestone" not in run.calls[0], "the create call carried --milestone")
+
+
+def test_a_bad_milestone_creates_no_issue_and_no_label_call(body: Path) -> None:
+    run = RecordingRunner({"new_issue.py": (2, {"Success": False, "Error": "no milestone Nope"})})
+    with pytest.raises(GitHubError):
+        _new_issue(GitHub("o", "r", cast("Runner", run), milestone="Nope"), body, ["friction"])
+    expect_equal(len(run.calls), 1)
+
+
+def test_the_cli_builds_its_client_with_the_configured_default_milestone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    built: list[str | None] = []
+
+    def factory(owner: str, repo: str, milestone: str | None = None) -> GitHub:
+        built.append(milestone)
+        return GitHub(owner, repo, cast("Runner", _EmptyQueue()))
+
+    monkeypatch.setattr(cli, "GitHub", factory)
+    expect_equal(cli.main(["queue"]), 0)
+    expect_equal(built, ["Future"])
 
 
 def test_no_labels_means_no_label_call(body: Path) -> None:

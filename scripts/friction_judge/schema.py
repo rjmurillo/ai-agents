@@ -83,6 +83,7 @@ class Config(TypedDict):
     schema_version: int
     repo: RepoConfig
     label: str
+    milestone_default: str
     ledger: LedgerConfig
     cadence: CadenceConfig
     window: WindowConfig

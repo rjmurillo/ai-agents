@@ -91,7 +91,9 @@ def _dispatch(
     args: argparse.Namespace,
 ) -> ScanResult | IngestResult | FilingPlan | CycleRecord | QueueReport:
     config = cycle.load_config(args.config)
-    gh = GitHub(config["repo"]["owner"], config["repo"]["name"])
+    gh = GitHub(
+        config["repo"]["owner"], config["repo"]["name"], milestone=config["milestone_default"]
+    )
     now = datetime.now(UTC)
     if args.command == "queue":
         return queue_health.report(gh, now)
