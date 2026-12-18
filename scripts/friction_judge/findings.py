@@ -7,6 +7,7 @@ import re
 from copy import deepcopy
 from typing import TYPE_CHECKING, NamedTuple, NotRequired, TypedDict, Unpack
 
+from scripts.eval.actionability_validate import is_int
 from scripts.friction_judge.fix_target import fix_target
 
 if TYPE_CHECKING:
@@ -99,7 +100,7 @@ class FindingsVersionError(RuntimeError):
 def _counts_problem(counts: dict[str, float]) -> str:
     values = [counts.get(name) for name in RUN_COUNTS]
     # type() is int, not isinstance: bool subclasses int, and True would render as 1/1 measured.
-    if not all(type(v) is int for v in values):
+    if not all(is_int(v) for v in values):
         return f"{' and '.join(RUN_COUNTS)} must be whole numbers, got {values}"
     failed, total = counts["failed_runs"], counts["total_runs"]
     if total <= 0:

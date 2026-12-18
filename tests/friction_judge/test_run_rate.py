@@ -345,6 +345,7 @@ def test_failed_runs_counts_every_anomalous_session_not_the_sampled_rows() -> No
 def test_the_client_query_is_not_limited_to_the_outlier_sample() -> None:
     query = _Answers([{"m": 10, "n": 5}], [], [])
     spend = hub.spend_rows(query, START, END, 3.0, 1000)
-    assert spend is not None
+    if spend is None:
+        pytest.fail("spend_rows returned no spend for a row above the floor")
     hub.client_sessions(query, spend)
     expect("LIMIT" not in query.sql[2], "the client count carries the sample limit")

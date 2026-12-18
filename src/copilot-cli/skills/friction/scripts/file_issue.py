@@ -25,6 +25,7 @@ section, the gate passes the fixed answers below.
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import re
 import sys
@@ -186,7 +187,7 @@ def _body_file_rules() -> tuple[Callable[[str], bool], Callable[..., str]]:
     saved = list(sys.path)
     sys.path.insert(0, str(PLUGIN_ROOT / "lib"))
     try:
-        from github_core import validation
+        validation = importlib.import_module("github_core.validation")
     finally:
         sys.path[:] = saved
     return validation.is_allowed_body_file_path, validation.read_body_file_text

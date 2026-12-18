@@ -97,11 +97,15 @@ def default_runner(script: str, args: Sequence[str], root: Path = PLUGIN_ROOT) -
     The script runs as ``__main__`` with the given argv. Its stdout, stderr, and
     ``SystemExit`` code come back as the result, and ``sys.argv`` and ``sys.path``
     are restored afterward. A script that cannot load reads as a config error. Any
-    other exception the script raises reads as an external failure (3), so the
-    caller keeps the exit-code contract and never sees a traceback.
+    other exception the script raises becomes a ``GithubScriptError`` with code 3,
+    so the caller keeps the exit-code contract and never sees a traceback.
 
     Returns:
         The exit code and the captured output.
+
+    Raises:
+        GithubScriptError: the script raised an exception other than ``SystemExit``
+            or a load failure. ``code`` is 3 (external).
     """
     target = root / ISSUE_SCRIPT_DIR / script
     out, err = io.StringIO(), io.StringIO()
@@ -116,8 +120,8 @@ def default_runner(script: str, args: Sequence[str], root: Path = PLUGIN_ROOT) -
     except (OSError, ImportError, RuntimeError) as exc:
         return RunResult(EXIT_CONFIG, "", f"{LAUNCHER_ERROR_PREFIX} cannot run {script}: {exc}")
     except Exception as exc:
-        detail = f"{type(exc).__name__}: {exc}"
-        return RunResult(EXIT_EXTERNAL, "", f"{LAUNCHER_ERROR_PREFIX} {script} raised {detail}")
+        detail = f"{LAUNCHER_ERROR_PREFIX} {script} raised {type(exc).__name__}: {exc}"
+        raise GithubScriptError(script, detail, EXIT_EXTERNAL) from exc
     finally:
         sys.argv = saved_argv
         sys.path[:] = saved_path

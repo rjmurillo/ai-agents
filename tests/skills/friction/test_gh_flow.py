@@ -12,7 +12,7 @@ import pytest
 
 from tests.lib.expectations import expect, expect_equal
 from tests.skills.friction.friction_bodies import ISSUE_8207, VALID_MEASURED, VALID_UNMEASURED
-from tests.skills.friction.skill_modules import file_issue, gh_runner, read_state
+from tests.skills.friction.skill_modules import file_issue, gh_runner, read_state, validate_issue
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -233,7 +233,11 @@ def test_scope_flags_reach_every_call(tmp_path: Path) -> None:
 
 
 def _pair(args: Sequence[str], flag: str) -> str | None:
-    """The value after ``flag`` when it appears exactly once, else None."""
+    """Find the value that follows ``flag``.
+
+    Returns:
+        The value after ``flag`` when it appears exactly once, else None.
+    """
     if args.count(flag) != 1 or args.index(flag) + 1 >= len(args):
         return None
     return args[args.index(flag) + 1]
@@ -435,10 +439,11 @@ def test_default_runner_import_error_is_config_error(tmp_path: Path) -> None:
 def test_default_runner_maps_any_other_exception_to_external(tmp_path: Path, raising: str) -> None:
     root = _script_tree(tmp_path, f"import sys\nsys.path.insert(0, '/nowhere')\n{raising}\n")
     before_argv, before_path = list(sys.argv), list(sys.path)
-    result = gh_runner.default_runner("fake.py", [], root)
-    expect_equal(result.returncode, gh_runner.EXIT_EXTERNAL)
-    expect(result.stderr.startswith(gh_runner.LAUNCHER_ERROR_PREFIX), "launcher prefix missing")
-    expect("fake.py raised " in result.stderr, result.stderr)
+    with pytest.raises(gh_runner.GithubScriptError) as raised:
+        gh_runner.default_runner("fake.py", [], root)
+    expect_equal(raised.value.code, gh_runner.EXIT_EXTERNAL)
+    expect(gh_runner.LAUNCHER_ERROR_PREFIX in str(raised.value), "launcher prefix missing")
+    expect("fake.py raised " in str(raised.value), str(raised.value))
     expect_equal((sys.argv, sys.path), (before_argv, before_path))
 
 
@@ -491,7 +496,11 @@ def test_read_relationships_refuses_a_truncated_blocker_list(read: int, total: i
 
 
 def test_read_relationships_refuses_a_total_that_is_not_a_number() -> None:
-    reply: dict[str, object] = {"blocked_by": [], "blocked_by_total": "many", "parent": None}
+    reply: dict[str, list[int] | str | None] = {
+        "blocked_by": [],
+        "blocked_by_total": "many",
+        "parent": None,
+    }
     with pytest.raises(gh_runner.GithubScriptError, match="unexpected response shape"):
         gh_runner.read_relationships(FakeRunner(relationships=reply), ["--issue", "7"])
 
@@ -560,7 +569,7 @@ def test_a_body_file_changed_after_validation_is_not_what_gets_filed(
     path = _body(tmp_path, VALID_MEASURED)
     validate = file_issue.validate
 
-    def validate_then_tamper(body: str) -> object:
+    def validate_then_tamper(body: str) -> validate_issue.Result:
         result = validate(body)
         Path(path).write_text(ISSUE_8207, encoding="utf-8")
         return result
@@ -622,5 +631,7 @@ def test_a_body_file_under_an_approved_root_still_files(tmp_path: Path) -> None:
 
 def test_reading_the_body_file_leaves_sys_path_as_it_was(tmp_path: Path) -> None:
     before = list(sys.path)
-    expect_equal(file_issue._read_body(_body(tmp_path, VALID_MEASURED)), VALID_MEASURED)
+    runner = FakeRunner()
+    expect_equal(_file(tmp_path, runner, "--dry-run"), 0)
+    expect_equal(runner.calls, [])
     expect_equal(sys.path, before)
