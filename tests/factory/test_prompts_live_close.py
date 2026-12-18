@@ -38,4 +38,6 @@ def test_record_finds_the_issue_and_pre_count_from_the_pending_entry() -> None:
         "find the `pending_live_checks` entry with the same `pr`",
         "Its `issue` and `pre_count` name the issue to close",
         "each other open issue that carries the entry's `friction_key`",
+        "and was created before the entry's `merged_at`, and close each as completed",
+        "Leave an issue created after `merged_at` open: it is new evidence",
     )
