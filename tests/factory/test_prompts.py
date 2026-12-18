@@ -93,7 +93,6 @@ def test_live_check_prompt_states_the_moved_rule() -> None:
         "friction issue that names the merged PR and both counts",
         "NOT MEASURED or PARTIAL",
         "An earlier cycle measured the entry and stopped before its record posted",
-        "Do not comment or close again in step 4",
     ):
         check_contains(text, phrase)
 
@@ -462,6 +461,20 @@ def test_intake_records_unrecorded_merges_first_and_rereads_after_the_claim() ->
         "record them before any new work: append a cycle record with outcome `pr`",
         "the `scoreboard` (run the `scoreboard` command, as in `prompts/record.md`)",
         "the entries as they are in `shipped`, then end the cycle",
+        "Otherwise, when the fresh ledger `abort` is true, go to record with outcome `aborted`",
+    )
+    check_contains(
+        _next("intake"), "if the fresh ledger shows the abort streak reached, go to record"
+    )
+
+
+def test_live_check_recovers_only_its_own_measurement() -> None:
+    check_contains(
+        _prompt("live-check"),
+        "`Factory improvement loop live-check: <PR url> pre_count <n> post_count <m>.`",
+        "starts with the exact step 4 line for this entry's PR",
+        "the next event on the issue is a close as completed by the same account",
+        "does not follow it directly, is a manual close and does not count",
     )
 
 

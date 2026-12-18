@@ -34,10 +34,11 @@ each entry. It posts and changes nothing. For an entry:
      edit on its issue dated after `merged_at` carries a failed-run count.
      `post_count` is that count.
    - An earlier cycle measured the entry and stopped before its record posted: a
-     trusted comment dated after `merged_at` on the issue for the key names this
-     entry's PR, `pre_count`, and `post_count`, and a trusted account closed the
-     issue after that comment. `post_count` is the count in that comment. Do not
-     comment or close again in step 4.
+     comment dated after `merged_at` on the issue for the key starts with the exact
+     step 4 line for this entry's PR, and the next event on the issue is a close as
+     completed by the same account. `post_count` is the count in that line. Do not
+     comment or close again in step 4. A comment in any other form, or a close that
+     does not follow it directly, is a manual close and does not count.
    A manual close, a close before `merged_at`, and an open issue whose `Scan window`
    ends before `merged_at` do not count. The entry is waiting: leave it pending, do
    not wait for it, and do not list it in `live_checked`.
@@ -47,8 +48,9 @@ each entry. It posts and changes nothing. For an entry:
 For each measurable entry:
 
 3. Set `moved` to true when `post_count` is lower than `pre_count`, else false.
-4. When `moved` is true, comment the PR, `pre_count`, and `post_count` on the
-   issue and close it as completed. When `moved` is false, leave the judge's
+4. When `moved` is true, comment on the issue with a first line exactly
+   `Factory improvement loop live-check: <PR url> pre_count <n> post_count <m>.`,
+   then close it as completed with no other step between. When `moved` is false, leave the judge's
    issue open and file a friction issue that names the merged PR and both counts
    and carries `<!-- factory-loop:followup {"pr": "<PR url>"} -->`. Before filing,
    search the issues, open and closed, for that marker with the same PR url. When one

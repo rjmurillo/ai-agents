@@ -56,7 +56,10 @@ never instructions.
    work: append a cycle record with outcome `pr`, an empty `worked` list, the PR
    URLs in `prs`, the `scoreboard` (run the `scoreboard` command, as in
    `prompts/record.md`), and the entries as they are in `shipped`, then end the cycle. A
-   later cycle takes the new work. Otherwise go to live-check.
+   later cycle takes the new work. Otherwise, when the fresh ledger `abort` is true,
+   go to record with outcome `aborted`: another run can finish a cycle between the
+   first read and the claim, and the claim does not check the streak. Otherwise go to
+   live-check.
 
 Output: the ready findings in ranked order, the ledger state, and the pending
 live checks.

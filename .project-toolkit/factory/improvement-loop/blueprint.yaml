@@ -188,7 +188,11 @@ stages:
       outcome aborted without a claim. If the queue has no ready finding, no
       pending live check is measurable, and no merge is unrecorded, end the cycle:
       do not claim and append no record. Otherwise claim the cycle. Any non-zero exit from the claim ends the cycle with nothing
-      recorded. After the claim, go to live-check.
+      recorded. After the claim, read the queue and the ledger again. If the fresh
+      ledger lists unrecorded_merges, record them as above. Otherwise, if the fresh
+      ledger shows the abort streak reached, go to record with outcome aborted:
+      another run can finish a cycle between the first read and the claim.
+      Otherwise go to live-check.
 
   - id: live-check
     prompt: prompts/live-check.md
