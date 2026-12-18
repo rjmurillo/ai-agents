@@ -12,6 +12,7 @@ from scripts.factory import loop_github as github
 from scripts.factory import loop_ledger as ledger
 from scripts.factory.loop_config import load_blueprint
 from scripts.factory.loop_core import EXIT_EXTERNAL, EXIT_LOGIC, EXIT_OK, JsonObject, LoopError
+from scripts.factory.loop_streak import active_claims
 
 if TYPE_CHECKING:
     import argparse
@@ -35,7 +36,7 @@ def _confirm_claim(view: LedgerView, config: Config, posted: JsonObject) -> None
     owner, repo = view.repo.owner, view.repo.repo
     comments = github.fetch_comments(owner, repo, cast("int", posted["issue"]))
     read = ledger.read_ledger(comments, config["cycle_marker"])
-    first = ledger.active_claims(read, ledger.utc_now(), config["cadence_minutes"])[:1]
+    first = active_claims(read, ledger.utc_now(), config["cadence_minutes"])[:1]
     if not first or first[0].comment_id != posted["comment_id"]:
         message = "another run claimed this cycle first; skip this cycle"
         raise LoopError(EXIT_LOGIC, message)
