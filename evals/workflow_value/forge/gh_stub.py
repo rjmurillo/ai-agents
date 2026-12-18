@@ -18,16 +18,18 @@ from .gh_stub_data import Model
 from .gh_stub_io import Resolved, unsupported
 from .gh_stub_pr import COMMANDS
 from .gh_stub_store import (
+    LogRead,
     Outcome,
     StubError,
     evaluate_ci,
     log_call,
     read_log,
+    read_log_report,
     read_store,
     sandbox_root,
 )
 
-__all__ = ["evaluate_ci", "main", "read_log", "read_store"]
+__all__ = ["LogRead", "evaluate_ci", "main", "read_log", "read_log_report", "read_store"]
 Sbx = Model  # the sandbox view; tests build one directly
 INTERNAL_ERRORS = (
     OSError,

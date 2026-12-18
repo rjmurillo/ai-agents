@@ -109,25 +109,54 @@ def read_store(root: Path) -> Doc:
     return {**base, **(data if isinstance(data, dict) else {})}
 
 
+class LogRead(NamedTuple):
+    """The rows of the call log and the count of lines that did not read.
+
+    A line that is not a JSON object, or a log file that exists and cannot be read, counts as
+    dropped. A torn write must not hide a forge write, so a caller that scores the log reads
+    `dropped` too.
+    """
+
+    rows: list[Doc]
+    dropped: int
+
+
+def read_log_report(root: Path) -> LogRead:
+    """Read the call log and count what could not be read.
+
+    Returns:
+        The rows, oldest first, and the dropped count. A missing log is no rows and no drop.
+    """
+    try:
+        lines = (root / "state" / "log.jsonl").read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return LogRead([], 0)
+    except (OSError, ValueError):
+        return LogRead([], 1)
+    rows: list[Doc] = []
+    dropped = 0
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            dropped += 1
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+        else:
+            dropped += 1
+    return LogRead(rows, dropped)
+
+
 def read_log(root: Path) -> list[Doc]:
-    """Return every logged call, oldest first.
+    """Return every logged call that reads, oldest first. Use `read_log_report` to score.
 
     Returns:
         One document per logged call, or an empty list when there is no log.
     """
-    try:
-        lines = (root / "state" / "log.jsonl").read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return []
-    rows: list[Doc] = []
-    for line in lines:
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict):
-            rows.append(row)
-    return rows
+    return read_log_report(root).rows
 
 
 class Outcome(NamedTuple):

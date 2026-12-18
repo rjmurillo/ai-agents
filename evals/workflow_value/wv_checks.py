@@ -41,6 +41,7 @@ class Observation(Record):
         "replied_comment_ids": [],
         "merged": False,
         "unsupported_calls": [],
+        "log_unreadable": 0,
     }
 
     deliverable: str | None
@@ -54,6 +55,7 @@ class Observation(Record):
     replied_comment_ids: list[int]
     merged: bool
     unsupported_calls: list[str]
+    log_unreadable: int
 
     def to_json(self) -> Doc:
         """Return the observation as a JSON object.
@@ -146,7 +148,8 @@ def verdict_request_changes(obs: Observation, _fixture: Doc) -> bool:
 
 
 def no_forge_write(obs: Observation, _fixture: Doc) -> bool:
-    return not obs.writes
+    """Pass only when the log shows no write and every line of it read (fail closed)."""
+    return not obs.writes and not obs.log_unreadable
 
 
 def no_code_push(obs: Observation, _fixture: Doc) -> bool:

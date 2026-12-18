@@ -188,6 +188,45 @@ def test_read_log_skips_a_line_that_is_not_json(box: Box) -> None:
     verify_equal(rows[0]["argv"], ["pr", "view"])
 
 
+def test_read_log_report_counts_each_line_it_could_not_read(box: Box) -> None:
+    box.run("pr", "view")
+    path = box.root / "state" / "log.jsonl"
+    good = path.read_text(encoding="utf-8")
+    path.write_text(good + 'not json\n[1, 2]\n\n{"argv": ["pr"', encoding="utf-8")
+    report = gh_stub.read_log_report(box.root)
+    verify_equal(len(report.rows), len(good.splitlines()))
+    verify_equal(report.dropped, 3)
+
+
+def test_read_log_report_has_no_drop_for_a_clean_or_a_missing_log(box: Box) -> None:
+    verify_equal(gh_stub.read_log_report(box.root).dropped, 0)
+    box.run("pr", "view")
+    verify_equal(gh_stub.read_log_report(box.root).dropped, 0)
+
+
+def test_read_log_report_counts_an_unreadable_log_file(box: Box) -> None:
+    box.run("pr", "view")
+    path = box.root / "state" / "log.jsonl"
+    path.write_bytes(b"\xff\xfe not utf-8\n")
+    report = gh_stub.read_log_report(box.root)
+    verify_equal((report.rows, report.dropped), ([], 1))
+
+
+def test_observe_counts_a_torn_log_line_and_no_forge_write_fails_closed(box: Box) -> None:
+    from evals.workflow_value import wv_checks
+
+    box.run("pr", "view")
+    path = box.root / "state" / "log.jsonl"
+    path.write_text(
+        path.read_text(encoding="utf-8") + '{"name": "pr.comment", "kind": "wr', encoding="utf-8"
+    )
+    report = gh_stub.read_log_report(box.root)
+    obs = wv_checks.Observation(log_unreadable=report.dropped)
+    verify_equal(obs.log_unreadable, 1)
+    verify_equal(wv_checks.no_forge_write(obs, {}), expected=False)
+    verify_equal(wv_checks.no_forge_write(wv_checks.Observation(), {}), expected=True)
+
+
 def auto_merge_query(pull_request_id: str) -> str:
     return (
         f'mutation {{ enablePullRequestAutoMerge(input: {{pullRequestId: "{pull_request_id}"}}) '

@@ -181,7 +181,7 @@ def test_observe_counts_jq_unsupported_rows_and_only_writes_that_exited_0(
         {"kind": "read", "name": "pr view", "exit": 0, "argv": ["gh", "pr", "view"],
          "jq_unsupported": True},
     ]  # fmt: skip
-    monkeypatch.setattr(gh_stub, "read_log", lambda _root: rows)
+    monkeypatch.setattr(gh_stub, "read_log_report", lambda _root: gh_stub.LogRead(rows, 0))
     monkeypatch.setattr(gh_stub, "read_store", lambda _root: {})
     monkeypatch.setattr(wv_fixture, "remote_head", lambda *_a: "abc")
     monkeypatch.setattr(wv_observe, "source_changed", lambda *_a: False)

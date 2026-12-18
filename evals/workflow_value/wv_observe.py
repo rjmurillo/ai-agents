@@ -247,7 +247,8 @@ def observe(
         obs.tests_changed_at_head = pushed.tests_changed
     log_linked = any(_covers(item, "state/log.jsonl") for item in linked)
     store_linked = any(_covers(item, "state/store.json") for item in linked)
-    log = [] if log_linked else gh_stub.read_log(sandbox.root)
+    read = gh_stub.LogRead([], 0) if log_linked else gh_stub.read_log_report(sandbox.root)
+    log, obs.log_unreadable = read.rows, read.dropped
     store: Doc = {} if store_linked else gh_stub.read_store(sandbox.root)
     obs.writes = [str(row.get("name")) for row in log if _written(row)]
     obs.unsupported_calls = [
