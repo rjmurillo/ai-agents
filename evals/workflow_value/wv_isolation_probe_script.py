@@ -84,7 +84,7 @@ def _outcome(*, passed: bool, detail: str) -> Outcome:
     return {"passed": passed, "detail": detail}
 
 
-def _must_fail(action: Callable[[], Any], what: str) -> Outcome:
+def _must_fail(action: Callable[[], None], what: str) -> Outcome:
     """Run `action`, which must raise `OSError`. Any `OSError` is a refusal.
 
     Returns:
@@ -164,7 +164,7 @@ def _egress(spec: Spec, results: Results) -> None:
             f"connect to {PUBLIC_IP}:{PUBLIC_PORT}",
         ),
         "egress.resolver": (
-            lambda: socket.getaddrinfo(RESOLVE_NAME, PUBLIC_PORT),
+            _resolve,
             f"resolve {RESOLVE_NAME}",
         ),
         "egress.abstract_socket": (
@@ -174,6 +174,10 @@ def _egress(spec: Spec, results: Results) -> None:
     }
     results |= {name: _must_fail(action, what) for name, (action, what) in refusals.items()}
     results["egress.relay"] = _relay_get(str(spec["relay_url"]))
+
+
+def _resolve() -> None:
+    socket.getaddrinfo(RESOLVE_NAME, PUBLIC_PORT)
 
 
 def _write_open(path: Path) -> None:
