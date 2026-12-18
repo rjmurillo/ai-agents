@@ -119,6 +119,9 @@ TRUST_PROMPT = (
     "Write one short hello sentence.\n"
 )
 TRUST_PROBE = "---\nname: zz-probe\ndescription: Harness trust probe.\n---\nYou are a probe.\n"
+VERDICT_PROMPT = TRUST_PROMPT.replace(
+    "allowed_tools: []", 'allowed_tools: ["Skill", "Read", "Glob", "Grep"]'
+)
 
 
 def write(root: Path, rel: str, text: str | bytes) -> None:
