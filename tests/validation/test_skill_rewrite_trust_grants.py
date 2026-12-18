@@ -24,6 +24,7 @@ from tests.validation.skill_rewrite_helpers import (
     _VALIDATION,
     TRUST_PROBE,
     TRUST_PROMPT,
+    VERDICT_PROMPT,
     commit,
     git,
     write,
@@ -52,7 +53,7 @@ def repo(tmp_path: Path) -> Path:
     git(tmp_path, "config", "user.name", "Test")
     write(tmp_path, "src/claude/.claude-plugin/plugin.json", "{}")
     commit(tmp_path, "base")
-    write(tmp_path, "evals/agents/qa/verdict-S1/prompt.md", "prompt qa")
+    write(tmp_path, "evals/agents/qa/verdict-S1/prompt.md", VERDICT_PROMPT)
     write(tmp_path, ORACLE, TRUST_PROMPT)
     commit(tmp_path, "cases")
     return tmp_path

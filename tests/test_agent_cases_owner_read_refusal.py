@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import json
 import sys
+from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,7 +13,7 @@ import pytest
 
 from tests import test_agent_cases_owner_read as owner_read
 from tests.test_agent_cases_owner_read import _expect_refused, _load, _refusal, guard, run
-from tests.validation.skill_rewrite_helpers import commit, git, write
+from tests.validation.skill_rewrite_helpers import VERDICT_PROMPT, commit, git, write
 
 repo = owner_read.repo
 
@@ -186,6 +187,50 @@ def test_a_paid_pass_with_a_dirty_tree_exits_2_and_never_loads_the_runner(
     code, err = _paid_refusal(repo, tmp_path, monkeypatch, capsys, "--agent", "qa")
     if code != run.EXIT_CONFIG or "a paid pass is refused" not in err:
         pytest.fail(f"exit {code}, stderr {err!r}")
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    tuple(
+        product(
+            [(), ("--probe",)],
+            [
+                ('"Grep"]', '"Grep", "Bash"]', "allowed_tools"),
+                ('["Skill", "Read", "Glob", "Grep"]', '"Read"', "allowed_tools"),
+                ('["Skill", "Read", "Glob", "Grep"]', "[]", "allowed_tools"),
+                ('allowed_tools: ["Skill", "Read", "Glob", "Grep"]\n', "", "allowed_tools"),
+                ("artifact_publish: false", "artifact_publish: true", "artifact_publish"),
+                (
+                    "artifact_publish: false",
+                    'artifact_publish: false\nscaffold_script: "run"',
+                    "scaffold_script",
+                ),
+                (
+                    "artifact_publish: false",
+                    "artifact_publish: true\nartifact_publish: false",
+                    "repeats",
+                ),
+            ],
+        )
+    ),
+)
+def test_paid_verdict_pass_refuses_committed_prompt_with_changed_grants(
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mutation: tuple[tuple[str, ...], tuple[str, str, str]],
+) -> None:
+    probe, (original, changed, finding) = mutation
+    rel = f"{owner_read.CASE}/prompt.md"
+    write(repo, rel, VERDICT_PROMPT.replace(original, changed))
+    commit(repo, "change verdict prompt grant")
+
+    code, err = _paid_refusal(repo, tmp_path, monkeypatch, capsys, "--agent", "qa", *probe)
+
+    if code != run.EXIT_CONFIG:
+        pytest.fail(f"exit {code}, stderr {err!r}")
+    _expect_refused(err, rel, finding)
 
 
 @pytest.mark.parametrize(

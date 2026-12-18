@@ -440,7 +440,7 @@ def test_an_agent_name_that_is_not_a_plain_file_name_is_refused(tmp_path: Path, 
         run.build_agent_root(_repo(tmp_path), tmp_path / "work", name)
 
 
-def test_trust_dry_run_selects_the_probe(
+def test_trust_dry_run_selects_the_probe_and_denies_host_default_tools(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(run, "REPO", _repo(tmp_path))
@@ -450,6 +450,8 @@ def test_trust_dry_run_selects_the_probe(
     printed = capsys.readouterr().out
     if "--no-publish" not in printed:
         pytest.fail(f"--no-publish missing from {printed!r}")
+    if "--disallow-tools Agent Glob Grep Read Skill TaskStop ToolSearch" not in printed:
+        pytest.fail(f"trust defaults were not denied in {printed!r}")
     if _settings(tmp_path / "work/root") != {"agent": "zz-probe"}:
         pytest.fail(f"settings {_settings(tmp_path / 'work/root')}, expected agent zz-probe")
 
