@@ -82,6 +82,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`decision-question`](decision-question.md) | match | Ask the user only when blocked, with a complete decision brief |
 | [`destructive-change-safety`](destructive-change-safety.md) | `/destructive-change-safety` | Prove blast radius and recovery before a delete or overwrite |
 | [`evidence-provenance`](evidence-provenance.md) | `/evidence-provenance` | Check whether evidence is independent, a check really ran, and who owns a file |
+| [`friction`](friction.md) | match | File and read friction issues with the schema v1 gate and native state |
 | [`stuck-detection`](stuck-detection.md) | match | Detect agent loops and nudge a change of approach |
 
 ## Code quality

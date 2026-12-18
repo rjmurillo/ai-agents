@@ -175,7 +175,7 @@ def test_record_files_one_abort_issue(run_dir: Path) -> None:
     result = cycle.record(CONFIG, gh, run_dir, scan_tokens=ABORT_TOKENS, now=NOW)
     expect_equal(result["decision"]["action"], "abort")
     abort = gh.issues[result["abort_issue"]]
-    expect_equal(abort["labels"], ["friction"])
+    expect_equal(abort["labels"], ["friction", "friction:unmeasured"])
     expect(
         f"{ABORT_TOKENS} tokens" in abort["body"], "the abort issue does not state the scan cost"
     )

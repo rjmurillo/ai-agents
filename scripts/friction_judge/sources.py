@@ -8,6 +8,7 @@ state to decide whether the cycle must abort.
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import UTC
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
 
     from scripts.friction_judge.findings import Finding
     from scripts.friction_judge.github_io import GitHub
-    from scripts.friction_judge.schema import Config, RunRow
+    from scripts.friction_judge.schema import Config, HubRow, RunRow
 
 HUB_TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 
@@ -42,26 +43,60 @@ def iso_z(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+class HubReads(NamedTuple):
+    """What one hub read returned: the counts first, then the totals that bound them."""
+
+    errors: list[HubRow]
+    failovers: list[HubRow]
+    spend: hub.SpendRows | None
+    error_totals: Mapping[str, int]
+    failover_totals: Mapping[str, int]
+    sessions: hub.ClientSessions
+
+
+def _read_hub_rows(client: hub.HubClient, config: Config, window: tuple[str, str]) -> HubReads:
+    # The counts come first and the totals last. Ingestion only adds rows, so a total
+    # read after a count is never below it.
+    limits = config["thresholds"]
+    errors = hub.error_rows(client.query, *window, limits["hub_error_min_count"])
+    failovers = hub.failover_rows(client.query, *window, limits["hub_failover_min_retries"])
+    spend = hub.spend_rows(
+        client.query, *window, limits["spend_multiplier"], limits["spend_min_tokens"]
+    )
+    # Each finding is rated over the table its counts come from.
+    error_totals = hub.provider_totals(client.query, *window, hub.ERROR_TABLE)
+    failover_totals = hub.provider_totals(client.query, *window, hub.FAILOVER_TABLE)
+    sessions = (
+        hub.client_sessions(client.query, spend)
+        if spend and spend.rows
+        else hub.ClientSessions(Counter(), Counter())
+    )
+    return HubReads(errors, failovers, spend, error_totals, failover_totals, sessions)
+
+
 def read_hub(
     config: Config, env: Mapping[str, str], start: datetime, end: datetime
 ) -> SourceResult:
     """Read hub errors, failovers, and token-spend outliers for the window.
 
+    The rows come first and the totals that rate them come last. A finding with
+    no known run total is not caught here: ``FindingCountsError`` stops the
+    cycle instead of filing a finding with an invented rate.
+
     Returns:
-        The findings read before any failure, and ``ok`` or ``unavailable: <reason>``.
+        The findings and ``ok``, or no findings and ``unavailable: <reason>``
+        when any query fails. The next cycle then reads the window again.
     """
-    limits = config["thresholds"]
     window = (start.strftime(HUB_TIME_FORMAT), end.strftime(HUB_TIME_FORMAT))
-    found: list[Finding] = []
     try:
-        client = hub.client_from_env(config["sources"]["hub"], env)
-        found += hub.error_findings(client.query, *window, limits["hub_error_min_count"])
-        found += hub.failover_findings(client.query, *window, limits["hub_failover_min_retries"])
-        found += hub.spend_findings(
-            client.query, *window, limits["spend_multiplier"], limits["spend_min_tokens"]
-        )
+        reads = _read_hub_rows(hub.client_from_env(config["sources"]["hub"], env), config, window)
     except hub.HubUnavailableError as exc:
-        return SourceResult(found, f"unavailable: {exc}")
+        return SourceResult([], f"unavailable: {exc}")
+    found = [
+        *hub.error_findings(reads.errors, reads.error_totals),
+        *hub.failover_findings(reads.failovers, reads.failover_totals),
+        *(hub.spend_findings(reads.spend, reads.sessions) if reads.spend else []),
+    ]
     return SourceResult(found, "ok")
 
 
