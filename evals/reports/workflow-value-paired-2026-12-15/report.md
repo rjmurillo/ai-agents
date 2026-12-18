@@ -26,6 +26,7 @@ What agrees between the runs (2026-12-15):
 - Lean arm (Claude Code only): ties with base on all 5 tracks in both runs, at 1.06 to 1.16 in run 1 and 1.11 to 1.15 in run 2.
 - Lean against toolkit on Claude Code, from run 2 (2026-12-15): for each accepted outcome the lean arm costs 1.11 to 1.15 times base, and the toolkit arm costs 1.30 to 1.46 times base. Both tie with base under the registered band. The two frozen protocols register no verdict for lean against toolkit, so this line compares two ratios and gives no verdict (see "Lean against toolkit" below).
 - The A/A control holds on both harnesses in both runs. Each of the 20 A/A cells has a reading inside the band (0.6, 1.667).
+- "Ties" means the ratio is strictly inside the registered band (0.6, 1.667), the same band in `protocol.json` of both runs. That band is too wide to detect a 1.3 times cost increase: a ratio of 1.3 is inside it, so every toolkit ratio of 1.29 to 1.46 on Claude Code reads as a tie. The A/A readings show that the noise is much smaller than the band: the 4 harness and run rows of the A/A table below range from 0.945 to 1.073. A tie is therefore not a finding of no cost difference. It says that the cost ratio is not below 0.6 and not at or above 1.667.
 
 What differs between the runs (2026-12-15):
 
@@ -122,6 +123,25 @@ Tokens of run 2 over tokens of run 1: 1.01. (at 110cf2e144, 2026-12-15) (at 7619
 ## Verdict changes
 
 Tracks: 0 of 15 verdicts changed (toolkit 10, lean 5). Task tags: 0 of 6 verdicts changed (toolkit 4, lean 2). (at 110cf2e144, 2026-12-15) (at 761938d122, 2026-12-15)
+
+## Rules of ADR-132 that runs 1 and 2 did not meet
+
+ADR-132 rule 7 requires this report to name each rule that a prior run did not meet. Runs 1 and 2 are older than the record (ADR-132, "Implementation Notes", lines 322-324). The list below comes from the state table in ADR-132 "Implementation Notes" (lines 277-291, state of the code at `909ba15c44`, 2026-12-18). Both runs used the code of their freeze commits (`110cf2e144` and `761938d122`, 2026-12-15), which holds none of the later fixes of this branch. Rule 3.2 has no condition to apply, because no item is promoted.
+
+| Rule | Met by runs 1 and 2 | What the run did not meet |
+|---|---|---|
+| 2.1, 2.2 | No | The scoring of both runs counted the judged acceptance: every rubric item had to pass, and the judge added terms. The gated acceptance of this report is a new reading of the stored rows. |
+| 2.3, 2.4 | No | The run reports of both runs print one verdict for each track, the judged one. Only this paired report prints the gated verdict beside the judged verdict. |
+| 2.5 | Partly | Each harness has an `aa` arm, and the band is a registered constant. The band comes from resamples of pilot F with 10 runs of one fixture for a cell, and it was scored with the judge inside acceptance. After a failed control the gate line says that the scored runs are invalid, and the report still prints each track verdict. A track whose A/A cell reads `no reading` counts as inside the control. |
+| 3.1 | Partly | The judge input is built by construction, with no test of it. It does not remove the bare name of a toolkit skill. |
+| 4.1 | No | The run jail kept the host network namespace and bound the resolver folder of the host. |
+| 4.2 | No | The jail locked only `bin/`, so a run could write `state/`, which holds the call log and the store, and the Codex rollout files that hold its token counts. |
+| 4.3 | Partly | The jail hid the home folder, and the repository sat under it. The open network left a public copy of the repository in reach. |
+| 4.4 | Partly | The observer jail had no network and no key. The observer read the deliverable through a link that the run planted, inside a jail that bound the harness folder, which holds the fixture folders. |
+| 4, probe | No | No probe checked properties 1 to 3 before a run. |
+| 5 | Partly | The stand-in `gh` was first on `PATH`, the run had no forge token, and the run had a fresh `HOME` and `GH_CONFIG_DIR`. The host `gh` and the host network stayed in reach, so a read that needs no token could reach a live forge. |
+| 6 | Partly | Three harness files imported `tests.bash_runner` at module level, and a fourth imported a type from it. The manifest did not hold that runner. One manifest file, `wv_run_start.py`, changed after the freeze of run 2 (see Limits). |
+| 7 | Partly | Two run reports and this paired report say "v0.7.0 stays a draft". |
 
 ## Limits
 
