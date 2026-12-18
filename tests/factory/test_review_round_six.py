@@ -11,6 +11,7 @@ from scripts.factory.loop_core import EXIT_CONFIG, EXIT_OK, JsonObject
 from tests.factory.factory_helpers import (
     FakeGitHub,
     check_equal,
+    check_flag,
     claim_comment,
     cycle_comment,
     printed,
@@ -147,4 +148,4 @@ def test_a_late_duplicate_still_closes_the_claims_before_it(
         ],
     )
     check_equal(cli.main(["ledger"]), EXIT_OK, "exit code")
-    check_equal(printed(capsys)["claim_active"], False, "claim_active")
+    check_flag(printed(capsys)["claim_active"], "claim_active", expected=False)
