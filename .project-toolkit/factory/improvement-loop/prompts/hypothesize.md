@@ -18,7 +18,9 @@ mark the finding attempted. Stop work on this finding. Take
 the next ready finding, or go to record with outcome `no-pr` when no ready
 finding is left.
 
-Mark attempted: post one comment with the numbers or paths (history only), then run
+Mark attempted: first pass the claim check in `prompts/claim-check.md`. When it fails,
+stop and end the run with no record. Then post one comment with the numbers or paths
+(history only), then run
 `uv run python scripts/factory/improvement_loop.py mark-attempted --issue <number>`.
 The `friction:attempted` label is the state. No comment text decides it.
 

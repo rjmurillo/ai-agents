@@ -34,7 +34,9 @@ def _next(stage: str) -> str:
 def test_a_failed_attempt_runs_mark_attempted_and_comments_as_history(name: str) -> None:
     check_contains(
         _prompt(name),
-        "Mark attempted: post one comment with the numbers or paths (history only), then run",
+        "Mark attempted: first pass the claim check in `prompts/claim-check.md`. When it fails, "
+        "stop and end the run with no record. Then post one comment with the numbers or paths "
+        "(history only), then run",
         MARK_CMD,
         "The `friction:attempted` label is the state. No comment text decides it.",
     )
@@ -238,4 +240,46 @@ def test_a_failed_link_retries_once_then_closes_the_new_prerequisite() -> None:
         "go to record with outcome `error`",
         "If the close also fails, still record `error`. Name the open prerequisite number in "
         "your final cycle report so a person can close it",
+    )
+
+
+def test_the_claim_check_uses_the_ledger_read_and_names_no_invented_command() -> None:
+    text = _prompt("claim-check")
+    check_contains(
+        text,
+        "The loop has no command that checks ownership. Use the `ledger` read.",
+        "improvement_loop.py ledger`",
+        "`claim_active` is true",
+        "`claimed_at` is the same instant as the `started_at` that this run's `claim` printed",
+        "`last_cycle` equals the `last_cycle` of the fresh `ledger` read",
+        "do not file, link, comment, or mark. End the run with no record",
+        "treat ownership as unknown: stop and write nothing",
+    )
+
+
+def test_the_prerequisite_checks_ownership_before_filing_and_before_the_link() -> None:
+    text = _prompt("prerequisite")
+    check_contains(
+        text,
+        "Pass the claim check in `prompts/claim-check.md` before you file anything, and again "
+        "right before the link command in step 4.",
+        "stop without filing or linking, and end the run with no record: the successor owns "
+        "the cycle",
+    )
+    check_flag(
+        text.index("Pass the claim check")
+        < text.index("File the prerequisite")
+        < text.index("Link it with"),
+        "ownership check precedes filing and linking",
+        expected=True,
+    )
+
+
+@pytest.mark.parametrize("name", ["hypothesize", "candidate", "gate", "ship"])
+def test_every_mark_attempted_stage_passes_the_claim_check_first(name: str) -> None:
+    text = _prompt(name)
+    check_flag(
+        text.index("prompts/claim-check.md") < text.index(MARK_CMD),
+        "claim check precedes mark-attempted",
+        expected=True,
     )
