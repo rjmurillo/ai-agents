@@ -22,7 +22,7 @@ This skill has no short slash command. The agent loads it when your request matc
 Use the friction skill to file this body as a friction issue, blocked by #5.
 ```
 
-The agent writes the body to schema v1, runs `file_issue.py`, and passes `--blocked-by 5`. It never calls `new_issue.py` directly for a friction issue.
+The agent writes the body to schema v1, runs `file_issue.py`, and passes `--milestone` and `--blocked-by 5`. It never calls `new_issue.py` directly for a friction issue.
 
 ## What you get
 
@@ -32,13 +32,15 @@ The agent writes the body to schema v1, runs `file_issue.py`, and passes `--bloc
 {"valid": false, "errors": ["missing section: ## Evidence"], "unmeasured": false, "labels": ["friction"]}
 ```
 
-`file_issue.py` validates first and creates nothing when the body is invalid. Then it runs three steps:
+`file_issue.py` validates first and creates nothing when the body is invalid. Pass `--milestone`. A missing or blank title exits 2. An unknown milestone exits 3 before creation. The gate then runs three steps:
 
 1. It creates the issue.
 2. It sets each native relationship and reads the relationships back.
 3. When every requested relationship is there, it applies the labels you pass plus `friction` (and `friction:unmeasured` when the cost is unmeasured) with `set_issue_labels.py`, which creates a label the repository lacks.
 
 The labels put the issue in the factory queue, so an issue with a missing blocker stays out of it. A relationship or label step that fails, or a relationship that is missing, exits 1 and prints the created issue number.
+
+If `new_issue.py` reports `Data.issue_number` after a post-create failure, or `Data.existing_issue` after a timeout, the gate prints the issue number as `created` and exits 1.
 
 `read_state.py --issue N` prints `{"state": ..., "blocked_by": [...], "labels": [...]}`. It reads the issue state, labels, and relationships only, never comments. State precedence: `closed` (the issue is closed), `blocked`, `unmeasured`, `needs-format`, `attempted`, `below-threshold`, `open`.
 
