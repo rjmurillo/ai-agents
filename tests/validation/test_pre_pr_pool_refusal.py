@@ -37,9 +37,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.validation import pre_pr_pool, pre_pr_pool_deadline
-from scripts.validation.evidence import CheckOutcome
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
+from tests.validation.pre_pr_pool_helpers import INLINE_VALUE as _INLINE_VALUE
+from tests.validation.pre_pr_pool_helpers import inline as _inline
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -49,13 +50,8 @@ if TYPE_CHECKING:
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 _ARGS = argparse.Namespace(quick=False)
-_INLINE_VALUE = CheckOutcome.passed("ran in the caller", revision="HEAD", scope="one gate")
 _REFUSED = "the worker pool takes no more gates"
 _REAL_SUBMIT = ProcessPoolExecutor.submit
-
-
-def _inline() -> CheckOutcome:
-    return _INLINE_VALUE
 
 
 class _Starts:

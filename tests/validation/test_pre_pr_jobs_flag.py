@@ -29,7 +29,7 @@ import yaml
 from scripts.validation import pre_pr
 from scripts.validation.pre_pr_state import ValidationState
 from tests.lib.expectations import expect, expect_equal
-from tests.validation.test_validator_count_cap import YamlValue, each_job
+from tests.validation.lefthook_jobs import YamlValue, each_job
 
 if TYPE_CHECKING:
     import argparse

@@ -41,8 +41,8 @@ from scripts.validation.evidence import REASON_TIMEOUT, EvidenceState, aggregate
 from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
+from tests.validation.lefthook_jobs import each_job
 from tests.validation.pre_pr_pool_helpers import INLINE_VALUE, has_ended, inline, wait_until
-from tests.validation.test_validator_count_cap import each_job
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator

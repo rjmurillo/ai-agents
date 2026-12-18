@@ -59,6 +59,7 @@ import pytest
 import yaml
 
 from tests.lib.expectations import expect, expect_equal
+from tests.validation.lefthook_jobs import YamlValue, named_jobs, uncounted_jobs
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -66,12 +67,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 _VALIDATION_DIR = REPO_ROOT / "scripts" / "validation"
 if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
-from typing import TYPE_CHECKING
 
 import pre_pr_jobs
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
 
 #: Pre-PR gates. Measured 137 at 9855c58d7d (2026-12-15), a commit of ``main``
 #: that the change that added this cap contains.
@@ -80,9 +77,6 @@ PRE_PR_GATE_CAP = 137
 #: Named lefthook jobs over all hooks. Measured 77 at 9855c58d7d (2026-12-15):
 #: commit-msg 1, pre-merge-commit 2, pre-commit 49, pre-push 25.
 LEFTHOOK_JOB_CAP = 77
-
-
-YamlValue = str | int | float | bool | list["YamlValue"] | dict[str, "YamlValue"] | None
 
 
 def cap_problem(kind: str, count: int, cap: int) -> str | None:
@@ -97,63 +91,6 @@ def cap_problem(kind: str, count: int, cap: int) -> str | None:
         f"{count} {kind} against a cap of {cap}: remove or merge {count - cap}, "
         "or raise the cap in this change and write the reason next to it"
     )
-
-
-def each_job(jobs: YamlValue) -> Iterator[dict[str, YamlValue]]:
-    """Yield every job of a lefthook ``jobs`` list, at every group depth.
-
-    Yields:
-        Jobs in traversal order, including nested group entries.
-    """
-    if not isinstance(jobs, list):
-        return
-    for job in jobs:
-        if not isinstance(job, dict):
-            continue
-        yield job
-        group = job.get("group")
-        if isinstance(group, dict):
-            yield from each_job(group.get("jobs"))
-
-
-def named_jobs(document: Mapping[str, YamlValue]) -> list[str]:
-    """Return the name of every job in a lefthook config, at every group depth.
-
-    Returns:
-        All names, including duplicate occurrences.
-    """
-    return [
-        str(job["name"])
-        for hook in document.values()
-        if isinstance(hook, dict)
-        for job in each_job(hook.get("jobs"))
-        if "name" in job
-    ]
-
-
-def uncounted_jobs(document: Mapping[str, YamlValue]) -> list[str]:
-    """Return each job that ``named_jobs`` does not count, with its hook.
-
-    Two shapes run a command and have no ``name`` key: a job in a ``jobs`` list
-    with ``run`` or ``script`` and no name, and an entry of a ``commands`` or
-    ``scripts`` map, which lefthook also reads.
-
-    Returns:
-        Uncounted commands and scripts with their hook names.
-    """
-    found: list[str] = []
-    for hook, body in document.items():
-        if not isinstance(body, dict):
-            continue
-        for job in each_job(body.get("jobs")):
-            command = job.get("run") or job.get("script")
-            if command and "name" not in job:
-                found.append(f"{hook}: a job with no name ({command})")
-        for legacy in ("commands", "scripts"):
-            entries = body.get(legacy)
-            if isinstance(entries, dict):
-                found.extend(f"{hook}: {legacy} entry {name}" for name in entries)
-    return found
 
 
 class TestLiveCounts:

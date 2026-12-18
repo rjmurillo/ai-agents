@@ -26,7 +26,6 @@ import contextlib
 import os
 import signal
 import sys
-import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -35,9 +34,11 @@ import pytest
 from scripts.validation import pre_pr_pool_stop
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
+from tests.validation.pre_pr_pool_helpers import is_alive as _is_alive
+from tests.validation.pre_pr_pool_helpers import wait_until as _wait_until
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    from collections.abc import Generator
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _SOONER_THAN_THE_HARD_EXIT = pre_pr_pool_stop.STOP_GRACE_SECONDS - 2
@@ -74,29 +75,12 @@ with pre_pr_pool.open_gate_pool(gates.REGISTRY, Path.cwd(), args, 2) as pool:
 """
 
 
-def _wait_until(done: Callable[[], bool], seconds: float) -> bool:
-    deadline = time.monotonic() + seconds
-    while not done():
-        if time.monotonic() >= deadline:
-            return False
-        time.sleep(0.1)
-    return True
-
-
 def _group_is_empty(group: int) -> bool:
     try:
         os.killpg(group, 0)
     except ProcessLookupError:
         return True
     return False
-
-
-def _is_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
 
 
 def _reaped(pid: int) -> bool:

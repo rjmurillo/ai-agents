@@ -7,8 +7,6 @@ process, and the runner still reads the results in sequence order.
 The tests in ``TestRealWorkers`` start real spawned workers on the gate
 table in ``pre_pr_pool_gates.py``, because the claims are about a process
 boundary: output held in another process, an exception raised in this one.
-``TestWorkerEntry`` and ``TestWorkerStart`` call the worker's functions in this
-process.
 
 Coverage:
 
@@ -17,16 +15,16 @@ Coverage:
   caller asks for the result, standard error first.
 - negative: a gate's raise, ``SystemExit`` included, is raised in the caller
   after the gate's output, and the pool survives it.
-- edge: the worker restores both standard descriptors, also when the gate
-  raises; outside a worker the SIGTERM handler is left alone; a worker start
-  in a process with no caller watches nothing.
 
 Other files:
 
+- ``test_pre_pr_pool_worker_entry.py``: ``PooledGate``, ``start_worker`` and
+  ``run_gate`` called in this process, with no worker.
 - ``test_pre_pr_pool_fallback.py``: a gate with no result from its worker, a
   pool that does not start, and a block that raises.
 - ``test_pre_pr_pool_kill.py``: a caller that is killed in the middle of a run.
-- ``test_pre_pr_jobs.py``: which gates start, and the worker count.
+- ``test_pre_pr_jobs.py``: which gates start.
+- ``test_pre_pr_jobs_worker_count.py``: the worker count.
 - ``test_pre_pr_jobs_equivalence.py``: the serial run and the pooled run
   through the real runner.
 - ``test_pre_pr_jobs_flag.py``: the CLI flag and the lefthook job.
@@ -36,29 +34,20 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import io
-import multiprocessing
 import os
-import signal
-import sys
-import threading
 import time
-from concurrent.futures import Future
 from operator import is_
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.validation import (
-    pre_pr_pool,
-    pre_pr_pool_stop,
-    pre_pr_pool_worker,
-)
+from scripts.validation import pre_pr_pool
 from scripts.validation.evidence import CheckOutcome, EvidenceState
 from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
+from tests.validation.pre_pr_pool_helpers import inline as _inline
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -66,11 +55,6 @@ if TYPE_CHECKING:
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 _ARGS = argparse.Namespace(quick=False)
-_INLINE_VALUE = CheckOutcome.passed("ran in the caller", revision="HEAD", scope="one gate")
-
-
-def _inline() -> CheckOutcome:
-    return _INLINE_VALUE
 
 
 @contextlib.contextmanager
@@ -81,11 +65,6 @@ def _pool(
         if pool is None:
             pytest.fail("Expected a value for pool, got None")
         yield pool
-
-
-def _descriptor(number: int) -> tuple[int, int]:
-    status = os.fstat(number)
-    return status.st_dev, status.st_ino
 
 
 @pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
@@ -214,114 +193,3 @@ class TestRealWorkers:
                 exiting()
             expect_equal(raised.value.code, 3)
             expect(is_(later(), True), "later() is True")
-
-
-class TestPooledGate:
-    """``PooledGate`` over a result this test supplies: no worker needed."""
-
-    @staticmethod
-    def test_standard_error_is_written_before_standard_output(
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        # One stream for both, so their order shows.
-        both = io.StringIO()
-        monkeypatch.setattr(sys, "stdout", both)
-        monkeypatch.setattr(sys, "stderr", both)
-        future: Future[pre_pr_pool_worker.GateRun] = Future()
-        future.set_result(
-            pre_pr_pool_worker.GateRun(value=True, output="out\n", errors="err\n", seconds=12.5)
-        )
-        pooled = PooledGate(future, _inline, "Gate")
-
-        expect(is_(pooled(), True), "pooled() is True")
-        expect_equal(both.getvalue(), "err\nout\n")
-        expect_equal(pooled.measured_seconds, 12.5)
-
-
-class TestWorkerStart:
-    """``start_worker`` in this process, which has no caller to watch."""
-
-    @staticmethod
-    def test_a_process_with_no_caller_is_left_alone() -> None:
-        expect(multiprocessing.parent_process() is None, "multiprocessing.parent_process() is None")
-
-        pre_pr_pool_stop.watch_caller()
-
-    @staticmethod
-    def test_it_adopts_the_state_the_caller_computed(monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("SKIP_AUTOFIX", "0")
-        adopted: list[tuple[str, ...]] = []
-
-        pre_pr_pool_stop.start_worker(
-            lambda *state: adopted.append((*state, os.environ["SKIP_AUTOFIX"])),
-            ("cache", "notes"),
-        )
-
-        expect_equal(adopted, [("cache", "notes", "1")])
-
-    @staticmethod
-    def test_it_starts_the_watch_even_without_state(monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("SKIP_AUTOFIX", "0")
-        started = threading.Event()
-        monkeypatch.setattr(pre_pr_pool_stop, "watch_caller", lambda _directory: started.set())
-
-        pre_pr_pool_stop.start_worker(None, ())
-
-        expect(started.wait(timeout=5), "started.wait(timeout=5)")
-
-
-class TestWorkerEntry:
-    """``run_gate`` in this process: what one worker does around one gate."""
-
-    @staticmethod
-    def test_it_holds_standard_output_and_restores_the_descriptor(
-        capfd: pytest.CaptureFixture[str],
-    ) -> None:
-        before = _descriptor(1)
-        run = pre_pr_pool_worker.run_gate(gates.REGISTRY, gates.PASSES, REPO_ROOT, _ARGS)
-        print("printed after the gate")
-
-        expect_equal(_descriptor(1), before)
-        expect_equal((run.output, run.errors), (f"[OK] scanned {REPO_ROOT.name}\n", ""))
-        expect_equal(capfd.readouterr().out, "printed after the gate\n")
-
-    @staticmethod
-    def test_it_holds_standard_error_and_restores_the_descriptor(
-        capfd: pytest.CaptureFixture[str],
-    ) -> None:
-        before = _descriptor(2)
-        run = pre_pr_pool_worker.run_gate(gates.REGISTRY, gates.WRITES_TO_STDERR, REPO_ROOT, _ARGS)
-
-        expect_equal(_descriptor(2), before)
-        expect_equal((run.output, run.errors), ("", "note on stderr\n"))
-        expect_equal(capfd.readouterr().err, "")
-
-    @staticmethod
-    def test_it_restores_both_descriptors_when_the_gate_raises() -> None:
-        before = _descriptor(1), _descriptor(2)
-        run = pre_pr_pool_worker.run_gate(gates.REGISTRY, gates.RAISES, REPO_ROOT, _ARGS)
-
-        expect_equal((_descriptor(1), _descriptor(2)), before)
-        if not isinstance(run.error, gates.GateSignalError):
-            pytest.fail("Expected run.error to be a gates.GateSignalError")
-        expect_equal(run.output, "before the raise\n")
-
-    @staticmethod
-    def test_it_returns_a_system_exit_as_data() -> None:
-        run = pre_pr_pool_worker.run_gate(gates.REGISTRY, gates.EXITS, REPO_ROOT, _ARGS)
-
-        if not isinstance(run.error, SystemExit):
-            pytest.fail("Expected run.error to be a SystemExit")
-        expect_equal(run.error.code, 3)
-
-    @staticmethod
-    def test_outside_a_worker_the_sigterm_handler_is_left_alone() -> None:
-        before = signal.getsignal(signal.SIGTERM)
-
-        with pre_pr_pool_stop.stop_on_sigterm():
-            seen = signal.getsignal(signal.SIGTERM)
-
-        expect_equal(seen, before)
-        expect(
-            signal.getsignal(signal.SIGTERM) is before, "signal.getsignal(signal.SIGTERM) is before"
-        )
