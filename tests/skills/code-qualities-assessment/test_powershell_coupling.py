@@ -189,14 +189,18 @@ def test_psd1_manifest_is_assessed() -> None:
     assert coupling.confidence == 0.6
 
 
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
 def test_invalid_powershell_fails_cli_instead_of_reporting_no_dependencies(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    encoding: str,
 ) -> None:
     """AC2: A syntax error must not become a zero-dependency pass."""
     require_working_pwsh()
     monkeypatch.chdir(tmp_path)
     target = tmp_path / "Invalid.ps1"
-    target.write_text("Import-Module A\nfunction Broken( {\n", encoding="utf-8")
+    target.write_text("Import-Module A\nfunction Broken( {\n", encoding=encoding)
     report = tmp_path / "report.json"
 
     result = _mod.main(["--target", str(target), "--format", "json", "--output", str(report)])
@@ -258,6 +262,27 @@ def test_new_powershell_import_regresses_coupling_in_regression_mode(
     assert "Tool.ps1: coupling regressed 10.0 -> 8.0" in output.err
 
 
+def test_bom_prefixed_powershell_parses_in_both_changed_file_revisions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    require_working_pwsh()
+    _init_repo(tmp_path)
+    header = "\ufeff<#\n.SYNOPSIS\nPrints a value.\n#>\n[CmdletBinding()]\nparam()\n"
+    _commit(tmp_path, "Tool.ps1", header + "Write-Output 1\n", "base")
+    _run_git(tmp_path, "checkout", "-b", "feature")
+    _commit(tmp_path, "Tool.ps1", header + "Write-Output 2\n", "head")
+    monkeypatch.chdir(tmp_path)
+
+    result = _mod.main(_regression_argv())
+    output = capsys.readouterr()
+
+    assert result == 0, output.err
+    (comparison,) = json.loads(output.out)["comparisons"]
+    assert comparison["file_path"] == "Tool.ps1"
+    coupling = next(delta for delta in comparison["deltas"] if delta["quality"] == "coupling")
+    assert (coupling["base"], coupling["head"], coupling["delta"]) == (10.0, 10.0, 0.0)
+
+
 def test_unparseable_base_powershell_fails_regression_mode_with_revision(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -299,9 +324,10 @@ def test_shipped_powershell_counter_runs_from_consumer_directory(
     )
     target = tmp_path / "Consumer.psm1"
     target.write_text(
-        "#Requires -Modules Pester\nusing namespace System.Text\n"
+        "<#\n.SYNOPSIS\nExports sample functions.\n#>\n"
+        "#Requires -Modules Pester\nusing namespace System.Text\n[CmdletBinding()]\nparam()\n"
         "$t = 'Import-Module NotOne'\nExport-ModuleMember -Function Get-A, Set-B\n",
-        encoding="utf-8",
+        encoding="utf-8-sig",
     )
 
     result = subprocess.run(

@@ -2459,7 +2459,8 @@ def _run_pwsh_counter(source: str) -> dict[str, Any]:
 
     pwsh = _find_pwsh()
     command = base64.b64encode(_PWSH_COUNT_SCRIPT.encode("utf-16-le")).decode("ascii")
-    payload = base64.b64encode(_neutralize_using(source).encode("utf-8")).decode("ascii")
+    source = _neutralize_using(source.removeprefix("\ufeff"))
+    payload = base64.b64encode(source.encode("utf-8")).decode("ascii")
     argv = [pwsh, "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", command]
     try:
         # A cleanup failure (Windows can hold the directory briefly) must not

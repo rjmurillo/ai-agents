@@ -27,6 +27,7 @@ Windows PowerShell 5.1 (`powershell.exe`) is not used.
 
 The scanner starts one `pwsh` process per PowerShell file, with a 60 second timeout.
 Each call costs about 0.65 seconds on a warm Linux machine.
+The scanner removes a leading UTF-8 byte order mark (BOM) before parsing.
 The source goes to `pwsh` on stdin as base64 text, never on the command line.
 `pwsh` runs in an empty temporary directory.
 
