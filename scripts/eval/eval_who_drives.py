@@ -27,7 +27,9 @@ Guards on `run`:
     - A metered credential in the environment (METERED_ENV, or a
       CLAUDE_CODE_USE_* cloud switch): refuse (exit 4). Runs go through the
       CLI's subscription login only. Every call also passes
-      `--setting-sources ""`, so no settings file can add an apiKeyHelper.
+      `--setting-sources ""`, so no user or project settings file can add an
+      apiKeyHelper. Managed (policy) settings still apply; the README run
+      procedure checks for a managed apiKeyHelper before the smoke run.
     - The cells need a subscription credential before the first cell (exit 4):
       CLAUDE_CODE_OAUTH_TOKEN, or a claude.ai login in `claude auth status`.
       Each record stores which one in `login_source`.
@@ -143,8 +145,9 @@ CLOUD_SWITCH_PREFIX = "CLAUDE_CODE_USE_"
 # A subscription token. Claude Code uses it before the stored login, so when it
 # is set, it is the credential the cells run on.
 SUBSCRIPTION_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
-# No settings file (so no apiKeyHelper, hook, or permission rule) and no MCP
-# server reaches a cell. Same flags as scripts/eval/_claude_cli.py.
+# No user or project settings file (so no apiKeyHelper, hook, or permission
+# rule from them) and no MCP server reaches a cell. Managed (policy) settings
+# still apply. Same flags as scripts/eval/_claude_cli.py.
 ISOLATION_ARGS = (
     "--setting-sources",
     "",
