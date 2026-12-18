@@ -60,7 +60,7 @@ _RUN_TIME = re.compile(r"completed in \d+\.\d+s")
 class _Report(NamedTuple):
     """What one run leaves behind, with run times removed."""
 
-    outcomes: tuple[tuple[str, str, str, str], ...]
+    outcomes: tuple[tuple[str, str, str, str, int | None, int | None], ...]
     counters: tuple[int, ...]
     printed: str
     errors: str
@@ -103,6 +103,8 @@ def run(monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> _
                 record.status,
                 record.message,
                 getattr(record.outcome, "reason", ""),
+                getattr(record.outcome, "examined", None),
+                getattr(record.outcome, "findings", None),
             )
             for record in state.results
         )
@@ -135,12 +137,15 @@ class TestThePooledRunReportsWhatTheSerialRunReports:
         # passes, so pin what the serial side holds.
         serial = run(1, compact=False, quick=True)
 
-        by_name = {name: (status, reason) for name, status, _message, reason in serial.outcomes}
+        by_name = {name: (status, reason) for name, status, _message, reason, *_ in serial.outcomes}
+        counts = {name: tuple(rest) for name, _status, _message, _reason, *rest in serial.outcomes}
         expect_equal(
             [name for name, *_rest in serial.outcomes], [gate.name for gate in table.GATES]
         )
         expect_equal(by_name["Passes"][0], "PASS")
         expect_equal(by_name["Fails With An Outcome"][0], "FAIL")
+        expect_equal(by_name["Fails With Counts"][0], "FAIL")
+        expect_equal(counts["Fails With Counts"], table.FAILS_WITH_COUNTS)
         expect_equal(by_name["Fails With False"][0], "FAIL")
         expect_equal(by_name["Raises"], ("FAIL", pre_pr.REASON_VALIDATOR_RAISED))
         expect_equal(by_name["Has No Script"], ("SKIP", pre_pr.REASON_SCRIPT_ABSENT))

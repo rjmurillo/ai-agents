@@ -47,6 +47,16 @@ def _fails_with_an_outcome(_repo_root: Path, _args: argparse.Namespace) -> Check
     )
 
 
+def _fails_with_counts(_repo_root: Path, _args: argparse.Namespace) -> CheckOutcome:
+    return CheckOutcome.failed(
+        "Fails With Counts",
+        reason="legacy.boolean_contract",
+        examined=FAILS_WITH_COUNTS[0],
+        findings=FAILS_WITH_COUNTS[1],
+        detail="two findings in seven files",
+    )
+
+
 def _fails_with_false(_repo_root: Path, _args: argparse.Namespace) -> bool:
     print("finding on stdout")
     print("warning on stderr", file=sys.stderr)
@@ -85,6 +95,7 @@ GATES = (
     _Gate("Passes", _passes),
     _Gate("Passes With An Outcome", _passes_with_an_outcome),
     _Gate("Fails With An Outcome", _fails_with_an_outcome),
+    _Gate("Fails With Counts", _fails_with_counts),
     _Gate("Already Run", _must_not_run, already_run_by="some-pre-push-job"),
     _Gate("Fails With False", _fails_with_false),
     _Gate("Raises", _raises),
@@ -94,6 +105,9 @@ GATES = (
     _Gate("Owned By CI", _must_not_run, ci_owned_by="some.yml some-job"),
     _Gate("Passes Last", _passes),
 )
+
+#: The examined count and the finding count of the ``Fails With Counts`` row.
+FAILS_WITH_COUNTS = (7, 2)
 
 #: Rows the pre-push hook defers. Outside the hook they run and raise.
 DEFERRED = ("Already Run", "Owned By CI")
