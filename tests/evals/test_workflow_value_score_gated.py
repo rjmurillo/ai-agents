@@ -6,6 +6,7 @@ Expected values are worked by hand in each test, not read back from the module.
 from __future__ import annotations
 
 import json
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -16,6 +17,9 @@ from evals.workflow_value import wv_score_pairs as pairs
 from tests.evals.workflow_value_score_support import EVAL_DIR, row, tc
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
+
+if TYPE_CHECKING:
+    from evals.workflow_value.wv_types import Doc
 
 BAND = ws.Band(0.8, 1.25)
 PASS = {"a": True, "b": True}
@@ -73,7 +77,7 @@ def test_cost_tokens_prefers_an_integer_provider_count() -> None:
 
 
 def test_token_differences_counts_both_figures() -> None:
-    rows = [
+    rows: list[Doc] = [
         {"provider_tokens": 5, "tokens": 5},
         {"provider_tokens": 6, "tokens": 5},
         {"provider_tokens": 6, "tokens": None},
@@ -118,7 +122,7 @@ def test_read_pair_refuses_a_cost_built_under_another_acceptance() -> None:
 
 
 def _aa_costs(aa_tokens: int, acceptance: str) -> dict[ws.Key, ws.TrackCost]:
-    def cell(arm: str, tokens: int) -> list[ws.Doc]:
+    def cell(arm: str, tokens: int) -> list[Doc]:
         return [row(arm=arm, track="t1", rep=r, tokens=tokens, checks=PASS) for r in (1, 2, 3)]
 
     return ws.track_costs(cell("aa", aa_tokens) + cell("base", 100), acceptance)

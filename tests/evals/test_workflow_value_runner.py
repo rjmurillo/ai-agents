@@ -134,7 +134,7 @@ def test_execute_reads_the_backstop_limit_as_a_timeout(
     clock = iter([0.0, 500.0])
 
     monkeypatch.setattr(proc, "run_command", _late(b"{}\n", None, []))
-    monkeypatch.setattr(wv_run_exec.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr("evals.workflow_value.wv_run_exec.time.monotonic", lambda: next(clock))
     launch = wv_arms.Launch(["cli"], {}, None, None)
     code, timed_out, seconds = wv_run_exec.execute(launch, tmp_path, 100.0, tmp_path)
     verify_equal((code, timed_out, seconds), (None, True, 500.0))
