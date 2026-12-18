@@ -50,8 +50,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.validation import pre_pr_pool, pre_pr_pool_worker
+from scripts.validation import (
+    pre_pr_pool,
+    pre_pr_pool_stop,
+    pre_pr_pool_worker,
+)
 from scripts.validation.evidence import CheckOutcome, EvidenceState
+from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 
@@ -109,8 +114,8 @@ class TestRealWorkers:
     def test_a_worker_reports_its_own_run_time_not_the_wait_for_it() -> None:
         with _pool() as pool:
             pooled = pool.submit(gates.SLEEPS_BRIEFLY, _inline)
-            if not isinstance(pooled, pre_pr_pool.PooledGate):
-                pytest.fail("Expected pooled to be a pre_pr_pool.PooledGate")
+            if not isinstance(pooled, PooledGate):
+                pytest.fail("Expected pooled to be a PooledGate")
             expect(pooled.measured_seconds is None, "pooled.measured_seconds is None")
             # The caller asks late, as it does for a gate far down the order.
             time.sleep(gates.SLEEP_SECONDS * 4)
@@ -226,7 +231,7 @@ class TestPooledGate:
         future.set_result(
             pre_pr_pool_worker.GateRun(value=True, output="out\n", errors="err\n", seconds=12.5)
         )
-        pooled = pre_pr_pool.PooledGate(future, _inline, "Gate")
+        pooled = PooledGate(future, _inline, "Gate")
 
         expect(is_(pooled(), True), "pooled() is True")
         expect_equal(both.getvalue(), "err\nout\n")
@@ -240,14 +245,14 @@ class TestWorkerStart:
     def test_a_process_with_no_caller_is_left_alone() -> None:
         expect(multiprocessing.parent_process() is None, "multiprocessing.parent_process() is None")
 
-        pre_pr_pool_worker.watch_caller()
+        pre_pr_pool_stop.watch_caller()
 
     @staticmethod
     def test_it_adopts_the_state_the_caller_computed(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("SKIP_AUTOFIX", "0")
         adopted: list[tuple[str, ...]] = []
 
-        pre_pr_pool_worker.start_worker(
+        pre_pr_pool_stop.start_worker(
             lambda *state: adopted.append((*state, os.environ["SKIP_AUTOFIX"])),
             ("cache", "notes"),
         )
@@ -258,9 +263,9 @@ class TestWorkerStart:
     def test_it_starts_the_watch_even_without_state(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("SKIP_AUTOFIX", "0")
         started = threading.Event()
-        monkeypatch.setattr(pre_pr_pool_worker, "watch_caller", lambda _directory: started.set())
+        monkeypatch.setattr(pre_pr_pool_stop, "watch_caller", lambda _directory: started.set())
 
-        pre_pr_pool_worker.start_worker(None, ())
+        pre_pr_pool_stop.start_worker(None, ())
 
         expect(started.wait(timeout=5), "started.wait(timeout=5)")
 
@@ -313,7 +318,7 @@ class TestWorkerEntry:
     def test_outside_a_worker_the_sigterm_handler_is_left_alone() -> None:
         before = signal.getsignal(signal.SIGTERM)
 
-        with pre_pr_pool_worker.stop_on_sigterm():
+        with pre_pr_pool_stop.stop_on_sigterm():
             seen = signal.getsignal(signal.SIGTERM)
 
         expect_equal(seen, before)

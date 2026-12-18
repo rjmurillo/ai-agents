@@ -16,7 +16,9 @@ from types import SimpleNamespace
 import pytest
 
 from scripts.validation import pre_pr_pool as pool
+from scripts.validation import pre_pr_pool_deadline, pre_pr_pool_stop
 from scripts.validation import pre_pr_pool_worker as worker
+from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 
@@ -76,7 +78,7 @@ def test_large_output_streams_without_losing_line_endings(
     future: Future[worker.GateRun] = Future()
     future.set_result(run)
     expect(
-        is_(pool.PooledGate(future, _never_inline, "output", stderr=tmp_path / "stderr")(), True),
+        is_(PooledGate(future, _never_inline, "output", stderr=tmp_path / "stderr")(), True),
         "gate failed",
     )
     expect_equal(tuple(capfd.readouterr()), (content, content))
@@ -89,7 +91,7 @@ def test_deadline_stops_live_workers_on_read_or_shutdown(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, read: bool
 ) -> None:
     args = argparse.Namespace(quick=False, pid_dir=str(tmp_path))
-    monkeypatch.setattr(pool, "POOL_SECONDS", 3.0)
+    monkeypatch.setattr(pre_pr_pool_deadline, "POOL_SECONDS", 3.0)
     began = time.monotonic()
     startup_limit = 2
     wait_limit = 10
@@ -146,19 +148,19 @@ def test_each_pool_reads_the_callers_marker_policy(
 def test_timeout_keeps_completed_findings_and_duration(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(pool, "POOL_SECONDS", 0.0)
-    deadline = pool.PoolDeadline()
+    monkeypatch.setattr(pre_pr_pool_deadline, "POOL_SECONDS", 0.0)
+    deadline = pre_pr_pool_deadline.PoolDeadline()
     stalled: Future[worker.GateRun] = Future()
     ready: Future[worker.GateRun] = Future()
     ready.set_result(worker.GateRun(value=False, output="out\n", errors="finding\n", seconds=1.25))
     with pytest.raises(TimeoutError, match=r"deadline exceeded.*stalled"):
-        pool.PooledGate(stalled, _never_inline, "stalled", deadline)()
-    completed = pool.PooledGate(ready, _never_inline, "ready", deadline)
+        PooledGate(stalled, _never_inline, "stalled", deadline)()
+    completed = PooledGate(ready, _never_inline, "ready", deadline)
     expect(is_(completed(), False), "Lost completed failure")
     expect_equal(completed.measured_seconds, 1.25)
     expect_equal(tuple(capsys.readouterr()), ("out\n", "finding\n"))
     with pytest.raises(TimeoutError, match=r"interrupted.*pending"):
-        pool.PooledGate(stalled, _never_inline, "pending", deadline)()
+        PooledGate(stalled, _never_inline, "pending", deadline)()
     expect(deadline.expired, "Reading a completed result cleared the timeout")
 
 
@@ -170,7 +172,7 @@ def test_child_scan_continues_after_a_thread_exits(
     (live / "children").write_text("12345 12346", encoding="utf-8")
     with monkeypatch.context() as patch:
         patch.setattr(Path, "iterdir", lambda _root: iter((tmp_path / "gone", live)))
-        children = worker.child_pids()
+        children = pre_pr_pool_stop.child_pids()
     expect_equal(children, [12345, 12346])
 
 
@@ -180,13 +182,13 @@ def test_timeout_replays_bounded_stderr_in_order_and_cleans_files(
 ) -> None:
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     args = argparse.Namespace(quick=False, pid_dir=str(tmp_path), diagnostic=True)
-    monkeypatch.setattr(pool, "POOL_SECONDS", 3.0)
+    monkeypatch.setattr(pre_pr_pool_deadline, "POOL_SECONDS", 3.0)
     with pool.open_gate_pool(gates.REGISTRY, tmp_path, args, 2) as opened:
         if opened is None:
             pytest.fail("Expected a worker pool")
         stalled = opened.submit(gates.WAITS_TO_BE_KILLED, _never_inline, "stalled")
         completed = opened.submit(gates.WRITES_TO_STDERR, _never_inline, "completed")
-        with pytest.raises(pool.PoolTimeoutError):
+        with pytest.raises(pre_pr_pool_deadline.PoolTimeoutError):
             stalled()
         expect(is_(completed(), True), "Lost neighbor result")
         (directory,) = tmp_path.glob("pre-pr-*")

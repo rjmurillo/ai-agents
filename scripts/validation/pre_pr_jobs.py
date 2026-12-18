@@ -66,7 +66,9 @@ from base_fetch_lock import one_fetch_at_a_time
 # process finds ``run_gate`` and ``start_worker`` under that name. The module
 # holds no state that a gate reads, so a second module object does no harm.
 from scripts.validation.evidence import REASON_TIMEOUT, CheckOutcome
-from scripts.validation.pre_pr_pool import PoolTimeoutError, note, open_gate_pool
+from scripts.validation.pre_pr_pool import open_gate_pool
+from scripts.validation.pre_pr_pool_deadline import PoolTimeoutError
+from scripts.validation.pre_pr_pooled_gate import note
 
 if TYPE_CHECKING:
     import argparse

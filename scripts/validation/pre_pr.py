@@ -204,7 +204,8 @@ from scripts.validation.evidence import (
     exit_code_for,
     pre_pr_policy,
 )
-from scripts.validation.pre_pr_pool import PoolTimeoutError, TimesItself
+from scripts.validation.pre_pr_pool_deadline import PoolTimeoutError
+from scripts.validation.pre_pr_pooled_gate import TimesItself
 
 # The verdict reporters, extracted for the same size ceiling that produced
 # ``pre_pr_sequence`` (issue #3073). Package path, for the ``EvidenceState``
@@ -250,8 +251,8 @@ def run_validation(
     UNKNOWN does not. The exit code is decided in :func:`main` from the recorded
     outcomes, not from this return value.
 
-    A ``callback`` that is a ``pre_pr_pool.TimesItself`` and has a run time
-    after the call sets the recorded duration (``pre_pr_pool.PooledGate``).
+    A ``callback`` that is a ``pre_pr_pooled_gate.TimesItself`` and has a run time
+    after the call sets the recorded duration (``pre_pr_pooled_gate.PooledGate``).
     """
     if skip:
         outcome = CheckOutcome.skipped(

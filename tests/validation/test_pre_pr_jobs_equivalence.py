@@ -39,7 +39,8 @@ from typing import NamedTuple
 
 import pytest
 
-from scripts.validation import pre_pr, pre_pr_pool
+from scripts.validation import pre_pr
+from scripts.validation.pre_pr_pooled_gate import PooledGate
 from scripts.validation.pre_pr_state import ValidationState
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_equivalence_gates as table
@@ -91,8 +92,8 @@ def run(monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> _
             if jobs > 1:
                 expect(started, "started")
                 expect(
-                    all(isinstance(gate, pre_pr_pool.PooledGate) for gate in started.values()),
-                    "all(isinstance(gate, pre_pr_pool.PooledGate) for gate in started.values())",
+                    all(isinstance(gate, PooledGate) for gate in started.values()),
+                    "all(isinstance(gate, PooledGate) for gate in started.values())",
                 )
             runner = pre_pr_jobs.reading_started(pre_pr.run_validation, started)
             pre_pr_sequence.run_all_validations(REPO_ROOT, args, state, runner)

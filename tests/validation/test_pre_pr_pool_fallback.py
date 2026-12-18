@@ -40,6 +40,7 @@ import pytest
 
 from scripts.validation import pre_pr_pool, pre_pr_pool_worker
 from scripts.validation.evidence import CheckOutcome, GateResult
+from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 
@@ -93,8 +94,8 @@ class TestNoResultFromTheWorker:
             if pool is None:
                 pytest.fail("Expected a value for pool, got None")
             dying = pool.submit(gates.DIES, _inline, "Dying Gate")
-            if not isinstance(dying, pre_pr_pool.PooledGate):
-                pytest.fail("Expected dying to be a pre_pr_pool.PooledGate")
+            if not isinstance(dying, PooledGate):
+                pytest.fail("Expected dying to be a PooledGate")
 
             expect(dying() is _INLINE_VALUE, "dying() is _INLINE_VALUE")
 
@@ -339,7 +340,7 @@ class TestPooledGateWithoutAProcess:
     def test_a_cancelled_gate_runs_in_the_caller(capsys: pytest.CaptureFixture[str]) -> None:
         future: Future[pre_pr_pool_worker.GateRun] = Future()
         future.cancel()
-        pooled = pre_pr_pool.PooledGate(future, _inline, "Cancelled Gate")
+        pooled = PooledGate(future, _inline, "Cancelled Gate")
 
         expect(pooled() is _INLINE_VALUE, "pooled() is _INLINE_VALUE")
         expect(
@@ -356,7 +357,7 @@ class TestPooledGateWithoutAProcess:
 
         future: Future[pre_pr_pool_worker.GateRun] = Future()
         future.cancel()
-        pooled = pre_pr_pool.PooledGate(future, raises, "Cancelled Gate")
+        pooled = PooledGate(future, raises, "Cancelled Gate")
 
         with contextlib.suppress(ValueError):
             pooled()

@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.validation import pre_pr_pool_worker
+from scripts.validation import pre_pr_pool_stop
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-_SOONER_THAN_THE_HARD_EXIT = pre_pr_pool_worker.STOP_GRACE_SECONDS - 2
+_SOONER_THAN_THE_HARD_EXIT = pre_pr_pool_stop.STOP_GRACE_SECONDS - 2
 
 # A caller that starts two gates that never return, then waits to be killed.
 # The gate to start is the first argument.
@@ -49,7 +49,7 @@ import argparse, os, signal, sys, time
 from pathlib import Path
 os.setsid()
 os.chdir(sys.argv[2])
-from scripts.validation import pre_pr_pool
+from scripts.validation import pre_pr_pool, pre_pr_pool_deadline
 from tests.validation import pre_pr_pool_gates as gates
 
 args = argparse.Namespace(quick=False, pid_dir=os.environ[gates.PID_DIR_ENV])
@@ -59,11 +59,11 @@ if len(sys.argv) > 3:
     else:
         signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
     before = signal.pthread_sigmask(signal.SIG_BLOCK, [])
-    pre_pr_pool.POOL_SECONDS = 2.0
+    pre_pr_pool_deadline.POOL_SECONDS = 2.0
     try:
         with pre_pr_pool.open_gate_pool(gates.REGISTRY, Path.cwd(), args, 2) as pool:
             pool.submit(int(sys.argv[1]), lambda: False)()
-    except pre_pr_pool.PoolTimeoutError:
+    except pre_pr_pool_deadline.PoolTimeoutError:
         if before == signal.pthread_sigmask(signal.SIG_BLOCK, []):
             Path(args.pid_dir, "timed-out").touch()
     sys.exit()
@@ -150,7 +150,7 @@ def _caller(gate: int, pid_dir: Path, *extra: str) -> Generator[int, None, None]
 class TestWorkersEndWithTheCaller:
     """A killed hook must leave no worker behind.
 
-    Without the watch in ``pre_pr_pool_worker.watch_caller``, killing only
+    Without the watch in ``pre_pr_pool_stop.watch_caller``, killing only
     the caller leaves its resource tracker and its workers
     alive, and these tests fail.
     """

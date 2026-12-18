@@ -21,6 +21,9 @@ attribute), never a closure.
 A worker holds its gate's standard output and standard error and hands both
 back with the result (``pre_pr_pool_worker``). The caller writes them at the
 gate's place in the sequence, standard error first.
+
+``pre_pr_pool_deadline`` holds the one time limit of a run.
+``pre_pr_pooled_gate`` reads one gate's result at its place in the sequence.
 """
 
 from __future__ import annotations
@@ -29,33 +32,23 @@ import contextlib
 import logging
 import multiprocessing
 import os
-import shutil
-import signal
-import sys
 import tempfile
 import threading
-import time
 from collections.abc import Callable, Generator
 from concurrent.futures import Future, ProcessPoolExecutor
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, TypeVar, runtime_checkable
+from typing import TYPE_CHECKING
 
-from scripts.validation.pre_pr_pool_children import stop_recorded
-from scripts.validation.pre_pr_pool_worker import (
-    STREAM_LIMIT,
-    GateRun,
-    Registry,
-    WorkerArgs,
-    run_gate,
-    start_worker,
-)
+from scripts.validation.pre_pr_pool_deadline import PoolDeadline, PoolTimeoutError
+from scripts.validation.pre_pr_pool_stop import start_worker
+from scripts.validation.pre_pr_pool_worker import WorkerArgs, run_gate
+from scripts.validation.pre_pr_pooled_gate import PooledGate, note
 
 if TYPE_CHECKING:
     import argparse
-    from types import FrameType
-    from typing import TextIO
 
     from scripts.validation.evidence import GateResult
+    from scripts.validation.pre_pr_pool_worker import GateRun, Registry
 
 #: What ``worker_state`` returns: a function a worker can import, and its arguments.
 WorkerState = tuple[Callable[..., None] | None, WorkerArgs]
@@ -63,214 +56,6 @@ WorkerState = tuple[Callable[..., None] | None, WorkerArgs]
 
 _NO_STATE: WorkerState = (None, ())
 logger = logging.getLogger(__name__)
-
-# Reserve 30 s of the hook's 240 s run budget for cleanup and reporting.
-POOL_SECONDS = 210.0
-START_SECONDS = 30.0
-_T = TypeVar("_T")
-
-
-def _replay(stream: str | Path, destination: TextIO) -> None:
-    """Replay a short string or stream a large result from the pool directory."""
-    if isinstance(stream, str):
-        destination.write(stream)
-        return
-    with stream.open(encoding="utf-8", errors="replace", newline="") as source:
-        shutil.copyfileobj(source, destination, STREAM_LIMIT)
-    stream.unlink()
-
-
-def _stderr_tail(path: Path, label: str = "") -> None:
-    """Snapshot the flushed tail without waiting for an unfinished writer.
-
-    ``label`` is a note printed before a tail that is not empty.
-    """
-    try:
-        with path.open("rb") as source:
-            size = source.seek(0, os.SEEK_END)
-            source.seek(max(0, size - STREAM_LIMIT))
-            tail = source.read(min(size, STREAM_LIMIT))
-    except FileNotFoundError:
-        return  # A queued gate may never have started.
-    except OSError as error:
-        note(f"Cannot read interrupted worker stderr ({type(error).__name__}).")
-        return
-    if label and tail:
-        note(label)
-    if size > STREAM_LIMIT:
-        note(f"Interrupted worker stderr truncated to the last {STREAM_LIMIT} bytes.")
-    sys.stderr.write(tail.decode("utf-8", errors="replace"))
-
-
-class PoolTimeoutError(TimeoutError):
-    """A pool deadline expired without a gate completion time."""
-
-    def __init__(self, phase: str) -> None:
-        super().__init__(f"Worker pool deadline {phase}")
-
-
-class PoolDeadline:
-    """One deadline for startup, result waits and shutdown."""
-
-    def __init__(self) -> None:
-        self._end = time.monotonic() + POOL_SECONDS
-        self._expired = False
-
-    @property
-    def expired(self) -> bool:
-        """Whether a wait has already exceeded this pool's deadline."""
-        return self._expired
-
-    @contextlib.contextmanager
-    def startup(self) -> Generator[None, None, None]:
-        """Interrupt submit in the caller so it unwinds the executor lock.
-
-        A thread waiting to terminate the executor needs the same lock as
-        submit. Only the main thread can install the temporary alarm. Leave
-        periodic and earlier alarms alone and refuse that submission.
-
-        Yields:
-            One bounded call to the executor.
-
-        Raises:
-            RuntimeError: The caller cannot lend the startup alarm.
-        """
-
-        def interrupt(_signum: int, _frame: FrameType | None) -> None:
-            self._expired = True
-            message = "exceeded during startup"
-            raise PoolTimeoutError(message)
-
-        start = time.monotonic()
-        limit = min(START_SECONDS, self._end - start)
-        if limit <= 0:
-            interrupt(0, None)
-        if signal.SIGALRM in signal.pthread_sigmask(signal.SIG_BLOCK, []):
-            message = "Worker startup alarm is blocked"
-            raise RuntimeError(message)
-        prior = signal.getsignal(signal.SIGALRM)
-        remaining, interval = signal.getitimer(signal.ITIMER_REAL)
-        if prior is None or interval or 0 < remaining <= limit:
-            message = "Caller alarm conflicts with worker startup"
-            raise RuntimeError(message)
-        signal.signal(signal.SIGALRM, interrupt)
-        try:
-            signal.setitimer(signal.ITIMER_REAL, limit)
-            yield
-        finally:
-            signal.setitimer(signal.ITIMER_REAL, 0)
-            signal.signal(signal.SIGALRM, prior)
-            if remaining:
-                signal.setitimer(
-                    signal.ITIMER_REAL, max(1e-6, remaining - (time.monotonic() - start))
-                )
-
-    def read(self, future: Future[_T], name: str) -> _T:
-        """Wait only for the remaining time, even when the runner catches failures.
-
-        Returns:
-            The completed result.
-
-        Raises:
-            PoolTimeoutError: The pool ran out of time.
-        """
-        # The runner records the timeout and continues in sequence order.
-        # Later results may already hold diagnostics from completed gates.
-        remaining = 0.0 if self._expired else max(0.0, self._end - time.monotonic())
-        try:
-            return future.result(timeout=remaining)
-        except TimeoutError as exc:
-            if self._expired:
-                message = f"interrupted {name} before its result was available"
-            else:
-                message = f"exceeded while waiting for {name}"
-            self._expired = True
-            raise PoolTimeoutError(message) from exc
-
-
-def note(message: str) -> None:
-    """Print one ``NOTE:`` line on stderr; ``pre_pr_jobs`` prints its notes with it too."""
-    print(f"NOTE: {message}", file=sys.stderr)
-
-
-@runtime_checkable
-class TimesItself(Protocol):
-    """A gate callback that carries its own run time; ``None`` until it ran.
-
-    ``pre_pr.run_validation`` records that time in place of its own clock.
-    :class:`PooledGate` is the one implementation.
-    """
-
-    measured_seconds: float | None
-
-
-class PooledGate:
-    """A gate started in a worker; calling it waits, writes its output, and returns.
-
-    ``measured_seconds`` is the gate's own run time: in the worker, or in this
-    process when the worker had no result. It is ``None`` until the call.
-    ``pre_pr.run_validation`` records it in place of its own clock, which
-    would count only the wait.
-    """
-
-    def __init__(
-        self,
-        future: Future[GateRun],
-        inline: Callable[[], GateResult],
-        name: str,
-        deadline: PoolDeadline | None = None,
-        stderr: Path | None = None,
-    ) -> None:
-        self._deadline = deadline or PoolDeadline()
-        self._stderr = stderr
-        self._future = future
-        self._inline = inline
-        self._name = name
-        self.measured_seconds: float | None = None
-
-    def __call__(self) -> GateResult:
-        try:
-            run = self._deadline.read(self._future, self._name)
-        except Exception as lost:
-            # A stalled gate must fail, never start again in the caller.
-            if self._deadline.expired:
-                if self._stderr is not None:
-                    _stderr_tail(self._stderr)
-                raise
-            logger.debug("Lost worker result for %s", self._name, exc_info=True)
-            # A gate's own raise arrives as data in ``run.error``. A raise here
-            # is the transport: the worker died, the pool was stopped, or a
-            # result would not cross the process boundary. The gate has no
-            # result, so it runs here: a failed pool costs time, never a gate.
-            if self._stderr is not None:
-                # What the first run wrote is the only record of why it was lost.
-                _stderr_tail(
-                    self._stderr, f"{self._name}: standard error of the lost worker follows."
-                )
-                # A killed worker cannot stop its gate's children. One that
-                # still ran would overlap the run below, with no time limit.
-                if stopped := stop_recorded(self._stderr.with_suffix(".children")):
-                    note(f"{self._name}: stopped {stopped} child process(es) of the lost worker.")
-            why = f"{type(lost).__name__}: {lost}".splitlines()[0].removesuffix(": ")
-            note(
-                f"{self._name}: no result from its worker ({why}); "
-                "running the gate in this process."
-            )
-            start = time.monotonic()
-            try:
-                return self._inline()
-            finally:
-                self.measured_seconds = time.monotonic() - start
-        # Short stderr travels with the result. Keep the live file until
-        # delivery so a timeout during result transport can still read it.
-        if self._stderr is not None and isinstance(run.errors, str):
-            self._stderr.unlink(missing_ok=True)
-        _replay(run.errors, sys.stderr)
-        _replay(run.output, sys.stdout)
-        self.measured_seconds = run.seconds
-        if run.error is not None:
-            raise run.error
-        return run.value
 
 
 class GatePool:

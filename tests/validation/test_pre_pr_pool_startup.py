@@ -14,9 +14,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from scripts.validation import pre_pr
+from scripts.validation import pre_pr, pre_pr_pool_deadline
 from scripts.validation import pre_pr_pool as pool
 from scripts.validation import pre_pr_pool_worker as worker
+from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 
@@ -78,7 +79,7 @@ def test_launch_deadline_interrupts_a_blocked_submit_inside_the_executor_lock(
     executor.submit.side_effect = lambda *_args: stall()
     executor.terminate_workers.side_effect = terminate
     monkeypatch.setattr(pool, "ProcessPoolExecutor", Mock(return_value=executor))
-    monkeypatch.setattr(pool, "POOL_SECONDS", 0.1)
+    monkeypatch.setattr(pre_pr_pool_deadline, "POOL_SECONDS", 0.1)
     old = signal.getsignal(signal.SIGALRM)
     before = signal.getitimer(signal.ITIMER_REAL)
     began = time.monotonic()
@@ -112,7 +113,7 @@ def test_compact_worker_output_spills_and_cleans_the_worker_file(
     path.write_text(marker, encoding="utf-8", newline="")
     future: Future[worker.GateRun] = Future()
     future.set_result(worker.GateRun(value=passed, output=path, errors="", seconds=1.0))
-    callback = pool.PooledGate(future, lambda: False, "large")
+    callback = PooledGate(future, lambda: False, "large")
     disk = Mock(wraps=tempfile.TemporaryFile)
     monkeypatch.setattr(tempfile, "TemporaryFile", disk)
     state = pre_pr.ValidationState(compact=True)
@@ -130,10 +131,10 @@ def test_timeout_duration_is_reported_as_wait_time(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     state = pre_pr.ValidationState(compact=True)
-    monkeypatch.setattr(pool, "POOL_SECONDS", 0.0)
-    deadline = pool.PoolDeadline()
+    monkeypatch.setattr(pre_pr_pool_deadline, "POOL_SECONDS", 0.0)
+    deadline = pre_pr_pool_deadline.PoolDeadline()
     for name in ("expired", "interrupted"):
-        callback = pool.PooledGate(Future(), lambda: True, name, deadline)
+        callback = PooledGate(Future(), lambda: True, name, deadline)
         expect(not pre_pr.run_validation(name, state, callback), "Timeout accepted")
         expect("caller wait" in state.outcomes()[-1].detail, "Summary lacks duration source")
         text = capsys.readouterr().out

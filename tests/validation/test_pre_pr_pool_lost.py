@@ -36,8 +36,9 @@ from typing import TYPE_CHECKING
 import pytest
 import yaml
 
-from scripts.validation import pre_pr, pre_pr_pool
+from scripts.validation import pre_pr, pre_pr_pool, pre_pr_pool_deadline
 from scripts.validation.evidence import REASON_TIMEOUT, EvidenceState, aggregate, pre_pr_policy
+from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 from tests.validation.pre_pr_pool_helpers import INLINE_VALUE, has_ended, inline, wait_until
@@ -51,7 +52,7 @@ if TYPE_CHECKING:
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _ARGS = argparse.Namespace(quick=False)
 _POSIX = pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
-# The reserve that the comment on ``pre_pr_pool.POOL_SECONDS`` names.
+# The reserve that the comment on ``pre_pr_pool_deadline.POOL_SECONDS`` names.
 _CLEANUP_RESERVE_SECONDS = 30.0
 
 
@@ -61,7 +62,7 @@ def test_a_pool_whose_gates_all_have_results_closes_after_its_deadline(
     monkeypatch: pytest.MonkeyPatch, index: int
 ) -> None:
     limit = 3.0
-    monkeypatch.setattr(pre_pr_pool, "POOL_SECONDS", limit)
+    monkeypatch.setattr(pre_pr_pool_deadline, "POOL_SECONDS", limit)
     began = time.monotonic()
 
     with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 2) as pool:
@@ -140,9 +141,9 @@ def test_the_stderr_of_a_dead_worker_is_replayed_before_the_inline_run(
 def test_a_pool_timeout_in_a_gate_is_a_timeout_row_that_blocks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(pre_pr_pool, "POOL_SECONDS", 0.0)
+    monkeypatch.setattr(pre_pr_pool_deadline, "POOL_SECONDS", 0.0)
     state = pre_pr.ValidationState(compact=True)
-    stalled = pre_pr_pool.PooledGate(Future(), lambda: True, "stalled", pre_pr_pool.PoolDeadline())
+    stalled = PooledGate(Future(), lambda: True, "stalled", pre_pr_pool_deadline.PoolDeadline())
 
     expect(not pre_pr.run_validation("stalled", state, stalled), "A pool timeout was accepted")
 
@@ -160,9 +161,9 @@ def test_a_pool_timeout_outside_a_gate_still_leaves_a_summary(
         _root: Path, _args: argparse.Namespace
     ) -> Generator[dict[str, Callable[[], bool]], None, None]:
         if phase == "startup":
-            raise pre_pr_pool.PoolTimeoutError("exceeded during startup")
+            raise pre_pr_pool_deadline.PoolTimeoutError("exceeded during startup")
         yield {}
-        raise pre_pr_pool.PoolTimeoutError("exceeded while waiting for worker shutdown")
+        raise pre_pr_pool_deadline.PoolTimeoutError("exceeded while waiting for worker shutdown")
 
     def sequence(
         _root: Path, _args: argparse.Namespace, state: ValidationState, run: Callable[..., bool]
@@ -192,7 +193,7 @@ def test_the_pool_deadline_leaves_the_cleanup_reserve_in_the_hook_budget() -> No
 
     expect_equal(len(budgets), 1)
     expect(
-        pre_pr_pool.POOL_SECONDS + _CLEANUP_RESERVE_SECONDS <= budgets[0],
-        f"POOL_SECONDS {pre_pr_pool.POOL_SECONDS} leaves under "
+        pre_pr_pool_deadline.POOL_SECONDS + _CLEANUP_RESERVE_SECONDS <= budgets[0],
+        f"POOL_SECONDS {pre_pr_pool_deadline.POOL_SECONDS} leaves under "
         f"{_CLEANUP_RESERVE_SECONDS} s of the {budgets[0]} s budget",
     )

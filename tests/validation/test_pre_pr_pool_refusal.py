@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.validation import pre_pr_pool
+from scripts.validation import pre_pr_pool, pre_pr_pool_deadline
 from scripts.validation.evidence import CheckOutcome
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
@@ -199,7 +199,7 @@ class TestAStartThatRaises:
     ) -> None:
         starts = _Starts(2, EOFError("unexpected EOF"))
         starts.install(monkeypatch)
-        monkeypatch.setattr(pre_pr_pool, "POOL_SECONDS", 3.0)
+        monkeypatch.setattr(pre_pr_pool_deadline, "POOL_SECONDS", 3.0)
         args = argparse.Namespace(quick=False, pid_dir=str(tmp_path))
         began = time.monotonic()
         startup_limit = 2

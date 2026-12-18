@@ -2,9 +2,9 @@
 
 A gate's child process runs in a session of its own
 (``subprocess_runner._run_in_group``), so it does not end with its worker. A
-worker that gets SIGTERM stops its children itself (``pre_pr_pool_worker``). A
+worker that gets SIGTERM stops its children itself (``pre_pr_pool_stop``). A
 worker that the kernel kills cannot: SIGKILL, or the out-of-memory killer. Its
-gate then runs again in the caller (``pre_pr_pool.PooledGate``), and a child
+gate then runs again in the caller (``pre_pr_pooled_gate.PooledGate``), and a child
 that still ran would overlap that run with no time limit on it.
 
 So a worker writes down the children it has while a gate runs, and the caller
