@@ -68,6 +68,8 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 | `wv_run_plan.py` | The slot record, the run config, and the plan builder |
 | `wv_run_start.py` | The plan checks, the start checks, and the build of the arm assets |
 | `wv_run_exec.py` | Starts the model process, checks the arm, and flags an isolation hit |
+| `wv_isolation_probe.py` | The isolation probe of a run start (ADR-132 rule 4, properties 1 to 3): one jailed run per harness, no model, and the record `isolation-probe.json` |
+| `wv_isolation_probe_script.py` | The program that the probe runs in the jail in place of the CLI. Standard library only |
 | `wv_run_ident.py` | The sandbox folder name and the identity fields of an attempt |
 | `wv_attempts.py` | The void rule, the breaker, and the start checks |
 | `wv_budget.py` | The attempt budget of a slot, which the runner and the scorer share |

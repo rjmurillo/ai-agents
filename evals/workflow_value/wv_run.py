@@ -16,8 +16,12 @@ Usage:
         [--harness claude codex] [--arms base toolkit] [--fixtures duration] \
         [--tracks plan-feature] [--reps 1] [--workers 3] [--dry-run]
 
-Exit codes: 0 every slot is scored, 1 a slot is still void, 2 a config or start
-check failed or the filters select no slot, 3 the breaker stopped a harness, 130
+Every real start (not `--dry-run`) runs the isolation probe once for each harness of the plan
+after the start checks and before the first attempt (ADR-132 rule 4, `wv_isolation_probe.py`). It
+spends no token. It writes `<out>/isolation-probe.json`, and a failed probe stops the start.
+
+Exit codes: 0 every slot is scored, 1 a slot is still void, 2 a config, start, or isolation
+probe check failed or the filters select no slot, 3 the breaker stopped a harness, 130
 interrupted.
 
 An interrupt cancels the slots that did not start and returns 130. The slots in flight
@@ -46,6 +50,7 @@ from . import (
     wv_observe,
 )
 from .forge.atomic import atomic_write
+from .wv_isolation_probe import check_start as check_isolation
 from .wv_run_exec import arm_asserts, execute, isolation_hit
 from .wv_run_ident import _identity, _make_sandbox, opaque_name
 from .wv_run_launch import jailed_launch
@@ -286,8 +291,8 @@ def main(argv: list[str] | None = None) -> int:
     """Run the plan.
 
     Returns:
-        0 every slot scored, 1 a slot still void, 2 a config or start check failed or
-        the filters select no slot, 3 the breaker stopped a harness, 130 interrupted.
+        0 every slot scored, 1 a slot still void, 2 a config, start, or isolation probe check
+        failed or the filters select no slot, 3 the breaker stopped a harness, 130 interrupted.
     """
     args = _parser().parse_args(argv)
     args.protocol, args.out, args.cache = (
@@ -311,8 +316,13 @@ def main(argv: list[str] | None = None) -> int:
     if bind_errors:
         print_errors(bind_errors)
         return 2
+    protocol_sha256 = wv_freeze.sha256_file(args.protocol)
+    probe_errors = check_isolation(args.out, assets, slots, protocol_sha256)
+    if probe_errors:
+        print_errors(probe_errors)
+        return 2
     breaker = wv_attempts.Breaker(int(cfg["breaker_voids"]))
-    config = RunConfig(cfg, tasks, wv_freeze.sha256_file(args.protocol), breaker)
+    config = RunConfig(cfg, tasks, protocol_sha256, breaker)
     return _drive(slots, config, assets, args)
 
 
