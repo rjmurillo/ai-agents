@@ -491,3 +491,36 @@ def test_read_state_fails_instead_of_reporting_a_truncated_blocker_list() -> Non
     reply = {"blocked_by": _blocker_nodes(100), "blocked_by_total": 101}
     runner = FakeRunner(relationships=reply)
     expect_equal(read_state.main(["--issue", "7"], runner=runner), gh_runner.EXIT_EXTERNAL)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        ["--blocked-by", "0"],
+        ["--blocked-by", "-1"],
+        ["--blocked-by", "5", "--blocked-by", "0"],
+        ["--blocked-by", "abc"],
+        ["--parent", "0"],
+        ["--parent", "-1"],
+        ["--parent", "x"],
+    ],
+)
+@pytest.mark.parametrize("dry_run", [[], ["--dry-run"]])
+def test_a_nonpositive_relationship_number_is_a_usage_error_before_any_call(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], bad: list[str], dry_run: list[str]
+) -> None:
+    runner = FakeRunner()
+    expect_equal(_file(tmp_path, runner, *bad, *dry_run), 2)
+    expect_equal(runner.calls, [])
+    captured = capsys.readouterr()
+    expect_equal(captured.out, "")
+    expect("issue number" in captured.err or "invalid" in captured.err, captured.err)
+
+
+def test_positive_relationship_numbers_still_pass_a_dry_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runner = FakeRunner()
+    expect_equal(_file(tmp_path, runner, "--blocked-by", "1", "--parent", "9", "--dry-run"), 0)
+    expect_equal(runner.calls, [])
+    expect(json.loads(capsys.readouterr().out)["dry_run"], "dry run flag missing")

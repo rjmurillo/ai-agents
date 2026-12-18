@@ -58,6 +58,25 @@ STEP0_Q5 = "The Measured cost and Evidence sections of this issue."
 _STEP0_HEADING = re.compile(r"^[ \t]{0,3}##[ \t]+Step 0(?![.\w])", re.MULTILINE | re.IGNORECASE)
 
 
+def _issue_number(text: str) -> int:
+    """Parse an issue number for argparse, so a bad one is a usage error before any create.
+
+    Returns:
+        The number, 1 or more.
+
+    Raises:
+        argparse.ArgumentTypeError: ``text`` is not a whole number of 1 or more.
+    """
+    try:
+        number = int(text)
+    except ValueError:
+        number = 0
+    if number < 1:
+        message = f"issue number must be a whole number of 1 or more, got {text!r}"
+        raise argparse.ArgumentTypeError(message)
+    return number
+
+
 def _scope(args: argparse.Namespace) -> list[str]:
     owner = ["--owner", args.owner] if args.owner else []
     return [*owner, *(["--repo", args.repo] if args.repo else [])]
@@ -100,9 +119,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--body-file", required=True)
     parser.add_argument("--label", action="append", default=[], help="Extra label, repeatable")
     parser.add_argument(
-        "--blocked-by", action="append", type=int, default=[], help="Issue number, repeatable"
+        "--blocked-by",
+        action="append",
+        type=_issue_number,
+        default=[],
+        help="Issue number, repeatable",
     )
-    parser.add_argument("--parent", type=int, default=0, help="Parent issue number")
+    parser.add_argument("--parent", type=_issue_number, default=None, help="Parent issue number")
     parser.add_argument("--source", choices=("agent", "human"), default="agent")
     parser.add_argument("--owner", default="")
     parser.add_argument("--repo", default="")
