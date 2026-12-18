@@ -12,7 +12,7 @@ The same runner and snapshot measure an old commit and a new one.
 - Per issue: the status, the gate path (`count` or `rate`), the failed and total runs, and
   the fields a `needs_format` issue lacks.
 - `comment_derived_states`: statuses that came from a comment, that is an `attempted`
-  issue without the `factory-loop:attempted` label. The queue reads no comments after the
+  issue without the `friction:attempted` label. The queue reads no comments after the
   change, so the count is 0 by construction.
 
 ## Fixture

@@ -5,7 +5,7 @@ The runner imports ``scripts.factory.loop_queue`` from the checkout it lives in,
 same file measures an old commit and a new one. It prints the count per status and, for
 every issue, the status, the gate path, the missing fields, and the failed and total
 runs. ``comment_derived_states`` counts the statuses that came from a comment: an
-``attempted`` issue that does not carry the ``factory-loop:attempted`` label.
+``attempted`` issue that does not carry the ``friction:attempted`` label.
 
 Exit codes:
     0 - ok
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 ROOT = Path(__file__).resolve().parents[2]
-ATTEMPTED_LABEL = "factory-loop:attempted"
+ATTEMPTED_LABEL = "friction:attempted"
 EXIT_OK = 0
 EXIT_CONFIG = 2
 Item = dict[str, Any]
