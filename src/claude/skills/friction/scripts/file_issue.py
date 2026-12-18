@@ -15,7 +15,7 @@ edit``, which fails for a label the repository lacks, such as the first
 
 Blockers and parents go in native relationships, never in the body or a comment.
 Exit codes (ADR-035): 0 ok, 1 invalid, or the issue exists but a label or relationship
-is missing, 2 config, 3 external. After exit 3 the create outcome can be unknown (a
+is missing, 2 config, 3 external, 4 auth. After exit 3 the create outcome can be unknown (a
 timeout after GitHub made the issue): look for the issue before you retry.
 
 Assumption: ``new_issue.py`` requires ``--source`` and, for ``--source agent``,

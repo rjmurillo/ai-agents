@@ -5,7 +5,7 @@ never reads comments or the body: a comment is history, never the record.
 
 Importable: ``issue_state(labels, blocked_by_open, closed=False) -> State``. CLI: ``--issue N``
 prints ``{"state": ..., "blocked_by": [...], "labels": [...]}``.
-Exit codes (ADR-035): 0 ok, 1 invalid input, 2 config, 3 external.
+Exit codes (ADR-035): 0 ok, 2 config or usage, 3 external, 4 auth.
 """
 
 from __future__ import annotations
@@ -36,7 +36,6 @@ finally:
     sys.path.remove(_HERE)
 
 EXIT_OK = 0
-EXIT_INVALID = 1
 
 # Precedence order: "closed" first, then "blocked", then the first matching label.
 LABEL_STATES = (

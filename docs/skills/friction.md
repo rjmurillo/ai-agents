@@ -32,7 +32,13 @@ The agent writes the body to schema v1, runs `file_issue.py`, and passes `--bloc
 {"valid": false, "errors": ["missing section: ## Evidence"], "unmeasured": false, "labels": ["friction"]}
 ```
 
-`file_issue.py` validates first and creates nothing when the body is invalid. Then it creates the issue, applies the labels you pass plus `friction` (and `friction:unmeasured` when the cost is unmeasured) with `set_issue_labels.py`, which creates a label the repository lacks, sets each native relationship, and reads the relationships back. A label or relationship step that fails, or a relationship that is missing, exits 1 and prints the created issue number.
+`file_issue.py` validates first and creates nothing when the body is invalid. Then it runs three steps:
+
+1. It creates the issue.
+2. It sets each native relationship and reads the relationships back.
+3. When every requested relationship is there, it applies the labels you pass plus `friction` (and `friction:unmeasured` when the cost is unmeasured) with `set_issue_labels.py`, which creates a label the repository lacks.
+
+The labels put the issue in the factory queue, so an issue with a missing blocker stays out of it. A relationship or label step that fails, or a relationship that is missing, exits 1 and prints the created issue number.
 
 `read_state.py --issue N` prints `{"state": ..., "blocked_by": [...], "labels": [...]}`. It reads the issue state, labels, and relationships only, never comments. State precedence: `closed` (the issue is closed), `blocked`, `unmeasured`, `needs-format`, `attempted`, `below-threshold`, `open`.
 
@@ -43,7 +49,7 @@ Labels:
 | `friction` | Every friction issue. |
 | `friction:unmeasured` | Cost is unmeasured. The loop does not work the issue. |
 | `friction:needs-format` | The body fails schema v1. |
-| `friction:below-threshold` | Too few failed runs: under 10, and under 50% of at least 5. |
+| `friction:below-threshold` | Neither gate path holds. A finding qualifies with at least 10 failed runs, or with at least 5 total runs and a failure rate of 50% or more. Four failures in four runs is below threshold. |
 | `friction:attempted` | The loop tried and opened no PR. |
 
 ## Advanced use
@@ -54,7 +60,7 @@ Schema v1 needs a header (`Friction class` and `Scan window` lines) and four sec
 
 State lives in native fields. A blocker is a GitHub issue dependency (`--blocked-by`), a decomposition is a sub-issue, and any other state is a label from the table above. A line such as `Blocked by #123`, or an HTML comment holding `blocked`, `attempt`, or `state`, fails validation. The identity line `<!-- friction-key: ... -->` stays allowed.
 
-Exit codes: 0 ok, 1 invalid or the issue exists with a label or relation missing, 2 config or usage, 3 external (the create outcome can be unknown: look for the issue before you retry).
+Exit codes: 0 ok, 1 invalid or the issue exists with a label or relation missing, 2 config or usage, 3 external (the create outcome can be unknown: look for the issue before you retry), 4 auth.
 
 ## Where it runs
 

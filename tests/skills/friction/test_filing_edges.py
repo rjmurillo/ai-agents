@@ -9,7 +9,7 @@ import pytest
 
 from tests.lib.expectations import expect, expect_equal
 from tests.skills.friction.fake_runner import FakeRunner, file_with
-from tests.skills.friction.skill_modules import gh_runner
+from tests.skills.friction.skill_modules import gh_runner, read_state
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -135,3 +135,17 @@ def test_ordinary_and_matching_labels_still_file(
     extra = [arg for label in labels for arg in ("--label", label)]
     expect_equal(file_with(tmp_path, runner, "--source", source, *extra), 0)
     expect("new_issue.py" in runner.scripts(), "the issue was not created")
+
+
+def test_an_auth_failure_on_create_exits_four(tmp_path: Path) -> None:
+    # ADR-035: auth stays 4, apart from 3, so the caller fixes its login and does not retry.
+    runner = FakeRunner()
+    runner.fail["new_issue.py"] = gh_runner.RunResult(4, "", "gh auth: not logged in")
+    expect_equal(file_with(tmp_path, runner), 4)
+    expect_equal(runner.scripts(), ["new_issue.py"])
+
+
+def test_an_auth_failure_in_read_state_exits_four() -> None:
+    runner = FakeRunner()
+    runner.fail["get_issue_context.py"] = gh_runner.RunResult(4, "", "gh auth: not logged in")
+    expect_equal(read_state.main(["--issue", "7"], runner=runner), 4)
