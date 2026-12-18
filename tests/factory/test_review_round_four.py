@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, NoReturn, cast
 
 import pytest
 import yaml
@@ -13,7 +13,6 @@ from scripts.ci import merge_tree_materialization as mtm
 from scripts.factory import improvement_loop as cli
 from scripts.factory import (
     loop_config,
-    loop_core,
     loop_ledger,
     loop_paths,
     loop_queue,
@@ -46,6 +45,7 @@ from tests.factory.factory_helpers import (
 from tests.factory.paths_helpers import commit, feature, init_repo, run_check_paths, write
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 CADENCE = CONFIG["cadence_minutes"]
@@ -169,18 +169,18 @@ def test_comma_grouped_counts_and_a_sentence_period_still_parse() -> None:
 
 def test_deeply_nested_json_is_a_value_error() -> None:
     # The depth at which the decoder recurses out depends on the C stack size,
-    # so the real input asserts only the exception type on every platform.
-    with pytest.raises(ValueError):
+    # so the real input accepts either decoder message.
+    with pytest.raises(ValueError, match="nested too deeply|Expecting value"):
         load_json_strict("[" * 100000)
 
 
 def test_a_recursion_error_maps_to_a_nesting_value_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def recurse_out(*_args: object, **_kwargs: object) -> object:
+    def recurse_out(_text: str, **_hooks: Callable[[str], float]) -> NoReturn:
         raise RecursionError
 
-    monkeypatch.setattr(loop_core.json, "loads", recurse_out)
+    monkeypatch.setattr(json, "loads", recurse_out)
     with pytest.raises(ValueError, match="nested too deeply"):
         load_json_strict("[]")
 
