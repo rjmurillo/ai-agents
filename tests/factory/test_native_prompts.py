@@ -327,10 +327,12 @@ def test_a_failed_link_reads_the_relationships_before_the_retry_and_the_close() 
         "When a relationship read itself fails, the link state is unknown: do not close the "
         "prerequisite",
     )
-    close = text.rindex("Close the prerequisite you just filed")
+    first_read = text.index("read the finding's relationships with the step 1 command")
+    retry = text.index("run the link command once more with the same target")
     second_read = text.index("read the relationships again the same way")
+    close = text.rindex("Close the prerequisite you just filed")
     check_flag(
-        text.index("A link can land") < second_read < close,
-        "both reads before close",
+        first_read < retry < second_read < close,
+        "first read, retry, second read, close",
         expected=True,
     )
