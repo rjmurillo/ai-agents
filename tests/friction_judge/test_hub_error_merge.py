@@ -89,3 +89,34 @@ def test_distinct_classes_and_providers_stay_separate_findings() -> None:
     findings = hub.error_findings(rows, {"codex": 100, "other": 50})
     expect_equal(len(findings), 3)
     expect_equal(sorted(f.counts["failed_runs"] for f in findings), [12, 12, 12])
+
+
+def _failover(provider: str, n: int, ids: list[str]) -> HubRow:
+    row: dict[str, str | int | list[str]] = {
+        "provider": provider,
+        "n": n,
+        "retries": n * 5,
+        "sessions": 2,
+        "first": "2026-12-12 00:00:00",
+        "last": "2026-12-13 00:00:00",
+        "ids": ids,
+    }
+    return cast("HubRow", row)
+
+
+def test_failover_providers_that_differ_by_case_merge_into_one_finding() -> None:
+    rows = [_failover("Codex", 3, ["a", "b"]), _failover("codex", 9, ["b", "c"])]
+    findings = hub.failover_findings(rows, {"Codex": 30, "codex": 100})
+    refuse_duplicate_keys(f.key for f in findings)
+    [finding] = findings
+    expect_equal(finding.key, "hub:failover:codex")
+    expect_equal((finding.counts["failed_runs"], finding.counts["total_runs"]), (12, 130))
+    expect_equal((finding.counts["retries"], finding.cost.value), (60, 60))
+    expect_equal(finding.ids, ["a", "b", "c"])
+    expect_conforms(finding)
+
+
+def test_distinct_failover_providers_stay_separate_findings() -> None:
+    rows = [_failover("codex", 9, ["a"]), _failover("claude", 9, ["b"])]
+    findings = hub.failover_findings(rows, {"codex": 100, "claude": 100})
+    expect_equal([f.key for f in findings], ["hub:failover:codex", "hub:failover:claude"])

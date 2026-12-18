@@ -324,40 +324,58 @@ def failover_rows(query: Query, start: str, end: str, min_retries: int) -> list[
     return query(_bind(FAILOVER_SQL, window=_window(start, end), min_retries=int(min_retries)))
 
 
+def _failover_key(row: HubRow) -> str:
+    return f"hub:failover:{slug(_clean(row['provider'] or 'none'), 16)}"
+
+
+def _failover_finding(key: str, members: list[HubRow], totals: Mapping[str, int]) -> Finding:
+    # The members share one key: provider names that differ only in case or punctuation.
+    # Their counts add. Sessions add as an upper bound, as in ``_error_finding``.
+    lead = max(members, key=lambda row: int(row["n"]))
+    provider = _clean(lead["provider"] or "none")
+    retried = sum(int(row["n"]) for row in members)
+    retries = sum(int(row["retries"]) for row in members)
+    return Finding(
+        key=key,
+        friction_class="model-provider",
+        title=f"hub retries {provider} requests on a second attempt",
+        source="hub",
+        cost=Cost(unit="retries", value=retries),
+        root_cause=(
+            "The first upstream attempt failed and the hub retried. "
+            "Check account cooldowns and provider status."
+        ),
+        fix_detail=f"{provider} failover",
+        counts={
+            "failed_runs": retried,
+            "total_runs": _requests_to_any(totals, {row["provider"] or "" for row in members}),
+            "retried_requests": retried,
+            "retries": retries,
+            "sessions": sum(int(row["sessions"]) for row in members),
+        },
+        first_seen=_iso(min(row["first"] for row in members)),
+        last_seen=_iso(max(row["last"] for row in members)),
+        ids=list(dict.fromkeys(i for row in members for i in row["ids"] if i)),
+    )
+
+
 def failover_findings(rows: list[HubRow], totals: Mapping[str, int]) -> list[Finding]:
-    """One finding per provider row from ``failover_rows``.
+    """One finding per failover key in ``rows`` (from ``failover_rows``).
 
     The run rate is the retried requests over the requests to that provider,
     from ``totals`` (``provider_totals`` over ``FAILOVER_TABLE``) read after ``rows``.
     A provider with no known total is refused: ``Finding`` raises ``FindingCountsError``.
 
+    Rows whose providers share a key (``Codex`` and ``codex``) merge into one finding,
+    and their counts add, so ``refuse_duplicate_keys`` never refuses the plan.
+
     Returns:
-        The findings, in row order.
+        The findings, in the order of each key's first row.
     """
+    keys = [_failover_key(row) for row in rows]
     return [
-        Finding(
-            key=f"hub:failover:{slug(_clean(row['provider'] or 'none'), 16)}",
-            friction_class="model-provider",
-            title=f"hub retries {_clean(row['provider'] or 'none')} requests on a second attempt",
-            source="hub",
-            cost=Cost(unit="retries", value=int(row["retries"])),
-            root_cause=(
-                "The first upstream attempt failed and the hub retried. "
-                "Check account cooldowns and provider status."
-            ),
-            fix_detail=f"{_clean(row['provider'] or 'none')} failover",
-            counts={
-                "failed_runs": int(row["n"]),
-                "total_runs": _requests_to(totals, row["provider"] or ""),
-                "retried_requests": int(row["n"]),
-                "retries": int(row["retries"]),
-                "sessions": int(row["sessions"]),
-            },
-            first_seen=_iso(row["first"]),
-            last_seen=_iso(row["last"]),
-            ids=[i for i in row["ids"] if i],
-        )
-        for row in rows
+        _failover_finding(key, [r for r, k in zip(rows, keys, strict=True) if k == key], totals)
+        for key in dict.fromkeys(keys)
     ]
 
 
