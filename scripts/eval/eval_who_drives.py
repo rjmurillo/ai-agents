@@ -28,8 +28,9 @@ Guards on `run`:
       CLAUDE_CODE_USE_* cloud switch): refuse (exit 4). Runs go through the
       CLI's subscription login only. Every call also passes
       `--setting-sources ""`, so no settings file can add an apiKeyHelper.
-    - `claude auth status` must report a claude.ai subscription login before
-      the first cell (exit 4).
+    - The cells need a subscription credential before the first cell (exit 4):
+      CLAUDE_CODE_OAUTH_TOKEN, or a claude.ai login in `claude auth status`.
+      Each record stores which one in `login_source`.
     - `--ceiling-usd` is required and is a best-effort stop. Before each cell,
       stop (exit 1) when the spend so far, plus the most expensive cell so
       far, would pass it. One cell can still cost more than that estimate.
@@ -84,6 +85,7 @@ import statistics
 import sys
 import time
 from collections import Counter
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -131,6 +133,9 @@ METERED_ENV = (
     "ANTHROPIC_CUSTOM_HEADERS",
 )
 CLOUD_SWITCH_PREFIX = "CLAUDE_CODE_USE_"
+# A subscription token. Claude Code uses it before the stored login, so when it
+# is set, it is the credential the cells run on.
+SUBSCRIPTION_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
 # No settings file (so no apiKeyHelper, hook, or permission rule) and no MCP
 # server reaches a cell. Same flags as scripts/eval/_claude_cli.py.
 ISOLATION_ARGS = (
@@ -169,7 +174,30 @@ HELPER_USAGE = {
 }
 # Flags that write files or run repository commands. Denied to the agent and
 # refused in a pipeline step.
-FORBIDDEN_HELPER_FLAGS = ("--out", "--allow-commands", "--allow-in-repo")
+# The import flags read files the eval did not provide, so they are denied too.
+FORBIDDEN_HELPER_FLAGS = (
+    "--out",
+    "--allow-commands",
+    "--allow-in-repo",
+    "--prs-json",
+    "--dispositions-json",
+    "--sessions-json",
+    "--hosted-json",
+    "--sweep-json",
+    "--authored",
+)
+# `--repo` must stay `.`, the checkout. These deny the forms that leave it: an
+# `=` value, an absolute, home, parent, or variable path, and a second --repo
+# (argparse keeps the last one).
+HELPER_REPO_DENY = (
+    "*--repo=*",
+    "*--repo /*",
+    "*--repo ~*",
+    "*--repo ..*",
+    "*--repo ./*",
+    "*--repo $*",
+    "*--repo *--repo*",
+)
 
 READ_ONLY_TOOLS = (
     "Read",
@@ -191,6 +219,11 @@ DISALLOWED_TOOLS = (
         f"Bash({HELPER_INTERPRETER} {path} *{flag}*)"
         for path in HELPER_SCRIPTS.values()
         for flag in FORBIDDEN_HELPER_FLAGS
+    ),
+    *(
+        f"Bash({HELPER_INTERPRETER} {path} {pattern})"
+        for path in HELPER_SCRIPTS.values()
+        for pattern in HELPER_REPO_DENY
     ),
 )
 
@@ -228,6 +261,10 @@ def _helper_step_problems(step: JsonObject) -> list[str]:
     args = step.get("args")
     if not _is_text_list(args):
         problems.append("helper step needs a list of string 'args'")
+    arg_list = [a for a in args if isinstance(a, str)] if isinstance(args, list) else []
+    repos = [b for a, b in pairwise(arg_list) if a == "--repo"]
+    if repos != ["."]:
+        problems.append(f"helper step needs exactly one '--repo .', got {repos}")
     problems += [
         f"helper step passes forbidden flag {arg!r}"
         for arg in (args if isinstance(args, list) else [])
@@ -733,7 +770,7 @@ def _preflight(args: argparse.Namespace) -> tuple[int, str]:
         (args.reps < 1, 2, "--reps must be >= 1"),
         (claude is None, 3, "claude CLI not found"),
         (
-            bool(claude) and not subscription_login(str(claude)),
+            bool(claude) and login_source(str(claude)) is None,
             4,
             (
                 "`claude auth status` does not report a claude.ai subscription login. "
@@ -751,6 +788,19 @@ def subscription_login(executable: str) -> bool:
         True when `claude auth status` reports a claude.ai subscription login.
     """
     return bool(claude_login_probe(executable, os.environ))
+
+
+def login_source(executable: str) -> str | None:
+    """Name the subscription credential the cells will use.
+
+    Returns:
+        "env-oauth-token" when CLAUDE_CODE_OAUTH_TOKEN is set (the CLI uses it
+        first), "stored-login" when `claude auth status` reports a claude.ai
+        login, else None.
+    """
+    if os.environ.get(SUBSCRIPTION_ENV):
+        return "env-oauth-token"
+    return "stored-login" if subscription_login(executable) else None
 
 
 def _checkout_refusal(checkout: Path, tasks_path: Path, data: JsonObject) -> tuple[int, str]:
@@ -948,7 +998,12 @@ def _run_locked(
 ) -> int:
     tasks, conditions = _selection(args, data)
     prior = _prior_records(out_path)
-    identity = {"model": args.model, "checkout_head": head, "inputs_sha": inputs_sha(data)}
+    identity = {
+        "model": args.model,
+        "checkout_head": head,
+        "inputs_sha": inputs_sha(data),
+        "login_source": login_source(str(shutil.which("claude"))),
+    }
     marker = out_path.with_name(IN_FLIGHT_FILE)
     if marker.exists():
         print(
@@ -1007,6 +1062,7 @@ def _extra_field_problems(rec: JsonObject) -> list[str]:
     checks = [
         (isinstance(rec.get("run_id"), str), "'run_id' must be a string"),
         (isinstance(rec.get("inputs_sha"), str), "'inputs_sha' must be a string"),
+        (isinstance(rec.get("login_source"), str), "'login_source' must be a string"),
         (_is_count(rec.get("rep")), "'rep' must be a count"),
         (_is_count(rec.get("wrong_turns")), "'wrong_turns' must be a count"),
         (rec.get("condition") in CONDITIONS, f"unknown condition {rec.get('condition')!r}"),
@@ -1047,7 +1103,9 @@ def _identity_problems(records: list[JsonObject], base_commit: str | None) -> li
     )
     heads = sorted({r["checkout_head"] for r in records})
     inputs = sorted({r["inputs_sha"] for r in records})
+    logins = sorted({str(r["login_source"]) for r in records})
     checks = [
+        (len(logins) > 1, f"runs mix login sources {logins}"),
         (len(inputs) > 1, f"runs mix task inputs {inputs}"),
         (len(models) > 1, f"runs mix models {models}"),
         (len(observed) > 1, f"runs observed different models {[list(o) for o in observed]}"),
@@ -1061,6 +1119,10 @@ def _identity_problems(records: list[JsonObject], base_commit: str | None) -> li
 
 
 def _rep_problems(records: list[JsonObject]) -> list[str]:
+    cells = Counter((r["task"], r["condition"], r["rep"]) for r in records)
+    repeated = sorted(f"{t}/{c}/rep{n}" for (t, c, n), k in cells.items() if k > 1)
+    if repeated:
+        return [f"duplicate records for {', '.join(repeated)}"]
     counts = Counter((r["task"], r["condition"]) for r in records)
     if len(set(counts.values())) <= 1:
         return []

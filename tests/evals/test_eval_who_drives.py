@@ -69,6 +69,7 @@ def _subscribed(_executable: str) -> bool:
 @pytest.fixture(autouse=True)
 def _no_metered_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(wd, "subscription_login", _subscribed)
+    monkeypatch.delenv(wd.SUBSCRIPTION_ENV, raising=False)
     for name in wd.METERED_ENV:
         monkeypatch.delenv(name, raising=False)
     for name in [n for n in wd.os.environ if n.startswith(wd.CLOUD_SWITCH_PREFIX)]:
@@ -190,6 +191,9 @@ BAD_SCHEMAS = [
     (_task_edit(0, _set("gps_steps", [])), "gps_steps"),
     (_step_edit(_set("helper", "rm")), "unknown helper"),
     (_step_edit(_set("helper", [])), "unknown helper"),
+    (_step_edit(lambda s: s["args"].extend(["--prs-json", "x.json"])), "forbidden flag"),
+    (_step_edit(lambda s: s["args"].extend(["--repo", "/srv/other"])), "exactly one '--repo .'"),
+    (_step_edit(lambda s: s["args"].__setitem__(2, "..")), "exactly one '--repo .'"),
     (_step_edit(lambda s: s["args"].extend(["--out", "x.json"])), "forbidden flag"),
     (_step_edit(lambda s: s["args"].append("--out=x.json")), "forbidden flag"),
     (_task_edit(1, lambda t: t["pipeline_steps"].reverse()), "only the last pipeline step"),
@@ -239,6 +243,17 @@ def test_disallowed_tools_cover_writes_and_helper_write_flags() -> None:
     _expect("write tools denied", ok={"Edit", "MultiEdit", "Write", "NotebookEdit"} <= denied)
     for path in wd.HELPER_SCRIPTS.values():
         for flag in ("--out", "--allow-commands", "--allow-in-repo"):
+            rule = f"Bash({wd.HELPER_INTERPRETER} {path} *{flag}*)"
+            _expect(f"{rule} denied", ok=rule in denied)
+
+
+def test_disallowed_tools_keep_the_helper_in_the_checkout() -> None:
+    denied = set(wd.DISALLOWED_TOOLS)
+    for path in wd.HELPER_SCRIPTS.values():
+        for pattern in ("*--repo /*", "*--repo ..*", "*--repo *--repo*", "*--repo=*"):
+            rule = f"Bash({wd.HELPER_INTERPRETER} {path} {pattern})"
+            _expect(f"{rule} denied", ok=rule in denied)
+        for flag in ("--prs-json", "--hosted-json", "--authored"):
             rule = f"Bash({wd.HELPER_INTERPRETER} {path} *{flag}*)"
             _expect(f"{rule} denied", ok=rule in denied)
 
@@ -316,6 +331,15 @@ def test_run_refuses_a_cli_without_a_subscription_login(
     monkeypatch.setattr(wd, "invoke_cli", _refuse_model_call)
     _expect_equal(wd.main(_run_args(clone, tmp_path, "--ceiling-usd", "5")), 4, "exit")
     _expect_in("claude.ai subscription login", capsys.readouterr().err, "refusal")
+
+
+def test_login_source_prefers_the_exported_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    _expect_equal(wd.login_source(FAKE_CLI), "stored-login", "stored login")
+    monkeypatch.setenv(wd.SUBSCRIPTION_ENV, "set-by-test")
+    monkeypatch.setattr(wd, "subscription_login", _not_subscribed)
+    _expect_equal(wd.login_source(FAKE_CLI), "env-oauth-token", "exported token")
+    monkeypatch.delenv(wd.SUBSCRIPTION_ENV)
+    _expect("no credential", ok=wd.login_source(FAKE_CLI) is None)
 
 
 def test_subscription_login_uses_the_repo_probe(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -808,6 +832,7 @@ def _record(
         "is_error": False,
         "observed_models": OBSERVED,
         "inputs_sha": wd.inputs_sha(REAL),
+        "login_source": "stored-login",
     }
     return record | overrides
 
@@ -934,6 +959,23 @@ def test_score_refuses_confounded_runs(
     code, out = _score(tmp_path, [*_matrix(), *_matrix(rep=1)[:-1], odd])
     _expect_equal((code, out.exists()), (2, False), "exit and report")
     _expect_in(message, capsys.readouterr().err, "refusal")
+
+
+def test_score_refuses_duplicate_records(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, _ = _score(tmp_path, [*_matrix(), *_matrix()])
+    _expect_equal(code, 2, "exit")
+    _expect_in("duplicate records", capsys.readouterr().err, "refusal")
+
+
+def test_score_refuses_mixed_login_sources(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    records = _matrix()
+    records[0]["login_source"] = "env-oauth-token"
+    _expect_equal(_score(tmp_path, records)[0], 2, "exit")
+    _expect_in("mix login sources", capsys.readouterr().err, "refusal")
 
 
 def test_score_refuses_unequal_reps(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

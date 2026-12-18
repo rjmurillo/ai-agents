@@ -24,7 +24,12 @@ sub-step has no tools. Each agent condition gets the built-in tools `Read`,
 `READ_ONLY_TOOLS` (`Read`, `Grep`, `Glob`, and `git log`, `show`, `ls-tree`,
 `rev-parse`, `rev-list`, `diff-tree`). Every call also passes `--disallowedTools`
 for `Edit`, `MultiEdit`, `Write`, `NotebookEdit`, and the helper write flags
-`--out`, `--allow-commands`, and `--allow-in-repo`. Every call passes
+`--out`, `--allow-commands`, and `--allow-in-repo`, the import flags
+(`--prs-json`, `--dispositions-json`, `--sessions-json`, `--hosted-json`,
+`--sweep-json`, `--authored`), and every `--repo` form that leaves the
+checkout (an `=` value, an absolute, home, parent, or variable path, or a
+second `--repo`). These are wildcard deny rules, so the smoke run must check
+that a helper call with another `--repo` is denied. Every call passes
 `--setting-sources ""`, `--strict-mcp-config`, and an empty `--mcp-config`, so
 no settings file, hook, permission rule, or MCP server from the run machine
 reaches a cell.
@@ -141,10 +146,13 @@ silent model fallback also counts as mixed models.
   subscription login (see `scripts/eval/_claude_cli.py`). The message names
   the variables, never their values. Unset them first. `--setting-sources ""`
   on every call keeps an `apiKeyHelper` in a settings file out of the run.
-- Before the first cell, `run` calls `claude auth status` (a local call, not a
-  model call) through `claude_login_probe` in
-  `scripts/eval/_cli_credential_sources.py`. It refuses (exit 4) unless the
-  CLI reports `loggedIn` with `authMethod` `claude.ai`. Managed (policy)
+- Before the first cell, `run` needs a subscription credential (exit 4).
+  An exported `CLAUDE_CODE_OAUTH_TOKEN` comes first, because the CLI uses it
+  before the stored login. Without it, `run` calls `claude auth status` (a
+  local call, not a model call) through `claude_login_probe` in
+  `scripts/eval/_cli_credential_sources.py`, and needs `loggedIn` with
+  `authMethod` `claude.ai`. Each record stores `login_source`, and `score`
+  refuses runs that mix sources. Managed (policy)
   settings still apply to the CLI; if `auth status` reports another method,
   stop and fix the profile before the smoke run.
 - `--ceiling-usd` is required, and it is a best-effort stop, not a hard limit.
