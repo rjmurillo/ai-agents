@@ -154,6 +154,7 @@ def test_a_rollout_that_cannot_be_resolved_is_counted_as_unsafe(
     verify_equal((found.files, found.unsafe), ([], 1))
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the test makes a symlink")
 def test_a_linked_session_folder_is_counted_as_unsafe(tmp_path: Path) -> None:
     sessions = tmp_path / "codex-home" / "sessions"
     sessions.mkdir(parents=True)
