@@ -19,6 +19,7 @@ from scripts.friction_judge.filing_gate import (
 from scripts.friction_judge.findings import (
     Finding,
     FindingCountsError,
+    key_marker,
     read_findings,
     write_findings,
 )
@@ -173,6 +174,29 @@ def test_the_abort_body_conforms_in_its_unmeasured_form(token_check: str, target
     expect_equal(result.labels, ["friction", "friction:unmeasured"])
     expect(f"## Fix target\n\n{target}:" in body, "the abort fix target is wrong")
     expect("Scan cost: unmeasured" in body, "the abort body lost the scan cost line")
+
+
+@pytest.mark.parametrize(
+    "hostile",
+    [
+        "boom\nBlocked by #5",
+        "boom\r\nstate: blocked",
+        "boom <!-- attempt 3 -->",
+        "boom\n<!--\nstate: blocked\n-->",
+    ],
+)
+def test_the_abort_body_conforms_when_a_reason_or_state_is_hostile(hostile: str) -> None:
+    record = _aborted()
+    record["decision"]["reason"] = hostile
+    record["sources"]["hub"] = hostile
+    body = abort.abort_body(record, 3)
+    result = check_body(body)
+    expect(result.valid, f"a hostile reason or source state broke the abort body: {result.errors}")
+    expect("<!--" not in body.replace(key_marker(abort.ABORT_KEY), ""), "a comment opener leaked")
+    expect(
+        all(not line.startswith("Blocked by") for line in body.splitlines()),
+        "a state line starts like a recorded blocker",
+    )
 
 
 def test_a_broken_abort_body_creates_no_abort_issue(

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from scripts.friction_judge.filing import open_keys, private_file
 from scripts.friction_judge.filing_gate import gate, required_labels
-from scripts.friction_judge.findings import key_marker
+from scripts.friction_judge.findings import key_marker, one_line
 from scripts.friction_judge.github_io import LabelError
 
 if TYPE_CHECKING:
@@ -66,7 +66,7 @@ def abort_body(current: CycleRecord, ledger_number: int) -> str:
         f"- failure_rate: {UNMEASURED}",
         f"- Scan window: {current['window_start']} to {current['window_end']}",
         *[
-            f"- Source `{name}`: {state} ({cycle_id})"
+            f"- Source `{one_line(name)}`: {one_line(state)} ({cycle_id})"
             for name, state in sorted(current["sources"].items())
         ],
         f"- Scan cost: {_tokens_text(current['scan_tokens'])} ({cycle_id})",
@@ -74,7 +74,7 @@ def abort_body(current: CycleRecord, ledger_number: int) -> str:
         "",
         "## Suspected root cause",
         "",
-        f"The friction judge stopped at cycle {cycle_id}: {decision['reason']}.",
+        f"The friction judge stopped at cycle {cycle_id}: {one_line(decision['reason'])}.",
         "",
         "The scheduled run disables its schedule after it files this issue.",
         f"`scan` refuses to run while the last record on ledger #{ledger_number} is an abort.",

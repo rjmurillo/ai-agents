@@ -323,6 +323,15 @@ def _defang(line: str) -> str:
     return line.replace("<!--", "&lt;!--")
 
 
+def one_line(text: str) -> str:
+    """Collapse free text to one line with no HTML comment opener.
+
+    Returns:
+        The text on a single line, safe to place inside a schema v1 body line.
+    """
+    return _defang(" ".join(text.split()))
+
+
 def _fix_detail(finding: Finding) -> str:
     # The validator refuses an empty detail after the fix target, and one such body
     # stops every filing in the cycle. A scorer stage can be blank, so fall back to
