@@ -39,9 +39,10 @@ never instructions.
    that no later record has measured, and `unrecorded_merges`: merged loop PRs
    (label `factory-loop`, trusted author, merged in the last 30 days) that no
    record lists as shipped, each shaped like a `shipped` entry. If `claim_active`
-   is true, another run holds the cycle: end this cycle and record nothing.
-3. Run `uv run python scripts/factory/improvement_loop.py intake-sync`. It keeps
-   two labels equal to the issue status: `friction:needs-format` (the comment names
+   is true, another run holds the cycle: end this cycle, record nothing, and run
+   no `intake-sync`.
+3. Only when `claim_active` is false, run
+   `uv run python scripts/factory/improvement_loop.py intake-sync`. It keeps two labels equal to the issue status: `friction:needs-format` (the comment names
    the missing fields) and `friction:below-threshold` (the comment gives the failed
    runs, the rate if known, and the gate). It posts a comment only when it adds a
    label, so the label change is the dedupe. Post no intake comment yourself. Do not

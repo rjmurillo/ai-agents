@@ -8,7 +8,7 @@ import pytest
 
 from scripts.factory.loop_config import load_blueprint
 from scripts.factory.loop_core import DEFAULT_BLUEPRINT
-from tests.factory.factory_helpers import check_contains, check_flag
+from tests.factory.factory_helpers import check_contains, check_equal, check_flag
 
 PROMPTS = DEFAULT_BLUEPRINT.parent / "prompts"
 STAGES = {stage["id"]: stage for stage in load_blueprint(DEFAULT_BLUEPRINT)["stages"]}
@@ -41,16 +41,50 @@ def test_a_failed_attempt_runs_mark_attempted_and_comments_as_history(name: str)
 
 
 @pytest.mark.parametrize("name", ["hypothesize", "baseline", "candidate", "ship"])
-def test_a_missing_prerequisite_is_filed_and_linked_never_marked_attempted(name: str) -> None:
+def test_a_missing_prerequisite_stage_points_at_the_shared_procedure(name: str) -> None:
     check_contains(
         _prompt(name),
         "Missing prerequisite:",
-        "file the prerequisite as its own friction issue in judge schema v1",
-        RELATION,
+        "follow `prompts/prerequisite.md`",
         "Never mark the finding attempted",
-        "list it in the record's `blocked` list, and do not list it in `worked`",
+    )
+    check_flag("set_issue_relationship" in _prompt(name), "inline link command", expected=False)
+
+
+def test_the_shared_procedure_reuses_before_it_files() -> None:
+    text = _prompt("prerequisite")
+    check_contains(
+        text,
+        "get_issue_relationships.py --issue <finding>",
+        "If the finding already has an open blocked-by issue, reuse it. File nothing",
+        "Search open and closed issues with the github skill for the plain-text line "
+        "`Prerequisite for #<finding>.`",
+        "Put the plain-text line `Prerequisite for #<finding>.` in its body",
+        "File the prerequisite as its own friction issue in judge schema v1",
+    )
+    first = text.index("get_issue_relationships.py")
+    search = text.index("Search open and closed")
+    filing = text.index("File the prerequisite")
+    check_flag(first < search < filing, "reuse checks come before filing", expected=True)
+
+
+def test_the_shared_procedure_lists_blocked_only_after_a_successful_link() -> None:
+    text = _prompt("prerequisite")
+    check_contains(
+        text,
+        RELATION,
+        "If the command exits non-zero, do not list the finding in `blocked`",
+        "go to record with outcome `error`",
+        "That cycle counts toward the abort streak",
+        "only after the link exists",
+        "Never mark the finding attempted",
+        "Do not list it in `worked`",
         "A cycle that only blocked findings is not a worked `no-pr`",
     )
+
+
+def test_the_record_prompt_names_the_failed_link_as_an_error() -> None:
+    check_contains(_prompt("record"), "a failed prerequisite link in `prompts/prerequisite.md`")
 
 
 def test_the_baseline_treats_an_eval_that_cannot_be_built_as_a_prerequisite() -> None:
@@ -70,8 +104,41 @@ def test_the_record_lists_blocked_findings() -> None:
     )
 
 
-def test_the_intake_next_runs_intake_sync_first() -> None:
-    check_contains(_next("intake"), "Run intake-sync")
+def test_the_intake_next_checks_the_claim_before_intake_sync() -> None:
+    text = _next("intake")
+    check_contains(text, "Check the ledger for an active claim first", "run no intake-sync")
+    check_flag(
+        text.index("active claim first") < text.index("Otherwise run intake-sync"),
+        "claim check precedes intake-sync",
+        expected=True,
+    )
+
+
+def test_the_intake_prompt_runs_intake_sync_only_without_an_active_claim() -> None:
+    text = _prompt("intake")
+    check_contains(
+        text, "record nothing, and run no `intake-sync`", "Only when `claim_active` is false"
+    )
+    check_flag(
+        text.index("`claim_active` is true") < text.index("improvement_loop.py intake-sync"),
+        "claim check precedes intake-sync",
+        expected=True,
+    )
+
+
+def test_the_blueprint_names_the_stages_that_mark_attempted() -> None:
+    check_contains(
+        BLUEPRINT_TEXT,
+        "from the hypothesize, candidate, gate, or ship stage",
+        "An error record marks nothing",
+    )
+    for name in ("hypothesize", "candidate", "gate", "ship"):
+        check_contains(_prompt(name), MARK_CMD)
+
+
+def test_the_record_stage_takes_blocked_as_an_input() -> None:
+    check_contains(" ".join(STAGES["record"]["inputs"]), "blocked")
+    check_equal(STAGES["record"]["inputs"]["blocked"], "list[int]", "blocked type")
 
 
 def test_the_intake_prompt_names_the_gate_paths_and_the_statuses() -> None:

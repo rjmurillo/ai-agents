@@ -198,8 +198,9 @@ stages:
       ledger: list[CycleRecord]
       pending_live_checks: list[Shipped]
     next: >-
-      Run intake-sync, which sets or clears the intake labels from the queue status.
-      If the ledger shows an active claim, end the cycle and record nothing. If the
+      Check the ledger for an active claim first. If it shows one, end the cycle and
+      record nothing, and run no intake-sync. Otherwise run intake-sync, which sets or
+      clears the intake labels from the queue status. If the
       lists unrecorded_merges, they are work: claim the cycle, append a pr record
       with the merges as shipped entries, and end the cycle. This comes before the
       abort check, because a recorded merge resets the streak. If the ledger shows
@@ -330,6 +331,7 @@ stages:
       prs: list[str]
       shipped: list[Shipped]
       live_checked: list[LiveChecked]
+      blocked: list[int]
     outputs:
       cycle: CycleRecord
     next: End of cycle.
@@ -344,7 +346,8 @@ stages:
 #
 # Label map (config.state_labels):
 #   friction:attempted        the loop worked the issue and no fix cleared the eval gate.
-#                             Set by `mark-attempted` from the gate or record stage.
+#                             Set by `mark-attempted` from the hypothesize,
+#                             candidate, gate, or ship stage. An error record marks nothing.
 #   friction:unmeasured       set by the friction judge when the cost is unmeasured. The
 #                             loop reads it as status unmeasured and never bounces it.
 #   friction:needs-format     set and cleared by `intake-sync` when the body lacks a
