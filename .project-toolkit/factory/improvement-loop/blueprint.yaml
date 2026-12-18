@@ -24,8 +24,13 @@ config:
   ledger_label: factory-loop
   cycle_marker: "<!-- factory-loop:cycle -->"
   attempt_marker: "<!-- factory-loop:attempt -->"
-  # Warp rule: act only on a pattern seen in at least this many failed runs.
+  # Warp rule: act only on a pattern seen in at least this many failed runs. A daily
+  # workflow cannot reach 10 failures in a 7-day scan window, so a finding also qualifies
+  # when it has at least min_rate_runs runs and its failed share is at least
+  # min_failure_rate (failed_runs / total_runs). The count path wins when both hold.
   min_failed_runs: 10
+  min_failure_rate: 0.5
+  min_rate_runs: 5
   # Abort: this many consecutive worked cycles with no PR that clears the gate.
   # A cycle with no work writes nothing. A claimed cycle that only ran live checks writes
   # a no-pr record that does not count. A no-pr or error record counts: both made no PR.
@@ -45,6 +50,11 @@ config:
       - sessions
       - failed_runs
       - scored_sessions
+    # The run total behind the failure rate. The first key present in the Evidence list
+    # wins. completed_runs is a read alias for bodies filed before schema v1.
+    total_runs_keys:
+      - total_runs
+      - completed_runs
     # Measured cost unit -> cost part (tokens, wall_minutes, retries, blocked_hours).
     cost_units:
       excess_tokens: tokens

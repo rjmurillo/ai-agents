@@ -44,6 +44,8 @@ CONFIG: Config = cast(
         "cycle_marker": "<!-- cycle -->",
         "attempt_marker": "<!-- attempt -->",
         "min_failed_runs": 10,
+        "min_failure_rate": 0.5,
+        "min_rate_runs": 5,
         "abort_after_cycles_without_pr": 2,
         "judge_format": REAL_CONFIG["judge_format"],
         "cost_ranking": {

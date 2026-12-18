@@ -11,6 +11,8 @@ from collections import defaultdict
 from typing import TYPE_CHECKING, NamedTuple
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from scripts.factory.loop_config import JudgeFormat
     from scripts.factory.loop_core import JsonObject
 
@@ -95,9 +97,9 @@ def _cost(section: str, judge: JudgeFormat) -> tuple[dict[str, float], list[str]
     return dict(totals), notes, problems, metric
 
 
-def _failed_runs(section: str, judge: JudgeFormat) -> RunCount:
+def _run_count(section: str, keys: Sequence[str]) -> RunCount:
     found = dict(_EVIDENCE_LINE_RE.findall(section))
-    key = next((name for name in judge["failed_runs_keys"] if name in found), None)
+    key = next((name for name in keys if name in found), None)
     if key is None:
         return RunCount(None, [])
     count = _whole(found[key])
@@ -135,7 +137,8 @@ def parse_judge_body(body: str, judge: JudgeFormat) -> JudgeParse:
     sections = _sections(body)
     cost, notes, cost_problems, metric = _cost(sections.get("Measured cost", ""), judge)
     evidence_text = sections.get("Evidence", "")
-    runs = _failed_runs(evidence_text, judge)
+    runs = _run_count(evidence_text, judge["failed_runs_keys"])
+    total = _run_count(evidence_text, judge["total_runs_keys"])
     class_match = _CLASS_RE.search(body)
     data: JsonObject = {
         "friction_class": class_match[1] if class_match else "",
@@ -146,4 +149,6 @@ def parse_judge_body(body: str, judge: JudgeFormat) -> JudgeParse:
     }
     if runs.runs is not None:
         data["failed_runs"] = runs.runs
-    return JudgeParse(data, notes, [*cost_problems, *runs.problems])
+    if total.runs is not None:
+        data["total_runs"] = total.runs
+    return JudgeParse(data, notes, [*cost_problems, *runs.problems, *total.problems])

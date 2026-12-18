@@ -49,9 +49,16 @@ _TEXT_MAP: JsonObject = {"type": "object", "additionalProperties": {"type": "str
 
 JUDGE_FORMAT_SCHEMA: JsonObject = {
     "type": "object",
-    "required": ["failed_runs_keys", "cost_units", "superseded_units", "metrics"],
+    "required": [
+        "failed_runs_keys",
+        "total_runs_keys",
+        "cost_units",
+        "superseded_units",
+        "metrics",
+    ],
     "properties": {
         "failed_runs_keys": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "total_runs_keys": {"type": "array", "minItems": 1, "items": {"type": "string"}},
         "cost_units": {"type": "object", "additionalProperties": {"enum": list(COST_KEYS)}},
         "superseded_units": {
             "type": "object",
@@ -71,6 +78,8 @@ CONFIG_SCHEMA: JsonObject = {
         "cycle_marker",
         "attempt_marker",
         "min_failed_runs",
+        "min_failure_rate",
+        "min_rate_runs",
         "abort_after_cycles_without_pr",
         "cost_ranking",
         "judge_format",
@@ -86,6 +95,8 @@ CONFIG_SCHEMA: JsonObject = {
         "cycle_marker": _TEXT,
         "attempt_marker": _TEXT,
         "min_failed_runs": _POSITIVE_INT,
+        "min_failure_rate": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+        "min_rate_runs": _POSITIVE_INT,
         "abort_after_cycles_without_pr": _POSITIVE_INT,
         "scoreboard_window_days": _POSITIVE_INT,
         "protected_paths": _TEXT_LIST,
@@ -140,6 +151,7 @@ class CostRanking(TypedDict):
 
 class JudgeFormat(TypedDict):
     failed_runs_keys: list[str]
+    total_runs_keys: list[str]
     cost_units: dict[str, str]
     superseded_units: dict[str, list[str]]
     metrics: dict[str, str]
@@ -153,6 +165,8 @@ class Config(TypedDict):
     cycle_marker: str
     attempt_marker: str
     min_failed_runs: int
+    min_failure_rate: float
+    min_rate_runs: int
     abort_after_cycles_without_pr: int
     cost_ranking: CostRanking
     judge_format: JudgeFormat
