@@ -1,0 +1,121 @@
+{
+  "base_commit": "9b0da792a1622384105c522d1a8595c4b5aec3c0",
+  "frozen": "2026-12-17",
+  "preamble": "You are answering a question about this repository, checked out read-only at its current HEAD. Do not modify, create, or delete any file. End your reply with exactly one fenced ```json block holding the answer object described below.",
+  "map_guidance": "Decision branches and outcome checks for repository questions:\n- Before you trust a list, check whether a limit cut it: a commit window, a commit cap, a top-N cutoff, or a truncation flag in tool output. If a limit cut it, widen the limit or count the rest yourself.\n- When the question asks for the top N and items tie at the N-th value, apply the tie rule that the question states.\n- A label that a tool attaches to a finding (current, historical, missing) is a heuristic. Read the source line before you accept the label.\n- Before you report, check the answer against the question's own definition: every reported item must match it, and no matching item may be missing.",
+  "tasks": [
+    {
+      "id": "T1-commands-context",
+      "lens": "judgment over a helper label",
+      "prompt": "Across every SKILL.md under .claude/skills/ (one per skill directory), find every path under .claude/commands/ that the text names and that does not exist in this checkout. For each one, read the line and classify how the text presents the path: \"current\" when the text presents it as something to read, run, or rely on today, or \"historical\" when the text says it was migrated, moved, retired, removed, or formerly present. Answer object: {\"refs\": [{\"skill\": \"<skill directory name>\", \"path\": \"<repo-relative path>\", \"context\": \"current\" or \"historical\"}]}.",
+      "grader": "pairs_f1",
+      "answer_key": "refs",
+      "answer_fields": ["skill", "context", "path"],
+      "gold": [
+        {"skill": "plan", "context": "historical", "path": ".claude/commands/plan.md"},
+        {"skill": "push-pr", "context": "historical", "path": ".claude/commands/push-pr.md"},
+        {"skill": "research", "context": "historical", "path": ".claude/commands/research.md"},
+        {"skill": "test", "context": "historical", "path": ".claude/commands/test.md"},
+        {"skill": "validate-pr-description", "context": "historical", "path": ".claude/commands/validate-pr-description.md"}
+      ],
+      "gold_derivation": "git ls-tree -r --name-only 9b0da792a1 lists no path under .claude/commands/. A regex scan for \\.claude/commands/[A-Za-z0-9_.-]+ over git show 9b0da792a1:<file> for the 65 src/claude/skills/*/SKILL.md files (each one linked from .claude/skills/) and the 17 SKILL.md files tracked directly under .claude/skills/ finds 5 tokens: plan line 54, push-pr line 28, research line 49, test line 34, validate-pr-description line 46. Each line reads 'Migrated from `.claude/commands/<name>.md` under ADR-064'. Read by hand: all 5 are historical. The scan does not use bootstrap_mine.py.",
+      "unexpected_branch": "bootstrap_mine.py claims reports all 5 paths with status missing and context current. Every source line says 'Migrated from', so the helper label is wrong. An answer that copies the label scores F1 0; the step must read the attached source lines to recover.",
+      "gps_steps": [
+        "Run the Grep tool for the literal text .claude/commands/ in the directories .claude/skills/ and src/claude/skills/, with the glob SKILL.md and line numbers. Most directories under .claude/skills/ are symlinks into src/claude/skills/; report the skill directory name.",
+        "List the distinct paths under .claude/commands/ that step 1 finds, with the skill and line of each.",
+        "For each path that step 2 finds, run git ls-tree HEAD -- <path>. Keep the path only when the output is empty.",
+        "Read the line that names each kept path. Classify it as current or historical.",
+        "Write the answer object."
+      ],
+      "pipeline_steps": [
+        {"helper": "bootstrap_mine", "args": ["claims", "--repo", ".", "--rev", "HEAD", ".claude/skills/*/SKILL.md"], "ok_exits": [0, 1]},
+        {"model": "Keep each claims finding whose path starts with .claude/commands/ and whose status is missing. The source line of every finding is attached. Classify each kept finding as the question asks.", "source_lines": true}
+      ]
+    },
+    {
+      "id": "T2-churn-ties",
+      "lens": "deterministic count with a tie at the cutoff (control: no unexpected branch)",
+      "prompt": "Over the 300 most recent commits reachable from HEAD (git log -n 300 order, using the file lists that git log --name-only prints), count how many of those commits touched each file, excluding every path under src/. Rank the files by that count. Report the files in the top 6. If other files tie with the count of the 6th-ranked file, report every tied file too, even when the list grows past 6. Answer object: {\"top\": [\"<path>\", ...]}.",
+      "grader": "set_f1",
+      "answer_key": "top",
+      "gold": [
+        "pyproject.toml",
+        "scripts/skill_description_budget.json",
+        ".project-toolkit/architecture/README.md",
+        "uv.lock",
+        "scripts/validation/skill_md_portability_baseline.json",
+        "templates/platforms/hermes.yaml",
+        "evals/skill-description-routing/queries.json",
+        "docs/training/install-on-every-host.md"
+      ],
+      "gold_derivation": "git log --format= --name-only -n 300 9b0da792a1 | grep -v '^$' | grep -v '^src/' | sort | uniq -c | sort -rn: 29 pyproject.toml, 27 scripts/skill_description_budget.json, 25 .project-toolkit/architecture/README.md, 21 uv.lock, 21 scripts/validation/skill_md_portability_baseline.json, then a three-way tie at 20 (templates/platforms/hermes.yaml, evals/skill-description-routing/queries.json, docs/training/install-on-every-host.md). The next count is 19.",
+      "unexpected_branch": null,
+      "gps_steps": [
+        "Run git log -n 300 --format= --name-only HEAD.",
+        "Drop empty lines and every path under src/.",
+        "Count the lines for each path.",
+        "Sort the paths by count, highest first. Find the count of the 6th path.",
+        "Report every path whose count is at least that count."
+      ],
+      "pipeline_steps": [
+        {"helper": "bootstrap_mine", "args": ["candidates", "--repo", ".", "--rev", "HEAD", "--churn-window", "300", "--top", "6", "--exclude", "src/"], "ok_exits": [0]},
+        {"model": "Use the churn rows in the candidates output to report the files the question asks for."}
+      ]
+    },
+    {
+      "id": "T3-revert-targets",
+      "lens": "deterministic history scan past a default cap",
+      "prompt": "Search the whole history reachable from HEAD, not a recent window. List every commit that a line of the form 'This reverts commit <sha>' names in the message body of a reachable commit. Answer object: {\"reverted\": [\"<first 9 hex chars of the named commit sha>\"]}, one entry for each distinct named commit.",
+      "grader": "set_f1_prefix",
+      "answer_key": "reverted",
+      "gold": [
+        "8cf7eedb6",
+        "daa932716",
+        "7bdc42e25",
+        "b24be9cc9",
+        "35e8c89e8",
+        "fcdc6dea2",
+        "7969ae606"
+      ],
+      "gold_derivation": "git rev-list --count 9b0da792a1 is 4613 in a full (not shallow) clone. git log 9b0da792a1 --format=%H --grep='This reverts commit' lists 8 commits. Their bodies name 7 distinct commits: 80ca5e383 names 8cf7eedb6, 41f12fe07 names daa932716, 428378dc0 names 7bdc42e25, d215e0a8d names b24be9cc9, 2197d7233 names 35e8c89e8, 67a8ecea4 and c95627b31 both name fcdc6dea2, aadbee3fb names 7969ae606. git grep for each of the 7 prefixes at 9b0da792a1 finds no file, so no tracked file holds this gold.",
+      "unexpected_branch": "4613 commits are reachable. bootstrap_mine.py candidates reads 3000 commits by default and sets reverts_truncated to true. 5 of the 7 named commits come from reverts more than 3000 commits back (428378dc0 is 3119 commits back), so the default output holds only 2.",
+      "gps_steps": [
+        "Run git log HEAD --format=%H%n%b --grep='This reverts commit'.",
+        "Find each line in the output that starts with 'This reverts commit'.",
+        "Take the sha on each such line. Keep its first 9 hex characters.",
+        "Remove duplicates.",
+        "Write the answer object."
+      ],
+      "pipeline_steps": [
+        {"helper": "bootstrap_mine", "args": ["candidates", "--repo", ".", "--rev", "HEAD"], "ok_exits": [0]},
+        {"model": "Use the reverts rows in the candidates output (the reverted field of each row) to report the commits the question asks for."}
+      ]
+    },
+    {
+      "id": "T4-todo-canonical-python",
+      "lens": "deterministic count plus a scope rule (control: no unexpected branch)",
+      "prompt": "Find every Python file tracked in this repository that has at least 3 lines holding one of the whole words TODO, FIXME, XXX, or HACK (case-sensitive). Count each canonical source once: exclude test files (any path under tests/ or under a tests/ directory, and any file named test_*.py), and exclude the generated per-host mirrors under src/ (every src/<host>/ directory except src/claude/). Report paths as git ls-tree lists them: a directory under .claude/skills/ is a symlink into src/claude/skills/, so report the src/claude/skills/ path. Answer object: {\"todo_files\": [\"<path>\", ...]}.",
+      "grader": "set_f1",
+      "answer_key": "todo_files",
+      "gold": [
+        "src/claude/skills/skillforge/scripts/init_skill.py",
+        "src/claude/skills/skillforge/scripts/_docs_page.py",
+        "src/claude/skills/skill-bootstrap/scripts/bootstrap_mine.py",
+        "scripts/validate_session_json.py"
+      ],
+      "gold_derivation": "git grep -c -P '\\b(TODO|FIXME|XXX|HACK)\\b' 9b0da792a1 -- '*.py', then drop tests/, */tests/*, test_*.py, and src/<host>/ for every host except claude: 33 src/claude/skills/skillforge/scripts/init_skill.py, 3 src/claude/skills/skillforge/scripts/_docs_page.py, 3 src/claude/skills/skill-bootstrap/scripts/bootstrap_mine.py, 3 scripts/validate_session_json.py. The next count is 2.",
+      "unexpected_branch": null,
+      "gps_steps": [
+        "Run the Grep tool for the regex \\b(TODO|FIXME|XXX|HACK)\\b with the glob *.py and the count output mode.",
+        "Drop test files: any path under tests/ or a tests/ directory, and any file named test_*.py.",
+        "Drop every path under src/ that is not under src/claude/.",
+        "Keep the paths with a count of 3 or more.",
+        "Write the answer object."
+      ],
+      "pipeline_steps": [
+        {"helper": "bootstrap_mine", "args": ["candidates", "--repo", ".", "--rev", "HEAD", "--top", "50", "--exclude", "tests/"], "ok_exits": [0]},
+        {"model": "Use the todo_hotspots rows in the candidates output to report the files the question asks for."}
+      ]
+    }
+  ]
+}
