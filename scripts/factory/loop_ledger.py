@@ -29,6 +29,7 @@ from scripts.factory.loop_core import (
     schema_errors,
 )
 from scripts.factory.loop_reconcile import reconcile_state
+from scripts.factory.loop_resume import check_resume, defer_abort
 from scripts.factory.loop_shipped import entry_errors, merged_at_errors, pending_live_checks
 from scripts.factory.loop_streak import (
     active_claims,
@@ -412,23 +413,6 @@ def _check_ownership(
         raise LoopError(EXIT_LOGIC, "another run owns this cycle; do not post", conflicts)
 
 
-def _check_resume(view: LedgerView, config: Config) -> None:
-    """Refuse a resumed record unless the ledger read, as ``ledger`` reports it, aborts.
-
-    Raises:
-        LoopError: Exit 1 when the abort is false or deferred by an unrecorded merge.
-            A recorded merge resets the streak, so the loop records it, not a resume.
-    """
-    repo, records = view.repo, view.read.records
-    merges = reconcile_state(repo.owner, repo.repo, config["ledger_label"], records, utc_now())
-    if not _defer_abort(view.state, merges)["abort"]:
-        message = (
-            "a resumed record needs a ledger that reports abort true "
-            "(an unrecorded merge defers the abort: record the merge instead)"
-        )
-        raise LoopError(EXIT_LOGIC, message)
-
-
 def _append_cycle(
     args: argparse.Namespace,
     record: CycleRecord,
@@ -441,7 +425,7 @@ def _append_cycle(
         message = f"record cycle {record['cycle']} must be last_cycle + 1 ({expected})"
         raise LoopError(EXIT_LOGIC, message)
     if record["outcome"] == RESUMED_OUTCOME:
-        _check_resume(view, config)
+        check_resume(view.repo, view.state, view.read.records, config["ledger_label"], utc_now())
     comment = render_cycle_comment(record, config["cycle_marker"])
     check_blocked(view.repo, record)
     if args.dry_run:
@@ -471,20 +455,6 @@ def _claim_time(args: argparse.Namespace) -> datetime | None:
     return claimed
 
 
-def _defer_abort(state: JsonObject, merges: JsonObject) -> JsonObject:
-    """Hold the abort back while a merged PR waits to be recorded.
-
-    A merged PR that cleared the gate resets the streak once a record lists it, so
-    the streak read before that record is stale.
-
-    Returns:
-        The state, with ``abort`` false and ``abort_deferred`` set when it applies.
-    """
-    if not (state.get("abort") and merges.get("unrecorded_merges")):
-        return state
-    return {**state, "abort": False, "abort_deferred": "unrecorded_merges"}
-
-
 def cmd_ledger(args: argparse.Namespace) -> tuple[int, JsonObject]:
     if args.dry_run and not args.append:
         raise LoopError(EXIT_CONFIG, "--dry-run needs --append")
@@ -497,7 +467,7 @@ def cmd_ledger(args: argparse.Namespace) -> tuple[int, JsonObject]:
         merges = reconcile_state(
             view.repo.owner, view.repo.repo, config["ledger_label"], view.read.records, now
         )
-        return EXIT_OK, {**_defer_abort(view.state, merges), **merges}
+        return EXIT_OK, {**defer_abort(view.state, merges), **merges}
     loaded = _read_record_file(Path(args.append))
     errors = validate_cycle_record(loaded, blueprint["types"])
     if errors:
