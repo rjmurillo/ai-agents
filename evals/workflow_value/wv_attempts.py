@@ -96,17 +96,32 @@ def next_attempt(name: str, out: Path) -> int:
     return max(found, default=0) + 1
 
 
-def failure(folder: Path, base: Doc, exc: Exception, cause: str = SETUP_FAILED) -> Doc:
-    """Write the record of an attempt that raised, and return it.
+def failure_record(
+    base: Doc, exc: Exception, cause: str = SETUP_FAILED, timing: Doc | None = None
+) -> Doc:
+    """Build the record of an attempt that raised. It writes nothing.
 
-    `cause` is `SETUP_FAILED` when the model process did not run, and
-    `RAISED_AFTER_RUN` when the harness raised after it ran.
+    `cause` is `SETUP_FAILED` when the model process did not run, and `RAISED_AFTER_RUN`
+    when the harness raised after it ran. `timing` holds the fields that the run measured
+    (`started_utc`, `elapsed_s`, `timed_out`, `exit_code`, `sandbox`). A failure after the run
+    keeps them, so a model that timed out still reads `timed_out` with its duration.
 
     Returns:
-        The record: the identity fields of `base`, the end time, and the void text.
+        The record: the identity fields of `base`, the timing, the end time, and the void text.
     """
     text = f"{type(exc).__name__}: {exc}"[:TEXT_LIMIT]
-    record = {**base, "ended_utc": utc_now(), "void": f"{cause}: {text}"}
+    return {**base, **(timing or {}), "ended_utc": utc_now(), "void": f"{cause}: {text}"}
+
+
+def failure(
+    folder: Path, base: Doc, exc: Exception, cause: str = SETUP_FAILED, timing: Doc | None = None
+) -> Doc:
+    """Write the record of an attempt that raised, and return it.
+
+    Returns:
+        The record of `failure_record`.
+    """
+    record = failure_record(base, exc, cause, timing)
     folder.mkdir(parents=True, exist_ok=True)
     atomic_write(folder / "record.json", json.dumps(record, indent=1))
     return record

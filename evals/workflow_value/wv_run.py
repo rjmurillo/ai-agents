@@ -159,6 +159,7 @@ def run_attempt(
     base = _identity(slot, attempt, config)
     folder = out / str(base["run_id"])
     cause = wv_budget.SETUP_FAILED
+    ran: _Ran | None = None
     try:
         folder.mkdir(parents=True)
         ran = _start_run(slot, config, assets, folder)
@@ -166,8 +167,25 @@ def run_attempt(
         record = {**base, **ran.timing, **_read_run(slot, config, assets, ran)}
         atomic_write(folder / "record.json", json.dumps(record, indent=1))
     except wv_attempts.CAUGHT as exc:
-        return wv_attempts.failure(folder, base, exc, cause)
+        return _record_failure(folder, base, exc, cause, ran.timing if ran else None)
     return record
+
+
+def _record_failure(folder: Path, base: Doc, exc: Exception, cause: str, timing: Doc | None) -> Doc:
+    """Write the failure record of an attempt, and return it.
+
+    The write can fail too (a full disk). Then the model may have run, so the attempt is a
+    post-run fault (`RAISED_AFTER_RUN`) that no infra budget charges, and not the setup failure
+    of the default cause. It keeps the timing of the run and lives in memory only, because the
+    write failed. `run_slot` counts it, and `next_attempt` never reuses its folder.
+
+    Returns:
+        The record.
+    """
+    try:
+        return wv_attempts.failure(folder, base, exc, cause, timing)
+    except wv_attempts.CAUGHT as write_exc:
+        return wv_attempts.failure_record(base, write_exc, wv_attempts.RAISED_AFTER_RUN, timing)
 
 
 def attempts_of(slot: Slot, out: Path) -> list[Doc]:

@@ -41,3 +41,80 @@ def test_a_failed_write_of_the_record_is_an_observer_fault_and_not_an_infra_atte
     verify_equal(wv_budget.is_infra(record["void"]), expected=False)
     saved = json.loads((state["out"] / f"{SLOT.name()}-a1" / "record.json").read_text("utf-8"))
     verify_equal(saved, record)
+
+
+def _timed_out_execute(monkeypatch: pytest.MonkeyPatch) -> None:
+    def execute(*args: Json) -> tuple[int | None, bool, float]:
+        (args[3] / "stream.jsonl").write_text("", encoding="utf-8")
+        return None, True, 1800.0
+
+    monkeypatch.setattr("evals.workflow_value.wv_run.execute", execute)
+
+
+def test_a_raise_after_a_timeout_keeps_the_timing_in_the_failure_record(
+    state: Json, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _timed_out_execute(monkeypatch)
+    state["read"] = ValueError("bad stream line")
+    record = _attempt(state)
+    verify(record["void"].startswith("observer fault: the harness raised after the run"))
+    verify_equal(record["timed_out"], expected=True)
+    verify_equal(record["elapsed_s"], 1800.0)
+    verify_equal(record["exit_code"], None)
+    verify("started_utc" in record and "sandbox" in record, str(sorted(record)))
+    saved = json.loads((state["out"] / f"{SLOT.name()}-a1" / "record.json").read_text("utf-8"))
+    verify_equal(saved, record)
+
+
+def test_a_raise_after_a_clean_run_keeps_its_exit_code_and_duration(
+    state: Json,
+) -> None:
+    state["observe"] = ValueError("bad observation")
+    record = _attempt(state)
+    verify_equal((record["timed_out"], record["elapsed_s"], record["exit_code"]), (False, 1.5, 0))
+
+
+def test_a_setup_failure_has_no_timing_fields(state: Json, monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(*_a: Json) -> Json:
+        msg = "no sandbox"
+        raise OSError(msg)
+
+    monkeypatch.setattr("evals.workflow_value.wv_run._jailed_launch", refuse)
+    record = _attempt(state)
+    verify(record["void"].startswith("setup failed: OSError"))
+    verify("timed_out" not in record and "elapsed_s" not in record, str(sorted(record)))
+
+
+def test_a_failed_write_of_the_failure_record_is_a_post_run_fault_not_a_setup_failure(
+    state: Json, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def always_fail(path: Path, text: str) -> None:
+        msg = "disk full"
+        raise OSError(msg)
+
+    monkeypatch.setattr("evals.workflow_value.wv_run.atomic_write", always_fail)
+    monkeypatch.setattr("evals.workflow_value.wv_attempts.atomic_write", always_fail)
+    _timed_out_execute(monkeypatch)
+    record = _attempt(state)
+    verify(record["void"].startswith("observer fault: the harness raised after the run: OSError"))
+    verify_equal(wv_budget.is_infra(record["void"]), expected=False)
+    verify_equal((record["timed_out"], record["elapsed_s"]), (True, 1800.0))
+    verify(not (state["out"] / f"{SLOT.name()}-a1" / "record.json").exists())
+
+
+def test_a_failed_write_of_a_setup_failure_record_is_charged_to_no_infra_budget(
+    state: Json, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def always_fail(path: Path, text: str) -> None:
+        msg = "disk full"
+        raise OSError(msg)
+
+    def refuse(*_a: Json) -> Json:
+        msg = "no sandbox"
+        raise OSError(msg)
+
+    monkeypatch.setattr("evals.workflow_value.wv_attempts.atomic_write", always_fail)
+    monkeypatch.setattr("evals.workflow_value.wv_run._jailed_launch", refuse)
+    record = _attempt(state)
+    verify(record["void"].startswith("observer fault: the harness raised after the run"))
+    verify_equal(wv_budget.is_infra(record["void"]), expected=False)

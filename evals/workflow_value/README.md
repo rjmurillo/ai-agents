@@ -84,7 +84,7 @@ The Codex event stream reports the parent thread only. A subagent runs as its ow
 
 ### When an attempt is void
 
-The runner checks the attempt first. A failure before the model process ends gives `setup failed`. An exception after it ends gives `observer fault`. For a completed observation, `wv_attempts.void_reason` checks the following conditions in order.
+The runner checks the attempt first. A failure before the model process ends gives `setup failed`. An exception after it ends gives `observer fault`. That record keeps the timing of the run (`started_utc`, `elapsed_s`, `timed_out`, `exit_code`, `sandbox`), so a timed-out model still reads as timed out. If the write of a failure record fails too, the attempt is an `observer fault` held in memory, which no infra budget charges, and not a `setup failed` attempt. For a completed observation, `wv_attempts.void_reason` checks the following conditions in order.
 
 1. `arm assert failed` if the arm differs from its registration, including after a timeout.
 2. `no model output` if the stream contains zero model events.
