@@ -24,6 +24,17 @@ from tests.skills.fold_contract_support import (
     verify_retired_skill_tree_absent,
 )
 
+
+def _verify(condition: object, message: str) -> None:
+    """Fail the test with message unless condition is truthy.
+
+    Args:
+        condition: The value that must be truthy.
+        message: The failure text.
+    """
+    require(condition, message)
+
+
 _RETIRED = "push-pr"
 _RETIRED_ROOTS = (
     *RENDERED_SKILL_ROOTS,
@@ -93,7 +104,7 @@ def test_handoff_matcher_separates_a_handoff_from_a_bare_name(
     line: str, expected: list[int]
 ) -> None:
     found = _handoffs(line)
-    require(found == expected, f"{line!r} gave {found}, expected {expected}")
+    _verify(found == expected, f"{line!r} gave {found}, expected {expected}")
 
 
 def test_no_shipped_file_hands_off_to_push_pr() -> None:
@@ -112,8 +123,8 @@ def test_no_shipped_file_hands_off_to_push_pr() -> None:
                 f"{path.relative_to(REPO_ROOT)}:{number} starts retired `push-pr`; use `ship`"
                 for number in _handoffs(text)
             ]
-    require(scanned > 0, "no shipped file was scanned")
-    require(not findings, "\n".join(findings))
+    _verify(scanned > 0, "no shipped file was scanned")
+    _verify(not findings, "\n".join(findings))
 
 
 def test_routing_queries_send_publication_to_ship() -> None:
@@ -123,9 +134,9 @@ def test_routing_queries_send_publication_to_ship() -> None:
         for line in lines.splitlines()
         if line.strip().startswith("{")
     ]
-    require(all(row["skill"] != _RETIRED for row in rows), "a routing query still targets push-pr")
+    _verify(all(row["skill"] != _RETIRED for row in rows), "a routing query still targets push-pr")
     moved = {row["id"]: row["skill"] for row in rows if row["id"].startswith("ship:push-pr-")}
-    require(
+    _verify(
         moved
         == {
             "ship:push-pr-verbatim": "ship",
@@ -141,12 +152,12 @@ def test_hermes_delivery_pack_publishes_with_ship_not_push_pr() -> None:
     skills = config["artifacts"]["skills"]
     packs = skills["packs"]
     holders = sorted(name for name, pack in packs.items() if _RETIRED in pack["skills"])
-    require(not holders, f"Hermes packs still list push-pr: {holders}")
-    require(
+    _verify(not holders, f"Hermes packs still list push-pr: {holders}")
+    _verify(
         f"{_RETIRED}/" not in json.dumps(skills) and f'"{_RETIRED}"' not in json.dumps(skills),
         "the Hermes skills table still names push-pr in excluded or excludedFiles",
     )
-    require(
+    _verify(
         "ship" in packs["delivery"]["skills"],
         "the Hermes delivery pack lost ship, so Hermes has no PR publication skill",
     )
