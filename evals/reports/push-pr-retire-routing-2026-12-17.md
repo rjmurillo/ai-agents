@@ -128,3 +128,20 @@ The retirement branch was rebased onto `d2a0c27fe5` (PR #8151) on 2026-12-18, so
 | Opus | 80000 | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
 
 All 24 target runs selected `push-pr` before removal and `ship` after removal. The wrong-route change is 0 percentage points in every row. The [raw runs](push-pr-retire-routing-2026-12-17/rebase-2026-12-18/) are four JSONL files.
+
+## Final run on the PR tree, 2026-12-18
+
+Main moved to `a5933fb3e8` after the rebase run, and PR #8216 changed eval code. So we built both arms again and ran the Round 3 queries once more.
+
+- The before arm is the 81 skill entries at `a5933fb3e8` that `extract_arms.py` reads, plus `push-pr` read from `src/claude/skills/push-pr/SKILL.md` at `a5933fb3e8`: 82 skills. The after arm is the 81 skills of the branch at `52b33f82e5`. `changed.json` lists `github` and `ship`.
+- The queries, the first-call rule, and the +0.03 limit are the Round 3 ones. Claude Code 2.1.352 ran each query once per arm, model, and cap, with two workers.
+- All 80 runs completed with zero errors, on the requested model. Each run listed 99 skills before and 98 after. Wall time was 56 to 62 seconds for each model and cap.
+
+| Model | Cap | Original before | Original after | Held-out before | Held-out after | Controls before | Controls after |
+|---|---|---|---|---|---|---|---|
+| Sonnet | default | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
+| Opus | default | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
+| Sonnet | 80000 | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
+| Opus | 80000 | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
+
+All 24 target runs selected `push-pr` before removal and `ship` after removal. The wrong-route change is 0 percentage points in every row. This is the second run in a row with no change from Round 3, so the routing description work stops here. The [raw runs](push-pr-retire-routing-2026-12-17/final-2026-12-18/) are four JSONL files.
