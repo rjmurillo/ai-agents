@@ -84,4 +84,7 @@ live checks.
 Rules:
 
 - Do not invent a finding. An empty queue is a valid result.
-- Do not label or edit another author's issue body.
+- Do not label or edit another author's issue body. One exception: `intake-sync` may
+  add or remove only `friction:needs-format` and `friction:below-threshold`, and post
+  its one comment, on trusted findings from other authors. Body edits and every other
+  label change stay forbidden.

@@ -217,3 +217,13 @@ def test_no_stage_text_uses_the_retired_attempt_marker() -> None:
     joined = " ".join(_next(stage) for stage in STAGES)
     check_flag("attempt marker" in joined, "attempt marker", expected=False)
     check_flag("unparsed" in joined, "unparsed", expected=False)
+
+
+def test_the_intake_rules_allow_only_the_intake_sync_labels_on_another_authors_issue() -> None:
+    check_contains(
+        _prompt("intake"),
+        "Do not label or edit another author's issue body. One exception: `intake-sync` may "
+        "add or remove only `friction:needs-format` and `friction:below-threshold`, and post "
+        "its one comment, on trusted findings from other authors. Body edits and every other "
+        "label change stay forbidden.",
+    )
