@@ -1,7 +1,8 @@
 """The filing gate for a friction issue.
 
 Order: validate the body (exit 1, create nothing, when invalid), create the
-issue through the github skill's ``new_issue.py``, apply the given labels plus
+issue through the github skill's ``new_issue.py`` with the validated text, so the
+filed body is the body that passed, apply the given labels plus
 the labels the validator requires with ``set_issue_labels.py``, set each native
 relationship, then read the relationships back. A label or relationship step
 that fails after the issue exists exits 1 and prints the created number, so the
@@ -83,7 +84,10 @@ def _scope(args: argparse.Namespace) -> list[str]:
 
 
 def _create_args(args: argparse.Namespace, body: str) -> list[str]:
-    command = ["--title", args.title, "--body-file", args.body_file, "--source", args.source]
+    # The validated text itself goes to new_issue.py, never the path: it would read the file
+    # again, and a writer that changed it between the two reads could slip in an unchecked body.
+    # The joined form keeps a body that starts with "-" from reading as an option.
+    command = ["--title", args.title, f"--body={body}", "--source", args.source]
     if not _STEP0_HEADING.search(body):
         command += ["--blocked-by", STEP0_Q3, "--signal", STEP0_Q5]
     return command + _scope(args)

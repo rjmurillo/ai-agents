@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import runpy
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -14,7 +16,6 @@ from tests.skills.friction.skill_modules import file_issue, gh_runner, read_stat
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from pathlib import Path
 
 
 def _envelope(data: dict) -> str:
@@ -524,3 +525,42 @@ def test_positive_relationship_numbers_still_pass_a_dry_run(
     expect_equal(_file(tmp_path, runner, "--blocked-by", "1", "--parent", "9", "--dry-run"), 0)
     expect_equal(runner.calls, [])
     expect(json.loads(capsys.readouterr().out)["dry_run"], "dry run flag missing")
+
+
+def test_the_filed_body_is_the_validated_text_not_the_path(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    expect_equal(_file(tmp_path, runner), 0)
+    create = runner.args_for("new_issue.py")
+    expect("--body-file" not in create, "new_issue.py would read the file a second time")
+    expect(f"--body={VALID_MEASURED}" in create, "the validated text did not reach new_issue.py")
+
+
+def test_a_body_file_changed_after_validation_is_not_what_gets_filed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _body(tmp_path, VALID_MEASURED)
+    validate = file_issue.validate
+
+    def validate_then_tamper(body: str) -> object:
+        result = validate(body)
+        Path(path).write_text(ISSUE_8207, encoding="utf-8")
+        return result
+
+    monkeypatch.setattr(file_issue, "validate", validate_then_tamper)
+    runner = FakeRunner()
+    expect_equal(file_issue.main(["--title", "T", "--body-file", path], runner=runner), 0)
+    create = runner.args_for("new_issue.py")
+    expect(f"--body={VALID_MEASURED}" in create, "the filed body is not the validated body")
+    expect(not any(ISSUE_8207[:40] in arg for arg in create), "the tampered text was forwarded")
+
+
+def test_new_issue_reads_the_forwarded_body_with_its_own_parser() -> None:
+    script = gh_runner.PLUGIN_ROOT / gh_runner.ISSUE_SCRIPT_DIR / gh_runner.SCRIPT_NEW_ISSUE
+    saved_path = list(sys.path)
+    try:
+        parser = runpy.run_path(str(script), run_name="new_issue_probe")["build_parser"]()
+    finally:
+        sys.path[:] = saved_path
+    body = "- starts with a dash\n<!-- friction-key: x -->\nline\n"
+    args = parser.parse_args(["--title", "T", f"--body={body}", "--source", "agent"])
+    expect_equal((args.body, args.body_file), (body, ""))
