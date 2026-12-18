@@ -14,7 +14,7 @@ import argparse
 import json
 import re
 import sys
-from datetime import datetime
+from datetime import UTC, datetime
 from fractions import Fraction
 from pathlib import Path
 from typing import NamedTuple
@@ -98,22 +98,37 @@ def _nonblank(lines: list[str]) -> list[str]:
     return [line.strip() for line in lines if line.strip()]
 
 
-def _is_iso_8601(value: str) -> bool:
-    # ``Z`` is spelled out because ``fromisoformat`` accepts it only from Python 3.11.
+def _parse_iso(value: str) -> datetime | None:
+    """Parse an ISO-8601 date or timestamp on one time basis (a value with no zone is UTC).
+
+    ``Z`` is spelled out because ``fromisoformat`` accepts it only from Python 3.11.
+
+    Returns:
+        An aware datetime, or None when ``value`` is not ISO-8601.
+    """
     text = value[:-1] + "+00:00" if value.endswith("Z") else value
     try:
-        datetime.fromisoformat(text)
+        parsed = datetime.fromisoformat(text)
     except ValueError:
-        return False
-    return True
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def _check_window(body: str) -> list[str]:
     match = _HEADER_WINDOW.search(body)
     if not match:
         return ["missing line: Scan window: <ISO-8601> to <ISO-8601>."]
-    bad = [value for value in match.groups() if not _is_iso_8601(value)]
-    return [f"Scan window value is not an ISO-8601 timestamp: {value}" for value in bad]
+    start_text, end_text = match.groups()
+    parsed = [_parse_iso(start_text), _parse_iso(end_text)]
+    errors = [
+        f"Scan window value is not an ISO-8601 timestamp: {text}"
+        for text, value in zip((start_text, end_text), parsed, strict=True)
+        if value is None
+    ]
+    start, end = parsed
+    if start is not None and end is not None and end < start:
+        errors.append(f"Scan window ends before it starts: {start_text} to {end_text}")
+    return errors
 
 
 def _check_header(body: str) -> list[str]:

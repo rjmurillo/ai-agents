@@ -46,3 +46,42 @@ def test_a_dependency_written_as_an_issue_url_is_a_prose_blocker(line: str) -> N
 )
 def test_prose_with_no_issue_reference_is_not_a_blocker(line: str) -> None:
     expect_equal(validate_issue.validate(build(extra=f"{line}\n")).errors, [])
+
+
+def _window(text: str) -> str:
+    return build(header=f"Friction class: `timeout`. Source: `ci-runs`.\nScan window: {text}.\n")
+
+
+@pytest.mark.parametrize(
+    "window",
+    [
+        "2026-12-08 to 2026-12-01",
+        "2026-12-08T00:00:00Z to 2026-12-01T00:00:00Z",
+        "2026-12-01T10:00:00Z to 2026-12-01T09:59:59Z",
+        "2026-12-01T00:00:00+05:00 to 2026-11-30T18:00:00Z",
+        "2026-12-01 to 2026-11-30T23:59:59Z",
+    ],
+)
+def test_a_scan_window_that_ends_before_it_starts_is_refused(window: str) -> None:
+    errors = _errors(_window(window))
+    expect(_has_error(errors, "Scan window ends before it starts"), str(errors))
+
+
+@pytest.mark.parametrize(
+    "window",
+    [
+        "2026-12-01 to 2026-12-08",
+        "2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z",
+        "2026-12-01 to 2026-12-01",
+        "2026-12-01T00:00:00Z to 2026-12-01T00:00:00Z",
+        "2026-12-01T00:00:00+05:00 to 2026-12-01T00:00:00Z",
+        "2026-12-01 to 2026-12-01T00:00:01Z",
+    ],
+)
+def test_ordered_and_equal_scan_windows_stay_valid(window: str) -> None:
+    expect_equal(validate_issue.validate(_window(window)).errors, [])
+
+
+def test_an_unparsable_endpoint_is_not_also_called_misordered() -> None:
+    errors = _errors(_window("later to 2026-12-01"))
+    expect(not _has_error(errors, "ends before"), str(errors))
