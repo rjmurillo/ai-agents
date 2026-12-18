@@ -18,6 +18,7 @@ wraps the launch, and `wv_run_exec.execute` holds `serve(plan)` open for the run
 from __future__ import annotations
 
 import contextlib
+import ipaddress
 import os
 import socket
 import tempfile
@@ -74,6 +75,22 @@ class RelayPlan(NamedTuple):
         ]  # fmt: skip
 
 
+def is_loopback(host: str) -> bool:
+    """Tell whether a host name is `localhost` or a loopback IP literal.
+
+    A name other than `localhost` is not resolved: a resolver answer can change.
+
+    Returns:
+        True for `localhost`, an address in 127.0.0.0/8, and `::1`.
+    """
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def parse_endpoint(endpoint: str) -> Target:
     """Split the provider endpoint, and refuse one that the relay cannot carry.
 
@@ -81,7 +98,9 @@ def parse_endpoint(endpoint: str) -> Target:
         The host, the port (80 when the URL names none), and the path with no trailing slash.
 
     Raises:
-        HarnessError: When the scheme is not `http` or the URL names no host.
+        HarnessError: When the scheme is not `http`, the URL names no host, or the host is not
+            a loopback address. The hop from the relay to the endpoint is plain `http` and
+            carries the provider token, so it must not cross a network.
     """
     parts = urlsplit(endpoint)
     if parts.scheme != "http":
@@ -97,6 +116,12 @@ def parse_endpoint(endpoint: str) -> Target:
         raise HarnessError(msg) from exc
     if not parts.hostname:
         msg = f"{ENDPOINT_ENV} names no host: {endpoint!r}"
+        raise HarnessError(msg)
+    if not is_loopback(parts.hostname):
+        msg = (
+            f"the provider endpoint must be on a loopback address, because the hop is plain "
+            f"http and carries the provider token; {ENDPOINT_ENV} is {endpoint!r}"
+        )
         raise HarnessError(msg)
     return Target(parts.hostname, port, parts.path.rstrip("/"))
 

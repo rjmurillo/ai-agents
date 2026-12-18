@@ -57,7 +57,7 @@ def test_the_endpoint_gets_a_host_a_port_and_a_path_with_no_trailing_slash() -> 
         wv_relay.parse_endpoint("http://127.0.0.1:8319"), wv_relay.Target("127.0.0.1", 8319, "")
     )
     verify_equal(
-        wv_relay.parse_endpoint("http://llm.test/api/"), wv_relay.Target("llm.test", 80, "/api")
+        wv_relay.parse_endpoint("http://localhost/api/"), wv_relay.Target("localhost", 80, "/api")
     )
 
 
@@ -67,6 +67,30 @@ def test_the_endpoint_gets_a_host_a_port_and_a_path_with_no_trailing_slash() -> 
 def test_an_endpoint_the_relay_cannot_carry_is_refused(endpoint: str) -> None:
     with pytest.raises(HarnessError, match=r"plain http|names no host|bad port"):
         wv_relay.parse_endpoint(endpoint)
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    ["http://llm.test", "http://10.0.0.5:8319", "http://192.168.1.2", "http://[2001:db8::1]:80"],
+)
+def test_an_endpoint_off_the_loopback_is_refused(endpoint: str) -> None:
+    with pytest.raises(HarnessError, match=r"loopback"):
+        wv_relay.parse_endpoint(endpoint)
+    verify(
+        any(
+            "loopback" in line
+            for line in wv_relay.endpoint_errors({wv_relay.ENDPOINT_ENV: endpoint})
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    ["http://127.0.0.1:8319", "http://127.5.5.5", "http://[::1]:80", "http://LocalHost:9"],
+)
+def test_an_endpoint_on_the_loopback_is_carried(endpoint: str) -> None:
+    wv_relay.parse_endpoint(endpoint)
+    verify_equal(wv_relay.endpoint_errors({wv_relay.ENDPOINT_ENV: endpoint}), [])
 
 
 def test_the_start_check_reports_https_and_stays_quiet_for_http_or_unset() -> None:
