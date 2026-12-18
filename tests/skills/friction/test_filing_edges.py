@@ -5,14 +5,14 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+import pytest
+
 from tests.lib.expectations import expect, expect_equal
 from tests.skills.friction.fake_runner import FakeRunner, file_with
 from tests.skills.friction.skill_modules import gh_runner
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 
 def test_no_relationship_requested_means_no_read_back(
@@ -39,3 +39,51 @@ def test_a_requested_parent_keeps_the_read_back_mandatory(tmp_path: Path) -> Non
     runner.fail["get_issue_relationships.py"] = gh_runner.RunResult(3, "", "graphql down")
     expect_equal(file_with(tmp_path, runner, "--parent", "9"), 1)
     expect("get_issue_relationships.py" in runner.scripts(), "the read-back was skipped")
+
+
+def _timeout_envelope(existing: object | None) -> str:
+    data = None if existing is None else {"existing_issue": existing}
+    error = {"Message": "gh issue create timed out after 60s", "Code": 3, "Type": "Timeout"}
+    return json.dumps({"Success": False, "Data": data, "Error": error})
+
+
+def test_a_timed_out_create_that_names_an_issue_reports_it_as_created(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runner = FakeRunner()
+    named = {"number": 77, "url": "https://github.com/o/r/issues/77"}
+    runner.fail["new_issue.py"] = gh_runner.RunResult(3, _timeout_envelope(named), "")
+    expect_equal(file_with(tmp_path, runner), 1)
+    payload = json.loads(capsys.readouterr().out)
+    expect_equal(payload["created"], 77)
+    expect("#77" in payload["error"], str(payload))
+    expect_equal(runner.scripts(), ["new_issue.py"])
+
+
+@pytest.mark.parametrize(
+    "existing", [None, {"number": True}, {"number": 0}, {"number": "77"}, {"url": "u"}, 77]
+)
+def test_a_timed_out_create_with_no_usable_match_is_unknown_and_exits_three(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], existing: object
+) -> None:
+    runner = FakeRunner()
+    runner.fail["new_issue.py"] = gh_runner.RunResult(3, _timeout_envelope(existing), "")
+    expect_equal(file_with(tmp_path, runner), 3)
+    captured = capsys.readouterr()
+    expect_equal(captured.out, "")
+    expect("create outcome is unknown" in captured.err, captured.err)
+
+
+def test_a_usage_failure_from_the_create_is_not_called_unknown(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runner = FakeRunner()
+    runner.fail["new_issue.py"] = gh_runner.RunResult(2, "", "bad title")
+    expect_equal(file_with(tmp_path, runner), 2)
+    expect("unknown" not in capsys.readouterr().err, "a usage error was called unknown")
+
+
+def test_an_envelope_that_is_not_json_names_no_issue(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    runner.fail["new_issue.py"] = gh_runner.RunResult(3, "not json", "boom")
+    expect_equal(file_with(tmp_path, runner), 3)

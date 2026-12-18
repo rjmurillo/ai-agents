@@ -44,6 +44,7 @@ sys.path.insert(0, _HERE)
 try:
     from gh_runner import (
         PLUGIN_ROOT,
+        CreateFailedError,
         GithubScriptError,
         Runner,
         call_json,
@@ -60,6 +61,7 @@ finally:
 EXIT_OK = 0
 EXIT_CONFIG = 2
 EXIT_INVALID = 1
+EXIT_EXTERNAL = 3
 
 STEP0_Q3 = "Agents that hit this friction repeat the measured cost on every run until it is fixed."
 STEP0_Q5 = "The Measured cost and Evidence sections of this issue."
@@ -171,9 +173,34 @@ def _file(runner: Runner, args: argparse.Namespace, body: str, labels: list[str]
     return EXIT_OK
 
 
+def _report_failed_create(exc: CreateFailedError) -> int:
+    """Report a create that failed, naming the issue it may have made.
+
+    ``new_issue.py`` can time out after ``gh`` created the issue and then name the issue it
+    found. That number is reported as ``created`` with exit 1, like any issue that exists
+    but is unfinished, so the caller never files it again. With no match the create
+    outcome is unknown, and the message says so.
+
+    Returns:
+        1 when an issue was named, else the script's own code.
+    """
+    if exc.existing is not None:
+        message = (
+            f"{exc}. Issue #{exc.existing} may be this request's issue: check it, do not retry"
+        )
+        print(json.dumps({"created": exc.existing, "error": message}))
+        return EXIT_INVALID
+    # Only an external failure (3) can have created the issue, as a timeout does.
+    unknown = ". The create outcome is unknown: look for the issue before you retry."
+    print(f"{exc}{unknown if exc.code == EXIT_EXTERNAL else ''}", file=sys.stderr)
+    return int(exc.code)
+
+
 def _file_or_report(runner: Runner, args: argparse.Namespace, body: str, labels: list[str]) -> int:
     try:
         return _file(runner, args, body, labels)
+    except CreateFailedError as exc:
+        return _report_failed_create(exc)
     except GithubScriptError as exc:
         print(str(exc), file=sys.stderr)
         return int(exc.code)

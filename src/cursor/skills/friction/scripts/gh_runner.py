@@ -69,6 +69,19 @@ class GithubScriptError(RuntimeError):
         self.code = code
 
 
+class CreateFailedError(GithubScriptError):
+    """``new_issue.py`` failed, and the issue may exist anyway.
+
+    ``existing`` is the number the script's error envelope named in ``existing_issue``
+    (an issue with the same title, created after the request started), or None when it
+    named none. The create outcome is then unknown.
+    """
+
+    def __init__(self, script: str, detail: str, code: int, existing: int | None) -> None:
+        super().__init__(script, detail, code)
+        self.existing = existing
+
+
 def parse_args(parser: argparse.ArgumentParser, argv: list[str] | None) -> argparse.Namespace | int:
     """Parse ``argv`` without letting argparse end the process.
 
@@ -288,6 +301,21 @@ def read_relationships(runner: Runner, scope: Sequence[str]) -> Relationships:
     return Relationships(blocked, parent)
 
 
+def _existing_issue(text: str) -> int | None:
+    """Read ``existing_issue`` from an error envelope, as ``new_issue.py`` writes it on a timeout.
+
+    The envelope is ``{"Success": false, "Data": {"existing_issue": {"number": N, ...}}, ...}``.
+
+    Returns:
+        The issue number, or None when the text holds no valid one.
+    """
+    try:
+        found = json.loads(text)["Data"]["existing_issue"]["number"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return None
+    return found if type(found) is int and found > 0 else None
+
+
 def create_issue(runner: Runner, args: Sequence[str]) -> int:
     """Create an issue with ``new_issue.py``.
 
@@ -295,9 +323,17 @@ def create_issue(runner: Runner, args: Sequence[str]) -> int:
         The new issue number.
 
     Raises:
-        GithubScriptError: the script failed or answered in an unexpected shape.
+        CreateFailedError: the script exited non-zero. ``existing`` holds the issue its
+            error envelope found, so a caller can report it and avoid a duplicate create.
+        GithubScriptError: the script answered in an unexpected shape.
     """
-    created = call_json(runner, SCRIPT_NEW_ISSUE, args)
+    result = runner(SCRIPT_NEW_ISSUE, [*args, "--output-format", "json"])
+    if result.returncode != 0:
+        output = (result.stderr or result.stdout).strip()
+        detail = f"exited {result.returncode}: {output}"
+        existing = _existing_issue(result.stdout)
+        raise CreateFailedError(SCRIPT_NEW_ISSUE, detail, _failure_code(result), existing)
+    created = _parse_data(SCRIPT_NEW_ISSUE, result.stdout)
     try:
         return _issue_number(created.get("number"), "created issue number")
     except ValueError as exc:
