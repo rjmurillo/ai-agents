@@ -113,4 +113,5 @@ These files of a shipped skill ship in no pack.
 - `pr/references/rule-lossless-queue-reads.md`: Folded path rule kept out of Hermes pack budget (PR #7541).
 - `push-pr/references/rule-push-lock.md`: Folded path rule kept out of Hermes pack budget (PR #7563).
 - `retrospective/scripts/copilot_journal.py`: Needs the skill-doctor parser, which Hermes does not ship, so --journal always reports unavailable there.
+- `test/references/rationale-and-maintenance.md`: Low-traffic test reference kept out of the full Hermes delivery pack until the owner rules on the pack layout (issue #7591).
 - `test/references/rule-testing.md`: Folded path rule kept out of Hermes pack budget (PR #7563).
