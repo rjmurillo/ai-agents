@@ -9,10 +9,10 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from scripts.eval import eval_factory_intake as runner
-from tests.factory.factory_helpers import check_equal, check_flag
+from tests.factory.factory_helpers import CONFIG, check_equal, check_flag, issue
 
 if TYPE_CHECKING:
-    from scripts.factory.loop_core import JsonObject
+    from scripts.factory.loop_core import Json, JsonObject
 
 SNAPSHOT = (
     Path(__file__).resolve().parents[2] / "evals/factory-intake/fixtures/snapshot-2026-12-18.json"
@@ -102,3 +102,34 @@ def test_an_unreadable_snapshot_exits_two(
     broken.write_text("{", encoding="utf-8")
     check_equal(runner.main(["--snapshot", str(broken)]), 2, "broken")
     check_flag("cannot read the snapshot" in capsys.readouterr().err, "message", expected=True)
+
+
+def _snapshot_with_label(name: str) -> JsonObject:
+    labels = cast("Json", [{"name": name}])
+    labeled = issue(1, "Failed runs: 20\nRetries: 1", labels=labels)
+    return cast("JsonObject", {"issues": [labeled], "comments_by_issue": {}})
+
+
+def _status_of_one(result: JsonObject) -> Json:
+    rows = cast("dict[str, JsonObject]", result["issues"])
+    return rows["1"]["status"]
+
+
+def _config_with_attempted(label: str) -> JsonObject:
+    config = dict(CONFIG)
+    config["state_labels"] = {**CONFIG["state_labels"], "attempted": label}
+    return cast("JsonObject", config)
+
+
+def test_the_attempted_label_comes_from_the_config() -> None:
+    config = _config_with_attempted("loop:tried")
+    snapshot = _snapshot_with_label("loop:tried")
+    result = runner.summarize(snapshot, config)
+    check_equal(result["comment_derived_states"], 0, "label from the config is not derived")
+    check_equal(_status_of_one(result), "attempted", "status")
+
+
+def test_the_default_label_is_not_attempted_when_the_config_renames_it() -> None:
+    config = _config_with_attempted("loop:tried")
+    result = runner.summarize(_snapshot_with_label(CONFIG["state_labels"]["attempted"]), config)
+    check_equal(_status_of_one(result), "ready", "status")
