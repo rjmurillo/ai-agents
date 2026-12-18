@@ -49,8 +49,10 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 | `wv_types.py` | Type names for decoded JSON, and the harness error |
 | `wv_arms.py` | Builds the launch command and the environment for each arm. It re-exports the jail, the assets, and the rollout lister |
 | `wv_assets.py` | Exports the plugin trees at the arm commit, builds the lean tree, and builds the check interpreter |
-| `wv_jail.py` | The bubblewrap arguments, the read-only binds, and the home check |
-| `wv_rollouts.py` | Lists the Codex rollout files that are safe to read, and counts the others |
+| `wv_jail.py` | The bubblewrap arguments (own network namespace, no resolver), the narrowest read-only binds, and the home check |
+| `wv_relay.py` | The egress relay of a run jail: the endpoint check, the run-private socket folder, and the host server |
+| `wv_relay_launcher.py` | The in-jail launcher and the byte bridge that the relay shares. Standard library only |
+| `wv_rollouts.py` | Lists the Codex rollout files that are safe to read, and counts the others. A linked `codex-home` or `sessions` counts as unsafe before the walk |
 
 ## Run
 
@@ -63,7 +65,7 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 | `wv_run_ident.py` | The sandbox folder name and the identity fields of an attempt |
 | `wv_attempts.py` | The void rule, the breaker, and the start checks |
 | `wv_budget.py` | The attempt budget of a slot, which the runner and the scorer share |
-| `wv_observe.py` | Reads the sandbox after a run, inside the jail, with no network |
+| `wv_observe.py` | Reads the sandbox after a run, inside the jail, with no network, and follows no planted link |
 | `wv_pushed.py` | Runs the check command and the hidden tests on the head that a run pushed |
 | `wv_freeze.py` | The freeze manifest and the binding of a run folder to one protocol |
 | `wv_records.py` | Reads and writes `record.json` and `judge.json` |
