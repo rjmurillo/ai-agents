@@ -1,12 +1,19 @@
 """The filing gate for a friction issue.
 
 Order: validate the body (exit 1, create nothing, when invalid), create the
-issue through the github skill's ``new_issue.py`` with the given labels plus
-the labels the validator requires, set each native relationship, then read the
-relationships back and exit 1 when a requested one is missing.
+issue through the github skill's ``new_issue.py``, apply the given labels plus
+the labels the validator requires with ``set_issue_labels.py``, set each native
+relationship, then read the relationships back. A label or relationship step
+that fails after the issue exists exits 1 and prints the created number, so the
+caller repairs that issue and does not file it again.
+
+The labels do not go through ``new_issue.py``: it adds them with ``gh issue
+edit``, which fails for a label the repository lacks, such as the first
+``friction:unmeasured``. ``set_issue_labels.py`` creates a missing label.
 
 Blockers and parents go in native relationships, never in the body or a comment.
-Exit codes (ADR-035): 0 ok, 1 invalid or relation missing, 2 config, 3 external.
+Exit codes (ADR-035): 0 ok, 1 invalid, or the issue exists but a label or relationship
+is missing, 2 config, 3 external (nothing created).
 
 Assumption: ``new_issue.py`` requires ``--source`` and, for ``--source agent``,
 Step 0 evidence. Its own ``--blocked-by`` is Step 0 prose, so this gate never
@@ -36,6 +43,7 @@ try:
         default_runner,
         parse_args,
         read_relationships,
+        set_labels,
     )
     from validate_issue import validate
 finally:
@@ -55,9 +63,8 @@ def _scope(args: argparse.Namespace) -> list[str]:
     return [*owner, *(["--repo", args.repo] if args.repo else [])]
 
 
-def _create_args(args: argparse.Namespace, body: str, labels: list[str]) -> list[str]:
+def _create_args(args: argparse.Namespace, body: str) -> list[str]:
     command = ["--title", args.title, "--body-file", args.body_file, "--source", args.source]
-    command += ["--labels", ",".join(labels)]
     if not _STEP0_HEADING.search(body):
         command += ["--blocked-by", STEP0_Q3, "--signal", STEP0_Q5]
     return command + _scope(args)
@@ -106,13 +113,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _file(runner: Runner, args: argparse.Namespace, body: str, labels: list[str]) -> int:
-    number = create_issue(runner, _create_args(args, body, labels))
+    number = create_issue(runner, _create_args(args, body))
     try:
+        set_labels(runner, number, labels, _scope(args))
         _link(runner, args, number)
         missing = missing_relations(runner, args, number)
     except GithubScriptError as exc:
+        # The issue exists. Exit 1, not the script's code, so a caller never files it again.
         print(json.dumps({"created": number, "error": str(exc)}))
-        return int(exc.code)
+        return EXIT_INVALID
     if missing:
         error = "relationship missing after read-back"
         print(json.dumps({"created": number, "error": error, "missing": missing}))

@@ -29,19 +29,29 @@ class FakeRunner:
         default: dict = {"blocked_by": [], "parent": None}
         self.relationships = relationships if relationships is not None else default
         self.labels = labels or []
+        self.missing_labels: set[str] = set()
         self.fail: dict[str, gh_runner.RunResult] = {}
 
     def __call__(self, script: str, args: Sequence[str]) -> gh_runner.RunResult:
         self.calls.append((script, list(args)))
         if script in self.fail:
             return self.fail[script]
+        if script == "new_issue.py" and self._names_a_missing_label(args):
+            # The real script creates the issue, then its gh issue edit step fails.
+            return gh_runner.RunResult(3, "", "label not found")
         replies: dict = {
             "new_issue.py": {"number": 42, "url": "https://example/42"},
+            "set_issue_labels.py": {"applied": True},
             "set_issue_relationship.py": {"status": "linked"},
             "get_issue_relationships.py": self.relationships,
             "get_issue_context.py": {"number": 7, "labels": self.labels, "body": "b"},
         }
         return gh_runner.RunResult(0, _envelope(replies[script]), "")
+
+    def _names_a_missing_label(self, args: Sequence[str]) -> bool:
+        if "--labels" not in args:
+            return False
+        return bool(set(args[list(args).index("--labels") + 1].split(",")) & self.missing_labels)
 
     def scripts(self) -> list[str]:
         return [script for script, _ in self.calls]
@@ -78,10 +88,17 @@ def test_valid_body_with_blocked_by_creates_links_and_reads_back(tmp_path: Path)
     expect_equal(code, 0)
     expect_equal(
         runner.scripts(),
-        ["new_issue.py", "set_issue_relationship.py", "get_issue_relationships.py"],
+        [
+            "new_issue.py",
+            "set_issue_labels.py",
+            "set_issue_relationship.py",
+            "get_issue_relationships.py",
+        ],
     )
     create = runner.args_for("new_issue.py")
-    expect_equal(create[create.index("--labels") + 1], "extra,friction")
+    expect("--labels" not in create, "new_issue.py cannot create a missing label")
+    labels = runner.args_for("set_issue_labels.py")
+    expect_equal(labels[:4], ["--issue", "42", "--labels", "extra,friction"])
     expect("5" not in create, "numeric --blocked-by must not reach new_issue.py")
     link = runner.args_for("set_issue_relationship.py")
     expect_equal(link[:6], ["--issue", "42", "--relation", "blocked-by", "--target", "5"])
@@ -112,8 +129,32 @@ def test_wrong_parent_on_read_back_exits_one(tmp_path: Path) -> None:
 def test_unmeasured_body_adds_unmeasured_label(tmp_path: Path) -> None:
     runner = FakeRunner()
     expect_equal(_file(tmp_path, runner, body=VALID_UNMEASURED), 0)
-    create = runner.args_for("new_issue.py")
-    expect_equal(create[create.index("--labels") + 1], "friction,friction:unmeasured")
+    labels = runner.args_for("set_issue_labels.py")
+    expect_equal(labels[labels.index("--labels") + 1], "friction,friction:unmeasured")
+
+
+def test_a_label_the_repository_lacks_still_lands_and_the_relations_link(tmp_path: Path) -> None:
+    runner = FakeRunner(
+        relationships={"blocked_by": [{"number": 5, "state": "OPEN"}], "parent": None}
+    )
+    runner.missing_labels = {"friction:unmeasured"}
+    code = _file(tmp_path, runner, "--blocked-by", "5", body=VALID_UNMEASURED)
+    expect_equal(code, 0)
+    labels = runner.args_for("set_issue_labels.py")
+    expect_equal(labels[labels.index("--labels") + 1], "friction,friction:unmeasured")
+    expect("set_issue_relationship.py" in runner.scripts(), "the relation was never linked")
+
+
+def test_a_label_failure_exits_one_with_the_created_number_and_links_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runner = FakeRunner()
+    runner.fail["set_issue_labels.py"] = gh_runner.RunResult(3, "", "api down")
+    expect_equal(_file(tmp_path, runner, "--blocked-by", "5"), 1)
+    out = json.loads(capsys.readouterr().out)
+    expect_equal(out["created"], 42)
+    expect("set_issue_labels.py" in out["error"], str(out))
+    expect("set_issue_relationship.py" not in runner.scripts(), "a relation was linked unlabeled")
 
 
 def test_step0_flags_are_skipped_when_body_has_step0(tmp_path: Path) -> None:
@@ -150,7 +191,7 @@ def test_relation_failure_reports_created_number(
 ) -> None:
     runner = FakeRunner()
     runner.fail["set_issue_relationship.py"] = gh_runner.RunResult(3, "", "nope")
-    expect_equal(_file(tmp_path, runner, "--blocked-by", "5"), 3)
+    expect_equal(_file(tmp_path, runner, "--blocked-by", "5"), 1)
     expect_equal(json.loads(capsys.readouterr().out)["created"], 42)
 
 
@@ -332,6 +373,7 @@ def test_default_runner_restores_sys_path(tmp_path: Path) -> None:
 def test_github_scripts_exist_where_the_runner_looks() -> None:
     for script in (
         "new_issue.py",
+        "set_issue_labels.py",
         "set_issue_relationship.py",
         "get_issue_relationships.py",
         "get_issue_context.py",

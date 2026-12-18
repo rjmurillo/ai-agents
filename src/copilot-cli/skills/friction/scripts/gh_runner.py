@@ -30,6 +30,7 @@ ISSUE_SCRIPT_DIR = "skills/github/scripts/issue"
 SCRIPT_CONTEXT = "get_issue_context.py"
 SCRIPT_RELATIONSHIPS = "get_issue_relationships.py"
 SCRIPT_NEW_ISSUE = "new_issue.py"
+SCRIPT_SET_LABELS = "set_issue_labels.py"
 # This file is <root>/skills/friction/scripts/gh_runner.py, so the github skill sits beside it.
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 
@@ -217,3 +218,17 @@ def create_issue(runner: Runner, args: Sequence[str]) -> int:
     except (KeyError, TypeError, ValueError) as exc:
         detail = f"unexpected response shape: {exc!r}"
         raise GithubScriptError(SCRIPT_NEW_ISSUE, detail, EXIT_EXTERNAL) from exc
+
+
+def set_labels(runner: Runner, issue: int, labels: Sequence[str], scope: Sequence[str]) -> None:
+    """Apply ``labels`` to an issue with ``set_issue_labels.py``, which creates a missing label.
+
+    ``new_issue.py`` does not: its ``--labels`` step runs ``gh issue edit --add-label``, which
+    fails for a label the repository lacks and leaves the new issue without it.
+    A script failure surfaces as the ``GithubScriptError`` of ``call_json``.
+    """
+    call_json(
+        runner,
+        SCRIPT_SET_LABELS,
+        ["--issue", str(issue), "--labels", ",".join(labels), *scope],
+    )

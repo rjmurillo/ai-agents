@@ -32,7 +32,7 @@ The agent writes the body to schema v1, runs `file_issue.py`, and passes `--bloc
 {"valid": false, "errors": ["missing section: ## Evidence"], "unmeasured": false, "labels": ["friction"]}
 ```
 
-`file_issue.py` validates first and creates nothing when the body is invalid. Then it creates the issue with the labels you pass plus `friction` (and `friction:unmeasured` when the cost is unmeasured), sets each native relationship, reads the relationships back, and exits 1 when one is missing.
+`file_issue.py` validates first and creates nothing when the body is invalid. Then it creates the issue, applies the labels you pass plus `friction` (and `friction:unmeasured` when the cost is unmeasured) with `set_issue_labels.py`, which creates a label the repository lacks, sets each native relationship, and reads the relationships back. A label or relationship step that fails, or a relationship that is missing, exits 1 and prints the created issue number.
 
 `read_state.py --issue N` prints `{"state": ..., "blocked_by": [...], "labels": [...]}`. It reads labels and relationships only, never comments. State precedence: `blocked`, `unmeasured`, `needs-format`, `attempted`, `below-threshold`, `open`.
 
@@ -54,7 +54,7 @@ Schema v1 needs a header (`Friction class` and `Scan window` lines) and four sec
 
 State lives in native fields. A blocker is a GitHub issue dependency (`--blocked-by`), a decomposition is a sub-issue, and any other state is a label from the table above. A line such as `Blocked by #123`, or an HTML comment holding `blocked`, `attempt`, or `state`, fails validation. The identity line `<!-- friction-key: ... -->` stays allowed.
 
-Exit codes: 0 ok, 1 invalid or relation missing, 2 config or usage, 3 external.
+Exit codes: 0 ok, 1 invalid or the issue exists with a label or relation missing, 2 config or usage, 3 external (nothing created).
 
 ## Where it runs
 
@@ -68,7 +68,7 @@ Exit codes: 0 ok, 1 invalid or relation missing, 2 config or usage, 3 external.
 
 ## Related
 
-- [`github`](github.md): the skill whose `new_issue.py`, `set_issue_relationship.py`, and `get_issue_relationships.py` the gate calls.
+- [`github`](github.md): the skill whose `new_issue.py`, `set_issue_labels.py`, `set_issue_relationship.py`, and `get_issue_relationships.py` the gate calls.
 - [`dx-review`](dx-review.md): audits developer experience, which can surface friction.
 - Source: [`SKILL.md`](../../src/claude/skills/friction/SKILL.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)
