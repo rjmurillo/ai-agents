@@ -22,25 +22,14 @@ runner), ``test_pre_pr_jobs_flag.py`` (the CLI flag and the lefthook job).
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import pytest
 
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_jobs_drive
+from tests.validation.pre_pr_jobs_drive import REPO_ROOT, pre_pr_jobs, pre_pr_sequence
 from tests.validation.pre_pr_jobs_drive import RecordingPool as _RecordingPool
 from tests.validation.pre_pr_jobs_drive import drive as _drive
 from tests.validation.pre_pr_jobs_drive import passes as _passes
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
-
-# Import the way production imports (issue #2223), as the registry tests do.
-_VALIDATION_DIR = REPO_ROOT / "scripts" / "validation"
-if str(_VALIDATION_DIR) not in sys.path:
-    sys.path.insert(0, str(_VALIDATION_DIR))
-import pre_pr_jobs
-import pre_pr_sequence
 
 # pytest finds a fixture by its name in the test module.
 recording_pool = pre_pr_jobs_drive.recording_pool

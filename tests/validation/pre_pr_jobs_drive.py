@@ -4,6 +4,11 @@
 loop the way ``pre_pr.main`` does, with a pool that only records. The two
 fixtures put that pool in place of the real one. A test file binds each
 fixture to its own name, so pytest finds it there.
+
+This module puts ``scripts/validation`` on the import path and imports
+``pre_pr_jobs`` and ``pre_pr_sequence`` by their bare names, the way production
+imports them (issue #2223). A test file takes the two modules from here, so
+the test and the driver patch the same module objects.
 """
 
 from __future__ import annotations
@@ -30,6 +35,17 @@ if str(_VALIDATION_DIR) not in sys.path:
 
 import pre_pr_jobs
 import pre_pr_sequence
+
+__all__ = [
+    "REPO_ROOT",
+    "RecordingPool",
+    "drive",
+    "no_rewriters",
+    "passes",
+    "pre_pr_jobs",
+    "pre_pr_sequence",
+    "recording_pool",
+]
 
 if TYPE_CHECKING:
     from functools import partial
