@@ -37,7 +37,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.validation import pre_pr_pool
-from scripts.validation.evidence import GateResult
 from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
@@ -48,6 +47,8 @@ from tests.validation.pre_pr_pool_helpers import wait_until as _wait_until
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from scripts.validation.evidence import GateResult
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 

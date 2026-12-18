@@ -40,6 +40,7 @@ if str(_VALIDATION_DIR) not in sys.path:
 import base_fetch_lock
 import checks_common
 import pre_pr_jobs
+from checks_common import _refresh_remote_base
 
 pytest.importorskip("fcntl", reason="the lock is an fcntl.flock")
 
@@ -65,7 +66,7 @@ class TestTheFetchOfAProcessThatFetchesInTurn:
         # The fetch must still use the current subprocess function after lock setup.
         monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
 
-        expect_equal(checks_common._refresh_remote_base("origin/main", tmp_path), "")
+        expect_equal(_refresh_remote_base("origin/main", tmp_path), "")
         expect_equal(held_during_fetch, [True])
         expect(not _is_held(path), "not _is_held(path)")
 
@@ -79,7 +80,7 @@ class TestTheFetchOfAProcessThatFetchesInTurn:
         pre_pr_jobs.fetches_in_turn(tmp_path)
         monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
 
-        error = checks_common._refresh_remote_base("origin/main", tmp_path)
+        error = _refresh_remote_base("origin/main", tmp_path)
 
         expect_equal(error, "fatal: unable to access the remote")
         expect(
@@ -99,7 +100,7 @@ class TestTheFetchOfAProcessThatFetchesInTurn:
         monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
 
         expect(
-            checks_common._refresh_remote_base("main", tmp_path) is None,
+            _refresh_remote_base("main", tmp_path) is None,
             'checks_common._refresh_remote_base("main", tmp_path) is None',
         )
         expect(not cache.exists(), "not cache.exists()")
@@ -119,6 +120,6 @@ class TestTheFetchOfAProcessAlone:
 
         monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
 
-        expect_equal(checks_common._refresh_remote_base("origin/main", tmp_path), "")
+        expect_equal(_refresh_remote_base("origin/main", tmp_path), "")
         expect_equal(held_during_fetch, [False])
         expect(not cache.exists(), "not cache.exists()")

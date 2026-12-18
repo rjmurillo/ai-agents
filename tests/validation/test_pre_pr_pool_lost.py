@@ -161,9 +161,11 @@ def test_a_pool_timeout_outside_a_gate_still_leaves_a_summary(
         _root: Path, _args: argparse.Namespace
     ) -> Generator[dict[str, Callable[[], bool]], None, None]:
         if phase == "startup":
-            raise pre_pr_pool_deadline.PoolTimeoutError("exceeded during startup")
-        yield {}
-        raise pre_pr_pool_deadline.PoolTimeoutError("exceeded while waiting for worker shutdown")
+            raise pre_pr_pool_deadline.PoolTimeoutError(phase)
+        try:
+            yield {}
+        finally:
+            raise pre_pr_pool_deadline.PoolTimeoutError(phase)
 
     def sequence(
         _root: Path, _args: argparse.Namespace, state: ValidationState, run: Callable[..., bool]
@@ -188,12 +190,13 @@ def test_the_pool_deadline_leaves_the_cleanup_reserve_in_the_hook_budget() -> No
     budgets: list[float] = []
     for job in each_job(document["pre-push"]["jobs"]):
         env = job.get("env")
-        if job.get("name") == "pre-pr-validation" and isinstance(env, dict):
-            budgets.append(float(str(env["PRE_PR_OUTER_CAP_SECONDS"])))
+        cap = env.get("PRE_PR_OUTER_CAP_SECONDS") if isinstance(env, dict) else None
+        if job.get("name") == "pre-pr-validation" and isinstance(cap, str):
+            budgets.append(float(cap))
 
     expect_equal(len(budgets), 1)
     expect(
-        pre_pr_pool_deadline.POOL_SECONDS + _CLEANUP_RESERVE_SECONDS <= budgets[0],
+        budgets[0] >= pre_pr_pool_deadline.POOL_SECONDS + _CLEANUP_RESERVE_SECONDS,
         f"POOL_SECONDS {pre_pr_pool_deadline.POOL_SECONDS} leaves under "
         f"{_CLEANUP_RESERVE_SECONDS} s of the {budgets[0]} s budget",
     )

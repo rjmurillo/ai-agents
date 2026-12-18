@@ -26,17 +26,19 @@ import os
 from concurrent.futures import Future
 from operator import is_
 from pathlib import Path
-from typing import Never
+from typing import TYPE_CHECKING, Never
 
 import pytest
 
 from scripts.validation import pre_pr_pool, pre_pr_pool_worker
-from scripts.validation.evidence import CheckOutcome
 from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 from tests.validation.pre_pr_pool_helpers import INLINE_VALUE as _INLINE_VALUE
 from tests.validation.pre_pr_pool_helpers import inline as _inline
+
+if TYPE_CHECKING:
+    from scripts.validation.evidence import CheckOutcome
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 

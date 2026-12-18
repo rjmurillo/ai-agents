@@ -32,7 +32,6 @@ import hashlib
 import os
 import sys
 import time
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from scripts.maintenance.repair_packed_refs import resolve_common_git_dir
@@ -40,6 +39,7 @@ from scripts.validation.host_headroom import cache_home
 
 if TYPE_CHECKING:
     from collections.abc import Generator
+    from pathlib import Path
 
 try:
     import fcntl as _fcntl
@@ -83,7 +83,7 @@ def lock_path(repo_root: Path, environ: dict[str, str] | None = None) -> Path:
         A cache path derived from the shared ref store.
     """
     clone = hashlib.sha256(str(_ref_store(repo_root)).encode("utf-8")).hexdigest()[:16]
-    home = cache_home(os.environ if environ is None else environ)
+    home = cache_home(environ if environ is not None else os.environ)
     return home / "base-fetch-locks" / f"{clone}.lock"
 
 

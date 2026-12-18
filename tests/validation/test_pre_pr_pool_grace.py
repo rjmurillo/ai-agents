@@ -17,17 +17,18 @@ Coverage:
 
 from __future__ import annotations
 
-from scripts.validation import pre_pr_pool_children, pre_pr_pool_stop, subprocess_runner
+from scripts.validation import pre_pr_pool_children, pre_pr_pool_stop
+from scripts.validation.subprocess_runner import _TERM_GRACE
 from tests.lib.expectations import expect, expect_equal
 
 
 def test_a_child_of_a_lost_worker_gets_the_grace_of_the_runner() -> None:
-    expect_equal(pre_pr_pool_children.TERM_GRACE_SECONDS, subprocess_runner._TERM_GRACE)
+    expect_equal(pre_pr_pool_children.TERM_GRACE_SECONDS, _TERM_GRACE)
 
 
 def test_a_stopping_worker_outlasts_the_stop_of_its_gate_child() -> None:
     expect(
-        pre_pr_pool_stop.STOP_GRACE_SECONDS > subprocess_runner._TERM_GRACE,
+        pre_pr_pool_stop.STOP_GRACE_SECONDS > _TERM_GRACE,
         f"The worker stop limit {pre_pr_pool_stop.STOP_GRACE_SECONDS} s does not exceed "
-        f"the child grace {subprocess_runner._TERM_GRACE} s",
+        f"the child grace {_TERM_GRACE} s",
     )

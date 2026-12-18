@@ -45,7 +45,7 @@ def _recorded_skips(monkeypatch: pytest.MonkeyPatch, *, quick: bool) -> list[tup
     calls: list[tuple[str, bool]] = []
 
     def run(
-        name: str, _state: ValidationState, _callback: Callable[[], bool], skip: bool = False
+        name: str, _state: ValidationState, _callback: Callable[[], bool], *, skip: bool = False
     ) -> bool:
         calls.append((name, skip))
         return True

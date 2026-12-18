@@ -1,8 +1,8 @@
 """Helpers shared by the ``test_pre_pr_jobs_fetch_turn*.py`` files.
 
-The lock behind the base-ref fetch is an ``fcntl.flock``. A test file that uses
-``is_held`` skips itself with ``pytest.importorskip("fcntl")`` first, so this
-module imports ``fcntl`` only when the check runs.
+The lock behind the base-ref fetch is an ``fcntl.flock``. This module takes
+``fcntl`` with ``pytest.importorskip``, so a test file that imports it skips on
+a platform without that module.
 
 ``cache`` is an autouse fixture. A test file binds it to its own name, so
 pytest finds it there.
@@ -15,6 +15,8 @@ import sys
 from pathlib import Path
 
 import pytest
+
+fcntl = pytest.importorskip("fcntl", reason="the lock is an fcntl.flock")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -48,8 +50,6 @@ def is_held(path: Path) -> bool:
     Returns:
         True if a nonblocking acquisition failed because the lock was held.
     """
-    import fcntl
-
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
     try:

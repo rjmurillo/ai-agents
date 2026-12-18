@@ -47,6 +47,7 @@ import checks_ci_parity
 import checks_common
 import pre_pr_jobs
 import pre_pr_sequence
+from checks_common import _refresh_remote_base
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -148,7 +149,7 @@ class TestWhichProcessesFetchInTurn:
             return 0, "", ""
 
         def refresh(root: Path, _who: str) -> None:
-            checks_common._refresh_remote_base("origin/main", root)
+            _refresh_remote_base("origin/main", root)
 
         @contextlib.contextmanager
         def opens_as_the_pool_does(

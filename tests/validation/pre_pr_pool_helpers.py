@@ -66,8 +66,6 @@ def has_ended(pid: int) -> bool:
     Returns:
         True when the process no longer runs.
     """
-    if not is_alive(pid):
-        return True
     try:
         stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
     except OSError:

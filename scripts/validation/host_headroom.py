@@ -123,10 +123,7 @@ def read_settings(env: Mapping[str, str] | None = None, *, cpus: int | None = No
             raise ValueError(f"{env_name} must be a nonnegative number, got {raw!r}")
         parsed[env_name] = value
     raw_dir = source.get(SLOT_DIR_ENV, "").strip()
-    if raw_dir:
-        slot_dir = Path(raw_dir)
-    else:
-        slot_dir = cache_home(source) / "heavy-stage-slots"
+    slot_dir = Path(raw_dir) if raw_dir else cache_home(source) / "heavy-stage-slots"
     return Settings(
         slots=slots,
         max_load=parsed[MAX_LOAD_ENV],
