@@ -20,7 +20,7 @@ FALSIFIED, or INCONCLUSIVE verdict on the Post 8 claim.
 
 Usage:
     python3 scripts/eval/eval_who_drives.py run --checkout <standalone clone> \\
-        --run-id <RUN_ID> --ceiling-usd 15 [--reps 3] [--task ID] [--condition C]
+        --run-id <RUN_ID> --ceiling-usd 20 [--reps 3] [--task ID] [--condition C]
     python3 scripts/eval/eval_who_drives.py score --run-id <RUN_ID>
 
 Guards on `run`:

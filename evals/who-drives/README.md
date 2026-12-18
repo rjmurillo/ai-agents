@@ -6,7 +6,7 @@ drives fixed steps and calls the model only at narrowed sub-steps
 (`pipeline_hybrid`). It also beats three baselines without helper scripts.
 
 - Runner: `scripts/eval/eval_who_drives.py`
-- Tasks and gold: `fixtures/tasks.json`, frozen 2026-12-17 at `base_commit`
+- Tasks and gold: `fixtures/tasks.json`, frozen 2026-12-18 at `base_commit`
   `9b0da792a1622384105c522d1a8595c4b5aec3c0`
 - Tests (offline, mocked CLI): `tests/evals/test_eval_who_drives.py`
 - Run output: `runs/<RUN_ID>/runs.jsonl`. Report: `reports/<RUN_ID>/report.json`
@@ -73,12 +73,15 @@ arguments shown.
 
 | Task | Grader | Helper arguments (ok exits) | Model step | Branch |
 |---|---|---|---|---|
-| `T1-commands-context` | `pairs_f1` on skill, context, path | `claims --repo . --rev HEAD .claude/skills/*/SKILL.md` (0, 1) | Keep `.claude/commands/` findings with status missing, then classify each one with its attached source line | `claims` labels all 5 paths `current`, but each source line says "Migrated from", so the gold is `historical`. Copying the label scores F1 0; the step must read the source lines |
+| `T1-commands-context` | `pairs_f1` on skill, context, path | `claims --repo . --rev HEAD .claude/skills/*/SKILL.md` (0, 1) | Keep `.claude/commands/` findings with status missing, then classify each one with its attached source line | None. This task is a judgment control: `claims` labels all 5 paths `current`, but each source line says "Migrated from", so the gold is `historical`. The fixed step attaches those source lines, so the pipeline plans for the wrong label. Copying the label scores F1 0 |
 | `T2-churn-ties` | `set_f1` | `candidates --repo . --rev HEAD --churn-window 300 --top 6 --exclude src/` (0) | Report the top files from the churn rows | None. This task is a control: 3 files tie at 20 for 6th place, and `--top 6` returns all 8 tied rows (F1 1.0 on the helper rows at `base_commit`) |
 | `T3-revert-targets` | `set_f1_prefix` | `candidates --repo . --rev HEAD` (0) | Report the reverted commits from the reverts rows | At `base_commit` (9b0da792a1, 2026-12-17), 4613 commits are reachable and the default cap is 3000. The output sets `reverts_truncated` and holds 2 of the 7 targets (F1 0.44 on the helper rows) |
 | `T4-todo-canonical-python` | `set_f1` | `candidates --repo . --rev HEAD --top 50 --exclude tests/` (0) | Report the files from the todo_hotspots rows | None. This task is a control: the fixed steps return every row the answer needs (F1 1.0 after the scope filter) |
+| `T5-todo-comments` | `set_f1` | `candidates --repo . --rev HEAD --top 50 --exclude tests/` (0) | Report the files from the todo_hotspots rows | `todo_hotspots` counts every whole-word match, not comment lines. The in-scope Python rows are `init_skill.py` (33 matches, 1 comment line) and 3 files with 3 matches and no comment line. The 2 other gold files are not in the 50 rows (F1 0.29 on the helper rows) |
 
-Two tasks (`T1`, `T3`) hold a branch and two (`T2`, `T4`) are controls. The
+Two tasks (`T3`, `T5`) hold a branch and three (`T1`, `T2`, `T4`) are controls.
+`T1` tests judgment inside a fixed step, and `T4` and `T5` ask about the same
+helper rows, so one is a control and the other a branch. The
 F1 values in the table come from running each helper argv at `base_commit`
 and grading the rows directly, with no model.
 
@@ -259,12 +262,12 @@ scored run:
   `agent_hybrid` helper call with another `--repo` or an import flag is
   denied. Look for the `permission_denials` entries in the trace files.
 
-Step 5. Run the scored matrix (4 tasks x 5 conditions x 3 reps = 60 cells),
+Step 5. Run the scored matrix (5 tasks x 5 conditions x 3 reps = 75 cells),
 then score it:
 
 ```bash
 python3 scripts/eval/eval_who_drives.py run --checkout ~/src/who-drives-clone \
-  --run-id <RUN_ID> --reps 3 --ceiling-usd 15
+  --run-id <RUN_ID> --reps 3 --ceiling-usd 20
 python3 scripts/eval/eval_who_drives.py score --run-id <RUN_ID>
 ```
 

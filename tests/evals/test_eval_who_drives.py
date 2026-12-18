@@ -160,7 +160,7 @@ def test_real_tasks_file_is_valid_and_its_gold_grades_perfect() -> None:
     _expect("4 to 6 tasks", ok=wd.MIN_TASKS <= len(data["tasks"]) <= wd.MAX_TASKS)
     _expect("40-hex base_commit", ok=bool(wd.cap.BASE_COMMIT_RE.fullmatch(data["base_commit"])))
     branches = [t["id"] for t in data["tasks"] if t["unexpected_branch"] is not None]
-    _expect_equal(branches, ["T1-commands-context", "T3-revert-targets"], "branch tasks")
+    _expect_equal(branches, ["T3-revert-targets", "T5-todo-comments"], "branch tasks")
     for task in data["tasks"]:
         score = wd.cap.grade(task, {task["answer_key"]: task["gold"]})
         _expect_equal(score["f1"], 1.0, f"{task['id']} gold F1")
@@ -204,7 +204,7 @@ BAD_SCHEMAS = [
     (_task_edit(1, lambda t: t["pipeline_steps"].reverse()), "only the last pipeline step"),
     (_task_edit(1, lambda t: t["pipeline_steps"].pop(0)), "helper steps and a model step"),
     (_step_edit(_set("ok_exits", [])), "ok_exits"),
-    (_task_edit(0, _set("unexpected_branch", None)), "need at least 2"),
+    (_task_edit(2, _set("unexpected_branch", None)), "need at least 2"),
 ]
 
 

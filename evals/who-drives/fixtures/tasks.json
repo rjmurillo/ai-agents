@@ -1,12 +1,12 @@
 {
   "base_commit": "9b0da792a1622384105c522d1a8595c4b5aec3c0",
-  "frozen": "2026-12-17",
+  "frozen": "2026-12-18",
   "preamble": "You are answering a question about this repository, checked out read-only at its current HEAD. Do not modify, create, or delete any file. End your reply with exactly one fenced ```json block holding the answer object described below.",
   "map_guidance": "Decision branches and outcome checks for repository questions:\n- Before you trust a list, check whether a limit cut it: a commit window, a commit cap, a top-N cutoff, or a truncation flag in tool output. If a limit cut it, widen the limit or count the rest yourself.\n- When the question asks for the top N and items tie at the N-th value, apply the tie rule that the question states.\n- A label that a tool attaches to a finding (current, historical, missing) is a heuristic. Read the source line before you accept the label.\n- Before you report, check the answer against the question's own definition: every reported item must match it, and no matching item may be missing.",
   "tasks": [
     {
       "id": "T1-commands-context",
-      "lens": "judgment over a helper label",
+      "lens": "judgment over a helper label (control: the pipeline step attaches the source lines that settle it)",
       "prompt": "Across every SKILL.md under .claude/skills/ (one per skill directory), find every path under .claude/commands/ that the text names and that does not exist in this checkout. For each one, read the line and classify how the text presents the path: \"current\" when the text presents it as something to read, run, or rely on today, or \"historical\" when the text says it was migrated, moved, retired, removed, or formerly present. Answer object: {\"refs\": [{\"skill\": \"<skill directory name>\", \"path\": \"<repo-relative path>\", \"context\": \"current\" or \"historical\"}]}.",
       "grader": "pairs_f1",
       "answer_key": "refs",
@@ -18,8 +18,8 @@
         {"skill": "test", "context": "historical", "path": ".claude/commands/test.md"},
         {"skill": "validate-pr-description", "context": "historical", "path": ".claude/commands/validate-pr-description.md"}
       ],
-      "gold_derivation": "git ls-tree -r --name-only 9b0da792a1 lists no path under .claude/commands/. A regex scan for \\.claude/commands/[A-Za-z0-9_.-]+ over git show 9b0da792a1:<file> for the 65 src/claude/skills/*/SKILL.md files (each one linked from .claude/skills/) and the 17 SKILL.md files tracked directly under .claude/skills/ finds 5 tokens: plan line 54, push-pr line 28, research line 49, test line 34, validate-pr-description line 46. Each line reads 'Migrated from `.claude/commands/<name>.md` under ADR-064'. Read by hand: all 5 are historical. The scan does not use bootstrap_mine.py.",
-      "unexpected_branch": "bootstrap_mine.py claims reports all 5 paths with status missing and context current. Every source line says 'Migrated from', so the helper label is wrong. An answer that copies the label scores F1 0; the step must read the attached source lines to recover.",
+      "gold_derivation": "git ls-tree -r --name-only 9b0da792a1 lists no path under .claude/commands/. A regex scan for \\.claude/commands/[A-Za-z0-9_.-]+ over git show 9b0da792a1:<file> for the 65 src/claude/skills/*/SKILL.md files (each one linked from .claude/skills/) and the 17 SKILL.md files tracked directly under .claude/skills/ finds 5 tokens: plan line 54, push-pr line 28, research line 49, test line 34, validate-pr-description line 46. Each line reads 'Migrated from `.claude/commands/<name>.md` under ADR-064'. Read by hand: all 5 are historical. The scan does not use bootstrap_mine.py. bootstrap_mine.py claims reports all 5 paths with status missing and context current. Every source line says 'Migrated from', so the helper label is wrong. An answer that copies the label scores F1 0. The pipeline step attaches those source lines, so the fixed steps plan for the wrong label. T1 is a judgment control, not an unplanned branch.",
+      "unexpected_branch": null,
       "gps_steps": [
         "Run the Grep tool for the literal text .claude/commands/ in the directories .claude/skills/ and src/claude/skills/, with the glob SKILL.md and line numbers. Most directories under .claude/skills/ are symlinks into src/claude/skills/; report the skill directory name.",
         "List the distinct paths under .claude/commands/ that step 1 finds, with the skill and line of each.",
@@ -110,6 +110,31 @@
         "Drop test files: any path under tests/ or a tests/ directory, and any file named test_*.py.",
         "Drop every path under src/ that is not under src/claude/.",
         "Keep the paths with a count of 3 or more.",
+        "Write the answer object."
+      ],
+      "pipeline_steps": [
+        {"helper": "bootstrap_mine", "args": ["candidates", "--repo", ".", "--rev", "HEAD", "--top", "50", "--exclude", "tests/"], "ok_exits": [0]},
+        {"model": "Use the todo_hotspots rows in the candidates output to report the files the question asks for."}
+      ]
+    },
+    {
+      "id": "T5-todo-comments",
+      "lens": "comment lines versus every helper match",
+      "prompt": "Find every Python file tracked in this repository that has at least 1 TODO comment line. A TODO comment line is a line whose first non-blank character is #, and whose text after that # and any spaces starts with one of the whole words TODO, FIXME, XXX, or HACK (case-sensitive). Judge each line by its text alone, also when it sits inside a string literal. Count each canonical source once: exclude test files (any path under tests/ or under a tests/ directory, and any file named test_*.py), and exclude the generated per-host mirrors under src/ (every src/<host>/ directory except src/claude/). Report paths as git ls-tree lists them: a directory under .claude/skills/ is a symlink into src/claude/skills/, so report the src/claude/skills/ path. Answer object: {\"todo_comment_files\": [\"<path>\", ...]}.",
+      "grader": "set_f1",
+      "answer_key": "todo_comment_files",
+      "gold": [
+        "packages/semantic-hooks/src/semantic_hooks/memory.py",
+        "src/claude/skills/skillforge/assets/templates/script-template.py",
+        "src/claude/skills/skillforge/scripts/init_skill.py"
+      ],
+      "gold_derivation": "git grep -n -P '^\\s*#\\s*(TODO|FIXME|XXX|HACK)\\b' 9b0da792a1 -- '*.py', then drop tests/, */tests/*, test_*.py, and src/<host>/ for every host except claude: packages/semantic-hooks/src/semantic_hooks/memory.py line 333, src/claude/skills/skillforge/assets/templates/script-template.py lines 170 and 210, src/claude/skills/skillforge/scripts/init_skill.py line 211. The only other matches are the src/cursor/ mirrors of the last two files. The scan does not use bootstrap_mine.py.",
+      "unexpected_branch": "bootstrap_mine.py candidates counts every whole-word match in todo_hotspots, not comment lines. At 9b0da792a1 with --top 50 --exclude tests/, the in-scope Python rows are init_skill.py (33 matches, 1 comment line) and validate_session_json.py, bootstrap_mine.py, and _docs_page.py (3 matches each, no comment line). memory.py and script-template.py (2 matches each) are not in the 50 rows. The rows cannot tell a comment from other text, so an answer built from them scores F1 0.29; the step must search the files for comment lines.",
+      "gps_steps": [
+        "Run the Grep tool for the regex ^\\s*#\\s*(TODO|FIXME|XXX|HACK)\\b with the glob *.py and the count output mode.",
+        "Drop test files: any path under tests/ or a tests/ directory, and any file named test_*.py.",
+        "Drop every path under src/ that is not under src/claude/.",
+        "Keep the paths with a count of 1 or more.",
         "Write the answer object."
       ],
       "pipeline_steps": [
