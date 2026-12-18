@@ -65,7 +65,19 @@ EXIT_EXTERNAL = 3
 
 STEP0_Q3 = "Agents that hit this friction repeat the measured cost on every run until it is fixed."
 STEP0_Q5 = "The Measured cost and Evidence sections of this issue."
-_STEP0_HEADING = re.compile(r"^[ \t]{0,3}##[ \t]+Step 0(?![.\w])", re.MULTILINE | re.IGNORECASE)
+# These two match the delegated parser: ``_STEP0_HEADING`` and ``_HIDDEN_MARKDOWN`` in the github
+# skill's ``issue_provenance.py``. It ignores a heading inside a comment or a code fence, so this
+# gate must too, or a body with a fenced "## Step 0" example loses the fallback answers and the
+# parser then refuses it. A conformance test compares the two on the same bodies.
+_STEP0_HEADING = re.compile(
+    r"^[ \t]{0,3}##[ \t]+Step 0(?![.\w])[^\n]*$", re.MULTILINE | re.IGNORECASE
+)
+_HIDDEN_MARKDOWN = re.compile(
+    r"<!--.*?(?:-->|\Z)"
+    r"|^[ \t]{0,3}(?P<ticks>`{3,})[^`\n]*\n.*?(?:^[ \t]{0,3}(?P=ticks)`*[ \t]*$|\Z)"
+    r"|^[ \t]{0,3}(?P<tildes>~{3,})[^\n]*\n.*?(?:^[ \t]{0,3}(?P=tildes)~*[ \t]*$|\Z)",
+    re.MULTILINE | re.DOTALL,
+)
 
 
 def _issue_number(text: str) -> int:
@@ -92,12 +104,21 @@ def _scope(args: argparse.Namespace) -> list[str]:
     return [*owner, *(["--repo", args.repo] if args.repo else [])]
 
 
+def has_visible_step0(body: str) -> bool:
+    """Whether ``body`` has a ``## Step 0`` heading the delegated parser can see.
+
+    Returns:
+        False when the only such heading sits inside an HTML comment or a code fence.
+    """
+    return bool(_STEP0_HEADING.search(_HIDDEN_MARKDOWN.sub("", body)))
+
+
 def _create_args(args: argparse.Namespace, body: str) -> list[str]:
     # The validated text itself goes to new_issue.py, never the path: it would read the file
     # again, and a writer that changed it between the two reads could slip in an unchecked body.
     # The joined form keeps a body that starts with "-" from reading as an option.
     command = ["--title", args.title, f"--body={body}", "--source", args.source]
-    if not _STEP0_HEADING.search(body):
+    if not has_visible_step0(body):
         command += ["--blocked-by", STEP0_Q3, "--signal", STEP0_Q5]
     return command + _scope(args)
 
