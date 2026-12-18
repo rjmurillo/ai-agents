@@ -36,6 +36,7 @@ from scripts.github_core.api import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from datetime import date
 
     from scripts.github_core.api import RepoInfo
@@ -195,6 +196,32 @@ def fetch_merged_prs(
         if len(found) < SEARCH_PAGE_SIZE or len(items) >= total:
             break
     return SearchResult(items, total, incomplete)
+
+
+def add_labels(owner: str, repo: str, number: int, labels: Sequence[str]) -> None:
+    """Add labels to an issue. GitHub creates a label that the repository lacks.
+
+    Args:
+        owner: The repository owner.
+        repo: The repository name.
+        number: The issue number.
+        labels: The label names.
+    """
+    fields = [field for name in labels for field in ("-f", f"labels[]={name}")]
+    gh_call(["api", f"repos/{owner}/{repo}/issues/{number}/labels", "-X", "POST", *fields])
+
+
+def remove_label(owner: str, repo: str, number: int, label: str) -> None:
+    """Remove one label from an issue.
+
+    Args:
+        owner: The repository owner.
+        repo: The repository name.
+        number: The issue number.
+        label: The label name. The call fails with exit 3 when the issue lacks it.
+    """
+    endpoint = f"repos/{owner}/{repo}/issues/{number}/labels/{quote(label, safe='')}"
+    gh_call(["api", endpoint, "-X", "DELETE"])
 
 
 def ensure_label(owner: str, repo: str, label: str) -> None:

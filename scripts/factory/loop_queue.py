@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 
     from scripts.factory.loop_config import Config, CostRanking, JudgeFormat
     from scripts.factory.loop_core import Issue
+    from scripts.github_core.api import RepoInfo
 
 NO_SHIPPED = ShippedState([], [])
 STATUSES = (
@@ -406,18 +407,24 @@ def build_queue(
     return {"label": config["issue_label"], "counts": counts, **groups}
 
 
-def fetch_queue(config: Config) -> tuple[list[Issue], JsonObject]:
+class QueueRead(NamedTuple):
+    repo: RepoInfo
+    issues: list[Issue]
+    queue: JsonObject
+
+
+def fetch_queue(config: Config) -> QueueRead:
     """Read the open friction issues and the ledger, and build the queue.
 
     Returns:
-        The raw issues (with labels) and the queue.
+        The repository, the raw issues (with labels), and the queue.
     """
     repo = github.current_repo()
     issues = github.fetch_issues(repo.owner, repo.repo, config["issue_label"], "open")
     ledger = open_ledger(config, utc_now())
-    return issues, build_queue(issues, config, shipped_state(ledger.read.records))
+    return QueueRead(repo, issues, build_queue(issues, config, shipped_state(ledger.read.records)))
 
 
 def cmd_queue(args: argparse.Namespace) -> tuple[int, JsonObject]:
     config = load_blueprint(args.blueprint)["config"]
-    return EXIT_OK, fetch_queue(config)[1]
+    return EXIT_OK, fetch_queue(config).queue
