@@ -220,7 +220,8 @@ def test_load_tasks_refuses_bad_schema(tmp_path: Path, mutate: Mutation, message
 def test_load_tasks_keeps_a_positional_path_inside_the_checkout(tmp_path: Path, path: str) -> None:
     data = copy.deepcopy(REAL)
     _step(data, 1, 0)["args"].append(path)
-    wd.load_tasks(_write(tmp_path, data))
+    loaded = wd.load_tasks(_write(tmp_path, data))
+    _expect(f"{path} kept", ok=_step(loaded, 1, 0)["args"][-1] == path)
 
 
 # ---------------------------------------------------------------- commands and prompts
