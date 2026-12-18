@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, TypedDict, cast
 
 from scripts.factory import loop_github as github
+from scripts.factory.loop_blockers import check_blocked
 from scripts.factory.loop_config import load_blueprint, schema_for
 from scripts.factory.loop_core import (
     EXIT_CONFIG,
@@ -409,6 +410,7 @@ def _append_cycle(
         message = f"record cycle {record['cycle']} must be last_cycle + 1 ({expected})"
         raise LoopError(EXIT_LOGIC, message)
     comment = render_cycle_comment(record, config["cycle_marker"])
+    check_blocked(view.repo, record)
     if args.dry_run:
         return {"dry_run": True, "would_create_issue": view.issue is None, "comment": comment}
     _check_ownership(view, record, claim_at, config)
