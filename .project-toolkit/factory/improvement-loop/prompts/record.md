@@ -12,7 +12,7 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    cycle), so every record carries one.
 3. Run `uv run python scripts/factory/improvement_loop.py ledger --append <record.json>
    --claim-at <started_at>`, with the `started_at` that `claim` printed. The append
-   refuses (exit 1) when a newer claim is active or a record for this cycle number
+   refuses (exit 1) when another run's claim owns the cycle or a record for this cycle number
    exists: another run owns the cycle, so end this cycle without a second try.
    When it exits 3, run it again, up to 2 times. When it still fails, end the
    cycle. The claim then has no record after it, and once it is older than twice

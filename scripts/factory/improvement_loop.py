@@ -115,7 +115,10 @@ def build_parser() -> argparse.ArgumentParser:
     ledger.add_argument(
         "--claim-at",
         metavar="TIME",
-        help="The run's own claim time from `claim`. --append refuses a newer active claim.",
+        help=(
+            "The run's own claim time from `claim`. "
+            "--append refuses when another run's claim owns the cycle."
+        ),
     )
     ledger.add_argument("--dry-run", action="store_true", help="Print the comment, post nothing.")
     claim = add("claim", cmd_claim, "Post a claim so an overlapping run skips the cycle.")

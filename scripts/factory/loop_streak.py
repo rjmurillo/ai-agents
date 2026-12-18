@@ -152,6 +152,28 @@ def _one_per_race(orphans: Sequence[Orphan], window: timedelta) -> list[Orphan]:
     return [orphan for orphan, anchor in zip(orphans, anchors, strict=True) if orphan is anchor]
 
 
+def active_claims(read: LedgerRead, now: datetime, cadence_minutes: int) -> list[Claim]:
+    """List the claims that hold the cycle, first posted first.
+
+    Args:
+        read: The ledger read.
+        now: The current time.
+        cadence_minutes: ``config.cadence_minutes``.
+
+    Returns:
+        The trusted claims posted after the newest cycle record (comment order, not
+        clock time) and younger than ``CLAIM_WINDOW_FACTOR * cadence_minutes``. The
+        first one owns the cycle.
+    """
+    window = timedelta(minutes=CLAIM_WINDOW_FACTOR * cadence_minutes)
+    live = [
+        claim
+        for claim in read.claims
+        if claim.position > read.last_record_position and now - claim.started_at < window
+    ]
+    return sorted(live, key=lambda claim: claim.position)
+
+
 def append_conflicts(
     fresh: LedgerRead, cycle: int, claim_at: datetime | None, now: datetime, cadence_minutes: int
 ) -> list[str]:
@@ -165,22 +187,23 @@ def append_conflicts(
         cadence_minutes: ``config.cadence_minutes``.
 
     Returns:
-        One message per conflict: a record for this cycle number already exists, or a
-        trusted claim newer than the run's own is still active, so another run owns the
-        cycle now.
+        One message per conflict: a record for this cycle number already exists, or
+        another run's claim owns the cycle. The owner is the first active claim after
+        the newest record, the same rule ``claim`` uses to confirm. A later claim that
+        lost the race does not block the owner. With no active claim, nothing blocks.
     """
-    window = timedelta(minutes=CLAIM_WINDOW_FACTOR * cadence_minutes)
     duplicate = [
         f"a record for cycle {cycle} already exists"
         for rec in fresh.records
         if rec["cycle"] == cycle
     ]
-    newer = [
-        f"a newer claim from {claim.started_at.isoformat()} is still active"
-        for claim in fresh.claims
-        if claim_at is not None and claim.started_at > claim_at and now - claim.started_at < window
+    owners = active_claims(fresh, now, cadence_minutes)[:1]
+    other = [
+        f"the claim from {claim.started_at.isoformat()} owns the cycle"
+        for claim in owners
+        if claim_at is not None and claim.started_at != claim_at
     ]
-    return [*duplicate[:1], *newer[:1]]
+    return [*duplicate[:1], *other]
 
 
 def orphan_summary(orphans: Sequence[Orphan]) -> JsonObject:

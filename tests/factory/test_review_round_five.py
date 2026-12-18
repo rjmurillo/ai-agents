@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from scripts.factory.loop_core import CycleRecord
 
 NOW = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
+WINDOW = 2 * 240
 PR_ONE = "https://github.com/o/r/pull/101"
 PR_TWO = "https://github.com/o/r/pull/102"
 MARKER = '<!-- factory-loop:ship {"issue": 7, "friction_key": "k:1", "pre_count": 12} -->'
@@ -201,13 +202,30 @@ def _append(tmp_path: Path, *extra: str, rec: Json | None = None) -> int:
     return cli.main(["ledger", "--append", str(path), *extra])
 
 
-def test_a_newer_active_claim_stops_the_append(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+def test_a_later_losing_claim_does_not_stop_the_owner_s_append(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     fake = FakeGitHub(monkeypatch, [claim_comment(_iso(30), 1), claim_comment(_iso(5), 2)])
+    check_equal(_append(tmp_path, "--claim-at", _iso(30)), EXIT_OK, "exit code")
+    check_equal(len(fake.posted), 1, "posted")
+
+
+def test_an_active_claim_ahead_of_the_run_s_own_stops_the_append(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = FakeGitHub(monkeypatch, [claim_comment(_iso(60), 1), claim_comment(_iso(30), 2)])
     check_equal(_append(tmp_path, "--claim-at", _iso(30)), EXIT_LOGIC, "exit code")
     check_equal(fake.posted, [], "posted")
-    check_flag("another run owns" in capsys.readouterr().out, "message", expected=True)
+    check_flag("owns the cycle" in capsys.readouterr().out, "message", expected=True)
+
+
+def test_an_expired_own_claim_behind_an_active_one_stops_the_append(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = FakeGitHub(monkeypatch, [claim_comment(_iso(WINDOW + 5), 1), claim_comment(_iso(5), 2)])
+    check_equal(_append(tmp_path, "--claim-at", _iso(WINDOW + 5)), EXIT_LOGIC, "exit code")
+    check_equal(fake.posted, [], "posted")
+    check_flag("owns the cycle" in capsys.readouterr().out, "message", expected=True)
 
 
 def test_the_run_s_own_claim_does_not_stop_the_append(
@@ -218,17 +236,10 @@ def test_the_run_s_own_claim_does_not_stop_the_append(
     check_equal(len(fake.posted), 1, "posted")
 
 
-def test_an_older_claim_does_not_stop_the_append(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    FakeGitHub(monkeypatch, [claim_comment(_iso(60), 1), claim_comment(_iso(30), 2)])
-    check_equal(_append(tmp_path, "--claim-at", _iso(30)), EXIT_OK, "exit code")
-
-
 def test_a_newer_claim_that_has_expired_does_not_stop_the_append(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    window = 2 * 240
+    window = WINDOW
     FakeGitHub(
         monkeypatch, [claim_comment(_iso(window + 100), 1), claim_comment(_iso(window + 5), 2)]
     )

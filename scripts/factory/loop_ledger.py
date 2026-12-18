@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from operator import itemgetter
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, TypedDict, cast
@@ -30,7 +30,7 @@ from scripts.factory.loop_core import (
 from scripts.factory.loop_reconcile import reconcile_state
 from scripts.factory.loop_shipped import entry_errors, merged_at_errors, pending_live_checks
 from scripts.factory.loop_streak import (
-    CLAIM_WINDOW_FACTOR,
+    active_claims,
     append_conflicts,
     orphan_summary,
     orphaned_claims,
@@ -192,28 +192,6 @@ def read_ledger(comments: Sequence[Comment], cycle_marker: str) -> LedgerRead:
         untrusted=[comment.get("id") for _, comment in marked if not github.is_trusted(comment)],
         record_positions=tuple(position for position, _, record in cycles if record),
     )
-
-
-def active_claims(read: LedgerRead, now: datetime, cadence_minutes: int) -> list[Claim]:
-    """List the claims that hold the cycle, first posted first.
-
-    Args:
-        read: The ledger read.
-        now: The current time.
-        cadence_minutes: ``config.cadence_minutes``.
-
-    Returns:
-        The trusted claims posted after the newest cycle record (comment order, not
-        clock time) and younger than ``CLAIM_WINDOW_FACTOR * cadence_minutes``. The
-        first one owns the cycle.
-    """
-    window = timedelta(minutes=CLAIM_WINDOW_FACTOR * cadence_minutes)
-    live = [
-        claim
-        for claim in read.claims
-        if claim.position > read.last_record_position and now - claim.started_at < window
-    ]
-    return sorted(live, key=lambda claim: claim.position)
 
 
 def claim_state(read: LedgerRead, now: datetime, cadence_minutes: int) -> JsonObject:
@@ -397,7 +375,8 @@ def _check_ownership(
     """Read the ledger again and refuse a record that another run has overtaken.
 
     Raises:
-        LoopError: Exit 1 when a record for this cycle exists or a newer claim is active.
+        LoopError: Exit 1 when a record for this cycle exists or another run's
+            claim owns the cycle (the first active claim, as ``claim`` confirms it).
     """
     if view.issue is None:
         return
