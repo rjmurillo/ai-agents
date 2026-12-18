@@ -305,7 +305,8 @@ Naming an extractor for the prose invariants is out of scope for this record and
 into a follow-up as though it were scoped. Until one exists, items 1 to 5 and 7 bind authors and
 reviewers, not gates.
 
-**Invariant 6 checks the projected grants.** The original pilot used `push-pr`.
+**Invariant 6 checks the projected grants.**
+The original pilot used `push-pr`.
 On 2026-12-17 the pilot moved to `ship` for #7587 and #7588. The source and projection
 both declare `Bash(git diff:*)` and `Edit(.project-toolkit/scratch/pr-body-*.md)`.
 The checker compares the complete `allowed-tools` sets (`repo-observed`).
