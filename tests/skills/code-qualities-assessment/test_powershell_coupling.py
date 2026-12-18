@@ -244,15 +244,21 @@ def test_raw_lines_keep_requires_statements() -> None:
     assert coupling.reasons[0] == "2 import/dependency statements"
 
 
+@pytest.mark.parametrize("prefix", ["", "\ufeff"], ids=["utf8", "utf8-bom"])
 def test_new_powershell_import_regresses_coupling_in_regression_mode(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    prefix: str,
 ) -> None:
     """The gate compares PowerShell coupling base to head like any tuned language."""
     require_working_pwsh()
     _init_repo(tmp_path)
-    _commit(tmp_path, "Tool.ps1", "Write-Output 1\n", "base")
+    header = prefix + "<#\n.SYNOPSIS\nPrints a value.\n#>\n[CmdletBinding()]\nparam()\n"
+    _commit(tmp_path, "Tool.ps1", header + "Write-Output 1\n", "base")
     _run_git(tmp_path, "checkout", "-b", "feature")
-    _commit(tmp_path, "Tool.ps1", "Import-Module A\nImport-Module B\nWrite-Output 1\n", "head")
+    head = header + "Import-Module A\nImport-Module B\nWrite-Output 1\n"
+    _commit(tmp_path, "Tool.ps1", head, "head")
     monkeypatch.chdir(tmp_path)
 
     result = _mod.main(_regression_argv())
@@ -260,27 +266,6 @@ def test_new_powershell_import_regresses_coupling_in_regression_mode(
 
     assert result == 10
     assert "Tool.ps1: coupling regressed 10.0 -> 8.0" in output.err
-
-
-def test_bom_prefixed_powershell_parses_in_both_changed_file_revisions(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    require_working_pwsh()
-    _init_repo(tmp_path)
-    header = "\ufeff<#\n.SYNOPSIS\nPrints a value.\n#>\n[CmdletBinding()]\nparam()\n"
-    _commit(tmp_path, "Tool.ps1", header + "Write-Output 1\n", "base")
-    _run_git(tmp_path, "checkout", "-b", "feature")
-    _commit(tmp_path, "Tool.ps1", header + "Write-Output 2\n", "head")
-    monkeypatch.chdir(tmp_path)
-
-    result = _mod.main(_regression_argv())
-    output = capsys.readouterr()
-
-    assert result == 0, output.err
-    (comparison,) = json.loads(output.out)["comparisons"]
-    assert comparison["file_path"] == "Tool.ps1"
-    coupling = next(delta for delta in comparison["deltas"] if delta["quality"] == "coupling")
-    assert (coupling["base"], coupling["head"], coupling["delta"]) == (10.0, 10.0, 0.0)
 
 
 def test_unparseable_base_powershell_fails_regression_mode_with_revision(
