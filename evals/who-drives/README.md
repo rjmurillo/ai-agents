@@ -147,7 +147,9 @@ silent model fallback also counts as mixed models.
   `CLAUDE_CODE_USE_*` cloud switch. Claude Code uses each of these before the
   subscription login (see `scripts/eval/_claude_cli.py`). The message names
   the variables, never their values. Unset them first. `--setting-sources ""`
-  on every call keeps an `apiKeyHelper` in a settings file out of the run.
+  on every call keeps an `apiKeyHelper` in a user or project settings file
+  out of the run. It does not remove managed (policy) settings, so a managed
+  `apiKeyHelper` can still apply. Step 3 of the run procedure checks for one.
 - Before the first cell, `run` needs a subscription credential (exit 4).
   An exported `CLAUDE_CODE_OAUTH_TOKEN` comes first, because the CLI uses it
   before the stored login. Without it, `run` calls `claude auth status` (a
