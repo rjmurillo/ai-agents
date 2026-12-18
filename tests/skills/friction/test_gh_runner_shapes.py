@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+from typing import TYPE_CHECKING
 
 import pytest
 
 from tests.lib.expectations import expect_equal
 from tests.skills.friction.skill_modules import gh_runner
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 def _reply(text: str) -> gh_runner.Runner:
@@ -147,7 +151,10 @@ def test_an_integer_past_the_decoder_digit_limit_is_an_external_failure() -> Non
 
 def test_a_failed_create_with_an_oversized_number_names_no_existing_issue() -> None:
     text = '{"Success": false, "Data": {"existing_issue": {"number": ' + "9" * 5000 + "}}}"
-    runner = lambda _script, _args: gh_runner.RunResult(3, text, "timeout")  # noqa: E731
+
+    def runner(_script: str, _args: Sequence[str]) -> gh_runner.RunResult:
+        return gh_runner.RunResult(3, text, "timeout")
+
     with pytest.raises(gh_runner.CreateFailedError) as raised:
         gh_runner.create_issue(runner, [])
     expect_equal((raised.value.existing, raised.value.code), (None, gh_runner.EXIT_EXTERNAL))
