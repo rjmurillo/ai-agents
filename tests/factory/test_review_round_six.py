@@ -135,7 +135,7 @@ def test_the_first_record_of_a_cycle_wins_even_when_the_outcomes_differ(
     check_equal([out["streak_without_pr"], out["abort"]], [1, False], "first record only")
 
 
-def test_a_late_duplicate_still_closes_the_claims_before_it(
+def test_a_late_duplicate_does_not_cancel_the_next_cycle_s_claim(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     fresh = (NOW - timedelta(minutes=5)).isoformat()
@@ -145,6 +145,22 @@ def test_a_late_duplicate_still_closes_the_claims_before_it(
             cycle_comment(record(3, "no-pr"), 11),
             claim_comment(fresh, 12),
             cycle_comment(record(3, "no-pr"), 13),
+        ],
+    )
+    check_equal(cli.main(["ledger"]), EXIT_OK, "exit code")
+    check_flag(printed(capsys)["claim_active"], "claim_active", expected=True)
+
+
+def test_a_new_record_still_closes_the_claims_before_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fresh = (NOW - timedelta(minutes=5)).isoformat()
+    FakeGitHub(
+        monkeypatch,
+        [
+            cycle_comment(record(3, "no-pr"), 11),
+            claim_comment(fresh, 12),
+            cycle_comment(record(4, "no-pr"), 13),
         ],
     )
     check_equal(cli.main(["ledger"]), EXIT_OK, "exit code")

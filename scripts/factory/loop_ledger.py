@@ -162,8 +162,8 @@ def read_ledger(comments: Sequence[Comment], cycle_marker: str) -> LedgerRead:
 
     Two runs that race can both post a record for one cycle number. Only the first in
     comment order counts. The ids of the later ones go in ``unreadable``, so they stay
-    visible. ``last_record_position`` still covers them: a late duplicate closed the
-    cycle in comment order, so no claim before it is active.
+    visible. ``last_record_position`` covers only the kept records: a late duplicate
+    can land after the next cycle's claim, and it must not cancel that claim.
 
     Returns:
         The trusted records and claims, plus the ids that were skipped.
@@ -190,7 +190,7 @@ def read_ledger(comments: Sequence[Comment], cycle_marker: str) -> LedgerRead:
     later = [item for item in valid if first_seen[item[2]["cycle"]] != item[0]]
     return LedgerRead(
         records=[record for _, _, record in kept],
-        last_record_position=max((position for position, _, _ in valid), default=NO_POSITION),
+        last_record_position=max((position for position, _, _ in kept), default=NO_POSITION),
         claims=[claim for _, claim in claims if claim],
         unreadable=[
             *(comment.get("id") for _, comment, record in cycles if not record),
