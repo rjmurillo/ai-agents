@@ -68,6 +68,14 @@ JUDGE_FORMAT_SCHEMA: JsonObject = {
     },
 }
 
+STATE_LABEL_KEYS = ("attempted", "unmeasured", "needs_format", "below_threshold")
+STATE_LABELS_SCHEMA: JsonObject = {
+    "type": "object",
+    "required": list(STATE_LABEL_KEYS),
+    "additionalProperties": False,
+    "properties": {key: _TEXT for key in STATE_LABEL_KEYS},
+}
+
 CONFIG_SCHEMA: JsonObject = {
     "type": "object",
     "required": [
@@ -76,7 +84,7 @@ CONFIG_SCHEMA: JsonObject = {
         "ledger_issue_title",
         "ledger_label",
         "cycle_marker",
-        "attempt_marker",
+        "state_labels",
         "min_failed_runs",
         "min_failure_rate",
         "min_rate_runs",
@@ -93,7 +101,7 @@ CONFIG_SCHEMA: JsonObject = {
         "ledger_issue_title": _TEXT,
         "ledger_label": _TEXT,
         "cycle_marker": _TEXT,
-        "attempt_marker": _TEXT,
+        "state_labels": STATE_LABELS_SCHEMA,
         "min_failed_runs": _POSITIVE_INT,
         "min_failure_rate": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
         "min_rate_runs": _POSITIVE_INT,
@@ -157,13 +165,20 @@ class JudgeFormat(TypedDict):
     metrics: dict[str, str]
 
 
+class StateLabels(TypedDict):
+    attempted: str
+    unmeasured: str
+    needs_format: str
+    below_threshold: str
+
+
 class Config(TypedDict):
     cadence_minutes: int
     issue_label: str
     ledger_issue_title: str
     ledger_label: str
     cycle_marker: str
-    attempt_marker: str
+    state_labels: StateLabels
     min_failed_runs: int
     min_failure_rate: float
     min_rate_runs: int

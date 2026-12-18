@@ -23,7 +23,14 @@ config:
   ledger_issue_title: "Factory improvement loop: cycle ledger"
   ledger_label: factory-loop
   cycle_marker: "<!-- factory-loop:cycle -->"
-  attempt_marker: "<!-- factory-loop:attempt -->"
+  # Per-issue state lives in GitHub labels and dependencies, not in comments. Only users
+  # with triage or write access can set either, so they are trusted state. See the
+  # state note at the end of this file.
+  state_labels:
+    attempted: "friction:attempted"
+    unmeasured: "friction:unmeasured"
+    needs_format: "friction:needs-format"
+    below_threshold: "friction:below-threshold"
   # Warp rule: act only on a pattern seen in at least this many failed runs. A daily
   # workflow cannot reach 10 failures in a 7-day scan window, so a finding also qualifies
   # when it has at least min_rate_runs runs and its failed share is at least

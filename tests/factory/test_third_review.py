@@ -69,7 +69,7 @@ def _hand_edited(shipped: Json, live_checked: Json) -> CycleRecord:
 def test_a_record_whose_lists_hold_other_values_does_not_crash(value: Json) -> None:
     bad = _hand_edited(value, value)
     state = loop_shipped.shipped_state([bad])
-    queue = loop_queue.build_queue([issue(7, None)], {}, CONFIG, state)
+    queue = loop_queue.build_queue([issue(7, None)], CONFIG, state)
     summary = loop_streak.summarize_ledger([bad], 3)
     check_equal(
         [state.entries, state.pending, queue["shipped"], summary["last_cycle"]],

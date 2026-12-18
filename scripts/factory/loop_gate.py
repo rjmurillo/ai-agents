@@ -1,4 +1,4 @@
-"""The queue gate: which finding qualifies for work.
+"""The queue gate: which finding qualifies for work, and the state GitHub holds for an issue.
 
 A finding qualifies by count (``min_failed_runs`` failed runs) or by rate (at least
 ``min_rate_runs`` runs and a failed share of ``min_failure_rate`` or more). A daily
@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from scripts.factory.loop_config import Config
+    from scripts.factory.loop_core import Issue
 
 RATE_DIGITS = 4
 COUNT_PATH = "count"
@@ -50,3 +51,31 @@ def gate_path(failed_runs: int | None, total_runs: int | None, config: Config) -
         share = failed_runs / total_runs
         return RATE_PATH if share >= config["min_failure_rate"] else None
     return None
+
+
+def label_names(issue: Issue) -> set[str]:
+    """Collect the label names of an issue.
+
+    Only users with triage or write access can set a label, so a label is trusted state.
+
+    Returns:
+        The names. A malformed label entry is skipped.
+    """
+    entries = issue.get("labels") or []
+    names = [entry if isinstance(entry, str) else entry.get("name") for entry in entries]
+    return {name for name in names if isinstance(name, str)}
+
+
+def blocked_by_count(issue: Issue) -> int:
+    """Read the number of OPEN issues that block this one.
+
+    Only users with triage or write access can set a dependency, so it is trusted state.
+    The REST issue list returns ``issue_dependencies_summary.blocked_by``. It drops when a
+    blocker closes, so a blocked issue returns to the normal path on its own.
+
+    Returns:
+        The count, 0 when the summary is absent or malformed.
+    """
+    summary = issue.get("issue_dependencies_summary") or {}
+    count = summary.get("blocked_by", 0)
+    return count if isinstance(count, int) and not isinstance(count, bool) else 0

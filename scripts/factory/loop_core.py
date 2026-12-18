@@ -37,6 +37,8 @@ class Issue(TypedDict, total=False):
     comments: int
     state: str
     pull_request: JsonObject
+    labels: list[JsonObject]
+    issue_dependencies_summary: JsonObject
 
 
 class Comment(TypedDict, total=False):

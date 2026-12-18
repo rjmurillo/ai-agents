@@ -31,7 +31,7 @@ T = TypeVar("T")
 
 REAL_CONFIG: Config = load_blueprint(DEFAULT_BLUEPRINT)["config"]
 CYCLE_MARKER: str = REAL_CONFIG["cycle_marker"]
-ATTEMPT_MARKER: str = REAL_CONFIG["attempt_marker"]
+ATTEMPTED_LABEL: str = REAL_CONFIG["state_labels"]["attempted"]
 LEDGER_TITLE: str = REAL_CONFIG["ledger_issue_title"]
 
 CONFIG: Config = cast(
@@ -42,7 +42,7 @@ CONFIG: Config = cast(
         "ledger_issue_title": "Ledger",
         "ledger_label": "factory-loop",
         "cycle_marker": "<!-- cycle -->",
-        "attempt_marker": "<!-- attempt -->",
+        "state_labels": REAL_CONFIG["state_labels"],
         "min_failed_runs": 10,
         "min_failure_rate": 0.5,
         "min_rate_runs": 5,
