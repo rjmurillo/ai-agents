@@ -22,7 +22,6 @@ from tests.factory.factory_helpers import (
 if TYPE_CHECKING:
     from scripts.factory.loop_core import JsonObject
 
-NO_COMMENTS: dict[int, list[str]] = {}
 TOKENS_ISSUE = 8184
 TOOL_ISSUE = 8188
 SCORER_ISSUE = 8195
@@ -56,7 +55,7 @@ def _parse(body: str) -> loop_queue.ParsedFinding:
 
 
 def _status(finding: loop_queue.ParsedFinding) -> str:
-    return loop_queue.classify_finding(finding, [], CONFIG)
+    return loop_queue.classify_finding(finding, CONFIG)
 
 
 def test_tool_failure_issue() -> None:
@@ -127,13 +126,16 @@ def test_runner_minutes_count_as_wall_minutes() -> None:
     check_equal(finding.cost, {"wall_minutes": 2.0}, "cost")
     check_equal(finding.failed_runs, 7, "failed_runs from failed_runs")
     check_equal(finding.metric, "failure_rate", "metric")
-    check_equal(_status(finding), "below_threshold", "status")
+    check_equal(finding.total_runs, 7, "total_runs from completed_runs")
+    check_equal(_status(finding), "ready", "ready on the rate path: 7 of 7 runs failed")
 
 
 @pytest.mark.parametrize(
     ("evidence", "expected"),
     [
-        (["scored_sessions: 3 (w)", "failed_runs: 2 (w)", "sessions: 1 (w)"], 1),
+        (["scored_sessions: 3 (w)", "failed_runs: 2 (w)", "sessions: 1 (w)"], 2),
+        (["sessions: 3 (w)", "failed_runs: 40 (w)"], 40),
+        (["scored_sessions: 3 (w)", "sessions: 1 (w)"], 1),
         (["scored_sessions: 3 (w)", "failed_runs: 2 (w)"], 2),
         (["scored_sessions: 3 (w)"], 3),
     ],
@@ -182,13 +184,13 @@ def test_an_unknown_unit_is_noted_and_not_counted() -> None:
 def test_an_issue_with_no_known_unit_is_unparsed() -> None:
     finding = _parse(_body(["9 mystery_unit (w)"], ["sessions: 12 (w)"]))
     check_equal(finding.cost, {}, "cost")
-    check_equal(_status(finding), "unparsed", "status")
+    check_equal(_status(finding), "needs_format", "status")
 
 
 def test_a_missing_run_count_is_unparsed() -> None:
     finding = _parse(_body(["3 failed_requests (w)"], ["requests: 99 (w)"]))
     check_equal(finding.failed_runs, None, "failed_runs")
-    check_equal(_status(finding), "unparsed", "status")
+    check_equal(_status(finding), "needs_format", "status")
 
 
 @pytest.mark.parametrize(
@@ -205,7 +207,7 @@ def test_unreadable_values_make_the_issue_unparsed(
 ) -> None:
     finding = _parse(_body(cost, evidence))
     check_contains("\n".join(finding.problems), fragment)
-    check_equal(_status(finding), "unparsed", "status")
+    check_equal(_status(finding), "needs_format", "status")
 
 
 def test_a_fenced_block_wins_over_the_judge_format() -> None:
@@ -236,24 +238,23 @@ def test_queue_orders_the_judge_issues_by_cost() -> None:
         issue(SCORER_ISSUE, judge_fixtures.SCORER),
         issue(TOKENS_ISSUE, judge_fixtures.SPEND_ANOMALY),
     ]
-    queue = loop_queue.build_queue(issues, NO_COMMENTS, CONFIG)
+    queue = loop_queue.build_queue(issues, CONFIG)
     ready = cast("list[JsonObject]", queue["ready"])
     below = cast("list[JsonObject]", queue["below_threshold"])
-    check_equal([entry["issue"] for entry in ready], [TOKENS_ISSUE, TOOL_ISSUE], "ready")
-    check_equal(
-        sorted(cast("list[int]", [entry["issue"] for entry in below])),
-        [WORKFLOW_ISSUE, SCORER_ISSUE],
-        "below",
-    )
+    wanted = [TOKENS_ISSUE, TOOL_ISSUE, WORKFLOW_ISSUE]
+    check_equal([entry["issue"] for entry in ready], wanted, "ready")
+    check_equal([entry["issue"] for entry in below], [SCORER_ISSUE], "below")
     check_equal(
         queue["counts"],
         {
-            "ready": 2,
-            "below_threshold": 2,
-            "unparsed": 0,
-            "attempted": 0,
-            "shipped": 0,
             "untrusted": 0,
+            "shipped": 0,
+            "attempted": 0,
+            "blocked": 0,
+            "unmeasured": 0,
+            "needs_format": 0,
+            "below_threshold": 1,
+            "ready": 3,
             "total": 4,
         },
         "counts",

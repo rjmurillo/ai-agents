@@ -13,7 +13,20 @@ Goal: state one fix hypothesis for one finding, before any change.
 4. Before you change existing code or a constraint, run `chestertons-fence` on it.
 
 Exit: if the cause is outside every fix target, or the fix needs a protected
-path from `protected_paths`, mark the finding attempted: post a comment that
-contains `config.attempt_marker` and the reason. Stop work on this finding. Take
+path from `protected_paths`, mark the finding attempted as below. Its one
+comment, posted only after the claim check passes, carries the reason (history only). Stop work on this finding. Take
 the next ready finding, or go to record with outcome `no-pr` when no ready
 finding is left.
+
+Mark attempted: first pass the claim check in `prompts/claim-check.md`. When it fails,
+stop and end the run with no record. Then run
+`uv run python scripts/factory/improvement_loop.py mark-attempted --issue <number>`.
+When it exits non-zero, go to record with outcome `error`. After the label is set, post
+one comment with the numbers or paths (history only). The label comes first because it
+is the state: a lost comment loses history, never the attempted state.
+The `friction:attempted` label is the state. No comment text decides it.
+
+Missing prerequisite: when this stage finds that the finding cannot proceed without
+something that does not exist yet, follow `prompts/prerequisite.md`. It reuses a
+prerequisite that already exists, files one only when none does, and links it with a
+blocked-by dependency. Never mark the finding attempted.

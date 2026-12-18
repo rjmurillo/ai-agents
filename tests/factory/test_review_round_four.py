@@ -128,7 +128,7 @@ def _judge_body(line: str) -> str:
 def test_a_known_unit_with_a_bad_value_is_unparsed(value: str) -> None:
     finding = loop_queue.parse_finding(_judge_body(f"- {value} failed_tool_calls"), JUDGE)
     check_flag(bool(finding.problems), "problems", expected=True)
-    check_equal(loop_queue.classify_finding(finding, [], CONFIG), "unparsed", "status")
+    check_equal(loop_queue.classify_finding(finding, CONFIG), "needs_format", "status")
 
 
 def test_an_unknown_unit_with_a_number_stays_a_note() -> None:
@@ -136,7 +136,7 @@ def test_an_unknown_unit_with_a_number_stays_a_note() -> None:
         _judge_body("- 4 mystery_unit\n- 11 failed_tool_calls"), JUDGE
     )
     check_equal(finding.problems, ["unknown cost unit 'mystery_unit'"], "notes")
-    check_equal(loop_queue.classify_finding(finding, [], CONFIG), "ready", "status")
+    check_equal(loop_queue.classify_finding(finding, CONFIG), "ready", "status")
 
 
 # Item 7: prose counts take the whole value token.
@@ -153,7 +153,7 @@ def test_a_prose_count_with_a_fraction_is_unparsed(line: str) -> None:
     )
     finding = loop_queue.parse_finding(only, JUDGE)
     check_flag(bool(finding.problems), f"problems for {body!r}", expected=True)
-    check_equal(loop_queue.classify_finding(finding, [], CONFIG), "unparsed", "status")
+    check_equal(loop_queue.classify_finding(finding, CONFIG), "needs_format", "status")
 
 
 def test_comma_grouped_counts_and_a_sentence_period_still_parse() -> None:

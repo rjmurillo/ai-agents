@@ -49,15 +49,35 @@ _TEXT_MAP: JsonObject = {"type": "object", "additionalProperties": {"type": "str
 
 JUDGE_FORMAT_SCHEMA: JsonObject = {
     "type": "object",
-    "required": ["failed_runs_keys", "cost_units", "superseded_units", "metrics"],
+    "required": [
+        "failed_runs_keys",
+        "total_runs_keys",
+        "cost_units",
+        "superseded_units",
+        "metrics",
+    ],
     "properties": {
         "failed_runs_keys": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "total_runs_keys": {"type": "array", "minItems": 1, "items": {"type": "string"}},
         "cost_units": {"type": "object", "additionalProperties": {"enum": list(COST_KEYS)}},
         "superseded_units": {
             "type": "object",
             "additionalProperties": {"type": "array", "items": {"type": "string"}},
         },
         "metrics": _TEXT_MAP,
+    },
+}
+
+STATE_LABEL_KEYS = ("attempted", "unmeasured", "needs_format", "below_threshold")
+STATE_LABELS_SCHEMA: JsonObject = {
+    "type": "object",
+    "required": list(STATE_LABEL_KEYS),
+    "additionalProperties": False,
+    "properties": {
+        "attempted": _TEXT,
+        "unmeasured": _TEXT,
+        "needs_format": _TEXT,
+        "below_threshold": _TEXT,
     },
 }
 
@@ -69,8 +89,10 @@ CONFIG_SCHEMA: JsonObject = {
         "ledger_issue_title",
         "ledger_label",
         "cycle_marker",
-        "attempt_marker",
+        "state_labels",
         "min_failed_runs",
+        "min_failure_rate",
+        "min_rate_runs",
         "abort_after_cycles_without_pr",
         "cost_ranking",
         "judge_format",
@@ -84,8 +106,10 @@ CONFIG_SCHEMA: JsonObject = {
         "ledger_issue_title": _TEXT,
         "ledger_label": _TEXT,
         "cycle_marker": _TEXT,
-        "attempt_marker": _TEXT,
+        "state_labels": STATE_LABELS_SCHEMA,
         "min_failed_runs": _POSITIVE_INT,
+        "min_failure_rate": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+        "min_rate_runs": _POSITIVE_INT,
         "abort_after_cycles_without_pr": _POSITIVE_INT,
         "scoreboard_window_days": _POSITIVE_INT,
         "protected_paths": _TEXT_LIST,
@@ -140,9 +164,17 @@ class CostRanking(TypedDict):
 
 class JudgeFormat(TypedDict):
     failed_runs_keys: list[str]
+    total_runs_keys: list[str]
     cost_units: dict[str, str]
     superseded_units: dict[str, list[str]]
     metrics: dict[str, str]
+
+
+class StateLabels(TypedDict):
+    attempted: str
+    unmeasured: str
+    needs_format: str
+    below_threshold: str
 
 
 class Config(TypedDict):
@@ -151,8 +183,10 @@ class Config(TypedDict):
     ledger_issue_title: str
     ledger_label: str
     cycle_marker: str
-    attempt_marker: str
+    state_labels: StateLabels
     min_failed_runs: int
+    min_failure_rate: float
+    min_rate_runs: int
     abort_after_cycles_without_pr: int
     cost_ranking: CostRanking
     judge_format: JudgeFormat
