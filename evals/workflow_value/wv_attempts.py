@@ -22,6 +22,7 @@ import os
 import re
 import threading
 import time
+import traceback
 from collections import defaultdict
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -42,6 +43,8 @@ RAISED_AFTER_RUN = "observer fault: the harness raised after the run"
 # What one bad slot may raise without stopping the pool.
 CAUGHT = (HarnessError, OSError, ValueError, LookupError, TypeError)
 TEXT_LIMIT = 300
+SITE_LIMIT = 120
+HARNESS_DIR = Path(__file__).resolve().parent
 VERSION_LIMIT = 20
 
 
@@ -110,7 +113,28 @@ def failure_record(
         The record: the identity fields of `base`, the timing, the end time, and the void text.
     """
     text = f"{type(exc).__name__}: {exc}"[:TEXT_LIMIT]
-    return {**base, **(timing or {}), "ended_utc": utc_now(), "void": f"{cause}: {text}"}
+    record = {**base, **(timing or {}), "ended_utc": utc_now(), "void": f"{cause}: {text}"}
+    site = failure_site(exc)
+    return {**record, "failure_site": site} if site else record
+
+
+def failure_site(exc: BaseException) -> str | None:
+    """Name the innermost harness frame of an exception, as `<path>:<line>`.
+
+    The path is relative to the repository root (`evals/workflow_value/...`), so a record never
+    holds a home folder. Frames of the standard library and of other packages are skipped: the
+    site is the last frame whose file lives under `evals/workflow_value/`.
+
+    Returns:
+        The site text, at most `SITE_LIMIT` characters, or None when no harness frame is on the
+        traceback.
+    """
+    site = None
+    for frame, line in traceback.walk_tb(exc.__traceback__):
+        path = Path(frame.f_code.co_filename).resolve()
+        if path.is_relative_to(HARNESS_DIR):
+            site = f"{path.relative_to(HARNESS_DIR.parent.parent).as_posix()}:{line}"
+    return site[-SITE_LIMIT:] if site else None
 
 
 def failure(

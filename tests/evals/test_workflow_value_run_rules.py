@@ -74,7 +74,7 @@ def test_resume_skips_a_crashed_folder_and_never_reuses_it(
 
 SETUP_FIELDS = {
     "run_id", "harness", "arm", "fixture", "track", "rep", "attempt", "started_utc",
-    "ended_utc", "requested_model", "effort", "protocol_sha256", "void",
+    "ended_utc", "requested_model", "effort", "protocol_sha256", "void", "failure_site",
 }  # fmt: skip
 
 
@@ -86,6 +86,7 @@ def test_setup_failure_writes_an_atomic_record_with_the_listed_fields(run_env: J
     verify_equal(saved, record)
     verify(saved["void"].startswith("setup failed: HarnessError: jail failed"))
     verify(len(saved["void"]) <= len("setup failed: ") + wv_attempts.TEXT_LIMIT)
+    verify(saved["failure_site"].startswith("evals/workflow_value/wv_run"), saved["failure_site"])
     verify("facts" not in saved)
     verify_equal(list((run_env["out"]).glob("*/*.tmp")), [])
 

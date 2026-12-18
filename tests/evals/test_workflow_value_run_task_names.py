@@ -1,7 +1,7 @@
 """Tests that a run plan refuses an unknown `--fixtures` or `--tracks` name.
 
 `--fixtures nosuch --tracks nope --reps 1 --dry-run` planned 7 slots and exited 0.
-`wv_run.main` must pass its task table to `dry_run` and `_start` (see handoff-D.md).
+`wv_run.main` must pass its task table to `dry_run` and `start` (see handoff-D.md).
 """
 
 from __future__ import annotations
@@ -70,7 +70,7 @@ def test_a_real_start_refuses_the_same_plan_before_any_start_check(
     monkeypatch.setattr(wv_attempts, "start_errors", forbidden)
     monkeypatch.setattr(wv_run_start, "_build", forbidden)
     args = _args(fixtures=["nosuch"], out=None, cache=None, protocol=None)
-    verify(wv_run_start._start(args, {}, _slots(), TASKS) is None)
+    verify(wv_run_start.start(args, {}, _slots(), TASKS) is None)
     verify(capsys.readouterr().err.startswith("error: --fixtures nosuch: "))
 
 

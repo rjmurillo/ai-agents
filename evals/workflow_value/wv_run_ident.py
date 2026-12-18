@@ -22,7 +22,7 @@ def opaque_name(run_id: str) -> str:
     return hashlib.sha256(run_id.encode()).hexdigest()[:16]
 
 
-def _identity(slot: Slot, attempt: int, config: RunConfig) -> Doc:
+def identity(slot: Slot, attempt: int, config: RunConfig) -> Doc:
     harness = config.cfg["harnesses"][slot.harness]
     return {
         "run_id": f"{slot.name()}-a{attempt}",
@@ -39,7 +39,7 @@ def _identity(slot: Slot, attempt: int, config: RunConfig) -> Doc:
     }
 
 
-def _make_sandbox(folder: Path, out: Path, fixture: Doc, variant: str) -> wv_fixture.Sandbox:
+def make_sandbox(folder: Path, out: Path, fixture: Doc, variant: str) -> wv_fixture.Sandbox:
     name = opaque_name(folder.name)
     real = out / "sandboxes" / name
     real.parent.mkdir(parents=True, exist_ok=True)

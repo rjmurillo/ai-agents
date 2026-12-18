@@ -117,7 +117,7 @@ def _build(args: argparse.Namespace, cfg: Doc, slots: list[Slot]) -> wv_arms.Ass
     )
 
 
-def _start(
+def start(
     args: argparse.Namespace, cfg: Doc, slots: list[Slot], tasks: Doc
 ) -> wv_arms.Assets | None:
     """Check the plan, run the start checks, and build the assets. Print each error.

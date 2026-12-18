@@ -52,10 +52,10 @@ from . import (
 from .forge.atomic import atomic_write
 from .wv_isolation_probe import check_start as check_isolation
 from .wv_run_exec import arm_asserts, execute, isolation_hit
-from .wv_run_ident import _identity, _make_sandbox, opaque_name
+from .wv_run_ident import identity, make_sandbox, opaque_name
 from .wv_run_launch import jailed_launch
 from .wv_run_plan import RunConfig, Slot, plan_slots
-from .wv_run_start import _start, dry_run, print_errors, selector_errors
+from .wv_run_start import dry_run, plan_errors, print_errors, selector_errors, start
 
 if TYPE_CHECKING:
     from .wv_types import Doc
@@ -109,7 +109,7 @@ def _start_run(slot: Slot, config: RunConfig, assets: wv_arms.Assets, folder: Pa
     fixture = wv_fixture.load(slot.fixture)
     track = config.tasks["tracks"][slot.track]
     harness = cfg["harnesses"][slot.harness]
-    sandbox = _make_sandbox(folder, folder.parent, fixture, track["variant"])
+    sandbox = make_sandbox(folder, folder.parent, fixture, track["variant"])
     launch = _jailed_launch(slot, harness, wv_judge.task_prompt(track, fixture), sandbox, assets)
     started = wv_attempts.utc_now()
     code, timed_out, seconds = execute(launch, sandbox.work, float(cfg["timeout_s"]), folder)
@@ -161,7 +161,7 @@ def run_attempt(
     Returns:
         The record.
     """
-    base = _identity(slot, attempt, config)
+    base = identity(slot, attempt, config)
     folder = out / str(base["run_id"])
     cause = wv_budget.SETUP_FAILED
     ran: _Ran | None = None
@@ -224,7 +224,7 @@ def run_slot(slot: Slot, config: RunConfig, assets: wv_arms.Assets, out: Path) -
         try:
             record = run_attempt(slot, attempt, config, assets, out)
         except wv_attempts.CAUGHT as exc:
-            base = _identity(slot, attempt, config)
+            base = identity(slot, attempt, config)
             record = wv_attempts.failure(out / str(base["run_id"]), base, exc)
         _report(record)
         done.append(record)
@@ -306,10 +306,14 @@ def main(argv: list[str] | None = None) -> int:
     slots = plan_slots(args, cfg, tasks)
     if args.dry_run:
         return dry_run(args, slots, tasks)
+    plan_problems = plan_errors(args, slots, tasks)
+    if plan_problems:
+        print_errors(plan_problems)
+        return 2
     if not slots:
         print("error: the filters select no slot", file=sys.stderr)
         return 2
-    assets = _start(args, cfg, slots, tasks)
+    assets = start(args, cfg, slots, tasks)
     if assets is None:
         return 2
     bind_errors = wv_attempts.bind_errors(assets, [slot.arm for slot in slots])
