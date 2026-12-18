@@ -96,15 +96,18 @@ def decide(history: list[CycleRecord], current: CycleRecord, cadence: CadenceCon
     baseline = "no_prior_cycle"
     if prior is not None:
         prior_tokens = int(prior.get("friction_tokens") or 0)
+        scan_tokens = current["scan_tokens"]
         if prior_tokens <= 0:
             baseline = "not_comparable"
-        elif int(current["scan_tokens"]) > prior_tokens:
+        elif scan_tokens is None:
+            baseline = "scan_cost_unmeasured"
+        elif scan_tokens > prior_tokens:
             return {
                 "action": "abort",
                 "cadence_minutes": minutes,
                 "token_check": "scan_over_friction",
                 "reason": (
-                    f"scan cost {current['scan_tokens']} tokens, over the {prior_tokens} "
+                    f"scan cost {scan_tokens} tokens, over the {prior_tokens} "
                     "tokens of friction the prior cycle found"
                 ),
             }

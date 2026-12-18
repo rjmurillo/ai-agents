@@ -173,7 +173,7 @@ class CycleFields(TypedDict, total=False):
     duplicates: dict[str, int]
     possible_duplicates: dict[str, list[int]]
     friction_tokens: int
-    scan_tokens: int
+    scan_tokens: int | None
     decision: Decision
     abort_issue: int
     ledger_issue: int

@@ -12,7 +12,7 @@ in this directory. Scorer rubrics: `scorers/`.
 | Model hub request log (ClickHouse) | Error clusters (quota, auth, upstream status), failovers, token-spend outliers | `model-provider` |
 | GitHub Actions on `main` | Workflows that fail on 25 percent or more of default-branch runs | `agent-tool` |
 | Agent session transcripts | Tool failures that recur across 3 or more sessions; permission denials | `agent-tool`, `agent-requirements` |
-| Scorer verdicts on sampled sessions | Rework, iteration cycles, stage overhead, human steering, re-reads, failed tool calls, flailing | all four |
+| Scorer verdicts on sampled sessions | Rework, iteration cycles, stage overhead, human steering, re-reads, failed tool calls, flailing | `agent-prior-run`, `agent-tool`, `agent-requirements`, `model-provider` |
 
 Two rules keep designed results and cached context out of the counts:
 
@@ -70,8 +70,18 @@ it does not fail the cycle.
   than the token-measured friction of the prior cycle. When the prior cycle
   measured no friction in tokens, the comparison has no baseline and the
   record says `not_comparable`. On abort the judge files one issue with the
-  evidence, the runner disables the schedule, and `scan` refuses to run until
-  someone fixes the cause and the ledger records a new cycle.
+  evidence, the runner disables the schedule, and `scan` refuses to run while
+  the last record on the open ledger is an abort.
+- **Recovery after an abort.** Fix the cause, close the abort issue, close the
+  ledger issue, and enable the schedule again. The judge reads only an open
+  ledger, so the next cycle opens a new one and starts a new history: its
+  window is `window.first_cycle_hours` and its cadence is the initial value.
+  The abort issue and the `scan` refusal both name the ledger issue to close.
+- **Scan cost on a host without transcripts.** `record` measures the scan cost
+  from this run's own transcript. With no transcript on the host, the record
+  stores `scan_tokens: null` and `token_check: scan_cost_unmeasured`, and the
+  token rule cannot abort that cycle. Pass `--scan-transcript PATH` when the
+  transcript lives elsewhere.
 
 ## One cycle
 
@@ -116,4 +126,5 @@ where the schedule lives, not the judge. One limit: session transcripts are
 files on the machine where the agents run. A host without them reports
 `transcripts` unavailable and loses the transcript collector and the scorer
 sample, but the hub and Actions still give it a route to thread and run
-records, so the cycle does not abort.
+records, so the cycle does not abort. Its scan cost is unmeasured, as the loop
+rules above describe.

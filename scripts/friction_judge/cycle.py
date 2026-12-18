@@ -45,7 +45,7 @@ _SLUG_UNSAFE = re.compile(r"[^A-Za-z0-9]")
 class RecordOptions(TypedDict):
     """The keyword arguments of ``record``."""
 
-    scan_tokens: int
+    scan_tokens: int | None
     now: datetime
     dry_run: NotRequired[bool]
 
@@ -141,7 +141,11 @@ def scan(
     found_ledger, history = _read_ledger(gh, config)
     if history and history[-1]["decision"]["action"] == "abort":
         reason = history[-1]["decision"]["reason"]
-        message = f"the ledger records an abort ({reason}); the judge stays stopped"
+        message = (
+            f"the ledger records an abort ({reason}); the judge stays stopped. "
+            f"Fix the cause, then close ledger #{found_ledger[0] if found_ledger else '?'} "
+            "so the next cycle opens a new ledger"
+        )
         raise CycleError(message, 1)
     end = now.astimezone(UTC).replace(microsecond=0)
     start, cadence = _scan_window(config, history, end)
@@ -254,28 +258,25 @@ def file_findings(
     return filer.plan
 
 
-def scan_transcript(env: Mapping[str, str], cwd: Path, root_env: str) -> Path:
+def scan_transcript(env: Mapping[str, str], cwd: Path, root_env: str) -> Path | None:
     """The newest session transcript for ``cwd``: the run that is recording its own cost.
 
-    Returns:
-        The path of the most recently changed ``*.jsonl`` file.
+    A host that keeps no transcripts (for example a container) has none. The
+    cycle then records its scan cost as unmeasured instead of failing.
 
-    Raises:
-        CycleError: No transcript exists for ``cwd``.
+    Returns:
+        The path of the most recently changed ``*.jsonl`` file, or None.
     """
     root = env.get(root_env, "").strip() or str(Path.home() / ".claude")
     folder = Path(root) / "projects" / _SLUG_UNSAFE.sub("-", str(cwd))
     files = (
         sorted(folder.glob("*.jsonl"), key=lambda p: p.stat().st_mtime) if folder.is_dir() else []
     )
-    if not files:
-        message = f"no session transcript under {folder}"
-        raise CycleError(message, 2)
-    return files[-1]
+    return files[-1] if files else None
 
 
 def _cycle_record(
-    found: list[Finding], meta: ScanMeta, plan: FilingPlan, scan_tokens: int, now: datetime
+    found: list[Finding], meta: ScanMeta, plan: FilingPlan, scan_tokens: int | None, now: datetime
 ) -> CycleRecord:
     return {
         "cycle_id": iso_z(now),
@@ -302,9 +303,15 @@ def _write_ledger(
     # Create the ledger issue when missing, file an abort issue on abort, and post the record.
     number = found_ledger[0] if found_ledger else _create_ledger(config, gh, run_dir)
     if current["decision"]["action"] == "abort":
-        current["abort_issue"] = _file_abort(config, gh, run_dir, current)
+        current["abort_issue"] = _file_abort(config, gh, run_dir, current, number)
     gh.comment(number, private_file(run_dir / "cycle.md", ledger.render_record(current)))
     return number
+
+
+def _tokens_text(tokens: int | None) -> str:
+    if tokens is None:
+        return "unmeasured (no transcript of this run on the host)"
+    return f"{tokens} tokens"
 
 
 def _create_ledger(config: Config, gh: GitHub, run_dir: Path) -> int:
@@ -354,7 +361,9 @@ def record(
     return current
 
 
-def _file_abort(config: Config, gh: GitHub, run_dir: Path, current: CycleRecord) -> int:
+def _file_abort(
+    config: Config, gh: GitHub, run_dir: Path, current: CycleRecord, ledger_number: int
+) -> int:
     decision = current["decision"]
     cycle_id = current["cycle_id"]
     lines = [
@@ -368,12 +377,15 @@ def _file_abort(config: Config, gh: GitHub, run_dir: Path, current: CycleRecord)
             f"- Source `{name}`: {state} ({cycle_id})"
             for name, state in sorted(current["sources"].items())
         ],
-        f"- Scan cost: {current['scan_tokens']} tokens ({cycle_id})",
+        f"- Scan cost: {_tokens_text(current['scan_tokens'])} ({cycle_id})",
         (f"- Token-measured friction this cycle: {current['friction_tokens']} tokens ({cycle_id})"),
         "",
+        "## Recovery",
+        "",
         "The scheduled run disables its schedule after it files this issue.",
-        "Fix the cause, close this",
-        "issue, and enable the schedule again.",
+        f"`scan` refuses to run while the last record on ledger #{ledger_number} is an abort.",
+        f"Fix the cause, close this issue, close ledger #{ledger_number}, and enable the",
+        "schedule again. The next cycle opens a new ledger and starts a new history.",
     ]
     body = private_file(run_dir / "abort.md", "\n".join(lines) + "\n")
     created = gh.new_issue(

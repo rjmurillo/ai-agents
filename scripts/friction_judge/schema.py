@@ -182,7 +182,8 @@ class CycleRecord(TypedDict):
     duplicates: dict[str, int]
     possible_duplicates: dict[str, list[int]]
     friction_tokens: int
-    scan_tokens: int
+    # None when this host has no transcript of the run, so the scan cost is unmeasured.
+    scan_tokens: int | None
     decision: NotRequired[Decision]
     abort_issue: NotRequired[int]
     ledger_issue: NotRequired[int]

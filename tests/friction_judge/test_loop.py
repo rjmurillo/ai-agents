@@ -67,6 +67,15 @@ def test_scan_costlier_than_prior_friction_aborts() -> None:
     expect_equal(decision["token_check"], "scan_over_friction")
 
 
+def test_unmeasured_scan_cost_is_recorded_and_does_not_abort() -> None:
+    decision = ledger.decide(
+        [cycle_record(new_filed=[1], friction_tokens=50)], _current(scan_tokens=None), CADENCE
+    )
+    expect_equal(
+        (decision["action"], decision["token_check"]), ("continue", "scan_cost_unmeasured")
+    )
+
+
 def test_scan_cheaper_than_prior_friction_continues() -> None:
     decision = ledger.decide(
         [cycle_record(new_filed=[1], friction_tokens=50)], _current(scan_tokens=50), CADENCE

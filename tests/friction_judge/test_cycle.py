@@ -136,6 +136,7 @@ def test_record_files_one_abort_issue(run_dir: Path) -> None:
     expect(
         f"{ABORT_TOKENS} tokens" in abort["body"], "the abort issue does not state the scan cost"
     )
+    expect(f"close ledger #{number}" in abort["body"], "the abort issue does not name the recovery")
 
 
 def test_scan_refuses_after_an_abort(tmp_path: Path) -> None:
@@ -143,9 +144,15 @@ def test_scan_refuses_after_an_abort(tmp_path: Path) -> None:
         decision={"action": "abort", "cadence_minutes": 360, "reason": "r"},
     )
     gh = ledger_issue({"author": "judge", "body": ledger.render_record(aborted)})
-    with pytest.raises(cycle.CycleError, match="abort") as caught:
+    with pytest.raises(cycle.CycleError, match=f"close ledger #{LEDGER_ISSUE}") as caught:
         cycle.scan(CONFIG, gh, tmp_path / "a", NOW, {})
     expect_equal(caught.value.code, ABORT_EXIT)
+
+    gh.closed.add(LEDGER_ISSUE)
+    (tmp_path / "c").mkdir()
+    reopened = cycle.scan(CONFIG, gh, tmp_path / "c", NOW, {})
+    expect_equal(reopened["cadence_minutes"], CONFIG["cadence"]["initial_minutes"])
+    gh.closed.discard(LEDGER_ISSUE)
 
     gh.comments[LEDGER_ISSUE][0]["author"] = "mallory"
     (tmp_path / "b").mkdir()
@@ -218,3 +225,8 @@ def test_run_dir_must_be_outside_the_repo_and_empty(tmp_path: Path) -> None:
     (tmp_path / "x").write_text("", encoding="utf-8")
     with pytest.raises(cycle.CycleError, match="not empty"):
         cycle.prepare_run_dir(tmp_path)
+
+
+def test_a_host_without_transcripts_has_no_scan_transcript(tmp_path: Path) -> None:
+    found = cycle.scan_transcript({"ROOT": str(tmp_path)}, tmp_path / "repo", "ROOT")
+    expect(found is None, f"found a transcript at {found}")

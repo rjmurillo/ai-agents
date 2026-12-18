@@ -102,7 +102,9 @@ def _dispatch(args: argparse.Namespace) -> ScanResult | IngestResult | FilingPla
     transcript = args.scan_transcript or cycle.scan_transcript(
         cycle.environment(), Path.cwd(), root_env
     )
-    tokens = run_tokens(transcript, args.scan_started)
+    tokens: int | None = None
+    if transcript:
+        tokens = run_tokens(transcript, args.scan_started)
     return cycle.record(config, gh, args.run_dir, scan_tokens=tokens, now=now, dry_run=args.dry_run)
 
 
