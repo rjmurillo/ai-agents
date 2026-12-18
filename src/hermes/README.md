@@ -96,6 +96,7 @@ These skills ship in no pack.
 
 - `adr-review`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `cva-analysis`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
+- `friction`: The skill calls the github skill, so it belongs in the delivery pack, and delivery is at its 399-file cap (issue #7591). Adding its 6 files makes 405.
 - `memory-search`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `skill-doctor`: The bundled renderer asset exceeds Hermes' 1 MiB per-file limit.
 - `stuck-detection`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).

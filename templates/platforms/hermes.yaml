@@ -87,6 +87,7 @@ artifacts:
       cva-analysis: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       memory-search: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       stuck-detection: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
+      friction: "The skill calls the github skill, so it belongs in the delivery pack, and delivery is at its 399-file cap (issue #7591). Adding its 6 files makes 405."
       # 2026-12-15: security-scan, review, and ship left this list and ship in
       # delivery, which then held 399 files. Retiring push-pr (#7587) left 398,
       # one below the budget. A second new delivery file fails the build until
