@@ -13,6 +13,13 @@ KEY_RE = re.compile(r"^[a-z0-9][a-z0-9:._-]{2,119}$")
 KEY_MARKER_RE = re.compile(r"<!-- friction-key: ([a-z0-9][a-z0-9:._-]{2,119}) -->")
 MAX_IDS = 20
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
+# A user home directory names the person who ran the agent. Issues are public.
+_HOME_RE = re.compile(r"(?:/home|/Users)/[^/\s\"'`]+|[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s\"'`]+", re.I)
+
+
+def scrub_home(text: str) -> str:
+    """Replace each user home directory in ``text`` with ``~``."""
+    return _HOME_RE.sub("~", text)
 
 
 def slug(text: str, limit: int = 48) -> str:
@@ -52,7 +59,10 @@ class Finding:
             raise ValueError(f"invalid finding key: {self.key!r}")
         if self.friction_class not in FRICTION_CLASSES:
             raise ValueError(f"invalid friction class: {self.friction_class!r}")
-        self.ids = list(dict.fromkeys(self.ids))[:MAX_IDS]
+        self.ids = list(dict.fromkeys(scrub_home(i) for i in self.ids))[:MAX_IDS]
+        self.title = scrub_home(self.title)
+        self.root_cause = scrub_home(self.root_cause)
+        self.search_terms = [scrub_home(t) for t in self.search_terms]
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

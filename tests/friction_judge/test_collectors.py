@@ -38,6 +38,24 @@ class TestFinding:
         with pytest.raises(ValueError, match="invalid friction class"):
             _finding(friction_class="human-human")
 
+    @pytest.mark.parametrize(
+        "path",
+        ["/home/someone/src/x.py", "/Users/someone/src/x.py", "C:\\Users\\someone\\src\\x.py"],
+    )
+    def test_home_directories_do_not_reach_the_issue(self, path: str) -> None:
+        finding = _finding(
+            title=f"read {path} fails",
+            root_cause=f"cause at {path}",
+            search_terms=[path],
+            ids=[f"file:{path}"],
+        )
+        text = " ".join([finding.title, finding.root_cause, *finding.search_terms, *finding.ids])
+        assert "someone" not in text
+        assert "~" in finding.title
+
+    def test_text_without_a_home_directory_is_unchanged(self) -> None:
+        assert _finding(title="/tmp/x.py fails").title == "/tmp/x.py fails"
+
     def test_ids_are_deduped_and_capped(self) -> None:
         assert _finding(ids=["a", "a", *[str(i) for i in range(30)]]).ids[:2] == ["a", "0"]
         assert len(_finding(ids=[str(i) for i in range(30)]).ids) == 20
