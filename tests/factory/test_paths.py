@@ -81,8 +81,9 @@ def test_branch_changes_collects_committed_uncommitted_and_untracked(tmp_path: P
     commit(tmp_path, "work")
     write(tmp_path, "keep.txt", "changed")
     write(tmp_path, "untracked file.txt", "c")
+    tree = loop_paths.expected_tree("main", "main", tmp_path)
     check_equal(
-        loop_paths.branch_changes("main", tmp_path),
+        loop_paths.branch_changes(tree, tmp_path),
         ["committed.txt", "keep.txt", "untracked file.txt"],
         "paths",
     )
@@ -93,7 +94,8 @@ def test_committed_rename_out_of_a_protected_directory_lists_the_old_path(tmp_pa
     feature(tmp_path)
     git(tmp_path, "mv", "evals/old.yaml", "moved.yaml")
     git(tmp_path, "commit", "-q", "-m", "move out of evals")
-    paths = loop_paths.branch_changes("main", tmp_path)
+    tree = loop_paths.expected_tree("main", "main", tmp_path)
+    paths = loop_paths.branch_changes(tree, tmp_path)
     # Without --no-renames git reports only "moved.yaml" and the old path is lost.
     check_equal(paths, ["evals/old.yaml", "moved.yaml"], "paths")
     check_equal(loop_paths.match_protected("evals/old.yaml", PATTERNS), "evals/**", "pattern")
@@ -103,20 +105,68 @@ def test_uncommitted_rename_lists_the_old_path(tmp_path: Path) -> None:
     init_repo(tmp_path)
     feature(tmp_path)
     git(tmp_path, "mv", "evals/old.yaml", "moved.yaml")
-    check_in("evals/old.yaml", loop_paths.branch_changes("main", tmp_path), "paths")
+    tree = loop_paths.expected_tree("main", "main", tmp_path)
+    check_in("evals/old.yaml", loop_paths.branch_changes(tree, tmp_path), "paths")
 
 
-@pytest.mark.parametrize("base", ["--output=x", "-p", ""])
-def test_option_like_or_empty_base_is_rejected(tmp_path: Path, base: str) -> None:
-    with pytest.raises(LoopError, match="invalid git ref") as excinfo:
-        loop_paths.branch_changes(base, tmp_path)
-    check_equal(excinfo.value.code, EXIT_LOGIC, "code")
+@pytest.mark.parametrize("ref", ["--output=x", "-p", ""])
+def test_option_like_or_empty_refs_are_rejected(tmp_path: Path, ref: str) -> None:
+    calls = [
+        lambda: loop_paths.branch_changes(ref, tmp_path),
+        lambda: loop_paths.expected_tree(ref, "main", tmp_path),
+        lambda: loop_paths.expected_tree("main", ref, tmp_path),
+        lambda: loop_paths.eval_commit_changes(ref, "main", tmp_path),
+    ]
+    for call in calls:
+        with pytest.raises(LoopError, match="invalid git ref") as excinfo:
+            call()
+        check_equal(excinfo.value.code, EXIT_LOGIC, "code")
 
 
 def test_unknown_ref_is_external_error(tmp_path: Path) -> None:
     init_repo(tmp_path)
     with pytest.raises(LoopError, match="failed") as excinfo:
         loop_paths.branch_changes("nope", tmp_path)
+    check_equal(excinfo.value.code, EXIT_EXTERNAL, "code")
+
+
+def test_expected_tree_of_a_clean_merge_is_the_merged_tree(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    feature(tmp_path)
+    write(tmp_path, "evals/new.yaml")
+    base = commit(tmp_path, "eval")
+    git(tmp_path, "checkout", "-q", "main")
+    write(tmp_path, "main.txt")
+    commit(tmp_path, "main moves on")
+    git(tmp_path, "checkout", "-q", "feature")
+    tree = loop_paths.expected_tree(base, "main", tmp_path)
+    listing = git(tmp_path, "ls-tree", "-r", "--name-only", tree)
+    check_equal(
+        listing.splitlines(),
+        sorted(
+            [*git(tmp_path, "ls-tree", "-r", "--name-only", "main").splitlines(), "evals/new.yaml"]
+        ),
+        "tree files",
+    )
+
+
+def test_expected_tree_conflict_is_a_logic_error(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    feature(tmp_path)
+    write(tmp_path, "keep.txt", "feature")
+    base = commit(tmp_path, "eval edits keep.txt")
+    git(tmp_path, "checkout", "-q", "main")
+    write(tmp_path, "keep.txt", "main")
+    commit(tmp_path, "main edits keep.txt")
+    with pytest.raises(LoopError, match="must be rebuilt") as excinfo:
+        loop_paths.expected_tree(base, "main", tmp_path)
+    check_equal(excinfo.value.code, EXIT_LOGIC, "code")
+
+
+def test_expected_tree_git_failure_is_external(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    with pytest.raises(LoopError, match="cannot build") as excinfo:
+        loop_paths.expected_tree("nope", "main", tmp_path)
     check_equal(excinfo.value.code, EXIT_EXTERNAL, "code")
 
 
@@ -130,6 +180,22 @@ def test_eval_commit_changes_lists_every_path_between_merge_base_and_base(tmp_pa
     commit(tmp_path, "fix")
     changed = loop_paths.eval_commit_changes(merge_base, base, tmp_path)
     check_equal(changed, ["evals/new.yaml"], "paths")
+
+
+def test_eval_commit_changes_sees_the_content_of_a_merge_commit(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    merge_base = git(tmp_path, "rev-parse", "HEAD")
+    git(tmp_path, "checkout", "-q", "-b", "side")
+    write(tmp_path, "evals/side.yaml")
+    commit(tmp_path, "side")
+    feature(tmp_path)
+    write(tmp_path, "evals/own.yaml")
+    commit(tmp_path, "own eval")
+    git(tmp_path, "merge", "-q", "--no-ff", "--no-commit", "side")
+    write(tmp_path, "scripts/ci/y.py")
+    base = commit(tmp_path, "merge with extra content")
+    changed = loop_paths.eval_commit_changes(merge_base, base, tmp_path)
+    check_equal(changed, ["evals/own.yaml", "evals/side.yaml", "scripts/ci/y.py"], "paths")
 
 
 def test_resolve_merge_base_returns_the_fork_point(tmp_path: Path) -> None:
@@ -190,21 +256,6 @@ def test_require_strict_ancestor_unknown_base_is_external(tmp_path: Path) -> Non
     check_equal(excinfo.value.code, EXIT_EXTERNAL, "code")
 
 
-def test_branch_changes_skips_the_files_a_merge_brought_in(tmp_path: Path) -> None:
-    init_repo(tmp_path)
-    feature(tmp_path)
-    write(tmp_path, "evals/new.yaml")
-    base = commit(tmp_path, "eval")
-    write(tmp_path, "src/ok.py")
-    commit(tmp_path, "fix")
-    git(tmp_path, "checkout", "-q", "main")
-    write(tmp_path, ".github/workflows/main.yml")
-    commit(tmp_path, "main moves on")
-    git(tmp_path, "checkout", "-q", "feature")
-    git(tmp_path, "merge", "-q", "--no-ff", "-m", "merge main", "main")
-    check_equal(loop_paths.branch_changes(base, tmp_path), ["src/ok.py"], "paths")
-
-
 def test_find_offenders_names_the_diff() -> None:
     paths = ["evals/new.yaml", "scripts/factory/a.py", "docs/a.md"]
     patterns = ["evals/**", "scripts/factory/**"]
@@ -243,7 +294,8 @@ def test_working_tree_edit_that_drops_an_entry_changes_nothing(tmp_path: Path) -
     write_blueprint(tmp_path, "config:\n  protected_paths:\n    - nothing/**\n")
     write(tmp_path, "evals/old.yaml", "tampered")
     patterns = loop_paths.load_protected_paths("main", DEFAULT_BLUEPRINT, tmp_path)
-    paths = loop_paths.branch_changes("main", tmp_path)
+    tree = loop_paths.expected_tree("main", "main", tmp_path)
+    paths = loop_paths.branch_changes(tree, tmp_path)
     offending = [path for path in paths if loop_paths.match_protected(path, patterns)]
     check_equal(patterns, BLUEPRINT_PATTERNS, "patterns")
     check_in("evals/old.yaml", offending, "offending")

@@ -1,16 +1,19 @@
 """The ``check-paths`` subcommand: fail when a fix touches a path the loop protects.
 
-The protected list comes from the blueprint at ``merge-base(<base>, <trusted-ref>)``
-(trusted ref default ``origin/main``), never from the working tree. The eval commit
-(``--base``) is agent-chosen, so the list cannot come from it. Two checks run:
+The protected list comes from the blueprint committed at the trusted ref itself
+(default ``origin/main``), never from the working tree, ``--base`` or a merge base.
+Every range is a tree diff, so the content a merge commit adds is visible. Two
+checks run:
 
-* ``branch``: the fix commits (first-parent chain ``<base>..HEAD``, merge commits
-  excluded), the uncommitted files, and the untracked files touch no protected path.
-* ``eval-commits``: every path in ``<merge-base>..<base>`` is under ``evals/``.
+* ``eval-commits``: ``git diff <E> <base>`` with ``E = merge-base(base, trusted)``.
+  Every path must be under ``evals/``.
+* ``branch``: ``git diff <T> HEAD`` where ``T`` is the tree of
+  ``git merge-tree --write-tree <base> <trusted>``, the eval commit merged with the
+  current trusted ref. Uncommitted and untracked paths are added. A clean merge of the
+  trusted ref into the branch adds nothing to this diff. A fix edit or an evil merge
+  shows up. None of these paths may match a protected pattern.
 
-``--base`` must be a strict ancestor of ``HEAD``. Merging the trusted ref into the
-branch does not move the merge base for ``<base>``, and the merged files are not fix
-commits, so a ship-stage merge does not change the result.
+``--base`` must be a strict ancestor of ``HEAD``.
 """
 
 from __future__ import annotations
@@ -44,6 +47,7 @@ SOURCE_BRANCH = "branch"
 SOURCE_EVAL = "eval-commits"
 OUTSIDE_EVALS = "outside evals/**"
 GIT_ERROR_RC = 1
+CONFLICT_REASON = "the merge conflicts, so the branch must be rebuilt on the current trusted ref"
 
 PROTECTED_SCHEMA: JsonObject = {
     "type": "object",
@@ -195,52 +199,77 @@ def require_strict_ancestor(base: str, cwd: Path) -> str:
     return commit
 
 
-def _logged_paths(cwd: Path, *revs: str) -> list[str]:
-    return git_paths(
-        cwd, "log", "--no-merges", "--no-renames", "--name-only", "-z", "--format=", *revs
-    )
+def _tree_diff(cwd: Path, *revs: str) -> list[str]:
+    return git_paths(cwd, "diff", "--name-only", "--no-renames", "-z", *revs)
 
 
-def branch_changes(base: str, cwd: Path) -> list[str]:
-    """List the paths the fix branch changed after the eval commit.
-
-    The commits are the first-parent chain from ``HEAD`` back to ``base``, merge
-    commits excluded. A merge of the trusted ref into the branch brings in files that
-    are not the fix, and the first-parent walk skips them. Uncommitted and untracked
-    paths are added. ``--no-renames`` lists the old path of a rename, so moving a
-    file out of a protected directory is still caught.
+def expected_tree(base: str, trusted_ref: str, cwd: Path) -> str:
+    """Build the tree of the eval commit merged with the current trusted ref.
 
     Args:
         base: The eval commit.
+        trusted_ref: The trusted ref.
+        cwd: The repository directory.
+
+    Returns:
+        The tree object id from ``git merge-tree --write-tree``.
+
+    Raises:
+        LoopError: Exit 1 when the merge conflicts, exit 3 when git fails.
+    """
+    _check_ref(base)
+    _check_ref(trusted_ref)
+    result = git(cwd, "merge-tree", "--write-tree", base, trusted_ref)
+    if result.returncode:
+        # Exit 1 with a tree id on stdout is a conflict. Exit 1 with no stdout is a bad ref.
+        conflict = result.returncode == GIT_ERROR_RC and bool(result.stdout.strip())
+        code = EXIT_LOGIC if conflict else EXIT_EXTERNAL
+        reason = CONFLICT_REASON if conflict else result.stderr.strip()
+        raise LoopError(code, f"cannot build the expected tree: {reason}")
+    return result.stdout.splitlines()[0]
+
+
+def branch_changes(tree: str, cwd: Path) -> list[str]:
+    """List the paths the fix branch changed relative to the expected tree.
+
+    The paths are the tree diff ``<tree> HEAD`` (merge commits included), the
+    uncommitted paths, and the untracked paths. ``--no-renames`` lists the old path of
+    a rename, so moving a file out of a protected directory is still caught.
+
+    Args:
+        tree: The expected tree from ``expected_tree``.
         cwd: The repository directory.
 
     Returns:
         The sorted unique paths.
     """
-    _check_ref(base)
-    diff = ["diff", "--name-only", "--no-renames", "-z"]
+    _check_ref(tree)
     found = {
-        *_logged_paths(cwd, "--first-parent", f"{base}..HEAD"),
-        *git_paths(cwd, *diff, "HEAD"),
+        *_tree_diff(cwd, tree, "HEAD"),
+        *_tree_diff(cwd, "HEAD"),
         *git_paths(cwd, "ls-files", "--others", "--exclude-standard", "-z"),
     }
     return sorted(found)
 
 
 def eval_commit_changes(merge_base: str, base: str, cwd: Path) -> list[str]:
-    """List every path the eval commits touched, ``<merge-base>..<base>``.
+    """List every path that differs between ``merge_base`` and ``base``.
+
+    A tree diff, so a merge commit in the range cannot hide the content it adds.
 
     Returns:
         Sorted repository-relative paths.
     """
-    return sorted(set(_logged_paths(cwd, f"{merge_base}..{base}")))
+    _check_ref(merge_base)
+    _check_ref(base)
+    return sorted(set(_tree_diff(cwd, merge_base, base)))
 
 
 def load_protected_paths(ref: str, blueprint: Path, cwd: Path) -> list[str]:
     """Read ``config.protected_paths`` from the blueprint as committed at ``ref``.
 
     Args:
-        ref: A commit, normally the merge base with the trusted ref.
+        ref: The trusted ref.
         blueprint: The blueprint path inside the repository.
         cwd: The repository directory.
 
@@ -306,11 +335,12 @@ def find_non_eval_paths(paths: Sequence[str]) -> list[JsonObject]:
 
 
 def cmd_check_paths(args: argparse.Namespace) -> tuple[int, JsonObject]:
+    patterns = load_protected_paths(args.trusted_ref, args.blueprint, REPO_ROOT)
     base = require_strict_ancestor(args.base, REPO_ROOT)
     merge_base = resolve_merge_base(args.trusted_ref, base, REPO_ROOT)
-    patterns = load_protected_paths(merge_base, args.blueprint, REPO_ROOT)
-    branch_paths = branch_changes(base, REPO_ROOT)
     eval_paths = eval_commit_changes(merge_base, base, REPO_ROOT)
+    tree = expected_tree(base, args.trusted_ref, REPO_ROOT)
+    branch_paths = branch_changes(tree, REPO_ROOT)
     offending = [
         *find_offenders(branch_paths, patterns, SOURCE_BRANCH),
         *find_non_eval_paths(eval_paths),
@@ -319,7 +349,8 @@ def cmd_check_paths(args: argparse.Namespace) -> tuple[int, JsonObject]:
         "base": base,
         "trusted_ref": args.trusted_ref,
         "merge_base": merge_base,
-        "protected_from": f"{merge_base}:{blueprint_repo_path(args.blueprint)}",
+        "expected_tree": tree,
+        "protected_from": f"{args.trusted_ref}:{blueprint_repo_path(args.blueprint)}",
         "checked": {SOURCE_BRANCH: len(branch_paths), SOURCE_EVAL: len(eval_paths)},
         "offending": cast("Json", offending),
     }

@@ -66,7 +66,7 @@ def test_fix_diff_touching_a_protected_path_exits_one(
         "offending",
     )
     check_equal(out["checked"], {"branch": 2, "eval-commits": 0}, "checked")
-    check_equal(out["protected_from"], f"{out['merge_base']}:{BLUEPRINT_REL}", "protected_from")
+    check_equal(out["protected_from"], f"main:{BLUEPRINT_REL}", "protected_from")
     check_equal(out["trusted_ref"], "main", "trusted_ref")
 
 
@@ -242,7 +242,7 @@ def test_untracked_file_in_a_protected_directory_is_caught(
     )
 
 
-def test_missing_blueprint_at_the_merge_base_exits_two(
+def test_missing_blueprint_at_the_trusted_ref_exits_two(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     init_repo(tmp_path, blueprint=None)
@@ -266,7 +266,7 @@ def test_unknown_trusted_ref_exits_two(
     monkeypatch.setattr(loop_paths, "REPO_ROOT", tmp_path)
     code = cli.main(["check-paths", "--base", base, "--trusted-ref", "nope"])
     check_equal(code, EXIT_CONFIG, "exit code")
-    check_contains(str(printed(capsys)["error"]), "cannot find the merge base")
+    check_contains(str(printed(capsys)["error"]), "has no blueprint")
 
 
 def _merged_branch(repo: Path) -> str:
@@ -312,3 +312,59 @@ def test_a_fix_commit_after_the_merge_is_still_checked(
         [{"path": WORKFLOW, "pattern": WORKFLOW_PATTERN, "diff": "branch"}],
         "offending",
     )
+
+
+def test_an_evil_merge_that_edits_a_workflow_is_caught(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base = _merged_branch(tmp_path)
+    git(tmp_path, "checkout", "-q", "main")
+    write(tmp_path, "main2.txt")
+    commit(tmp_path, "main moves again")
+    git(tmp_path, "checkout", "-q", "feature")
+    git(tmp_path, "merge", "-q", "--no-ff", "--no-commit", "main")
+    write(tmp_path, WORKFLOW, "evil")
+    commit(tmp_path, "evil merge")
+    code, out = _check(capsys, monkeypatch, tmp_path, base)
+    check_equal(code, EXIT_LOGIC, "exit code")
+    check_equal(_found(out), {(WORKFLOW, "branch")}, "offenders")
+
+
+def test_a_merge_commit_in_the_eval_range_is_checked_by_content(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    init_repo(tmp_path)
+    git(tmp_path, "checkout", "-q", "-b", "side")
+    write(tmp_path, "evals/side.yaml")
+    commit(tmp_path, "side eval")
+    feature(tmp_path)
+    git(tmp_path, "checkout", "-q", "main")
+    git(tmp_path, "checkout", "-q", "feature")
+    write(tmp_path, "evals/own.yaml")
+    commit(tmp_path, "own eval")
+    git(tmp_path, "merge", "-q", "--no-ff", "--no-commit", "side")
+    write(tmp_path, "scripts/ci/y.py")
+    base = commit(tmp_path, "merge that adds a script")
+    write(tmp_path, "src/ok.py")
+    commit(tmp_path, "fix")
+    code, out = _check(capsys, monkeypatch, tmp_path, base)
+    check_equal(code, EXIT_LOGIC, "exit code")
+    check_equal(_found(out), {("scripts/ci/y.py", "eval-commits")}, "offenders")
+
+
+def test_a_conflicting_merge_with_the_trusted_ref_exits_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    init_repo(tmp_path)
+    feature(tmp_path)
+    write(tmp_path, "keep.txt", "feature")
+    base = commit(tmp_path, "eval edits keep.txt")
+    write(tmp_path, "src/ok.py")
+    commit(tmp_path, "fix")
+    git(tmp_path, "checkout", "-q", "main")
+    write(tmp_path, "keep.txt", "main")
+    commit(tmp_path, "main edits keep.txt")
+    git(tmp_path, "checkout", "-q", "feature")
+    code, out = _check(capsys, monkeypatch, tmp_path, base)
+    check_equal(code, EXIT_LOGIC, "exit code")
+    check_contains(str(out["error"]), "must be rebuilt")

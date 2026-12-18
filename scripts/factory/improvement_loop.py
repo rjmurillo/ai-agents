@@ -79,7 +79,7 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument(
         "--trusted-ref",
         default=DEFAULT_TRUSTED_REF,
-        help="Ref whose merge base with HEAD supplies the protected paths.",
+        help="Ref whose committed blueprint supplies the protected paths and the eval merge base.",
     )
     board = add("scoreboard", cmd_scoreboard, "Report loop metrics for a window.")
     board.add_argument("--days", type=int, default=None)

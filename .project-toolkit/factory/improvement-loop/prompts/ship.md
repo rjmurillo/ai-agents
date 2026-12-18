@@ -18,7 +18,9 @@ merge queue, no force-push, no `--no-verify`.
    A non-zero exit blocks the merge.
 4. Right before `merge_pr.py`, rerun
    `uv run python scripts/factory/improvement_loop.py check-paths --base <eval-commit>`
-   at the reviewed head. It reads the protected paths from the merge base of the
-   eval commit, so the merge from step 1 does not change its result. Merge with
+   at the reviewed head. It compares the head with the eval commit merged with
+   current `origin/main`, so the clean merge from step 1 adds nothing. A merge
+   that edits any other file shows up as an offender. If `origin/main` moved after
+   step 1, merge it again first. Merge with
    `merge_pr.py --expected-head-sha <reviewed head>` only when it exits 0. Check
    that the merge commit is on `origin/main`.

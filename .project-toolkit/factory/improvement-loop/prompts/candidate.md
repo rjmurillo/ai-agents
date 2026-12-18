@@ -7,11 +7,14 @@ Goal: apply the fix and measure it with the frozen eval.
 2. Make the smallest change that tests the hypothesis. Touch no path in
    `protected_paths`.
 3. Run `uv run python scripts/factory/improvement_loop.py check-paths --base <eval-commit>`.
-   It reads `protected_paths` from the blueprint at the merge base of
-   `--base` and `origin/main` (`--trusted-ref`), never from your branch.
-   `--base` must be a commit before `HEAD`. It fails (exit 1) when a fix commit,
-   an uncommitted file, or an untracked file touches a protected path. It also
-   fails when any eval commit before `--base` touches a path outside `evals/`.
+   It reads `protected_paths` from the blueprint committed at `origin/main`
+   (`--trusted-ref`), never from your branch. `--base` must be a commit before
+   `HEAD`. It compares trees, so a merge commit cannot hide content. It fails
+   (exit 1) when the tree of `HEAD`, the uncommitted files, or the untracked files
+   differ from the eval commit merged with current `origin/main` on a protected
+   path. It also fails when the eval commits differ from their merge base with
+   `origin/main` on any path outside `evals/`. It fails (exit 1) when that merge
+   conflicts: rebuild the branch from the eval commit on current `origin/main`.
    Each offender names the diff it came from.
 4. Run the same eval command, case set, model pin, and repetitions as the
    baseline. Record the commit SHA, the value, and the run count.
