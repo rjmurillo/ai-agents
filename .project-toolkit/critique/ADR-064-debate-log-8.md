@@ -2,7 +2,7 @@
 
 ## Summary
 
-- Record reviewed in place, [ADR-064](../architecture/ADR-064-commands-to-skills-migration.md), section `Amendment 2026-12-18: push-pr retires into ship`, its Date line, and its ADR-131 row under Related Decisions.
+- Record reviewed, [ADR-064](../architecture/ADR-064-commands-to-skills-migration.md), section `Amendment 2026-12-18: push-pr retires into ship`, and its Date line. After Round 2 the section moved unchanged to the [amendment record](../analysis/ADR-064-amendment-2026-12-18-push-pr-retirement.md); see Relocation.
 - Prior debate log. [ADR-064 debate log 7](ADR-064-debate-log-7.md).
 - Claims ledger. [ADR-064 Amendment 2026-12-18 claims ledger](ADR-064-amendment-2026-12-18-claims-ledger.md), 31 rows, recorded before Round 1 evaluated findings.
 - Panel. Reduced: `architect` and `critic`, per the `AGENTS.md` rule for an amendment with no executable enforcement. Each seat ran on `sonnet`.
@@ -32,3 +32,7 @@ Both seats re-read the revised section, the SPEC edit, and ledger rows 27 to 31,
 |---|---|---|
 | architect | Accept | Decision 1 lines 473 to 476 and `SPEC-ship-driver.md` lines 3 and 293 agree on the stub. Two P2 nits: the SPEC heading "Open decisions for Richard" now holds a closed item (left as history), and the ADR did not name the decider (fixed: the ADR now names the agent, as the SPEC does). Did not re-run ledger commands. |
 | critic | Accept | Checked `ship_pr.py:14-16`, the 18 and 5 test counts, and `test_ship_pr.py:123`, `:137`, `:150`. One P2: the gate lines in the ledger said 26 rows and did not say gate 3 ran again (fixed). Did not re-check the `tests/e2e` account. |
+
+## Relocation
+
+The full test sweep after Round 2 failed `tests/validation/test_check_adr_lifecycle.py::test_the_repository_corpus_does_not_exceed_the_shipped_baseline`: `scripts/validation/check_adr_lifecycle.py` reported ADR-064 at 572 lines against its 500-line `size-cap` (the base record had 499). The checker says to move detail to an analysis or critique file and link it. The accepted section moved word for word to `.project-toolkit/analysis/ADR-064-amendment-2026-12-18-push-pr-retirement.md`, with its subheadings raised one level and its ADR-131 link made relative to the new folder. ADR-064 keeps the Date line and gains one **Amended by** bullet, as ADR-106 did on 2026-09-09; the ADR-131 row under Related Decisions was dropped because the bullet links it. ADR-064 is now 500 lines, and the lifecycle check reports no violation outside its baseline. The line numbers that the reviewer positions above cite (473 to 526) now refer to the same text in the amendment record. No decision text changed, so no new round ran.

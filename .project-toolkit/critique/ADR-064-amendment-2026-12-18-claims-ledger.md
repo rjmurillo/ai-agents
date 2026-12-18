@@ -1,9 +1,12 @@
 # ADR-064 Amendment 2026-12-18 claims ledger
 
-Scope: the section `## Amendment 2026-12-18: push-pr retires into ship` of
-`.project-toolkit/architecture/ADR-064-commands-to-skills-migration.md`, plus
-its Date line and its new Related Decisions row. Branch
-`refactor/skills-retire-push-pr`, base `d2a0c27fe5`, read 2026-12-18.
+Scope: the amendment record
+`.project-toolkit/analysis/ADR-064-amendment-2026-12-18-push-pr-retirement.md`,
+plus the Date line and the new **Amended by** bullet of
+`.project-toolkit/architecture/ADR-064-commands-to-skills-migration.md`. Branch
+`refactor/skills-retire-push-pr`, base `d2a0c27fe5`, read 2026-12-18. The
+amendment text sat in ADR-064 during gates 1 to 4 and both debate rounds; it
+moved unchanged to the analysis record afterward (debate log 8, Relocation).
 
 | # | Claim | Kind | Command | Result |
 |---|---|---|---|---|
@@ -27,7 +30,7 @@ its Date line and its new Related Decisions row. Branch
 | 18 | The 2026-12-08 D2 decision kept `push-pr` | quote | `sed -n 261p .project-toolkit/architecture/ADR-131-*.md` on `origin/main` | VERIFIED: line 261 opens "3. **D2 rejections.**" and lists "`ship` with `push-pr`, `validate-pr-description`" (line 264 on the branch) |
 | 19 | One revert restores `push-pr`, and `tests/skills/ship/test_push_pr_retirement.py` then fails | behavior | the negative control of claim 4 on `origin/main`, which still ships `push-pr` | VERIFIED: 12 failed, 10 passed |
 | 20 | The frontmatter `date` is 2026-12-18 and the Date line names the 2026-12-18 amendment | quote | `sed -n 4p; sed -n 20p` on the ADR | VERIFIED: `date: 2026-12-18`; "Amended 2026-12-15 and 2026-12-18." |
-| 21 | Related Decisions gains an ADR-131 row that names Amendment 2026-12-17 | path | `grep -n 'ADR-131-skill-catalog' ` on the ADR; `test -f .project-toolkit/architecture/ADR-131-skill-catalog-listing-budgets-and-dispositions.md` | VERIFIED: row present; target file exists |
+| 21 | The ADR-064 **Amended by** list gains a 2026-12-18 bullet that links ADR-131 and the amendment record | path | `tail -1 .project-toolkit/architecture/ADR-064-commands-to-skills-migration.md`; `test -f` on both link targets | VERIFIED: bullet present; both targets exist |
 | 22 | After retirement, `ship` and `pr` are the shipped skills in the 2026-12-15 security bullet that push commits or mutate pull requests | behavior | rows 4 and 10; `sed -n 437,440p` on the ADR | VERIFIED: the bullet names `ship`, `push-pr`, and `pr` ("mutates open pull requests"); row 4 shows `push-pr` no longer ships |
 | 23 | The test of decision 2 needs no edit | behavior | row 11; `grep -n 'push-pr' tests/test_default_install_packaging.py` | VERIFIED: 23 passed on the branch; the test names no skill |
 | 24 | `push-pr` can skip the `ship` preflight; a stub keeps `/push-pr` resolving and stays in every listing and in the Hermes pack budget | behavior | `grep -n 'could skip preflight' .project-toolkit/architecture/ADR-131-*.md`; rows 12 and 13 for the listing and pack cost of a shipped `push-pr` entry | VERIFIED: ADR-131 line 313 "removes the separate command that could skip preflight"; a shipped entry costs 251 listing characters and pack files |
