@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 CFG: Doc = {
     "timeout_s": 600,
     "probe_timeout_s": 1800,
+    "breaker_voids": 5,
     "harnesses": {"claude": {"model": "m1", "effort": "high", "arms": ["base"], "expect": {}}},
 }
 SCORED_LIMIT, PROBE_LIMIT, EXIT_CODE, SECONDS = 600.0, 1800.0, 3, 12.5

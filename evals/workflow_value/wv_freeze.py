@@ -8,10 +8,8 @@ From then on `problems` names each file that differs from it, the runner
 refuses to start when one does, and a test checks it at every commit.
 
 Outside the freeze, on purpose: the files in `UNFROZEN` only render scored
-rows or produce no scored row. `tests/bash_runner.py` is the shared command
-runner of the repository and other work changes it, so the manifest leaves it
-out; the freeze records its hash, and a run starts only while the file still
-has that hash.
+rows or produce no scored row. The command runner is `forge/runner.py`, a
+file of the manifest, so the manifest covers the code of every process start.
 The lean arm is built by `scripts/build_lean_plugin.py`, which the manifest does
 not cover. The freeze records its hash under `frozen.lean_builder_sha256`, and
 `problems` names a builder that differs from it.
@@ -32,7 +30,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -63,10 +63,6 @@ UNFROZEN = (
     f"{PACKAGE}/wv_report_inputs.py",
     f"{PACKAGE}/wv_probes.py",
 )
-# The shared command runner of the repository. Other work changes it, so it is
-# not in the manifest and no test reads it. The freeze records its hash, and a
-# run starts only while the file still has that hash.
-RUNNER = "tests/bash_runner.py"
 # The script that builds the lean arm. The manifest does not cover it, so the freeze
 # records its hash, and `problems` reports a script that differs.
 LEAN_BUILDER = "scripts/build_lean_plugin.py"
@@ -170,7 +166,6 @@ def _identity(protocol: Path, repo: Path) -> Doc:
     return {
         "protocol_sha256": sha256_file(protocol),
         "manifest_digest": digest(manifest(repo)),
-        "runner_sha256": sha256_file(repo / RUNNER),
         "lean_builder_sha256": sha256_file(repo / LEAN_BUILDER),
         "arm_commit": cfg.get("arm_commit"),
         "status": cfg.get("status"),
@@ -181,49 +176,66 @@ def stamp(out: Path, protocol: Path, repo: Path) -> list[str]:
     """Bind the run folder `out` to one protocol and one set of frozen files.
 
     The first call writes `experiment.json`. Each later call compares the
-    protocol hash, the manifest digest, and the hashes of the shared command
-    runner and the lean builder with it, so a resumed run cannot mix attempts of
-    two protocols. The lean builder must equal its stored hash too, which
-    `problems` checks. Under
-    a frozen protocol the runner must also equal the hash stored at the freeze;
-    a frozen protocol with no stored hash is a problem. A missing runner or
-    lean builder is a problem line, whatever the status. Each call with no
-    problem appends one line to `invocations.jsonl`.
+    protocol hash, the manifest digest, and the hash of the lean builder with
+    it, so a resumed run cannot mix attempts of two protocols. The manifest
+    covers the command runner. The lean builder must equal its stored hash too,
+    which `problems` checks. A missing lean builder is a problem line, whatever
+    the status. Each call with no problem appends one line to `invocations.jsonl`.
 
     Returns:
         One line per problem. An empty list means the run can start.
     """
     cfg = json.loads(protocol.read_text(encoding="utf-8"))
     found = problems(cfg, repo)
-    gone = [f"{name}: missing" for name in (RUNNER, LEAN_BUILDER) if not (repo / name).is_file()]
-    if gone:
-        return found + [line for line in gone if line not in found]
+    if not (repo / LEAN_BUILDER).is_file():
+        return [*dict.fromkeys([*found, f"{LEAN_BUILDER}: missing"])]
     now = _identity(protocol, repo)
-    frozen = cfg.get("frozen")
-    if frozen and frozen.get("runner_sha256") != now["runner_sha256"]:
-        found.append(f"{RUNNER}: differs from the hash stored at the freeze")
     record = out / EXPERIMENT
     if record.is_file():
-        first = json.loads(record.read_text(encoding="utf-8"))
-        found += [
-            f"{name}: the run folder holds attempts of another value ({first.get(name)})"
-            for name in (
-                "protocol_sha256",
-                "manifest_digest",
-                "runner_sha256",
-                "lean_builder_sha256",
-                "arm_commit",
-            )
-            if first.get(name) != now[name]
-        ]
+        found += _mismatches(json.loads(record.read_text(encoding="utf-8")), now)
     if not found:
         out.mkdir(parents=True, exist_ok=True)
         stamped = {**now, "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-        if not record.is_file():
-            atomic_write(record, json.dumps(stamped, indent=1))
-        with (out / INVOCATIONS).open("a", encoding="utf-8") as log:
-            log.write(json.dumps(stamped) + "\n")
+        if not _claim(record, json.dumps(stamped, indent=1)):
+            found = _mismatches(json.loads(record.read_text(encoding="utf-8")), now)
+        if not found:
+            with (out / INVOCATIONS).open("a", encoding="utf-8") as log:
+                log.write(json.dumps(stamped) + "\n")
     return found
+
+
+def _mismatches(first: Doc, now: Doc) -> list[str]:
+    """Compare the record of a run folder with the identity of this start.
+
+    Returns:
+        One line per value that differs.
+    """
+    return [
+        f"{name}: the run folder holds attempts of another value ({first.get(name)})"
+        for name in ("protocol_sha256", "manifest_digest", "lean_builder_sha256", "arm_commit")
+        if first.get(name) != now[name]
+    ]
+
+
+def _claim(record: Path, text: str) -> bool:
+    """Create `record` with `text` unless it exists. The check and the create are one step.
+
+    Another runner process that starts at the same time cannot also create the
+    file: `os.link` fails when the target exists, and the record is complete
+    when it appears.
+
+    Returns:
+        True when this call created the record, False when another start did.
+    """
+    tmp = record.with_name(f"{record.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    try:
+        os.link(tmp, record)
+    except FileExistsError:
+        return False
+    finally:
+        tmp.unlink()
+    return True
 
 
 def write(protocol: Path, repo: Path) -> Doc:
@@ -239,7 +251,6 @@ def write(protocol: Path, repo: Path) -> Doc:
         "protocol": fields_digest(cfg),
         "digest": digest(files),
         "files": files,
-        "runner_sha256": sha256_file(repo / RUNNER),
         "lean_builder_sha256": sha256_file(repo / LEAN_BUILDER),
     }
     atomic_write(protocol, json.dumps(cfg, indent=2) + "\n")

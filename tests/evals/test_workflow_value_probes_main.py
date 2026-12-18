@@ -33,6 +33,7 @@ PROBE_CFG: Doc = {
     "arm_commit": "c0ffee",
     "lean_digest": "digest-1",
     "timeout_s": 5,
+    "breaker_voids": 5,
     "harnesses": {"claude": {"model": "m", "effort": "high", "arms": ["base", "toolkit", "aa"]}},
 }
 

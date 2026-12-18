@@ -64,14 +64,6 @@ def test_a_missing_lean_builder_is_a_problem_that_the_commit_test_does_not_count
     verify_equal(_counted(repo), [])
 
 
-def test_a_changed_or_missing_command_runner_gives_no_problem_line(tmp_path: Path) -> None:
-    repo = _frozen(tmp_path)
-    (repo / wv_freeze.RUNNER).write_text("B = 2\n", encoding="utf-8")
-    verify_equal(wv_freeze.problems(_cfg(repo), repo), [])
-    (repo / wv_freeze.RUNNER).unlink()
-    verify_equal(wv_freeze.problems(_cfg(repo), repo), [])
-
-
 def test_a_changed_harness_file_is_counted_beside_a_changed_lean_builder(tmp_path: Path) -> None:
     repo = _frozen(tmp_path)
     (repo / wv_freeze.LEAN_BUILDER).write_text("L = 2\n", encoding="utf-8")
@@ -123,9 +115,7 @@ def test_a_frozen_block_without_the_builder_hash_or_the_manifest_is_counted(
     )
 
 
-def test_no_other_file_outside_the_harness_is_exempt_from_the_commit_check(
-    tmp_path: Path,
-) -> None:
+def test_no_other_file_outside_the_harness_is_exempt_from_the_commit_check() -> None:
     other = ["scripts/other.py: missing", "scripts/other.py: changed after the freeze"]
     lines = [f"{wv_freeze.LEAN_BUILDER}: missing", *other]
     verify_equal(harness_problems(lines), other)

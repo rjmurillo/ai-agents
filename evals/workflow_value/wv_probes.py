@@ -29,12 +29,13 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from . import wv_arms, wv_assets, wv_capture, wv_fixture, wv_freeze, wv_run
+from . import wv_arms, wv_assets, wv_attempts, wv_capture, wv_fixture, wv_freeze, wv_run
 from .forge.gh_stub_store import atomic_write
+from .wv_probe_breaker import run_all
+from .wv_run_launch import jailed_launch
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
@@ -170,11 +171,7 @@ def probe_once(job: Probe, cfg: Doc, assets: wv_arms.Assets, out: Path) -> Doc:
     folder = new_folder(out, job.label)
     settings = cfg["harnesses"][job.harness]
     sandbox = wv_fixture.materialize(job.fixture, job.variant, folder / "sandbox")
-    wv_arms.write_gh_launcher(sandbox.root, assets.python)
-    ssh = wv_fixture.ssh_command(sandbox.root)
-    spec = wv_arms.RunSpec(job.arm, settings["model"], settings["effort"], job.prompt, ssh)
-    launch = wv_arms.launch(job.harness, spec, sandbox.root, assets)
-    launch = wv_arms.jail(launch, sandbox.root, wv_arms.jail_binds(assets, job.arm))
+    launch = jailed_launch(job, settings, job.prompt, sandbox, assets)
     code, timed_out, seconds = wv_run.execute(launch, sandbox.work, probe_limit(cfg), folder)
     facts = _facts(job.harness, folder)
     if facts.model_events == 0:
@@ -247,6 +244,13 @@ def chain_jobs(reps: int) -> list[Probe]:
     return jobs
 
 
+def _print_rows(rows: list[Doc]) -> None:
+    """Print one line for each probe row: label, prompt tokens, served models, seconds, error."""
+    for row in rows:
+        shown = (row.get(k) for k in ("prompt_tokens", "served_models", "elapsed_s"))
+        print(row["label"], *shown, row.get("error", ""), flush=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("cmd", choices=("overhead", "chain"))
@@ -272,17 +276,9 @@ def main(argv: list[str] | None = None) -> int:
     protocol = wv_freeze.fields_digest(cfg)
     have = stored_rows(out, protocol)
     todo = [job for job in jobs if job.label not in have]
-    with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        rows = list(pool.map(lambda job: probe_safe(job, cfg, assets, out), todo))
-    for row in rows:
-        print(
-            row["label"],
-            row.get("prompt_tokens"),
-            row.get("served_models"),
-            row.get("elapsed_s"),
-            row.get("error", ""),
-            flush=True,
-        )
+    breaker = wv_attempts.Breaker(int(cfg["breaker_voids"]))
+    rows = run_all(todo, breaker, args.workers, lambda job: probe_safe(job, cfg, assets, out))
+    _print_rows(rows)
     failed = [row for row in rows if "error" in row]
     mode_labels = {job.label for job in jobs}
     merged = [row for label, row in stored_rows(out, protocol).items() if label in mode_labels]

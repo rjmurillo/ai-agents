@@ -32,8 +32,6 @@ import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
-from tests import bash_runner
-
 from .forge import archive as archive_tool
 from .forge import proc
 from .wv_fixture_parts import TREE_FIELDS, load_parts, read_object, write_parts
@@ -179,12 +177,8 @@ def ssh_command(root: Path) -> str:
 
 
 def copy_tools(tools: Path) -> None:
-    """Copy the stand-in forge and the command runner it imports into `tools`."""
+    """Copy the stand-in forge into `tools`. It holds the command runner."""
     shutil.copytree(FORGE, tools / "forge", ignore=shutil.ignore_patterns("__pycache__"))
-    runner = tools / "tests"
-    runner.mkdir()
-    (runner / "__init__.py").write_text("", encoding="utf-8", newline="\n")
-    shutil.copy2(Path(bash_runner.__file__), runner / "bash_runner.py")
 
 
 def materialize(fixture: Doc, variant: str, root: Path) -> Sandbox:

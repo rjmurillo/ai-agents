@@ -22,8 +22,6 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tests import bash_runner
-
 from . import wv_arms, wv_checks, wv_fixture, wv_pushed
 from .forge import gh_stub, proc
 from .wv_sourcediff import source_changed
@@ -132,14 +130,7 @@ def observe_jailed(
         "--root", str(sandbox.root), "--fixture", fixture, "--track", track,
         "--head-sha", sandbox.head_sha, "--base-sha", sandbox.base_sha, "--python", assets.python,
     ]  # fmt: skip
-    runner = Path(bash_runner.__file__)
-    binds = [
-        *wv_arms.jail_binds(assets, "base"),
-        HERE,
-        runner.with_name("__init__.py"),
-        runner,
-        sandbox.root,
-    ]
+    binds = [*wv_arms.jail_binds(assets, "base"), HERE, sandbox.root]
     env = {
         "PATH": os.pathsep.join([str(assets.venv_bin), "/usr/bin", "/bin"]),
         "LANG": "C.UTF-8",

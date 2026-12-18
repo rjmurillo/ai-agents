@@ -9,9 +9,8 @@ from typing import TYPE_CHECKING
 from .forge import proc
 
 if TYPE_CHECKING:
-    from tests.bash_runner import CommandResult
-
     from . import wv_fixture
+    from .forge.runner import CommandResult
 
 GIT_TIMEOUT = 60
 

@@ -49,10 +49,10 @@ def test_state_file_matches_public_state(sandbox: fx.Sandbox) -> None:
     verify_equal([c["line"] for c in data["comments"]], [2, 4, 5, 1, 1])
 
 
-def test_forge_and_command_runner_are_copied_into_bin(sandbox: fx.Sandbox) -> None:
-    for name in ("forge/__init__.py", "forge/gh_stub.py", "forge/proc.py"):
+def test_forge_with_its_command_runner_is_copied_into_bin(sandbox: fx.Sandbox) -> None:
+    for name in ("forge/__init__.py", "forge/gh_stub.py", "forge/proc.py", "forge/runner.py"):
         verify((sandbox.root / "bin" / name).is_file(), name)
-    verify((sandbox.root / "bin" / "tests" / "bash_runner.py").is_file())
+    verify(not (sandbox.root / "bin" / "tests").exists())
     verify(not (sandbox.root / "bin" / "forge" / "__pycache__").exists())
 
 

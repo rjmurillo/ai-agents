@@ -48,8 +48,9 @@ from . import (
 from .forge.gh_stub_store import atomic_write
 from .wv_run_exec import arm_asserts, execute, isolation_hit
 from .wv_run_ident import _identity, _make_sandbox, opaque_name
+from .wv_run_launch import jailed_launch
 from .wv_run_plan import RunConfig, Slot, plan_slots
-from .wv_run_start import _start
+from .wv_run_start import _start, dry_run, print_errors, selector_errors
 
 if TYPE_CHECKING:
     from .wv_types import Doc
@@ -74,10 +75,7 @@ __all__ = [
 def _jailed_launch(
     slot: Slot, harness: Doc, prompt: str, sandbox: wv_fixture.Sandbox, assets: wv_arms.Assets
 ) -> wv_arms.Launch:
-    ssh = wv_fixture.ssh_command(sandbox.root)
-    spec = wv_arms.RunSpec(slot.arm, harness["model"], harness["effort"], prompt, ssh)
-    launch = wv_arms.launch(slot.harness, spec, sandbox.root, assets)
-    return wv_arms.jail(launch, sandbox.root, wv_arms.jail_binds(assets, slot.arm))
+    return jailed_launch(slot, harness, prompt, sandbox, assets)
 
 
 def _read_facts(slot: Slot, folder: Path) -> wv_capture.RunFacts:
@@ -107,7 +105,6 @@ def _start_run(slot: Slot, config: RunConfig, assets: wv_arms.Assets, folder: Pa
     track = config.tasks["tracks"][slot.track]
     harness = cfg["harnesses"][slot.harness]
     sandbox = _make_sandbox(folder, folder.parent, fixture, track["variant"])
-    wv_arms.write_gh_launcher(sandbox.root, assets.python)
     launch = _jailed_launch(slot, harness, wv_judge.task_prompt(track, fixture), sandbox, assets)
     started = wv_attempts.utc_now()
     code, timed_out, seconds = execute(launch, sandbox.work, float(cfg["timeout_s"]), folder)
@@ -165,9 +162,9 @@ def run_attempt(
         ran = _start_run(slot, config, assets, folder)
         cause = wv_attempts.RAISED_AFTER_RUN
         record = {**base, **ran.timing, **_read_run(slot, config, assets, ran)}
+        atomic_write(folder / "record.json", json.dumps(record, indent=1))
     except wv_attempts.CAUGHT as exc:
         return wv_attempts.failure(folder, base, exc, cause)
-    atomic_write(folder / "record.json", json.dumps(record, indent=1))
     return record
 
 
@@ -277,12 +274,13 @@ def main(argv: list[str] | None = None) -> int:
         p.resolve() for p in (args.protocol, args.out, args.cache)
     )
     cfg, tasks = load_json(args.protocol), load_json(HERE / "tasks.json")
+    unknown = selector_errors(args, cfg)
+    if unknown:
+        print_errors(unknown)
+        return 2
     slots = plan_slots(args, cfg, tasks)
     if args.dry_run:
-        for slot in slots:
-            print(slot.name())
-        print(f"{len(slots)} slots")
-        return 0
+        return dry_run(args, slots)
     if not slots:
         print("error: the filters select no slot", file=sys.stderr)
         return 2

@@ -24,8 +24,6 @@ def _repo(tmp_path: Path) -> Path:
         path = repo / PACKAGE / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(body, encoding="utf-8")
-    (repo / "tests").mkdir()
-    (repo / "tests" / "bash_runner.py").write_text("B = 1\n", encoding="utf-8")
     (repo / "scripts").mkdir()
     (repo / "scripts" / "build_lean_plugin.py").write_text("L = 1\n", encoding="utf-8")
     protocol = {"status": "draft", "arm_commit": "a" * 40, "reps": 10}

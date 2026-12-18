@@ -39,6 +39,46 @@ def plan_errors(args: argparse.Namespace, slots: list[Slot]) -> list[str]:
     return errors
 
 
+def selector_errors(args: argparse.Namespace, cfg: Doc) -> list[str]:
+    """Find a `--harness` name that the protocol does not register.
+
+    `plan_slots` reads `cfg["harnesses"][name]`, so a name it does not know raised a
+    bare `KeyError`. A run checks the names before it plans.
+
+    Returns:
+        One line that names the unknown values and the registered ones, or an empty list.
+    """
+    known = sorted(cfg["harnesses"])
+    unknown = [name for name in args.harness or [] if name not in known]
+    if not unknown:
+        return []
+    return [
+        f"--harness {', '.join(unknown)}: not a harness of the protocol (use {', '.join(known)})"
+    ]
+
+
+def print_errors(errors: list[str]) -> None:
+    """Print each error on its own line to stderr, with the `error: ` prefix."""
+    for line in errors:
+        print(f"error: {line}", file=sys.stderr)
+
+
+def dry_run(args: argparse.Namespace, slots: list[Slot]) -> int:
+    """Print the plan, or the plan errors that a real run refuses.
+
+    Returns:
+        0 for a plan that can start, 2 for a plan with an error.
+    """
+    errors = plan_errors(args, slots)
+    if errors:
+        print_errors(errors)
+        return 2
+    for slot in slots:
+        print(slot.name())
+    print(f"{len(slots)} slots")
+    return 0
+
+
 def _build(args: argparse.Namespace, cfg: Doc, slots: list[Slot]) -> wv_arms.Assets:
     wv_arms.provider()
     lean = any(s.arm == "lean" for s in slots)
@@ -64,6 +104,5 @@ def _start(args: argparse.Namespace, cfg: Doc, slots: list[Slot]) -> wv_arms.Ass
             assets = _build(args, cfg, slots)
         except wv_attempts.CAUGHT as exc:
             errors = [str(exc)]
-    for line in errors:
-        print(f"error: {line}", file=sys.stderr)
+    print_errors(errors)
     return assets

@@ -143,7 +143,6 @@ def test_stamp_binds_a_run_folder_and_logs_each_start(tmp_path: Path) -> None:
     [
         ("protocol", "protocol_sha256"),
         ("code", "manifest_digest"),
-        ("runner", "runner_sha256"),
     ],
 )
 def test_stamp_refuses_a_run_folder_of_another_protocol_or_code(
@@ -155,7 +154,6 @@ def test_stamp_refuses_a_run_folder_of_another_protocol_or_code(
     changed = {
         "protocol": (_protocol(repo), json.dumps({**_cfg(repo), "reps": 3})),
         "code": (repo / PACKAGE / "wv_score.py", "X = 3\n"),
-        "runner": (repo / "tests" / "bash_runner.py", "B = 2\n"),
     }
     path, text = changed[change]
     path.write_text(text, encoding="utf-8")
@@ -163,41 +161,6 @@ def test_stamp_refuses_a_run_folder_of_another_protocol_or_code(
     verify_equal(len(found), 1)
     verify(found[0].startswith(f"{field}: the run folder holds attempts of another value"))
     verify_equal(len((out / wv_freeze.INVOCATIONS).read_text(encoding="utf-8").splitlines()), 1)
-
-
-def test_a_change_to_the_shared_runner_is_no_freeze_problem(tmp_path: Path) -> None:
-    repo = _repo(tmp_path)
-    wv_freeze.write(_protocol(repo), repo)
-    (repo / "tests" / "bash_runner.py").write_text("B = 2\n", encoding="utf-8")
-    verify_equal(wv_freeze.problems(_cfg(repo), repo), [])
-
-
-def test_stamp_refuses_a_runner_that_changed_after_the_freeze(tmp_path: Path) -> None:
-    repo = _repo(tmp_path)
-    wv_freeze.write(_protocol(repo), repo)
-    out = tmp_path / "runs"
-    (repo / "tests" / "bash_runner.py").write_text("B = 2\n", encoding="utf-8")
-    verify_equal(
-        wv_freeze.stamp(out, _protocol(repo), repo),
-        ["tests/bash_runner.py: differs from the hash stored at the freeze"],
-    )
-    verify(not out.exists())
-    (repo / "tests" / "bash_runner.py").write_text("B = 1\n", encoding="utf-8")
-    verify_equal(wv_freeze.stamp(out, _protocol(repo), repo), [])
-
-
-def test_stamp_refuses_a_frozen_protocol_with_no_stored_runner_hash(tmp_path: Path) -> None:
-    repo = _repo(tmp_path)
-    wv_freeze.write(_protocol(repo), repo)
-    cfg = json.loads(_protocol(repo).read_text(encoding="utf-8"))
-    cfg["frozen"].pop("runner_sha256")
-    _protocol(repo).write_text(json.dumps(cfg), encoding="utf-8")
-    out = tmp_path / "runs"
-    verify_equal(
-        wv_freeze.stamp(out, _protocol(repo), repo),
-        ["tests/bash_runner.py: differs from the hash stored at the freeze"],
-    )
-    verify(not out.exists())
 
 
 def test_stamp_refuses_a_frozen_tree_that_changed_and_writes_nothing(tmp_path: Path) -> None:
