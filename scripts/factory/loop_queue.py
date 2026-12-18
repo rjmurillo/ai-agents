@@ -191,10 +191,8 @@ def _parse_prose(body: str) -> ParsedFinding:
         "friction_class": found.get("friction_class", "").strip("* "),
         "cost": {key: number for key, number in numbers.items() if number is not None},
     }
-    if runs is not None:
-        data["failed_runs"] = runs
-    if total is not None:
-        data["total_runs"] = total
+    counts = {"failed_runs": runs, "total_runs": total}
+    data.update({key: value for key, value in counts.items() if value is not None})
     problems.extend(schema_errors(FINDING_SCHEMA, data))
     return _finding("prose" if found else "none", problems, cast("FindingData", data))
 
