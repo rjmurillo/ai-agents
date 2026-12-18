@@ -116,6 +116,13 @@ def test_the_baseline_treats_an_eval_that_cannot_be_built_as_a_prerequisite() ->
     check_contains(_next("baseline"), "do not mark the finding attempted")
 
 
+def test_a_blocked_last_finding_keeps_the_earlier_worked_findings() -> None:
+    text = _next("baseline")
+    check_contains(text, "Keep any earlier entries in worked")
+    check_flag("empty worked list" in text, "baseline clears worked", expected=False)
+    check_contains(_prompt("record"), "A cycle that also worked a finding keeps it in `worked`")
+
+
 def test_the_record_lists_blocked_findings() -> None:
     check_contains(
         _prompt("record"),

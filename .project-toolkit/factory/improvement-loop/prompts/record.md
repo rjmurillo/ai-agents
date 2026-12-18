@@ -44,7 +44,8 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    When `intake-sync` reports no action and the cycle has no work, it posts nothing to
    any thread and reports nothing. A cycle that only blocked findings appends a `no-pr`
    record with an empty `worked` list and its `blocked` list. The abort streak skips
-   such a record. `ledger --append` decided that once, when it verified an open blocker on
+   such a record. A cycle that also worked a finding keeps it in `worked` and counts.
+   `ledger --append` decided that once, when it verified an open blocker on
    each listed finding. A blocker that closes later does not change it. A cycle that only measured shipped fixes appends a
    `no-pr` record with an empty `worked` list and its `live_checked` list. The
    abort streak skips such a record. A claim is superseded by the next ledger

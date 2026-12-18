@@ -258,9 +258,10 @@ stages:
       floor, file the eval problem as its own friction issue, link it to this finding
       with a blocked-by dependency, and do not mark the finding attempted. List the
       finding in the record's blocked list, not in worked. Then take the next ready
-      finding, or go to record with outcome no-pr when no ready finding is left
-      (the record has an empty worked list). A routing finding with no replay of real past runs
-      follows the same exit.
+      finding, or go to record with outcome no-pr when no ready finding is left.
+      Keep any earlier entries in worked: a cycle that worked a finding counts toward
+      the abort streak. A routing finding with no replay of real past runs follows
+      the same exit.
 
   - id: candidate
     prompt: prompts/candidate.md
