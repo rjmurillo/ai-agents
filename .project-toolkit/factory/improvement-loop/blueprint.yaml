@@ -27,7 +27,7 @@ config:
   # Warp rule: act only on a pattern seen in at least this many failed runs.
   min_failed_runs: 10
   # Abort: this many consecutive worked cycles with no PR that clears the gate.
-  # A cycle with no ready finding is a no-op and does not count.
+  # A cycle with no ready finding writes no ledger record and does not count.
   abort_after_cycles_without_pr: 2
   # Ranking of ready findings, highest cost first. Every unit converts to
   # agent-minutes with these fixed values. Ties: more failed runs, then older issue.
@@ -59,6 +59,9 @@ config:
     - .project-toolkit/architecture/**
     - .claude/settings.json
     - .project-toolkit/factory/**
+    - scripts/factory/**
+    - tests/factory/**
+    - scripts/ci/**
   # Scoreboard, reported every cycle. A metric with no measured source reads NOT MEASURED.
   scoreboard_window_days: 7
   scoreboard_metrics:
@@ -121,8 +124,9 @@ stages:
       ledger: list[CycleRecord]
     next: >-
       If the ledger shows the abort streak reached, go to record with outcome
-      aborted. If the queue has no ready finding, go to record with outcome
-      no-op. Otherwise take the first ready finding to hypothesize.
+      aborted. If the ledger shows an active claim, or the queue has no ready
+      finding, end the cycle and record nothing. Otherwise claim the cycle and
+      take the first ready finding to hypothesize.
 
   - id: hypothesize
     prompt: prompts/hypothesize.md
@@ -188,9 +192,10 @@ stages:
     outputs:
       moved: bool
     next: >-
-      If the scorer pass rate and cost per merged PR did not move, file a
-      friction issue that names the merged PR. Take the next ready finding, or
-      go to record when none is left.
+      A metric that reads NOT MEASURED goes into the cycle scoreboard and is
+      never a reason to file an issue. File a friction issue that names the
+      merged PR only when a measured metric failed to move. Take the next
+      ready finding, or go to record when none is left.
 
   - id: record
     prompt: prompts/record.md
