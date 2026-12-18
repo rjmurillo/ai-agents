@@ -448,3 +448,46 @@ def test_github_scripts_exist_where_the_runner_looks() -> None:
     ):
         path = gh_runner.PLUGIN_ROOT / gh_runner.ISSUE_SCRIPT_DIR / script
         expect(path.is_file(), f"missing github script: {path}")
+
+
+def _blocker_nodes(count: int) -> list[dict]:
+    return [{"number": n, "state": "OPEN"} for n in range(1, count + 1)]
+
+
+def test_read_relationships_accepts_a_list_that_matches_its_total() -> None:
+    reply = {"blocked_by": _blocker_nodes(2), "blocked_by_total": 2, "parent": None}
+    found = gh_runner.read_relationships(FakeRunner(relationships=reply), ["--issue", "7"])
+    expect_equal([r.number for r in found.blocked_by], [1, 2])
+
+
+@pytest.mark.parametrize(("read", "total"), [(100, 101), (0, 3), (2, 250)])
+def test_read_relationships_refuses_a_truncated_blocker_list(read: int, total: int) -> None:
+    reply = {"blocked_by": _blocker_nodes(read), "blocked_by_total": total, "parent": None}
+    with pytest.raises(
+        gh_runner.GithubScriptError, match=f"read {read} of {total} blockers"
+    ) as raised:
+        gh_runner.read_relationships(FakeRunner(relationships=reply), ["--issue", "7"])
+    expect_equal(raised.value.code, gh_runner.EXIT_EXTERNAL)
+
+
+def test_read_relationships_refuses_a_total_that_is_not_a_number() -> None:
+    reply = {"blocked_by": [], "blocked_by_total": "many", "parent": None}
+    with pytest.raises(gh_runner.GithubScriptError, match="unexpected response shape"):
+        gh_runner.read_relationships(FakeRunner(relationships=reply), ["--issue", "7"])
+
+
+def test_a_truncated_blocker_list_is_not_read_back_as_complete(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    reply = {"blocked_by": _blocker_nodes(100), "blocked_by_total": 101, "parent": None}
+    code = _file(tmp_path, FakeRunner(relationships=reply), "--blocked-by", "5")
+    expect_equal(code, 1)
+    payload = json.loads(capsys.readouterr().out)
+    expect_equal(payload["created"], 42)
+    expect("truncated" in payload["error"], str(payload))
+
+
+def test_read_state_fails_instead_of_reporting_a_truncated_blocker_list() -> None:
+    reply = {"blocked_by": _blocker_nodes(100), "blocked_by_total": 101}
+    runner = FakeRunner(relationships=reply)
+    expect_equal(read_state.main(["--issue", "7"], runner=runner), gh_runner.EXIT_EXTERNAL)

@@ -47,6 +47,7 @@ class Data(TypedDict, total=False):
     state: str
     labels: list[str]
     blocked_by: list[Node]
+    blocked_by_total: int
     parent: Node | None
 
 
@@ -198,20 +199,30 @@ def read_context(runner: Runner, scope: Sequence[str]) -> IssueContext:
 def read_relationships(runner: Runner, scope: Sequence[str]) -> Relationships:
     """Read an issue's blocked-by issues and parent with ``get_issue_relationships.py``.
 
+    The script returns at most 100 blockers and reports the full count in
+    ``blocked_by_total``. When that count differs from the blockers read, the list is
+    truncated, and this function fails instead of returning it as complete. A reply
+    without ``blocked_by_total`` is read as complete: the script always sends it.
+
     Returns:
         The blocked-by issues (number and state) and the parent number, if any.
 
     Raises:
-        GithubScriptError: the script failed or answered in an unexpected shape.
+        GithubScriptError: the script failed, answered in an unexpected shape, or
+            returned fewer blockers than ``blocked_by_total``.
     """
     data = call_json(runner, SCRIPT_RELATIONSHIPS, scope)
     try:
         blocked = [Relation(int(n["number"]), str(n["state"])) for n in data["blocked_by"]]
         found_parent = data.get("parent")
         parent = int(found_parent["number"]) if found_parent else None
+        total = int(data["blocked_by_total"]) if "blocked_by_total" in data else len(blocked)
     except (KeyError, TypeError, ValueError) as exc:
         detail = f"unexpected response shape: {exc!r}"
         raise GithubScriptError(SCRIPT_RELATIONSHIPS, detail, EXIT_EXTERNAL) from exc
+    if total != len(blocked):
+        detail = f"read {len(blocked)} of {total} blockers: the list is truncated"
+        raise GithubScriptError(SCRIPT_RELATIONSHIPS, detail, EXIT_EXTERNAL)
     return Relationships(blocked, parent)
 
 
