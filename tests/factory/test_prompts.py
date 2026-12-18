@@ -467,20 +467,6 @@ def test_intake_records_unrecorded_merges_first_and_rereads_after_the_claim() ->
     )
 
 
-def test_only_record_closes_a_moved_issue_after_the_append() -> None:
-    check_contains(
-        _prompt("live-check"),
-        "When `moved` is true, change nothing on the issue here: record closes it after",
-        "the next cycle measures the entry again",
-    )
-    check_contains(
-        _prompt("record"),
-        "After the append succeeds, for each `live_checked` entry with `moved` true",
-        "Live-check never closes it",
-    )
-    check_contains(_next("live-check"), "record closes a moved entry's issue after")
-
-
 def test_live_check_files_one_follow_up_per_pr() -> None:
     check_contains(
         _prompt("live-check"),

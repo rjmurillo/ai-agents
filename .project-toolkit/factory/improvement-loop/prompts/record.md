@@ -20,8 +20,10 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    `config.cadence_minutes` the ledger counts it as one `error` cycle in the abort
    streak. The `orphaned_claims` field of `ledger` lists them.
    After the append succeeds, for each `live_checked` entry with `moved` true,
-   comment the PR, `pre_count`, and `post_count` on the entry's issue and close it
-   as completed. Live-check never closes it: the issue stays the evidence until a
+   find the `pending_live_checks` entry with the same `pr` (from the fresh `ledger`
+   read after the claim). Its `issue` and `pre_count` name the issue to close.
+   Comment the PR, `pre_count`, and `post_count` on that issue and on each other
+   open issue that carries the entry's `friction_key`, and close each as completed. Live-check never closes it: the issue stays the evidence until a
    record lists the entry. When a close fails, leave the issue open; the record
    already lists the entry, so no later cycle measures it again.
 4. A cycle with no ready finding, no measurable live check, and no unrecorded
