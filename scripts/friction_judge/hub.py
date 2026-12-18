@@ -208,7 +208,8 @@ _PER_SESSION_SQL = (
 )
 _MEDIAN_SQL = "SELECT median(t) AS m, count() AS n FROM ({per_session}) AS per_session"
 _CLIENT_SESSIONS_SQL = (
-    "SELECT ua, count() AS sessions FROM ({per_session}) AS per_session GROUP BY ua"
+    "SELECT ua, count() AS sessions, countIf(t > {floor}) AS anomalous "
+    "FROM ({per_session}) AS per_session GROUP BY ua"
 )
 _OUTLIER_SQL = (
     "SELECT session_id, ua, req, t, toString(s) AS first, toString(e) AS last "
@@ -379,18 +380,31 @@ class SpendRows(NamedTuple):
     rows: list[HubRow]
 
 
-def client_sessions(query: Query, spend: SpendRows) -> Counter[str]:
-    """Count the sessions of each client in the window.
+class ClientSessions(NamedTuple):
+    """Per-client session counts over the whole window, not the sampled outlier rows."""
+
+    total: Counter[str]
+    anomalous: Counter[str]
+
+
+def client_sessions(query: Query, spend: SpendRows) -> ClientSessions:
+    """Count the sessions of each client in the window, and how many pass the spend floor.
 
     Read this after ``spend_rows``. Two user agents can clean to one client, so the counts add.
+    ``spend.rows`` holds at most 100 sessions across all clients, so the anomalous count
+    comes from this query and not from the length of that sample.
 
     Returns:
-        Session count by client. A client the query did not return counts 0.
+        Total and anomalous session counts by client. A client the query did not return counts 0.
     """
-    sessions: Counter[str] = Counter()
-    for row in query(_bind(_CLIENT_SESSIONS_SQL, per_session=spend.per_session)):
-        sessions[_client(row["ua"])] += int(row["sessions"])
-    return sessions
+    total: Counter[str] = Counter()
+    anomalous: Counter[str] = Counter()
+    sql = _bind(_CLIENT_SESSIONS_SQL, per_session=spend.per_session, floor=spend.floor)
+    for row in query(sql):
+        client = _client(row["ua"])
+        total[client] += int(row["sessions"])
+        anomalous[client] += int(row["anomalous"])
+    return ClientSessions(total, anomalous)
 
 
 def spend_rows(
@@ -414,11 +428,12 @@ def spend_rows(
     return SpendRows(per_session, median, floor, multiplier, int(min_tokens), rows)
 
 
-def spend_findings(spend: SpendRows, sessions: Mapping[str, int]) -> list[Finding]:
+def spend_findings(spend: SpendRows, sessions: ClientSessions) -> list[Finding]:
     """One finding per client whose sessions pass the spend floor.
 
-    The run rate is the anomalous sessions over every session of that client
-    in the window, from ``sessions`` (``client_sessions``, read after ``spend``).
+    The run rate is every anomalous session of that client over every session of that
+    client in the window, from ``sessions`` (``client_sessions``, read after ``spend``).
+    The evidence rows and their sums cover only the sampled outliers.
     A client with no known session total is refused: ``Finding`` raises
     ``FindingCountsError``.
 
@@ -456,8 +471,8 @@ def spend_findings(spend: SpendRows, sessions: Mapping[str, int]) -> list[Findin
                 ),
                 fix_detail=f"{client} session spend",
                 counts={
-                    "failed_runs": len(members),
-                    "total_runs": Counter(sessions)[client],
+                    "failed_runs": sessions.anomalous[client],
+                    "total_runs": sessions.total[client],
                     "sessions": len(members),
                     "requests": sum(int(r["req"]) for r in members),
                     "fresh_tokens": sum(int(r["t"]) for r in members),

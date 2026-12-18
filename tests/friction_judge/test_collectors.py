@@ -193,7 +193,10 @@ def test_spend_outliers_group_by_client_and_measure_excess_tokens() -> None:
                 "last": END,
             },
         ],
-        [{"ua": "claude-cli/2.1 (t3-code)", "sessions": 40}, {"ua": "T3 Code/0.1", "sessions": 9}],
+        [
+            {"ua": "claude-cli/2.1 (t3-code)", "sessions": 40, "anomalous": 2},
+            {"ua": "T3 Code/0.1", "sessions": 9, "anomalous": 1},
+        ],
     )
     findings = spend_findings_for(query, START, END, 1000, 100_000_000)
     by_key = {f.key: f for f in findings}

@@ -51,7 +51,7 @@ class HubReads(NamedTuple):
     spend: hub.SpendRows | None
     error_totals: Mapping[str, int]
     failover_totals: Mapping[str, int]
-    sessions: Mapping[str, int]
+    sessions: hub.ClientSessions
 
 
 def _read_hub_rows(client: hub.HubClient, config: Config, window: tuple[str, str]) -> HubReads:
@@ -66,7 +66,11 @@ def _read_hub_rows(client: hub.HubClient, config: Config, window: tuple[str, str
     # Each finding is rated over the table its counts come from.
     error_totals = hub.provider_totals(client.query, *window, hub.ERROR_TABLE)
     failover_totals = hub.provider_totals(client.query, *window, hub.FAILOVER_TABLE)
-    sessions = hub.client_sessions(client.query, spend) if spend and spend.rows else Counter()
+    sessions = (
+        hub.client_sessions(client.query, spend)
+        if spend and spend.rows
+        else hub.ClientSessions(Counter(), Counter())
+    )
     return HubReads(errors, failovers, spend, error_totals, failover_totals, sessions)
 
 

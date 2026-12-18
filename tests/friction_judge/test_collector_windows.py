@@ -374,7 +374,7 @@ def test_user_agent_with_a_home_path_is_scrubbed_from_the_spend_key() -> None:
             "last": HUB_END,
         },
     )
-    sessions = cast("HubRow", {"ua": ua, "sessions": 5})
+    sessions = cast("HubRow", {"ua": ua, "sessions": 5, "anomalous": 1})
     answers = iter([[median], [outlier], [sessions]])
 
     def query(_sql: str) -> list[HubRow]:

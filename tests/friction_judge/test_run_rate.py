@@ -9,9 +9,14 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.friction_judge import actions, hub, scorers, transcripts
-from scripts.friction_judge.findings import FindingCountsError
+from scripts.friction_judge.findings import FindingCountsError, issue_body
 from scripts.friction_judge.github_io import REPO_ROOT
-from tests.friction_judge.builders import expect_conforms, hub_finding, spend_findings_for
+from tests.friction_judge.builders import (
+    WINDOW,
+    expect_conforms,
+    hub_finding,
+    spend_findings_for,
+)
 from tests.friction_judge.fake_github import CONFIG
 from tests.lib.expectations import expect, expect_equal
 
@@ -164,8 +169,8 @@ def test_spend_anomaly_is_rated_over_the_sessions_of_its_client() -> None:
         },
     ]
     per_client: list[HubRow] = [
-        {"ua": "claude-cli/2.1", "sessions": 30},
-        {"ua": "claude-cli/2.2", "sessions": 12},
+        {"ua": "claude-cli/2.1", "sessions": 30, "anomalous": 1},
+        {"ua": "claude-cli/2.2", "sessions": 12, "anomalous": 1},
     ]
     query = _Answers([{"m": 10, "n": 50}], outliers, per_client)
     [finding] = spend_findings_for(query, START, END, 3.0, 1000)
@@ -182,7 +187,9 @@ def test_spend_anomaly_with_no_session_count_for_its_client_refuses() -> None:
         "first": START,
         "last": END,
     }
-    query = _Answers([{"m": 10, "n": 50}], [outlier], [{"ua": "other/1", "sessions": 5}])
+    query = _Answers(
+        [{"m": 10, "n": 50}], [outlier], [{"ua": "other/1", "sessions": 5, "anomalous": 0}]
+    )
     with pytest.raises(FindingCountsError, match="total_runs is 0"):
         spend_findings_for(query, START, END, 3.0, 1000)
 
@@ -310,3 +317,34 @@ def test_a_boolean_run_counter_is_refused_at_construction(counts: dict[str, floa
 def test_integer_run_counters_of_zero_and_one_are_kept() -> None:
     expect_equal(hub_finding(counts={"failed_runs": 0, "total_runs": 1}).counts["total_runs"], 1)
     expect_equal(hub_finding(counts={"failed_runs": 1, "total_runs": 1}).counts["failed_runs"], 1)
+
+
+def test_failed_runs_counts_every_anomalous_session_not_the_sampled_rows() -> None:
+    # 150 of one client's 200 sessions pass the floor, but the outlier read keeps 100 rows.
+    sampled: list[HubRow] = [
+        {
+            "session_id": f"s{i}",
+            "ua": "claude-cli/2.1",
+            "req": 3,
+            "t": 9_000,
+            "first": START,
+            "last": END,
+        }
+        for i in range(100)
+    ]
+    per_client: list[HubRow] = [{"ua": "claude-cli/2.1", "sessions": 200, "anomalous": 150}]
+    query = _Answers([{"m": 10, "n": 200}], sampled, per_client)
+    [finding] = spend_findings_for(query, START, END, 3.0, 1000)
+    expect_equal((finding.counts["failed_runs"], finding.counts["total_runs"]), (150, 200))
+    expect_equal(finding.counts["sessions"], 100)
+    expect("75%" in issue_body(finding, WINDOW), "the rate is not 150/200 (75%)")
+    expect_conforms(finding)
+    expect("countIf(t > 1000)" in query.sql[2], "the client query does not count over the floor")
+
+
+def test_the_client_query_is_not_limited_to_the_outlier_sample() -> None:
+    query = _Answers([{"m": 10, "n": 5}], [], [])
+    spend = hub.spend_rows(query, START, END, 3.0, 1000)
+    assert spend is not None
+    hub.client_sessions(query, spend)
+    expect("LIMIT" not in query.sql[2], "the client count carries the sample limit")
