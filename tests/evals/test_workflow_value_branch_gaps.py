@@ -11,6 +11,7 @@ import shutil
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, NoReturn, cast
 
 import pytest
 
@@ -33,6 +34,9 @@ from evals.workflow_value.forge import proc
 from evals.workflow_value.wv_types import HarnessError
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
+
+if TYPE_CHECKING:
+    from evals.workflow_value import wv_fixture, wv_report_cells
 
 
 def _assets(tmp_path: Path) -> wv_arms.Assets:
@@ -182,19 +186,19 @@ def test_a_launch_that_fails_discards_the_relay_and_the_forge_folders(
 
     monkeypatch.setattr(wv_arms, "jail", broken)
 
-    def build(_url: str) -> tuple[SimpleNamespace, list[Path]]:
-        return SimpleNamespace(_replace=lambda **_k: None), []
+    def build(_url: str) -> tuple[wv_arms.Launch, list[Path]]:
+        return cast("wv_arms.Launch", SimpleNamespace(_replace=lambda **_k: None)), []
 
     with pytest.raises(HarnessError, match="jail refused"):
         wv_run_launch.jail_with_egress(
             "http://127.0.0.1:8319",
-            sandbox,  # type: ignore[arg-type]
+            cast("wv_fixture.Sandbox", sandbox),
             _assets(tmp_path),
-            build,  # type: ignore[arg-type]
+            build,
         )
     verify(set(seen) == {"relay", "forge"}, str(seen))
-    wv_relay.discard(seen["relay"])  # type: ignore[arg-type]
-    wv_forge_server.discard(seen["forge"])  # type: ignore[arg-type]
+    wv_relay.discard(cast("wv_relay.RelayPlan", seen["relay"]))
+    wv_forge_server.discard(cast("wv_forge_server.ForgePlan", seen["forge"]))
 
 
 def test_a_launch_that_fails_before_the_forge_plan_discards_only_the_relay(
@@ -206,16 +210,16 @@ def test_a_launch_that_fails_before_the_forge_plan_discards_only_the_relay(
     monkeypatch.setattr(wv_relay, "discard", lambda _plan: seen.append("relay"))
     monkeypatch.setattr(wv_forge_server, "discard", lambda _plan: seen.append("forge"))
 
-    def build(_url: str) -> None:
+    def build(_url: str) -> NoReturn:
         msg = "build refused"
         raise HarnessError(msg)
 
     with pytest.raises(HarnessError, match="build refused"):
         wv_run_launch.jail_with_egress(
             "http://127.0.0.1:8319",
-            sandbox,  # type: ignore[arg-type]
+            cast("wv_fixture.Sandbox", sandbox),
             _assets(tmp_path),
-            build,  # type: ignore[arg-type]
+            build,
         )
     verify_equal(seen, ["relay"])
 
@@ -246,10 +250,11 @@ def test_a_cut_inside_a_word_with_no_space_keeps_the_hard_cut() -> None:
 
 def test_a_report_without_tag_evidence_has_no_split_sections() -> None:
     evidence = SimpleNamespace(tags=None, harnesses={})
-    verify_equal(wv_report_sections.split_sections([], {}, evidence), [])  # type: ignore[arg-type]
+    typed = cast("wv_report_cells.Evidence", evidence)
+    verify_equal(wv_report_sections.split_sections([], {}, typed), [])
 
 
 def test_a_harness_with_no_control_reads_as_no_cell_in_the_aa_row() -> None:
     run = SimpleNamespace(label="run 9", ev=SimpleNamespace(tracks=SimpleNamespace(aa={})))
-    row = wv_replicate_tables._aa_row("codex", run)  # type: ignore[arg-type]
+    row = wv_replicate_tables._aa_row("codex", cast("wv_replicate_tables.Run", run))
     verify_equal(row, ["codex", "run 9", wv_replicate_tables.NO_CELL, "n/a", "n/a"])

@@ -362,7 +362,9 @@ def test_main_runs_the_probe_once_with_the_out_folder_and_the_protocol_hash(
     verify_equal(len(calls), 1)
     out, _assets_, slots, sha = calls[0]
     verify_equal(out, run_env["out"].resolve())
-    verify_equal([s.harness for s in slots], ["claude"])  # type: ignore[attr-defined]
+    if not isinstance(slots, list):
+        pytest.fail(f"slots is not a list: {type(slots).__name__}")
+    verify_equal([s.harness for s in slots], ["claude"])
     verify(isinstance(sha, str) and len(sha) == 64)
 
 

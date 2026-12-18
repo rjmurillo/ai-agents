@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import shutil
 import tarfile
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -22,6 +22,7 @@ from tests.require_support import require_equal as verify_equal
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from evals.workflow_value.forge.gh_stub_io import Console
     from tests.evals.workflow_value_gh_stub_support import Box
 
 stub, wvf, make_box, box = support.stub, support.wvf, support.make_box, support.box
@@ -121,7 +122,7 @@ def test_an_array_field_collects_each_value(box: Box) -> None:
     args = Args(["api", "x", "-f", "ids[]=1", "-f", "ids[]=2", "-F", "n=5", "-f", "k=v"])
     console = _Console()
     console.facts.a = args
-    fields = gh_stub_io.request_fields(console)  # type: ignore[arg-type]
+    fields = gh_stub_io.request_fields(cast("Console", console))
     verify_equal(fields, {"ids": ["1", "2"], "n": 5, "k": "v"})
 
 

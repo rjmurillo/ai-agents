@@ -14,6 +14,7 @@ import socket
 import sys
 import threading
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -304,7 +305,7 @@ def test_send_all_waits_for_the_socket_and_then_sends_every_byte(
 ) -> None:
     sock = _BusyOnce()
     monkeypatch.setattr(select, "select", lambda _r, w, _x, _t: ([], list(w), []))
-    wv_relay_launcher._send_all(sock, b"payload", 1.0)  # type: ignore[arg-type]
+    wv_relay_launcher._send_all(cast("socket.socket", sock), b"payload", 1.0)
     verify_equal((sock.calls, sock.sent), (2, b"payload"))
 
 

@@ -6,7 +6,7 @@ import ast
 import os
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
@@ -90,7 +90,7 @@ def test_run_attached_passes_cwd_and_env(tmp_path: Path, capfd: pytest.CaptureFi
 
 def test_run_command_has_no_capture_parameter() -> None:
     with pytest.raises(TypeError):
-        runner.run_command(["true"], capture=False)  # type: ignore[call-arg]
+        cast("Any", runner.run_command)(["true"], capture=False)
 
 
 def test_run_command_accepts_no_time_limit() -> None:
