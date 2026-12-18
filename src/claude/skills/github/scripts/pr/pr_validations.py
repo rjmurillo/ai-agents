@@ -256,7 +256,7 @@ def _extract_validatable_session_logs(
     return [f for f in matched if f.endswith(".json")], bool(legacy_md)
 
 
-# Issue #4764: /push-pr must not execute repository-controlled Python to decide
+# Issue #4764: PR validation must not execute repository-controlled Python to decide
 # whether to create a pull request. The detectors named below live under
 # scripts/, which any branch can rewrite, so this script never runs them and
 # reports them as not run. CI runs them from a trusted checkout.
@@ -271,7 +271,9 @@ _UNTRUSTED_REPOSITORY_VALIDATORS = (
     "Session End (scripts/validate_session_json.py)",
     "skill violation (scripts/detect_skill_violation.py)",
 )
-_UNTRUSTED_REPOSITORY_REASON = "repository-local Python is outside the trusted push-pr boundary"
+_UNTRUSTED_REPOSITORY_REASON = (
+    "repository-local Python is outside the trusted PR validation boundary"
+)
 
 
 def _report_not_run(validator: str) -> None:

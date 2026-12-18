@@ -6,8 +6,8 @@ _FORBIDDEN_PATHS = [
     "/" + "tmp" + "/push.log",
 ]
 _GUIDANCE_FILES = [
-    Path(".claude/skills/push-pr/SKILL.md"),
-    Path("src/copilot-cli/skills/push-pr/SKILL.md"),
+    Path(".claude/skills/ship/SKILL.md"),
+    Path("src/copilot-cli/skills/ship/SKILL.md"),
     Path(".serena/memories/git/git-stale-branch-fails-repo-state-tests.md"),
 ]
 
@@ -23,28 +23,10 @@ def test_guidance_does_not_reintroduce_fixed_tmp_paths():
     assert offenders == []
 
 
-def test_guidance_uses_unique_per_run_paths():
+def test_ship_body_path_is_confined_by_its_tool_allowlist():
     for relative_path in _GUIDANCE_FILES[:-1]:
         text = (_REPO_ROOT / relative_path).read_text(encoding="utf-8")
-        assert any(
-            strategy in text
-            for strategy in (
-                "tempfile.NamedTemporaryFile",
-                "tempfile.mktemp",
-                "tempfile.mkstemp",
-                "tempfile.TemporaryDirectory",
-                "skills/github/scripts/pr/new_pr.py --prepare-body-file",
-            )
-        )
-
-
-def test_push_pr_body_path_is_confined_by_its_tool_allowlist():
-    for relative_path in (
-        Path(".claude/skills/push-pr/SKILL.md"),
-        Path("src/copilot-cli/skills/push-pr/SKILL.md"),
-    ):
-        text = (_REPO_ROOT / relative_path).read_text(encoding="utf-8")
-        assert "skills/github/scripts/pr/new_pr.py --prepare-body-file" in text
+        assert "skills/ship/scripts/ship_pr.py --output-format human prepare" in text
         frontmatter = text.split("---", maxsplit=2)[1]
         assert "Edit(.project-toolkit/scratch/pr-body-*.md)" in frontmatter
         assert ", Write" not in frontmatter

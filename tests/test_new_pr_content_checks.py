@@ -283,7 +283,7 @@ class TestCapturedOutputPinsItsCodec:
     the codec is not its concern.
     """
 
-    # Every file in the push-pr bundle that spawns a capturing subprocess.
+    # Every file in the GitHub PR bundle that spawns a capturing subprocess.
     # pr_validations.py joined the list in issue #4764 when new_pr.py was split
     # for cohesion: two capturing calls moved with the validation pipeline, and
     # a mirror list that did not follow them would have silently stopped

@@ -291,7 +291,7 @@ projection silently dropping one of these. The list is reasoned from what a sema
 holds, not derived from an incident. It is written as MUST because a projection that drops one is
 a defect by construction, and it is labeled here because this record's own rule says a
 `hypothesis` is never load-bearing for a MUST. What that costs: section 5 cannot on its own
-justify building C3. The justification for C3 is item 6, which is measurably violated today.
+justify building C3. Item 6 gives C3 a measurable contract for the projected tool grants.
 
 **Only items 6 and 8 are machine-checkable against a representation that exists.**
 
@@ -305,16 +305,15 @@ Naming an extractor for the prose invariants is out of scope for this record and
 into a follow-up as though it were scoped. Until one exists, items 1 to 5 and 7 bind authors and
 reviewers, not gates.
 
-**Invariant 6 is unverified on the trunk today.** `.claude/skills/push-pr/SKILL.md:6` declares
-`allowed-tools` with argument-scoped entries including `Bash(git push:*)` and
-`Edit(.project-toolkit/scratch/pr-body-*.md)`, and `src/copilot-cli/skills/push-pr/SKILL.md:6` carries the
-identical line; `translate_allowed_tools` respells `mcp__*` names only and passes argument-scoped
-entries through untouched (`repo-observed`). The skill's own body names the argument scoping as
-what makes it safe to auto-approve (`repo-observed`). Whether Copilot honors, ignores, or widens
-that scoping is `hypothesis`: ADR-085 Finding 1 records no committed permission surface on that
-harness, and no probe of the projected grant has been run. Either way the invariant is unverified
-rather than preserved, and no gate reads it. Issue #5691 owns settling it, and the class carries
-`none` until it is settled.
+**Invariant 6 checks the projected grants.** The original pilot used `push-pr`.
+On 2026-12-17 the pilot moved to `ship` for #7587 and #7588. The source and projection
+both declare `Bash(git diff:*)` and `Edit(.project-toolkit/scratch/pr-body-*.md)`.
+The checker compares the complete `allowed-tools` sets (`repo-observed`).
+It cannot establish which commands a host permits. The #5691 probe in section 10 of
+`.claude/skills/agent-harness-reference/references/probe-evidence.md` records denial
+of `git add .github` and `touch widened.marker` with the original grant format
+on Copilot CLI 1.0.95 in non-interactive mode
+(`docs-say`). That probe did not test the new pilot.
 
 ### 6. Capability profiles are dated evidence, not a matrix
 
@@ -455,7 +454,7 @@ the only surface holding every class, and D3 outranks D5.
   evidence kind, and the date travel with the row.
 - A new skill proves conformance mechanically: its class has a predicate, and its projection
   satisfies it.
-- The unverified invariant-6 case in `push-pr` gets an owner instead of staying invisible.
+- The invariant 6 pilot checks that the projection preserves the tool grants in `ship`.
 
 ### Negative
 
@@ -524,9 +523,9 @@ not behavior. That limit is why the Status section says this record enforced not
 
 Two skills, because one cannot exercise the invariants that matter:
 
-- **`push-pr`, for invariant 6.** Source `.claude/skills/push-pr/SKILL.md`, projection
-  `src/copilot-cli/skills/push-pr/SKILL.md`. This is where the invariant is measurably unverified
-  today, and it is the only pilot input that can fail.
+- **`ship`, for invariant 6.** Source `.claude/skills/ship/SKILL.md`, projection
+  `src/copilot-cli/skills/ship/SKILL.md`. The scoped grants exercise the comparison
+  in `scripts/validation/check_projection_invariants.py` (`repo-observed`).
 - **`security-scan`, for invariant 8.** It documents exit codes 0, 1, and 10 in its
   `## Exit Codes` table, so the contract is already testable through
   `scripts/validation/check_skill_contract_tests.py`.

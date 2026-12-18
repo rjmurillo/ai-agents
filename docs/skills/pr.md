@@ -185,7 +185,7 @@ Add completion criteria as entries in `completion_criteria`. Each names a comman
 
 **Reviewer findings.** A review comment carries up to three claims: the verdict, the diagnosis, and the prescribed fix. The procedure checks each one against the PR head with `git grep -n -F -f`, a whole-block compare, or `git log -S`, and never splices comment text into a command line. A refuted premise gets a reply that names the file, line, and commit checked. The respond procedure runs it on every actionable comment.
 
-**Takeover.** Six steps: inherit, branch, credit, update, verify, finish. It imports the original commits onto a new branch, keeps Git authorship and co-author trailers, files a replacement PR through [`push-pr`](push-pr.md), and answers its review threads with the respond procedure. It merges or closes the original PR only when you authorize it. [`references/takeover-upstream-sync.md`](../../src/claude/skills/pr/references/takeover-upstream-sync.md) maps new upstream steps to local skills.
+**Takeover.** Six steps: inherit, branch, credit, update, verify, finish. It imports the original commits onto a new branch, keeps Git authorship and co-author trailers, files a replacement PR through [`ship`](ship.md), and answers its review threads with the respond procedure. It merges or closes the original PR only when you authorize it. [`references/takeover-upstream-sync.md`](../../src/claude/skills/pr/references/takeover-upstream-sync.md) maps new upstream steps to local skills.
 
 **Modernize.** It reads the PR's intent, checks what changed around it, and picks `MODERNIZE`, `REWORK`, or `CLOSE` before it pushes. A rebase keeps a backup ref and stops when range-diff shows lost intent.
 
@@ -235,6 +235,7 @@ Load a reference only when its condition holds: `workflow.md` (phase steps and t
 - [`orchestrator`](../agents/orchestrator.md): classifies and routes each comment.
 - Source: [`SKILL.md`](../../src/claude/skills/pr/SKILL.md) and the procedures under [`references/`](../../src/claude/skills/pr/references/)
 - [`review`](review.md): the quality gate after a merge-worthy maintainer decision.
-- [`push-pr`](push-pr.md): files the replacement PR of a takeover.
+- [`ship`](ship.md) files the replacement PR of a takeover.
+- [`validate-pr-description`](validate-pr-description.md) checks the PR title and body without publishing.
 - Status vocabulary: [`gates.md`](../../src/claude/skills/pr/references/gates.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

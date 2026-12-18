@@ -1,7 +1,7 @@
 ---
 id: ADR-131
 status: accepted
-date: 2026-12-15
+date: 2026-12-17
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -14,6 +14,8 @@ review-by: 2027-03-01
 ## Status
 
 Accepted. The owner (rjmurillo) accepted this record and approved the Decision 5 CutList on 2026-12-01 (an owner decision relayed in a work session not readable from the repository), after `adr-review` consensus (architect and critic, 2 rounds). Decision 2 and Decision 4 text changed after those rounds, before the merge as `a7964b6809` (2026-12-03); no agent review round covers that later text. Owner acceptance of this record is the durable approval record for the CutList in Decision 5. The next review is due by 2027-03-01 (`review-by`). In Amendment 2026-12-04, Azure DevOps, the owner reversed the retire of `windows-image-updater` and `pipeline-validator` after its RoutingEval failed. Both skills are keep. Decisions 4 to 7 and the sections after them state the current record; the Amendment 2026-12-04, Azure DevOps section states the change and its evidence. Amendment 2026-12-05 changed Decision 2 item 2. Amendment 2026-12-08, Copilot listing folds, adds eight fold rows to the Decision 5 CutList, registers the 1-in-12 margin for them and the `pr` family row, and makes the Copilot CLI 15,000-char listing the design point for `src/copilot-cli/skills`. Amendment 2026-12-14, Copilot budget gate, makes that INFERRED budget a gate for `src/copilot-cli/skills`. No owner acceptance of Amendment 2026-12-14 is on record: its direction came from an orchestrator brief, and its review is the `adr-review` debate of 2026-12-14 (six seats) and a later reduced-panel review (architect and critic) of edits to its items 2, 5, and 10. The orchestrator of the work states that the goal brief of the plan chair authorizes an amendment in place, in these words: "Amend ADR-131 in place with a dated amendment if a ruling changes". That brief is not readable from the repository. By that statement, the brief authorizes an amendment; it is not an acceptance of this amendment text.
+
+Amendment 2026-12-17 records the owner decision to retire `push-pr` and keep `validate-pr-description`.
 
 ## Context
 
@@ -165,6 +167,7 @@ The owner approved these entries on 2026-12-01 in four decision briefs (D1 to D4
 | `pr-autofix` | merge-into(`pr-babysit`) | `pr-babysit` | None | Merged in #7963 (`a17f747a87`, 2026-12-01), before this record merged in #7961. Amended 2026-12-04, see Amendment 2026-12-04, world-model-diagnostic. |
 | `negotiation`, `business-strategy`, `work-operating-model`, `slo-designer`, `chaos-experiment` | keep | not applicable | not applicable | Approved. The owner chose to keep these five niche skills. Amendment 2026-12-04, world-model-diagnostic: `world-model-diagnostic` left this row. |
 | `world-model-diagnostic` | merge-into(`work-operating-model`) | `work-operating-model` | `evals/reports/world-model-diagnostic-fold-routing-2026-12-04.md`: 3 of 3 diagnostic queries reach `work-operating-model` against a 3 of 3 baseline, 2 models, 2 caps. Held-out queries 11 of 12 against a 12 of 12 baseline. Not run: Copilot CLI arm, shown-versus-name-only split. | Owner direction for PR #8012. Admitted 2026-12-05 (owner decision D5): held-out 11 of 12 is within the registered 1-in-12 margin, on the limit. The Copilot CLI arm and the shown-versus-name-only split are recorded debt. Rollback is a revert of the fold PR plus `build_all.py`. Amended 2026-12-05, see Amendment 2026-12-05 (sonnet at 80000 scored 2 of 3 on held-out). |
+| `push-pr` | retire | `ship` for PR publication | [RoutingEval](../../evals/reports/push-pr-retire-routing-2026-12-17.md) failed Round 1 and passed Round 2. Zero wrong routes in 24 target runs per arm in Round 2. Copilot CLI arm remains unmeasured. | D20 Option B and D23 Option A, 2026-12-17. Retire after PR #8151 settles. |
 
 Details:
 
@@ -302,6 +305,26 @@ Problem. The listing ceiling of `src/copilot-cli/skills` was a ratchet that foll
 8. **Measured state.** At `e5aa2497f9` (2026-12-14) `src/copilot-cli/skills` holds 64 skills at 14,709 ListingChars, 291 under the budget, and 64 of 64 skills keep a full entry in the model. This change trims no description and runs no RoutingEval, because the tree already fits. `src/claude/skills` holds one more skill, `merge-resolver`, whose entry costs 300 ListingChars at `e5aa2497f9` (2026-12-14). `templates/platforms/copilot-cli.yaml` omits it from the Copilot CLI tree on purpose (`excludeFilenames`, issue #2026). With that entry the Copilot CLI listing would be at 15,009, 9 over.
 9. **Check against the pre-fold tree.** The changed script ran against the tree of `f3bfc57d57` (2026-12-11) with the budget file of that commit plus the `gate_roots` binding. With the ceiling of that commit (16,328) it exited 2. With the ceiling at 15,000, and with no ceiling, it exited 1: over by 1,328 chars, 64 of 70 skills with a full entry.
 10. **When the gate is red.** Red at the ratchet and under the budget: fold a skill or shorten a description under the Decision 2 rules, or raise `max_listing_chars` with a reviewed reason under the Decision 1 ratchet rule. That rule gives the ratchet to the PR reviewer, who accepts or rejects the reason. The loader refuses a value above the host budget (15,000). A raise above 14,915 gives up the observed margin of item 6, and the reviewed reason must say so. Red at the budget: fold a skill or shorten descriptions in the same PR, under the Decision 2 rules for a removal or a shorten. Do not change `chars`, `state`, or `gate_roots` to pass. `chars` and `state` change only as item 5 states, and a `gate_roots` change is a change to the gate of items 1 and 4. Room is small: an entry with a description near the 200-char cap costs about 300 ListingChars, as the `merge-resolver` entry does, and the tree has 291 spare at `e5aa2497f9` (2026-12-14). The next new Copilot CLI skill needs a fold or a cut in the same PR. The `merge-resolver` exclusion of item 8 is a packaging decision (issue #2026), not a budget rule.
+
+## Amendment 2026-12-17, retire `push-pr`
+
+Richard Murillo chose D20 Option B for #7587 and #7588. Retire `push-pr` after PR #8151 settles. This decision supersedes the 2026-12-08 D2 keep decision for `push-pr` only. Keep `ship` and `validate-pr-description`. Update ADR-064 after #8151 settles.
+
+The `ship` driver already checks the PR body, pushes the reviewed branch and opens or reuses a PR. Commit changes before you run it. The retirement removes the separate command that could skip preflight. It adds no push-only mode. Use `validate-pr-description` for a separate metadata check. See the [removal notice](../../docs/training/install-on-every-host.md#removed-skills).
+
+Richard approved D23 Option A on 2026-12-17. Change the descriptions of `ship` and `github` to distinguish PR publication from GitHub operations. The [RoutingEval](../../evals/reports/push-pr-retire-routing-2026-12-17.md) measured 10 wrong routes in 24 target runs after removal in Round 1. For Round 2 the approved limit was a rise of 0.03 in wrong-route rate for each query set, model and cap. This limit applies only to this retirement.
+
+Round 2 passed. Before removal, 24 of 24 target runs selected `push-pr`. After removal, 24 of 24 selected `ship`. All 16 controls passed in each arm. Separate visibility probes showed the target descriptions at both caps. The Copilot CLI arm remains measurement debt because the harness tests first calls on Claude Code only. The held-out set used the same three requests in both rounds.
+
+At `680237fcaa`, `scripts/skill_description_budget.py` measured 64 entries and 14,709 listing characters in `src/copilot-cli/skills`. The 2026-12-17 build has 63 entries and 14,429 characters. Removing `push-pr` saved 251 characters. The two description edits saved 29 more. The listing leaves 571 under the inferred 15,000 limit. The Hermes delivery pack drops from 399 files to 398. The retired template declared no capability owner.
+
+The new ceilings in `scripts/skill_description_budget.json` equal the measured counts.
+
+| Root | Description characters | Listing characters |
+|---|---|---|
+| `.claude/skills` | 11,037 | 19,925 |
+| `src/claude/skills` | 7,887 | 14,729 |
+| `src/copilot-cli/skills` | 7,694 | 14,429 |
 
 ## Consequences
 

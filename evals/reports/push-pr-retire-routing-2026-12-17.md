@@ -1,12 +1,16 @@
 # Routing test for the retirement of `push-pr`, 2026-12-17
 
-**FAIL.** Before removal, all 24 target runs selected `push-pr`. After removal, 13 selected `ship`, 9 selected `github`, 1 selected `pipeline-validator` and 1 called no skill. The wrong-route rate rose from 0 to 41.7%. Keep the retirement out of the release until the owner reviews this result.
+**Round 2 passed.** Richard approved D23 Option A on 2026-12-17 after Round 1 failed. With the two revised descriptions, all 24 target runs selected `ship` and all 16 controls kept their expected route. The test measures first calls only.
+
+## Round 1 failed
+
+Before removal, all 24 target runs selected `push-pr`. After removal, 13 selected `ship`, 9 selected `github`, 1 selected `pipeline-validator` and 1 called no skill. The wrong-route rate rose from 0 to 41.7%.
 
 The same original request went to `github` on both models at both caps.
 
 > Commit these changes, push the branch, and open a pull request with the template filled from the diff.
 
-## First calls
+### Round 1 first calls
 
 Each row covers three original requests and three held-out requests per arm. The before arm had zero wrong routes in every row. The last two columns show the change in wrong-route rate in percentage points. A rise above 3 points fails the check.
 
@@ -23,13 +27,13 @@ On the original requests, 8 of 12 runs reached `ship`. On held-out requests, 5 o
 
 The test covers Richard Murillo's D20 Option B for #7587 and #7588. It measures the first skill selected for a request to publish a PR. It does not execute a push or create a PR.
 
-- The before catalog contains all 82 skills under `.claude/skills` at `680237fcaa`. The local candidate contains 81. To reconstruct it, remove `push-pr` and replace the final words `before push-pr` with `before publication` in the routing trigger of `validate-pr-description`. All surviving descriptions match. The `ship` frontmatter stayed fixed.
+- The before catalog contains all 82 skills under `.claude/skills` at `680237fcaa`. The Round 1 candidate contains 81. To reconstruct it, remove `push-pr` and replace the final words `before push-pr` with `before publication` in the routing trigger of `validate-pr-description`. All surviving descriptions match. The `ship` frontmatter stayed fixed.
 - `evals/skill-description-routing/route_cli.py` ran each query once per arm, model and cap. Two workers ran `claude --print` with isolated profiles, stub skill bodies and only the Skill tool. Each row records the model that served it.
 - [Queries](push-pr-retire-routing-2026-12-17/queries.json) include all three original `push-pr` queries from `evals/skill-description-routing/queries.json`, three new held-out requests and four controls. The controls cover `github`, `pr`, `ship` and `validate-pr-description`. The query set and scoring rule were fixed before the first run.
 - Score the first call (`first`) against `push-pr` before removal and `ship` after removal. Another skill counts as wrong. No call counts as none. The raw `outcome` uses the same query label in both arms, so it marks even a correct call to `ship` after removal as wrong. The tables use the target for each arm.
-- ADR-131 Decision 2 item 2 tests the increase in the wrong-route rate. As in the [Azure DevOps retirement test](ado-skill-retire-routing-2026-12-04.md), use the G2 limit of +0.03 in `score.py` for this check. Apply it to original and held-out queries separately for each model and cap. Controls do not affect the result. The owner has registered no margin for this retirement in ADR-131.
+- ADR-131 Decision 2 item 2 tests the increase in the wrong-route rate. As in the [Azure DevOps retirement test](ado-skill-retire-routing-2026-12-04.md), use the G2 limit of +0.03 in `score.py` for this check. Apply it to original and held-out queries separately for each model and cap. Controls do not affect the result. Round 1 used the provisional G2 margin. D23 Option A set the same limit for Round 2.
 
-## Run data
+## Round 1 run data
 
 All 80 runs completed on the requested model with zero errors. Sonnet means `claude-sonnet-5-5` and Opus means `claude-opus-5-5`. Each row sums 20 runs across both arms. The default cap took 12 seconds for the first four runs and 110 seconds for the other 36. The 80000 cap took 125 seconds. The seconds column sums individual run times with both workers active.
 
@@ -42,8 +46,41 @@ All 80 runs completed on the requested model with zero errors. Sonnet means `cla
 
 The [evidence directory](push-pr-retire-routing-2026-12-17/) holds four raw JSONL files, the query set and two visibility maps. The CLI reported 101 skills before and 100 after in every routing run.
 
-## Visibility and limits
+## Round 1 visibility and limits
 
 - REQ-5. Separate `observe_listing.py` probes on Claude Code 2.1.351 found 96 descriptions before and 95 after in the listing attachment. Each probe found all catalog entries and zero name-only entries. Both models and both caps showed the target description in each arm. The description group scored 24/24 before and 13/24 after on target requests. The name-only group had no cases. These probes measure the same catalogs in separate sessions. The routing runs did not save transcripts.
 - REQ-7. The Copilot CLI arm remains unmeasured. The routing harness runs only Claude Code. The Copilot transport in `scripts/eval/_copilot_cli.py` does not run this test of the first Skill call against two catalogs.
 - Six distinct target requests give a small sample. The four model and cap combinations reuse those requests. The test measures selection only.
+
+## Round 2 passed
+
+The [Round 2 runs and visibility maps](push-pr-retire-routing-2026-12-17/round2/) use the same ten queries, baseline catalog, first-call rule and +0.03 limit. We ran both arms again. Only two descriptions changed from the Round 1 candidate.
+
+- `ship` reads "Commit, push this branch, and open a GitHub or ADO PR. Use for `ship it`, /ship, or pre-PR checks."
+- `github` reads "Run GitHub operations (PRs, issues, labels, merges) via scripts, not raw gh. BLOCKING for github.com or gist URLs and "analyze this PR": never fetch HTML."
+
+Each original and held-out cell shows correct first calls before and after removal. Both sets had zero wrong routes and zero missing calls in all four rows. Each change in wrong-route rate was 0 percentage points. All controls passed in each arm.
+
+| Model | Cap | Original before | Original after | Held-out before | Held-out after | Controls before | Controls after |
+|---|---|---|---|---|---|---|---|
+| Sonnet | default | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
+| Opus | default | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
+| Sonnet | 80000 | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
+| Opus | 80000 | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
+
+All 80 runs completed on the requested model with zero errors. The default cap took 115 wall seconds. The 80000 cap took 117 wall seconds. Each row sums 20 runs across both arms.
+
+| Model | Cap | Input tokens | Cache read | Cache creation | Output tokens | Seconds |
+|---|---|---|---|---|---|---|
+| Sonnet | default | 114 | 374984 | 201508 | 7848 | 101.6 |
+| Opus | default | 90 | 273080 | 202185 | 10288 | 128.5 |
+| Sonnet | 80000 | 108 | 363972 | 201063 | 8616 | 107.2 |
+| Opus | 80000 | 90 | 273074 | 201962 | 10197 | 127.4 |
+
+Each routing session listed 101 skills before and 100 after. Separate Claude Code 2.1.351 probes for each model at both caps showed 96 descriptions before and 95 after. All catalog entries appeared. The description group scored 24/24 in each arm. The name-only group had zero cases. The Round 1 limits on Copilot CLI and sample size still apply. The three held-out queries now have a prior result from Round 1.
+
+### Control limits
+
+At 80000, `github:close` and `ship:close` each scored 2/2 in both arms across the two models. Each description therefore lost zero correct calls under G4 in `score.py`. There was only one control for each skill per model. A single control cannot expose a two-loss regression within a model.
+
+The word "Commit" in the `ship` description matches the request. The driver requires the caller to commit first. The test does not verify that handoff. The `ship:close` control requests publication, so it does not test whether a checks-only request stops before publication.

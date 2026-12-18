@@ -20,7 +20,7 @@ They also name identity sources and stop the finish loop.
 | Upstream reference | Local replacement |
 |---|---|
 | `modernize` | Prose step to update against the intended base, plus the merge-resolver agent for conflicts |
-| `file-pr` (file or update) | `push-pr` for a replacement PR; a push to the existing branch for an in-place update |
+| `file-pr` (file or update) | `ship` for a replacement PR; a push to the existing branch for an in-place update |
 | `babysit-pr` | `github` skill for checks, the `pr` skill (`respond.md`) for review threads |
 | `leaving-pr-comments` | the `pr` skill (`respond.md`) |
 

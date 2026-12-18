@@ -1,6 +1,6 @@
 {
-  "skill_path": ".claude/skills/push-pr/SKILL.md",
-  "reference_path": ".claude/skills/push-pr/references/rule-push-lock.md",
+  "skill_path": ".claude/skills/ship/SKILL.md",
+  "reference_path": ".agents/governance/rule-push-lock.md",
   "rule_id": "push-lock",
   "scenarios": [
     {

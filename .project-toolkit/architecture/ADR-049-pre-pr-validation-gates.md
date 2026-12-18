@@ -94,7 +94,7 @@ A documented bypass flag (e.g., `--force` with a justification argument) allows 
 
 1. Create the pre-PR validator, shipped as `scripts/validation/pre_pr.py` (ADR-042: Python for new scripts). ADR-099 removed the commit-count block and ADR-100 retired the blocking size ceilings, so those two checks no longer gate.
 2. Update SESSION-PROTOCOL.md to add a MUST gate: "Run pre-PR validation before creating PR."
-3. Integrate into the `push-pr` skill so the gate runs automatically.
+3. Use `ship` to publish a reviewed branch. The original plan named `push-pr`. On 2026-12-17 Richard Murillo chose D20 Option B to retire it after PR #8151 settles (#7587 and #7588). The repository pre-push hook runs `scripts/validation/pre_pr.py`. The driver runs its own preflight and requires a clean tree. D23 Option A revised the `ship` and `github` descriptions. Round 2 of the [RoutingEval](../../evals/reports/push-pr-retire-routing-2026-12-17.md) sent all 24 publication requests to `ship`. [ADR-131](ADR-131-skill-catalog-listing-budgets-and-dispositions.md) records the tighter description and listing ceilings, including 7,694 and 14,429 characters for Copilot CLI.
 4. Document the bypass process in PROJECT-CONSTRAINTS.md.
 
 ## Related Decisions
