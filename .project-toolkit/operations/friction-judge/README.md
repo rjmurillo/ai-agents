@@ -99,6 +99,11 @@ judge adds. Do not copy the schema here.
   prose or in an HTML comment. The one comment is the identity line
   `<!-- friction-key: ... -->`. An HTML comment opener in finding text (for
   example, a hub error page) is written as `&lt;!--`.
+- **Scorer text is quoted.** A scorer finding's root cause is a model's text, so
+  the body renders it as a Markdown blockquote (`> ` before every line). A line
+  of it that starts with `Blocked by #12` then does not read as a recorded
+  blocker, and one such line cannot stall the filing gate. The verdict fields
+  stay on one line each. The validator is unchanged.
 
 ## Filing gate
 

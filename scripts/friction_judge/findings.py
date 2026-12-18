@@ -35,6 +35,7 @@ def key_marker(key: str) -> str:
 
 MAX_IDS = 20
 FINDINGS_VERSION = 2
+SCORER_SOURCE = "scorer:"
 RUN_COUNTS = ("failed_runs", "total_runs")
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 # A user home directory names the person who ran the agent. Issues are public.
@@ -298,6 +299,23 @@ def _run_rate_lines(finding: Finding) -> list[str]:
     ]
 
 
+def _quote(text: str) -> list[str]:
+    # Model-written text is quoted, so no line of it starts like a schema line. The
+    # validator reads a line that starts with "Blocked by #N" as a recorded blocker.
+    return [f"> {line}".rstrip() for line in text.splitlines() or [""]]
+
+
+def _root_cause_lines(finding: Finding) -> list[str]:
+    if finding.source.startswith(SCORER_SOURCE):
+        return _quote(finding.root_cause)
+    return [finding.root_cause]
+
+
+def _verdict_lines(score: JsonObject) -> list[str]:
+    # One line per field: a newline inside a model's reason would start a bare line.
+    return [f"- {key}: {' '.join(str(value).split())}" for key, value in score.items()]
+
+
 def _defang(line: str) -> str:
     # Free text can hold an HTML comment opener (a hub error page). The body carries
     # no HTML comment but the identity marker, so the opener becomes visible text.
@@ -308,7 +326,8 @@ def issue_body(finding: Finding, window: tuple[str, str]) -> str:
     """Render the issue body to friction schema v1 (the ``friction`` skill).
 
     The cost lines say ``measured`` with the finding's time span. The run rate
-    leads the evidence. The fix target follows the root cause.
+    leads the evidence. The fix target follows the root cause. A scorer
+    finding's root cause is a Markdown blockquote: it is a model's text.
 
     Returns:
         The Markdown body, with home directories scrubbed and HTML comment
@@ -332,12 +351,12 @@ def issue_body(finding: Finding, window: tuple[str, str]) -> str:
         lines.append("- Record ids: " + ", ".join(f"`{i}`" for i in finding.ids))
     if finding.score:
         lines += ["", "## Scorer verdict", ""]
-        lines += [f"- {k}: {v}" for k, v in finding.score.items()]
+        lines += _verdict_lines(finding.score)
     lines += [
         "",
         "## Suspected root cause",
         "",
-        finding.root_cause,
+        *_root_cause_lines(finding),
         "",
         "Filed by the friction judge (`scripts/friction_judge`). The judge dedupes on the",
         "`friction-key` marker above. Close this issue when the cause is fixed; a later",

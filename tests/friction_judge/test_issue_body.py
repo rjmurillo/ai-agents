@@ -7,7 +7,7 @@ import re
 import pytest
 
 from scripts.friction_judge.filing_gate import check_body
-from scripts.friction_judge.findings import Cost, failure_percent, issue_body
+from scripts.friction_judge.findings import Cost, Finding, failure_percent, issue_body
 from scripts.friction_judge.fix_target import fix_target
 from tests.friction_judge.builders import WINDOW, hub_finding
 from tests.lib.expectations import expect, expect_equal
@@ -117,3 +117,50 @@ def test_an_html_comment_in_free_text_does_not_reach_the_body() -> None:
 def test_the_body_has_no_blocker_or_state_marker() -> None:
     body = issue_body(hub_finding(), WINDOW)
     expect(not re.search(r"(?i)blocked by|depends on", body), "the body carries a blocker")
+
+
+BLOCKER = "Blocked by #12, which has to land first."
+
+
+def _scorer_finding(cause: str, reason: str = "three fix-test cycles") -> Finding:
+    return hub_finding(
+        key="scorer:factory-efficiency:late-local-check",
+        friction_class="agent-prior-run",
+        source="scorer:factory-efficiency",
+        root_cause=cause,
+        fix_detail="implementer",
+        score={"scorer": "factory-efficiency", "score": 0.4, "reason": reason},
+    )
+
+
+def test_a_scorer_cause_that_starts_a_line_with_a_blocker_still_validates() -> None:
+    body = issue_body(_scorer_finding(f"Run pytest before push.\n{BLOCKER}"), WINDOW)
+    result = check_body(body)
+    expect(result.valid, f"a scorer cause stalled the gate: {result.errors}")
+    expect(f"> {BLOCKER}" in body, "the scorer cause lost its text")
+    expect("> Run pytest before push." in body, "the first line is not quoted")
+
+
+@pytest.mark.parametrize("phrase", ["Blocked by #12", "Depends on #7", "Blocking #3", "Blocks #9"])
+def test_every_blocker_phrase_the_validator_rejects_is_safe_when_quoted(phrase: str) -> None:
+    plain = hub_finding(root_cause=phrase)
+    expect(not check_body(issue_body(plain, WINDOW)).valid, f"{phrase!r} passes unquoted")
+    quoted = _scorer_finding(phrase)
+    expect(check_body(issue_body(quoted, WINDOW)).valid, f"{phrase!r} fails when quoted")
+
+
+def test_a_blank_line_in_a_scorer_cause_stays_inside_the_quote() -> None:
+    lines = issue_body(_scorer_finding("one\n\ntwo"), WINDOW).splitlines()
+    start = lines.index("## Suspected root cause")
+    expect_equal(lines[start + 2 : start + 5], ["> one", ">", "> two"])
+
+
+def test_a_newline_in_the_scorer_reason_does_not_start_a_bare_line() -> None:
+    body = issue_body(_scorer_finding("cause", reason=f"slow\n{BLOCKER}"), WINDOW)
+    expect(check_body(body).valid, f"a verdict reason stalled the gate: {check_body(body).errors}")
+    expect(f"- reason: slow {BLOCKER}" in body, "the reason lost its text")
+
+
+def test_a_hub_cause_is_not_quoted() -> None:
+    body = issue_body(hub_finding(root_cause="plain cause"), WINDOW)
+    expect("\nplain cause\n" in body, "a non-scorer cause was quoted")
