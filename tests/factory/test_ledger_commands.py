@@ -30,6 +30,7 @@ from tests.factory.factory_helpers import (
     claim_comment,
     cycle_comment,
     ledger_comments,
+    pr_record,
     printed,
     record,
     record_with,
@@ -152,7 +153,7 @@ def test_refuses_wrong_cycle_number(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     fake = FakeGitHub(monkeypatch, ledger_comments("pr"))
-    path = write_record(tmp_path, record(3, "pr"))
+    path = write_record(tmp_path, pr_record(3))
     code, out = _run(capsys, "ledger", "--append", str(path))
     check_equal(code, EXIT_LOGIC, "exit code")
     check_contains(_error(out), "last_cycle + 1")
@@ -161,7 +162,7 @@ def test_refuses_wrong_cycle_number(
 
 def test_refuses_the_same_cycle_again(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     fake = FakeGitHub(monkeypatch, ledger_comments("pr"))
-    path = write_record(tmp_path, record(1, "pr"))
+    path = write_record(tmp_path, pr_record(1))
     check_equal(cli.main(["ledger", "--append", str(path)]), EXIT_LOGIC, "exit code")
     check_equal(fake.posted, [], "posted")
 
@@ -215,7 +216,7 @@ def test_dry_run_posts_and_creates_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     fake = FakeGitHub(monkeypatch, [], exists=False)
-    path = write_record(tmp_path, record(1, "pr"))
+    path = write_record(tmp_path, pr_record(1))
     code, out = _run(capsys, "ledger", "--append", str(path), "--dry-run")
     check_equal(code, EXIT_OK, "exit code")
     check_flag(out["dry_run"], "dry_run", expected=True)
@@ -230,7 +231,7 @@ def test_creates_label_issue_and_posts(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     fake = FakeGitHub(monkeypatch, [], exists=False)
-    path = write_record(tmp_path, record(1, "pr"))
+    path = write_record(tmp_path, pr_record(1))
     code, out = _run(capsys, "ledger", "--append", str(path))
     check_equal(code, EXIT_OK, "exit code")
     check_flag(out["posted"], "posted", expected=True)

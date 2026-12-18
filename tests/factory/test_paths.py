@@ -124,7 +124,7 @@ def test_option_like_or_empty_refs_are_rejected(tmp_path: Path, ref: str) -> Non
     for call in calls:
         with pytest.raises(LoopError, match="invalid git ref") as excinfo:
             call()
-        check_equal(excinfo.value.code, EXIT_LOGIC, "code")
+        check_equal(excinfo.value.code, EXIT_CONFIG, "code")
 
 
 def test_unknown_ref_is_external_error(tmp_path: Path) -> None:
@@ -221,7 +221,7 @@ def test_resolve_merge_base_unknown_ref_is_a_config_error(tmp_path: Path) -> Non
 def test_resolve_merge_base_rejects_an_option_like_ref(tmp_path: Path) -> None:
     with pytest.raises(LoopError, match="invalid git ref") as excinfo:
         loop_paths.resolve_merge_base("--all", "HEAD", tmp_path)
-    check_equal(excinfo.value.code, EXIT_LOGIC, "code")
+    check_equal(excinfo.value.code, EXIT_CONFIG, "code")
 
 
 def test_require_strict_ancestor_accepts_an_earlier_commit(tmp_path: Path) -> None:
@@ -253,11 +253,17 @@ def test_require_strict_ancestor_refuses_a_commit_off_the_branch(tmp_path: Path)
     check_equal(excinfo.value.code, EXIT_LOGIC, "code")
 
 
-def test_require_strict_ancestor_unknown_base_is_external(tmp_path: Path) -> None:
+def test_require_strict_ancestor_unknown_base_is_a_usage_error(tmp_path: Path) -> None:
     init_repo(tmp_path)
     with pytest.raises(LoopError, match="cannot resolve") as excinfo:
         loop_paths.require_strict_ancestor("nope", tmp_path)
-    check_equal(excinfo.value.code, EXIT_EXTERNAL, "code")
+    check_equal(excinfo.value.code, EXIT_CONFIG, "code")
+
+
+def test_require_strict_ancestor_refuses_an_option_like_base(tmp_path: Path) -> None:
+    with pytest.raises(LoopError, match="invalid git ref") as excinfo:
+        loop_paths.require_strict_ancestor("-x", tmp_path)
+    check_equal(excinfo.value.code, EXIT_CONFIG, "code")
 
 
 def test_find_offenders_names_the_diff() -> None:
@@ -425,4 +431,4 @@ def test_verified_trusted_sha_refuses_a_repointed_local_ref(tmp_path: Path) -> N
 def test_resolve_trusted_ref_rejects_an_option_like_ref(tmp_path: Path) -> None:
     with pytest.raises(LoopError, match="invalid git ref") as excinfo:
         loop_paths.resolve_trusted_ref("--all", tmp_path)
-    check_equal(excinfo.value.code, EXIT_LOGIC, "code")
+    check_equal(excinfo.value.code, EXIT_CONFIG, "code")

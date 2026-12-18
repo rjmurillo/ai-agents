@@ -22,6 +22,7 @@ from tests.factory.factory_helpers import (
     check_flag,
     cycle_comment,
     issue,
+    pr_record,
     printed,
     record_with,
     write_record,
@@ -403,3 +404,39 @@ def test_append_rejects_a_malformed_entry(
     code, out = _ledger(capsys, "--append", str(path), "--dry-run")
     check_equal(code, EXIT_LOGIC, "exit code")
     check_equal(out["error"], "the cycle record is invalid", "error")
+
+
+def test_a_naive_merge_time_never_matches_and_never_raises() -> None:
+    entry = {**shipped(), "merged_at": "2026-02-01T00:00:00"}
+    aware = issue(8300, judge_fixtures.TOOL_FAILURE, "2026-01-15T00:00:00Z")
+    queue = _queue([aware], _state(rec(1, shipped_items=[entry])))
+    check_equal(_numbers(queue, "ready"), [8300], "ready")
+
+
+def test_a_naive_issue_time_never_matches_and_never_raises() -> None:
+    naive = issue(8300, judge_fixtures.TOOL_FAILURE, "2026-01-15T00:00:00")
+    queue = _queue([naive], _state(rec(1, shipped_items=[shipped()])))
+    check_equal(_numbers(queue, "ready"), [8300], "ready")
+
+
+def test_append_refuses_a_shipped_entry_with_a_naive_merge_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    FakeGitHub(monkeypatch, [])
+    naive = {**shipped(), "merged_at": "2026-02-01T00:00:00"}
+    path = tmp_path / "naive.json"
+    path.write_text(json.dumps({**pr_record(1), "shipped": [naive]}), encoding="utf-8")
+    code, out = _ledger(capsys, "--append", str(path), "--dry-run")
+    check_equal(code, EXIT_LOGIC, "exit code")
+    check_equal(out["errors"], ["shipped.0.merged_at needs a timezone offset"], "errors")
+
+
+def test_append_accepts_a_shipped_entry_with_an_offset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    FakeGitHub(monkeypatch, [])
+    offset = {**shipped(), "merged_at": "2026-02-01T00:00:00+02:00"}
+    path = tmp_path / "offset.json"
+    path.write_text(json.dumps({**pr_record(1), "shipped": [offset]}), encoding="utf-8")
+    code, _ = _ledger(capsys, "--append", str(path), "--dry-run")
+    check_equal(code, EXIT_OK, "exit code")

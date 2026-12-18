@@ -16,4 +16,4 @@ Exit: if the cause is outside every fix target, or the fix needs a protected
 path from `protected_paths`, mark the finding attempted: post a comment that
 contains `config.attempt_marker` and the reason. Stop work on this finding. Take
 the next ready finding, or go to record with outcome `no-pr` when no ready
-finding is left (outcome `pr` when this cycle already merged one).
+finding is left.

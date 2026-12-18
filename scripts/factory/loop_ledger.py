@@ -29,7 +29,7 @@ from scripts.factory.loop_core import (
     load_json_strict,
     schema_errors,
 )
-from scripts.factory.loop_shipped import is_live_check_only, pending_live_checks
+from scripts.factory.loop_shipped import is_live_check_only, merged_at_errors, pending_live_checks
 
 if TYPE_CHECKING:
     import argparse
@@ -61,7 +61,10 @@ RECORD_RULES: JsonObject = {
     "allOf": [
         {
             "if": {"properties": {"outcome": {"const": "pr"}}, "required": ["outcome"]},
-            "then": {"properties": {"prs": {"minItems": 1}}},
+            "then": {
+                "required": ["prs", "shipped"],
+                "properties": {"prs": {"minItems": 1}, "shipped": {"minItems": 1}},
+            },
         },
         {
             "if": {"properties": {"outcome": {"const": "no-pr"}}, "required": ["outcome"]},
@@ -260,12 +263,13 @@ def validate_cycle_record(record: Json, types: Mapping[str, Mapping[str, str]]) 
 
     Returns:
         The violations. Empty means valid. ``pr`` needs a non-empty ``prs``; ``no-pr``
-        needs an empty one; ``cycle`` is at least 1; ``outcome`` is one of ``CYCLE_OUTCOMES``.
+        needs an empty one; a ``shipped`` entry needs a ``merged_at`` with a timezone offset;
+        ``cycle`` is at least 1; ``outcome`` is one of ``CYCLE_OUTCOMES``.
     """
     if "CycleRecord" not in types:
         return ["blueprint types.CycleRecord is missing"]
     schema: JsonObject = {"allOf": [schema_for("CycleRecord", types), RECORD_RULES]}
-    return schema_errors(schema, record)
+    return [*schema_errors(schema, record), *merged_at_errors(record)]
 
 
 def find_ledger_issue(owner: str, repo: str, config: Config) -> Issue | None:

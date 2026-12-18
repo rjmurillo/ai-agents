@@ -67,5 +67,5 @@ def run_check_paths(
     remote = git(repo, "rev-parse", "refs/heads/main")
     monkeypatch.setattr(loop_paths, "remote_main_sha", lambda _cwd: remote)
     monkeypatch.setattr(loop_paths, "REPO_ROOT", repo)
-    code = cli.main(["check-paths", "--base", base])
+    code = cli.main(["check-paths", f"--base={base}"])
     return code, printed(capsys)

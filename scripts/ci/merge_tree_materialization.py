@@ -62,12 +62,19 @@ def _make_writable_and_retry(
         return
 
 
+GIT_TIMEOUT_RETURNCODE = 124
+
+
 def run_git(
     cwd: Path,
     *argv: str,
     env: dict[str, str] | None = None,
+    timeout: float | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    """Run Git without a shell, returning rc 127 when launch itself fails."""
+    """Run Git without a shell, returning rc 127 when launch itself fails.
+
+    ``timeout`` is optional. A run that exceeds it returns rc ``GIT_TIMEOUT_RETURNCODE``.
+    """
     command = ["git", "-C", str(cwd), *argv]
     try:
         command[0] = resolve_executable("git", env=env)
@@ -79,6 +86,14 @@ def run_git(
             errors="replace",
             check=False,
             env=env,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(
+            command,
+            GIT_TIMEOUT_RETURNCODE,
+            "",
+            f"git timed out after {timeout} seconds",
         )
     except OSError as exc:
         return subprocess.CompletedProcess(

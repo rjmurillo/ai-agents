@@ -27,7 +27,6 @@ BLUEPRINT = load_blueprint(DEFAULT_BLUEPRINT)
 STAGES = {stage["id"]: stage for stage in BLUEPRINT["stages"]}
 TYPES = BLUEPRINT["types"]
 EXIT_STAGES = ["hypothesize", "baseline", "gate"]
-CAVEAT = "outcome pr when this cycle already merged one"
 
 
 def _prompt(name: str) -> str:
@@ -48,17 +47,17 @@ def test_stage_order_ends_at_ship_then_record() -> None:
 
 
 @pytest.mark.parametrize("stage", EXIT_STAGES)
-def test_exit_texts_route_to_record_with_the_pr_caveat(stage: str) -> None:
+def test_exit_texts_route_to_record_without_an_impossible_pr_outcome(stage: str) -> None:
     text = _next(stage)
     check_contains(text, "go to record with outcome no-pr when no ready finding is left")
-    check_contains(text, CAVEAT)
+    check_flag("already merged" in text, "the impossible pr caveat", expected=False)
 
 
 @pytest.mark.parametrize("name", EXIT_STAGES)
-def test_exit_prompts_carry_the_same_caveat(name: str) -> None:
+def test_exit_prompts_route_to_no_pr_without_the_pr_caveat(name: str) -> None:
     text = _prompt(name)
     check_contains(text, "outcome `no-pr`")
-    check_contains(text, "outcome `pr` when this cycle already merged one")
+    check_flag("already merged" in text, "the impossible pr caveat", expected=False)
     check_contains(text, "`config.attempt_marker`")
 
 
@@ -202,3 +201,68 @@ def test_cycle_record_type_accepts_a_record_with_and_without_the_new_lists() -> 
     check_equal(type_errors(full, "CycleRecord", TYPES), [], "full record")
     extra: JsonObject = {**plain, "shipped": [{**shipped, "note": "x"}]}
     check_flag(bool(type_errors(extra, "CycleRecord", TYPES)), "extra field", expected=True)
+
+
+def test_ship_has_a_gate_exit_and_a_check_paths_exit_and_never_records_an_unmerged_pr() -> None:
+    text = _prompt("ship")
+    check_contains(text, "Gate exit: when a re-run eval fails the gate, close the PR")
+    check_contains(text, "Check-paths exit: when `check-paths` exits non-zero in step 2, 4, or 5")
+    check_contains(text, "do not merge")
+    check_contains(text, "Never record outcome `pr` without a verified merge")
+    check_contains(text, "go to record with outcome `no-pr` when no ready finding is left")
+    stage = _next("ship")
+    check_contains(stage, "Go to record with outcome pr only after a verified merge")
+    check_contains(
+        stage, "If a re-run eval fails the gate, or check-paths exits non-zero, do not merge"
+    )
+    check_contains(stage, "go to record with outcome no-pr when no ready finding is left")
+
+
+def test_live_check_looks_issues_up_by_key_and_uses_the_post_merge_issue_as_evidence() -> None:
+    text = _prompt("live-check")
+    check_contains(text, "yourself, open and closed")
+    check_contains(text, "Do not rely on the `queue` `shipped` list")
+    check_contains(text, "its number matches a shipped entry, or its key matches a pending entry")
+    check_contains(text, "created before `merged_at`")
+    check_contains(text, "An open issue for the same key created after `merged_at` is `ready`")
+    check_contains(text, "An open issue carries the key and was created after `merged_at`")
+    check_contains(
+        text, "Skip a ready finding whose `friction_key` this cycle's `live_checked` list contains"
+    )
+    check_contains(
+        _next("live-check"), "skipping a finding whose friction key a live check measured"
+    )
+
+
+def test_intake_states_the_real_shipped_rule() -> None:
+    text = _prompt("intake")
+    check_contains(text, "its number matches the entry's `issue`")
+    check_contains(text, "its `friction_key` matches a pending entry and it was created before")
+    check_contains(text, "An open issue for the same key created after `merged_at` is `ready`")
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "src/claude/skills/skillopt/scripts/_skillopt_trust.py",
+        "scripts/github_core/**",
+        "scripts/__init__.py",
+        "pyproject.toml",
+        "uv.lock",
+    ],
+)
+def test_the_trust_and_build_files_are_protected(pattern: str) -> None:
+    patterns = BLUEPRINT["config"]["protected_paths"]
+    check_in(pattern, patterns, "protected paths")
+    sample = pattern.replace("**", "api.py")
+    check_equal(match_protected(sample, patterns), pattern, "match")
+
+
+def test_the_cycle_comment_in_the_blueprint_agrees_with_record_md() -> None:
+    text = " ".join(DEFAULT_BLUEPRINT.read_text(encoding="utf-8").split())
+    check_contains(text, "A cycle with no work writes nothing")
+    check_contains(text, "a no-pr record that does not count")
+    check_flag(
+        "writes no ledger record and does not count" in text, "stale comment", expected=False
+    )
+    check_contains(_prompt("record"), "It is a no-op: it appends no ledger record")

@@ -29,6 +29,7 @@ from tests.factory.factory_helpers import (
     claim_comment,
     comment,
     cycle_comment,
+    pr_record,
     record,
     record_with,
     records,
@@ -185,7 +186,20 @@ def test_unreadable_claims_are_flagged_not_used(started: Json) -> None:
 
 @pytest.mark.parametrize("outcome", ["pr", "no-pr", "aborted"])
 def test_valid_record(outcome: str) -> None:
-    check_equal(_validate(record(1, outcome)), [], "errors")
+    rec = pr_record(1) if outcome == "pr" else record(1, outcome)
+    check_equal(_validate(rec), [], "errors")
+
+
+def test_a_pr_record_needs_a_shipped_entry() -> None:
+    bare = _loose(record(1, "pr"))
+    errors = loop_ledger.validate_cycle_record(bare, TYPES)
+    check_contains("\n".join(errors), "'shipped' is a required property")
+    empty: JsonObject = {**bare, "shipped": []}
+    check_flag(
+        bool(loop_ledger.validate_cycle_record(empty, TYPES)),
+        "empty shipped list is refused",
+        expected=True,
+    )
 
 
 def test_missing_unknown_and_bad_outcome() -> None:

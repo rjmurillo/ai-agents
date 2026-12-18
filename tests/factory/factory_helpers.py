@@ -210,6 +210,25 @@ def record(cycle: int, outcome: str) -> CycleRecord:
     return record_with(cycle, outcome, [PR_URL] if outcome == "pr" else [])
 
 
+def pr_record(cycle: int) -> CycleRecord:
+    """Build a ``pr`` record with the ``shipped`` entry the ledger requires.
+
+    Returns:
+        The record.
+    """
+    rec = record(cycle, "pr")
+    rec["shipped"] = [
+        {
+            "issue": 1,
+            "friction_key": "k",
+            "pr": PR_URL,
+            "pre_count": 12,
+            "merged_at": "2026-02-01T00:00:00Z",
+        }
+    ]
+    return rec
+
+
 def records(*outcomes: str) -> list[CycleRecord]:
     return [record(index + 1, outcome) for index, outcome in enumerate(outcomes)]
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, NamedTuple, TypedDict, cast
 
-from scripts.factory.loop_core import JsonObject, schema_errors
+from scripts.factory.loop_core import Json, JsonObject, schema_errors
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -130,11 +130,48 @@ def shipped_state(records: Sequence[CycleRecord]) -> ShippedState:
     return ShippedState(entries, pending_live_checks(records))
 
 
-def _before(created_at: str, merged_at: str) -> bool:
+def aware_time(text: str) -> datetime | None:
+    """Parse an ISO 8601 time that carries an offset, like ``loop_ledger`` does.
+
+    Returns:
+        The time, or None when it is unreadable or naive.
+    """
     try:
-        return datetime.fromisoformat(created_at) < datetime.fromisoformat(merged_at)
+        parsed = datetime.fromisoformat(text)
     except ValueError:
-        return False
+        return None
+    return parsed if parsed.tzinfo else None
+
+
+def _before(created_at: str, merged_at: str) -> bool:
+    created, merged = aware_time(created_at), aware_time(merged_at)
+    return bool(created and merged and created < merged)
+
+
+def _naive_merged_at(entry: Json) -> bool:
+    merged = entry.get("merged_at") if isinstance(entry, dict) else None
+    return isinstance(merged, str) and aware_time(merged) is None
+
+
+def merged_at_errors(record: Json) -> list[str]:
+    """Name each shipped entry whose ``merged_at`` has no timezone offset.
+
+    A naive time cannot be compared with a GitHub ``created_at``, so the ledger
+    refuses it at append time.
+
+    Args:
+        record: The parsed cycle record.
+
+    Returns:
+        One message per bad entry. Empty when the record has none.
+    """
+    shipped = record.get("shipped") if isinstance(record, dict) else None
+    entries = shipped if isinstance(shipped, list) else []
+    return [
+        f"shipped.{index}.merged_at needs a timezone offset"
+        for index, entry in enumerate(entries)
+        if _naive_merged_at(entry)
+    ]
 
 
 def is_shipped(state: ShippedState, number: int, key: str, created_at: str) -> bool:

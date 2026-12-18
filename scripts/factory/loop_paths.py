@@ -25,13 +25,16 @@ checks run:
 
 from __future__ import annotations
 
+import os
 import re
+from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, TypedDict, cast
 
 import yaml
 
-from scripts.ci.merge_tree_materialization import run_git
+from scripts.ci.merge_tree_materialization import GIT_TIMEOUT_RETURNCODE, run_git
 from scripts.factory.loop_core import (
+    DEFAULT_BLUEPRINT,
     EXIT_CONFIG,
     EXIT_EXTERNAL,
     EXIT_LOGIC,
@@ -47,7 +50,6 @@ from scripts.factory.loop_core import (
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Sequence
-    from pathlib import Path
 
 EVAL_ROOT_PATTERNS = ("evals/**",)
 SOURCE_BRANCH = "branch"
@@ -55,6 +57,7 @@ SOURCE_EVAL = "eval-commits"
 OUTSIDE_EVALS = "outside evals/**"
 GIT_ERROR_RC = 1
 MAIN_REF = "refs/remotes/origin/main"
+LS_REMOTE_TIMEOUT_SECONDS = 60
 REMOTE_NAME = "origin"
 REMOTE_BRANCH = "refs/heads/main"
 STALE_MESSAGE = "local origin/main differs from the remote; run git fetch origin"
@@ -121,14 +124,16 @@ def match_protected(path: str, patterns: Sequence[str]) -> str | None:
     )
 
 
-def git(cwd: Path, *argv: str) -> GitResult:
-    result = run_git(cwd, *argv)
+def git(
+    cwd: Path, *argv: str, env: dict[str, str] | None = None, timeout: float | None = None
+) -> GitResult:
+    result = run_git(cwd, *argv, env=env, timeout=timeout)
     return GitResult(result.returncode, result.stdout, result.stderr)
 
 
 def _check_ref(ref: str) -> None:
     if not ref or ref.startswith("-"):
-        raise LoopError(EXIT_LOGIC, f"invalid git ref {ref!r}")
+        raise LoopError(EXIT_CONFIG, f"invalid git ref {ref!r}")
 
 
 def git_paths(cwd: Path, *argv: str) -> list[str]:
@@ -174,11 +179,11 @@ def resolve_merge_base(upstream_ref: str, rev: str, cwd: Path) -> str:
     return result.stdout.strip()
 
 
-def _rev_parse(rev: str, cwd: Path) -> str:
+def _rev_parse(rev: str, cwd: Path, failure_code: int = EXIT_EXTERNAL) -> str:
     _check_ref(rev)
     result = git(cwd, "rev-parse", "--verify", f"{rev}^{{commit}}")
     if result.returncode:
-        raise LoopError(EXIT_EXTERNAL, f"cannot resolve {rev}: {result.stderr.strip()}")
+        raise LoopError(failure_code, f"cannot resolve {rev}: {result.stderr.strip()}")
     return result.stdout.strip()
 
 
@@ -196,10 +201,10 @@ def require_strict_ancestor(base: str, cwd: Path) -> str:
         The full commit id of ``base``.
 
     Raises:
-        LoopError: Exit 1 when ``base`` is ``HEAD`` or not an ancestor of ``HEAD``,
-            exit 3 when git fails.
+        LoopError: Exit 2 when ``base`` is option-like or does not resolve, exit 1 when it
+            is ``HEAD`` or not an ancestor of ``HEAD``, exit 3 when git fails.
     """
-    commit = _rev_parse(base, cwd)
+    commit = _rev_parse(base, cwd, EXIT_CONFIG)
     if commit == _rev_parse("HEAD", cwd):
         raise LoopError(EXIT_LOGIC, f"base {base} is HEAD; the eval commit must come before it")
     result = git(cwd, "merge-base", "--is-ancestor", commit, "HEAD")
@@ -246,9 +251,15 @@ def remote_main_sha(cwd: Path) -> str:
         The commit id from ``git ls-remote origin refs/heads/main``.
 
     Raises:
-        LoopError: Exit 3 when ls-remote fails or prints no matching commit.
+        LoopError: Exit 3 when ls-remote fails, times out, or prints no matching commit.
     """
-    result = git(cwd, "ls-remote", REMOTE_NAME, REMOTE_BRANCH)
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    result = git(
+        cwd, "ls-remote", REMOTE_NAME, REMOTE_BRANCH, env=env, timeout=LS_REMOTE_TIMEOUT_SECONDS
+    )
+    if result.returncode == GIT_TIMEOUT_RETURNCODE:
+        message = f"git ls-remote timed out after {LS_REMOTE_TIMEOUT_SECONDS} seconds"
+        raise LoopError(EXIT_EXTERNAL, message)
     if result.returncode:
         raise LoopError(EXIT_EXTERNAL, f"git ls-remote failed: {result.stderr.strip()}")
     fields = [line.split() for line in result.stdout.splitlines()]
@@ -419,8 +430,11 @@ def find_non_eval_paths(paths: Sequence[str]) -> list[JsonObject]:
 
 
 def cmd_check_paths(args: argparse.Namespace) -> tuple[int, JsonObject]:
+    if Path(args.blueprint).resolve() != DEFAULT_BLUEPRINT.resolve():
+        message = "check-paths reads the protected list from the default blueprint only"
+        raise LoopError(EXIT_CONFIG, message)
     vetted = verified_trusted_sha(args.upstream_ref, REPO_ROOT)
-    patterns = load_protected_paths(vetted, args.blueprint, REPO_ROOT)
+    patterns = load_protected_paths(vetted, DEFAULT_BLUEPRINT, REPO_ROOT)
     base = require_strict_ancestor(args.base, REPO_ROOT)
     merge_base = resolve_merge_base(vetted, base, REPO_ROOT)
     eval_paths = eval_commit_changes(merge_base, base, REPO_ROOT)
@@ -438,7 +452,7 @@ def cmd_check_paths(args: argparse.Namespace) -> tuple[int, JsonObject]:
         "merge_base": merge_base,
         "expected_tree": tree,
         "candidate_tree": candidate,
-        "protected_from": f"{vetted}:{blueprint_repo_path(args.blueprint)}",
+        "protected_from": f"{vetted}:{blueprint_repo_path(DEFAULT_BLUEPRINT)}",
         "checked": {SOURCE_BRANCH: len(branch_paths), SOURCE_EVAL: len(eval_paths)},
         "offending": cast("Json", offending),
     }

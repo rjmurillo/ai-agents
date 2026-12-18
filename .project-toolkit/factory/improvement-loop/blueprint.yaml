@@ -27,7 +27,8 @@ config:
   # Warp rule: act only on a pattern seen in at least this many failed runs.
   min_failed_runs: 10
   # Abort: this many consecutive worked cycles with no PR that clears the gate.
-  # A cycle with no ready finding writes no ledger record and does not count.
+  # A cycle with no work writes nothing. A claimed cycle that only ran live checks writes
+  # a no-pr record that does not count.
   abort_after_cycles_without_pr: 2
   # Ranking of ready findings, highest cost first. Every unit converts to
   # agent-minutes with these fixed values. Ties: more failed runs, then older issue.
@@ -97,6 +98,11 @@ config:
     - tests/factory/**
     - scripts/ci/**
     - .agents/governance/**
+    - src/claude/skills/skillopt/scripts/_skillopt_trust.py
+    - scripts/github_core/**
+    - scripts/__init__.py
+    - pyproject.toml
+    - uv.lock
   # Scoreboard, reported every cycle. A metric with no measured source reads NOT MEASURED.
   scoreboard_window_days: 7
   scoreboard_metrics:
@@ -193,8 +199,9 @@ stages:
       that names the merged PR and both counts. A metric that reads NOT MEASURED
       goes into the cycle scoreboard and is never a reason to file. Run the
       scoreboard once, whether or not any entry was pending. Then take the first
-      ready finding to hypothesize, or go to record with outcome no-pr when no
-      ready finding is left.
+      ready finding to hypothesize, skipping a finding whose friction key a live
+      check measured this cycle, or go to record with outcome no-pr when no ready
+      finding is left.
 
   - id: hypothesize
     prompt: prompts/hypothesize.md
@@ -205,8 +212,7 @@ stages:
     next: >-
       Go to baseline. If the root cause is outside every fix target, comment on
       the issue with the reason, mark it attempted, and take the next ready
-      finding, or go to record with outcome no-pr when no ready finding is left
-      (outcome pr when this cycle already merged one).
+      finding, or go to record with outcome no-pr when no ready finding is left.
 
   - id: baseline
     prompt: prompts/baseline.md
@@ -220,8 +226,8 @@ stages:
       Go to candidate. If no eval can compare two runs inside its own noise
       floor, file a friction issue about the eval, mark this finding attempted,
       and take the next ready finding, or go to record with outcome no-pr when no
-      ready finding is left (outcome pr when this cycle already merged one). A
-      routing finding with no replay of real past runs follows the same exit.
+      ready finding is left. A routing finding with no replay of real past runs
+      follows the same exit.
 
   - id: candidate
     prompt: prompts/candidate.md
@@ -243,8 +249,7 @@ stages:
     next: >-
       If the gate passes, go to ship. If it fails, comment the numbers on the
       issue, mark it attempted, and take the next ready finding, or go to record
-      with outcome no-pr when no ready finding is left (outcome pr when this cycle
-      already merged one).
+      with outcome no-pr when no ready finding is left.
 
   - id: ship
     prompt: prompts/ship.md
@@ -257,8 +262,12 @@ stages:
       merge_commit: str
       shipped: Shipped
     next: >-
-      Go to record with outcome pr. The cycle ends at ship. A later cycle measures
-      the fix in live-check.
+      Go to record with outcome pr only after a verified merge. The cycle ends at
+      ship, and a later cycle measures the fix in live-check. If a re-run eval fails
+      the gate, or check-paths exits non-zero, do not merge: close the PR, mark the
+      finding attempted, and take the next ready finding, or go to record with
+      outcome no-pr when no ready finding is left. Never record outcome pr without
+      a verified merge.
 
   - id: record
     prompt: prompts/record.md

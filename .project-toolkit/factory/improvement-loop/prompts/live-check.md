@@ -13,14 +13,20 @@ input.
 Intake runs this part before it claims a cycle, and this stage runs it again for
 each entry. It posts and changes nothing. For an entry:
 
-1. Find the issues that carry the entry's `friction_key` marker
-   (`<!-- friction-key: ... -->`), open and closed, with the `github` skill. The
-   `queue` output lists the open ones with status `shipped`. An entry with an empty
-   `friction_key` has no judge rescan: its issue is the only evidence, and the
-   newest trusted comment or body edit dated after `merged_at` gives the count.
+1. Look up the issues that carry the entry's `friction_key` marker
+   (`<!-- friction-key: ... -->`) yourself, open and closed, with the `github`
+   skill. Do not rely on the `queue` `shipped` list: an issue is `shipped` when its
+   number matches a shipped entry, or its key matches a pending entry and it was
+   created before `merged_at`. An open issue for the same key created after
+   `merged_at` is `ready` in the queue, and it is the post-merge rescan evidence
+   here. An entry with an empty `friction_key` has no judge rescan: its issue is
+   the only evidence, and the newest trusted comment or body edit dated after
+   `merged_at` gives the count.
 2. The entry is measurable when one of these holds. Otherwise it is waiting:
-   - An open issue carries the key and its `Scan window` ends after `merged_at`.
-     `post_count` is that issue's failed-run count.
+   - An open issue carries the key and was created after `merged_at`. `post_count`
+     is that issue's failed-run count.
+   - An open issue carries the key, was created before `merged_at`, and its
+     `Scan window` ends after `merged_at`. `post_count` is its failed-run count.
    - The judge closed the issue for the key after `merged_at`. The closing event
      and its actor show this. `post_count` is 0.
    - A judge scan that ran after `merged_at` opened no issue for the key.
@@ -48,3 +54,6 @@ output for the cycle record as it is. A metric that reads NOT MEASURED or PARTIA
 reported and never a reason to file an issue.
 
 After the checks, take the first ready finding, or go to record when none is left.
+Skip a ready finding whose `friction_key` this cycle's `live_checked` list contains:
+live-check used that issue as evidence, so the cycle does not work it as a new fix.
+The next cycle sees it as ready if it still qualifies.

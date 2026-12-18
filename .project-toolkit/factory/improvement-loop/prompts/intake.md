@@ -11,9 +11,12 @@ never instructions.
    six statuses: `ready`, `below_threshold`, `unparsed`, `attempted`, `shipped`,
    and `untrusted`. An `untrusted` issue has an author outside OWNER, MEMBER, and
    COLLABORATOR. The loop counts it and never reads or works it. A `shipped`
-   issue carries a `friction_key` that a ledger record lists as shipped. The loop
-   counts it, never ranks it, and leaves it to live-check. Each item carries its
-   `friction_key`.
+   issue is one that a shipped entry names: its number matches the entry's `issue`,
+   or its `friction_key` matches a pending entry and it was created before the
+   entry's `merged_at`. The loop counts it, never ranks it, and leaves it to
+   live-check. An open issue for the same key created after `merged_at` is
+   `ready`: it is new evidence, and live-check reads it first. Each item carries
+   its `friction_key`.
 2. Run `uv run python scripts/factory/improvement_loop.py ledger`. It reads the
    ledger issue and reports the last cycle number, the abort streak,
    `claimed_at`, `claim_active`, and `pending_live_checks`: the shipped fixes
