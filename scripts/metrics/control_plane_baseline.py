@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import fnmatch
 import json
 import os
 import re
@@ -242,6 +243,27 @@ def _claude_hooks(repo: Path, exclusions: Exclusions) -> tuple[dict[str, int], i
 VALIDATOR_GLOBS = ("check_*.py", "checks_*.py", "validate_*.py")
 
 
+def _scripts_files(repo: Path, scripts_dir: Path) -> list[Path]:
+    """List the files under ``scripts/`` that the measurement may count.
+
+    In a git checkout, ask git for tracked and untracked files minus the
+    ignored ones (issue #8171). A recursive glob also walked an ignored
+    virtual environment that the CONTRIBUTING.md setup creates, so
+    ``uv sync`` changed the count on a clean tree. Outside a checkout
+    (``.git`` absent; a linked worktree holds a ``.git`` file), no ignore
+    rules apply, so every file under ``scripts/`` is listed. A git failure
+    inside a checkout raises ``RuntimeError``, as ``_git_output`` does.
+    """
+    if not (repo / ".git").exists():
+        return [p for p in scripts_dir.rglob("*") if p.is_file()]
+    listed = _git_output(
+        repo,
+        ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "scripts"],
+    )
+    paths = {repo / name for name in listed.split("\0") if name}
+    return [p for p in sorted(paths) if p.is_file()]
+
+
 def _validator_count(repo: Path) -> int:
     """Count validator scripts anywhere under ``scripts/``.
 
@@ -249,17 +271,18 @@ def _validator_count(repo: Path) -> int:
     validators nested under ``scripts/validation/`` and similar
     subdirectories. Excludes ``tests/`` and ``__pycache__/`` segments so a
     validator's own test fixtures or bytecode cache never count as a
-    second validator.
+    second validator. Excludes git-ignored files, such as a dependency
+    in a virtual environment (issue #8171, see ``_scripts_files``).
     """
     scripts_dir = repo / "scripts"
     if not scripts_dir.is_dir():
         return 0
     count = 0
-    for pattern in VALIDATOR_GLOBS:
-        for path in scripts_dir.rglob(pattern):
-            parts = path.relative_to(scripts_dir).parts
-            if "tests" in parts or "__pycache__" in parts:
-                continue
+    for path in _scripts_files(repo, scripts_dir):
+        parts = path.relative_to(scripts_dir).parts
+        if "tests" in parts or "__pycache__" in parts:
+            continue
+        if any(fnmatch.fnmatchcase(path.name, pattern) for pattern in VALIDATOR_GLOBS):
             count += 1
     return count
 
