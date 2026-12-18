@@ -130,9 +130,9 @@ contract follow the finding disposition in `core.md`, Task Completion Contract.
 For durable knowledge, choose the persistence surface by who must obey it.
 Memory scoped to one harness is invisible to the other two.
 
-1. **Ephemeral, this-task-only**: Keep unfinished work in the issue handoff;
-   blockers and state in native issue fields.
+1. **Ephemeral, this-task-only**: the issue handoff; blockers and state as
+   native issue fields.
 2. **Retrieval aid, non-binding**: `memory-search` recalls; `memory` (gate)
-   checks before a change and saves verified context.
+   checks before a change, saves verified context.
 3. **Durable convention that binds every contributor and every harness**:
-   the host's always-on rules.
+   always-on rules.
