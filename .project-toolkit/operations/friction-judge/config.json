@@ -22,7 +22,12 @@
       "password_file_env": "HUB_CLICKHOUSE_READER_PASSWORD_FILE"
     },
     "actions": {"branch": "main"},
-    "transcripts": {"root_env": "CLAUDE_CONFIG_DIR", "slug_contains": ["ai-agents"]}
+    "transcripts": {
+      "root_env": "CLAUDE_CONFIG_DIR",
+      "slug_contains": ["ai-agents"],
+      "exclude_branch_prefixes": ["feat/replay-"],
+      "exclude_cwd_patterns": ["/trial-[0-9]+/"]
+    }
   },
   "scorers": [
     {

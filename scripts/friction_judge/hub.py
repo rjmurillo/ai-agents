@@ -27,7 +27,9 @@ if TYPE_CHECKING:
 
 _TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
-TOTAL_TOKENS = "input_tokens + output_tokens + cache_read_tokens + cache_write_tokens"
+# Fresh tokens leave out cache reads. A long session re-reads its cached context on every
+# request, so a total with cache reads ranks long sessions far above real failures.
+FRESH_TOKENS = "input_tokens + output_tokens + cache_write_tokens"
 MAX_RESPONSE_BYTES = 2_000_000
 WINDOW_TEMPLATE = "ts >= toDateTime64('{start}', 6, 'UTC') AND ts < toDateTime64('{end}', 6, 'UTC')"
 
@@ -267,12 +269,14 @@ def failover_findings(query: Query, start: str, end: str, min_retries: int) -> l
 def spend_findings(
     query: Query, start: str, end: str, multiplier: float, min_tokens: int
 ) -> list[Finding]:
-    """Sessions whose token spend is far above the median session, per client.
+    """Sessions whose fresh-token spend is far above the median session, per client.
+
+    Fresh tokens are input, output, and cache write. Cache reads do not count.
 
     Returns:
         One finding per client whose sessions pass the spend floor.
     """
-    per_session = _bind(_PER_SESSION_SQL, total_tokens=TOTAL_TOKENS, window=_window(start, end))
+    per_session = _bind(_PER_SESSION_SQL, total_tokens=FRESH_TOKENS, window=_window(start, end))
     median_rows = query(_bind(_MEDIAN_SQL, per_session=per_session))
     if not median_rows or not median_rows[0]["n"]:
         return []
@@ -290,12 +294,12 @@ def spend_findings(
             Finding(
                 key=f"hub:spend-anomaly:{slug(client, 32)}",
                 friction_class="model-provider",
-                title=f"{client} sessions spend over {floor} tokens each",
+                title=f"{client} sessions spend over {floor} fresh tokens each",
                 source="hub",
-                cost=Cost(unit="excess_tokens", value=excess, tokens=excess),
+                cost=Cost(unit="excess_fresh_tokens", value=excess, tokens=excess),
                 root_cause=(
-                    f"{len(members)} sessions passed the spend floor of {floor} tokens "
-                    f"({multiplier}x the median session of {int(median)} tokens, "
+                    f"{len(members)} sessions passed the spend floor of {floor} fresh tokens "
+                    f"({multiplier}x the median session of {int(median)} fresh tokens, "
                     f"minimum {min_tokens}). "
                     "Token-spend outliers usually mean long waits, polling loops, sandbox trouble, "
                     "or context that grows without compaction. "
@@ -304,8 +308,8 @@ def spend_findings(
                 counts={
                     "sessions": len(members),
                     "requests": sum(int(r["req"]) for r in members),
-                    "tokens": sum(int(r["t"]) for r in members),
-                    "median_session_tokens": int(median),
+                    "fresh_tokens": sum(int(r["t"]) for r in members),
+                    "median_session_fresh_tokens": int(median),
                 },
                 first_seen=_iso(min(r["first"] for r in members)),
                 last_seen=_iso(max(r["last"] for r in members)),

@@ -58,7 +58,9 @@ def _ok(data: ScriptData) -> tuple[int, Envelope]:
 @pytest.fixture
 def body(tmp_path: Path) -> Path:
     path = tmp_path / "body.md"
-    path.write_text("read /home/someone/x.py from -home-someone-src-repo failed\n")
+    path.write_text(
+        "read /home/someone/x.py from -home-someone-src-repo failed\n", encoding="utf-8"
+    )
     return path
 
 

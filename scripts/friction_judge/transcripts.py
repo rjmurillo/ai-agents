@@ -38,10 +38,10 @@ _EXIT_LINE = re.compile(r"^\s*exit code \d+\s*$", re.IGNORECASE)
 _SANDBOX_EXIT_LINE = re.compile(r"^\s*exit \d+ \u00b7 [\d.]+ ?[KMG]?B\s*$", re.IGNORECASE)
 _CAUSE_LINE = re.compile(r"^\s*(?:STOP|ERROR|FATAL)\s*:", re.IGNORECASE)
 _THREAD_RE = re.compile(r"-t3-([0-9a-f]{8})-")
+# Fresh tokens, the same measure as the hub spend finding: cache reads do not count.
 _TOKEN_FIELDS = (
     "input_tokens",
     "output_tokens",
-    "cache_read_input_tokens",
     "cache_creation_input_tokens",
 )
 
@@ -75,6 +75,26 @@ def transcript_files(root: Path, slug_contains: list[str], since: datetime) -> l
     return sorted(f for d in dirs for f in d.glob("*.jsonl") if f.stat().st_mtime >= cutoff)
 
 
+def is_eval_session(path: Path, branch_prefixes: list[str], cwd_patterns: list[str]) -> bool:
+    """Whether a session ran in an eval sandbox, where a failure can be the designed result.
+
+    The first record that names a working directory decides: its git branch
+    starts with one of ``branch_prefixes``, or its directory matches one of
+    ``cwd_patterns``.
+
+    Returns:
+        True for an eval session.
+    """
+    for record in iter_records(path):
+        cwd = record.get("cwd")
+        if isinstance(cwd, str):
+            branch = str(record.get("gitBranch") or "")
+            return branch.startswith(tuple(branch_prefixes)) or any(
+                re.search(pattern, cwd) for pattern in cwd_patterns
+            )
+    return False
+
+
 def iter_records(path: Path) -> Iterator[JsonObject]:
     """Decoded JSON objects, one per line. Oversized or malformed lines are skipped.
 
@@ -104,7 +124,7 @@ def _assistant_message(record: JsonObject) -> JsonObject:
 
 
 def session_tokens(path: Path, since: str = "") -> int:
-    """Total tokens a session used: input, output, cache read, and cache write.
+    """Fresh tokens a session used: input, output, and cache write. Cache reads do not count.
 
     A transcript repeats one assistant message's usage on every content block,
     so each message id counts once. With ``since``, only records at or after

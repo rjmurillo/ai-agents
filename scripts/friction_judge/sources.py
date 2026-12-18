@@ -106,7 +106,13 @@ def read_transcripts(
         return TranscriptResult([], f"unavailable: {settings['root_env']} is not set", [], 0)
     files: list[Path] = []
     try:
-        files = transcripts.transcript_files(Path(root), settings["slug_contains"], start)
+        files = [
+            path
+            for path in transcripts.transcript_files(Path(root), settings["slug_contains"], start)
+            if not transcripts.is_eval_session(
+                path, settings["exclude_branch_prefixes"], settings["exclude_cwd_patterns"]
+            )
+        ]
         found, sessions_read = transcripts.tool_failure_findings(
             files,
             iso_z(start)[:-1],

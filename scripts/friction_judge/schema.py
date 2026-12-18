@@ -59,6 +59,8 @@ class ActionsSettings(TypedDict):
 class TranscriptSettings(TypedDict):
     root_env: str
     slug_contains: list[str]
+    exclude_branch_prefixes: list[str]
+    exclude_cwd_patterns: list[str]
 
 
 class SourceSettings(TypedDict):

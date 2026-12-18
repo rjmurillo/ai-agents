@@ -14,6 +14,16 @@ in this directory. Scorer rubrics: `scorers/`.
 | Agent session transcripts | Tool failures that recur across 3 or more sessions; permission denials | `agent-tool`, `agent-requirements` |
 | Scorer verdicts on sampled sessions | Rework, iteration cycles, stage overhead, human steering, re-reads, failed tool calls, flailing | all four |
 
+Two rules keep designed results and cached context out of the counts:
+
+- The transcript collector and the scorer sample skip eval sessions: a git
+  branch that starts with one of `exclude_branch_prefixes`, or a working
+  directory that matches one of `exclude_cwd_patterns`. An eval replay that
+  stops fail-closed is the designed result, not friction.
+- Token counts are fresh tokens: input, output, and cache write. Cache reads do
+  not count, because a long session re-reads its cached context on every
+  request. The spend floor and the scan cost use the same measure.
+
 The deterministic collectors run first. The scorer rubric then judges a small
 sample of sessions, spend outliers first, the way a Warp scorer judges a
 completed run: labels map to 0 to 1 scores, `passing_score` sets the

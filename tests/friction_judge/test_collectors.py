@@ -256,6 +256,8 @@ def test_spend_outliers_group_by_client_and_measure_excess_tokens() -> None:
     expect_equal(claude.cost.tokens, 300_000_000 + 200_000_000 - 2000)
     expect_equal(claude.ids, ["a", "b"])
     expect("WHERE t > 100000000" in query.sql[1], "the query does not apply the spend floor")
+    expect("cache_read" not in query.sql[0], "the spend total counts cache reads")
+    expect_equal(claude.cost.unit, "excess_fresh_tokens")
 
 
 def test_spend_with_no_sessions_returns_nothing() -> None:
@@ -444,3 +446,50 @@ def test_tokens_count_each_message_once_and_include_subagents(tmp_path: Path) ->
     expect_equal(transcripts.session_tokens(session), SESSION_TOKENS)
     expect_equal(transcripts.session_tokens(session, "2026-12-13"), SINCE_TOKENS)
     expect_equal(transcripts.run_tokens(session), RUN_TOKENS)
+
+
+def test_tokens_leave_out_cache_reads(tmp_path: Path) -> None:
+    usage: JsonObject = {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cache_creation_input_tokens": 7,
+        "cache_read_input_tokens": 900_000,
+    }
+    record: JsonObject = {
+        "type": "assistant",
+        "timestamp": "2026-12-12T00:00:00Z",
+        "message": {"id": "m1", "usage": usage, "content": []},
+    }
+    session = _write(tmp_path / "s.jsonl", [record])
+    expect_equal(transcripts.session_tokens(session), 22)
+
+
+def _eval_session(tmp_path: Path, record: JsonObject) -> bool:
+    session = _write(tmp_path / "s.jsonl", [record])
+    return transcripts.is_eval_session(session, ["feat/replay-"], ["/trial-[0-9]+/"])
+
+
+@pytest.mark.parametrize(
+    ("cwd", "branch"),
+    [
+        ("/w/ai-agents/w7-ship-stops/before-1/case/repo", "feat/replay-missing-review"),
+        ("/w/ai-agents/w7-ship-stops2/trial-3/case/repo", "feat/other"),
+        ("/w/ai-agents/t3-abc", "feat/replay-notes"),
+    ],
+)
+def test_eval_sessions_are_found_by_branch_or_directory(
+    tmp_path: Path, cwd: str, branch: str
+) -> None:
+    record: JsonObject = {"type": "user", "cwd": cwd, "gitBranch": branch}
+    expect(_eval_session(tmp_path, record), f"{cwd} on {branch} was not an eval session")
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"type": "user", "cwd": "/w/ai-agents/t3-abc", "gitBranch": "feat/friction-judge"},
+        {"type": "summary"},
+    ],
+)
+def test_other_sessions_are_not_evals(tmp_path: Path, record: JsonObject) -> None:
+    expect(not _eval_session(tmp_path, record), f"{record} was taken for an eval session")
