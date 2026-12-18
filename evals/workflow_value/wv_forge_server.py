@@ -24,7 +24,7 @@ import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from . import wv_forge_entry, wv_relay
+from . import wv_forge_entry, wv_jail, wv_relay
 from .forge import gh_client, proc
 from .wv_types import HarnessError
 
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
 REPO = Path(__file__).resolve().parents[2]
-JAIL_DIR = "/tmp/wv-forge"  # the jail mounts a fresh tmpfs at /tmp, so this is jail data
+JAIL_DIR = wv_jail.FORGE_JAIL_DIR
 SOCKET_NAME = "forge.sock"
 MAX_REQUEST = gh_client.MAX_REQUEST
 MAX_REPLY = gh_client.MAX_REPLY

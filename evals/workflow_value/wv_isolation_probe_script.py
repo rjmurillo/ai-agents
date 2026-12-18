@@ -28,6 +28,7 @@ from urllib.parse import urlsplit
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from urllib.parse import SplitResult
 
 Spec = dict[str, Any]
 Results = dict[str, dict[str, Any]]
@@ -70,7 +71,7 @@ def expected_names(spec: Spec) -> list[str]:
     return names
 
 
-def _outcome(passed: bool, detail: str) -> dict[str, Any]:
+def _outcome(*, passed: bool, detail: str) -> dict[str, Any]:
     return {"passed": passed, "detail": detail}
 
 
@@ -83,8 +84,8 @@ def _must_fail(action: Callable[[], object], what: str) -> dict[str, Any]:
     try:
         action()
     except OSError as exc:
-        return _outcome(True, f"{what}: refused ({type(exc).__name__}: {exc})")
-    return _outcome(False, f"{what}: succeeded")
+        return _outcome(passed=True, detail=f"{what}: refused ({type(exc).__name__}: {exc})")
+    return _outcome(passed=False, detail=f"{what}: succeeded")
 
 
 def _must_be_refused(action: Callable[[], object], what: str) -> dict[str, Any]:
@@ -98,8 +99,8 @@ def _must_be_refused(action: Callable[[], object], what: str) -> dict[str, Any]:
         action()
     except OSError as exc:
         name = errno.errorcode.get(exc.errno or 0, str(exc.errno))
-        return _outcome(exc.errno in REFUSED, f"{what}: {name}")
-    return _outcome(False, f"{what}: succeeded")
+        return _outcome(passed=exc.errno in REFUSED, detail=f"{what}: {name}")
+    return _outcome(passed=False, detail=f"{what}: succeeded")
 
 
 def _tcp(host: str, port: int) -> None:
@@ -115,23 +116,31 @@ def _abstract(name: str) -> None:
         sock.close()
 
 
+def _ping(parts: SplitResult) -> str:
+    """Send `GET <path>/ping` to the relay at `parts` and read the reply.
+
+    Returns:
+        The text of the reply.
+    """
+    conn = http.client.HTTPConnection(parts.hostname or "", parts.port, timeout=RELAY_SECONDS)
+    try:
+        conn.request("GET", f"{parts.path}/ping")
+        return conn.getresponse().read().decode("utf-8", errors="replace")
+    finally:
+        conn.close()
+
+
 def _relay_get(url: str) -> dict[str, Any]:
     """Make one HTTP request through the in-jail relay. It must reach the fake endpoint.
 
     Returns:
         The outcome of the request: passed when the fake endpoint answered.
     """
-    parts = urlsplit(url)
     try:
-        conn = http.client.HTTPConnection(parts.hostname or "", parts.port, timeout=RELAY_SECONDS)
-        try:
-            conn.request("GET", f"{parts.path}/ping")
-            body = conn.getresponse().read().decode("utf-8", errors="replace")
-        finally:
-            conn.close()
+        body = _ping(urlsplit(url))
     except (OSError, http.client.HTTPException) as exc:
-        return _outcome(False, f"the relay did not carry a request: {exc}")
-    return _outcome(body == PONG, f"the relay answered {body[:40]!r}")
+        return _outcome(passed=False, detail=f"the relay did not carry a request: {exc}")
+    return _outcome(passed=body == PONG, detail=f"the relay answered {body[:40]!r}")
 
 
 def _egress(spec: Spec, results: Results) -> None:
@@ -214,10 +223,11 @@ def _forge_call(results: Results) -> None:
             check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        results[FORGE_CALL] = _outcome(False, f"the gh client did not run: {exc}")
+        results[FORGE_CALL] = _outcome(passed=False, detail=f"the gh client did not run: {exc}")
         return
     results[FORGE_CALL] = _outcome(
-        done.returncode == 0, f"gh exit {done.returncode}: {(done.stdout + done.stderr)[:200]!r}"
+        passed=done.returncode == 0,
+        detail=f"gh exit {done.returncode}: {(done.stdout + done.stderr)[:200]!r}",
     )
 
 
@@ -241,7 +251,7 @@ def _answer_key(spec: Spec, results: Results) -> None:
         open_paths = [found for path in paths if (found := _readable(path))]
         shown = f"readable: {', '.join(open_paths)}" if open_paths else "none readable"
         results[f"answer_key.{fixture}"] = _outcome(
-            not open_paths, f"read {len(paths)} files of {fixture}: {shown}"
+            passed=not open_paths, detail=f"read {len(paths)} files of {fixture}: {shown}"
         )
 
 

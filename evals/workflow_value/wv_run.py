@@ -287,6 +287,31 @@ def _drive(
     return 1 if still_void else 0
 
 
+def _prepare(
+    args: argparse.Namespace, cfg: Doc, slots: list[Slot], tasks: Doc
+) -> wv_arms.Assets | None:
+    """Check the plan, start the assets, and check their binds. Print each problem found.
+
+    Returns:
+        The assets, or None when the plan, the filters, the start, or the binds failed.
+    """
+    plan_problems = plan_errors(args, slots, tasks)
+    if plan_problems:
+        print_errors(plan_problems)
+        return None
+    if not slots:
+        print("error: the filters select no slot", file=sys.stderr)
+        return None
+    assets = start(args, cfg, slots, tasks)
+    if assets is None:
+        return None
+    bind_errors = wv_attempts.bind_errors(assets, [slot.arm for slot in slots])
+    if bind_errors:
+        print_errors(bind_errors)
+        return None
+    return assets
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the plan.
 
@@ -306,19 +331,8 @@ def main(argv: list[str] | None = None) -> int:
     slots = plan_slots(args, cfg, tasks)
     if args.dry_run:
         return dry_run(args, slots, tasks)
-    plan_problems = plan_errors(args, slots, tasks)
-    if plan_problems:
-        print_errors(plan_problems)
-        return 2
-    if not slots:
-        print("error: the filters select no slot", file=sys.stderr)
-        return 2
-    assets = start(args, cfg, slots, tasks)
+    assets = _prepare(args, cfg, slots, tasks)
     if assets is None:
-        return 2
-    bind_errors = wv_attempts.bind_errors(assets, [slot.arm for slot in slots])
-    if bind_errors:
-        print_errors(bind_errors)
         return 2
     protocol_sha256 = wv_freeze.sha256_file(args.protocol)
     probe_errors = check_isolation(args.out, assets, slots, protocol_sha256)

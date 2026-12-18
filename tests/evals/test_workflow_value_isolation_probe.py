@@ -248,8 +248,8 @@ def test_a_forge_call_with_no_entry_in_the_call_log_fails(tmp_path: Path) -> Non
 
 def test_a_probe_with_no_checks_does_not_pass() -> None:
     verify(not Probe("claude", "t", 0.0, ()).passed)
-    verify(not Probe("claude", "t", 0.0, (Check("a", True, ""),), "boom").passed)
-    verify(Probe("claude", "t", 0.0, (Check("a", True, ""),)).passed)
+    verify(not Probe("claude", "t", 0.0, (Check("a", passed=True, detail=""),), "boom").passed)
+    verify(Probe("claude", "t", 0.0, (Check("a", passed=True, detail=""),)).passed)
 
 
 # ------------------------------------------------------------ the record and the plan
@@ -257,8 +257,18 @@ def test_a_probe_with_no_checks_does_not_pass() -> None:
 
 def test_the_record_holds_each_check_the_hash_the_harness_and_the_time(tmp_path: Path) -> None:
     probes = [
-        Probe("claude", "2026-12-18T10:00:00Z", 2.3, (Check("egress.relay", True, "ok"),)),
-        Probe("codex", "2026-12-18T10:00:03Z", 2.1, (Check("egress.relay", False, "dead"),)),
+        Probe(
+            "claude",
+            "2026-12-18T10:00:00Z",
+            2.3,
+            (Check("egress.relay", passed=True, detail="ok"),),
+        ),
+        Probe(
+            "codex",
+            "2026-12-18T10:00:03Z",
+            2.1,
+            (Check("egress.relay", passed=False, detail="dead"),),
+        ),
     ]
     wv_isolation_probe.write_result(tmp_path, "abc123", probes)
     record = json.loads((tmp_path / wv_isolation_probe.RESULT_NAME).read_text(encoding="utf-8"))
@@ -288,8 +298,13 @@ def test_check_start_probes_each_harness_once_and_lists_every_failure(
 
     def probe(harness: str, _arms: list[str], _assets: object, _out: Path) -> Probe:
         seen.append(harness)
-        bad = (Check("egress.relay", False, "dead"), Check("answer_key.a", False, "open"))
-        return Probe(harness, "t", 0.1, bad if harness == "codex" else (Check("x", True, ""),))
+        bad = (
+            Check("egress.relay", passed=False, detail="dead"),
+            Check("answer_key.a", passed=False, detail="open"),
+        )
+        return Probe(
+            harness, "t", 0.1, bad if harness == "codex" else (Check("x", passed=True, detail=""),)
+        )
 
     monkeypatch.setattr(wv_isolation_probe, "probe_harness", probe)
     slots = [Slot("claude", "base", "f", "t", 1), Slot("codex", "base", "f", "t", 1)]
@@ -303,7 +318,7 @@ def test_check_start_probes_each_harness_once_and_lists_every_failure(
 def test_check_start_reports_an_unwritable_record(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ok = Probe("claude", "t", 0.1, (Check("x", True, ""),))
+    ok = Probe("claude", "t", 0.1, (Check("x", passed=True, detail=""),))
     monkeypatch.setattr(wv_isolation_probe, "probe_harness", lambda *_a: ok)
 
     def refuse(*_a: object) -> None:

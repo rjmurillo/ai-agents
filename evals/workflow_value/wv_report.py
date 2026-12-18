@@ -40,7 +40,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from . import (
     wv_report_cells,
@@ -90,9 +90,17 @@ def splits_problems(rows: list[Doc], splits: Doc, tasks: Doc) -> list[str]:
     return wv_splits_check.validate(splits, tasks) + wv_splits.untagged(rows, splits)
 
 
-def _blocks(
-    ev: Evidence, rows: list[Doc], cfg: Doc, tasks: Doc, notes: dict[str, str], splits: Doc | None
-) -> dict[str, list[str]]:
+class _Given(NamedTuple):
+    """What the caller gave to build the report from, besides the evidence."""
+
+    rows: list[Doc]
+    cfg: Doc
+    tasks: Doc
+    notes: dict[str, str]
+    splits: Doc | None
+
+
+def _blocks(ev: Evidence, given: _Given) -> dict[str, list[str]]:
     """Build every section of the report as lines, in the order of the one-text report.
 
     The keys are `coverage`, `summary`, `verdict`, `splits` (with splits only), `method`,
@@ -102,6 +110,7 @@ def _blocks(
     Returns:
         The lines per section.
     """
+    rows, cfg, tasks, notes, splits = given
     stamp = wv_report_notes.stamp_of(cfg)
     pairs = wv_report_cells.pair_evidence(cfg, ev.tracks, sorted(tasks["tracks"]))
     note = {key: [notes.get(key, "").strip(), ""] for key in ("summary", "method", "limits")}
@@ -171,7 +180,7 @@ def render(
     if wv_report_gate.withhold_verdict(rows, cfg, tasks):
         return wv_report_sections.withheld(rows, cfg, tasks, stamp)
     ev = wv_report_cells.evidence(rows, cfg, tasks, splits)
-    blocks = _blocks(ev, rows, cfg, tasks, notes, splits)
+    blocks = _blocks(ev, _Given(rows, cfg, tasks, notes, splits))
     return _text([*head(cfg, stamp), *(line for lines in blocks.values() for line in lines)])
 
 
@@ -216,7 +225,7 @@ def render_parts(
     if wv_report_gate.withhold_verdict(rows, cfg, tasks):
         return {REPORT_FILE: wv_report_sections.withheld(rows, cfg, tasks, stamp)}
     ev = wv_report_cells.evidence(rows, cfg, tasks, splits)
-    return _part_files(_blocks(ev, rows, cfg, tasks, notes, splits), cfg, stamp, notes)
+    return _part_files(_blocks(ev, _Given(rows, cfg, tasks, notes, splits)), cfg, stamp, notes)
 
 
 def _drop_stale_parts(out: Path, cfg: Doc, files: dict[str, str]) -> None:

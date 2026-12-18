@@ -53,7 +53,7 @@ import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from . import (
     wv_arms,
@@ -116,7 +116,10 @@ def judge_env(home: Path) -> dict[str, str]:
     }
 
 
-def backoff_seconds(failed_calls: int, rand: Callable[[], float] = random.random) -> float:
+JITTER = random.SystemRandom()  # unpredictable jitter keeps parallel judges from retrying together
+
+
+def backoff_seconds(failed_calls: int, rand: Callable[[], float] = JITTER.random) -> float:
     """Return the pause before the retry that follows `failed_calls` failed judge calls.
 
     Returns:
@@ -142,20 +145,24 @@ def _failure(attempt: int, fault: str, done: proc.CommandResult, secret: str) ->
     }
 
 
+class Backoff(NamedTuple):
+    """How the judge waits between failed calls: the sleep, and the random draw of the jitter."""
+
+    sleep: Callable[[float], None] = time.sleep
+    rand: Callable[[], float] = JITTER.random
+
+
+REAL_BACKOFF = Backoff()
+
+
 def judge_one(
-    folder: Path,
-    record: Doc,
-    tasks: Doc,
-    cfg: Doc,
-    *,
-    sleep: Callable[[float], None] = time.sleep,
-    rand: Callable[[], float] = random.random,
+    folder: Path, record: Doc, tasks: Doc, cfg: Doc, backoff: Backoff = REAL_BACKOFF
 ) -> Doc:
     """Judge one attempt and write `judge.json`.
 
     `fault` keeps the last fault text, as before. `failures` lists every failed call, and
-    `exhausted` is true when no call gave a usable reply. `sleep` and `rand` let a test
-    run the backoff without real time.
+    `exhausted` is true when no call gave a usable reply. `backoff` lets a test
+    run the wait without real time.
 
     Returns:
         The judge result that was written.
@@ -187,7 +194,7 @@ def judge_one(
             if items is not None:
                 break
             if attempt < max_attempts:
-                sleep(backoff_seconds(attempt, rand))
+                backoff.sleep(backoff_seconds(attempt, backoff.rand))
         if failures:
             result["failures"] = failures
             result["exhausted"] = result["items"] is None

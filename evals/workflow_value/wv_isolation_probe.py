@@ -122,7 +122,7 @@ class _Pong(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def log_message(self, format: str, *args: object) -> None:
+    def log_message(self, fmt: str, *args: object) -> None:
         """Write no log line."""
 
 
@@ -144,13 +144,22 @@ class _HostServices:
         self._abstract = socket.socket(socket.AF_UNIX)
         self.info: _Host | None = None
 
+    def _bind_sockets(self) -> str:
+        """Bind and listen on the loopback and the abstract socket.
+
+        Returns:
+            The name of the abstract socket.
+        """
+        self._loopback.bind((ENDPOINT_HOST, 0))
+        self._loopback.listen(1)
+        name = f"wv-probe-{self._server.server_address[1]}-{self._loopback.getsockname()[1]}"
+        self._abstract.bind(f"\0{name}")
+        self._abstract.listen(1)
+        return name
+
     def __enter__(self) -> _Host:
         try:
-            self._loopback.bind((ENDPOINT_HOST, 0))
-            self._loopback.listen(1)
-            name = f"wv-probe-{self._server.server_address[1]}-{self._loopback.getsockname()[1]}"
-            self._abstract.bind(f"\0{name}")
-            self._abstract.listen(1)
+            name = self._bind_sockets()
             self._thread.start()
         except OSError:
             self.__exit__()
@@ -261,7 +270,8 @@ def _read_results(folder: Path) -> script.Results:
         The results of the probe program, by check name.
 
     Raises:
-        ValueError: When the program printed no JSON object.
+        ValueError: When the program printed nothing.
+        TypeError: When the last line is not a JSON object.
     """
     lines = (folder / "stream.jsonl").read_text(encoding="utf-8").strip().splitlines()
     if not lines:
@@ -270,7 +280,7 @@ def _read_results(folder: Path) -> script.Results:
     found = json.loads(lines[-1])
     if not isinstance(found, dict):
         msg = "the probe program did not print a JSON object"
-        raise ValueError(msg)
+        raise TypeError(msg)
     return found
 
 
@@ -306,12 +316,14 @@ def _checks(names: list[str], results: script.Results, root: Path) -> tuple[Chec
     for name in names:
         found = results.get(name)
         if not isinstance(found, dict):
-            checks.append(Check(name, False, "the probe program did not report this check"))
+            checks.append(
+                Check(name, passed=False, detail="the probe program did not report this check")
+            )
             continue
         passed, detail = found.get("passed") is True, str(found.get("detail", ""))[:DETAIL_LIMIT]
         if name == script.FORGE_CALL and passed and not _forge_logged(root):
             passed, detail = False, "the call reached no entry in the call log of the forge server"
-        checks.append(Check(name, passed, detail))
+        checks.append(Check(name, passed=passed, detail=detail))
     return tuple(checks)
 
 
@@ -335,13 +347,13 @@ def probe_harness(harness: str, arms: list[str], assets: wv_arms.Assets, out: Pa
             tempfile.TemporaryDirectory(prefix="wv-probe-", dir=out) as scratch,
             _HostServices() as host,
         ):
-            return done(*_run_in(Path(scratch), harness, arms, assets, host))
+            return done(*_run_in(Path(scratch), arms, assets, host))
     except (*wv_attempts.CAUGHT, json.JSONDecodeError) as exc:
         return done(error=f"{type(exc).__name__}: {str(exc)[:DETAIL_LIMIT]}")
 
 
 def _run_in(
-    scratch: Path, harness: str, arms: list[str], assets: wv_arms.Assets, host: _Host
+    scratch: Path, arms: list[str], assets: wv_arms.Assets, host: _Host
 ) -> tuple[tuple[Check, ...], str]:
     """Materialize, jail, and run the program. Return the checks and the error text.
 

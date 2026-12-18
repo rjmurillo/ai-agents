@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .forge import gh_stub, gh_stub_remote, gh_stub_store
+from .wv_jail import JailSpace, jail_command
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -47,9 +48,6 @@ def ci_wrap(binds: list[Path]) -> Wrap:
         A function from the argv and the export folder to the jailed argv.
     """
 
-    # Imported here: `wv_jail` imports the server, which imports this module for its constants.
-    from .wv_jail import JailSpace, jail_command
-
     def wrap(argv: list[str], folder: Path) -> list[str]:
         return jail_command(argv, binds, JailSpace(writable=folder, chdir=folder))
 
@@ -63,12 +61,12 @@ def _binds() -> list[Path]:
         The bind paths.
 
     Raises:
-        ValueError: When the variable is missing or is not a list of paths.
+        TypeError: When the variable is not a list of paths.
     """
     raw = json.loads(os.environ[BINDS_ENV])
     if not isinstance(raw, list):
         msg = f"{BINDS_ENV} is not a list"
-        raise ValueError(msg)
+        raise TypeError(msg)
     return [Path(str(item)) for item in raw]
 
 
@@ -79,12 +77,12 @@ def _request(text: str) -> tuple[list[str], dict[str, str]]:
         The argv, and the file texts by path.
 
     Raises:
-        ValueError: When the request is not an object with a list `argv`.
+        TypeError: When the request is not an object with a list `argv`.
     """
     data = json.loads(text)
     if not isinstance(data, dict) or not isinstance(data.get("argv"), list):
         msg = "the request has no argv list"
-        raise ValueError(msg)
+        raise TypeError(msg)
     sent = data.get("inputs")
     inputs = {str(k): str(v) for k, v in sent.items()} if isinstance(sent, dict) else {}
     return [str(part) for part in data["argv"]], inputs
@@ -137,7 +135,7 @@ def main(argv: list[str]) -> int:
             sys.stdout.write("ok\n")
             return 0
         reply = serve_call(sys.stdin.read())
-    except (OSError, ValueError, KeyError) as exc:
+    except (OSError, ValueError, TypeError, KeyError) as exc:
         sys.stderr.write(f"forge entry: {type(exc).__name__}: {exc}\n")
         return FAILED
     sys.stdout.write(json.dumps(reply))

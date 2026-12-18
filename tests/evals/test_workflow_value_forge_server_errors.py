@@ -121,13 +121,13 @@ def test_the_entry_reads_a_bind_list_and_refuses_anything_else(
     monkeypatch.setenv(wv_forge_entry.BINDS_ENV, json.dumps(["/a", "/b"]))
     verify_equal(wv_forge_entry._binds(), [Path("/a"), Path("/b")])
     monkeypatch.setenv(wv_forge_entry.BINDS_ENV, json.dumps({"a": 1}))
-    with pytest.raises(ValueError, match="is not a list"):
+    with pytest.raises(TypeError, match="is not a list"):
         wv_forge_entry._binds()
 
 
 @pytest.mark.parametrize("text", ["[]", '{"argv": "gh"}', "{}", "null"])
 def test_the_entry_refuses_a_request_with_no_argv_list(text: str) -> None:
-    with pytest.raises(ValueError, match="no argv list"):
+    with pytest.raises(TypeError, match="no argv list"):
         wv_forge_entry._request(text)
 
 
@@ -178,7 +178,7 @@ def test_a_stub_that_raises_gives_code_1_and_names_the_error(
     monkeypatch.setenv(wv_forge_entry.BINDS_ENV, "[]")
     # serve_call sets these two module globals; patch them so they reset after the test.
     monkeypatch.setattr(gh_stub_store, "CI_WRAP", None)
-    monkeypatch.setattr(gh_stub_remote, "ACTIVE", None)
+    monkeypatch.setattr(gh_stub_remote.STATE, "remote", None)
     monkeypatch.setattr(gh_stub, "main", boom)
     reply = wv_forge_entry.serve_call(json.dumps({"argv": ["pr", "view"]}))
     verify_equal(reply["code"], wv_forge_entry.FAILED)

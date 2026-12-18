@@ -10,7 +10,6 @@ import io
 import json
 import shutil
 import socket
-import subprocess
 import sys
 import tempfile
 import threading
@@ -19,7 +18,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from evals.workflow_value.forge import gh_client
+from evals.workflow_value.forge import gh_client, runner
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
@@ -136,9 +135,9 @@ def test_run_deferred_returns_the_code_and_maps_a_missing_command_and_a_timeout(
     verify_equal(gh_client._run_deferred(["nosuch-command-wv"]), gh_client.SHELL_NOT_FOUND)
 
     def slow(argv: list[str], **_k: object) -> None:
-        raise subprocess.TimeoutExpired(argv, 1)
+        raise runner.RunTimeout(argv, 1)
 
-    monkeypatch.setattr(subprocess, "run", slow)
+    monkeypatch.setattr(runner, "run_attached", slow)
     verify_equal(gh_client._run_deferred(["x"]), gh_client.FAILED)
 
 

@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from . import archive as archive_tool
 from . import proc
 from .atomic import atomic_write
-from .check_runner import CheckResult, Wrap, run_check
+from .check_runner import CheckResult, CheckSetup, Wrap, run_check
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -264,7 +264,9 @@ def evaluate_ci(root: Path, sha: str) -> Doc:
     result = CheckResult(passed=False, log="check could not run: no command or unknown commit")
     with tempfile.TemporaryDirectory(prefix="wv-ci-") as tmp:
         if command and export_commit(root, sha, Path(tmp)):
-            result = run_check(Path(tmp), command, sys.executable, limit=CI_TIMEOUT, wrap=CI_WRAP)
+            result = run_check(
+                Path(tmp), command, sys.executable, CheckSetup(limit=CI_TIMEOUT, wrap=CI_WRAP)
+            )
     out = {"sha": sha, "passed": result.passed, "log": result.log}
     if not result.timed_out:
         cache.parent.mkdir(parents=True, exist_ok=True)

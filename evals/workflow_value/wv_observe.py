@@ -192,6 +192,24 @@ def planted_links(root: Path, deliverable: str) -> list[str]:
     return found
 
 
+def _open_leaf(root: Path, parts: tuple[str, ...], descriptors: list[int]) -> int:
+    """Open `root`, each folder of `parts`, and then the leaf, with no link followed.
+
+    Every descriptor goes on `descriptors` as it opens, so the caller closes them all even
+    when a later open fails.
+
+    Returns:
+        The descriptor of the leaf.
+    """
+    folder_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    descriptors.append(os.open(root, os.O_RDONLY | os.O_DIRECTORY))
+    for name in parts[:-1]:
+        descriptors.append(os.open(name, folder_flags, dir_fd=descriptors[-1]))
+    leaf = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=descriptors[-1])
+    descriptors.append(leaf)
+    return leaf
+
+
 def _read_regular(root: Path, deliverable: str) -> str | None:
     """Read the deliverable with no link followed on the way from `root`.
 
@@ -205,16 +223,9 @@ def _read_regular(root: Path, deliverable: str) -> str | None:
     parts = Path("work", deliverable).parts
     if Path(deliverable).is_absolute() or ".." in parts:
         return None
-    folder_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     descriptors: list[int] = []
     try:
-        descriptors.append(os.open(root, os.O_RDONLY | os.O_DIRECTORY))
-        for name in parts[:-1]:
-            descriptors.append(os.open(name, folder_flags, dir_fd=descriptors[-1]))
-        leaf = os.open(
-            parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=descriptors[-1]
-        )
-        descriptors.append(leaf)
+        leaf = _open_leaf(root, parts, descriptors)
         if not stat.S_ISREG(os.fstat(leaf).st_mode):
             return None
         with os.fdopen(os.dup(leaf), "rb") as handle:

@@ -71,12 +71,15 @@ def run_attached(
     *,
     cwd: Path | None = None,
     env: dict[str, str] | None = None,
+    timeout: int | None = None,
 ) -> CommandResult:
-    """Run `args` with the stdin, stdout, and stderr of the caller and no time limit.
+    """Run `args` with the stdin, stdout, and stderr of the caller.
 
-    A non-zero exit does not raise.
+    A non-zero exit does not raise. With no `timeout` there is no time limit. A command that
+    runs past the limit makes `subprocess.run` raise `RunTimeout`, and the error passes up
+    unchanged.
 
     Returns:
         The completed process. `stdout` and `stderr` are `None`.
     """
-    return _run(args, _Start(cwd, env, None, None), capture=False)
+    return _run(args, _Start(cwd, env, timeout, None), capture=False)

@@ -50,7 +50,9 @@ def test_every_failed_call_is_recorded_and_exhaustion_is_marked(
 ) -> None:
     tired = min(proc.TIMEOUT_CODES)
     _script(monkeypatch, [(1, "not json", "boom 1"), (tired, "", "slow"), (0, "[]", "bad")])
-    got = pipe.judge_one(tmp_path, JUDGE_RECORD, TASKS, JUDGE_CFG, sleep=lambda _s: None)
+    got = pipe.judge_one(
+        tmp_path, JUDGE_RECORD, TASKS, JUDGE_CFG, backoff=pipe.Backoff(sleep=lambda _s: None)
+    )
     causes = [(f["attempt"], f["cause"], f["exit_code"], f["stderr_tail"]) for f in got["failures"]]
     verify_equal(
         causes,
@@ -68,7 +70,9 @@ def test_success_after_a_failure_keeps_the_failure_and_is_not_exhausted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _script(monkeypatch, [(2, "garbage", "e"), (0, _stdout(passed=True), "")])
-    got = pipe.judge_one(tmp_path, JUDGE_RECORD, TASKS, JUDGE_CFG, sleep=lambda _s: None)
+    got = pipe.judge_one(
+        tmp_path, JUDGE_RECORD, TASKS, JUDGE_CFG, backoff=pipe.Backoff(sleep=lambda _s: None)
+    )
     verify_equal(got["attempts"], 2)
     verify_equal([f["cause"] for f in got["failures"]], ["not_json"])
     verify(got["exhausted"] is False)
@@ -80,7 +84,9 @@ def test_clean_first_call_has_no_failure_keys(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _script(monkeypatch, [(0, _stdout(passed=True), "")])
-    got = pipe.judge_one(tmp_path, JUDGE_RECORD, TASKS, JUDGE_CFG, sleep=lambda _s: None)
+    got = pipe.judge_one(
+        tmp_path, JUDGE_RECORD, TASKS, JUDGE_CFG, backoff=pipe.Backoff(sleep=lambda _s: None)
+    )
     verify("failures" not in got and "exhausted" not in got)
 
 
@@ -90,7 +96,9 @@ def test_stderr_tail_is_bounded_and_the_provider_key_is_removed(
 ) -> None:
     noisy = "x" * 5000 + " key=tok-secret-1 end"
     _script(monkeypatch, [(1, "nope", noisy)])
-    got = pipe.judge_one(tmp_path, JUDGE_RECORD, TASKS, JUDGE_CFG, sleep=lambda _s: None)
+    got = pipe.judge_one(
+        tmp_path, JUDGE_RECORD, TASKS, JUDGE_CFG, backoff=pipe.Backoff(sleep=lambda _s: None)
+    )
     tail = got["failures"][0]["stderr_tail"]
     verify(len(tail) <= pipe.STDERR_TAIL)
     verify("tok-secret-1" not in tail and tail.endswith("key=[redacted] end"))
@@ -103,10 +111,22 @@ def test_sleep_runs_between_attempts_only_and_grows(
     _script(monkeypatch, [(1, "nope", "")])
     cfg = {"judge": {**JUDGE_CFG["judge"], "max_attempts": 4}}
     waits: list[float] = []
-    pipe.judge_one(tmp_path, JUDGE_RECORD, TASKS, cfg, sleep=waits.append, rand=lambda: 1.0)
+    pipe.judge_one(
+        tmp_path,
+        JUDGE_RECORD,
+        TASKS,
+        cfg,
+        backoff=pipe.Backoff(sleep=waits.append, rand=lambda: 1.0),
+    )
     verify_equal(waits, [2.0, 4.0, 8.0])
     waits.clear()
-    pipe.judge_one(tmp_path, JUDGE_RECORD, TASKS, cfg, sleep=waits.append, rand=lambda: 0.0)
+    pipe.judge_one(
+        tmp_path,
+        JUDGE_RECORD,
+        TASKS,
+        cfg,
+        backoff=pipe.Backoff(sleep=waits.append, rand=lambda: 0.0),
+    )
     verify_equal(waits, [1.0, 2.0, 4.0])
 
 
@@ -116,10 +136,12 @@ def test_no_sleep_after_a_first_success_or_with_one_attempt(
 ) -> None:
     waits: list[float] = []
     _script(monkeypatch, [(0, _stdout(passed=True), "")])
-    pipe.judge_one(tmp_path, JUDGE_RECORD, TASKS, JUDGE_CFG, sleep=waits.append)
+    pipe.judge_one(
+        tmp_path, JUDGE_RECORD, TASKS, JUDGE_CFG, backoff=pipe.Backoff(sleep=waits.append)
+    )
     _script(monkeypatch, [(1, "nope", "")])
     one = {"judge": {**JUDGE_CFG["judge"], "max_attempts": 1}}
-    pipe.judge_one(tmp_path, JUDGE_RECORD, TASKS, one, sleep=waits.append)
+    pipe.judge_one(tmp_path, JUDGE_RECORD, TASKS, one, backoff=pipe.Backoff(sleep=waits.append))
     verify_equal(waits, [])
 
 

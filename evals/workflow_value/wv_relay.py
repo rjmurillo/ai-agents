@@ -26,13 +26,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 from urllib.parse import urlsplit
 
+from . import wv_jail
 from . import wv_relay_launcher as launcher
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
     from collections.abc import Generator
 
-JAIL_DIR = "/tmp/wv"  # the jail mounts a fresh tmpfs at /tmp, so this is jail data
+JAIL_DIR = wv_jail.RELAY_JAIL_DIR
 SOCKET_NAME = "relay.sock"
 LAUNCHER_NAME = "launcher.py"
 IN_JAIL_PORT = 18319

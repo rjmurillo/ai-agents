@@ -125,7 +125,7 @@ def test_the_served_stub_reads_only_what_the_client_sent(
     monkeypatch.setenv("WV_ROOT", str(box.root))
     monkeypatch.setenv(wv_forge_entry.BINDS_ENV, "[]")
     monkeypatch.setattr(gh_stub_store, "CI_WRAP", None)
-    monkeypatch.setattr(gh_stub_remote, "ACTIVE", None)
+    monkeypatch.setattr(gh_stub_remote.STATE, "remote", None)
     out = wv_forge_entry.serve_call(
         json.dumps({"argv": ["pr", "comment", "7", "--body-file", str(secret)], "inputs": {}})
     )

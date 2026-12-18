@@ -64,21 +64,31 @@ def bridge(left: socket.socket, right: socket.socket, idle_s: float) -> None:
     reading = set(peers)
     selector = selectors.DefaultSelector()
     try:
-        for sock in peers:
-            sock.setblocking(False)
-            selector.register(sock, selectors.EVENT_READ)
-        while reading:
-            events = selector.select(timeout=idle_s)
-            if not events:
-                return
-            for key, _ in events:
-                _move(key.fileobj, peers, reading, selector, idle_s)
+        _copy_until_done(selector, peers, reading, idle_s)
     except OSError:
         return
     finally:
         selector.close()
         left.close()
         right.close()
+
+
+def _copy_until_done(
+    selector: selectors.BaseSelector,
+    peers: dict[socket.socket, socket.socket],
+    reading: set[socket.socket],
+    idle_s: float,
+) -> None:
+    """Register both sockets, then move chunks until both ended or `idle_s` passes in silence."""
+    for sock in peers:
+        sock.settimeout(0.0)  # a zero timeout is the non-blocking mode
+        selector.register(sock, selectors.EVENT_READ)
+    while reading:
+        events = selector.select(timeout=idle_s)
+        if not events:
+            return
+        for key, _ in events:
+            _move(key.fileobj, peers, reading, selector, idle_s)
 
 
 def _move(

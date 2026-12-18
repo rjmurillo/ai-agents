@@ -131,7 +131,9 @@ def _lean_against_toolkit(tokens: int, band: wv_score.Band) -> str:
         ("claude", "lean", "t1"): _gated_cost(tokens),
         ("claude", "toolkit", "t1"): _gated_cost(1000),
     }
-    cells = wv_report_cells.cells_of(costs, {"claude": ["base", "toolkit", "lean"]}, band, ["t1"])
+    cells = wv_report_cells.cells_of(
+        costs, {"claude": ["base", "toolkit", "lean"]}, band, wv_report_cells.Scope(["t1"])
+    )
     holds = {"holds": True, "no_reading": [], "readings": {"t1": 0}, "missing": []}
     held = wv_report_cells.pair_evidence(cfg, cells._replace(aa={"claude": holds}), ["t1"])
     if held is None:

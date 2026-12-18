@@ -100,7 +100,7 @@ class Console(Store):
     def read_text(self, p: str) -> str:
         """Return the text of the file `p`, `-` for standard input.
 
-        A served call (`gh_stub_remote.ACTIVE`) reads only what the client sent. A plain call
+        A served call (`gh_stub_remote.STATE.remote`) reads only what the client sent. A plain call
         reads the file, and only inside the sandbox or the temp folder.
 
         Returns:
@@ -109,7 +109,7 @@ class Console(Store):
         Raises:
             StubError: When the file is outside the allowed folders or cannot be read.
         """
-        remote = gh_stub_remote.ACTIVE
+        remote = gh_stub_remote.STATE.remote
         if remote is not None:
             return self._read_sent(remote, p)
         path = (Path.cwd() / p).resolve()

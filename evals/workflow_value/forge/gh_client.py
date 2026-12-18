@@ -13,11 +13,11 @@ from __future__ import annotations
 import json
 import os
 import socket
-import subprocess
 import sys
 import time
 from pathlib import Path
 
+from . import runner
 from .gh_stub_args import Args
 
 SOCKET_ENV = "WV_FORGE_SOCKET"
@@ -116,6 +116,20 @@ def _receive(conn: socket.socket) -> bytes:
         parts.append(chunk)
 
 
+def _exchange(path: str, payload: bytes) -> bytes:
+    """Send `payload` to the socket at `path`, close the write side, and read the reply.
+
+    Returns:
+        The bytes of the reply.
+    """
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+        conn.settimeout(CONNECT_SECONDS)
+        conn.connect(path)
+        conn.sendall(payload)
+        conn.shutdown(socket.SHUT_WR)
+        return _receive(conn)
+
+
 def call(path: str, request: dict[str, object]) -> dict[str, object]:
     """Send one request to the server at `path` and return its reply.
 
@@ -131,12 +145,7 @@ def call(path: str, request: dict[str, object]) -> dict[str, object]:
         msg = f"the request is {len(payload)} bytes, over the limit of {MAX_REQUEST}"
         raise ClientError(msg)
     try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
-            conn.settimeout(CONNECT_SECONDS)
-            conn.connect(path)
-            conn.sendall(payload)
-            conn.shutdown(socket.SHUT_WR)
-            raw = _receive(conn)
+        raw = _exchange(path, payload)
     except OSError as exc:
         msg = f"cannot reach the forge at {path}: {exc}"
         raise ClientError(msg) from exc
@@ -159,10 +168,10 @@ def _run_deferred(argv: list[str]) -> int:
         `FAILED` when it runs past the time limit.
     """
     try:
-        return subprocess.run(argv, check=False, timeout=DEFERRED_SECONDS).returncode
+        return runner.run_attached(argv, timeout=DEFERRED_SECONDS).returncode
     except FileNotFoundError:
         return SHELL_NOT_FOUND
-    except subprocess.TimeoutExpired:
+    except runner.RunTimeout:
         return FAILED
 
 
