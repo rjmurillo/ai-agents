@@ -200,3 +200,47 @@ def test_an_identity_comment_does_not_hide_a_state_comment_beside_it(extra: str)
 )
 def test_a_lone_identity_comment_passes_even_with_a_state_word_in_its_key(extra: str) -> None:
     expect_equal(validate_issue.validate(build(extra=extra)).errors, [])
+
+
+def _target(text: str) -> str:
+    return build(fix_target=f"## Fix target\n\n{text}\n")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "codebase: scripts/a.py\nskill files: skills/example/SKILL.md",
+        "codebase: scripts/a.py\n\nmodel routing: use the cheaper model",
+        "codebase: scripts/a.py\n- skill files: skills/example/SKILL.md",
+        "codebase: scripts/a.py\n* factory definition: the loop",
+        "codebase: scripts/a.py\ncodebase: scripts/b.py",
+    ],
+)
+def test_a_second_fix_target_is_refused(text: str) -> None:
+    errors = _errors(_target(text))
+    expect(_has_error(errors, "more than one target"), str(errors))
+
+
+def test_a_second_fix_target_under_a_repeated_heading_is_refused() -> None:
+    body = build(fix_target="## Fix target\n\ncodebase: scripts/a.py\n\n")
+    body += "## Fix target\n\nskill files: skills/example/SKILL.md\n"
+    errors = _errors(body)
+    expect(_has_error(errors, "more than one target"), str(errors))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "codebase: scripts/a.py",
+        "codebase: scripts/a.py\nSee the Evidence section for the failing run.",
+        "codebase: scripts/a.py\n\nThe codebase: part is the fix, not a second target.",
+        "environment and runner config: .github/workflows/ci.yml\nskill files are untouched",
+    ],
+)
+def test_one_fix_target_with_unrelated_lines_stays_valid(text: str) -> None:
+    expect_equal(validate_issue.validate(_target(text)).errors, [])
+
+
+def test_the_first_line_still_has_to_be_a_target() -> None:
+    errors = _errors(_target("see below\ncodebase: scripts/a.py"))
+    expect(_has_error(errors, "Fix target must be"), str(errors))

@@ -19,3 +19,10 @@ def test_a_finding_with_record_ids_keeps_the_ids_line_and_no_key_line() -> None:
     body = issue_body(hub_finding(ids=["s1", "s2"]), WINDOW)
     expect("- Record ids: `s1`, `s2`" in body, body)
     expect("Finding key" not in body, "a key line was added beside the ids")
+
+
+def test_a_fix_detail_with_line_breaks_cannot_name_a_second_target() -> None:
+    finding = hub_finding(fix_detail="scripts/a.py\nskill files: skills/x/SKILL.md")
+    body = issue_body(finding, WINDOW)
+    expect("scripts/a.py skill files: skills/x/SKILL.md" in body, body)
+    expect_conforms(finding)

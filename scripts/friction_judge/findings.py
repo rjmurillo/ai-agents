@@ -338,7 +338,8 @@ def _fix_detail(finding: Finding) -> str:
     # stops every filing in the cycle. A scorer stage can be blank, so fall back to
     # the finding's source and title.
     if finding.fix_detail.strip():
-        return finding.fix_detail
+        # One line: a second line that reads "<target>: ..." would name a second fix target.
+        return " ".join(finding.fix_detail.split())
     return " ".join(f"{finding.source}: {finding.title}".split()).rstrip(":").strip() or "unknown"
 
 

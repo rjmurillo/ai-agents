@@ -322,15 +322,26 @@ def _check_root_cause(sections: dict[str, list[str]]) -> list[str]:
     return []
 
 
+def _target_of(line: str) -> str | None:
+    # The fix target a line names, with an optional list bullet, or None for any other line.
+    text = re.sub(r"^[-*]\s+", "", line)
+    return next((t for t in FIX_TARGETS if text.startswith(f"{t}: ")), None)
+
+
 def _check_fix_target(sections: dict[str, list[str]]) -> list[str]:
     if "Fix target" not in sections:
         return ["missing section: ## Fix target"]
     lines = _nonblank(sections["Fix target"])
     first = lines[0] if lines else ""
-    for target in FIX_TARGETS:
-        if first.startswith(f"{target}: ") and first[len(target) + 2 :].strip():
-            return []
-    return [f"Fix target must be '<target>: <detail>' with target one of: {', '.join(FIX_TARGETS)}"]
+    shape = f"Fix target must be '<target>: <detail>' with target one of: {', '.join(FIX_TARGETS)}"
+    if not any(first.startswith(f"{t}: ") and first[len(t) + 2 :].strip() for t in FIX_TARGETS):
+        return [shape]
+    # The section reads as one target. A second entry, in the same section or merged in from
+    # a repeated heading, would leave the parsers to pick one.
+    extra = [line for line in lines[1:] if _target_of(line)]
+    if extra:
+        return [f"Fix target names more than one target, keep one: {extra[0]}"]
+    return []
 
 
 def _check_native_state(body: str) -> list[str]:
