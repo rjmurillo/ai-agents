@@ -103,7 +103,7 @@ class _Given(NamedTuple):
 def _blocks(ev: Evidence, given: _Given) -> dict[str, list[str]]:
     """Build every section of the report as lines, in the order of the one-text report.
 
-    The keys are `coverage`, `summary`, `verdict`, `splits` (with given.splits only), `method`,
+    The keys are `coverage`, `summary`, `verdict`, `splits` (with splits only), `method`,
     one `harness <name>` per harness, `routing`, `validity`, `discards`, `breakdown`
     (when the rows have token parts), and `limits`.
 

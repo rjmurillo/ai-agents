@@ -100,7 +100,7 @@ def test_check_ready_names_a_server_that_does_not_answer(
 ) -> None:
     def refuse(*_a: Json) -> Doc:
         msg = "no socket"
-        raise RuntimeError(msg)
+        raise gh_client.ClientError(msg)
 
     monkeypatch.setattr(gh_client, "call", refuse)
     with pytest.raises(HarnessError, match="the forge server does not answer: no socket"):

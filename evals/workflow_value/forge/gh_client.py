@@ -34,6 +34,14 @@ FAILED = 1
 SHELL_NOT_FOUND = 127
 
 
+class ClientError(Exception):
+    """The client could not complete a call. The message goes to standard error."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
 def candidates(argv: list[str]) -> list[str]:
     """Return the paths that the stub may read for `argv`, as the call wrote them.
 
@@ -103,7 +111,7 @@ def _receive(conn: socket.socket) -> bytes:
         The bytes of the reply, read to the end of the stream.
 
     Raises:
-        RuntimeError: When the reply is late or too large.
+        ClientError: When the reply is late or too large.
     """
     deadline = time.monotonic() + REPLY_SECONDS
     parts: list[bytes] = []
@@ -112,7 +120,7 @@ def _receive(conn: socket.socket) -> bytes:
         left = deadline - time.monotonic()
         if left <= 0:
             msg = "the forge did not answer in time"
-            raise RuntimeError(msg)
+            raise ClientError(msg)
         conn.settimeout(left)
         chunk = conn.recv(CHUNK)
         if not chunk:
@@ -120,7 +128,7 @@ def _receive(conn: socket.socket) -> bytes:
         size += len(chunk)
         if size > MAX_REPLY:
             msg = "the forge reply is too large"
-            raise RuntimeError(msg)
+            raise ClientError(msg)
         parts.append(chunk)
 
 
@@ -145,28 +153,27 @@ def call(path: str, request: Doc) -> Doc:
         The reply, a JSON object.
 
     Raises:
-        RuntimeError: When the server is not reachable, the request is too large, or the reply
-            is late, too large, or not JSON.
-        TypeError: When the reply is JSON and not an object.
+        ClientError: When the server is not reachable, the request is too large, or the reply
+            is late, too large, not JSON, or JSON and not an object.
     """
     payload = json.dumps(request).encode("utf-8")
     if len(payload) > MAX_REQUEST:
         msg = f"the request is {len(payload)} bytes, over the limit of {MAX_REQUEST}"
-        raise RuntimeError(msg)
+        raise ClientError(msg)
     try:
         raw = _exchange(path, payload)
     except OSError as exc:
         msg = f"cannot reach the forge at {path}: {exc}"
-        raise RuntimeError(msg) from exc
+        raise ClientError(msg) from exc
     try:
         reply = json.loads(raw)
     except ValueError as exc:
         msg = "the forge reply is not JSON"
-        raise RuntimeError(msg) from exc
-    if not isinstance(reply, dict):
-        msg = "the forge reply is not a JSON object"
-        raise TypeError(msg)
-    return reply
+        raise ClientError(msg) from exc
+    if isinstance(reply, dict):
+        return reply
+    msg = "the forge reply is not a JSON object"
+    raise ClientError(msg)
 
 
 def run_deferred(argv: list[str]) -> int:
@@ -194,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
     path = os.environ.get(SOCKET_ENV, DEFAULT_SOCKET)
     try:
         reply = call(path, {"argv": args, "inputs": gather(args)})
-    except (RuntimeError, TypeError) as exc:
+    except ClientError as exc:
         sys.stderr.write(f"gh: {exc}\n")
         return FAILED
     sys.stdout.write(str(reply.get("stdout", "")))

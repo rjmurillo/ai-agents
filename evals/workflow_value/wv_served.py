@@ -37,7 +37,7 @@ COUNTS = ("tokens", "errors")
 
 
 def _is_count(value: Json) -> bool:
-    return isinstance(value, int) and not isinstance(value, (bool,)) and value >= 0
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
 def _entry(row: Json, where: str) -> tuple[str, Doc]:

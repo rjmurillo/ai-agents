@@ -229,9 +229,10 @@ def test_a_check_that_did_not_report_fails_closed(tmp_path: Path) -> None:
     verify("did not report" in got[1].detail)
 
 
-def test_a_passed_flag_that_is_not_true_fails_closed(tmp_path: Path) -> None:
+@pytest.mark.parametrize("flag", ["yes", 1, 1.0, [True]])
+def test_a_passed_flag_that_is_not_true_fails_closed(tmp_path: Path, flag: Json) -> None:
     got = wv_isolation_probe.build_checks(
-        ["egress.relay"], {"egress.relay": {"passed": "yes"}}, tmp_path
+        ["egress.relay"], {"egress.relay": {"passed": flag}}, tmp_path
     )
     verify(not got[0].passed)
 

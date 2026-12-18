@@ -333,7 +333,7 @@ def build_checks(names: list[str], results: Doc, root: Path) -> tuple[Check, ...
                 Check(name, passed=False, detail="the probe program did not report this check")
             )
             continue
-        passed, detail = found.get("passed") == 1, str(found.get("detail", ""))[:DETAIL_LIMIT]
+        passed, detail = found.get("passed") is True, str(found.get("detail", ""))[:DETAIL_LIMIT]
         if name == script.FORGE_CALL and passed and not forge_logged(root):
             passed, detail = False, "the call reached no entry in the call log of the forge server"
         checks.append(Check(name, passed=passed, detail=detail))

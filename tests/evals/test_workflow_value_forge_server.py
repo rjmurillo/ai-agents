@@ -183,9 +183,9 @@ def test_a_request_that_is_not_json_gets_an_error_reply(box: Box) -> None:
 def test_the_client_refuses_an_oversized_request_and_reports_a_missing_server(
     tmp_path: Path,
 ) -> None:
-    with pytest.raises(RuntimeError, match="over the limit"):
+    with pytest.raises(gh_client.ClientError, match="over the limit"):
         gh_client.call(str(tmp_path / "none.sock"), {"argv": ["x" * gh_client.MAX_REQUEST]})
-    with pytest.raises(RuntimeError, match="cannot reach"):
+    with pytest.raises(gh_client.ClientError, match="cannot reach"):
         gh_client.call(str(tmp_path / "none.sock"), {"argv": []})
 
 

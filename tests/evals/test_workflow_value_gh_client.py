@@ -105,7 +105,7 @@ def test_call_refuses_a_reply_that_is_not_a_json_object(
     sock_path: str, raw: bytes, message: str
 ) -> None:
     thread = _serve(sock_path, raw)
-    with pytest.raises((RuntimeError, TypeError), match=message):
+    with pytest.raises(gh_client.ClientError, match=message):
         gh_client.call(sock_path, {"argv": []})
     thread.join(2)
 
@@ -115,7 +115,7 @@ def test_call_refuses_a_reply_over_the_size_limit(
 ) -> None:
     monkeypatch.setattr(gh_client, "MAX_REPLY", 10)
     thread = _serve(sock_path, b"x" * 100)
-    with pytest.raises(RuntimeError, match="too large"):
+    with pytest.raises(gh_client.ClientError, match="too large"):
         gh_client.call(sock_path, {"argv": []})
     thread.join(2)
 
@@ -125,7 +125,7 @@ def test_call_refuses_a_reply_that_comes_after_the_deadline(
 ) -> None:
     monkeypatch.setattr(gh_client, "REPLY_SECONDS", -1.0)
     thread = _serve(sock_path, b"{}")
-    with pytest.raises(RuntimeError, match="did not answer in time"):
+    with pytest.raises(gh_client.ClientError, match="did not answer in time"):
         gh_client.call(sock_path, {"argv": []})
     thread.join(2)
 
@@ -167,7 +167,7 @@ def test_main_prints_the_reply_and_returns_its_code(
 def test_main_reports_a_client_error_with_code_1(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code, _out, err = _main(monkeypatch, RuntimeError("no server"), capsys)
+    code, _out, err = _main(monkeypatch, gh_client.ClientError("no server"), capsys)
     verify_equal((code, err), (gh_client.FAILED, "gh: no server\n"))
 
 

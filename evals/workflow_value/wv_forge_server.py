@@ -210,12 +210,12 @@ def check_ready(forge: ForgePlan) -> None:
     descriptor = os.open(forge.folder, os.O_RDONLY | os.O_DIRECTORY)
     try:
         reply = gh_client.call(f"/proc/self/fd/{descriptor}/{SOCKET_NAME}", {"ping": True})
-    except (RuntimeError, TypeError) as exc:
+    except gh_client.ClientError as exc:
         msg = f"the forge server does not answer: {exc}"
         raise HarnessError(msg) from exc
     finally:
         os.close(descriptor)
-    if not reply.get("ok"):
+    if reply.get("ok") is not True:
         msg = f"the forge server cannot serve a call: {reply}"
         raise HarnessError(msg)
 
