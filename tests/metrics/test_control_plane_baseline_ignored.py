@@ -104,6 +104,25 @@ def test_linked_worktree_excludes_ignored_virtual_environment(repo: Path, tmp_pa
     assert cpb._validator_count(linked) == 4
 
 
+def test_subdirectory_of_checkout_uses_checkout_ignore_rules(repo: Path) -> None:
+    """A ``--repo`` inside a checkout has no ``.git`` entry but is still in git."""
+    _write(repo, "pkg/scripts/validate_pkg.py")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "nested package")
+    _write(repo, "pkg/" + _IGNORED_DEPENDENCY)
+    assert not (repo / "pkg" / ".git").exists()
+    assert git(repo, "status", "--porcelain").stdout == ""
+    assert cpb._validator_count(repo / "pkg") == 1
+
+
+def test_matching_follows_platform_case_rule_like_path_glob(repo: Path) -> None:
+    """``Path.glob`` is case-sensitive on POSIX and case-insensitive on Windows."""
+    upper = repo / "scripts" / "Validate_upper.py"
+    _write(repo, "scripts/Validate_upper.py")
+    glob_matches_upper = upper in set((repo / "scripts").glob("validate_*.py"))
+    assert cpb._validator_count(repo) == 4 + int(glob_matches_upper)
+
+
 def test_git_failure_inside_checkout_raises_runtime_error(tmp_path: Path) -> None:
     """A broken ``.git`` is a measurement error, not a silent fallback to a glob."""
     _write(tmp_path, ".git", "gitdir: /nonexistent/path\n")

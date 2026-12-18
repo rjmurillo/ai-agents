@@ -243,18 +243,43 @@ def _claude_hooks(repo: Path, exclusions: Exclusions) -> tuple[dict[str, int], i
 VALIDATOR_GLOBS = ("check_*.py", "checks_*.py", "validate_*.py")
 
 
+def _in_git_work_tree(repo: Path) -> bool:
+    """Return whether ``repo`` is a checkout root or a directory inside one.
+
+    A ``.git`` entry (a directory, or a file in a linked worktree) is
+    enough. Otherwise git decides, so a ``--repo`` that names a
+    subdirectory of a checkout still uses the checkout's ignore rules.
+    """
+    if (repo / ".git").exists():
+        return True
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--is-inside-work-tree"],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("git rev-parse --is-inside-work-tree timed out") from exc
+    return result.returncode == 0 and result.stdout.strip() == "true"
+
+
 def _scripts_files(repo: Path, scripts_dir: Path) -> list[Path]:
     """List the files under ``scripts/`` that the measurement may count.
 
     In a git checkout, ask git for tracked and untracked files minus the
     ignored ones (issue #8171). A recursive glob also walked an ignored
     virtual environment that the CONTRIBUTING.md setup creates, so
-    ``uv sync`` changed the count on a clean tree. Outside a checkout
-    (``.git`` absent; a linked worktree holds a ``.git`` file), no ignore
-    rules apply, so every file under ``scripts/`` is listed. A git failure
-    inside a checkout raises ``RuntimeError``, as ``_git_output`` does.
+    ``uv sync`` changed the count on a clean tree. Outside a checkout no
+    ignore rules apply, so every file under ``scripts/`` is listed. A git
+    failure inside a checkout raises ``RuntimeError``, as ``_git_output``
+    does.
     """
-    if not (repo / ".git").exists():
+    if not _in_git_work_tree(repo):
         return [p for p in scripts_dir.rglob("*") if p.is_file()]
     listed = _git_output(
         repo,
@@ -282,7 +307,9 @@ def _validator_count(repo: Path) -> int:
         parts = path.relative_to(scripts_dir).parts
         if "tests" in parts or "__pycache__" in parts:
             continue
-        if any(fnmatch.fnmatchcase(path.name, pattern) for pattern in VALIDATOR_GLOBS):
+        # fnmatch, not fnmatchcase: the same case rule as the Path.glob it
+        # replaced (case-insensitive on Windows, case-sensitive on POSIX).
+        if any(fnmatch.fnmatch(path.name, pattern) for pattern in VALIDATOR_GLOBS):
             count += 1
     return count
 
