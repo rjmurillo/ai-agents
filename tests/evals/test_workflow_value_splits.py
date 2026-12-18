@@ -23,6 +23,11 @@ NO_EVIDENCE = (
     " The `judgment` tracks of the toolkit arm: none."
     " Under the second rater's tags the `judgment` reading is none."
 )
+# ADR-132 rule 7: a gate line with evidence names the source of the gate and its owner.
+SOURCE = (
+    " Source of the gate: the brief for the runs. Owner: the owner of the release decision"
+    " (ADR-132 rule 7), who decides the release."
+)
 MINI: Doc = {
     "task_tags": {
         "review/a": {"tag": "judgment", "reason": "r"},
@@ -168,7 +173,7 @@ def test_release_gate_is_met_by_a_judgment_win() -> None:
     verify_equal(
         line,
         "Release gate: met. The toolkit arm wins on `judgment` tasks on claude. "
-        "A `judgment` win is the release-grade evidence." + NO_EVIDENCE,
+        "A `judgment` win is the release-grade evidence." + NO_EVIDENCE + SOURCE,
     )
 
 
@@ -221,7 +226,8 @@ def test_release_gate_with_no_win_and_with_no_reading() -> None:
         verify_equal(
             line,
             "Release gate: not met. The lean arm wins on neither `judgment` nor `procedure` tasks."
-            + NO_EVIDENCE,
+            + NO_EVIDENCE
+            + SOURCE,
         )
 
 

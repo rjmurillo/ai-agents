@@ -60,6 +60,13 @@ def _gate_evidence(extra: GateExtra) -> str:
     )
 
 
+# ADR-132 rule 7: the report names the source of the gate and its owner.
+GATE_SOURCE = (
+    " Source of the gate: the brief for the runs. Owner: the owner of the release decision"
+    " (ADR-132 rule 7), who decides the release."
+)
+
+
 def _not_met(arm: str, procedure: str, loss: str, *, unread: bool) -> str:
     """Write the gate line of a gate that is not met.
 
@@ -121,9 +128,9 @@ def release_gate(
         where = found[JUDGMENT, wv_score.WINS]
         return (
             f"Release gate: met. The {arm} arm wins on `judgment` tasks on {where}.{loss} "
-            f"A `judgment` win is the release-grade evidence.{evidence}"
+            f"A `judgment` win is the release-grade evidence.{evidence}{GATE_SOURCE}"
         )
     cells = [per[JUDGMENT] for per in readings.values() if JUDGMENT in per]
     unread = bool(cells) and all(r.verdict == wv_score.NO_READING for r in cells)
     line = _not_met(arm, found[PROCEDURE, wv_score.WINS], loss, unread=unread)
-    return line + evidence
+    return line + evidence + GATE_SOURCE

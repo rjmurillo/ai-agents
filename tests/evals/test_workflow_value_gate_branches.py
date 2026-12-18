@@ -202,7 +202,7 @@ def gate_facts(line: str, extra: wv_splits_gate.GateExtra) -> Doc:
     Returns:
         The facts, as lists of plain values.
     """
-    facts, rest = _head(line)
+    facts, rest = _head(line.removesuffix(SOURCE))
     if not rest:
         return facts
     tail = re.search(SECOND, rest)
@@ -235,6 +235,20 @@ def line_and_extra(name: str) -> tuple[str, wv_splits_gate.GateExtra]:
     controls = wv_report_gate.aa_controls(costs, harnesses, sorted(tasks["tracks"]), band)
     extra = wv_report_gate.gate_extra(rows, harnesses, splits, band, controls)
     return wv_report_gate.release_gate_line(rows, cfg, tasks, splits), extra
+
+
+SOURCE = (
+    " Source of the gate: the brief for the runs. Owner: the owner of the release decision"
+    " (ADR-132 rule 7), who decides the release."
+)
+
+
+@pytest.mark.parametrize("name", sorted(_golden()))
+def test_a_gate_line_with_evidence_names_its_source_and_owner(name: str) -> None:
+    line, _extra = line_and_extra(name)
+    facts = _golden()[name]
+    verify_equal(line.endswith(SOURCE), facts["state"] != "no reading")
+    verify_equal(line.count("Source of the gate"), int(facts["state"] != "no reading"))
 
 
 @pytest.mark.parametrize("name", sorted(_golden()))

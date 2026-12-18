@@ -28,7 +28,13 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from evals.workflow_value import wv_report, wv_report_cells, wv_report_gate, wv_splits
+from evals.workflow_value import (
+    wv_report,
+    wv_report_cells,
+    wv_report_gate,
+    wv_splits,
+    wv_splits_gate,
+)
 from tests.evals.workflow_value_support import registered
 from tests.require_support import require as verify
 
@@ -107,7 +113,10 @@ def run1_evidence(rows: list[Doc]) -> Doc:
             part.pop(name)
     plain["scored"] = [place[id(row)] for row in evidence.scored]
     gate_line = evidence.tags.gate_line if evidence.tags else ""
-    plain["tags"]["gate_line"] = GATE_TOKEN.findall(gate_line)
+    # The source and owner sentence is the same text for every run. It adds no verdict word.
+    plain["tags"]["gate_line"] = GATE_TOKEN.findall(
+        gate_line.removesuffix(wv_splits_gate.GATE_SOURCE)
+    )
     return plain
 
 
