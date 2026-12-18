@@ -88,16 +88,20 @@ def test_a_probe_with_agent_and_trust_is_a_config_error(
         pytest.fail(f"exit {code}, or a root was built")
 
 
-def test_a_paid_probe_pass_is_refused_when_the_owner_read_guard_refuses(
+def test_a_paid_probe_pass_is_refused_when_the_tree_guard_refuses(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(run, "REPO", _repo(tmp_path))
-    monkeypatch.setattr(run, "owner_read_refusal", lambda *_a, **_k: "owner has not read")
+    monkeypatch.setattr(
+        run,
+        "owner_read_refusal",
+        lambda *_a, **_k: "uncommitted or untracked changes: src/claude/agents/qa.md",
+    )
     monkeypatch.setattr(run, "_skills_run", _no_runner)
     argv = [a for a in _argv(tmp_path, "--agent", "qa", "--probe") if a != "--dry-run"]
     code = run.main(argv)
     err = capsys.readouterr().err
-    if code != run.EXIT_CONFIG or "a paid pass is refused: owner has not read" not in err:
+    if code != run.EXIT_CONFIG or "a paid pass is refused: uncommitted or untracked" not in err:
         pytest.fail(f"exit {code}, stderr {err!r}")
     if (tmp_path / "work/root").exists():
         pytest.fail("the wrapper built a root for a refused paid probe")

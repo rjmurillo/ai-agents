@@ -11,7 +11,7 @@ keeps the cost ceiling, `--no-publish`, and the ledger logic in one place.
     python3 evals/agents/run.py --agent qa --probe --out ~/src/scratch/plugin-eval/a3 ...
 
 The cost line goes to `evals/agents/ledger.jsonl`, labeled `agent:<name>`. A paid pass (no
-`--dry-run`) needs an owner read (`owner_read_refusal`). Host flags go after `--`.
+`--dry-run`) runs the tree and staging guard (`owner_read_refusal`). Host flags go after `--`.
 
 A paid `--agent` pass also writes `<out>/aggregate-result.json`: the host result with each
 with-arm run class stored under `skilloptClass` (ADR-057 Amendment 2026-12-02), read from the
@@ -22,7 +22,7 @@ trace is stored as `unknown`. The pass exits 3 when the file cannot be written.
 `--probe` (with `--agent`, not `--trust`) stages the same root as an agent pass, with the agent
 file kept under the staged plugin and the `agent` key removed from `settings.json` (ADR-057
 Amendment 2026-12-01 item 5). The pass measures the effect of selecting the agent. It keeps the
-`agent:<name>` ledger label, the owner-read refusal, `--keep-temp`, and the aggregate file. A
+`agent:<name>` ledger label, the paid-pass tree guard, `--keep-temp`, and the aggregate file. A
 probe result that is partial, does not say, or does not name every case of the agent (an `--only`
 prune) gets no aggregate, and the pass exits 3: `trust probe` scores only the cases present.
 
@@ -119,7 +119,7 @@ EXIT_OK: int = aggregate.EXIT_OK
 EXIT_FAILURE = 1
 EXIT_CONFIG = 2
 EXIT_EXTERNAL: int = aggregate.EXIT_EXTERNAL
-owner_read_refusal = guards.owner_read_refusal
+owner_read_refusal = guards.owner_read_refusal  # historical name, ADR-057 Amendment 2026-12-17
 
 
 def _stage_root(
