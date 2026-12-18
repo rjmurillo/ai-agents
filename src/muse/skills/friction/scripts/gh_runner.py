@@ -144,8 +144,12 @@ def _parse_data(script: str, text: str) -> Data:
     except (json.JSONDecodeError, KeyError, TypeError) as exc:
         detail = f"printed no usable envelope: {text.strip()[:300]}"
         raise GithubScriptError(script, detail, EXIT_EXTERNAL) from exc
-    if not success:
+    # "false" is a nonempty string and truthy: only the boolean true is a success.
+    if success is not True:
         detail = f"reported failure: {text.strip()[:300]}"
+        raise GithubScriptError(script, detail, EXIT_EXTERNAL)
+    if not isinstance(data, dict):
+        detail = f"answered success with Data that is not an object: {text.strip()[:300]}"
         raise GithubScriptError(script, detail, EXIT_EXTERNAL)
     return cast("Data", data)
 
@@ -157,7 +161,8 @@ def call_json(runner: Runner, script: str, args: Sequence[str]) -> Data:
         The ``Data`` object of the skill envelope, typed to the fields this skill reads.
 
     Raises:
-        GithubScriptError: non-zero exit, unparseable output, or ``Success`` false.
+        GithubScriptError: non-zero exit, unparseable output, ``Success`` other than the
+            boolean true, or ``Data`` that is not an object.
     """
     result = runner(script, [*args, "--output-format", "json"])
     if result.returncode != 0:
