@@ -99,9 +99,11 @@ def test_fix_target_map(key: str, friction_class: str, target: str) -> None:
 
 
 def test_a_fix_target_the_skill_does_not_list_would_fail_the_body() -> None:
-    body = issue_body(hub_finding(fix_detail=""), WINDOW)
+    body = issue_body(hub_finding(), WINDOW).replace(
+        "environment and runner config:", "an unlisted target:"
+    )
     result = check_body(body)
-    expect(not result.valid, "an empty fix detail passed the gate")
+    expect(not result.valid, "an unlisted fix target passed the gate")
     expect(any("Fix target" in e for e in result.errors), f"errors: {result.errors}")
 
 
@@ -164,3 +166,19 @@ def test_a_newline_in_the_scorer_reason_does_not_start_a_bare_line() -> None:
 def test_a_hub_cause_is_not_quoted() -> None:
     body = issue_body(hub_finding(root_cause="plain cause"), WINDOW)
     expect("\nplain cause\n" in body, "a non-scorer cause was quoted")
+
+
+@pytest.mark.parametrize("stage", ["", "   ", "\n\t"])
+def test_a_blank_scorer_stage_still_gives_a_body_that_validates(stage: str) -> None:
+    finding = _scorer_finding("Run pytest before push.")
+    finding = Finding.from_dict({**finding.to_dict(), "fix_detail": stage})
+    body = issue_body(finding, WINDOW)
+    result = check_body(body)
+    expect(result.valid, f"a blank stage stalled the gate: {result.errors}")
+    target = body.rstrip("\n").splitlines()[-1]
+    expect(target.endswith(f"scorer:factory-efficiency: {finding.title}"), target)
+
+
+def test_a_fix_detail_with_text_is_written_unchanged() -> None:
+    body = issue_body(_scorer_finding("cause"), WINDOW)
+    expect_equal(body.rstrip("\n").splitlines()[-1], "skill files: implementer")

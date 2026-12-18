@@ -322,6 +322,15 @@ def _defang(line: str) -> str:
     return line.replace("<!--", "&lt;!--")
 
 
+def _fix_detail(finding: Finding) -> str:
+    # The validator refuses an empty detail after the fix target, and one such body
+    # stops every filing in the cycle. A scorer stage can be blank, so fall back to
+    # the finding's source and title.
+    if finding.fix_detail.strip():
+        return finding.fix_detail
+    return " ".join(f"{finding.source}: {finding.title}".split()).rstrip(":").strip() or "unknown"
+
+
 def issue_body(finding: Finding, window: tuple[str, str]) -> str:
     """Render the issue body to friction schema v1 (the ``friction`` skill).
 
@@ -364,7 +373,7 @@ def issue_body(finding: Finding, window: tuple[str, str]) -> str:
         "",
         "## Fix target",
         "",
-        f"{fix_target(finding.key, finding.friction_class)}: {finding.fix_detail}",
+        f"{fix_target(finding.key, finding.friction_class)}: {_fix_detail(finding)}",
     ]
     text = "\n".join([key_marker(finding.key), *(_defang(line) for line in lines)])
     return scrub_home(text) + "\n"
