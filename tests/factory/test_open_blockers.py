@@ -29,6 +29,7 @@ from tests.factory.factory_helpers import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from scripts.github_core.api import RepoInfo
@@ -42,7 +43,7 @@ def _rec(cycle: int, outcome: str, **fields: Json) -> CycleRecord:
     return cast("CycleRecord", base)
 
 
-def _with_blockers(counts: dict[int, int]) -> object:
+def _with_blockers(counts: dict[int, int]) -> Callable[[str, str, int], Issue]:
     def fetch(_owner: str, _repo: str, number: int) -> Issue:
         if number not in counts:
             raise LoopError(EXIT_EXTERNAL, "gh api failed")
@@ -107,7 +108,7 @@ def test_a_record_without_blocked_needs_no_read(monkeypatch: pytest.MonkeyPatch)
 
 
 def _append_blocked(tmp_path: Path, blocked: list[int]) -> int:
-    rec = _rec(1, "no-pr", worked=[], blocked=blocked)
+    rec = _rec(1, "no-pr", worked=[], blocked=cast("Json", blocked))
     return cli.main(["ledger", "--append", str(write_record(tmp_path, rec))])
 
 

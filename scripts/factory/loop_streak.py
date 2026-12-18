@@ -42,7 +42,7 @@ def blocked_candidates(records: Sequence[CycleRecord]) -> list[int]:
     """
     found: dict[int, None] = {}
     for record in sorted(records, key=itemgetter("cycle"), reverse=True):
-        if record["outcome"] in ("pr", "aborted"):
+        if record["outcome"] in {"pr", "aborted"}:
             break
         if is_blocked_only(record, record.get("blocked") or []):
             found.update(dict.fromkeys(record.get("blocked") or []))
