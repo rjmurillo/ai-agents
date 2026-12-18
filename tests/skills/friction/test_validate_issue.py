@@ -445,3 +445,29 @@ def test_scan_window_values_must_be_iso_8601(window: str, bad: str) -> None:
     header = f"Friction class: `timeout`. Source: `ci-runs`.\nScan window: {window}.\n"
     errors = _errors(build(header=header))
     expect(_has_error(errors, rf"not an ISO-8601 timestamp: {re.escape(bad)}"), str(errors))
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "<!--\nstate: blocked\n-->\n",
+        "<!--\nsource:human\nattempt 2\n-->\n",
+        "<!-- source:human\nblocked by the loop -->\n",
+        "<!-- unterminated\nstate: open\n",
+    ],
+)
+def test_a_multiline_html_comment_cannot_hide_a_state_word(extra: str) -> None:
+    errors = _errors(build(extra=extra))
+    expect(_has_error(errors, "HTML comment holds a state word"), str(errors))
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "The state remains unchanged. <!-- source:human -->\n",
+        "<!-- source:human -->\nThe attempt was blocked by weather, no issue involved.\n",
+        "<!--\nsource:human\n-->\nstate of the art\n",
+    ],
+)
+def test_prose_beside_a_comment_without_a_state_word_is_accepted(extra: str) -> None:
+    expect_equal(validate_issue.validate(build(extra=extra)).errors, [])

@@ -62,6 +62,8 @@ _BLOCKER_PROSE = re.compile(
     r"^\s*[-*]?\s*(blocked by|depends on|blocking|blocks)\b[^\n]*#\d+", re.IGNORECASE
 )
 _HTML_STATE = re.compile(r"blocked|attempt|state", re.IGNORECASE)
+# One comment span, across lines. An unterminated opener runs to the end of the body, as a renderer reads it.
+_HTML_COMMENT = re.compile(r"<!--(.*?)(?:-->|\Z)", re.DOTALL)
 _IDENTITY_LINE = re.compile(r"^\s*<!--\s*friction-key:.*-->\s*$")
 _ROUND_HALF = Fraction(1, 2)
 _ROUND_TENTH = Fraction(1, 20)
@@ -302,16 +304,18 @@ def _check_fix_target(sections: dict[str, list[str]]) -> list[str]:
 
 
 def _check_native_state(body: str) -> list[str]:
-    errors = []
-    for line in body.splitlines():
-        if _IDENTITY_LINE.match(line):
-            continue
-        if _BLOCKER_PROSE.match(line):
-            errors.append(
-                f"blocker or dependency recorded as prose ({NATIVE_STATE_ERROR}): {line.strip()}"
-            )
-        elif "<!--" in line and _HTML_STATE.search(line):
-            errors.append(f"HTML comment holds a state word ({NATIVE_STATE_ERROR}): {line.strip()}")
+    lines = [line for line in body.splitlines() if not _IDENTITY_LINE.match(line)]
+    errors = [
+        f"blocker or dependency recorded as prose ({NATIVE_STATE_ERROR}): {line.strip()}"
+        for line in lines
+        if _BLOCKER_PROSE.match(line)
+    ]
+    # Only text inside a comment span counts, so prose that says "state" beside a source
+    # marker passes, and a state word on the line after "<!--" does not.
+    for span in _HTML_COMMENT.finditer("\n".join(lines)):
+        if _HTML_STATE.search(span.group(1)):
+            shown = " ".join(span.group(0).split())
+            errors.append(f"HTML comment holds a state word ({NATIVE_STATE_ERROR}): {shown}")
     return errors
 
 
