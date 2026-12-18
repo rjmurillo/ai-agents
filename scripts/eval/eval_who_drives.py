@@ -28,6 +28,8 @@ Guards on `run`:
       CLAUDE_CODE_USE_* cloud switch): refuse (exit 4). Runs go through the
       CLI's subscription login only. Every call also passes
       `--setting-sources ""`, so no settings file can add an apiKeyHelper.
+    - `claude auth status` must report a claude.ai subscription login before
+      the first cell (exit 4).
     - `--ceiling-usd` is required and is a best-effort stop. Before each cell,
       stop (exit 1) when the spend so far, plus the most expensive cell so
       far, would pass it. One cell can still cost more than that estimate.
@@ -61,7 +63,7 @@ Exit codes:
       changes, a held lock, a resume with unknown cost, bad ceiling,
       unreadable or confounded runs)
     3 external (Claude CLI missing, or git HEAD unreadable)
-    4 auth (a metered credential is set)
+    4 auth (a metered credential is set, or no claude.ai subscription login)
 """
 
 from __future__ import annotations
@@ -88,6 +90,8 @@ if str(_EVAL_DIR) not in sys.path:
 # helpers. This eval imports that module and reuses them instead of copying them.
 cap = importlib.import_module("eval_skill_bootstrap_capability")
 parse_stream = importlib.import_module("_claude_stream").parse_stream
+# `claude auth status` reads the local login; it makes no model call.
+claude_login_probe = importlib.import_module("_cli_credential_sources").claude_login_probe
 process = cap.subprocess
 _PRECEDENT = vars(cap)
 gold_exposure = _PRECEDENT["_gold_exposure"]
@@ -695,6 +699,7 @@ def _preflight(args: argparse.Namespace) -> tuple[int, str]:
     Returns:
         The exit code and message of the refusal, or (0, "") when no guard refuses.
     """
+    claude = shutil.which("claude")
     metered = [name for name in METERED_ENV if os.environ.get(name)]
     metered += sorted(n for n in os.environ if n.startswith(CLOUD_SWITCH_PREFIX))
     refusals = [
@@ -712,9 +717,26 @@ def _preflight(args: argparse.Namespace) -> tuple[int, str]:
             "--ceiling-usd must be a positive, finite number",
         ),
         (args.reps < 1, 2, "--reps must be >= 1"),
-        (shutil.which("claude") is None, 3, "claude CLI not found"),
+        (claude is None, 3, "claude CLI not found"),
+        (
+            bool(claude) and not subscription_login(str(claude)),
+            4,
+            (
+                "`claude auth status` does not report a claude.ai subscription login. "
+                "Run `claude auth login` with the subscription account and run again."
+            ),
+        ),
     ]
     return next(((code, message) for hit, code, message in refusals if hit), (0, ""))
+
+
+def subscription_login(executable: str) -> bool:
+    """Check the CLI's active login before any cell. Tests replace this seam.
+
+    Returns:
+        True when `claude auth status` reports a claude.ai subscription login.
+    """
+    return bool(claude_login_probe(executable, os.environ))
 
 
 def _checkout_refusal(checkout: Path, tasks_path: Path, data: JsonObject) -> tuple[int, str]:

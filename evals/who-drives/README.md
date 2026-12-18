@@ -141,6 +141,12 @@ silent model fallback also counts as mixed models.
   subscription login (see `scripts/eval/_claude_cli.py`). The message names
   the variables, never their values. Unset them first. `--setting-sources ""`
   on every call keeps an `apiKeyHelper` in a settings file out of the run.
+- Before the first cell, `run` calls `claude auth status` (a local call, not a
+  model call) through `claude_login_probe` in
+  `scripts/eval/_cli_credential_sources.py`. It refuses (exit 4) unless the
+  CLI reports `loggedIn` with `authMethod` `claude.ai`. Managed (policy)
+  settings still apply to the CLI; if `auth status` reports another method,
+  stop and fix the profile before the smoke run.
 - `--ceiling-usd` is required, and it is a best-effort stop, not a hard limit.
   Before each cell, the run stops (exit 1) when the spend so far plus the most
   expensive cell so far would pass the ceiling. One cell can still cost more
@@ -228,4 +234,4 @@ python3 scripts/eval/eval_who_drives.py score --run-id <RUN_ID>
 | 1 | A cell errored, the ceiling stopped the run, a cost was missing, or `score` found errors or a gap |
 | 2 | Bad tasks file, gold exposure, HEAD not `base_commit`, local changes, a held lock, a resume with unknown cost, bad ceiling, or unreadable or confounded runs |
 | 3 | Claude CLI missing, or git HEAD unreadable |
-| 4 | A metered credential is set |
+| 4 | A metered credential is set, or `claude auth status` reports no claude.ai subscription login |

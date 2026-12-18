@@ -62,8 +62,13 @@ def _step(data: JsonObject, task_index: int, step_index: int) -> JsonObject:
     return steps[step_index]
 
 
+def _subscribed(_executable: str) -> bool:
+    return True
+
+
 @pytest.fixture(autouse=True)
 def _no_metered_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(wd, "subscription_login", _subscribed)
     for name in wd.METERED_ENV:
         monkeypatch.delenv(name, raising=False)
     for name in [n for n in wd.os.environ if n.startswith(wd.CLOUD_SWITCH_PREFIX)]:
@@ -297,6 +302,32 @@ def test_run_refuses_a_metered_credential(
     err = capsys.readouterr().err
     _expect_in(name, err, "refusal names the variable")
     _expect("value not printed", ok="set-by-test" not in err)
+
+
+def _not_subscribed(_executable: str) -> bool:
+    return False
+
+
+def test_run_refuses_a_cli_without_a_subscription_login(
+    clone: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(wd, "subscription_login", _not_subscribed)
+    monkeypatch.setattr(wd, "invoke_cli", _refuse_model_call)
+    _expect_equal(wd.main(_run_args(clone, tmp_path, "--ceiling-usd", "5")), 4, "exit")
+    _expect_in("claude.ai subscription login", capsys.readouterr().err, "refusal")
+
+
+def test_subscription_login_uses_the_repo_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[str] = []
+
+    def probe(executable: str, _environ: dict[str, str]) -> bool:
+        seen.append(executable)
+        return True
+
+    monkeypatch.undo()
+    monkeypatch.setattr(wd, "claude_login_probe", probe)
+    _expect("probe answer", ok=wd.subscription_login(FAKE_CLI))
+    _expect_equal(seen, [FAKE_CLI], "probe calls")
 
 
 def _dirty(_checkout: Path) -> str:
