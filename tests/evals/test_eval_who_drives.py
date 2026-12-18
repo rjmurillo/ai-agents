@@ -198,6 +198,7 @@ BAD_SCHEMAS = [
     (_step_edit(lambda s: s["args"].append("/etc/hosts")), "reads outside the checkout"),
     (_step_edit(lambda s: s["args"].append("../other/*/SKILL.md")), "reads outside the checkout"),
     (_step_edit(lambda s: s["args"].append("--exclude=~/x")), "reads outside the checkout"),
+    (_step_edit(lambda s: s["args"].append("../private=notes.md")), "reads outside the checkout"),
     (_step_edit(lambda s: s["args"].extend(["--out", "x.json"])), "forbidden flag"),
     (_step_edit(lambda s: s["args"].append("--out=x.json")), "forbidden flag"),
     (_task_edit(1, lambda t: t["pipeline_steps"].reverse()), "only the last pipeline step"),
@@ -605,6 +606,7 @@ def test_an_interrupted_cell_leaves_its_marker_and_blocks_resume(
     run_dir = tmp_path / "runs" / "r1"
     marker = json.loads((run_dir / wd.IN_FLIGHT_FILE).read_text(encoding="utf-8"))
     _expect_equal((marker["condition"], marker["rep"]), ("no_skill", 0), "marker cell")
+    _expect_equal(len(marker["attempt"]), 32, "attempt id")
     _expect("lock released", ok=not (run_dir / "runs.lock").exists())
     monkeypatch.setattr(wd, "invoke_cli", _refuse_model_call)
     _expect_equal(wd.main(args), 2, "resume exit")
@@ -623,6 +625,17 @@ def test_a_reconciled_marker_becomes_a_charge_the_budget_counts(
     _expect("marker consumed", ok=not (run_dir / wd.IN_FLIGHT_FILE).exists())
     charges = (run_dir / wd.CHARGES_FILE).read_text(encoding="utf-8").splitlines()
     _expect_equal([json.loads(c)["cost_usd"] for c in charges], [2.0], "charges")
+
+
+def test_a_marker_already_in_charges_is_not_counted_twice(tmp_path: Path) -> None:
+    marker = {"condition": "no_skill", "rep": 0, "attempt": "a1", "cost_usd": 2.0}
+    line = json.dumps(marker) + "\n"
+    (tmp_path / wd.CHARGES_FILE).write_text(line, encoding="utf-8")
+    (tmp_path / wd.IN_FLIGHT_FILE).write_text(line, encoding="utf-8")
+    _expect("no refusal", ok=wd.reconcile_in_flight(tmp_path) is None)
+    _expect("marker consumed", ok=not (tmp_path / wd.IN_FLIGHT_FILE).exists())
+    charges = (tmp_path / wd.CHARGES_FILE).read_text(encoding="utf-8").splitlines()
+    _expect_equal(len(charges), 1, "one charge")
 
 
 @pytest.mark.parametrize("value", [True, "1", -1, float("nan"), float("inf"), None])

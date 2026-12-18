@@ -88,6 +88,7 @@ import signal
 import statistics
 import sys
 import time
+import uuid
 from collections import Counter
 from itertools import pairwise
 from pathlib import Path
@@ -260,9 +261,12 @@ def _is_text_list(value: JsonValue) -> bool:
 def _leaves_checkout(arg: str) -> bool:
     # A tasks file runs helpers with the runner's read access, so every path
     # argument must stay inside the checkout: no absolute, home, variable, or
-    # parent path, also after an `=`.
-    value = arg.split("=", 1)[-1]
-    return value.startswith(("/", "~", "$", "\\")) or ".." in Path(value).parts
+    # parent path. Check the whole argument and the value after an `=`, so a
+    # positional path that holds an `=` is checked as well.
+    return any(
+        part.startswith(("/", "~", "$", "\\")) or ".." in Path(part).parts
+        for part in (arg, arg.split("=", 1)[-1])
+    )
 
 
 def _flag_is_forbidden(arg: str) -> bool:
@@ -1042,8 +1046,13 @@ def reconcile_in_flight(run_dir: Path) -> str | None:
         return None
     entry: JsonObject = json.loads(marker.read_text(encoding="utf-8"))
     if _is_amount(entry.get("cost_usd")):
-        with (run_dir / CHARGES_FILE).open("a", encoding="utf-8") as charges:
-            charges.write(json.dumps(entry) + "\n")
+        charges_path = run_dir / CHARGES_FILE
+        # A run that stopped after the append and before the unlink leaves the
+        # same entry in both files. Each marker has its own attempt id, so an
+        # equal entry is that one charge, not a second one.
+        if entry not in _prior_records(charges_path):
+            with charges_path.open("a", encoding="utf-8") as charges:
+                charges.write(json.dumps(entry) + "\n")
         marker.unlink()
         return None
     return (
@@ -1067,7 +1076,8 @@ def _record_cell(
     """
     run_dir = Path(args.runs_root) / args.run_id
     marker = run_dir / IN_FLIGHT_FILE
-    marker.write_text(json.dumps(base) + "\n", encoding="utf-8")
+    attempt = {"attempt": uuid.uuid4().hex}
+    marker.write_text(json.dumps(base | attempt) + "\n", encoding="utf-8")
     task = next(t for t in data["tasks"] if t["id"] == base["task"])
     record = base | run_cell(checkout, data, task, base["condition"], args.model)
     trace = Path(TRACES_DIR) / f"{base['condition']}__{base['task']}__rep{base['rep']}.jsonl"
