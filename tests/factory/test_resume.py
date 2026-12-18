@@ -177,3 +177,28 @@ def test_append_posts_a_resume_at_the_same_limit_with_no_unrecorded_merge(
     path = write_record(tmp_path, resumed(2))
     check_equal(cli.main(["ledger", "--append", str(path)]), EXIT_OK, "exit code")
     check_equal(len(fake.posted), 1, "posted count")
+
+
+@pytest.mark.parametrize("field", ["worked", "prs", "shipped", "live_checked", "blocked"])
+def test_a_trusted_resumed_record_with_a_non_empty_list_is_unreadable(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], field: str
+) -> None:
+    bad = resumed(3)
+    cast("JsonObject", bad)[field] = [1]
+    FakeGitHub(monkeypatch, [*ledger_comments("no-pr", "no-pr"), cycle_comment(bad, 3)])
+    check_equal(cli.main(["ledger"]), EXIT_OK, "exit code")
+    out = printed(capsys)
+    check_equal([out["last_cycle"], out["abort"]], [2, True], "state")
+    check_equal(out["unreadable_comments"], [3], "unreadable_comments")
+
+
+def test_append_refuses_a_resume_while_a_claim_is_active(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    live = (NOW - timedelta(minutes=5)).isoformat()
+    comments = [*ledger_comments("no-pr", "no-pr"), claim_comment(live, 3)]
+    fake = FakeGitHub(monkeypatch, comments)
+    path = write_record(tmp_path, resumed(3))
+    check_equal(cli.main(["ledger", "--append", str(path)]), EXIT_LOGIC, "exit code")
+    check_equal(fake.posted, [], "posted")
+    check_contains(str(printed(capsys)["error"]), "active claim")

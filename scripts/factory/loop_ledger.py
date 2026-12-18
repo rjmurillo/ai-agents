@@ -29,7 +29,12 @@ from scripts.factory.loop_core import (
     schema_errors,
 )
 from scripts.factory.loop_reconcile import reconcile_state
-from scripts.factory.loop_resume import check_resume, defer_abort
+from scripts.factory.loop_resume import (
+    RESUMED_OUTCOME,
+    RESUMED_RULE,
+    check_resume,
+    defer_abort,
+)
 from scripts.factory.loop_shipped import entry_errors, merged_at_errors, pending_live_checks
 from scripts.factory.loop_streak import (
     active_claims,
@@ -47,7 +52,6 @@ if TYPE_CHECKING:
     from scripts.factory.loop_core import Comment, CycleRecord, Issue
     from scripts.github_core.api import RepoInfo
 
-RESUMED_OUTCOME = "resumed"
 CYCLE_OUTCOMES = ("pr", "no-pr", "aborted", "error", RESUMED_OUTCOME)
 CLAIM_MARKER = "<!-- factory-loop:claim -->"
 NO_POSITION = -1
@@ -81,18 +85,7 @@ RECORD_RULES: JsonObject = {
             },
             "then": {"properties": {"prs": {"maxItems": 0}}},
         },
-        {
-            "if": {"properties": {"outcome": {"const": RESUMED_OUTCOME}}, "required": ["outcome"]},
-            "then": {
-                "properties": {
-                    "prs": {"maxItems": 0},
-                    "worked": {"maxItems": 0},
-                    "shipped": {"maxItems": 0},
-                    "live_checked": {"maxItems": 0},
-                    "blocked": {"maxItems": 0},
-                }
-            },
-        },
+        RESUMED_RULE,
     ],
 }
 
@@ -144,11 +137,15 @@ def _load_block(body: str, marker: str) -> Json:
 def parse_record(body: str, marker: str) -> CycleRecord | None:
     """Read the CycleRecord json block that follows ``marker``, or None when unreadable.
 
+    A ``resumed`` record with a non-empty list is unreadable: a resume attests no work.
+
     Returns:
         The parsed record, or None.
     """
     data = _load_block(body, marker)
-    return None if schema_errors(RECORD_HEAD_SCHEMA, data) else cast("CycleRecord", data)
+    if schema_errors(RECORD_HEAD_SCHEMA, data) or schema_errors(RESUMED_RULE, data):
+        return None
+    return cast("CycleRecord", data)
 
 
 def _parse_time(text: str) -> datetime | None:

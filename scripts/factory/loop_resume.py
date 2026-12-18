@@ -4,15 +4,26 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from scripts.factory.loop_core import EXIT_LOGIC, LoopError
+from scripts.factory.loop_core import EXIT_LOGIC, JsonObject, LoopError
 from scripts.factory.loop_reconcile import reconcile_state
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
 
-    from scripts.factory.loop_core import CycleRecord, JsonObject
+    from scripts.factory.loop_core import CycleRecord
     from scripts.github_core.api import RepoInfo
+
+RESUMED_OUTCOME = "resumed"
+RESUMED_RULE: JsonObject = {
+    "if": {"properties": {"outcome": {"const": RESUMED_OUTCOME}}, "required": ["outcome"]},
+    "then": {
+        "properties": {
+            field: {"maxItems": 0}
+            for field in ("prs", "worked", "shipped", "live_checked", "blocked")
+        }
+    },
+}
 
 
 def defer_abort(state: JsonObject, merges: JsonObject) -> JsonObject:
@@ -46,9 +57,14 @@ def check_resume(
         now: The current time.
 
     Raises:
-        LoopError: Exit 1 when the abort is false or deferred by an unrecorded merge.
-            A recorded merge resets the streak, so the loop records it, not a resume.
+        LoopError: Exit 1 while a claim is active, because the resume would take the
+            cycle slot of the run that holds it. Exit 1 when the abort is false or
+            deferred by an unrecorded merge: a recorded merge resets the streak, so the
+            loop records it, not a resume.
     """
+    if state.get("claim_active"):
+        message = "an active claim holds the cycle; resume after that run ends"
+        raise LoopError(EXIT_LOGIC, message)
     merges = reconcile_state(repo.owner, repo.repo, ledger_label, list(records), now)
     if not defer_abort(state, merges)["abort"]:
         message = (
