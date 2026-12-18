@@ -68,9 +68,16 @@ def write_body(tmp_path: Path, text: str) -> str:
     return str(path)
 
 
+TEST_MILESTONE = "test-milestone"
+# file_with adds this unless the caller passes its own --milestone.
+MILESTONE = ["--milestone", TEST_MILESTONE]
+
+
 def file_with(tmp_path: Path, runner: FakeRunner, *extra: str, body: str = VALID_MEASURED) -> int:
+    milestone = [] if "--milestone" in extra else MILESTONE
     return file_issue.main(
-        ["--title", "T", "--body-file", write_body(tmp_path, body), *extra], runner=runner
+        ["--title", "T", "--body-file", write_body(tmp_path, body), *milestone, *extra],
+        runner=runner,
     )
 
 

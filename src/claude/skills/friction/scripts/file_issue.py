@@ -12,9 +12,16 @@ The labels do not go through ``new_issue.py``: it adds them with ``gh issue
 edit``, which fails for a label the repository lacks, such as the first
 ``friction:unmeasured``. ``set_issue_labels.py`` creates a missing label.
 
+Every filing names its milestone with ``--milestone``. A missing or blank value is a usage
+error before any call. The value goes to ``new_issue.py``, which checks the milestone exists
+before it creates anything, so an unknown milestone exits 3 with no issue created. This
+script holds no milestone list: the GitHub lookup is the authority.
+
 Blockers and parents go in native relationships, never in the body or a comment.
 Exit codes (ADR-035): 0 ok, 1 invalid, or the issue exists but a label or relationship
-is missing, 2 config, 3 external (nothing created).
+is missing, 2 config, 3 external (nothing created). A ``new_issue.py`` failure whose envelope
+names a created issue (``Data.issue_number``, or a timed-out create's ``Data.existing_issue``)
+also exits 1 and prints that number.
 
 Assumption: ``new_issue.py`` requires ``--source`` and, for ``--source agent``,
 Step 0 evidence. Its own ``--blocked-by`` is Step 0 prose, so this gate never
@@ -100,6 +107,22 @@ def _issue_number(text: str) -> int:
     return number
 
 
+def _milestone_title(text: str) -> str:
+    """Parse a milestone title for argparse, so a blank one is a usage error before any create.
+
+    Returns:
+        The title with surrounding whitespace removed.
+
+    Raises:
+        argparse.ArgumentTypeError: ``text`` is empty or only whitespace.
+    """
+    title = text.strip()
+    if not title:
+        message = "milestone must name a GitHub milestone, got a blank value"
+        raise argparse.ArgumentTypeError(message)
+    return title
+
+
 def _source_label_error(args: argparse.Namespace) -> str:
     """Name the first ``--label`` that is a source label other than ``source:<--source>``.
 
@@ -137,6 +160,7 @@ def _create_args(args: argparse.Namespace, body: str) -> list[str]:
     # again, and a writer that changed it between the two reads could slip in an unchecked body.
     # The joined form keeps a body that starts with "-" from reading as an option.
     command = ["--title", args.title, f"--body={body}", "--source", args.source]
+    command += ["--milestone", args.milestone]
     if not has_visible_step0(body):
         command += ["--blocked-by", STEP0_Q3, "--signal", STEP0_Q5]
     return command + _scope(args)
@@ -179,6 +203,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Issue number, repeatable",
     )
     parser.add_argument("--parent", type=_issue_number, default=None, help="Parent issue number")
+    parser.add_argument(
+        "--milestone",
+        required=True,
+        type=_milestone_title,
+        help="Milestone title; new_issue.py checks it exists before it creates the issue",
+    )
     parser.add_argument("--source", choices=("agent", "human"), default="agent")
     parser.add_argument("--owner", default="")
     parser.add_argument("--repo", default="")
@@ -216,14 +246,19 @@ def _file(runner: Runner, args: argparse.Namespace, body: str, labels: list[str]
 def _report_failed_create(exc: CreateFailedError) -> int:
     """Report a create that failed, naming the issue it may have made.
 
-    ``new_issue.py`` can time out after ``gh`` created the issue and then name the issue it
-    found. That number is reported as ``created`` with exit 1, like any issue that exists
+    ``new_issue.py`` can fail after it created the issue (its milestone or label step) and
+    then name it in ``Data.issue_number``: that number is reported as ``created`` with exit 1.
+    It can also time out after ``gh`` created the issue and then name the issue it found. That number is reported as ``created`` with exit 1, like any issue that exists
     but is unfinished, so the caller never files it again. With no match the create
     outcome is unknown, and the message says so.
 
     Returns:
         1 when an issue was named, else the script's own code.
     """
+    if exc.created is not None:
+        # new_issue.py created the issue, then its milestone or label step failed.
+        print(json.dumps({"created": exc.created, "error": str(exc)}))
+        return EXIT_INVALID
     if exc.existing is not None:
         message = (
             f"{exc}. Issue #{exc.existing} may be this request's issue: check it, do not retry"

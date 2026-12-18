@@ -22,7 +22,7 @@ This skill has no short slash command. The agent loads it when your request matc
 Use the friction skill to file this body as a friction issue, blocked by #5.
 ```
 
-The agent writes the body to schema v1, runs `file_issue.py`, and passes `--blocked-by 5`. It never calls `new_issue.py` directly for a friction issue.
+The agent writes the body to schema v1, runs `file_issue.py`, and passes `--milestone` and `--blocked-by 5`. It never calls `new_issue.py` directly for a friction issue.
 
 ## What you get
 
@@ -32,7 +32,7 @@ The agent writes the body to schema v1, runs `file_issue.py`, and passes `--bloc
 {"valid": false, "errors": ["missing section: ## Evidence"], "unmeasured": false, "labels": ["friction"]}
 ```
 
-`file_issue.py` validates first and creates nothing when the body is invalid. Then it creates the issue, applies the labels you pass plus `friction` (and `friction:unmeasured` when the cost is unmeasured) with `set_issue_labels.py`, which creates a label the repository lacks, sets each native relationship, and reads the relationships back. A label or relationship step that fails, or a relationship that is missing, exits 1 and prints the created issue number.
+`file_issue.py` validates first and creates nothing when the body is invalid. It requires `--milestone`: a missing or blank value exits 2 and a milestone GitHub does not have exits 3, both before anything is created. Then it creates the issue, applies the labels you pass plus `friction` (and `friction:unmeasured` when the cost is unmeasured) with `set_issue_labels.py`, which creates a label the repository lacks, sets each native relationship, and reads the relationships back. A label or relationship step that fails, or a relationship that is missing, exits 1 and prints the created issue number. The same holds when `new_issue.py` itself fails after it created the issue (its milestone or label step): the failure envelope's `Data.issue_number` is printed as `created`. A timed-out create whose envelope names `Data.existing_issue` prints that number the same way.
 
 `read_state.py --issue N` prints `{"state": ..., "blocked_by": [...], "labels": [...]}`. It reads the issue state, labels, and relationships only, never comments. State precedence: `closed` (the issue is closed), `blocked`, `unmeasured`, `needs-format`, `attempted`, `below-threshold`, `open`.
 

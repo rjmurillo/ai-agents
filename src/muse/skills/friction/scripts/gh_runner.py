@@ -75,14 +75,18 @@ class GithubScriptError(RuntimeError):
 class CreateFailedError(GithubScriptError):
     """``new_issue.py`` failed, and the issue may exist anyway.
 
-    ``existing`` is the number the script's error envelope named in ``existing_issue``
-    (an issue with the same title, created after the request started), or None when it
-    named none. The create outcome is then unknown.
+    ``created`` is the number the error envelope named in ``issue_number``: the issue exists
+    and a later step of the script (its milestone or label step) failed. ``existing`` is the
+    number it named in ``existing_issue`` (an issue with the same title, created after the
+    request started). With neither, the create outcome is unknown.
     """
 
-    def __init__(self, script: str, detail: str, code: int, existing: int | None) -> None:
+    def __init__(
+        self, script: str, detail: str, code: int, existing: int | None, created: int | None = None
+    ) -> None:
         super().__init__(script, detail, code)
         self.existing = existing
+        self.created = created
 
 
 def parse_args(parser: argparse.ArgumentParser, argv: list[str] | None) -> argparse.Namespace | int:
@@ -334,6 +338,20 @@ def _existing_issue(text: str) -> int | None:
     return number if number is not None and number > 0 else None
 
 
+def _created_issue(text: str) -> int | None:
+    """Read ``issue_number`` from an error envelope, as ``new_issue.py`` writes it after the create.
+
+    Returns:
+        The issue number, or None when the text holds no valid one.
+    """
+    try:
+        found = json.loads(text)["Data"]["issue_number"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return None
+    number = _json_integer(found)
+    return number if number is not None and number > 0 else None
+
+
 def create_issue(runner: Runner, args: Sequence[str]) -> int:
     """Create an issue with ``new_issue.py``.
 
@@ -342,7 +360,8 @@ def create_issue(runner: Runner, args: Sequence[str]) -> int:
 
     Raises:
         CreateFailedError: the script exited non-zero. ``existing`` holds the issue its
-            error envelope found, so a caller can report it and avoid a duplicate create.
+            error envelope named (``created`` or ``existing``), so a caller can report it and
+            avoid a duplicate create.
         GithubScriptError: the script answered in an unexpected shape.
     """
     result = runner(SCRIPT_NEW_ISSUE, [*args, "--output-format", "json"])
@@ -350,7 +369,8 @@ def create_issue(runner: Runner, args: Sequence[str]) -> int:
         output = (result.stderr or result.stdout).strip()
         detail = f"exited {result.returncode}: {output}"
         existing = _existing_issue(result.stdout)
-        raise CreateFailedError(SCRIPT_NEW_ISSUE, detail, _failure_code(result), existing)
+        made = _created_issue(result.stdout)
+        raise CreateFailedError(SCRIPT_NEW_ISSUE, detail, _failure_code(result), existing, made)
     created = _parse_data(SCRIPT_NEW_ISSUE, result.stdout)
     try:
         return _issue_number(created.get("number"), "created issue number")
