@@ -6,7 +6,7 @@
 # holds an expression or code.
 #
 # Design source: Warp's factory loop (trace store, scorers, a scheduled
-# improvement agent, a 10-failed-run threshold, replay before reroute), adapted
+# improvement agent, a failed-run threshold (here a count path and a rate path), replay before reroute), adapted
 # to T3 threads, GitHub issues, and the hub. The eval gate replaces Warp's
 # human review step. Merges follow the full-send rules: merge at the exact
 # reviewed head, no admin bypass, no weakened CI, no merge queue.
@@ -198,6 +198,7 @@ stages:
       ledger: list[CycleRecord]
       pending_live_checks: list[Shipped]
     next: >-
+      Run intake-sync, which sets or clears the intake labels from the queue status.
       If the ledger shows an active claim, end the cycle and record nothing. If the
       lists unrecorded_merges, they are work: claim the cycle, append a pr record
       with the merges as shipped entries, and end the cycle. This comes before the
@@ -252,9 +253,11 @@ stages:
       baseline: Measurement
     next: >-
       Go to candidate. If no eval can compare two runs inside its own noise
-      floor, file a friction issue about the eval, mark this finding attempted,
-      and take the next ready finding, or go to record with outcome no-pr when no
-      ready finding is left. A routing finding with no replay of real past runs
+      floor, file the eval problem as its own friction issue, link it to this finding
+      with a blocked-by dependency, and do not mark the finding attempted. List the
+      finding in the record's blocked list, not in worked. Then take the next ready
+      finding, or go to record with outcome no-pr when no ready finding is left
+      (the record has an empty worked list). A routing finding with no replay of real past runs
       follows the same exit.
 
   - id: candidate
@@ -274,7 +277,7 @@ stages:
       run it again; a second merge_conflict marks the finding attempted. If it exits 1 with the reason stale_ref, run git fetch origin and
       run it again, up to 2 times. If it exits 2 or 3, run it again, up to 2 times.
       If it exits 1 with no offenders and no reason, or a retry limit is reached, go
-      to record with outcome error and no attempt marker.
+      to record with outcome error and mark nothing.
 
   - id: gate
     prompt: prompts/gate.md
@@ -311,14 +314,14 @@ stages:
       open, run git fetch origin, and run it again, up to 2 times. If it exits 2 or 3,
       run it again, up to 2 times. If it exits 1 with no offenders and no reason, or a
       retry limit is reached, close the PR with a comment that names the exit and go to record with outcome error
-      and no attempt marker. An error record counts toward
+      and mark nothing. An error record counts toward
       the abort streak like no-pr. Before the merge exit, read the PR state: a PR
       GitHub reports MERGED with its merge commit on origin/main takes the pr path
       whatever merge_pr.py returned. Only an unmerged PR takes the merge exit. If
       merge_pr.py exits non-zero, the merge commit is not
       on origin/main, or checks or review are still red after 3 fix rounds, close the PR
-      with a comment that names the cause and go to record with outcome error and no
-      attempt marker. Never record outcome pr without a verified merge.
+      with a comment that names the cause and go to record with outcome error and mark
+      nothing. Never record outcome pr without a verified merge.
 
   - id: record
     prompt: prompts/record.md
@@ -330,3 +333,28 @@ stages:
     outputs:
       cycle: CycleRecord
     next: End of cycle.
+
+# State note: where per-issue state lives.
+#
+# Blockers and state live in GitHub native facilities, in this order: an issue
+# dependency (blocked by, blocking) for a prerequisite, a sub-issue for
+# decomposition, a label for state. Never an HTML marker comment, and never a state word
+# in a comment body. Only users with triage or write access can set a label or a
+# dependency, so both are trusted state. The queue reads no issue comments.
+#
+# Label map (config.state_labels):
+#   friction:attempted        the loop worked the issue and no fix cleared the eval gate.
+#                             Set by `mark-attempted` from the gate or record stage.
+#   friction:unmeasured       set by the friction judge when the cost is unmeasured. The
+#                             loop reads it as status unmeasured and never bounces it.
+#   friction:needs-format     set and cleared by `intake-sync` when the body lacks a
+#                             field the loop needs. The comment names the fields.
+#   friction:below-threshold  set and cleared by `intake-sync` when no gate path holds.
+#   (no label)                blocked: an open issue in the blocked_by dependencies.
+#                             The issue returns to the normal path when the blocker closes.
+#
+# Status precedence in the queue: untrusted, shipped, attempted, blocked, unmeasured,
+# needs_format, below_threshold, ready.
+#
+# The ledger issue (cycle and claim records) and the PR-body ship marker stay. They are the
+# loop's own log, not per-issue state that another agent acts on.

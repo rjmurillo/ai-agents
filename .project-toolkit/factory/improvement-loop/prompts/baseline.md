@@ -19,7 +19,15 @@ baseline before any fix.
    the run count.
 
 Exit: if the A/A difference is too large to compare a fix, or a routing finding
-has no replay of real past runs at their recorded state, file a friction issue
-about the eval. Mark the finding attempted: post a comment that contains
-`config.attempt_marker`. Stop work on it. Take the next ready finding, or go to
-record with outcome `no-pr` when no ready finding is left.
+has no replay of real past runs at their recorded state, the eval is a missing
+prerequisite. Take the missing-prerequisite step below, with the eval problem as the
+prerequisite issue. Take the next ready finding, or go to record with outcome `no-pr`
+when no ready finding is left.
+
+Missing prerequisite: when this stage finds that the finding cannot proceed without
+something that does not exist yet, file the prerequisite as its own friction issue
+in judge schema v1, then run
+`python3 .claude/lib/ptk_run.py skills/github/scripts/issue/set_issue_relationship.py
+--issue <finding> --relation blocked-by --target <prerequisite>`. Never mark the
+finding attempted. Stop work on it, list it in the record's `blocked` list, and do
+not list it in `worked`. A cycle that only blocked findings is not a worked `no-pr`.

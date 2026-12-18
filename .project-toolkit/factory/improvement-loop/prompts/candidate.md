@@ -29,9 +29,7 @@ Goal: apply the fix and measure it with the frozen eval.
 Check-paths exit: these are the same limits as in `prompts/ship.md`.
 
 - Exit 1 with a non-empty `offending` list: drop the protected or non-eval edit
-  from the branch and run `check-paths` again. When the fix needs that path, mark
-  the finding attempted with a comment that contains `config.attempt_marker` and
-  the offending paths, then take the next ready finding, or go to record with
+  from the branch and run `check-paths` again. When the fix needs that path, mark the finding attempted with the offending paths, then take the next ready finding, or go to record with
   outcome `no-pr` when no ready finding is left.
 - Exit 1 with `reason` `merge_conflict`: rebuild the branch once on current
   `origin/main` (from the eval commit) and run `check-paths` again. A second
@@ -42,3 +40,15 @@ Check-paths exit: these are the same limits as in `prompts/ship.md`.
 - Any other exit 1 (no offenders and no `reason`, such as a base that is `HEAD` or
   not an ancestor), or a retry limit reached: mark nothing and go to record with
   outcome `error`. An `error` record counts toward the abort streak like `no-pr`.
+
+Mark attempted: post one comment with the numbers or paths (history only), then run
+`uv run python scripts/factory/improvement_loop.py mark-attempted --issue <number>`.
+The `friction:attempted` label is the state. No comment text decides it.
+
+Missing prerequisite: when this stage finds that the finding cannot proceed without
+something that does not exist yet, file the prerequisite as its own friction issue
+in judge schema v1, then run
+`python3 .claude/lib/ptk_run.py skills/github/scripts/issue/set_issue_relationship.py
+--issue <finding> --relation blocked-by --target <prerequisite>`. Never mark the
+finding attempted. Stop work on it, list it in the record's `blocked` list, and do
+not list it in `worked`. A cycle that only blocked findings is not a worked `no-pr`.

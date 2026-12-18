@@ -28,8 +28,7 @@ merge queue, no force-push, no `--no-verify`.
    - After a fix that changes behavior, rerun the same eval and apply the gate
      decision rule in `prompts/gate.md` to the new numbers. Merge only when the
      revised candidate still passes the gate. When it fails, close the PR, mark the
-     finding attempted with a comment that contains `config.attempt_marker` and the
-     new numbers, and take the gate failure exit below. Do not merge.
+     finding attempted with the new numbers, and take the gate failure exit below. Do not merge.
    - Update the PR body so its numbers are the ones for the head you will merge.
 5. Right before `merge_pr.py`, fetch and merge the latest `origin/main`. When that
    merge changed any file the eval reads, rerun the eval and apply the gate decision
@@ -51,16 +50,13 @@ merge queue, no force-push, no `--no-verify`.
 
 Exits. Never record outcome `pr` without a verified merge on `origin/main`.
 
-- Gate exit: when a re-run eval fails the gate, close the PR, mark the finding
-  attempted with a comment that contains `config.attempt_marker` and the new
-  numbers, then take the next ready finding, or go to record with outcome `no-pr`
+- Gate exit: when a re-run eval fails the gate, close the PR, mark the finding attempted with the new numbers, then take the next ready finding, or go to record with outcome `no-pr`
   when no ready finding is left.
 - Check-paths exit: when `check-paths` exits non-zero in step 2, 4, or 5, do not
   merge. Read the `reason` field of its JSON and the `offending` list. Do not parse
   the message.
   - Exit 1 with a non-empty `offending` list, or `reason` `merge_conflict`: close the
-    PR, then mark the finding attempted with a comment that contains
-    `config.attempt_marker` and the offending paths, then take the next ready
+    PR, then mark the finding attempted with the offending paths, then take the next ready
     finding, or go to record with outcome `no-pr` when no ready finding is left.
   - Exit 1 with `reason` `stale_ref`: leave the PR open, run `git fetch origin`, and
     run `check-paths` again, up to 2 times. Do not mark the finding attempted.
@@ -78,3 +74,15 @@ Exits. Never record outcome `pr` without a verified merge on `origin/main`.
   `origin/main`, or checks or review are still red after 3 rounds of fixes, close
   the PR with a comment that names the cause, mark nothing, and go to record with
   outcome `error`. The finding stays ready.
+
+Mark attempted: post one comment with the numbers or paths (history only), then run
+`uv run python scripts/factory/improvement_loop.py mark-attempted --issue <number>`. The `friction:attempted` label is the state. No comment text
+decides it.
+
+Missing prerequisite: when this stage finds that the finding cannot proceed without
+something that does not exist yet, file the prerequisite as its own friction issue
+in judge schema v1, then run
+`python3 .claude/lib/ptk_run.py skills/github/scripts/issue/set_issue_relationship.py
+--issue <finding> --relation blocked-by --target <prerequisite>`. Never mark the
+finding attempted. Stop work on it, list it in the record's `blocked` list, and do
+not list it in `worked`. A cycle that only blocked findings is not a worked `no-pr`.
