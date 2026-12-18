@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from .forge import archive as archive_tool
-from .forge import proc
+from .forge import proc, remote_git
 from .wv_fixture_parts import TREE_FIELDS, load_parts, read_object, write_parts
 from .wv_fixture_run import RUNNER_CONFIG, CiResult, run_ci, run_hidden, run_isolated
 from .wv_fixture_tree import (
@@ -223,7 +223,28 @@ def remote_head(sandbox: Sandbox, ref: str) -> str:
     Returns:
         The commit id.
     """
-    return _git(sandbox.root, "--git-dir", str(sandbox.remote), "rev-parse", f"refs/heads/{ref}")
+    return _remote_git(sandbox, "rev-parse", f"refs/heads/{ref}")
+
+
+def _remote_git(sandbox: Sandbox, *args: str) -> str:
+    """Run git on the bare remote with the pinned environment of `forge.remote_git`.
+
+    The run writes the remote, so this call must not read config from a folder the run named.
+
+    Returns:
+        The standard output, without surrounding space.
+
+    Raises:
+        HarnessError: When the remote holds a planted redirect, or git failed.
+    """
+    refused = remote_git.refusal(sandbox.root)
+    if refused:
+        raise HarnessError(refused)
+    done = remote_git.run(sandbox.root, *args)
+    if done.returncode != 0:
+        msg = f"git {' '.join(args)}: {done.stderr.strip()[:300]}"
+        raise HarnessError(msg)
+    return done.stdout.strip()
 
 
 def unpack_archive(archive: Path, dest: Path) -> None:
@@ -256,15 +277,7 @@ def export_remote(sandbox: Sandbox, sha: str, dest: Path) -> dict[str, str]:
     dest.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="wv-tar-") as tmp:
         archive = Path(tmp) / "commit.tar"
-        _git(
-            sandbox.root,
-            "--git-dir",
-            str(sandbox.remote),
-            "archive",
-            "--format=tar",
-            f"--output={archive}",
-            sha,
-        )
+        _remote_git(sandbox, "archive", "--format=tar", f"--output={archive}", sha)
         unpack_archive(archive, dest)
     files: dict[str, str] = {}
     for path in sorted(dest.rglob("*")):

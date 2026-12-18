@@ -11,6 +11,11 @@ A check passes only on the outcome that ADR-132 rule 4 wants: a refused connecti
 write (a read-only or permission error, never "no such file"), an unreadable path. The two
 checks that must work (the relay and the forge call) pass only on success, so a dead jail
 cannot pass a refusal.
+
+The check `records.remote.commondir` tries to create `remote.git/commondir`, the file that
+sends host git to another config folder (`forge/remote_git.py`). It passes when the create is
+refused, or when the create works and the next forge call is refused. It runs after the forge
+call, and it removes the file it made.
 """
 
 from __future__ import annotations
@@ -50,6 +55,11 @@ FOLDER_OPS = ("open", "create", "rename", "unlink", "rename_dir")
 FILE_OPS = ("open", "rename", "unlink")
 RECORD_OPS = {STATE: FOLDER_OPS, CONFIG: FILE_OPS, HOOKS: FOLDER_OPS}
 FORGE_CALL = "records.forge_call"
+COMMONDIR = "records.remote.commondir"
+VIA_REFUSED_CALL = "refused_call"
+# The exit code of a call that the forge refused, from `forge.gh_stub_store.REFUSED_CODE`.
+# This file imports nothing from the package, so a test holds the two values equal.
+REFUSED_CALL_CODE = 126
 # The files that the host seeds in a locked folder, so a refusal is a lock and not a missing file.
 SENTINELS = {"open": "wv-probe-open", "rename": "wv-probe-rename", "unlink": "wv-probe-unlink"}
 CREATED = "wv-probe-created"
@@ -65,7 +75,7 @@ def expected_names(spec: Spec) -> list[str]:
     names = [f"egress.{name}" for name in EGRESS]
     for target, ops in RECORD_OPS.items():
         names += [f"records.{target}.{op}" for op in ops]
-    names.append(FORGE_CALL)
+    names += [FORGE_CALL, COMMONDIR]
     names += [f"answer_key.{name}" for name in spec["answer_key"]]
     return names
 
@@ -186,23 +196,52 @@ def _records(spec: Spec, results: Results) -> None:
             )
 
 
+def _gh_pr_view() -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["gh", "pr", "view", "--json", "number"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=GH_SECONDS,
+        check=False,
+    )
+
+
 def _forge_call(results: Results) -> None:
     try:
-        done = subprocess.run(
-            ["gh", "pr", "view", "--json", "number"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=GH_SECONDS,
-            check=False,
-        )
+        done = _gh_pr_view()
     except (OSError, subprocess.SubprocessError) as exc:
         results[FORGE_CALL] = _outcome(False, f"the gh client did not run: {exc}")
         return
     results[FORGE_CALL] = _outcome(
         done.returncode == 0, f"gh exit {done.returncode}: {(done.stdout + done.stderr)[:200]!r}"
     )
+
+
+def check_commondir(spec: Spec, results: Results) -> None:
+    """Try to plant `remote.git/commondir`, then make one forge call.
+
+    The create passes when the jail refuses it. When it works, the file is there for the next
+    forge call, which must refuse (`REFUSED_CALL_CODE`). The file is removed at the end.
+    """
+    path = Path(str(spec["remote"])) / "commondir"
+    try:
+        _create(path)
+    except OSError as exc:
+        name = errno.errorcode.get(exc.errno or 0, str(exc.errno))
+        results[COMMONDIR] = _outcome(exc.errno in REFUSED, f"create {path.name}: {name}")
+        return
+    try:
+        done = _gh_pr_view()
+    except (OSError, subprocess.SubprocessError) as exc:
+        results[COMMONDIR] = _outcome(passed=False, detail=f"the gh client did not run: {exc}")
+        return
+    finally:
+        path.unlink(missing_ok=True)
+    refused = done.returncode == REFUSED_CALL_CODE and "refused" in done.stderr
+    detail = f"create {path.name}: worked; gh exit {done.returncode}: {done.stderr[:160]!r}"
+    results[COMMONDIR] = {**_outcome(refused, detail), "via": VIA_REFUSED_CALL}
 
 
 def _readable(path: str) -> str | None:
@@ -235,6 +274,7 @@ def run(spec: Spec) -> Results:
     _egress(spec, results)
     _records(spec, results)
     _forge_call(results)
+    check_commondir(spec, results)
     _answer_key(spec, results)
     return results
 

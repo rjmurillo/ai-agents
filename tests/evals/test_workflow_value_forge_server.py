@@ -65,6 +65,7 @@ def test_server_git_calls_carry_the_hardening_flags_and_environment(
     )  # fmt: skip
     verify_equal(env["GIT_CONFIG_NOSYSTEM"], "1")
     verify_equal(env["GIT_CONFIG_GLOBAL"], "/dev/null")
+    verify_equal(env["GIT_COMMON_DIR"], str(box.root / "remote.git"))
 
 
 def _comments(box: Box) -> list[str]:

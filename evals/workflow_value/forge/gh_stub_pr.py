@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from . import gh_stub_remote, proc
 from .gh_stub_data import Model, edit_pr, state_matches
 from .gh_stub_io import EVENT, POS_TOKEN
-from .gh_stub_store import VIEWER, git, ts
+from .gh_stub_store import VIEWER, git_diff, ts
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -57,7 +57,7 @@ def _pr_diff(s: Model) -> int:
     if not s.pr_ok():
         return 1
     flag = ["--name-only"] if s.facts.a.has("--name-only") else []
-    sys.stdout.write(git(s.facts.root, "diff", "--no-color", *flag, f"{s.facts.base}..{s.head}"))
+    sys.stdout.write(git_diff(s.facts.root, "--no-color", *flag, f"{s.facts.base}..{s.head}"))
     return 0
 
 

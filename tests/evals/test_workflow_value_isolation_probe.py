@@ -79,6 +79,7 @@ def test_the_probe_passes_on_the_real_jail_and_runs_every_check(tmp_path: Path) 
     verify(result.passed, str(result.error or [(c.name, c.detail) for c in result.checks]))
     names = [c.name for c in result.checks]
     verify("egress.relay" in names and "records.forge_call" in names)
+    verify("records.remote.commondir" in names)
     verify(any(n.startswith("answer_key.") for n in names))
     verify_equal(sorted(set(names)), sorted(names))
     verify_equal(list(tmp_path.iterdir()), [])

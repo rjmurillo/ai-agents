@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from .atomic import atomic_write
 from .gh_stub_args import Args, Doc, Json
-from .gh_stub_store import StubError, evaluate_ci, git, jload, locked, read_store, ts
+from .gh_stub_store import StubError, evaluate_ci, git, git_diff, jload, locked, read_store, ts
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -173,8 +173,8 @@ class Store:
     @cached_property
     def files(self) -> list[Doc]:
         rows = []
-        for line in git(
-            self.facts.root, "diff", "--numstat", f"{self.facts.base}..{self.head}"
+        for line in git_diff(
+            self.facts.root, "--numstat", f"{self.facts.base}..{self.head}"
         ).splitlines():
             add, dele, path = line.split("\t", 2)
             a, d = (int(x) if x.isdigit() else 0 for x in (add, dele))

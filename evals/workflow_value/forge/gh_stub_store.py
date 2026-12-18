@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 from . import archive as archive_tool
-from . import proc
+from . import remote_git
 from .atomic import atomic_write
 from .check_runner import CheckResult, Wrap, run_check
 
@@ -35,7 +35,8 @@ PAGE = {"hasNextPage": False, "endCursor": None}
 CI_TIMEOUT = 120
 # Set by the forge server to the jail wrapper of a check. None runs the check as the caller.
 CI_WRAP: Wrap | None = None
-GIT_TIMEOUT = 60
+# Exit code of a call that the stub refused before it ran git (see `refuse_planted`).
+REFUSED_CODE = 126
 LOCK_WAIT = 10
 
 
@@ -68,23 +69,17 @@ def sandbox_root() -> Path:
     return Path(env) if env else Path(__file__).resolve().parents[2]
 
 
-# Git settings that the stub gives every call on the bare remote. The run writes `remote.git`
-# (a push is the work under test), so a hook, a file system monitor, or a global or system
-# config must not run as the host. `config` and `hooks` of the remote are read-only in the run
-# jail too: this is the second layer.
-GIT_HARDENING = ("-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false")
-GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_TERMINAL_PROMPT": "0"}
-
-
 def git_ok(root: Path, *args: str) -> tuple[bool, str]:
-    """Run git on the bare remote of the sandbox.
+    """Run git on the bare remote of the sandbox, through `remote_git`.
+
+    The run writes `remote.git`. `remote_git` pins `GIT_COMMON_DIR` to it, so a planted
+    `commondir` file names no other config folder, and it turns off hooks and the file system
+    monitor. A call that names a planted redirect never gets here: `gh_stub.main` refuses it.
 
     Returns:
         Whether git succeeded, and its standard output.
     """
-    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(root), "LANG": "C.UTF-8", **GIT_ENV}
-    argv = ["git", *GIT_HARDENING, "--git-dir", str(root / "remote.git"), *args]
-    done = proc.run(argv, root, env, limit=GIT_TIMEOUT)
+    done = remote_git.run(root, *args)
     return done.returncode == 0, done.stdout
 
 
@@ -96,6 +91,15 @@ def git(root: Path, *args: str) -> str:
     """
     done, out = git_ok(root, *args)
     return out if done else ""
+
+
+def git_diff(root: Path, *args: str) -> str:
+    """Run `git diff` on the bare remote with no external diff program and no text filter.
+
+    Returns:
+        The standard output, or an empty string when git failed.
+    """
+    return git(root, "diff", *remote_git.NO_EXTERNAL, *args)
 
 
 def read_store(root: Path) -> Doc:

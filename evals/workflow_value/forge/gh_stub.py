@@ -13,11 +13,13 @@ from __future__ import annotations
 import sys
 from functools import partial
 
+from . import remote_git
 from .gh_stub_api import api_resolve
 from .gh_stub_data import Model
 from .gh_stub_io import Resolved, unsupported
 from .gh_stub_pr import COMMANDS
 from .gh_stub_store import (
+    REFUSED_CODE,
     LogRead,
     Outcome,
     StubError,
@@ -72,6 +74,14 @@ def _command(s: Model, key: str) -> Resolved:
 def main(argv: list[str] | None = None) -> int:
     args = list(argv if argv is not None else sys.argv[1:])
     root = sandbox_root()
+    refused = remote_git.refusal(root)
+    if refused:
+        # No git runs on a remote that holds a redirect. The refusal leaves a log line.
+        sys.stderr.write(f"gh stub: {refused}\n")
+        log_call(
+            root, args, Outcome("refused", "remote-redirect", REFUSED_CODE), {"reason": refused}
+        )
+        return REFUSED_CODE
     s = Model(root, args)
     kind, name, code = "unsupported", "error", 1
     try:

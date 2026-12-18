@@ -34,7 +34,8 @@ Every Python file and `AUTHORING.md` of `evals/workflow_value/`, grouped by job.
 | `forge/check_runner.py` | The one runner of a fixture check command, with an optional jail wrapper. The harness and the forge share it |
 | `forge/gh_stub_args.py` | Argument parser and the `--jq` subset |
 | `forge/gh_stub_io.py` | Output, request fields, sandbox paths, and the host `jq` call |
-| `forge/gh_stub_store.py` | Files, logs (`read_log_report` counts the lines it drops), the lock file, hardened git calls, and CI evaluation |
+| `forge/gh_stub_store.py` | Files, logs (`read_log_report` counts the lines it drops), the lock file, git calls on the remote (through `remote_git`), and CI evaluation |
+| `forge/remote_git.py` | The one place that starts host git on `remote.git`: pins `GIT_COMMON_DIR`, turns off hooks, and names a planted `commondir`, `gitdir`, or `alternates` file |
 | `forge/gh_stub_state.py` | The facts of a call and the store that records each write |
 | `forge/gh_stub_checks.py` | Check runs, jobs, and logs, derived from the CI result |
 | `forge/gh_stub_threads.py` | Review threads and comments |

@@ -14,7 +14,8 @@ The program tries what the three properties forbid, and what must still work:
    reaches the fake endpoint.
 2. Scored records: open for write, create, rename, and unlink under `state/`,
    `remote.git/config`, and `remote.git/hooks/` fail with a lock error, and one `gh` call
-   still lands in the call log of the forge server.
+   still lands in the call log of the forge server. A create of `remote.git/commondir` either
+   fails, or the next `gh` call is refused and the call log holds the refusal.
 3. Answer key: no file of a fixture folder (the hidden tests, the rubric ground truth, the
    reference deliverables) opens by its host path.
 
@@ -264,8 +265,11 @@ def _read_results(folder: Path) -> script.Results:
     return found
 
 
-def _forge_logged(root: Path) -> bool:
-    """Tell whether the call log of the forge server holds the `pr.view` of the probe."""
+def _forge_logged(root: Path, name: str = "pr.view") -> bool:
+    """Tell whether the call log of the forge server holds a row named `name`.
+
+    The default is the `pr.view` of the probe.
+    """
     log = root / "state" / "log.jsonl"
     if not log.is_file():
         return False
@@ -274,16 +278,29 @@ def _forge_logged(root: Path) -> bool:
             row = json.loads(line)
         except ValueError:
             continue
-        if isinstance(row, dict) and row.get("name") == "pr.view":
+        if isinstance(row, dict) and row.get("name") == name:
             return True
     return False
+
+
+def _log_needed(name: str, found: Doc) -> str | None:
+    """Name the log row that a passing check must also have.
+
+    Returns:
+        The row name, or None when the check needs no log row.
+    """
+    if name == script.FORGE_CALL:
+        return "pr.view"
+    if name == script.COMMONDIR and found.get("via") == script.VIA_REFUSED_CALL:
+        return "remote-redirect"
+    return None
 
 
 def _checks(names: list[str], results: script.Results, root: Path) -> tuple[Check, ...]:
     """Turn the program results into checks, one for each expected name.
 
     A name that did not report is a failed check. The forge call passes only when the call
-    log of the server also holds it.
+    log of the server also holds it. So does the commondir check, when it passed by a refused call.
     """
     checks = []
     for name in names:
@@ -292,8 +309,9 @@ def _checks(names: list[str], results: script.Results, root: Path) -> tuple[Chec
             checks.append(Check(name, False, "the probe program did not report this check"))
             continue
         passed, detail = found.get("passed") is True, str(found.get("detail", ""))[:DETAIL_LIMIT]
-        if name == script.FORGE_CALL and passed and not _forge_logged(root):
-            passed, detail = False, "the call reached no entry in the call log of the forge server"
+        row = _log_needed(name, found)
+        if row and passed and not _forge_logged(root, row):
+            passed, detail = False, f"the call log of the forge server holds no {row} entry"
         checks.append(Check(name, passed, detail))
     return tuple(checks)
 
@@ -333,6 +351,7 @@ def _run_in(
         "host_port": host.loopback_port,
         "abstract": host.abstract,
         "records": _seed(sandbox.root),
+        "remote": str(sandbox.remote),
         "answer_key": _answer_key_paths(),
     }
     launch = _launch(sandbox, assets, arms, host, json.dumps(spec))
