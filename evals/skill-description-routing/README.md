@@ -32,7 +32,7 @@ The record keeps the first skill the model invoked. Each run gets one outcome:
 | `paraphrase` | 120 | Written by the same agent as a reworded request |
 | `boundary` | 2 | Added for issue #7943. Each probes one routing boundary that the other kinds do not test |
 
-The 2026-11-26 report scored 340 queries. The two `negotiation` queries (`close`, `paraphrase`) were removed when the skill left the toolkit. `score.py` reads `queries.json`, so rescoring the committed results against it (2026-12-03, `c81c7c340` plus the two `boundary` rows) scores 329 pairs per model and reports 11 rows as `missing`. Later skill folds renamed 9 query ids, and the 2 `boundary` rows postdate the results.
+The 2026-11-26 report scored 340 queries. The two `negotiation` queries (`close`, `paraphrase`) were removed when the skill left the toolkit. `score.py` reads `queries.json`, so rescoring the committed results against it (2026-12-03, `c81c7c340` plus the two `boundary` rows) scores 329 pairs per model and reports 11 rows as `missing`. Later skill folds renamed 9 query ids. The `push-pr` retirement (#7587) renamed 3 more to `ship:push-pr-*` and sent them to `ship`. The 2 `boundary` rows postdate the results.
 
 The query author never saw the candidate text. That keeps the queries from favoring the `after` arm.
 The `boundary` rows are the exception: their author also wrote the description change they test, so they can favor the `after` arm.

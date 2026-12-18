@@ -10,7 +10,7 @@
 ## Round 1
 
 The reverse citation check found four stale citations after the pilot amendment in
-`22c3e9d1b9` moved the later text up one line. Wrapping the opening sentence at
+`083b052969` moved the later text up one line. Wrapping the opening sentence at
 line 308 restored the positions from `680237fcaa`. A word comparison found no
 change in the decision. This keeps the line references in ADR-109, the citation
 validator and its tests intact.
