@@ -247,25 +247,20 @@ def _in_git_work_tree(repo: Path) -> bool:
     """Return whether ``repo`` is a checkout root or a directory inside one.
 
     A ``.git`` entry (a directory, or a file in a linked worktree) is
-    enough. Otherwise git decides, so a ``--repo`` that names a
-    subdirectory of a checkout still uses the checkout's ignore rules.
+    enough, and a broken one fails later in ``git ls-files``. Otherwise git
+    decides, so a ``--repo`` that names a subdirectory of a checkout still
+    uses the checkout's ignore rules. A git error here means "not in a
+    checkout", because no ``.git`` entry claims one.
+
+    Returns:
+        True when git ignore rules apply to ``repo``.
     """
-    if (repo / ".git").exists():
-        return True
-    try:
-        result = subprocess.run(
-            ["git", "rev-parse", "--is-inside-work-tree"],
-            cwd=repo,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=30,
-            check=False,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise RuntimeError("git rev-parse --is-inside-work-tree timed out") from exc
-    return result.returncode == 0 and result.stdout.strip() == "true"
+    if not (repo / ".git").exists():
+        try:
+            return _git_output(repo, ["rev-parse", "--is-inside-work-tree"]) == "true"
+        except RuntimeError:
+            return False
+    return True
 
 
 def _scripts_files(repo: Path, scripts_dir: Path) -> list[Path]:
@@ -278,6 +273,9 @@ def _scripts_files(repo: Path, scripts_dir: Path) -> list[Path]:
     ignore rules apply, so every file under ``scripts/`` is listed. A git
     failure inside a checkout raises ``RuntimeError``, as ``_git_output``
     does.
+
+    Returns:
+        The existing files under ``scripts/``, sorted, with no duplicates.
     """
     if not _in_git_work_tree(repo):
         return [p for p in scripts_dir.rglob("*") if p.is_file()]
