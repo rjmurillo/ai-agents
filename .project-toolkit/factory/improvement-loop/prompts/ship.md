@@ -80,9 +80,6 @@ Mark attempted: post one comment with the numbers or paths (history only), then 
 decides it.
 
 Missing prerequisite: when this stage finds that the finding cannot proceed without
-something that does not exist yet, file the prerequisite as its own friction issue
-in judge schema v1, then run
-`python3 .claude/lib/ptk_run.py skills/github/scripts/issue/set_issue_relationship.py
---issue <finding> --relation blocked-by --target <prerequisite>`. Never mark the
-finding attempted. Stop work on it, list it in the record's `blocked` list, and do
-not list it in `worked`. A cycle that only blocked findings is not a worked `no-pr`.
+something that does not exist yet, follow `prompts/prerequisite.md`. It reuses a
+prerequisite that already exists, files one only when none does, and links it with a
+blocked-by dependency. Never mark the finding attempted.

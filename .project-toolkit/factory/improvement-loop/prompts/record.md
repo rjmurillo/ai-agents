@@ -45,7 +45,8 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    abort streak skips such a record. A claim is superseded by the next ledger
    record, so a claimed cycle always ends in a record. Outcome `error` covers
    every error exit in `prompts/candidate.md` (check-paths exit) and
-   `prompts/ship.md` (check-paths exit and merge exit): a cycle that claimed a
+   `prompts/ship.md` (check-paths exit and merge exit), and a failed prerequisite link
+   in `prompts/prerequisite.md`: a cycle that claimed a
    finding and could not finish for a tool or merge failure. It carries no PR
    links, marks no finding attempted, and the abort streak counts it like `no-pr`.
 5. When the ledger reports the abort streak reached, state that plainly in the
