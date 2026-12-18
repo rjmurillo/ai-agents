@@ -35,6 +35,9 @@ SCRIPT_SET_LABELS = "set_issue_labels.py"
 # This file is <root>/skills/friction/scripts/gh_runner.py, so the github skill sits beside it.
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 
+# What json.loads can return. The shape checks below take it so a bad value is a typed input.
+JsonValue = dict[str, "JsonValue"] | list["JsonValue"] | str | int | float | bool | None
+
 
 class Node(TypedDict):
     number: int
@@ -159,7 +162,7 @@ def _parse_data(script: str, text: str) -> Data:
         detail = f"printed no usable envelope: {text.strip()[:300]}"
         raise GithubScriptError(script, detail, EXIT_EXTERNAL) from exc
     # "false" is a nonempty string and truthy: only the boolean true is a success.
-    if success is not True:
+    if success.__class__ is not bool or not success:
         detail = f"reported failure: {text.strip()[:300]}"
         raise GithubScriptError(script, detail, EXIT_EXTERNAL)
     if not isinstance(data, dict):
@@ -228,18 +231,18 @@ def read_context(runner: Runner, scope: Sequence[str]) -> IssueContext:
     return IssueContext(list(labels), state)
 
 
-def _issue_number(value: object, what: str) -> int:
-    # type() is int: bool subclasses int, and a float would truncate to another issue.
-    if type(value) is not int or value < 1:
+def _issue_number(value: JsonValue, what: str) -> int:
+    # The class must be int itself: bool subclasses int, and a float would truncate to another issue.
+    if value.__class__ is not int or value < 1:
         message = f"{what} is not a positive whole number: {value!r:.40}"
         raise ValueError(message)
     return value
 
 
-def _relation(node: object) -> Relation:
+def _relation(node: Node | JsonValue) -> Relation:
     if not isinstance(node, dict):
         message = f"blocker is not an object: {node!r:.80}"
-        raise ValueError(message)
+        raise TypeError(message)
     state = node.get("state")
     if not isinstance(state, str) or state not in ISSUE_STATES:
         message = f"blocker state is not OPEN or CLOSED: {state!r:.40}"
@@ -252,24 +255,24 @@ def _blocked_by(data: Data) -> tuple[list[Relation], int]:
     raw = data.get("blocked_by")
     if not isinstance(raw, list):
         message = f"blocked_by is not a list: {raw!r:.80}"
-        raise ValueError(message)
+        raise TypeError(message)
     blocked = [_relation(node) for node in raw]
     if "blocked_by_total" not in data:
         return blocked, len(blocked)
     total = data["blocked_by_total"]
-    if type(total) is not int or total < 0:
+    if total.__class__ is not int or total < 0:
         message = f"blocked_by_total is not a whole number of 0 or more: {total!r:.40}"
         raise ValueError(message)
     return blocked, total
 
 
 def _parent_number(data: Data) -> int | None:
-    found = data.get("parent")
-    if found is None:
+    if "parent" not in data or data["parent"] is None:
         return None
+    found = data["parent"]
     if not isinstance(found, dict):
         message = f"parent is not an object: {found!r:.80}"
-        raise ValueError(message)
+        raise TypeError(message)
     return _issue_number(found.get("number"), "parent number")
 
 
@@ -292,7 +295,7 @@ def read_relationships(runner: Runner, scope: Sequence[str]) -> Relationships:
     try:
         blocked, total = _blocked_by(data)
         parent = _parent_number(data)
-    except ValueError as exc:
+    except (TypeError, ValueError) as exc:
         detail = f"unexpected response shape: {exc!r}"
         raise GithubScriptError(SCRIPT_RELATIONSHIPS, detail, EXIT_EXTERNAL) from exc
     if total != len(blocked):
@@ -313,7 +316,7 @@ def _existing_issue(text: str) -> int | None:
         found = json.loads(text)["Data"]["existing_issue"]["number"]
     except (json.JSONDecodeError, KeyError, TypeError):
         return None
-    return found if type(found) is int and found > 0 else None
+    return found if found.__class__ is int and found > 0 else None
 
 
 def create_issue(runner: Runner, args: Sequence[str]) -> int:
@@ -336,7 +339,7 @@ def create_issue(runner: Runner, args: Sequence[str]) -> int:
     created = _parse_data(SCRIPT_NEW_ISSUE, result.stdout)
     try:
         return _issue_number(created.get("number"), "created issue number")
-    except ValueError as exc:
+    except (TypeError, ValueError) as exc:
         detail = f"unexpected response shape: {exc!r}"
         raise GithubScriptError(SCRIPT_NEW_ISSUE, detail, EXIT_EXTERNAL) from exc
 

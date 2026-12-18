@@ -100,7 +100,7 @@ def _issue_number(text: str) -> int:
     return number
 
 
-def _source_label_error(args: argparse.Namespace) -> str | None:
+def _source_label_error(args: argparse.Namespace) -> str:
     """Name the first ``--label`` that is a source label other than ``source:<--source>``.
 
     ``new_issue.py`` refuses such a label, but this gate applies labels in a separate step,
@@ -108,14 +108,14 @@ def _source_label_error(args: argparse.Namespace) -> str | None:
     ``set_labels`` splits on commas, so each value is split the same way.
 
     Returns:
-        The error message, or None when every source label matches ``--source``.
+        The error message, or an empty string when every source label matches ``--source``.
     """
     expected = f"source:{args.source}"
     for value in args.label:
         for label in (part.strip().lower() for part in value.split(",")):
             if label in SOURCE_LABELS and label != expected:
                 return f"--label {label} conflicts with --source {args.source}"
-    return None
+    return ""
 
 
 def _scope(args: argparse.Namespace) -> list[str]:

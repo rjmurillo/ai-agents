@@ -134,7 +134,7 @@ def _check_window(body: str) -> list[str]:
         if value is None
     ]
     start, end = parsed
-    if start is not None and end is not None and end < start:
+    if start and end and end < start:
         errors.append(f"Scan window ends before it starts: {start_text} to {end_text}")
     return errors
 

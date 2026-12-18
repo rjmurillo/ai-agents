@@ -15,7 +15,7 @@ def _reply(text: str) -> gh_runner.Runner:
 
 
 @pytest.mark.parametrize("success", ["false", "true", "yes", 1, 0, None, [], {}])
-def test_only_the_boolean_true_is_a_success(success: object) -> None:
+def test_only_the_boolean_true_is_a_success(success: gh_runner.JsonValue) -> None:
     text = json.dumps({"Success": success, "Data": {"applied": True}, "Error": None})
     with pytest.raises(gh_runner.GithubScriptError, match="reported failure") as raised:
         gh_runner.call_json(_reply(text), "set_issue_labels.py", [])
@@ -23,7 +23,7 @@ def test_only_the_boolean_true_is_a_success(success: object) -> None:
 
 
 @pytest.mark.parametrize("data", [None, "ok", 7, ["a"], True])
-def test_a_success_needs_data_that_is_an_object(data: object) -> None:
+def test_a_success_needs_data_that_is_an_object(data: gh_runner.JsonValue) -> None:
     text = json.dumps({"Success": True, "Data": data, "Error": None})
     with pytest.raises(gh_runner.GithubScriptError, match="not an object"):
         gh_runner.call_json(_reply(text), "set_issue_labels.py", [])
@@ -40,7 +40,7 @@ def test_a_well_formed_success_still_returns_its_data() -> None:
     expect_equal(gh_runner.call_json(_reply(text), "x.py", []), {"applied": True})
 
 
-def _context(**fields: object) -> gh_runner.Runner:
+def _context(**fields: gh_runner.JsonValue) -> gh_runner.Runner:
     data = {"number": 7, "body": "b", **fields}
     return _reply(json.dumps({"Success": True, "Data": data, "Error": None}))
 
@@ -48,14 +48,14 @@ def _context(**fields: object) -> gh_runner.Runner:
 @pytest.mark.parametrize(
     "labels", ["friction:done", None, {"name": "friction"}, [1, 2], ["friction", None], 7]
 )
-def test_context_labels_must_be_a_list_of_strings(labels: object) -> None:
+def test_context_labels_must_be_a_list_of_strings(labels: gh_runner.JsonValue) -> None:
     runner = _context(state="OPEN", labels=labels)
     with pytest.raises(gh_runner.GithubScriptError, match="labels is not a list of strings"):
         gh_runner.read_context(runner, ["--issue", "7"])
 
 
 @pytest.mark.parametrize("state", ["open", "MERGED", "", None, 3, ["OPEN"]])
-def test_context_state_must_be_open_or_closed(state: object) -> None:
+def test_context_state_must_be_open_or_closed(state: gh_runner.JsonValue) -> None:
     runner = _context(state=state, labels=["friction"])
     with pytest.raises(gh_runner.GithubScriptError, match="state is not OPEN or CLOSED"):
         gh_runner.read_context(runner, ["--issue", "7"])
@@ -70,12 +70,12 @@ def test_a_well_formed_context_still_reads(state: str) -> None:
     )
 
 
-def _relationships(**fields: object) -> gh_runner.Runner:
+def _relationships(**fields: gh_runner.JsonValue) -> gh_runner.Runner:
     data = {"blocked_by": [], "parent": None, **fields}
     return _reply(json.dumps({"Success": True, "Data": data, "Error": None}))
 
 
-def _read(**fields: object) -> gh_runner.Relationships:
+def _read(**fields: gh_runner.JsonValue) -> gh_runner.Relationships:
     return gh_runner.read_relationships(_relationships(**fields), ["--issue", "7"])
 
 
@@ -105,7 +105,9 @@ def _read(**fields: object) -> gh_runner.Relationships:
         ({"parent": {}}, "parent number"),
     ],
 )
-def test_malformed_relationship_data_is_refused(fields: dict[str, object], message: str) -> None:
+def test_malformed_relationship_data_is_refused(
+    fields: dict[str, gh_runner.JsonValue], message: str
+) -> None:
     with pytest.raises(gh_runner.GithubScriptError, match=message) as raised:
         _read(**fields)
     expect_equal(raised.value.code, gh_runner.EXIT_EXTERNAL)
@@ -127,7 +129,9 @@ def test_a_well_formed_relationship_reply_still_reads() -> None:
 
 
 @pytest.mark.parametrize("number", [True, 4.5, "42", 0, -2, None])
-def test_a_created_issue_number_must_be_a_positive_whole_number(number: object) -> None:
+def test_a_created_issue_number_must_be_a_positive_whole_number(
+    number: gh_runner.JsonValue,
+) -> None:
     text = json.dumps({"Success": True, "Data": {"number": number}, "Error": None})
     with pytest.raises(gh_runner.GithubScriptError, match="created issue number"):
         gh_runner.create_issue(_reply(text), ["--title", "T"])

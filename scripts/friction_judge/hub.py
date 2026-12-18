@@ -20,6 +20,15 @@ from typing import TYPE_CHECKING, NamedTuple, TypeAlias
 
 from scripts.failure_classifier import redact_text
 from scripts.friction_judge.findings import Cost, Finding, scrub_home, slug
+from scripts.friction_judge.hub_sql import (
+    CLIENT_SESSIONS_SQL,
+    ERROR_SQL,
+    FAILOVER_SQL,
+    MEDIAN_SQL,
+    OUTLIER_SQL,
+    PER_SESSION_SQL,
+    PROVIDER_TOTALS_SQL,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -163,59 +172,12 @@ def _iso(value: str) -> str:
 
 Query: TypeAlias = "Callable[[str], list[HubRow]]"
 
-# One cluster per finding key: client status, provider, and error class. The upstream
-# statuses of a cluster are listed, not grouped on, so two clusters never share a key.
-# An error with no message has no class, and the key then falls back to its status
-# (see ``error_findings``), so each such status stays a group of its own.
-_ERROR_SQL = """
-    SELECT client_status, provider,
-      replaceRegexpAll(lower(trimBoth(splitByChar('(', msg)[1])), '[0-9]+', '#') AS msg_class,
-      groupUniqArray(status) AS statuses, any(msg) AS sample, count() AS n,
-      uniqExact(session_id) AS sessions,
-      countIf(attempts = 0) AS never_sent,
-      toString(min(ts)) AS first, toString(max(ts)) AS last,
-      groupUniqArray(10)(session_id) AS ids, groupUniqArray(5)(requested_model) AS models
-    FROM (
-      SELECT client_status, status, provider, attempts, session_id, requested_model, ts,
-        extract(substring(raw, greatest(1, length(raw) - 4000)),
-                '"message":"([^"]{0,400})') AS msg
-      FROM hub.requests WHERE is_error = 1 AND {window}
-    )
-    GROUP BY client_status, provider, msg_class, if(msg_class = '', status, 0)
-    HAVING n >= {min_count}
-    ORDER BY n DESC LIMIT 50"""
-
-_PROVIDER_TOTALS_SQL = """
-    SELECT provider, count() AS n FROM {table} WHERE {window} GROUP BY provider"""
-
 # A finding is rated over the table its counts come from. The error counts read
 # ``hub.requests``. The failover counts read ``hub.requests_meta``. A total from the
 # other table can sit below the count it bounds, and the finding is then refused.
 ERROR_TABLE = "hub.requests"
 FAILOVER_TABLE = "hub.requests_meta"
 _TOTALS_TABLES = (ERROR_TABLE, FAILOVER_TABLE)
-
-_FAILOVER_SQL = """
-    SELECT provider, count() AS n, sum(attempts - 1) AS retries, uniqExact(session_id) AS sessions,
-      toString(min(ts)) AS first, toString(max(ts)) AS last, groupUniqArray(10)(session_id) AS ids
-    FROM hub.requests_meta WHERE attempts > 1 AND {window}
-    GROUP BY provider HAVING retries >= {min_retries} ORDER BY retries DESC"""
-
-_PER_SESSION_SQL = (
-    "SELECT session_id, any(user_agent) AS ua, count() AS req, sum({total_tokens}) AS t, "
-    "min(ts) AS s, max(ts) AS e FROM hub.requests_meta "
-    "WHERE session_id != '' AND {window} GROUP BY session_id"
-)
-_MEDIAN_SQL = "SELECT median(t) AS m, count() AS n FROM ({per_session}) AS per_session"
-_CLIENT_SESSIONS_SQL = (
-    "SELECT ua, count() AS sessions, countIf(t > {floor}) AS anomalous "
-    "FROM ({per_session}) AS per_session GROUP BY ua"
-)
-_OUTLIER_SQL = (
-    "SELECT session_id, ua, req, t, toString(s) AS first, toString(e) AS last "
-    "FROM ({per_session}) AS per_session "
-    "WHERE t > {floor} ORDER BY t DESC LIMIT 100"
-)
 
 
 def provider_totals(query: Query, start: str, end: str, table: str) -> Counter[str]:
@@ -234,7 +196,7 @@ def provider_totals(query: Query, start: str, end: str, table: str) -> Counter[s
     if table not in _TOTALS_TABLES:
         message = f"unknown totals table: {table!r}"
         raise ValueError(message)
-    sql = _bind(_PROVIDER_TOTALS_SQL, table=table, window=_window(start, end))
+    sql = _bind(PROVIDER_TOTALS_SQL, table=table, window=_window(start, end))
     totals: Counter[str] = Counter()
     for row in query(sql):
         totals[row["provider"] or ""] += int(row["n"])
@@ -259,7 +221,7 @@ def error_rows(query: Query, start: str, end: str, min_count: int) -> list[HubRo
     Returns:
         One row per cluster of at least ``min_count`` failed requests.
     """
-    return query(_bind(_ERROR_SQL, window=_window(start, end), min_count=int(min_count)))
+    return query(_bind(ERROR_SQL, window=_window(start, end), min_count=int(min_count)))
 
 
 def _statuses(rows: list[HubRow]) -> list[str]:
@@ -336,10 +298,11 @@ def error_findings(rows: list[HubRow], totals: Mapping[str, int]) -> list[Findin
     Returns:
         The findings, in the order of each key's first cluster.
     """
-    groups: dict[str, list[HubRow]] = {}
-    for row in rows:
-        groups.setdefault(_error_key(row), []).append(row)
-    return [_error_finding(key, members, totals) for key, members in groups.items()]
+    keys = [_error_key(row) for row in rows]
+    return [
+        _error_finding(key, [r for r, k in zip(rows, keys, strict=True) if k == key], totals)
+        for key in dict.fromkeys(keys)
+    ]
 
 
 def failover_rows(query: Query, start: str, end: str, min_retries: int) -> list[HubRow]:
@@ -350,7 +313,7 @@ def failover_rows(query: Query, start: str, end: str, min_retries: int) -> list[
     Returns:
         One row per provider with at least ``min_retries`` retries.
     """
-    return query(_bind(_FAILOVER_SQL, window=_window(start, end), min_retries=int(min_retries)))
+    return query(_bind(FAILOVER_SQL, window=_window(start, end), min_retries=int(min_retries)))
 
 
 def failover_findings(rows: list[HubRow], totals: Mapping[str, int]) -> list[Finding]:
@@ -420,7 +383,7 @@ def client_sessions(query: Query, spend: SpendRows) -> ClientSessions:
     """
     total: Counter[str] = Counter()
     anomalous: Counter[str] = Counter()
-    sql = _bind(_CLIENT_SESSIONS_SQL, per_session=spend.per_session, floor=spend.floor)
+    sql = _bind(CLIENT_SESSIONS_SQL, per_session=spend.per_session, floor=spend.floor)
     for row in query(sql):
         client = _client(row["ua"])
         total[client] += int(row["sessions"])
@@ -439,13 +402,13 @@ def spend_rows(
     Returns:
         The outlier rows with the floor they passed, or None when the window has no session.
     """
-    per_session = _bind(_PER_SESSION_SQL, total_tokens=FRESH_TOKENS, window=_window(start, end))
-    median_rows = query(_bind(_MEDIAN_SQL, per_session=per_session))
+    per_session = _bind(PER_SESSION_SQL, total_tokens=FRESH_TOKENS, window=_window(start, end))
+    median_rows = query(_bind(MEDIAN_SQL, per_session=per_session))
     if not median_rows or not median_rows[0]["n"]:
         return None
     median = float(median_rows[0]["m"])
     floor = max(int(min_tokens), int(multiplier * median))
-    rows = query(_bind(_OUTLIER_SQL, per_session=per_session, floor=floor))
+    rows = query(_bind(OUTLIER_SQL, per_session=per_session, floor=floor))
     return SpendRows(per_session, median, floor, multiplier, int(min_tokens), rows)
 
 

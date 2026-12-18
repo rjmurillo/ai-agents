@@ -15,7 +15,9 @@ if TYPE_CHECKING:
 START, END = "2026-12-11 00:00:00", "2026-12-18 00:00:00"
 
 
-def _row(msg_class: str, provider: str = "codex", **fields: object) -> HubRow:
+def _row(
+    msg_class: str, provider: str = "codex", **fields: str | int | list[str] | list[int]
+) -> HubRow:
     row: HubRow = {
         "client_status": 502,
         "statuses": [502],

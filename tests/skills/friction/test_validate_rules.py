@@ -126,7 +126,7 @@ def test_the_cli_prints_a_verdict_for_an_oversized_rate(capsys: pytest.CaptureFi
 
 @pytest.mark.parametrize("rate", ["1/1 (100%)", "1/2 (50%)", "1/3 (33.3%)"])
 def test_rounding_of_parsed_rates_is_unchanged(rate: str) -> None:
-    failed, total = rate.split(" ")[0].split("/")
+    failed, total = rate.split(" ", maxsplit=1)[0].split("/")
     expect_equal(validate_issue.validate(_rate_body(rate, failed, total)).errors, [])
 
 

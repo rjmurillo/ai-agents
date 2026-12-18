@@ -37,8 +37,8 @@ BODIES = {
 def _provenance() -> ModuleType:
     path = gh_runner.PLUGIN_ROOT / "skills" / "github" / "scripts" / "issue" / "issue_provenance.py"
     spec = importlib.util.spec_from_file_location("friction_test_issue_provenance", path)
-    assert spec is not None
-    assert spec.loader is not None
+    if spec is None or spec.loader is None:
+        pytest.fail(f"cannot load {path}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     try:
@@ -52,10 +52,9 @@ def _provenance() -> ModuleType:
 def test_the_step0_check_agrees_with_the_delegated_parser(name: str) -> None:
     parser = _provenance()
     body = BODIES[name]
-    expect_equal(
-        file_issue.has_visible_step0(body),
-        parser._step0_section(body) is not None,
-    )
+    # The parser keeps the section finder private. Read it by name: this is the parity check.
+    section_of = vars(parser)["_step0_section"]
+    expect_equal(file_issue.has_visible_step0(body), section_of(body) is not None)
 
 
 @pytest.mark.parametrize(

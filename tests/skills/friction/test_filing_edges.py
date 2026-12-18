@@ -41,8 +41,10 @@ def test_a_requested_parent_keeps_the_read_back_mandatory(tmp_path: Path) -> Non
     expect("get_issue_relationships.py" in runner.scripts(), "the read-back was skipped")
 
 
-def _timeout_envelope(existing: object | None) -> str:
-    data = None if existing is None else {"existing_issue": existing}
+def _timeout_envelope(existing: gh_runner.JsonValue) -> str:
+    data: dict[str, gh_runner.JsonValue] | None = {"existing_issue": existing}
+    if existing is None:
+        data = None
     error = {"Message": "gh issue create timed out after 60s", "Code": 3, "Type": "Timeout"}
     return json.dumps({"Success": False, "Data": data, "Error": error})
 
@@ -64,7 +66,7 @@ def test_a_timed_out_create_that_names_an_issue_reports_it_as_created(
     "existing", [None, {"number": True}, {"number": 0}, {"number": "77"}, {"url": "u"}, 77]
 )
 def test_a_timed_out_create_with_no_usable_match_is_unknown_and_exits_three(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], existing: object
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], existing: gh_runner.JsonValue
 ) -> None:
     runner = FakeRunner()
     runner.fail["new_issue.py"] = gh_runner.RunResult(3, _timeout_envelope(existing), "")
