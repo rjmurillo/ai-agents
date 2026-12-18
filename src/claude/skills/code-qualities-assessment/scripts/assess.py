@@ -2675,6 +2675,8 @@ def _is_syntax_only_line(line: str) -> bool:
 
 def _code_lines(content: str, language: str | None) -> list[str]:
     """Return non-blank lines, minus line comments for a tuned language."""
+    if language == "powershell":
+        content = content.removeprefix("\ufeff")
     prefixes = _LINE_COMMENT_PREFIXES.get(language, ()) if language else ()
     return [
         line

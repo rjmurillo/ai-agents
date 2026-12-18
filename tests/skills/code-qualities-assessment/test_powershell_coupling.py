@@ -298,8 +298,9 @@ def test_unparseable_base_powershell_fails_regression_mode_with_revision(
         ("muse",),
     ],
 )
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
 def test_shipped_powershell_counter_runs_from_consumer_directory(
-    tmp_path: Path, plugin_parts: tuple[str, ...]
+    tmp_path: Path, plugin_parts: tuple[str, ...], encoding: str
 ) -> None:
     """AC3: Every shipped scanner counts PowerShell outside its own plugin directory."""
     require_working_pwsh()
@@ -309,10 +310,11 @@ def test_shipped_powershell_counter_runs_from_consumer_directory(
     )
     target = tmp_path / "Consumer.psm1"
     target.write_text(
-        "<#\n.SYNOPSIS\nExports sample functions.\n#>\n"
+        "# Exports sample functions.\n"
         "#Requires -Modules Pester\nusing namespace System.Text\n[CmdletBinding()]\nparam()\n"
-        "$t = 'Import-Module NotOne'\nExport-ModuleMember -Function Get-A, Set-B\n",
-        encoding="utf-8-sig",
+        "$t = 'Import-Module NotOne'\n$t = 'Import-Module NotOne'\n"
+        "Export-ModuleMember -Function Get-A, Set-B\n",
+        encoding=encoding,
     )
 
     result = subprocess.run(
@@ -327,8 +329,9 @@ def test_shipped_powershell_counter_runs_from_consumer_directory(
     )
 
     assert result.returncode == 0, result.stderr
-    coupling = json.loads(result.stdout)["files"][0]["coupling"]
-    assert coupling["value"] == 8.0
+    scores = json.loads(result.stdout)["files"][0]
+    coupling = scores["coupling"]
+    assert (coupling["value"], scores["non_redundancy"]["value"]) == (8.0, 8.3)
     assert coupling["confidence"] == 0.6
     assert coupling["reasons"][0] == "2 import/dependency statements"
 
