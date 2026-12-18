@@ -11,7 +11,8 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
 2. Run the scoreboard here when live-check did not run this cycle (an aborted
    cycle), so every record carries one.
 3. Run `uv run python scripts/factory/improvement_loop.py ledger --append <record.json>
-   --claim-at <started_at>`, with the `started_at` that `claim` printed. The append
+   --claim-at <started_at>`, with the `started_at` that `claim` printed. An aborted
+   record from intake step 5 has no claim: leave out `--claim-at` there. The append
    refuses (exit 1) when another run's claim owns the cycle or a record for this cycle number
    exists: another run owns the cycle, so end this cycle without a second try.
    When it exits 3, run it again, up to 2 times. When it still fails, end the

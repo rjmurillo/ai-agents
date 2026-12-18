@@ -495,6 +495,7 @@ def test_record_passes_the_claim_time_and_stops_on_a_lost_cycle() -> None:
     check_contains(
         _prompt("record"),
         "--claim-at <started_at>`, with the `started_at` that `claim` printed",
+        "An aborted record from intake step 5 has no claim: leave out `--claim-at` there",
         "The append refuses (exit 1) when another run's claim owns the cycle",
         "or a record for this cycle number exists: another run owns the cycle",
         "so end this cycle without a second try",
