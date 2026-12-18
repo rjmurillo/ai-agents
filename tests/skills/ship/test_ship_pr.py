@@ -50,7 +50,8 @@ class TestPrepare:
         common = scripts[0]
         first = common.write_private(tmp_path, "pr-body", ".md", "first")
         second = common.write_private(tmp_path, "pr-body", ".md", "second")
-        assert first is not None and second is not None
+        assert first is not None
+        assert second is not None
         assert first != second
         for path, content in ((first, "first"), (second, "second")):
             assert path.parent == tmp_path.resolve() / ".project-toolkit" / "scratch"
