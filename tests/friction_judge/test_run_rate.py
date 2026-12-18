@@ -70,10 +70,22 @@ def _run(i: int, conclusion: str) -> RunRow:
 
 def test_provider_totals_count_requests_by_raw_provider() -> None:
     query = _Answers([{"provider": "codex", "n": 40}, {"provider": "", "n": 9}])
-    totals = hub.provider_totals(query, START, END)
+    totals = hub.provider_totals(query, START, END, hub.ERROR_TABLE)
     expect_equal(totals, {"codex": 40, "": 9})
     expect("GROUP BY provider" in query.sql[0], "the totals query does not group by provider")
+    expect("FROM hub.requests WHERE" in query.sql[0], "the totals query reads another table")
     expect("2026-12-11 00:00:00" in query.sql[0], "the totals query ignores the window")
+
+
+def test_provider_totals_read_the_table_the_caller_names() -> None:
+    query = _Answers([])
+    hub.provider_totals(query, START, END, hub.FAILOVER_TABLE)
+    expect("FROM hub.requests_meta WHERE" in query.sql[0], query.sql[0])
+
+
+def test_provider_totals_refuse_an_unknown_table() -> None:
+    with pytest.raises(ValueError, match="unknown totals table"):
+        hub.provider_totals(_Answers([]), START, END, "hub.requests; DROP TABLE x")
 
 
 def test_error_cluster_to_a_named_provider_is_rated_over_that_provider() -> None:

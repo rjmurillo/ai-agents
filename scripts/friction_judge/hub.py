@@ -181,7 +181,14 @@ _ERROR_SQL = """
     ORDER BY n DESC LIMIT 50"""
 
 _PROVIDER_TOTALS_SQL = """
-    SELECT provider, count() AS n FROM hub.requests_meta WHERE {window} GROUP BY provider"""
+    SELECT provider, count() AS n FROM {table} WHERE {window} GROUP BY provider"""
+
+# A finding is rated over the table its counts come from. The error counts read
+# ``hub.requests``. The failover counts read ``hub.requests_meta``. A total from the
+# other table can sit below the count it bounds, and the finding is then refused.
+ERROR_TABLE = "hub.requests"
+FAILOVER_TABLE = "hub.requests_meta"
+_TOTALS_TABLES = (ERROR_TABLE, FAILOVER_TABLE)
 
 _FAILOVER_SQL = """
     SELECT provider, count() AS n, sum(attempts - 1) AS retries, uniqExact(session_id) AS sessions,
@@ -205,16 +212,23 @@ _OUTLIER_SQL = (
 )
 
 
-def provider_totals(query: Query, start: str, end: str) -> Counter[str]:
-    """Count the hub requests in the window for each provider.
+def provider_totals(query: Query, start: str, end: str, table: str) -> Counter[str]:
+    """Count the requests in ``table`` in the window for each provider.
 
     The raw provider name is the key, before any cleaning. A request that no
-    provider accepted has the provider ``""``.
+    provider accepted has the provider ``""``. ``table`` is ``ERROR_TABLE`` for
+    the error clusters and ``FAILOVER_TABLE`` for the failover findings.
 
     Returns:
         Request count by provider. A provider the query did not return counts 0.
+
+    Raises:
+        ValueError: ``table`` is neither of the two request tables.
     """
-    sql = _bind(_PROVIDER_TOTALS_SQL, window=_window(start, end))
+    if table not in _TOTALS_TABLES:
+        message = f"unknown totals table: {table!r}"
+        raise ValueError(message)
+    sql = _bind(_PROVIDER_TOTALS_SQL, table=table, window=_window(start, end))
     totals: Counter[str] = Counter()
     for row in query(sql):
         totals[row["provider"] or ""] += int(row["n"])
@@ -245,8 +259,8 @@ def error_rows(query: Query, start: str, end: str, min_count: int) -> list[HubRo
 def error_findings(rows: list[HubRow], totals: Mapping[str, int]) -> list[Finding]:
     """One finding per error cluster in ``rows`` (from ``error_rows``).
 
-    ``totals`` is ``provider_totals`` for the same window, read after ``rows``. A
-    cluster's run rate is its failed requests over the requests to its provider. A
+    ``totals`` is ``provider_totals`` over ``ERROR_TABLE`` for the same window, read
+    after ``rows``. A cluster's run rate is its failed requests over the requests to its provider. A
     cluster that no provider accepted is rated over every request in the window.
 
     A cluster with no known total for its provider is refused: ``Finding``
@@ -309,8 +323,8 @@ def failover_findings(rows: list[HubRow], totals: Mapping[str, int]) -> list[Fin
     """One finding per provider row from ``failover_rows``.
 
     The run rate is the retried requests over the requests to that provider,
-    from ``totals`` read after ``rows``. A provider with no known total is
-    refused: ``Finding`` raises ``FindingCountsError``.
+    from ``totals`` (``provider_totals`` over ``FAILOVER_TABLE``) read after ``rows``.
+    A provider with no known total is refused: ``Finding`` raises ``FindingCountsError``.
 
     Returns:
         The findings, in row order.
