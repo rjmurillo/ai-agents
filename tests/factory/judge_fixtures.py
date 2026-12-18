@@ -120,3 +120,29 @@ Workflow `.github/workflows/check-ruleset-drift.yml` failed 7 times on the defau
 """
     + FOOTER
 )
+
+# The spend finding after the judge switched to fresh tokens.
+FRESH_SPEND = f"""<!-- friction-key: hub:spend-anomaly:claude-cli -->
+Friction class: `model-provider`. Source: `hub`.
+Scan window: 2026-12-11T02:42:04Z to 2026-12-18T02:42:04Z.
+
+## Measured cost
+
+- 4200000000 excess_fresh_tokens (2026-12-11T04:07:39Z to 2026-12-18T00:14:23Z)
+- 4300000000 fresh_tokens (2026-12-11T04:07:39Z to 2026-12-18T00:14:23Z)
+
+## Evidence
+
+- fresh_tokens: 4300000000 (2026-12-11T04:07:39Z to 2026-12-18T00:14:23Z)
+- median_session_fresh_tokens: 21988 (2026-12-11T04:07:39Z to 2026-12-18T00:14:23Z)
+- requests: 34370 (2026-12-11T04:07:39Z to 2026-12-18T00:14:23Z)
+- sessions: 14 (2026-12-11T04:07:39Z to 2026-12-18T00:14:23Z)
+- Record ids: `a41b3334`, `33f346a7`
+
+## Suspected root cause
+
+14 sessions passed the fresh-token spend floor. Outliers usually mean long waits or
+context that grows without compaction.
+
+{FOOTER}
+"""

@@ -28,6 +28,9 @@ NOT_MEASURED_REASONS = {
     "scorer_weighted_pass_rate": "comes from the friction judge's scorers, which are not "
     "yet published",
 }
+MEASURED_STATUS = "MEASURED"
+PARTIAL_STATUS = "PARTIAL"
+PARTIAL_REASON = "the PR search was truncated or incomplete; counts cover only the PRs read"
 PER_THOUSAND = 1000
 ROUND_DIGITS = 4
 
@@ -130,6 +133,24 @@ def compute_scoreboard(
     return {name: measured.get(name) or _not_measured(name) for name in metric_names}
 
 
+def mark_partial(metrics: dict[str, JsonObject]) -> dict[str, JsonObject]:
+    """Downgrade every measured metric when the PR search did not return every PR.
+
+    Args:
+        metrics: The metric block from ``compute_scoreboard``.
+
+    Returns:
+        The same block with ``MEASURED`` entries changed to ``PARTIAL``. Counts stay.
+        ``NOT MEASURED`` entries are unchanged.
+    """
+    return {
+        name: {**entry, "status": PARTIAL_STATUS, "reason": PARTIAL_REASON}
+        if entry["status"] == MEASURED_STATUS
+        else entry
+        for name, entry in metrics.items()
+    }
+
+
 def _check_inputs(args: argparse.Namespace, days: int) -> None:
     negative = [
         flag
@@ -154,12 +175,13 @@ def cmd_scoreboard(args: argparse.Namespace) -> tuple[int, JsonObject]:
     repo = github.current_repo()
     found = github.fetch_merged_prs(repo.owner, repo.repo, start)
     prs = cast("list[Pr]", found.items)
+    partial = found.total_count > len(prs) or found.incomplete
     metrics = compute_scoreboard(prs, config["scoreboard_metrics"], args.cost_usd, args.agent_hours)
     payload: JsonObject = {
         "window": {"start": start.isoformat(), "end": end.isoformat(), "days": days},
         "merged_prs": len(prs),
-        "truncated": found.total_count > len(prs) or found.incomplete,
+        "truncated": partial,
         "incomplete_results": found.incomplete,
-        "metrics": cast("JsonObject", metrics),
+        "metrics": cast("JsonObject", mark_partial(metrics) if partial else metrics),
     }
     return EXIT_OK, payload

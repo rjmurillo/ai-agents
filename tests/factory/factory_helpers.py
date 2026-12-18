@@ -71,6 +71,7 @@ GIT_IDENTITY = (
     "-c",
     "commit.gpgsign=false",
 )
+FIRST_POSTED_ID = 1000
 DEFAULT_CREATED = "2026-01-01T00:00:00Z"
 
 
@@ -261,6 +262,8 @@ class FakeGitHub:
         self.labels: list[str] = []
         self.created: list[str] = []
         self.issues: list[Issue] = []
+        self.rival_before_post: Comment | None = None
+        self.rival_after_post: Comment | None = None
         if exists:
             self.issues.append(
                 cast(
@@ -285,9 +288,15 @@ class FakeGitHub:
         for name, replacement in patches.items():
             monkeypatch.setattr(github, name, replacement)
 
-    def _post(self, _owner: str, _repo: str, number: int, body: str) -> dict[str, str]:
+    def _post(self, _owner: str, _repo: str, number: int, body: str) -> dict[str, str | int]:
         self.posted.append((number, body))
-        return {"html_url": "https://example.test/c/1"}
+        comment_id = FIRST_POSTED_ID + len(self.posted)
+        if self.rival_before_post is not None:
+            self.comments.append(self.rival_before_post)
+        self.comments.append(comment(body, "OWNER", comment_id))
+        if self.rival_after_post is not None:
+            self.comments.append(self.rival_after_post)
+        return {"html_url": "https://example.test/c/1", "id": comment_id}
 
     def _create(
         self, _owner: str, _repo: str, title: str, _body: str, _label: str

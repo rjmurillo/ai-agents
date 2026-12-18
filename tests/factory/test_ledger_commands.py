@@ -11,9 +11,17 @@ import pytest
 from scripts.factory import improvement_loop as cli
 from scripts.factory import loop_github as github
 from scripts.factory import loop_ledger
-from scripts.factory.loop_core import EXIT_CONFIG, EXIT_LOGIC, EXIT_OK, CycleRecord, JsonObject
+from scripts.factory.loop_core import (
+    EXIT_CONFIG,
+    EXIT_EXTERNAL,
+    EXIT_LOGIC,
+    EXIT_OK,
+    CycleRecord,
+    JsonObject,
+)
 from tests.factory.factory_helpers import (
     CYCLE_MARKER,
+    FIRST_POSTED_ID,
     LEDGER_TITLE,
     FakeGitHub,
     check_contains,
@@ -300,3 +308,57 @@ def test_a_stale_claim_does_not_block(
     code, _ = _run(capsys, "claim")
     check_equal(code, EXIT_OK, "exit code")
     check_equal(len(fake.posted), 1, "posted count")
+
+
+RIVAL_ID = 500
+RIVAL_CLAIM = "2026-06-01T11:59:30+00:00"
+
+
+def test_a_claim_that_lost_the_race_exits_one(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = FakeGitHub(monkeypatch, ledger_comments("pr"))
+    fake.rival_before_post = claim_comment(RIVAL_CLAIM, RIVAL_ID)
+    code, out = _run(capsys, "claim")
+    check_equal(code, EXIT_LOGIC, "exit code")
+    check_contains(_error(out), "another run claimed this cycle first")
+    check_equal(len(fake.posted), 1, "this run did post once")
+
+
+def test_a_claim_that_won_the_race_is_kept(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = FakeGitHub(monkeypatch, ledger_comments("pr"))
+    fake.rival_after_post = claim_comment(RIVAL_CLAIM, RIVAL_ID)
+    code, out = _run(capsys, "claim")
+    check_equal(code, EXIT_OK, "exit code")
+    check_flag(out["claimed"], "claimed", expected=True)
+    check_equal(out["comment_id"], FIRST_POSTED_ID + 1, "comment id")
+
+
+def test_a_rival_claim_from_an_untrusted_author_is_ignored(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = FakeGitHub(monkeypatch, ledger_comments("pr"))
+    fake.rival_before_post = claim_comment(RIVAL_CLAIM, RIVAL_ID, association="NONE")
+    code, _ = _run(capsys, "claim")
+    check_equal(code, EXIT_OK, "exit code")
+
+
+def test_a_stale_rival_claim_does_not_beat_a_fresh_one(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = FakeGitHub(monkeypatch, ledger_comments("pr"))
+    fake.rival_before_post = claim_comment("2026-06-01T02:00:00+00:00", RIVAL_ID)
+    code, _ = _run(capsys, "claim")
+    check_equal(code, EXIT_OK, "exit code")
+
+
+def test_a_claim_without_a_comment_id_is_an_external_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    FakeGitHub(monkeypatch, ledger_comments("pr"))
+    monkeypatch.setattr(github, "create_issue_comment", lambda _o, _r, _n, _b: {})
+    code, out = _run(capsys, "claim")
+    check_equal(code, EXIT_EXTERNAL, "exit code")
+    check_contains(_error(out), "did not return the id")

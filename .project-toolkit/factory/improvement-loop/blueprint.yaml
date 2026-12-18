@@ -47,15 +47,19 @@ config:
     # Measured cost unit -> cost part (tokens, wall_minutes, retries, blocked_hours).
     cost_units:
       excess_tokens: tokens
+      excess_fresh_tokens: tokens
       tokens: tokens
+      fresh_tokens: tokens
       runner_minutes_on_failed_runs: wall_minutes
       failed_requests: retries
       failed_tool_calls: retries
       failed_tool_calls_events: retries
       iteration_cycles_events: retries
-    # A unit that restates another unit on the same issue is not counted twice.
+    # A unit that restates another unit on the same issue is not counted twice: it is
+    # ignored when any unit in its list is present.
     superseded_units:
-      tokens: excess_tokens
+      tokens: [excess_tokens, excess_fresh_tokens]
+      fresh_tokens: [excess_tokens, excess_fresh_tokens]
     # Measured cost unit -> the loop metric the finding moves.
     metrics:
       failed_requests: failure_rate
@@ -64,6 +68,7 @@ config:
       runner_minutes_on_failed_runs: failure_rate
       iteration_cycles_events: retry_count
       excess_tokens: tokens_per_successful_outcome
+      excess_fresh_tokens: tokens_per_successful_outcome
   # Decision rule, from .project-toolkit/specs/SPEC-paired-ab-eval-gate.md.
   decision_rule:
     min_repetitions_per_arm: 3
@@ -166,7 +171,7 @@ stages:
     next: >-
       Go to baseline. If the root cause is outside every fix target, comment on
       the issue with the reason, mark it attempted, and take the next ready
-      finding.
+      finding, or go to record with outcome no-pr when no ready finding is left.
 
   - id: baseline
     prompt: prompts/baseline.md
@@ -179,8 +184,9 @@ stages:
     next: >-
       Go to candidate. If no eval can compare two runs inside its own noise
       floor, file a friction issue about the eval, mark this finding attempted,
-      and take the next ready finding. A routing finding with no replay of real
-      past runs follows the same exit.
+      and take the next ready finding, or go to record with outcome no-pr when no
+      ready finding is left. A routing finding with no replay of real past runs
+      follows the same exit.
 
   - id: candidate
     prompt: prompts/candidate.md
@@ -201,7 +207,8 @@ stages:
       result: GateResult
     next: >-
       If the gate passes, go to ship. If it fails, comment the numbers on the
-      issue, mark it attempted, and take the next ready finding.
+      issue, mark it attempted, and take the next ready finding, or go to record
+      with outcome no-pr when no ready finding is left.
 
   - id: ship
     prompt: prompts/ship.md
@@ -221,10 +228,12 @@ stages:
     outputs:
       moved: bool
     next: >-
-      A metric that reads NOT MEASURED goes into the cycle scoreboard and is
-      never a reason to file an issue. File a friction issue that names the
-      merged PR only when a measured metric failed to move. Take the next
-      ready finding, or go to record when none is left.
+      Read the friction judge's next scan for the same friction-key and compare
+      its measured count with the count before the merge. Set moved to true when
+      the count dropped. If it did not drop, file a friction issue that names the
+      merged PR and both counts. A metric that reads NOT MEASURED goes into the
+      cycle scoreboard and is never a reason to file. Take the next ready
+      finding, or go to record when none is left.
 
   - id: record
     prompt: prompts/record.md

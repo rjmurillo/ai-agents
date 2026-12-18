@@ -19,6 +19,7 @@ from scripts.factory import loop_github as github
 from scripts.factory.loop_config import load_blueprint, schema_for
 from scripts.factory.loop_core import (
     EXIT_CONFIG,
+    EXIT_EXTERNAL,
     EXIT_LOGIC,
     EXIT_OK,
     Json,
@@ -76,6 +77,7 @@ class ClaimData(TypedDict):
 class Claim(NamedTuple):
     started_at: datetime
     position: int
+    comment_id: int | None
 
 
 class LedgerRead(NamedTuple):
@@ -129,7 +131,7 @@ def _parse_time(text: str) -> datetime | None:
     return parsed.astimezone(UTC) if parsed.tzinfo else None
 
 
-def parse_claim(body: str, position: int) -> Claim | None:
+def parse_claim(body: str, position: int, comment_id: int | None) -> Claim | None:
     """Read the claim json block, or None when it is missing, malformed, or has no timezone.
 
     Returns:
@@ -139,7 +141,7 @@ def parse_claim(body: str, position: int) -> Claim | None:
     if schema_errors(CLAIM_SCHEMA, data):
         return None
     started = _parse_time(cast("ClaimData", data)["started_at"])
-    return Claim(started, position) if started else None
+    return Claim(started, position, comment_id) if started else None
 
 
 def read_ledger(comments: Sequence[Comment], cycle_marker: str) -> LedgerRead:
@@ -160,7 +162,7 @@ def read_ledger(comments: Sequence[Comment], cycle_marker: str) -> LedgerRead:
         if cycle_marker in _body(comment)
     ]
     claims = [
-        (comment, parse_claim(_body(comment), position))
+        (comment, parse_claim(_body(comment), position, comment.get("id")))
         for position, comment in trusted
         if cycle_marker not in _body(comment)
     ]
@@ -205,8 +207,8 @@ def summarize_ledger(records: Sequence[CycleRecord], abort_after: int) -> JsonOb
     }
 
 
-def claim_state(read: LedgerRead, now: datetime, cadence_minutes: int) -> JsonObject:
-    """Report ``claimed_at`` and ``claim_active`` from the newest trusted claim.
+def active_claims(read: LedgerRead, now: datetime, cadence_minutes: int) -> list[Claim]:
+    """List the claims that hold the cycle, first posted first.
 
     Args:
         read: The ledger read.
@@ -214,16 +216,36 @@ def claim_state(read: LedgerRead, now: datetime, cadence_minutes: int) -> JsonOb
         cadence_minutes: ``config.cadence_minutes``.
 
     Returns:
-        ``claimed_at`` (ISO UTC or None) and ``claim_active``. A claim is active when it
-        was posted after the newest cycle record (comment order, not clock time) and is
-        younger than ``CLAIM_WINDOW_FACTOR * cadence_minutes``.
+        The trusted claims posted after the newest cycle record (comment order, not
+        clock time) and younger than ``CLAIM_WINDOW_FACTOR * cadence_minutes``. The
+        first one owns the cycle.
+    """
+    window = timedelta(minutes=CLAIM_WINDOW_FACTOR * cadence_minutes)
+    live = [
+        claim
+        for claim in read.claims
+        if claim.position > read.last_record_position and now - claim.started_at < window
+    ]
+    return sorted(live, key=lambda claim: claim.position)
+
+
+def claim_state(read: LedgerRead, now: datetime, cadence_minutes: int) -> JsonObject:
+    """Report ``claimed_at`` and ``claim_active`` from the claim that owns the cycle.
+
+    Args:
+        read: The ledger read.
+        now: The current time.
+        cadence_minutes: ``config.cadence_minutes``.
+
+    Returns:
+        ``claimed_at`` (ISO UTC or None) and ``claim_active``. The owner is the first
+        active claim. With none active, ``claimed_at`` is the newest claim seen.
     """
     if not read.claims:
         return {"claimed_at": None, "claim_active": False}
-    newest = max(read.claims, key=lambda claim: claim.position)
-    window = timedelta(minutes=CLAIM_WINDOW_FACTOR * cadence_minutes)
-    active = newest.position > read.last_record_position and now - newest.started_at < window
-    return {"claimed_at": newest.started_at.isoformat(), "claim_active": active}
+    active = active_claims(read, now, cadence_minutes)
+    shown = active[0] if active else max(read.claims, key=lambda claim: claim.position)
+    return {"claimed_at": shown.started_at.isoformat(), "claim_active": bool(active)}
 
 
 def validate_cycle_record(record: Json, types: Mapping[str, Mapping[str, str]]) -> list[str]:
@@ -354,6 +376,7 @@ def _post(view: LedgerView, config: Config, blueprint: Path, body: str) -> JsonO
         "issue": issue["number"],
         "created_issue": view.issue is None,
         "comment_url": posted.get("html_url", ""),
+        "comment_id": posted.get("id"),
     }
 
 
@@ -387,6 +410,24 @@ def cmd_ledger(args: argparse.Namespace) -> tuple[int, JsonObject]:
     return EXIT_OK, _append_cycle(args, cast("CycleRecord", loaded), view, config)
 
 
+def _confirm_claim(view: LedgerView, config: Config, now: datetime, posted: JsonObject) -> None:
+    """Refetch the ledger and keep the claim only when this run's comment owns the cycle.
+
+    Raises:
+        LoopError: Exit 3 when GitHub returned no comment id, exit 1 when another
+            run's claim came first.
+    """
+    if not posted["comment_id"]:
+        raise LoopError(EXIT_EXTERNAL, "GitHub did not return the id of the claim comment")
+    owner, repo = view.repo.owner, view.repo.repo
+    comments = github.fetch_comments(owner, repo, cast("int", posted["issue"]))
+    read = read_ledger(comments, config["cycle_marker"])
+    first = active_claims(read, now, config["cadence_minutes"])[:1]
+    if not first or first[0].comment_id != posted["comment_id"]:
+        message = "another run claimed this cycle first; skip this cycle"
+        raise LoopError(EXIT_LOGIC, message)
+
+
 def cmd_claim(args: argparse.Namespace) -> tuple[int, JsonObject]:
     config = load_blueprint(args.blueprint)["config"]
     now = utc_now()
@@ -402,4 +443,5 @@ def cmd_claim(args: argparse.Namespace) -> tuple[int, JsonObject]:
             "comment": comment,
         }
     posted = _post(view, config, args.blueprint, comment)
+    _confirm_claim(view, config, now, posted)
     return EXIT_OK, {"claimed": True, "started_at": now.isoformat(timespec="seconds"), **posted}

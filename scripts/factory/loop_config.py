@@ -50,7 +50,10 @@ JUDGE_FORMAT_SCHEMA: JsonObject = {
     "properties": {
         "failed_runs_keys": {"type": "array", "minItems": 1, "items": {"type": "string"}},
         "cost_units": {"type": "object", "additionalProperties": {"enum": list(COST_KEYS)}},
-        "superseded_units": _TEXT_MAP,
+        "superseded_units": {
+            "type": "object",
+            "additionalProperties": {"type": "array", "items": {"type": "string"}},
+        },
         "metrics": _TEXT_MAP,
     },
 }
@@ -135,7 +138,7 @@ class CostRanking(TypedDict):
 class JudgeFormat(TypedDict):
     failed_runs_keys: list[str]
     cost_units: dict[str, str]
-    superseded_units: dict[str, str]
+    superseded_units: dict[str, list[str]]
     metrics: dict[str, str]
 
 

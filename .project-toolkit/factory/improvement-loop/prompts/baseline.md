@@ -20,4 +20,7 @@ baseline before any fix.
 
 Exit: if the A/A difference is too large to compare a fix, or a routing finding
 has no replay of real past runs at their recorded state, file a friction issue
-about the eval, mark the finding attempted, and stop work on it.
+about the eval. Mark the finding attempted: post a comment that contains
+`config.attempt_marker`. Stop work on it. Take the next ready finding, or go to
+record with outcome `no-pr` when no ready finding is left (outcome `pr` when
+this cycle already merged one).

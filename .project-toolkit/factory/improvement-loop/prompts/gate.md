@@ -12,5 +12,8 @@ The fix passes only when all of these hold:
    `lower_cost_ratio_max`. Parity at about twice the cost fails.
 4. The repository checks pass: `uv run python scripts/validation/pre_pr.py`.
 
-On a fail: comment on the issue with the eval name, the before and after
-numbers, the run counts, and the noise floor. Mark it attempted. Open no PR.
+On a fail: mark the finding attempted. Post a comment that contains
+`config.attempt_marker`, the eval name, the before and after numbers, the run
+counts, and the noise floor. Open no PR. Take the next ready finding, or go to
+record with outcome `no-pr` when no ready finding is left (outcome `pr` when
+this cycle already merged one).

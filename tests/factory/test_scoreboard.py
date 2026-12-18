@@ -230,3 +230,42 @@ def test_fetch_bad_shape_is_external_error(monkeypatch: pytest.MonkeyPatch, page
     with pytest.raises(LoopError, match="unexpected shape") as excinfo:
         github.fetch_merged_prs("o", "r", date(2026, 1, 1))
     check_equal(excinfo.value.code, EXIT_EXTERNAL, "code")
+
+
+def test_a_truncated_search_marks_measured_metrics_partial(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _patch(monkeypatch, PRS, 1200)
+    check_equal(cli.main(["scoreboard", "--cost-usd", "25"]), EXIT_OK, "exit code")
+    metrics = _metrics(printed(capsys))
+    share = metrics["factory_share_of_merged_prs"]
+    check_equal(share["status"], "PARTIAL", "share status")
+    check_equal([share["numerator"], share["denominator"]], [2, 5], "counts are kept")
+    check_equal(metrics["revert_rate"]["status"], "PARTIAL", "revert status")
+    check_equal(metrics["cost_per_merged_pr_usd"]["status"], "PARTIAL", "cost status")
+    check_contains(str(share["reason"]), "truncated or incomplete")
+
+
+def test_an_incomplete_search_marks_measured_metrics_partial(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _patch(monkeypatch, PRS, len(PRS), incomplete=True)
+    check_equal(cli.main(["scoreboard"]), EXIT_OK, "exit code")
+    check_equal(_metrics(printed(capsys))["revert_rate"]["status"], "PARTIAL", "revert status")
+
+
+def test_partial_leaves_not_measured_entries_alone(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _patch(monkeypatch, PRS, 1200)
+    check_equal(cli.main(["scoreboard"]), EXIT_OK, "exit code")
+    entry = _metrics(printed(capsys))["scorer_weighted_pass_rate"]
+    check_equal(entry["status"], "NOT MEASURED", "status")
+
+
+def test_a_complete_search_stays_measured(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _patch(monkeypatch, PRS, len(PRS))
+    check_equal(cli.main(["scoreboard"]), EXIT_OK, "exit code")
+    check_equal(_metrics(printed(capsys))["revert_rate"]["status"], "MEASURED", "status")

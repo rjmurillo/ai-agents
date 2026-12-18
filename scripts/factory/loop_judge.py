@@ -69,7 +69,9 @@ def _cost(section: str, judge: JudgeFormat) -> tuple[dict[str, float], list[str]
     rows = _COST_LINE_RE.findall(section)
     units = {unit for _, unit in rows}
     counted = [
-        (value, unit) for value, unit in rows if judge["superseded_units"].get(unit) not in units
+        (value, unit)
+        for value, unit in rows
+        if not units.intersection(judge["superseded_units"].get(unit) or [])
     ]
     problems = [
         f"cost {unit}: {value[:MAX_PROBLEM_TEXT]!r} is not a number"

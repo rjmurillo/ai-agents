@@ -29,6 +29,7 @@ SCORER_ISSUE = 8195
 WORKFLOW_ISSUE = 8186
 ABOVE_THRESHOLD_RUNS = 11
 TOKEN_COUNT = 5275108528.0
+FRESH_TOKEN_COUNT = 4200000000.0
 
 
 def _body(cost: list[str], evidence: list[str]) -> str:
@@ -249,3 +250,25 @@ def test_queue_orders_the_judge_issues_by_cost() -> None:
         "counts",
     )
     check_equal(ready[0]["metric"], "tokens_per_successful_outcome", "metric")
+
+
+def test_fresh_token_spend_counts_once_as_tokens() -> None:
+    finding = _parse(judge_fixtures.FRESH_SPEND)
+    check_equal(finding.cost, {"tokens": FRESH_TOKEN_COUNT}, "cost")
+    check_equal(finding.metric, "tokens_per_successful_outcome", "metric")
+    check_equal(finding.failed_runs, 14, "failed_runs")
+    check_equal(finding.problems, [], "problems")
+    check_equal(_status(finding), "ready", "status")
+
+
+@pytest.mark.parametrize("unit", ["tokens", "fresh_tokens"])
+def test_plain_token_units_yield_to_either_excess_unit(unit: str) -> None:
+    for excess in ("excess_tokens", "excess_fresh_tokens"):
+        cost = [f"10 {excess} (w)", f"99 {unit} (w)"]
+        finding = _parse(_body(cost, ["sessions: 12 (w)"]))
+        check_equal(finding.cost, {"tokens": 10.0}, f"{unit} with {excess}")
+
+
+def test_fresh_tokens_alone_count_as_tokens() -> None:
+    finding = _parse(_body(["99 fresh_tokens (w)"], ["sessions: 12 (w)"]))
+    check_equal(finding.cost, {"tokens": 99.0}, "cost")
