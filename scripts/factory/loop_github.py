@@ -143,6 +143,15 @@ def fetch_issues(owner: str, repo: str, label: str, state: str) -> list[Issue]:
     return cast("list[Issue]", gh_api_paginated(endpoint))
 
 
+def fetch_issue(owner: str, repo: str, number: int) -> Issue:
+    """Read one issue, with its ``issue_dependencies_summary``.
+
+    Returns:
+        The issue from the API.
+    """
+    return cast("Issue", gh_call(["api", f"repos/{owner}/{repo}/issues/{number}"]))
+
+
 def fetch_comments(owner: str, repo: str, number: int) -> list[Comment]:
     """List issue comments with their ``author_association`` fields intact.
 

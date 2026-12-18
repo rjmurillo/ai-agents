@@ -51,21 +51,31 @@ def test_a_missing_prerequisite_stage_points_at_the_shared_procedure(name: str) 
     check_flag("set_issue_relationship" in _prompt(name), "inline link command", expected=False)
 
 
-def test_the_shared_procedure_reuses_before_it_files() -> None:
+def test_the_shared_procedure_reuses_only_an_open_native_blocker() -> None:
     text = _prompt("prerequisite")
     check_contains(
         text,
         "get_issue_relationships.py --issue <finding>",
         "If the finding already has an open blocked-by issue, reuse it. File nothing",
-        "Search open and closed issues with the github skill for the plain-text line "
-        "`Prerequisite for #<finding>.`",
-        "Put the plain-text line `Prerequisite for #<finding>.` in its body",
+        "A closed blocked-by issue is not a blocker: do not reuse it",
+        "No other source selects a prerequisite. Do not search issue bodies or titles",
         "File the prerequisite as its own friction issue in judge schema v1",
     )
-    first = text.index("get_issue_relationships.py")
-    search = text.index("Search open and closed")
-    filing = text.index("File the prerequisite")
-    check_flag(first < search < filing, "reuse checks come before filing", expected=True)
+    check_flag(
+        text.index("get_issue_relationships.py") < text.index("File the prerequisite"),
+        "the relationship read comes before filing",
+        expected=True,
+    )
+
+
+def test_the_shared_procedure_does_not_select_by_body_text() -> None:
+    text = _prompt("prerequisite")
+    check_contains(
+        text,
+        "as context for a human reader. Nothing reads that line as state",
+    )
+    for retired in ("Search open and closed issues", "use it as `<prerequisite>`"):
+        check_flag(retired in text, retired, expected=False)
 
 
 def test_the_shared_procedure_lists_blocked_only_after_a_successful_link() -> None:
@@ -76,7 +86,9 @@ def test_the_shared_procedure_lists_blocked_only_after_a_successful_link() -> No
         "If the command exits non-zero, do not list the finding in `blocked`",
         "go to record with outcome `error`",
         "That cycle counts toward the abort streak",
-        "only after the link exists",
+        "only when a fresh read at record time shows an open blocked-by on it",
+        "A finding without an open blocker returns to normal handling",
+        "only while every listed finding still has an open blocker",
         "Never mark the finding attempted",
         "Do not list it in `worked`",
         "A cycle that only blocked findings is not a worked `no-pr`",
@@ -85,6 +97,15 @@ def test_the_shared_procedure_lists_blocked_only_after_a_successful_link() -> No
 
 def test_the_record_prompt_names_the_failed_link_as_an_error() -> None:
     check_contains(_prompt("record"), "a failed prerequisite link in `prompts/prerequisite.md`")
+
+
+def test_the_record_prompt_lists_blocked_only_with_an_open_blocker() -> None:
+    check_contains(
+        _prompt("record"),
+        "only when a fresh read now shows an open blocked-by on it",
+        "refuses the record when one has no open blocker",
+        "only while every listed finding still has an open blocker",
+    )
 
 
 def test_the_baseline_treats_an_eval_that_cannot_be_built_as_a_prerequisite() -> None:
@@ -99,7 +120,8 @@ def test_the_record_lists_blocked_findings() -> None:
     check_contains(
         _prompt("record"),
         "Add `blocked` when this cycle linked a finding to a prerequisite",
-        "List such a finding in `blocked`, never in `worked`",
+        "List a finding in `blocked` only when a fresh read now shows an open blocked-by on it, "
+        "never in `worked`",
         "A cycle that only blocked findings appends a `no-pr` record with an empty `worked`",
     )
 
