@@ -64,8 +64,8 @@ _BLOCKER_PROSE = re.compile(
 )
 _HTML_STATE = re.compile(r"blocked|attempt|state", re.IGNORECASE)
 # One comment span, across lines. An unterminated opener runs to the end of the body, as a renderer reads it.
-_HTML_COMMENT = re.compile(r"<!--(.*?)(?:-->|\Z)", re.DOTALL)
-_IDENTITY_LINE = re.compile(r"^\s*<!--\s*friction-key:.*-->\s*$")
+_HTML_COMMENT = re.compile(r"<!--(.*?)(-->|\Z)", re.DOTALL)
+_IDENTITY_SPAN = re.compile(r"\s*friction-key:[^\n]*")
 # A traceable reference: a URL, an issue number, a backticked id or path, a commit hash, or a
 # line labeled as one ("- trace: abc123", "- run id: 42").
 _REFERENCE = re.compile(
@@ -334,16 +334,20 @@ def _check_fix_target(sections: dict[str, list[str]]) -> list[str]:
 
 
 def _check_native_state(body: str) -> list[str]:
-    lines = [line for line in body.splitlines() if not _IDENTITY_LINE.match(line)]
     errors = [
         f"blocker or dependency recorded as prose ({NATIVE_STATE_ERROR}): {line.strip()}"
-        for line in lines
+        for line in body.splitlines()
         if _BLOCKER_PROSE.match(line)
     ]
     # Only text inside a comment span counts, so prose that says "state" beside a source
-    # marker passes, and a state word on the line after "<!--" does not.
-    for span in _HTML_COMMENT.finditer("\n".join(lines)):
-        if _HTML_STATE.search(span.group(1)):
+    # marker passes, and a state word on the line after "<!--" does not. Each span is checked
+    # alone: the one-line, closed friction-key span is exempt, and a state comment next to it
+    # is not.
+    for span in _HTML_COMMENT.finditer(body):
+        inner, closer = span.groups()
+        if closer and _IDENTITY_SPAN.fullmatch(inner):
+            continue
+        if _HTML_STATE.search(inner):
             shown = " ".join(span.group(0).split())
             errors.append(f"HTML comment holds a state word ({NATIVE_STATE_ERROR}): {shown}")
     return errors

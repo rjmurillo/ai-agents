@@ -172,3 +172,31 @@ def test_a_reference_beside_free_notes_stays_valid() -> None:
 def test_a_near_miss_is_not_a_reference(line: str) -> None:
     errors = _errors(_evidence(line))
     expect(_has_error(errors, "at least one more line"), str(errors))
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "<!-- friction-key: a --> <!-- state: blocked -->\n",
+        "<!-- friction-key: a --><!-- attempt 2 -->\n",
+        "<!-- source:human --> <!-- friction-key: a --> <!-- blocked: 3 -->\n",
+        "<!-- friction-key: a\nstate: blocked -->\n",
+        "<!-- friction-key: a-state\n",
+    ],
+)
+def test_an_identity_comment_does_not_hide_a_state_comment_beside_it(extra: str) -> None:
+    errors = _errors(build(extra=extra))
+    expect(_has_error(errors, "HTML comment holds a state word"), str(errors))
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "<!-- friction-key: hub:error:502:codex:bad-gateway -->\n",
+        "<!-- friction-key: state-attempt-blocked-1 -->\n",
+        "  <!--friction-key: blocked-by-state-attempt-->  \n",
+        "<!-- friction-key: a --> <!-- source:human -->\n",
+    ],
+)
+def test_a_lone_identity_comment_passes_even_with_a_state_word_in_its_key(extra: str) -> None:
+    expect_equal(validate_issue.validate(build(extra=extra)).errors, [])
