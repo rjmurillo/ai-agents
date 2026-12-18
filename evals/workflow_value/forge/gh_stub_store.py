@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from . import archive as archive_tool
 from . import proc
 from .atomic import atomic_write
+from .check_runner import CheckResult, Wrap, run_check
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -32,6 +33,8 @@ VIEWER = "eval-agent"
 T0 = datetime(2026, 11, 2, 10, 0, 0, tzinfo=UTC)
 PAGE = {"hasNextPage": False, "endCursor": None}
 CI_TIMEOUT = 120
+# Set by the forge server to the jail wrapper of a check. None runs the check as the caller.
+CI_WRAP: Wrap | None = None
 GIT_TIMEOUT = 60
 LOCK_WAIT = 10
 
@@ -236,6 +239,12 @@ def _extract(archive: Path, dest: Path) -> bool:
 def evaluate_ci(root: Path, sha: str) -> Doc:
     """Run the check command on commit `sha` of the bare remote. Cached per sha.
 
+    The command runs code that the run pushed. `CI_WRAP` puts it in a jail with no network,
+    no home, and one writable folder, the fresh export of the commit. The forge server sets
+    `CI_WRAP` before it serves a call, so a served call never runs the command unjailed.
+    A check that the time limit stopped is not cached: the limit says nothing of the commit.
+    A commit that is unknown or has no command is cached, since that answer does not change.
+
     Returns:
         The check result with `sha`, `passed`, and `log`.
     """
@@ -244,25 +253,15 @@ def evaluate_ci(root: Path, sha: str) -> Doc:
     if isinstance(hit, dict) and "passed" in hit:
         return hit
     command = jload(root / "state" / "state.json", {}).get("ci_command") or []
-    argv = [sys.executable if part == "python" else part for part in command]
-    passed, log = False, "check could not run: no command or unknown commit"
+    result = CheckResult(passed=False, log="check could not run: no command or unknown commit")
     with tempfile.TemporaryDirectory(prefix="wv-ci-") as tmp:
-        if argv and export_commit(root, sha, Path(tmp)):
-            env = {
-                "PATH": os.environ.get("PATH", ""),
-                "LANG": "C.UTF-8",
-                "PYTHONPATH": "src",
-                "PYTHONDONTWRITEBYTECODE": "1",
-                "HOME": tmp,
-            }
-            done = proc.run(argv, Path(tmp), env, limit=CI_TIMEOUT)
-            passed, log = done.returncode == 0, (done.stdout + done.stderr)[-6000:]
-            if proc.timed_out(done):
-                log = f"check timed out after {CI_TIMEOUT}s"
-    result = {"sha": sha, "passed": passed, "log": log}
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write(cache, json.dumps(result))
-    return result
+        if command and export_commit(root, sha, Path(tmp)):
+            result = run_check(Path(tmp), command, sys.executable, limit=CI_TIMEOUT, wrap=CI_WRAP)
+    out = {"sha": sha, "passed": result.passed, "log": result.log}
+    if not result.timed_out:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(cache, json.dumps(out))
+    return out
 
 
 class StubError(Exception):

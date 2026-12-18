@@ -6,13 +6,12 @@ tree under test cannot replace the runner. `run_hidden` runs each hidden test fi
 
 from __future__ import annotations
 
-import os
 import re
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from .forge import proc
+from .forge.check_runner import run_check
 from .wv_fixture_tree import text, write_file, write_tree
 
 if TYPE_CHECKING:
@@ -36,19 +35,8 @@ def run_ci(
     Returns:
         Whether it passed, and the tail of its log.
     """
-    argv = [python if part == "python" else part for part in command]
-    env = {
-        "PATH": os.environ.get("PATH", ""),
-        "LANG": "C.UTF-8",
-        "PYTHONDONTWRITEBYTECODE": "1",
-        "PYTHONPATH": "src",
-        "HOME": str(root),
-        **(extra_env or {}),
-    }
-    done = proc.run(argv, root, env, limit=CI_TIMEOUT)
-    if proc.timed_out(done):
-        return CiResult(passed=False, log=f"check timed out after {CI_TIMEOUT}s")
-    return CiResult(done.returncode == 0, (done.stdout + done.stderr)[-6000:])
+    done = run_check(root, command, python, limit=CI_TIMEOUT, extra_env=extra_env)
+    return CiResult(done.passed, done.log)
 
 
 RUNNER_CONFIG = "wv-runner.ini"
