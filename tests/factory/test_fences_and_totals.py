@@ -62,3 +62,13 @@ def test_total_runs_wins_over_completed_runs_in_prose() -> None:
 def test_a_total_inside_another_word_is_not_read(word: str) -> None:
     body = f"Failed runs: 4\n{word}: 5\nRetries: 1"
     check_equal(_status(body), "below_threshold", "status")
+
+
+def test_a_fence_line_indented_four_spaces_does_not_close_the_block() -> None:
+    body = "## Measured cost\n\n```\n    ```\n- cost: unmeasured\n```\n" + EVIDENCE
+    check_flag(_unmeasured(body), "unmeasured", expected=False)
+
+
+def test_a_closer_indented_three_spaces_still_closes_the_block() -> None:
+    body = "## Measured cost\n\n```\nexample\n   ```\n- cost: unmeasured\n"
+    check_flag(_unmeasured(body), "unmeasured", expected=True)

@@ -22,6 +22,7 @@ JUDGE_SOURCE = "judge"
 _CLASS_RE = re.compile(r"^Friction class:\s*`([^`]+)`", re.MULTILINE)
 _SECTION_RE = re.compile(r"^## (.+?)\s*$", re.MULTILINE)
 _FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+_FENCE_CLOSE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*\r?\n?$")
 _COST_LINE_RE = re.compile(r"^- (\S+) (\w+)", re.MULTILINE)
 _EVIDENCE_LINE_RE = re.compile(r"^- (\w+): ([^\s(]+)", re.MULTILINE)
 _IDS_LINE_RE = re.compile(r"^- Record ids:(.*)$", re.MULTILINE)
@@ -61,8 +62,10 @@ def _sections(body: str) -> dict[str, str]:
 
 
 def _closes(line: str, opener: str) -> bool:
-    stripped = line.strip()
-    return stripped.startswith(opener) and stripped == opener[0] * len(stripped)
+    match = _FENCE_CLOSE_RE.match(line)
+    if match is None:
+        return False
+    return match[1][0] == opener[0] and len(match[1]) >= len(opener)
 
 
 def _without_fences(body: str) -> str:
