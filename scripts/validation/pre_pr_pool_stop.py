@@ -58,8 +58,9 @@ _stop = _Stop()
 class _Children:
     """The child record of the gate that runs now: its path, and the pids already in it.
 
-    One pair, replaced in one assignment. The watch thread reads it once for
-    each pass, so it never writes the pids of one gate under the path of another.
+    One pair, replaced in one assignment. The watch thread reads it at the
+    start of a pass and writes only while it is still the same pair
+    (``record_gate_children``).
     """
 
     current: tuple[Path, set[int]] | None = None
@@ -158,9 +159,18 @@ def record_gate_children() -> None:
     """One pass of the watch thread: record the new children of the gate that runs now.
 
     The caller stops the recorded children when this worker dies with no result.
+
+    The gate can change while this pass lists the children. A child that the
+    next gate started is then in the list, and it must not go into the record
+    of the gate before it. So the pass writes only when the pair it read is
+    still the current one: no gate started after the list was taken. A pass
+    that writes nothing loses nothing, because the next pass lists again.
     """
-    if (current := _children.current) is not None:
-        pre_pr_pool_children.record(*current, child_pids())
+    if (current := _children.current) is None:
+        return
+    pids = child_pids()
+    if _children.current is current:
+        pre_pr_pool_children.record(*current, pids)
 
 
 def watch_caller(directory: Path | None = None) -> None:

@@ -1,10 +1,14 @@
 """``PRE_PR_POOL_DEBUG=1``: print the debug records of the gate pool on standard error.
 
-Where a pool module turns an error into a fallback, it prints a one-line note
-and logs a debug record that holds the traceback. Nothing shows a debug record
-by default, so the note is all that a run prints. With the variable set to 1,
-the caller and each worker print the records too. A worker holds its gate's
-standard error, so its records arrive with that gate's output.
+Where a pool module catches an error, it logs a debug record that holds the
+traceback. Most of those places turn the error into a fallback and print a
+one-line note. Two do not: a failed shutdown of the workers, and a gate that
+raises in a worker, whose error goes back to the caller as the gate's result.
+Nothing shows a debug record by default. With the variable set to 1, the
+caller and each worker print the records too. A worker holds its gate's
+standard error, so its records arrive with that gate's output: a gate that
+raises in a worker then has a traceback in its standard error that the same
+gate does not have in a serial run.
 
 The pool modules get the one logger named here, so the one switch covers each
 record.

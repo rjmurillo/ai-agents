@@ -95,9 +95,9 @@ def _recorded(path: Path) -> list[tuple[int, str]]:
 def signal_child(pid: int, signum: int) -> None:
     """Signal the session that ``pid`` leads, or ``pid`` alone when it leads none.
 
-    The one place that decides which of the two a gate child gets: the caller
-    uses it for a recorded child, and a worker for the children it still has
-    at its hard exit (``pre_pr_pool_stop``).
+    The caller uses it for a recorded child, and a worker for the children it
+    still has at its hard exit (``pre_pr_pool_stop``), so both make the same
+    choice between the two.
     """
     with contextlib.suppress(OSError):
         if os.getpgid(pid) == pid:

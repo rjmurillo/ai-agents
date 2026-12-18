@@ -7,9 +7,11 @@ share one pair: the record's path and the pids already in it.
 Coverage:
 
 - edge: the gate changes at each instruction of one watch pass in turn; the
-  next pass still records a child of the new gate in the new gate's record.
-  With the path and the pids as two fields, a change between the two reads
-  put the child in the old record and marked it as known for the new one.
+  next pass still records a child of the new gate in the new gate's record,
+  and the record of the gate before it never holds that child. With the path
+  and the pids as two fields, a change between the two reads put the child in
+  the old record and marked it as known for the new one. With one pair and no
+  second look, a change before the child list still put it in the old record.
 - positive: the worker's hard exit signals a child through the one helper
   that the caller uses for a recorded child.
 - negative: a gate with no record path records nothing.
@@ -81,7 +83,8 @@ def _child_of_the_new_gate_is_recorded(tmp_path: Path, children: list[int], at: 
     ``children`` is the list that the patched ``child_pids`` reports.
 
     Returns:
-        Whether the new gate's record holds its child; ``None`` past the last instruction.
+        Whether the new gate's record, and no other, holds its child; ``None``
+        past the last instruction.
     """
     old, new = tmp_path / f"{at}.old", tmp_path / f"{at}.new"
     children.clear()
@@ -98,7 +101,9 @@ def _child_of_the_new_gate_is_recorded(tmp_path: Path, children: list[int], at: 
         if not _watch_pass(next_gate, at):
             return None
         pre_pr_pool_stop.record_gate_children()
-    return new.exists() and new.read_text(encoding="utf-8").startswith(f"{os.getpid()} ")
+    mine = f"{os.getpid()} "
+    in_old = old.exists() and mine in old.read_text(encoding="utf-8")
+    return not in_old and new.exists() and new.read_text(encoding="utf-8").startswith(mine)
 
 
 @_HAS_PROC
