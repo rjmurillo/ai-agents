@@ -83,7 +83,7 @@ def test_the_shared_procedure_lists_blocked_only_after_a_successful_link() -> No
     check_contains(
         text,
         RELATION,
-        "If the command exits non-zero, do not list the finding in `blocked`",
+        "If it still exits non-zero, do not list the finding in `blocked`",
         "go to record with outcome `error`",
         "That cycle counts toward the abort streak",
         "only when a fresh read at record time shows an open blocked-by on it",
@@ -226,4 +226,16 @@ def test_the_intake_rules_allow_only_the_intake_sync_labels_on_another_authors_i
         "add or remove only `friction:needs-format` and `friction:below-threshold`, and post "
         "its one comment, on trusted findings from other authors. Body edits and every other "
         "label change stay forbidden.",
+    )
+
+
+def test_a_failed_link_retries_once_then_closes_the_new_prerequisite() -> None:
+    check_contains(
+        _prompt("prerequisite"),
+        "run it once more with the same target",
+        "Close the prerequisite you just filed as not planned, with a one-line comment that "
+        "names the failed link",
+        "go to record with outcome `error`",
+        "If the close also fails, still record `error`. Name the open prerequisite number in "
+        "your final cycle report so a person can close it",
     )

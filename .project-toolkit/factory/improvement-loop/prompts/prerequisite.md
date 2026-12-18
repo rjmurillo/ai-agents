@@ -15,8 +15,13 @@ dependency, so only a dependency is trusted.
    reads that line as state.
 3. Link it with
    `python3 .claude/lib/ptk_run.py skills/github/scripts/issue/set_issue_relationship.py --issue <finding> --relation blocked-by --target <prerequisite>`.
-   If the command exits non-zero, do not list the finding in `blocked`. Stop work on it
-   and go to record with outcome `error`. That cycle counts toward the abort streak.
+   If the command exits non-zero, run it once more with the same target. If it still
+   exits non-zero, do not list the finding in `blocked` and stop work on it. Close the
+   prerequisite you just filed as not planned, with a one-line comment that names the
+   failed link. A reused prerequisite from step 1 needs no link and is never closed here.
+   Then go to record with outcome `error`. That cycle counts toward the abort streak. If
+   the close also fails, still record `error`. Name the open prerequisite number in your
+   final cycle report so a person can close it. The record has no note field.
 4. Stop work on the finding. List it in the record's `blocked` list only when a fresh read
    at record time shows an open blocked-by on it (the `ledger --append` call checks this
    and refuses the record otherwise). A finding without an open blocker returns to normal
