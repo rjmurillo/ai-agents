@@ -22,9 +22,10 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    After the append succeeds, for each `live_checked` entry with `moved` true,
    find the `pending_live_checks` entry with the same `pr` (from the fresh `ledger`
    read after the claim). Its `issue` and `pre_count` name the issue to close.
-   Comment the PR, `pre_count`, and `post_count` on that issue and on each other
-   open issue that carries the entry's `friction_key` and was created before the
-   entry's `merged_at`, and close each as completed. Leave an issue created after
+   Comment the PR, `pre_count`, and `post_count` on that issue and close it as
+   completed. When the entry's `friction_key` is not empty, do the same on each
+   other open issue whose `friction-key` marker equals that key exactly and that
+   was created before the entry's `merged_at`. An empty key matches no other issue. Leave an issue created after
    `merged_at` open: it is new evidence, and the next cycle sees it as ready if it
    still qualifies. Live-check never closes it: the issue stays the evidence until a
    record lists the entry. When a close fails, leave the issue open; the record
