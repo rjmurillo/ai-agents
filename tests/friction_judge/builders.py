@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, TypedDict, Unpack
 
+from scripts.friction_judge import hub
 from scripts.friction_judge.filing_gate import check_body
 from scripts.friction_judge.findings import Cost, Finding, FindingFields, issue_body
 from tests.lib.expectations import expect
 
 if TYPE_CHECKING:
-    from scripts.friction_judge.schema import JsonObject
+    from collections.abc import Callable
+
+    from scripts.friction_judge.schema import HubRow, JsonObject
 
 FAILED_REQUESTS = 611
 HUB_REQUESTS = 5000
@@ -64,3 +67,17 @@ def expect_conforms(finding: Finding) -> None:
     """Fail unless the body of ``finding`` passes friction schema v1 (the friction skill)."""
     result = check_body(issue_body(finding, WINDOW))
     expect(result.valid, f"{finding.key} breaks schema v1: {result.errors}")
+
+
+def spend_findings_for(
+    query: Callable[[str], list[HubRow]], start: str, end: str, multiplier: float, min_tokens: int
+) -> list[Finding]:
+    """Read the spend rows, then the client sessions, then build the findings, as ``read_hub`` does.
+
+    Returns:
+        The spend findings, or none when the window has no session.
+    """
+    spend = hub.spend_rows(query, start, end, multiplier, min_tokens)
+    if spend is None:
+        return []
+    return hub.spend_findings(spend, hub.client_sessions(query, spend))

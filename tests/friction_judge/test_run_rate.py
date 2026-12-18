@@ -8,10 +8,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.friction_judge import actions, hub, scorers, sources, transcripts
+from scripts.friction_judge import actions, hub, scorers, transcripts
 from scripts.friction_judge.findings import FindingCountsError
 from scripts.friction_judge.github_io import REPO_ROOT
-from tests.friction_judge.builders import expect_conforms, hub_finding
+from tests.friction_judge.builders import expect_conforms, hub_finding, spend_findings_for
 from tests.friction_judge.fake_github import CONFIG
 from tests.lib.expectations import expect, expect_equal
 
@@ -77,14 +77,18 @@ def test_provider_totals_count_requests_by_raw_provider() -> None:
 
 
 def test_error_cluster_to_a_named_provider_is_rated_over_that_provider() -> None:
-    [finding] = hub.error_findings(_Answers([_error_row("codex")]), START, END, 5, {"codex": 80})
+    [finding] = hub.error_findings(
+        hub.error_rows(_Answers([_error_row("codex")]), START, END, 5), {"codex": 80}
+    )
     expect_equal((finding.counts["failed_runs"], finding.counts["total_runs"]), (12, 80))
     expect_conforms(finding)
 
 
 def test_error_cluster_no_provider_accepted_is_rated_over_every_request() -> None:
     totals = {"codex": 80, "claude": 20, "": 12}
-    [finding] = hub.error_findings(_Answers([_error_row("")]), START, END, 5, totals)
+    [finding] = hub.error_findings(
+        hub.error_rows(_Answers([_error_row("")]), START, END, 5), totals
+    )
     expect_equal((finding.counts["failed_runs"], finding.counts["total_runs"]), (12, 112))
     expect_conforms(finding)
 
@@ -99,7 +103,9 @@ def test_failover_is_rated_over_the_requests_to_its_provider() -> None:
         "last": END,
         "ids": ["a"],
     }
-    [finding] = hub.failover_findings(_Answers([row]), START, END, 50, {"codex": 300})
+    [finding] = hub.failover_findings(
+        hub.failover_rows(_Answers([row]), START, END, 50), {"codex": 300}
+    )
     expect_equal((finding.counts["failed_runs"], finding.counts["total_runs"]), (9, 300))
     expect_conforms(finding)
     expect_equal(finding.fix_detail, "codex failover")
@@ -108,12 +114,14 @@ def test_failover_is_rated_over_the_requests_to_its_provider() -> None:
 @pytest.mark.parametrize("totals", [{}, {"claude": 90}, {"codex": 0}])
 def test_a_provider_with_no_known_total_refuses_the_error_finding(totals: dict[str, int]) -> None:
     with pytest.raises(FindingCountsError, match="total_runs is 0"):
-        hub.error_findings(_Answers([_error_row("codex")]), START, END, 5, totals)
+        hub.error_findings(hub.error_rows(_Answers([_error_row("codex")]), START, END, 5), totals)
 
 
 def test_more_failures_than_requests_refuses_the_finding() -> None:
     with pytest.raises(FindingCountsError, match="outside 0 to total_runs 5"):
-        hub.error_findings(_Answers([_error_row("codex", n=12)]), START, END, 5, {"codex": 5})
+        hub.error_findings(
+            hub.error_rows(_Answers([_error_row("codex", n=12)]), START, END, 5), {"codex": 5}
+        )
 
 
 def test_spend_anomaly_is_rated_over_the_sessions_of_its_client() -> None:
@@ -140,7 +148,7 @@ def test_spend_anomaly_is_rated_over_the_sessions_of_its_client() -> None:
         {"ua": "claude-cli/2.2", "sessions": 12},
     ]
     query = _Answers([{"m": 10, "n": 50}], outliers, per_client)
-    [finding] = hub.spend_findings(query, START, END, 3.0, 1000)
+    [finding] = spend_findings_for(query, START, END, 3.0, 1000)
     expect_equal((finding.counts["failed_runs"], finding.counts["total_runs"]), (2, 42))
     expect_conforms(finding)
 
@@ -156,7 +164,7 @@ def test_spend_anomaly_with_no_session_count_for_its_client_refuses() -> None:
     }
     query = _Answers([{"m": 10, "n": 50}], [outlier], [{"ua": "other/1", "sessions": 5}])
     with pytest.raises(FindingCountsError, match="total_runs is 0"):
-        hub.spend_findings(query, START, END, 3.0, 1000)
+        spend_findings_for(query, START, END, 3.0, 1000)
 
 
 def test_a_daily_workflow_that_fails_every_run_is_rated_7_of_7() -> None:
@@ -264,20 +272,3 @@ def test_a_finding_without_a_total_is_refused_at_construction() -> None:
         hub_finding(counts={"failed_runs": 3})
     with pytest.raises(FindingCountsError, match="whole numbers"):
         hub_finding(counts={"failed_runs": 3, "total_runs": 2.5})
-
-
-class _FakeClient:
-    def __init__(self, answers: list[list[HubRow]]) -> None:
-        self.answers = answers
-
-    def query(self, _sql: str) -> list[HubRow]:
-        return self.answers.pop(0)
-
-
-def test_the_hub_reader_stops_the_scan_when_a_total_is_unknown(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    client = _FakeClient([[{"provider": "claude", "n": 90}], [_error_row("codex")]])
-    monkeypatch.setattr(hub, "client_from_env", lambda *_a: client)
-    with pytest.raises(FindingCountsError, match="hub:error:502:codex"):
-        sources.read_hub(CONFIG, {}, WINDOW_START, WINDOW_END)

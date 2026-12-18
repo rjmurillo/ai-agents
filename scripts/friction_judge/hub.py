@@ -231,24 +231,32 @@ def _client(user_agent: str | None) -> str:
     return _clean((user_agent or "unknown").split("/")[0].strip())
 
 
-def error_findings(
-    query: Query, start: str, end: str, min_count: int, totals: Mapping[str, int]
-) -> list[Finding]:
+def error_rows(query: Query, start: str, end: str, min_count: int) -> list[HubRow]:
     """Cluster failed requests by client status, provider, and error class.
 
-    ``totals`` is ``provider_totals`` for the same window. A cluster's run rate
-    is its failed requests over the requests to its provider. A cluster that
-    no provider accepted is rated over every request in the window.
+    Read these before ``provider_totals``: a total read later is never below a count read earlier.
+
+    Returns:
+        One row per cluster of at least ``min_count`` failed requests.
+    """
+    return query(_bind(_ERROR_SQL, window=_window(start, end), min_count=int(min_count)))
+
+
+def error_findings(rows: list[HubRow], totals: Mapping[str, int]) -> list[Finding]:
+    """One finding per error cluster in ``rows`` (from ``error_rows``).
+
+    ``totals`` is ``provider_totals`` for the same window, read after ``rows``. A
+    cluster's run rate is its failed requests over the requests to its provider. A
+    cluster that no provider accepted is rated over every request in the window.
 
     A cluster with no known total for its provider is refused: ``Finding``
     raises ``FindingCountsError``.
 
     Returns:
-        One finding per cluster of at least ``min_count`` failed requests.
+        The findings, in row order.
     """
-    sql = _bind(_ERROR_SQL, window=_window(start, end), min_count=int(min_count))
     findings = []
-    for row in query(sql):
+    for row in rows:
         provider = _clean(row["provider"] or "none")
         msg_class = _clean(row["msg_class"] or f"status-{row['status']}")
         key = f"hub:error:{row['client_status']}:{slug(provider, 16)}:{slug(msg_class, 40)}"
@@ -285,19 +293,27 @@ def error_findings(
     return findings
 
 
-def failover_findings(
-    query: Query, start: str, end: str, min_retries: int, totals: Mapping[str, int]
-) -> list[Finding]:
+def failover_rows(query: Query, start: str, end: str, min_retries: int) -> list[HubRow]:
     """Requests the hub had to retry on another attempt, per provider.
 
-    The run rate is the retried requests over the requests to that provider.
-
-    A provider with no known total is refused: ``Finding`` raises ``FindingCountsError``.
+    Read these before ``provider_totals``.
 
     Returns:
-        One finding per provider with at least ``min_retries`` retries.
+        One row per provider with at least ``min_retries`` retries.
     """
-    sql = _bind(_FAILOVER_SQL, window=_window(start, end), min_retries=int(min_retries))
+    return query(_bind(_FAILOVER_SQL, window=_window(start, end), min_retries=int(min_retries)))
+
+
+def failover_findings(rows: list[HubRow], totals: Mapping[str, int]) -> list[Finding]:
+    """One finding per provider row from ``failover_rows``.
+
+    The run rate is the retried requests over the requests to that provider,
+    from ``totals`` read after ``rows``. A provider with no known total is
+    refused: ``Finding`` raises ``FindingCountsError``.
+
+    Returns:
+        The findings, in row order.
+    """
     return [
         Finding(
             key=f"hub:failover:{slug(_clean(row['provider'] or 'none'), 16)}",
@@ -321,45 +337,78 @@ def failover_findings(
             last_seen=_iso(row["last"]),
             ids=[i for i in row["ids"] if i],
         )
-        for row in query(sql)
+        for row in rows
     ]
 
 
-def _client_sessions(query: Query, per_session: str) -> Counter[str]:
-    # Sessions per client. Two user agents can clean to one client, so the counts add.
+class SpendRows(NamedTuple):
+    """The spend outlier read: its per-session SQL, the floor it used, and the rows over it."""
+
+    per_session: str
+    median: float
+    floor: int
+    multiplier: float
+    min_tokens: int
+    rows: list[HubRow]
+
+
+def client_sessions(query: Query, spend: SpendRows) -> Counter[str]:
+    """Count the sessions of each client in the window.
+
+    Read this after ``spend_rows``. Two user agents can clean to one client, so the counts add.
+
+    Returns:
+        Session count by client. A client the query did not return counts 0.
+    """
     sessions: Counter[str] = Counter()
-    for row in query(_bind(_CLIENT_SESSIONS_SQL, per_session=per_session)):
+    for row in query(_bind(_CLIENT_SESSIONS_SQL, per_session=spend.per_session)):
         sessions[_client(row["ua"])] += int(row["sessions"])
     return sessions
 
 
-def spend_findings(
+def spend_rows(
     query: Query, start: str, end: str, multiplier: float, min_tokens: int
-) -> list[Finding]:
-    """Sessions whose fresh-token spend is far above the median session, per client.
+) -> SpendRows | None:
+    """Sessions whose fresh-token spend is far above the median session.
 
     Fresh tokens are input, output, and cache write. Cache reads do not count.
-    The run rate is the anomalous sessions over every session of that client in the window.
-
-    A client with no known session total is refused: ``Finding`` raises ``FindingCountsError``.
+    Read this before ``client_sessions``.
 
     Returns:
-        One finding per client whose sessions pass the spend floor.
+        The outlier rows with the floor they passed, or None when the window has no session.
     """
     per_session = _bind(_PER_SESSION_SQL, total_tokens=FRESH_TOKENS, window=_window(start, end))
     median_rows = query(_bind(_MEDIAN_SQL, per_session=per_session))
     if not median_rows or not median_rows[0]["n"]:
-        return []
+        return None
     median = float(median_rows[0]["m"])
     floor = max(int(min_tokens), int(multiplier * median))
     rows = query(_bind(_OUTLIER_SQL, per_session=per_session, floor=floor))
+    return SpendRows(per_session, median, floor, multiplier, int(min_tokens), rows)
+
+
+def spend_findings(spend: SpendRows, sessions: Mapping[str, int]) -> list[Finding]:
+    """One finding per client whose sessions pass the spend floor.
+
+    The run rate is the anomalous sessions over every session of that client
+    in the window, from ``sessions`` (``client_sessions``, read after ``spend``).
+    A client with no known session total is refused: ``Finding`` raises
+    ``FindingCountsError``.
+
+    Returns:
+        The findings, one per client.
+    """
+    median, floor, multiplier, min_tokens = (
+        spend.median,
+        spend.floor,
+        spend.multiplier,
+        spend.min_tokens,
+    )
+    rows = spend.rows
     groups: dict[str, list[HubRow]] = {}
     for row in rows:
         client = _client(row["ua"])
         groups.setdefault(client, []).append(row)
-    if not groups:
-        return []
-    sessions = _client_sessions(query, per_session)
     findings = []
     for client, members in groups.items():
         excess = sum(int(r["t"]) - int(median) for r in members)
@@ -381,7 +430,7 @@ def spend_findings(
                 fix_detail=f"{client} session spend",
                 counts={
                     "failed_runs": len(members),
-                    "total_runs": sessions[client],
+                    "total_runs": Counter(sessions)[client],
                     "sessions": len(members),
                     "requests": sum(int(r["req"]) for r in members),
                     "fresh_tokens": sum(int(r["t"]) for r in members),

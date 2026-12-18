@@ -10,7 +10,7 @@ import pytest
 
 from scripts.friction_judge import actions, hub, transcripts
 from scripts.friction_judge.findings import Cost, Finding, issue_title
-from tests.friction_judge.builders import FAILED_REQUESTS
+from tests.friction_judge.builders import FAILED_REQUESTS, spend_findings_for
 from tests.friction_judge.builders import hub_finding as _finding
 from tests.lib.expectations import expect, expect_equal
 
@@ -108,7 +108,7 @@ def test_error_cluster_becomes_provider_finding() -> None:
             },
         ]
     )
-    [finding] = hub.error_findings(query, START, END, 5, TOTALS)
+    [finding] = hub.error_findings(hub.error_rows(query, START, END, 5), TOTALS)
     expect_equal(finding.key, "hub:error:503:none:auth-unavailable-no-auth-available")
     expect_equal((finding.counts["failed_runs"], finding.counts["total_runs"]), (611, 5000))
     expect_equal(finding.fix_detail, "none status 503")
@@ -135,13 +135,13 @@ def test_error_class_is_redacted_before_it_reaches_an_issue() -> None:
         "ids": [],
         "models": [],
     }
-    [finding] = hub.error_findings(FakeQuery([row]), START, END, 5, TOTALS)
+    [finding] = hub.error_findings(hub.error_rows(FakeQuery([row]), START, END, 5), TOTALS)
     expect(secret not in json.dumps(finding.to_dict()), "the secret reached the finding")
 
 
 def test_bad_timestamp_never_reaches_sql() -> None:
     with pytest.raises(ValueError, match="bad timestamp"):
-        hub.error_findings(FakeQuery(), "2026-12-11'; DROP", END, 5, TOTALS)
+        hub.error_rows(FakeQuery(), "2026-12-11'; DROP", END, 5)
 
 
 def test_failover_finding() -> None:
@@ -158,7 +158,7 @@ def test_failover_finding() -> None:
             }
         ]
     )
-    [finding] = hub.failover_findings(query, START, END, 10, TOTALS)
+    [finding] = hub.failover_findings(hub.failover_rows(query, START, END, 10), TOTALS)
     expect_equal(finding.key, "hub:failover:codex")
     expect_equal((finding.counts["failed_runs"], finding.counts["total_runs"]), (13, 400))
     expect_equal(finding.cost.value, FAILOVERS)
@@ -195,7 +195,7 @@ def test_spend_outliers_group_by_client_and_measure_excess_tokens() -> None:
         ],
         [{"ua": "claude-cli/2.1 (t3-code)", "sessions": 40}, {"ua": "T3 Code/0.1", "sessions": 9}],
     )
-    findings = hub.spend_findings(query, START, END, 1000, 100_000_000)
+    findings = spend_findings_for(query, START, END, 1000, 100_000_000)
     by_key = {f.key: f for f in findings}
     claude = by_key["hub:spend-anomaly:claude-cli"]
     expect_equal(claude.cost.tokens, 300_000_000 + 200_000_000 - 2000)
@@ -208,7 +208,7 @@ def test_spend_outliers_group_by_client_and_measure_excess_tokens() -> None:
 
 
 def test_spend_with_no_sessions_returns_nothing() -> None:
-    expect_equal(hub.spend_findings(FakeQuery([{"m": 0, "n": 0}]), START, END, 10, 1), [])
+    expect_equal(spend_findings_for(FakeQuery([{"m": 0, "n": 0}]), START, END, 10, 1), [])
 
 
 def test_client_needs_https_url_and_password(tmp_path: Path) -> None:

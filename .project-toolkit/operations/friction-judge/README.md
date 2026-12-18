@@ -72,9 +72,13 @@ judge adds. Do not copy the schema here.
   | Transcripts | the sessions that show the failure | the sessions the scan read in the window |
   | Scorer | the sessions that show the pattern | the distinct sessions that scorer judged this cycle |
 
-  The hub reader runs one extra query per scan: the request count per
-  provider in the window. It uses the same timeout and the same redaction as
-  the other hub queries. When a total is 0 or unknown, the judge does not
+  The hub reader runs two extra queries per scan: the request count per
+  provider in the window, and the session count per client when spend
+  outliers exist. It reads them after the error, failover, and spend queries,
+  because ingestion only adds rows, so a later total is never below an earlier
+  count. They use the same timeout and the same redaction as the other hub
+  queries. A failed hub query makes the whole hub source unavailable for that
+  cycle, and the next cycle reads the window again. When a total is 0 or unknown, the judge does not
   invent one. The finding is refused at collect time, `scan` exits 1, and the
   error names the finding key.
 - **Fix target.** `## Fix target` follows `## Suspected root cause`, as
