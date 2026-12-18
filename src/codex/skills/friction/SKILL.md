@@ -73,7 +73,7 @@ File a friction issue, only when the user's request or the running workflow's co
 4. The gate validates first and creates nothing when the body is invalid. After the create it applies `friction`, and `friction:unmeasured` when the cost is unmeasured, with `set_issue_labels.py`, which creates a label the repository lacks. It sets each relationship and reads them back. A label or relationship step that fails or is missing exits 1 and prints the created issue number.
 5. Pass `--milestone M`. A filing without a milestone fails the gate (exit 2, nothing created). A milestone GitHub does not have exits 3, nothing created. The GitHub milestone list is the authority.
 
-Milestone necessity test: choose `v0.7.0` only when the release ships wrong without the issue. That means it blocks a planned v0.7.0 deliverable or workstream, it is a defect in a feature v0.7.0 introduces or changes, it gates the release mechanically (CI, eval, packaging, publish), or the plan or an ADR ties it to 0.7.0 by name. Otherwise choose `Future`. Unsettled necessity is `Future`.
+Choose the milestone the host repository's own triage policy selects, for example in its AGENTS.md or operator docs. This skill names no milestone.
 
 By default `file_issue.py` marks the issue as agent-sourced for `new_issue.py`, which is right only when the user's request or the workflow's contract asked for the filing. When the body has no `## Step 0` section, it passes fixed Step 0 answers. Pass `--source human` only for an explicit human request.
 
@@ -160,11 +160,3 @@ Run `read_state.py --issue N`. It reads the issue state, labels, and relationshi
 - [ ] `validate_issue.py --body-file body.md` exits 0 before filing.
 - [ ] `file_issue.py` ran with `--milestone` and prints the created number and exits 0, with each requested relationship read back.
 - [ ] The body holds no `Blocked by #N` line and no HTML comment with a state word.
-
-## Queue governance
-
-The friction judge also keeps every open issue in the repository milestoned, with a need status of Demonstrated, Plausible but unproven, Already covered, or Unsupported. It flags unowned `v0.7.0` issues to the v0.7.0 orchestrator thread and reports one queue health line each week. Run steps:
-
-```text
-.project-toolkit/operations/friction-judge/README.md
-```
