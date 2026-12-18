@@ -1,0 +1,72 @@
+{
+  "splits": {
+    "train": [
+      "report-OR02-missing-copilot-instruction",
+      "report-OR10-historical-deletion-spec",
+      "report-OR12-zero-files-declared-scope"
+    ],
+    "sel": [
+      "report-OR01-missing-rule-file",
+      "report-OR03-slash-command-citation",
+      "report-OR06-unreadable-target-file",
+      "report-OR07-clean-scan-summary",
+      "report-OR08-baseline-matches-json-counts",
+      "report-OR09-finding-object-json",
+      "report-OR11-vendored-partial-tree",
+      "report-OR13-architecture-records-in-scope",
+      "report-OR14-skill-md-drift-triage",
+      "report-OR15-renamed-single-word-skill",
+      "report-OR16-pr-gate-changed-files"
+    ]
+  },
+  "exposed": [],
+  "seed": "orphan-ref-validator",
+  "sel_ratio": "0.8",
+  "split_fingerprint": "b947b0676ab2c43d5da84b84bc6a2f30cbc6af9834cca7b28a6612e52dda626d",
+  "corpus_sha256": "748db20f4a80cc130ff94d9eeb7c942ab4430a96cb1bdf028410ec582b4e69e9",
+  "sel_budget": 3,
+  "tasks": {
+    "report-OR01-missing-rule-file": {
+      "gated": true
+    },
+    "report-OR02-missing-copilot-instruction": {
+      "gated": true
+    },
+    "report-OR03-slash-command-citation": {
+      "gated": true
+    },
+    "report-OR06-unreadable-target-file": {
+      "gated": true
+    },
+    "report-OR07-clean-scan-summary": {
+      "gated": true
+    },
+    "report-OR08-baseline-matches-json-counts": {
+      "gated": true
+    },
+    "report-OR09-finding-object-json": {
+      "gated": true
+    },
+    "report-OR10-historical-deletion-spec": {
+      "gated": true
+    },
+    "report-OR11-vendored-partial-tree": {
+      "gated": true
+    },
+    "report-OR12-zero-files-declared-scope": {
+      "gated": true
+    },
+    "report-OR13-architecture-records-in-scope": {
+      "gated": true
+    },
+    "report-OR14-skill-md-drift-triage": {
+      "gated": true
+    },
+    "report-OR15-renamed-single-word-skill": {
+      "gated": true
+    },
+    "report-OR16-pr-gate-changed-files": {
+      "gated": true
+    }
+  }
+}

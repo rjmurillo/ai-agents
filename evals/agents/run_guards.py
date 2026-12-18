@@ -1,4 +1,4 @@
-"""Guards of `evals/agents/run.py`: input checks, the owner-read refusal, and the option peek.
+"""Guards of `evals/agents/run.py`: input checks, the paid-pass tree guard, and option peek.
 
 `run.py` loads this file by path. It holds no state and starts no process.
 """
@@ -36,7 +36,7 @@ def require_regular_inputs(repo: Path, root: Path) -> None:
 def owner_read_refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
     """The reason to refuse a paid pass, or an empty string.
 
-    A paid pass is any pass that is not a dry run. The checks live in
+    A paid pass is any pass that is not a dry run. The mechanical tree and staging checks live in
     `scripts/validation/skill_rewrite_owner_read.py`, `refusal`, which this function loads.
 
     Returns:
@@ -44,7 +44,7 @@ def owner_read_refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
     """
     if agent is not None and not AGENT_NAME.fullmatch(agent):
         return f"bad agent name {agent!r}"
-    # The guard module imports PyYAML through the rewrite gate. Under an interpreter without it,
+    # The guard imports PyYAML and the repository `scripts` package. Where either fails to load,
     # the pass is refused with a reason (exit 2), not stopped with a traceback.
     if str(VALIDATION) not in sys.path:
         sys.path.insert(0, str(VALIDATION))

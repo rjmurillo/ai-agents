@@ -46,9 +46,19 @@ def test_class_8_leg_without_require_pass(repo: Path, capsys: pytest.CaptureFixt
     expect_in("leg 'smoke-pi' has no step that runs assert_smoke_ran.py", failures(repo, capsys))
 
 
-def test_class_8_leg_allowing_skip_marker(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize(
+    "step",
+    [
+        {"run": "x --allow-skip-marker"},
+        {"env": {"FLAGS": "--allow-skip-marker"}},
+        {"with": {"--allow-skip-marker": True}},
+    ],
+)
+def test_class_8_leg_allowing_skip_marker(
+    repo: Path, capsys: pytest.CaptureFixture[str], step: dict[str, YamlValue]
+) -> None:
     def change(jobs: dict[str, YamlValue]) -> None:
-        jobs["smoke-codex"] = leg({"run": "x --allow-skip-marker"})
+        jobs["smoke-codex"] = leg(step)
 
     mutate(repo, change)
     expect_in("leg 'smoke-codex' uses --allow-skip-marker", failures(repo, capsys))

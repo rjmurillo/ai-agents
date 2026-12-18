@@ -8,7 +8,7 @@ this script answers run-scoped ones. Read-only.
 
 Exit codes follow ADR-035. Reads only, so exit 1 cannot occur:
     0 - Runs listed; an empty list is a success, not an error
-    2 - --status is not a known value, or --limit is not positive
+    2 - --status is not a known value, or --limit or --page is not positive
     3 - The API read failed
     4 - Auth error
 """
@@ -94,8 +94,9 @@ def list_runs(
     event: str = "",
     status: str = "",
     limit: int = 20,
+    page: int = 1,
 ) -> list[dict]:
-    query = [f"per_page={min(limit, _MAX_LIMIT)}"]
+    query = [f"per_page={min(limit, _MAX_LIMIT)}", f"page={page}"]
     if branch:
         query.append(f"branch={urllib.parse.quote(branch, safe='')}")
     if event:
@@ -168,6 +169,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Client-side filter: keep only runs associated with this PR number",
     )
     p.add_argument("--limit", type=int, default=20, help="Max runs to return (cap 100)")
+    p.add_argument(
+        "--page", type=int, default=1, help="1-based page of --limit runs; newest runs first"
+    )
     add_output_format_arg(p)
     return p
 
@@ -189,9 +193,9 @@ def main(argv: list[str] | None = None) -> int:
             script_name=_SCRIPT_NAME,
         )
         return 2
-    if args.limit < 1:
+    if args.limit < 1 or args.page < 1:
         write_skill_error(
-            "--limit must be positive",
+            "--limit and --page must be positive",
             2,
             error_type="InvalidParams",
             output_format=fmt,
@@ -213,6 +217,7 @@ def main(argv: list[str] | None = None) -> int:
             event=args.event,
             status=args.status,
             limit=fetch_limit,
+            page=args.page,
         )
     except (RuntimeError, subprocess.SubprocessError, OSError) as exc:
         write_skill_error(
