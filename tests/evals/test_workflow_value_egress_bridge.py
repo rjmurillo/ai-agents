@@ -321,7 +321,11 @@ def _counted_dial(dials: list[int]) -> Callable[[], socket.socket]:
 
 
 def _loop_in_thread(listener: socket.socket, dials: list[int], stop: threading.Event) -> bool:
-    """Run the accept loop in a thread. Returns True when it ended inside the time limit."""
+    """Run the accept loop in a thread. Returns True when it ended inside the time limit.
+
+    Returns:
+        True when the loop ended inside the time limit.
+    """
     args = (listener, _counted_dial(dials), TIMEOUT, stop)
     thread = threading.Thread(target=wv_relay_launcher.accept_loop, args=args, daemon=True)
     thread.start()

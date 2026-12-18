@@ -59,6 +59,9 @@ def ci_wrap(binds: list[Path]) -> Wrap:
 def _binds() -> list[Path]:
     """Read the binds of the check jail from the environment.
 
+    Returns:
+        The bind paths.
+
     Raises:
         ValueError: When the variable is missing or is not a list of paths.
     """

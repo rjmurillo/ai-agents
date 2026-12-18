@@ -38,7 +38,11 @@ SIGNAL_BASE = 128
 
 
 def _send_all(sock: socket.socket, data: bytes, idle_s: float) -> None:
-    """Write all of `data` to a non-blocking socket, or raise `TimeoutError` after `idle_s`."""
+    """Write all of `data` to a non-blocking socket, or raise `TimeoutError` after `idle_s`.
+
+    Raises:
+        TimeoutError: When no byte moves for `idle_s` seconds.
+    """
     view = memoryview(data)
     while view:
         try:
@@ -160,7 +164,11 @@ def _dial_unix(path: str) -> Callable[[], socket.socket]:
 
 
 def _split(argv: list[str]) -> tuple[list[str], list[str]]:
-    """Split `argv` at the first `--`. The second list is the command to run."""
+    """Split `argv` at the first `--`. The second list is the command to run.
+
+    Returns:
+        The words before `--`, and the words after it. The second list is empty when `--` is missing.
+    """
     if "--" not in argv:
         return argv, []
     index = argv.index("--")
@@ -168,7 +176,11 @@ def _split(argv: list[str]) -> tuple[list[str], list[str]]:
 
 
 def _options(words: list[str]) -> tuple[str, int, float] | None:
-    """Read `--socket S --port P --idle N`. Return None when a word is missing or bad."""
+    """Read `--socket S --port P --idle N`. Return None when a word is missing or bad.
+
+    Returns:
+        The socket path, the port, and the idle seconds. None when a word is missing or bad.
+    """
     values = dict(zip(words[::2], words[1::2], strict=False))
     try:
         return values["--socket"], int(values["--port"]), float(values["--idle"])

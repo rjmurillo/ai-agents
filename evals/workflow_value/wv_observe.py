@@ -146,13 +146,21 @@ def _links_below(root: Path, top: str) -> list[str]:
 
 
 def _covers(finding: str, top: str) -> bool:
-    """Tell whether the finding names `top` or a folder above it."""
+    """Tell whether the finding names `top` or a folder above it.
+
+    Returns:
+        True when `top` is the finding or a folder above it.
+    """
     base = finding.removesuffix(NOT_A_FOLDER)
     return top == base or top.startswith(f"{base}/")
 
 
 def _touches(finding: str, top: str) -> bool:
-    """Tell whether the finding is `top`, a folder above it, or a path inside it."""
+    """Tell whether the finding is `top`, a folder above it, or a path inside it.
+
+    Returns:
+        True when the finding is `top`, a folder above it, or a path inside it.
+    """
     base = finding.removesuffix(NOT_A_FOLDER)
     return _covers(finding, top) or base.startswith(f"{top}/")
 

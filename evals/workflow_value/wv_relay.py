@@ -149,6 +149,9 @@ def bind_unix(folder: Path, name: str, backlog: int) -> socket.socket:
 
     Returns:
         The listening socket.
+
+    Raises:
+        OSError: When the bind or the listen fails. The socket is closed first.
     """
     descriptor = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
     try:

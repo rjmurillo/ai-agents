@@ -28,7 +28,11 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def sock_path() -> Iterator[str]:
-    """Give a short socket path: a deep `tmp_path` goes over the 108 byte limit."""
+    """Give a short socket path: a deep `tmp_path` goes over the 108 byte limit.
+
+    Yields:
+        The path of a socket in a new folder. The folder is deleted after the test.
+    """
     folder = Path(tempfile.mkdtemp(prefix="wvc-"))
     yield str(folder / "s")
     shutil.rmtree(folder, ignore_errors=True)

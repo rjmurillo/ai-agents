@@ -118,7 +118,14 @@ def _gated_cost(tokens: int) -> wv_score.TrackCost:
 
 
 def _lean_against_toolkit(tokens: int, band: wv_score.Band) -> str:
-    """Return the verdict of the registered lean pair for `tokens` against a 1000 reference."""
+    """Return the verdict of the registered lean pair for `tokens` against a 1000 reference.
+
+    Returns:
+        The verdict of the lean pair.
+
+    Raises:
+        AssertionError: When the protocol registers no pairs.
+    """
     cfg = copy.deepcopy(CFG) | {"pairs": {"claude": CFG["pairs"]["claude"][2:]}}
     costs = {
         ("claude", "lean", "t1"): _gated_cost(tokens),
@@ -128,7 +135,8 @@ def _lean_against_toolkit(tokens: int, band: wv_score.Band) -> str:
     holds = {"holds": True, "no_reading": [], "readings": {"t1": 0}, "missing": []}
     held = wv_report_cells.pair_evidence(cfg, cells._replace(aa={"claude": holds}), ["t1"])
     if held is None:
-        raise AssertionError("the protocol registers pairs")
+        msg = "the protocol registers pairs"
+        raise AssertionError(msg)
     return held.gated["claude", "lean", "toolkit", "t1"].verdict
 
 

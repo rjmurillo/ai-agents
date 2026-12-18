@@ -26,7 +26,11 @@ SLEEPER = [sys.executable, "-c", "import time; print('partial', flush=True); tim
 def _late(
     output: str | bytes | None, stderr: str | bytes | None, seen: list[tuple[object, ...]]
 ) -> Callable[..., runner.CommandResult]:
-    """Build a fake `run_command` that records its start and gives the backstop timeout."""
+    """Build a fake `run_command` that records its start and gives the backstop timeout.
+
+    Returns:
+        The fake `run_command`.
+    """
 
     def late(
         args: list[str],

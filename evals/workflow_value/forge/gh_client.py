@@ -91,6 +91,9 @@ def gather(argv: list[str]) -> dict[str, str]:
 def _receive(conn: socket.socket) -> bytes:
     """Read the reply to the end, within the time and size bounds.
 
+    Returns:
+        The bytes of the reply, read to the end of the stream.
+
     Raises:
         ClientError: When the reply is late or too large.
     """
@@ -115,6 +118,9 @@ def _receive(conn: socket.socket) -> bytes:
 
 def call(path: str, request: dict[str, object]) -> dict[str, object]:
     """Send one request to the server at `path` and return its reply.
+
+    Returns:
+        The reply, a JSON object.
 
     Raises:
         ClientError: When the server is not reachable, the request is too large, or the reply
@@ -146,7 +152,12 @@ def call(path: str, request: dict[str, object]) -> dict[str, object]:
 
 
 def _run_deferred(argv: list[str]) -> int:
-    """Run a command that the server handed back, in the clone of the run."""
+    """Run a command that the server handed back, in the clone of the run.
+
+    Returns:
+        The exit code of the command. `SHELL_NOT_FOUND` when the program is missing, and
+        `FAILED` when it runs past the time limit.
+    """
     try:
         return subprocess.run(argv, check=False, timeout=DEFERRED_SECONDS).returncode
     except FileNotFoundError:

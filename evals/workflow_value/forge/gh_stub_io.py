@@ -103,6 +103,9 @@ class Console(Store):
         A served call (`gh_stub_remote.ACTIVE`) reads only what the client sent. A plain call
         reads the file, and only inside the sandbox or the temp folder.
 
+        Returns:
+            The text of the file.
+
         Raises:
             StubError: When the file is outside the allowed folders or cannot be read.
         """

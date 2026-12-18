@@ -144,6 +144,9 @@ def test_the_judged_aa_control_of_the_committed_rows_equals_the_golden_values() 
 
     The report reads the gated control, so this test reads the judged one from the
     advisory costs and compares each value with the golden file.
+
+    Raises:
+        AssertionError: When run 1 has no tag cells.
     """
     golden_doc = json.loads(GOLDEN.read_text(encoding="utf-8"))
     evidence = wv_report_cells.evidence(

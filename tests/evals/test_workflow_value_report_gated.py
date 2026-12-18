@@ -54,7 +54,11 @@ def test_the_printed_ratio_keeps_its_float_value() -> None:
 
 
 def _toolkit_judged_off(rows: list) -> list:
-    """Fail the judge on every toolkit row of review-pr. The checks still pass."""
+    """Fail the judge on every toolkit row of review-pr. The checks still pass.
+
+    Returns:
+        The rows, with the toolkit rows of review-pr judged off.
+    """
     return [
         {**r, "accepted": False} if r["arm"] == "toolkit" and r["track"] == "review-pr" else r
         for r in rows

@@ -26,6 +26,9 @@ class Remote(NamedTuple):
     def read(self, path: str) -> str:
         """Return the text the client sent for `path`.
 
+        Returns:
+            The text that the client sent for `path`.
+
         Raises:
             FileNotFoundError: When the client sent no text for `path`. The server opens nothing.
         """

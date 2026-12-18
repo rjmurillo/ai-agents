@@ -53,7 +53,11 @@ ELF_MAGIC = b"\x7fELF"
 
 
 def _is_elf(path: Path) -> bool:
-    """Tell whether `path` is an ELF binary, which runs from one file with no folder beside it."""
+    """Tell whether `path` is an ELF binary, which runs from one file with no folder beside it.
+
+    Returns:
+        True when the first bytes of the file are the ELF magic. False when the file cannot be read.
+    """
     try:
         with path.open("rb") as handle:
             return handle.read(len(ELF_MAGIC)) == ELF_MAGIC
@@ -137,7 +141,11 @@ def _tool_binds(tool: str, home: Path) -> tuple[list[Path], list[str]]:
 
 
 def _script_refusal(link: Path, real: Path, prefix: Path, tool: str) -> str | None:
-    """Return why the script `tool` cannot be bound by its prefix, or None when it can."""
+    """Return why the script `tool` cannot be bound by its prefix, or None when it can.
+
+    Returns:
+        The reason, or None when the script can be bound by its prefix.
+    """
     if link.parent.name != "bin":
         return f"{tool} at {link} is not in the bin folder of an install prefix"
     if not real.is_relative_to(prefix.resolve()):

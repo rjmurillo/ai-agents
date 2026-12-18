@@ -57,13 +57,11 @@ def run_command(
 ) -> CommandResult:
     """Run `args` with captured text output and optional stdin text.
 
-    A non-zero exit does not raise. `timeout=None` sets no limit.
+    A non-zero exit does not raise. `timeout=None` sets no limit. A command that runs past
+    the limit makes `subprocess.run` raise `RunTimeout`, and the error passes up unchanged.
 
     Returns:
         The completed process, with `stdout` and `stderr` as text.
-
-    Raises:
-        RunTimeout: The limit passed before the command ended.
     """
     return _run(args, _Start(cwd, env, timeout, stdin_text), capture=True)
 

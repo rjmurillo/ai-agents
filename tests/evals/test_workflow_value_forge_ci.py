@@ -38,6 +38,9 @@ def _set_command(box: Box, command: list[str], sha: str | None = None) -> str:
 
     The sha is read before the change: a `pr view` after it would run the new command at the
     default time limit. Pass `sha` to skip that read.
+
+    Returns:
+        The head sha.
     """
     sha = sha or str(box.pr_field("headRefOid"))
     path = box.root / "state" / "state.json"

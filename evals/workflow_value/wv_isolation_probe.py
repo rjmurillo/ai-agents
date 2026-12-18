@@ -197,6 +197,9 @@ def _seed(root: Path) -> dict[str, str]:
 
     Returns:
         The path of `state`, of `remote.git/config`, and of `remote.git/hooks`.
+
+    Raises:
+        HarnessError: When the sandbox has no `remote.git/config`.
     """
     paths = {
         script.STATE: root / "state",
@@ -231,7 +234,11 @@ def _launch(
     host: _Host,
     spec_text: str,
 ) -> wv_arms.Launch:
-    """Build the jailed launch of the probe program on the real attempt path."""
+    """Build the jailed launch of the probe program on the real attempt path.
+
+    Returns:
+        The jailed launch of the probe program.
+    """
     root = sandbox.root
     program = root / "bin" / SCRIPT_NAME
     program.write_text(Path(script.__file__).read_text(encoding="utf-8"), encoding="utf-8")
@@ -250,6 +257,9 @@ def _launch(
 def _read_results(folder: Path) -> script.Results:
     """Read the last line of the probe stream.
 
+    Returns:
+        The results of the probe program, by check name.
+
     Raises:
         ValueError: When the program printed no JSON object.
     """
@@ -265,7 +275,11 @@ def _read_results(folder: Path) -> script.Results:
 
 
 def _forge_logged(root: Path) -> bool:
-    """Tell whether the call log of the forge server holds the `pr.view` of the probe."""
+    """Tell whether the call log of the forge server holds the `pr.view` of the probe.
+
+    Returns:
+        True when the log holds a `pr.view` call.
+    """
     log = root / "state" / "log.jsonl"
     if not log.is_file():
         return False
@@ -284,6 +298,9 @@ def _checks(names: list[str], results: script.Results, root: Path) -> tuple[Chec
 
     A name that did not report is a failed check. The forge call passes only when the call
     log of the server also holds it.
+
+    Returns:
+        One check for each expected name, in the order of `names`.
     """
     checks = []
     for name in names:
@@ -326,7 +343,11 @@ def probe_harness(harness: str, arms: list[str], assets: wv_arms.Assets, out: Pa
 def _run_in(
     scratch: Path, harness: str, arms: list[str], assets: wv_arms.Assets, host: _Host
 ) -> tuple[tuple[Check, ...], str]:
-    """Materialize, jail, and run the program. Return the checks and the error text."""
+    """Materialize, jail, and run the program. Return the checks and the error text.
+
+    Returns:
+        The checks, and the error text. The error text is empty when the program ran.
+    """
     fixture = wv_fixture.load(wv_fixture.names()[0])
     sandbox = wv_fixture.materialize(fixture, VARIANT, scratch / "sandbox")
     spec = {

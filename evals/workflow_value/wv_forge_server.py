@@ -79,7 +79,11 @@ def _remove(folder: Path) -> None:
 
 
 def _env(forge: ForgePlan) -> dict[str, str]:
-    """Return the fixed environment of one served call. It holds no provider key."""
+    """Return the fixed environment of one served call. It holds no provider key.
+
+    Returns:
+        The environment variables by name.
+    """
     return {
         "PATH": os.environ.get("PATH", ""),
         "LANG": "C.UTF-8",
@@ -210,12 +214,12 @@ def check_ready(forge: ForgePlan) -> None:
 def serve(forge: ForgePlan | None) -> Generator[None, None, None]:
     """Hold the forge server of one run open, then close it and delete its folder.
 
-    A launch with no forge plan (`None`) has no forge, and this does nothing.
+    A launch with no forge plan (`None`) has no forge, and this does nothing. When the server
+    does not pass its start check, `check_ready` raises `HarnessError` and the error passes
+    up. The folder is deleted first, so the run does not start.
 
     Raises:
         OSError: When the socket cannot be bound. The folder is deleted first.
-        HarnessError: When the server does not pass its start check. The folder is deleted
-            first, so the run does not start.
     """
     if forge is None:
         yield

@@ -21,7 +21,11 @@ COMMENT_PAGE = re.compile(r"(?:(\w+)\s*:\s*)?\bcomments\(\s*(first|last)\s*:\s*(
 
 
 def _page(nodes: list[Doc], which: str, count: int) -> list[Doc]:
-    """Return the first or the last `count` nodes. A count of 0 gives no node."""
+    """Return the first or the last `count` nodes. A count of 0 gives no node.
+
+    Returns:
+        The selected nodes, as a new list.
+    """
     if count <= 0:
         return []
     return nodes[:count] if which == "first" else nodes[-count:]

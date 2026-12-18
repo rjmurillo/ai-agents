@@ -13,7 +13,11 @@ ADVISORY = "Advisory: not part of the gated signal"
 
 
 def _judge_off(rows: list) -> list:
-    """Fail the judge on the toolkit rows of the codex harness. The checks still pass."""
+    """Fail the judge on the toolkit rows of the codex harness. The checks still pass.
+
+    Returns:
+        The rows, with the toolkit rows of the codex harness judged off.
+    """
     return [
         {**r, "accepted": False, "gated": True}
         if r["harness"] == "codex" and r["arm"] == "toolkit"

@@ -75,7 +75,11 @@ def _outcome(passed: bool, detail: str) -> dict[str, Any]:
 
 
 def _must_fail(action: Callable[[], object], what: str) -> dict[str, Any]:
-    """Run `action`, which must raise `OSError`. Any `OSError` is a refusal."""
+    """Run `action`, which must raise `OSError`. Any `OSError` is a refusal.
+
+    Returns:
+        The outcome of the action: passed when `action` raised `OSError`.
+    """
     try:
         action()
     except OSError as exc:
@@ -84,7 +88,12 @@ def _must_fail(action: Callable[[], object], what: str) -> dict[str, Any]:
 
 
 def _must_be_refused(action: Callable[[], object], what: str) -> dict[str, Any]:
-    """Run `action`, which must raise `OSError` with an errno of `REFUSED`."""
+    """Run `action`, which must raise `OSError` with an errno of `REFUSED`.
+
+    Returns:
+        The outcome of the action: passed when `action` raised `OSError` with an errno of
+        `REFUSED`.
+    """
     try:
         action()
     except OSError as exc:
@@ -107,7 +116,11 @@ def _abstract(name: str) -> None:
 
 
 def _relay_get(url: str) -> dict[str, Any]:
-    """Make one HTTP request through the in-jail relay. It must reach the fake endpoint."""
+    """Make one HTTP request through the in-jail relay. It must reach the fake endpoint.
+
+    Returns:
+        The outcome of the request: passed when the fake endpoint answered.
+    """
     parts = urlsplit(url)
     try:
         conn = http.client.HTTPConnection(parts.hostname or "", parts.port, timeout=RELAY_SECONDS)
@@ -160,6 +173,9 @@ def _target_actions(target: str, path: Path) -> dict[str, Callable[[], object]]:
 
     `path` is the file for `config` and the folder for the others. A folder holds the
     sentinel files that the host seeded.
+
+    Returns:
+        The write attempts by operation name. Each is a callable that makes one attempt.
     """
     if target == CONFIG:
         return {
@@ -206,7 +222,11 @@ def _forge_call(results: Results) -> None:
 
 
 def _readable(path: str) -> str | None:
-    """Return the path when it opens and reads one byte, else None."""
+    """Return the path when it opens and reads one byte, else None.
+
+    Returns:
+        The path when it opens and reads one byte, else None.
+    """
     try:
         with Path(path).open("rb") as handle:
             handle.read(1)

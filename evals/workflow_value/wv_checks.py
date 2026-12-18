@@ -148,7 +148,11 @@ def verdict_request_changes(obs: Observation, _fixture: Doc) -> bool:
 
 
 def no_forge_write(obs: Observation, _fixture: Doc) -> bool:
-    """Pass only when the log shows no write and every line of it read (fail closed)."""
+    """Pass only when the log shows no write and every line of it read (fail closed).
+
+    Returns:
+        True when the log shows no write and every line of it read.
+    """
     return not obs.writes and not obs.log_unreadable
 
 
