@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from contextlib import contextmanager
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_forge_server
@@ -12,10 +14,38 @@ from evals.workflow_value.forge import gh_client
 from tests.bash_runner import run_command
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-    from pathlib import Path
+    from collections.abc import Callable, Iterator
 
     from tests.bash_runner import CommandResult
+
+
+WAIT = 10.0
+
+
+def wait_for(condition: Callable[[], object], what: str) -> None:
+    """Poll `condition` for `WAIT` seconds, and fail with `what` when it stays false.
+
+    Raises:
+        AssertionError: When `condition` is still false after `WAIT` seconds.
+    """
+    deadline = time.monotonic() + WAIT
+    while not condition() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    if not condition():
+        raise AssertionError(what)
+
+
+def gone(pid: int) -> bool:
+    """Tell whether process `pid` ended. A zombie that its parent has not reaped counts.
+
+    Returns:
+        True when the process is gone or is a zombie.
+    """
+    try:
+        state = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0]
+    except OSError:
+        return True
+    return state == "Z"
 
 
 @contextmanager

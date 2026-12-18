@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from . import wv_forge_entry, wv_relay
-from .forge import gh_client, gh_stub_store, proc
+from .forge import gh_client, gh_stub_store, proc, supervise
 from .forge.runner import Live, RunClosedError, Start
 from .wv_types import HarnessError
 
@@ -154,14 +154,38 @@ def _env(forge: ForgePlan) -> dict[str, str]:
     }
 
 
-def _entry_argv(forge: ForgePlan, *extra: str) -> list[str]:
-    return [forge.python, "-I", "-c", wv_forge_entry.ENTRY, str(REPO), *extra]
+def entry_argv(forge: ForgePlan, *extra: str) -> list[str]:
+    """Build the command of one served call: the entry, run under the supervisor.
+
+    The supervisor (`forge/supervise.py`) is a child subreaper. It kills and reaps every
+    process that the call leaves, also one that left the process group of the call.
+
+    Returns:
+        The argv, from the interpreter.
+    """
+    entry = [forge.python, "-I", "-c", wv_forge_entry.ENTRY, str(REPO), *extra]
+    return [forge.python, "-I", "-c", supervise.SUPERVISOR, str(REPO), "--", *entry]
 
 
 # The reply for a failure of the server, which is not a failure of the call. `SERVER_ERROR` marks
 # it, so the tally counts it as failed.
 def _error(text: str) -> dict[str, object]:
     return {"stdout": "", "stderr": f"gh stub: {text}\n", "code": FAILED, SERVER_ERROR: True}
+
+
+def _ended_badly(forge: ForgePlan, done: proc.CommandResult) -> dict[str, object] | None:
+    """Explain a call that timed out, failed, or was ended by the stop of the server.
+
+    Returns:
+        The error reply, or None when the process ended with exit code 0.
+    """
+    if not (proc.timed_out(done) or done.returncode != 0):
+        return None
+    if forge.calls.closed:
+        return _error("the forge server stopped before the call finished")
+    if proc.timed_out(done):
+        return _error(f"the call did not finish in {CALL_SECONDS}s")
+    return _error(f"the forge call failed: {done.stderr.strip()[-300:]}")
 
 
 def run_call(forge: ForgePlan, request: str) -> dict[str, object]:
@@ -173,16 +197,15 @@ def run_call(forge: ForgePlan, request: str) -> dict[str, object]:
     """
     try:
         done = proc.run_live(
-            _entry_argv(forge),
+            entry_argv(forge),
             Start(forge.folder, _env(forge), None, request, forge.calls),
             limit=CALL_SECONDS,
         )
     except RunClosedError:
         return _error("the forge server is stopping")
-    if proc.timed_out(done):
-        return _error(f"the call did not finish in {CALL_SECONDS}s")
-    if done.returncode != 0:
-        return _error(f"the forge call failed: {done.stderr.strip()[-300:]}")
+    failed = _ended_badly(forge, done)
+    if failed is not None:
+        return failed
     try:
         reply = json.loads(done.stdout)
     except ValueError:
@@ -216,7 +239,7 @@ def _answer(forge: ForgePlan, text: str) -> dict[str, object]:
     if ping:
         try:
             done = proc.run_live(
-                _entry_argv(forge, wv_forge_entry.CHECK_FLAG),
+                entry_argv(forge, wv_forge_entry.CHECK_FLAG),
                 Start(forge.folder, _env(forge), None, "", forge.calls),
                 limit=CHECK_SECONDS,
             )

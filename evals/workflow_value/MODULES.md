@@ -50,6 +50,7 @@ Every Python file and `AUTHORING.md` of `evals/workflow_value/`, grouped by job.
 | `forge/archive.py` | Tar extraction with a path check on every member |
 | `forge/runner.py` | The one subprocess call site of the repository: `run_command` and `run_attached`. `tests/bash_runner.py` re-exports them |
 | `forge/proc.py` | Starts each command of the harness and the forge under coreutils `timeout`, through `forge/runner.py` |
+| `forge/supervise.py` | Runs one served call as a child subreaper: when the call ends or gets `SIGTERM`, it kills and reaps every process of the call, also one that left the process group |
 
 ## Arms and jail
 
@@ -60,7 +61,7 @@ Every Python file and `AUTHORING.md` of `evals/workflow_value/`, grouped by job.
 | `wv_assets.py` | Exports the plugin trees at the arm commit, builds the lean tree, and builds the check interpreter |
 | `wv_jail.py` | The bubblewrap arguments (own network namespace, no resolver), the narrowest read-only binds, the read-only records (`bin`, `state`, and the remote `config`, `hooks`, `info`, and `objects/info`), and the home check |
 | `wv_run_launch.py` | Builds the jailed launch of one run, with the egress relay. A paired run and a probe share it |
-| `wv_forge_server.py` | The forge server of one run: a Unix socket, one host process per call, a start check |
+| `wv_forge_server.py` | The forge server of one run: a Unix socket, one host process per call under `forge/supervise.py`, a start check. At stop it waits a bound for the calls in flight, ends the rest, and prints a count of refused, failed, and killed calls |
 | `wv_forge_entry.py` | One served `gh` call on the host, and the jail wrapper of the check of a pushed commit |
 | `wv_relay.py` | The egress relay of a run jail: the endpoint check, the run-private socket folder, and the host server |
 | `wv_relay_launcher.py` | The in-jail launcher and the byte bridge that the relay shares. Standard library only |

@@ -21,27 +21,18 @@ import pytest
 
 from evals.workflow_value import wv_arms, wv_forge_server
 from evals.workflow_value.forge import gh_client, gh_stub_store, proc
-from evals.workflow_value.forge.runner import Live, RunClosedError, Start, run_start
+from evals.workflow_value.forge.runner import Live, RunClosedError, RunTimeout, Start, run_start
 from tests.evals import workflow_value_forge_support as forge_support
 from tests.evals import workflow_value_gh_stub_support as support
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from tests.bash_runner import CommandResult
     from tests.evals.workflow_value_gh_stub_support import Box
 
 stub, wvf, make_box, box = support.stub, support.wvf, support.make_box, support.box
-WAIT = 10.0
-
-
-def _wait_for(condition: Callable[[], object], what: str) -> None:
-    deadline = time.monotonic() + WAIT
-    while not condition() and time.monotonic() < deadline:
-        time.sleep(0.02)
-    verify(condition(), what)
+WAIT = forge_support.WAIT
 
 
 def _start(live: Live, timeout: int = 60) -> Start:
@@ -54,26 +45,14 @@ def _in_thread(live: Live, argv: list[str], out: list[CommandResult]) -> threadi
     return thread
 
 
-def _gone(pid: int) -> bool:
-    """Tell whether process `pid` ended. A zombie that its parent has not reaped counts.
-
-    Returns:
-        True when the process is gone or is a zombie.
-    """
-    try:
-        state = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0]
-    except OSError:
-        return True
-    return state == "Z"
-
-
 # ------------------------------------------------------------ the process set
 
 
 def test_close_kills_and_reaps_a_process_that_outlives_the_grace() -> None:
-    live, out = Live(), []
+    live = Live()
+    out: list[CommandResult] = []
     thread = _in_thread(live, ["sleep", "30"], out)
-    _wait_for(lambda: live.count() == 1, "the process did not start")
+    forge_support.wait_for(lambda: live.count() == 1, "the process did not start")
     verify_equal(live.close(0.1), 1)
     thread.join(WAIT)
     verify(not thread.is_alive())
@@ -82,9 +61,10 @@ def test_close_kills_and_reaps_a_process_that_outlives_the_grace() -> None:
 
 
 def test_close_waits_for_a_process_that_ends_inside_the_grace() -> None:
-    live, out = Live(), []
+    live = Live()
+    out: list[CommandResult] = []
     thread = _in_thread(live, ["sh", "-c", "sleep 0.3; echo done"], out)
-    _wait_for(lambda: live.count() == 1, "the process did not start")
+    forge_support.wait_for(lambda: live.count() == 1, "the process did not start")
     verify_equal(live.close(WAIT), 0)
     thread.join(WAIT)
     verify_equal((out[0].returncode, out[0].stdout), (0, "done\n"))
@@ -92,14 +72,19 @@ def test_close_waits_for_a_process_that_ends_inside_the_grace() -> None:
 
 def test_close_kills_the_children_of_the_process_too(tmp_path: Path) -> None:
     pid_file = tmp_path / "pid"
-    live, out = Live(), []
+    live = Live()
+    out: list[CommandResult] = []
     thread = _in_thread(live, ["sh", "-c", f"sleep 30 & echo $! > {pid_file}; wait"], out)
-    _wait_for(pid_file.exists, "the child did not start")
-    _wait_for(lambda: bool(pid_file.read_text(encoding="utf-8").strip()), "no child pid")
+    forge_support.wait_for(pid_file.exists, "the child did not start")
+    forge_support.wait_for(
+        lambda: bool(pid_file.read_text(encoding="utf-8").strip()), "no child pid"
+    )
     pid = int(pid_file.read_text(encoding="utf-8"))
     verify_equal(live.close(0.1), 1)
     thread.join(WAIT)
-    _wait_for(lambda: _gone(pid), "the child of the killed process still runs")
+    forge_support.wait_for(
+        lambda: forge_support.gone(pid), "the child of the killed process still runs"
+    )
 
 
 def test_a_start_after_close_is_refused_and_starts_nothing(tmp_path: Path) -> None:
@@ -112,9 +97,10 @@ def test_a_start_after_close_is_refused_and_starts_nothing(tmp_path: Path) -> No
 
 
 def test_a_second_close_kills_what_the_first_left() -> None:
-    live, out = Live(), []
+    live = Live()
+    out: list[CommandResult] = []
     thread = _in_thread(live, ["sleep", "30"], out)
-    _wait_for(lambda: live.count() == 1, "the process did not start")
+    forge_support.wait_for(lambda: live.count() == 1, "the process did not start")
     verify_equal(live.close(0.0), 1)
     thread.join(WAIT)
     verify_equal(live.close(0.0), 0)
@@ -122,7 +108,7 @@ def test_a_second_close_kills_what_the_first_left() -> None:
 
 def test_a_command_over_its_limit_is_killed_and_untracked() -> None:
     live = Live()
-    with pytest.raises(proc.RunTimeout):
+    with pytest.raises(RunTimeout):
         run_start(["sleep", "30"], _start(live, timeout=1))
     verify_equal(live.count(), 0)
 
@@ -170,7 +156,7 @@ def _stop_with_a_call_in_flight(tmp_path: Path) -> Stopped:
             target=lambda: replies.append(gh_client.call(socket_path, {"argv": ["pr", "view"]}))
         )
         client.start()
-        _wait_for((marks / "started").exists, "the call did not reach the entry")
+        forge_support.wait_for((marks / "started").exists, "the call did not reach the entry")
     client.join(WAIT)
     return marks, plan, replies
 
@@ -185,7 +171,7 @@ def test_a_call_in_flight_at_stop_is_killed_before_serve_returns(
     verify(not (marks / "late").exists(), "the call wrote after the server stopped")
     verify_equal(plan.tally.killed, 1)
     verify(not plan.folder.exists(), "the folder of the server is still there")
-    verify("forge call failed" in str(replies[0]["stderr"]), str(replies))
+    verify("stopped before the call finished" in str(replies[0]["stderr"]), str(replies))
 
 
 def test_control_without_the_kill_the_call_writes_after_the_server_stopped(
@@ -194,7 +180,10 @@ def test_control_without_the_kill_the_call_writes_after_the_server_stopped(
     monkeypatch.setattr(wv_forge_server, "DRAIN_SECONDS", 0.2)
     monkeypatch.setattr(Live, "close", lambda _self, _grace: 0)
     marks, _plan, _replies = _stop_with_a_call_in_flight(tmp_path)
-    _wait_for((marks / "late").exists, "the control call never wrote: the test cannot show a kill")
+    forge_support.wait_for(
+        (marks / "late").exists, "the control call never wrote: the test cannot show a kill"
+    )
+    verify((marks / "late").exists(), "the call did not write after the stop")
 
 
 def test_a_call_that_ends_inside_the_drain_is_not_killed(

@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 
 CommandResult = subprocess.CompletedProcess[str]
 RunTimeout = subprocess.TimeoutExpired
+# The time that a tracked process group has to end after `SIGTERM`, before `SIGKILL`.
+TERM_SECONDS = 2.0
 
 
 class Start(NamedTuple):
@@ -54,6 +56,12 @@ class Live:
         self._changed = threading.Condition()
         self._children: set[subprocess.Popen[str]] = set()
         self._closed = False
+
+    @property
+    def closed(self) -> bool:
+        """Whether `close` has run, so that no new process starts."""
+        with self._changed:
+            return self._closed
 
     def count(self) -> int:
         """Count the processes that are running now.
@@ -100,19 +108,34 @@ class Live:
             while self._children and (left := deadline - time.monotonic()) > 0:
                 self._changed.wait(left)
             survivors = list(self._children)
-        for child in survivors:
-            _kill(child, tracked=True)
+        _end_group(survivors)
         return len(survivors)
 
 
-def _kill(child: subprocess.Popen[str], *, tracked: bool) -> None:
-    """Kill `child`, and its whole process group when it has its own session, then reap it."""
-    if tracked:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(child.pid, signal.SIGKILL)
-    with contextlib.suppress(ProcessLookupError):
-        child.kill()
-    child.wait()
+def _signal_group(child: subprocess.Popen[str], number: int) -> None:
+    """Send signal `number` to the process group of `child`, which led its own session."""
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(child.pid, number)
+
+
+def _end_group(children: list[subprocess.Popen[str]]) -> None:
+    """End tracked processes and reap them, with a stop signal first and a kill after it.
+
+    `SIGTERM` goes to each process group first, and `TERM_SECONDS` is the time to end. A call
+    runs under `supervise.py`, which on `SIGTERM` kills every process that the call left, also
+    one in another process group or session. `SIGKILL` then goes to what still runs.
+    """
+    for child in children:
+        _signal_group(child, signal.SIGTERM)
+    deadline = time.monotonic() + TERM_SECONDS
+    for child in children:
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            child.wait(max(0.0, deadline - time.monotonic()))
+    for child in children:
+        _signal_group(child, signal.SIGKILL)
+        with contextlib.suppress(ProcessLookupError):
+            child.kill()
+        child.wait()
 
 
 def _spawn(args: list[str], start: Start, *, capture: bool) -> subprocess.Popen[str]:
@@ -150,7 +173,10 @@ def _run(args: list[str], start: Start, *, capture: bool) -> CommandResult:
         try:
             out, err = child.communicate(start.stdin_text, timeout=start.timeout)
         except BaseException:
-            _kill(child, tracked=start.live is not None)
+            if start.live is not None:
+                _end_group([child])
+            else:
+                child.kill()
             raise
         finally:
             if start.live is not None:
