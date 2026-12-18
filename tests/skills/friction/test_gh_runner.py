@@ -154,3 +154,29 @@ def test_read_state_fails_instead_of_reporting_a_truncated_blocker_list() -> Non
     reply = {"blocked_by": blocker_nodes(100), "blocked_by_total": 101}
     runner = FakeRunner(relationships=reply)
     expect_equal(read_state.main(["--issue", "7"], runner=runner), gh_runner.EXIT_EXTERNAL)
+
+
+def _create_failure(stdout: str, stderr: str = "") -> gh_runner.GithubScriptError:
+    def runner(_script: str, _args: object) -> gh_runner.RunResult:
+        return gh_runner.RunResult(3, stdout, stderr)
+
+    with pytest.raises(gh_runner.GithubScriptError) as raised:
+        gh_runner.create_issue(runner, [])
+    return raised.value
+
+
+def test_a_failure_envelope_carries_the_created_issue_number() -> None:
+    body = json.dumps({"Success": False, "Data": {"issue_number": "12"}})
+    error = _create_failure(body)
+    expect_equal((error.created, error.uncertain, error.code), (12, False, 3))
+
+
+def test_a_failure_envelope_on_stderr_is_read_too() -> None:
+    body = json.dumps({"Success": False, "Data": {"existing_issue": 13}})
+    error = _create_failure("not json", stderr=body)
+    expect_equal((error.created, error.uncertain), (13, True))
+
+
+@pytest.mark.parametrize("stdout", ["", "plain text", "[]", '{"Data": []}', '{"Data": null}'])
+def test_output_without_an_envelope_names_no_created_issue(stdout: str) -> None:
+    expect_equal(_create_failure(stdout).created, None)

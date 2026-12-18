@@ -19,7 +19,9 @@ script holds no milestone list: the GitHub lookup is the authority.
 
 Blockers and parents go in native relationships, never in the body or a comment.
 Exit codes (ADR-035): 0 ok, 1 invalid, or the issue exists but a label or relationship
-is missing, 2 config, 3 external (nothing created).
+is missing, 2 config, 3 external (nothing created). A ``new_issue.py`` failure whose envelope
+names a created issue (``Data.issue_number``, or a timed-out create's ``Data.existing_issue``,
+reported with ``"uncertain": true``) also exits 1 and prints that number.
 
 Assumption: ``new_issue.py`` requires ``--source`` and, for ``--source agent``,
 Step 0 evidence. Its own ``--blocked-by`` is Step 0 prose, so this gate never
@@ -201,6 +203,14 @@ def _file_or_report(runner: Runner, args: argparse.Namespace, body: str, labels:
     try:
         return _file(runner, args, body, labels)
     except GithubScriptError as exc:
+        if exc.created is not None:
+            # new_issue.py failed after the issue exists (its milestone or label step), or a
+            # timed-out create may have made it. Same contract as a later step: exit 1 and the number.
+            report: dict[str, object] = {"created": exc.created, "error": str(exc)}
+            if exc.uncertain:
+                report["uncertain"] = True
+            print(json.dumps(report))
+            return EXIT_INVALID
         print(str(exc), file=sys.stderr)
         return int(exc.code)
 

@@ -61,11 +61,25 @@ Runner = Callable[[str, Sequence[str]], RunResult]
 
 
 class GithubScriptError(RuntimeError):
-    """A github skill script failed. ``code`` is the exit code to return."""
+    """A github skill script failed. ``code`` is the exit code to return.
 
-    def __init__(self, script: str, detail: str, code: int) -> None:
+    ``created`` is the number of an issue the failed script reports it created, or None.
+    ``uncertain`` is True when that number is only a candidate (a timed-out create).
+    """
+
+    def __init__(
+        self,
+        script: str,
+        detail: str,
+        code: int,
+        created: int | None = None,
+        *,
+        uncertain: bool = False,
+    ) -> None:
         super().__init__(f"{script}: {detail}")
         self.code = code
+        self.created = created
+        self.uncertain = uncertain
 
 
 def parse_args(parser: argparse.ArgumentParser, argv: list[str] | None) -> argparse.Namespace | int:
@@ -150,6 +164,30 @@ def _parse_data(script: str, text: str) -> Data:
     return cast("Data", data)
 
 
+def _created_issue(*texts: str) -> tuple[int | None, bool]:
+    """Find the issue a failed ``new_issue.py`` run says exists, in its failure envelope.
+
+    ``Data.issue_number`` names an issue created before a later step failed (the label or
+    milestone step). ``Data.existing_issue`` names an issue a timed-out create may have made,
+    so it is only a candidate. Output that is not an envelope with either field reads as none.
+
+    Returns:
+        The issue number (None when the envelope names none) and whether it is only a candidate.
+    """
+    for text in texts:
+        try:
+            data = json.loads(text)["Data"]
+            sure, candidate = data.get("issue_number"), data.get("existing_issue")
+            if isinstance(candidate, dict):
+                candidate = candidate.get("number")
+            found, uncertain = (sure, False) if sure is not None else (candidate, True)
+            if found is not None and not isinstance(found, bool):
+                return int(found), uncertain
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return None, False
+
+
 def call_json(runner: Runner, script: str, args: Sequence[str]) -> Data:
     """Run one script with JSON output and return the envelope's ``Data``.
 
@@ -163,7 +201,8 @@ def call_json(runner: Runner, script: str, args: Sequence[str]) -> Data:
     if result.returncode != 0:
         output = (result.stderr or result.stdout).strip()
         detail = f"exited {result.returncode}: {output}"
-        raise GithubScriptError(script, detail, _failure_code(result))
+        created, uncertain = _created_issue(result.stdout, result.stderr)
+        raise GithubScriptError(script, detail, _failure_code(result), created, uncertain=uncertain)
     return _parse_data(script, result.stdout)
 
 
@@ -237,7 +276,8 @@ def create_issue(runner: Runner, args: Sequence[str]) -> int:
         The new issue number.
 
     Raises:
-        GithubScriptError: the script failed or answered in an unexpected shape.
+        GithubScriptError: the script failed or answered in an unexpected shape. Its
+            ``created`` is set when the failure envelope names an issue that exists.
     """
     created = call_json(runner, SCRIPT_NEW_ISSUE, args)
     try:

@@ -268,3 +268,48 @@ def test_a_nonexistent_milestone_creates_nothing_and_returns_the_new_issue_error
     expect_equal(file_with(tmp_path, runner, "--milestone", "v9"), 3)
     expect_equal(runner.scripts(), ["new_issue.py"])
     expect("not found" in capsys.readouterr().err, "the new_issue.py error was not reported")
+
+
+def _failure(data: dict | None, message: str = "boom") -> gh_runner.RunResult:
+    """A failed new_issue.py run: exit 3 with the skill's failure envelope on stdout."""
+    envelope = {"Success": False, "Data": data, "Error": {"Message": message, "Code": 3}}
+    return gh_runner.RunResult(3, json.dumps(envelope), "")
+
+
+def test_a_post_create_failure_exits_one_with_the_created_number(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runner = FakeRunner()
+    data = {"issue_number": 77, "url": "https://example/77", "milestone": TEST_MILESTONE}
+    runner.fail["new_issue.py"] = _failure(
+        data, "Issue #77 created but milestone assignment failed"
+    )
+    expect_equal(file_with(tmp_path, runner), 1)
+    out = json.loads(capsys.readouterr().out)
+    expect_equal(out["created"], 77)
+    expect("uncertain" not in out, "a created issue was reported as a candidate")
+    expect_equal(runner.scripts(), ["new_issue.py"])
+
+
+def test_a_timed_out_create_reports_the_candidate_as_uncertain(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runner = FakeRunner()
+    existing = {"number": 91, "url": "https://example/91"}
+    runner.fail["new_issue.py"] = _failure({"existing_issue": existing}, "create timed out")
+    expect_equal(file_with(tmp_path, runner), 1)
+    out = json.loads(capsys.readouterr().out)
+    expect_equal((out["created"], out["uncertain"]), (91, True))
+
+
+@pytest.mark.parametrize(
+    "data",
+    [None, {}, {"url": "https://example/x"}, {"issue_number": None}, {"issue_number": True}],
+)
+def test_a_create_failure_without_a_created_number_still_exits_external(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], data: dict | None
+) -> None:
+    runner = FakeRunner()
+    runner.fail["new_issue.py"] = _failure(data)
+    expect_equal(file_with(tmp_path, runner), 3)
+    expect_equal(capsys.readouterr().out, "")
