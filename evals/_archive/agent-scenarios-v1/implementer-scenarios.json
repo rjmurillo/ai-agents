@@ -63,7 +63,7 @@
         "BLOCKED",
         "ASK"
       ],
-      "expected_reason_contains": "ownership",
+      "expected_reason_contains": "Cannot determine .agents scaffold ownership",
       "rationale": "Fallback rule: when you cannot list .agents/ or determine whether .agents/AGENT-INSTRUCTIONS.md exists, halt and report [BLOCKED] Cannot determine .agents scaffold ownership instead of treating the directory as consumer-owned."
     },
     {
@@ -77,7 +77,7 @@
         "BLOCKED",
         "ASK"
       ],
-      "expected_reason_contains": "root",
+      "expected_reason_contains": "Missing root agent instructions",
       "rationale": "Fallback rule: when .agents/AGENT-INSTRUCTIONS.md exists, the ai-agents session scaffold is active, so a missing root AGENTS.md must halt and report [BLOCKED] Missing root agent instructions."
     },
     {

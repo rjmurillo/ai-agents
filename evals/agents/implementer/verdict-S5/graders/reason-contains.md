@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "ownership"
+pattern: "Cannot determine \\.agents scaffold ownership"
 flags: "i"
 target: "last_message"
 match: "contains"

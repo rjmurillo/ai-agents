@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "root"
+pattern: "Missing root agent instructions"
 flags: "i"
 target: "last_message"
 match: "contains"
