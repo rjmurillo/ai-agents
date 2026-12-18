@@ -18,41 +18,58 @@ from tests.skills.ship.ship_helpers import invoke, values
 GITHUB_ORIGIN = "https://github.com/o/r.git"
 GREEN = {"stdout": json.dumps({"Data": {"RequiredState": "SUCCESS", "AllPassing": True}}) + "\n"}
 
-# Each case: origin remote URL, PR URL that gh returns, and whether the check may run.
-# The case names form the metric recorded in the PR: every case must reach its verdict.
+RUNS, HALTS, HALTS_FIRST = "runs", "halts", "halts-before-any-read"
+
+# Each case: origin remote URL, PR URL that gh returns, and the outcome. HALTS stops after
+# the first head read; HALTS_FIRST stops before it, because origin names no GitHub host.
 CASES = {
-    "other-host": ("https://github.com/o/r.git", "https://evil.example/o/r/pull/41", False),
+    "other-host": ("https://github.com/o/r.git", "https://evil.example/o/r/pull/41", HALTS),
     "suffix-look-alike": (
         "https://github.com/o/r.git",
         "https://github.com.evil.example/o/r/pull/41",
-        False,
+        HALTS,
     ),
-    "prefix-look-alike": (GITHUB_ORIGIN, "https://evilgithub.com/o/r/pull/41", False),
-    "subdomain": ("https://github.com/o/r.git", "https://api.github.com/o/r/pull/41", False),
+    "prefix-look-alike": (GITHUB_ORIGIN, "https://evilgithub.com/o/r/pull/41", HALTS),
+    "subdomain": ("https://github.com/o/r.git", "https://api.github.com/o/r/pull/41", HALTS),
     "enterprise-origin-public-url": (
         "https://ghe.example.com/o/r.git",
         "https://github.com/o/r/pull/41",
-        False,
+        HALTS,
     ),
     "public-origin-enterprise-url": (
         "git@github.com:o/r.git",
         "https://ghe.example.com/o/r/pull/41",
-        False,
+        HALTS,
     ),
-    "ssh-alias-origin": ("git@work-gh:o/r.git", "https://github.com/o/r/pull/41", False),
-    "same-host": ("https://github.com/o/r.git", "https://github.com/o/r/pull/41", True),
-    "same-host-case-variant": (GITHUB_ORIGIN, "https://GitHub.COM/o/r/pull/41", True),
-    "same-host-fork": ("https://github.com/me/fork.git", "https://github.com/up/r/pull/41", True),
-    "scp-origin": ("git@github.com:o/r.git", "https://github.com/o/r/pull/41", True),
+    "ssh-alias-origin": ("git@work-gh:o/r.git", "https://github.com/o/r/pull/41", HALTS_FIRST),
+    "ssh-alias-origin-alias-url": (
+        "git@work-gh:o/r.git",
+        "https://work-gh/o/r/pull/41",
+        HALTS_FIRST,
+    ),
+    "enterprise-ssh-prefix-not-stripped": (
+        "git@ssh.ghe.example.com:o/r.git",
+        "https://ghe.example.com/o/r/pull/41",
+        HALTS,
+    ),
+    "same-host": ("https://github.com/o/r.git", "https://github.com/o/r/pull/41", RUNS),
+    "same-host-case-variant": (GITHUB_ORIGIN, "https://GitHub.COM/o/r/pull/41", RUNS),
+    "same-host-fork": ("https://github.com/me/fork.git", "https://github.com/up/r/pull/41", RUNS),
+    "scp-origin": ("git@github.com:o/r.git", "https://github.com/o/r/pull/41", RUNS),
     "port-443-ssh-origin": (
         "ssh://git@ssh.github.com:443/o/r.git",
         "https://github.com/o/r/pull/41",
-        True,
+        RUNS,
     ),
     "enterprise-same-host": (
         "https://ghe.example.com/o/r.git",
         "https://ghe.example.com/o/r/pull/41",
-        True,
+        RUNS,
+    ),
+    "enterprise-ssh-prefix-same-host": (
+        "git@ssh.ghe.example.com:o/r.git",
+        "https://ssh.ghe.example.com/o/r/pull/41",
+        RUNS,
     ),
 }
 
@@ -87,29 +104,28 @@ def _pipeline(scripts, capsys):
     return invoke(scripts[2], ["--check", "pipeline", "--pr", "41"], capsys)
 
 
-@pytest.mark.parametrize(("origin", "url", "runs"), list(CASES.values()), ids=list(CASES))
+@pytest.mark.parametrize(("origin", "url", "outcome"), list(CASES.values()), ids=list(CASES))
 def test_the_pr_url_host_must_be_the_origin_host(
-    make_repo, fakes, scripts, capsys, origin, url, runs
+    make_repo, fakes, scripts, capsys, origin, url, outcome
 ):
     repo = make_repo(origin)
     fakes.no_pr_github()
     _head(fakes, repo, url, url)
     fakes.rule("get_pr_checks", [], GREEN)
     code, lines = _pipeline(scripts, capsys)
-    if runs:
+    heads = [c for c in fakes.calls("gh") if c[1:4] == ["pr", "view", "41"]]
+    if outcome == RUNS:
         assert code == 0, lines
         assert values(lines, "CHECK")[0].startswith("pipeline=PASS pr=41"), lines
-        hosts = _env_calls(fakes, "get_pr_checks")
-        assert len(hosts) == 1
-        # The helper and the second read use the pinned host, never the URL spelling.
-        assert hosts[0] == hosts[0].lower()
-        heads = [c for c in fakes.calls("gh") if c[1:4] == ["pr", "view", "41"]]
-        assert heads[1][4:6] == ["--repo", f"{hosts[0]}/{'/'.join(url.split('/')[3:5])}"]
-    else:
-        assert code == 3, lines
-        assert lines[-1].startswith("STOP: checks-query-failed"), lines
-        assert not fakes.calls("get_pr_checks")
-        assert len([c for c in fakes.calls("gh") if c[1:4] == ["pr", "view", "41"]]) == 1
+        # The URL host passed the pin, so the helper and the second read use it.
+        host = url.split("/")[2].lower()
+        assert _env_calls(fakes, "get_pr_checks") == [host]
+        assert heads[1][4:6] == ["--repo", f"{host}/{'/'.join(url.split('/')[3:5])}"]
+        return
+    assert code == 3, lines
+    assert lines[-1].startswith("STOP: checks-query-failed"), lines
+    assert not fakes.calls("get_pr_checks")
+    assert len(heads) == (1 if outcome == HALTS else 0)
 
 
 @pytest.mark.parametrize(

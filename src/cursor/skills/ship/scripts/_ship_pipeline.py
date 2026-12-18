@@ -44,24 +44,8 @@ class Check:
         return self.state in {"FAIL", "dirty"}
 
 
-def _pinned_host(ctx: Context) -> str:
-    """The GitHub host to trust: the origin remote host, chosen before any query.
-
-    ``ship_detect`` parsed it from ``git remote get-url origin``. The port-443 ssh
-    host (``ssh.github.com``) serves the same repositories as its bare host, so it
-    maps to that host. An ssh config alias such as ``work-gh`` names no GitHub
-    host, so it maps to nothing and no PR URL can match it.
-
-    Returns:
-        The lowercase host that a PR URL must name.
-    """
-    host = ctx.remote_host.lower()
-    bare = host.removeprefix("ssh.")
-    return bare if bare != host and "." in bare else host
-
-
 def _github_head(
-    ctx: Context, pr: int, owner: repo_mod.RepoRef | None
+    ctx: Context, pr: int, owner: repo_mod.RepoRef | None, host: str
 ) -> tuple[str, str, repo_mod.RepoRef] | Halt:
     """Return the head branch, head SHA, and owning repository of PR ``pr``.
 
@@ -69,9 +53,9 @@ def _github_head(
     names that repository, so it cannot drift to a PR with the same number in
     another repository.
 
-    The URL host is data that ``gh`` returned, so it must equal ``_pinned_host``
-    (issue #7786). The owner and repository may differ from origin: a fork PR
-    lives in another repository on the same host.
+    The URL host is data that ``gh`` returned, so it must equal ``host``, the
+    web host of origin (issue #7786). The owner and repository may differ from
+    origin: a fork PR lives in another repository on the same host.
 
     Returns:
         The head branch, head SHA, and owning repository, or a Halt when a query
@@ -92,7 +76,6 @@ def _github_head(
         return Halt(
             "checks-query-failed", common.EXIT_EXTERNAL, f"PR {pr} URL did not parse: {url}"
         )
-    host = _pinned_host(ctx)
     if owner.host != host:
         return Halt(
             "checks-query-failed",
@@ -125,7 +108,7 @@ def _read_github_checks(
 
     It waits at most ``min(wait_seconds, CHECKS_TIMEOUT_SECONDS)``, and never past the
     run budget less ``RESERVE_SECONDS``. Zero reads once. The helper reads the
-    repository that owns the PR, on that PR's host, never one inferred from origin.
+    repository that owns the PR, on the origin host that ``_github_head`` pinned.
 
     Returns:
         The exit code with its Data, a PENDING check, or a Halt.
@@ -228,7 +211,16 @@ def _github_pipeline(
     Returns:
         The pipeline check, or a Halt when a query fails.
     """
-    before = _github_head(ctx, pr, None)
+    # Pin the host from the origin remote before any query: the PR URL that gh
+    # returns is data and never picks where an authenticated call goes.
+    host = repo_mod.web_host(ctx.remote_host)
+    if host is None:
+        return Halt(
+            "checks-query-failed",
+            common.EXIT_EXTERNAL,
+            f"origin host {ctx.remote_host} is not a GitHub host; set origin to the https URL",
+        )
+    before = _github_head(ctx, pr, None, host)
     if isinstance(before, Halt):
         return before
     branch, sha, owner = before
@@ -238,7 +230,7 @@ def _github_pipeline(
     read = _read_github_checks(ctx, pr, owner, wait_seconds)
     if not isinstance(read, tuple):
         return read
-    after = _github_head(ctx, pr, owner)
+    after = _github_head(ctx, pr, owner, host)
     if isinstance(after, Halt):
         return after
     if after != before:
