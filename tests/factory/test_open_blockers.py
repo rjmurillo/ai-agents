@@ -57,7 +57,7 @@ def test_a_blocked_only_record_still_skips_the_streak_after_its_blocker_closes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def refuse(_owner: str, _repo: str, _number: int) -> Issue:
-        raise AssertionError("summarize must not read GitHub")
+        pytest.fail("summarize must not read GitHub")
 
     monkeypatch.setattr(github, "fetch_issue", refuse)
     records = [_rec(1, "no-pr"), _rec(2, "no-pr", worked=[], blocked=[8181]), _rec(3, "no-pr")]
