@@ -58,7 +58,8 @@ def test_exit_prompts_route_to_no_pr_without_the_pr_caveat(name: str) -> None:
     text = _prompt(name)
     check_contains(text, "outcome `no-pr`")
     check_flag("already merged" in text, "the impossible pr caveat", expected=False)
-    check_contains(text, "`config.attempt_marker`")
+    check_contains(text, "blocked-by" if name == "baseline" else "mark-attempted")
+    check_flag("attempt_marker" in text, "the retired attempt marker", expected=False)
 
 
 def test_ship_ends_the_cycle_and_goes_to_record() -> None:
@@ -313,7 +314,7 @@ def test_ship_has_a_merge_exit_that_records_an_error_without_an_attempt_marker()
         _next("ship"),
         "If merge_pr.py exits non-zero, the merge commit is not on origin/main",
         "red after 3 fix rounds, close the PR with a comment that names the cause",
-        "go to record with outcome error and no attempt marker",
+        "go to record with outcome error and mark nothing",
     )
 
 
@@ -372,7 +373,7 @@ def test_candidate_copies_the_check_paths_exits_of_ship_with_the_same_limits() -
         "a second merge_conflict marks the finding attempted",
         "reason stale_ref, run git fetch origin and run it again, up to 2 times",
         "If it exits 2 or 3, run it again, up to 2 times",
-        "go to record with outcome error and no attempt marker",
+        "go to record with outcome error and mark nothing",
     )
 
 
@@ -390,26 +391,30 @@ def test_record_retries_a_failed_append_and_points_at_every_error_exit() -> None
 def test_hypothesize_stage_sends_a_fix_that_needs_a_protected_path_to_attempted() -> None:
     check_contains(
         _next("hypothesize"),
-        "or the fix needs a path from protected_paths, comment on the issue with the reason",
+        "or the fix needs a path from protected_paths, pass the claim check, comment the reason",
     )
     check_contains(
         _prompt("hypothesize"), "or the fix needs a protected path from `protected_paths`"
     )
 
 
-def test_intake_and_record_agree_that_a_note_goes_once_per_issue() -> None:
+def test_intake_syncs_labels_and_posts_no_note_of_its_own() -> None:
     intake = _prompt("intake")
     check_contains(
         intake,
-        "An intake note goes once per issue: post it only on an issue with no earlier loop comment",
-        "When no issue is new (every `below_threshold` and `unparsed` issue already has a loop",
-        "comment) and the cycle has no work, it posts nothing and reports nothing",
+        "improvement_loop.py intake-sync`",
+        "`friction:needs-format` (the comment names",
+        "`friction:below-threshold` (the comment gives the failed",
+        "It posts a comment only when it adds a",
+        "label, so the label change is the dedupe. Post no intake comment yourself",
+        "Do not set or clear `friction:attempted` or `friction:unmeasured` here",
+        "When `intake-sync` reports no action and the cycle has no work",
     )
+    check_flag("no earlier loop comment" in intake, "the old comment dedupe", expected=False)
     check_contains(
         _prompt("record"),
-        "Its only posts are the one-time intake notes on an issue with no earlier loop comment",
-        "When no issue is new and the cycle has no work, it posts nothing to any thread",
-        "and reports nothing",
+        "Its only change is the label and comment that `intake-sync` makes",
+        "When `intake-sync` reports no action and the cycle has no work, it posts nothing",
     )
 
 

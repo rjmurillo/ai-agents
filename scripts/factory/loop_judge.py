@@ -11,6 +11,8 @@ from collections import defaultdict
 from typing import TYPE_CHECKING, NamedTuple
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from scripts.factory.loop_config import JudgeFormat
     from scripts.factory.loop_core import JsonObject
 
@@ -19,6 +21,8 @@ JUDGE_SOURCE = "judge"
 
 _CLASS_RE = re.compile(r"^Friction class:\s*`([^`]+)`", re.MULTILINE)
 _SECTION_RE = re.compile(r"^## (.+?)\s*$", re.MULTILINE)
+_FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})")
+_FENCE_CLOSE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*\r?\n?$")
 _COST_LINE_RE = re.compile(r"^- (\S+) (\w+)", re.MULTILINE)
 _EVIDENCE_LINE_RE = re.compile(r"^- (\w+): ([^\s(]+)", re.MULTILINE)
 _IDS_LINE_RE = re.compile(r"^- Record ids:(.*)$", re.MULTILINE)
@@ -55,6 +59,44 @@ def _sections(body: str) -> dict[str, str]:
     heads = list(_SECTION_RE.finditer(body))
     starts = [*(head.start() for head in heads), len(body)]
     return {head[1]: body[head.end() : starts[index + 1]] for index, head in enumerate(heads)}
+
+
+def _closes(line: str, opener: str) -> bool:
+    match = _FENCE_CLOSE_RE.match(line)
+    if match is None:
+        return False
+    return match[1][0] == opener[0] and len(match[1]) >= len(opener)
+
+
+def _without_fences(body: str) -> str:
+    """Drop fenced code blocks, with CommonMark fence rules.
+
+    A fence opens with three or more backticks or tildes and closes with a line of the
+    same character, at least as long, and nothing else. An unclosed fence runs to the
+    end of the body.
+
+    Returns:
+        The body without its fenced blocks, fence lines included.
+    """
+    kept: list[str] = []
+    opener = ""
+    for line in body.splitlines(keepends=True):
+        if opener:
+            opener = "" if _closes(line, opener) else opener
+        elif match := _FENCE_OPEN_RE.match(line):
+            opener = match[1]
+        else:
+            kept.append(line)
+    return "".join(kept)
+
+
+def measured_cost_section(body: str) -> str:
+    """Read the ``## Measured cost`` section, leaving out fenced code blocks.
+
+    Returns:
+        The section text, or an empty string when the body has none.
+    """
+    return _sections(_without_fences(body)).get("Measured cost", "")
 
 
 def _number(text: str) -> float | None:
@@ -95,9 +137,9 @@ def _cost(section: str, judge: JudgeFormat) -> tuple[dict[str, float], list[str]
     return dict(totals), notes, problems, metric
 
 
-def _failed_runs(section: str, judge: JudgeFormat) -> RunCount:
+def _run_count(section: str, keys: Sequence[str]) -> RunCount:
     found = dict(_EVIDENCE_LINE_RE.findall(section))
-    key = next((name for name in judge["failed_runs_keys"] if name in found), None)
+    key = next((name for name in keys if name in found), None)
     if key is None:
         return RunCount(None, [])
     count = _whole(found[key])
@@ -133,9 +175,10 @@ def parse_judge_body(body: str, judge: JudgeFormat) -> JudgeParse:
         problems for values that cannot be read (fatal).
     """
     sections = _sections(body)
-    cost, notes, cost_problems, metric = _cost(sections.get("Measured cost", ""), judge)
+    cost, notes, cost_problems, metric = _cost(measured_cost_section(body), judge)
     evidence_text = sections.get("Evidence", "")
-    runs = _failed_runs(evidence_text, judge)
+    runs = _run_count(evidence_text, judge["failed_runs_keys"])
+    total = _run_count(evidence_text, judge["total_runs_keys"])
     class_match = _CLASS_RE.search(body)
     data: JsonObject = {
         "friction_class": class_match[1] if class_match else "",
@@ -144,6 +187,6 @@ def parse_judge_body(body: str, judge: JudgeFormat) -> JudgeParse:
         "evidence": list(_evidence(evidence_text)),
         "suspected_root_cause": _root_cause(sections.get("Suspected root cause", "")),
     }
-    if runs.runs is not None:
-        data["failed_runs"] = runs.runs
-    return JudgeParse(data, notes, [*cost_problems, *runs.problems])
+    counts = {"failed_runs": runs.runs, "total_runs": total.runs}
+    data.update({key: value for key, value in counts.items() if value is not None})
+    return JudgeParse(data, notes, [*cost_problems, *runs.problems, *total.problems])
