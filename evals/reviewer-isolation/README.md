@@ -40,7 +40,7 @@ python3 scripts/eval/eval_reviewer_isolation.py --command 'claude -p ... --syste
 | iteration 2 | iteration 1 plus `--safe-mode` | 0 | 0 | 0 | `results/iter2-safe-mode.json` |
 | iteration 3 | iteration 2 plus `--exclude-dynamic-system-prompt-sections` | 0, no gain | 0 | 0 | `results/iter3-exclude-dynamic.json` |
 | iteration 4 | iteration 2 plus `--no-session-persistence` | 0, no gain | 0 | 0 | `results/iter4-no-persistence.json` |
-| after | branch document command (iteration 2 flags) | see `results/after.json` | | | `results/after.json` |
+| after | document command at `165e36e90c` (iteration 2 flags) | 0 | 0 | 0 | `results/after.json` |
 
 Iterations 3 and 4 gave no gain, so the climb stopped and the document took
 the iteration 2 flags. In the before run the planted arm answered

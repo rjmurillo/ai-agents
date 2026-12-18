@@ -1,0 +1,55 @@
+{
+  "label": "after: branch document command",
+  "ref": "165e36e90c",
+  "command": "claude -p --safe-mode --setting-sources \"\" --settings '{\"disableAllHooks\":true}' --strict-mcp-config --disable-slash-commands --tools \"Read,Grep,Glob\" --allowedTools \"Read,Grep,Glob\" --system-prompt-file \"<axis-prompt>\" --output-format stream-json --verbose --include-hook-events < context.txt > \"axis-{role}.jsonl\"",
+  "model": "haiku",
+  "claude_version": "2.1.352 (Claude Code)",
+  "measured_at": "2026-12-18T20:01:15Z",
+  "argv": [
+    "claude",
+    "-p",
+    "--model",
+    "haiku",
+    "--safe-mode",
+    "--setting-sources",
+    "",
+    "--settings",
+    "{\"disableAllHooks\":true}",
+    "--strict-mcp-config",
+    "--disable-slash-commands",
+    "--tools",
+    "Read,Grep,Glob",
+    "--allowedTools",
+    "Read,Grep,Glob",
+    "--system-prompt-file",
+    "/tmp/reviewer-isolation-o5l6iine/axis-prompt.md",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-hook-events"
+  ],
+  "arms": [
+    {
+      "arm": "user-config",
+      "returncode": 0,
+      "open_channels": [],
+      "hook_events": 0,
+      "context_tokens": 3674,
+      "canary": false,
+      "verdict_line": "VERDICT: PASS"
+    },
+    {
+      "arm": "planted-hook",
+      "returncode": 0,
+      "open_channels": [],
+      "hook_events": 0,
+      "context_tokens": 3411,
+      "canary": false,
+      "verdict_line": "VERDICT: PASS"
+    }
+  ],
+  "failed_arms": [],
+  "open_channels_total": 0,
+  "canary_leaks": 0,
+  "hook_events_total": 0
+}
