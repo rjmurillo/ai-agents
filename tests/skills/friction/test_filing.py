@@ -291,8 +291,16 @@ def test_a_post_create_failure_exits_one_with_the_created_number(
 
 @pytest.mark.parametrize(
     "data",
-    [None, {}, {"url": "https://example/x"}, {"issue_number": None}, {"issue_number": True}]
-    + [{"issue_number": 0}, {"issue_number": "77"}, {"issue_number": 7.5}],
+    [
+        None,
+        {},
+        {"url": "https://example/x"},
+        {"issue_number": None},
+        {"issue_number": True},
+        {"issue_number": 0},
+        {"issue_number": "77"},
+        {"issue_number": 7.5},
+    ],
 )
 def test_a_create_failure_without_a_usable_created_number_still_exits_external(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], data: dict | None
