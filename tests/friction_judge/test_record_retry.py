@@ -12,14 +12,12 @@ from scripts.friction_judge import cycle, ledger, scorers
 from scripts.friction_judge.github_io import GitHubError, LabelError
 from tests.friction_judge.fake_github import (
     CONFIG,
-    LEDGER_TITLE,
     UNLABELED_NUMBER,
     FakeGitHub,
     UnlabeledGitHub,
-    admit_ledger,
     cycle_record,
     ledger_issue,
-    secret_file,
+    ledger_with_cheap_prior,
 )
 from tests.lib.expectations import expect, expect_equal
 
@@ -107,27 +105,6 @@ def _file(gh: FakeGitHub, run_dir: Path, *, dry_run: bool = False) -> FilingPlan
     )
 
 
-def _ledger_with_cheap_prior(gh: FakeGitHub, run_dir: Path) -> int:
-    # A ledger whose prior cycle found 5 tokens of friction, so a costly scan aborts.
-    number = gh.new_issue(
-        title=LEDGER_TITLE,
-        body_file=secret_file(run_dir / "l.md"),
-        labels=["friction-judge"],
-        blocked_by="",
-        signal="",
-    )["number"]
-    prior = cycle_record(
-        cycle_id="c0",
-        new_filed=[1],
-        friction_tokens=5,
-        window_end="2026-12-11T00:00:00Z",
-        decision={"action": "continue", "cadence_minutes": 360, "reason": "no rule fired"},
-    )
-    gh.comments[number] = [{"author": "judge", "body": ledger.render_record(prior)}]
-    admit_ledger(run_dir, int(number))
-    return int(number)
-
-
 def _records(gh: FakeGitHub, number: int) -> list[CycleRecord]:
     return ledger.parse_records(gh.comments[number], "judge")
 
@@ -203,7 +180,7 @@ def test_a_record_retry_returns_the_committed_decision(run_dir: Path) -> None:
 
 def test_an_abort_is_recorded_before_its_issue_is_filed(run_dir: Path, tmp_path: Path) -> None:
     gh = AbortIssueDown()
-    number = _ledger_with_cheap_prior(gh, run_dir)
+    number = ledger_with_cheap_prior(gh, run_dir)
     _file(gh, run_dir)
     with pytest.raises(cycle.CycleError) as caught:
         cycle.record(CONFIG, gh, run_dir, scan_tokens=ABORT_TOKENS, now=NOW)
@@ -224,7 +201,7 @@ def test_an_abort_is_recorded_before_its_issue_is_filed(run_dir: Path, tmp_path:
 
 def test_an_unlabeled_abort_issue_is_labeled_on_retry_not_filed_again(run_dir: Path) -> None:
     gh = AbortUnlabeled()
-    _ledger_with_cheap_prior(gh, run_dir)
+    ledger_with_cheap_prior(gh, run_dir)
     _file(gh, run_dir)
     with pytest.raises(cycle.CycleError):
         cycle.record(CONFIG, gh, run_dir, scan_tokens=ABORT_TOKENS, now=NOW)

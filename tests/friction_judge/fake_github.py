@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, NotRequired, TypedDict, Unpack, override
 
-from scripts.friction_judge import cycle
+from scripts.friction_judge import cycle, ledger
 from scripts.friction_judge.findings import read_findings, write_findings
 from scripts.friction_judge.github_io import GitHub, GitHubError, LabelError
 from scripts.friction_judge.schema import CycleRecord
@@ -234,3 +234,26 @@ def cycle_record(**fields: Unpack[CycleFields]) -> CycleRecord:
     )
     record.update(fields)
     return record
+
+
+def ledger_with_cheap_prior(gh: FakeGitHub, run_dir: Path) -> int:
+    # A ledger the scan saw, whose prior cycle found 5 tokens of friction, so a costly scan aborts.
+    number = int(
+        gh.new_issue(
+            title=LEDGER_TITLE,
+            body_file=secret_file(run_dir / "l.md"),
+            labels=["friction-judge"],
+            blocked_by="",
+            signal="",
+        )["number"]
+    )
+    prior = cycle_record(
+        cycle_id="c0",
+        new_filed=[1],
+        friction_tokens=5,
+        window_end="2026-12-11T00:00:00Z",
+        decision={"action": "continue", "cadence_minutes": 360, "reason": "no rule fired"},
+    )
+    gh.comments[number] = [{"author": "judge", "body": ledger.render_record(prior)}]
+    admit_ledger(run_dir, number)
+    return number

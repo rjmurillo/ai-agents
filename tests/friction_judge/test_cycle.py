@@ -22,7 +22,7 @@ from tests.friction_judge.fake_github import (
     admit_ledger,
     cycle_record,
     ledger_issue,
-    secret_file,
+    ledger_with_cheap_prior,
 )
 from tests.lib.expectations import expect, expect_equal
 
@@ -154,22 +154,7 @@ def test_record_creates_the_ledger_and_appends_the_cycle(run_dir: Path) -> None:
 
 def test_record_files_one_abort_issue(run_dir: Path) -> None:
     gh = FakeGitHub()
-    number = gh.new_issue(
-        title=LEDGER_TITLE,
-        body_file=secret_file(run_dir / "l.md"),
-        labels=["friction-judge"],
-        blocked_by="",
-        signal="",
-    )["number"]
-    prior = cycle_record(
-        cycle_id="c0",
-        new_filed=[1],
-        friction_tokens=5,
-        window_end="2026-12-11T00:00:00Z",
-        decision={"action": "continue", "cadence_minutes": 360, "reason": "no rule fired"},
-    )
-    gh.comments[number] = [{"author": "judge", "body": ledger.render_record(prior)}]
-    admit_ledger(run_dir, int(number))
+    number = ledger_with_cheap_prior(gh, run_dir)
     cycle.file_findings(CONFIG, gh, run_dir, dry_run=False, duplicates={}, file_anyway=set())
     result = cycle.record(CONFIG, gh, run_dir, scan_tokens=ABORT_TOKENS, now=NOW)
     expect_equal(result["decision"]["action"], "abort")
