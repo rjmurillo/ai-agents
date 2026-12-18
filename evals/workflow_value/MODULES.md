@@ -48,7 +48,7 @@ Every Python file and `AUTHORING.md` of `evals/workflow_value/`, grouped by job.
 | `forge/__init__.py` | Marks `forge` as a package, so a sandbox copy of it imports on its own |
 | `forge/atomic.py` | The one atomic file write (temp file, then rename), used by the harness and the forge |
 | `forge/archive.py` | Tar extraction with a path check on every member |
-| `forge/runner.py` | The one subprocess call site of the repository: `run_command` and `run_attached`. `tests/bash_runner.py` re-exports them |
+| `forge/runner.py` | The one `Popen` call site of the forge package and the command runner of the tests: `run_command` and `run_attached`. `tests/bash_runner.py` re-exports them. Three in-jail modules call `subprocess` directly, because they cannot import it: `forge/gh_client.py`, `wv_isolation_probe_script.py`, `wv_relay_launcher.py` |
 | `forge/proc.py` | Starts each command of the harness and the forge under coreutils `timeout`, through `forge/runner.py` |
 | `forge/supervise.py` | Runs one served call as a child subreaper: when the call ends or gets `SIGTERM`, it kills and reaps every process of the call, also one that left the process group |
 
@@ -90,7 +90,7 @@ Every Python file and `AUTHORING.md` of `evals/workflow_value/`, grouped by job.
 
 | File | Role |
 |---|---|
-| `wv_capture.py` | Parses the Claude Code event stream. It copies parsing that `scripts/eval/_claude_stream.py` also does, on purpose: an import would put scored code outside the freeze manifest (`wv_freeze.FROZEN_GLOBS` does not cover `scripts/eval/`) |
+| `wv_capture.py` | Parses the Claude Code event stream. It copies parsing that `scripts/eval/_claude_stream.py` also does, on purpose. `scripts/eval/_claude_stream.py` (and `_codex_rollout.py`, `_codex_frames.py` for Codex) is the canonical owner, and this copy follows it: an import would put scored code outside the freeze manifest (`wv_freeze.FROZEN_GLOBS` does not cover `scripts/eval/`) |
 | `wv_capture_facts.py` | The facts of one run and the readers that every stream shares |
 | `wv_capture_codex.py` | Parses the Codex stream and the rollout files of its threads. It copies parsing of `scripts/eval/_codex_rollout.py` and `scripts/eval/_codex_frames.py` for the same reason as `wv_capture.py` |
 | `wv_shellread.py` | Finds the files that a shell command reads as content |

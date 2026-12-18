@@ -1,9 +1,13 @@
-"""The one subprocess call site of the repository.
+"""The one `Popen` call site of the forge package and the command runner of the tests.
 
-Tests and the workflow-value harness start every command through `run_command`
-or `run_attached`. `tests/bash_runner.py` re-exports them, so a test imports
-them from there. This module imports nothing from `tests`, so a sandbox copy of
-the forge package works alone.
+Tests and the workflow-value harness start their commands through `run_command`
+or `run_attached`. `tests/bash_runner.py` re-exports them, so a test imports them from
+there. This module imports nothing from `tests`, so a sandbox copy of the forge package
+works alone.
+
+Three modules call `subprocess` directly, because they run inside a jail and cannot import
+this one: `forge/gh_client.py`, `wv_isolation_probe_script.py` and `wv_relay_launcher.py`.
+Scripts outside `evals/workflow_value` and `tests` have their own call sites.
 """
 
 from __future__ import annotations

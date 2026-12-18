@@ -32,6 +32,11 @@ change in a `scripts/eval/` file would change what the harness scores and leave 
 digest the same. The copy
 keeps every scored line under the digest. Cost: a fix to a parser of `scripts/eval/` does
 not reach these readers by itself, and a reader must change here too.
+
+Canonical owner: the three `scripts/eval/` files above own the parsing of the CLI streams
+(`_claude_stream.py` for Claude Code, `_codex_rollout.py` and `_codex_frames.py` for Codex).
+This copy follows them. A change there needs the same change here, and the reverse is not true:
+a fix made only in this copy is a divergence that the owner does not know about.
 """
 
 from __future__ import annotations

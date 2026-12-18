@@ -1,7 +1,7 @@
 """Process starts for the harness and the stand-in forge.
 
-Every start goes through `runner.py`, the one command runner of the
-repository. A sandbox gets a copy of the forge package, so the relative import
+Every start goes through `runner.py`, the one command runner of the forge package and
+the tests. A sandbox gets a copy of the forge package, so the relative import
 below resolves there too. The time limit comes from coreutils `timeout`, so a
 slow command gives a result with its partial output, not an exception. The
 backstop limit of the runner gives the same kind of result.
