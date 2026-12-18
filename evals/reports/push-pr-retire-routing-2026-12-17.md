@@ -111,3 +111,20 @@ All 80 runs completed on the requested model with zero errors. The default cap t
 | Opus | 80000 | 90 | 273026 | 202199 | 10510 | 130.0 |
 
 Each routing session listed 101 skills before and 100 after. Separate Claude Code 2.1.351 probes for each model at both caps showed 96 descriptions before and 95 after, with zero name-only and zero missing entries. The description group scored 24/24 in each arm and the name-only group had zero cases. Round 1 and Round 2 limits on Copilot CLI, sample size, commit handoff, single controls and checks-only control coverage apply here too.
+
+## Re-run on the rebased tree, 2026-12-18
+
+The retirement branch was rebased onto `d2a0c27fe5` (PR #8151) on 2026-12-18, so the Round 3 arms were rebuilt and run again. Skill frontmatter under `.claude/skills` did not change between `680237fcaa` and `d2a0c27fe5`; only the base moved.
+
+- The before arm is the 81 skill entries at `d2a0c27fe5` that `extract_arms.py` reads, plus `push-pr` read from `src/claude/skills/push-pr/SKILL.md` at `d2a0c27fe5`: 82 skills. The extractor walks only the candidate tree, so it cannot see a deleted skill. The after arm is the 81 skills of the branch.
+- The queries, the first-call rule, and the +0.03 limit are the Round 3 ones. Claude Code 2.1.352 ran each query once per arm, model, and cap, with two workers.
+- All 80 runs completed with zero errors, on the requested model. Each run listed 99 skills before and 98 after. Wall time was 61 to 74 seconds for each model and cap.
+
+| Model | Cap | Original before | Original after | Held-out before | Held-out after | Controls before | Controls after |
+|---|---|---|---|---|---|---|---|
+| Sonnet | default | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
+| Opus | default | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
+| Sonnet | 80000 | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
+| Opus | 80000 | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
+
+All 24 target runs selected `push-pr` before removal and `ship` after removal. The wrong-route change is 0 percentage points in every row. The [raw runs](push-pr-retire-routing-2026-12-17/rebase-2026-12-18/) are four JSONL files.
