@@ -21,7 +21,7 @@ JUDGE_SOURCE = "judge"
 
 _CLASS_RE = re.compile(r"^Friction class:\s*`([^`]+)`", re.MULTILINE)
 _SECTION_RE = re.compile(r"^## (.+?)\s*$", re.MULTILINE)
-_FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+_FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})")
 _FENCE_CLOSE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*\r?\n?$")
 _COST_LINE_RE = re.compile(r"^- (\S+) (\w+)", re.MULTILINE)
 _EVIDENCE_LINE_RE = re.compile(r"^- (\w+): ([^\s(]+)", re.MULTILINE)

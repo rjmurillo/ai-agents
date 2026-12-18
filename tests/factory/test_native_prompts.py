@@ -85,7 +85,8 @@ def test_the_shared_procedure_lists_blocked_only_after_a_successful_link() -> No
     check_contains(
         text,
         RELATION,
-        "If it still exits non-zero, do not list the finding in `blocked`",
+        "If the finding is still not blocked by this prerequisite, do not list the finding in "
+        "`blocked`",
         "go to record with outcome `error`",
         "That cycle counts toward the abort streak",
         "only when a fresh read at record time shows an open blocked-by on it",
@@ -234,7 +235,7 @@ def test_the_intake_rules_allow_only_the_intake_sync_labels_on_another_authors_i
 def test_a_failed_link_retries_once_then_closes_the_new_prerequisite() -> None:
     check_contains(
         _prompt("prerequisite"),
-        "run it once more with the same target",
+        "run the link command once more with the same target",
         "Close the prerequisite you just filed as not planned, with a one-line comment that "
         "names the failed link",
         "go to record with outcome `error`",
@@ -298,4 +299,20 @@ def test_a_lost_claim_after_filing_closes_the_unlinked_prerequisite() -> None:
         "When the second check fails, do not link",
         "Close the prerequisite you just",
         "so no unlinked prerequisite stays open",
+    )
+
+
+def test_a_failed_link_reads_the_relationships_before_the_retry_and_the_close() -> None:
+    text = _prompt("prerequisite")
+    check_contains(
+        text,
+        "A link can land even when the command reports failure",
+        "the link succeeded, so go to step 5",
+        "Otherwise pass the claim check again, then run the link command once more",
+        "If the finding is still not blocked by this prerequisite",
+    )
+    check_flag(
+        text.index("A link can land") < text.rindex("Close the prerequisite you just filed"),
+        "read before close",
+        expected=True,
     )

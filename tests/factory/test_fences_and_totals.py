@@ -72,3 +72,13 @@ def test_a_fence_line_indented_four_spaces_does_not_close_the_block() -> None:
 def test_a_closer_indented_three_spaces_still_closes_the_block() -> None:
     body = "## Measured cost\n\n```\nexample\n   ```\n- cost: unmeasured\n"
     check_flag(_unmeasured(body), "unmeasured", expected=True)
+
+
+def test_inline_code_with_three_backticks_does_not_open_a_fence() -> None:
+    body = "## Measured cost\n\n```example```\n- cost: unmeasured\n"
+    check_flag(_unmeasured(body), "unmeasured", expected=True)
+
+
+def test_a_backtick_fence_with_an_info_string_still_opens() -> None:
+    body = "## Measured cost\n\n```markdown\n- cost: unmeasured\n```\n" + EVIDENCE
+    check_flag(_unmeasured(body), "unmeasured", expected=False)

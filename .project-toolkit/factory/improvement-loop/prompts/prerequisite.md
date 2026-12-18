@@ -21,8 +21,12 @@ dependency, so only a dependency is trusted.
    reads that line as state.
 4. Link it with
    `python3 .claude/lib/ptk_run.py skills/github/scripts/issue/set_issue_relationship.py --issue <finding> --relation blocked-by --target <prerequisite>`.
-   If the command exits non-zero, run it once more with the same target. If it still
-   exits non-zero, do not list the finding in `blocked` and stop work on it. Close the
+   If the command exits non-zero, read the finding's relationships with the step 1
+   command. A link can land even when the command reports failure: when the finding is
+   now blocked by this prerequisite, the link succeeded, so go to step 5. Otherwise pass
+   the claim check again, then run the link command once more with the same target, and
+   read the relationships again the same way. If the finding is still not blocked by
+   this prerequisite, do not list the finding in `blocked` and stop work on it. Close the
    prerequisite you just filed as not planned, with a one-line comment that names the
    failed link. A reused prerequisite from step 1 needs no link and is never closed here.
    Then go to record with outcome `error`. That cycle counts toward the abort streak. If
