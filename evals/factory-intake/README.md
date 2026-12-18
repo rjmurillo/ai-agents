@@ -79,3 +79,18 @@ not frozen: the judge's backfill of 8200 to 8207 changes it later.
 - needs_format: 9 (commit 23d618f0cf, 2026-12-18T08:04:58Z). Issues 8200 to 8207 and 8210, each
   naming the two missing fields.
 - comment_derived_states: 0 (commit 23d618f0cf, 2026-12-18T08:04:58Z).
+
+## Live after the judge backfill
+
+Commit f37618a862, live queue read 2026-12-18T08:46:38Z, after the judge rewrote 8200 to
+8207 in schema v1 with `cost: unmeasured` and the `friction:unmeasured` label. The read
+holds 20 issues and reads no comments.
+
+- ready: 1 (commit f37618a862, 2026-12-18T08:46:38Z). Issue 8186 by the rate path, 7 of 7.
+- attempted: 4 (commit f37618a862, 2026-12-18T08:46:38Z). Issues 8181, 8182, 8183 and 8187.
+- blocked: 1 (commit f37618a862, 2026-12-18T08:46:38Z). Issue 8198, blocked by 8209.
+- unmeasured: 9 (commit f37618a862, 2026-12-18T08:46:38Z). Issues 8200 to 8207 and 8209.
+- below_threshold: 4 (commit f37618a862, 2026-12-18T08:46:38Z). Issues 8189, 8193, 8194 and 8195.
+- needs_format: 1 (commit f37618a862, 2026-12-18T08:46:38Z). Issue 8210, naming the
+  `failed_runs` Evidence line and a Measured cost line with a known unit.
+- comment_derived_states: 0 (commit f37618a862, 2026-12-18T08:46:38Z).
