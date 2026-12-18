@@ -50,6 +50,7 @@ That is never a pass. Report the detail and stop.
 CI state is unknown, so the pipeline is neither PASS nor FAIL.
 Report it as unknown. Rerun the failed preflight or discharge call once with the same arguments; a second STOP ends the run as `RESULT: BLOCKED`.
 Never report a deferred pipeline as green.
+A detail of `URL host <host> is not the origin host <host>` means the PR URL that `gh` returned names a host other than the origin remote. The check refuses to send a query there, and a rerun cannot clear it. Report the two hosts.
 
 ## Body
 

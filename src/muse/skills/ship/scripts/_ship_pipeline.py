@@ -44,6 +44,22 @@ class Check:
         return self.state in {"FAIL", "dirty"}
 
 
+def _pinned_host(ctx: Context) -> str:
+    """The GitHub host to trust: the origin remote host, chosen before any query.
+
+    ``ship_detect`` parsed it from ``git remote get-url origin``. The port-443 ssh
+    host (``ssh.github.com``) serves the same repositories as its bare host, so it
+    maps to that host. An ssh config alias such as ``work-gh`` names no GitHub
+    host, so it maps to nothing and no PR URL can match it.
+
+    Returns:
+        The lowercase host that a PR URL must name.
+    """
+    host = ctx.remote_host.lower()
+    bare = host.removeprefix("ssh.")
+    return bare if bare != host and "." in bare else host
+
+
 def _github_head(
     ctx: Context, pr: int, owner: repo_mod.RepoRef | None
 ) -> tuple[str, str, repo_mod.RepoRef] | Halt:
@@ -53,8 +69,13 @@ def _github_head(
     names that repository, so it cannot drift to a PR with the same number in
     another repository.
 
+    The URL host is data that ``gh`` returned, so it must equal ``_pinned_host``
+    (issue #7786). The owner and repository may differ from origin: a fork PR
+    lives in another repository on the same host.
+
     Returns:
-        The head branch, head SHA, and owning repository, or a Halt when a query fails.
+        The head branch, head SHA, and owning repository, or a Halt when a query
+        fails or the URL names another host.
     """
     repo = ["--repo", f"{owner.host}/{owner.owner}/{owner.repo}"] if owner else []
     done = common.run(
@@ -70,6 +91,13 @@ def _github_head(
     if owner is None:
         return Halt(
             "checks-query-failed", common.EXIT_EXTERNAL, f"PR {pr} URL did not parse: {url}"
+        )
+    host = _pinned_host(ctx)
+    if owner.host != host:
+        return Halt(
+            "checks-query-failed",
+            common.EXIT_EXTERNAL,
+            f"PR {pr} URL host {owner.host} is not the origin host {host}",
         )
     return str(data["headRefName"]), str(data["headRefOid"]), owner
 
