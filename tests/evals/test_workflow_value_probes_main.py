@@ -247,7 +247,7 @@ def test_probe_once_takes_a_new_folder_when_the_label_folder_exists(
     monkeypatch.setattr(wv_run, "execute", execute)
     monkeypatch.setattr(wv_run, "arm_asserts", lambda *_args: {})
     facts = wv_capture.RunFacts(harness="claude", model_events=1)
-    monkeypatch.setattr(wv_probes, "_facts", lambda _harness, _folder: facts)
+    monkeypatch.setattr(wv_probes, "read_run_facts", lambda _harness, _folder: facts)
     old = tmp_path / "out" / "probe-a"
     old.mkdir(parents=True)
     (old / "keep.txt").write_text("old", encoding="utf-8")

@@ -149,7 +149,7 @@ def test_the_version_probe_reads_the_backstop_limit_without_raising(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(proc, "run_command", _late(b"claude 1.2.3", None, []))
-    verify_equal(wv_attempts._version(["claude", "--version"]), "claude 1.2.3")
+    verify_equal(wv_attempts.version_text(["claude", "--version"]), "claude 1.2.3")
 
 
 def test_the_freeze_manifest_covers_the_runner_and_stores_no_separate_runner_hash(
@@ -160,7 +160,7 @@ def test_the_freeze_manifest_covers_the_runner_and_stores_no_separate_runner_has
     verify(not hasattr(wv_freeze, "RUNNER"))
     protocol = tmp_path / "protocol.json"
     protocol.write_text('{"status": "draft"}', encoding="utf-8")
-    verify("runner_sha256" not in wv_freeze._identity(protocol, repo))
+    verify("runner_sha256" not in wv_freeze.freeze_identity(protocol, repo))
 
 
 def _imports_tests(path: Path) -> bool:

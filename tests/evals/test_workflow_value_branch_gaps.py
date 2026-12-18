@@ -83,7 +83,7 @@ def test_a_cli_version_that_cannot_start_reads_as_empty(monkeypatch: pytest.Monk
         raise FileNotFoundError
 
     monkeypatch.setattr(proc, "run", refuse)
-    verify_equal(wv_attempts._version(["nosuch-cli", "--version"]), "")
+    verify_equal(wv_attempts.version_text(["nosuch-cli", "--version"]), "")
 
 
 # --------------------------------------------------------------- wv_capture
@@ -258,5 +258,5 @@ def test_a_report_without_tag_evidence_has_no_split_sections() -> None:
 
 def test_a_harness_with_no_control_reads_as_no_cell_in_the_aa_row() -> None:
     run = SimpleNamespace(label="run 9", ev=SimpleNamespace(tracks=SimpleNamespace(aa={})))
-    row = wv_replicate_tables._aa_row("codex", cast("wv_replicate_tables.Run", run))
+    row = wv_replicate_tables.aa_row("codex", cast("wv_replicate_tables.Run", run))
     verify_equal(row, ["codex", "run 9", wv_replicate_tables.NO_CELL, "n/a", "n/a"])

@@ -161,7 +161,7 @@ def _builder_problems(frozen: Doc, repo: Path) -> list[str]:
     return [] if held == sha256_file(script) else [f"{LEAN_BUILDER}: changed after the freeze"]
 
 
-def _identity(protocol: Path, repo: Path) -> Doc:
+def freeze_identity(protocol: Path, repo: Path) -> Doc:
     cfg = json.loads(protocol.read_text(encoding="utf-8"))
     return {
         "protocol_sha256": sha256_file(protocol),
@@ -189,14 +189,14 @@ def stamp(out: Path, protocol: Path, repo: Path) -> list[str]:
     found = problems(cfg, repo)
     if not (repo / LEAN_BUILDER).is_file():
         return [*dict.fromkeys([*found, f"{LEAN_BUILDER}: missing"])]
-    now = _identity(protocol, repo)
+    now = freeze_identity(protocol, repo)
     record = out / EXPERIMENT
     if record.is_file():
         found += _mismatches(json.loads(record.read_text(encoding="utf-8")), now)
     if not found:
         out.mkdir(parents=True, exist_ok=True)
         stamped = {**now, "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-        if not _claim(record, json.dumps(stamped, indent=1)):
+        if not claim(record, json.dumps(stamped, indent=1)):
             found = _mismatches(json.loads(record.read_text(encoding="utf-8")), now)
         if not found:
             with (out / INVOCATIONS).open("a", encoding="utf-8") as log:
@@ -217,7 +217,7 @@ def _mismatches(first: Doc, now: Doc) -> list[str]:
     ]
 
 
-def _claim(record: Path, text: str) -> bool:
+def claim(record: Path, text: str) -> bool:
     """Create `record` with `text` unless it exists. The check and the create are one step.
 
     Another runner process that starts at the same time cannot also create the

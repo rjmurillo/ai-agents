@@ -228,10 +228,10 @@ def export_commit(root: Path, sha: str, dest: Path) -> bool:
     with tempfile.TemporaryDirectory(prefix="wv-tar-") as tmp:
         archive = Path(tmp) / "commit.tar"
         done, _ = git_ok(root, "archive", "--format=tar", f"--output={archive}", sha)
-        return done and _extract(archive, dest)
+        return done and extract_archive(archive, dest)
 
 
-def _extract(archive: Path, dest: Path) -> bool:
+def extract_archive(archive: Path, dest: Path) -> bool:
     """Extract `archive` into `dest` with the checks of `archive.extract`.
 
     Returns:

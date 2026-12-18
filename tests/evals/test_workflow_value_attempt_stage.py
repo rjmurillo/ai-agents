@@ -82,7 +82,7 @@ def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Json:
         return Observation(), None
 
     monkeypatch.setattr(wv_run, "execute", execute)
-    monkeypatch.setattr(wv_run, "_read_facts", read_facts)
+    monkeypatch.setattr(wv_run, "read_facts", read_facts)
     monkeypatch.setattr(wv_run, "arm_asserts", lambda *_a: {"ok": True})
     monkeypatch.setattr(wv_run, "_jailed_launch", lambda *_a: wv_arms.Launch(["x"], {}, None, None))
     monkeypatch.setattr(wv_observe, "observe_jailed", observe_jailed)

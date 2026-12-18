@@ -229,7 +229,7 @@ def codex_config(model: str, effort: str, endpoint: str) -> str:
     )
 
 
-class _SetupSteps:
+class SetupSteps:
     """Run the Codex toolkit setup steps of one sandbox in the jail.
 
     The steps run code of the export (`codex plugin add`, `install_agents.py`), so they get
@@ -283,7 +283,7 @@ def codex_launch(spec: RunSpec, root: Path, assets: Assets) -> Launch:
     env[PROVIDER_KEY_ENV] = key
     plugin_root: str | None = None
     if arm == "toolkit":
-        steps = _SetupSteps(setup_env, root, assets)
+        steps = SetupSteps(setup_env, root, assets)
         steps.run(["codex", "plugin", "marketplace", "add", str(assets.export)])
         steps.run(["codex", "plugin", "add", f"{PLUGIN}@{CODEX_MARKETPLACE}"])
         cache = codex_home / "plugins" / "cache" / CODEX_MARKETPLACE / PLUGIN

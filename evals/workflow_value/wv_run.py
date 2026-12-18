@@ -83,7 +83,7 @@ def _jailed_launch(
     return jailed_launch(slot, harness, prompt, sandbox, assets)
 
 
-def _read_facts(slot: Slot, folder: Path) -> wv_capture.RunFacts:
+def read_facts(slot: Slot, folder: Path) -> wv_capture.RunFacts:
     stream = (folder / "stream.jsonl").read_text(encoding="utf-8", errors="replace")
     if slot.harness == "claude":
         return wv_capture.parse_claude(stream)
@@ -131,7 +131,7 @@ def _read_run(slot: Slot, config: RunConfig, assets: wv_arms.Assets, ran: _Ran) 
     """
     harness = config.cfg["harnesses"][slot.harness]
     track = config.tasks["tracks"][slot.track]
-    facts = _read_facts(slot, ran.folder)
+    facts = read_facts(slot, ran.folder)
     expect = harness.get("expect") or {}
     asserts = arm_asserts(slot, facts, ran.sandbox.root, expect, ran.launch.plugin_root)
     asserts.update(wv_attempts.version_assert(facts.cli_version, str(harness["cli"])))

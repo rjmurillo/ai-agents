@@ -25,7 +25,7 @@ def _count(value: Json) -> int:
     return value if isinstance(value, int) else 0
 
 
-def _served(entry: Json) -> Served:
+def served_of(entry: Json) -> Served:
     """Read one export entry.
 
     The entry is a list of model ids, or an object
@@ -88,7 +88,7 @@ def confirm_models(runs: Path, served: Doc) -> list[str]:
     for folder, record in load_records(runs):
         if record.get("void") or "facts" not in record:
             continue
-        entry = _served(served.get(record["facts"].get("session") or ""))
+        entry = served_of(served.get(record["facts"].get("session") or ""))
         record["provider_tokens"] = entry.tokens
         record["provider_errors"] = entry.errors
         record["provider_efforts"] = entry.efforts

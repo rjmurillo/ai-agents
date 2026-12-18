@@ -61,7 +61,7 @@ def candidates(argv: list[str]) -> list[str]:
     return list(dict.fromkeys(found))
 
 
-def _read_file(path: str) -> str | None:
+def read_file(path: str) -> str | None:
     try:
         target = Path(path)
         if not target.is_file() or target.stat().st_size > MAX_FILE:
@@ -82,7 +82,7 @@ def gather(argv: list[str]) -> dict[str, str]:
         if path == STDIN_KEY:
             inputs[path] = sys.stdin.read(MAX_FILE + 1)[:MAX_FILE]
             continue
-        text = _read_file(path)
+        text = read_file(path)
         if text is not None:
             inputs[path] = text
     return inputs
@@ -160,7 +160,7 @@ def call(path: str, request: dict[str, object]) -> dict[str, object]:
     return reply
 
 
-def _run_deferred(argv: list[str]) -> int:
+def run_deferred(argv: list[str]) -> int:
     """Run a command that the server handed back, in the clone of the run.
 
     Returns:
@@ -196,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
     deferred = reply.get("deferred")
     if code == 0 and isinstance(deferred, list):
         for item in deferred:
-            code = _run_deferred([str(part) for part in item])
+            code = run_deferred([str(part) for part in item])
             if code != 0:
                 break
     return code if isinstance(code, int) else FAILED

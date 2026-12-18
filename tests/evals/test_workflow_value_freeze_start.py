@@ -13,12 +13,12 @@ from evals.workflow_value import wv_arms, wv_attempts, wv_freeze, wv_run, wv_run
 from tests.evals.workflow_value_freeze_support import _protocol, _repo
 from tests.evals.workflow_value_run_rules_support import (
     TRACKS,
-    _argv,
     _assets,
     clean_env,
+    run_argv,
     run_env,
 )
-from tests.evals.workflow_value_run_rules_support import _protocol as _run_protocol
+from tests.evals.workflow_value_run_rules_support import write_protocol as _run_protocol
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -53,7 +53,7 @@ def _start(
         return _assets(run_env["out"].parent)
 
     monkeypatch.setattr(wv_arms, "build_assets", build_assets)
-    return _argv(run_env, _run_protocol(run_env))
+    return run_argv(run_env, _run_protocol(run_env))
 
 
 def test_a_missing_lean_builder_gives_a_problem_line_and_exit_2_not_a_traceback(

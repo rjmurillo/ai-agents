@@ -212,9 +212,9 @@ def test_a_script_cli_that_resolves_outside_its_prefix_is_refused(
 
 
 def test_a_missing_file_and_a_folder_are_not_elf(tmp_path: Path) -> None:
-    verify(not wv_jail._is_elf(tmp_path / "missing"), "a missing file was ELF")
-    verify(not wv_jail._is_elf(tmp_path), "a folder was ELF")
-    verify(wv_jail._is_elf(elf(tmp_path / "bin")), "an ELF file was not ELF")
+    verify(not wv_jail.is_elf(tmp_path / "missing"), "a missing file was ELF")
+    verify(not wv_jail.is_elf(tmp_path), "a folder was ELF")
+    verify(wv_jail.is_elf(elf(tmp_path / "bin")), "an ELF file was not ELF")
 
 
 def test_a_script_cli_outside_a_bin_folder_is_refused(

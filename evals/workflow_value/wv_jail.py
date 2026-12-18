@@ -55,7 +55,7 @@ DEDICATED_DEPTH = 3
 ELF_MAGIC = b"\x7fELF"
 
 
-def _is_elf(path: Path) -> bool:
+def is_elf(path: Path) -> bool:
     """Tell whether `path` is an ELF binary, which runs from one file with no folder beside it.
 
     Returns:
@@ -134,7 +134,7 @@ def _tool_binds(tool: str, home: Path) -> tuple[list[Path], list[str]]:
         return [], []
     link = Path(found)
     real = link.resolve()
-    if _is_elf(real):
+    if is_elf(real):
         return [link, real], []
     prefix = link.parent.parent
     reason = _dedicated_refusal(prefix, home, tool)

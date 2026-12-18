@@ -71,15 +71,15 @@ def test_candidates_skips_a_flag_that_takes_no_value() -> None:
 def test_read_file_returns_text_and_none_for_a_missing_big_or_binary_file(tmp_path: Path) -> None:
     good = tmp_path / "a.txt"
     good.write_text("hi", encoding="utf-8")
-    verify_equal(gh_client._read_file(str(good)), "hi")
-    verify_equal(gh_client._read_file(str(tmp_path / "none")), None)
-    verify_equal(gh_client._read_file(str(tmp_path)), None)
+    verify_equal(gh_client.read_file(str(good)), "hi")
+    verify_equal(gh_client.read_file(str(tmp_path / "none")), None)
+    verify_equal(gh_client.read_file(str(tmp_path)), None)
     big = tmp_path / "big.txt"
     big.write_text("x" * (gh_client.MAX_FILE + 1), encoding="utf-8")
-    verify_equal(gh_client._read_file(str(big)), None)
+    verify_equal(gh_client.read_file(str(big)), None)
     binary = tmp_path / "b.bin"
     binary.write_bytes(b"\xff\xfe")
-    verify_equal(gh_client._read_file(str(binary)), None)
+    verify_equal(gh_client.read_file(str(binary)), None)
 
 
 def test_gather_reads_files_and_standard_input(
@@ -131,14 +131,14 @@ def test_call_refuses_a_reply_that_comes_after_the_deadline(
 def test_run_deferred_returns_the_code_and_maps_a_missing_command_and_a_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    verify_equal(gh_client._run_deferred([sys.executable, "-c", "raise SystemExit(3)"]), 3)
-    verify_equal(gh_client._run_deferred(["nosuch-command-wv"]), gh_client.SHELL_NOT_FOUND)
+    verify_equal(gh_client.run_deferred([sys.executable, "-c", "raise SystemExit(3)"]), 3)
+    verify_equal(gh_client.run_deferred(["nosuch-command-wv"]), gh_client.SHELL_NOT_FOUND)
 
     def slow(argv: list[str], **_k: object) -> None:
         raise runner.RunTimeout(argv, 1)
 
     monkeypatch.setattr(runner, "run_attached", slow)
-    verify_equal(gh_client._run_deferred(["x"]), gh_client.FAILED)
+    verify_equal(gh_client.run_deferred(["x"]), gh_client.FAILED)
 
 
 def _main(
@@ -184,7 +184,7 @@ def test_main_runs_each_deferred_command_and_stops_at_the_first_failure(
         ran.append(argv)
         return 2 if argv == ["bad"] else 0
 
-    monkeypatch.setattr(gh_client, "_run_deferred", run)
+    monkeypatch.setattr(gh_client, "run_deferred", run)
     reply = {"code": 0, "deferred": [["git", 1], ["bad"], ["never"]]}
     verify_equal(_main(monkeypatch, reply, capsys)[0], 2)
     verify_equal(ran, [["git", "1"], ["bad"]])
@@ -193,5 +193,5 @@ def test_main_runs_each_deferred_command_and_stops_at_the_first_failure(
 def test_main_skips_the_deferred_commands_when_the_call_failed(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(gh_client, "_run_deferred", lambda _a: pytest.fail("ran a command"))
+    monkeypatch.setattr(gh_client, "run_deferred", lambda _a: pytest.fail("ran a command"))
     verify_equal(_main(monkeypatch, {"code": 1, "deferred": [["git"]]}, capsys)[0], 1)

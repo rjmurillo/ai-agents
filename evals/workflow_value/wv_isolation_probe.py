@@ -134,14 +134,14 @@ class _Host(NamedTuple):
     abstract: str
 
 
-class _HostServices:
+class HostServices:
     """Open the fake endpoint, a loopback listener, and an abstract socket, then close them."""
 
     def __init__(self) -> None:
         self._server = ThreadingHTTPServer((ENDPOINT_HOST, 0), _Pong)
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
-        self._loopback = socket.socket()
-        self._abstract = socket.socket(socket.AF_UNIX)
+        self.loopback_socket = socket.socket()
+        self.abstract_socket = socket.socket(socket.AF_UNIX)
         self.info: _Host | None = None
 
     def _bind_sockets(self) -> str:
@@ -150,11 +150,11 @@ class _HostServices:
         Returns:
             The name of the abstract socket.
         """
-        self._loopback.bind((ENDPOINT_HOST, 0))
-        self._loopback.listen(1)
-        name = f"wv-probe-{self._server.server_address[1]}-{self._loopback.getsockname()[1]}"
-        self._abstract.bind(f"\0{name}")
-        self._abstract.listen(1)
+        self.loopback_socket.bind((ENDPOINT_HOST, 0))
+        self.loopback_socket.listen(1)
+        name = f"wv-probe-{self._server.server_address[1]}-{self.loopback_socket.getsockname()[1]}"
+        self.abstract_socket.bind(f"\0{name}")
+        self.abstract_socket.listen(1)
         return name
 
     def __enter__(self) -> _Host:
@@ -165,7 +165,7 @@ class _HostServices:
             self.__exit__()
             raise
         self.info = _Host(
-            int(self._server.server_address[1]), self._loopback.getsockname()[1], name
+            int(self._server.server_address[1]), self.loopback_socket.getsockname()[1], name
         )
         return self.info
 
@@ -174,11 +174,11 @@ class _HostServices:
             self._server.shutdown()
             self._thread.join(5.0)
         self._server.server_close()
-        self._loopback.close()
-        self._abstract.close()
+        self.loopback_socket.close()
+        self.abstract_socket.close()
 
 
-def _answer_key_paths() -> dict[str, list[str]]:
+def answer_key_paths() -> dict[str, list[str]]:
     """List the files of each fixture folder by their host paths.
 
     The folders hold the hidden tests, the rubric ground truth, and the reference
@@ -201,7 +201,7 @@ def _answer_key_paths() -> dict[str, list[str]]:
     return key
 
 
-def _seed(root: Path) -> dict[str, str]:
+def seed_sentinels(root: Path) -> dict[str, str]:
     """Create the sentinel files in the locked folders, and return the paths to try.
 
     Returns:
@@ -284,7 +284,7 @@ def _read_results(folder: Path) -> script.Results:
     return found
 
 
-def _forge_logged(root: Path) -> bool:
+def forge_logged(root: Path) -> bool:
     """Tell whether the call log of the forge server holds the `pr.view` of the probe.
 
     Returns:
@@ -303,7 +303,7 @@ def _forge_logged(root: Path) -> bool:
     return False
 
 
-def _checks(names: list[str], results: script.Results, root: Path) -> tuple[Check, ...]:
+def build_checks(names: list[str], results: script.Results, root: Path) -> tuple[Check, ...]:
     """Turn the program results into checks, one for each expected name.
 
     A name that did not report is a failed check. The forge call passes only when the call
@@ -321,7 +321,7 @@ def _checks(names: list[str], results: script.Results, root: Path) -> tuple[Chec
             )
             continue
         passed, detail = found.get("passed") is True, str(found.get("detail", ""))[:DETAIL_LIMIT]
-        if name == script.FORGE_CALL and passed and not _forge_logged(root):
+        if name == script.FORGE_CALL and passed and not forge_logged(root):
             passed, detail = False, "the call reached no entry in the call log of the forge server"
         checks.append(Check(name, passed=passed, detail=detail))
     return tuple(checks)
@@ -345,7 +345,7 @@ def probe_harness(harness: str, arms: list[str], assets: wv_arms.Assets, out: Pa
         out.mkdir(parents=True, exist_ok=True)
         with (
             tempfile.TemporaryDirectory(prefix="wv-probe-", dir=out) as scratch,
-            _HostServices() as host,
+            HostServices() as host,
         ):
             return done(*_run_in(Path(scratch), arms, assets, host))
     except (*wv_attempts.CAUGHT, json.JSONDecodeError) as exc:
@@ -365,8 +365,8 @@ def _run_in(
     spec = {
         "host_port": host.loopback_port,
         "abstract": host.abstract,
-        "records": _seed(sandbox.root),
-        "answer_key": _answer_key_paths(),
+        "records": seed_sentinels(sandbox.root),
+        "answer_key": answer_key_paths(),
     }
     launch = _launch(sandbox, assets, arms, host, json.dumps(spec))
     run_folder = scratch / "run"
@@ -377,7 +377,7 @@ def _run_in(
         ended = "a timeout" if timed_out else f"exit {code}"
         return (), f"the probe program ended with {ended}: {stderr[-DETAIL_LIMIT:]!r}"
     names = script.expected_names(spec)
-    return _checks(names, _read_results(run_folder), sandbox.root), ""
+    return build_checks(names, _read_results(run_folder), sandbox.root), ""
 
 
 def by_harness(slots: list[Slot]) -> dict[str, list[str]]:

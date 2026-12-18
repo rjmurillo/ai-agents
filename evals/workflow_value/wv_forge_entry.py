@@ -54,7 +54,7 @@ def ci_wrap(binds: list[Path]) -> Wrap:
     return wrap
 
 
-def _binds() -> list[Path]:
+def read_binds() -> list[Path]:
     """Read the binds of the check jail from the environment.
 
     Returns:
@@ -70,7 +70,7 @@ def _binds() -> list[Path]:
     return [Path(str(item)) for item in raw]
 
 
-def _request(text: str) -> tuple[list[str], dict[str, str]]:
+def parse_request(text: str) -> tuple[list[str], dict[str, str]]:
     """Parse the request of the client.
 
     Returns:
@@ -94,10 +94,10 @@ def serve_call(text: str) -> dict[str, object]:
     Returns:
         The reply: `stdout`, `stderr`, `code`, and `deferred` (commands for the client).
     """
-    argv, inputs = _request(text)
+    argv, inputs = parse_request(text)
     deferred: list[list[str]] = []
     gh_stub_remote.install(gh_stub_remote.Remote(inputs, deferred))
-    gh_stub_store.CI_WRAP = ci_wrap(_binds())
+    gh_stub_store.CI_WRAP = ci_wrap(read_binds())
     out, err = io.StringIO(), io.StringIO()
     code = FAILED
     with (
@@ -130,7 +130,7 @@ def main(argv: list[str]) -> int:
     """
     try:
         if argv == [CHECK_FLAG]:
-            _binds()
+            read_binds()
             Path(os.environ[ROOT_ENV]).resolve(strict=True)
             sys.stdout.write("ok\n")
             return 0

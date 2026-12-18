@@ -104,7 +104,7 @@ def test_a_real_setup_step_has_no_network_no_key_and_writes_only_the_sandbox(
         "print('ok')\n"
     )
     env = {"HOME": str(root), "PATH": os.environ["PATH"]}
-    steps = arms._SetupSteps(env, root, _assets(tmp_path))
+    steps = arms.SetupSteps(env, root, _assets(tmp_path))
     try:
         out = steps.run([sys.executable, "-I", "-c", script])
     finally:

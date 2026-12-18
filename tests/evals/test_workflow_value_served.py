@@ -32,7 +32,7 @@ def test_the_export_has_the_shape_that_confirm_models_reads() -> None:
     served = wv_served.build_served([_line(), _line(session_id="s2", tokens=5, models=["a", "b"])])
     verify_equal(served["s1"], {k: v for k, v in ROW.items() if k != "session_id"})
     verify_equal(sorted(served), ["s1", "s2"])
-    entry = wv_pipeline_models._served(served["s2"])
+    entry = wv_pipeline_models.served_of(served["s2"])
     verify_equal(
         (entry.models, entry.tokens, entry.errors, entry.efforts), (["a", "b"], 5, 0, ["high"])
     )

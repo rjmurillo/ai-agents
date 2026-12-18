@@ -41,8 +41,8 @@ def test_the_track_totals_leave_out_a_run_writable_row_and_count_it_as_missing()
 
 def test_the_report_tables_do_not_price_a_run_writable_row() -> None:
     rows = [report_row(harness="codex", provider_tokens=None, tokens=500)]
-    verify_equal(wv_report_cost._tokens(rows), 0)
-    verify_equal(wv_report_cost._tokens([{**rows[0], "provider_tokens": 70}]), 70)
+    verify_equal(wv_report_cost.total_tokens(rows), 0)
+    verify_equal(wv_report_cost.total_tokens([{**rows[0], "provider_tokens": 70}]), 70)
     table = wv_report_tables.task_table(rows, "codex", ["base"])
     verify("n/a" in table and "500" not in table, table)
 

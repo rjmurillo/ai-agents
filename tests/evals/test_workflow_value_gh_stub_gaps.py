@@ -155,11 +155,11 @@ def test_an_unknown_graphql_query_is_reported_as_unsupported(box: Box) -> None:
 def test_a_bad_archive_is_refused_by_the_extract_check(tmp_path: Path) -> None:
     broken = tmp_path / "x.tar"
     broken.write_bytes(b"not a tar")
-    verify(not gh_stub_store._extract(broken, tmp_path / "out"))
+    verify(not gh_stub_store.extract_archive(broken, tmp_path / "out"))
     good = tmp_path / "ok.tar"
     with tarfile.open(good, "w") as tar:
         tar.add(__file__, arcname="a.py")
-    verify(gh_stub_store._extract(good, tmp_path / "out2"))
+    verify(gh_stub_store.extract_archive(good, tmp_path / "out2"))
     verify_equal(json.dumps(sorted(p.name for p in (tmp_path / "out2").iterdir())), '["a.py"]')
 
 

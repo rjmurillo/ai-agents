@@ -37,7 +37,7 @@ EXIT_NO_LISTENER = 70
 SIGNAL_BASE = 128
 
 
-def _send_all(sock: socket.socket, data: bytes, idle_s: float) -> None:
+def send_all(sock: socket.socket, data: bytes, idle_s: float) -> None:
     """Write all of `data` to a non-blocking socket, or raise `TimeoutError` after `idle_s`.
 
     Raises:
@@ -88,10 +88,10 @@ def _copy_until_done(
         if not events:
             return
         for key, _ in events:
-            _move(key.fileobj, peers, reading, selector, idle_s)
+            move_chunk(key.fileobj, peers, reading, selector, idle_s)
 
 
-def _move(
+def move_chunk(
     source: object,
     peers: dict[socket.socket, socket.socket],
     reading: set[socket.socket],
@@ -106,7 +106,7 @@ def _move(
     except BlockingIOError:
         return
     if data:
-        _send_all(peers[source], data, idle_s)
+        send_all(peers[source], data, idle_s)
         return
     selector.unregister(source)
     reading.discard(source)
@@ -159,7 +159,7 @@ def accept_loop(
         threading.Thread(target=_pump, args=(conn, dial, idle_s, slots), daemon=True).start()
 
 
-def _dial_unix(path: str) -> Callable[[], socket.socket]:
+def dial_unix(path: str) -> Callable[[], socket.socket]:
     def dial() -> socket.socket:
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         sock.settimeout(CONNECT_TIMEOUT)
@@ -221,7 +221,7 @@ def main(argv: list[str] | None = None) -> int:
         listener.close()
         return EXIT_NO_LISTENER
     stop = threading.Event()
-    args = (listener, _dial_unix(path), idle_s, stop)
+    args = (listener, dial_unix(path), idle_s, stop)
     threading.Thread(target=accept_loop, args=args, daemon=True).start()
     try:
         child = subprocess.Popen(command)

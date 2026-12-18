@@ -275,10 +275,10 @@ def test_the_host_relay_closes_a_connection_when_the_destination_is_down() -> No
 
 def test_a_second_bind_in_the_same_folder_fails_and_closes_its_socket() -> None:
     plan = wv_relay.plan("http://127.0.0.1:1", sys.executable)
-    first = wv_relay._listen(plan.folder)
+    first = wv_relay.listen_in(plan.folder)
     try:
         with pytest.raises(OSError, match="in use"):
-            wv_relay._listen(plan.folder)
+            wv_relay.listen_in(plan.folder)
     finally:
         first.close()
         wv_relay.discard(plan)
@@ -311,7 +311,7 @@ def test_serve_with_no_plan_does_nothing(monkeypatch: pytest.MonkeyPatch) -> Non
         msg = "serve(None) must not bind a socket"
         raise OSError(msg)
 
-    monkeypatch.setattr(wv_relay, "_listen", record)
+    monkeypatch.setattr(wv_relay, "listen_in", record)
     threads = threading.active_count()
     entered: list[bool] = []
     with wv_relay.serve(None):
@@ -328,7 +328,7 @@ def test_serve_deletes_the_folder_when_the_socket_cannot_be_bound(
         msg = "no socket"
         raise OSError(msg)
 
-    monkeypatch.setattr(wv_relay, "_listen", refuse)
+    monkeypatch.setattr(wv_relay, "listen_in", refuse)
     with pytest.raises(OSError, match="no socket"), wv_relay.serve(plan):
         pytest.fail("the body ran with no socket")
     verify(not plan.folder.exists(), "the folder stayed after a failed bind")
@@ -342,7 +342,7 @@ def test_the_socket_binds_when_the_folder_path_is_over_108_bytes(tmp_path: Path)
     while len(str(deep)) < DEEP_PATH_LENGTH:
         deep /= "deep-folder-name"
     deep.mkdir(parents=True)
-    listener = wv_relay._listen(deep)
+    listener = wv_relay.listen_in(deep)
     try:
         verify((deep / wv_relay.SOCKET_NAME).exists(), "the socket file is missing")
     finally:

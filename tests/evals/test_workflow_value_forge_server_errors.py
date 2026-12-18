@@ -91,7 +91,7 @@ def test_a_call_that_prints_an_object_returns_it(
 def test_the_accept_loop_ends_when_the_listener_fails(tmp_path: Path) -> None:
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
         stop = threading.Event()
-        wv_forge_server._accept_loop(listener, _forge(tmp_path), stop)
+        wv_forge_server.accept_loop(listener, _forge(tmp_path), stop)
         verify(not stop.is_set())
 
 
@@ -122,22 +122,22 @@ def test_the_entry_reads_a_bind_list_and_refuses_anything_else(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv(wv_forge_entry.BINDS_ENV, json.dumps(["/a", "/b"]))
-    verify_equal(wv_forge_entry._binds(), [Path("/a"), Path("/b")])
+    verify_equal(wv_forge_entry.read_binds(), [Path("/a"), Path("/b")])
     monkeypatch.setenv(wv_forge_entry.BINDS_ENV, json.dumps({"a": 1}))
     with pytest.raises(TypeError, match="is not a list"):
-        wv_forge_entry._binds()
+        wv_forge_entry.read_binds()
 
 
 @pytest.mark.parametrize("text", ["[]", '{"argv": "gh"}', "{}", "null"])
 def test_the_entry_refuses_a_request_with_no_argv_list(text: str) -> None:
     with pytest.raises(TypeError, match="no argv list"):
-        wv_forge_entry._request(text)
+        wv_forge_entry.parse_request(text)
 
 
 def test_the_entry_reads_argv_and_inputs() -> None:
-    argv, inputs = wv_forge_entry._request(json.dumps({"argv": ["pr", 1], "inputs": {"a": 2}}))
+    argv, inputs = wv_forge_entry.parse_request(json.dumps({"argv": ["pr", 1], "inputs": {"a": 2}}))
     verify_equal((argv, inputs), (["pr", "1"], {"a": "2"}))
-    verify_equal(wv_forge_entry._request('{"argv": [], "inputs": 3}'), ([], {}))
+    verify_equal(wv_forge_entry.parse_request('{"argv": [], "inputs": 3}'), ([], {}))
 
 
 def test_the_entry_check_flag_prints_ok_with_a_good_environment(
@@ -197,7 +197,7 @@ def test_a_connection_over_the_limit_is_closed_at_once(
     listener = wv_relay.bind_unix(folder, wv_forge_server.SOCKET_NAME, 1)
     stop = threading.Event()
     thread = threading.Thread(
-        target=wv_forge_server._accept_loop, args=(listener, _forge(tmp_path), stop), daemon=True
+        target=wv_forge_server.accept_loop, args=(listener, _forge(tmp_path), stop), daemon=True
     )
     thread.start()
     try:

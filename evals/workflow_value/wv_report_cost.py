@@ -249,7 +249,7 @@ class Priced(NamedTuple):
 
 def _priced(harness: str, part: list[Doc]) -> Priced:
     found = [float(r["cost_usd"]) for r in part if r.get("cost_usd") is not None]
-    return Priced(harness, len(part), _tokens(part), len(found), sum(found))
+    return Priced(harness, len(part), total_tokens(part), len(found), sum(found))
 
 
 def _money(part: Priced) -> str:
@@ -278,7 +278,7 @@ def _total_money(parts: list[Priced]) -> str:
     return f"{text} ({'; '.join([', '.join(covered) + ' only', *missing])})"
 
 
-def _tokens(rows: list[Doc]) -> int:
+def total_tokens(rows: list[Doc]) -> int:
     return sum(cost_tokens(r) or 0 for r in rows)
 
 
@@ -300,9 +300,9 @@ def spend_lines(runs: list[Run]) -> list[str]:
     ]
     voids = ", ".join(f"{run.label}: {sum(1 for r in run.rows if r.get('void'))}" for run in runs)
     base = f"Attempts and tokens count all rows, void attempts included. Void rows, {voids}."
-    totals = [_tokens(run.rows) for run in runs]
+    totals = [total_tokens(run.rows) for run in runs]
     lines = [
-        f"Total, {run.label}: {len(run.rows):,} attempts, {_tokens(run.rows):,} tokens, "
+        f"Total, {run.label}: {len(run.rows):,} attempts, {total_tokens(run.rows):,} tokens, "
         f"{_total_money(group)}. {wv_report_notes.anchor(run.cfg, run.stamp)}"
         for run, group in zip(runs, groups, strict=True)
     ]

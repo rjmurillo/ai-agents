@@ -169,7 +169,7 @@ def _handle(conn: socket.socket, forge: ForgePlan, slots: threading.BoundedSemap
         slots.release()
 
 
-def _accept_loop(listener: socket.socket, forge: ForgePlan, stop: threading.Event) -> None:
+def accept_loop(listener: socket.socket, forge: ForgePlan, stop: threading.Event) -> None:
     slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
     listener.settimeout(ACCEPT_POLL_SECONDS)
     workers: list[threading.Thread] = []
@@ -230,7 +230,7 @@ def serve(forge: ForgePlan | None) -> Generator[None, None, None]:
         _remove(forge.folder)
         raise
     stop = threading.Event()
-    thread = threading.Thread(target=_accept_loop, args=(listener, forge, stop), daemon=True)
+    thread = threading.Thread(target=accept_loop, args=(listener, forge, stop), daemon=True)
     thread.start()
     try:
         check_ready(forge)

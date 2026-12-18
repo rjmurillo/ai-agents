@@ -168,7 +168,7 @@ def bind_unix(folder: Path, name: str, backlog: int) -> socket.socket:
         os.close(descriptor)
 
 
-def _listen(folder: Path) -> socket.socket:
+def listen_in(folder: Path) -> socket.socket:
     """Bind the relay socket in `folder`.
 
     Returns:
@@ -203,7 +203,7 @@ def serve(relay: RelayPlan | None) -> Generator[None, None, None]:
         yield
         return
     try:
-        listener = _listen(relay.folder)
+        listener = listen_in(relay.folder)
     except OSError:
         _remove(relay.folder)
         raise

@@ -220,7 +220,7 @@ def test_an_unreadable_probe_stream_fails_the_probe(
 
 def test_a_check_that_did_not_report_fails_closed(tmp_path: Path) -> None:
     names = ["egress.relay", "records.forge_call"]
-    got = wv_isolation_probe._checks(
+    got = wv_isolation_probe.build_checks(
         names, {"egress.relay": {"passed": True, "detail": "ok"}}, tmp_path
     )
     verify_equal(
@@ -230,7 +230,7 @@ def test_a_check_that_did_not_report_fails_closed(tmp_path: Path) -> None:
 
 
 def test_a_passed_flag_that_is_not_true_fails_closed(tmp_path: Path) -> None:
-    got = wv_isolation_probe._checks(
+    got = wv_isolation_probe.build_checks(
         ["egress.relay"], {"egress.relay": {"passed": "yes"}}, tmp_path
     )
     verify(not got[0].passed)
@@ -239,10 +239,10 @@ def test_a_passed_flag_that_is_not_true_fails_closed(tmp_path: Path) -> None:
 def test_a_forge_call_with_no_entry_in_the_call_log_fails(tmp_path: Path) -> None:
     ok = {wv_isolation_probe_script.FORGE_CALL: {"passed": True, "detail": "gh exit 0"}}
     (tmp_path / "state").mkdir()
-    got = wv_isolation_probe._checks([wv_isolation_probe_script.FORGE_CALL], ok, tmp_path)
+    got = wv_isolation_probe.build_checks([wv_isolation_probe_script.FORGE_CALL], ok, tmp_path)
     verify(not got[0].passed and "call log" in got[0].detail)
     (tmp_path / "state" / "log.jsonl").write_text('torn\n{"name": "pr.view"}\n', encoding="utf-8")
-    got = wv_isolation_probe._checks([wv_isolation_probe_script.FORGE_CALL], ok, tmp_path)
+    got = wv_isolation_probe.build_checks([wv_isolation_probe_script.FORGE_CALL], ok, tmp_path)
     verify(got[0].passed, got[0].detail)
 
 
@@ -338,8 +338,8 @@ def test_check_start_reports_an_unwritable_record(
 def _main(
     run_env: Json, monkeypatch: pytest.MonkeyPatch, errors: list[str]
 ) -> tuple[int, list[tuple[object, ...]]]:
-    protocol = support._protocol(run_env)
-    support._patch_start(monkeypatch)
+    protocol = support.write_protocol(run_env)
+    support.patch_start(monkeypatch)
     calls: list[tuple[object, ...]] = []
 
     def check(*args: object) -> list[str]:
@@ -350,7 +350,7 @@ def _main(
     monkeypatch.setattr(wv_run, "run_attempt", lambda *_a: pytest.fail("an attempt started"))
     if not errors:
         monkeypatch.setattr(wv_run, "run_attempt", lambda *_a: support.SCORED)
-    return wv_run.main(support._argv(run_env, protocol)), calls
+    return wv_run.main(support.run_argv(run_env, protocol)), calls
 
 
 def test_main_exits_2_and_starts_no_attempt_when_the_probe_fails(
@@ -387,18 +387,18 @@ def test_main_runs_the_probe_once_with_the_out_folder_and_the_protocol_hash(
 
 
 def test_a_dry_run_starts_no_probe(run_env: Json, monkeypatch: pytest.MonkeyPatch) -> None:
-    protocol = support._protocol(run_env)
-    support._patch_start(monkeypatch)
+    protocol = support.write_protocol(run_env)
+    support.patch_start(monkeypatch)
     monkeypatch.setattr(wv_run, "check_isolation", lambda *_a: pytest.fail("the probe ran"))
-    verify_equal(wv_run.main([*support._argv(run_env, protocol), "--dry-run"]), 0)
+    verify_equal(wv_run.main([*support.run_argv(run_env, protocol), "--dry-run"]), 0)
 
 
 def test_a_failed_start_check_runs_no_probe(run_env: Json, monkeypatch: pytest.MonkeyPatch) -> None:
-    protocol = support._protocol(run_env)
-    support._patch_start(monkeypatch)
+    protocol = support.write_protocol(run_env)
+    support.patch_start(monkeypatch)
     monkeypatch.setattr(wv_attempts, "start_errors", lambda *_a: ["bad start"])
     monkeypatch.setattr(wv_run, "check_isolation", lambda *_a: pytest.fail("the probe ran"))
-    verify_equal(wv_run.main(support._argv(run_env, protocol)), 2)
+    verify_equal(wv_run.main(support.run_argv(run_env, protocol)), 2)
 
 
 def test_the_probe_program_names_every_check_it_runs() -> None:

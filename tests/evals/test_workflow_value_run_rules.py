@@ -21,14 +21,14 @@ from tests.evals.workflow_value_run_rules_support import (
     SLOT,
     TRACKS,
     VOID,
-    _argv,
     _assets,
     _attempt,
     _config,
     _facts,
-    _patch_start,
-    _protocol,
     _write_record,
+    patch_start,
+    run_argv,
+    write_protocol,
 )
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -197,10 +197,10 @@ def test_a_tripped_harness_starts_no_new_slot(run_env: Json) -> None:
 def test_main_prints_the_breaker_line_and_exits_3(
     run_env: Json, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    protocol = _protocol(run_env, breaker_voids=1)
-    _patch_start(monkeypatch)
+    protocol = write_protocol(run_env, breaker_voids=1)
+    patch_start(monkeypatch)
     monkeypatch.setattr(wv_run, "run_attempt", lambda *_a: VOID)
-    code = wv_run.main(_argv(run_env, protocol))
+    code = wv_run.main(run_argv(run_env, protocol))
     verify_equal(code, 3)
     verify("breaker: claude stopped after 1 void attempts in a row" in capsys.readouterr().err)
 
@@ -227,5 +227,5 @@ def test_read_facts_picks_the_parser_of_the_slot_harness(
     monkeypatch.setattr(wv_capture, "parse_claude", lambda _t: seen.append("claude"))
     monkeypatch.setattr(wv_capture, "parse_codex", lambda _t: seen.append("codex"))
     for harness in ("claude", "codex"):
-        wv_run._read_facts(wv_run.Slot(harness, "base", "f", "t", 1), tmp_path)
+        wv_run.read_facts(wv_run.Slot(harness, "base", "f", "t", 1), tmp_path)
     verify_equal(seen, ["claude", "codex"])
