@@ -37,9 +37,11 @@ Do NOT use this skill to audit developer experience (use dx-review) or to file a
 
 Run each script through the plugin-root locator. It runs the first root that holds `lib/ptk_run.py`.
 
+Run `file_issue.py` only when the user's request asked for a filing, or inside a workflow whose contract files issues (the friction judge, the improvement loop). Otherwise flag the friction to the owner.
+
 ```text
 validate_issue.py --body-file PATH|-          exit 0 valid, 1 invalid, 2 usage
-file_issue.py --title T --body-file PATH [--label L]... [--blocked-by N]... [--parent N] [--source agent|human] [--dry-run]
+file_issue.py --title T --body-file PATH [--label L]... [--blocked-by N]... [--parent N] [--source human|agent] [--dry-run]
 read_state.py --issue N                       prints {"state","blocked_by","labels"}
 ```
 
@@ -51,14 +53,14 @@ read_state.py --issue N                       prints {"state","blocked_by","labe
 
 ## Process
 
-File a friction issue.
+File a friction issue, only when the user's request or the running workflow's contract asks for one.
 
 1. Write the body to schema v1 below.
 2. Run `file_issue.py`. Never call `new_issue.py` directly for a friction issue.
 3. When the work is blocked, pass `--blocked-by N`. For a child of a parent issue, pass `--parent N`. Never write the blocker in the body or a comment.
 4. The gate validates first and creates nothing when the body is invalid. After the create it applies `friction`, and `friction:unmeasured` when the cost is unmeasured, with `set_issue_labels.py`, which creates a label the repository lacks. It sets each relationship and reads them back. A label or relationship step that fails or is missing exits 1 and prints the created issue number.
 
-`file_issue.py` calls `new_issue.py` with `--source agent` by default. When the body has no `## Step 0` section, it passes fixed Step 0 answers. Pass `--source human` only for an explicit human request.
+By default `file_issue.py` marks the issue as agent-sourced for `new_issue.py`, which is right only when the user's request or the workflow's contract asked for the filing. When the body has no `## Step 0` section, it passes fixed Step 0 answers. Pass `--source human` only for an explicit human request.
 
 ## Schema v1
 
