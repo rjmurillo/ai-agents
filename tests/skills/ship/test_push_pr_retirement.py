@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 import yaml
@@ -24,12 +24,15 @@ from tests.skills.fold_contract_support import (
     verify_retired_skill_tree_absent,
 )
 
+if TYPE_CHECKING:
+    from pathlib import Path
 
-def _verify(condition: object, message: str) -> None:
-    """Fail the test with message unless condition is truthy.
+
+def _verify(condition: bool, message: str) -> None:
+    """Fail the test with message unless condition is true.
 
     Args:
-        condition: The value that must be truthy.
+        condition: The check that must be true.
         message: The failure text.
     """
     require(condition, message)
