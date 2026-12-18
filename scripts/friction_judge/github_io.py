@@ -21,11 +21,23 @@ TIMEOUT_SECONDS = 300
 
 
 class GitHubError(RuntimeError):
-    """A github skill script failed or returned an unsuccessful envelope."""
+    """A github skill script failed or returned an unsuccessful envelope.
 
-    def __init__(self, message: str, *, script: str = "", data: ScriptData | None = None) -> None:
+    ``exit_code`` is the script's exit code (ADR-035: 3 external, 4 auth), or
+    None when the error did not come from a script run.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        script: str = "",
+        data: ScriptData | None = None,
+        exit_code: int | None = None,
+    ) -> None:
         super().__init__(message)
         self.script = script
+        self.exit_code = exit_code
         self.data: ScriptData = data or {}
 
 
@@ -121,12 +133,15 @@ class GitHub:
         except json.JSONDecodeError as exc:
             detail = (result.stderr or result.stdout).strip()[-400:]
             message = f"{script} exited {result.returncode}: {detail}"
-            raise GitHubError(message, script=script) from exc
+            raise GitHubError(message, script=script, exit_code=result.returncode) from exc
         if result.returncode != 0 or not envelope.get("Success", False):
             message = f"{script} exited {result.returncode}: {envelope.get('Error')}"
             failed = envelope.get("Data")
             raise GitHubError(
-                message, script=script, data=failed if isinstance(failed, dict) else None
+                message,
+                script=script,
+                data=failed if isinstance(failed, dict) else None,
+                exit_code=result.returncode,
             )
         data = envelope.get("Data")
         if isinstance(data, dict):

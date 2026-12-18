@@ -33,6 +33,7 @@ WINDOW_DAYS = 7
 LIST_LIMIT = "1000"
 DRIFT_GROWING = "growing_queue"
 DRIFT_UNMILESTONED = "unmilestoned"
+AUTH_EXIT = 4
 LIST_SCRIPT = "issue/list_issues.py"
 PR_SCRIPT = "issue/check_existing_pr_for_issue.py"
 
@@ -202,14 +203,15 @@ def report(gh: GitHub, now: datetime) -> QueueReport:
         the unmilestoned issues, and the orphan candidates.
 
     Raises:
-        CycleError: GitHub failed (exit code 3).
+        CycleError: GitHub failed. Exit code 4 when the script reported an
+            authentication failure (ADR-035), else 3.
     """
     try:
         lists = _reads(gh, now)
         orphans = orphan_candidates(gh, lists["release"].issues)
     except GitHubError as exc:
         message = f"GitHub failed while reading the queue: {exc}"
-        raise CycleError(message, 3) from exc
+        raise CycleError(message, AUTH_EXIT if exc.exit_code == AUTH_EXIT else 3) from exc
     counts: Counts = {
         "open": lists["open"].size,
         "unmilestoned": lists["unmilestoned"].size,
