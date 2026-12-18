@@ -40,14 +40,23 @@ _HEADER_CLASS = re.compile(r"^Friction class: `[^`\n]+`\. Source: `[^`\n]+`\.$",
 _HEADER_WINDOW = re.compile(r"^Scan window: \S+ to \S+\.$", re.MULTILINE)
 _SECTION_HEADING = re.compile(r"^## (.+?)\s*$")
 _NUMBER = r"\d[\d,]*(?:\.\d+)?"
-_COST_LINE = re.compile(rf"^[-*] {_NUMBER} \w+ \((measured|estimated), \S.*\)$")
-_COST_PREFIX = re.compile(rf"^[-*] {_NUMBER} \w+ \(")
-_COST_UNMEASURED = re.compile(r"^[-*] cost: unmeasured$")
-_COST_REASON = re.compile(r"^[-*] Reason: \S.*$")
-_COST_CLOSING = re.compile(r"^[-*] Closing measurement: \S.*$")
-_COUNT_LINE = re.compile(r"^[-*] (failed_runs|total_runs|completed_runs|failure_rate): (.*?)\s*$")
+_COST_LINE = re.compile(rf"^- {_NUMBER} \w+ \((measured|estimated), \S.*\)$")
+_COST_PREFIX = re.compile(rf"^- {_NUMBER} \w+ \(")
+_COST_UNMEASURED = re.compile(r"^- cost: unmeasured$")
+_COST_REASON = re.compile(r"^- Reason: \S.*$")
+_COST_CLOSING = re.compile(r"^- Closing measurement: \S.*$")
+_COUNT_LINE = re.compile(r"^- (failed_runs|total_runs|completed_runs|failure_rate): (.*?)\s*$")
 _RATE = re.compile(r"^(\d+)/(\d+) \((\d+(?:\.\d)?)%\)$")
 _UNMEASURED = "unmeasured"
+BULLET_ERROR = "use '- ' bullets, not '* '"
+_REQUIRED_LINES = (
+    _COST_LINE,
+    _COST_PREFIX,
+    _COST_UNMEASURED,
+    _COST_REASON,
+    _COST_CLOSING,
+    _COUNT_LINE,
+)
 _BLOCKER_PROSE = re.compile(
     r"^\s*[-*]?\s*(blocked by|depends on|blocking|blocks)\b[^\n]*#\d+", re.IGNORECASE
 )
@@ -91,6 +100,23 @@ def _check_header(body: str) -> list[str]:
         errors.append("missing line: Friction class: `<class>`. Source: `<source>`.")
     if not _HEADER_WINDOW.search(body):
         errors.append("missing line: Scan window: <ISO-8601> to <ISO-8601>.")
+    return errors
+
+
+def _asterisk_errors(lines: list[str]) -> list[str]:
+    """Name each required line written with a ``* `` bullet.
+
+    The loop's parser reads only ``- `` bullets, so a ``* `` line of a required
+    shape would be skipped there. It fails here instead of passing silently.
+
+    Returns:
+        One error per such line.
+    """
+    errors = []
+    for line in lines:
+        dashed = "- " + line[2:]
+        if line.startswith("* ") and any(shape.match(dashed) for shape in _REQUIRED_LINES):
+            errors.append(f"{BULLET_ERROR}: {line}")
     return errors
 
 
@@ -141,7 +167,7 @@ def _check_measured_cost(lines: list[str]) -> list[str]:
             found += 1
         elif _COST_PREFIX.match(line):
             errors.append(f"cost line must say measured or estimated first in parentheses: {line}")
-        elif line.startswith(("- ", "* ")):
+        elif line.startswith("- "):
             errors.append(f"unrecognized cost line: {line}")
     if not found and not errors:
         errors.append("Measured cost has no '- <number> <unit> (measured|estimated, <basis>)' line")
@@ -152,10 +178,11 @@ def _check_cost(sections: dict[str, list[str]]) -> tuple[list[str], bool]:
     if "Measured cost" not in sections:
         return ["missing section: ## Measured cost"], False
     lines = _nonblank(sections["Measured cost"])
+    bullets = _asterisk_errors(lines)
     unmeasured = any(_COST_UNMEASURED.match(line) for line in lines)
     if unmeasured:
-        return _check_unmeasured_cost(lines), True
-    return _check_measured_cost(lines), False
+        return [*bullets, *_check_unmeasured_cost(lines)], True
+    return [*bullets, *_check_measured_cost(lines)], False
 
 
 def _parse_counts(lines: list[str]) -> tuple[dict[str, str], list[str]]:
@@ -229,6 +256,7 @@ def _check_evidence(sections: dict[str, list[str]], *, cost_unmeasured: bool) ->
     lines = _nonblank(sections["Evidence"])
     counts, others = _parse_counts(lines)
     errors = [
+        *_asterisk_errors(lines),
         *_repeated_counts(lines),
         *_check_counts(counts, cost_unmeasured=cost_unmeasured),
     ]

@@ -376,3 +376,29 @@ def test_a_repeated_unmeasured_cost_triple_is_refused() -> None:
         )
     )
     expect(_has_error(errors, r"Measured cost repeats a line, line repeated 2 times"), str(errors))
+
+
+@pytest.mark.parametrize(
+    ("section", "line"),
+    [
+        ("cost", "* 12 retries (estimated, two per failed run)"),
+        ("evidence", "* failed_runs: 7"),
+        ("evidence", "* failure_rate: 7/7 (100%)"),
+    ],
+)
+def test_a_required_line_with_an_asterisk_bullet_is_refused(section: str, line: str) -> None:
+    source = {"cost": MEASURED_COST, "evidence": EVIDENCE}[section]
+    first = source.splitlines()[2]
+    errors = _errors(build(**{section: source.replace(first, line, 1)}))
+    expect(_has_error(errors, r"use '- ' bullets, not '\* '"), f"errors: {errors}")
+
+
+def test_an_asterisk_unmeasured_triple_is_refused_with_the_bullet_error() -> None:
+    cost = UNMEASURED_COST.replace("- ", "* ")
+    errors = _errors(build(cost=cost, evidence=UNMEASURED_EVIDENCE))
+    expect(_has_error(errors, r"use '- ' bullets"), f"errors: {errors}")
+
+
+def test_an_asterisk_note_in_evidence_is_not_a_required_line() -> None:
+    body = build(evidence=EVIDENCE + "* a note\n")
+    expect(validate_issue.validate(body).valid, "an optional line was refused")
