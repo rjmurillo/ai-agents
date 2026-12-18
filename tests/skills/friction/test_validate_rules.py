@@ -85,3 +85,46 @@ def test_ordered_and_equal_scan_windows_stay_valid(window: str) -> None:
 def test_an_unparsable_endpoint_is_not_also_called_misordered() -> None:
     errors = _errors(_window("later to 2026-12-01"))
     expect(not _has_error(errors, "ends before"), str(errors))
+
+
+HUGE = "9" * 5000
+
+
+def _rate_body(rate: str, failed: str = "1", total: str = "1") -> str:
+    evidence = (
+        f"## Evidence\n\n- failed_runs: {failed}\n- total_runs: {total}\n- failure_rate: {rate}\n"
+        "- run: https://github.com/example/repo/actions/runs/1\n"
+    )
+    return build(evidence=evidence)
+
+
+@pytest.mark.parametrize(
+    "rate",
+    [
+        f"1/1 ({HUGE}%)",
+        f"1/1 ({HUGE}.5%)",
+        f"{HUGE}/1 (100%)",
+        f"1/{HUGE} (100%)",
+        f"{HUGE}/{HUGE} ({HUGE}%)",
+    ],
+)
+def test_an_oversized_rate_number_is_a_validation_error_not_an_exception(rate: str) -> None:
+    errors = _errors(_rate_body(rate))
+    expect(_has_error(errors, "failure_rate"), str(errors)[:200])
+
+
+def test_an_oversized_count_is_still_a_validation_error() -> None:
+    errors = _errors(_rate_body("1/1 (100%)", failed=HUGE, total=HUGE))
+    expect(_has_error(errors, "must be integers"), str(errors)[:200])
+
+
+def test_the_cli_prints_a_verdict_for_an_oversized_rate(capsys: pytest.CaptureFixture[str]) -> None:
+    result = validate_issue.validate(_rate_body(f"1/1 ({HUGE}%)"))
+    expect(not result.valid, "the body should be invalid")
+    expect_equal(capsys.readouterr().out, "")
+
+
+@pytest.mark.parametrize("rate", ["1/1 (100%)", "1/2 (50%)", "1/3 (33.3%)"])
+def test_rounding_of_parsed_rates_is_unchanged(rate: str) -> None:
+    failed, total = rate.split(" ")[0].split("/")
+    expect_equal(validate_issue.validate(_rate_body(rate, failed, total)).errors, [])

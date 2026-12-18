@@ -248,12 +248,16 @@ def _rate_errors(failed: int, total: int, rate: str) -> list[str]:
     match = _RATE.match(rate)
     if not match:
         return ["failure_rate must look like '<failed>/<total> (<pct>%)'"]
-    rate_failed, rate_total, pct_text = int(match.group(1)), int(match.group(2)), match.group(3)
+    pct_text = match.group(3)
+    try:
+        # CPython raises ValueError for a number past its digit limit, even after _RATE matched.
+        rate_failed, rate_total, pct = int(match.group(1)), int(match.group(2)), Fraction(pct_text)
+    except ValueError:
+        return ["failure_rate holds a number too large to read"]
     if (rate_failed, rate_total) != (failed, total):
         mismatch = f"failure_rate {rate_failed}/{rate_total} does not match "
         return [mismatch + f"failed_runs {failed} and total_runs {total}"]
     exact = Fraction(100 * failed, total)
-    pct = Fraction(pct_text)
     limit = _ROUND_TENTH if "." in pct_text else _ROUND_HALF
     if abs(pct - exact) > limit:
         return [f"failure_rate pct {pct_text} is not round(100*{failed}/{total})"]
