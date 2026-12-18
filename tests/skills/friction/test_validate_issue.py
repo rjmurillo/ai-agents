@@ -8,8 +8,9 @@ import re
 from typing import TYPE_CHECKING
 
 import pytest
-import validate_issue
-from friction_bodies import (
+
+from tests.lib.expectations import expect, expect_equal
+from tests.skills.friction.friction_bodies import (
     EVIDENCE,
     FIX_TARGET,
     HEADER,
@@ -22,8 +23,7 @@ from friction_bodies import (
     VALID_UNMEASURED,
     build,
 )
-
-from tests.lib.expectations import expect, expect_equal
+from tests.skills.friction.skill_modules import validate_issue
 
 if TYPE_CHECKING:
     from pathlib import Path

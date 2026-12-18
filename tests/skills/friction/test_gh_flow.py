@@ -6,13 +6,11 @@ import json
 import sys
 from typing import TYPE_CHECKING
 
-import file_issue
-import gh_runner
 import pytest
-import read_state
-from friction_bodies import ISSUE_8207, VALID_MEASURED, VALID_UNMEASURED
 
 from tests.lib.expectations import expect, expect_equal
+from tests.skills.friction.friction_bodies import ISSUE_8207, VALID_MEASURED, VALID_UNMEASURED
+from tests.skills.friction.skill_modules import file_issue, gh_runner, read_state
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

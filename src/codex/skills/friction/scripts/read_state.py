@@ -16,17 +16,23 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from gh_runner import (
-    GithubScriptError,
-    Relation,
-    Runner,
-    default_runner,
-    parse_args,
-    read_labels,
-    read_relationships,
-)
+# The installed skill is flat, so the siblings import by bare name from this directory.
+# A CLI run already has it first on sys.path. A module import does not, so add it for the
+# imports only: importing this module must leave sys.path as it found it.
+_HERE = str(Path(__file__).resolve().parent)
+sys.path.insert(0, _HERE)
+try:
+    from gh_runner import (
+        GithubScriptError,
+        Relation,
+        Runner,
+        default_runner,
+        parse_args,
+        read_labels,
+        read_relationships,
+    )
+finally:
+    sys.path.remove(_HERE)
 
 EXIT_OK = 0
 EXIT_INVALID = 1
