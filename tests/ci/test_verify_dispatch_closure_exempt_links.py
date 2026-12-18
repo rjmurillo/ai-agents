@@ -443,13 +443,20 @@ def test_the_demo_verifier_stays_in_the_closure(skill_trees: tuple[Path, Path]) 
     assert VERIFIER.startswith(".claude/skills/demo")
 
 
-def test_the_live_closure_stays_clear_of_every_exempt_install_tree() -> None:
+@pytest.mark.parametrize(
+    ("plugin_root", "scripts"), [(None, "src/claude"), ("src/copilot-cli", "src/copilot-cli")]
+)
+def test_the_live_closure_stays_clear_of_every_exempt_install_tree(
+    monkeypatch: pytest.MonkeyPatch, plugin_root: str | None, scripts: str
+) -> None:
     """No root, closure path, or import root of the real gate overlaps an exempt tree.
 
-    It runs in the ambient environment on purpose. The environment adds only
-    `<root>/lib` directories to the import roots (`_environment_libs`), and a root
-    that puts one in an exempt tree is a case this test must report.
+    Pins each plugin root pytest runs under: none in CI, `src/copilot-cli` in the hook (#8168).
     """
+    for name in ("COPILOT_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT"):
+        monkeypatch.delenv(name, raising=False)
+    if plugin_root:
+        monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(REPO_ROOT / plugin_root))
     gate = vdc._load_gate(REPO_ROOT)
     config = vdc._base_config(REPO_ROOT)
     links = vdc._REF_LINKS.link_table(REPO_ROOT, "HEAD")
@@ -476,7 +483,7 @@ def test_the_live_closure_stays_clear_of_every_exempt_install_tree() -> None:
     retired = [path for path in roots if "pr-comment-responder" in Path(path).parts]
     missing = {
         "src/claude/skills/pr/pr-review-config.yaml",
-        "src/claude/skills/pr/scripts/cluster_threads.py",
+        f"{scripts}/skills/pr/scripts/cluster_threads.py",
     }.difference(roots)
     assert (overlap, retired, missing) == ([], [], set())
 
