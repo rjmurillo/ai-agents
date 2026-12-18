@@ -34,6 +34,7 @@ import multiprocessing
 import os
 import tempfile
 import threading
+import time
 from collections.abc import Callable, Generator
 from concurrent.futures import Future, ProcessPoolExecutor
 from pathlib import Path
@@ -78,6 +79,10 @@ class GatePool:
         self._closed = False
         self._submitted = 0
         self._futures: list[Future[GateRun]] = []
+
+    def count_from(self, began: float) -> None:
+        """Count the deadline from ``began``: the caller's work before this pool is in it."""
+        self._deadline.count_from(began)
 
     def _drain(self, done: Future[None]) -> None:
         try:
@@ -220,6 +225,7 @@ def open_gate_pool(
     ``worker_state`` is called just before the pool is created, so a pool that
     then cannot start has called it too. It returns an importable function and
     its arguments; every worker calls the function once before its first gate.
+    The time it takes counts against the pool deadline.
 
     On a normal exit the workers end after the gates they are running. When
     the block raises, work not yet started is cancelled and the workers get
@@ -236,6 +242,7 @@ def open_gate_pool(
         yield None
         return
     with contextlib.ExitStack() as stack:
+        began = time.monotonic()
         try:
             context = multiprocessing.get_context("spawn")
             directory = stack.enter_context(tempfile.TemporaryDirectory(prefix="pre-pr-"))
@@ -253,6 +260,7 @@ def open_gate_pool(
             yield None
             return
         pool = GatePool(executor, registry, repo_root, args, Path(directory))
+        pool.count_from(began)
         raised = True
         try:
             yield pool

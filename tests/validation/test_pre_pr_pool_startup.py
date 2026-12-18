@@ -40,6 +40,29 @@ def test_unsupported_semaphore_limits_fall_back_to_serial(
     expect("too few semaphores" in capsys.readouterr().err, "Missing fallback reason")
 
 
+@_POSIX
+def test_the_callers_work_before_the_pool_counts_against_the_pool_deadline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pool, "ProcessPoolExecutor", Mock())
+    monkeypatch.setattr(pre_pr_pool_deadline, "POOL_SECONDS", 0.2)
+
+    no_state: pool.WorkerState = (None, ())
+
+    def slow_state() -> pool.WorkerState:
+        # Longer than the whole limit, as a base-ref fetch that waits can be.
+        time.sleep(0.25)
+        return no_state
+
+    inline = Mock(return_value=True)
+    with pool.open_gate_pool(gates.REGISTRY, tmp_path, _ARGS, 2, slow_state) as opened:
+        if opened is None:
+            pytest.fail("Expected a pool, got a serial run")
+        with pytest.raises(pre_pr_pool_deadline.PoolTimeoutError, match="during startup"):
+            opened.submit(0, inline)
+    inline.assert_not_called()
+
+
 @pytest.mark.parametrize("refuse", [False, True])
 def test_drain_thread_failure_stops_workers_and_preserves_refusal_fallback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, refuse: bool

@@ -5,8 +5,10 @@ that runs ``pre_pr.py`` has a time limit of its own (``PRE_PR_OUTER_CAP_SECONDS`
 in ``lefthook.yml``), and a run that the hook kills reports nothing. So one
 :class:`PoolDeadline` covers the whole pool, and a wait that passes it raises
 :class:`PoolTimeoutError`, which fails validation while the run can still
-report. ``tests/validation/test_pre_pr_pool_lost.py`` checks that
-``POOL_SECONDS`` leaves the reserve that the comment below names.
+report. The limit also covers the caller's work before the pool exists
+(``count_from``): that work can wait on the base-ref fetch.
+``tests/validation/test_pre_pr_pool_lost.py`` checks that ``POOL_SECONDS``
+leaves the reserve that the comment below names.
 """
 
 from __future__ import annotations
@@ -45,6 +47,10 @@ class PoolDeadline:
     def expired(self) -> bool:
         """Whether a wait has already exceeded this pool's deadline."""
         return self._expired
+
+    def count_from(self, began: float) -> None:
+        """Count the limit from ``began``, a monotonic time before this deadline existed."""
+        self._end = began + POOL_SECONDS
 
     @contextlib.contextmanager
     def startup(self) -> Generator[None, None, None]:
