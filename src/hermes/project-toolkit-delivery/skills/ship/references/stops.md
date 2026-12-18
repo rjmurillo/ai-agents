@@ -51,6 +51,7 @@ CI state is unknown, so the pipeline is neither PASS nor FAIL.
 Report it as unknown. Rerun the failed preflight or discharge call once with the same arguments; a second STOP ends the run as `RESULT: BLOCKED`.
 Never report a deferred pipeline as green.
 Two `checks-query-failed` details are not transient. Do not rerun for them: report the detail and end the run as `RESULT: BLOCKED`. Do not change `GH_HOST` or the origin remote to get past them.
+
 - `URL host <host> is not the origin host <host>`: the PR URL that `gh` returned names a host other than the origin remote, so the check sent no query there. Report both hosts.
 - `origin host <host> is not a GitHub host`: origin uses an ssh config alias, so the check cannot pin a host. Tell the user to set origin to the repository's https URL.
 
