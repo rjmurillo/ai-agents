@@ -1,7 +1,7 @@
 ---
 name: ship
 version: 1.0.0
-description: "Commit, push this branch, and open a GitHub or ADO PR. Use for `ship it`, /ship, or pre-PR checks."
+description: "Commit, push, open a GitHub/ADO PR. Read before you answer any /ship question: `ship it`, checks, marker."
 license: Apache-2.0
 allowed-tools: Task, Skill, Read, Glob, Grep, Bash(git diff:*), Bash(git log:*), Bash(python3:-I */lib/ptk_run.py skills/ship/scripts/ship_detect.py*), Bash(python3:-I */lib/ptk_run.py skills/ship/scripts/ship_preflight.py*), Bash(python3:-I */lib/ptk_run.py skills/ship/scripts/ship_pr.py*), Edit(.project-toolkit/scratch/pr-body-*.md)
 argument-hint: target-branch

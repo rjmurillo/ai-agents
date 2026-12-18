@@ -1,6 +1,6 @@
 # Routing test for the retirement of `push-pr`, 2026-12-17
 
-**Round 2 passed.** Richard approved D23 Option A on 2026-12-17 after Round 1 failed. With the two revised descriptions, all 24 target runs selected `ship` and all 16 controls kept their expected route. The test measures first calls only.
+**Round 3 passed.** Richard approved D23 Option A on 2026-12-17 after Round 1 failed. Round 2 passed routing, but the Round 2 `ship` description dropped `Read before you answer any /ship question` and failed `verdict-P1-ado-description-is-a-path` and `verdict-RC-4` in skill evaluation. Round 3 restores that imperative in `ship` (`105` chars) while keeping leading PR publication; all 24 target runs selected `ship` and all 16 candidate controls kept their expected route. The test measures first calls only.
 
 ## Round 1 failed
 
@@ -84,3 +84,30 @@ Each routing session listed 101 skills before and 100 after. Separate Claude Cod
 At 80000, `github:close` and `ship:close` each scored 2/2 in both arms across the two models. Each description therefore lost zero correct calls under G4 in `score.py`. There was only one control for each skill per model. A single control cannot expose a two-loss regression within a model.
 
 The word "Commit" in the `ship` description matches the request. The driver requires the caller to commit first. The test does not verify that handoff. The `ship:close` control requests publication, so it does not test whether a checks-only request stops before publication.
+
+## Round 3 passed
+
+The [Round 3 runs and visibility maps](push-pr-retire-routing-2026-12-17/round3/) use the same ten queries, baseline catalog, first-call rule and +0.03 limit. Only `ship` changed from the Round 2 candidate:
+
+- `ship` reads "Commit, push, open a GitHub/ADO PR. Read before you answer any /ship question: `ship it`, checks, marker." (`105` chars).
+- `github` keeps the Round 2 text (`156` chars): "Run GitHub operations (PRs, issues, labels, merges) via scripts, not raw gh. BLOCKING for github.com or gist URLs and "analyze this PR": never fetch HTML."
+
+All 24 target runs selected `push-pr` before removal and `ship` after removal. Both original and held-out sets had zero wrong routes and zero missing calls in every row (wrong-route change `0` percentage points). All 16 candidate control runs selected their expected skill; one before-arm control run on Sonnet default (`validate-pr-description:close`) made no tool call.
+
+| Model | Cap | Original before | Original after | Held-out before | Held-out after | Controls before | Controls after |
+|---|---|---|---|---|---|---|---|
+| Sonnet | default | 3/3 | 3/3 | 3/3 | 3/3 | 3/4 | 4/4 |
+| Opus | default | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
+| Sonnet | 80000 | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
+| Opus | 80000 | 3/3 | 3/3 | 3/3 | 3/3 | 4/4 | 4/4 |
+
+All 80 runs completed on the requested model with zero errors. The default cap took 111 wall seconds. The 80000 cap took 117 wall seconds. Each row sums 20 runs across both arms.
+
+| Model | Cap | Input tokens | Cache read | Cache creation | Output tokens | Seconds |
+|---|---|---|---|---|---|---|
+| Sonnet | default | 116 | 363578 | 201208 | 7935 | 101.9 |
+| Opus | default | 88 | 261283 | 201847 | 9745 | 120.3 |
+| Sonnet | 80000 | 118 | 387114 | 201306 | 7951 | 103.6 |
+| Opus | 80000 | 90 | 273026 | 202199 | 10510 | 130.0 |
+
+Each routing session listed 101 skills before and 100 after. Separate Claude Code 2.1.351 probes for each model at both caps showed 96 descriptions before and 95 after, with zero name-only and zero missing entries. The description group scored 24/24 in each arm and the name-only group had zero cases. Round 1 and Round 2 limits on Copilot CLI, sample size, commit handoff, single controls and checks-only control coverage apply here too.
