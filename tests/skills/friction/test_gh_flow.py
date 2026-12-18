@@ -408,6 +408,29 @@ def test_default_runner_import_error_is_config_error(tmp_path: Path) -> None:
     expect_equal(gh_runner.default_runner("fake.py", [], root).returncode, 2)
 
 
+@pytest.mark.parametrize(
+    "raising",
+    ["raise ValueError('bad value')", "{}['missing']", "1 / 0", "raise LookupError('gone')"],
+)
+def test_default_runner_maps_any_other_exception_to_external(tmp_path: Path, raising: str) -> None:
+    root = _script_tree(tmp_path, f"import sys\nsys.path.insert(0, '/nowhere')\n{raising}\n")
+    before_argv, before_path = list(sys.argv), list(sys.path)
+    result = gh_runner.default_runner("fake.py", [], root)
+    expect_equal(result.returncode, gh_runner.EXIT_EXTERNAL)
+    expect(result.stderr.startswith(gh_runner.LAUNCHER_ERROR_PREFIX), "launcher prefix missing")
+    expect("fake.py raised " in result.stderr, result.stderr)
+    expect_equal((sys.argv, sys.path), (before_argv, before_path))
+
+
+def test_a_script_exception_reaches_the_filer_as_exit_three(tmp_path: Path) -> None:
+    root = _script_tree(tmp_path / "root", "raise KeyError('number')\n")
+    code = file_issue.main(
+        ["--title", "T", "--body-file", _body(tmp_path, VALID_MEASURED)],
+        runner=lambda _script, args: gh_runner.default_runner("fake.py", args, root),
+    )
+    expect_equal(code, 3)
+
+
 def test_default_runner_restores_sys_path(tmp_path: Path) -> None:
     root = _script_tree(tmp_path, "import sys\nsys.path.insert(0, '/nowhere')\n")
     before = list(sys.path)
