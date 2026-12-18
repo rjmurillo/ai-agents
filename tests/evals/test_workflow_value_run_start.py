@@ -299,9 +299,10 @@ def test_main_builds_the_assets_once_and_prints_no_error_for_a_normal_plan(
 
 
 def test_a_dry_run_of_an_empty_plan_still_prints_zero_slots_and_exits_0(
-    run_env: Json, capsys: pytest.CaptureFixture[str]
+    run_env: Json, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     protocol = _protocol(run_env)
+    monkeypatch.setattr(wv_run, "load_json", support._load_json)
     argv = [*_argv(run_env, protocol), "--dry-run"]
     argv[argv.index("--arms") + 1] = "nosuch"
     code = wv_run.main(argv)

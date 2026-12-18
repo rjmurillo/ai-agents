@@ -11,13 +11,15 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from evals.workflow_value import wv_attempts, wv_run_start
+from evals.workflow_value import wv_attempts, wv_run, wv_run_start
 from evals.workflow_value.wv_run_plan import Slot
 from tests.evals.test_workflow_value_run_plan_errors import FIXTURE, TASKS, TRACK
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from evals.workflow_value.wv_types import Json
 
 
@@ -42,10 +44,20 @@ def test_a_dry_run_refuses_the_reported_plan_with_exit_2(capsys: Json) -> None:
     verify_equal(seen.out, "")
 
 
-def test_a_dry_run_without_a_task_table_skips_the_name_check(capsys: Json) -> None:
-    code = wv_run_start.dry_run(_args(fixtures=["nosuch"]), _slots())
-    verify_equal(code, 0)
-    verify(capsys.readouterr().out.endswith("1 slots\n"))
+def test_a_dry_run_and_a_real_run_through_main_refuse_the_reported_plan(
+    tmp_path: Path, capsys: Json, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The end-to-end case: `wv_run.main` hands its task table to both paths."""
+    monkeypatch.setattr(wv_attempts, "start_errors", lambda *_a: pytest.fail("start check ran"))
+    for extra in (["--dry-run"], []):
+        argv = ["run", "--out", str(tmp_path / "out"), "--fixtures", "nosuch"]
+        argv += ["--tracks", "nope", "--reps", "1", *extra]
+        verify_equal(wv_run.main(argv), 2)
+        seen = capsys.readouterr()
+        verify("error: --fixtures nosuch: " in seen.err, seen.err)
+        verify("error: --tracks nope: " in seen.err, seen.err)
+        verify_equal(seen.out, "")
+    verify(not (tmp_path / "out").exists())
 
 
 def test_a_real_start_refuses_the_same_plan_before_any_start_check(

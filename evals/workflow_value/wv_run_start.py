@@ -18,7 +18,7 @@ REPO = wv_observe.REPO
 SHOWN = 5
 
 
-def plan_errors(args: argparse.Namespace, slots: list[Slot], tasks: Doc | None = None) -> list[str]:
+def plan_errors(args: argparse.Namespace, slots: list[Slot], tasks: Doc) -> list[str]:
     """Find a plan that a run must not start.
 
     A plan must not start with a rep count below 1, a `--fixtures` or `--tracks` name that
@@ -31,7 +31,7 @@ def plan_errors(args: argparse.Namespace, slots: list[Slot], tasks: Doc | None =
     Args:
         args: The parsed command line.
         slots: The planned slots.
-        tasks: The task table that the plan was built from. Without it the name check is skipped.
+        tasks: The task table that the plan was built from.
 
     Returns:
         One line per problem, with up to five slot names. Empty for a plan that can start.
@@ -39,8 +39,7 @@ def plan_errors(args: argparse.Namespace, slots: list[Slot], tasks: Doc | None =
     errors = []
     if args.reps is not None and args.reps < 1:
         errors.append(f"--reps {args.reps}: the number of reps must be 1 or more")
-    if tasks is not None:
-        errors += _task_name_errors(args, tasks)
+    errors += _task_name_errors(args, tasks)
     twice = [slot.name() for slot, count in Counter(slots).items() if count > 1]
     if twice:
         subject = "1 slot is" if len(twice) == 1 else f"{len(twice)} slots are"
@@ -94,7 +93,7 @@ def print_errors(errors: list[str]) -> None:
         print(f"error: {line}", file=sys.stderr)
 
 
-def dry_run(args: argparse.Namespace, slots: list[Slot], tasks: Doc | None = None) -> int:
+def dry_run(args: argparse.Namespace, slots: list[Slot], tasks: Doc) -> int:
     """Print the plan, or the plan errors that a real run refuses.
 
     Returns:
@@ -119,7 +118,7 @@ def _build(args: argparse.Namespace, cfg: Doc, slots: list[Slot]) -> wv_arms.Ass
 
 
 def _start(
-    args: argparse.Namespace, cfg: Doc, slots: list[Slot], tasks: Doc | None = None
+    args: argparse.Namespace, cfg: Doc, slots: list[Slot], tasks: Doc
 ) -> wv_arms.Assets | None:
     """Check the plan, run the start checks, and build the assets. Print each error.
 

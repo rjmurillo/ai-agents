@@ -114,25 +114,25 @@ def test_a_run_with_distinct_slots_goes_on_to_the_start_checks(
 @pytest.mark.parametrize("reps", [0, -1])
 def test_plan_errors_names_a_rep_count_below_1(reps: int) -> None:
     verify_equal(
-        wv_run_start.plan_errors(_args(reps), _slots(1)),
+        wv_run_start.plan_errors(_args(reps), _slots(1), TASKS),
         [f"--reps {reps}: the number of reps must be 1 or more"],
     )
 
 
 @pytest.mark.parametrize("reps", [None, 1, 10])
 def test_plan_errors_gives_no_line_for_distinct_slots(reps: int | None) -> None:
-    verify_equal(wv_run_start.plan_errors(_args(reps), _slots(3)), [])
+    verify_equal(wv_run_start.plan_errors(_args(reps), _slots(3), TASKS), [])
 
 
 def test_plan_errors_counts_each_repeated_slot_one_time_and_names_at_most_five() -> None:
     slots = _slots(7)
-    errors = wv_run_start.plan_errors(_args(None), [*slots, *slots, *slots[:2]])
+    errors = wv_run_start.plan_errors(_args(None), [*slots, *slots, *slots[:2]], TASKS)
     names = ", ".join(slot.name() for slot in slots[:5])
     verify_equal(errors, [f"7 slots are in the plan more than one time, for example {names}"])
 
 
 def test_plan_errors_gives_the_rep_line_and_the_slot_line_together() -> None:
-    errors = wv_run_start.plan_errors(_args(0), _slots(1) * 2)
+    errors = wv_run_start.plan_errors(_args(0), _slots(1) * 2, TASKS)
     verify_equal(
         errors,
         [

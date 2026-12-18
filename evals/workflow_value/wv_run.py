@@ -282,11 +282,11 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     slots = plan_slots(args, cfg, tasks)
     if args.dry_run:
-        return dry_run(args, slots)
+        return dry_run(args, slots, tasks)
     if not slots:
         print("error: the filters select no slot", file=sys.stderr)
         return 2
-    assets = _start(args, cfg, slots)
+    assets = _start(args, cfg, slots, tasks)
     if assets is None:
         return 2
     bind_errors = wv_attempts.bind_errors(assets, [slot.arm for slot in slots])
