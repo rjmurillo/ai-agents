@@ -126,8 +126,8 @@ def _apply(owner: str, repo: str, action: JsonObject) -> None:
     if action["action"] == "remove":
         github.remove_label(owner, repo, number, label)
         return
-    github.add_labels(owner, repo, number, [label])
     github.post_comment(owner, repo, number, cast("str", action["comment"]))
+    github.add_labels(owner, repo, number, [label])
 
 
 def cmd_intake_sync(args: argparse.Namespace) -> tuple[int, JsonObject]:

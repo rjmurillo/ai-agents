@@ -9,7 +9,15 @@ import pytest
 
 from scripts.factory import improvement_loop as cli
 from scripts.factory import loop_github as github
-from scripts.factory.loop_core import EXIT_CONFIG, EXIT_OK, Issue, Json, JsonObject
+from scripts.factory.loop_core import (
+    EXIT_CONFIG,
+    EXIT_EXTERNAL,
+    EXIT_OK,
+    Issue,
+    Json,
+    JsonObject,
+    LoopError,
+)
 from tests.factory import judge_fixtures
 from tests.factory.factory_helpers import (
     ATTEMPTED_LABEL,
@@ -180,13 +188,13 @@ def test_an_untrusted_issue_is_skipped(
 # Applying.
 
 
-def test_an_add_sets_the_label_then_posts_one_comment(
+def test_an_add_posts_one_comment_then_sets_the_label(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], calls: Calls
 ) -> None:
     _serve(monkeypatch, [_labeled(8200, AUDIT_BODY, "friction")])
     out = _run(["intake-sync"], capsys)
-    check_equal([kind for kind, _, _ in calls.log], ["add", "comment"], "order")
-    check_equal(calls.log[0], ("add", 8200, NEEDS), "label call")
+    check_equal([kind for kind, _, _ in calls.log], ["comment", "add"], "order")
+    check_equal(calls.log[1], ("add", 8200, NEEDS), "label call")
     check_flag(_actions(out)[0]["applied"], "applied", expected=True)
     check_flag(out["dry_run"], "dry run", expected=False)
 
@@ -208,6 +216,29 @@ def test_a_removal_posts_no_comment(
     _serve(monkeypatch, [_labeled(1, READY_BODY, BELOW)])
     _run(["intake-sync"], capsys)
     check_equal(calls.log, [("remove", 1, BELOW)], "calls")
+
+
+@pytest.mark.parametrize(
+    ("body", "label"), [(AUDIT_BODY, NEEDS), (BELOW_BODY, BELOW)], ids=["needs-format", "below"]
+)
+def test_a_failed_comment_leaves_no_label_and_the_next_plan_retries(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    calls: Calls,
+    body: str,
+    label: str,
+) -> None:
+    def fail(_o: str, _r: str, _n: int, _body: str) -> None:
+        raise LoopError(EXIT_EXTERNAL, "comment failed")
+
+    _serve(monkeypatch, [_labeled(8200, body, "friction")])
+    monkeypatch.setattr(github, "post_comment", fail)
+    check_equal(cli.main(["intake-sync"]), EXIT_EXTERNAL, "exit code")
+    capsys.readouterr()
+    check_equal(calls.log, [], "no label was added")
+    out = _run(["intake-sync", "--dry-run"], capsys)
+    planned = [(a["action"], a["label"]) for a in _actions(out)]
+    check_equal(planned, [("add", label)], "the next plan adds the label again")
 
 
 # mark-attempted.
