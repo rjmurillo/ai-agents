@@ -161,7 +161,7 @@ from citation_reverse_pass import validate_citation_reverse_pass
 from pre_pr_console import enable_line_buffering
 from pre_pr_headroom import headroom_stage
 from pre_pr_held_output import HeldOutput
-from pre_pr_jobs import reading_started, started_gates
+from pre_pr_jobs import reading_started, recording_pool_timeout, started_gates
 from pre_pr_reexports import *  # noqa: F403  (identity re-exports, see module docstring)
 from pre_pr_sequence import run_all_validations
 from stale_script_refs import validate_stale_script_refs
@@ -193,6 +193,7 @@ from scripts.validation.evidence import (
     REASON_ALREADY_RUN,
     REASON_QUICK_MODE,
     REASON_SCRIPT_ABSENT,
+    REASON_TIMEOUT,
     REASON_VALIDATOR_RAISED,
     AggregateOutcome,
     CheckOutcome,
@@ -278,10 +279,10 @@ def run_validation(
             waiting = isinstance(exc, PoolTimeoutError)
             # FAIL rather than UNKNOWN: this preserves the pre-#5635 exit behavior
             # for a raising validator. The reason code is what changed, so a reader
-            # can tell a crash from a real finding without reading the log.
+            # can tell a crash from a finding, and a pool that ran out of time from both.
             outcome = CheckOutcome.failed(
                 name,
-                reason=REASON_VALIDATOR_RAISED,
+                reason=REASON_TIMEOUT if waiting else REASON_VALIDATOR_RAISED,
                 detail=f"Validation error: {exc}"
                 + (" (duration is caller wait time)" if waiting else ""),
             )
@@ -462,7 +463,7 @@ def _main(argv: list[str] | None) -> int:
     # ``__main__``); it imports validators from the ``checks_*`` modules.
     # With ``--jobs`` above 1 the gates start in worker processes first and the
     # loop reads each result at the gate's place in the order (``pre_pr_jobs``).
-    with started_gates(repo_root, args) as started:
+    with recording_pool_timeout(state), started_gates(repo_root, args) as started:
         run_all_validations(repo_root, args, state, reading_started(run_validation, started))
     total_duration = time.monotonic() - start_time
 

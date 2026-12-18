@@ -40,6 +40,7 @@ from concurrent.futures import Future, ProcessPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, TypeVar, runtime_checkable
 
+from scripts.validation.pre_pr_pool_children import stop_recorded
 from scripts.validation.pre_pr_pool_worker import (
     STREAM_LIMIT,
     GateRun,
@@ -79,8 +80,11 @@ def _replay(stream: str | Path, destination: TextIO) -> None:
     stream.unlink()
 
 
-def _stderr_tail(path: Path) -> None:
-    """Snapshot the flushed tail without waiting for an unfinished writer."""
+def _stderr_tail(path: Path, label: str = "") -> None:
+    """Snapshot the flushed tail without waiting for an unfinished writer.
+
+    ``label`` is a note printed before a tail that is not empty.
+    """
     try:
         with path.open("rb") as source:
             size = source.seek(0, os.SEEK_END)
@@ -91,6 +95,8 @@ def _stderr_tail(path: Path) -> None:
     except OSError as error:
         note(f"Cannot read interrupted worker stderr ({type(error).__name__}).")
         return
+    if label and tail:
+        note(label)
     if size > STREAM_LIMIT:
         note(f"Interrupted worker stderr truncated to the last {STREAM_LIMIT} bytes.")
     sys.stderr.write(tail.decode("utf-8", errors="replace"))
@@ -236,6 +242,15 @@ class PooledGate:
             # is the transport: the worker died, the pool was stopped, or a
             # result would not cross the process boundary. The gate has no
             # result, so it runs here: a failed pool costs time, never a gate.
+            if self._stderr is not None:
+                # What the first run wrote is the only record of why it was lost.
+                _stderr_tail(
+                    self._stderr, f"{self._name}: standard error of the lost worker follows."
+                )
+                # A killed worker cannot stop its gate's children. One that
+                # still ran would overlap the run below, with no time limit.
+                if stopped := stop_recorded(self._stderr.with_suffix(".children")):
+                    note(f"{self._name}: stopped {stopped} child process(es) of the lost worker.")
             why = f"{type(lost).__name__}: {lost}".splitlines()[0].removesuffix(": ")
             note(
                 f"{self._name}: no result from its worker ({why}); "
@@ -277,6 +292,7 @@ class GatePool:
         self._deadline = PoolDeadline()
         self._closed = False
         self._submitted = 0
+        self._futures: list[Future[GateRun]] = []
 
     def _drain(self, done: Future[None]) -> None:
         try:
@@ -288,13 +304,22 @@ class GatePool:
             done.set_result(None)
 
     def close(self, *, abort: bool = False) -> None:
-        """Drain even jobs queued before a submission error, within the shared deadline."""
+        """Drain even jobs queued before a submission error, within the shared deadline.
+
+        The deadline is for gates. When every submitted gate already has its
+        result, or its failure, only idle workers are left: a drain that runs
+        out of time then stops them and is not a pool timeout.
+
+        Raises:
+            PoolTimeoutError: A gate was still without a result at the deadline.
+        """
         if self._closed:
             return
         self._closed = True
         if abort or self._deadline.expired:
             self._executor.terminate_workers()
             return
+        settled = all(future.done() for future in self._futures)
         done: Future[None] = Future()
 
         try:
@@ -307,6 +332,10 @@ class GatePool:
             return
         try:
             self._deadline.read(done, "worker shutdown")
+        except PoolTimeoutError:
+            self._executor.terminate_workers()
+            if not settled:
+                raise
         except BaseException:
             self._executor.terminate_workers()
             raise
@@ -367,6 +396,7 @@ class GatePool:
             self.close(abort=self._submitted == 0)
             return inline
         self._submitted += 1
+        self._futures.append(future)
         return PooledGate(future, inline, name or f"gate {index}", self._deadline, stderr)
 
 

@@ -34,6 +34,8 @@ from operator import is_
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
+from scripts.validation import pre_pr_pool_children
+
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Generator
@@ -72,6 +74,16 @@ class _Stop:
 
 
 _stop = _Stop()
+
+
+class _Children:
+    """Where the watch thread records the children of the gate that runs now."""
+
+    path: Path | None = None
+    known: set[int]
+
+
+_children = _Children()
 
 
 class _WorkerStoppedError(BaseException):
@@ -281,11 +293,15 @@ def run_gate(
         _held(_STDOUT_FD, output, directory),
         _held(_STDERR_FD, errors, directory, stderr),
     ):
+        _children.known = set()
+        _children.path = stderr.with_suffix(".children") if stderr is not None else None
         try:
             value = gate.run(repo_root, args)
         except (Exception, SystemExit) as raised:
             logger.debug("Gate %s raised in a worker", index, exc_info=True)
             error = raised
+        finally:
+            _children.path = None
     seconds = time.monotonic() - start
     if error is not None:
         _check_transport(error)
@@ -308,7 +324,14 @@ def watch_caller(directory: Path | None = None) -> None:
         # the hard exit timer if a gate has blocked or ignored SIGTERM.
         if directory is not None and not directory.exists():
             break
+        # The caller stops these children when this worker dies with no result.
+        if (record := _children.path) is not None:
+            pre_pr_pool_children.record(record, _children.known, child_pids())
         caller.join(_WATCH_SECONDS)
+    if directory is not None and not caller.is_alive():
+        # A caller that was killed cannot remove the pool's directory, and its
+        # files have no reader now. Each worker tries; the first one wins.
+        shutil.rmtree(directory, ignore_errors=True)
     main_thread = threading.main_thread().ident
     if not _stop.requested and main_thread is not None:
         with contextlib.suppress(OSError):

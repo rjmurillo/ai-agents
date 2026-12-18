@@ -34,6 +34,8 @@ _CHILD_THAT_WAITS = (
     "time.sleep(120)"
 )
 FAILED_DETAIL = "two findings"
+# What ``_complains_then_dies`` writes to standard error before it dies.
+LAST_WORDS = "diagnostic before the death"
 SLEEP_SECONDS = 0.3
 # What ``adopt`` received in this process. Empty in the test process.
 ADOPTED: list[str] = []
@@ -78,6 +80,11 @@ def _exits(_repo_root: Path, _args: argparse.Namespace) -> bool:
 
 
 def _dies(_repo_root: Path, _args: argparse.Namespace) -> bool:
+    os._exit(9)
+
+
+def _complains_then_dies(_repo_root: Path, _args: argparse.Namespace) -> bool:
+    print(LAST_WORDS, file=sys.stderr, flush=True)
     os._exit(9)
 
 
@@ -240,6 +247,7 @@ SLEEPS_BRIEFLY = 17
 READS_WHAT_THE_WORKER_ADOPTED = 18
 STANDARD_ERROR_WITH_FIELDS = 19
 READS_MARKER_POLICY = 20
+COMPLAINS_THEN_DIES = 21
 
 GATES = (
     SimpleNamespace(run=_passes),
@@ -263,6 +271,7 @@ GATES = (
     SimpleNamespace(run=_reads_what_the_worker_adopted),
     SimpleNamespace(run=_raises_a_standard_error_with_fields),
     SimpleNamespace(run=_reads_marker_policy),
+    SimpleNamespace(run=_complains_then_dies),
 )
 
 REGISTRY = (__name__, "GATES")

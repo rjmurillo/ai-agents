@@ -1,0 +1,120 @@
+"""The child processes of one gate worker: the worker records them, the caller stops them.
+
+A gate's child process runs in a session of its own
+(``subprocess_runner._run_in_group``), so it does not end with its worker. A
+worker that gets SIGTERM stops its children itself (``pre_pr_pool_worker``). A
+worker that the kernel kills cannot: SIGKILL, or the out-of-memory killer. Its
+gate then runs again in the caller (``pre_pr_pool.PooledGate``), and a child
+that still ran would overlap that run with no time limit on it.
+
+So a worker writes down the children it has while a gate runs, and the caller
+stops the recorded ones before it runs the gate itself. One record is a pid and
+the start time the kernel reports for it. The caller signals a pid only while
+both still match, so it never signals a process that got the pid later.
+
+Both sides read ``/proc``. Where ``/proc`` gives no child list or no start
+time, nothing is recorded and nothing is stopped, as before this module.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import signal
+import time
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+# A stopped child gets this long after SIGTERM, then SIGKILL. The same grace as
+# ``subprocess_runner._TERM_GRACE``: ``git fetch`` removes its lock files on
+# SIGTERM, and a lock file left behind fails the run that follows.
+STOP_GRACE_SECONDS = 5.0
+_POLL_SECONDS = 0.05
+# Fields of ``/proc/<pid>/stat`` after the command name: the state is the first
+# and the start time, in clock ticks since boot, is the twentieth.
+_STATE = 0
+_START_TIME = 19
+_ZOMBIE = "Z"
+
+
+def start_time(pid: int) -> str | None:
+    """The kernel's start time of ``pid``; ``None`` when it does not run.
+
+    Returns:
+        The start time field, or ``None`` for no process, a zombie, or no ``/proc``.
+    """
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    # The command name can hold spaces and parentheses; the fields follow its last ")".
+    fields = stat.rpartition(")")[2].split()
+    if len(fields) <= _START_TIME or fields[_STATE] == _ZOMBIE:
+        return None
+    return fields[_START_TIME]
+
+
+def record(path: Path, known: set[int], pids: Iterable[int]) -> None:
+    """Append each pid of ``pids`` that is not in ``known`` to the record at ``path``.
+
+    A child that ended before this call has no start time and is left out.
+    A record that cannot be written is skipped: the worker's gate goes on.
+    """
+    lines = []
+    for pid in pids:
+        if pid in known:
+            continue
+        known.add(pid)
+        if (started := start_time(pid)) is not None:
+            lines.append(f"{pid} {started}\n")
+    if lines:
+        with contextlib.suppress(OSError), path.open("a", encoding="utf-8") as sink:
+            sink.writelines(lines)
+
+
+def _recorded(path: Path) -> list[tuple[int, str]]:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    found = []
+    for line in text.splitlines():
+        pid, _, started = line.partition(" ")
+        # A worker killed inside a write leaves a short last line.
+        if pid.isdecimal() and started:
+            found.append((int(pid), started))
+    return found
+
+
+def _signal(pid: int, signum: int) -> None:
+    """Signal the session that ``pid`` leads, or ``pid`` alone when it leads none."""
+    with contextlib.suppress(OSError):
+        if os.getpgid(pid) == pid:
+            os.killpg(pid, signum)
+        else:
+            os.kill(pid, signum)
+
+
+def stop_recorded(path: Path) -> int:
+    """Stop the recorded children that still run; return how many there were.
+
+    SIGTERM first, so a child can clean up. SIGKILL after
+    ``STOP_GRACE_SECONDS`` for the ones that did not end.
+
+    Returns:
+        The count of children that ran when this call began.
+    """
+    running = [(pid, started) for pid, started in _recorded(path) if start_time(pid) == started]
+    for pid, _started in running:
+        _signal(pid, signal.SIGTERM)
+    deadline = time.monotonic() + STOP_GRACE_SECONDS
+    left = running
+    while left and time.monotonic() < deadline:
+        time.sleep(_POLL_SECONDS)
+        left = [(pid, started) for pid, started in left if start_time(pid) == started]
+    for pid, _started in left:
+        _signal(pid, signal.SIGKILL)
+    return len(running)

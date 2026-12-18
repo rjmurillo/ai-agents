@@ -112,6 +112,17 @@ def _stop(pid: int, sig: int) -> None:
     expect(_wait_until(lambda: _reaped(pid), 10), f"Caller {pid} did not stop")
 
 
+def _pool_home(pid_dir: Path) -> Path:
+    """The directory where the caller's pool makes its private directory.
+
+    Returns:
+        A directory beside the pid files, created when absent.
+    """
+    home = pid_dir.parent / f"{pid_dir.name}-pool"
+    home.mkdir(exist_ok=True)
+    return home
+
+
 @contextlib.contextmanager
 def _caller(gate: int, pid_dir: Path, *extra: str) -> Generator[int, None, None]:
     """Run an isolated copy of the hook and clean up its process group.
@@ -122,7 +133,7 @@ def _caller(gate: int, pid_dir: Path, *extra: str) -> Generator[int, None, None]
     pid = os.posix_spawn(
         sys.executable,
         [sys.executable, "-c", _CALLER_THAT_WAITS, str(gate), str(REPO_ROOT), *extra],
-        {**os.environ, gates.PID_DIR_ENV: str(pid_dir)},
+        {**os.environ, gates.PID_DIR_ENV: str(pid_dir), "TMPDIR": str(_pool_home(pid_dir))},
     )
     try:
         yield pid
@@ -155,6 +166,9 @@ class TestWorkersEndWithTheCaller:
                 '_wait_until(lambda: len(list(tmp_path.glob("*.pid"))) == 2, 30)',
             )
 
+            pool_directories = _pool_home(tmp_path).glob("pre-pr-*")
+            expect_equal(len(list(pool_directories)), 1)
+
             _stop(caller, getattr(signal, kill_with))
 
             # The caller led its own process group, so an empty group means the
@@ -164,6 +178,8 @@ class TestWorkersEndWithTheCaller:
                 _wait_until(lambda: _group_is_empty(caller), _SOONER_THAN_THE_HARD_EXIT),
                 "_wait_until(lambda: _group_is_empty(caller), _SOONER_THAN_THE_HARD_EXIT)",
             )
+            # A killed caller cannot remove the pool directory, so a worker does.
+            expect_equal(list(_pool_home(tmp_path).glob("pre-pr-*")), [])
 
     @staticmethod
     @pytest.mark.parametrize(

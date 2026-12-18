@@ -65,7 +65,8 @@ from base_fetch_lock import one_fetch_at_a_time
 # By package name, as ``pre_pr_pool`` imports its worker module: a worker
 # process finds ``run_gate`` and ``start_worker`` under that name. The module
 # holds no state that a gate reads, so a second module object does no harm.
-from scripts.validation.pre_pr_pool import note, open_gate_pool
+from scripts.validation.evidence import REASON_TIMEOUT, CheckOutcome
+from scripts.validation.pre_pr_pool import PoolTimeoutError, note, open_gate_pool
 
 if TYPE_CHECKING:
     import argparse
@@ -83,6 +84,9 @@ _Started = dict[str, Callable[[], "GateResult"]]
 
 #: Where a worker finds the gate table.
 SEQUENCE_REGISTRY: Registry = ("pre_pr_sequence", "_SEQUENCE")
+
+#: The summary row of a pool timeout that no gate row holds.
+POOL_ROW = "Gate Worker Pool"
 
 #: Gates that rewrite tracked files while they run, so no other gate may read
 #: the tree at the same time. ``build_all.py --check`` regenerates the generated
@@ -211,6 +215,23 @@ def started_gates(
             yield started
     finally:
         checks_common.fetch_lock = lock_before
+
+
+@contextlib.contextmanager
+def recording_pool_timeout(state: ValidationState) -> Generator[None, None, None]:
+    """Record a pool timeout that no gate row holds, so the run still ends with a summary.
+
+    A pool that runs out of time while a gate waits is that gate's row
+    (``pre_pr.run_validation``). One that runs out while the workers start, or
+    while they end with a gate still unfinished, raises outside every gate.
+    This puts it in ``state`` as a failed row of its own. The row blocks.
+    """
+    try:
+        yield
+    except PoolTimeoutError as stalled:
+        detail = f"Validation error: {stalled}"
+        state.record(POOL_ROW, CheckOutcome.failed(POOL_ROW, reason=REASON_TIMEOUT, detail=detail))
+        print(f"[FAIL] {POOL_ROW}: {stalled}")
 
 
 def reading_started(run_validation: Callable[..., bool], started: _Started) -> Callable[..., bool]:
