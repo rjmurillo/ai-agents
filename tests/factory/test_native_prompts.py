@@ -35,10 +35,17 @@ def test_a_failed_attempt_runs_mark_attempted_and_comments_as_history(name: str)
     check_contains(
         _prompt(name),
         "Mark attempted: first pass the claim check in `prompts/claim-check.md`. When it fails, "
-        "stop and end the run with no record. Then post one comment with the numbers or paths "
-        "(history only), then run",
+        "stop and end the run with no record. Then run",
         MARK_CMD,
+        "When it exits non-zero, go to record with outcome `error`",
+        "After the label is set, post one comment with the numbers or paths (history only)",
         "The `friction:attempted` label is the state. No comment text decides it.",
+    )
+    text = _prompt(name)
+    check_flag(
+        text.index(MARK_CMD) < text.index("After the label is set, post one comment"),
+        "label before comment",
+        expected=True,
     )
 
 
@@ -85,7 +92,8 @@ def test_the_shared_procedure_lists_blocked_only_after_a_successful_link() -> No
     check_contains(
         text,
         RELATION,
-        "If the finding is still not blocked by this prerequisite, do not list the finding in "
+        "If the read shows the finding still not blocked by this prerequisite, do not list the "
+        "finding in "
         "`blocked`",
         "go to record with outcome `error`",
         "That cycle counts toward the abort streak",
@@ -309,10 +317,20 @@ def test_a_failed_link_reads_the_relationships_before_the_retry_and_the_close() 
         "A link can land even when the command reports failure",
         "the link succeeded, so go to step 5",
         "Otherwise pass the claim check again, then run the link command once more",
-        "If the finding is still not blocked by this prerequisite",
+        "If the read shows the finding still not blocked by this prerequisite",
+        "When the finding is now blocked by this prerequisite, the retry succeeded, so go to "
+        "step 5",
     )
+    check_contains(
+        text,
+        "and read the relationships again the same way",
+        "When a relationship read itself fails, the link state is unknown: do not close the "
+        "prerequisite",
+    )
+    close = text.rindex("Close the prerequisite you just filed")
+    second_read = text.index("read the relationships again the same way")
     check_flag(
-        text.index("A link can land") < text.rindex("Close the prerequisite you just filed"),
-        "read before close",
+        text.index("A link can land") < second_read < close,
+        "both reads before close",
         expected=True,
     )

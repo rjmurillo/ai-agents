@@ -18,7 +18,9 @@ and the noise floor (history only). Open no PR. Take the next ready finding, or 
 record with outcome `no-pr` when no ready finding is left.
 
 Mark attempted: first pass the claim check in `prompts/claim-check.md`. When it fails,
-stop and end the run with no record. Then post one comment with the numbers or paths
-(history only), then run
+stop and end the run with no record. Then run
 `uv run python scripts/factory/improvement_loop.py mark-attempted --issue <number>`.
+When it exits non-zero, go to record with outcome `error`. After the label is set, post
+one comment with the numbers or paths (history only). The label comes first because it
+is the state: a lost comment loses history, never the attempted state.
 The `friction:attempted` label is the state. No comment text decides it.

@@ -25,8 +25,11 @@ dependency, so only a dependency is trusted.
    command. A link can land even when the command reports failure: when the finding is
    now blocked by this prerequisite, the link succeeded, so go to step 5. Otherwise pass
    the claim check again, then run the link command once more with the same target, and
-   read the relationships again the same way. If the finding is still not blocked by
-   this prerequisite, do not list the finding in `blocked` and stop work on it. Close the
+   read the relationships again the same way. When the finding is now blocked by this
+   prerequisite, the retry succeeded, so go to step 5. When a relationship read itself
+   fails, the link state is unknown: do not close the prerequisite. Go to record with
+   outcome `error` and name the prerequisite number in your final cycle report. If the
+   read shows the finding still not blocked by this prerequisite, do not list the finding in `blocked` and stop work on it. Close the
    prerequisite you just filed as not planned, with a one-line comment that names the
    failed link. A reused prerequisite from step 1 needs no link and is never closed here.
    Then go to record with outcome `error`. That cycle counts toward the abort streak. If
