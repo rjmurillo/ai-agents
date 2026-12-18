@@ -91,8 +91,8 @@ import shutil
 import subprocess
 import sys
 from collections import Counter
-from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import NamedTuple
 
 # The trailer key the /review skill writes and /ship reads. Defined once here
 # and quoted verbatim in .claude/skills/review/resources/marker-and-no-task.md
@@ -154,8 +154,7 @@ DEFAULT_BASE_REF = "origin/main"
 MAX_MAIN_MERGE_HOPS = 25
 
 
-@dataclass(frozen=True, slots=True)
-class ReviewMarker:
+class ReviewMarker(NamedTuple):
     """A parsed, well-formed review marker."""
 
     axes: tuple[str, ...]
@@ -375,8 +374,7 @@ def resolve_tree_sha(commit_sha: str, repo_root: Path) -> tuple[str | None, str 
     return (tree_sha or None), None
 
 
-@dataclass(frozen=True, slots=True)
-class ValidationOutcome:
+class ValidationOutcome(NamedTuple):
     """The result of checking a ref for a SHA-bound marker."""
 
     ok: bool
@@ -477,8 +475,7 @@ def validate_marker_commit_shape(
     return None
 
 
-@dataclass(frozen=True, slots=True)
-class MarkerTarget:
+class MarkerTarget(NamedTuple):
     """The commit to judge as the marker, found below any clean merges of the base ref."""
 
     commit: str
@@ -609,7 +606,7 @@ def with_merge_note(outcome: ValidationOutcome, merges: int, base_ref: str) -> V
         return outcome
     noun = "merge" if merges == 1 else "merges"
     note = f" (above {merges} clean {noun} of {base_ref})"
-    return replace(outcome, message=outcome.message + note)
+    return outcome._replace(message=outcome.message + note)
 
 
 def bound_markers(values: list[str], parent_sha: str) -> list[ReviewMarker]:

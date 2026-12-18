@@ -1,5 +1,7 @@
 # H2 paired A/B evaluation results (2026-12-10)
 
+The [registered-model verdict](registered-verdict.md) uses the December 17 Claude completion. This report records the December 10 mixed-model completion.
+
 **Registered D8 grid: Inconclusive. D11 cost-parity reading: Not read.**
 The measurements cover bug-fix tasks only.
 

@@ -113,6 +113,14 @@ def skill_md(shape: str | None = None, body: str = "Body.", tools: str = "Read")
     return f"---\nname: demo\nallowed-tools: {tools}\n{meta}---\n\n# Demo\n\n{body}\n"
 
 
+TRUST_PROMPT = (
+    '---\nname: "trust.oracle"\ndescription: "Harness trust control."\ntags: ["trust"]\n'
+    'model: "haiku"\nmax_turns: 2\nallowed_tools: []\nartifact_publish: false\n---\n'
+    "Write one short hello sentence.\n"
+)
+TRUST_PROBE = "---\nname: zz-probe\ndescription: Harness trust probe.\n---\nYou are a probe.\n"
+
+
 def write(root: Path, rel: str, text: str | bytes) -> None:
     path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)

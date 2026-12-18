@@ -91,7 +91,7 @@ def test_error_marks_match_safe_load() -> None:
         yaml_text_cache.load_yaml_text(bad)
     with pytest.raises(yaml.YAMLError) as direct:
         yaml.safe_load(bad)
-    assert type(cached.value) is type(direct.value)
+    assert cached.type is direct.type
     assert cached.value.problem_mark.index == direct.value.problem_mark.index
     assert cached.value.problem_mark.line == direct.value.problem_mark.line
 

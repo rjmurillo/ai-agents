@@ -8,6 +8,7 @@ import subprocess
 import sys
 import textwrap
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -40,7 +41,8 @@ EXIT_ERROR = mod.EXIT_ERROR
 EXIT_VIOLATIONS = mod.EXIT_VIOLATIONS
 get_diff_line_numbers = mod.get_diff_line_numbers
 get_base_file_line_count = mod.get_base_file_line_count
-_parse_hunk_header = mod._parse_hunk_header
+core = sys.modules["scan_principles_core"]
+_parse_hunk_header = core._parse_hunk_header
 _filter_violations_for_diff = mod._filter_violations_for_diff
 _lint_file_rules = mod._lint_file_rules
 has_suppression = mod.has_suppression
@@ -672,14 +674,14 @@ class TestGetDiffFiles(DiffFileSelectionContract):
             stdout="z.py\na.py\nm.py\n",
         )
         with (
-            patch.object(mod, "_git_root", return_value="/repo"),
-            patch.object(mod.subprocess, "run", return_value=completed),
+            patch.object(core, "git_root", return_value="/repo"),
+            patch.object(subprocess, "run", return_value=completed),
         ):
             result = get_diff_files("main")
         assert result == ["/repo/a.py", "/repo/m.py", "/repo/z.py"]
 
     def test_raises_when_git_missing(self) -> None:
-        with patch.object(mod.subprocess, "run", side_effect=FileNotFoundError):
+        with patch.object(subprocess, "run", side_effect=FileNotFoundError):
             with pytest.raises(RuntimeError):
                 get_diff_files("main")
 
@@ -701,18 +703,23 @@ class TestGetDiffFiles(DiffFileSelectionContract):
         with pytest.raises(ValueError):
             get_diff_files("")
 
-    def test_drops_traversal_paths(self) -> None:
-        completed = subprocess.CompletedProcess(
-            args=[],
-            returncode=0,
-            stdout="changed.py\n../escape.py\nfoo/../bar.py\n",
-        )
+    def test_drops_traversal_paths(self, tmp_path: Path) -> None:
+        names = "changed.py\n../escape.py\nfoo/../bar.py\n"
         with (
-            patch.object(mod, "_git_root", return_value="/repo"),
-            patch.object(mod.subprocess, "run", return_value=completed),
+            patch.object(core, "git_root", return_value=str(tmp_path)),
+            patch.object(core, "run_git", return_value=names),
         ):
             result = get_diff_files("main")
-        assert result == ["/repo/changed.py"]
+        assert result == [str(tmp_path / "changed.py")]
+
+
+def test_git_root_uses_the_requested_directory(tmp_path: Path) -> None:
+    make_repo_with_diff(tmp_path)
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    root = mod.git_root(cwd=str(nested))
+    if Path(root) != tmp_path.resolve():
+        pytest.fail(f"git resolved {nested} to the wrong worktree: {root}")
 
 
 class TestMainDiffScope:
@@ -863,20 +870,19 @@ class TestGetDiffLineNumbersTasteLints:
         assert key.endswith("changed.py")
         assert 1 in result[key]
 
-    def test_traversal_path_excluded(self) -> None:
+    def test_traversal_path_excluded(self, tmp_path: Path) -> None:
+        # An unsafe file between two valid files must not inherit either line set.
         diff_text = (
-            "diff --git a/../escape.py b/../escape.py\n"
-            "--- a/../escape.py\n"
-            "+++ b/../escape.py\n"
-            "@@ -0,0 +1 @@\n"
-            "+bad\n"
+            "+++ b/first.py\n@@ -0,0 +1 @@\n+first\n"
+            "+++ b/../escape.py\n@@ -0,0 +2 @@\n+bad\n"
+            "+++ b/last.py\n@@ -0,0 +3 @@\n+last\n"
         )
         with (
-            patch.object(mod, "_git_root", return_value="/repo"),
-            patch.object(mod, "_run_git_diff", return_value=diff_text),
+            patch.object(core, "git_root", return_value=str(tmp_path)),
+            patch.object(core, "_run_git_diff", return_value=diff_text),
         ):
             result = get_diff_line_numbers("main")
-        assert result == {}
+        assert result == {str(tmp_path / "first.py"): {1}, str(tmp_path / "last.py"): {3}}
 
 
 class TestGetBaseFileLineCount:
@@ -951,6 +957,94 @@ class TestFilterViolationsForDiff:
         assert any(v.file == big for v in result_no_filter.violations), (
             "without filtering, big.py file-size violation must be present"
         )
+
+
+class TestFileLevelViolationAgainstBase:
+    """Tests for the file-level (line 0) branch of _filter_violations_for_diff."""
+
+    @staticmethod
+    def _file_level(path: Path) -> Any:
+        return Violation(
+            rule="file-size",
+            severity="warning",
+            file=str(path),
+            line=0,
+            message="msg",
+            remediation="fix",
+        )
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            FileNotFoundError("git"),
+            subprocess.TimeoutExpired(cmd="git", timeout=30),
+            subprocess.CalledProcessError(returncode=128, cmd="git"),
+            PermissionError("denied"),
+        ],
+        ids=["git-missing", "timeout", "nonzero-exit", "os-error"],
+    )
+    def test_base_read_failure_counts_as_empty_base(self, tmp_path: Path, error: Exception) -> None:
+        target = tmp_path / "f.py"
+        target.write_text("a\n", encoding="utf-8")
+        violation = self._file_level(target)
+        with (
+            patch.object(mod, "git_root", return_value=str(tmp_path)),
+            patch.object(subprocess, "run", side_effect=error),
+        ):
+            kept = _filter_violations_for_diff(
+                [violation], str(target), {str(target): set()}, "main"
+            )
+        if kept != [violation]:
+            pytest.fail(f"expected the violation kept, got {kept!r}")
+
+    def test_root_failure_counts_as_empty_base(self, tmp_path: Path) -> None:
+        target = tmp_path / "f.py"
+        target.write_text("a\n", encoding="utf-8")
+        violation = self._file_level(target)
+        with patch.object(mod, "git_root", side_effect=RuntimeError("no repo")):
+            kept = _filter_violations_for_diff(
+                [violation], str(target), {str(target): set()}, "main"
+            )
+        if kept != [violation]:
+            pytest.fail(f"expected the violation kept, got {kept!r}")
+
+    def test_relpath_value_error_counts_as_empty_base(self, tmp_path: Path) -> None:
+        target = tmp_path / "f.py"
+        target.write_text("a\n", encoding="utf-8")
+        violation = self._file_level(target)
+        with (
+            patch.object(mod, "git_root", return_value=str(tmp_path)),
+            patch.object(mod.os.path, "relpath", side_effect=ValueError("other drive")),
+        ):
+            kept = _filter_violations_for_diff(
+                [violation], str(target), {str(target): set()}, "main"
+            )
+        if kept != [violation]:
+            pytest.fail(f"expected the violation kept, got {kept!r}")
+
+    @pytest.mark.parametrize(
+        ("base_text", "kept_count"),
+        [("a\n", 1), ("a\nb\n", 0), ("a\nb\nc\n", 0)],
+        ids=["base-shorter", "base-equal", "base-longer"],
+    )
+    def test_kept_only_when_file_grew_past_base(
+        self, tmp_path: Path, base_text: str, kept_count: int
+    ) -> None:
+        target = tmp_path / "f.py"
+        target.write_text("a\nb\n", encoding="utf-8")
+        violation = self._file_level(target)
+        completed = subprocess.CompletedProcess(args=[], returncode=0, stdout=base_text)
+        with (
+            patch.object(mod, "git_root", return_value=str(tmp_path)),
+            patch.object(subprocess, "run", return_value=completed) as run,
+        ):
+            kept = _filter_violations_for_diff(
+                [violation], str(target), {str(target): set()}, "main"
+            )
+        if kept != [violation][:kept_count]:
+            pytest.fail(f"unexpected result {kept!r} for base text {base_text!r}")
+        if run.call_args.args[0] != ["git", "show", "main:f.py"]:
+            pytest.fail(f"unexpected git argv {run.call_args.args[0]!r}")
 
 
 class TestDiffScopeLineFilteringTasteLints:

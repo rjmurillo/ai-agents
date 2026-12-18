@@ -411,14 +411,14 @@ def test_scanner_project_lock_pins_the_action_wheel() -> None:
     """
     lock = (REPO_ROOT / gate.SCANNER_PROJECT / "uv.lock").read_text(encoding="utf-8")
     # Upstream scanner-version.txt and scanner-sha256.txt at the action SHA:
-    # https://github.com/hashgraph-online/ai-plugin-scanner-action/tree/9a6d9e4f69118302d3d0b3013ec7a78c1ed52ea9
-    assert 'name = "plugin-scanner"\nversion = "3.61.0"' in lock
-    assert "8e7dcb7dd1e72fcac77cce2781eacc44ee57c770ce230cdcd8f454afc32ff22a" in lock
+    # https://github.com/hashgraph-online/ai-plugin-scanner-action/tree/66a786b6ae4d10838e8e019102e2313e59909e28
+    assert 'name = "plugin-scanner"\nversion = "3.62.0"' in lock
+    assert "3175249e7820532c65f002374e67a7f709810672824ec64e5b63e754f41009a4" in lock
     # A waiver must stay a dated cutoff, never `false`, so later scanner
     # releases stay under the 7-day exclude-newer cooldown.
     assert "plugin-scanner = false" not in lock
     workflow = (REPO_ROOT / ".github" / "workflows" / "plugin-scanner.yml").read_text(
         encoding="utf-8"
     )
-    assert "ai-plugin-scanner-action@9a6d9e4f69118302d3d0b3013ec7a78c1ed52ea9" in workflow
+    assert "ai-plugin-scanner-action@66a786b6ae4d10838e8e019102e2313e59909e28" in workflow
     assert "min_score: 80" in workflow

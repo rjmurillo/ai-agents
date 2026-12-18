@@ -230,6 +230,7 @@ def test_taste_names_the_added_file_first_among_many_touched_existing_offenders(
     linter.parent.mkdir(parents=True)
     repo_root = Path(__file__).resolve().parents[2]
     shutil.copy(repo_root / _LINTER_RELATIVE, linter)
+    shutil.copy((repo_root / _LINTER_RELATIVE).with_name("scan_principles_core.py"), linter.parent)
     # The linter's ADR-047 bootstrap imports hook_utilities from <root>/lib.
     for package in ("hook_utilities",):
         shutil.copytree(

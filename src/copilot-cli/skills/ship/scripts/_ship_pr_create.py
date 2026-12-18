@@ -31,6 +31,7 @@ else:
     Halt = detect_mod.Halt
 
 PR_TIMEOUT_SECONDS = 180  # the PR create's own cap; off Windows a timeout kills its group
+_GH_AUTH_EXIT = 4  # gh's own exit code for an auth error
 _RERUN_NOTE = "rerun publish; it detects an existing PR"
 _GITHUB_PR_URL_RE = re.compile(r"https://[^\s/]+/[^\s/]+/[^\s/]+/pull/(\d+)")
 
@@ -46,7 +47,7 @@ def _create_halt(done: common.Completed) -> Halt:
         The mapped halt, with the rerun note for a timeout.
     """
     halt = detect_mod.query_halt("pr-create-failed", done)
-    if done.returncode != 124:
+    if done.returncode != common.TIMEOUT_CODE:
         return halt
     return Halt(halt.reason, halt.code, f"{halt.detail} ({_RERUN_NOTE})")
 
@@ -73,10 +74,11 @@ def _create_github(
     if not helper.is_file():
         return result.stop("pr-create-failed", common.EXIT_CONFIG, "new_pr.py not found")
     argv = [sys.executable, "-I", str(helper), "--title", args.title, "--base", ctx.base]
-    if common.on_windows():
-        argv.extend(["--body", body.read_text(encoding="utf-8")])
-    else:
-        argv.extend(["--body-file", str(body)])
+    argv.extend(
+        ["--body", body.read_text(encoding="utf-8")]
+        if common.on_windows()
+        else ["--body-file", str(body)]
+    )
     if args.draft:
         argv.append("--draft")
     done = _run_create(argv, ctx)
@@ -90,9 +92,9 @@ def _create_github(
         halt = _create_halt(done)
         # new_pr.py exits 2 on its own config error. Any other code is gh's,
         # and gh uses 1 for an API error and 4 for an auth error.
-        if done.returncode == 4 or halt.code == common.EXIT_AUTH:
+        if done.returncode == _GH_AUTH_EXIT or halt.code == common.EXIT_AUTH:
             return result.stop("auth-failed", common.EXIT_AUTH, halt.detail)
-        code = common.EXIT_CONFIG if done.returncode == 2 else halt.code
+        code = common.EXIT_CONFIG if done.returncode == common.EXIT_CONFIG else halt.code
         return result.stop(halt.reason, code, halt.detail)
     result.add("PR", f"host=github number={match.group(1)} url={match.group(0)}")
     return result.next("discharge")

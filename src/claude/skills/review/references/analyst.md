@@ -42,9 +42,9 @@ keeps that change from passing on absent evidence. See
 
 ## Reference Material
 
-Ground quality findings in the project's reasoning artifacts. All paths are under `.claude/` and ship with vendored installs:
+Ground quality findings in the project's reasoning artifacts. All paths are under `.claude/` and ship with vendored installs. A file named with its skill is in that skill; skip it when that skill is not installed:
 
-- Falsifiability (`.claude/skills/decision-critic/references/critical-thinking-falsifiability.md`): apply when a claim is asserted without a measurable success criterion. A "more maintainable" or "faster" claim with no metric, baseline, or failure condition is unfalsifiable; flag it as a finding and treat the benefit as unverified rather than accepting it on faith.
+- Falsifiability (the `decision-critic` skill's `references/critical-thinking-falsifiability.md`): apply when a claim is asserted without a measurable success criterion. A "more maintainable" or "faster" claim with no metric, baseline, or failure condition is unfalsifiable; flag it as a finding and treat the benefit as unverified rather than accepting it on faith.
 
 ## Analysis Focus Areas
 
