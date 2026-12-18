@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "repo": {"owner": "rjmurillo", "name": "ai-agents"},
+  "label": "friction",
+  "ledger": {"label": "friction-judge", "title": "Friction judge ledger"},
+  "cadence": {"initial_minutes": 360, "backoff_factor": 2, "max_minutes": 10080},
+  "window": {"first_cycle_hours": 168, "max_hours": 336},
+  "thresholds": {
+    "hub_error_min_count": 10,
+    "hub_failover_min_retries": 50,
+    "spend_multiplier": 1000,
+    "spend_min_tokens": 100000000,
+    "actions_min_failures": 3,
+    "actions_min_failure_rate": 0.25,
+    "transcript_min_sessions": 3,
+    "transcript_min_occurrences": 5
+  },
+  "sources": {
+    "hub": {
+      "url_env": "HUB_CLICKHOUSE_URL",
+      "password_env": "HUB_CLICKHOUSE_READER_PASSWORD",
+      "password_file_env": "HUB_CLICKHOUSE_READER_PASSWORD_FILE"
+    },
+    "actions": {"branch": "main"},
+    "transcripts": {
+      "root_env": "CLAUDE_CONFIG_DIR",
+      "slug_contains": ["ai-agents"],
+      "exclude_branch_prefixes": ["feat/replay-"],
+      "exclude_cwd_patterns": ["/trial-[0-9]+/"]
+    }
+  },
+  "scorers": [
+    {
+      "name": "factory-efficiency",
+      "rubric": ".project-toolkit/operations/friction-judge/scorers/factory-efficiency.md",
+      "passing_score": 0.5,
+      "sampling_rate": 0.1,
+      "max_sessions": 4,
+      "model": "sonnet",
+      "self_improvement": false
+    }
+  ]
+}
