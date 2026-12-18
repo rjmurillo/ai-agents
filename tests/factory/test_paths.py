@@ -338,23 +338,83 @@ def test_blueprint_outside_the_repository_is_a_config_error(tmp_path: Path) -> N
     check_equal(excinfo.value.code, EXIT_CONFIG, "code")
 
 
-def test_resolve_trusted_ref_accepts_a_remote_tracking_ref(tmp_path: Path) -> None:
-    init_repo(tmp_path)
-    git(tmp_path, "update-ref", "refs/remotes/origin/main", "refs/heads/main")
-    check_equal(
-        loop_paths.resolve_trusted_ref("origin/main", tmp_path),
-        "refs/remotes/origin/main",
-        "full name",
-    )
+def _with_origin(repo: Path) -> str:
+    init_repo(repo)
+    git(repo, "update-ref", "refs/remotes/origin/main", "refs/heads/main")
+    git(repo, "update-ref", "refs/remotes/origin/feature", "refs/heads/main")
+    return git(repo, "rev-parse", "refs/heads/main")
 
 
-@pytest.mark.parametrize("ref", ["main", "HEAD", "nope", "refs/heads/main"])
+def test_resolve_trusted_ref_accepts_only_origin_main(tmp_path: Path) -> None:
+    sha = _with_origin(tmp_path)
+    for ref in ("origin/main", "refs/remotes/origin/main"):
+        check_equal(loop_paths.resolve_trusted_ref(ref, tmp_path), sha, ref)
+
+
+@pytest.mark.parametrize(
+    "ref",
+    ["main", "HEAD", "nope", "refs/heads/main", "origin/feature", "refs/remotes/origin/feature"],
+)
 def test_resolve_trusted_ref_refuses_anything_else(tmp_path: Path, ref: str) -> None:
-    init_repo(tmp_path)
-    git(tmp_path, "update-ref", "refs/remotes/origin/main", "refs/heads/main")
-    with pytest.raises(LoopError, match="is not a ref under") as excinfo:
+    _with_origin(tmp_path)
+    with pytest.raises(LoopError, match="does not resolve to") as excinfo:
         loop_paths.resolve_trusted_ref(ref, tmp_path)
     check_equal(excinfo.value.code, EXIT_CONFIG, "code")
+
+
+def _remote(repo: Path, remote: Path) -> str:
+    init_repo(repo)
+    git(remote.parent, "init", "-q", "--bare", "-b", "main", remote.name)
+    git(repo, "remote", "add", "origin", str(remote))
+    git(repo, "push", "-q", "origin", "main")
+    return git(repo, "rev-parse", "refs/heads/main")
+
+
+def test_remote_main_sha_reads_the_remote_branch(tmp_path: Path) -> None:
+    repo = tmp_path / "work"
+    repo.mkdir()
+    sha = _remote(repo, tmp_path / "remote.git")
+    check_equal(loop_paths.remote_main_sha(repo), sha, "remote sha")
+
+
+def test_remote_main_sha_fails_without_a_remote(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    with pytest.raises(LoopError, match="ls-remote failed") as excinfo:
+        loop_paths.remote_main_sha(tmp_path)
+    check_equal(excinfo.value.code, EXIT_EXTERNAL, "code")
+
+
+def test_remote_main_sha_fails_when_the_remote_has_no_main(tmp_path: Path) -> None:
+    repo = tmp_path / "work"
+    repo.mkdir()
+    init_repo(repo)
+    remote = tmp_path / "remote.git"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", remote.name)
+    git(repo, "remote", "add", "origin", str(remote))
+    with pytest.raises(LoopError, match="did not report") as excinfo:
+        loop_paths.remote_main_sha(repo)
+    check_equal(excinfo.value.code, EXIT_EXTERNAL, "code")
+
+
+def test_verified_trusted_sha_returns_the_remote_sha(tmp_path: Path) -> None:
+    repo = tmp_path / "work"
+    repo.mkdir()
+    sha = _remote(repo, tmp_path / "remote.git")
+    git(repo, "update-ref", "refs/remotes/origin/main", sha)
+    check_equal(loop_paths.verified_trusted_sha("origin/main", repo), sha, "verified sha")
+
+
+def test_verified_trusted_sha_refuses_a_repointed_local_ref(tmp_path: Path) -> None:
+    repo = tmp_path / "work"
+    repo.mkdir()
+    sha = _remote(repo, tmp_path / "remote.git")
+    git(repo, "update-ref", "refs/remotes/origin/main", sha)
+    write(repo, "later.txt")
+    later = commit(repo, "local only")
+    git(repo, "update-ref", "refs/remotes/origin/main", later)
+    with pytest.raises(LoopError, match="run git fetch origin") as excinfo:
+        loop_paths.verified_trusted_sha("origin/main", repo)
+    check_equal(excinfo.value.code, EXIT_LOGIC, "code")
 
 
 def test_resolve_trusted_ref_rejects_an_option_like_ref(tmp_path: Path) -> None:

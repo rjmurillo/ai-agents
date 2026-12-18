@@ -8,7 +8,14 @@ import pytest
 
 from scripts.factory import improvement_loop as cli
 from scripts.factory import loop_paths
-from scripts.factory.loop_core import EXIT_CONFIG, EXIT_LOGIC, EXIT_OK, JsonObject
+from scripts.factory.loop_core import (
+    EXIT_CONFIG,
+    EXIT_EXTERNAL,
+    EXIT_LOGIC,
+    EXIT_OK,
+    JsonObject,
+    LoopError,
+)
 from tests.factory.factory_helpers import check_contains, check_equal, check_in, git, printed
 from tests.factory.paths_helpers import (
     BLUEPRINT_REL,
@@ -36,7 +43,13 @@ def _check(
     return _check_ref(capsys, monkeypatch, repo, base, TRUSTED)
 
 
-def _check_ref(
+def _stub_remote(monkeypatch: pytest.MonkeyPatch, repo: Path, reported: str | None = None) -> None:
+    """Make ``ls-remote`` report ``reported``, or the local main when none is given."""
+    sha = reported or git(repo, "rev-parse", "refs/heads/main")
+    monkeypatch.setattr(loop_paths, "remote_main_sha", lambda _cwd: sha)
+
+
+def _run_check(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
     repo: Path,
@@ -47,6 +60,17 @@ def _check_ref(
     monkeypatch.setattr(loop_paths, "REPO_ROOT", repo)
     code = cli.main(["check-paths", "--base", base, "--trusted-ref", trusted_ref])
     return code, printed(capsys)
+
+
+def _check_ref(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    repo: Path,
+    base: str,
+    trusted_ref: str,
+) -> tuple[int, JsonObject]:
+    _stub_remote(monkeypatch, repo)
+    return _run_check(capsys, monkeypatch, repo, base, trusted_ref)
 
 
 def _offending(out: JsonObject) -> list[JsonObject]:
@@ -78,9 +102,9 @@ def test_fix_diff_touching_a_protected_path_exits_one(
         "offending",
     )
     check_equal(out["checked"], {"branch": 2, "eval-commits": 0}, "checked")
-    check_equal(
-        out["protected_from"], f"refs/remotes/origin/main:{BLUEPRINT_REL}", "protected_from"
-    )
+    main_sha = git(tmp_path, "rev-parse", "refs/heads/main")
+    check_equal(out["protected_from"], f"{main_sha}:{BLUEPRINT_REL}", "protected_from")
+    check_equal(out["trusted_sha"], main_sha, "trusted_sha")
     check_equal(out["trusted_ref"], TRUSTED, "trusted_ref")
 
 
@@ -304,7 +328,7 @@ def test_a_commit_id_as_the_trusted_ref_exits_two(
     head = git(tmp_path, "rev-parse", "HEAD")
     code, out = _check_ref(capsys, monkeypatch, tmp_path, base, head)
     check_equal(code, EXIT_CONFIG, "exit code")
-    check_contains(str(out["error"]), "is not a ref under refs/remotes/origin/")
+    check_contains(str(out["error"]), "does not resolve to refs/remotes/origin/main")
 
 
 def test_a_local_branch_named_like_the_remote_ref_exits_two(
@@ -314,7 +338,7 @@ def test_a_local_branch_named_like_the_remote_ref_exits_two(
     git(tmp_path, "branch", TRUSTED, "HEAD")
     code, out = _check(capsys, monkeypatch, tmp_path, base)
     check_equal(code, EXIT_CONFIG, "exit code")
-    check_contains(str(out["error"]), "is not a ref under refs/remotes/origin/")
+    check_contains(str(out["error"]), "does not resolve to refs/remotes/origin/main")
 
 
 def test_the_attack_is_caught_with_the_real_trusted_ref(
@@ -425,3 +449,46 @@ def test_a_conflicting_merge_with_the_trusted_ref_exits_one(
     code, out = _check(capsys, monkeypatch, tmp_path, base)
     check_equal(code, EXIT_LOGIC, "exit code")
     check_contains(str(out["error"]), "must be rebuilt")
+
+
+def test_origin_feature_exits_two(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base = _attack_branch(tmp_path)
+    git(tmp_path, "update-ref", "refs/remotes/origin/feature", "HEAD")
+    code, out = _check_ref(capsys, monkeypatch, tmp_path, base, "origin/feature")
+    check_equal(code, EXIT_CONFIG, "exit code")
+    check_contains(str(out["error"]), "does not resolve to refs/remotes/origin/main")
+
+
+def test_a_repointed_local_origin_main_exits_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base = _attack_branch(tmp_path)
+    remote_sha = git(tmp_path, "rev-parse", "refs/heads/main")
+    git(tmp_path, "checkout", "-q", "main")
+    write(tmp_path, "later.txt")
+    commit(tmp_path, "local main moves past the remote")
+    git(tmp_path, "checkout", "-q", "feature")
+    _stub_remote(monkeypatch, tmp_path, remote_sha)
+    code, out = _run_check(capsys, monkeypatch, tmp_path, base, TRUSTED)
+    check_equal(code, EXIT_LOGIC, "exit code")
+    check_equal(
+        out["error"], "local origin/main differs from the remote; run git fetch origin", "error"
+    )
+
+
+def test_a_failing_ls_remote_exits_three(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base = _attack_branch(tmp_path)
+    git(tmp_path, "update-ref", f"refs/remotes/{TRUSTED}", "refs/heads/main")
+
+    def fail(_cwd: Path) -> str:
+        raise LoopError(EXIT_EXTERNAL, "git ls-remote failed: offline")
+
+    monkeypatch.setattr(loop_paths, "remote_main_sha", fail)
+    monkeypatch.setattr(loop_paths, "REPO_ROOT", tmp_path)
+    code = cli.main(["check-paths", "--base", base, "--trusted-ref", TRUSTED])
+    check_equal(code, EXIT_EXTERNAL, "exit code")
+    check_contains(str(printed(capsys)["error"]), "ls-remote failed")

@@ -15,6 +15,9 @@ Goal: apply the fix and measure it with the frozen eval.
    path. It also fails when the eval commits differ from their merge base with
    `origin/main` on any path outside `evals/`. It fails (exit 1) when that merge
    conflicts: rebuild the branch from the eval commit on current `origin/main`.
-   Each offender names the diff it came from.
+   It accepts only `origin/main`, and only when `git ls-remote origin refs/heads/main`
+   reports the same commit as the local ref. If it exits 1 with "run git fetch
+   origin", run `git fetch origin` and check again. Exit 3 means the remote is
+   unreachable. Each offender names the diff it came from.
 4. Run the same eval command, case set, model pin, and repetitions as the
    baseline. Record the commit SHA, the value, and the run count.

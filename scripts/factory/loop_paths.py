@@ -2,8 +2,10 @@
 
 The protected list comes from the blueprint committed at the trusted ref itself
 (default ``origin/main``), never from the working tree, ``--base`` or a merge base.
-The trusted ref must be a remote-tracking ref under ``refs/remotes/origin/``, so a
-caller cannot name its own commit or branch. CI enforcement is out of scope.
+The trusted ref must resolve to exactly ``refs/remotes/origin/main``, and its commit
+must equal the one ``git ls-remote origin refs/heads/main`` reports. That commit id,
+not the ref name, feeds every later git call, so neither a pushed branch nor a repointed
+local ref can supply the list. CI enforcement is out of scope.
 Every range is a tree diff, so the content a merge commit adds is visible. Two
 checks run:
 
@@ -49,7 +51,11 @@ SOURCE_BRANCH = "branch"
 SOURCE_EVAL = "eval-commits"
 OUTSIDE_EVALS = "outside evals/**"
 GIT_ERROR_RC = 1
-TRUSTED_PREFIX = "refs/remotes/origin/"
+TRUSTED_REF = "refs/remotes/origin/main"
+REMOTE_NAME = "origin"
+REMOTE_BRANCH = "refs/heads/main"
+STALE_MESSAGE = "local origin/main differs from the remote; run git fetch origin"
+SHA_RE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 CONFLICT_REASON = "the merge conflicts, so the branch must be rebuilt on the current trusted ref"
 
 PROTECTED_SCHEMA: JsonObject = {
@@ -203,28 +209,73 @@ def require_strict_ancestor(base: str, cwd: Path) -> str:
 
 
 def resolve_trusted_ref(ref: str, cwd: Path) -> str:
-    """Resolve ``ref`` to its full name and accept only a remote-tracking ref of origin.
+    """Resolve ``ref`` and accept only the exact name ``refs/remotes/origin/main``.
 
-    A caller must not name its own commit or branch as the source of the protected list.
     ``git rev-parse --symbolic-full-name`` prints the ref a name resolves to, so a local
     branch called ``origin/main`` resolves to ``refs/heads/origin/main`` and is refused.
+    So is ``origin/feature`` and a commit id.
 
     Args:
         ref: The ``--trusted-ref`` value.
         cwd: The repository directory.
 
     Returns:
-        The full ref name, under ``refs/remotes/origin/``.
+        The commit id the local ref points at.
 
     Raises:
-        LoopError: Exit 2 when ``ref`` is not a remote-tracking ref of origin.
+        LoopError: Exit 2 when ``ref`` does not resolve to exactly ``TRUSTED_REF``,
+            exit 3 when git cannot read the commit.
     """
     _check_ref(ref)
     result = git(cwd, "rev-parse", "--symbolic-full-name", ref)
-    full = result.stdout.strip()
-    if result.returncode or not full.startswith(TRUSTED_PREFIX):
-        raise LoopError(EXIT_CONFIG, f"trusted ref {ref!r} is not a ref under {TRUSTED_PREFIX}")
-    return full
+    if result.returncode or result.stdout.strip() != TRUSTED_REF:
+        raise LoopError(EXIT_CONFIG, f"trusted ref {ref!r} does not resolve to {TRUSTED_REF}")
+    return _rev_parse(TRUSTED_REF, cwd)
+
+
+def remote_main_sha(cwd: Path) -> str:
+    """Ask the remote for the commit its ``main`` branch points at.
+
+    Args:
+        cwd: The repository directory.
+
+    Returns:
+        The commit id from ``git ls-remote origin refs/heads/main``.
+
+    Raises:
+        LoopError: Exit 3 when ls-remote fails or prints no matching commit.
+    """
+    result = git(cwd, "ls-remote", REMOTE_NAME, REMOTE_BRANCH)
+    if result.returncode:
+        raise LoopError(EXIT_EXTERNAL, f"git ls-remote failed: {result.stderr.strip()}")
+    fields = [line.split() for line in result.stdout.splitlines()]
+    shas = [
+        parts[0] for parts in fields if parts[1:] == [REMOTE_BRANCH] and SHA_RE.fullmatch(parts[0])
+    ]
+    if not shas:
+        raise LoopError(EXIT_EXTERNAL, f"{REMOTE_NAME} did not report {REMOTE_BRANCH}")
+    return shas[0]
+
+
+def verified_trusted_sha(ref: str, cwd: Path) -> str:
+    """Return the trusted commit id after the local ref matched the remote.
+
+    Args:
+        ref: The ``--trusted-ref`` value.
+        cwd: The repository directory.
+
+    Returns:
+        The commit id the remote reports for ``main``.
+
+    Raises:
+        LoopError: Exit 2 for a wrong ref name, exit 1 when the local ref differs from
+            the remote, exit 3 when the remote cannot be read.
+    """
+    local = resolve_trusted_ref(ref, cwd)
+    remote = remote_main_sha(cwd)
+    if local != remote:
+        raise LoopError(EXIT_LOGIC, STALE_MESSAGE)
+    return remote
 
 
 def _tree_diff(cwd: Path, *revs: str) -> list[str]:
@@ -363,7 +414,7 @@ def find_non_eval_paths(paths: Sequence[str]) -> list[JsonObject]:
 
 
 def cmd_check_paths(args: argparse.Namespace) -> tuple[int, JsonObject]:
-    trusted = resolve_trusted_ref(args.trusted_ref, REPO_ROOT)
+    trusted = verified_trusted_sha(args.trusted_ref, REPO_ROOT)
     patterns = load_protected_paths(trusted, args.blueprint, REPO_ROOT)
     base = require_strict_ancestor(args.base, REPO_ROOT)
     merge_base = resolve_merge_base(trusted, base, REPO_ROOT)
@@ -377,6 +428,7 @@ def cmd_check_paths(args: argparse.Namespace) -> tuple[int, JsonObject]:
     payload: JsonObject = {
         "base": base,
         "trusted_ref": args.trusted_ref,
+        "trusted_sha": trusted,
         "merge_base": merge_base,
         "expected_tree": tree,
         "protected_from": f"{trusted}:{blueprint_repo_path(args.blueprint)}",
