@@ -5,7 +5,7 @@ from __future__ import annotations
 import io
 import json
 import re
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 import validate_issue
@@ -25,6 +25,9 @@ from friction_bodies import (
 
 from tests.lib.expectations import expect, expect_equal
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 
 def _errors(body: str) -> list[str]:
     result = validate_issue.validate(body)
@@ -39,15 +42,15 @@ def _has_error(errors: list[str], pattern: str) -> bool:
 def test_measured_body_passes_with_friction_label() -> None:
     result = validate_issue.validate(VALID_MEASURED)
     expect_equal(result.errors, [])
-    expect_equal(result.valid, True)
-    expect_equal(result.unmeasured, False)
+    expect(result.valid, "body should be valid")
+    expect(not result.unmeasured, "cost is measured")
     expect_equal(result.labels, ["friction"])
 
 
 def test_unmeasured_body_passes_with_unmeasured_label() -> None:
     result = validate_issue.validate(VALID_UNMEASURED)
     expect_equal(result.errors, [])
-    expect_equal(result.unmeasured, True)
+    expect(result.unmeasured, "cost is unmeasured")
     expect_equal(result.labels, ["friction", "friction:unmeasured"])
 
 
@@ -322,14 +325,14 @@ def test_cli_valid_body_exits_zero_and_prints_json(
     payload = json.loads(capsys.readouterr().out)
     expect_equal(code, 0)
     expect_equal(payload["labels"], ["friction", "friction:unmeasured"])
-    expect_equal(payload["valid"], True)
+    expect(payload["valid"], "valid flag")
 
 
 def test_cli_invalid_body_exits_one(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     code = validate_issue.main(["--body-file", _write(tmp_path, ISSUE_8207)])
     payload = json.loads(capsys.readouterr().out)
     expect_equal(code, 1)
-    expect_equal(payload["valid"], False)
+    expect(not payload["valid"], "valid flag")
 
 
 def test_cli_reads_stdin(
@@ -337,7 +340,7 @@ def test_cli_reads_stdin(
 ) -> None:
     monkeypatch.setattr("sys.stdin", io.StringIO(VALID_MEASURED))
     expect_equal(validate_issue.main(["--body-file", "-"]), 0)
-    expect_equal(json.loads(capsys.readouterr().out)["valid"], True)
+    expect(json.loads(capsys.readouterr().out)["valid"], "valid flag")
 
 
 def test_cli_missing_file_is_usage_error(tmp_path: Path) -> None:

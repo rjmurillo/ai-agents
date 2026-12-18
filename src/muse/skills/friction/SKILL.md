@@ -45,7 +45,7 @@ read_state.py --issue N                       prints {"state","blocked_by","labe
 ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/friction/scripts/validate_issue.py --body-file body.md; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 ```
 
-`gh_runner.py` is the shared helper that runs the github skill's issue scripts through the same launcher. Swap `validate_issue.py --body-file body.md` for `file_issue.py --title "..." --body-file body.md --blocked-by 5` or `read_state.py --issue 7`. Write every argument inside the locator, before its closing `; fi`. Exit codes: 0 ok, 1 logic or invalid, 2 config or usage, 3 external.
+`gh_runner.py` is the shared helper that runs the github skill's issue scripts from the sibling skill directory. Swap `validate_issue.py --body-file body.md` for `file_issue.py --title "..." --body-file body.md --blocked-by 5` or `read_state.py --issue 7`. Write every argument inside the locator, before its closing `; fi`. Exit codes: 0 ok, 1 logic or invalid, 2 config or usage, 3 external.
 
 ## Process
 

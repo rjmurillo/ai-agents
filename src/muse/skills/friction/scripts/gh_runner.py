@@ -1,4 +1,4 @@
-"""Run the github skill's issue scripts through the plugin-root launcher.
+"""Run the github skill's issue scripts from the skill directory beside this one.
 
 Both ``file_issue.py`` and ``read_state.py`` call this module. The runner is a
 plain callable so tests inject a fake and never start a process.
@@ -9,8 +9,10 @@ Each github script answers with the skill envelope when called with
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
-import subprocess
+import runpy
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -27,8 +29,7 @@ ISSUE_SCRIPT_DIR = "skills/github/scripts/issue"
 SCRIPT_CONTEXT = "get_issue_context.py"
 SCRIPT_RELATIONSHIPS = "get_issue_relationships.py"
 SCRIPT_NEW_ISSUE = "new_issue.py"
-SCRIPT_TIMEOUT_SECONDS = 120
-# This file is <root>/skills/friction/scripts/gh_runner.py, and the launcher is <root>/lib/ptk_run.py.
+# This file is <root>/skills/friction/scripts/gh_runner.py, so the github skill sits beside it.
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -75,26 +76,43 @@ def parse_args(parser: argparse.ArgumentParser, argv: list[str] | None) -> argpa
         return EXIT_CONFIG if exc.code else EXIT_OK
 
 
-def default_runner(script: str, args: Sequence[str]) -> RunResult:
-    """Run ``skills/github/scripts/issue/<script>`` via ``lib/ptk_run.py``.
+def _exit_code(code: int | str | None) -> int:
+    """Map a ``SystemExit`` payload to an exit code, as the interpreter does.
 
     Returns:
-        The exit code and captured output. A timeout reads as an external failure.
+        0 for None, the integer itself, or 1 for any other payload.
     """
-    target = f"{ISSUE_SCRIPT_DIR}/{script}"
-    command = [sys.executable, str(PLUGIN_ROOT / "lib" / "ptk_run.py"), target, *args]
+    if code is None:
+        return EXIT_OK
+    return code if isinstance(code, int) else 1
+
+
+def default_runner(script: str, args: Sequence[str], root: Path = PLUGIN_ROOT) -> RunResult:
+    """Run ``skills/github/scripts/issue/<script>`` in this process and capture its output.
+
+    The script runs as ``__main__`` with the given argv. Its stdout, stderr, and
+    ``SystemExit`` code come back as the result, and ``sys.argv`` and ``sys.path``
+    are restored afterward. A script that cannot load reads as a config error.
+
+    Returns:
+        The exit code and the captured output.
+    """
+    target = root / ISSUE_SCRIPT_DIR / script
+    out, err = io.StringIO(), io.StringIO()
+    saved_argv, saved_path = sys.argv, list(sys.path)
+    sys.argv = [str(target), *args]
+    code = EXIT_OK
     try:
-        done = subprocess.run(
-            command,
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-            timeout=SCRIPT_TIMEOUT_SECONDS,
-        )
-    except subprocess.TimeoutExpired:
-        return RunResult(EXIT_EXTERNAL, "", f"timed out after {SCRIPT_TIMEOUT_SECONDS}s")
-    return RunResult(done.returncode, done.stdout, done.stderr)
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            runpy.run_path(str(target), run_name="__main__")
+    except SystemExit as exc:
+        code = _exit_code(exc.code)
+    except (OSError, ImportError, RuntimeError) as exc:
+        return RunResult(EXIT_CONFIG, "", f"{LAUNCHER_ERROR_PREFIX} cannot run {script}: {exc}")
+    finally:
+        sys.argv = saved_argv
+        sys.path[:] = saved_path
+    return RunResult(code, out.getvalue(), err.getvalue())
 
 
 def _failure_code(result: RunResult) -> int:

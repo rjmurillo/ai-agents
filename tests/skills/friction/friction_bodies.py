@@ -40,17 +40,24 @@ ROOT_CAUSE = "## Suspected root cause\n\nThe job cache key changes on every run.
 FIX_TARGET = "## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n"
 
 
-def build(
-    cost: str = MEASURED_COST,
-    evidence: str = EVIDENCE,
-    root_cause: str = ROOT_CAUSE,
-    fix_target: str = FIX_TARGET,
-    header: str = HEADER,
-    extra: str = "",
-) -> str:
-    """Join the schema v1 parts, each of which a test may swap or blank."""
-    parts = [header, cost, evidence, root_cause, fix_target, extra]
-    return "\n".join(part for part in parts if part)
+def build(**swaps: str) -> str:
+    """Join the schema v1 parts, each of which a test may swap or blank.
+
+    Keywords: header, cost, evidence, root_cause, fix_target, extra.
+
+    Returns:
+        The issue body.
+    """
+    parts = {
+        "header": HEADER,
+        "cost": MEASURED_COST,
+        "evidence": EVIDENCE,
+        "root_cause": ROOT_CAUSE,
+        "fix_target": FIX_TARGET,
+        "extra": "",
+    }
+    parts.update(swaps)
+    return "\n".join(part for part in parts.values() if part)
 
 
 VALID_MEASURED = build()

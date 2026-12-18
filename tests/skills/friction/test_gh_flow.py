@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import json
-import subprocess
-from collections.abc import Sequence
-from pathlib import Path
+import sys
+from typing import TYPE_CHECKING
 
 import file_issue
 import gh_runner
@@ -15,19 +14,21 @@ from friction_bodies import ISSUE_8207, VALID_MEASURED, VALID_UNMEASURED
 
 from tests.lib.expectations import expect, expect_equal
 
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
 
-def _envelope(data: object) -> str:
+
+def _envelope(data: dict) -> str:
     return json.dumps({"Success": True, "Data": data, "Error": None})
 
 
 class FakeRunner:
     """Record each call and answer from a per-script reply table."""
 
-    def __init__(
-        self, relationships: dict[str, object] | None = None, labels: list[str] | None = None
-    ) -> None:
+    def __init__(self, relationships: dict | None = None, labels: list[str] | None = None) -> None:
         self.calls: list[tuple[str, list[str]]] = []
-        default: dict[str, object] = {"blocked_by": [], "parent": None}
+        default: dict = {"blocked_by": [], "parent": None}
         self.relationships = relationships if relationships is not None else default
         self.labels = labels or []
         self.fail: dict[str, gh_runner.RunResult] = {}
@@ -36,7 +37,7 @@ class FakeRunner:
         self.calls.append((script, list(args)))
         if script in self.fail:
             return self.fail[script]
-        replies: dict[str, object] = {
+        replies: dict = {
             "new_issue.py": {"number": 42, "url": "https://example/42"},
             "set_issue_relationship.py": {"status": "linked"},
             "get_issue_relationships.py": self.relationships,
@@ -136,7 +137,7 @@ def test_dry_run_calls_nothing(tmp_path: Path, capsys: pytest.CaptureFixture[str
     runner = FakeRunner()
     expect_equal(_file(tmp_path, runner, "--dry-run"), 0)
     expect_equal(runner.calls, [])
-    expect_equal(json.loads(capsys.readouterr().out)["dry_run"], True)
+    expect(json.loads(capsys.readouterr().out)["dry_run"], "dry run flag missing")
 
 
 def test_create_failure_propagates_external_code(tmp_path: Path) -> None:
@@ -263,27 +264,58 @@ def test_call_json_rejects_bad_output() -> None:
             gh_runner.call_json(lambda _s, _a, r=result: r, "x.py", [])
 
 
-def test_default_runner_builds_launcher_command(monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: list[list[str]] = []
+def _script_tree(tmp_path: Path, body: str) -> Path:
+    issue_dir = tmp_path / gh_runner.ISSUE_SCRIPT_DIR
+    issue_dir.mkdir(parents=True)
+    (issue_dir / "fake.py").write_text(body, encoding="utf-8")
+    return tmp_path
 
-    def fake_run(command: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
-        seen.append(command)
-        return subprocess.CompletedProcess(command, 0, "out", "")
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    result = gh_runner.default_runner("new_issue.py", ["--title", "T"])
-    expect_equal(result, gh_runner.RunResult(0, "out", ""))
-    expect(seen[0][1].endswith("lib/ptk_run.py"), "launcher path")
-    expect_equal(seen[0][2:], ["skills/github/scripts/issue/new_issue.py", "--title", "T"])
-    expect(
-        (gh_runner.PLUGIN_ROOT / "lib" / "ptk_run.py").is_file(),
-        "launcher exists at the plugin root",
+def test_default_runner_runs_script_and_captures_output(tmp_path: Path) -> None:
+    body = (
+        "import sys\n"
+        "print('out ' + ' '.join(sys.argv[1:]))\n"
+        "print('err', file=sys.stderr)\n"
+        "if __name__ == '__main__':\n"
+        "    sys.exit(3)\n"
     )
+    root = _script_tree(tmp_path, body)
+    before = list(sys.argv)
+    result = gh_runner.default_runner("fake.py", ["--issue", "7"], root)
+    expect_equal(result, gh_runner.RunResult(3, "out --issue 7\n", "err\n"))
+    expect_equal(sys.argv, before)
 
 
-def test_default_runner_timeout_is_external(monkeypatch: pytest.MonkeyPatch) -> None:
-    def fake_run(command: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
-        raise subprocess.TimeoutExpired(command, 1)
+def test_default_runner_maps_exit_payloads(tmp_path: Path) -> None:
+    for payload, code in (("None", 0), ("2", 2), ("'boom'", 1)):
+        root = _script_tree(tmp_path / payload.strip("'"), f"raise SystemExit({payload})\n")
+        expect_equal(gh_runner.default_runner("fake.py", [], root).returncode, code)
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    expect_equal(gh_runner.default_runner("x.py", []).returncode, 3)
+
+def test_default_runner_missing_script_is_config_error(tmp_path: Path) -> None:
+    result = gh_runner.default_runner("absent.py", [], tmp_path)
+    expect_equal(result.returncode, 2)
+    expect(result.stderr.startswith(gh_runner.LAUNCHER_ERROR_PREFIX), "launcher prefix missing")
+
+
+def test_default_runner_import_error_is_config_error(tmp_path: Path) -> None:
+    root = _script_tree(tmp_path, "import module_that_does_not_exist\n")
+    expect_equal(gh_runner.default_runner("fake.py", [], root).returncode, 2)
+
+
+def test_default_runner_restores_sys_path(tmp_path: Path) -> None:
+    root = _script_tree(tmp_path, "import sys\nsys.path.insert(0, '/nowhere')\n")
+    before = list(sys.path)
+    gh_runner.default_runner("fake.py", [], root)
+    expect_equal(sys.path, before)
+
+
+def test_github_scripts_exist_where_the_runner_looks() -> None:
+    for script in (
+        "new_issue.py",
+        "set_issue_relationship.py",
+        "get_issue_relationships.py",
+        "get_issue_context.py",
+    ):
+        path = gh_runner.PLUGIN_ROOT / gh_runner.ISSUE_SCRIPT_DIR / script
+        expect(path.is_file(), f"missing github script: {path}")
