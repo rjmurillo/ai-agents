@@ -8,15 +8,24 @@ before the checks helper runs, so no authenticated call reaches that host.
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 import pytest
 
 from tests.skills.ship.conftest import git
 from tests.skills.ship.ship_helpers import invoke, values
+from tests.skills.ship.test_ship_devin_findings import _env_calls
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+EXIT_OK = 0
+EXIT_EXTERNAL = 3
+STOPPED = "STOP: checks-query-failed"
+PASSED = "pipeline=PASS pr=41"
 
 GITHUB_ORIGIN = "https://github.com/o/r.git"
-GREEN = {"stdout": json.dumps({"Data": {"RequiredState": "SUCCESS", "AllPassing": True}}) + "\n"}
 
 RUNS, HALTS, HALTS_FIRST = "runs", "halts", "halts-before-any-read"
 
@@ -74,58 +83,90 @@ CASES = {
 }
 
 
-def _env_calls(fakes, prog: str) -> list[str | None]:
-    """Return the GH_HOST each call of ``prog`` saw."""
-    path = Path(f"{fakes.log}.env")
-    if not path.exists():
-        return []
-    entries = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-    return [entry[1] for entry in entries if entry[0] == prog]
+def _check(actual: object, expected: object, what: str) -> None:
+    """Fail the test with both values when ``actual`` differs from ``expected``."""
+    if actual != expected:
+        pytest.fail(f"{what}: expected {expected!r}, got {actual!r}")
 
 
-def _head(fakes, repo: Path, *urls: str) -> None:
-    """Answer each ``gh pr view 41`` read in turn with the head and one URL."""
-    replies = [
-        {
-            "stdout": json.dumps(
-                {
-                    "headRefName": git(repo, "branch", "--show-current"),
-                    "headRefOid": git(repo, "rev-parse", "HEAD"),
-                    "url": url,
-                }
-            )
+def _repo_arg(call: list[str]) -> str | None:
+    """Return the ``--repo`` value of one logged ``gh pr view`` call, or None.
+
+    Returns:
+        The value after ``--repo``, or None when the call has no ``--repo``.
+    """
+    return call[call.index("--repo") + 1] if "--repo" in call else None
+
+
+@pytest.fixture
+def run_pipeline(make_repo, fakes, scripts, capsys) -> Callable[..., dict[str, object]]:
+    """Run the pipeline check on PR 41 for one origin and the URLs gh returns in turn.
+
+    Returns:
+        A function of the origin and the URLs that returns what the run did.
+    """
+
+    def run(origin: str, *urls: str) -> dict[str, object]:
+        repo = make_repo(origin)
+        fakes.no_pr_github()
+        head = {
+            "headRefName": git(repo, "branch", "--show-current"),
+            "headRefOid": git(repo, "rev-parse", "HEAD"),
         }
-        for url in urls
-    ]
-    fakes.rule("gh", ["pr", "view", "41"], *replies)
+        replies = [{"stdout": json.dumps({**head, "url": url})} for url in urls]
+        fakes.rule("gh", ["pr", "view", "41"], *replies)
+        fakes.rule(
+            "get_pr_checks",
+            [],
+            {"stdout": json.dumps({"Data": {"RequiredState": "SUCCESS", "AllPassing": True}})},
+        )
+        code, lines = invoke(scripts[2], ["--check", "pipeline", "--pr", "41"], capsys)
+        checks = values(lines, "CHECK")
+        heads = [c for c in fakes.calls("gh") if c[1:4] == ["pr", "view", "41"]]
+        return {
+            "code": code,
+            "passed": bool(checks) and checks[0].startswith(PASSED),
+            "stopped": bool(lines) and lines[-1].startswith(STOPPED),
+            "last": lines[-1] if lines else "",
+            "helper_hosts": _env_calls(fakes, "get_pr_checks"),
+            "head_repos": [_repo_arg(call) for call in heads],
+        }
+
+    return run
 
 
-def _pipeline(scripts, capsys):
-    return invoke(scripts[2], ["--check", "pipeline", "--pr", "41"], capsys)
+def _expected(url: str, outcome: str) -> dict[str, object]:
+    """What a run must do for ``outcome``.
+
+    Returns:
+        The exit code, verdict flags, helper hosts, and head-read ``--repo`` values.
+    """
+    if outcome != RUNS:
+        reads = 1 if outcome == HALTS else 0
+        return {
+            "code": EXIT_EXTERNAL,
+            "passed": False,
+            "stopped": True,
+            "helper_hosts": [],
+            "head_repos": [None] * reads,
+        }
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    _, owner, name, *_ = parts.path.split("/")
+    return {
+        "code": EXIT_OK,
+        "passed": True,
+        "stopped": False,
+        "helper_hosts": [host],
+        "head_repos": [None, f"{host}/{owner}/{name}"],
+    }
 
 
 @pytest.mark.parametrize(("origin", "url", "outcome"), list(CASES.values()), ids=list(CASES))
-def test_the_pr_url_host_must_be_the_origin_host(
-    make_repo, fakes, scripts, capsys, origin, url, outcome
-):
-    repo = make_repo(origin)
-    fakes.no_pr_github()
-    _head(fakes, repo, url, url)
-    fakes.rule("get_pr_checks", [], GREEN)
-    code, lines = _pipeline(scripts, capsys)
-    heads = [c for c in fakes.calls("gh") if c[1:4] == ["pr", "view", "41"]]
-    if outcome == RUNS:
-        assert code == 0, lines
-        assert values(lines, "CHECK")[0].startswith("pipeline=PASS pr=41"), lines
-        # The URL host passed the pin, so the helper and the second read use it.
-        host = url.split("/")[2].lower()
-        assert _env_calls(fakes, "get_pr_checks") == [host]
-        assert heads[1][4:6] == ["--repo", f"{host}/{'/'.join(url.split('/')[3:5])}"]
-        return
-    assert code == 3, lines
-    assert lines[-1].startswith("STOP: checks-query-failed"), lines
-    assert not fakes.calls("get_pr_checks")
-    assert len(heads) == (1 if outcome == HALTS else 0)
+def test_the_pr_url_host_must_be_the_origin_host(run_pipeline, origin, url, outcome):
+    seen = run_pipeline(origin, url, url)
+    seen.pop("last")
+    _check(seen, _expected(url, outcome), f"{origin} -> {url}")
 
 
 @pytest.mark.parametrize(
@@ -140,25 +181,17 @@ def test_the_pr_url_host_must_be_the_origin_host(
         ),
     ],
 )
-def test_the_checks_helper_reads_the_pinned_host(
-    make_repo, fakes, scripts, capsys, origin, url, pinned
-):
-    repo = make_repo(origin)
-    fakes.no_pr_github()
-    _head(fakes, repo, url, url)
-    fakes.rule("get_pr_checks", [], GREEN)
-    code, lines = _pipeline(scripts, capsys)
-    assert code == 0, lines
-    assert _env_calls(fakes, "get_pr_checks") == [pinned]
+def test_the_checks_helper_reads_the_pinned_host(run_pipeline, origin, url, pinned):
+    seen = run_pipeline(origin, url, url)
+    _check((seen["code"], seen["helper_hosts"]), (EXIT_OK, [pinned]), "exit code and GH_HOST")
 
 
-def test_a_second_read_on_another_host_halts(make_repo, fakes, scripts, capsys):
-    repo = make_repo("https://github.com/o/r.git")
-    fakes.no_pr_github()
-    _head(fakes, repo, "https://github.com/o/r/pull/41", "https://evil.example/o/r/pull/41")
-    fakes.rule("get_pr_checks", [], GREEN)
-    code, lines = _pipeline(scripts, capsys)
-    assert code == 3, lines
-    assert lines[-1].startswith("STOP: checks-query-failed"), lines
-    assert "evil.example" in lines[-1]
-    assert "github.com" in lines[-1]
+def test_a_second_read_on_another_host_halts(run_pipeline):
+    seen = run_pipeline(
+        "https://github.com/o/r.git",
+        "https://github.com/o/r/pull/41",
+        "https://evil.example/o/r/pull/41",
+    )
+    last = str(seen["last"])
+    observed = (seen["code"], seen["stopped"], "evil.example" in last, "github.com" in last)
+    _check(observed, (EXIT_EXTERNAL, True, True, True), f"second read halt: {last}")

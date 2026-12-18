@@ -45,7 +45,7 @@ class Check:
 
 
 def _github_head(
-    ctx: Context, pr: int, owner: repo_mod.RepoRef | None, host: str
+    ctx: Context, pr: int, owner: repo_mod.RepoRef | None, host: str | None
 ) -> tuple[str, str, repo_mod.RepoRef] | Halt:
     """Return the head branch, head SHA, and owning repository of PR ``pr``.
 
@@ -55,12 +55,19 @@ def _github_head(
 
     The URL host is data that ``gh`` returned, so it must equal ``host``, the
     web host of origin (issue #7786). The owner and repository may differ from
-    origin: a fork PR lives in another repository on the same host.
+    origin: a fork PR lives in another repository on the same host. A None
+    ``host`` means origin names no web host, so it halts before any read.
 
     Returns:
-        The head branch, head SHA, and owning repository, or a Halt when a query
-        fails or the URL names another host.
+        The head branch, head SHA, and owning repository, or a Halt when origin
+        names no web host, a query fails, or the URL names another host.
     """
+    if host is None:
+        return Halt(
+            "checks-query-failed",
+            common.EXIT_EXTERNAL,
+            f"origin host {ctx.remote_host} is not a GitHub host; set origin to the https URL",
+        )
     repo = ["--repo", f"{owner.host}/{owner.owner}/{owner.repo}"] if owner else []
     done = common.run(
         ["gh", "pr", "view", str(pr), *repo, "--json", "headRefName,headRefOid,url"], cwd=ctx.root
@@ -217,12 +224,6 @@ def _github_pipeline(
     # Pin the host from the origin remote before any query: the PR URL that gh
     # returns is data and never picks where an authenticated call goes.
     host = repo_mod.web_host(ctx.remote_host)
-    if host is None:
-        return Halt(
-            "checks-query-failed",
-            common.EXIT_EXTERNAL,
-            f"origin host {ctx.remote_host} is not a GitHub host; set origin to the https URL",
-        )
     before = _github_head(ctx, pr, None, host)
     if isinstance(before, Halt):
         return before
