@@ -28,7 +28,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from evals.workflow_value import wv_report, wv_report_cells
+from evals.workflow_value import wv_report, wv_report_cells, wv_report_gate, wv_splits
 from tests.evals.workflow_value_support import registered
 from tests.require_support import require as verify
 
@@ -137,6 +137,36 @@ def test_the_evidence_of_the_committed_rows_equals_the_golden_values() -> None:
     new = sorted(set(observed) - set(expected))
     verify(len(expected) > MIN_VALUES, f"the golden file holds {len(expected)} values")
     verify(not (gone or differ or new), f"gone {gone[:3]}, differ {differ[:3]}, new {new[:3]}")
+
+
+def test_the_judged_aa_control_of_the_committed_rows_equals_the_golden_values() -> None:
+    """The golden `aa` parts hold the judged A/A control of the experiment.
+
+    The report reads the gated control, so this test reads the judged one from the
+    advisory costs and compares each value with the golden file.
+    """
+    golden_doc = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    evidence = wv_report_cells.evidence(
+        load_rows(), frozen_protocol(), registered("tasks.json"), registered("splits.json")
+    )
+    if evidence.tags is None:
+        msg = "run 1 has no tag cells"
+        raise AssertionError(msg)
+    tracks = sorted(registered("tasks.json")["tracks"])
+    parts = (
+        ("tracks", evidence.tracks, tracks, golden_doc["tracks"]["aa"]),
+        ("tags", evidence.tags.cells, list(wv_splits.TAGS), golden_doc["tags"]["cells"]["aa"]),
+    )
+    for label, cells, names, golden in parts:
+        judged = wv_report_gate.aa_controls(
+            cells.judged_costs, evidence.harnesses, names, cells.band
+        )
+        expected, observed = dict(_leaves(golden)), dict(_leaves(_plain(judged)))
+        verify(len(expected) > 0, f"the golden {label} A/A part is empty")
+        differ = sorted(
+            k for k in expected.keys() | observed.keys() if expected.get(k) != observed.get(k)
+        )
+        verify(not differ, f"{label} A/A differs from the golden file at {differ[:3]}")
 
 
 def test_the_gate_line_holds_the_verdict_of_the_experiment() -> None:
