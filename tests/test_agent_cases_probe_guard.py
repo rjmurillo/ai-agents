@@ -162,7 +162,7 @@ def test_an_unusable_probe_result_gets_no_reader(tmp_path: Path) -> None:
 
 
 def test_a_directory_without_a_prompt_is_not_a_probe_case(tmp_path: Path) -> None:
-    """Git keeps no empty directory, so the owner read cannot see one; it must not count."""
+    """Git keeps no empty directory, so the tree guards cannot see one; it must not count."""
     repo = _repo(tmp_path)
     (repo / "evals/agents/qa/scratch").mkdir()
     if run.probes.probe_refusal(repo, _result(tmp_path / "traces"), "qa"):
