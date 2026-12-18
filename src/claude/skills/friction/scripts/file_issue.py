@@ -29,6 +29,10 @@ import json
 import re
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 # The installed skill is flat, so the siblings import by bare name from this directory.
 # A CLI run already has it first on sys.path. A module import does not, so add it for the
@@ -37,6 +41,7 @@ _HERE = str(Path(__file__).resolve().parent)
 sys.path.insert(0, _HERE)
 try:
     from gh_runner import (
+        PLUGIN_ROOT,
         GithubScriptError,
         Runner,
         call_json,
@@ -170,10 +175,44 @@ def _file_or_report(runner: Runner, args: argparse.Namespace, body: str, labels:
         return int(exc.code)
 
 
-def _read_body(path: str) -> str | None:
+def _body_file_rules() -> tuple[Callable[[str], bool], Callable[..., str]]:
+    """Load the github skill's body-file containment helpers from the plugin's ``lib``.
+
+    The import is lazy and scoped: ``sys.path`` is left as this function found it.
+
+    Returns:
+        ``is_allowed_body_file_path`` and ``read_body_file_text`` from ``github_core.validation``.
+    """
+    saved = list(sys.path)
+    sys.path.insert(0, str(PLUGIN_ROOT / "lib"))
     try:
-        return Path(path).read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
+        from github_core import validation
+    finally:
+        sys.path[:] = saved
+    return validation.is_allowed_body_file_path, validation.read_body_file_text
+
+
+def _read_body(path: str) -> str | None:
+    """Read the body file under the rule ``new_issue.py`` applies to ``--body-file``.
+
+    The text goes to GitHub inline, so the path must pass the same containment check first:
+    a path outside the approved roots, or a symlink that leaves them, is refused before
+    any read. The rule is shared with ``new_issue.py``, not copied.
+
+    Returns:
+        The body text, or None after printing why the file cannot be used.
+    """
+    is_allowed, read_text = _body_file_rules()
+    if not is_allowed(path):
+        roots = "the repo root, a temp directory, or the git dir"
+        print(f"body file must be under {roots}: {path}", file=sys.stderr)
+        return None
+    if not Path(path).exists():
+        print(f"cannot read body: body file not found: {path}", file=sys.stderr)
+        return None
+    try:
+        return read_text(path, allow_git_dir=True)
+    except (OSError, ValueError) as exc:
         print(f"cannot read body: {exc}", file=sys.stderr)
         return None
 

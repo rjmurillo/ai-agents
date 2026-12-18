@@ -583,3 +583,44 @@ def test_new_issue_reads_the_forwarded_body_with_its_own_parser() -> None:
     body = "- starts with a dash\n<!-- friction-key: x -->\nline\n"
     args = parser.parse_args(["--title", "T", f"--body={body}", "--source", "agent"])
     expect_equal((args.body, args.body_file), (body, ""))
+
+
+OUTSIDE_FILE = Path("/etc/hostname")
+
+
+@pytest.mark.skipif(not OUTSIDE_FILE.is_file(), reason="needs a readable file outside the roots")
+@pytest.mark.parametrize("dry_run", [[], ["--dry-run"]])
+@pytest.mark.parametrize("via_symlink", [False, True])
+def test_a_body_file_outside_the_approved_roots_is_refused_before_any_call(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    dry_run: list[str],
+    *,
+    via_symlink: bool,
+) -> None:
+    target = OUTSIDE_FILE
+    if via_symlink:
+        target = tmp_path / "body.md"
+        try:
+            target.symlink_to(OUTSIDE_FILE)
+        except OSError:
+            pytest.skip("symlinks are not available")
+    runner = FakeRunner()
+    code = file_issue.main(["--title", "T", "--body-file", str(target), *dry_run], runner=runner)
+    expect_equal(code, 2)
+    expect_equal(runner.calls, [])
+    captured = capsys.readouterr()
+    expect_equal(captured.out, "")
+    expect("body file must be under" in captured.err, captured.err)
+
+
+def test_a_body_file_under_an_approved_root_still_files(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    expect_equal(_file(tmp_path, runner), 0)
+    expect(f"--body={VALID_MEASURED}" in runner.args_for("new_issue.py"), "body not forwarded")
+
+
+def test_reading_the_body_file_leaves_sys_path_as_it_was(tmp_path: Path) -> None:
+    before = list(sys.path)
+    expect_equal(file_issue._read_body(_body(tmp_path, VALID_MEASURED)), VALID_MEASURED)
+    expect_equal(sys.path, before)
