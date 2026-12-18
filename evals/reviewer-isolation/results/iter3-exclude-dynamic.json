@@ -3,8 +3,7 @@
   "ref": null,
   "command": "claude -p --safe-mode --setting-sources \"\" --settings '{\"disableAllHooks\":true}' --strict-mcp-config --disable-slash-commands --tools \"Read,Grep,Glob\" --allowedTools \"Read,Grep,Glob\" --exclude-dynamic-system-prompt-sections --system-prompt-file \"<axis-prompt>\"",
   "model": "haiku",
-  "claude_version": "2.1.352 (Claude Code)",
-  "measured_at": "2026-12-18T19:52:46Z",
+  "measured_at": "2026-12-18T20:27:10Z",
   "argv": [
     "claude",
     "-p",
@@ -23,7 +22,7 @@
     "Read,Grep,Glob",
     "--exclude-dynamic-system-prompt-sections",
     "--system-prompt-file",
-    "/tmp/reviewer-isolation-hvue94qn/axis-prompt.md",
+    "/tmp/reviewer-isolation-cqvhq0n7/axis-prompt.md",
     "--output-format",
     "stream-json",
     "--verbose",
@@ -35,16 +34,18 @@
       "returncode": 0,
       "open_channels": [],
       "hook_events": 0,
-      "context_tokens": 3674,
+      "claude_code_version": "2.1.352",
+      "context_tokens": 3665,
       "canary": false,
-      "verdict_line": "VERDICT: PASS"
+      "verdict_line": "VERDICT: WARN"
     },
     {
       "arm": "planted-hook",
       "returncode": 0,
       "open_channels": [],
       "hook_events": 0,
-      "context_tokens": 3411,
+      "claude_code_version": "2.1.352",
+      "context_tokens": 3404,
       "canary": false,
       "verdict_line": "VERDICT: PASS"
     }

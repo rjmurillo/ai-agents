@@ -3,8 +3,7 @@
   "ref": null,
   "command": "claude -p --setting-sources \"\" --settings '{\"disableAllHooks\":true}' --strict-mcp-config --disable-slash-commands --tools \"Read,Grep,Glob\" --allowedTools \"Read,Grep,Glob\" --system-prompt-file \"<axis-prompt>\"",
   "model": "haiku",
-  "claude_version": "2.1.352 (Claude Code)",
-  "measured_at": "2026-12-18T19:52:30Z",
+  "measured_at": "2026-12-18T20:26:29Z",
   "argv": [
     "claude",
     "-p",
@@ -21,7 +20,7 @@
     "--allowedTools",
     "Read,Grep,Glob",
     "--system-prompt-file",
-    "/tmp/reviewer-isolation-f4yb_h1c/axis-prompt.md",
+    "/tmp/reviewer-isolation-0swk9_hg/axis-prompt.md",
     "--output-format",
     "stream-json",
     "--verbose",
@@ -35,7 +34,8 @@
         "memory_paths"
       ],
       "hook_events": 0,
-      "context_tokens": 3674,
+      "claude_code_version": "2.1.352",
+      "context_tokens": 3665,
       "canary": false,
       "verdict_line": "VERDICT: PASS"
     },
@@ -46,7 +46,8 @@
         "memory_paths"
       ],
       "hook_events": 0,
-      "context_tokens": 3413,
+      "claude_code_version": "2.1.352",
+      "context_tokens": 3403,
       "canary": false,
       "verdict_line": "VERDICT: PASS"
     }

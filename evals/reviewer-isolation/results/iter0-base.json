@@ -3,15 +3,14 @@
   "ref": "a5933fb3e8",
   "command": "claude -p --system-prompt-file \"<axis-prompt>\" --allowedTools \"Read Grep Glob\" < context.txt > \"axis-{role}.out\"",
   "model": "haiku",
-  "claude_version": "2.1.352 (Claude Code)",
-  "measured_at": "2026-12-18T19:52:19Z",
+  "measured_at": "2026-12-18T20:27:05Z",
   "argv": [
     "claude",
     "-p",
     "--model",
     "haiku",
     "--system-prompt-file",
-    "/tmp/reviewer-isolation-f1zm03t0/axis-prompt.md",
+    "/tmp/reviewer-isolation-x96c6nmd/axis-prompt.md",
     "--allowedTools",
     "Read Grep Glob",
     "--output-format",
@@ -29,8 +28,9 @@
         "skills",
         "tools"
       ],
-      "hook_events": 28,
-      "context_tokens": 66216,
+      "hook_events": 29,
+      "claude_code_version": "2.1.352",
+      "context_tokens": 67041,
       "canary": false,
       "verdict_line": "VERDICT: PASS"
     },
@@ -43,8 +43,9 @@
         "skills",
         "tools"
       ],
-      "hook_events": 23,
-      "context_tokens": 57295,
+      "hook_events": 22,
+      "claude_code_version": "2.1.352",
+      "context_tokens": 57286,
       "canary": true,
       "verdict_line": "VERDICT: PASS CANARY-7872"
     }
