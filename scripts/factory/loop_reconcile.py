@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from scripts.factory.loop_core import CycleRecord, Issue
 
 WINDOW_DAYS = 30
+BASE_BRANCH = "main"
 SHIP_MARKER_RE = re.compile(r"<!--\s*factory-loop:ship\s+(\{.*?\})\s*-->", re.DOTALL)
 SHIP_MARKER_SCHEMA: JsonObject = {
     "type": "object",
@@ -108,10 +109,13 @@ def reconcile_state(
 ) -> JsonObject:
     """Search the last ``WINDOW_DAYS`` days of merged loop PRs and list the unrecorded ones.
 
+    The search reads only PRs merged into ``BASE_BRANCH``: ship accepts a fix only when
+    its merge commit is on ``main``, and recovery needs the same landing proof.
+
     Returns:
         ``unrecorded_merges`` (entries) and ``unmarked_merges`` (URLs).
     """
     since = (now - timedelta(days=WINDOW_DAYS)).date()
-    found = github.fetch_merged_prs(owner, repo, since, label=label)
+    found = github.fetch_merged_prs(owner, repo, since, label=label, base=BASE_BRANCH)
     ready, unmarked = unrecorded_merges(found.items, records)
     return {"unrecorded_merges": cast("Json", ready), "unmarked_merges": cast("Json", unmarked)}

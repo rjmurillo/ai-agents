@@ -160,7 +160,7 @@ def _search_page(query: str, page: int) -> JsonObject:
 
 
 def fetch_merged_prs(
-    owner: str, repo: str, since: date, *, label: str | None = None
+    owner: str, repo: str, since: date, *, label: str | None = None, base: str | None = None
 ) -> SearchResult:
     """Page ``search/issues`` for merged PRs.
 
@@ -173,6 +173,7 @@ def fetch_merged_prs(
         repo: The repository name.
         since: The first merge date to include.
         label: Only PRs that carry this label. None reads every merged PR.
+        base: Only PRs merged into this branch. None reads every base.
 
     Returns:
         The items, the reported total, and whether any page said ``incomplete_results``.
@@ -180,6 +181,8 @@ def fetch_merged_prs(
     query = f"repo:{owner}/{repo} is:pr is:merged merged:>={since.isoformat()}"
     if label:
         query = f'{query} label:"{label}"'
+    if base:
+        query = f"{query} base:{base}"
     items: list[JsonObject] = []
     total = 0
     incomplete = False

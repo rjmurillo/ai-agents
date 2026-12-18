@@ -149,14 +149,34 @@ def test_the_search_reads_the_last_thirty_days_with_the_label(
     seen: dict[str, Json] = {}
 
     def fake(
-        _owner: str, _repo: str, since: date, *, label: str | None = None
+        _owner: str,
+        _repo: str,
+        since: date,
+        *,
+        label: str | None = None,
+        base: str | None = None,
     ) -> github.SearchResult:
-        seen.update({"since": since.isoformat(), "label": label})
+        seen.update({"since": since.isoformat(), "label": label, "base": base})
         return github.SearchResult([], 0, incomplete=False)
 
     monkeypatch.setattr(github, "fetch_merged_prs", fake)
     loop_reconcile.reconcile_state("o", "r", "factory-loop", [], NOW)
-    check_equal(seen, {"since": "2026-05-02", "label": "factory-loop"}, "search")
+    check_equal(seen, {"since": "2026-05-02", "label": "factory-loop", "base": "main"}, "search")
+
+
+@pytest.mark.parametrize(("base", "present"), [("main", True), (None, False)])
+def test_the_merged_pr_search_filters_by_base(
+    monkeypatch: pytest.MonkeyPatch, base: str | None, *, present: bool
+) -> None:
+    queries: list[str] = []
+
+    def fake(query: str, _page: int) -> JsonObject:
+        queries.append(query)
+        return {"items": [], "total_count": 0}
+
+    monkeypatch.setattr(github, "_search_page", fake)
+    github.fetch_merged_prs("o", "r", date(2026, 5, 1), base=base)
+    check_flag("base:main" in queries[0], "base in query", expected=present)
 
 
 @pytest.mark.parametrize(("label", "present"), [("factory-loop", True), (None, False)])
