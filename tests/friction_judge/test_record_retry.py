@@ -211,7 +211,7 @@ def test_an_unlabeled_abort_issue_is_labeled_on_retry_not_filed_again(run_dir: P
     retried = cycle.record(CONFIG, gh, run_dir, scan_tokens=ABORT_TOKENS, now=NOW)
     expect_equal(_abort_issues(gh), [first])
     expect_equal(retried["abort_issue"], first)
-    expect_equal(gh.issues[first]["labels"], [CONFIG["label"]])
+    expect_equal(gh.issues[first]["labels"], [CONFIG["label"], "friction:unmeasured"])
 
 
 def test_the_scorer_reads_sessions_from_the_transcript_catch_up_start(

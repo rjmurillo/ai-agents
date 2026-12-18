@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, TypedDict
 
+from scripts.friction_judge.filing_gate import gate, required_labels
 from scripts.friction_judge.findings import (
     KEY_MARKER_RE,
     issue_body,
@@ -118,46 +119,67 @@ class Filer:
         }
 
     def run(self) -> None:
+        """Decide each finding, gate every body to be filed, then create the issues.
+
+        ``gate`` raises ``FilingGateError`` when a body breaks friction schema v1.
+        No issue is created then.
+        """
         if not self.options["dry_run"]:
             self._repair_labels()
-        keyed = open_keys(self.gh, self.config["label"])
-        remembered = remembered_duplicates(self.gh, self.config)
-        for finding in self.found:
-            if finding.key in self.plan["filed"]:
-                continue
-            sources_in_order = (keyed, self.options["duplicates"], remembered)
-            known = next((s[finding.key] for s in sources_in_order if finding.key in s), None)
-            if known is None:
-                self._file_or_hold(finding)
-            else:
-                self.plan["duplicates"][finding.key] = known
+        known_keys = (
+            open_keys(self.gh, self.config["label"]),
+            self.options["duplicates"],
+            remembered_duplicates(self.gh, self.config),
+        )
+        to_file = [f for f in self.found if self._is_new(f, known_keys)]
+        bodies = {f.key: self._body(f) for f in to_file}
+        gate(bodies)
+        for finding in to_file:
+            self._file_or_record(finding, bodies[finding.key])
+
+    def _is_new(self, finding: Finding, known_keys: tuple[dict[str, int], ...]) -> bool:
+        # True when the finding needs an issue. A duplicate or a held finding is
+        # recorded in the plan instead, and one an earlier pass filed is skipped.
+        if finding.key in self.plan["filed"]:
+            return False
+        known = next((s[finding.key] for s in known_keys if finding.key in s), None)
+        if known is not None:
+            self.plan["duplicates"][finding.key] = known
+            return False
+        return not self._held(finding)
+
+    def _body(self, finding: Finding) -> str:
+        return issue_body(finding, (self.meta["window_start"], self.meta["window_end"]))
 
     def _repair_labels(self) -> None:
         # An issue an earlier pass created but could not label is outside the
         # label-based queue. Label it before the filer treats its key as done.
+        by_key = {f.key: f for f in self.found}
         for key, number in sorted(self.plan["unlabeled"].items()):
-            self.gh.label_owned(number, key_marker(key), [self.config["label"]])
+            labels = required_labels(self.config["label"], self._body(by_key[key]))
+            self.gh.label_owned(number, key_marker(key), labels)
             del self.plan["unlabeled"][key]
 
-    def _file_or_hold(self, finding: Finding) -> None:
+    def _held(self, finding: Finding) -> bool:
         hits = possible_duplicates(self.gh, finding)
-        if hits and finding.key not in self.options["file_anyway"]:
+        held = bool(hits) and finding.key not in self.options["file_anyway"]
+        if held:
             self.plan["possible_duplicates"][finding.key] = hits
-        elif self.options["dry_run"]:
+        return held
+
+    def _file_or_record(self, finding: Finding, body_text: str) -> None:
+        if self.options["dry_run"]:
             self.plan["filed"][finding.key] = None
         else:
-            self._file_issue(finding)
+            self._file_issue(finding, body_text)
 
-    def _file_issue(self, finding: Finding) -> None:
-        body = private_file(
-            self.run_dir / f"issue-{len(self.plan['filed'])}.md",
-            issue_body(finding, (self.meta["window_start"], self.meta["window_end"])),
-        )
+    def _file_issue(self, finding: Finding, body_text: str) -> None:
+        body = private_file(self.run_dir / f"issue-{len(self.plan['filed'])}.md", body_text)
         try:
             created = self.gh.new_issue(
                 title=issue_title(finding),
                 body_file=body,
-                labels=[self.config["label"]],
+                labels=required_labels(self.config["label"], body_text),
                 blocked_by=(
                     f"Factory agent runs that pay this {finding.friction_class} friction "
                     "on every recurrence"
