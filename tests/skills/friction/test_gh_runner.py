@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import sys
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -20,6 +19,8 @@ from tests.skills.friction.friction_bodies import VALID_MEASURED
 from tests.skills.friction.skill_modules import file_issue, gh_runner, read_state
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     pass
 
 

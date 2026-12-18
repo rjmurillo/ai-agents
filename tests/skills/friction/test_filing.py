@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -13,11 +12,16 @@ from tests.skills.friction.fake_runner import (
     FakeRunner,
     file_with,
 )
-from tests.skills.friction.friction_bodies import ISSUE_8207, VALID_MEASURED, VALID_UNMEASURED
+from tests.skills.friction.friction_bodies import (
+    ISSUE_8207,
+    VALID_MEASURED,
+    VALID_UNMEASURED,
+)
 from tests.skills.friction.skill_modules import file_issue, gh_runner
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from pathlib import Path
 
 
 def test_invalid_body_creates_nothing(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

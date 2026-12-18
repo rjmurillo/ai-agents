@@ -5,7 +5,6 @@ from __future__ import annotations
 import runpy
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import pytest
 
@@ -17,9 +16,6 @@ from tests.skills.friction.fake_runner import (
 )
 from tests.skills.friction.friction_bodies import ISSUE_8207, VALID_MEASURED
 from tests.skills.friction.skill_modules import file_issue, gh_runner, validate_issue
-
-if TYPE_CHECKING:
-    pass
 
 
 def test_the_filed_body_is_the_validated_text_not_the_path(tmp_path: Path) -> None:

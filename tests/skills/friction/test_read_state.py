@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
 
 import pytest
 
@@ -12,9 +11,6 @@ from tests.skills.friction.fake_runner import (
     FakeRunner,
 )
 from tests.skills.friction.skill_modules import gh_runner, read_state
-
-if TYPE_CHECKING:
-    pass
 
 
 def test_state_blocked_by_open_issue() -> None:

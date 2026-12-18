@@ -211,7 +211,7 @@ def _read_body(path: str) -> str | None:
         The body text, or None after printing why the file cannot be used.
     """
     lib_dir = _lib_dir()
-    if not os.path.isdir(lib_dir):
+    if not lib_dir.is_dir():
         print(
             f"lib directory not found: {lib_dir}. Set CLAUDE_PLUGIN_ROOT to the plugin root, "
             "or run from an ai-agents checkout.",
