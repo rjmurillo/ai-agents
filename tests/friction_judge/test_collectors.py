@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -12,8 +13,8 @@ from scripts.friction_judge import actions, hub, transcripts
 from scripts.friction_judge.findings import Cost, Finding, issue_body, issue_title
 
 
-def _finding(**overrides: object) -> Finding:
-    values: dict[str, object] = {
+def _finding(**overrides: Any) -> Finding:
+    values: dict[str, Any] = {
         "key": "hub:error:503:none:auth-unavailable",
         "friction_class": "model-provider",
         "title": "t",
@@ -25,7 +26,7 @@ def _finding(**overrides: object) -> Finding:
         "last_seen": "2026-12-18T02:19:28Z",
     }
     values.update(overrides)
-    return Finding(**values)  # type: ignore[arg-type]
+    return Finding(**values)
 
 
 class TestFinding:
@@ -237,9 +238,12 @@ class TestActions:
             _run(7 + i, "failure", "2026-12-12T00:00:00Z", "dynamic/dependabot/x") for i in range(3)
         ]
         asked: list[str] = []
-        runs = actions.runs_for_failing_workflows(
-            failed, lambda p: asked.append(p) or [{"id": p}], self.start, 3
-        )
+
+        def history(path: str) -> list[dict[str, Any]]:
+            asked.append(path)
+            return [{"id": path}]
+
+        runs = actions.runs_for_failing_workflows(failed, history, self.start, 3)
         assert asked == [".github/workflows/pytest.yml"]
         assert runs == [{"id": ".github/workflows/pytest.yml"}]
 

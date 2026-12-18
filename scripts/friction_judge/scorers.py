@@ -89,23 +89,12 @@ def condense(path: Path, start: str, end: str, max_chars: int = 60_000) -> tuple
             continue
         content = message.get("content")
         blocks = content if isinstance(content, list) else [{"type": "text", "text": content}]
-        for block in blocks:
-            if not isinstance(block, dict):
-                continue
-            kind = block.get("type")
-            if kind == "text" and record.get("type") == "user":
-                lines.append(f"[{stamp[:19]}] USER: {_text(block.get('text'))[:600]}")
-            elif kind == "text":
-                lines.append(f"[{stamp[:19]}] ASSISTANT: {_text(block.get('text'))[:400]}")
-            elif kind == "tool_use":
-                args = json.dumps(block.get("input"), ensure_ascii=False)[:300]
-                lines.append(f"[{stamp[:19]}] TOOL {block.get('name')}: {args}")
-            elif kind == "tool_result":
-                body = _text(block.get("content"))
-                if block.get("is_error") is True:
-                    lines.append(f"[{stamp[:19]}] ERROR: {body[:300]}")
-                else:
-                    lines.append(f"[{stamp[:19]}] RESULT ok, {len(body)} chars")
+        user = record.get("type") == "user"
+        lines.extend(
+            line
+            for block in blocks
+            if isinstance(block, dict) and (line := _block_line(stamp[:19], user, block))
+        )
     # redact_text bounds its own input, so each line is redacted on its own.
     main = "\n".join(redact_text(line) for line in lines)
     subagents = "\n".join(redact_text(line) for line in _subagent_lines(path, start, end))
@@ -121,6 +110,23 @@ def condense(path: Path, start: str, end: str, max_chars: int = 60_000) -> tuple
     first = min(stamps)[:19] + "Z" if stamps else ""
     last = max(stamps)[:19] + "Z" if stamps else ""
     return text, first, last
+
+
+def _block_line(stamp: str, user: bool, block: dict[str, Any]) -> str | None:
+    """One condensed line for a message block, or None for a block kind the judge skips."""
+    kind = block.get("type")
+    if kind == "text":
+        who, cap = ("USER", 600) if user else ("ASSISTANT", 400)
+        return f"[{stamp}] {who}: {_text(block.get('text'))[:cap]}"
+    if kind == "tool_use":
+        args = json.dumps(block.get("input"), ensure_ascii=False)[:300]
+        return f"[{stamp}] TOOL {block.get('name')}: {args}"
+    if kind == "tool_result":
+        body = _text(block.get("content"))
+        if block.get("is_error") is True:
+            return f"[{stamp}] ERROR: {body[:300]}"
+        return f"[{stamp}] RESULT ok, {len(body)} chars"
+    return None
 
 
 def _subagent_lines(path: Path, start: str, end: str, limit: int = 40) -> list[str]:
