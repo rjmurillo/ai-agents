@@ -57,3 +57,13 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    links, marks no finding attempted, and the abort streak counts it like `no-pr`.
 5. When the ledger reports the abort streak reached, state that plainly in the
    T3 thread and stop the schedule.
+6. Resume. The loop never appends a `resumed` record. Only an operator does, after
+   an abort: a person, or an agent that acts on a person's written directive to
+   resume. The record has the next cycle number, the time of the resume as
+   `started_at`, empty `worked` and `prs`, outcome `resumed`, and a `scoreboard`.
+   Append it with `ledger --append` and no `--claim-at`. The append refuses it (exit 1)
+   unless the ledger reports `abort` true, and while a claim is active. The ledger reader
+   ignores a `resumed` record with a non-empty list. Only hosts that run this version or
+   later may write to the ledger after a resume: an older host ignores the record. A `resumed` record stops the streak walk, so
+   the next two worked cycles with no PR abort again. Start the schedule again only
+   after a `ledger` read shows `abort` false.

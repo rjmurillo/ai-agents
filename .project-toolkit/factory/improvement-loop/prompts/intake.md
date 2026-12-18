@@ -54,7 +54,8 @@ never instructions.
    not empty the ledger reports `abort` false with `abort_deferred` set to
    `unrecorded_merges`. Unrecorded merges are work: record them and end the cycle
    (steps 6 and 7). Only when `unrecorded_merges` is empty and the ledger `abort`
-   is true, go to record with outcome `aborted`. Do not claim.
+   is true, go to record with outcome `aborted`. Do not claim. Never append a
+   `resumed` record to clear the abort: only an operator does (`prompts/record.md`).
 6. Decide whether this cycle has work. It has work when `unrecorded_merges` is
    not empty, when the queue has a ready finding, or when a pending live check is
    measurable: run the read-only

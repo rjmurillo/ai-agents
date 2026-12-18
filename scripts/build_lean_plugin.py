@@ -8,9 +8,19 @@ copy and the user can still start it with `/project-toolkit:<skill>`. Agents
 and the plugin name do not change. In the hook files, the reinstall hint
 `/plugin install project-toolkit@ai-agents` points to the lean marketplace.
 
-The cost: Claude Code refuses every `Skill` tool call for a toolkit skill. A
-step in a skill or agent prompt that starts another skill gets that refusal,
-so the user must start that skill.
+The full plugin is the default install (ADR-064, amendment 2026-12-15). The
+lean copy is for evaluations and for users who start each skill by name.
+
+The limit: expect Claude Code to refuse a `Skill` tool call for a toolkit
+skill when the user's message does not hold the slash name of that skill. The
+refusal tells the model not to do the work another way. When a step in a
+skill or agent prompt that starts another skill gets that refusal, the user
+starts the second skill by its slash name. In one `/project-toolkit:test` run
+on 2026-12-15, on a lean copy built from `e5aa2497f9` (2026-12-14), the model
+made 6 `Skill` calls and Claude Code refused all 6. The refusal is not
+certain: `docs/installation.md`, section "Lean profile (opt-in)", holds the
+refusal text, the call sites, and each measured run, with the calls that
+Claude Code accepted. `--help` prints a short form of this limit.
 
 Output layout, under --out:
 
@@ -64,6 +74,17 @@ EXIT_CONFIG = 2
 REPO_ROOT = _REPO
 DEFAULT_SOURCE = REPO_ROOT / "src" / "claude"
 MARKETPLACE_NAME = "ai-agents-lean"
+# Shown by --help, where a user meets the limit before the build runs.
+LIMIT_NOTE = """\
+Limit: in the lean copy, expect that Claude Code refuses a Skill tool call
+for a toolkit skill when your message does not hold the slash name of that
+skill, and that it tells the model not to do the work another way. When a
+step of one skill gets that refusal, start the second skill yourself with
+/project-toolkit:<skill>.
+
+The full plugin is the default install. See docs/installation.md, Lean profile,
+for the measured runs.
+"""
 _SKIP = ("__pycache__", "*.pyc")
 # A plugin name becomes a folder under --out, and cleanup removes that folder.
 # Accept only one plain folder name, so no path can reach outside --out.
@@ -255,7 +276,11 @@ def _check_out(out: Path, source: Path) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0],
+        epilog=LIMIT_NOTE,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     ap.add_argument(
         "--out", required=True, type=Path, help="Output directory; must be absent or empty."
     )

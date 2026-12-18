@@ -49,7 +49,9 @@ def summarize_ledger(
         appended), which are skipped. An
         ``error`` cycle produced no PR, so it counts like ``no-pr``. An orphaned claim
         counts as one ``error`` cycle, placed after the newest record that was posted
-        before it. The walk stops at the first ``pr`` or ``aborted``.
+        before it. The walk stops at the first ``pr``, ``aborted``, or ``resumed``. A
+        ``resumed`` record ends an abort: it is newer than the ``aborted`` record or the
+        streak that set it.
         ``abort`` is true when the streak reaches ``abort_after`` or the newest cycle record
         is ``aborted``. An orphaned claim after an ``aborted`` record does not clear it.
         ``last_cycle`` comes from the records only.
