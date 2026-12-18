@@ -88,7 +88,7 @@ def test_the_shared_procedure_lists_blocked_only_after_a_successful_link() -> No
         "That cycle counts toward the abort streak",
         "only when a fresh read at record time shows an open blocked-by on it",
         "A finding without an open blocker returns to normal handling",
-        "only while every listed finding still has an open blocker",
+        "The abort-streak skip is decided once, when the append verifies an open blocker",
         "Never mark the finding attempted",
         "Do not list it in `worked`",
         "A cycle that only blocked findings is not a worked `no-pr`",
@@ -104,7 +104,7 @@ def test_the_record_prompt_lists_blocked_only_with_an_open_blocker() -> None:
         _prompt("record"),
         "only when a fresh read now shows an open blocked-by on it",
         "refuses the record when one has no open blocker",
-        "only while every listed finding still has an open blocker",
+        "decided that once, when it verified an open blocker on each listed finding",
     )
 
 

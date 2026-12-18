@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, TypedDict, cast
 
 from scripts.factory import loop_github as github
-from scripts.factory.loop_blockers import check_blocked, open_blocked_issues
+from scripts.factory.loop_blockers import check_blocked
 from scripts.factory.loop_config import load_blueprint, schema_for
 from scripts.factory.loop_core import (
     EXIT_CONFIG,
@@ -33,7 +33,6 @@ from scripts.factory.loop_shipped import entry_errors, merged_at_errors, pending
 from scripts.factory.loop_streak import (
     active_claims,
     append_conflicts,
-    blocked_candidates,
     orphan_summary,
     orphaned_claims,
     summarize_ledger,
@@ -307,10 +306,7 @@ def open_ledger(config: Config, now: datetime) -> LedgerView:
     comments = github.fetch_comments(repo.owner, repo.repo, issue["number"])
     read = read_ledger(comments, config["cycle_marker"])
     orphans = orphaned_claims(read, now, config["cadence_minutes"])
-    open_blocked = open_blocked_issues(repo, blocked_candidates(read.records))
-    state = summarize_ledger(
-        read.records, config["abort_after_cycles_without_pr"], orphans, open_blocked
-    )
+    state = summarize_ledger(read.records, config["abort_after_cycles_without_pr"], orphans)
     state["orphaned_claims"] = orphan_summary(orphans)
     state.update(claim_state(read, now, config["cadence_minutes"]))
     state.update(
@@ -364,9 +360,7 @@ def post_to_ledger(view: LedgerView, config: Config, blueprint: Path, body: str)
     }
 
 
-def _ledger_after(
-    read: LedgerRead, record: CycleRecord, config: Config, open_blocked: frozenset[int]
-) -> JsonObject:
+def _ledger_after(read: LedgerRead, record: CycleRecord, config: Config) -> JsonObject:
     """Summarize the ledger as it will read once ``record`` is posted.
 
     Returns:
@@ -381,9 +375,7 @@ def _ledger_after(
         record_positions=(*read.record_positions, position + 1),
     )
     orphans = orphaned_claims(appended, utc_now(), config["cadence_minutes"])
-    return summarize_ledger(
-        appended.records, config["abort_after_cycles_without_pr"], orphans, open_blocked
-    )
+    return summarize_ledger(appended.records, config["abort_after_cycles_without_pr"], orphans)
 
 
 def _check_ownership(
@@ -422,9 +414,7 @@ def _append_cycle(
     if args.dry_run:
         return {"dry_run": True, "would_create_issue": view.issue is None, "comment": comment}
     _check_ownership(view, record, claim_at, config)
-    records = [*view.read.records, record]
-    open_blocked = open_blocked_issues(view.repo, blocked_candidates(records))
-    after = _ledger_after(view.read, record, config, open_blocked)
+    after = _ledger_after(view.read, record, config)
     posted = post_to_ledger(view, config, args.blueprint, comment)
     return {"posted": True, "cycle": record["cycle"], **posted, "ledger": after}
 

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, NamedTuple, TypedDict, cast
 from scripts.factory.loop_core import Json, JsonObject, schema_errors
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Sequence
 
     from scripts.factory.loop_core import CycleRecord
 
@@ -249,27 +249,15 @@ def is_live_check_only(record: CycleRecord) -> bool:
     )
 
 
-def is_blocked_only(record: CycleRecord, open_blocked: Collection[int] = ()) -> bool:
+def is_blocked_only(record: CycleRecord) -> bool:
     """Say whether a ``no-pr`` record only found a blocker and worked no finding.
 
-    The cycle filed or reused a prerequisite and linked it with a blocked-by dependency.
-    That is a missing prerequisite, no failed attempt, so it must not count toward the
-    abort streak. It holds only while every listed finding still has an open blocker.
-
-    Args:
-        record: The cycle record.
-        open_blocked: The findings that GitHub reports with an open blocked-by now. The
-            default is empty, so a record counts toward the streak unless the caller
-            proves every blocker is still open.
+    The cycle linked a prerequisite with a blocked-by dependency. That is a missing
+    prerequisite, no failed attempt, so it must not count toward the abort streak.
+    ``ledger --append`` verified that each listed finding had an open blocker when it
+    posted the record. The skip is decided then and does not change when a blocker closes.
 
     Returns:
-        True for a ``no-pr`` record with no worked issue and a non-empty ``blocked`` list
-        whose findings all have an open blocker.
+        True for a ``no-pr`` record with no worked issue and a non-empty ``blocked`` list.
     """
-    blocked = record.get("blocked") or []
-    return (
-        record["outcome"] == "no-pr"
-        and not record.get("worked")
-        and bool(blocked)
-        and all(number in open_blocked for number in blocked)
-    )
+    return record["outcome"] == "no-pr" and not record.get("worked") and bool(record.get("blocked"))

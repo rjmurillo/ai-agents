@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from scripts.factory.loop_shipped import is_blocked_only, is_live_check_only
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Sequence
     from datetime import datetime
 
     from scripts.factory.loop_core import CycleRecord, JsonObject
@@ -30,30 +30,10 @@ class Orphan(NamedTuple):
     after_cycle: int
 
 
-def blocked_candidates(records: Sequence[CycleRecord]) -> list[int]:
-    """List the findings whose blocker the streak must still verify.
-
-    Args:
-        records: The trusted cycle records.
-
-    Returns:
-        The issue numbers in the ``blocked`` list of every blocked-only candidate after the
-        newest ``pr`` or ``aborted`` record. Older records cannot reach the streak.
-    """
-    found: dict[int, None] = {}
-    for record in sorted(records, key=itemgetter("cycle"), reverse=True):
-        if record["outcome"] in {"pr", "aborted"}:
-            break
-        if is_blocked_only(record, record.get("blocked") or []):
-            found.update(dict.fromkeys(record.get("blocked") or []))
-    return list(found)
-
-
 def summarize_ledger(
     records: Sequence[CycleRecord],
     abort_after: int,
     orphans: Sequence[Orphan] = (),
-    open_blocked: Collection[int] = (),
 ) -> JsonObject:
     """Compute the last cycle, the no-PR streak, and the abort flag.
 
@@ -61,15 +41,12 @@ def summarize_ledger(
         records: The trusted cycle records.
         abort_after: ``config.abort_after_cycles_without_pr``.
         orphans: The expired claims no record answered, from ``orphaned_claims``.
-        open_blocked: The findings that GitHub reports with an open blocked-by now, from
-            ``blocked_candidates``. A blocked-only cycle is skipped only when every
-            finding it lists is in this set. A blocker that closed makes the cycle count.
 
     Returns:
         ``last_cycle``, ``streak_without_pr``, and ``abort``. The walk goes newest first.
         ``no-pr`` and ``error`` cycles count, except a live-check-only cycle and a
-        blocked-only cycle (a prerequisite was linked and every blocker is still open), which
-        are skipped. An
+        blocked-only cycle (a prerequisite was linked, verified when the record was
+        appended), which are skipped. An
         ``error`` cycle produced no PR, so it counts like ``no-pr``. An orphaned claim
         counts as one ``error`` cycle, placed after the newest record that was posted
         before it. The walk stops at the first ``pr`` or ``aborted``.
@@ -92,8 +69,7 @@ def summarize_ledger(
     counted = [
         outcome
         for _, outcome, record in ordered
-        if record is None
-        or not (is_live_check_only(record) or is_blocked_only(record, open_blocked))
+        if record is None or not (is_live_check_only(record) or is_blocked_only(record))
     ]
     streak = len(list(itertools.takewhile(lambda outcome: outcome in NO_PR_OUTCOMES, counted)))
     newest_record = next((outcome for _, outcome, record in ordered if record is not None), None)

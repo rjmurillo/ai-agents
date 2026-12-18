@@ -21,5 +21,5 @@ dependency, so only a dependency is trusted.
    at record time shows an open blocked-by on it (the `ledger --append` call checks this
    and refuses the record otherwise). A finding without an open blocker returns to normal
    handling. Do not list it in `worked`. Never mark the finding attempted. A cycle that
-   only blocked findings is not a worked `no-pr`. Its abort-streak skip holds only while
-   every listed finding still has an open blocker.
+   only blocked findings is not a worked `no-pr`. The abort-streak skip is decided once,
+   when the append verifies an open blocker on each listed finding.

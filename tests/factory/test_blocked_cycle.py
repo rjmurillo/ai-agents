@@ -22,7 +22,7 @@ def _rec(cycle: int, outcome: str, **fields: Json) -> CycleRecord:
 
 def test_a_no_pr_cycle_with_no_worked_issue_and_a_blocker_is_blocked_only() -> None:
     only = _rec(2, "no-pr", worked=[], blocked=[8181])
-    check_flag(loop_shipped.is_blocked_only(only, [8181]), "blocked only", expected=True)
+    check_flag(loop_shipped.is_blocked_only(only), "blocked only", expected=True)
 
 
 @pytest.mark.parametrize(
@@ -36,12 +36,12 @@ def test_a_no_pr_cycle_with_no_worked_issue_and_a_blocker_is_blocked_only() -> N
     ],
 )
 def test_other_cycles_are_not_blocked_only(other: CycleRecord) -> None:
-    check_flag(loop_shipped.is_blocked_only(other, [8181]), "blocked only", expected=False)
+    check_flag(loop_shipped.is_blocked_only(other), "blocked only", expected=False)
 
 
 def test_a_blocked_only_cycle_does_not_count_toward_the_abort_streak() -> None:
     records = [_rec(1, "no-pr"), _rec(2, "no-pr", worked=[], blocked=[8181]), _rec(3, "no-pr")]
-    state = loop_streak.summarize_ledger(records, 3, open_blocked=[8181])
+    state = loop_streak.summarize_ledger(records, 3)
     check_equal(
         [state["streak_without_pr"], state["abort"], state["last_cycle"]], [2, False, 3], "state"
     )

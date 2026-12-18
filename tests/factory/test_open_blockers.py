@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from scripts.factory import improvement_loop as cli
-from scripts.factory import loop_blockers, loop_shipped, loop_streak
+from scripts.factory import loop_blockers, loop_streak
 from scripts.factory import loop_github as github
 from scripts.factory.loop_core import (
     EXIT_EXTERNAL,
@@ -22,7 +22,6 @@ from scripts.factory.loop_core import (
 from tests.factory.factory_helpers import (
     FakeGitHub,
     check_equal,
-    check_flag,
     issue,
     record_with,
     write_record,
@@ -54,42 +53,25 @@ def _with_blockers(counts: dict[int, int]) -> Callable[[str, str, int], Issue]:
     return fetch
 
 
-def test_a_closed_blocker_does_not_count_as_blocked(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(github, "fetch_issue", _with_blockers({1: 0, 2: 1}))
-    check_equal(loop_blockers.open_blocked_issues(REPO, [1, 2]), frozenset({2}), "open blocked")
+def test_a_blocked_only_record_still_skips_the_streak_after_its_blocker_closes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refuse(_owner: str, _repo: str, _number: int) -> Issue:
+        raise AssertionError("summarize must not read GitHub")
 
-
-def test_an_unreadable_issue_is_not_counted_as_blocked(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(github, "fetch_issue", _with_blockers({}))
-    check_equal(loop_blockers.open_blocked_issues(REPO, [7]), frozenset(), "open blocked")
-
-
-def test_a_blocked_only_cycle_whose_blocker_closed_counts_toward_the_streak() -> None:
+    monkeypatch.setattr(github, "fetch_issue", refuse)
     records = [_rec(1, "no-pr"), _rec(2, "no-pr", worked=[], blocked=[8181]), _rec(3, "no-pr")]
-    state = loop_streak.summarize_ledger(records, 3, open_blocked=[])
-    check_equal([state["streak_without_pr"], state["abort"]], [3, True], "closed blocker counts")
+    state = loop_streak.summarize_ledger(records, 3)
+    check_equal([state["streak_without_pr"], state["abort"]], [2, False], "streak")
 
 
-def test_the_default_counts_a_blocked_only_cycle() -> None:
-    only = _rec(2, "no-pr", worked=[], blocked=[8181])
-    check_flag(loop_shipped.is_blocked_only(only), "blocked only without proof", expected=False)
-
-
-def test_every_listed_finding_needs_an_open_blocker() -> None:
-    only = _rec(2, "no-pr", worked=[], blocked=[8181, 8182])
-    check_flag(loop_shipped.is_blocked_only(only, [8181]), "one open of two", expected=False)
-    check_flag(loop_shipped.is_blocked_only(only, [8181, 8182]), "both open", expected=True)
-
-
-def test_blocked_candidates_stop_at_the_newest_pr() -> None:
-    records = [
-        _rec(1, "no-pr", worked=[], blocked=[1]),
-        _rec(2, "pr"),
-        _rec(3, "no-pr", worked=[], blocked=[3]),
-        _rec(4, "no-pr", worked=[5], blocked=[4]),
-        _rec(5, "no-pr", worked=[], blocked=[3, 5]),
-    ]
-    check_equal(loop_streak.blocked_candidates(records), [3, 5], "candidates")
+def test_a_failed_read_exits_with_its_own_code_not_exit_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(github, "fetch_issue", _with_blockers({}))
+    with pytest.raises(LoopError) as caught:
+        loop_blockers.check_blocked(REPO, _rec(2, "no-pr", worked=[], blocked=[1]))
+    check_equal(caught.value.code, EXIT_EXTERNAL, "exit code")
 
 
 def test_a_record_may_list_only_findings_with_an_open_blocker(

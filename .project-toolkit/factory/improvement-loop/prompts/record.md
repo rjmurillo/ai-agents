@@ -12,7 +12,9 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    (see `prompts/prerequisite.md`): the finding numbers. List a finding in `blocked`
    only when a fresh read now shows an open blocked-by on it, never in `worked`. The
    `ledger --append` call reads each listed finding and refuses the record when one
-   has no open blocker. Take that finding out of `blocked`: it returns to normal handling.
+   has no open blocker (exit 1). Take that finding out of `blocked`: it returns to normal
+   handling. When the read fails (exit 3 or 4), retry the append as for any other
+   external failure. Never drop a finding from `blocked` for that.
 2. Run the scoreboard here when live-check did not run this cycle (an aborted
    cycle), so every record carries one.
 3. Run `uv run python scripts/factory/improvement_loop.py ledger --append <record.json>
@@ -42,8 +44,8 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    When `intake-sync` reports no action and the cycle has no work, it posts nothing to
    any thread and reports nothing. A cycle that only blocked findings appends a `no-pr`
    record with an empty `worked` list and its `blocked` list. The abort streak skips
-   such a record only while every listed finding still has an open blocker. When a
-   blocker closes, the record counts like `no-pr`. A cycle that only measured shipped fixes appends a
+   such a record. `ledger --append` decided that once, when it verified an open blocker on
+   each listed finding. A blocker that closes later does not change it. A cycle that only measured shipped fixes appends a
    `no-pr` record with an empty `worked` list and its `live_checked` list. The
    abort streak skips such a record. A claim is superseded by the next ledger
    record, so a claimed cycle always ends in a record. Outcome `error` covers
