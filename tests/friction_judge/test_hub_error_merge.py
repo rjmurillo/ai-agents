@@ -1,0 +1,81 @@
+"""Hub error clusters that share a finding key merge, so the filer never sees a repeated key."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from scripts.friction_judge import hub
+from scripts.friction_judge.filing_gate import refuse_duplicate_keys
+from tests.friction_judge.builders import expect_conforms
+from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from scripts.friction_judge.schema import HubRow
+
+START, END = "2026-12-11 00:00:00", "2026-12-18 00:00:00"
+
+
+def _row(msg_class: str, provider: str = "codex", **fields: object) -> HubRow:
+    row: HubRow = {
+        "client_status": 502,
+        "statuses": [502],
+        "provider": provider,
+        "msg_class": msg_class,
+        "sample": "",
+        "n": 12,
+        "sessions": 2,
+        "never_sent": 1,
+        "first": "2026-12-12 00:00:00",
+        "last": "2026-12-13 00:00:00",
+        "ids": ["a"],
+        "models": ["m1"],
+    }
+    row.update(fields)  # type: ignore[typeddict-item]
+    return row
+
+
+def test_classes_that_differ_by_space_or_underscore_merge_into_one_finding() -> None:
+    rows = [
+        _row("bad gateway", n=12, ids=["a", "b"], statuses=[502]),
+        _row("bad_gateway", n=5, ids=["b", "c"], statuses=[503], first="2026-12-10 00:00:00"),
+    ]
+    [finding] = hub.error_findings(rows, {"codex": 100})
+    expect_equal(finding.key, "hub:error:502:codex:bad-gateway")
+    expect_equal((finding.counts["failed_runs"], finding.counts["total_runs"]), (17, 100))
+    expect_equal((finding.counts["sessions"], finding.counts["never_sent"]), (4, 2))
+    expect_equal(finding.ids, ["a", "b", "c"])
+    expect_equal(finding.first_seen, "2026-12-10T00:00:00Z")
+    expect("(upstream status 502, 503)" in finding.root_cause, finding.root_cause)
+    expect_conforms(finding)
+
+
+def test_providers_that_differ_by_case_merge_and_each_total_counts_once() -> None:
+    rows = [_row("bad gateway", "Codex", n=3), _row("bad gateway", "codex", n=4)]
+    [finding] = hub.error_findings(rows, {"Codex": 30, "codex": 100})
+    expect_equal((finding.counts["failed_runs"], finding.counts["total_runs"]), (7, 130))
+
+
+def test_classes_that_share_a_long_prefix_merge() -> None:
+    prefix = "upstream connect error or disconnect before headers reset reason"
+    rows = [_row(prefix + " alpha"), _row(prefix + " beta")]
+    expect_equal(len(hub.error_findings(rows, {"codex": 100})), 1)
+
+
+def test_no_two_findings_share_a_key_after_merging() -> None:
+    rows = [
+        _row("bad gateway"),
+        _row("bad_gateway"),
+        _row("timeout", statuses=[504]),
+        _row("rate limited", "other"),
+        _row("Rate-Limited", "other"),
+    ]
+    findings = hub.error_findings(rows, {"codex": 100, "other": 50})
+    refuse_duplicate_keys(f.key for f in findings)
+    expect_equal(len(findings), 3)
+
+
+def test_distinct_classes_and_providers_stay_separate_findings() -> None:
+    rows = [_row("bad gateway"), _row("timeout"), _row("bad gateway", "other")]
+    findings = hub.error_findings(rows, {"codex": 100, "other": 50})
+    expect_equal(len(findings), 3)
+    expect_equal(sorted(f.counts["failed_runs"] for f in findings), [12, 12, 12])

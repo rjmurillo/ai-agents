@@ -262,63 +262,84 @@ def error_rows(query: Query, start: str, end: str, min_count: int) -> list[HubRo
     return query(_bind(_ERROR_SQL, window=_window(start, end), min_count=int(min_count)))
 
 
-def _statuses(row: HubRow) -> list[str]:
-    # The upstream statuses of a cluster, as text, in numeric order.
-    return [str(n) for n in sorted({int(s) for s in row["statuses"]})]
+def _statuses(rows: list[HubRow]) -> list[str]:
+    # The upstream statuses of the clusters, as text, in numeric order.
+    return [str(n) for n in sorted({int(s) for row in rows for s in row["statuses"]})]
+
+
+def _error_key(row: HubRow) -> str:
+    provider = _clean(row["provider"] or "none")
+    statuses = _statuses([row])
+    msg_class = _clean(row["msg_class"] or "status-" + "-".join(statuses))
+    return f"hub:error:{row['client_status']}:{slug(provider, 16)}:{slug(msg_class, 40)}"
+
+
+def _distinct(values: list[str], limit: int) -> list[str]:
+    return list(dict.fromkeys(v for v in values if v))[:limit]
+
+
+def _error_finding(key: str, members: list[HubRow], totals: Mapping[str, int]) -> Finding:
+    # The members share one key. SQL groups differ by case, punctuation, or a class past
+    # the 40 character slug, so they merge here and their counts add. Sessions add as an
+    # upper bound: the SQL cannot count a session that appears in two clusters once.
+    lead = max(members, key=lambda row: int(row["n"]))
+    provider = _clean(lead["provider"] or "none")
+    statuses = _statuses(members)
+    msg_class = _clean(lead["msg_class"] or "status-" + "-".join(_statuses([lead])))
+    # One line: an error page line such as "Blocked by #1" must not start a body line.
+    sample = " ".join(redact_text(lead["sample"] or "").split())[:400]
+    failed = sum(int(row["n"]) for row in members)
+    never = sum(int(row["never_sent"]) for row in members)
+    models = ", ".join(sorted(_distinct([m for row in members for m in row["models"]], 5)))
+    who = "requests no provider accepted" if provider == "none" else f"{provider} requests"
+    providers = {row["provider"] or "" for row in members}
+    return Finding(
+        key=key,
+        friction_class="model-provider",
+        title=f"hub returns {lead['client_status']} for {who}: {msg_class[:80]}",
+        source="hub",
+        cost=Cost(unit="failed_requests", value=failed),
+        fix_detail=f"{provider} status {lead['client_status']}",
+        root_cause=(
+            f"The hub answered {lead['client_status']} "
+            f"(upstream status {', '.join(statuses)}). "
+            f"{never} of {failed} requests never reached a provider (attempts = 0). "
+            f"Requested models: {models or 'none recorded'}. Representative error: `{sample}`"
+        ),
+        counts={
+            "failed_runs": failed,
+            "total_runs": sum(_requests_to(totals, name) for name in providers),
+            "failed_requests": failed,
+            "sessions": sum(int(row["sessions"]) for row in members),
+            "never_sent": never,
+        },
+        first_seen=_iso(min(row["first"] for row in members)),
+        last_seen=_iso(max(row["last"] for row in members)),
+        ids=_distinct([i for row in members for i in row["ids"]], 10),
+        search_terms=[msg_class[:60]],
+    )
 
 
 def error_findings(rows: list[HubRow], totals: Mapping[str, int]) -> list[Finding]:
-    """One finding per error cluster in ``rows`` (from ``error_rows``).
+    """One finding per error key in ``rows`` (from ``error_rows``).
 
     ``totals`` is ``provider_totals`` over ``ERROR_TABLE`` for the same window, read
-    after ``rows``. A cluster's run rate is its failed requests over the requests to its provider. A
-    cluster that no provider accepted is rated over every request in the window.
+    after ``rows``. A finding's run rate is its failed requests over the requests to its
+    provider. A finding that no provider accepted is rated over every request in the window.
 
-    A cluster with no known total for its provider is refused: ``Finding``
+    Clusters that share a finding key merge into one finding, and their counts add. Two
+    findings never share a key, so ``refuse_duplicate_keys`` does not refuse the plan.
+
+    A finding with no known total for its provider is refused: ``Finding``
     raises ``FindingCountsError``.
 
     Returns:
-        The findings, in row order.
+        The findings, in the order of each key's first cluster.
     """
-    findings = []
+    groups: dict[str, list[HubRow]] = {}
     for row in rows:
-        provider = _clean(row["provider"] or "none")
-        statuses = _statuses(row)
-        msg_class = _clean(row["msg_class"] or "status-" + "-".join(statuses))
-        key = f"hub:error:{row['client_status']}:{slug(provider, 16)}:{slug(msg_class, 40)}"
-        # One line: an error page line such as "Blocked by #1" must not start a body line.
-        sample = " ".join(redact_text(row["sample"] or "").split())[:400]
-        never = int(row["never_sent"])
-        models = ", ".join(sorted(m for m in row["models"] if m)) or "none recorded"
-        who = "requests no provider accepted" if provider == "none" else f"{provider} requests"
-        findings.append(
-            Finding(
-                key=key,
-                friction_class="model-provider",
-                title=f"hub returns {row['client_status']} for {who}: {msg_class[:80]}",
-                source="hub",
-                cost=Cost(unit="failed_requests", value=int(row["n"])),
-                fix_detail=f"{provider} status {row['client_status']}",
-                root_cause=(
-                    f"The hub answered {row['client_status']} "
-                    f"(upstream status {', '.join(statuses)}). "
-                    f"{never} of {row['n']} requests never reached a provider (attempts = 0). "
-                    f"Requested models: {models}. Representative error: `{sample}`"
-                ),
-                counts={
-                    "failed_runs": int(row["n"]),
-                    "total_runs": _requests_to(totals, row["provider"] or ""),
-                    "failed_requests": int(row["n"]),
-                    "sessions": int(row["sessions"]),
-                    "never_sent": never,
-                },
-                first_seen=_iso(row["first"]),
-                last_seen=_iso(row["last"]),
-                ids=[i for i in row["ids"] if i],
-                search_terms=[msg_class[:60]],
-            )
-        )
-    return findings
+        groups.setdefault(_error_key(row), []).append(row)
+    return [_error_finding(key, members, totals) for key, members in groups.items()]
 
 
 def failover_rows(query: Query, start: str, end: str, min_retries: int) -> list[HubRow]:
