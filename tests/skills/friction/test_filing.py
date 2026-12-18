@@ -271,7 +271,7 @@ def test_a_nonexistent_milestone_creates_nothing_and_returns_the_new_issue_error
 
 
 def _failure(data: dict | None, message: str = "boom") -> gh_runner.RunResult:
-    """A failed new_issue.py run: exit 3 with the skill's failure envelope on stdout."""
+    # A failed new_issue.py run: exit 3 with the skill's failure envelope on stdout.
     envelope = {"Success": False, "Data": data, "Error": {"Message": message, "Code": 3}}
     return gh_runner.RunResult(3, json.dumps(envelope), "")
 

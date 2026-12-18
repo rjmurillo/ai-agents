@@ -206,10 +206,8 @@ def _file_or_report(runner: Runner, args: argparse.Namespace, body: str, labels:
         if exc.created is not None:
             # new_issue.py failed after the issue exists (its milestone or label step), or a
             # timed-out create may have made it. Same contract as a later step: exit 1 and the number.
-            report: dict[str, object] = {"created": exc.created, "error": str(exc)}
-            if exc.uncertain:
-                report["uncertain"] = True
-            print(json.dumps(report))
+            report = {"created": exc.created, "error": str(exc)}
+            print(json.dumps(report | ({"uncertain": True} if exc.uncertain else {})))
             return EXIT_INVALID
         print(str(exc), file=sys.stderr)
         return int(exc.code)

@@ -20,6 +20,7 @@ from tests.skills.friction.friction_bodies import VALID_MEASURED
 from tests.skills.friction.skill_modules import file_issue, gh_runner, read_state
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
 
@@ -157,7 +158,7 @@ def test_read_state_fails_instead_of_reporting_a_truncated_blocker_list() -> Non
 
 
 def _create_failure(stdout: str, stderr: str = "") -> gh_runner.GithubScriptError:
-    def runner(_script: str, _args: object) -> gh_runner.RunResult:
+    def runner(_script: str, _args: Sequence[str]) -> gh_runner.RunResult:
         return gh_runner.RunResult(3, stdout, stderr)
 
     with pytest.raises(gh_runner.GithubScriptError) as raised:

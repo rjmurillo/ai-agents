@@ -164,7 +164,39 @@ def _parse_data(script: str, text: str) -> Data:
     return cast("Data", data)
 
 
-def _created_issue(*texts: str) -> tuple[int | None, bool]:
+class CreatedIssue(NamedTuple):
+    number: int
+    uncertain: bool
+
+
+def _issue_number(value: int | str | None) -> int | None:
+    # A bool, a zero, a negative, a float, and a non-number all read as none.
+    text = str(value)
+    if not (text.isascii() and text.isdecimal()):
+        return None
+    return int(text) or None
+
+
+def _envelope_data(text: str) -> dict:
+    # The Data object of an envelope in text, or an empty dict.
+    try:
+        data = json.loads(text)["Data"]
+    except (ValueError, KeyError, TypeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _created_in(text: str) -> CreatedIssue | None:
+    data = _envelope_data(text)
+    sure = _issue_number(data.get("issue_number"))
+    if sure is not None:
+        return CreatedIssue(sure, uncertain=False)
+    candidate = data.get("existing_issue")
+    number = _issue_number(candidate.get("number") if isinstance(candidate, dict) else candidate)
+    return CreatedIssue(number, uncertain=True) if number is not None else None
+
+
+def _created_issue(result: RunResult) -> CreatedIssue | None:
     """Find the issue a failed ``new_issue.py`` run says exists, in its failure envelope.
 
     ``Data.issue_number`` names an issue created before a later step failed (the label or
@@ -172,20 +204,10 @@ def _created_issue(*texts: str) -> tuple[int | None, bool]:
     so it is only a candidate. Output that is not an envelope with either field reads as none.
 
     Returns:
-        The issue number (None when the envelope names none) and whether it is only a candidate.
+        The issue and whether it is only a candidate, or None when the output names none.
     """
-    for text in texts:
-        try:
-            data = json.loads(text)["Data"]
-            sure, candidate = data.get("issue_number"), data.get("existing_issue")
-            if isinstance(candidate, dict):
-                candidate = candidate.get("number")
-            found, uncertain = (sure, False) if sure is not None else (candidate, True)
-            if found is not None and not isinstance(found, bool):
-                return int(found), uncertain
-        except (ValueError, KeyError, TypeError, AttributeError):
-            continue
-    return None, False
+    found = [_created_in(text) for text in (result.stdout, result.stderr)]
+    return next((issue for issue in found if issue), None)
 
 
 def call_json(runner: Runner, script: str, args: Sequence[str]) -> Data:
@@ -201,8 +223,14 @@ def call_json(runner: Runner, script: str, args: Sequence[str]) -> Data:
     if result.returncode != 0:
         output = (result.stderr or result.stdout).strip()
         detail = f"exited {result.returncode}: {output}"
-        created, uncertain = _created_issue(result.stdout, result.stderr)
-        raise GithubScriptError(script, detail, _failure_code(result), created, uncertain=uncertain)
+        created = _created_issue(result)
+        raise GithubScriptError(
+            script,
+            detail,
+            _failure_code(result),
+            created.number if created else None,
+            uncertain=bool(created and created.uncertain),
+        )
     return _parse_data(script, result.stdout)
 
 
