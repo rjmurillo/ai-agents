@@ -81,3 +81,7 @@ def test_a_real_step0_section_still_omits_the_fallback_answers(
     expect_equal(file_with(tmp_path, runner, body=BODIES["real step 0"]), 0)
     create = runner.args_for("new_issue.py")
     expect("--signal" not in create and "--blocked-by" not in create, "Step 0 flags passed twice")
+
+
+def test_the_source_labels_match_the_delegated_parser() -> None:
+    expect_equal(file_issue.SOURCE_LABELS, _provenance().SOURCE_LABELS)

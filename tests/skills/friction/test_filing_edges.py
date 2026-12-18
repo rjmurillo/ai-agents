@@ -87,3 +87,49 @@ def test_an_envelope_that_is_not_json_names_no_issue(tmp_path: Path) -> None:
     runner = FakeRunner()
     runner.fail["new_issue.py"] = gh_runner.RunResult(3, "not json", "boom")
     expect_equal(file_with(tmp_path, runner), 3)
+
+
+@pytest.mark.parametrize("dry_run", [[], ["--dry-run"]])
+@pytest.mark.parametrize(
+    ("source", "label"),
+    [
+        ("agent", "source:human"),
+        ("human", "source:agent"),
+        ("agent", "SOURCE:Human"),
+        ("agent", " source:human "),
+        ("agent", "bug,source:human"),
+    ],
+)
+def test_a_source_label_that_conflicts_with_source_is_refused_before_any_call(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    source: str,
+    label: str,
+    dry_run: list[str],
+) -> None:
+    runner = FakeRunner()
+    code = file_with(tmp_path, runner, "--source", source, "--label", label, *dry_run)
+    expect_equal(code, 2)
+    expect_equal(runner.calls, [])
+    captured = capsys.readouterr()
+    expect_equal(captured.out, "")
+    expect("conflicts with --source" in captured.err, captured.err)
+
+
+@pytest.mark.parametrize(
+    ("source", "labels"),
+    [
+        ("agent", ["source:agent"]),
+        ("human", ["source:human", "bug"]),
+        ("agent", ["SOURCE:AGENT", "enhancement,docs"]),
+        ("agent", ["source:agentic", "mysource:human"]),
+        ("agent", ["bug"]),
+    ],
+)
+def test_ordinary_and_matching_labels_still_file(
+    tmp_path: Path, source: str, labels: list[str]
+) -> None:
+    runner = FakeRunner()
+    extra = [arg for label in labels for arg in ("--label", label)]
+    expect_equal(file_with(tmp_path, runner, "--source", source, *extra), 0)
+    expect("new_issue.py" in runner.scripts(), "the issue was not created")

@@ -62,6 +62,7 @@ EXIT_OK = 0
 EXIT_CONFIG = 2
 EXIT_INVALID = 1
 EXIT_EXTERNAL = 3
+SOURCE_LABELS = frozenset({"source:agent", "source:human"})
 
 STEP0_Q3 = "Agents that hit this friction repeat the measured cost on every run until it is fixed."
 STEP0_Q5 = "The Measured cost and Evidence sections of this issue."
@@ -97,6 +98,24 @@ def _issue_number(text: str) -> int:
         message = f"issue number must be a whole number of 1 or more, got {text!r}"
         raise argparse.ArgumentTypeError(message)
     return number
+
+
+def _source_label_error(args: argparse.Namespace) -> str | None:
+    """Name the first ``--label`` that is a source label other than ``source:<--source>``.
+
+    ``new_issue.py`` refuses such a label, but this gate applies labels in a separate step,
+    so it repeats the check before anything is created. Label names are case-insensitive, and
+    ``set_labels`` splits on commas, so each value is split the same way.
+
+    Returns:
+        The error message, or None when every source label matches ``--source``.
+    """
+    expected = f"source:{args.source}"
+    for value in args.label:
+        for label in (part.strip().lower() for part in value.split(",")):
+            if label in SOURCE_LABELS and label != expected:
+                return f"--label {label} conflicts with --source {args.source}"
+    return None
 
 
 def _scope(args: argparse.Namespace) -> list[str]:
@@ -305,6 +324,10 @@ def main(argv: list[str] | None = None, runner: Runner = default_runner) -> int:
     args: argparse.Namespace | int = parse_args(build_parser(), argv)
     if isinstance(args, int):
         return args
+    label_error = _source_label_error(args)
+    if label_error:
+        print(label_error, file=sys.stderr)
+        return EXIT_CONFIG
     body = _read_body(args.body_file)
     if body is None:
         return EXIT_CONFIG
