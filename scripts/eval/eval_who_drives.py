@@ -125,6 +125,8 @@ DEFAULT_REPORTS_ROOT = EVAL_ROOT / "reports"
 DEFAULT_MODEL = "claude-haiku-5-5"
 RUN_TIMEOUT_S = cap.RUN_TIMEOUT_S
 HELPER_TIMEOUT_S = 300
+# The CLI is already killed, so its pipes close fast unless a detached tool holds them.
+DRAIN_TIMEOUT_S = 10
 MIN_TASKS, MAX_TASKS = 4, 6
 MIN_UNEXPECTED_BRANCHES = 2
 MIN_PIPELINE_STEPS = 2
@@ -581,18 +583,26 @@ def _stop_and_drain(child: _Child) -> tuple[str, str]:
     A second communicate() returns all output, including what the timed-out
     call already read, so the trace keeps the events before the hang.
 
+    When a detached tool keeps a pipe open, the drain stops after
+    DRAIN_TIMEOUT_S and keeps the partial output it read.
+
     Returns:
-        stdout and stderr, or empty strings when the pipes do not close.
+        stdout and stderr, complete or partial.
     """
     if hasattr(os, "killpg"):
         with contextlib.suppress(OSError):
             os.killpg(child.pid, signal.SIGKILL)
     child.kill()
     try:
-        stdout, stderr = child.communicate(timeout=HELPER_TIMEOUT_S)
-    except process.TimeoutExpired:
-        return "", ""
+        stdout, stderr = child.communicate(timeout=DRAIN_TIMEOUT_S)
+    except process.TimeoutExpired as held:
+        return _partial(held.stdout), _partial(held.stderr)
     return stdout or "", stderr or ""
+
+
+def _partial(captured: bytes | None) -> str:
+    # TimeoutExpired carries raw bytes even for a text-mode child.
+    return (captured or b"").decode("utf-8", errors="replace")
 
 
 def invoke_cli(command: list[str], checkout: Path) -> JsonObject:

@@ -7,6 +7,7 @@ import copy
 import importlib.util
 import json
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TypeVar
@@ -641,6 +642,26 @@ def test_invoke_cli_keeps_the_stream_of_a_timed_out_call(
     record = wd.invoke_cli(_fake_cli(tmp_path, body), tmp_path)
     _expect_equal(record["error_kind"], "timeout", "error kind")
     _expect_in('"subtype": "init"', record["stream"], "stream before the timeout")
+
+
+def test_invoke_cli_keeps_the_stream_when_a_detached_tool_holds_the_pipe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    init = json.dumps({"type": "system", "subtype": "init", "tools": ["Read"]})
+    holder = "import time; time.sleep(4)"
+    body = (
+        "import subprocess, sys, time\n"
+        f"print({init!r}, flush=True)\n"
+        f"subprocess.Popen([sys.executable, '-c', {holder!r}], start_new_session=True)\n"
+        "time.sleep(30)\n"
+    )
+    monkeypatch.setattr(wd, "RUN_TIMEOUT_S", 1)
+    monkeypatch.setattr(wd, "DRAIN_TIMEOUT_S", 1)
+    started = time.monotonic()
+    record = wd.invoke_cli(_fake_cli(tmp_path, body), tmp_path)
+    _expect_equal(record["error_kind"], "timeout", "error kind")
+    _expect_in('"subtype": "init"', record["stream"], "partial stream kept")
+    _expect("drain stops early", ok=time.monotonic() - started < wd.HELPER_TIMEOUT_S)
 
 
 class _InterruptedChild:
