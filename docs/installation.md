@@ -309,6 +309,7 @@ What changes:
   with no leading slash, and Claude Code refused the call.
 - The refusal is not certain. The two runs of the workflow value harness (W2, PR 8146, open and not merged on 2026-12-18, head `ba2e25bb6e` of 2026-12-15) report 14 of 15 and 5 of 6 such calls refused on the lean arm, and 1 accepted in each run.
   The cause of the accepted call is not known for either run.
+  In run 2 the lean `test` runs made no `Skill` call, and 2 of the 3 runs opened a skill file directly (`dx-review` in both, `orphan-ref-validator` in one), at the same head `ba2e25bb6e` (2026-12-15). The refusal counts do not cover a direct file read.
 - A step that needs a refused skill is not done until that skill runs. For
   `build`, the task stays incomplete until each exit gate passes. Start each
   refused skill yourself in the same session, then ask Claude to continue

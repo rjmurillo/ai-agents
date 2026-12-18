@@ -115,7 +115,7 @@ enough apart to be explicable by distance.
 ## Date
 
 2026-06-09. On 2026-12-17, corrected the ADR-064 references and aligned
-the dependency and Codex summaries with Decisions 3 and 5. On 2026-12-18, moved one commit date onto the line of its commit hash.
+the dependency and Codex summaries with Decisions 3 and 5. On 2026-12-18, moved one commit date onto the line of its commit hash, and stated a reason for the Codex statement of Decision 5.
 
 ## Distribution context
 
@@ -435,7 +435,7 @@ not name until round 3 surfaced it, and answering the third without it would hav
 hidden the real cost. At `c04f8a1ee6` (2026-09-11), the tree held eleven
 `AGENTS.md` files. All eleven were outside the Copilot skill source
 directory, `.claude/skills/`.
-A proposal to convert the guides needs a separate decision.
+Decision 2 limits new work to two things: emitters "where coverage is missing", and plugin manifests. A conversion of the hand-authored guides is neither: it adds no coverage, and it would replace hand edits with generated output. A proposal to convert the guides needs a separate decision.
 
 ## Conditions to reach Accepted (architect review, APPROVE WITH CHANGES)
 

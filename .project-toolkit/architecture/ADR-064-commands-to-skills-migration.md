@@ -17,7 +17,7 @@ Accepted. Implemented on 2026-09-08 by issue #5632.
 
 ## Date
 
-2026-06-01. Amended 2026-12-15. The 2026-12-17 correction to Related Decisions distinguishes the two plugin layouts. The 2026-12-18 correction puts the 1 refused direct probe of the hybrid on the tree that gave it, and cites W2 run 1 and run 2 as unmerged evidence.
+2026-06-01. Amended 2026-12-15. The 2026-12-17 correction to Related Decisions distinguishes the two plugin layouts. The 2026-12-18 correction puts the 1 refused direct probe of the hybrid on the tree that gave it, and cites W2 run 1 and run 2 as unmerged evidence. A second correction of 2026-12-18 gives the count of `Skill` calls for each W2 run, adds the direct file reads of W2 run 2, and states what the default install test catches.
 
 ## Context
 
@@ -381,7 +381,7 @@ amendment repeats the relayed text, so a reader can open it there.
    each `Skill` call for a skill whose slash name the user's message did not
    hold (7 of 7 calls in 2 runs; one of those prompts held the skill id
    `project-toolkit:security-scan` with no leading slash), and it accepted 1 call for a skill whose slash name the user's
-   message held (1 run). W2 reports 14 of 15 chained calls refused on its lean arm in run 1 and 5 of 6 in run 2 (unmerged, PR 8146 head `ba2e25bb6e`, 2026-12-15); the one accepted call of each run was `review`, started from `build`.
+   message held (1 run). W2 reports 14 of 15 chained calls refused on its lean arm in run 1 and 5 of 6 in run 2 (unmerged, PR 8146 head `ba2e25bb6e`, 2026-12-15); the one accepted call of each run was `review`, started from `build`. In run 2 the lean `test` runs made no `Skill` call, and 2 of the 3 runs opened a skill file directly (`dx-review` in both, `orphan-ref-validator` in one); the refusal counts do not cover a direct file read.
    The host text tells the model not to do the work another way. No run
    measured what the model does after a refusal.
    `scripts/build_lean_plugin.py --help` and `docs/installation.md` state the limit.
@@ -421,7 +421,7 @@ Positive:
 - No `Skill` call was refused on the full plugin at `9855c58d7d` (2026-12-15): in 1 run each, `build` made 2 calls, `test` made 3, and `ship` made 1, and each was accepted.
   `review` made no `Skill` call in 4 runs on 2026-12-15, so no probe exercised its chain step. The two skills it names carry no key, and one direct call for each was accepted; that shows no refusal, not that `review` chains.
   How often the model follows each call step is not measured. The report, section "Chain probes", holds each run.
-- W2 run 1 at `ab3489087f` (2026-12-15) reports 19 of 19 `Skill` calls accepted on its toolkit arm, which is this default install; run 2 reports 22 of 22 at the PR 8146 head `ba2e25bb6e` (2026-12-15). Both runs are unmerged evidence. The 19 calls of run 1 come from a chain probe of 12 runs, on the tree of `e5aa2497f9` (2026-12-14), that started `build`, `review`, `ship`, or `test` by name. The probe is not scored, and its 3 `review` runs made no `Skill` call. The 250 task runs of that arm on Claude Code hold 1 `Skill` call in each run. W2 run 2 closes the task-set half of the W4 done condition when PR 8146 merges.
+- W2 run 1 at `ab3489087f` (2026-12-15) reports 19 of 19 `Skill` calls accepted on its toolkit arm, which is this default install; run 2 reports 22 of 22 at the PR 8146 head `ba2e25bb6e` (2026-12-15). Both runs are unmerged evidence. The 19 calls of run 1 come from a chain probe of 12 runs, on the tree of `e5aa2497f9` (2026-12-14), that started `build`, `review`, `ship`, or `test` by name. The probe is not scored, and its 3 `review` runs made no `Skill` call. In each W2 run, the 250 task runs of that arm on Claude Code hold 1 `Skill` call in total. W2 run 2 closes the task-set half of the W4 done condition when PR 8146 merges.
 - One packaging path stays in the generator and in the marketplace files.
 
 Negative:
@@ -431,7 +431,7 @@ Negative:
 - Neither packaging that the two W2 runs measured is a toolkit win (Context), so
   this decision does not move the v0.7.0 value gate. This record does not
   decide what the release does now that run 2, not merged, also reads a tie.
-- No run measured how well the model routes with 65 skills listed.
+- No run measured how well the model routes with the 65 skills of `src/claude/skills` at `9855c58d7d` (2026-12-15) listed.
 - A user who installs the lean profile gets refused chain calls. The documents
   say so; the build does not prevent the install.
 - Security: the exposure that item 5 records does not change. `ship` and
@@ -451,9 +451,9 @@ No shipped skill source carries the key, so the Cursor tree carries none
 today. This amendment does not change that file, and the test of decision 2
 does not read the Cursor tree.
 
-Reversibility: this amendment changes no shipped skill and no manifest. A
-later packaging change needs a new amendment and removes or changes
-`tests/test_default_install_packaging.py`.
+Reversibility: this amendment changes no shipped skill and no manifest. A later packaging change needs a new amendment.
+`tests/test_default_install_packaging.py` fails when a shipped skill carries `disable-model-invocation` or has no frontmatter that the test can read, when a marketplace file of the two hosts lists a plugin other than `project-toolkit`, and when that entry or the manifest at `<tree>/.claude-plugin/plugin.json` stops installing its whole tree in one of these ways: a changed `source`, a `skills` field, or a changed manifest name.
+The test does not count the skills, so it does not catch a skill that leaves a tree.
 
 ## Implementation Notes
 
