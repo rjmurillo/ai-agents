@@ -61,7 +61,7 @@ def test_a_changed_verdict_is_named_in_the_sentence_and_the_table() -> None:
 def test_a_cell_with_no_reading_says_so_in_both_columns() -> None:
     text = _render(rows_of(codex_toolkit_accepted=False), rows_of(codex_toolkit_accepted=False))
     cells = _row_of(text, "| codex | t1 |")
-    verify_equal(cells[2:], ["no reading", "no reading", "no reading", "no reading", "no reading"])
+    verify_equal(cells[2:7], ["no reading"] * 5)
     verify("Tracks: 0 of 1 verdicts changed (toolkit 1, lean 0)." in text, text)
 
 
