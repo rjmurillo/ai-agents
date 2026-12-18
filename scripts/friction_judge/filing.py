@@ -156,9 +156,13 @@ class Filer:
     def _repair_labels(self) -> None:
         # An issue an earlier pass created but could not label is outside the
         # label-based queue. Label it before the filer treats its key as done.
+        # A key that findings.json no longer lists has no body to read the schema labels
+        # from. It gets the configured label only, so it is back in the queue.
         by_key = {f.key: f for f in self.found}
         for key, number in sorted(self.plan["unlabeled"].items()):
-            labels = required_labels(self.config["label"], self._body(by_key[key]))
+            labels = [self.config["label"]]
+            if key in by_key:
+                labels = required_labels(self.config["label"], self._body(by_key[key]))
             self.gh.label_owned(number, key_marker(key), labels)
             del self.plan["unlabeled"][key]
 

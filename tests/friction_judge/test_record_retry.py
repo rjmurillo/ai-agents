@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, override
 import pytest
 
 from scripts.friction_judge import cycle, ledger, scorers
+from scripts.friction_judge.findings import read_findings, write_findings
 from scripts.friction_judge.github_io import GitHubError, LabelError
 from tests.friction_judge.fake_github import (
     CONFIG,
@@ -156,6 +157,24 @@ def test_a_retry_labels_an_issue_the_first_pass_left_unlabeled(run_dir: Path) ->
     expect_equal(gh.issues[UNLABELED_NUMBER]["labels"], [CONFIG["label"]])
     expect_equal(plan["unlabeled"], {})
     expect(UNLABELED_NUMBER in plan["filed"].values(), "the retry forgot the first issue")
+
+
+def test_a_retry_labels_an_unlabeled_issue_whose_finding_left_findings_json(
+    run_dir: Path,
+) -> None:
+    gh = UnlabeledGitHub()
+    with pytest.raises(cycle.CycleError):
+        _file(gh, run_dir)
+    found, meta = read_findings(run_dir / "findings.json")
+    unlabeled_key = next(
+        iter(json.loads((run_dir / "filing.json").read_text(encoding="utf-8"))["unlabeled"])
+    )
+    write_findings(run_dir / "findings.json", [f for f in found if f.key != unlabeled_key], meta)
+
+    gh.labels_down = False
+    plan = _file(gh, run_dir)
+    expect_equal(gh.issues[UNLABELED_NUMBER]["labels"], [CONFIG["label"]])
+    expect_equal(plan["unlabeled"], {})
 
 
 def test_a_label_failure_on_retry_keeps_the_issue_pending(run_dir: Path) -> None:
