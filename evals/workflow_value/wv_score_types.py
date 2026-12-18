@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, NamedTuple, Self
 
+from .wv_score_gate import JUDGED
+
 if TYPE_CHECKING:
     from .wv_types import Doc
 
@@ -56,6 +58,13 @@ class Band(_BandFields):
         return super().__new__(cls, lo, hi, min_accepted, count_alpha)
 
 
+class Rule(NamedTuple):
+    """The reading rule: the verdict band and the acceptance that the costs count under."""
+
+    band: Band
+    acceptance: str
+
+
 def band_of(cfg: Doc) -> Band:
     """Build the registered band from `protocol.json`. Every field is required.
 
@@ -72,7 +81,12 @@ def band_of(cfg: Doc) -> Band:
 
 
 class TrackCost(NamedTuple):
-    """Totals of one arm on one track of one harness."""
+    """Totals of one arm on one track of one harness.
+
+    `accepted` counts under `acceptance`. The field default is `judged` only so
+    that a cell built by hand keeps working: `cost_of` and `track_costs` take
+    the acceptance as a required argument, and the readers refuse a mismatch.
+    """
 
     runs: int
     accepted: int
@@ -83,6 +97,7 @@ class TrackCost(NamedTuple):
     rework_items: int
     skill_started: int
     seconds: float
+    acceptance: str = JUDGED
 
     def cpao(self, *, high: bool = False) -> float | None:
         """Return tokens per accepted outcome, or None with zero accepted.

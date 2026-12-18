@@ -59,7 +59,7 @@ def test_fisher_exact_with_a_zero_margin_is_one(
 
 
 def _read(arm: ws.TrackCost, base: ws.TrackCost, band: ws.Band = FLOOR20) -> ws.Reading:
-    return ws.read_pair(arm, base, band)
+    return ws.read_pair(arm, base, band, "judged")
 
 
 def test_a_low_arm_with_a_large_gap_in_counts_and_a_ratio_against_it_loses() -> None:
@@ -146,7 +146,7 @@ def test_aa_control_does_not_hold_when_a_track_reads_loses_by_the_count_rule() -
         ("claude", "base", "t2"): tc(20, 2000, runs=50),
         ("claude", "aa", "t2"): tc(0, 100, runs=50),
     }
-    result: Doc = ws.aa_control(costs, "claude", ("aa", "base"), FLOOR20, TRACKS)
+    result: Doc = ws.aa_control(costs, "claude", ("aa", "base"), ws.Rule(FLOOR20, "judged"), TRACKS)
     verify_equal(result["holds"], expected=False)
     verify_equal(result["outside"], ["t2"])
     verify_equal(result["readings"]["t2"].verdict, ws.LOSES)
@@ -162,7 +162,7 @@ WIDE20 = ws.Band(0.6, 1.667, min_accepted=20)
 def test_count_rule_verdict_carries_the_ratio_of_the_usage_reading_that_gave_it() -> None:
     # 5 of 50 against 40 of 50. Recorded usage: 1400 / 1000 = 1.4, inside the band, no reading.
     # Arm usage high: 1800 / 1000 = 1.8, outside the band against the low arm: loses.
-    reading = ws.read_pair(tc(5, 7000, 9000, 1, runs=50), tc(40, 40000, runs=50), WIDE20)
+    reading = ws.read_pair(tc(5, 7000, 9000, 1, runs=50), tc(40, 40000, runs=50), WIDE20, "judged")
     verify_equal((reading.verdict, reading.flagged), (ws.LOSES, True))
     verify_equal(reading.ratio, pytest.approx(1.8))
     usage = "runs without a usage record change the reading; the less favorable one stands"
@@ -170,7 +170,7 @@ def test_count_rule_verdict_carries_the_ratio_of_the_usage_reading_that_gave_it(
 
 
 def test_count_rule_verdict_under_every_usage_reading_keeps_the_recorded_ratio() -> None:
-    reading = ws.read_pair(tc(5, 9000, 9500, 1, runs=50), tc(40, 40000, runs=50), WIDE20)
+    reading = ws.read_pair(tc(5, 9000, 9500, 1, runs=50), tc(40, 40000, runs=50), WIDE20, "judged")
     verify_equal((reading.verdict, reading.flagged), (ws.LOSES, False))
     verify_equal(reading.ratio, pytest.approx(1.8))
     verify_equal(reading.note, "count rule: accepted 5 against base 40, floor 20")
@@ -183,5 +183,5 @@ def test_both_arms_below_the_floor_give_no_reading_when_the_counts_differ_beyond
         (tc(0, 10, runs=50), tc(19, 1900, runs=50)),
         (tc(19, 10, runs=50), tc(0, 9, runs=50)),
     ):
-        reading = ws.read_pair(arm, base, WIDE20)
+        reading = ws.read_pair(arm, base, WIDE20, "judged")
         verify_equal((reading.verdict, reading.ratio), (ws.NO_READING, None))

@@ -143,7 +143,7 @@ def tag_costs(
     Returns:
         The totals, with the tag in the place of the track.
     """
-    return wv_score.track_costs(by_tag(runs, splits, rating))
+    return wv_score.track_costs(by_tag(runs, splits, rating), "judged")
 
 
 def run_corrections(run: Doc, splits: Doc) -> list[str]:

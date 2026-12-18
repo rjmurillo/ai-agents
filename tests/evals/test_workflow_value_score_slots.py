@@ -87,7 +87,7 @@ def test_a_setup_failure_row_with_only_the_slot_fields_is_scored_as_not_accepted
         "attempt": 1,
         "void": "setup failed",
     }
-    cost = ws.track_costs([failure])["claude", "base", "t1"]
+    cost = ws.track_costs([failure], "judged")["claude", "base", "t1"]
     verify_equal((cost.runs, cost.accepted, cost.missing_usage), (1, 0, 1))
 
 
@@ -113,5 +113,5 @@ def test_discarded_is_empty_with_one_attempt_per_slot_and_for_no_rows() -> None:
 
 def test_discarded_attempts_stay_out_of_the_track_totals() -> None:
     runs = [row(attempt=1, void="x", tokens=999), row(attempt=2, tokens=5)]
-    verify_equal(ws.track_costs(runs)["claude", "base", "t1"].tokens_low, 5)
+    verify_equal(ws.track_costs(runs, "judged")["claude", "base", "t1"].tokens_low, 5)
     verify_equal(ws.discarded(runs)["claude", "base", "t1"], (1, 999))

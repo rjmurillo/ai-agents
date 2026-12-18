@@ -2,13 +2,20 @@
 
 Terms:
 
-  accepted outcome   every deterministic check passes and the judge passes
-                     every rubric item. No judge result means every rubric
-                     item fails.
+  gated outcome      every deterministic check passes and the run is not
+                     void, did not time out, and has no isolation hit. No
+                     judge term (ADR-132 rule 2.1). See `wv_score_gate`.
+  accepted outcome   the judged reading, the stored field `accepted`: the gated
+                     terms and the judge passes every rubric item. No judge
+                     result means every rubric item fails.
+  acceptance         `gated` or `judged`. Every function that counts accepted
+                     outcomes takes it as an argument, and a cost records it.
   rework items       the count of failed checks plus failed rubric items. It
                      is the registered proxy for human correction. Minutes
                      are not measured.
   cost               total tokens: input, output, cache read, cache creation.
+                     A run costs `provider_tokens` when the row holds an
+                     integer there, else `tokens` (ADR-132 rule 4.2).
   cost per accepted  the arm's total cost on a track divided by its accepted
   outcome (CPAO)     outcomes on that track. With zero accepted outcomes there
                      is no quotient.
@@ -36,9 +43,12 @@ outcomes or more: the A/A band was set with that floor on both sides. Below
 the floor the counts must differ beyond noise first, and the verdict can only
 go against the arm with fewer accepted outcomes.
 
-A/A control on one harness: it holds when every registered track has an A/A
-reading and each reading is ties or no reading. A registered track with no
-A/A runs or no base runs breaks the control.
+A/A control on one harness (ADR-132 rule 2.5, read in the gated acceptance): it
+holds when every registered track has an A/A reading and no reading is wins or
+loses. A registered track with no A/A runs or no base runs breaks the control.
+A track whose A/A cell reads `no reading` does not break the control and gets no
+verdict: `verdict_ok(control)` says per track whether a report may print its
+verdict, so a report can withhold the verdict of that track only.
 
 A run with no usage record (a timeout) enters the cost twice: once as zero
 and once as the largest cost of a run in the same arm and track. When the two
@@ -48,7 +58,24 @@ the verdict is flagged.
 
 from __future__ import annotations
 
-from .wv_score_read import aa_control, aa_passes, fisher_exact, read_pair, read_tracks
+from .wv_score_gate import (
+    ACCEPTANCES,
+    GATED,
+    JUDGED,
+    accepted_under,
+    check_acceptance,
+    cost_tokens,
+    gated_of,
+    token_differences,
+)
+from .wv_score_read import (
+    aa_control,
+    aa_passes,
+    fisher_exact,
+    read_pair,
+    read_tracks,
+    verdict_ok,
+)
 from .wv_score_runs import (
     attempts_by_slot,
     cost_of,
@@ -68,12 +95,16 @@ from .wv_score_types import (
     Band,
     Key,
     Reading,
+    Rule,
     Slot,
     TrackCost,
     band_of,
 )
 
 __all__ = (
+    "ACCEPTANCES",
+    "GATED",
+    "JUDGED",
     "LOSES",
     "NO_READING",
     "TIES",
@@ -81,21 +112,28 @@ __all__ = (
     "Band",
     "Key",
     "Reading",
+    "Rule",
     "Slot",
     "TrackCost",
     "aa_control",
     "aa_passes",
+    "accepted_under",
     "attempts_by_slot",
     "band_of",
+    "check_acceptance",
     "cost_of",
+    "cost_tokens",
     "discarded",
     "expected_slots",
     "fisher_exact",
+    "gated_of",
     "missing_slots",
     "read_pair",
     "read_tracks",
     "score_run",
     "scored_runs",
     "slot_of",
+    "token_differences",
     "track_costs",
+    "verdict_ok",
 )

@@ -10,6 +10,7 @@ from itertools import groupby
 from typing import TYPE_CHECKING
 
 from . import wv_budget
+from .wv_score_gate import accepted_under, check_acceptance, cost_tokens
 from .wv_score_types import Key, Slot, TrackCost
 
 if TYPE_CHECKING:
@@ -123,22 +124,26 @@ def discarded(runs: list[Doc]) -> dict[Key, tuple[int, int]]:
         if id(run) in kept:
             continue
         count, tokens = out.get(_group_key(run), (0, 0))
-        out[_group_key(run)] = (count + 1, tokens + int(run.get("tokens") or 0))
+        out[_group_key(run)] = (count + 1, tokens + (cost_tokens(run) or 0))
     return out
 
 
-def cost_of(rows: list[Doc]) -> TrackCost:
+def cost_of(rows: list[Doc], acceptance: str) -> TrackCost:
     """Total rows of one cell. Track totals and resampling draws share it.
 
+    `acceptance` (`gated` or `judged`) picks what counts as accepted. The cost
+    of a row is `wv_score_gate.cost_tokens`.
+
     Returns:
-        The totals of the rows.
+        The totals of the rows, which record `acceptance`.
     """
-    known = [int(r["tokens"]) for r in rows if r.get("tokens") is not None]
+    check_acceptance(acceptance)
+    known = [t for t in (cost_tokens(r) for r in rows) if t is not None]
     missing = len(rows) - len(known)
     dollars = [r.get("cost_usd") for r in rows]
     return TrackCost(
         runs=len(rows),
-        accepted=sum(1 for r in rows if r.get("accepted") and not r.get("void")),
+        accepted=sum(1 for r in rows if accepted_under(r, acceptance) and not r.get("void")),
         tokens_low=sum(known),
         tokens_high=sum(known) + missing * (max(known) if known else 0),
         missing_usage=missing,
@@ -146,18 +151,20 @@ def cost_of(rows: list[Doc]) -> TrackCost:
         rework_items=sum(int(r.get("rework_items") or 0) for r in rows),
         skill_started=sum(1 for r in rows if r.get("started_skills")),
         seconds=float(sum(float(r.get("elapsed_s") or 0) for r in rows)),
+        acceptance=acceptance,
     )
 
 
-def track_costs(runs: list[Doc]) -> dict[Key, TrackCost]:
-    """Total the scored runs by (harness, arm, track).
+def track_costs(runs: list[Doc], acceptance: str) -> dict[Key, TrackCost]:
+    """Total the scored runs by (harness, arm, track) under `acceptance`.
 
     Returns:
         The totals per key.
     """
+    check_acceptance(acceptance)
     scored = scored_runs(runs)
     groups: dict[Key, list[Doc]] = {
         key: [run for run in scored if _group_key(run) == key]
         for key in dict.fromkeys(_group_key(run) for run in scored)
     }
-    return {key: cost_of(rows) for key, rows in groups.items()}
+    return {key: cost_of(rows, acceptance) for key, rows in groups.items()}

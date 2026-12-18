@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from evals.workflow_value import wv_pipeline as pipe
+from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
@@ -89,3 +90,24 @@ def test_write_rows_writes_one_json_line_per_record(tmp_path: Path) -> None:
     verify_equal(pipe.write_rows(runs, ROW_TASKS, out), 2)
     rows = [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines()]
     verify_equal([(r["run_id"], r["accepted"]) for r in rows], [("a", True), ("b", False)])
+
+
+def test_gated_ignores_a_failed_rubric_item_and_a_missing_judge(tmp_path: Path) -> None:
+    item = {"items": {"i1": True, "i2": False}, "fault": "", "attempts": 1}
+    failed = _row(tmp_path / "a", _rec(), item)
+    verify_equal((failed["accepted"], failed["gated"]), (False, True))
+    unjudged = _row(tmp_path / "b", _rec(), judge=None)
+    verify_equal((unjudged["accepted"], unjudged["gated"]), (False, True))
+
+
+@pytest.mark.parametrize(
+    "over",
+    [{"void": "x"}, {"timed_out": True}, {"isolation_hit": True}, {"checks": {"c": False}}],
+)
+def test_gated_needs_a_clean_run_and_every_check(tmp_path: Path, over: Doc) -> None:
+    verify(not _row(tmp_path, _rec(**over))["gated"])
+
+
+def test_a_setup_failure_is_not_gated(tmp_path: Path) -> None:
+    record = {k: v for k, v in _rec(void="setup failed").items() if k != "facts"}
+    verify(not _row(tmp_path, record, judge=None)["gated"])

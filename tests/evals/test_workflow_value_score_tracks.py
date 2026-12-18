@@ -18,7 +18,7 @@ def test_read_tracks_covers_only_tracks_both_arms_ran():
         ("claude", "toolkit", "t3"): tc(1, 500),
         ("codex", "toolkit", "t1"): tc(1, 500),
     }
-    readings = ws.read_tracks(costs, "claude", "toolkit", "base", BAND)
+    readings = ws.read_tracks(costs, "claude", "toolkit", "base", ws.Rule(BAND, "judged"))
     verify_equal(list(readings), ["t2"])
     verify_equal(readings["t2"].verdict, "wins")
 
@@ -30,7 +30,7 @@ def test_aa_control_holds_when_every_track_ties():
         ("claude", "base", "t2"): tc(2, 2000),
         ("claude", "aa", "t2"): tc(2, 1900),
     }
-    result = ws.aa_control(costs, "claude", ("aa", "base"), BAND, TRACKS)
+    result = ws.aa_control(costs, "claude", ("aa", "base"), ws.Rule(BAND, "judged"), TRACKS)
     verify_equal(result["holds"], expected=True)
     verify_equal(result["outside"], [])
     verify_equal(sorted(result["readings"]), ["t1", "t2"])
@@ -43,14 +43,14 @@ def test_aa_control_names_the_track_outside_the_band():
         ("claude", "base", "t2"): tc(1, 1000),
         ("claude", "aa", "t2"): tc(1, 1300),  # ratio 1.3 loses
     }
-    result = ws.aa_control(costs, "claude", ("aa", "base"), BAND, TRACKS)
+    result = ws.aa_control(costs, "claude", ("aa", "base"), ws.Rule(BAND, "judged"), TRACKS)
     verify_equal(result["holds"], expected=False)
     verify_equal(result["outside"], ["t2"])
 
 
 def test_aa_control_no_shared_track_does_not_hold():
     costs = {("claude", "base", "t1"): tc(1, 1000), ("claude", "aa", "t2"): tc(1, 1000)}
-    result = ws.aa_control(costs, "claude", ("aa", "base"), BAND, TRACKS)
+    result = ws.aa_control(costs, "claude", ("aa", "base"), ws.Rule(BAND, "judged"), TRACKS)
     verify_equal(result["holds"], expected=False)
     verify_equal(result["outside"], [])
     verify_equal(result["missing"], TRACKS)

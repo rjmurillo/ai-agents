@@ -181,6 +181,7 @@ def main(argv: list[str] | None = None) -> int:
     spread = sub.add_parser("spread")
     spread.add_argument("--rows", type=Path, required=True)
     spread.add_argument("--arm", default="base")
+    spread.add_argument("--acceptance", choices=("gated", "judged"), required=True)
     spread.add_argument("--size", type=int, required=True, help="runs per arm per track")
     spread.add_argument("--draws", type=int, default=20000)
     spread.add_argument("--seed", type=int, default=20261215)

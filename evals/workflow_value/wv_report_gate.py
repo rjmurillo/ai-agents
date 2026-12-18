@@ -175,7 +175,9 @@ def aa_controls(
         Harness name to the result of `wv_score.aa_control`.
     """
     return {
-        harness: wv_score.aa_control(costs, harness, (AA, BASE), band, tracks)
+        harness: wv_score.aa_control(
+            costs, harness, (AA, BASE), wv_score.Rule(band, "judged"), tracks
+        )
         for harness in sorted(harnesses)
     }
 
@@ -207,7 +209,7 @@ def _track_readings(
     Returns:
         The reading per track that both arms ran.
     """
-    read = wv_score.read_tracks(costs, harness, arm, BASE, band)
+    read = wv_score.read_tracks(costs, harness, arm, BASE, wv_score.Rule(band, "judged"))
     return {track: read[track] for track in tracks if track in read}
 
 
@@ -224,7 +226,7 @@ def gate_extra(
     Returns:
         The evidence for `wv_splits_gate.release_gate`.
     """
-    costs = wv_score.track_costs(rows)
+    costs = wv_score.track_costs(rows, "judged")
     second = wv_splits.tag_costs(rows, splits, SECOND_RATING)
     judged = judgment_tracks(splits)
     tracks = {
@@ -238,7 +240,7 @@ def gate_extra(
         and (per := _track_readings(costs, harness, LEAN, band, judged))
     }
     reads = {
-        harness: wv_score.read_tracks(second, harness, TOOLKIT, BASE, band)
+        harness: wv_score.read_tracks(second, harness, TOOLKIT, BASE, wv_score.Rule(band, "judged"))
         for harness in sorted(harnesses)
     }
     sensitivity = {
@@ -259,9 +261,14 @@ def release_gate_line(rows: list[Doc], cfg: Doc, tasks: Doc, splits: Doc) -> str
     """
     band = wv_score.band_of(cfg)
     harnesses = harness_arms(cfg)
-    controls = aa_controls(wv_score.track_costs(rows), harnesses, sorted(tasks["tracks"]), band)
+    controls = aa_controls(
+        wv_score.track_costs(rows, "judged"), harnesses, sorted(tasks["tracks"]), band
+    )
     tag_costs = wv_splits.tag_costs(rows, splits)
-    readings = {h: wv_score.read_tracks(tag_costs, h, TOOLKIT, BASE, band) for h in harnesses}
+    readings = {
+        h: wv_score.read_tracks(tag_costs, h, TOOLKIT, BASE, wv_score.Rule(band, "judged"))
+        for h in harnesses
+    }
     return wv_splits_gate.release_gate(
         readings,
         TOOLKIT,

@@ -110,7 +110,17 @@ def test_spread_with_no_min_accepted_is_an_input_error(tmp_path: Path) -> None:
     rows.write_text("", encoding="utf-8")
     proto = tmp_path / "protocol.json"
     proto.write_text(json.dumps({"band": {"lo": 0.667, "hi": 1.5}}), encoding="utf-8")
-    argv = ["spread", "--rows", str(rows), "--size", "2", "--protocol", str(proto)]
+    argv = [
+        "spread",
+        "--rows",
+        str(rows),
+        "--size",
+        "2",
+        "--acceptance",
+        "judged",
+        "--protocol",
+        str(proto),
+    ]
     verify_equal(pipe.main([*argv, "--band", "0.667", "1.5"]), 2)
 
 

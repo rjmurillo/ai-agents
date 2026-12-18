@@ -80,7 +80,7 @@ def test_aa_hold_gives_the_numbers_of_the_count_rule() -> None:
     # Before the count rule, track b had 25 `loses` and 0 `no reading`. One draw has an arm group
     # with 0 of 4 accepted against a base group that has accepted outcomes. The Fisher p of
     # (0, 4) against (4, 0) is 0.029, not under 0.001, so that draw is now `no reading`.
-    held = wr.aa_hold(_fixed_runs(), SIZE, DRAWS, SEED, ws.Band(0.5, 2.0, 1))
+    held = wr.aa_hold(_fixed_runs(), SIZE, DRAWS, SEED, ws.Rule(ws.Band(0.5, 2.0, 1), "judged"))
     verify_equal(
         held,
         {
@@ -95,7 +95,7 @@ def test_aa_hold_gives_the_numbers_of_the_count_rule() -> None:
 
 
 def test_aa_spread_gives_the_numbers_it_gave_before_the_move() -> None:
-    spread = wr.aa_spread(_fixed_runs(), SIZE, 20, SEED)
+    spread = wr.aa_spread(_fixed_runs(), SIZE, 20, SEED, acceptance="judged")
     verify_equal(
         [
             (t, c["pool"], c["accepted"], c["no_quotient"], len(c["ratios"]))
@@ -127,7 +127,19 @@ def _spread_aa_passes(tmp_path: Path, protocol: Doc, capsys: pytest.CaptureFixtu
     rows.write_text("".join(json.dumps(r) + "\n" for r in runs), encoding="utf-8")
     proto = tmp_path / "protocol.json"
     proto.write_text(json.dumps(protocol), encoding="utf-8")
-    argv = ["spread", "--rows", str(rows), "--size", "2", "--draws", "40", "--protocol", str(proto)]
+    argv = [
+        "spread",
+        "--rows",
+        str(rows),
+        "--size",
+        "2",
+        "--draws",
+        "40",
+        "--acceptance",
+        "judged",
+        "--protocol",
+        str(proto),
+    ]
     verify_equal(pipe.main([*argv, "--band", "0.667", "1.5"]), 0)
     report = json.loads(capsys.readouterr().out)
     return report["claude"]["band 0.667 1.5"]["aa_passes"]
@@ -270,7 +282,17 @@ def test_spread_refuses_edges_that_are_no_band(
     proto = tmp_path / "protocol.json"
     band = {"lo": 0.6, "hi": 1.667, "min_accepted": 1, "count_alpha": 0.001}
     proto.write_text(json.dumps({"band": band}), encoding="utf-8")
-    argv = ["spread", "--rows", str(rows), "--size", "2", "--protocol", str(proto)]
+    argv = [
+        "spread",
+        "--rows",
+        str(rows),
+        "--size",
+        "2",
+        "--acceptance",
+        "judged",
+        "--protocol",
+        str(proto),
+    ]
     verify_equal(pipe.main([*argv, "--band", *edges]), 2)
     err = capsys.readouterr().err
     verify(err.startswith("error: spread input is not valid:") and "band needs" in err, err)
@@ -291,7 +313,17 @@ def test_spread_reads_its_bands_with_the_registered_floor_and_count_level(
     proto = tmp_path / "protocol.json"
     band = {"lo": 0.6, "hi": 1.667, "min_accepted": 7, "count_alpha": 0.01}
     proto.write_text(json.dumps({"band": band}), encoding="utf-8")
-    argv = ["spread", "--rows", str(rows), "--size", "2", "--protocol", str(proto)]
+    argv = [
+        "spread",
+        "--rows",
+        str(rows),
+        "--size",
+        "2",
+        "--acceptance",
+        "judged",
+        "--protocol",
+        str(proto),
+    ]
     verify_equal(pipe.main([*argv, "--band", "0.5", "2.0"]), 0)
     verify_equal(seen, [[ws.Band(0.5, 2.0, 7, 0.01)]])
     verify_equal(capsys.readouterr().out.strip(), "{}")

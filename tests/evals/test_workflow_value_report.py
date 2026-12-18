@@ -49,7 +49,7 @@ def test_num_and_table_helpers():
 
 def test_track_table_rows_ratio_and_verdict():
     rows = [row(), row(arm="toolkit", tokens=500, cost_usd=0.4)]
-    costs = score.track_costs(rows)
+    costs = score.track_costs(rows, "judged")
     text = wco.track_table(gcells(costs), "claude", ["base", "toolkit", "lean"])
     data = body(text)
     verify_equal(len(data), 2)  # lean has no runs, so no row
@@ -113,7 +113,7 @@ def _two_harness_costs() -> Json:
         row(harness="codex"),
         row(harness="codex", arm="toolkit", tokens=1500),
     ]
-    return score.track_costs(rows)
+    return score.track_costs(rows, "judged")
 
 
 def test_verdict_table_one_column_per_harness_with_not_run():
@@ -138,7 +138,7 @@ def test_verdict_table_harness_without_arm_is_not_a_column():
 
 def test_aa_table_inside_band_holds():
     rows = [row(), row(arm="aa", tokens=1100)]
-    cell = gcells(score.track_costs(rows))
+    cell = gcells(score.track_costs(rows, "judged"))
     text = wco.aa_table(cell, "claude")
     verify_equal(cell.aa["claude"]["holds"], expected=True)
     verify_equal(body(text), [["t1", "1,000 / 1 = 1,000", "1,100 / 1 = 1,100", "1.100", "inside"]])
@@ -147,7 +147,7 @@ def test_aa_table_inside_band_holds():
 
 def test_aa_table_outside_band_does_not_hold():
     rows = [row(), row(arm="aa", tokens=2000), row(track="t2"), row(track="t2", arm="aa")]
-    cell = gcells(score.track_costs(rows), ("t1", "t2"))
+    cell = gcells(score.track_costs(rows, "judged"), ("t1", "t2"))
     text = wco.aa_table(cell, "claude")
     verify_equal(cell.aa["claude"]["holds"], expected=False)
     verify_equal(
@@ -158,7 +158,7 @@ def test_aa_table_outside_band_does_not_hold():
 
 def test_aa_table_zero_accepted_reads_no_reading():
     rows = [row(accepted=False), row(arm="aa", accepted=False)]
-    cell = gcells(score.track_costs(rows))
+    cell = gcells(score.track_costs(rows, "judged"))
     text = wco.aa_table(cell, "claude")
     verify_equal(
         body(text)[0][3:], ["no quotient", "no reading: accepted 0 against base 0, floor 1"]

@@ -68,4 +68,4 @@ def gcells(costs: Json, names: tuple[str, ...] = ("t1",)) -> wc.Cells:
 
 
 def tt(rows: list[Doc], arms: list[str], harness: str = "claude") -> list[list[str]]:
-    return body(wco.track_table(gcells(score.track_costs(rows)), harness, arms))
+    return body(wco.track_table(gcells(score.track_costs(rows, "judged")), harness, arms))

@@ -91,7 +91,7 @@ def pair_readings(
         The reading per (harness, arm, track), for every cell that has a base cell.
     """
     return {
-        key: wv_score.read_pair(cost, costs[key[0], BASE, key[2]], band)
+        key: wv_score.read_pair(cost, costs[key[0], BASE, key[2]], band, "judged")
         for key, cost in costs.items()
         if key[1] != BASE and (key[0], BASE, key[2]) in costs
     }
@@ -136,8 +136,8 @@ def dollar_differences(
         if arm == BASE or (harness, BASE, track) not in priced:
             continue
         base = priced[harness, BASE, track]
-        tokens = wv_score.read_pair(cost, base, band)
-        dollars = wv_score.read_pair(_in_dollars(cost), _in_dollars(base), band)
+        tokens = wv_score.read_pair(cost, base, band, "judged")
+        dollars = wv_score.read_pair(_in_dollars(cost), _in_dollars(base), band, "judged")
         if tokens.verdict != dollars.verdict:
             out[key] = DollarReading(tokens, dollars)
     return out
@@ -186,7 +186,9 @@ def evidence(rows: list[Doc], cfg: Doc, tasks: Doc, splits: Doc | None) -> Evide
     """
     band = wv_score.band_of(cfg)
     harnesses = harness_arms(cfg)
-    tracks = cells_of(wv_score.track_costs(rows), harnesses, band, sorted(tasks["tracks"]))
+    tracks = cells_of(
+        wv_score.track_costs(rows, "judged"), harnesses, band, sorted(tasks["tracks"])
+    )
     tags = None
     if splits is not None:
         tag_cells = cells_of(

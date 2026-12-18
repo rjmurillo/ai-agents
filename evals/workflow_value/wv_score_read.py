@@ -9,7 +9,8 @@ from __future__ import annotations
 from math import comb
 from typing import TYPE_CHECKING
 
-from .wv_score_types import LOSES, NO_READING, TIES, WINS, Band, Key, Reading, TrackCost
+from .wv_score_gate import check_acceptance
+from .wv_score_types import LOSES, NO_READING, TIES, WINS, Band, Key, Reading, Rule, TrackCost
 
 if TYPE_CHECKING:
     from .wv_types import Doc
@@ -115,17 +116,32 @@ def _note(verdict: str, *, flagged: bool, arm: TrackCost, base: TrackCost, band:
     return f"{rule}; {stands}" if flagged else rule
 
 
-def read_pair(arm: TrackCost, base: TrackCost, band: Band) -> Reading:
+def _require_acceptance(acceptance: str, *costs: TrackCost) -> None:
+    """Refuse a cost that was totaled under another acceptance than `acceptance`.
+
+    Raises:
+        ValueError: When `acceptance` is not a reading, or a cost counts under another one.
+    """
+    check_acceptance(acceptance)
+    wrong = [cost.acceptance for cost in costs if cost.acceptance != acceptance]
+    if wrong:
+        msg = f"acceptance {acceptance!r} asked, but a cost counts under {wrong[0]!r}"
+        raise ValueError(msg)
+
+
+def read_pair(arm: TrackCost, base: TrackCost, band: Band, acceptance: str) -> Reading:
     """Read one arm against base under all three usage readings.
 
     The least favorable verdict to the arm stands. `ratio` is the ratio under
     recorded usage. When that usage reading has no ratio, `ratio` is the ratio
     of the usage reading that gave the verdict, so a verdict that a ratio
-    decided never prints without it.
+    decided never prints without it. Both costs must count under `acceptance`.
+    `base` is the reference arm of the pair: the note says "base" for any reference.
 
     Returns:
         The reading of the arm against base.
     """
+    _require_acceptance(acceptance, arm, base)
     usages = [(False, False)]
     if arm.missing_usage or base.missing_usage:
         usages += [(True, False), (False, True)]
@@ -140,9 +156,11 @@ def read_pair(arm: TrackCost, base: TrackCost, band: Band) -> Reading:
 
 
 def read_tracks(
-    costs: dict[Key, TrackCost], harness: str, arm: str, base: str, band: Band
+    costs: dict[Key, TrackCost], harness: str, arm: str, base: str, rule: Rule
 ) -> dict[str, Reading]:
     """Read `arm` against `base` on every track both arms ran on `harness`.
+
+    `base` is the reference arm of the pair. Every cost must count under `rule.acceptance`.
 
     Returns:
         One reading per shared track, keyed by track.
@@ -151,7 +169,10 @@ def read_tracks(
         {k[2] for k in costs if k[0] == harness and k[1] == arm}
         & {k[2] for k in costs if k[0] == harness and k[1] == base}
     )
-    return {t: read_pair(costs[harness, arm, t], costs[harness, base, t], band) for t in tracks}
+    return {
+        t: read_pair(costs[harness, arm, t], costs[harness, base, t], rule.band, rule.acceptance)
+        for t in tracks
+    }
 
 
 def aa_passes(verdicts: list[str]) -> bool:
@@ -164,19 +185,27 @@ def aa_passes(verdicts: list[str]) -> bool:
 
 
 def aa_control(
-    costs: dict[Key, TrackCost], harness: str, pair: tuple[str, str], band: Band, tracks: list[str]
+    costs: dict[Key, TrackCost],
+    harness: str,
+    pair: tuple[str, str],
+    rule: Rule,
+    tracks: list[str],
 ) -> Doc:
-    """Apply the verdict rule to the A/A arm on the registered tracks.
+    """Apply the verdict rule to the A/A arm on the registered tracks (ADR-132 rule 2.5).
 
-    `pair` is the (aa, base) arm names. With no registered track the control
-    does not hold.
+    `pair` is the (aa, base) arm names. `rule` holds the band and the acceptance;
+    the report passes the gated acceptance.
+    The control fails when a registered track reads outside or is missing, and
+    with no registered track. A track whose A/A cell reads `no reading` does
+    not fail the control, and it gets no verdict: `verdict_ok(control)` is
+    False for it. When the control fails, it is False for every track.
 
     Returns:
         A document with `holds`, `outside` (tracks that read wins or loses),
         `missing` (registered tracks with no reading), `no_reading` (tracks),
         and `readings` (per registered track that has one).
     """
-    shared = read_tracks(costs, harness, pair[0], pair[1], band)
+    shared = read_tracks(costs, harness, pair[0], pair[1], rule)
     registered = sorted(set(tracks))
     readings = {track: shared[track] for track in registered if track in shared}
     outside = [t for t, r in readings.items() if r.verdict in {WINS, LOSES}]
@@ -189,4 +218,20 @@ def aa_control(
         "missing": missing,
         "no_reading": unread,
         "readings": readings,
+    }
+
+
+def verdict_ok(control: Doc) -> dict[str, bool]:
+    """Say per registered track whether the report may print its verdict (ADR-132 rule 2.5).
+
+    A track gets a verdict when the control holds and its A/A cell has a
+    reading that is not `no reading`. When the control fails, no track gets one.
+
+    Returns:
+        True or False per registered track of an `aa_control` document.
+    """
+    unread = set(control["no_reading"])
+    tracks = sorted({*control["readings"], *control["missing"]})
+    return {
+        t: bool(control["holds"]) and t in control["readings"] and t not in unread for t in tracks
     }

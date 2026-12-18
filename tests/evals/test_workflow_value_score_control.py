@@ -23,7 +23,7 @@ def _costs(*cells: tuple[str, str, ws.TrackCost]) -> dict[ws.Key, ws.TrackCost]:
 
 def _control(costs: dict[ws.Key, ws.TrackCost], tracks: list[str] | None = None) -> Doc:
     registered = tracks if tracks is not None else TRACKS
-    return ws.aa_control(costs, "claude", ("aa", "base"), BAND, registered)
+    return ws.aa_control(costs, "claude", ("aa", "base"), ws.Rule(BAND, "judged"), registered)
 
 
 def test_control_holds_when_every_registered_track_ties() -> None:

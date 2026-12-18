@@ -148,11 +148,13 @@ def test_spread_report_passes_the_scored_runs_to_the_resampler(
     rows = [voided, later, kept, other]
     pools: list[list[Doc]] = []
 
-    def spy(pool: list[Doc], _size: int, _draws: int, _seed: int) -> dict[str, Doc]:
+    def spy(
+        pool: list[Doc], _size: int, _draws: int, _seed: int, _acceptance: str
+    ) -> dict[str, Doc]:
         pools.append(pool)
         return {}
 
     monkeypatch.setattr(wv_resample, "aa_spread", spy)
-    pipe.spread_report(rows, "base", pipe.Resample(size=1, draws=1, seed=1))
+    pipe.spread_report(rows, "base", pipe.Resample(size=1, draws=1, seed=1), "judged")
     verify_equal(pools, [[voided, later, kept]])
     verify(all(any(p is r for r in rows) for p in pools[0]))

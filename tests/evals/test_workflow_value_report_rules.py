@@ -115,7 +115,7 @@ def test_aa_control_lists_a_track_with_no_a_a_runs_as_not_run() -> None:
 
 
 def test_aa_table_lists_a_registered_track_with_no_runs_as_not_run() -> None:
-    costs = wv_score.track_costs([_run(("claude", "base", "f1", "t1", 1))])
+    costs = wv_score.track_costs([_run(("claude", "base", "f1", "t1", 1))], "judged")
     cells = wv_report_cells.cells_of(costs, {"claude": ["base", "aa"]}, BAND, ["t1", "t2"])
     text = wv_report_cost.aa_table(cells, "claude")
     verify_equal(cells.aa["claude"]["missing"], ["t1", "t2"])

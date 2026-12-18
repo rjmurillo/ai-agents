@@ -86,6 +86,7 @@ def build_row(folder: Path, record: Doc, tasks: Doc) -> Doc:
             or (NOT_JUDGED if stored is None and not record.get("void") else None)
         ),
         "accepted": bool(passed and clean),
+        "gated": wv_score.gated_of({**record, "checks": checks}),
         "rework_items": rework,
         "forge_writes": len(obs.get("writes") or []),
         "unsupported_calls": len(obs.get("unsupported_calls") or []),

@@ -45,7 +45,9 @@ def test_discarded_attempts_are_listed_with_tokens_and_void_causes() -> None:
     verify(f"Discarded attempts: 2 of {len(rows)} attempts, 700 tokens." in section, section)
     verify("Attempts by void cause: foreign model x1; setup failed x1." in section, section)
     verify(f"| {slot[0]} | {slot[1]} | {slot[3]} | 2 | 700 |" in section, section)
-    verify_equal(wv_score.track_costs(rows)[slot[0], slot[1], slot[3]].tokens_low, 50 * 1000)
+    verify_equal(
+        wv_score.track_costs(rows, "judged")[slot[0], slot[1], slot[3]].tokens_low, 50 * 1000
+    )
 
 
 def test_no_discarded_attempt_gives_one_line_and_no_table() -> None:

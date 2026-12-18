@@ -10,7 +10,20 @@ from __future__ import annotations
 import hashlib
 from typing import TYPE_CHECKING
 
-from .wv_score import LOSES, NO_READING, TIES, WINS, Band, Reading, aa_passes, cost_of, read_pair
+from .wv_score import (
+    LOSES,
+    NO_READING,
+    TIES,
+    WINS,
+    Band,
+    Reading,
+    Rule,
+    aa_passes,
+    accepted_under,
+    cost_of,
+    cost_tokens,
+    read_pair,
+)
 
 if TYPE_CHECKING:
     from .wv_types import Doc
@@ -54,51 +67,60 @@ class Draws:
         return [pool[self.index(len(pool))] for _ in range(k)]
 
 
-def _pools(runs: list[Doc]) -> dict[str, list[Pair]]:
-    """Group the scored runs into (tokens or None, accepted, void) entries per track.
+def _pools(runs: list[Doc], acceptance: str) -> dict[str, list[Pair]]:
+    """Group the scored runs into (cost tokens or None, accepted, void) entries per track.
+
+    `accepted` is the reading of `acceptance`, and the tokens are `cost_tokens`.
 
     Returns:
         The entries keyed by track, in track order.
     """
-    pools: dict[str, list[Pair]] = {}
-    for run in runs:
-        tokens = run.get("tokens")
-        known = int(tokens) if tokens is not None else None
-        pools.setdefault(run["track"], []).append(
-            (known, bool(run.get("accepted")), bool(run.get("void")))
-        )
-    return dict(sorted(pools.items()))
+    return {
+        track: [
+            (cost_tokens(run), accepted_under(run, acceptance), bool(run.get("void")))
+            for run in runs
+            if run["track"] == track
+        ]
+        for track in sorted({run["track"] for run in runs})
+    }
 
 
-def _draw_reading(rng: Draws, pool: list[Pair], size: int, band: Band) -> Reading:
+def _draw_reading(rng: Draws, pool: list[Pair], size: int, band: Band, acceptance: str) -> Reading:
     """Draw two groups from `pool`, total each with `cost_of`, and `read_pair` them.
+
+    A drawn row holds the pooled flag in `gated` and `accepted`, so `cost_of`
+    counts it the same under either acceptance.
 
     Returns:
         The reading of the first group against the second.
     """
-    costs = []
-    for _ in range(2):
-        group = rng.choices(pool, k=size)
-        costs.append(cost_of([{"tokens": t, "accepted": a, "void": v} for t, a, v in group]))
-    return read_pair(costs[0], costs[1], band)
+    groups = [rng.choices(pool, k=size) for _ in range(2)]
+    costs = [
+        cost_of(
+            [{"tokens": t, "accepted": a, "gated": a, "void": v} for t, a, v in group], acceptance
+        )
+        for group in groups
+    ]
+    return read_pair(costs[0], costs[1], band, acceptance)
 
 
-def aa_spread(runs: list[Doc], size: int, draws: int, seed: int) -> dict[str, Doc]:
+def aa_spread(runs: list[Doc], size: int, draws: int, seed: int, acceptance: str) -> dict[str, Doc]:
     """Resample same-arm runs to show how far an A/A ratio moves by chance.
 
     `runs` are scored runs of one arm on one harness. For each track, draw two
     groups of `size` runs with replacement, `draws` times, and read one group
     against the other with `read_pair`. Return per track the sorted ratios and
     the count of draws with no quotient (the reading holds no ratio). The
-    registered band comes from these ratios before any scored run.
+    registered band comes from these ratios before any scored run. `acceptance`
+    is `gated` for the band of the gated verdict (ADR-132 rule 2.5).
 
     Returns:
         Per track, a document with `pool`, `accepted`, `ratios`, and `no_quotient`.
     """
     rng = Draws(seed)
     spread: dict[str, Doc] = {}
-    for track, pool in _pools(runs).items():
-        readings = [_draw_reading(rng, pool, size, _SPREAD_BAND) for _ in range(draws)]
+    for track, pool in _pools(runs, acceptance).items():
+        readings = [_draw_reading(rng, pool, size, _SPREAD_BAND, acceptance) for _ in range(draws)]
         ratios = [r.ratio for r in readings if r.ratio is not None]
         spread[track] = {
             "pool": len(pool),
@@ -109,13 +131,13 @@ def aa_spread(runs: list[Doc], size: int, draws: int, seed: int) -> dict[str, Do
     return spread
 
 
-def aa_hold(runs: list[Doc], size: int, draws: int, seed: int, band: Band) -> Doc:
+def aa_hold(runs: list[Doc], size: int, draws: int, seed: int, rule: Rule) -> Doc:
     """Simulate the A/A control on the scored runs of one arm on one harness.
 
     For every track each draw resamples two groups of `size` runs with
     replacement and reads one against the other with `read_pair`, as
     `aa_control` does. The share `all_tie / draws` estimates how often a true
-    A/A passes under `band`. A draw is inside when every reading is `ties` or
+    A/A passes under `rule.band`, counted under `rule.acceptance`. A draw is inside when every reading is `ties` or
     `no reading`.
 
     Returns:
@@ -123,13 +145,13 @@ def aa_hold(runs: list[Doc], size: int, draws: int, seed: int, band: Band) -> Do
         draws that are inside on every track), and `draws`.
     """
     rng = Draws(seed)
-    pools = _pools(runs)
+    pools = _pools(runs, rule.acceptance)
     tracks = {track: dict(_NO_COUNTS) for track in pools}
     all_tie = 0
     for _ in range(draws):
         verdicts = []
         for track, counts in tracks.items():
-            verdict = _draw_reading(rng, pools[track], size, band).verdict
+            verdict = _draw_reading(rng, pools[track], size, rule.band, rule.acceptance).verdict
             counts[verdict] += 1
             verdicts.append(verdict)
         all_tie += aa_passes(verdicts)

@@ -66,7 +66,7 @@ def test_slot_with_void_last_attempt_stays_and_is_not_accepted():
     first = row(attempt=1, void=True, tokens=50)
     last = row(attempt=2, void=True, accepted=True, tokens=60)
     verify_equal(ws.scored_runs([first, last]), [last])
-    cost = ws.track_costs([first, last])["claude", "base", "t1"]
+    cost = ws.track_costs([first, last], "judged")["claude", "base", "t1"]
     verify_equal((cost.runs, cost.accepted, cost.tokens_low), (1, 0, 60))
 
 
@@ -95,7 +95,7 @@ def test_track_costs_hand_computed_totals():
         row(rep=3, tokens=None, cost_usd=0.20, accepted=False, rework_items=1),
         row(rep=4, tokens=200, cost_usd=0.40, accepted=True, rework_items=0, elapsed_s=None),
     ]
-    cost = ws.track_costs(rows)["claude", "base", "t1"]
+    cost = ws.track_costs(rows, "judged")["claude", "base", "t1"]
     # known tokens 100 + 300 + 200 = 600; one missing run imputed at the max known, 300
     verify_equal(cost.runs, 4)
     verify_equal(cost.accepted, 2)
@@ -113,7 +113,7 @@ def test_track_costs_hand_computed_totals():
 
 def test_track_costs_zero_accepted_returns_none_without_raising():
     rows = [row(accepted=False, tokens=40), row(rep=2, accepted=False, tokens=60)]
-    cost = ws.track_costs(rows)["claude", "base", "t1"]
+    cost = ws.track_costs(rows, "judged")["claude", "base", "t1"]
     verify_equal(cost.accepted, 0)
     verify(cost.cpao() is None)
     verify(cost.cpao(high=True) is None)
@@ -122,13 +122,15 @@ def test_track_costs_zero_accepted_returns_none_without_raising():
 
 def test_track_costs_dollars_none_when_any_run_lacks_cost():
     rows = [row(cost_usd=0.2), row(rep=2, cost_usd=None)]
-    cost = ws.track_costs(rows)["claude", "base", "t1"]
+    cost = ws.track_costs(rows, "judged")["claude", "base", "t1"]
     verify(cost.dollars is None)
     verify(cost.dollars_per_accepted() is None)
 
 
 def test_track_costs_all_usage_missing_imputes_zero():
-    cost = ws.track_costs([row(tokens=None), row(rep=2, tokens=None)])["claude", "base", "t1"]
+    cost = ws.track_costs([row(tokens=None), row(rep=2, tokens=None)], "judged")[
+        "claude", "base", "t1"
+    ]
     verify_equal((cost.tokens_low, cost.tokens_high, cost.missing_usage), (0, 0, 2))
 
 
@@ -139,7 +141,7 @@ def test_track_costs_groups_by_harness_arm_track():
         row(track="t2", tokens=9),
         row(harness="codex", tokens=11),
     ]
-    costs = ws.track_costs(rows)
+    costs = ws.track_costs(rows, "judged")
     verify_equal(
         set(costs),
         {
@@ -154,7 +156,7 @@ def test_track_costs_groups_by_harness_arm_track():
 
 def test_track_costs_drops_replaced_void_attempt_from_totals():
     rows = [row(attempt=1, void=True, tokens=999), row(attempt=2, tokens=5)]
-    verify_equal(ws.track_costs(rows)["claude", "base", "t1"].tokens_low, 5)
+    verify_equal(ws.track_costs(rows, "judged")["claude", "base", "t1"].tokens_low, 5)
 
 
 # ------------------------------------------------------------------ Band
@@ -189,7 +191,7 @@ def test_band_accepts_valid_edges():
     ],
 )
 def test_read_pair_ratio_boundaries(arm_tokens, verdict, ratio):
-    reading = ws.read_pair(tc(1, arm_tokens), tc(1, 1000), BAND)
+    reading = ws.read_pair(tc(1, arm_tokens), tc(1, 1000), BAND, "judged")
     verify_equal(reading.verdict, verdict)
     verify_equal(reading.ratio, pytest.approx(ratio))
     verify_equal(reading.flagged, expected=False)
@@ -198,21 +200,21 @@ def test_read_pair_ratio_boundaries(arm_tokens, verdict, ratio):
 
 def test_read_pair_uses_cost_per_accepted_not_total():
     # arm: 1200 tokens / 2 accepted = 600; base: 1000 / 1 = 1000; ratio 0.6
-    reading = ws.read_pair(tc(2, 1200), tc(1, 1000), BAND)
+    reading = ws.read_pair(tc(2, 1200), tc(1, 1000), BAND, "judged")
     verify_equal(reading.verdict, "wins")
     verify_equal(reading.ratio, pytest.approx(0.6))
 
 
 def test_read_pair_arm_zero_accepted_loses_when_the_counts_differ_beyond_noise():
     # 0 of 50 against 20 of 50: the Fisher p is about 1.8e-7, under count_alpha 0.001.
-    reading = ws.read_pair(tc(0, 10, runs=50), tc(20, 1000, runs=50), BAND)
+    reading = ws.read_pair(tc(0, 10, runs=50), tc(20, 1000, runs=50), BAND, "judged")
     verify_equal(reading.verdict, "loses")
     verify(reading.ratio is None)
     verify_equal(reading.note, "count rule: accepted 0 against base 20, floor 1, no quotient")
 
 
 def test_read_pair_base_zero_accepted_wins_when_the_counts_differ_beyond_noise():
-    reading = ws.read_pair(tc(20, 10, runs=50), tc(0, 1000, runs=50), BAND)
+    reading = ws.read_pair(tc(20, 10, runs=50), tc(0, 1000, runs=50), BAND, "judged")
     verify_equal(reading.verdict, "wins")
     verify(reading.ratio is None)
     verify_equal(reading.note, "count rule: accepted 20 against base 0, floor 1, no quotient")
@@ -220,14 +222,14 @@ def test_read_pair_base_zero_accepted_wins_when_the_counts_differ_beyond_noise()
 
 def test_read_pair_zero_accepted_in_a_small_cell_is_no_reading():
     # 0 of 5 against 5 of 5: the Fisher p is about 0.008, not under 0.001.
-    reading = ws.read_pair(tc(0, 10, runs=5), tc(5, 1000, runs=5), BAND)
+    reading = ws.read_pair(tc(0, 10, runs=5), tc(5, 1000, runs=5), BAND, "judged")
     verify_equal(reading.verdict, ws.NO_READING)
     verify(reading.ratio is None)
     verify("floor 1" in reading.note, reading.note)
 
 
 def test_read_pair_both_zero_accepted_is_no_reading_with_note():
-    reading = ws.read_pair(tc(0, 10), tc(0, 20), BAND)
+    reading = ws.read_pair(tc(0, 10), tc(0, 20), BAND, "judged")
     verify_equal(reading.verdict, ws.NO_READING)
     verify(reading.ratio is None)
     verify_equal(reading.flagged, expected=False)
@@ -236,7 +238,7 @@ def test_read_pair_both_zero_accepted_is_no_reading_with_note():
 
 def test_read_pair_missing_usage_disagreement_takes_less_favorable():
     # arm low 700 (ratio 0.7 wins); imputed high 1400 (ratio 1.4 loses)
-    reading = ws.read_pair(tc(1, 700, high=1400, missing=1), tc(1, 1000), BAND)
+    reading = ws.read_pair(tc(1, 700, high=1400, missing=1), tc(1, 1000), BAND, "judged")
     verify_equal(reading.verdict, "loses")
     verify_equal(reading.flagged, expected=True)
     verify_equal(reading.ratio, pytest.approx(0.7))
@@ -246,13 +248,13 @@ def test_read_pair_missing_usage_disagreement_takes_less_favorable():
 
 def test_read_pair_missing_usage_in_base_flags_and_takes_less_favorable():
     # base low 1000, high 1500; arm 900. low: 0.9 ties. down: 900/1500 = 0.6 wins.
-    reading = ws.read_pair(tc(1, 900), tc(1, 1000, high=1500, missing=1), BAND)
+    reading = ws.read_pair(tc(1, 900), tc(1, 1000, high=1500, missing=1), BAND, "judged")
     verify_equal(reading.verdict, "ties")
     verify_equal(reading.flagged, expected=True)
 
 
 def test_read_pair_missing_usage_agreeing_readings_not_flagged():
-    reading = ws.read_pair(tc(1, 500, high=700, missing=1), tc(1, 1000), BAND)
+    reading = ws.read_pair(tc(1, 500, high=700, missing=1), tc(1, 1000), BAND, "judged")
     verify_equal(reading.verdict, "wins")
     verify_equal(reading.flagged, expected=False)
     verify_equal(reading.ratio_high, pytest.approx(0.7))
@@ -260,7 +262,9 @@ def test_read_pair_missing_usage_agreeing_readings_not_flagged():
 
 
 def test_read_pair_missing_usage_with_zero_accepted_keeps_no_quotient_note():
-    reading = ws.read_pair(tc(0, 10, high=20, missing=1, runs=50), tc(20, 1000, runs=50), BAND)
+    reading = ws.read_pair(
+        tc(0, 10, high=20, missing=1, runs=50), tc(20, 1000, runs=50), BAND, "judged"
+    )
     verify_equal(reading.verdict, "loses")
     verify_equal(reading.note, "count rule: accepted 0 against base 20, floor 1, no quotient")
 

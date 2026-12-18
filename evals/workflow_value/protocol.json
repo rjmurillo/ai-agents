@@ -51,6 +51,20 @@
       }
     }
   },
+  "pairs": {
+    "claude": [
+      {"arm": "toolkit", "reference": "base", "limit": ""},
+      {"arm": "lean", "reference": "base", "limit": ""},
+      {
+        "arm": "lean",
+        "reference": "toolkit",
+        "limit": "The band evidence comes from the base and A/A pools only. No pool of the toolkit arm sets the band for this pair."
+      }
+    ],
+    "codex": [
+      {"arm": "toolkit", "reference": "base", "limit": ""}
+    ]
+  },
   "lean_digest": "fc75ad63ce7be34d22a3dd4e55c6d94efb368d4fcf5a67943f584b001d434b93",
   "jq": "jq-1.8.1",
   "clock": "UTC",

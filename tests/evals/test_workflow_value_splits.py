@@ -85,7 +85,7 @@ def test_tag_costs_give_a_verdict_per_tag() -> None:
         _run("toolkit", "babysit", 300),
     ]
     readings = wv_score.read_tracks(
-        wv_splits.tag_costs(runs, MINI), "claude", "toolkit", "base", BAND
+        wv_splits.tag_costs(runs, MINI), "claude", "toolkit", "base", wv_score.Rule(BAND, "judged")
     )
     verify_equal(readings["judgment"].verdict, wv_score.WINS)
     verify_equal(readings["judgment"].ratio, 0.25)
