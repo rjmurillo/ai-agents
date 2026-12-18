@@ -11,10 +11,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .runner import CommandResult, RunTimeout, run_command
+from .runner import CommandResult, RunTimeout, run_command, run_start
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from .runner import Start
 
 # Exit codes of coreutils `timeout`: 124 after the stop signal, 137 after the forced stop.
 TIMEOUT_CODES = frozenset({124, 137})
@@ -22,7 +24,7 @@ TIMEOUT_EXIT = 124
 GRACE_SECONDS = 10
 BACKSTOP_SECONDS = 60
 
-__all__ = ["CommandResult", "run", "timed_out"]
+__all__ = ["CommandResult", "run", "run_live", "timed_out"]
 
 
 def _text(part: str | bytes | None) -> str:
@@ -38,6 +40,18 @@ def _text(part: str | bytes | None) -> str:
     return part
 
 
+def _wrapped(argv: list[str], limit: int) -> list[str]:
+    return ["timeout", f"--kill-after={GRACE_SECONDS}", str(limit), *argv]
+
+
+def _backstop(limit: int) -> int:
+    return limit + GRACE_SECONDS + BACKSTOP_SECONDS
+
+
+def _late(wrapped: list[str], late: RunTimeout) -> CommandResult:
+    return CommandResult(wrapped, TIMEOUT_EXIT, _text(late.stdout), _text(late.stderr))
+
+
 def run(
     argv: list[str], cwd: Path, env: dict[str, str], *, limit: int, stdin_text: str = ""
 ) -> CommandResult:
@@ -51,12 +65,29 @@ def run(
     Returns:
         The completed process. `timed_out` tells whether the limit stopped it.
     """
-    wrapped = ["timeout", f"--kill-after={GRACE_SECONDS}", str(limit), *argv]
-    backstop = limit + GRACE_SECONDS + BACKSTOP_SECONDS
+    wrapped = _wrapped(argv, limit)
     try:
-        return run_command(wrapped, cwd=cwd, env=env, timeout=backstop, stdin_text=stdin_text)
+        return run_command(
+            wrapped, cwd=cwd, env=env, timeout=_backstop(limit), stdin_text=stdin_text
+        )
     except RunTimeout as late:
-        return CommandResult(wrapped, TIMEOUT_EXIT, _text(late.stdout), _text(late.stderr))
+        return _late(wrapped, late)
+
+
+def run_live(argv: list[str], start: Start, *, limit: int) -> CommandResult:
+    """Run `argv` like `run`, as `start` says, with `start.live` tracking the process.
+
+    `start.timeout` is ignored: the limit and the backstop are set from `limit`. `start.live`
+    can kill the process, and a start after its close raises `RunClosedError`.
+
+    Returns:
+        The completed process. `timed_out` tells whether the limit stopped it.
+    """
+    wrapped = _wrapped(argv, limit)
+    try:
+        return run_start(wrapped, start._replace(timeout=_backstop(limit)))
+    except RunTimeout as late:
+        return _late(wrapped, late)
 
 
 def timed_out(done: CommandResult) -> bool:

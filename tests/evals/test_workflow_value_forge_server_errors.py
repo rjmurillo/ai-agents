@@ -1,6 +1,6 @@
 """Tests for the error paths of the forge server and its entry process (ADR-132 rule 4.2).
 
-No jail, no model, no provider. `proc.run` is replaced by a stand-in where a test needs a
+No jail, no model, no provider. `proc.run_live` is replaced by a stand-in where a test needs a
 process that fails, times out, or prints something that is not a reply.
 """
 
@@ -30,7 +30,7 @@ def _forge(tmp_path: Path) -> wv_forge_server.ForgePlan:
 
 def _fake_run(monkeypatch: pytest.MonkeyPatch, *, code: int, out: str = "", err: str = "") -> None:
     done = proc.CommandResult(["x"], code, out, err)
-    monkeypatch.setattr(proc, "run", lambda *_a, **_k: done)
+    monkeypatch.setattr(proc, "run_live", lambda *_a, **_k: done)
 
 
 @pytest.mark.parametrize("code", sorted(proc.TIMEOUT_CODES))

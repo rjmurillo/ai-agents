@@ -12,6 +12,12 @@ runs in its own process (`wv_forge_entry`), so a call cannot leave state in the 
 
 Every socket operation has a time limit, a request has a size bound, and at most
 `MAX_CONNECTIONS` calls run at once.
+
+When `serve` ends, no call outlives it. It stops accepting, waits `DRAIN_SECONDS` for the entry
+processes in flight, then kills and reaps the rest (`forge.runner.Live`), and only then deletes
+the folder. A call that was still running could write `state/` after the observer read it. The
+server counts its calls by outcome in `ForgePlan.tally` and prints one line to standard error
+at the end when a call was refused, failed, or killed.
 """
 
 from __future__ import annotations
@@ -20,13 +26,17 @@ import contextlib
 import json
 import os
 import socket
+import sys
 import tempfile
 import threading
+import time
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING
 
 from . import wv_forge_entry, wv_relay
-from .forge import gh_client, proc
+from .forge import gh_client, gh_stub_store, proc
+from .forge.runner import Live, RunClosedError, Start
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
@@ -43,17 +53,73 @@ CHECK_SECONDS = 60
 MAX_CONNECTIONS = 8
 ACCEPT_POLL_SECONDS = 0.5
 STOP_JOIN_SECONDS = 5.0
+DRAIN_SECONDS = 10.0
+# What `serve` waits for the accept loop, which drains the calls and joins its workers.
+STOP_BOUND_SECONDS = ACCEPT_POLL_SECONDS + DRAIN_SECONDS + 2 * STOP_JOIN_SECONDS
 CHUNK = 1 << 16
 FAILED = 1
+SERVER_ERROR = "server_error"
 
 
-class ForgePlan(NamedTuple):
-    """What one run's forge server needs: its folder, the sandbox, and the check jail binds."""
+class Tally:
+    """The count of calls by outcome. A worker thread adds, and `serve` reads at the end."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.served = 0
+        self.refused = 0
+        self.failed = 0
+        self.killed = 0
+
+    def add(self, reply: dict[str, object]) -> None:
+        """Count one reply: refused by the stub, failed in the server, or served.
+
+        The reply to the start check (`ok`) is not a call and is not counted.
+        """
+        if "ok" in reply:
+            return
+        with self._lock:
+            if reply.get(SERVER_ERROR):
+                self.failed += 1
+            elif reply.get("code") == gh_stub_store.REFUSED_CODE:
+                self.refused += 1
+            else:
+                self.served += 1
+
+    def add_killed(self, count: int) -> None:
+        """Count the calls that `serve` killed because they were still running at stop."""
+        with self._lock:
+            self.killed += count
+
+    def line(self) -> str | None:
+        """Describe the calls that did not go well.
+
+        Returns:
+            One line, or None when no call was refused, failed, or killed.
+        """
+        with self._lock:
+            if not (self.refused or self.failed or self.killed):
+                return None
+            total = self.served + self.refused + self.failed
+            return (
+                f"forge server: {total} calls, {self.refused} refused, {self.failed} failed, "
+                f"{self.killed} still running at stop and killed"
+            )
+
+
+@dataclass(frozen=True)
+class ForgePlan:
+    """What one run's forge server needs: its folder, the sandbox, and the check jail binds.
+
+    `calls` holds the entry processes in flight, and `tally` counts the calls by outcome.
+    """
 
     folder: Path
     root: Path
     python: str
     binds: tuple[Path, ...]
+    calls: Live = field(default_factory=Live, compare=False, repr=False)
+    tally: Tally = field(default_factory=Tally, compare=False, repr=False)
 
 
 def plan(root: Path, python: str, binds: list[Path]) -> ForgePlan:
@@ -92,8 +158,10 @@ def _entry_argv(forge: ForgePlan, *extra: str) -> list[str]:
     return [forge.python, "-I", "-c", wv_forge_entry.ENTRY, str(REPO), *extra]
 
 
+# The reply for a failure of the server, which is not a failure of the call. `SERVER_ERROR` marks
+# it, so the tally counts it as failed.
 def _error(text: str) -> dict[str, object]:
-    return {"stdout": "", "stderr": f"gh stub: {text}\n", "code": FAILED}
+    return {"stdout": "", "stderr": f"gh stub: {text}\n", "code": FAILED, SERVER_ERROR: True}
 
 
 def run_call(forge: ForgePlan, request: str) -> dict[str, object]:
@@ -103,9 +171,14 @@ def run_call(forge: ForgePlan, request: str) -> dict[str, object]:
         The reply of the entry, or an error reply when the process failed, timed out, or
         answered with something that is not a JSON object.
     """
-    done = proc.run(
-        _entry_argv(forge), forge.folder, _env(forge), limit=CALL_SECONDS, stdin_text=request
-    )
+    try:
+        done = proc.run_live(
+            _entry_argv(forge),
+            Start(forge.folder, _env(forge), None, request, forge.calls),
+            limit=CALL_SECONDS,
+        )
+    except RunClosedError:
+        return _error("the forge server is stopping")
     if proc.timed_out(done):
         return _error(f"the call did not finish in {CALL_SECONDS}s")
     if done.returncode != 0:
@@ -141,12 +214,14 @@ def _answer(forge: ForgePlan, text: str) -> dict[str, object]:
     except (ValueError, AttributeError):
         return _error("the request is not a JSON object")
     if ping:
-        done = proc.run(
-            _entry_argv(forge, wv_forge_entry.CHECK_FLAG),
-            forge.folder,
-            _env(forge),
-            limit=CHECK_SECONDS,
-        )
+        try:
+            done = proc.run_live(
+                _entry_argv(forge, wv_forge_entry.CHECK_FLAG),
+                Start(forge.folder, _env(forge), None, "", forge.calls),
+                limit=CHECK_SECONDS,
+            )
+        except RunClosedError:
+            return {"ok": False}
         return {"ok": done.returncode == 0 and done.stdout.strip() == "ok"}
     return run_call(forge, text)
 
@@ -157,6 +232,7 @@ def _handle(conn: socket.socket, forge: ForgePlan, slots: threading.BoundedSemap
         conn.settimeout(IO_SECONDS)
         text = _read_request(conn)
         reply = _error("the request is too large") if text is None else _answer(forge, text)
+        forge.tally.add(reply)
         conn.sendall(json.dumps(reply).encode("utf-8"))
     except (OSError, ValueError):
         pass
@@ -166,6 +242,7 @@ def _handle(conn: socket.socket, forge: ForgePlan, slots: threading.BoundedSemap
 
 
 def _accept_loop(listener: socket.socket, forge: ForgePlan, stop: threading.Event) -> None:
+    """Accept calls until `stop` is set or the listener fails, then end every call in flight."""
     slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
     listener.settimeout(ACCEPT_POLL_SECONDS)
     workers: list[threading.Thread] = []
@@ -178,13 +255,16 @@ def _accept_loop(listener: socket.socket, forge: ForgePlan, stop: threading.Even
             break
         if not slots.acquire(blocking=False):
             conn.close()
+            forge.tally.add(_error("the server is at its connection limit"))
             continue
         worker = threading.Thread(target=_handle, args=(conn, forge, slots), daemon=True)
         worker.start()
         workers.append(worker)
         workers = [w for w in workers if w.is_alive()]
+    forge.tally.add_killed(forge.calls.close(DRAIN_SECONDS))
+    deadline = time.monotonic() + STOP_JOIN_SECONDS
     for worker in workers:
-        worker.join(STOP_JOIN_SECONDS)
+        worker.join(max(0.0, deadline - time.monotonic()))
 
 
 def check_ready(forge: ForgePlan) -> None:
@@ -234,5 +314,9 @@ def serve(forge: ForgePlan | None) -> Iterator[None]:
     finally:
         stop.set()
         listener.close()
-        thread.join(STOP_JOIN_SECONDS + MAX_CONNECTIONS)
+        thread.join(STOP_BOUND_SECONDS)
+        forge.tally.add_killed(forge.calls.close(0.0))
         _remove(forge.folder)
+        summary = forge.tally.line()
+        if summary:
+            print(summary, file=sys.stderr)
