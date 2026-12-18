@@ -12,9 +12,9 @@ import re
 from typing import ClassVar
 
 from . import wv_shellread
+from .wv_assets import PLUGIN
 from .wv_types import Doc, Json, Record
 
-PLUGIN = "project-toolkit"
 SKILL_FILE = re.compile(r"skills/([A-Za-z0-9_.-]+)/SKILL\.md")
 REFERENCE_FILE = re.compile(r"skills/([A-Za-z0-9_.-]+)/references/([A-Za-z0-9_.-]+)\.md")
 SYSTEM_SKILL = re.compile(r"skills/\.system/")
@@ -112,7 +112,7 @@ class RunFacts(Record):
         return data
 
 
-def _dict(value: Json) -> Doc:
+def as_dict(value: Json) -> Doc:
     """Return `value` when it is a dict, else an empty dict.
 
     Returns:
@@ -121,7 +121,7 @@ def _dict(value: Json) -> Doc:
     return value if isinstance(value, dict) else {}
 
 
-def _list(value: Json) -> list[Json]:
+def as_list(value: Json) -> list[Json]:
     """Return `value` when it is a list, else an empty list.
 
     Returns:
@@ -160,21 +160,21 @@ def bare(name: str) -> str:
     return name.lstrip("/").removeprefix(f"{PLUGIN}:")
 
 
-def _note_references(facts: RunFacts, text: str) -> None:
+def note_references(facts: RunFacts, text: str) -> None:
     for match in REFERENCE_FILE.finditer(text):
         ref = f"{match.group(1)}/{match.group(2)}"
         if ref not in facts.references:
             facts.references.append(ref)
 
 
-def _note_skills(facts: RunFacts, text: str) -> None:
+def note_skills(facts: RunFacts, text: str) -> None:
     if SYSTEM_SKILL.search(text):
         return
     found = dict.fromkeys(match.group(1) for match in SKILL_FILE.finditer(text))
     facts.skill_reads.extend(name for name in found if name not in facts.skill_reads)
 
 
-def _note_command(facts: RunFacts, command: str) -> None:
+def note_command(facts: RunFacts, command: str) -> None:
     """Note references named anywhere, and skill files only where a command prints them."""
-    _note_references(facts, command)
-    _note_skills(facts, wv_shellread.read_text(command))
+    note_references(facts, command)
+    note_skills(facts, wv_shellread.read_text(command))

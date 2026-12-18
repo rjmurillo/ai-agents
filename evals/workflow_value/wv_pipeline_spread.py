@@ -83,7 +83,7 @@ def _spread_command(args: argparse.Namespace) -> Doc:
     return spread_report(rows, args.arm, sample, args.acceptance, bands)
 
 
-def _spread_main(args: argparse.Namespace) -> int:
+def spread_main(args: argparse.Namespace) -> int:
     """Print the spread report.
 
     Returns:

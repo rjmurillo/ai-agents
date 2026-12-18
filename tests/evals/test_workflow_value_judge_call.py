@@ -87,13 +87,16 @@ def test_good_reply_writes_judge_json(tmp_path: Path, monkeypatch: pytest.Monkey
 def test_fault_retries_up_to_max(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     tired = min(proc.TIMEOUT_CODES)
     calls = _patch(monkeypatch, ["not json", tired, _stdout(passed=False)])
-    got = pipe.judge_one(tmp_path, JUDGE_RECORD, TASKS, JUDGE_CFG)
+    got = pipe.judge_one(tmp_path, JUDGE_RECORD, TASKS, JUDGE_CFG, sleep=lambda _s: None)
     verify_equal((len(calls), got["attempts"], got["fault"]), (3, 3, ""))
     verify_equal(got["items"], _verdicts(passed=False))
     calls = _patch(monkeypatch, [tired])
-    got = pipe.judge_one(tmp_path, JUDGE_RECORD, TASKS, JUDGE_CFG)
+    got = pipe.judge_one(tmp_path, JUDGE_RECORD, TASKS, JUDGE_CFG, sleep=lambda _s: None)
     verify_equal(len(calls), 3)
-    verify_equal(got, {"items": None, "fault": "judge call timed out", "attempts": 3, "notes": ""})
+    verify_equal(
+        {k: got[k] for k in ("items", "fault", "attempts", "notes")},
+        {"items": None, "fault": "judge call timed out", "attempts": 3, "notes": ""},
+    )
 
 
 @pytest.mark.usefixtures("provider")

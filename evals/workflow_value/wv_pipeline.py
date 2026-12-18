@@ -47,8 +47,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import random
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -63,16 +65,23 @@ from . import (
     wv_pipeline_spread,
 )
 from .forge import proc
-from .wv_pipeline_spread import _spread_main
+from .wv_pipeline_spread import spread_main
 from .wv_records import has_fault, load_records, stored_judge, write_json
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from .wv_types import Doc
 
 HERE = Path(__file__).resolve().parent
 
 JUDGE_TIMEOUT = 300
+# Pause before judge retry N (after N failed calls): BASE * 2^(N-1), capped, then cut by
+# jitter to between half and all of that, so parallel workers do not retry in step.
+JUDGE_BACKOFF_BASE = 2.0
+JUDGE_BACKOFF_CAP = 30.0
+STDERR_TAIL = 300
 
 NOT_JUDGED = wv_pipeline_rows.NOT_JUDGED
 Served = wv_pipeline_models.Served
@@ -107,8 +116,46 @@ def judge_env(home: Path) -> dict[str, str]:
     }
 
 
-def judge_one(folder: Path, record: Doc, tasks: Doc, cfg: Doc) -> Doc:
+def backoff_seconds(failed_calls: int, rand: Callable[[], float] = random.random) -> float:
+    """Return the pause before the retry that follows `failed_calls` failed judge calls.
+
+    Returns:
+        Seconds in [cap/2, cap] of the doubled base, never above JUDGE_BACKOFF_CAP.
+    """
+    ceiling = min(JUDGE_BACKOFF_CAP, JUDGE_BACKOFF_BASE * 2 ** max(failed_calls - 1, 0))
+    return float(ceiling * (0.5 + 0.5 * rand()))
+
+
+def _failure(attempt: int, fault: str, done: proc.CommandResult, secret: str) -> Doc:
+    """Describe one failed judge call for `judge.json`.
+
+    Returns:
+        The attempt number, a cause code, the exit code, and the last STDERR_TAIL characters
+        of stderr with the provider key removed.
+    """
+    stderr = done.stderr.replace(secret, wv_judge.REDACTED) if secret else done.stderr
+    return {
+        "attempt": attempt,
+        "cause": wv_judge.cause_code(fault, timed_out=proc.timed_out(done)),
+        "exit_code": done.returncode,
+        "stderr_tail": stderr[-STDERR_TAIL:],
+    }
+
+
+def judge_one(
+    folder: Path,
+    record: Doc,
+    tasks: Doc,
+    cfg: Doc,
+    *,
+    sleep: Callable[[float], None] = time.sleep,
+    rand: Callable[[], float] = random.random,
+) -> Doc:
     """Judge one attempt and write `judge.json`.
+
+    `fault` keeps the last fault text, as before. `failures` lists every failed call, and
+    `exhausted` is true when no call gave a usable reply. `sleep` and `rand` let a test
+    run the backoff without real time.
 
     Returns:
         The judge result that was written.
@@ -124,18 +171,26 @@ def judge_one(folder: Path, record: Doc, tasks: Doc, cfg: Doc) -> Doc:
         )
         prompt = wv_judge.build_prompt(track, fixture, deliverable, diff)
         argv = wv_judge.judge_argv(cfg["judge"]["model"], cfg["judge"]["effort"])
-        for attempt in range(1, int(cfg["judge"]["max_attempts"]) + 1):
+        max_attempts = int(cfg["judge"]["max_attempts"])
+        failures: list[Doc] = []
+        for attempt in range(1, max_attempts + 1):
             with tempfile.TemporaryDirectory(prefix="wv-judge-") as tmp:
-                done = proc.run(
-                    argv, Path(tmp), judge_env(Path(tmp)), limit=JUDGE_TIMEOUT, stdin_text=prompt
-                )
+                env = judge_env(Path(tmp))
+                done = proc.run(argv, Path(tmp), env, limit=JUDGE_TIMEOUT, stdin_text=prompt)
                 items, fault = wv_judge.read_judge_output(done.stdout, cfg["judge"]["model"], ids)
                 notes = wv_judge.reply_notes(done.stdout)
                 if proc.timed_out(done):
                     items, fault, notes = None, "judge call timed out", ""
             result = {"items": items, "fault": fault, "attempts": attempt, "notes": notes}
+            if items is None:
+                failures.append(_failure(attempt, fault, done, env["ANTHROPIC_AUTH_TOKEN"]))
             if items is not None:
                 break
+            if attempt < max_attempts:
+                sleep(backoff_seconds(attempt, rand))
+        if failures:
+            result["failures"] = failures
+            result["exhausted"] = result["items"] is None
     write_json(folder / "judge.json", result)
     return result
 
@@ -200,7 +255,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.choices["rows"].add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.cmd == "spread":
-        return _spread_main(args)
+        return spread_main(args)
     tasks = json.loads((HERE / "tasks.json").read_text(encoding="utf-8"))
     cfg = json.loads(args.protocol.read_text(encoding="utf-8"))
     if args.cmd == "confirm-models":

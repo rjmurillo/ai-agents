@@ -22,6 +22,16 @@ joined by session id in `wv_pipeline.confirm_models`.
 Both: a read of `skills/<name>/references/<file>.md` is recorded as a loaded
 reference. The three pull-request tracks route to one `pr` skill, so the
 reference shows which procedure ran.
+
+Why this module and `wv_capture_codex.py` parse the streams themselves. They hold the
+same stream and rollout parsing as `scripts/eval/_claude_stream.py`,
+`scripts/eval/_codex_rollout.py`, and `scripts/eval/_codex_frames.py`. An import from
+`scripts/eval/` would put scored code outside the freeze manifest: `wv_freeze.manifest`
+hashes the files that match `FROZEN_GLOBS`, and none of them is under `scripts/eval/`, so a
+change in a `scripts/eval/` file would change what the harness scores and leave the freeze
+digest the same. The copy
+keeps every scored line under the digest. Cost: a fix to a parser of `scripts/eval/` does
+not reach these readers by itself, and a reader must change here too.
 """
 
 from __future__ import annotations
@@ -29,7 +39,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from . import wv_capture_codex, wv_capture_facts
-from .wv_capture_facts import PLUGIN, _dict, _list, _note_references, _note_skills, bare
+from .wv_assets import PLUGIN
+from .wv_capture_facts import as_dict, as_list, bare, note_references, note_skills
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -52,8 +63,8 @@ PATH_ARGS = ("file_path", "notebook_path", "path", "pattern")
 
 
 def _note_paths(facts: RunFacts, text: str) -> None:
-    _note_references(facts, text)
-    _note_skills(facts, text)
+    note_references(facts, text)
+    note_skills(facts, text)
 
 
 def _result_text(block: Doc) -> str:
@@ -66,7 +77,7 @@ def _result_text(block: Doc) -> str:
 def _claude_tool_use(facts: RunFacts, block: Doc, pending: dict[str, int]) -> None:
     facts.tool_calls += 1
     name = block.get("name")
-    args = _dict(block.get("input"))
+    args = as_dict(block.get("input"))
     if name == "Skill":
         skill = bare(str(args.get("skill") or args.get("command") or ""))
         pending[str(block.get("id"))] = len(facts.skill_calls)
@@ -88,16 +99,16 @@ def _claude_init(facts: RunFacts, event: Doc) -> None:
     facts.session = event.get("session_id") if isinstance(event.get("session_id"), str) else None
     version = event.get("claude_code_version")
     facts.cli_version = version if isinstance(version, str) else None
-    skills = [s for s in _list(event.get("skills")) if isinstance(s, str)]
+    skills = [s for s in as_list(event.get("skills")) if isinstance(s, str)]
     facts.listed_toolkit_skills = sum(1 for s in skills if s.startswith(f"{PLUGIN}:"))
     facts.listed_other_skills = len(skills) - facts.listed_toolkit_skills
-    agents = [a for a in _list(event.get("agents")) if isinstance(a, str)]
+    agents = [a for a in as_list(event.get("agents")) if isinstance(a, str)]
     facts.listed_agents = sum(1 for a in agents if a.startswith(f"{PLUGIN}:"))
     facts.memory_paths = _memory_paths(event.get("memory_paths"))
 
 
 def _memory_paths(raw: Json) -> list[str]:
-    values: Iterable[Json] = raw.values() if isinstance(raw, dict) else _list(raw)
+    values: Iterable[Json] = raw.values() if isinstance(raw, dict) else as_list(raw)
     return [str(v) for v in values if v]
 
 
@@ -136,13 +147,13 @@ def _claude_assistant(facts: RunFacts, message: Doc, pending: dict[str, int]) ->
         facts.model_events += 1
     if isinstance(model, str) and model not in {"", SYNTHETIC_MODEL} and is_new:
         facts.served_models.append(model)
-    for block in _list(message.get("content")):
+    for block in as_list(message.get("content")):
         if isinstance(block, dict) and block.get("type") == "tool_use":
             _claude_tool_use(facts, block, pending)
 
 
 def _claude_user(facts: RunFacts, message: Doc, pending: dict[str, int]) -> None:
-    for block in _list(message.get("content")):
+    for block in as_list(message.get("content")):
         if not isinstance(block, dict) or block.get("type") != "tool_result":
             continue
         index = pending.pop(str(block.get("tool_use_id")), None)
@@ -161,7 +172,7 @@ def parse_claude(stdout: str) -> RunFacts:
     pending: dict[str, int] = {}
     for event in events(stdout, facts):
         kind = event.get("type")
-        message = _dict(event.get("message"))
+        message = as_dict(event.get("message"))
         if kind == "system" and event.get("subtype") == "init":
             _claude_init(facts, event)
         elif kind == "assistant":

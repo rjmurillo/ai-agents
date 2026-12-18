@@ -39,13 +39,24 @@ ARM_PATH = r"(?:claude|codex)-(?:base|toolkit|lean|aa)(?=-)"
 SANITIZE_PATTERNS = (
     ARM_PATH,
     r"project-toolkit[\w:/.-]*",
-    r"\S*/(?:plugins/cache|codex-home|claude-config|\.claude|\.codex|\.agents)/\S*",
+    # The lookbehind starts a match only at the start of a run of non-space characters, so
+    # `\S*/` scans each run once. Without it every start inside a long run rescans the run
+    # (quadratic). A match exists from a mid-run start only if one exists from the run start.
+    r"(?<!\S)\S*/(?:plugins/cache|codex-home|claude-config|\.claude|\.codex|\.agents)/\S*",
     r"\bskills?/[\w.-]+/(?:SKILL|references/[\w.-]+)\.md",
     r"(?i)\b(?:claude code|claude|codex|anthropic|openai|gpt-[\w.-]+|sonnet|opus|haiku)\b",
     r"(?i)\b(?:skill|plugin|toolkit|subagent)s?\b",
 )
 _SANITIZERS = tuple(re.compile(pattern) for pattern in SANITIZE_PATTERNS)
 MAX_DELIVERABLE_CHARS = 24000
+PARTIAL_WORD_WINDOW = 256
+# Fault text prefix of `read_judge_output` to cause code.
+FAULT_CODES = (
+    ("judge output is not JSON", "not_json"),
+    ("judge call failed", "call_error"),
+    ("judge served by", "wrong_model"),
+    ("judge reply is not", "bad_reply"),
+)
 MARKERS = re.compile(r"<<<\s*(?:DELIVERABLE|DIFF)|(?:DELIVERABLE|DIFF)\s*>>>", re.IGNORECASE)
 MARKER_REMOVED = "[marker removed]"
 # Zero-width characters can split a word or a marker so that no pattern sees it.
@@ -53,6 +64,42 @@ ZERO_WIDTH = re.compile(
     r"[\N{ZERO WIDTH SPACE}\N{ZERO WIDTH NON-JOINER}\N{ZERO WIDTH JOINER}"
     r"\N{WORD JOINER}\N{ZERO WIDTH NO-BREAK SPACE}]"
 )
+
+
+def bound_input(text: str) -> str:
+    """Cut an untrusted deliverable to MAX_DELIVERABLE_CHARS before any pattern runs on it.
+
+    A cut inside a word could leave the start of a harness name that no pattern matches.
+    So a cut that lands inside a word moves back to the last space within PARTIAL_WORD_WINDOW
+    characters. A run with no space in that window keeps the hard cut. Text at or under the
+    bound is unchanged.
+
+    Returns:
+        The text, at most MAX_DELIVERABLE_CHARS characters.
+    """
+    if len(text) <= MAX_DELIVERABLE_CHARS:
+        return text
+    cut = text[:MAX_DELIVERABLE_CHARS]
+    if text[MAX_DELIVERABLE_CHARS].isspace():
+        return cut
+    head, space, _ = cut[-PARTIAL_WORD_WINDOW:].rpartition(" ")
+    if not space:
+        return cut
+    return cut[: len(cut) - PARTIAL_WORD_WINDOW] + head if len(cut) > PARTIAL_WORD_WINDOW else head
+
+
+def cause_code(fault: str, *, timed_out: bool) -> str:
+    """Name the cause of one failed judge call with a code that holds no reply text.
+
+    Returns:
+        One of timeout, not_json, call_error, wrong_model, bad_reply, or unknown.
+    """
+    if timed_out:
+        return "timeout"
+    for prefix, code in FAULT_CODES:
+        if fault.startswith(prefix):
+            return code
+    return "unknown"
 
 
 def sanitize(text: str) -> str:
@@ -151,7 +198,7 @@ def build_prompt(track: Doc, fixture: Doc, deliverable: str, diff: str = "") -> 
         The prompt text.
     """
     items = "\n".join(f"- {item['id']}: {item['text']}" for item in rubric(track, fixture))
-    body = fence(sanitize(deliverable))[:MAX_DELIVERABLE_CHARS]
+    body = fence(sanitize(bound_input(deliverable)))[:MAX_DELIVERABLE_CHARS]
     parts = [
         "TASK GIVEN TO THE AUTHOR:",
         task_prompt(track, fixture),

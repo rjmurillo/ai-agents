@@ -8,7 +8,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from .gh_stub_io import Resolved, request_fields
-from .gh_stub_mutations import MUTATIONS, _inp
+from .gh_stub_mutations import MUTATIONS, mutation_input
 from .gh_stub_store import VIEWER, StubError, conn, ts
 
 if TYPE_CHECKING:
@@ -164,7 +164,7 @@ def _gql_run(
             "rateLimit": {"limit": 5000, "cost": 1, "remaining": 4990, "resetAt": ts(3600)},
         }
         data.update(
-            {mutation: MUTATIONS[mutation](s, _inp(query, v))}
+            {mutation: MUTATIONS[mutation](s, mutation_input(query, v))}
             if mutation
             else fn(s, query, v)
             if fn

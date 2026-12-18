@@ -13,12 +13,12 @@ from typing import TYPE_CHECKING
 from . import wv_shellread
 from .wv_capture_facts import (
     RunFacts,
-    _dict,
-    _list,
-    _note_command,
-    _note_references,
-    _note_skills,
+    as_dict,
+    as_list,
     events,
+    note_command,
+    note_references,
+    note_skills,
 )
 
 if TYPE_CHECKING:
@@ -52,12 +52,12 @@ def _codex_item(facts: RunFacts, item: Doc) -> None:
         command = str(item.get("command") or "")
         facts.commands.append(command)
         if _exited_cleanly(item):
-            _note_command(facts, command)
+            note_command(facts, command)
         else:
-            _note_references(facts, command)  # a failed read opened no skill file
+            note_references(facts, command)  # a failed read opened no skill file
     elif kind in {"file_change", "mcp_tool_call", "web_search"}:
         facts.tool_calls += 1
-        changes = [c for c in _list(item.get("changes")) if isinstance(c, dict)]
+        changes = [c for c in as_list(item.get("changes")) if isinstance(c, dict)]
         facts.touched.extend(str(c.get("path") or "") for c in changes)
     elif kind == "collab_tool_call":
         facts.tool_calls += 1
@@ -98,9 +98,9 @@ def parse_codex(stdout: str) -> RunFacts:
             _codex_item(facts, event["item"])
         elif kind == "turn.completed":
             turns += 1
-            _codex_turn(facts, _dict(event.get("usage")))
+            _codex_turn(facts, as_dict(event.get("usage")))
         elif kind in {"turn.failed", "error"}:
-            detail = _dict(event.get("error")) or event
+            detail = as_dict(event.get("error")) or event
             facts.error = str(detail.get("message") or "error")[:160]
             facts.completed = False
     facts.turns = turns or None
@@ -140,13 +140,13 @@ def read_codex_threads(rollouts: list[str]) -> Doc:
     for index, text in enumerate(rollouts):
         last: Doc = {}
         for event in events(text):
-            payload = _dict(event.get("payload"))
+            payload = as_dict(event.get("payload"))
             if payload.get("type") == "token_count":
-                last = _dict(_dict(payload.get("info")).get("total_token_usage")) or last
+                last = as_dict(as_dict(payload.get("info")).get("total_token_usage")) or last
             elif index and payload.get("type") in {"custom_tool_call", "function_call"}:
                 call = str(payload.get("input") or payload.get("arguments") or "")
                 child.touched.append(call[:MAX_CHILD_CALL])
-                _note_skills(child, wv_shellread.read_call_text(call))
+                note_skills(child, wv_shellread.read_call_text(call))
         if last:
             seen = True
             cached = int(last.get("cached_input_tokens") or 0)
@@ -173,8 +173,8 @@ def read_codex_listing(rollout_text: str, plugin_root: str | None) -> Doc:
     """
     listing = ""
     for event in events(rollout_text):
-        payload = _dict(event.get("payload"))
-        for block in _list(payload.get("content")):
+        payload = as_dict(event.get("payload"))
+        for block in as_list(payload.get("content")):
             text = block.get("text") if isinstance(block, dict) else None
             if isinstance(text, str) and "<skills_instructions>" in text:
                 listing = text

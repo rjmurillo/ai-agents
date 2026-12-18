@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from .gh_stub_data import Model
 
 
-def _inp(query: str, variables: Doc) -> Doc:
+def mutation_input(query: str, variables: Doc) -> Doc:
     pat = r'(?<![$\w])(\w+)\s*:\s*(?:"((?:[^"\\]|\\.)*)"|\$(\w+)|([A-Z][A-Z_]+)\b)'
     d: Doc = {
         key: variables.get(var) if var else (enum or json.loads(f'"{lit}"'))

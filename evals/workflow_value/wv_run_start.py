@@ -18,12 +18,20 @@ REPO = wv_observe.REPO
 SHOWN = 5
 
 
-def plan_errors(args: argparse.Namespace, slots: list[Slot]) -> list[str]:
-    """Find a plan that a run must not start: a rep count below 1, or a slot named two times.
+def plan_errors(args: argparse.Namespace, slots: list[Slot], tasks: Doc | None = None) -> list[str]:
+    """Find a plan that a run must not start.
 
-    `plan_slots` reads `--reps 0` as no `--reps` and plans every registered rep. It also
-    crosses each selector value as given, so a harness, fixture, or track that is named
-    two times gives each of its slots two times. Each such attempt costs tokens.
+    A plan must not start with a rep count below 1, a `--fixtures` or `--tracks` name that
+    `tasks.json` does not list, or a slot named two times. `plan_slots` reads `--reps 0` as
+    no `--reps` and plans every registered rep. It plans an unknown fixture or track name as
+    a slot, and a later step fails on it after the plan counted it. It crosses each selector
+    value as given, so a harness, fixture, or track that is named two times gives each of
+    its slots two times. Each such attempt costs tokens.
+
+    Args:
+        args: The parsed command line.
+        slots: The planned slots.
+        tasks: The task table that the plan was built from. Without it the name check is skipped.
 
     Returns:
         One line per problem, with up to five slot names. Empty for a plan that can start.
@@ -31,11 +39,34 @@ def plan_errors(args: argparse.Namespace, slots: list[Slot]) -> list[str]:
     errors = []
     if args.reps is not None and args.reps < 1:
         errors.append(f"--reps {args.reps}: the number of reps must be 1 or more")
+    if tasks is not None:
+        errors += _task_name_errors(args, tasks)
     twice = [slot.name() for slot, count in Counter(slots).items() if count > 1]
     if twice:
         subject = "1 slot is" if len(twice) == 1 else f"{len(twice)} slots are"
         shown = ", ".join(twice[:SHOWN])
         errors.append(f"{subject} in the plan more than one time, for example {shown}")
+    return errors
+
+
+def _task_name_errors(args: argparse.Namespace, tasks: Doc) -> list[str]:
+    """Find a `--fixtures` or `--tracks` name that `tasks.json` does not list.
+
+    Returns:
+        One line for each flag with an unknown name, in the form of `selector_errors`.
+    """
+    registered = {
+        "fixtures": sorted({*tasks["scored_fixtures"], *tasks.get("pilot_fixtures", [])}),
+        "tracks": sorted(tasks["tracks"]),
+    }
+    errors = []
+    for flag, known in registered.items():
+        unknown = [name for name in getattr(args, flag, None) or [] if name not in known]
+        if unknown:
+            errors.append(
+                f"--{flag} {', '.join(unknown)}: not a {flag[:-1]} of the task table "
+                f"(use {', '.join(known)})"
+            )
     return errors
 
 
@@ -63,13 +94,13 @@ def print_errors(errors: list[str]) -> None:
         print(f"error: {line}", file=sys.stderr)
 
 
-def dry_run(args: argparse.Namespace, slots: list[Slot]) -> int:
+def dry_run(args: argparse.Namespace, slots: list[Slot], tasks: Doc | None = None) -> int:
     """Print the plan, or the plan errors that a real run refuses.
 
     Returns:
         0 for a plan that can start, 2 for a plan with an error.
     """
-    errors = plan_errors(args, slots)
+    errors = plan_errors(args, slots, tasks)
     if errors:
         print_errors(errors)
         return 2
@@ -87,7 +118,9 @@ def _build(args: argparse.Namespace, cfg: Doc, slots: list[Slot]) -> wv_arms.Ass
     )
 
 
-def _start(args: argparse.Namespace, cfg: Doc, slots: list[Slot]) -> wv_arms.Assets | None:
+def _start(
+    args: argparse.Namespace, cfg: Doc, slots: list[Slot], tasks: Doc | None = None
+) -> wv_arms.Assets | None:
     """Check the plan, run the start checks, and build the assets. Print each error.
 
     A plan error stops the start before the start checks, so it writes nothing to `--out`.
@@ -97,7 +130,7 @@ def _start(args: argparse.Namespace, cfg: Doc, slots: list[Slot]) -> wv_arms.Ass
     """
     paths = wv_attempts.StartPaths(REPO, args.out, args.cache, args.protocol)
     harnesses = sorted({s.harness for s in slots})
-    errors = plan_errors(args, slots) or wv_attempts.start_errors(paths, cfg, harnesses)
+    errors = plan_errors(args, slots, tasks) or wv_attempts.start_errors(paths, cfg, harnesses)
     assets = None
     if not errors:
         try:
