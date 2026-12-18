@@ -161,8 +161,8 @@ def _parse_data(script: str, text: str) -> Data:
     except (json.JSONDecodeError, KeyError, TypeError) as exc:
         detail = f"printed no usable envelope: {text.strip()[:300]}"
         raise GithubScriptError(script, detail, EXIT_EXTERNAL) from exc
-    # "false" is a nonempty string and truthy: only the boolean true is a success.
-    if success.__class__ is not bool or not success:
+    # "false" is a nonempty string and truthy: only the JSON literal true is a success.
+    if json.dumps(success) != "true":
         detail = f"reported failure: {text.strip()[:300]}"
         raise GithubScriptError(script, detail, EXIT_EXTERNAL)
     if not isinstance(data, dict):
@@ -231,12 +231,25 @@ def read_context(runner: Runner, scope: Sequence[str]) -> IssueContext:
     return IssueContext(list(labels), state)
 
 
+def _json_integer(value: JsonValue) -> int | None:
+    """Read ``value`` as a JSON integer token.
+
+    A bool serializes as ``true`` or ``false`` and a float keeps its point, so neither
+    is read as an issue number or a count.
+
+    Returns:
+        The integer, or None when the JSON token is not an integer.
+    """
+    token = json.dumps(value)
+    return int(token) if token.removeprefix("-").isdigit() else None
+
+
 def _issue_number(value: JsonValue, what: str) -> int:
-    # The class must be int itself: bool subclasses int, and a float would truncate to another issue.
-    if value.__class__ is not int or value < 1:
+    number = _json_integer(value)
+    if number is None or number < 1:
         message = f"{what} is not a positive whole number: {value!r:.40}"
         raise ValueError(message)
-    return value
+    return number
 
 
 def _relation(node: Node | JsonValue) -> Relation:
@@ -259,9 +272,10 @@ def _blocked_by(data: Data) -> tuple[list[Relation], int]:
     blocked = [_relation(node) for node in raw]
     if "blocked_by_total" not in data:
         return blocked, len(blocked)
-    total = data["blocked_by_total"]
-    if total.__class__ is not int or total < 0:
-        message = f"blocked_by_total is not a whole number of 0 or more: {total!r:.40}"
+    raw_total = data["blocked_by_total"]
+    total = _json_integer(raw_total)
+    if total is None or total < 0:
+        message = f"blocked_by_total is not a whole number of 0 or more: {raw_total!r:.40}"
         raise ValueError(message)
     return blocked, total
 
@@ -316,7 +330,8 @@ def _existing_issue(text: str) -> int | None:
         found = json.loads(text)["Data"]["existing_issue"]["number"]
     except (json.JSONDecodeError, KeyError, TypeError):
         return None
-    return found if found.__class__ is int and found > 0 else None
+    number = _json_integer(found)
+    return number if number is not None and number > 0 else None
 
 
 def create_issue(runner: Runner, args: Sequence[str]) -> int:
