@@ -170,7 +170,7 @@ def test_comma_grouped_counts_and_a_sentence_period_still_parse() -> None:
 def test_deeply_nested_json_is_a_value_error() -> None:
     # The depth at which the decoder recurses out depends on the C stack size,
     # so the real input accepts either decoder message.
-    with pytest.raises(ValueError, match="nested too deeply|Expecting value"):
+    with pytest.raises(ValueError, match=r"nested too deeply|Expecting value"):
         load_json_strict("[" * 100000)
 
 
