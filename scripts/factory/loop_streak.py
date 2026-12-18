@@ -7,7 +7,7 @@ from datetime import timedelta
 from operator import itemgetter
 from typing import TYPE_CHECKING, NamedTuple
 
-from scripts.factory.loop_shipped import is_live_check_only
+from scripts.factory.loop_shipped import is_blocked_only, is_live_check_only
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -42,10 +42,11 @@ def summarize_ledger(
 
     Returns:
         ``last_cycle``, ``streak_without_pr``, and ``abort``. The walk goes newest first.
-        ``no-pr`` and ``error`` cycles count, except a live-check-only cycle, which is
-        skipped. An ``error`` cycle produced no PR, so it counts like ``no-pr``. An
-        orphaned claim counts as one ``error`` cycle, placed after the newest record
-        that was posted before it. The walk stops at the first ``pr`` or ``aborted``.
+        ``no-pr`` and ``error`` cycles count, except a live-check-only cycle and a
+        blocked-only cycle (a prerequisite was filed and linked), which are skipped. An
+        ``error`` cycle produced no PR, so it counts like ``no-pr``. An orphaned claim
+        counts as one ``error`` cycle, placed after the newest record that was posted
+        before it. The walk stops at the first ``pr`` or ``aborted``.
         ``abort`` is true when the streak reaches ``abort_after`` or the newest cycle record
         is ``aborted``. An orphaned claim after an ``aborted`` record does not clear it.
         ``last_cycle`` comes from the records only.
@@ -65,7 +66,7 @@ def summarize_ledger(
     counted = [
         outcome
         for _, outcome, record in ordered
-        if record is None or not is_live_check_only(record)
+        if record is None or not (is_live_check_only(record) or is_blocked_only(record))
     ]
     streak = len(list(itertools.takewhile(lambda outcome: outcome in NO_PR_OUTCOMES, counted)))
     newest_record = next((outcome for _, outcome, record in ordered if record is not None), None)

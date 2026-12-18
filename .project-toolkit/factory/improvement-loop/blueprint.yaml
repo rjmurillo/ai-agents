@@ -176,6 +176,7 @@ types:
     scoreboard: dict
     shipped: list[Shipped]?
     live_checked: list[LiveChecked]?
+    blocked: list[int]?
   Shipped:
     issue: int
     friction_key: str
