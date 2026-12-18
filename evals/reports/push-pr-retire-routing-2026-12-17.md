@@ -90,7 +90,7 @@ The word "Commit" in the `ship` description matches the request. The driver requ
 The [Round 3 runs and visibility maps](push-pr-retire-routing-2026-12-17/round3/) use the same ten queries, baseline catalog, first-call rule and +0.03 limit. Only `ship` changed from the Round 2 candidate:
 
 - `ship` reads "Commit, push, open a GitHub/ADO PR. Read before you answer any /ship question: `ship it`, checks, marker." (`105` chars).
-- `github` keeps the Round 2 text (`156` chars): "Run GitHub operations (PRs, issues, labels, merges) via scripts, not raw gh. BLOCKING for github.com or gist URLs and "analyze this PR": never fetch HTML."
+- `github` keeps the Round 2 parsed text (`154` chars): "Run GitHub operations (PRs, issues, labels, merges) via scripts, not raw gh. BLOCKING for github.com or gist URLs and "analyze this PR": never fetch HTML."
 
 All 24 target runs selected `push-pr` before removal and `ship` after removal. Both original and held-out sets had zero wrong routes and zero missing calls in every row (wrong-route change `0` percentage points). All 16 candidate control runs selected their expected skill; one before-arm control run on Sonnet default (`validate-pr-description:close`) made no tool call.
 

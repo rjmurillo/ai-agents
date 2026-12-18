@@ -157,7 +157,7 @@ The repository owner owned the debt for the 12 skills in the five folds above. A
 
 ### 5. CutList and keep decisions as of 2026-12-01
 
-The owner approved these entries on 2026-12-01 in four decision briefs (D1 to D4) of an owner work session. That session is not readable from the repository. Owner acceptance of this record is the durable approval record. This record is the one CutList of record. Amendments to it carry a date. The two rows for `windows-image-updater` and `pipeline-validator` changed by Amendment 2026-12-04, Azure DevOps. Amendment 2026-12-08, Copilot listing folds, adds eight merge-into rows in its own table; those rows are part of this CutList.
+The owner approved these entries on 2026-12-01 in four decision briefs (D1 to D4) of an owner work session. That session is not readable from the repository. Owner acceptance of this record is the durable approval record. This record is the one CutList of record. Amendments to it carry a date. The two rows for `windows-image-updater` and `pipeline-validator` changed by Amendment 2026-12-04, Azure DevOps. Amendment 2026-12-08, Copilot listing folds, adds eight merge-into rows in its own table; those rows are part of this CutList. Amendment 2026-12-17, retire `push-pr`, adds the `push-pr` row.
 
 | Skill or family | Disposition | Replacement | Admitting RoutingEval | Status |
 |---|---|---|---|---|
@@ -167,7 +167,7 @@ The owner approved these entries on 2026-12-01 in four decision briefs (D1 to D4
 | `pr-autofix` | merge-into(`pr-babysit`) | `pr-babysit` | None | Merged in #7963 (`a17f747a87`, 2026-12-01), before this record merged in #7961. Amended 2026-12-04, see Amendment 2026-12-04, world-model-diagnostic. |
 | `negotiation`, `business-strategy`, `work-operating-model`, `slo-designer`, `chaos-experiment` | keep | not applicable | not applicable | Approved. The owner chose to keep these five niche skills. Amendment 2026-12-04, world-model-diagnostic: `world-model-diagnostic` left this row. |
 | `world-model-diagnostic` | merge-into(`work-operating-model`) | `work-operating-model` | `evals/reports/world-model-diagnostic-fold-routing-2026-12-04.md`: 3 of 3 diagnostic queries reach `work-operating-model` against a 3 of 3 baseline, 2 models, 2 caps. Held-out queries 11 of 12 against a 12 of 12 baseline. Not run: Copilot CLI arm, shown-versus-name-only split. | Owner direction for PR #8012. Admitted 2026-12-05 (owner decision D5): held-out 11 of 12 is within the registered 1-in-12 margin, on the limit. The Copilot CLI arm and the shown-versus-name-only split are recorded debt. Rollback is a revert of the fold PR plus `build_all.py`. Amended 2026-12-05, see Amendment 2026-12-05 (sonnet at 80000 scored 2 of 3 on held-out). |
-| `push-pr` | retire | `ship` for PR publication | [RoutingEval](../../evals/reports/push-pr-retire-routing-2026-12-17.md) failed Round 1 and passed Round 2. Zero wrong routes in 24 target runs per arm in Round 2. Copilot CLI arm remains unmeasured. | D20 Option B and D23 Option A, 2026-12-17. Retire after PR #8151 settles. |
+| `push-pr` | retire | `ship` for PR publication | [RoutingEval](../../evals/reports/push-pr-retire-routing-2026-12-17.md) failed Round 1, passed Round 2 routing (before failing skill eval), and passed Round 3 plus skill-rewrite pass 2 (`evals/skill-rewrites/ship/2026-12-17-candidate-2/receipt.json`). Zero wrong routes in 24 target runs per arm in Round 3. Debt: Copilot CLI arm remains unmeasured; owner: the repository owner; trigger: none set. | D20 Option B and D23 Option A, 2026-12-17. Retire after PR #8151 settles. |
 
 Details:
 
@@ -312,19 +312,19 @@ Richard Murillo chose D20 Option B for #7587 and #7588. Retire `push-pr` after P
 
 The `ship` driver already checks the PR body, pushes the reviewed branch and opens or reuses a PR. Commit changes before you run it. The retirement removes the separate command that could skip preflight. It adds no push-only mode. Use `validate-pr-description` for a separate metadata check. See the [removal notice](../../docs/training/install-on-every-host.md#removed-skills).
 
-Richard approved D23 Option A on 2026-12-17. Change the descriptions of `ship` and `github` to distinguish PR publication from GitHub operations. The [RoutingEval](../../evals/reports/push-pr-retire-routing-2026-12-17.md) measured 10 wrong routes in 24 target runs after removal in Round 1. For Round 2 the approved limit was a rise of 0.03 in wrong-route rate for each query set, model and cap. This limit applies only to this retirement.
+Richard approved D23 Option A on 2026-12-17. Change the descriptions of `ship` and `github` to distinguish PR publication from GitHub operations. The [RoutingEval](../../evals/reports/push-pr-retire-routing-2026-12-17.md) measured 10 wrong routes and 1 no-skill call in 24 target runs after removal in Round 1 (13 reached `ship`). For Round 2 and Round 3 the approved limit was a rise of 0.03 in wrong-route rate for each query set, model and cap. This limit applies only to this retirement.
 
-Round 2 passed. Before removal, 24 of 24 target runs selected `push-pr`. After removal, 24 of 24 selected `ship`. All 16 controls passed in each arm. Separate visibility probes showed the target descriptions at both caps. The Copilot CLI arm remains measurement debt because the harness tests first calls on Claude Code only. The held-out set used the same three requests in both rounds.
+Round 2 passed routing on 24 of 24 target runs, but its `ship` description dropped `Read before you answer any /ship question` and failed two skill-eval scenarios (`verdict-P1-ado-description-is-a-path` and `verdict-RC-4`). Round 3 restored that phrase in `ship` (105 chars) and passed: 24 of 24 target runs selected `push-pr` before removal and `ship` after removal, and all 16 candidate controls passed (one before-arm control run on Sonnet default, `validate-pr-description:close`, made no tool call). Separate visibility probes showed all catalog entries with zero name-only entries at both caps. The Round 3 `ship` tree then passed the ADR-127 skill-rewrite gate (`check_skill_rewrite_evidence.py`, 0 findings) via [`2026-12-17-candidate-2/receipt.json`](../../evals/skill-rewrites/ship/2026-12-17-candidate-2/receipt.json): 93 runs (`ablation: "none"`), `recomputed_overall` 0.8996 (`trust.headline.ok: true`), `trust.floor.valid: true`, `trust.oracle.ok: true`, and `trust.probe.passed: true` carried over from the 2026-12-12 rehearsals on the unchanged case tree, with `served_model_verified: false` because traces record no model field. Limits: the Copilot CLI arm remains measurement debt because the routing harness tests first calls on Claude Code only; there is only one G4 control per shortened skill per model at 80000 (cannot expose a two-loss regression within a model); six target requests give a small sample reused across all three rounds; and first-call selection does not verify the clean-tree commit handoff or checks-only stop behavior on `ship:close`.
 
-At `680237fcaa`, `scripts/skill_description_budget.py` measured 64 entries and 14,709 listing characters in `src/copilot-cli/skills`. The 2026-12-17 build has 63 entries and 14,429 characters. Removing `push-pr` saved 251 characters. The two description edits saved 29 more. The listing leaves 571 under the inferred 15,000 limit. The Hermes delivery pack drops from 399 files to 398. The retired template declared no capability owner.
+At `680237fcaa`, `scripts/skill_description_budget.py` measured 64 entries and 14,709 listing characters in `src/copilot-cli/skills`. The 2026-12-17 build has 63 entries and 14,436 characters. Removing `push-pr` saved 251 characters. The two description edits saved 22 more (154 vs 177 in `github`, 105 vs 104 in `ship`). The listing leaves 564 under the inferred 15,000 limit. The Hermes delivery pack drops from 399 files to 398. The retired template declared no capability owner.
 
 The new ceilings in `scripts/skill_description_budget.json` equal the measured counts.
 
 | Root | Description characters | Listing characters |
 |---|---|---|
-| `.claude/skills` | 11,037 | 19,925 |
-| `src/claude/skills` | 7,887 | 14,729 |
-| `src/copilot-cli/skills` | 7,694 | 14,429 |
+| `.claude/skills` | 11,044 | 19,932 |
+| `src/claude/skills` | 7,894 | 14,736 |
+| `src/copilot-cli/skills` | 7,701 | 14,436 |
 
 ## Consequences
 
