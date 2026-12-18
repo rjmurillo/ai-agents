@@ -57,6 +57,14 @@ def test_providers_that_differ_by_case_merge_and_each_total_counts_once() -> Non
     expect_equal((finding.counts["failed_runs"], finding.counts["total_runs"]), (7, 130))
 
 
+def test_no_provider_merged_with_a_none_provider_counts_the_window_once() -> None:
+    # "" rates over every request in the window; the "none" bucket is part of that window.
+    rows = [_row("bad gateway", "", n=3), _row("bad gateway", "none", n=4)]
+    [finding] = hub.error_findings(rows, {"none": 20, "codex": 80})
+    expect_equal(finding.key, "hub:error:502:none:bad-gateway")
+    expect_equal((finding.counts["failed_runs"], finding.counts["total_runs"]), (7, 100))
+
+
 def test_classes_that_share_a_long_prefix_merge() -> None:
     prefix = "upstream connect error or disconnect before headers reset reason"
     rows = [_row(prefix + " alpha"), _row(prefix + " beta")]

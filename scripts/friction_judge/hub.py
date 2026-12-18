@@ -209,6 +209,14 @@ def _requests_to(totals: Mapping[str, int], provider: str) -> int:
     return Counter(totals)[provider] if provider else sum(totals.values())
 
 
+def _requests_to_any(totals: Mapping[str, int], providers: set[str]) -> int:
+    # Requests to any of ``providers``, each request counted once. No provider already
+    # means every request in the window, so a named provider beside it adds nothing.
+    if "" in providers:
+        return _requests_to(totals, "")
+    return sum(_requests_to(totals, name) for name in providers)
+
+
 def _client(user_agent: str | None) -> str:
     return _clean((user_agent or "unknown").split("/")[0].strip())
 
@@ -270,7 +278,7 @@ def _error_finding(key: str, members: list[HubRow], totals: Mapping[str, int]) -
         ),
         counts={
             "failed_runs": failed,
-            "total_runs": sum(_requests_to(totals, name) for name in providers),
+            "total_runs": _requests_to_any(totals, providers),
             "failed_requests": failed,
             "sessions": sum(int(row["sessions"]) for row in members),
             "never_sent": never,
