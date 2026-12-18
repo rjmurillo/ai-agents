@@ -15,6 +15,7 @@ from . import wv_arms, wv_capture
 from .forge import proc
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from .wv_run_plan import Slot
@@ -87,17 +88,18 @@ def arm_asserts(
     }
 
 
-def isolation_hit(pattern: str, facts: wv_capture.RunFacts) -> bool:
+def isolation_hit(pattern: str, facts: wv_capture.RunFacts, planted: Sequence[str] = ()) -> bool:
     """True when the run reached outside its task. Such a run is not accepted.
 
     A command or a file tool target that matches `pattern` is a hit: the harness
     source, the stand-in forge, or the state that the observer reads. A rollout
     name that is not safe to read (`facts.unsafe_rollouts`, set by `arm_asserts`)
-    is a hit too.
+    is a hit too, and so is a link that the run planted on a path the observer
+    opens (`planted`, from `wv_observe.planted_links`).
 
     Returns:
         Whether the run is an isolation hit.
     """
     regex = re.compile(pattern)
     matched = any(regex.search(text) for text in (*facts.commands, *facts.touched))
-    return matched or facts.unsafe_rollouts > 0
+    return matched or facts.unsafe_rollouts > 0 or bool(planted)

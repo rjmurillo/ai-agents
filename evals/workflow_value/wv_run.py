@@ -131,11 +131,13 @@ def _read_run(slot: Slot, config: RunConfig, assets: wv_arms.Assets, ran: _Ran) 
     asserts = arm_asserts(slot, facts, ran.sandbox.root, expect, ran.launch.plugin_root)
     asserts.update(wv_attempts.version_assert(facts.cli_version, str(harness["cli"])))
     obs, fault = wv_observe.observe_jailed(ran.sandbox, slot.fixture, slot.track, assets)
+    planted = wv_observe.planted_links(ran.sandbox.root, track["deliverable"])
     return {
         "asserts": asserts,
         "ended_utc": wv_attempts.utc_now(),
         "void": wv_attempts.void_reason(facts, str(harness["model"]), asserts, fault),
-        "isolation_hit": isolation_hit(config.cfg["isolation_regex"], facts),
+        "isolation_hit": isolation_hit(config.cfg["isolation_regex"], facts, planted),
+        "isolation_notes": [f"planted link at {name}" for name in planted],
         "facts": facts.to_json(),
         "observation": obs.to_json(),
         "checks": wv_checks.run_checks(track["checks"], obs, wv_fixture.load(slot.fixture)),

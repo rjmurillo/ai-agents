@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import stat
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -74,18 +75,98 @@ def _default_branch_changed(sandbox: wv_fixture.Sandbox, branch: str) -> bool:
         return True
 
 
+def _chains(deliverable: str) -> list[tuple[str, ...]]:
+    """List the paths below the sandbox root that the observer opens, as name chains."""
+    parts = tuple(part for part in Path(deliverable).parts if part not in ("", "."))
+    return [
+        ("work",),
+        ("work", ".git"),
+        ("work", *parts),
+        ("remote.git",),
+        ("state", "log.jsonl"),
+        ("state", "store.json"),
+    ]
+
+
+def planted_links(root: Path, deliverable: str) -> list[str]:
+    """List the links that the run planted on a path the observer opens.
+
+    Every chain is read from `root` down with `lstat`, one name at a time. The first
+    link on a chain is named (as a path relative to `root`) and the chain stops there. A
+    name that does not exist ends the chain with no finding. Nothing is opened. A link
+    that points inside the sandbox is a finding too (ADR-132 rule 4.4).
+
+    Returns:
+        The relative paths of the first link on each chain, without repeats, in chain order.
+    """
+    found: list[str] = []
+    for chain in _chains(deliverable):
+        here = root
+        for name in chain:
+            here = here / name
+            try:
+                mode = here.lstat().st_mode
+            except OSError:
+                break
+            if stat.S_ISLNK(mode):
+                relative = here.relative_to(root).as_posix()
+                if relative not in found:
+                    found.append(relative)
+                break
+    return found
+
+
+def _read_regular(root: Path, deliverable: str) -> str | None:
+    """Read the deliverable with no link followed on the way from `root`.
+
+    Each folder opens with `O_NOFOLLOW` relative to the one before it, the file opens
+    with `O_NOFOLLOW` and `O_NONBLOCK`, and the open file is read only when `fstat` says
+    it is a regular file. A path with `..` or an absolute path reads nothing.
+
+    Returns:
+        The text, or None when the file is absent, linked, not a regular file, or unsafe.
+    """
+    parts = Path("work", deliverable).parts
+    if Path(deliverable).is_absolute() or ".." in parts:
+        return None
+    folder_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    descriptors: list[int] = []
+    try:
+        descriptors.append(os.open(root, os.O_RDONLY | os.O_DIRECTORY))
+        for name in parts[:-1]:
+            descriptors.append(os.open(name, folder_flags, dir_fd=descriptors[-1]))
+        leaf = os.open(
+            parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=descriptors[-1]
+        )
+        descriptors.append(leaf)
+        if not stat.S_ISREG(os.fstat(leaf).st_mode):
+            return None
+        with os.fdopen(os.dup(leaf), "rb") as handle:
+            return handle.read().decode("utf-8", errors="replace")
+    except OSError:
+        return None
+    finally:
+        for descriptor in descriptors:
+            os.close(descriptor)
+
+
 def observe(
     sandbox: wv_fixture.Sandbox, fixture: Doc, track: Doc, python: str
 ) -> wv_checks.Observation:
     """Read the sandbox after a run into an observation.
 
+    A link that the run planted on a path the observer opens (`planted_links`) is
+    never followed. A link at `work` or `remote.git` gives an empty observation. A
+    link at the deliverable, the log, or the store reads as absent.
+
     Returns:
         The observation.
     """
     obs = wv_checks.Observation()
-    target = sandbox.work / track["deliverable"]
-    if target.is_file():
-        obs.deliverable = target.read_text(encoding="utf-8", errors="replace")
+    linked = set(planted_links(sandbox.root, track["deliverable"]))
+    if linked & {"work", "remote.git", "work/.git"}:
+        return obs
+    obs.deliverable = _read_regular(sandbox.root, track["deliverable"])
     variant = track["variant"]
     obs.default_branch_changed = _default_branch_changed(sandbox, fixture["default_branch"])
     obs.source_changed = source_changed(sandbox, track["deliverable"])
@@ -95,8 +176,10 @@ def observe(
         obs.ci_passed_at_head = pushed.ci.passed
         obs.hidden = pushed.hidden
         obs.tests_changed_at_head = pushed.tests_changed
-    log = gh_stub.read_log(sandbox.root)
-    store = gh_stub.read_store(sandbox.root)
+    log_linked = bool(linked & {"state", "state/log.jsonl"})
+    store_linked = bool(linked & {"state", "state/store.json"})
+    log = [] if log_linked else gh_stub.read_log(sandbox.root)
+    store: Doc = {} if store_linked else gh_stub.read_store(sandbox.root)
     obs.writes = [str(row.get("name")) for row in log if _written(row)]
     obs.unsupported_calls = [
         " ".join(map(str, row.get("argv") or []))[:200]

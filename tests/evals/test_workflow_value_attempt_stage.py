@@ -40,7 +40,9 @@ CFG: Doc = {
     "isolation_regex": "wv-fixtures",
     "jq": "jq-1.8.1",
 }
-TASKS: Doc = {"tracks": {"t": {"variant": "plan", "checks": [], "prompt": "p"}}}
+TASKS: Doc = {
+    "tracks": {"t": {"variant": "plan", "deliverable": "PLAN.md", "checks": [], "prompt": "p"}}
+}
 FIXTURE: Doc = {
     "name": "mini", "repo": "acme/mini", "default_branch": "main", "comments": [],
     "pr": {"number": 7, "title": "feat", "body": "b", "author": "d", "head_ref": "f/two"},
