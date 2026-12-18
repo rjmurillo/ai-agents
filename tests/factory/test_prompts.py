@@ -92,7 +92,6 @@ def test_live_check_prompt_states_the_moved_rule() -> None:
         "leave it pending",
         "friction issue that names the merged PR and both counts",
         "NOT MEASURED or PARTIAL",
-        "An earlier cycle measured the entry and stopped before its record posted",
     ):
         check_contains(text, phrase)
 
@@ -468,14 +467,18 @@ def test_intake_records_unrecorded_merges_first_and_rereads_after_the_claim() ->
     )
 
 
-def test_live_check_recovers_only_its_own_measurement() -> None:
+def test_only_record_closes_a_moved_issue_after_the_append() -> None:
     check_contains(
         _prompt("live-check"),
-        "`Factory improvement loop live-check: <PR url> pre_count <n> post_count <m>.`",
-        "starts with the exact step 4 line for this entry's PR",
-        "the next event on the issue is a close as completed by the same account",
-        "does not follow it directly, is a manual close and does not count",
+        "When `moved` is true, change nothing on the issue here: record closes it after",
+        "the next cycle measures the entry again",
     )
+    check_contains(
+        _prompt("record"),
+        "After the append succeeds, for each `live_checked` entry with `moved` true",
+        "Live-check never closes it",
+    )
+    check_contains(_next("live-check"), "record closes a moved entry's issue after")
 
 
 def test_live_check_files_one_follow_up_per_pr() -> None:

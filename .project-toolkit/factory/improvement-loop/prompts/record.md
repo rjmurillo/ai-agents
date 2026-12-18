@@ -18,6 +18,11 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    cycle. The claim then has no record after it, and once it is older than twice
    `config.cadence_minutes` the ledger counts it as one `error` cycle in the abort
    streak. The `orphaned_claims` field of `ledger` lists them.
+   After the append succeeds, for each `live_checked` entry with `moved` true,
+   comment the PR, `pre_count`, and `post_count` on the entry's issue and close it
+   as completed. Live-check never closes it: the issue stays the evidence until a
+   record lists the entry. When a close fails, leave the issue open; the record
+   already lists the entry, so no later cycle measures it again.
 4. A cycle with no ready finding, no measurable live check, and no unrecorded
    merge never claims. Unrecorded merges are work: record them and end the cycle.
    A cycle with no work ends at intake. It is a no-op: it appends no ledger record and posts no claim. Its only posts are the
