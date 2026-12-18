@@ -229,4 +229,4 @@ def test_main_show_check_and_write(
 
 def test_the_committed_tree_equals_the_manifest_of_a_frozen_protocol() -> None:
     cfg = json.loads((wv_freeze.HERE / "protocol.json").read_text(encoding="utf-8"))
-    verify_equal(harness_problems(wv_freeze.problems(cfg, wv_freeze.REPO), wv_freeze.REPO), [])
+    verify_equal(harness_problems(wv_freeze.problems(cfg, wv_freeze.REPO)), [])
