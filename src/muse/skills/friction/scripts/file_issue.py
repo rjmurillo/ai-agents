@@ -151,7 +151,9 @@ def _file(runner: Runner, args: argparse.Namespace, body: str, labels: list[str]
     try:
         set_labels(runner, number, labels, _scope(args))
         _link(runner, args, number)
-        missing = missing_relations(runner, args, number)
+        # With no relationship requested there is nothing to read back or repair.
+        wants_relation = bool(args.blocked_by or args.parent)
+        missing = missing_relations(runner, args, number) if wants_relation else []
     except GithubScriptError as exc:
         # The issue exists. Exit 1, not the script's code, so a caller never files it again.
         print(json.dumps({"created": number, "error": str(exc)}))
