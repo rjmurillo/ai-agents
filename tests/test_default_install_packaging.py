@@ -10,10 +10,14 @@ build or to its test helpers cannot move this pin.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
+
+from scripts.hook_utilities.frontmatter_block import split_frontmatter
 
 REPO = Path(__file__).resolve().parents[1]
 PLUGIN = "project-toolkit"
@@ -34,24 +38,26 @@ def expect(message: str, *, ok: bool) -> None:
 def frontmatter_keys(text: str) -> list[str]:
     """Read the top-level frontmatter key names of one skill file.
 
-    A fence is a line that holds `---` and nothing else. The first line of the
-    file opens the frontmatter, and the next such line closes it.
+    `split_frontmatter` finds the block. It is the fence rule of the
+    validators and generators of this repository, so this pin and those gates
+    read the same block.
 
     Returns:
         Each key name in lower case. The list is empty when the file does not
         start with a frontmatter mapping.
     """
-    first, *rest = text.replace("\r\n", "\n").split("\n")
-    if first != "---" or "---" not in rest:
+    block = split_frontmatter(text)
+    if not block.found:
         return []
     try:
-        block = yaml.safe_load("\n".join(rest[: rest.index("---")]))
-    except (yaml.YAMLError, ValueError, KeyError, IndexError, AttributeError):
-        # PyYAML raises its own error for bad syntax, and a plain Python error
-        # when it builds a bad value (a date with month 13, an empty `!!int`).
-        # The install check reports all affected skill names in one failure.
+        mapping = yaml.safe_load(block.raw)
+    except Exception:
+        # PyYAML raises its own error for bad syntax, a plain Python error
+        # when it builds a bad value (a date with month 13, an empty `!!int`),
+        # and RecursionError for deep nesting. Each one means the file was not
+        # read. The install check reports all affected skill names in one failure.
         return []
-    return [str(name).lower() for name in block] if isinstance(block, dict) else []
+    return [str(name).lower() for name in mapping] if isinstance(mapping, dict) else []
 
 
 def scan_skills(tree: Path) -> tuple[list[str], list[str]]:
@@ -95,6 +101,7 @@ def test_no_shipped_skill_hides_from_the_model(host: str) -> None:
         (KeyError, "flag: !!bool 'x'"),
         (IndexError, "count: !!int ''"),
         (AttributeError, "updated: !!timestamp 'x'"),
+        (RecursionError, "deep: " + "[" * sys.getrecursionlimit()),
     ],
 )
 def test_bad_frontmatter_fails_with_the_skill_folder(
@@ -146,18 +153,60 @@ def test_a_fence_is_a_whole_line() -> None:
     expect(f"expected the key {KEY} after the value line, got {keys}", ok=KEY in keys)
 
 
+def test_the_fence_rule_is_the_rule_of_the_repository_parser() -> None:
+    # `split_frontmatter` takes a fence of 3 or more hyphens and trailing spaces.
+    text = f"----\nname: wide\n{KEY}: true\n--- \nbody\n"
+    keys = frontmatter_keys(text)
+    expect(f"expected the key {KEY} between the wide fences, got {keys}", ok=KEY in keys)
+
+
+def expect_whole_tree_install(
+    marketplace: str, tree: str, listing: dict[str, Any], manifest: dict[str, Any]
+) -> None:
+    """Fail unless `listing` installs one plugin, and that plugin is the whole of `tree`."""
+    names = [entry["name"] for entry in listing["plugins"]]
+    expect(f"{marketplace}: the plugins are {names}, not only {PLUGIN}", ok=names == [PLUGIN])
+    entry = listing["plugins"][0]
+    source = entry["source"]
+    expect(f"{marketplace}: source is {source}, not ./{tree}", ok=source == f"./{tree}")
+    expect(f"{tree}: the manifest name is {manifest['name']}", ok=manifest["name"] == PLUGIN)
+    # No `skills` field in either file, so the host loads every folder under `skills/`.
+    expect("the marketplace entry sets `skills`", ok="skills" not in entry)
+    expect("the plugin manifest sets `skills`", ok="skills" not in manifest)
+
+
 @pytest.mark.parametrize("host", sorted(HOSTS))
 def test_marketplace_installs_the_whole_tree(host: str) -> None:
     marketplace, tree = HOSTS[host]
     listing = json.loads((REPO / marketplace).read_text(encoding="utf-8"))
-    entries = [entry for entry in listing["plugins"] if entry["name"] == PLUGIN]
-    expect(f"{marketplace}: {len(entries)} entries named {PLUGIN}", ok=len(entries) == 1)
-    source = entries[0]["source"]
-    expect(f"{marketplace}: source is {source}, not ./{tree}", ok=source == f"./{tree}")
     manifest = json.loads(
         (REPO / tree / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
     )
-    expect(f"{tree}: the manifest name is {manifest['name']}", ok=manifest["name"] == PLUGIN)
-    # No `skills` field in either file, so the host loads every folder under `skills/`.
-    expect("the marketplace entry sets `skills`", ok="skills" not in entries[0])
-    expect("the plugin manifest sets `skills`", ok="skills" not in manifest)
+    expect_whole_tree_install(marketplace, tree, listing, manifest)
+
+
+WHOLE = {"name": PLUGIN, "source": "./tree"}
+PACK = {"name": f"{PLUGIN}-pack", "source": "./packs/pack"}
+
+
+@pytest.mark.parametrize(
+    ("plugins", "manifest", "fact"),
+    [
+        # A split into a core plugin and packs adds entries and keeps this one.
+        ([WHOLE, PACK], {"name": PLUGIN}, f"{PLUGIN}-pack"),
+        ([WHOLE, WHOLE], {"name": PLUGIN}, "not only"),
+        ([PACK], {"name": PLUGIN}, f"{PLUGIN}-pack"),
+        ([{**WHOLE, "source": "./tree/core"}], {"name": PLUGIN}, "./tree/core"),
+        ([{**WHOLE, "skills": ["./skills/build"]}], {"name": PLUGIN}, "entry sets `skills`"),
+        ([WHOLE], {"name": PLUGIN, "skills": ["./skills/build"]}, "manifest sets `skills`"),
+        ([WHOLE], {"name": "other"}, "manifest name is other"),
+    ],
+)
+def test_a_changed_install_fails_the_install_check(
+    plugins: list[dict[str, Any]], manifest: dict[str, Any], fact: str
+) -> None:
+    expect_whole_tree_install("fixture", "tree", {"plugins": [WHOLE]}, {"name": PLUGIN})
+    with pytest.raises(pytest.fail.Exception) as failure:
+        expect_whole_tree_install("fixture", "tree", {"plugins": plugins}, manifest)
+    message = str(failure.value)
+    expect(f"the failure does not say {fact!r}: {message}", ok=fact in message)

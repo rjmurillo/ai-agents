@@ -19,8 +19,8 @@ starts the second skill by its slash name. In one `/project-toolkit:test` run
 on 2026-12-15, on a lean copy built from `e5aa2497f9` (2026-12-14), the model
 made 6 `Skill` calls and Claude Code refused all 6. The refusal is not
 certain: `docs/installation.md`, section "Lean profile (opt-in)", holds the
-refusal text, the call sites, each measured run, and one accepted call that
-another run reports. `--help` prints a short form of this limit.
+refusal text, the call sites, and each measured run, with the calls that
+Claude Code accepted. `--help` prints a short form of this limit.
 
 Output layout, under --out:
 

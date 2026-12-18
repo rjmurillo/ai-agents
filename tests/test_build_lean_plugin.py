@@ -239,8 +239,20 @@ def test_help_states_the_chaining_limit(capsys: pytest.CaptureFixture[str]) -> N
         expect(f"--help does not say: {fact}", ok="".join(fact.split()) in shown)
 
 
+def lean_profile_section(guide: str) -> str:
+    """Return the text of the lean profile section, up to the next heading of its level or above."""
+    return re.split(r"\n#{1,3} ", guide.split("### Lean profile", 1)[1], maxsplit=1)[0]
+
+
 def test_the_limit_note_points_to_a_section_that_exists() -> None:
     guide = (lean.REPO_ROOT / "docs" / "installation.md").read_text(encoding="utf-8")
     expect("docs/installation.md has no lean profile section", ok="### Lean profile" in guide)
-    section = guide.split("### Lean profile", 1)[1].split("\n### ", 1)[0]
+    section = lean_profile_section(guide)
     expect("the lean profile section lost the refusal text", ok="Do not replicate" in section)
+
+
+def test_the_lean_profile_section_ends_at_the_next_section() -> None:
+    guide = "### Lean profile (opt-in)\n\nThe limit.\n\n## Uninstallation\n\nDo not replicate\n"
+    section = lean_profile_section(guide)
+    expect(f"the section runs into the next one: {section!r}", ok="Do not replicate" not in section)
+    expect(f"the section lost its own text: {section!r}", ok="The limit." in section)
