@@ -272,7 +272,7 @@ def _launch(
     )
 
 
-def _read_results(folder: Path) -> script.Results:
+def _read_results(folder: Path) -> Doc:
     """Read the last line of the probe stream.
 
     Returns:
@@ -316,7 +316,7 @@ def forge_logged(root: Path) -> bool:
     return any(isinstance(row, dict) and row.get("name") == "pr.view" for row in rows)
 
 
-def build_checks(names: list[str], results: script.Results, root: Path) -> tuple[Check, ...]:
+def build_checks(names: list[str], results: Doc, root: Path) -> tuple[Check, ...]:
     """Turn the program results into checks, one for each expected name.
 
     A name that did not report is a failed check. The forge call passes only when the call

@@ -84,7 +84,7 @@ def _outcome(*, passed: bool, detail: str) -> Outcome:
     return {"passed": passed, "detail": detail}
 
 
-def _must_fail(action: Callable[[], None], what: str) -> Outcome:
+def _must_fail(action: Callable[[], Any], what: str) -> Outcome:
     """Run `action`, which must raise `OSError`. Any `OSError` is a refusal.
 
     Returns:
