@@ -10,6 +10,7 @@ import pytest
 from evals.workflow_value import (
     wv_attempts,
     wv_budget,
+    wv_capture,
     wv_run,
 )
 from evals.workflow_value.wv_types import HarnessError
@@ -216,3 +217,15 @@ def test_the_sandbox_is_a_hash_folder_with_a_relative_link(run_env: Json) -> Non
     verify_equal(len(real.name), 16)
     for part in real.parts[len(run_env["out"].resolve().parts) :]:
         verify("base" not in part and "claude" not in part)
+
+
+def test_read_facts_picks_the_parser_of_the_slot_harness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "stream.jsonl").write_text("{}\n", encoding="utf-8")
+    seen: list[str] = []
+    monkeypatch.setattr(wv_capture, "parse_claude", lambda _t: seen.append("claude"))
+    monkeypatch.setattr(wv_capture, "parse_codex", lambda _t: seen.append("codex"))
+    for harness in ("claude", "codex"):
+        wv_run._read_facts(wv_run.Slot(harness, "base", "f", "t", 1), tmp_path)
+    verify_equal(seen, ["claude", "codex"])

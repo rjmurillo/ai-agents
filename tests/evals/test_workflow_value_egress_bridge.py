@@ -7,6 +7,7 @@ These tests run everywhere with socket pairs and loopback sockets. They start no
 from __future__ import annotations
 
 import os
+import select
 import selectors
 import signal
 import socket
@@ -281,3 +282,39 @@ def test_the_launcher_reports_a_port_that_is_taken(capsys: pytest.CaptureFixture
     finally:
         holder.close()
     verify("cannot listen" in capsys.readouterr().err, "no error line")
+
+
+class _BusyOnce:
+    """A socket stand-in that is not ready for the first send, then takes every byte."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+        self.sent = b""
+
+    def send(self, view: memoryview) -> int:
+        self.calls += 1
+        if self.calls == 1:
+            raise BlockingIOError
+        self.sent += bytes(view)
+        return len(view)
+
+
+def test_send_all_waits_for_the_socket_and_then_sends_every_byte(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sock = _BusyOnce()
+    monkeypatch.setattr(select, "select", lambda _r, w, _x, _t: ([], list(w), []))
+    wv_relay_launcher._send_all(sock, b"payload", 1.0)  # type: ignore[arg-type]
+    verify_equal((sock.calls, sock.sent), (2, b"payload"))
+
+
+def test_the_accept_loop_returns_at_once_when_stop_is_already_set() -> None:
+    stop = threading.Event()
+    stop.set()
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+        wv_relay_launcher.accept_loop(listener, lambda: _pair()[0], TIMEOUT, stop)
+
+
+def test_the_accept_loop_returns_when_the_listener_cannot_accept() -> None:
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+        wv_relay_launcher.accept_loop(listener, lambda: _pair()[0], TIMEOUT, threading.Event())
