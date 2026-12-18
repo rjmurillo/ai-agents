@@ -42,9 +42,9 @@ def test_valid_body_with_blocked_by_creates_links_and_reads_back(tmp_path: Path)
         runner.scripts(),
         [
             "new_issue.py",
-            "set_issue_labels.py",
             "set_issue_relationship.py",
             "get_issue_relationships.py",
+            "set_issue_labels.py",
         ],
     )
     create = runner.args_for("new_issue.py")
@@ -97,16 +97,38 @@ def test_a_label_the_repository_lacks_still_lands_and_the_relations_link(tmp_pat
     expect("set_issue_relationship.py" in runner.scripts(), "the relation was never linked")
 
 
-def test_a_label_failure_exits_one_with_the_created_number_and_links_nothing(
+def test_a_label_failure_exits_one_with_the_created_number(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    runner = FakeRunner()
+    runner = FakeRunner(
+        relationships={"blocked_by": [{"number": 5, "state": "OPEN"}], "parent": None}
+    )
     runner.fail["set_issue_labels.py"] = gh_runner.RunResult(3, "", "api down")
     expect_equal(file_with(tmp_path, runner, "--blocked-by", "5"), 1)
     out = json.loads(capsys.readouterr().out)
     expect_equal(out["created"], 42)
     expect("set_issue_labels.py" in out["error"], str(out))
-    expect("set_issue_relationship.py" not in runner.scripts(), "a relation was linked unlabeled")
+
+
+def test_a_relation_failure_leaves_the_issue_out_of_the_queue(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The factory queue lists issues by label: an issue whose blocker failed to link
+    # must not carry the label that makes it ready work.
+    runner = FakeRunner()
+    runner.fail["set_issue_relationship.py"] = gh_runner.RunResult(3, "", "nope")
+    expect_equal(file_with(tmp_path, runner, "--blocked-by", "5"), 1)
+    expect_equal(json.loads(capsys.readouterr().out)["created"], 42)
+    expect("set_issue_labels.py" not in runner.scripts(), "an unlinked issue was labeled")
+
+
+def test_a_relation_missing_after_read_back_leaves_the_issue_unlabeled(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runner = FakeRunner(relationships={"blocked_by": [], "parent": None})
+    expect_equal(file_with(tmp_path, runner, "--blocked-by", "5"), 1)
+    expect_equal(json.loads(capsys.readouterr().out)["missing"], ["blocked-by #5"])
+    expect("set_issue_labels.py" not in runner.scripts(), "an unlinked issue was labeled")
 
 
 def test_step0_flags_are_skipped_when_body_has_step0(tmp_path: Path) -> None:
@@ -167,9 +189,9 @@ def test_scope_flags_reach_every_call(tmp_path: Path) -> None:
         runner.scripts(),
         [
             "new_issue.py",
-            "set_issue_labels.py",
             "set_issue_relationship.py",
             "get_issue_relationships.py",
+            "set_issue_labels.py",
         ],
     )
     for script, args in runner.calls:

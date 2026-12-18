@@ -54,7 +54,7 @@ Schema v1 needs a header (`Friction class` and `Scan window` lines) and four sec
 
 State lives in native fields. A blocker is a GitHub issue dependency (`--blocked-by`), a decomposition is a sub-issue, and any other state is a label from the table above. A line such as `Blocked by #123`, or an HTML comment holding `blocked`, `attempt`, or `state`, fails validation. The identity line `<!-- friction-key: ... -->` stays allowed.
 
-Exit codes: 0 ok, 1 invalid or the issue exists with a label or relation missing, 2 config or usage, 3 external (nothing created).
+Exit codes: 0 ok, 1 invalid or the issue exists with a label or relation missing, 2 config or usage, 3 external (the create outcome can be unknown: look for the issue before you retry).
 
 ## Where it runs
 

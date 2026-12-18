@@ -2,9 +2,10 @@
 
 Order: validate the body (exit 1, create nothing, when invalid), create the
 issue through the github skill's ``new_issue.py`` with the validated text, so the
-filed body is the body that passed, apply the given labels plus
-the labels the validator requires with ``set_issue_labels.py``, set each native
-relationship, then read the relationships back. A label or relationship step
+filed body is the body that passed, set each native relationship, read the
+relationships back, then apply the given labels plus the labels the validator
+requires with ``set_issue_labels.py``. The factory queue lists issues by label, so
+an issue joins it only after its blockers exist. A relationship or label step
 that fails after the issue exists exits 1 and prints the created number, so the
 caller repairs that issue and does not file it again.
 
@@ -14,7 +15,8 @@ edit``, which fails for a label the repository lacks, such as the first
 
 Blockers and parents go in native relationships, never in the body or a comment.
 Exit codes (ADR-035): 0 ok, 1 invalid, or the issue exists but a label or relationship
-is missing, 2 config, 3 external (nothing created).
+is missing, 2 config, 3 external. After exit 3 the create outcome can be unknown (a
+timeout after GitHub made the issue): look for the issue before you retry.
 
 Assumption: ``new_issue.py`` requires ``--source`` and, for ``--source agent``,
 Step 0 evidence. Its own ``--blocked-by`` is Step 0 prose, so this gate never
@@ -191,11 +193,14 @@ def build_parser() -> argparse.ArgumentParser:
 def _file(runner: Runner, args: argparse.Namespace, body: str, labels: list[str]) -> int:
     number = create_issue(runner, _create_args(args, body))
     try:
-        set_labels(runner, number, labels, _scope(args))
+        # Relationships first: the labels put the issue in the factory queue, which must
+        # see its blockers. A failed or missing relationship leaves the issue unlabeled.
         _link(runner, args, number)
         # With no relationship requested there is nothing to read back or repair.
         wants_relation = bool(args.blocked_by or args.parent)
         missing = missing_relations(runner, args, number) if wants_relation else []
+        if not missing:
+            set_labels(runner, number, labels, _scope(args))
     except GithubScriptError as exc:
         # The issue exists. Exit 1, not the script's code, so a caller never files it again.
         print(json.dumps({"created": number, "error": str(exc)}))
