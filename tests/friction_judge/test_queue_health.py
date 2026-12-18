@@ -340,3 +340,35 @@ def test_the_queue_command_exits_2_for_an_unreadable_config(
     missing = f"{tmp_path}/none.json"
     expect_equal(cli.main(["--config", missing, "queue"]), 2)
     expect("cannot read config" in capsys.readouterr().err, "stderr misses the config error")
+
+
+def _config_without(tmp_path: Path, **changes: object) -> Path:
+    config = json.loads(cycle.DEFAULT_CONFIG.read_text(encoding="utf-8"))
+    del config["milestone_default"]
+    config.update(changes)
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(config), encoding="utf-8")
+    return path
+
+
+def test_a_config_without_milestone_default_uses_future(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    built: list[str | None] = []
+
+    def factory(owner: str, repo: str, milestone: str | None = None) -> GitHub:
+        built.append(milestone)
+        return GitHub(owner, repo, cast("Runner", FakeQueue()))
+
+    monkeypatch.setattr(cli, "GitHub", factory)
+    expect_equal(cli.main(["--config", str(_config_without(tmp_path)), "queue"]), 0)
+    expect_equal(built, ["Future"])
+
+
+@pytest.mark.parametrize("value", ["", "   ", None, 7, ["Future"]])
+def test_a_blank_or_non_string_milestone_default_is_a_config_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], value: object
+) -> None:
+    path = _config_without(tmp_path, milestone_default=value)
+    expect_equal(cli.main(["--config", str(path), "queue"]), 2)
+    expect("milestone_default" in capsys.readouterr().err, "stderr misses the config key")

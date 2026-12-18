@@ -41,6 +41,7 @@ LEDGER_BODY = (
     "The judge reads these records to lower its cadence or to abort. "
     "Nobody needs to read this issue.\n"
 )
+DEFAULT_MILESTONE = "Future"
 _SLUG_UNSAFE = re.compile(r"[^A-Za-z0-9]")
 SOURCE_NAMES = ("hub", "actions", "transcripts")
 
@@ -67,6 +68,27 @@ def load_config(path: Path) -> Config:
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         message = f"cannot read config {path}: {exc}"
         raise CycleError(message, 2) from exc
+    return _with_milestone_default(config, path)
+
+
+def _with_milestone_default(config: Config, path: Path) -> Config:
+    """Default a missing ``milestone_default`` to ``DEFAULT_MILESTONE``.
+
+    A config written before the key existed stays valid. A present value must
+    be a non-blank string, because a blank one would turn milestone assignment
+    off and let filing continue without it.
+
+    Raises:
+        CycleError: The key is present and blank or not a string.
+    """
+    if "milestone_default" not in config:
+        config["milestone_default"] = DEFAULT_MILESTONE
+        return config
+    value = config["milestone_default"]
+    if not isinstance(value, str) or not value.strip():
+        message = f"config {path}: milestone_default must be a non-blank string, got {value!r}"
+        raise CycleError(message, 2)
+    config["milestone_default"] = value.strip()
     return config
 
 
