@@ -60,3 +60,7 @@ Exits. Never record outcome `pr` without a verified merge on `origin/main`.
     go to record with outcome `error`. The finding stays ready, so a later cycle
     opens a fresh PR. An `error` record counts toward the abort
     streak like `no-pr`: the cycle made no PR.
+- Merge exit: when `merge_pr.py` exits non-zero, the merge commit is not on
+  `origin/main`, or checks or review are still red after 3 rounds of fixes, close
+  the PR with a comment that names the cause, mark nothing, and go to record with
+  outcome `error`. The finding stays ready.

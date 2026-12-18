@@ -80,6 +80,7 @@ def test_absent_ledger_reports_empty_state(
             "claimed_at": None,
             "claim_active": False,
             "pending_live_checks": [],
+            "orphaned_claims": {"count": 0, "claimed_at": []},
         },
         "state",
     )

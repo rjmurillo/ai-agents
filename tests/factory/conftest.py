@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from scripts.factory import loop_github
 from scripts.factory.loop_core import DEFAULT_BLUEPRINT
 
 if TYPE_CHECKING:
@@ -31,3 +32,9 @@ def blueprint_dir(tmp_path: Path) -> Path:
     for prompt in (source / "prompts").glob("*.md"):
         (target / "prompts" / prompt.name).write_text("prompt\n", encoding="utf-8")
     return target
+
+
+@pytest.fixture(autouse=True)
+def authenticated_gh(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pass the ``gh`` auth preflight, so a test never runs the real ``gh``."""
+    monkeypatch.setattr(loop_github, "assert_gh_authenticated", lambda **_kwargs: None)

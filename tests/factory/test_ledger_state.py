@@ -8,7 +8,7 @@ from typing import cast
 import pytest
 
 from scripts.factory import loop_github as github
-from scripts.factory import loop_ledger
+from scripts.factory import loop_ledger, loop_streak
 from scripts.factory.loop_config import Config, load_blueprint
 from scripts.factory.loop_core import (
     DEFAULT_BLUEPRINT,
@@ -60,34 +60,34 @@ def _cycles(read: loop_ledger.LedgerRead) -> list[int]:
 
 
 def test_streak_counts_consecutive_no_pr() -> None:
-    summary = loop_ledger.summarize_ledger(records("pr", "no-pr", "no-pr"), ABORT_AFTER)
+    summary = loop_streak.summarize_ledger(records("pr", "no-pr", "no-pr"), ABORT_AFTER)
     check_equal(summary, {"last_cycle": 3, "streak_without_pr": 2, "abort": True}, "summary")
 
 
 def test_pr_resets_streak() -> None:
-    summary = loop_ledger.summarize_ledger(records("no-pr", "no-pr", "pr", "no-pr"), ABORT_AFTER)
+    summary = loop_streak.summarize_ledger(records("no-pr", "no-pr", "pr", "no-pr"), ABORT_AFTER)
     check_equal(summary, {"last_cycle": 4, "streak_without_pr": 1, "abort": False}, "summary")
 
 
 def test_empty_ledger() -> None:
-    summary = loop_ledger.summarize_ledger([], ABORT_AFTER)
+    summary = loop_streak.summarize_ledger([], ABORT_AFTER)
     check_equal(summary, {"last_cycle": 0, "streak_without_pr": 0, "abort": False}, "summary")
 
 
 def test_newest_aborted_sets_abort() -> None:
-    summary = loop_ledger.summarize_ledger(records("pr", "aborted"), ABORT_AFTER)
+    summary = loop_streak.summarize_ledger(records("pr", "aborted"), ABORT_AFTER)
     check_flag(summary["abort"], "abort", expected=True)
     check_equal(summary["streak_without_pr"], 0, "streak")
 
 
 def test_old_aborted_does_not_abort_after_pr() -> None:
-    summary = loop_ledger.summarize_ledger(records("aborted", "pr"), ABORT_AFTER)
+    summary = loop_streak.summarize_ledger(records("aborted", "pr"), ABORT_AFTER)
     check_flag(summary["abort"], "abort", expected=False)
 
 
 def test_order_is_by_cycle_not_position() -> None:
     shuffled = [record(3, "pr"), record(1, "no-pr"), record(2, "no-pr")]
-    summary = loop_ledger.summarize_ledger(shuffled, ABORT_AFTER)
+    summary = loop_streak.summarize_ledger(shuffled, ABORT_AFTER)
     check_equal(summary, {"last_cycle": 3, "streak_without_pr": 0, "abort": False}, "summary")
 
 

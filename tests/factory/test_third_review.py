@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from scripts.factory import improvement_loop as cli
-from scripts.factory import loop_ledger, loop_paths, loop_queue, loop_shipped
+from scripts.factory import loop_ledger, loop_paths, loop_queue, loop_shipped, loop_streak
 from scripts.factory.loop_config import load_blueprint
 from scripts.factory.loop_core import DEFAULT_BLUEPRINT, EXIT_CONFIG
 from tests.factory.factory_helpers import (
@@ -70,7 +70,7 @@ def test_a_record_whose_lists_hold_other_values_does_not_crash(value: Json) -> N
     bad = _hand_edited(value, value)
     state = loop_shipped.shipped_state([bad])
     queue = loop_queue.build_queue([issue(7, None)], {}, CONFIG, state)
-    summary = loop_ledger.summarize_ledger([bad], 3)
+    summary = loop_streak.summarize_ledger([bad], 3)
     check_equal(
         [state.entries, state.pending, queue["shipped"], summary["last_cycle"]],
         [[], [], [], 1],
@@ -96,7 +96,7 @@ def _error(cycle: int) -> CycleRecord:
 
 
 def _abort(*records: CycleRecord) -> list[Json]:
-    state = loop_ledger.summarize_ledger(list(records), 2)
+    state = loop_streak.summarize_ledger(list(records), 2)
     return [state["streak_without_pr"], state["abort"]]
 
 

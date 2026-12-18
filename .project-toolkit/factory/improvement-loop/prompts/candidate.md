@@ -21,6 +21,24 @@ Goal: apply the fix and measure it with the frozen eval.
    `merge_conflict` for a conflicting merge. A `--base` that does not resolve,
    or that starts with `-`, exits 2, and so does `--blueprint` with any path but the
    default one. Exit 3 means a git or remote failure, such as an unreachable remote.
-   Each offender names the diff it came from.
+   Each offender names the diff it came from. Read the `reason` field of the JSON
+   and the `offending` list, not the message, and take the check-paths exit below.
 4. Run the same eval command, case set, model pin, and repetitions as the
    baseline. Record the commit SHA, the value, and the run count.
+
+Check-paths exit: these are the same limits as in `prompts/ship.md`.
+
+- Exit 1 with a non-empty `offending` list: drop the protected or non-eval edit
+  from the branch and run `check-paths` again. When the fix needs that path, mark
+  the finding attempted with a comment that contains `config.attempt_marker` and
+  the offending paths, then take the next ready finding, or go to record with
+  outcome `no-pr` when no ready finding is left.
+- Exit 1 with `reason` `merge_conflict`: rebuild the branch from the eval commit on
+  current `origin/main`, once, and run `check-paths` again. A second
+  `merge_conflict`: mark the finding attempted as above.
+- Exit 1 with `reason` `stale_ref`: run `git fetch origin` and run `check-paths`
+  again, up to 2 times.
+- Exit 2 or 3: run `check-paths` again, up to 2 times.
+- Any other exit 1 (no offenders and no `reason`, such as a base that is `HEAD` or
+  not an ancestor), or a retry limit reached: mark nothing and go to record with
+  outcome `error`. An `error` record counts toward the abort streak like `no-pr`.

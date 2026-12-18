@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.factory import loop_paths
+from scripts.factory import loop_paths, loop_remote
 from scripts.factory.loop_core import (
     DEFAULT_BLUEPRINT,
     EXIT_CONFIG,
@@ -385,13 +385,13 @@ def test_remote_main_sha_reads_the_remote_branch(tmp_path: Path) -> None:
     repo = tmp_path / "work"
     repo.mkdir()
     sha = _remote(repo, tmp_path / "remote.git")
-    check_equal(loop_paths.remote_main_sha(repo), sha, "remote sha")
+    check_equal(loop_remote.remote_main_sha(repo), sha, "remote sha")
 
 
 def test_remote_main_sha_fails_without_a_remote(tmp_path: Path) -> None:
     init_repo(tmp_path)
     with pytest.raises(LoopError, match="ls-remote failed") as excinfo:
-        loop_paths.remote_main_sha(tmp_path)
+        loop_remote.remote_main_sha(tmp_path)
     check_equal(excinfo.value.code, EXIT_EXTERNAL, "code")
 
 
@@ -403,7 +403,7 @@ def test_remote_main_sha_fails_when_the_remote_has_no_main(tmp_path: Path) -> No
     git(tmp_path, "init", "-q", "--bare", "-b", "main", remote.name)
     git(repo, "remote", "add", "origin", str(remote))
     with pytest.raises(LoopError, match="did not report") as excinfo:
-        loop_paths.remote_main_sha(repo)
+        loop_remote.remote_main_sha(repo)
     check_equal(excinfo.value.code, EXIT_EXTERNAL, "code")
 
 

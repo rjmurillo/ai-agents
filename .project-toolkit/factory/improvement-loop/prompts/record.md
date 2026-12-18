@@ -11,13 +11,19 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
 2. Run the scoreboard here when live-check did not run this cycle (an aborted
    cycle), so every record carries one.
 3. Run `uv run python scripts/factory/improvement_loop.py ledger --append <record.json>`.
+   When it exits 3, run it again, up to 2 times. When it still fails, end the
+   cycle. The claim then has no record after it, and once it is older than twice
+   `config.cadence_minutes` the ledger counts it as one `error` cycle in the abort
+   streak. The `orphaned_claims` field of `ledger` lists them.
 4. A cycle with no ready finding and no measurable live check never claims. It is
    a no-op: it appends no ledger record, posts no claim, posts nothing to any
    thread, and reports nothing. A cycle that only measured shipped fixes appends a
    `no-pr` record with an empty `worked` list and its `live_checked` list. The
    abort streak skips such a record. A claim is superseded by the next ledger
-   record, so a claimed cycle always ends in a record. Outcome `error` is for a
-   cycle that ship could not finish because `check-paths` kept failing with exit 2
-   or 3. It carries no PR links, and the abort streak counts it like `no-pr`.
+   record, so a claimed cycle always ends in a record. Outcome `error` covers
+   every error exit in `prompts/candidate.md` (check-paths exit) and
+   `prompts/ship.md` (check-paths exit and merge exit): a cycle that claimed a
+   finding and could not finish for a tool or merge failure. It carries no PR
+   links, marks no finding attempted, and the abort streak counts it like `no-pr`.
 5. When the ledger reports the abort streak reached, state that plainly in the
    T3 thread and stop the schedule.

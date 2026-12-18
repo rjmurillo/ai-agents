@@ -27,6 +27,7 @@ from scripts.factory.loop_core import (
 from scripts.github_core.api import (
     GhAuthStatus,
     _run_gh,
+    assert_gh_authenticated,
     classify_gh_failure_text,
     create_issue_comment,
     get_issue_comments,
@@ -86,6 +87,16 @@ def failure_exit_code(text: str) -> int:
 
 
 def current_repo() -> RepoInfo:
+    """Resolve the repository after checking that ``gh`` can authenticate.
+
+    Every subcommand that reaches GitHub calls this first. Without the check, a
+    failure inside a helper exits 3, so invalid credentials would read as a transient
+    failure instead of exit 4. The loop uses REST only, so ``rest_only`` is set.
+
+    Returns:
+        The repository owner and name.
+    """
+    assert_gh_authenticated(rest_only=True)
     return resolve_repo_params()
 
 

@@ -7,7 +7,6 @@ A cycle with no ready finding and no pending live check writes no record.
 
 from __future__ import annotations
 
-import itertools
 import json
 import re
 from datetime import UTC, datetime, timedelta
@@ -29,7 +28,13 @@ from scripts.factory.loop_core import (
     load_json_strict,
     schema_errors,
 )
-from scripts.factory.loop_shipped import is_live_check_only, merged_at_errors, pending_live_checks
+from scripts.factory.loop_shipped import merged_at_errors, pending_live_checks
+from scripts.factory.loop_streak import (
+    CLAIM_WINDOW_FACTOR,
+    orphan_summary,
+    orphaned_claims,
+    summarize_ledger,
+)
 
 if TYPE_CHECKING:
     import argparse
@@ -40,9 +45,7 @@ if TYPE_CHECKING:
     from scripts.github_core.api import RepoInfo
 
 CYCLE_OUTCOMES = ("pr", "no-pr", "aborted", "error")
-NO_PR_OUTCOMES = ("no-pr", "error")
 CLAIM_MARKER = "<!-- factory-loop:claim -->"
-CLAIM_WINDOW_FACTOR = 2
 NO_POSITION = -1
 
 _BLOCK = r"\s*```json[ \t]*\r?\n(.*?)\r?\n[ \t]*```"
@@ -94,6 +97,7 @@ class LedgerRead(NamedTuple):
     claims: list[Claim]
     unreadable: list[int | None]
     untrusted: list[int | None]
+    record_positions: tuple[int, ...] = ()
 
 
 class LedgerView(NamedTuple):
@@ -185,39 +189,8 @@ def read_ledger(comments: Sequence[Comment], cycle_marker: str) -> LedgerRead:
             *(comment.get("id") for comment, claim in claims if not claim),
         ],
         untrusted=[comment.get("id") for _, comment in marked if not github.is_trusted(comment)],
+        record_positions=tuple(position for position, _, record in cycles if record),
     )
-
-
-def summarize_ledger(records: Sequence[CycleRecord], abort_after: int) -> JsonObject:
-    """Compute the last cycle, the no-PR streak, and the abort flag.
-
-    Args:
-        records: The trusted cycle records.
-        abort_after: ``config.abort_after_cycles_without_pr``.
-
-    Returns:
-        ``last_cycle``, ``streak_without_pr``, and ``abort``. The walk goes newest first.
-        ``no-pr`` and ``error`` cycles count, except a live-check-only cycle, which is
-        skipped. An ``error`` cycle produced no PR, so it counts like ``no-pr``. It stops
-        at the first ``pr`` or ``aborted``. ``abort`` is
-        true when the streak reaches ``abort_after`` or the newest record is ``aborted``.
-    """
-    ordered = [
-        record
-        for _, record in sorted(
-            enumerate(records), key=lambda pair: (pair[1]["cycle"], pair[0]), reverse=True
-        )
-    ]
-    counted = [record for record in ordered if not is_live_check_only(record)]
-    streak = len(
-        list(itertools.takewhile(lambda record: record["outcome"] in NO_PR_OUTCOMES, counted))
-    )
-    newest_aborted = bool(ordered) and ordered[0]["outcome"] == "aborted"
-    return {
-        "last_cycle": ordered[0]["cycle"] if ordered else 0,
-        "streak_without_pr": streak,
-        "abort": streak >= abort_after or newest_aborted,
-    }
 
 
 def active_claims(read: LedgerRead, now: datetime, cadence_minutes: int) -> list[Claim]:
@@ -340,10 +313,13 @@ def open_ledger(config: Config, now: datetime) -> LedgerView:
         absent: JsonObject = {"exists": False, "last_cycle": 0, "streak_without_pr": 0}
         absent.update({"abort": False, "claimed_at": None, "claim_active": False})
         absent["pending_live_checks"] = []
+        absent["orphaned_claims"] = orphan_summary([])
         return LedgerView(repo, None, LedgerRead([], NO_POSITION, [], [], []), absent)
     comments = github.fetch_comments(repo.owner, repo.repo, issue["number"])
     read = read_ledger(comments, config["cycle_marker"])
-    state = summarize_ledger(read.records, config["abort_after_cycles_without_pr"])
+    orphans = orphaned_claims(read, now, config["cadence_minutes"])
+    state = summarize_ledger(read.records, config["abort_after_cycles_without_pr"], orphans)
+    state["orphaned_claims"] = orphan_summary(orphans)
     state.update(claim_state(read, now, config["cadence_minutes"]))
     state.update(
         {
@@ -396,6 +372,24 @@ def _post(view: LedgerView, config: Config, blueprint: Path, body: str) -> JsonO
     }
 
 
+def _ledger_after(read: LedgerRead, record: CycleRecord, config: Config) -> JsonObject:
+    """Summarize the ledger as it will read once ``record`` is posted.
+
+    Returns:
+        The summary. The new record answers the claims before it, so they are not orphans.
+    """
+    position = max(
+        [read.last_record_position, *(claim.position for claim in read.claims)], default=NO_POSITION
+    )
+    appended = read._replace(
+        records=[*read.records, record],
+        last_record_position=position + 1,
+        record_positions=(*read.record_positions, position + 1),
+    )
+    orphans = orphaned_claims(appended, utc_now(), config["cadence_minutes"])
+    return summarize_ledger(appended.records, config["abort_after_cycles_without_pr"], orphans)
+
+
 def _append_cycle(
     args: argparse.Namespace, record: CycleRecord, view: LedgerView, config: Config
 ) -> JsonObject:
@@ -406,7 +400,7 @@ def _append_cycle(
     comment = render_cycle_comment(record, config["cycle_marker"])
     if args.dry_run:
         return {"dry_run": True, "would_create_issue": view.issue is None, "comment": comment}
-    after = summarize_ledger([*view.read.records, record], config["abort_after_cycles_without_pr"])
+    after = _ledger_after(view.read, record, config)
     posted = _post(view, config, args.blueprint, comment)
     return {"posted": True, "cycle": record["cycle"], **posted, "ledger": after}
 

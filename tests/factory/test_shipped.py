@@ -10,7 +10,7 @@ import pytest
 
 from scripts.factory import improvement_loop as cli
 from scripts.factory import loop_github as github
-from scripts.factory import loop_ledger, loop_queue, loop_shipped
+from scripts.factory import loop_queue, loop_shipped, loop_streak
 from scripts.factory.loop_core import EXIT_LOGIC, EXIT_OK, JsonObject
 from tests.factory import judge_fixtures
 from tests.factory.factory_helpers import (
@@ -186,14 +186,14 @@ def test_a_live_check_only_cycle_does_not_count_toward_the_abort_streak() -> Non
         rec(2, "no-pr", checked_items=[checked()], worked=[]),
         rec(3, "no-pr"),
     ]
-    state = loop_ledger.summarize_ledger(records, 3)
+    state = loop_streak.summarize_ledger(records, 3)
     check_equal(
         [state["streak_without_pr"], state["abort"], state["last_cycle"]], [2, False, 3], "state"
     )
 
 
 def test_an_ordinary_no_pr_cycle_still_counts() -> None:
-    state = loop_ledger.summarize_ledger([rec(1, "no-pr"), rec(2, "no-pr"), rec(3, "no-pr")], 3)
+    state = loop_streak.summarize_ledger([rec(1, "no-pr"), rec(2, "no-pr"), rec(3, "no-pr")], 3)
     check_equal([state["streak_without_pr"], state["abort"]], [3, True], "state")
 
 

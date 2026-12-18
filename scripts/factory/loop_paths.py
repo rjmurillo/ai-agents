@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, NamedTuple, TypedDict, cast
 
 import yaml
 
-from scripts.ci.merge_tree_materialization import GIT_TIMEOUT_RETURNCODE, run_git
+from scripts.ci.merge_tree_materialization import run_git
 from scripts.factory.loop_core import (
     DEFAULT_BLUEPRINT,
     EXIT_CONFIG,
@@ -45,6 +45,7 @@ from scripts.factory.loop_core import (
     blueprint_repo_path,
     schema_errors,
 )
+from scripts.factory.loop_remote import GIT_MISSING_MESSAGE, remote_main_sha
 
 if TYPE_CHECKING:
     import argparse
@@ -54,15 +55,13 @@ EVAL_ROOT_PATTERNS = ("evals/**",)
 SOURCE_BRANCH = "branch"
 SOURCE_EVAL = "eval-commits"
 OUTSIDE_EVALS = "outside evals/**"
+EXISTING_EVAL = "changes a file that exists at the merge base"
 GIT_ERROR_RC = 1
 MAIN_REF = "refs/remotes/origin/main"
-LS_REMOTE_TIMEOUT_SECONDS = 60
-REMOTE_NAME = "origin"
-REMOTE_BRANCH = "refs/heads/main"
 STALE_REASON = "stale_ref"
 CONFLICT_CODE = "merge_conflict"
 STALE_MESSAGE = "local origin/main differs from the remote; run git fetch origin"
-SHA_RE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+GIT_LAUNCH_FAILED_RC = 127
 CONTROL_CHARACTERS = "control character in path"
 CONTROL_LIMIT = 32
 DELETE_CHARACTER = 127
@@ -128,10 +127,10 @@ def match_protected(path: str, patterns: Sequence[str]) -> str | None:
     )
 
 
-def git(
-    cwd: Path, *argv: str, env: dict[str, str] | None = None, timeout: float | None = None
-) -> GitResult:
-    result = run_git(cwd, *argv, env=env, timeout=timeout)
+def git(cwd: Path, *argv: str) -> GitResult:
+    result = run_git(cwd, *argv)
+    if result.returncode == GIT_LAUNCH_FAILED_RC:
+        raise LoopError(EXIT_CONFIG, GIT_MISSING_MESSAGE)
     return GitResult(result.returncode, result.stdout, result.stderr)
 
 
@@ -245,33 +244,6 @@ def resolve_trusted_ref(ref: str, cwd: Path) -> str:
     return _rev_parse(MAIN_REF, cwd)
 
 
-def remote_main_sha(cwd: Path) -> str:
-    """Ask the remote for the commit its ``main`` branch points at.
-
-    Args:
-        cwd: The repository directory.
-
-    Returns:
-        The commit id from ``git ls-remote origin refs/heads/main``.
-
-    Raises:
-        LoopError: Exit 3 when ls-remote fails, times out, or prints no matching commit.
-    """
-    result = git(cwd, "ls-remote", REMOTE_NAME, REMOTE_BRANCH, timeout=LS_REMOTE_TIMEOUT_SECONDS)
-    if result.returncode == GIT_TIMEOUT_RETURNCODE:
-        message = f"git ls-remote timed out after {LS_REMOTE_TIMEOUT_SECONDS} seconds"
-        raise LoopError(EXIT_EXTERNAL, message)
-    if result.returncode:
-        raise LoopError(EXIT_EXTERNAL, f"git ls-remote failed: {result.stderr.strip()}")
-    fields = [line.split() for line in result.stdout.splitlines()]
-    shas = [
-        parts[0] for parts in fields if parts[1:] == [REMOTE_BRANCH] and SHA_RE.fullmatch(parts[0])
-    ]
-    if not shas:
-        raise LoopError(EXIT_EXTERNAL, f"{REMOTE_NAME} did not report {REMOTE_BRANCH}")
-    return shas[0]
-
-
 def verified_trusted_sha(ref: str, cwd: Path) -> str:
     """Return the trusted commit id after the local ref matched the remote.
 
@@ -365,6 +337,23 @@ def eval_commit_changes(merge_base: str, base: str, cwd: Path) -> list[str]:
     return sorted(set(_tree_diff(cwd, merge_base, base)))
 
 
+def eval_existing_changes(merge_base: str, base: str, cwd: Path) -> list[str]:
+    """List the paths the eval range modifies, deletes, or retypes.
+
+    These paths exist at ``merge_base``. A new eval adds a path and appears in neither
+    list below; a rename shows as a delete of the old path plus an add.
+
+    Returns:
+        Sorted repository-relative paths.
+    """
+    _check_ref(merge_base)
+    _check_ref(base)
+    paths = git_paths(
+        cwd, "diff", "--diff-filter=MDT", "--name-only", "--no-renames", "-z", merge_base, base
+    )
+    return sorted(set(paths))
+
+
 def load_protected_paths(ref: str, blueprint: Path, cwd: Path) -> list[str]:
     """Read ``config.protected_paths`` from the blueprint as committed at ``ref``.
 
@@ -432,26 +421,33 @@ def find_offenders(paths: Sequence[str], patterns: Sequence[str], source: str) -
     return [{"path": path, "pattern": pattern, "diff": source} for path, pattern in hits if pattern]
 
 
-def find_non_eval_paths(paths: Sequence[str]) -> list[JsonObject]:
-    """Return the eval-commit paths that are not under ``evals/``.
+def _eval_range_reason(path: str, existing: frozenset[str]) -> str | None:
+    if has_control_character(path):
+        return CONTROL_CHARACTERS
+    if not match_protected(path, EVAL_ROOT_PATTERNS):
+        return OUTSIDE_EVALS
+    return EXISTING_EVAL if path in existing else None
+
+
+def find_non_eval_paths(paths: Sequence[str], existing: Sequence[str] = ()) -> list[JsonObject]:
+    """Return the eval-commit paths that are not a new file under ``evals/``.
 
     The eval range is an allowlist: a new eval is the only change it may carry.
     Anything else could degrade the code under test before the baseline is taken.
 
     Args:
         paths: The paths the eval commits touched.
+        existing: The subset of ``paths`` that exist at the merge base, so the range
+            modifies or deletes them.
 
     Returns:
-        One ``path``, ``pattern``, ``diff`` object per path outside ``evals/``.
+        One ``path``, ``pattern``, ``diff`` object per rejected path. The pattern names
+        the reason: a control character, a path outside ``evals/``, or an existing file.
     """
+    known = frozenset(existing)
+    reasons = [(path, _eval_range_reason(path, known)) for path in paths]
     return [
-        {
-            "path": path,
-            "pattern": CONTROL_CHARACTERS if has_control_character(path) else OUTSIDE_EVALS,
-            "diff": SOURCE_EVAL,
-        }
-        for path in paths
-        if has_control_character(path) or not match_protected(path, EVAL_ROOT_PATTERNS)
+        {"path": path, "pattern": reason, "diff": SOURCE_EVAL} for path, reason in reasons if reason
     ]
 
 
@@ -469,7 +465,7 @@ def cmd_check_paths(args: argparse.Namespace) -> tuple[int, JsonObject]:
     branch_paths = branch_changes(tree, candidate, REPO_ROOT)
     offending = [
         *find_offenders(branch_paths, patterns, SOURCE_BRANCH),
-        *find_non_eval_paths(eval_paths),
+        *find_non_eval_paths(eval_paths, eval_existing_changes(merge_base, base, REPO_ROOT)),
     ]
     payload: JsonObject = {
         "base": base,

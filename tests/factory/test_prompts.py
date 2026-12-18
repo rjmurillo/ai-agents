@@ -295,3 +295,65 @@ def test_the_cycle_comment_in_the_blueprint_agrees_with_record_md() -> None:
         "writes no ledger record and does not count" in text, "stale comment", expected=False
     )
     check_contains(_prompt("record"), "It is a no-op: it appends no ledger record")
+
+
+def test_ship_has_a_merge_exit_that_records_an_error_without_an_attempt_marker() -> None:
+    text = _prompt("ship")
+    check_contains(
+        text,
+        "Merge exit: when `merge_pr.py` exits non-zero, the merge commit is not on `origin/main`",
+        "still red after 3 rounds of fixes, close the PR with a comment that names the cause",
+        "mark nothing, and go to record with outcome `error`",
+    )
+    check_contains(
+        _next("ship"),
+        "If merge_pr.py exits non-zero, the merge commit is not on origin/main",
+        "red after 3 fix rounds, close the PR with a comment that names the cause",
+        "go to record with outcome error and no attempt marker",
+    )
+
+
+def test_candidate_copies_the_check_paths_exits_of_ship_with_the_same_limits() -> None:
+    text = _prompt("candidate")
+    check_contains(
+        text,
+        "Read the `reason` field of the JSON and the `offending` list, not the message",
+        "Exit 1 with a non-empty `offending` list: drop the protected or non-eval edit",
+        "mark the finding attempted",
+        "Exit 1 with `reason` `merge_conflict`: rebuild the branch",
+        "once, and run `check-paths` again. A second `merge_conflict`: mark the finding attempted",
+        "Exit 1 with `reason` `stale_ref`: run `git fetch origin`",
+        "and run `check-paths` again, up to 2 times",
+        "Exit 2 or 3: run `check-paths` again, up to 2 times",
+        "Any other exit 1 (no offenders and no `reason`",
+        "go to record with outcome `error`",
+    )
+    check_contains(
+        _next("candidate"),
+        "drop the protected edit from the branch and run it again",
+        "reason merge_conflict, rebuild the branch once, then mark the finding attempted",
+        "reason stale_ref, run git fetch origin and run it again, up to 2 times",
+        "If it exits 2 or 3, run it again, up to 2 times",
+        "go to record with outcome error and no attempt marker",
+    )
+
+
+def test_record_retries_a_failed_append_and_points_at_every_error_exit() -> None:
+    text = _prompt("record")
+    check_contains(
+        text,
+        "When it exits 3, run it again, up to 2 times. When it still fails, end the cycle",
+        "counts it as one `error` cycle in the abort streak",
+        "Outcome `error` covers every error exit in `prompts/candidate.md`",
+        "`prompts/ship.md` (check-paths exit and merge exit)",
+    )
+
+
+def test_hypothesize_stage_sends_a_fix_that_needs_a_protected_path_to_attempted() -> None:
+    check_contains(
+        _next("hypothesize"),
+        "or the fix needs a path from protected_paths, comment on the issue with the reason",
+    )
+    check_contains(
+        _prompt("hypothesize"), "or the fix needs a protected path from `protected_paths`"
+    )
