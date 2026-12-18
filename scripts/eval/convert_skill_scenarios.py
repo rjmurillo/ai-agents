@@ -322,7 +322,7 @@ def _criteria(scenario: dict[str, Any], extra: list[str]) -> str:
         "",
         f"Rationale: {scenario['rationale'].strip()}",
     ]
-    if re.search(r"\b(?:CWE-|ASI)\d", scenario["rationale"], re.I):
+    if re.search(r"\b(?:CWE-|ASI)\d", scenario["rationale"], re.IGNORECASE):
         lines.append("Accept an equivalent description of the risk without a taxonomy ID.")
     lines += extra
     return "\n".join(lines)
@@ -766,11 +766,19 @@ def write_skill_files(files: dict[str, dict[str, Any]], out: Path) -> int:
 
 
 def write_cases(cases: list[Case], out: Path) -> int:
-    """Write every case under *out*. Returns the number of files written."""
+    """Write every case under *out*.
+
+    Returns:
+        The number of files written.
+
+    Raises:
+        ConversionError: A stale keyword grader would still score the response.
+    """
     for c in cases:
         legacy = out / c.skill / c.case_id / "graders" / "reason-contains.md"
         if c.corpus == "verdict" and legacy.exists():
-            raise ConversionError(f"{legacy}: stale keyword grader. Move it outside graders first")
+            message = f"{legacy}: stale keyword grader. Move it outside graders first"
+            raise ConversionError(message)
     count = 0
     for c in cases:
         case_dir = out / c.skill / c.case_id

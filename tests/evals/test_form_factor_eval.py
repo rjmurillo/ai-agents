@@ -570,9 +570,7 @@ class TestComputeFormFactor:
             exclude_fixture_ids={"F001"},
         )
 
-        assert result.agent_recall == 0.0
-        assert result.baseline_recall == 0.0
-        assert result.skill_recall == 1.0
+        assert (result.agent_recall, result.baseline_recall, result.skill_recall) == (0, 0, 1)
 
     def test_empty_records_raises(self):
         with pytest.raises(EmptyRunError):
@@ -710,10 +708,12 @@ def test_skill_disagreement_blocks_preference_even_at_equal_pass_rates():
             row = _record("F001", variant, index, passed=True)
             if variant == "skill":
                 row.assertions += _record("F001", variant, index, passed=False).assertions
-                if index == 4:
+                if index == 0:
                     row.assertions.reverse()
             rows.append(row)
     comparison = compute_form_factor(rows, iterations=50)
-    assert comparison.repeat_disagreements == ("F001/skill",)
-    assert comparison.agent_skill_differences == ("F001",)
-    assert comparison.verdict == "inconclusive"
+    assert (
+        comparison.repeat_disagreements,
+        comparison.agent_skill_differences,
+        comparison.verdict,
+    ) == (("F001/skill",), ("F001",), "inconclusive")

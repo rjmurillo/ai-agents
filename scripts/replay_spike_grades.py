@@ -3,23 +3,20 @@
 from __future__ import annotations
 
 import json
+import sys
 from collections import Counter
 from pathlib import Path
 
-from _eval_agent_types import Assertion, AssertionKind, RunRecord
-from _report_aggregator import (
-    _detect_flaky_fixtures,
-    _flaky_halt_count,
-    _per_fixture_pass_rates,
-    _records_by_fixture_variant,
-    compute_form_factor,
-)
-from _run_persistence import _parse_record
-from _scoring_engine import build_default_engine, validate_reason_pattern
+sys.path.insert(0, str(Path(__file__).resolve().parent / "eval"))
+
+import _eval_agent_types as types
+import _report_aggregator as aggregate
+import _run_persistence as persistence
+import _scoring_engine as scoring
 
 
-def regrade(path: Path) -> tuple[list[RunRecord], Counter[str]]:
-    engine = build_default_engine()
+def regrade(path: Path) -> tuple[list[types.RunRecord], Counter[str]]:
+    engine = scoring.build_default_engine()
     changes: Counter[str] = Counter()
     records = []
     fixtures = {}
@@ -31,15 +28,15 @@ def regrade(path: Path) -> tuple[list[RunRecord], Counter[str]]:
         assertions = []
         for spec in data["assertions"]:
             if "pattern" in spec:
-                validate_reason_pattern(spec["pattern"])
-            assertions.append(Assertion(**{**spec, "kind": AssertionKind(spec["kind"])}))
+                scoring.validate_reason_pattern(spec["pattern"])
+            assertions.append(
+                types.Assertion(**{**spec, "kind": types.AssertionKind(spec["kind"])})
+            )
         fixtures[data["id"]] = assertions
-    for line in path.read_text(encoding="utf-8").splitlines():
-        record = _parse_record(line)
-        if record is None:
-            continue
+    for record in persistence.RunPersistence(path.parent, resume=True).iter_records():
         if record.outcome != "success" or not record.raw_response:
-            raise ValueError(f"{path}: cannot replay {record.fixture_id} without a response")
+            message = f"{path}: cannot replay {record.fixture_id} without a response"
+            raise ValueError(message)
         before = [a.passed for a in record.assertions]
         record.assertions = engine.score_all(fixtures[record.fixture_id], record.raw_response)
         if before != [a.passed for a in record.assertions]:
@@ -49,7 +46,7 @@ def regrade(path: Path) -> tuple[list[RunRecord], Counter[str]]:
 
 
 def main() -> None:
-    root = Path(__file__).resolve().parents[2] / "evals"
+    root = Path(__file__).resolve().parents[1] / "evals"
     print(
         "| Suite | Run | Rows | Changed assertion vectors | Old unstable | New unstable | "
         "Old to replay gate |"
@@ -62,11 +59,12 @@ def main() -> None:
         run = path.parent.name
         report = json.loads((suite / "reports" / run / "report.json").read_text(encoding="utf-8"))
         rows, changes = regrade(path)
-        headline = [r for r in rows if r.variant != "skill"]
-        rates = _per_fixture_pass_rates(_records_by_fixture_variant(headline))
-        unstable = _detect_flaky_fixtures(rates)
+        metrics = aggregate.ReportAggregator(
+            rows, model_id=report["model_id"], bootstrap_iterations=100
+        ).aggregate()
+        unstable = metrics.flaky_fixtures_detected
         old = report.get("flaky_fixtures_detected", report["flaky_fixtures_excluded"])
-        gate = "halt" if len(unstable) >= _flaky_halt_count(len(rates)) else "manual review"
+        gate = "halt" if metrics.halt_due_to_flakiness else "manual review"
         previous = report["recommendation"] or "unissued"
         delta = ", ".join(f"{k} x{v}" for k, v in sorted(changes.items()))
         print(
@@ -74,9 +72,12 @@ def main() -> None:
             f"{', '.join(old) or '-'} | {', '.join(unstable) or '-'} | {previous} to {gate} |"
         )
         if report.get("form_factor"):
-            populations = (("full", []), ("historical", report["flaky_fixtures_excluded"]))
+            populations: tuple[tuple[str, list[str]], ...] = (
+                ("full", []),
+                ("historical", report["flaky_fixtures_excluded"]),
+            )
             for label, excluded in populations:
-                result = compute_form_factor(rows, exclude_fixture_ids=set(excluded))
+                result = aggregate.compute_form_factor(rows, exclude_fixture_ids=set(excluded))
                 original = report["form_factor"]["verdict"]
                 interval = tuple(round(x, 4) for x in result.agent_skill_ci)
                 print(

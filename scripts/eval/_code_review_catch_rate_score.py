@@ -69,11 +69,14 @@ def normalize_path(raw: str) -> str:
 
 
 def finding_fields(line: str) -> tuple[str, str, str] | None:
-    """Read a finding, retaining the line number for third-party replay."""
-    fields = line.split("|", 2)
-    if len(fields) != 3:
-        return None
-    head, category, text = (field.strip() for field in fields)
+    """Read a finding, retaining the line number for third-party replay.
+
+    Returns:
+        Location, class and description, or None for an unrelated line.
+    """
+    head, _, remainder = line.partition("|")
+    category, _, text = remainder.partition("|")
+    head, category, text = head.strip(), category.strip(), text.strip()
     head = re.sub(r"^(?:[-*]|\d+[.)])\s+", "", head)
     location, tagged = _FINDING_TAG.subn("", head)
     location = location.strip().strip("*`")

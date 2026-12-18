@@ -89,7 +89,7 @@ of a specified report protocol remain contract checks.
 
 ## Spike replay
 
-Run `python scripts/eval/replay_spike_grades.py` from the repository root.
+Run `python scripts/replay_spike_grades.py` from the repository root.
 The table covers 1,836 responses in 28 runs, including one archived run.
 Changed vectors count altered assertion outcomes **or lengths**, including
 a second assertion added to a previously passing response. Old and new

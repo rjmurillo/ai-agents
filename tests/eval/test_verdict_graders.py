@@ -2,6 +2,7 @@
 
 import re
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 import yaml
@@ -17,7 +18,7 @@ def parse(text: str) -> tuple[dict, str]:
 
 
 class TestVerdict:
-    ROW = {
+    ROW: ClassVar[dict[str, str | list[str]]] = {
         "id": "V1", "desc": "d", "input": "ctx", "verdict_options": ["stop", "go"],
         "expected_verdict": "STOP", "expected_reason_contains": "a.b (c)", "rationale": "r",
     }  # fmt: skip
@@ -30,11 +31,12 @@ class TestVerdict:
         assert "Scenario: d\n\nContext:\nctx\n\nBased on your instructions" in body
         assert "labels (uppercase, no extra words): STOP, GO." in body
         label, _ = parse(case.graders["verdict-label"])
-        assert re.search(label["pattern"], '{"verdict": "STOP", "reason": "x"}', re.I)
-        assert not re.search(label["pattern"], '{"verdict": "GO"}', re.I)
-        assert "reason-contains" not in case.graders
-        assert case.extra_json["reason-signal"] == "a.b (c)"
-        assert "a.b (c)" not in case.graders["judge"]
+        assert re.search(label["pattern"], '{"verdict": "STOP", "reason": "x"}', re.IGNORECASE)
+        assert not re.search(label["pattern"], '{"verdict": "GO"}', re.IGNORECASE)
+        if "reason-contains" in case.graders or "a.b (c)" in case.graders["judge"]:
+            pytest.fail("The reason signal leaked into a scored grader")
+        if case.extra_json["reason-signal"] != "a.b (c)":
+            pytest.fail("The reason signal must preserve punctuation")
 
     def test_stale_reason_grader_refused(self, tmp_path: Path) -> None:
         case = conv.convert_verdict("skill-doctor", dict(self.ROW))
@@ -44,21 +46,24 @@ class TestVerdict:
         with pytest.raises(conv.ConversionError, match="stale keyword grader"):
             conv.write_cases([case], tmp_path)
 
-    def test_no_committed_keyword_grader(self) -> None:
+    @staticmethod
+    def test_no_committed_keyword_grader() -> None:
         root = _REPO / "evals"
         for group in ("agents", "skills"):
             for label in (root / group).glob("*/*/graders/verdict-label.md"):
                 judge = label.with_name("judge.md").read_text(encoding="utf-8")
-                assert "Judge by meaning" in judge and re.search(r"Rationale: \S", judge), label
+                if "Judge by meaning" not in judge or not re.search(r"Rationale: \S", judge):
+                    pytest.fail(f"{label} has no semantic rationale")
                 for grader in label.parent.glob("*.md"):
                     meta, _ = parse(grader.read_text(encoding="utf-8"))
-                    if meta["type"] == "regex":
-                        assert grader == label
+                    if meta["type"] == "regex" and grader != label:
+                        pytest.fail(f"{grader} scores text outside the verdict contract")
 
     def test_missing_options_use_other_fallback(self) -> None:
         row = {k: v for k, v in self.ROW.items() if k != "verdict_options"}
         _, body = parse(conv.convert_verdict("s", row).prompt)
-        assert "STOP, OTHER." in body and "Use OTHER only if no other label fits." in body
+        if "STOP, OTHER." not in body or "Use OTHER only if no other label fits." not in body:
+            pytest.fail(f"Missing OTHER fallback in {body!r}")
 
     def test_expected_not_in_options_fails(self) -> None:
         with pytest.raises(conv.ConversionError, match="not in the options"):

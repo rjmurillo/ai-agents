@@ -209,42 +209,53 @@ def grade_decision(spec: Mapping[str, Any], response: str) -> DecisionResult:
 
 
 def _normalize_reply(response: str, options: set[str]) -> str:
-    """Accept a standalone choice and its supporting line without requiring field labels."""
+    """Accept a standalone choice and its supporting line without requiring field labels.
+
+    Returns:
+        Reply with decision and evidence labels restored where unambiguous.
+    """
     lines = response.splitlines()
-    label_pattern = re.compile(_LINE_PREFIX + r"(decision|evidence)[ *_`]*:[ *_`]*(.*)", re.I)
+    label_pattern = re.compile(
+        _LINE_PREFIX + r"(decision|evidence)[ *_`]*:[ *_`]*(.*)", re.IGNORECASE
+    )
     has_evidence = any(m and m[1].upper() == "EVIDENCE" for m in map(label_pattern.match, lines))
     has_choice = False
-    for index, line in enumerate(lines):
+    normalized: list[str] = []
+    source = iter(enumerate(lines))
+    for index, original in source:
+        line = original
         match = label_pattern.match(line)
         if not match:
             value = re.sub(_LINE_PREFIX, "", line).strip(" \t*`.")
             if value.upper() in options:
-                lines[index] = f"DECISION: {value}"
+                line = f"DECISION: {value}"
                 has_choice = True
             elif has_choice and not has_evidence and value and line.strip() not in _FENCE_LINES:
-                lines[index] = f"EVIDENCE: {line.strip()}"
+                line = f"EVIDENCE: {line.strip()}"
                 has_evidence = True
+            normalized.append(line)
             continue
         name, body = match[1].upper(), match[2].strip()
         # Leave introductory prose alone. A recognized choice is still binding.
-        if (
+        prose_choice = (
             name == "DECISION"
             and body
-            and match[1] != name
             and not options.intersection(re.findall(r"[A-Z0-9_-]+", body.upper()))
-        ):
-            continue
-        if name == "EVIDENCE" and not has_choice and match[1] != name:
+        )
+        prose_evidence = name == "EVIDENCE" and not has_choice
+        if match[1] != name and (prose_choice or prose_evidence):
+            normalized.append(line)
             continue
         if not body and index + 1 < len(lines) and not label_pattern.match(lines[index + 1]):
-            body = lines[index + 1].strip()
-            lines[index + 1] = ""
-        lines[index] = f"{name}: {body}"
+            body = next(source)[1].strip()
+        normalized.append(f"{name}: {body}")
         has_choice |= name == "DECISION"
-    return "\n".join(lines)
+    return "\n".join(normalized)
 
 
-def _grade_contract(spec: Mapping[str, Any], response: str, options: set[str]) -> DecisionResult:
+def _grade_contract(
+    spec: Mapping[str, Sequence[str]], response: str, options: set[str]
+) -> DecisionResult:
     expected = {item.strip().upper() for item in spec["expected"]}
 
     matches = _DECISION_RE.findall(response)

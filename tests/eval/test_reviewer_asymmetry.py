@@ -31,24 +31,26 @@ def test_evidence(case: str) -> None:
     positive, tag = CONTROLS[case]
     data = {"verdict": fixture["expected_verdict"], "findings": ["one", "two", "three"]}
 
-    def passes(reason: object) -> bool:
+    def verify(reason: str | None, *, expected: bool) -> None:
         raw = json.dumps({**data, "reason": reason}, indent=2)
-        return HARNESS["score_trial"](fixture, raw)["passed"]
+        result = HARNESS["score_trial"](fixture, raw)
+        if result["passed"] is not expected:
+            pytest.fail(f"{case} expected pass={expected}, got {result}")
 
-    assert passes(positive.replace(" ", "\n"))
-    assert not passes(tag)
-    assert not passes(None)
-    assert not passes("The change looks fine.")
+    verify(positive.replace(" ", "\n"), expected=True)
+    verify(tag, expected=False)
+    verify(None, expected=False)
+    verify("The change looks fine.", expected=False)
     if "min_findings_count" in fixture:
         data["findings"] = ["one", " ONE ", "", None]
-        assert not passes(positive)
+        verify(positive, expected=False)
         data["findings"] = ["one", "two", "three"]
     data["verdict"] = "WRONG"
-    assert not passes(positive)
+    verify(positive, expected=False)
 
 
 @pytest.mark.parametrize("patterns", [[], [1], [" "], ["("]])
-def test_invalid_patterns(tmp_path: Path, patterns: list[object]) -> None:
+def test_invalid_patterns(tmp_path: Path, patterns: list[str | int]) -> None:
     fixture = {**FIXTURES["F001"], "evidence_patterns": patterns}
     (tmp_path / "F001.json").write_text(json.dumps(fixture), encoding="utf-8")
     with pytest.raises(RuntimeError, match="evidence"):
@@ -64,4 +66,5 @@ def test_unrelated_findings_cannot_supply_missing_evidence():
             "findings": ["missing docs", "unstable tests", "bad naming"],
         }
     )
-    assert not HARNESS["score_trial"](fixture, raw)["passed"]
+    if HARNESS["score_trial"](fixture, raw)["passed"]:
+        pytest.fail("Unrelated findings supplied evidence for the pagination claim")

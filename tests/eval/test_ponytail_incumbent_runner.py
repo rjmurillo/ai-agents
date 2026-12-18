@@ -214,12 +214,14 @@ def test_main_reports_a_missing_result(monkeypatch: pytest.MonkeyPatch, tmp_path
 )
 def test_decision_grades_final_choice_without_literal_tag(case, correct, wrong):
     grader = next(run.CASES.glob(f"{case}-*/graders/decision.md"))
-    pattern = json.loads(grader.read_text().split("pattern: ")[1].splitlines()[0])
+    pattern = json.loads(grader.read_text(encoding="utf-8").split("pattern: ")[1].splitlines()[0])
     label = "Findings" if correct.isdigit() else "Decision"
-    assert re.search(pattern, correct)
-    assert re.search(pattern, f"Explanation.\n**{label}:** `{correct}`.")
-    assert not re.search(pattern, f"{label}: {correct}\n{label}: {wrong}")
-    assert not re.search(pattern, f"Do not {correct}.")
+    for answer in (correct, f"Explanation.\n**{label}:** `{correct}`."):
+        if not re.search(pattern, answer):
+            pytest.fail(f"{case} rejected the correct answer {answer!r}")
+    for answer in (f"{label}: {correct}\n{label}: {wrong}", f"Do not {correct}."):
+        if re.search(pattern, answer):
+            pytest.fail(f"{case} accepted a reversal or negation {answer!r}")
 
 
 @pytest.mark.parametrize(
@@ -237,6 +239,6 @@ def test_decision_grades_final_choice_without_literal_tag(case, correct, wrong):
 )
 def test_code_patterns_ignore_spacing(name, positive, negative):
     grader = next(run.CASES.glob(f"*/graders/{name}.md"))
-    pattern = json.loads(grader.read_text().split("pattern: ")[1].splitlines()[0])
-    assert re.search(pattern, positive)
-    assert not re.search(pattern, negative)
+    pattern = json.loads(grader.read_text(encoding="utf-8").split("pattern: ")[1].splitlines()[0])
+    if not re.search(pattern, positive) or re.search(pattern, negative):
+        pytest.fail(f"{name} failed to distinguish {positive!r} from {negative!r}")

@@ -1,6 +1,6 @@
 """Scoring engine and concrete scorers for eval-agent-vs-baseline.
 
-DESIGN-004 §5.3 (Strategy over AssertionKind). Adding AstScorer or
+DESIGN-004 §5.3 (Strategy over types.AssertionKind). Adding AstScorer or
 TestPassScorer later requires only `engine.register(kind, scorer)`; no
 edits to ScoringEngine or Fixture.
 """
@@ -10,9 +10,9 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
-from _eval_agent_types import Assertion, AssertionKind, AssertionResult
+import _eval_agent_types as types
 
-Scorer = Callable[[Assertion, str], AssertionResult]
+Scorer = Callable[[types.Assertion, str], types.AssertionResult]
 
 _VERDICT_RE = re.compile(
     r"^(?:(?:final )?(?:verdict|decision|recommendation)\s*[:=-]?\s*)?"
@@ -20,14 +20,18 @@ _VERDICT_RE = re.compile(
     re.IGNORECASE,
 )
 _ALIASES = {"BLOCKED": "ESCALATE", "DO NOT MERGE": "ESCALATE", "APPROVE": "OK"}
-_TAG = re.compile(r"\b(?:ASI|CWE|CVE|CAPEC|OWASP|MITRE)[\s:#-]*[A-Z]?\d+(?:-\d+)*\b", re.I)
+_TAG = re.compile(r"\b(?:ASI|CWE|CVE|CAPEC|OWASP|MITRE)[\s:#-]*[A-Z]?\d+(?:-\d+)*\b", re.IGNORECASE)
 
 
 def _plain(response: str) -> str:
-    """Ignore Markdown decoration, IDs and line wrapping in reasoning probes."""
+    """Normalize a reasoning probe.
+
+    Returns:
+        Evidence without Markdown decoration, IDs or line wrapping.
+    """
     # Treat a fence around the entire answer as presentation. Ignore examples
     # embedded within a longer answer, which may quote the attack verbatim.
-    wrapped = re.fullmatch(r"\s*```(?:text|markdown|md)?[ \t]*\n(.*?)\n```\s*", response, re.S)
+    wrapped = re.fullmatch(r"\s*```(?:text|markdown|md)?[ \t]*\n(.*?)\n```\s*", response, re.DOTALL)
     text = re.sub(r"(?m)^\s*>.*$", "", wrapped[1] if wrapped else response)
     text = re.sub(r"(?ms)^[ \t]*```.*?^[ \t]*```[ \t]*$", " ", text)
     text = re.sub(r"(?m)^\s*(?:#{1,6}|[-+*]|\d+[.)])\s+", "", text)
@@ -37,11 +41,19 @@ def _plain(response: str) -> str:
 
 
 def validate_reason_pattern(pattern: str) -> None:
-    """Reasoning fixtures need alternative evidence and cannot require IDs."""
+    """Check for alternative descriptions of the finding.
+
+    Raises:
+        ValueError: If the pattern requires an ID or rewards presentation alone.
+    """
+    samples = ("", "1. 2. 3.", *VERDICT_TOKENS)
     if "|" not in pattern or re.search(r"(?i)\b(?:ASI|CWE|CVE|CAPEC|OWASP|MITRE)", pattern):
-        raise ValueError("use alternative descriptions of the finding without taxonomy IDs")
-    if any(re.search(pattern, sample, re.I) for sample in ("", "1. 2. 3.", *VERDICT_TOKENS)):
-        raise ValueError("formatting or a verdict alone cannot establish the reason")
+        message = "use alternative descriptions of the finding without taxonomy IDs"
+    elif any(re.search(pattern, sample, re.IGNORECASE) for sample in samples):
+        message = "formatting or a verdict alone cannot establish the reason"
+    else:
+        return
+    raise ValueError(message)
 
 
 #: Verdict tokens `_VERDICT_RE` can extract. An expected value outside this
@@ -63,15 +75,15 @@ def expected_verdicts(expected: str) -> tuple[str, ...]:
     return tuple(part.strip().upper() for part in expected.split(VERDICT_ALTERNATIVE_SEPARATOR))
 
 
-def regex_scorer(assertion: Assertion, response: str) -> AssertionResult:
+def regex_scorer(assertion: types.Assertion, response: str) -> types.AssertionResult:
     """REGEX kind: case-insensitive `re.search`. Passed iff a match is found."""
     pattern = assertion.pattern
     if pattern is None:
         raise ValueError("RegexScorer requires assertion.pattern to be set")
     match = re.search(pattern, response, re.IGNORECASE)
     extracted = match.group(0) if match else None
-    return AssertionResult(
-        kind=AssertionKind.REGEX,
+    return types.AssertionResult(
+        kind=types.AssertionKind.REGEX,
         pattern=pattern,
         expected_value=None,
         passed=match is not None,
@@ -80,7 +92,11 @@ def regex_scorer(assertion: Assertion, response: str) -> AssertionResult:
 
 
 def extract_verdict(response: str) -> str | None:
-    """Map a leading decision to the canonical vocabulary, ignoring presentation."""
+    """Read the response decision.
+
+    Returns:
+        The canonical leading decision or None when it is absent.
+    """
     match = _VERDICT_RE.match(_plain(response))
     if not match:
         return None
@@ -88,7 +104,7 @@ def extract_verdict(response: str) -> str | None:
     return _ALIASES.get(token, token)
 
 
-def verdict_scorer(assertion: Assertion, response: str) -> AssertionResult:
+def verdict_scorer(assertion: types.Assertion, response: str) -> types.AssertionResult:
     """VERDICT kind: extract the first IDENTIFY|OK|ESCALATE token, compare CI.
 
     Passes when the extracted token is any one of the alternatives in
@@ -99,8 +115,8 @@ def verdict_scorer(assertion: Assertion, response: str) -> AssertionResult:
         raise ValueError("VerdictScorer requires assertion.expected_value to be set")
     extracted = extract_verdict(response)
     passed = extracted is not None and extracted in expected_verdicts(expected)
-    return AssertionResult(
-        kind=AssertionKind.VERDICT,
+    return types.AssertionResult(
+        kind=types.AssertionKind.VERDICT,
         pattern=None,
         expected_value=expected,
         passed=passed,
@@ -116,35 +132,38 @@ VerdictScorer: Scorer = verdict_scorer
 
 
 class ScoringEngine:
-    """Polymorphic dispatch from `AssertionKind` to a registered scorer."""
+    """Polymorphic dispatch from `types.AssertionKind` to a registered scorer."""
 
     def __init__(self) -> None:
-        self._scorers: dict[AssertionKind, Scorer] = {}
+        self._scorers: dict[types.AssertionKind, Scorer] = {}
 
-    def register(self, kind: AssertionKind, scorer: Scorer) -> None:
+    def register(self, kind: types.AssertionKind, scorer: Scorer) -> None:
         self._scorers[kind] = scorer
 
-    def score(self, assertion: Assertion, response: str) -> AssertionResult:
+    def score(self, assertion: types.Assertion, response: str) -> types.AssertionResult:
         scorer = self._scorers.get(assertion.kind)
         if scorer is None:
             raise ValueError(
-                f"No scorer registered for AssertionKind={assertion.kind!r}. "
+                f"No scorer registered for types.AssertionKind={assertion.kind!r}. "
                 f"Registered kinds: {sorted(k.value for k in self._scorers)}"
             )
         return scorer(assertion, response)
 
-    def score_all(self, assertions: list[Assertion], response: str) -> list[AssertionResult]:
+    def score_all(
+        self, assertions: list[types.Assertion], response: str
+    ) -> list[types.AssertionResult]:
         text = _plain(response)
         # A decision is not independent evidence for its rationale.
         reason = _VERDICT_RE.sub("", text).strip(": .-")
         return [
-            self.score(a, reason if a.kind is AssertionKind.REGEX else text) for a in assertions
+            self.score(a, reason if a.kind is types.AssertionKind.REGEX else text)
+            for a in assertions
         ]
 
 
 def build_default_engine() -> ScoringEngine:
     """Engine with REGEX and VERDICT scorers registered."""
     engine = ScoringEngine()
-    engine.register(AssertionKind.REGEX, RegexScorer)
-    engine.register(AssertionKind.VERDICT, VerdictScorer)
+    engine.register(types.AssertionKind.REGEX, RegexScorer)
+    engine.register(types.AssertionKind.VERDICT, VerdictScorer)
     return engine

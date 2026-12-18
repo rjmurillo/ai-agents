@@ -430,11 +430,12 @@ class TestDecisionGate:
 
 def test_mixed_case_hedge_cannot_hide_behind_unlabelled_answer():
     text = "decision: MEASURE or ESTIMATE\nMEASURE\nrg foo"
-    assert dg.grade_decision(SPEC, text).reason == dg.REASON_AMBIGUOUS
+    if dg.grade_decision(SPEC, text).reason != dg.REASON_AMBIGUOUS:
+        pytest.fail("Mixed-case hedge must remain ambiguous")
 
 
 @pytest.mark.parametrize("ending", ["", "\n"])
 def test_wrong_choice_is_not_a_protocol_failure(ending):
     result = dg.grade_decision(SPEC, "DECISION: ESTIMATE\nEVIDENCE: rg foo" + ending)
-    assert result.reason == dg.REASON_WRONG_DECISION
-    assert result.protocol_failure is None
+    if result.reason != dg.REASON_WRONG_DECISION or result.protocol_failure is not None:
+        pytest.fail(f"Wrong choice classified as a protocol failure: {result!r}")

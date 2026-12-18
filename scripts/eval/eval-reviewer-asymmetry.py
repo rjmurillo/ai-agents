@@ -40,7 +40,7 @@ import sys
 import time
 from collections import Counter
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, TypedDict, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -66,17 +66,19 @@ TEMPLATES = {
 # ---------------------------------------------------------------------------
 
 
-def _validate_evidence(path: Path, data: dict[str, Any]) -> None:
-    patterns = data.get("evidence_patterns")
+def _validate_evidence(path: Path, patterns: list[str] | None) -> None:
     if not isinstance(patterns, list) or not patterns:
-        raise RuntimeError(f"{path}: expected nonempty evidence_patterns")
+        message = f"{path}: expected nonempty evidence_patterns"
+        raise RuntimeError(message)
     for pattern in patterns:
         if not isinstance(pattern, str) or not pattern.strip():
-            raise RuntimeError(f"{path}: invalid evidence pattern")
+            message = f"{path}: invalid evidence pattern"
+            raise RuntimeError(message)
         try:
             re.compile(pattern, re.IGNORECASE)
         except re.PatternError as exc:
-            raise RuntimeError(f"{path}: invalid evidence pattern: {exc}") from exc
+            message = f"{path}: invalid evidence pattern: {exc}"
+            raise RuntimeError(message) from exc
 
 
 def load_fixtures(fixture_dir: Path) -> list[dict[str, Any]]:
@@ -89,7 +91,7 @@ def load_fixtures(fixture_dir: Path) -> list[dict[str, Any]]:
         for required in ("id", "input", "expected_verdict", "verdict_options"):
             if required not in data:
                 raise RuntimeError(f"{path}: missing field {required!r}")
-        _validate_evidence(path, data)
+        _validate_evidence(path, data.get("evidence_patterns"))
         fixtures.append(data)
     if not fixtures:
         raise RuntimeError(f"No fixtures matched F*.json in {fixture_dir}")
@@ -125,10 +127,13 @@ def load_template(rel_path: str, ref: str | None) -> str:
 # ---------------------------------------------------------------------------
 
 
+Fixture = dict[str, Any]
+
+
 def run_trial(
     api_key: str,
     template_text: str,
-    fixture: dict[str, Any],
+    fixture: Fixture,
     model: str,
 ) -> dict[str, Any]:
     options = [str(o).strip().upper() for o in fixture["verdict_options"]]
@@ -163,8 +168,12 @@ def run_trial(
     return score_trial(fixture, raw)
 
 
-def score_trial(fixture: dict[str, Any], raw: str) -> dict[str, Any]:
-    """Use the same deterministic checks for live trials and saved replies."""
+def score_trial(fixture: Fixture, raw: str) -> dict[str, str | int | None]:
+    """Score a live trial or a saved reply.
+
+    Returns:
+        The raw reply, verdict, evidence checks and combined pass flag.
+    """
     min_findings = fixture.get("min_findings_count")
     parsed = _parse_verdict(raw)
     expected = str(fixture["expected_verdict"]).strip().upper()
@@ -210,7 +219,13 @@ def score_trial(fixture: dict[str, Any], raw: str) -> dict[str, Any]:
     }
 
 
-def _parse_verdict(raw: str) -> dict[str, Any]:
+class _Reply(TypedDict, total=False):
+    verdict: str
+    reason: str
+    findings: list[str]
+
+
+def _parse_verdict(raw: str) -> _Reply:
     text = raw.strip()
     fence = re.search(r"```(?:json)?\s*\n(.*?)```", text, re.DOTALL)
     if fence:
@@ -224,7 +239,7 @@ def _parse_verdict(raw: str) -> dict[str, Any]:
         return {"verdict": "PARSE_ERROR", "reason": raw[:200]}
     if not isinstance(parsed, dict):
         return {"verdict": "PARSE_ERROR", "reason": raw[:200]}
-    return cast(dict[str, Any], parsed)
+    return cast(_Reply, parsed)
 
 
 # ---------------------------------------------------------------------------
