@@ -48,6 +48,78 @@ refuses a verdict whose label is not in the table or whose `score` differs from
 its label's score. The label's score decides pass or fail. A verdict below the
 passing score becomes a finding that carries the score and the reason.
 
+## Issue format
+
+Every issue the judge files follows friction schema v1. The `friction` skill
+(`src/claude/skills/friction/SKILL.md`) is the canonical schema, and its
+`validate_issue.py` is the canonical check. This section lists only what the
+judge adds. Do not copy the schema here.
+
+- **Cost lines.** Each line in `## Measured cost` reads
+  `- <value> <unit> (measured, <first_seen> to <last_seen>)`, and the tokens
+  line has the same form. The unit names are unchanged.
+- **Run rate.** `## Evidence` starts with `failed_runs`, `total_runs`, and
+  `failure_rate: N/M (P%)`, where P is `round(100*N/M)` with halves rounded up.
+  The other counts follow, then `Record ids`. A daily workflow that fails 7 of
+  7 runs reads `7/7 (100%)`. Each source defines the two counts:
+
+  | Source | `failed_runs` | `total_runs` |
+  |---|---|---|
+  | Actions | the failed runs of the workflow | the completed runs of that workflow in the window |
+  | Hub error cluster | the failed requests in the cluster | all hub requests in the window to the same provider (all requests when no provider accepted them) |
+  | Hub failover | the retried requests | the requests in the window to that provider |
+  | Hub spend anomaly | the anomalous sessions | the sessions in the window for that client |
+  | Transcripts | the sessions that show the failure | the sessions the scan read in the window |
+  | Scorer | the sessions that show the pattern | the distinct sessions that scorer judged this cycle |
+
+  The hub reader runs one extra query per scan: the request count per
+  provider in the window. It uses the same timeout and the same redaction as
+  the other hub queries. When a total is 0 or unknown, the judge does not
+  invent one. The finding is refused at collect time, `scan` exits 1, and the
+  error names the finding key.
+- **Fix target.** `## Fix target` follows `## Suspected root cause`, as
+  `<target>: <detail>`. The map lives in `scripts/friction_judge/fix_target.py`:
+
+  | Finding | Target | Detail |
+  |---|---|---|
+  | Hub error cluster | `environment and runner config` | provider and status |
+  | Hub failover, hub spend anomaly | `model routing` | provider, or client |
+  | Actions | `codebase` | workflow path |
+  | Transcripts, `agent-requirements` | `AGENTS.md and rules` | tool name |
+  | Transcripts, `agent-tool` | `codebase` | tool name |
+  | Scorer, `agent-prior-run` | `skill files` | stage |
+  | Scorer, `agent-requirements` | `AGENTS.md and rules` | stage |
+  | Scorer, `agent-tool` | `codebase` | stage |
+  | Scorer, `model-provider` | `model routing` | stage |
+- **No state in the body.** The body carries no blocker and no state word, in
+  prose or in an HTML comment. The one comment is the identity line
+  `<!-- friction-key: ... -->`. An HTML comment opener in finding text (for
+  example, a hub error page) is written as `&lt;!--`.
+
+## Filing gate
+
+`file` renders every body that it would create, then runs the friction skill's
+`validate` on each one before the first create. It runs the same check on a dry
+run. When any body fails, the judge creates nothing, writes an incomplete
+`filing.json`, and exits 1. The error lists each finding key with its errors.
+A finding that is a duplicate or a held possible duplicate has no body to
+check. Each issue gets the labels that the validator returns: `friction`, and
+`friction:unmeasured` when its cost is unmeasured.
+
+The abort issue follows the same schema in its unmeasured form: `cost:
+unmeasured` with a Reason and a Closing measurement, and `unmeasured` run
+counts. It carries `friction` and `friction:unmeasured`. The judge finds an
+open abort issue by the `friction` label and the `judge:abort` key, as before.
+The improvement loop skips the issue because its cost is unmeasured, so the loop
+does not try to fix a stopped judge. Its fix target is `factory definition` when
+the scan cost exceeded the friction it found, and `environment and runner config`
+when a source was unreachable. Recovery is unchanged.
+
+`findings.json` carries `schema_version` 2: each finding stores `fix_detail`,
+and its `counts` always hold `failed_runs` and `total_runs`. `ingest`, `file`,
+and `record` refuse a file with another version (exit 2). Run `scan` again in a
+new run directory.
+
 ## State
 
 The judge keeps no state on the host that runs it.
