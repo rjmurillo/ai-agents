@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 EXIT_OK = 0
 EXIT_CONFIG = 2
 EXIT_EXTERNAL = 3
+EXIT_AUTH = 4
 LAUNCHER_ERROR_PREFIX = "ptk_run:"
 ISSUE_SCRIPT_DIR = "skills/github/scripts/issue"
 SCRIPT_CONTEXT = "get_issue_context.py"
@@ -116,8 +117,11 @@ def default_runner(script: str, args: Sequence[str], root: Path = PLUGIN_ROOT) -
 
 
 def _failure_code(result: RunResult) -> int:
-    if result.returncode == EXIT_CONFIG and result.stderr.startswith(LAUNCHER_ERROR_PREFIX):
-        return EXIT_CONFIG
+    # The github scripts follow ADR-035: 2 is usage or config and 4 is auth. Both keep
+    # their code, so the caller can tell a fix-your-setup failure from a retry. Every
+    # other non-zero code (1, 3, a signal, a missing interpreter) is external: 3.
+    if result.returncode in {EXIT_CONFIG, EXIT_AUTH}:
+        return result.returncode
     return EXIT_EXTERNAL
 
 

@@ -256,6 +256,27 @@ def test_launcher_failure_maps_to_exit_two() -> None:
     expect_equal(read_state.main(["--issue", "7"], runner=runner), 2)
 
 
+@pytest.mark.parametrize(
+    ("returncode", "stderr", "expected"),
+    [
+        (2, "usage: new_issue.py: error", 2),
+        (2, "ptk_run: no plugin root", 2),
+        (4, "not authenticated", 4),
+        (1, "logic error", 3),
+        (3, "api down", 3),
+        (5, "other", 3),
+        (127, "not found", 3),
+        (-9, "killed", 3),
+    ],
+)
+def test_script_failure_code_keeps_config_and_auth_and_maps_the_rest_to_three(
+    returncode: int, stderr: str, expected: int
+) -> None:
+    runner = FakeRunner()
+    runner.fail["get_issue_context.py"] = gh_runner.RunResult(returncode, "", stderr)
+    expect_equal(read_state.main(["--issue", "7"], runner=runner), expected)
+
+
 def test_call_json_rejects_bad_output() -> None:
     bad_json = gh_runner.RunResult(0, "not json", "")
     failed = gh_runner.RunResult(0, json.dumps({"Success": False, "Data": None}), "")
