@@ -11,10 +11,12 @@ from typing import TYPE_CHECKING
 from evals.workflow_value import (
     wv_arms,
     wv_assets,
+    wv_attempts,
     wv_capture,
     wv_fixture,
     wv_freeze,
     wv_probes,
+    wv_relay,
     wv_run,
 )
 from evals.workflow_value.wv_types import HarnessError
@@ -62,6 +64,7 @@ class Calls:
     def __init__(self) -> None:
         self.hidden: list[Path] = []
         self.built: Doc = {}
+        self.bound: list[list[str]] = []
 
 
 def _patch_setup(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Calls:
@@ -75,6 +78,13 @@ def _patch_setup(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Calls:
     monkeypatch.setattr(wv_arms, "check_hidden", calls.hidden.extend)
     monkeypatch.setattr(wv_arms, "provider", lambda: None)
     monkeypatch.setattr(wv_arms, "build_assets", build)
+    monkeypatch.setattr(wv_relay, "endpoint_errors", lambda: [])
+
+    def bind_errors(_assets: wv_arms.Assets, arms: list[str]) -> list[str]:
+        calls.bound.append(arms)
+        return []
+
+    monkeypatch.setattr(wv_attempts, "bind_errors", bind_errors)
     return calls
 
 
@@ -136,6 +146,41 @@ def test_main_refuses_a_path_the_jail_does_not_hide(
 
     monkeypatch.setattr(wv_arms, "check_hidden", refuse)
     verify_equal(wv_probes.main(_argv(tmp_path, tmp_path / "out", tmp_path / "cache")), 2)
+    verify_equal((tmp_path / "out").exists(), expected=False)
+
+
+def test_main_binds_every_arm_of_the_jobs_once_before_the_first_probe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = _patch_setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(wv_probes, "probe_once", _fake_probe({}))
+    verify_equal(wv_probes.main(_argv(tmp_path, tmp_path / "out", tmp_path / "cache")), 0)
+    verify_equal(calls.bound, [["base", "toolkit"]])
+
+
+def test_main_refuses_an_endpoint_the_relay_cannot_carry_before_it_builds_anything(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    real_check = wv_relay.endpoint_errors
+    calls = _patch_setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(wv_relay, "endpoint_errors", real_check)
+    monkeypatch.setenv(wv_relay.ENDPOINT_ENV, "https://example.test")
+    verify_equal(wv_probes.main(_argv(tmp_path, tmp_path / "out", tmp_path / "cache")), 2)
+    err = capsys.readouterr().err
+    verify(err.startswith("error: "), err)
+    verify("https" in err, err)
+    verify_equal((tmp_path / "out").exists(), expected=False)
+    verify_equal((calls.built, calls.bound), ({}, []))
+
+
+def test_main_refuses_an_arm_that_cannot_bind_before_the_first_probe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _patch_setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(wv_attempts, "bind_errors", lambda _a, _arms: ["arm toolkit: bad bind"])
+    monkeypatch.setattr(wv_probes, "probe_once", lambda *_a: pytest.fail("a probe started"))
+    verify_equal(wv_probes.main(_argv(tmp_path, tmp_path / "out", tmp_path / "cache")), 2)
+    verify_equal(capsys.readouterr().err, "error: arm toolkit: bad bind\n")
     verify_equal((tmp_path / "out").exists(), expected=False)
 
 

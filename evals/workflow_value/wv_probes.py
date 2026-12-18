@@ -32,7 +32,16 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from . import wv_arms, wv_assets, wv_attempts, wv_capture, wv_fixture, wv_freeze, wv_run
+from . import (
+    wv_arms,
+    wv_assets,
+    wv_attempts,
+    wv_capture,
+    wv_fixture,
+    wv_freeze,
+    wv_relay,
+    wv_run,
+)
 from .forge.gh_stub_store import atomic_write
 from .wv_probe_breaker import run_all
 from .wv_run_launch import jailed_launch
@@ -251,6 +260,31 @@ def _print_rows(rows: list[Doc]) -> None:
         print(row["label"], *shown, row.get("error", ""), flush=True)
 
 
+def _start_checks(cfg: Doc, out: Path, cache: Path, arms: list[str]) -> wv_arms.Assets | list[str]:
+    """Run the start checks of a probe: hidden folders, provider, relay endpoint, assets, binds.
+
+    A run makes the same endpoint and bind checks in `wv_attempts.start_errors` and
+    `wv_run.main`. Without them an https endpoint fails inside `jailed_launch` instead of at
+    the start with an `error:` line.
+
+    Returns:
+        The assets, or one line for each refusal.
+    """
+    try:
+        wv_arms.check_hidden([wv_run.REPO, out, cache])
+        wv_arms.provider()
+        if errors := wv_relay.endpoint_errors():
+            return errors
+        assets = wv_arms.build_assets(
+            wv_run.REPO, cfg["arm_commit"], cache, lean_digest=cfg.get("lean_digest")
+        )
+    except HarnessError as exc:
+        return [str(exc)]
+    if errors := wv_attempts.bind_errors(assets, arms):
+        return errors
+    return assets
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("cmd", choices=("overhead", "chain"))
@@ -262,16 +296,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     cfg = wv_run.load_json(args.protocol)
     out, cache = args.out.resolve(), args.cache.resolve()
-    try:
-        wv_arms.check_hidden([wv_run.REPO, out, cache])
-        wv_arms.provider()
-        assets = wv_arms.build_assets(
-            wv_run.REPO, cfg["arm_commit"], cache, lean_digest=cfg.get("lean_digest")
-        )
-    except HarnessError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
     jobs = overhead_jobs(cfg, args.reps) if args.cmd == "overhead" else chain_jobs(args.reps)
+    assets = _start_checks(cfg, out, cache, sorted({job.arm for job in jobs}))
+    if isinstance(assets, list):
+        for line in assets:
+            print(f"error: {line}", file=sys.stderr)
+        return 2
     out.mkdir(parents=True, exist_ok=True)
     protocol = wv_freeze.fields_digest(cfg)
     have = stored_rows(out, protocol)

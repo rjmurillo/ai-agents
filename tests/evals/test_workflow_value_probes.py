@@ -7,7 +7,16 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from evals.workflow_value import wv_arms, wv_capture, wv_fixture, wv_freeze, wv_probes, wv_run
+from evals.workflow_value import (
+    wv_arms,
+    wv_attempts,
+    wv_capture,
+    wv_fixture,
+    wv_freeze,
+    wv_probes,
+    wv_relay,
+    wv_run,
+)
 from evals.workflow_value.wv_types import HarnessError
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -202,6 +211,8 @@ def test_main_does_not_run_again_a_label_whose_row_is_in_a_numbered_folder(
     monkeypatch.setattr(wv_arms, "check_hidden", lambda _paths: None)
     monkeypatch.setattr(wv_arms, "provider", lambda: None)
     monkeypatch.setattr(wv_arms, "build_assets", lambda *_a, **_k: None)
+    monkeypatch.setattr(wv_relay, "endpoint_errors", list)
+    monkeypatch.setattr(wv_attempts, "bind_errors", lambda *_a: [])
     monkeypatch.setattr(wv_probes, "probe_safe", probe_safe)
     args = ["overhead", "--protocol", str(protocol), "--out", str(out), "--cache", str(tmp_path)]
     verify_equal(wv_probes.main([*args, "--reps", "1"]), 0)
