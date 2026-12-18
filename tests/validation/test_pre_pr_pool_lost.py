@@ -185,11 +185,11 @@ def test_a_pool_timeout_outside_a_gate_still_leaves_a_summary(
 
 def test_the_pool_deadline_leaves_the_cleanup_reserve_in_the_hook_budget() -> None:
     document = yaml.safe_load((REPO_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
-    budgets = [
-        float(job["env"]["PRE_PR_OUTER_CAP_SECONDS"])
-        for job in each_job(document["pre-push"]["jobs"])
-        if job.get("name") == "pre-pr-validation"
-    ]
+    budgets: list[float] = []
+    for job in each_job(document["pre-push"]["jobs"]):
+        env = job.get("env")
+        if job.get("name") == "pre-pr-validation" and isinstance(env, dict):
+            budgets.append(float(str(env["PRE_PR_OUTER_CAP_SECONDS"])))
 
     expect_equal(len(budgets), 1)
     expect(
