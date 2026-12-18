@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -176,16 +177,22 @@ def _file_or_report(runner: Runner, args: argparse.Namespace, body: str, labels:
         return int(exc.code)
 
 
-def _body_file_rules() -> tuple[Callable[[str], bool], Callable[..., str]]:
-    """Load the github skill's body-file containment helpers from the plugin's ``lib``.
+def _lib_dir() -> Path:
+    # ADR-047: the plugin root variable first, then the plugin root this script ships in.
+    plugin_root = os.environ.get("CLAUDE_PLUGIN_ROOT")
+    return Path(plugin_root) / "lib" if plugin_root else PLUGIN_ROOT / "lib"
 
-    The import is lazy and scoped: ``sys.path`` is left as this function found it.
+
+def _body_file_rules(lib_dir: Path) -> tuple[Callable[[str], bool], Callable[..., str]]:
+    """Load the github skill's body-file containment helpers from ``lib_dir``.
+
+    The import is scoped: ``sys.path`` is left as this function found it.
 
     Returns:
-        ``is_allowed_body_file_path`` and ``read_body_file_text`` from ``github_core.validation``.
+        ``is_allowed_body_file_path`` and ``read_body_file_text`` from the shared validation module.
     """
     saved = list(sys.path)
-    sys.path.insert(0, str(PLUGIN_ROOT / "lib"))
+    sys.path.insert(0, str(lib_dir))
     try:
         validation = importlib.import_module("github_core.validation")
     finally:
@@ -203,7 +210,15 @@ def _read_body(path: str) -> str | None:
     Returns:
         The body text, or None after printing why the file cannot be used.
     """
-    is_allowed, read_text = _body_file_rules()
+    lib_dir = _lib_dir()
+    if not os.path.isdir(lib_dir):
+        print(
+            f"lib directory not found: {lib_dir}. Set CLAUDE_PLUGIN_ROOT to the plugin root, "
+            "or run from an ai-agents checkout.",
+            file=sys.stderr,
+        )
+        return None
+    is_allowed, read_text = _body_file_rules(lib_dir)
     if not is_allowed(path):
         roots = "the repo root, a temp directory, or the git dir"
         print(f"body file must be under {roots}: {path}", file=sys.stderr)

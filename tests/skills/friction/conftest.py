@@ -19,3 +19,5 @@ def _approved_temp_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     fixture body file outside the approved roots. A path outside ``tmp_path`` stays refused.
     """
     monkeypatch.setenv("TMPDIR", str(tmp_path))
+    # A host that exports the plugin root must not redirect the lib directory the filer loads.
+    monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)

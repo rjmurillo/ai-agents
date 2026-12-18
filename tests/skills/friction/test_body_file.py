@@ -102,3 +102,36 @@ def test_reading_the_body_file_leaves_sys_path_as_it_was(tmp_path: Path) -> None
     expect_equal(file_with(tmp_path, runner, "--dry-run"), 0)
     expect_equal(runner.calls, [])
     expect_equal(sys.path, before)
+
+
+def test_a_plugin_root_without_a_lib_directory_is_a_config_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    empty_root = tmp_path / "plugin"
+    empty_root.mkdir()
+    monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(empty_root))
+    runner = FakeRunner()
+    expect_equal(file_with(tmp_path, runner), 2)
+    expect_equal(runner.calls, [])
+    err = capsys.readouterr().err
+    expect(f"lib directory not found: {empty_root / 'lib'}" in err, err)
+    expect("CLAUDE_PLUGIN_ROOT" in err, err)
+
+
+def test_the_plugin_root_variable_names_the_lib_directory_to_load(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(gh_runner.PLUGIN_ROOT))
+    runner = FakeRunner()
+    expect_equal(file_with(tmp_path, runner), 0)
+    expect("new_issue.py" in runner.scripts(), "the issue was not created")
+
+
+def test_without_the_plugin_root_variable_the_scripts_own_root_is_used(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
+    before = list(sys.path)
+    runner = FakeRunner()
+    expect_equal(file_with(tmp_path, runner), 0)
+    expect_equal(sys.path, before)
