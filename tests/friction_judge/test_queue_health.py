@@ -198,12 +198,12 @@ def test_a_clean_queue_has_no_drift_suffix_and_no_unmilestoned_list() -> None:
     expect_equal(result["unmilestoned"], [])
 
 
-def test_unmilestoned_issues_are_listed_by_number_and_title() -> None:
+def test_unmilestoned_issues_are_listed_by_number_without_title() -> None:
     queue = FakeQueue()
     queue.unmilestoned = [issue(7), issue(8)]
     result = queue_health.report(queue.github(), NOW)
     expect_equal([i["number"] for i in result["unmilestoned"]], [7, 8])
-    expect_equal(result["unmilestoned"][0]["title"], "issue 7")
+    expect_equal(sorted(result["unmilestoned"][0]), ["number", "url"])
     expect_equal(result["drift"], ["unmilestoned"])
     expect("unmilestoned=2" in result["health_line"], "the health line misses the count")
 

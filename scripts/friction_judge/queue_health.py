@@ -47,8 +47,9 @@ class Counts(TypedDict):
 
 
 class IssueRef(TypedDict):
+    """Number and URL only: an issue title is untrusted text, so the report omits it."""
+
     number: int
-    title: str
     url: str
 
 
@@ -83,7 +84,7 @@ def _read(gh: GitHub, *args: str) -> Listing:
 
 
 def _ref(issue: IssueRow) -> IssueRef:
-    return {"number": issue["number"], "title": issue["title"], "url": issue["url"]}
+    return {"number": issue["number"], "url": issue["url"]}
 
 
 def _age_days(issue: IssueRow, now: datetime) -> float | None:
