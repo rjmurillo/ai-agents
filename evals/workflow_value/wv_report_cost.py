@@ -12,6 +12,7 @@ from . import wv_report_cells, wv_report_notes
 from .wv_report_cells import ADVISORY_LABEL
 from .wv_report_gate import AA, BASE
 from .wv_report_tables import NOT_MEASURED, num, table
+from .wv_score_gate import cost_tokens
 
 if TYPE_CHECKING:
     from . import wv_score
@@ -237,7 +238,7 @@ def _total_money(parts: list[Priced]) -> str:
 
 
 def _tokens(rows: list[Doc]) -> int:
-    return sum(int(r.get("tokens") or 0) for r in rows)
+    return sum(cost_tokens(r) or 0 for r in rows)
 
 
 def spend_lines(runs: list[Run]) -> list[str]:

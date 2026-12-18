@@ -66,6 +66,7 @@ def _row(key: tuple[str, str, str], tokens: int) -> Doc:
         "started_skills": [],
         "elapsed_s": 1.0,
         "cost_usd": None,
+        **({"provider_tokens": tokens} if harness == "codex" else {}),
     }
 
 

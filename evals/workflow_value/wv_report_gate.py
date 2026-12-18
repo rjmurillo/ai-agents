@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, NamedTuple
 
-from . import wv_budget, wv_judge, wv_score, wv_splits, wv_splits_gate
+from . import wv_budget, wv_judge, wv_score, wv_score_gate, wv_splits, wv_splits_gate
 
 if TYPE_CHECKING:
     from .wv_types import Doc
@@ -40,13 +40,15 @@ class RunState(NamedTuple):
     `expected` is the count of expected slots. `missing` lists the slots with
     no finished attempts. `judge_faults` counts scored rows with a judge fault.
     `void_filled` counts the filled slots whose last attempt is void: the slot
-    used its attempt limit and counts as not accepted.
+    used its attempt limit and counts as not accepted. `run_writable_cost` names the scored
+    rows whose only token count is one that the run could write: they have no gated cost.
     """
 
     expected: int
     missing: list[wv_score.Slot]
     judge_faults: int
     void_filled: int = 0
+    run_writable_cost: tuple[str, ...] = ()
 
     @property
     def complete(self) -> bool:
@@ -109,7 +111,10 @@ def run_state(rows: list[Doc], cfg: Doc, tasks: Doc) -> RunState:
     expected = wv_score.expected_slots(cfg, tasks)
     missing = wv_score.missing_slots(rows, expected, cfg)
     faults = sum(1 for run in scored_rows(rows) if is_judge_fault(run))
-    return RunState(len(expected), missing, faults, _void_filled(rows, expected, missing))
+    writable = tuple(
+        str(run["run_id"]) for run in scored_rows(rows) if wv_score_gate.run_writable_cost(run)
+    )
+    return RunState(len(expected), missing, faults, _void_filled(rows, expected, missing), writable)
 
 
 def scored_rows(rows: list[Doc]) -> list[Doc]:

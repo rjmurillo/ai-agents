@@ -15,6 +15,7 @@ from collections import Counter
 from typing import TYPE_CHECKING
 
 from . import wv_report_gate
+from .wv_score_gate import cost_tokens
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -74,7 +75,7 @@ def task_table(scored: list[Doc], harness: str, arms: list[str]) -> str:
             runs = [r for r in slot_runs if r["arm"] == arm]
             if not runs:
                 continue
-            tokens = [r["tokens"] for r in runs if r.get("tokens") is not None]
+            tokens = [t for t in (cost_tokens(r) for r in runs) if t is not None]
             seconds = [float(r["elapsed_s"]) for r in runs if r.get("elapsed_s") is not None]
             body.append(
                 [

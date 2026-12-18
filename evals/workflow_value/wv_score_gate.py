@@ -8,7 +8,11 @@ reading and keeps that meaning.
 
 ADR-132 rule 4.2: the cost of a run is the provider count when the row holds an
 integer there. The run under test can write the files that `tokens` comes from,
-and it cannot write the provider log.
+and it cannot write the provider log. A Codex row takes `tokens` from the rollout files in
+`codex-home`, which the run writes. A Codex row with no provider count has no cost: the gated
+reading never prices it from those files, and the report counts and names it
+(`run_writable_cost`). A Claude row takes `tokens` from the event stream that the harness
+captured, so `tokens` stays its cost when the provider count is missing.
 """
 
 from __future__ import annotations
@@ -19,6 +23,8 @@ if TYPE_CHECKING:
     from .wv_types import Doc
 
 GATED, JUDGED = "gated", "judged"
+# Harnesses whose `tokens` come from files that the run can write (the rollout files).
+RUN_WRITABLE_TOKEN_HARNESSES = frozenset({"codex"})
 ACCEPTANCES = (GATED, JUDGED)
 
 
@@ -76,15 +82,28 @@ def _provider_count(row: Doc) -> int | None:
     return count if isinstance(count, int) and not isinstance(count, bool) else None
 
 
+def run_writable_cost(row: Doc) -> bool:
+    """Tell whether the only count of a row is one that the run could write.
+
+    Returns:
+        True when the row has no provider count and its harness reads `tokens` from files of
+        the run (`RUN_WRITABLE_TOKEN_HARNESSES`).
+    """
+    return _provider_count(row) is None and row.get("harness") in RUN_WRITABLE_TOKEN_HARNESSES
+
+
 def cost_tokens(row: Doc) -> int | None:
     """Return the tokens that price a run.
 
     Returns:
-        `provider_tokens` when it is an integer, else `tokens` (None without usage).
+        `provider_tokens` when it is an integer. Else None for a row whose `tokens` come from
+        run-writable files (`run_writable_cost`). Else `tokens` (None without usage).
     """
     count = _provider_count(row)
     if count is not None:
         return count
+    if run_writable_cost(row):
+        return None
     tokens = row.get("tokens")
     return None if tokens is None else int(tokens)
 

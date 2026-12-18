@@ -31,6 +31,8 @@ def row(**overrides: Json) -> Doc:
         "elapsed_s": 1.0,
     }
     base.update(overrides)
+    if base["harness"] == "codex":  # a Codex row is priced by its provider count (rule 4.2)
+        base.setdefault("provider_tokens", base["tokens"])
     return base
 
 

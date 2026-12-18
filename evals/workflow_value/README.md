@@ -80,7 +80,7 @@ A Codex skill read in the parent thread counts only when its command exits with 
 
 The Codex event stream reports the parent thread only. A subagent runs as its own thread, so `wv_capture_codex.read_codex_threads` totals the rollout file of every thread in the run. The Claude Code usage record already includes subagents.
 
-`wv_pipeline.py confirm-models` joins each run to the provider log by session id. It stores the log's token total beside the CLI's own count, and the report counts the runs where the two agree.
+`wv_pipeline.py confirm-models` joins each run to the provider log by session id. It stores the log's token total beside the CLI's own count, and the report counts the runs where the two agree. The cost of a run is the provider count (`provider_tokens`), because the run writes `codex-home` and so the rollout files that hold the Codex count. A Codex row with no provider count has no cost: the gated reading never prices it from the rollout files, and the coverage section counts it and names its run ids (`wv_score_gate.run_writable_cost`). A Claude row without a provider count keeps the count of its event stream, which the harness captures from the process. The committed rows of run 1 and run 2 carry a provider count on every Codex row, so their reports do not change.
 
 ### When an attempt is void
 

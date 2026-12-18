@@ -117,7 +117,9 @@ def test_split_sections_show_cost_and_the_aa_control_per_tag() -> None:
 def _noisy_control() -> list[Doc]:
     noisy = ("codex", "aa", "babysit-pr")
     return [
-        {**row, "tokens": 900} if (row["harness"], row["arm"], row["track"]) == noisy else row
+        {**row, "tokens": 900, "provider_tokens": 900}
+        if (row["harness"], row["arm"], row["track"]) == noisy
+        else row
         for row in _rows()
     ]
 

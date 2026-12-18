@@ -46,6 +46,8 @@ def row(**overrides: Json) -> Doc:
         base["gated"] = overrides["accepted"]
     if "requested_model" not in overrides and base["harness"] == "codex":
         base["requested_model"] = SOL
+    if base["harness"] == "codex":  # a Codex row is priced by its provider count (rule 4.2)
+        base.setdefault("provider_tokens", base["tokens"])
     return base
 
 

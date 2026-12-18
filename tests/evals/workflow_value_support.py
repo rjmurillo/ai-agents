@@ -68,6 +68,8 @@ def report_row(slot: wv_score.Slot, **over: Json) -> Doc:
     run.update(over)
     if "accepted" in over and "gated" not in over:
         run["gated"] = over["accepted"]
+    if run["harness"] == "codex":  # a Codex row is priced by its provider count (rule 4.2)
+        run.setdefault("provider_tokens", run["tokens"])
     return run
 
 
