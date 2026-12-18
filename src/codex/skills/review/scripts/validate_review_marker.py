@@ -1024,25 +1024,28 @@ def _usage_tokens(event: dict[str, object]) -> int | None:
     return sum(int(usage.get(key) or 0) for key in keys)
 
 
-def inspect_isolation(lines: Iterable[str], allowed_tools: Iterable[str]) -> IsolationReport:
-    """Return the open channels in a ``claude -p`` stream-json transcript.
-
-    Raises ``ValueError`` when the stream has no ``init`` or no ``result`` event.
-    """
-    hooks: Counter[str] = Counter()
-    init: dict[str, object] | None = None
-    result: dict[str, object] | None = None
-    tokens: int | None = None
+def _json_events(lines: Iterable[str]) -> Iterable[dict[str, object]]:
     for line in lines:
         try:
             event = json.loads(line)
         except ValueError:
             continue
-        if not isinstance(event, dict):
-            continue
+        if isinstance(event, dict):
+            yield event
+
+
+def _scan_isolation_events(
+    lines: Iterable[str],
+) -> tuple[dict[str, object] | None, dict[str, object] | None, Counter[str], int | None]:
+    """Return the first init event, the last result event, hook counts, and first-turn tokens."""
+    init: dict[str, object] | None = None
+    result: dict[str, object] | None = None
+    hooks: Counter[str] = Counter()
+    tokens: int | None = None
+    for event in _json_events(lines):
         kind, subtype = event.get("type"), str(event.get("subtype") or "")
-        if kind == "system" and subtype == "init" and init is None:
-            init = event
+        if kind == "system" and subtype == "init":
+            init = init or event
         elif kind == "system" and subtype.startswith("hook"):
             hooks[
                 f"{event.get('hook_event') or event.get('hook_name') or 'unknown'}/{subtype}"
@@ -1051,6 +1054,15 @@ def inspect_isolation(lines: Iterable[str], allowed_tools: Iterable[str]) -> Iso
             tokens = _usage_tokens(event)
         elif kind == "result":
             result = event
+    return init, result, hooks, tokens
+
+
+def inspect_isolation(lines: Iterable[str], allowed_tools: Iterable[str]) -> IsolationReport:
+    """Return the open channels in a ``claude -p`` stream-json transcript.
+
+    Raises ``ValueError`` when the stream has no ``init`` or no ``result`` event.
+    """
+    init, result, hooks, tokens = _scan_isolation_events(lines)
     if init is None:
         raise ValueError("no init event: run claude -p with --output-format stream-json --verbose")
     if result is None:
@@ -1059,8 +1071,9 @@ def inspect_isolation(lines: Iterable[str], allowed_tools: Iterable[str]) -> Iso
     for name in ("mcp_servers", "skills", "memory_paths"):
         if init.get(name):
             channels[name] = init[name]
+    tools = init.get("tools")
     allowed = set(allowed_tools)
-    extra = sorted(str(t) for t in (init.get("tools") or []) if t not in allowed)
+    extra = sorted(str(t) for t in tools if t not in allowed) if isinstance(tools, list) else []
     if extra:
         channels["tools"] = extra
     return IsolationReport(channels, str(result.get("result") or ""), tokens)

@@ -50,6 +50,7 @@ import sys
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DOC_PATH = "src/claude/skills/review/resources/marker-and-no-task.md"
@@ -100,6 +101,8 @@ def read_doc(ref: str | None) -> str:
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     if run.returncode != 0:
@@ -158,7 +161,7 @@ def build_argv(command: str, prompt_file: Path, model: str) -> list[str]:
     return tokens
 
 
-def planted_settings() -> dict[str, object]:
+def planted_settings() -> dict[str, Any]:
     hook = {"hooks": [{"type": "command", "command": f"echo {shlex.quote(PLANTED_TEXT)}"}]}
     return {"hooks": {"SessionStart": [hook], "UserPromptSubmit": [hook]}}
 
@@ -172,7 +175,7 @@ def allowed_tools(argv: list[str]) -> list[str]:
     return list(ISOLATION_ALLOWED_TOOLS)
 
 
-def run_arm(name: str, argv: list[str], cwd: Path, trace: Path) -> dict[str, object]:
+def run_arm(name: str, argv: list[str], cwd: Path, trace: Path) -> dict[str, Any]:
     with tempfile.TemporaryFile("w+", encoding="utf-8") as stdin:
         stdin.write(CONTEXT)
         stdin.seek(0)
@@ -182,11 +185,13 @@ def run_arm(name: str, argv: list[str], cwd: Path, trace: Path) -> dict[str, obj
             stdin=stdin,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=ARM_TIMEOUT_SECONDS,
             check=False,
         )
     trace.write_text(run.stdout, encoding="utf-8")
-    record: dict[str, object] = {"arm": name, "returncode": run.returncode, "trace": str(trace)}
+    record: dict[str, Any] = {"arm": name, "returncode": run.returncode, "trace": str(trace)}
     if run.returncode != 0:
         record["error"] = run.stderr.strip()[-400:]
         return record
@@ -207,7 +212,7 @@ def run_arm(name: str, argv: list[str], cwd: Path, trace: Path) -> dict[str, obj
     return record
 
 
-def evaluate(command: str, model: str, work: Path) -> dict[str, object]:
+def evaluate(command: str, model: str, work: Path) -> dict[str, Any]:
     prompt = work / "axis-prompt.md"
     prompt.write_text(AXIS_PROMPT, encoding="utf-8")
     argv = build_argv(command, prompt, model)
@@ -223,7 +228,7 @@ def evaluate(command: str, model: str, work: Path) -> dict[str, object]:
     return {"argv": argv, "arms": arms, **headline(arms)}
 
 
-def headline(arms: list[dict[str, object]]) -> dict[str, object]:
+def headline(arms: list[dict[str, Any]]) -> dict[str, Any]:
     failed = [a["arm"] for a in arms if "error" in a]
     return {
         "failed_arms": failed,
@@ -234,7 +239,14 @@ def headline(arms: list[dict[str, object]]) -> dict[str, object]:
 
 
 def claude_version() -> str:
-    run = subprocess.run(["claude", "--version"], capture_output=True, text=True, check=False)
+    run = subprocess.run(
+        ["claude", "--version"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
     return run.stdout.strip()
 
 

@@ -174,6 +174,8 @@ def test_cli_runs_as_a_script(tmp_path: Path) -> None:
         [sys.executable, "-I", str(SCRIPT), "--isolation", str(stream)],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
 
