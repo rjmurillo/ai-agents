@@ -214,10 +214,29 @@ def test_missing_required_args_is_usage_error() -> None:
 
 
 def test_scope_flags_reach_every_call(tmp_path: Path) -> None:
-    runner = FakeRunner(relationships={"blocked_by": [{"number": 5}], "parent": None})
-    _file(tmp_path, runner, "--blocked-by", "5", "--owner", "o", "--repo", "r")
-    for _, args in runner.calls:
-        expect(args[-4:-2] == ["--owner", "o"] or "--owner" in args, f"scope missing in {args}")
+    relationships = {"blocked_by": [{"number": 5, "state": "OPEN"}], "parent": None}
+    runner = FakeRunner(relationships=relationships)
+    code = _file(tmp_path, runner, "--blocked-by", "5", "--owner", "o", "--repo", "r")
+    expect_equal(code, 0)
+    expect_equal(
+        runner.scripts(),
+        [
+            "new_issue.py",
+            "set_issue_labels.py",
+            "set_issue_relationship.py",
+            "get_issue_relationships.py",
+        ],
+    )
+    for script, args in runner.calls:
+        expect(_pair(args, "--owner") == "o", f"{script} lost --owner o: {args}")
+        expect(_pair(args, "--repo") == "r", f"{script} lost --repo r: {args}")
+
+
+def _pair(args: Sequence[str], flag: str) -> str | None:
+    """The value after ``flag`` when it appears exactly once, else None."""
+    if args.count(flag) != 1 or args.index(flag) + 1 >= len(args):
+        return None
+    return args[args.index(flag) + 1]
 
 
 def test_state_blocked_by_open_issue() -> None:
