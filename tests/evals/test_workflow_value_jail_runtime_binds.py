@@ -23,6 +23,10 @@ from tests.evals.workflow_value_support import unmask_tmp
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
+pytestmark = pytest.mark.skipif(
+    sys.platform != "linux", reason="the jail is Linux only and the tests make symlinks"
+)
+
 LIMIT = 30
 TRUE = Path(os.sep, "usr", "bin", "true")
 REAL_BWRAP = shutil.which("bwrap")
