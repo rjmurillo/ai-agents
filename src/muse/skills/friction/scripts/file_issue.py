@@ -20,8 +20,8 @@ script holds no milestone list: the GitHub lookup is the authority.
 Blockers and parents go in native relationships, never in the body or a comment.
 Exit codes (ADR-035): 0 ok, 1 invalid, or the issue exists but a label or relationship
 is missing, 2 config, 3 external (nothing created). A ``new_issue.py`` failure whose envelope
-names a created issue (``Data.issue_number``, or a timed-out create's ``Data.existing_issue``,
-reported with ``"uncertain": true``) also exits 1 and prints that number.
+names a created issue (``Data.issue_number``, or a timed-out create's ``Data.existing_issue``)
+also exits 1 and prints that number.
 
 Assumption: ``new_issue.py`` requires ``--source`` and, for ``--source agent``,
 Step 0 evidence. Its own ``--blocked-by`` is Step 0 prose, so this gate never
@@ -51,6 +51,7 @@ sys.path.insert(0, _HERE)
 try:
     from gh_runner import (
         PLUGIN_ROOT,
+        CreateFailedError,
         GithubScriptError,
         Runner,
         call_json,
@@ -67,10 +68,24 @@ finally:
 EXIT_OK = 0
 EXIT_CONFIG = 2
 EXIT_INVALID = 1
+EXIT_EXTERNAL = 3
+SOURCE_LABELS = frozenset({"source:agent", "source:human"})
 
 STEP0_Q3 = "Agents that hit this friction repeat the measured cost on every run until it is fixed."
 STEP0_Q5 = "The Measured cost and Evidence sections of this issue."
-_STEP0_HEADING = re.compile(r"^[ \t]{0,3}##[ \t]+Step 0(?![.\w])", re.MULTILINE | re.IGNORECASE)
+# These two match the delegated parser: ``_STEP0_HEADING`` and ``_HIDDEN_MARKDOWN`` in the github
+# skill's ``issue_provenance.py``. It ignores a heading inside a comment or a code fence, so this
+# gate must too, or a body with a fenced "## Step 0" example loses the fallback answers and the
+# parser then refuses it. A conformance test compares the two on the same bodies.
+_STEP0_HEADING = re.compile(
+    r"^[ \t]{0,3}##[ \t]+Step 0(?![.\w])[^\n]*$", re.MULTILINE | re.IGNORECASE
+)
+_HIDDEN_MARKDOWN = re.compile(
+    r"<!--.*?(?:-->|\Z)"
+    r"|^[ \t]{0,3}(?P<ticks>`{3,})[^`\n]*\n.*?(?:^[ \t]{0,3}(?P=ticks)`*[ \t]*$|\Z)"
+    r"|^[ \t]{0,3}(?P<tildes>~{3,})[^\n]*\n.*?(?:^[ \t]{0,3}(?P=tildes)~*[ \t]*$|\Z)",
+    re.MULTILINE | re.DOTALL,
+)
 
 
 def _issue_number(text: str) -> int:
@@ -108,9 +123,36 @@ def _milestone_title(text: str) -> str:
     return title
 
 
+def _source_label_error(args: argparse.Namespace) -> str:
+    """Name the first ``--label`` that is a source label other than ``source:<--source>``.
+
+    ``new_issue.py`` refuses such a label, but this gate applies labels in a separate step,
+    so it repeats the check before anything is created. Label names are case-insensitive, and
+    ``set_labels`` splits on commas, so each value is split the same way.
+
+    Returns:
+        The error message, or an empty string when every source label matches ``--source``.
+    """
+    expected = f"source:{args.source}"
+    for value in args.label:
+        for label in (part.strip().lower() for part in value.split(",")):
+            if label in SOURCE_LABELS and label != expected:
+                return f"--label {label} conflicts with --source {args.source}"
+    return ""
+
+
 def _scope(args: argparse.Namespace) -> list[str]:
     owner = ["--owner", args.owner] if args.owner else []
     return [*owner, *(["--repo", args.repo] if args.repo else [])]
+
+
+def has_visible_step0(body: str) -> bool:
+    """Whether ``body`` has a ``## Step 0`` heading the delegated parser can see.
+
+    Returns:
+        False when the only such heading sits inside an HTML comment or a code fence.
+    """
+    return bool(_STEP0_HEADING.search(_HIDDEN_MARKDOWN.sub("", body)))
 
 
 def _create_args(args: argparse.Namespace, body: str) -> list[str]:
@@ -119,7 +161,7 @@ def _create_args(args: argparse.Namespace, body: str) -> list[str]:
     # The joined form keeps a body that starts with "-" from reading as an option.
     command = ["--title", args.title, f"--body={body}", "--source", args.source]
     command += ["--milestone", args.milestone]
-    if not _STEP0_HEADING.search(body):
+    if not has_visible_step0(body):
         command += ["--blocked-by", STEP0_Q3, "--signal", STEP0_Q5]
     return command + _scope(args)
 
@@ -181,7 +223,9 @@ def _file(runner: Runner, args: argparse.Namespace, body: str, labels: list[str]
     try:
         set_labels(runner, number, labels, _scope(args))
         _link(runner, args, number)
-        missing = missing_relations(runner, args, number)
+        # With no relationship requested there is nothing to read back or repair.
+        wants_relation = bool(args.blocked_by or args.parent)
+        missing = missing_relations(runner, args, number) if wants_relation else []
     except GithubScriptError as exc:
         # The issue exists. Exit 1, not the script's code, so a caller never files it again.
         print(json.dumps({"created": number, "error": str(exc)}))
@@ -199,39 +243,77 @@ def _file(runner: Runner, args: argparse.Namespace, body: str, labels: list[str]
     return EXIT_OK
 
 
+def _report_failed_create(exc: CreateFailedError) -> int:
+    """Report a create that failed, naming the issue it may have made.
+
+    ``new_issue.py`` can fail after it created the issue (its milestone or label step) and
+    then name it in ``Data.issue_number``: that number is reported as ``created`` with exit 1.
+    It can also time out after ``gh`` created the issue and then name the issue it found. That number is reported as ``created`` with exit 1, like any issue that exists
+    but is unfinished, so the caller never files it again. With no match the create
+    outcome is unknown, and the message says so.
+
+    Returns:
+        1 when an issue was named, else the script's own code.
+    """
+    if exc.created is not None:
+        # new_issue.py created the issue, then its milestone or label step failed.
+        print(json.dumps({"created": exc.created, "error": str(exc)}))
+        return EXIT_INVALID
+    if exc.existing is not None:
+        message = (
+            f"{exc}. Issue #{exc.existing} may be this request's issue: check it, do not retry"
+        )
+        print(json.dumps({"created": exc.existing, "error": message}))
+        return EXIT_INVALID
+    # Only an external failure (3) can have created the issue, as a timeout does.
+    unknown = ". The create outcome is unknown: look for the issue before you retry."
+    print(f"{exc}{unknown if exc.code == EXIT_EXTERNAL else ''}", file=sys.stderr)
+    return int(exc.code)
+
+
 def _file_or_report(runner: Runner, args: argparse.Namespace, body: str, labels: list[str]) -> int:
     try:
         return _file(runner, args, body, labels)
+    except CreateFailedError as exc:
+        return _report_failed_create(exc)
     except GithubScriptError as exc:
-        if exc.created is not None:
-            # new_issue.py failed after the issue exists (its milestone or label step), or a
-            # timed-out create may have made it. Same contract as a later step: exit 1 and the number.
-            report = {"created": exc.created, "error": str(exc)}
-            print(json.dumps(report | ({"uncertain": True} if exc.uncertain else {})))
-            return EXIT_INVALID
         print(str(exc), file=sys.stderr)
         return int(exc.code)
 
 
-def _lib_dir() -> Path:
-    # ADR-047: the host's plugin root variable first, then the plugin root this script ships
-    # in. The Copilot CLI sets only COPILOT_PLUGIN_ROOT, so read it before CLAUDE_PLUGIN_ROOT.
+def _lib_dir() -> Path | None:
+    """Find the plugin ``lib`` directory that holds ``github_core``.
+
+    ADR-047: the host's plugin root variable first, then the plugin root this script ships
+    in. The Copilot CLI sets only COPILOT_PLUGIN_ROOT, so it is read before
+    CLAUDE_PLUGIN_ROOT. Like the github skill's bootstrap, a variable root is used only when
+    its ``lib`` holds ``github_core``; another plugin's root falls back to this one.
+
+    Returns:
+        The first ``lib`` directory with ``github_core/validation.py``, or None.
+    """
     plugin_root = os.environ.get("COPILOT_PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")
-    return Path(plugin_root) / "lib" if plugin_root else PLUGIN_ROOT / "lib"
+    roots: list[Path] = [Path(plugin_root), PLUGIN_ROOT] if plugin_root else [PLUGIN_ROOT]
+    libs = (root / "lib" for root in roots)
+    return next((lib for lib in libs if (lib / "github_core" / "validation.py").is_file()), None)
 
 
-def _body_file_rules(lib_dir: Path) -> tuple[Callable[[str], bool], Callable[..., str]]:
+def _body_file_rules(lib_dir: Path) -> tuple[Callable[[str], bool], Callable[..., str]] | None:
     """Load the github skill's body-file containment helpers from ``lib_dir``.
 
     The import is scoped: ``sys.path`` is left as this function found it.
 
     Returns:
-        ``is_allowed_body_file_path`` and ``read_body_file_text`` from the shared validation module.
+        ``is_allowed_body_file_path`` and ``read_body_file_text`` from the shared validation
+        module, or None after printing why the module does not load.
     """
     saved = list(sys.path)
     sys.path.insert(0, str(lib_dir))
     try:
         validation = importlib.import_module("github_core.validation")
+    except ImportError as exc:
+        print(f"cannot load github_core.validation from {lib_dir}: {exc}", file=sys.stderr)
+        return None
     finally:
         sys.path[:] = saved
     return validation.is_allowed_body_file_path, validation.read_body_file_text
@@ -248,15 +330,17 @@ def _read_body(path: str) -> str | None:
         The body text, or None after printing why the file cannot be used.
     """
     lib_dir = _lib_dir()
-    if not lib_dir.is_dir():
+    if lib_dir is None:
         print(
-            f"lib directory not found: {lib_dir}. Set COPILOT_PLUGIN_ROOT or CLAUDE_PLUGIN_ROOT "
-            "to the plugin root, "
-            "or run from an ai-agents checkout.",
+            "lib/github_core not found under COPILOT_PLUGIN_ROOT, CLAUDE_PLUGIN_ROOT, or "
+            f"{PLUGIN_ROOT}. Set one of the variables to the ai-agents plugin root.",
             file=sys.stderr,
         )
         return None
-    is_allowed, read_text = _body_file_rules(lib_dir)
+    rules = _body_file_rules(lib_dir)
+    if rules is None:
+        return None
+    is_allowed, read_text = rules
     if not is_allowed(path):
         roots = "the repo root, a temp directory, or the git dir"
         print(f"body file must be under {roots}: {path}", file=sys.stderr)
@@ -275,6 +359,10 @@ def main(argv: list[str] | None = None, runner: Runner = default_runner) -> int:
     args: argparse.Namespace | int = parse_args(build_parser(), argv)
     if isinstance(args, int):
         return args
+    label_error = _source_label_error(args)
+    if label_error:
+        print(label_error, file=sys.stderr)
+        return EXIT_CONFIG
     body = _read_body(args.body_file)
     if body is None:
         return EXIT_CONFIG

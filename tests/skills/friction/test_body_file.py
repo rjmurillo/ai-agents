@@ -105,32 +105,78 @@ def test_reading_the_body_file_leaves_sys_path_as_it_was(tmp_path: Path) -> None
     expect_equal(sys.path, before)
 
 
-def test_a_plugin_root_without_a_lib_directory_is_a_config_error(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def _fake_lib_root(root: Path, validation_source: str) -> Path:
+    package = root / "lib" / "github_core"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "validation.py").write_text(validation_source, encoding="utf-8")
+    return root
+
+
+def _forget_github_core(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Load the real module first, so the teardown puts it back instead of leaving a fake.
+    expect_equal(file_with(tmp_path, FakeRunner(), "--dry-run"), 0)
+    for name in [m for m in sys.modules if m == "github_core" or m.startswith("github_core.")]:
+        monkeypatch.delitem(sys.modules, name)
+
+
+REFUSE_ALL = (
+    "def is_allowed_body_file_path(path):\n"
+    "    return False\n"
+    "def read_body_file_text(path, base=None, *, allow_git_dir=False):\n"
+    "    raise OSError('unreachable')\n"
+)
+
+
+@pytest.mark.parametrize("made", ["other-plugin", "other-plugin/lib"])
+def test_a_plugin_root_without_github_core_falls_back_to_the_scripts_own_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, made: str
 ) -> None:
-    empty_root = tmp_path / "plugin"
-    empty_root.mkdir()
-    monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(empty_root))
+    other_plugin = tmp_path / "other-plugin"
+    (tmp_path / made).mkdir(parents=True)
+    monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(other_plugin))
     runner = FakeRunner()
-    expect_equal(file_with(tmp_path, runner), 2)
-    expect_equal(runner.calls, [])
-    err = capsys.readouterr().err
-    expect(f"lib directory not found: {empty_root / 'lib'}" in err, err)
-    expect("CLAUDE_PLUGIN_ROOT" in err, err)
+    expect_equal(file_with(tmp_path, runner), 0)
+    expect("new_issue.py" in runner.scripts(), "the issue was not created")
 
 
 def test_the_copilot_plugin_root_is_read_before_the_claude_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    empty_root = tmp_path / "copilot-plugin"
-    empty_root.mkdir()
-    monkeypatch.setenv("COPILOT_PLUGIN_ROOT", str(empty_root))
+    _forget_github_core(tmp_path, monkeypatch)
+    copilot_root = _fake_lib_root(tmp_path / "copilot-plugin", REFUSE_ALL)
+    monkeypatch.setenv("COPILOT_PLUGIN_ROOT", str(copilot_root))
     monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(gh_runner.PLUGIN_ROOT))
     runner = FakeRunner()
     expect_equal(file_with(tmp_path, runner), 2)
     expect_equal(runner.calls, [])
+    expect("body file must be under" in capsys.readouterr().err, "the Copilot root was not used")
+
+
+def test_no_root_with_github_core_is_a_config_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(file_issue, "PLUGIN_ROOT", tmp_path / "no-plugin")
+    runner = FakeRunner()
+    expect_equal(file_with(tmp_path, runner), 2)
+    expect_equal(runner.calls, [])
     err = capsys.readouterr().err
-    expect(f"lib directory not found: {empty_root / 'lib'}" in err, err)
+    expect("lib/github_core not found" in err, err)
+    expect("COPILOT_PLUGIN_ROOT" in err and "CLAUDE_PLUGIN_ROOT" in err, err)
+
+
+def test_a_github_core_that_does_not_import_is_a_config_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _forget_github_core(tmp_path, monkeypatch)
+    broken = _fake_lib_root(tmp_path / "broken-plugin", "raise ImportError('broken lib')\n")
+    monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(broken))
+    before = list(sys.path)
+    runner = FakeRunner()
+    expect_equal(file_with(tmp_path, runner), 2)
+    expect_equal(runner.calls, [])
+    expect("cannot load github_core.validation" in capsys.readouterr().err, "no load error")
+    expect_equal(sys.path, before)
 
 
 def test_the_plugin_root_variable_names_the_lib_directory_to_load(

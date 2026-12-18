@@ -14,7 +14,7 @@ import argparse
 import json
 import re
 import sys
-from datetime import datetime
+from datetime import UTC, datetime
 from fractions import Fraction
 from pathlib import Path
 from typing import NamedTuple
@@ -58,13 +58,22 @@ _REQUIRED_LINES = (
     _COST_CLOSING,
     _COUNT_LINE,
 )
+_ISSUE_REF = r"(?:#\d+|https?://\S+/(?:issues|pull)/\d+)"
 _BLOCKER_PROSE = re.compile(
-    r"^\s*[-*]?\s*(blocked by|depends on|blocking|blocks)\b[^\n]*#\d+", re.IGNORECASE
+    rf"^\s*[-*]?\s*(blocked by|depends on|blocking|blocks)\b[^\n]*{_ISSUE_REF}", re.IGNORECASE
 )
 _HTML_STATE = re.compile(r"blocked|attempt|state", re.IGNORECASE)
 # One comment span, across lines. An unterminated opener runs to the end of the body, as a renderer reads it.
-_HTML_COMMENT = re.compile(r"<!--(.*?)(?:-->|\Z)", re.DOTALL)
-_IDENTITY_LINE = re.compile(r"^\s*<!--\s*friction-key:.*-->\s*$")
+_HTML_COMMENT = re.compile(r"<!--(.*?)(-->|\Z)", re.DOTALL)
+_IDENTITY_SPAN = re.compile(r"\s*friction-key:[^\n]*")
+# A traceable reference: a URL, an issue number, a backticked id or path, a commit hash, or a
+# line labeled as one ("- trace: abc123", "- run id: 42").
+_REFERENCE = re.compile(
+    r"https?://\S+|(?<![\w&])#\d+\b|`[^`\s][^`]*`|(?<![\w/.-])(?=[0-9a-f]*\d)[0-9a-f]{7,40}(?![\w/.-])"
+    r"|^- (?:trace(?: id)?|trace_id|run(?: id| url)?|run_id|session(?: id)?|record ids?"
+    r"|link|url|issue|pr|commit|log|file):\s*\S",
+    re.IGNORECASE,
+)
 _ROUND_HALF = Fraction(1, 2)
 _ROUND_TENTH = Fraction(1, 20)
 
@@ -97,22 +106,37 @@ def _nonblank(lines: list[str]) -> list[str]:
     return [line.strip() for line in lines if line.strip()]
 
 
-def _is_iso_8601(value: str) -> bool:
-    # ``Z`` is spelled out because ``fromisoformat`` accepts it only from Python 3.11.
+def _parse_iso(value: str) -> datetime | None:
+    """Parse an ISO-8601 date or timestamp on one time basis (a value with no zone is UTC).
+
+    ``Z`` is spelled out because ``fromisoformat`` accepts it only from Python 3.11.
+
+    Returns:
+        An aware datetime, or None when ``value`` is not ISO-8601.
+    """
     text = value[:-1] + "+00:00" if value.endswith("Z") else value
     try:
-        datetime.fromisoformat(text)
+        parsed = datetime.fromisoformat(text)
     except ValueError:
-        return False
-    return True
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def _check_window(body: str) -> list[str]:
     match = _HEADER_WINDOW.search(body)
     if not match:
         return ["missing line: Scan window: <ISO-8601> to <ISO-8601>."]
-    bad = [value for value in match.groups() if not _is_iso_8601(value)]
-    return [f"Scan window value is not an ISO-8601 timestamp: {value}" for value in bad]
+    start_text, end_text = match.groups()
+    parsed = [_parse_iso(start_text), _parse_iso(end_text)]
+    errors = [
+        f"Scan window value is not an ISO-8601 timestamp: {text}"
+        for text, value in zip((start_text, end_text), parsed, strict=True)
+        if value is None
+    ]
+    start, end = parsed
+    if start and end and end < start:
+        errors.append(f"Scan window ends before it starts: {start_text} to {end_text}")
+    return errors
 
 
 def _check_header(body: str) -> list[str]:
@@ -232,12 +256,16 @@ def _rate_errors(failed: int, total: int, rate: str) -> list[str]:
     match = _RATE.match(rate)
     if not match:
         return ["failure_rate must look like '<failed>/<total> (<pct>%)'"]
-    rate_failed, rate_total, pct_text = int(match.group(1)), int(match.group(2)), match.group(3)
+    pct_text = match.group(3)
+    try:
+        # CPython raises ValueError for a number past its digit limit, even after _RATE matched.
+        rate_failed, rate_total, pct = int(match.group(1)), int(match.group(2)), Fraction(pct_text)
+    except ValueError:
+        return ["failure_rate holds a number too large to read"]
     if (rate_failed, rate_total) != (failed, total):
         mismatch = f"failure_rate {rate_failed}/{rate_total} does not match "
         return [mismatch + f"failed_runs {failed} and total_runs {total}"]
     exact = Fraction(100 * failed, total)
-    pct = Fraction(pct_text)
     limit = _ROUND_TENTH if "." in pct_text else _ROUND_HALF
     if abs(pct - exact) > limit:
         return [f"failure_rate pct {pct_text} is not round(100*{failed}/{total})"]
@@ -279,8 +307,10 @@ def _check_evidence(sections: dict[str, list[str]], *, cost_unmeasured: bool) ->
         *_repeated_counts(lines),
         *_check_counts(counts, cost_unmeasured=cost_unmeasured),
     ]
-    if not others:
-        errors.append("Evidence needs at least one more line: trace id, run URL, or link")
+    if not any(_REFERENCE.search(line) for line in others):
+        errors.append(
+            "Evidence needs at least one more line with a trace id, run URL, issue number, or link"
+        )
     return errors
 
 
@@ -292,28 +322,43 @@ def _check_root_cause(sections: dict[str, list[str]]) -> list[str]:
     return []
 
 
+def _target_of(line: str) -> str | None:
+    # The fix target a line names, with an optional list bullet, or None for any other line.
+    text = re.sub(r"^[-*]\s+", "", line)
+    return next((t for t in FIX_TARGETS if text.startswith(f"{t}: ")), None)
+
+
 def _check_fix_target(sections: dict[str, list[str]]) -> list[str]:
     if "Fix target" not in sections:
         return ["missing section: ## Fix target"]
     lines = _nonblank(sections["Fix target"])
     first = lines[0] if lines else ""
-    for target in FIX_TARGETS:
-        if first.startswith(f"{target}: ") and first[len(target) + 2 :].strip():
-            return []
-    return [f"Fix target must be '<target>: <detail>' with target one of: {', '.join(FIX_TARGETS)}"]
+    shape = f"Fix target must be '<target>: <detail>' with target one of: {', '.join(FIX_TARGETS)}"
+    if not any(first.startswith(f"{t}: ") and first[len(t) + 2 :].strip() for t in FIX_TARGETS):
+        return [shape]
+    # The section reads as one target. A second entry, in the same section or merged in from
+    # a repeated heading, would leave the parsers to pick one.
+    extra = [line for line in lines[1:] if _target_of(line)]
+    if extra:
+        return [f"Fix target names more than one target, keep one: {extra[0]}"]
+    return []
 
 
 def _check_native_state(body: str) -> list[str]:
-    lines = [line for line in body.splitlines() if not _IDENTITY_LINE.match(line)]
     errors = [
         f"blocker or dependency recorded as prose ({NATIVE_STATE_ERROR}): {line.strip()}"
-        for line in lines
+        for line in body.splitlines()
         if _BLOCKER_PROSE.match(line)
     ]
     # Only text inside a comment span counts, so prose that says "state" beside a source
-    # marker passes, and a state word on the line after "<!--" does not.
-    for span in _HTML_COMMENT.finditer("\n".join(lines)):
-        if _HTML_STATE.search(span.group(1)):
+    # marker passes, and a state word on the line after "<!--" does not. Each span is checked
+    # alone: the one-line, closed friction-key span is exempt, and a state comment next to it
+    # is not.
+    for span in _HTML_COMMENT.finditer(body):
+        inner, closer = span.groups()
+        if closer and _IDENTITY_SPAN.fullmatch(inner):
+            continue
+        if _HTML_STATE.search(inner):
             shown = " ".join(span.group(0).split())
             errors.append(f"HTML comment holds a state word ({NATIVE_STATE_ERROR}): {shown}")
     return errors

@@ -26,6 +26,7 @@ EXIT_CONFIG = 2
 EXIT_EXTERNAL = 3
 EXIT_AUTH = 4
 LAUNCHER_ERROR_PREFIX = "ptk_run:"
+ISSUE_STATES = frozenset({"OPEN", "CLOSED"})
 ISSUE_SCRIPT_DIR = "skills/github/scripts/issue"
 SCRIPT_CONTEXT = "get_issue_context.py"
 SCRIPT_RELATIONSHIPS = "get_issue_relationships.py"
@@ -33,6 +34,9 @@ SCRIPT_NEW_ISSUE = "new_issue.py"
 SCRIPT_SET_LABELS = "set_issue_labels.py"
 # This file is <root>/skills/friction/scripts/gh_runner.py, so the github skill sits beside it.
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
+
+# What json.loads can return. The shape checks below take it so a bad value is a typed input.
+JsonValue = dict[str, "JsonValue"] | list["JsonValue"] | str | int | float | bool | None
 
 
 class Node(TypedDict):
@@ -61,25 +65,28 @@ Runner = Callable[[str, Sequence[str]], RunResult]
 
 
 class GithubScriptError(RuntimeError):
-    """A github skill script failed. ``code`` is the exit code to return.
+    """A github skill script failed. ``code`` is the exit code to return."""
 
-    ``created`` is the number of an issue the failed script reports it created, or None.
-    ``uncertain`` is True when that number is only a candidate (a timed-out create).
+    def __init__(self, script: str, detail: str, code: int) -> None:
+        super().__init__(f"{script}: {detail}")
+        self.code = code
+
+
+class CreateFailedError(GithubScriptError):
+    """``new_issue.py`` failed, and the issue may exist anyway.
+
+    ``created`` is the number the error envelope named in ``issue_number``: the issue exists
+    and a later step of the script (its milestone or label step) failed. ``existing`` is the
+    number it named in ``existing_issue`` (an issue with the same title, created after the
+    request started). With neither, the create outcome is unknown.
     """
 
     def __init__(
-        self,
-        script: str,
-        detail: str,
-        code: int,
-        created: int | None = None,
-        *,
-        uncertain: bool = False,
+        self, script: str, detail: str, code: int, existing: int | None, created: int | None = None
     ) -> None:
-        super().__init__(f"{script}: {detail}")
-        self.code = code
+        super().__init__(script, detail, code)
+        self.existing = existing
         self.created = created
-        self.uncertain = uncertain
 
 
 def parse_args(parser: argparse.ArgumentParser, argv: list[str] | None) -> argparse.Namespace | int:
@@ -158,56 +165,14 @@ def _parse_data(script: str, text: str) -> Data:
     except (json.JSONDecodeError, KeyError, TypeError) as exc:
         detail = f"printed no usable envelope: {text.strip()[:300]}"
         raise GithubScriptError(script, detail, EXIT_EXTERNAL) from exc
-    if not success:
+    # "false" is a nonempty string and truthy: only the JSON literal true is a success.
+    if json.dumps(success) != "true":
         detail = f"reported failure: {text.strip()[:300]}"
         raise GithubScriptError(script, detail, EXIT_EXTERNAL)
+    if not isinstance(data, dict):
+        detail = f"answered success with Data that is not an object: {text.strip()[:300]}"
+        raise GithubScriptError(script, detail, EXIT_EXTERNAL)
     return cast("Data", data)
-
-
-class CreatedIssue(NamedTuple):
-    number: int
-    uncertain: bool
-
-
-def _issue_number(value: int | str | None) -> int | None:
-    # A bool, a zero, a negative, a float, and a non-number all read as none.
-    text = str(value)
-    if not (text.isascii() and text.isdecimal()):
-        return None
-    return int(text) or None
-
-
-def _envelope_data(text: str) -> dict:
-    # The Data object of an envelope in text, or an empty dict.
-    try:
-        data = json.loads(text)["Data"]
-    except (ValueError, KeyError, TypeError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def _created_in(text: str) -> CreatedIssue | None:
-    data = _envelope_data(text)
-    sure = _issue_number(data.get("issue_number"))
-    if sure is not None:
-        return CreatedIssue(sure, uncertain=False)
-    candidate = data.get("existing_issue")
-    number = _issue_number(candidate.get("number") if isinstance(candidate, dict) else candidate)
-    return CreatedIssue(number, uncertain=True) if number is not None else None
-
-
-def _created_issue(result: RunResult) -> CreatedIssue | None:
-    """Find the issue a failed ``new_issue.py`` run says exists, in its failure envelope.
-
-    ``Data.issue_number`` names an issue created before a later step failed (the label or
-    milestone step). ``Data.existing_issue`` names an issue a timed-out create may have made,
-    so it is only a candidate. Output that is not an envelope with either field reads as none.
-
-    Returns:
-        The issue and whether it is only a candidate, or None when the output names none.
-    """
-    found = [_created_in(text) for text in (result.stdout, result.stderr)]
-    return next((issue for issue in found if issue), None)
 
 
 def call_json(runner: Runner, script: str, args: Sequence[str]) -> Data:
@@ -217,20 +182,14 @@ def call_json(runner: Runner, script: str, args: Sequence[str]) -> Data:
         The ``Data`` object of the skill envelope, typed to the fields this skill reads.
 
     Raises:
-        GithubScriptError: non-zero exit, unparseable output, or ``Success`` false.
+        GithubScriptError: non-zero exit, unparseable output, ``Success`` other than the
+            boolean true, or ``Data`` that is not an object.
     """
     result = runner(script, [*args, "--output-format", "json"])
     if result.returncode != 0:
         output = (result.stderr or result.stdout).strip()
         detail = f"exited {result.returncode}: {output}"
-        created = _created_issue(result)
-        raise GithubScriptError(
-            script,
-            detail,
-            _failure_code(result),
-            created.number if created else None,
-            uncertain=bool(created and created.uncertain),
-        )
+        raise GithubScriptError(script, detail, _failure_code(result))
     return _parse_data(script, result.stdout)
 
 
@@ -261,10 +220,78 @@ def read_context(runner: Runner, scope: Sequence[str]) -> IssueContext:
     """
     context = call_json(runner, SCRIPT_CONTEXT, scope)
     try:
-        return IssueContext([str(name) for name in context["labels"]], str(context["state"]))
-    except (KeyError, TypeError) as exc:
+        labels, state = context["labels"], context["state"]
+    except KeyError as exc:
         detail = f"unexpected response shape: {exc!r}"
         raise GithubScriptError(SCRIPT_CONTEXT, detail, EXIT_EXTERNAL) from exc
+    # A string would iterate as characters, and a state outside the two values would
+    # classify the issue wrongly, so both fail instead of reading as a state.
+    if not isinstance(labels, list) or not all(isinstance(name, str) for name in labels):
+        detail = f"unexpected response shape: labels is not a list of strings: {labels!r:.200}"
+        raise GithubScriptError(SCRIPT_CONTEXT, detail, EXIT_EXTERNAL)
+    if not isinstance(state, str) or state not in ISSUE_STATES:
+        detail = f"unexpected response shape: state is not OPEN or CLOSED: {state!r:.80}"
+        raise GithubScriptError(SCRIPT_CONTEXT, detail, EXIT_EXTERNAL)
+    return IssueContext(list(labels), state)
+
+
+def _json_integer(value: JsonValue) -> int | None:
+    """Read ``value`` as a JSON integer token.
+
+    A bool serializes as ``true`` or ``false`` and a float keeps its point, so neither
+    is read as an issue number or a count.
+
+    Returns:
+        The integer, or None when the JSON token is not an integer.
+    """
+    token = json.dumps(value)
+    return int(token) if token.removeprefix("-").isdigit() else None
+
+
+def _issue_number(value: JsonValue, what: str) -> int:
+    number = _json_integer(value)
+    if number is None or number < 1:
+        message = f"{what} is not a positive whole number: {value!r:.40}"
+        raise ValueError(message)
+    return number
+
+
+def _relation(node: Node | JsonValue) -> Relation:
+    if not isinstance(node, dict):
+        message = f"blocker is not an object: {node!r:.80}"
+        raise TypeError(message)
+    state = node.get("state")
+    if not isinstance(state, str) or state not in ISSUE_STATES:
+        message = f"blocker state is not OPEN or CLOSED: {state!r:.40}"
+        raise ValueError(message)
+    return Relation(_issue_number(node.get("number"), "blocker number"), state)
+
+
+def _blocked_by(data: Data) -> tuple[list[Relation], int]:
+    # The blockers read, and the count the script says exist.
+    raw = data.get("blocked_by")
+    if not isinstance(raw, list):
+        message = f"blocked_by is not a list: {raw!r:.80}"
+        raise TypeError(message)
+    blocked = [_relation(node) for node in raw]
+    if "blocked_by_total" not in data:
+        return blocked, len(blocked)
+    raw_total = data["blocked_by_total"]
+    total = _json_integer(raw_total)
+    if total is None or total < 0:
+        message = f"blocked_by_total is not a whole number of 0 or more: {raw_total!r:.40}"
+        raise ValueError(message)
+    return blocked, total
+
+
+def _parent_number(data: Data) -> int | None:
+    if "parent" not in data or data["parent"] is None:
+        return None
+    found = data["parent"]
+    if not isinstance(found, dict):
+        message = f"parent is not an object: {found!r:.80}"
+        raise TypeError(message)
+    return _issue_number(found.get("number"), "parent number")
 
 
 def read_relationships(runner: Runner, scope: Sequence[str]) -> Relationships:
@@ -284,17 +311,45 @@ def read_relationships(runner: Runner, scope: Sequence[str]) -> Relationships:
     """
     data = call_json(runner, SCRIPT_RELATIONSHIPS, scope)
     try:
-        blocked = [Relation(int(n["number"]), str(n["state"])) for n in data["blocked_by"]]
-        found_parent = data.get("parent")
-        parent = int(found_parent["number"]) if found_parent else None
-        total = int(data["blocked_by_total"]) if "blocked_by_total" in data else len(blocked)
-    except (KeyError, TypeError, ValueError) as exc:
+        blocked, total = _blocked_by(data)
+        parent = _parent_number(data)
+    except (TypeError, ValueError) as exc:
         detail = f"unexpected response shape: {exc!r}"
         raise GithubScriptError(SCRIPT_RELATIONSHIPS, detail, EXIT_EXTERNAL) from exc
     if total != len(blocked):
         detail = f"read {len(blocked)} of {total} blockers: the list is truncated"
         raise GithubScriptError(SCRIPT_RELATIONSHIPS, detail, EXIT_EXTERNAL)
     return Relationships(blocked, parent)
+
+
+def _existing_issue(text: str) -> int | None:
+    """Read ``existing_issue`` from an error envelope, as ``new_issue.py`` writes it on a timeout.
+
+    The envelope is ``{"Success": false, "Data": {"existing_issue": {"number": N, ...}}, ...}``.
+
+    Returns:
+        The issue number, or None when the text holds no valid one.
+    """
+    try:
+        found = json.loads(text)["Data"]["existing_issue"]["number"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return None
+    number = _json_integer(found)
+    return number if number is not None and number > 0 else None
+
+
+def _created_issue(text: str) -> int | None:
+    """Read ``issue_number`` from an error envelope, as ``new_issue.py`` writes it after the create.
+
+    Returns:
+        The issue number, or None when the text holds no valid one.
+    """
+    try:
+        found = json.loads(text)["Data"]["issue_number"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return None
+    number = _json_integer(found)
+    return number if number is not None and number > 0 else None
 
 
 def create_issue(runner: Runner, args: Sequence[str]) -> int:
@@ -304,13 +359,22 @@ def create_issue(runner: Runner, args: Sequence[str]) -> int:
         The new issue number.
 
     Raises:
-        GithubScriptError: the script failed or answered in an unexpected shape. Its
-            ``created`` is set when the failure envelope names an issue that exists.
+        CreateFailedError: the script exited non-zero. ``existing`` holds the issue its
+            error envelope named (``created`` or ``existing``), so a caller can report it and
+            avoid a duplicate create.
+        GithubScriptError: the script answered in an unexpected shape.
     """
-    created = call_json(runner, SCRIPT_NEW_ISSUE, args)
+    result = runner(SCRIPT_NEW_ISSUE, [*args, "--output-format", "json"])
+    if result.returncode != 0:
+        output = (result.stderr or result.stdout).strip()
+        detail = f"exited {result.returncode}: {output}"
+        existing = _existing_issue(result.stdout)
+        made = _created_issue(result.stdout)
+        raise CreateFailedError(SCRIPT_NEW_ISSUE, detail, _failure_code(result), existing, made)
+    created = _parse_data(SCRIPT_NEW_ISSUE, result.stdout)
     try:
-        return int(created["number"])
-    except (KeyError, TypeError, ValueError) as exc:
+        return _issue_number(created.get("number"), "created issue number")
+    except (TypeError, ValueError) as exc:
         detail = f"unexpected response shape: {exc!r}"
         raise GithubScriptError(SCRIPT_NEW_ISSUE, detail, EXIT_EXTERNAL) from exc
 

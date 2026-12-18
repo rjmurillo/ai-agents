@@ -338,7 +338,8 @@ def _fix_detail(finding: Finding) -> str:
     # stops every filing in the cycle. A scorer stage can be blank, so fall back to
     # the finding's source and title.
     if finding.fix_detail.strip():
-        return finding.fix_detail
+        # One line: a second line that reads "<target>: ..." would name a second fix target.
+        return " ".join(finding.fix_detail.split())
     return " ".join(f"{finding.source}: {finding.title}".split()).rstrip(":").strip() or "unknown"
 
 
@@ -369,6 +370,10 @@ def issue_body(finding: Finding, window: tuple[str, str]) -> str:
     lines += [_count_line(name, val, finding) for name, val in others]
     if finding.ids:
         lines.append("- Record ids: " + ", ".join(f"`{i}`" for i in finding.ids))
+    else:
+        # Schema v1 needs one traceable reference. With no record id, the dedupe key is the
+        # handle that finds this finding again.
+        lines.append(f"- Finding key: `{finding.key}`")
     if finding.score:
         lines += ["", "## Scorer verdict", ""]
         lines += _verdict_lines(finding.score)
