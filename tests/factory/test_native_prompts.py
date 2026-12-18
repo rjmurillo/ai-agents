@@ -8,7 +8,7 @@ import pytest
 
 from scripts.factory.loop_config import load_blueprint
 from scripts.factory.loop_core import DEFAULT_BLUEPRINT
-from tests.factory.factory_helpers import check_contains, check_equal, check_flag
+from tests.factory.factory_helpers import check_contains, check_flag
 
 PROMPTS = DEFAULT_BLUEPRINT.parent / "prompts"
 STAGES = {stage["id"]: stage for stage in load_blueprint(DEFAULT_BLUEPRINT)["stages"]}
@@ -120,4 +120,4 @@ def test_no_prompt_uses_the_retired_attempt_marker(name: str) -> None:
 def test_no_stage_text_uses_the_retired_attempt_marker() -> None:
     joined = " ".join(_next(stage) for stage in STAGES)
     check_flag("attempt marker" in joined, "attempt marker", expected=False)
-    check_equal("unparsed" in joined, False, "unparsed")
+    check_flag("unparsed" in joined, "unparsed", expected=False)

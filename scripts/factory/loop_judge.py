@@ -147,8 +147,6 @@ def parse_judge_body(body: str, judge: JudgeFormat) -> JudgeParse:
         "evidence": list(_evidence(evidence_text)),
         "suspected_root_cause": _root_cause(sections.get("Suspected root cause", "")),
     }
-    if runs.runs is not None:
-        data["failed_runs"] = runs.runs
-    if total.runs is not None:
-        data["total_runs"] = total.runs
+    counts = {"failed_runs": runs.runs, "total_runs": total.runs}
+    data.update({key: value for key, value in counts.items() if value is not None})
     return JudgeParse(data, notes, [*cost_problems, *runs.problems, *total.problems])

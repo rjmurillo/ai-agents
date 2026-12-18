@@ -4,7 +4,7 @@ import pytest
 
 from scripts.factory import loop_gate
 from scripts.factory.loop_judge import parse_judge_body
-from tests.factory.factory_helpers import CONFIG, REAL_CONFIG, check_equal
+from tests.factory.factory_helpers import CONFIG, REAL_CONFIG, check_equal, check_flag
 
 JUDGE = REAL_CONFIG["judge_format"]
 BODY = """Friction class: `agent-tool`. Source: `actions`.
@@ -70,7 +70,7 @@ def test_the_canonical_total_key_wins_over_the_alias() -> None:
 
 def test_a_body_with_no_total_has_none() -> None:
     body = BODY.format(total="denials")
-    check_equal("total_runs" in parse_judge_body(body, JUDGE).data, False, "has total")
+    check_flag("total_runs" in parse_judge_body(body, JUDGE).data, "has total", expected=False)
 
 
 def test_a_total_that_is_not_a_whole_number_is_a_problem() -> None:

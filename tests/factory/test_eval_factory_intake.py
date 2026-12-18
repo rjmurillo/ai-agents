@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from scripts.eval import eval_factory_intake as runner
-from scripts.factory.loop_core import JsonObject
-from tests.factory.factory_helpers import check_equal
+from tests.factory.factory_helpers import check_equal, check_flag
+
+if TYPE_CHECKING:
+    from scripts.factory.loop_core import JsonObject
 
 SNAPSHOT = (
     Path(__file__).resolve().parents[2] / "evals/factory-intake/fixtures/snapshot-2026-12-18.json"
@@ -99,4 +101,4 @@ def test_an_unreadable_snapshot_exits_two(
     broken = tmp_path / "broken.json"
     broken.write_text("{", encoding="utf-8")
     check_equal(runner.main(["--snapshot", str(broken)]), 2, "broken")
-    check_equal("cannot read the snapshot" in capsys.readouterr().err, True, "message")
+    check_flag("cannot read the snapshot" in capsys.readouterr().err, "message", expected=True)

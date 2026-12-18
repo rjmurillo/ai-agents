@@ -85,7 +85,7 @@ def test_a_dry_run_plans_the_needs_format_label_and_changes_nothing(
     out = _run(["intake-sync", "--dry-run"], capsys)
     (action,) = _actions(out)
     check_equal([action["issue"], action["action"], action["label"]], [8200, "add", NEEDS], "plan")
-    check_equal(action["applied"], False, "applied")
+    check_flag(action["applied"], "applied", expected=False)
     check_contains(
         cast("str", action["comment"]),
         "## Evidence: failed_runs (or sessions, scored_sessions)",
@@ -110,8 +110,9 @@ def test_a_dry_run_plans_the_below_threshold_comment_with_count_and_gate(
     check_equal(calls.log, [], "calls")
 
 
+@pytest.mark.usefixtures("calls")
 def test_the_below_threshold_comment_gives_the_rate_when_the_total_is_known(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], calls: Calls
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     body = BELOW_BODY.replace("- sessions: 7 (w)", "- sessions: 3 (w)\n- total_runs: 10 (w)")
     _serve(monkeypatch, [_labeled(1, body, "friction")])
@@ -119,15 +120,17 @@ def test_the_below_threshold_comment_gives_the_rate_when_the_total_is_known(
     check_contains(cast("str", action["comment"]), "3 of 10 runs failed (30%)")
 
 
+@pytest.mark.usefixtures("calls")
 def test_a_label_that_matches_the_status_plans_nothing(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], calls: Calls
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _serve(monkeypatch, [_labeled(1, AUDIT_BODY, NEEDS), _labeled(2, BELOW_BODY, BELOW)])
     check_equal(_actions(_run(["intake-sync", "--dry-run"], capsys)), [], "actions")
 
 
+@pytest.mark.usefixtures("calls")
 def test_a_stale_label_is_planned_for_removal_without_a_comment(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], calls: Calls
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _serve(monkeypatch, [_labeled(1, READY_BODY, NEEDS, BELOW)])
     actions = _actions(_run(["intake-sync", "--dry-run"], capsys))
@@ -138,8 +141,9 @@ def test_a_stale_label_is_planned_for_removal_without_a_comment(
     )
 
 
+@pytest.mark.usefixtures("calls")
 def test_a_status_change_swaps_the_label(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], calls: Calls
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _serve(monkeypatch, [_labeled(1, BELOW_BODY, NEEDS)])
     actions = _actions(_run(["intake-sync", "--dry-run"], capsys))
@@ -183,8 +187,8 @@ def test_an_add_sets_the_label_then_posts_one_comment(
     out = _run(["intake-sync"], capsys)
     check_equal([kind for kind, _, _ in calls.log], ["add", "comment"], "order")
     check_equal(calls.log[0], ("add", 8200, NEEDS), "label call")
-    check_equal(_actions(out)[0]["applied"], True, "applied")
-    check_equal(out["dry_run"], False, "dry run")
+    check_flag(_actions(out)[0]["applied"], "applied", expected=True)
+    check_flag(out["dry_run"], "dry run", expected=False)
 
 
 def test_a_second_run_with_the_label_in_place_posts_nothing(
@@ -210,15 +214,15 @@ def test_a_removal_posts_no_comment(
 
 
 def test_mark_attempted_adds_the_attempted_label(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], calls: Calls
+    capsys: pytest.CaptureFixture[str], calls: Calls
 ) -> None:
     out = _run(["mark-attempted", "--issue", "8181"], capsys)
     check_equal(calls.log, [("add", 8181, ATTEMPTED_LABEL)], "calls")
-    check_equal(_actions(out)[0]["applied"], True, "applied")
+    check_flag(_actions(out)[0]["applied"], "applied", expected=True)
 
 
 def test_mark_attempted_dry_run_changes_nothing(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], calls: Calls
+    capsys: pytest.CaptureFixture[str], calls: Calls
 ) -> None:
     out = _run(["mark-attempted", "--issue", "8181", "--dry-run"], capsys)
     check_equal(calls.log, [], "calls")

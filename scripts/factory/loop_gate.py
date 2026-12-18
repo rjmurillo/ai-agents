@@ -43,14 +43,19 @@ def gate_path(failed_runs: int | None, total_runs: int | None, config: Config) -
         ``total_runs`` reaches ``min_rate_runs`` and ``failed_runs / total_runs`` reaches
         ``min_failure_rate``. Otherwise None. The count path wins when both hold.
     """
+    count_holds = failed_runs is not None and failed_runs >= config["min_failed_runs"]
+    paths = ((COUNT_PATH, count_holds), (RATE_PATH, _rate_holds(failed_runs, total_runs, config)))
+    return next((name for name, held in paths if held), None)
+
+
+def _rate_holds(failed_runs: int | None, total_runs: int | None, config: Config) -> bool:
     if failed_runs is None:
-        return None
-    if failed_runs >= config["min_failed_runs"]:
-        return COUNT_PATH
-    if total_runs is not None and total_runs >= config["min_rate_runs"]:
-        share = failed_runs / total_runs
-        return RATE_PATH if share >= config["min_failure_rate"] else None
-    return None
+        return False
+    return (
+        total_runs is not None
+        and total_runs >= config["min_rate_runs"]
+        and failed_runs / total_runs >= config["min_failure_rate"]
+    )
 
 
 def label_names(issue: Issue) -> set[str]:
@@ -77,5 +82,5 @@ def blocked_by_count(issue: Issue) -> int:
         The count, 0 when the summary is absent or malformed.
     """
     summary = issue.get("issue_dependencies_summary") or {}
-    count = summary.get("blocked_by", 0)
-    return count if isinstance(count, int) and not isinstance(count, bool) else 0
+    count = summary.get("blocked_by")
+    return count if isinstance(count, int) else 0

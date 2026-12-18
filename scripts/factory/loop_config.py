@@ -73,7 +73,12 @@ STATE_LABELS_SCHEMA: JsonObject = {
     "type": "object",
     "required": list(STATE_LABEL_KEYS),
     "additionalProperties": False,
-    "properties": {key: _TEXT for key in STATE_LABEL_KEYS},
+    "properties": {
+        "attempted": _TEXT,
+        "unmeasured": _TEXT,
+        "needs_format": _TEXT,
+        "below_threshold": _TEXT,
+    },
 }
 
 CONFIG_SCHEMA: JsonObject = {

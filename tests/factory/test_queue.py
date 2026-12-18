@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from scripts.factory import loop_queue
-from scripts.factory.loop_core import Json, JsonObject
 from tests.factory.factory_helpers import (
     ATTEMPTED_LABEL,
     CONFIG,
@@ -21,6 +20,10 @@ from tests.factory.factory_helpers import (
 )
 
 READY_BODY = "Failed runs: 20\nRetries: 1"
+
+
+if TYPE_CHECKING:
+    from scripts.factory.loop_core import Json, JsonObject
 
 
 def _body(raw_json: str) -> str:

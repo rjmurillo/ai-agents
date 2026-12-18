@@ -17,6 +17,7 @@ from tests.factory.factory_helpers import (
     CONFIG,
     REAL_CONFIG,
     check_equal,
+    check_flag,
     issue,
     printed,
 )
@@ -70,11 +71,11 @@ def _item(one: Issue, status: str) -> JsonObject:
     return cast("list[JsonObject]", queue[status])[0]
 
 
-def _summary(blocked_by: int, total: int | None = None) -> Json:
+def _summary(blocked_by: int, closed: int = 0) -> Json:
     return {
         "blocked_by": blocked_by,
         "blocking": 0,
-        "total_blocked_by": blocked_by if total is None else total,
+        "total_blocked_by": blocked_by + closed,
         "total_blocking": 0,
     }
 
@@ -93,11 +94,11 @@ def test_no_open_blocker_leaves_the_issue_on_the_normal_path() -> None:
 
 
 def test_a_closed_blocker_no_longer_blocks() -> None:
-    one = issue(1, READY_BODY, issue_dependencies_summary=_summary(0, total=1))
+    one = issue(1, READY_BODY, issue_dependencies_summary=_summary(0, closed=1))
     check_equal(_status_of(one), "ready", "status")
 
 
-@pytest.mark.parametrize("summary", [None, {}, {"blocked_by": "1"}, {"blocked_by": True}])
+@pytest.mark.parametrize("summary", [None, {}, {"blocked_by": "1"}, {"blocked_by": None}])
 def test_a_missing_or_malformed_summary_is_not_blocked(summary: Json) -> None:
     one = issue(1, READY_BODY, issue_dependencies_summary=summary)
     check_equal(_status_of(one), "ready", "status")
@@ -192,11 +193,13 @@ def test_a_bad_value_adds_the_parse_problem_to_the_missing_fields() -> None:
     body = '```friction-finding\n{"failed_runs": "many", "cost": {"retries": 1}}\n```\n'
     fields = cast("list[str]", _item(issue(1, body), "needs_format")["missing_fields"])
     check_equal(fields[0], MISSING_RUNS, "first field")
-    check_equal(len(fields) > 1, True, "parse problems follow")
+    check_flag(len(fields) > 1, "parse problems follow", expected=True)
 
 
 def test_only_a_needs_format_item_carries_missing_fields() -> None:
-    check_equal("missing_fields" in _item(issue(1, READY_BODY), "ready"), False, "ready item")
+    check_flag(
+        "missing_fields" in _item(issue(1, READY_BODY), "ready"), "ready item", expected=False
+    )
 
 
 # Unmeasured: the label or the body lines, before needs_format.

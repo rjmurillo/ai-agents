@@ -20,29 +20,27 @@ import inspect
 import json
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    from scripts.factory.loop_core import Issue, JsonObject
 
 ROOT = Path(__file__).resolve().parents[2]
 ATTEMPTED_LABEL = "friction:attempted"
 EXIT_OK = 0
 EXIT_CONFIG = 2
-Item = dict[str, Any]
+ROW_KEYS = ("status", "gate_path", "failed_runs", "total_runs", "missing_fields", "problems")
 
 
-def _labels(issue: dict[str, Any]) -> set[str]:
-    raw = issue.get("labels")
-    names = (
-        [entry.get("name") for entry in raw if isinstance(entry, dict)]
-        if isinstance(raw, list)
-        else []
-    )
+def _labels(issue: Issue) -> set[str]:
+    entries = cast("list[JsonObject]", issue.get("labels") or [])
+    names = [entry.get("name") for entry in entries]
     return {name for name in names if isinstance(name, str)}
 
 
-def _run_queue(snapshot: dict[str, Any]) -> dict[str, Any]:
+def _run_queue(snapshot: JsonObject) -> JsonObject:
     """Call ``build_queue`` of this checkout, with or without the comments argument.
 
     Returns:
@@ -56,32 +54,39 @@ def _run_queue(snapshot: dict[str, Any]) -> dict[str, Any]:
     issues = snapshot["issues"]
     parameters = inspect.signature(queue_module.build_queue).parameters
     if "comments_by_issue" in parameters:
-        comments = {int(key): value for key, value in snapshot["comments_by_issue"].items()}
-        return cast("dict[str, Any]", queue_module.build_queue(issues, comments, config))
-    return cast("dict[str, Any]", queue_module.build_queue(issues, config))
+        raw = cast("JsonObject", snapshot["comments_by_issue"])
+        comments = {int(key): value for key, value in raw.items()}
+        return cast("JsonObject", queue_module.build_queue(issues, comments, config))
+    return cast("JsonObject", queue_module.build_queue(issues, config))
 
 
-def summarize(snapshot: dict[str, Any]) -> dict[str, Any]:
+def _rows(queue: JsonObject) -> dict[int, JsonObject]:
+    """Index the queue items by issue number, with the fields the eval reports.
+
+    Returns:
+        One row per issue. A status that this checkout lacks is skipped.
+    """
+    return {
+        cast("int", item["issue"]): {
+            "status": status,
+            **{key: item.get(key) for key in ROW_KEYS[1:]},
+        }
+        for status, items in queue.items()
+        if isinstance(items, list)
+        for item in cast("list[JsonObject]", items)
+    }
+
+
+def summarize(snapshot: JsonObject) -> JsonObject:
     """Run the snapshot and describe the result.
 
     Returns:
         ``counts``, ``issues`` (one row per issue, by number), and ``comment_derived_states``.
     """
     queue = _run_queue(snapshot)
-    labels = {issue["number"]: _labels(issue) for issue in snapshot["issues"]}
-    rows: dict[int, Item] = {}
-    for status, items in queue.items():
-        if not isinstance(items, list):
-            continue
-        for item in items:
-            rows[item["issue"]] = {
-                "status": status,
-                "gate_path": item.get("gate_path"),
-                "failed_runs": item.get("failed_runs"),
-                "total_runs": item.get("total_runs"),
-                "missing_fields": item.get("missing_fields"),
-                "problems": item.get("problems"),
-            }
+    issues = cast("list[Issue]", snapshot["issues"])
+    labels = {issue.get("number"): _labels(issue) for issue in issues}
+    rows = _rows(queue)
     derived = [
         number
         for number, row in rows.items()
@@ -95,14 +100,14 @@ def summarize(snapshot: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def render_human(result: dict[str, Any]) -> str:
+def render_human(result: JsonObject) -> str:
     """Format the result as text.
 
     Returns:
         One count line and one line per issue.
     """
     lines = [f"counts: {json.dumps(result['counts'], sort_keys=True)}"]
-    issues = cast("dict[str, Item]", result["issues"])
+    issues = cast("dict[str, JsonObject]", result["issues"])
     for number, row in issues.items():
         parts = [f"{key}={row[key]}" for key in ("gate_path", "failed_runs", "total_runs")]
         lines.append(f"{number} {row['status']} {' '.join(parts)} missing={row['missing_fields']}")
@@ -125,7 +130,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     """
     args = _parse_args(argv)
     try:
-        snapshot = json.loads(args.snapshot.read_text(encoding="utf-8"))
+        snapshot = cast("JsonObject", json.loads(args.snapshot.read_text(encoding="utf-8")))
         result = summarize(snapshot)
     except (OSError, ValueError, KeyError) as error:
         print(f"error: cannot read the snapshot: {error}", file=sys.stderr)
