@@ -209,6 +209,37 @@ def codex_config(model: str, effort: str, endpoint: str) -> str:
     )
 
 
+class _SetupSteps:
+    """Run the Codex toolkit setup steps of one sandbox in the jail.
+
+    The steps run code of the export (`codex plugin add`, `install_agents.py`), so they get
+    the boundary of the run: the filesystem read-only, the hidden home, the sandbox writable,
+    no network (`--unshare-net`), and an environment that holds no provider key. Measured
+    on 2026-12-18 with codex-cli 0.179.0: the two `codex plugin` steps and `install_agents.py`
+    exit 0 in this jail.
+    """
+
+    def __init__(self, env: dict[str, str], root: Path, assets: Assets) -> None:
+        self._env = env
+        self._root = root
+        self._binds = jail_binds(assets, "toolkit")
+
+    def run(self, argv: list[str]) -> str:
+        """Run one step and return its standard output.
+
+        Returns:
+            The standard output of the step.
+        """
+        bin_dir = self._root / "bin"
+        space = JailSpace(
+            writable=self._root,
+            chdir=self._root,
+            locked=(bin_dir,) if bin_dir.is_dir() else (),
+        )
+        wrapped = jail_command(argv, self._binds, space, network=False)
+        return _run(wrapped, env=self._env, cwd=self._root)
+
+
 def codex_launch(spec: RunSpec, root: Path, assets: Assets) -> Launch:
     """Build the Codex launch for one arm. The toolkit arm installs the plugin first.
 
@@ -226,22 +257,21 @@ def codex_launch(spec: RunSpec, root: Path, assets: Assets) -> Launch:
         codex_config(spec.model, spec.effort, endpoint), encoding="utf-8"
     )
     env = base_env(root, assets, spec.ssh)
-    env.update({"CODEX_HOME": str(codex_home), PROVIDER_KEY_ENV: key})
+    env["CODEX_HOME"] = str(codex_home)
+    setup_env = dict(env)
+    env[PROVIDER_KEY_ENV] = key
     plugin_root: str | None = None
     if arm == "toolkit":
-        _run(["codex", "plugin", "marketplace", "add", str(assets.export)], env=env, cwd=root)
-        _run(["codex", "plugin", "add", f"{PLUGIN}@{CODEX_MARKETPLACE}"], env=env, cwd=root)
+        steps = _SetupSteps(setup_env, root, assets)
+        steps.run(["codex", "plugin", "marketplace", "add", str(assets.export)])
+        steps.run(["codex", "plugin", "add", f"{PLUGIN}@{CODEX_MARKETPLACE}"])
         cache = codex_home / "plugins" / "cache" / CODEX_MARKETPLACE / PLUGIN
         versions = sorted(p for p in cache.iterdir() if p.is_dir()) if cache.is_dir() else []
         if not versions:
             msg = f"codex plugin cache is empty: {cache}"
             raise HarnessError(msg)
         plugin_root = str(versions[-1])
-        _run(
-            [assets.python, "-I", str(versions[-1] / "install_agents.py"), "--user"],
-            env=env,
-            cwd=root,
-        )
+        steps.run([assets.python, "-I", str(versions[-1] / "install_agents.py"), "--user"])
     elif arm not in {"base", "aa"}:
         msg = f"unknown codex arm {arm}"
         raise HarnessError(msg)

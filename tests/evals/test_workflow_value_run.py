@@ -110,25 +110,32 @@ def test_codex_base_hides_the_key(tmp_path: Path, monkeypatch: Json) -> None:
 @pytest.mark.usefixtures("provider")
 def test_codex_toolkit_installs(tmp_path: Path, monkeypatch: Json) -> None:
     calls: list[list[str]] = []
+    envs: list[dict[str, str]] = []
 
-    def record(argv: list[str], **_kw: Json) -> str:
+    def record(argv: list[str], **kw: Json) -> str:
         calls.append(argv)
+        envs.append(kw["env"])
         return ""
 
     monkeypatch.setattr(arms, "_run", record)
+    monkeypatch.setattr(arms, "jail_binds", lambda *_a: [])
+    monkeypatch.setattr(shutil, "which", lambda _n: "/usr/bin/bwrap")
     version = tmp_path / "codex-home/plugins/cache/ai-agents/project-toolkit/1.0.0"
     version.mkdir(parents=True)
     out = arms.codex_launch(
         arms.RunSpec("toolkit", CODEX, "m", "P", "s"), tmp_path, _assets(tmp_path)
     )
-    verify_equal(
-        calls,
-        [
-            ["codex", "plugin", "marketplace", "add", str(tmp_path / "export")],
-            ["codex", "plugin", "add", "project-toolkit@ai-agents"],
-            [sys.executable, "-I", str(version / "install_agents.py"), "--user"],
-        ],
-    )
+    inner = [
+        ["codex", "plugin", "marketplace", "add", str(tmp_path / "export")],
+        ["codex", "plugin", "add", "project-toolkit@ai-agents"],
+        [sys.executable, "-I", str(version / "install_agents.py"), "--user"],
+    ]
+    verify_equal([argv[argv.index("--") + 1 :] for argv in calls], inner)
+    for argv in calls:
+        verify_equal(argv[0], "/usr/bin/bwrap")
+        verify("--unshare-net" in argv[: argv.index("--")], "a setup step keeps the network")
+    verify(all("WV_PROVIDER_KEY" not in env for env in envs), "a setup step holds the key")
+    verify_equal(out.env["WV_PROVIDER_KEY"], "tok-secret-1")
     verify_equal(out.plugin_root, str(version))
 
 
