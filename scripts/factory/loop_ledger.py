@@ -46,7 +46,8 @@ if TYPE_CHECKING:
     from scripts.factory.loop_core import Comment, CycleRecord, Issue
     from scripts.github_core.api import RepoInfo
 
-CYCLE_OUTCOMES = ("pr", "no-pr", "aborted", "error")
+RESUMED_OUTCOME = "resumed"
+CYCLE_OUTCOMES = ("pr", "no-pr", "aborted", "error", RESUMED_OUTCOME)
 CLAIM_MARKER = "<!-- factory-loop:claim -->"
 NO_POSITION = -1
 
@@ -78,6 +79,18 @@ RECORD_RULES: JsonObject = {
                 "required": ["outcome"],
             },
             "then": {"properties": {"prs": {"maxItems": 0}}},
+        },
+        {
+            "if": {"properties": {"outcome": {"const": RESUMED_OUTCOME}}, "required": ["outcome"]},
+            "then": {
+                "properties": {
+                    "prs": {"maxItems": 0},
+                    "worked": {"maxItems": 0},
+                    "shipped": {"maxItems": 0},
+                    "live_checked": {"maxItems": 0},
+                    "blocked": {"maxItems": 0},
+                }
+            },
         },
     ],
 }
@@ -231,8 +244,9 @@ def validate_cycle_record(record: Json, types: Mapping[str, Mapping[str, str]]) 
 
     Returns:
         The violations. Empty means valid. ``pr`` needs a non-empty ``prs``; ``no-pr``
-        and ``error`` need an empty one; a ``shipped`` entry needs a ``merged_at`` with a
-        timezone offset; ``cycle`` is at least 1; ``outcome`` is one of ``CYCLE_OUTCOMES``.
+        and ``error`` need an empty one; ``resumed`` needs every list empty; a
+        ``shipped`` entry needs a ``merged_at`` with a timezone offset; ``cycle`` is at
+        least 1; ``outcome`` is one of ``CYCLE_OUTCOMES``.
     """
     if "CycleRecord" not in types:
         return ["blueprint types.CycleRecord is missing"]
@@ -408,6 +422,9 @@ def _append_cycle(
     expected = cast("int", view.state["last_cycle"]) + 1
     if record["cycle"] != expected:
         message = f"record cycle {record['cycle']} must be last_cycle + 1 ({expected})"
+        raise LoopError(EXIT_LOGIC, message)
+    if record["outcome"] == RESUMED_OUTCOME and not view.state["abort"]:
+        message = "a resumed record needs a ledger that reports abort true"
         raise LoopError(EXIT_LOGIC, message)
     comment = render_cycle_comment(record, config["cycle_marker"])
     check_blocked(view.repo, record)
