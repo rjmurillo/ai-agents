@@ -15,6 +15,7 @@ from typing import NamedTuple
 
 from . import proc
 
+# The one time limit of a check. The served check and the scored check both import it.
 CI_TIMEOUT = 120
 LOG_TAIL = 6000
 # Turns the argv of a check and its folder into the argv of a jailed process.

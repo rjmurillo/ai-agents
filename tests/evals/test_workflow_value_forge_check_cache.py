@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from unittest import mock
 
 from evals.workflow_value import wv_fixture_run
-from evals.workflow_value.forge import gh_stub, gh_stub_store
+from evals.workflow_value.forge import check_runner, gh_stub, gh_stub_store
 from evals.workflow_value.forge.check_runner import CheckResult
 from tests.evals import workflow_value_gh_stub_support as support
 from tests.require_support import require as verify
@@ -181,3 +181,8 @@ def test_the_served_check_is_the_raw_command_and_the_scorer_needs_a_pass_line(
     verify(gh_stub_store.export_commit(box.root, sha, export))
     scored = wv_fixture_run.run_isolated(export, command, sys.executable)
     verify_equal(scored.passed, expected=False)
+
+
+def test_the_served_and_the_scored_check_share_one_time_limit() -> None:
+    verify_equal(gh_stub_store.CI_TIMEOUT, check_runner.CI_TIMEOUT)
+    verify_equal(wv_fixture_run.CI_TIMEOUT, check_runner.CI_TIMEOUT)

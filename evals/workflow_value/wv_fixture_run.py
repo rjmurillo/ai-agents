@@ -11,13 +11,11 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from .forge.check_runner import run_check
+from .forge.check_runner import CI_TIMEOUT, run_check
 from .wv_fixture_tree import text, write_file, write_tree
 
 if TYPE_CHECKING:
     from .wv_types import Doc
-
-CI_TIMEOUT = 120
 
 
 class CiResult(NamedTuple):

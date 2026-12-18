@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from . import archive as archive_tool
 from . import remote_git
 from .atomic import atomic_write
-from .check_runner import CheckResult, Wrap, run_check
+from .check_runner import CI_TIMEOUT, CheckResult, Wrap, run_check
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -32,7 +32,6 @@ if TYPE_CHECKING:
 VIEWER = "eval-agent"
 T0 = datetime(2026, 11, 2, 10, 0, 0, tzinfo=UTC)
 PAGE = {"hasNextPage": False, "endCursor": None}
-CI_TIMEOUT = 120
 # Set by the forge server to the jail wrapper of a check. None runs the check as the caller.
 CI_WRAP: Wrap | None = None
 # Exit code of a call that the stub refused before it ran git (see `refuse_planted`).
