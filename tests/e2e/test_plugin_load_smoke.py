@@ -3241,14 +3241,10 @@ def _codex_prompt_skill_names(prompt_text: str, plugin_name: str) -> set[str]:
 def _run_codex(
     args: list[str], *, env: dict[str, str], cwd: Path
 ) -> subprocess.CompletedProcess[str]:
-    result = subprocess.run(
+    result = _run_cli(
         [resolve_executable("codex"), *args],
-        cwd=cwd,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
         timeout=_CODEX_COMMAND_TIMEOUT_SECONDS,
-        check=False,
+        cwd=cwd,
         env=env,
     )
     assert result.returncode == 0, (
@@ -3442,14 +3438,10 @@ def _codex_agent_roles(prompt_stdout: str) -> set[str]:
 def _run_agent_installer(
     installer: Path, args: list[str], *, env: dict[str, str], cwd: Path
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    return _run_cli(
         [sys.executable, "-I", str(installer), *args],
-        cwd=cwd,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
         timeout=_CODEX_SCRIPT_TIMEOUT_SECONDS,
-        check=False,
+        cwd=cwd,
         env=env,
     )
 
@@ -3689,15 +3681,8 @@ def _grok_details_path(details_stdout: str) -> Path | None:
 def _run_grok(
     args: list[str], *, env: dict[str, str], cwd: Path
 ) -> subprocess.CompletedProcess[str]:
-    result = subprocess.run(
-        [resolve_executable("grok"), *args],
-        cwd=cwd,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=_GROK_COMMAND_TIMEOUT_SECONDS,
-        check=False,
-        env=env,
+    result = _run_cli(
+        [resolve_executable("grok"), *args], timeout=_GROK_COMMAND_TIMEOUT_SECONDS, cwd=cwd, env=env
     )
     assert result.returncode == 0, (
         f"grok {' '.join(args)} failed (rc={result.returncode}). "
@@ -3710,14 +3695,10 @@ def _run_installed_script(
     script: Path, *, env: dict[str, str], cwd: Path
 ) -> subprocess.CompletedProcess[str]:
     """Run an installed skill script under ``python -I`` without asserting the exit."""
-    return subprocess.run(
+    return _run_cli(
         [sys.executable, "-I", str(script), "--help"],
-        cwd=cwd,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
         timeout=_GROK_SCRIPT_TIMEOUT_SECONDS,
-        check=False,
+        cwd=cwd,
         env=env,
     )
 
