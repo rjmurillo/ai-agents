@@ -32,7 +32,9 @@ if TYPE_CHECKING:
     )
 
 DEFAULT_CONFIG = REPO_ROOT / ".project-toolkit" / "operations" / "friction-judge" / "config.json"
+LEDGER_MARKER = "<!-- friction-judge-ledger -->"
 LEDGER_BODY = (
+    f"{LEDGER_MARKER}\n"
     "Machine state for the friction judge (`scripts/friction_judge`). "
     "Each comment records one cycle as JSON: the scan window, the sources it read, "
     "the issues it filed, the scan cost, and the cadence decision. "

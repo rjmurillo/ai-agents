@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, Protocol, TypeAlias
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = REPO_ROOT / ".claude" / "skills" / "github" / "scripts"
 TIMEOUT_SECONDS = 300
+# The identity marker a judge issue body carries: a friction-key or the ledger marker.
+MARKER_RE = re.compile(r"<!-- [a-z][a-z-]*(?::[^>]*)? -->")
 
 
 class GitHubError(RuntimeError):
@@ -144,22 +147,29 @@ class GitHub:
         exists. ``set_issue_labels.py`` creates missing labels, so the first
         cycle in a repository works.
 
+        When the create times out, ``new_issue.py`` can name an issue with the
+        same title that appeared meanwhile. A title is not an identity, so the
+        candidate is used only when its body carries the first HTML-comment
+        marker of ``body_file`` (a ``friction-key`` or the ledger marker).
+
         Returns:
             The ``Data`` of ``new_issue.py``, which carries the issue number.
 
         Raises:
             LabelError: The issue exists but the labels did not apply:
                 ``set_labels`` failed, or the create timed out after GitHub made
-                an issue with this title.
-            GitHubError: No issue was created.
+                this issue, checked by its marker.
+            GitHubError: No issue was created, or a timeout candidate does not
+                carry the marker and so cannot be shown to be this issue.
         """
+        scrubbed = _scrubbed(body_file)
         try:
             created = self.call(
                 "issue/new_issue.py",
                 "--title",
                 scrub_home(title),
                 "--body-file",
-                str(_scrubbed(body_file)),
+                str(scrubbed),
                 "--source",
                 "agent",
                 "--blocked-by",
@@ -169,11 +179,18 @@ class GitHub:
             )
         except GitHubError as exc:
             candidate = exc.data.get("existing_issue")
-            if candidate and str(candidate.get("number", "")).isdigit():
-                number = int(candidate["number"])
-                message = f"issue #{number} may exist without labels: {exc}"
-                raise LabelError(number, message) from exc
-            raise
+            if not (candidate and str(candidate.get("number", "")).isdigit()):
+                raise
+            number = int(candidate["number"])
+            marker = MARKER_RE.search(scrubbed.read_text(encoding="utf-8"))
+            if marker is None or marker.group(0) not in self.issue_body(number):
+                message = (
+                    f"{exc}; candidate issue #{number} has the same title but not this "
+                    "issue's marker, so it is not reused. Check it before a retry."
+                )
+                raise GitHubError(message, script=exc.script) from exc
+            message = f"issue #{number} exists without labels: {exc}"
+            raise LabelError(number, message) from exc
         if labels:
             self.set_labels(int(created["number"]), labels)
         return created

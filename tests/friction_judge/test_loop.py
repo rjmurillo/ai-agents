@@ -97,7 +97,7 @@ def test_no_route_to_records_aborts(down: tuple[str, str]) -> None:
 def test_a_capped_read_counts_as_a_read_source() -> None:
     sources = {
         "hub": "unavailable: x",
-        "actions": "ok (history capped: .github/workflows/ci.yml)",
+        "actions": "ok (incomplete history: .github/workflows/ci.yml (page cap))",
         "transcripts": "ok",
     }
     decision = ledger.decide([], _current(sources=sources), CADENCE)

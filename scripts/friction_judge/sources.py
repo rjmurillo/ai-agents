@@ -86,19 +86,21 @@ def _failed_runs(gh: GitHub, start: datetime, branch: str, capped: list[str]) ->
         history = _runs_since(gh, start, branch, status)
         failed += history.runs
         if history.capped:
-            capped.append(f"{status} runs")
+            capped.append(f"{status} runs (page cap)")
     return failed
 
 
 def read_actions(config: Config, gh: GitHub, start: datetime, end: datetime) -> SourceResult:
     """Read workflows that keep failing on the default branch.
 
-    A workflow whose run history hits the page cap is not rated: a partial
-    history gives a wrong failure count and rate. The state names each capped
-    history, so the cycle record shows that the read was incomplete.
+    A workflow is not rated when its history is incomplete: the page cap
+    stopped the read, or a run stayed open longer than the paging slack, so
+    a run that started before the horizon can be missing. Either gives a wrong
+    failure count and rate. The state names each incomplete history, so the
+    cycle record shows it.
 
     Returns:
-        The red-workflow findings, and ``ok``, ``ok (history capped: ...)``,
+        The red-workflow findings, and ``ok``, ``ok (incomplete history: ...)``,
         or ``unavailable: <reason>``.
     """
     limits = config["thresholds"]
@@ -108,7 +110,10 @@ def read_actions(config: Config, gh: GitHub, start: datetime, end: datetime) -> 
     def completed_for(path: str) -> list[RunRow]:
         history = _runs_since(gh, start, branch, "completed", Path(path).name)
         if history.capped:
-            capped.append(path)
+            capped.append(f"{path} (page cap)")
+            return []
+        if actions.outlasts_slack(history.runs):
+            capped.append(f"{path} (a run stayed open over one day)")
             return []
         return history.runs
 
@@ -122,7 +127,7 @@ def read_actions(config: Config, gh: GitHub, start: datetime, end: datetime) -> 
     found = actions.red_workflow_findings(
         runs, start, end, limits["actions_min_failures"], limits["actions_min_failure_rate"]
     )
-    state = f"ok (history capped: {', '.join(capped)})" if capped else "ok"
+    state = f"ok (incomplete history: {', '.join(capped)})" if capped else "ok"
     return SourceResult(found, state)
 
 

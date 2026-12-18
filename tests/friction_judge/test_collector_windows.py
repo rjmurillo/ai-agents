@@ -162,7 +162,16 @@ def test_capped_history_is_not_rated_and_the_state_says_so() -> None:
     fake = FakeRuns(cast("list[RunRow]", dense))
     result = sources.read_actions(CONFIG, GitHub("o", "r", cast("Runner", fake)), START, END)
     expect_equal(result.findings, [])
-    expect_equal(result.state, f"ok (history capped: {PATH})")
+    expect_equal(result.state, f"ok (incomplete history: {PATH} (page cap))")
+
+
+def test_a_workflow_with_a_run_open_over_the_slack_is_not_rated() -> None:
+    runs = _hourly(_marked(range(60), "failure"))
+    runs[70] = {**runs[70], "created_at": _stamp(START - timedelta(days=3))}
+    fake = FakeRuns(runs)
+    result = sources.read_actions(CONFIG, GitHub("o", "r", cast("Runner", fake)), START, END)
+    expect_equal(result.findings, [])
+    expect_equal(result.state, f"ok (incomplete history: {PATH} (a run stayed open over one day))")
 
 
 def _run(created: str, finished: str, conclusion: str, number: int) -> RunRow:

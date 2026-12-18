@@ -48,7 +48,9 @@ def fetch_runs_since(fetch_page: Callable[[int], list[RunRow]], start: datetime)
     ``RUN_COMPLETION_SLACK`` before ``start``, or after ``MAX_RUN_PAGES`` pages.
     A run created earlier than that horizon is not read, even when it finishes
     inside the window (for example, a run that waits days for an environment
-    approval). Such a run is rare and its loss can only hide a finding.
+    approval). A missed failure lowers the rate; a missed success raises it and
+    can make a finding. ``outlasts_slack`` finds the workflows where this can
+    happen, so the caller does not rate them.
 
     Returns:
         Every run on the pages read, and ``capped`` when the page cap stopped
@@ -62,6 +64,19 @@ def fetch_runs_since(fetch_page: Callable[[int], list[RunRow]], start: datetime)
         if len(rows) < RUN_PAGE_SIZE or min(_created(r) for r in rows) < horizon:
             return RunHistory(runs, capped=False)
     return RunHistory(runs, capped=True)
+
+
+def outlasts_slack(runs: list[RunRow]) -> bool:
+    """Whether any run stayed open longer than ``RUN_COMPLETION_SLACK``.
+
+    Such a workflow can have a run that started before the paging horizon and
+    finished inside the window, which the read misses. A history without one
+    can still miss such a run, but only one that no other read run resembles.
+
+    Returns:
+        True when a run's completion is more than the slack after its creation.
+    """
+    return any(completed_at(r) - _created(r) > RUN_COMPLETION_SLACK for r in runs)
 
 
 def runs_for_failing_workflows(

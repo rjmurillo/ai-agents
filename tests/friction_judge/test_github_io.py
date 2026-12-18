@@ -8,8 +8,9 @@ from typing import TYPE_CHECKING, NamedTuple, cast
 
 import pytest
 
+from scripts.friction_judge import cycle
 from scripts.friction_judge.findings import scrub_home
-from scripts.friction_judge.github_io import GitHub, GitHubError, LabelError
+from scripts.friction_judge.github_io import MARKER_RE, GitHub, GitHubError, LabelError
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
@@ -115,13 +116,39 @@ def test_create_failure_is_a_plain_github_error(body: Path) -> None:
     expect(not isinstance(caught.value, LabelError), "a create failure raised LabelError")
 
 
-def test_timed_out_create_with_a_candidate_names_the_issue_that_may_exist(body: Path) -> None:
-    timed_out = {"Success": False, "Error": "timed out", "Data": {"existing_issue": {"number": 77}}}
-    run = RecordingRunner({"new_issue.py": (3, cast("Envelope", timed_out))})
-    with pytest.raises(LabelError) as caught:
+MARKER = "<!-- friction-key: actions:red:ci -->"
+TIMED_OUT: Envelope = cast(
+    "Envelope",
+    {"Success": False, "Error": "timed out", "Data": {"existing_issue": {"number": 77}}},
+)
+
+
+@pytest.mark.parametrize(
+    ("candidate_body", "reused"),
+    [(f"{MARKER}\nbody", True), ("<!-- friction-key: actions:red:other -->", False)],
+)
+def test_a_timeout_candidate_is_reused_only_when_it_carries_the_marker(
+    tmp_path: Path, candidate_body: str, *, reused: bool
+) -> None:
+    body = tmp_path / "body.md"
+    body.write_text(f"{MARKER}\nci fails\n", encoding="utf-8")
+    run = RecordingRunner(
+        {
+            "new_issue.py": (3, TIMED_OUT),
+            "get_issue_context.py": _ok({"body": candidate_body}),
+        }
+    )
+    with pytest.raises(GitHubError) as caught:
         _new_issue(_github(run), body, ["friction"])
-    expect_equal(caught.value.number, 77)
-    expect_equal(len(run.calls), 1)
+    expect_equal(isinstance(caught.value, LabelError), reused)
+    expect_equal(len(run.calls), 2)
+
+
+def test_a_timeout_candidate_is_not_reused_for_a_body_without_a_marker(body: Path) -> None:
+    run = RecordingRunner({"new_issue.py": (3, TIMED_OUT), "get_issue_context.py": _ok({})})
+    with pytest.raises(GitHubError, match="not reused") as caught:
+        _new_issue(_github(run), body, ["friction"])
+    expect(not isinstance(caught.value, LabelError), "an unmarked candidate was reused")
 
 
 def test_title_signal_and_body_leave_without_home_directories(body: Path) -> None:
@@ -151,3 +178,7 @@ def test_comment_body_is_scrubbed(body: Path) -> None:
 )
 def test_home_shapes_are_replaced(text: str, expected: str) -> None:
     expect_equal(scrub_home(text), expected)
+
+
+def test_the_ledger_body_carries_an_identity_marker() -> None:
+    expect(MARKER_RE.search(cycle.LEDGER_BODY) is not None, "the ledger body has no marker")
