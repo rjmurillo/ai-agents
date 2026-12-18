@@ -209,15 +209,14 @@ def _fake_run(
     return run
 
 
-def test_ls_remote_runs_with_a_timeout_and_no_terminal_prompt(
+def test_ls_remote_runs_with_a_timeout_and_the_inherited_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     captured: dict[str, Json] = {}
     monkeypatch.setattr(mtm.subprocess, "run", _fake_run(captured))
     check_equal(loop_paths.remote_main_sha(tmp_path), SHA, "sha")
     check_equal(captured["timeout"], loop_paths.LS_REMOTE_TIMEOUT_SECONDS, "timeout")
-    env = cast("dict[str, str]", captured["env"])
-    check_equal(env["GIT_TERMINAL_PROMPT"], "0", "prompt switch")
+    check_equal(captured["env"], None, "inherited environment")
 
 
 def test_an_ls_remote_timeout_is_an_external_failure(

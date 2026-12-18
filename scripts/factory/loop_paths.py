@@ -25,7 +25,6 @@ checks run:
 
 from __future__ import annotations
 
-import os
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, TypedDict, cast
@@ -258,10 +257,7 @@ def remote_main_sha(cwd: Path) -> str:
     Raises:
         LoopError: Exit 3 when ls-remote fails, times out, or prints no matching commit.
     """
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-    result = git(
-        cwd, "ls-remote", REMOTE_NAME, REMOTE_BRANCH, env=env, timeout=LS_REMOTE_TIMEOUT_SECONDS
-    )
+    result = git(cwd, "ls-remote", REMOTE_NAME, REMOTE_BRANCH, timeout=LS_REMOTE_TIMEOUT_SECONDS)
     if result.returncode == GIT_TIMEOUT_RETURNCODE:
         message = f"git ls-remote timed out after {LS_REMOTE_TIMEOUT_SECONDS} seconds"
         raise LoopError(EXIT_EXTERNAL, message)
