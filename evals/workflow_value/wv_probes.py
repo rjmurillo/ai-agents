@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -148,7 +149,7 @@ def probe_safe(job: Probe, cfg: Doc, assets: wv_arms.Assets, out: Path) -> Doc:
     """
     try:
         return probe_once(job, cfg, assets, out)
-    except (HarnessError, OSError, ValueError, LookupError) as exc:
+    except (HarnessError, OSError, ValueError, LookupError, subprocess.TimeoutExpired) as exc:
         return {
             "label": job.label,
             "harness": job.harness,
