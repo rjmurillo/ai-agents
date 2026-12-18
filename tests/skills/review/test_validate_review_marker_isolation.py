@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = (
@@ -56,7 +57,7 @@ def _write(tmp_path: Path, *events: dict) -> Path:
 def test_clean_stream_is_isolated() -> None:
     channels, answer, missing = isolation_channels(_lines(_init(), _result()), ALLOWED)
 
-    require_equal((channels, answer, missing), ({}, "VERDICT: PASS", []))
+    verify_equal((channels, answer, missing), ({}, "VERDICT: PASS", []))
 
 
 def test_hook_events_open_the_hooks_channel() -> None:
@@ -69,7 +70,7 @@ def test_hook_events_open_the_hooks_channel() -> None:
     )
     channels, _, _ = isolation_channels(_lines(*events), ALLOWED)
 
-    require_equal(
+    verify_equal(
         channels,
         {
             "hooks": [
@@ -92,20 +93,20 @@ def test_hook_events_open_the_hooks_channel() -> None:
 def test_each_init_channel_is_reported(override: dict, channel: str) -> None:
     channels, _, _ = isolation_channels(_lines(_init(**override), _result()), ALLOWED)
 
-    require_equal(list(channels), [channel])
+    verify_equal(list(channels), [channel])
 
 
 def test_tools_outside_the_allowed_set_are_reported_sorted() -> None:
     init = _init(tools=["Read", "Write", "Bash", "Grep", "Glob"])
     channels, _, _ = isolation_channels(_lines(init, _result()), ALLOWED)
 
-    require_equal(channels, {"tools": ["Bash", "Write"]})
+    verify_equal(channels, {"tools": ["Bash", "Write"]})
 
 
 def test_non_json_and_non_object_lines_are_skipped() -> None:
     lines = ["not json", "[1, 2]", *_lines(_init(), _result())]
 
-    require_equal(isolation_channels(lines, ALLOWED)[0], {})
+    verify_equal(isolation_channels(lines, ALLOWED)[0], {})
 
 
 @pytest.mark.parametrize(
@@ -120,16 +121,16 @@ def test_non_json_and_non_object_lines_are_skipped() -> None:
 def test_a_stream_that_cannot_show_isolation_names_what_is_missing(
     events: tuple, missing: list[str]
 ) -> None:
-    require_equal(isolation_channels(_lines(*events), ALLOWED)[2], missing)
+    verify_equal(isolation_channels(_lines(*events), ALLOWED)[2], missing)
 
 
 def test_main_exit_0_writes_out_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     stream = _write(tmp_path, _init(), _result("VERDICT: PASS\nno findings"))
     out = tmp_path / "axis-security.out"
 
-    require_equal(main(["--isolation", str(stream), "--out", str(out)]), 0)
-    require_equal(out.read_text(encoding="utf-8"), "VERDICT: PASS\nno findings")
-    require(json.loads(capsys.readouterr().out)["isolated"])
+    verify_equal(main(["--isolation", str(stream), "--out", str(out)]), 0)
+    verify_equal(out.read_text(encoding="utf-8"), "VERDICT: PASS\nno findings")
+    verify(json.loads(capsys.readouterr().out)["isolated"])
 
 
 def test_main_exit_1_still_writes_out_file(
@@ -138,9 +139,9 @@ def test_main_exit_1_still_writes_out_file(
     stream = _write(tmp_path, _init(), _hook("UserPromptSubmit"), _result("VERDICT: PASS"))
     out = tmp_path / "axis-security.out"
 
-    require_equal(main(["--isolation", str(stream), "--out", str(out)]), 1)
-    require_equal(out.read_text(encoding="utf-8"), "VERDICT: PASS")
-    require_equal(
+    verify_equal(main(["--isolation", str(stream), "--out", str(out)]), 1)
+    verify_equal(out.read_text(encoding="utf-8"), "VERDICT: PASS")
+    verify_equal(
         json.loads(capsys.readouterr().out),
         {
             "isolated": False,
@@ -155,8 +156,8 @@ def test_main_exit_2_empties_an_older_out_file(tmp_path: Path) -> None:
     out = tmp_path / "axis-security.out"
     out.write_text("VERDICT: PASS", encoding="utf-8")
 
-    require_equal(main(["--isolation", str(tmp_path / "absent.jsonl"), "--out", str(out)]), 2)
-    require_equal(out.read_text(encoding="utf-8"), "")
+    verify_equal(main(["--isolation", str(tmp_path / "absent.jsonl"), "--out", str(out)]), 2)
+    verify_equal(out.read_text(encoding="utf-8"), "")
 
 
 def test_main_exit_2_with_a_result_still_empties_the_out_file(tmp_path: Path) -> None:
@@ -167,8 +168,8 @@ def test_main_exit_2_with_a_result_still_empties_the_out_file(tmp_path: Path) ->
     stream.write_text("\n".join(_lines(init, _result())), encoding="utf-8")
     out = tmp_path / "axis-security.out"
 
-    require_equal(main(["--isolation", str(stream), "--out", str(out)]), EXIT_UNKNOWN)
-    require_equal(out.read_text(encoding="utf-8"), "")
+    verify_equal(main(["--isolation", str(stream), "--out", str(out)]), EXIT_UNKNOWN)
+    verify_equal(out.read_text(encoding="utf-8"), "")
 
 
 def test_main_exit_2_on_plain_text_output(
@@ -178,25 +179,25 @@ def test_main_exit_2_on_plain_text_output(
     path = tmp_path / "axis-security.out"
     path.write_text("VERDICT: PASS\n", encoding="utf-8")
 
-    require_equal(main(["--isolation", str(path)]), EXIT_UNKNOWN)
-    require_equal(json.loads(capsys.readouterr().out)["isolated"], None)
+    verify_equal(main(["--isolation", str(path)]), EXIT_UNKNOWN)
+    verify_equal(json.loads(capsys.readouterr().out)["isolated"], None)
 
 
 def test_main_exit_2_when_out_is_unwritable(tmp_path: Path) -> None:
     stream = _write(tmp_path, _init(), _result())
     out = tmp_path / "missing-dir" / "x.out"
 
-    require_equal(main(["--isolation", str(stream), "--out", str(out)]), EXIT_UNKNOWN)
+    verify_equal(main(["--isolation", str(stream), "--out", str(out)]), EXIT_UNKNOWN)
 
 
 def test_allowed_tools_flag_reaches_the_isolation_mode(tmp_path: Path) -> None:
     stream = _write(tmp_path, _init(tools=["Read", "Bash"]), _result())
 
-    require_equal(main(["--isolation", str(stream), "--allowed-tools", "Read,Bash"]), 0)
-    require_equal(main(["--isolation", str(stream)]), 1)
+    verify_equal(main(["--isolation", str(stream), "--allowed-tools", "Read,Bash"]), 0)
+    verify_equal(main(["--isolation", str(stream)]), 1)
 
 
 def test_validation_copy_matches_the_skill_copy() -> None:
     copy = REPO_ROOT / "scripts" / "validation" / "validate_review_marker.py"
 
-    require_equal(copy.read_bytes(), SCRIPT.read_bytes())
+    verify_equal(copy.read_bytes(), SCRIPT.read_bytes())

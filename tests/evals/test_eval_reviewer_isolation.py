@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "eval" / "eval_reviewer_isolation.py"
@@ -47,14 +48,14 @@ OLD_DOC = f"""# x
 
 
 def test_extract_command_reads_the_old_command() -> None:
-    require_equal(ev.extract_command(OLD_DOC), OLD_COMMAND)
+    verify_equal(ev.extract_command(OLD_DOC), OLD_COMMAND)
 
 
 def test_extract_command_reads_the_current_document() -> None:
     command = ev.extract_command(ev.read_doc(None))
 
-    require(command.startswith("claude -p --safe-mode"), command)
-    require("--include-hook-events" in command, command)
+    verify(command.startswith("claude -p --safe-mode"), command)
+    verify("--include-hook-events" in command, command)
 
 
 @pytest.mark.parametrize(
@@ -72,7 +73,7 @@ def test_extract_command_refuses_a_document_without_the_command(doc: str) -> Non
 def test_build_argv_keeps_only_the_claude_call_and_adds_stream_flags() -> None:
     argv = ev.build_argv(OLD_COMMAND, PROMPT, "haiku")
 
-    require_equal(
+    verify_equal(
         argv,
         [
             "claude",
@@ -95,8 +96,8 @@ def test_build_argv_does_not_duplicate_flags_the_command_has() -> None:
     argv = ev.build_argv(ev.extract_command(ev.read_doc(None)), PROMPT, "haiku")
 
     for flag in ("--output-format", "--verbose", "--include-hook-events", "--model"):
-        require_equal((flag, argv.count(flag)), (flag, 1))
-    require("<" not in argv and "python3" not in argv, argv)
+        verify_equal((flag, argv.count(flag)), (flag, 1))
+    verify("<" not in argv and "python3" not in argv, argv)
 
 
 def test_build_argv_refuses_a_non_claude_command() -> None:
@@ -113,14 +114,14 @@ def test_build_argv_refuses_a_non_claude_command() -> None:
     ],
 )
 def test_allowed_tools(argv: list[str], expected: tuple[str, ...]) -> None:
-    require_equal(ev.allowed_tools(argv), expected)
+    verify_equal(ev.allowed_tools(argv), expected)
 
 
 def test_planted_settings_add_both_hooks_with_the_canary() -> None:
     settings = json.loads(ev.planted_settings())
 
-    require_equal(set(settings["hooks"]), {"SessionStart", "UserPromptSubmit"})
-    require(ev.CANARY in json.dumps(settings))
+    verify_equal(set(settings["hooks"]), {"SessionStart", "UserPromptSubmit"})
+    verify(ev.CANARY in json.dumps(settings))
 
 
 def test_stream_facts_reads_version_and_first_turn_tokens() -> None:
@@ -132,8 +133,8 @@ def test_stream_facts_reads_version_and_first_turn_tokens() -> None:
     ]
     stdout = "\n".join(["noise", *(json.dumps(e) for e in events)])
 
-    require_equal(ev.stream_facts(stdout), ("9.9.9", 3010))
-    require_equal(ev.stream_facts(""), (None, 0))
+    verify_equal(ev.stream_facts(stdout), ("9.9.9", 3010))
+    verify_equal(ev.stream_facts(""), (None, 0))
 
 
 def test_headline_sums_channels_leaks_and_failures() -> None:
@@ -143,7 +144,7 @@ def test_headline_sums_channels_leaks_and_failures() -> None:
         {"arm": "broken", "open_channels": [], "hook_events": 0, "canary": 0, "error": "rc 1"},
     ]
 
-    require_equal(
+    verify_equal(
         ev.headline(arms),
         {
             "failed_arms": ["broken"],
@@ -157,13 +158,13 @@ def test_headline_sums_channels_leaks_and_failures() -> None:
 def test_main_exit_2_for_a_ref_without_the_document() -> None:
     ref = "0000000000000000000000000000000000000000"
 
-    require_equal(ev.main(["--ref", ref, "--print-command"]), EXIT_CONFIG)
+    verify_equal(ev.main(["--ref", ref, "--print-command"]), EXIT_CONFIG)
 
 
 def test_main_exit_2_for_a_command_that_is_not_claude_p() -> None:
-    require_equal(ev.main(["--command", "echo hello", "--print-command"]), EXIT_CONFIG)
+    verify_equal(ev.main(["--command", "echo hello", "--print-command"]), EXIT_CONFIG)
 
 
 def test_main_print_command_needs_no_cli(capsys: pytest.CaptureFixture[str]) -> None:
-    require_equal(ev.main(["--print-command"]), 0)
-    require_equal(json.loads(capsys.readouterr().out)[:2], ["claude", "-p"])
+    verify_equal(ev.main(["--print-command"]), 0)
+    verify_equal(json.loads(capsys.readouterr().out)[:2], ["claude", "-p"])
