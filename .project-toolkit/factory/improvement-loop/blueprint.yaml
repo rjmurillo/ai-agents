@@ -181,10 +181,13 @@ stages:
       pending_live_checks: list[Shipped]
     next: >-
       If the ledger shows an active claim, end the cycle and record nothing. If the
-      ledger shows the abort streak reached, go to record with outcome aborted
-      without a claim. If the queue has no ready finding and no pending live check
-      is measurable, end the cycle: do not claim and append no record. Otherwise
-      claim the cycle. Any non-zero exit from the claim ends the cycle with nothing
+      lists unrecorded_merges, they are work: claim the cycle, append a pr record
+      with the merges as shipped entries, and end the cycle. This comes before the
+      abort check, because a recorded merge resets the streak. If the ledger shows
+      the abort streak reached and no merge is unrecorded, go to record with
+      outcome aborted without a claim. If the queue has no ready finding, no
+      pending live check is measurable, and no merge is unrecorded, end the cycle:
+      do not claim and append no record. Otherwise claim the cycle. Any non-zero exit from the claim ends the cycle with nothing
       recorded. After the claim, go to live-check.
 
   - id: live-check
@@ -286,7 +289,10 @@ stages:
       run it again, up to 2 times. If it exits 1 with no offenders and no reason, or a
       retry limit is reached, close the PR with a comment that names the exit and go to record with outcome error
       and no attempt marker. An error record counts toward
-      the abort streak like no-pr. If merge_pr.py exits non-zero, the merge commit is not
+      the abort streak like no-pr. Before the merge exit, read the PR state: a PR
+      GitHub reports MERGED with its merge commit on origin/main takes the pr path
+      whatever merge_pr.py returned. Only an unmerged PR takes the merge exit. If
+      merge_pr.py exits non-zero, the merge commit is not
       on origin/main, or checks or review are still red after 3 fix rounds, close the PR
       with a comment that names the cause and go to record with outcome error and no
       attempt marker. Never record outcome pr without a verified merge.

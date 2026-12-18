@@ -139,9 +139,9 @@ def parse_record(body: str, marker: str) -> CycleRecord | None:
 def _parse_time(text: str) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(text)
-    except ValueError:
+        return parsed.astimezone(UTC) if parsed.tzinfo else None
+    except (ValueError, OverflowError):
         return None
-    return parsed.astimezone(UTC) if parsed.tzinfo else None
 
 
 def parse_claim(body: str, position: int, comment_id: int | None) -> Claim | None:
@@ -449,6 +449,20 @@ def _claim_time(args: argparse.Namespace) -> datetime | None:
     return claimed
 
 
+def _defer_abort(state: JsonObject, merges: JsonObject) -> JsonObject:
+    """Hold the abort back while a merged PR waits to be recorded.
+
+    A merged PR that cleared the gate resets the streak once a record lists it, so
+    the streak read before that record is stale.
+
+    Returns:
+        The state, with ``abort`` false and ``abort_deferred`` set when it applies.
+    """
+    if not (state.get("abort") and merges.get("unrecorded_merges")):
+        return state
+    return {**state, "abort": False, "abort_deferred": "unrecorded_merges"}
+
+
 def cmd_ledger(args: argparse.Namespace) -> tuple[int, JsonObject]:
     if args.dry_run and not args.append:
         raise LoopError(EXIT_CONFIG, "--dry-run needs --append")
@@ -461,7 +475,7 @@ def cmd_ledger(args: argparse.Namespace) -> tuple[int, JsonObject]:
         merges = reconcile_state(
             view.repo.owner, view.repo.repo, config["ledger_label"], view.read.records, now
         )
-        return EXIT_OK, {**view.state, **merges}
+        return EXIT_OK, {**_defer_abort(view.state, merges), **merges}
     loaded = _read_record_file(Path(args.append))
     errors = validate_cycle_record(loaded, blueprint["types"])
     if errors:

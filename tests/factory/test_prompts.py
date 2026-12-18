@@ -135,7 +135,7 @@ def test_protected_paths_include_the_governance_files() -> None:
 
 def test_intake_claims_only_when_there_is_work() -> None:
     text = _prompt("intake")
-    check_contains(text, "If the ledger `abort` is true, go to record with outcome `aborted`")
+    check_contains(text, "go to record with outcome `aborted`. Do not claim.")
     check_contains(text, "do not claim, append no ledger record, and do not go to live-check")
     check_contains(text, "A cycle with no work leaves no claim behind")
     check_flag(
@@ -314,6 +314,38 @@ def test_ship_has_a_merge_exit_that_records_an_error_without_an_attempt_marker()
         "If merge_pr.py exits non-zero, the merge commit is not on origin/main",
         "red after 3 fix rounds, close the PR with a comment that names the cause",
         "go to record with outcome error and no attempt marker",
+    )
+
+
+def test_ship_next_reads_the_pr_state_before_the_merge_exit() -> None:
+    check_contains(
+        _next("ship"),
+        "Before the merge exit, read the PR state",
+        "a PR GitHub reports MERGED with its merge commit on origin/main takes the pr path",
+        "whatever merge_pr.py returned",
+        "Only an unmerged PR takes the merge exit",
+    )
+
+
+def test_unrecorded_merges_are_handled_before_the_abort_check() -> None:
+    check_contains(
+        _next("intake"),
+        "lists unrecorded_merges, they are work: claim the cycle, append a pr record",
+        "end the cycle. This comes before the abort check",
+        "and no merge is unrecorded, go to record with outcome aborted",
+        "no merge is unrecorded, end the cycle",
+    )
+    check_contains(
+        _prompt("intake"),
+        "Handle `unrecorded_merges` before the abort check",
+        "`abort_deferred` set to `unrecorded_merges`",
+        "Unrecorded merges are work: record them and end the cycle",
+        "Only when `unrecorded_merges` is empty and the ledger `abort` is true",
+    )
+    check_contains(
+        _prompt("record"),
+        "no unrecorded merge never claims.",
+        "Unrecorded merges are work: record them and end the cycle",
     )
 
 

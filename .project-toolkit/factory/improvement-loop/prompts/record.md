@@ -18,8 +18,9 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    cycle. The claim then has no record after it, and once it is older than twice
    `config.cadence_minutes` the ledger counts it as one `error` cycle in the abort
    streak. The `orphaned_claims` field of `ledger` lists them.
-4. A cycle with no ready finding and no measurable live check never claims. It is
-   a no-op: it appends no ledger record and posts no claim. Its only posts are the
+4. A cycle with no ready finding, no measurable live check, and no unrecorded
+   merge never claims. Unrecorded merges are work: record them and end the cycle.
+   A cycle with no work ends at intake. It is a no-op: it appends no ledger record and posts no claim. Its only posts are the
    one-time intake notes on an issue with no earlier loop comment. When no issue is
    new and the cycle has no work, it posts nothing to any thread and reports nothing. A cycle that only measured shipped fixes appends a
    `no-pr` record with an empty `worked` list and its `live_checked` list. The
