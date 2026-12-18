@@ -44,6 +44,9 @@ def _script(monkeypatch: pytest.MonkeyPatch, results: list[tuple[int, str, str]]
     monkeypatch.setattr(proc, "run", fake)
 
 
+MAX_ATTEMPTS = 3
+
+
 @pytest.mark.usefixtures("provider")
 def test_every_failed_call_is_recorded_and_exhaustion_is_marked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -62,7 +65,7 @@ def test_every_failed_call_is_recorded_and_exhaustion_is_marked(
     verify_equal(got["fault"], "judge call failed: []")
     stored: Doc = json.loads((tmp_path / "judge.json").read_text(encoding="utf-8"))
     verify_equal(stored["failures"], got["failures"])
-    verify(stored["items"] is None and stored["attempts"] == 3)
+    verify(stored["items"] is None and stored["attempts"] == MAX_ATTEMPTS)
 
 
 @pytest.mark.usefixtures("provider")
@@ -149,7 +152,7 @@ def test_backoff_is_capped_and_jittered_within_half_to_full() -> None:
     verify_equal(pipe.backoff_seconds(20, lambda: 1.0), pipe.JUDGE_BACKOFF_CAP)
     verify_equal(pipe.backoff_seconds(20, lambda: 0.0), pipe.JUDGE_BACKOFF_CAP / 2)
     verify_equal(pipe.backoff_seconds(0, lambda: 1.0), pipe.JUDGE_BACKOFF_BASE)
-    verify(1.0 <= pipe.backoff_seconds(1) <= 2.0)
+    verify(1.0 <= pipe.backoff_seconds(1) <= pipe.JUDGE_BACKOFF_BASE)
 
 
 @pytest.mark.parametrize(
@@ -163,5 +166,5 @@ def test_backoff_is_capped_and_jittered_within_half_to_full() -> None:
         ("something else", False, "unknown"),
     ],
 )
-def test_cause_code(fault: str, timed_out: bool, want: str) -> None:
+def test_cause_code(fault: str, want: str, *, timed_out: bool) -> None:
     verify_equal(wv_judge.cause_code(fault, timed_out=timed_out), want)

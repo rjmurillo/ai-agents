@@ -28,8 +28,11 @@ MODULES = sorted(
 )
 
 
+MIN_MODULES = 7
+
+
 def test_the_real_jail_test_modules_are_found() -> None:
-    verify(len(MODULES) >= 7, str([p.name for p in MODULES]))
+    verify(len(MODULES) >= MIN_MODULES, str([p.name for p in MODULES]))
 
 
 @pytest.mark.parametrize("module", MODULES, ids=lambda p: p.name)

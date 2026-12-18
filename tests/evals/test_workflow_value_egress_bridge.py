@@ -91,7 +91,7 @@ def test_the_bridge_carries_more_than_one_chunk() -> None:
 
 def test_send_all_raises_a_timeout_when_the_peer_never_reads() -> None:
     near, far = _pair()
-    near.setblocking(False)
+    near.settimeout(0.0)
     try:
         with pytest.raises(TimeoutError):
             wv_relay_launcher._send_all(near, b"x" * (64 * 1024 * 1024), 0.2)
@@ -114,7 +114,7 @@ def test_the_bridge_closes_both_ends_when_a_socket_is_already_closed() -> None:
 def test_move_ignores_a_source_that_is_not_a_reading_socket_and_an_empty_read() -> None:
     near, far = _pair()
     other, other_far = _pair()
-    near.setblocking(False)
+    near.settimeout(0.0)
     selector = selectors.DefaultSelector()
     peers = {near: other, other: near}
     reading = {near, other}

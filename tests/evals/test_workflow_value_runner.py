@@ -188,8 +188,11 @@ def test_the_import_finder_sees_each_form_of_a_tests_import(tmp_path: Path) -> N
     verify(not _imports_tests(path))
 
 
+MIN_FILES = 20
+
+
 def test_no_harness_file_imports_tests() -> None:
     files = sorted(HARNESS.rglob("*.py"))
-    verify(len(files) > 20, "the harness file scan found too few files")
+    verify(len(files) > MIN_FILES, "the harness file scan found too few files")
     offenders = [str(path.relative_to(HARNESS)) for path in files if _imports_tests(path)]
     verify_equal(offenders, [])

@@ -16,6 +16,9 @@ if TYPE_CHECKING:
     import pytest
 
 
+REPS = 3
+
+
 def test_a_start_that_loses_the_race_compares_with_the_record_of_the_winner(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -35,7 +38,7 @@ def test_a_start_that_loses_the_race_compares_with_the_record_of_the_winner(
     verify_equal(len(found), 1)
     verify(found[0].startswith("protocol_sha256: the run folder holds attempts of another value"))
     verify(not (out / wv_freeze.INVOCATIONS).exists())
-    verify(other["reps"] == 3)
+    verify(other["reps"] == REPS)
 
 
 def test_a_start_that_loses_the_race_with_the_same_identity_logs_its_invocation(

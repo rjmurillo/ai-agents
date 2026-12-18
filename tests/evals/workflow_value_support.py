@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from evals.workflow_value import wv_jail
+
 if TYPE_CHECKING:
     from evals.workflow_value import wv_score
     from evals.workflow_value.wv_types import Doc, Json
@@ -96,8 +98,6 @@ def unmask_tmp(monkeypatch: pytest.MonkeyPatch, base: Path) -> Path:
     Returns:
         The folder now masked, which tests may use to build a masked layout.
     """
-    from evals.workflow_value import wv_jail
-
     masked = base / "masked"
     monkeypatch.setattr(wv_jail, "JAIL_HIDDEN", (str(masked),))
     return masked

@@ -369,18 +369,21 @@ def test_main_exits_2_and_starts_no_attempt_when_the_probe_fails(
     )
 
 
+SHA256_HEX_LENGTH = 64
+
+
 def test_main_runs_the_probe_once_with_the_out_folder_and_the_protocol_hash(
     run_env: Json, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     code, calls = _main(run_env, monkeypatch, [])
     verify_equal(code, 0)
     verify_equal(len(calls), 1)
-    out, _assets_, slots, sha = calls[0]
+    out, _, slots, sha = calls[0]
     verify_equal(out, run_env["out"].resolve())
     if not isinstance(slots, list):
         pytest.fail(f"slots is not a list: {type(slots).__name__}")
     verify_equal([s.harness for s in slots], ["claude"])
-    verify(isinstance(sha, str) and len(sha) == 64)
+    verify(isinstance(sha, str) and len(sha) == SHA256_HEX_LENGTH)
 
 
 def test_a_dry_run_starts_no_probe(run_env: Json, monkeypatch: pytest.MonkeyPatch) -> None:

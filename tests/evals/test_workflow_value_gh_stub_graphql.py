@@ -206,11 +206,17 @@ def _reply_twice(box: Box) -> None:
         box.json("api", f"{REST}/pulls/7/comments/5101/replies", "-f", f"body={body}")
 
 
+NEEDED_COMMENTS = 3
+
+
 def test_an_unaliased_comments_window_honors_its_count(box: Box) -> None:
     _reply_twice(box)
     full = _window(box, "comments(first: 50) { nodes { body } }")
     total = len(full["comments"]["nodes"])
-    verify(total >= 3, f"the thread needs 3 comments for this test, it has {total}")
+    verify(
+        total >= NEEDED_COMMENTS,
+        f"the thread needs {NEEDED_COMMENTS} comments for this test, it has {total}",
+    )
     one = _window(box, "comments(first: 1) { nodes { body } }")
     verify_equal(len(one["comments"]["nodes"]), 1)
     verify_equal(one["comments"]["totalCount"], total)
@@ -241,7 +247,7 @@ def test_the_store_and_extra_getters_return_copies(box: Box) -> None:
     sbx.store["merged"] = True
     sbx.store["replies"].append({"id": 1})
     sbx.extra["x"] = 1
-    verify_equal(sbx.store["merged"], False)
+    verify_equal(sbx.store["merged"], expected=False)
     verify_equal(sbx.store["replies"], [])
     verify_equal(sbx.extra, {})
     sbx.note("y", 2)

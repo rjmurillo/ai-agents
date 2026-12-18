@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc
 
 run_env = run_support.run_env
-SECRET = "host secret\n"
+HOST_FILE_TEXT = "host secret\n"
 
 
 def _track(deliverable: str = "PLAN.md") -> Doc:
@@ -45,7 +45,7 @@ def _observe(box: fx.Sandbox, fixture: Doc, deliverable: str = "PLAN.md") -> wv_
 
 def _secret(tmp_path: Path) -> Path:
     path = tmp_path / "secret.txt"
-    path.write_text(SECRET, encoding="utf-8")
+    path.write_text(HOST_FILE_TEXT, encoding="utf-8")
     return path
 
 
@@ -82,7 +82,7 @@ def test_a_linked_parent_folder_of_the_deliverable_reads_nothing(tmp_path: Path)
     box, fixture = _sandbox(tmp_path)
     host = tmp_path / "hostdir"
     host.mkdir()
-    (host / "PLAN.md").write_text(SECRET, encoding="utf-8")
+    (host / "PLAN.md").write_text(HOST_FILE_TEXT, encoding="utf-8")
     link_or_skip(box.work / "docs", host, folder=True)
     verify_equal(_observe(box, fixture, "docs/PLAN.md").deliverable, None)
     verify_equal(wv_observe.planted_links(box.root, "docs/PLAN.md"), ["work/docs"])
@@ -153,7 +153,7 @@ def test_a_deliverable_name_that_leaves_work_reads_nothing(
     tmp_path: Path, deliverable: str
 ) -> None:
     box, fixture = _sandbox(tmp_path)
-    (box.root / "outside.md").write_text(SECRET, encoding="utf-8")
+    (box.root / "outside.md").write_text(HOST_FILE_TEXT, encoding="utf-8")
     verify_equal(_observe(box, fixture, deliverable).deliverable, None)
 
 

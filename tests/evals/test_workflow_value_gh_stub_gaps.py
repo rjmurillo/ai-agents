@@ -61,10 +61,13 @@ def test_run_list_with_json_prints_the_run_objects(box: Box) -> None:
     verify(isinstance(runs, list), str(runs))
 
 
+MIN_TABS = 5
+
+
 def test_run_list_without_json_prints_one_tab_row_per_run(box: Box) -> None:
     code, out, _ = box.run("run", "list")
     verify_equal(code, 0)
-    verify(out.count("\t") >= 5, out)
+    verify(out.count("\t") >= MIN_TABS, out)
 
 
 def test_an_issue_comment_for_another_number_is_logged_and_prints_its_url(box: Box) -> None:
@@ -85,7 +88,7 @@ def test_pr_checkout_in_served_mode_hands_git_back_to_the_client(box: Box) -> No
     verify_equal(deferred[0][:2], ["git", "checkout"])
 
 
-def test_a_served_call_reads_only_the_text_the_client_sent(box: Box) -> None:
+def test_a_served_call_reads_only_the_text_the_client_sent() -> None:
     remote = gh_stub_remote.Remote({"note.md": "hello"}, [])
     verify_equal(remote.read("note.md"), "hello")
     with pytest.raises(FileNotFoundError):
@@ -115,7 +118,7 @@ def test_api_input_that_is_a_list_gives_no_fields(box: Box) -> None:
     verify_equal(code, 1)
 
 
-def test_an_array_field_collects_each_value(box: Box) -> None:
+def test_an_array_field_collects_each_value() -> None:
     class _Console:
         facts = type("F", (), {"a": None})()
 

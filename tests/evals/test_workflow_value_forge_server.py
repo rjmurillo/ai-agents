@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from tests.evals.workflow_value_gh_stub_support import Box
 
 stub, wvf, make_box, box = support.stub, support.wvf, support.make_box, support.box
-SYSTEM_PYTHON = shutil.which("python3", path="/usr/bin:/bin")
+SYSTEM_PYTHON = shutil.which("python3", path="/usr/bin:/bin") or ""
 GIT = shutil.which("git", path="/usr/bin:/bin")
 
 
@@ -181,7 +181,7 @@ def test_a_request_that_is_not_json_gets_an_error_reply(box: Box) -> None:
 
 
 def test_the_client_refuses_an_oversized_request_and_reports_a_missing_server(
-    box: Box, tmp_path: Path
+    tmp_path: Path,
 ) -> None:
     with pytest.raises(gh_client.ClientError, match="over the limit"):
         gh_client.call(str(tmp_path / "none.sock"), {"argv": ["x" * gh_client.MAX_REQUEST]})
@@ -260,7 +260,7 @@ def test_the_locked_paths_cover_the_records_and_the_remote_config_and_hooks(box:
 
 
 def test_the_jail_mounts_the_forge_folder_read_only_and_the_state_after_the_writable_root(
-    box: Box, tmp_path: Path
+    box: Box,
 ) -> None:
     plan = wv_forge_server.plan(box.root, sys.executable, [])
     try:
@@ -314,7 +314,7 @@ print(json.dumps(out))
 
 def _bwrap_works() -> bool:
     bwrap = shutil.which("bwrap")
-    if sys.platform != "linux" or bwrap is None or SYSTEM_PYTHON is None or GIT is None:
+    if sys.platform != "linux" or bwrap is None or not SYSTEM_PYTHON or GIT is None:
         return False
     done = proc.run(
         [bwrap, "--ro-bind", "/", "/", "--unshare-net", "true"], Path("/"), {}, limit=20
@@ -324,7 +324,6 @@ def _bwrap_works() -> bool:
 
 @pytest.mark.skipif(not _bwrap_works(), reason="bubblewrap cannot start a jail here")
 def test_a_jailed_run_reaches_the_server_and_cannot_write_the_records(box: Box) -> None:
-    assert SYSTEM_PYTHON
     wv_arms.write_gh_launcher(box.root, SYSTEM_PYTHON)
     forge = wv_forge_server.plan(box.root, SYSTEM_PYTHON, [])
     env = {
@@ -377,7 +376,6 @@ def test_a_jailed_run_reaches_the_server_and_cannot_write_the_records(box: Box) 
 
 @pytest.mark.skipif(not _bwrap_works(), reason="bubblewrap cannot start a jail here")
 def test_a_served_check_runs_pushed_code_in_a_jail_with_no_network(box: Box) -> None:
-    assert SYSTEM_PYTHON
     wv_arms.write_gh_launcher(box.root, SYSTEM_PYTHON)
     sha = str(box.pr_field("headRefOid"))
     state_path = box.root / "state" / "state.json"

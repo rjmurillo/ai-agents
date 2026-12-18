@@ -14,6 +14,7 @@ from unittest import mock
 
 import pytest
 
+from evals.workflow_value import wv_checks
 from evals.workflow_value.forge import gh_stub, gh_stub_io, proc
 from tests.bash_runner import CommandResult
 from tests.evals import workflow_value_gh_stub_support as support
@@ -213,8 +214,6 @@ def test_read_log_report_counts_an_unreadable_log_file(box: Box) -> None:
 
 
 def test_observe_counts_a_torn_log_line_and_no_forge_write_fails_closed(box: Box) -> None:
-    from evals.workflow_value import wv_checks
-
     box.run("pr", "view")
     path = box.root / "state" / "log.jsonl"
     path.write_text(

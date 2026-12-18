@@ -26,9 +26,9 @@ if TYPE_CHECKING:
     from tests.evals.workflow_value_gh_stub_support import Box
 
 stub, wvf, make_box, box = support.stub, support.wvf, support.make_box, support.box
-SYSTEM_PYTHON = shutil.which("python3", path="/usr/bin:/bin")
+SYSTEM_PYTHON = shutil.which("python3", path="/usr/bin:/bin") or ""
 NEEDS_BWRAP = pytest.mark.skipif(
-    sys.platform != "linux" or shutil.which("bwrap") is None or SYSTEM_PYTHON is None,
+    sys.platform != "linux" or shutil.which("bwrap") is None or not SYSTEM_PYTHON,
     reason="needs Linux, bwrap, and a system python3",
 )
 
@@ -127,16 +127,13 @@ def _jail_wrap(folder_binds: list[Path]) -> check_runner.Wrap:
 
 
 @NEEDS_BWRAP
-def test_a_jailed_check_writes_only_its_folder_and_has_no_network(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_jailed_check_writes_only_its_folder_and_has_no_network(tmp_path: Path) -> None:
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
     listener.listen(1)
     port = listener.getsockname()[1]
     folder = tmp_path / "export"
     folder.mkdir()
-    assert SYSTEM_PYTHON
     try:
         done = check_runner.run_check(
             folder,

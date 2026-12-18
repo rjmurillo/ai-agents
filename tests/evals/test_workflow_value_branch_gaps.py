@@ -6,6 +6,7 @@ Each test names the branch it closes. No jail, no model, no network.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -132,7 +133,9 @@ def test_load_records_names_a_record_that_is_not_json_and_skips_a_non_object(
     verify_equal(wv_records.load_records(tmp_path), [])
     (tmp_path / "b-a1").mkdir()
     (tmp_path / "b-a1" / "record.json").write_text("{", encoding="utf-8")
-    with pytest.raises(HarnessError, match="b-a1/record.json: record.json is not valid JSON"):
+    with pytest.raises(
+        HarnessError, match=re.escape("b-a1/record.json: record.json is not valid JSON")
+    ):
         wv_records.load_records(tmp_path)
 
 

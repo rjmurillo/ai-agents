@@ -43,6 +43,9 @@ def test_a_call_that_hits_the_time_limit_gives_an_error_reply(
     verify("did not finish" in str(reply["stderr"]), str(reply))
 
 
+MAX_STDERR = 400
+
+
 def test_a_call_that_fails_gives_the_tail_of_its_error_text(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -50,7 +53,7 @@ def test_a_call_that_fails_gives_the_tail_of_its_error_text(
     reply = wv_forge_server.run_call(_forge(tmp_path), "{}")
     stderr = str(reply["stderr"])
     verify("the forge call failed" in stderr and stderr.rstrip().endswith("TAIL"), stderr)
-    verify(len(stderr) < 400, str(len(stderr)))
+    verify(len(stderr) < MAX_STDERR, str(len(stderr)))
 
 
 def test_a_call_that_prints_no_json_gives_an_error_reply(
@@ -169,7 +172,7 @@ def test_the_entry_gives_a_failure_for_a_bad_request(
 
 
 def test_a_stub_that_raises_gives_code_1_and_names_the_error(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def boom(_argv: list[str]) -> int:
         msg = "stub broke"

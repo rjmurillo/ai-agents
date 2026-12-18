@@ -77,9 +77,15 @@ class _RefusingSocket:
     """A socket stand-in whose bind fails, so the setup raises half way."""
 
     closed = False
+    refused: list[object]
 
-    def bind(self, _addr: object) -> None:
-        raise OSError
+    def __init__(self) -> None:
+        self.refused = []
+
+    def bind(self, addr: object) -> None:
+        self.refused.append(addr)
+        msg = "bind refused"
+        raise OSError(msg)
 
     def close(self) -> None:
         self.closed = True
@@ -87,10 +93,12 @@ class _RefusingSocket:
 
 def test_the_host_services_close_what_they_opened_when_a_bind_fails() -> None:
     services = wv_isolation_probe._HostServices()
-    services._abstract = cast("socket.socket", _RefusingSocket())
-    with pytest.raises(OSError), services:
+    refusing = _RefusingSocket()
+    services._abstract = cast("socket.socket", refusing)
+    with pytest.raises(OSError, match="bind refused"), services:
         pass
     verify_equal(services._loopback.fileno(), -1)
+    verify(refusing.closed and len(refusing.refused) == 1, "the refused socket was not closed")
 
 
 def test_the_host_services_open_three_endpoints_and_close_them() -> None:

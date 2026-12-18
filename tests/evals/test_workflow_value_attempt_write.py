@@ -88,7 +88,7 @@ def test_a_setup_failure_has_no_timing_fields(state: Json, monkeypatch: pytest.M
 def test_a_failed_write_of_the_failure_record_is_a_post_run_fault_not_a_setup_failure(
     state: Json, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def always_fail(path: Path, text: str) -> None:
+    def always_fail(_path: Path, _text: str) -> None:
         msg = "disk full"
         raise OSError(msg)
 
@@ -105,7 +105,7 @@ def test_a_failed_write_of_the_failure_record_is_a_post_run_fault_not_a_setup_fa
 def test_a_failed_write_of_a_setup_failure_record_is_charged_to_no_infra_budget(
     state: Json, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def always_fail(path: Path, text: str) -> None:
+    def always_fail(_path: Path, _text: str) -> None:
         msg = "disk full"
         raise OSError(msg)
 
