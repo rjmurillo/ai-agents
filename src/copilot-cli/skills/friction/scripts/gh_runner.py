@@ -26,6 +26,7 @@ EXIT_CONFIG = 2
 EXIT_EXTERNAL = 3
 EXIT_AUTH = 4
 LAUNCHER_ERROR_PREFIX = "ptk_run:"
+ISSUE_STATES = frozenset({"OPEN", "CLOSED"})
 ISSUE_SCRIPT_DIR = "skills/github/scripts/issue"
 SCRIPT_CONTEXT = "get_issue_context.py"
 SCRIPT_RELATIONSHIPS = "get_issue_relationships.py"
@@ -199,10 +200,19 @@ def read_context(runner: Runner, scope: Sequence[str]) -> IssueContext:
     """
     context = call_json(runner, SCRIPT_CONTEXT, scope)
     try:
-        return IssueContext([str(name) for name in context["labels"]], str(context["state"]))
-    except (KeyError, TypeError) as exc:
+        labels, state = context["labels"], context["state"]
+    except KeyError as exc:
         detail = f"unexpected response shape: {exc!r}"
         raise GithubScriptError(SCRIPT_CONTEXT, detail, EXIT_EXTERNAL) from exc
+    # A string would iterate as characters, and a state outside the two values would
+    # classify the issue wrongly, so both fail instead of reading as a state.
+    if not isinstance(labels, list) or not all(isinstance(name, str) for name in labels):
+        detail = f"unexpected response shape: labels is not a list of strings: {labels!r:.200}"
+        raise GithubScriptError(SCRIPT_CONTEXT, detail, EXIT_EXTERNAL)
+    if not isinstance(state, str) or state not in ISSUE_STATES:
+        detail = f"unexpected response shape: state is not OPEN or CLOSED: {state!r:.80}"
+        raise GithubScriptError(SCRIPT_CONTEXT, detail, EXIT_EXTERNAL)
+    return IssueContext(list(labels), state)
 
 
 def read_relationships(runner: Runner, scope: Sequence[str]) -> Relationships:

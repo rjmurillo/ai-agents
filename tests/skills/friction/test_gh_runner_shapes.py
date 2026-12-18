@@ -38,3 +38,33 @@ def test_a_set_labels_reply_that_says_success_false_is_not_an_update() -> None:
 def test_a_well_formed_success_still_returns_its_data() -> None:
     text = json.dumps({"Success": True, "Data": {"applied": True}, "Error": None})
     expect_equal(gh_runner.call_json(_reply(text), "x.py", []), {"applied": True})
+
+
+def _context(**fields: object) -> gh_runner.Runner:
+    data = {"number": 7, "body": "b", **fields}
+    return _reply(json.dumps({"Success": True, "Data": data, "Error": None}))
+
+
+@pytest.mark.parametrize(
+    "labels", ["friction:done", None, {"name": "friction"}, [1, 2], ["friction", None], 7]
+)
+def test_context_labels_must_be_a_list_of_strings(labels: object) -> None:
+    runner = _context(state="OPEN", labels=labels)
+    with pytest.raises(gh_runner.GithubScriptError, match="labels is not a list of strings"):
+        gh_runner.read_context(runner, ["--issue", "7"])
+
+
+@pytest.mark.parametrize("state", ["open", "MERGED", "", None, 3, ["OPEN"]])
+def test_context_state_must_be_open_or_closed(state: object) -> None:
+    runner = _context(state=state, labels=["friction"])
+    with pytest.raises(gh_runner.GithubScriptError, match="state is not OPEN or CLOSED"):
+        gh_runner.read_context(runner, ["--issue", "7"])
+
+
+@pytest.mark.parametrize("state", ["OPEN", "CLOSED"])
+def test_a_well_formed_context_still_reads(state: str) -> None:
+    runner = _context(state=state, labels=["friction", "friction:attempted"])
+    expect_equal(
+        gh_runner.read_context(runner, ["--issue", "7"]),
+        gh_runner.IssueContext(["friction", "friction:attempted"], state),
+    )
