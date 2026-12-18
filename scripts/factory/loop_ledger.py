@@ -412,6 +412,23 @@ def _check_ownership(
         raise LoopError(EXIT_LOGIC, "another run owns this cycle; do not post", conflicts)
 
 
+def _check_resume(view: LedgerView, config: Config) -> None:
+    """Refuse a resumed record unless the ledger read, as ``ledger`` reports it, aborts.
+
+    Raises:
+        LoopError: Exit 1 when the abort is false or deferred by an unrecorded merge.
+            A recorded merge resets the streak, so the loop records it, not a resume.
+    """
+    repo, records = view.repo, view.read.records
+    merges = reconcile_state(repo.owner, repo.repo, config["ledger_label"], records, utc_now())
+    if not _defer_abort(view.state, merges)["abort"]:
+        message = (
+            "a resumed record needs a ledger that reports abort true "
+            "(an unrecorded merge defers the abort: record the merge instead)"
+        )
+        raise LoopError(EXIT_LOGIC, message)
+
+
 def _append_cycle(
     args: argparse.Namespace,
     record: CycleRecord,
@@ -423,9 +440,8 @@ def _append_cycle(
     if record["cycle"] != expected:
         message = f"record cycle {record['cycle']} must be last_cycle + 1 ({expected})"
         raise LoopError(EXIT_LOGIC, message)
-    if record["outcome"] == RESUMED_OUTCOME and not view.state["abort"]:
-        message = "a resumed record needs a ledger that reports abort true"
-        raise LoopError(EXIT_LOGIC, message)
+    if record["outcome"] == RESUMED_OUTCOME:
+        _check_resume(view, config)
     comment = render_cycle_comment(record, config["cycle_marker"])
     check_blocked(view.repo, record)
     if args.dry_run:

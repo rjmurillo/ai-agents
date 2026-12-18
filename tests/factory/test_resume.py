@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -22,6 +22,7 @@ from tests.factory.factory_helpers import (
     check_contains,
     check_equal,
     check_flag,
+    claim_comment,
     cycle_comment,
     ledger_comments,
     printed,
@@ -133,3 +134,42 @@ def test_a_forged_resumed_record_does_not_clear_the_abort(
     check_equal(code, EXIT_OK, "exit code")
     check_equal([out["last_cycle"], out["abort"]], [2, True], "state")
     check_equal(out["untrusted_comments"], [3], "untrusted_comments")
+
+
+def _streak_with_orphan(monkeypatch: pytest.MonkeyPatch, *, merged: bool) -> FakeGitHub:
+    """Build a no-pr record plus an orphaned claim: the abort limit, as review round six does."""
+    stale = (NOW - timedelta(minutes=2 * 240 + 60)).isoformat()
+    fake = FakeGitHub(monkeypatch, [cycle_comment(record(1, "no-pr"), 1), claim_comment(stale, 2)])
+    merged_pr: JsonObject = {
+        "html_url": "https://github.com/o/r/pull/101",
+        "body": '<!-- factory-loop:ship {"issue": 7, "friction_key": "k:1", "pre_count": 12} -->',
+        "author_association": "OWNER",
+        "pull_request": {"merged_at": "2026-05-31T10:00:00Z"},
+    }
+    fake.merged_prs = [merged_pr] if merged else []
+    return fake
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_append_refuses_a_resume_while_an_unrecorded_merge_defers_the_abort(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    dry_run: bool,
+) -> None:
+    fake = _streak_with_orphan(monkeypatch, merged=True)
+    argv = ["ledger", "--append", str(write_record(tmp_path, resumed(2)))]
+    code = cli.main([*argv, "--dry-run"] if dry_run else argv)
+    check_equal(code, EXIT_LOGIC, "exit code")
+    check_equal(fake.posted, [], "posted")
+    check_contains(str(printed(capsys)["error"]), "unrecorded merge")
+
+
+def test_append_posts_a_resume_at_the_same_limit_with_no_unrecorded_merge(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = _streak_with_orphan(monkeypatch, merged=False)
+    path = write_record(tmp_path, resumed(2))
+    check_equal(cli.main(["ledger", "--append", str(path)]), EXIT_OK, "exit code")
+    check_equal(len(fake.posted), 1, "posted count")
