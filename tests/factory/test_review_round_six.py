@@ -101,3 +101,50 @@ def test_a_claim_time_flag_outside_the_utc_range_is_a_usage_error(
     path = write_record(tmp_path, record(1, "no-pr"))
     code = cli.main(["ledger", "--append", str(path), "--claim-at", text])
     check_equal(code, EXIT_CONFIG, "exit code")
+
+
+# A race that posts two records for one cycle number.
+
+
+def test_two_records_for_one_cycle_count_once_and_the_later_id_stays_visible(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    FakeGitHub(
+        monkeypatch,
+        [cycle_comment(record(3, "no-pr"), 11), cycle_comment(record(3, "no-pr"), 12)],
+    )
+    check_equal(cli.main(["ledger"]), EXIT_OK, "exit code")
+    out = printed(capsys)
+    check_equal(
+        [out["cycles"], out["streak_without_pr"], out["abort"], out["unreadable_comments"]],
+        [1, 1, False, [12]],
+        "cycles, streak, abort, unreadable",
+    )
+
+
+def test_the_first_record_of_a_cycle_wins_even_when_the_outcomes_differ(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    FakeGitHub(
+        monkeypatch,
+        [cycle_comment(record(3, "no-pr"), 11), cycle_comment(record(3, "aborted"), 12)],
+    )
+    check_equal(cli.main(["ledger"]), EXIT_OK, "exit code")
+    out = printed(capsys)
+    check_equal([out["streak_without_pr"], out["abort"]], [1, False], "first record only")
+
+
+def test_a_late_duplicate_still_closes_the_claims_before_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fresh = (NOW - timedelta(minutes=5)).isoformat()
+    FakeGitHub(
+        monkeypatch,
+        [
+            cycle_comment(record(3, "no-pr"), 11),
+            claim_comment(fresh, 12),
+            cycle_comment(record(3, "no-pr"), 13),
+        ],
+    )
+    check_equal(cli.main(["ledger"]), EXIT_OK, "exit code")
+    check_equal(printed(capsys)["claim_active"], False, "claim_active")

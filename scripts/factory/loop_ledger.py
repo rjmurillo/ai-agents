@@ -160,6 +160,11 @@ def parse_claim(body: str, position: int, comment_id: int | None) -> Claim | Non
 def read_ledger(comments: Sequence[Comment], cycle_marker: str) -> LedgerRead:
     """Read cycle records and claims from trusted comments. Others are listed, not used.
 
+    Two runs that race can both post a record for one cycle number. Only the first in
+    comment order counts. The ids of the later ones go in ``unreadable``, so they stay
+    visible. ``last_record_position`` still covers them: a late duplicate closed the
+    cycle in comment order, so no claim before it is active.
+
     Returns:
         The trusted records and claims, plus the ids that were skipped.
     """
@@ -179,18 +184,21 @@ def read_ledger(comments: Sequence[Comment], cycle_marker: str) -> LedgerRead:
         for position, comment in trusted
         if cycle_marker not in _body(comment)
     ]
+    valid = [(position, comment, record) for position, comment, record in cycles if record]
+    first_seen = {record["cycle"]: position for position, _, record in reversed(valid)}
+    kept = [item for item in valid if first_seen[item[2]["cycle"]] == item[0]]
+    later = [item for item in valid if first_seen[item[2]["cycle"]] != item[0]]
     return LedgerRead(
-        records=[record for _, _, record in cycles if record],
-        last_record_position=max(
-            (position for position, _, record in cycles if record), default=NO_POSITION
-        ),
+        records=[record for _, _, record in kept],
+        last_record_position=max((position for position, _, _ in valid), default=NO_POSITION),
         claims=[claim for _, claim in claims if claim],
         unreadable=[
             *(comment.get("id") for _, comment, record in cycles if not record),
             *(comment.get("id") for comment, claim in claims if not claim),
+            *(comment.get("id") for _, comment, _ in later),
         ],
         untrusted=[comment.get("id") for _, comment in marked if not github.is_trusted(comment)],
-        record_positions=tuple(position for position, _, record in cycles if record),
+        record_positions=tuple(position for position, _, _ in kept),
     )
 
 
