@@ -28,7 +28,7 @@ config:
   min_failed_runs: 10
   # Abort: this many consecutive worked cycles with no PR that clears the gate.
   # A cycle with no work writes nothing. A claimed cycle that only ran live checks writes
-  # a no-pr record that does not count.
+  # a no-pr record that does not count. A no-pr or error record counts: both made no PR.
   abort_after_cycles_without_pr: 2
   # Ranking of ready findings, highest cost first. Every unit converts to
   # agent-minutes with these fixed values. Ties: more failed runs, then older issue.
@@ -265,12 +265,15 @@ stages:
     next: >-
       Go to record with outcome pr only after a verified merge. The cycle ends at
       ship, and a later cycle measures the fix in live-check. If a re-run eval fails
-      the gate, or check-paths exits 1 with offending paths or a merge conflict, do
-      not merge: close the PR, mark the finding attempted, and take the next ready
-      finding, or go to record with outcome no-pr when no ready finding is left. If
-      check-paths exits 1 with no offenders, run git fetch origin and run it again.
-      If it exits 2 or 3, run it again up to 2 times, then go to record with outcome
-      error and no attempt marker. Never record outcome pr without a verified merge.
+      the gate, or check-paths exits 1 with a non-empty offending list or the reason
+      merge_conflict, do not merge: close the PR, mark the finding attempted, and take
+      the next ready finding, or go to record with outcome no-pr when no ready
+      finding is left. If check-paths exits 1 with the reason stale_ref, leave the PR
+      open, run git fetch origin, and run it again, up to 2 times. If it exits 2 or 3,
+      run it again, up to 2 times. If it exits 1 with no offenders and no reason, or a
+      retry limit is reached, close the PR with a comment that names the exit and go to record with outcome error
+      and no attempt marker. An error record counts toward
+      the abort streak like no-pr. Never record outcome pr without a verified merge.
 
   - id: record
     prompt: prompts/record.md

@@ -46,13 +46,17 @@ Exits. Never record outcome `pr` without a verified merge on `origin/main`.
   numbers, then take the next ready finding, or go to record with outcome `no-pr`
   when no ready finding is left.
 - Check-paths exit: when `check-paths` exits non-zero in step 2, 4, or 5, do not
-  merge. Close the PR if one is open, then act on the exit code.
-  - Exit 1 with a non-empty `offending` list, or a merge conflict ("must be
-    rebuilt"): mark the finding attempted with a comment that contains
+  merge. Read the `reason` field of its JSON and the `offending` list. Do not parse
+  the message.
+  - Exit 1 with a non-empty `offending` list, or `reason` `merge_conflict`: close the
+    PR, then mark the finding attempted with a comment that contains
     `config.attempt_marker` and the offending paths, then take the next ready
     finding, or go to record with outcome `no-pr` when no ready finding is left.
-  - Exit 1 with no offenders ("run git fetch origin"): run `git fetch origin` and
-    run `check-paths` again. Do not mark the finding attempted.
-  - Exit 2 or 3 (a usage, git, or remote failure): run `check-paths` again, up to 2
-    more times. When it still fails, end the cycle with no attempt marker and go to
-    record with outcome `error`. The abort streak ignores an `error` record.
+  - Exit 1 with `reason` `stale_ref`: leave the PR open, run `git fetch origin`, and
+    run `check-paths` again, up to 2 times. Do not mark the finding attempted.
+  - Exit 2 or 3: leave the PR open and run `check-paths` again, up to 2 times.
+  - Any other exit 1 (no offenders and no `reason`, such as a base that is `HEAD` or
+    not an ancestor), or a retry limit reached: close the PR with a comment that names the exit, mark nothing, and
+    go to record with outcome `error`. The finding stays ready, so a later cycle
+    opens a fresh PR. An `error` record counts toward the abort
+    streak like `no-pr`: the cycle made no PR.

@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from scripts.github_core.api import RepoInfo
 
 CYCLE_OUTCOMES = ("pr", "no-pr", "aborted", "error")
-ERROR_OUTCOME = "error"
+NO_PR_OUTCOMES = ("no-pr", "error")
 CLAIM_MARKER = "<!-- factory-loop:claim -->"
 CLAIM_WINDOW_FACTOR = 2
 NO_POSITION = -1
@@ -197,8 +197,8 @@ def summarize_ledger(records: Sequence[CycleRecord], abort_after: int) -> JsonOb
 
     Returns:
         ``last_cycle``, ``streak_without_pr``, and ``abort``. The walk goes newest first.
-        ``no-pr`` cycles count, except a live-check-only cycle, which is skipped; an
-        ``error`` cycle (the ship step hit a usage or git failure) is skipped too. It stops
+        ``no-pr`` and ``error`` cycles count, except a live-check-only cycle, which is
+        skipped. An ``error`` cycle produced no PR, so it counts like ``no-pr``. It stops
         at the first ``pr`` or ``aborted``. ``abort`` is
         true when the streak reaches ``abort_after`` or the newest record is ``aborted``.
     """
@@ -208,12 +208,10 @@ def summarize_ledger(records: Sequence[CycleRecord], abort_after: int) -> JsonOb
             enumerate(records), key=lambda pair: (pair[1]["cycle"], pair[0]), reverse=True
         )
     ]
-    counted = [
-        record
-        for record in ordered
-        if record["outcome"] != ERROR_OUTCOME and not is_live_check_only(record)
-    ]
-    streak = len(list(itertools.takewhile(lambda record: record["outcome"] == "no-pr", counted)))
+    counted = [record for record in ordered if not is_live_check_only(record)]
+    streak = len(
+        list(itertools.takewhile(lambda record: record["outcome"] in NO_PR_OUTCOMES, counted))
+    )
     newest_aborted = bool(ordered) and ordered[0]["outcome"] == "aborted"
     return {
         "last_cycle": ordered[0]["cycle"] if ordered else 0,

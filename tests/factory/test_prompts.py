@@ -207,24 +207,43 @@ def test_ship_has_a_gate_exit_and_a_check_paths_exit_and_never_records_an_unmerg
     text = _prompt("ship")
     check_contains(text, "Gate exit: when a re-run eval fails the gate, close the PR")
     check_contains(text, "Check-paths exit: when `check-paths` exits non-zero in step 2, 4, or 5")
-    check_contains(text, "Exit 1 with a non-empty `offending` list, or a merge conflict")
-    check_contains(text, "Exit 1 with no offenders")
-    check_contains(text, "run `git fetch origin` and run `check-paths` again. Do not mark")
-    check_contains(text, "Exit 2 or 3")
-    check_contains(text, "up to 2 more times")
-    check_contains(text, "go to record with outcome `error`")
+    check_contains(text, "Read the `reason` field of its JSON and the `offending` list")
+    check_contains(
+        text, "Exit 1 with a non-empty `offending` list, or `reason` `merge_conflict`: close the PR"
+    )
+    check_contains(
+        text, "Exit 1 with `reason` `stale_ref`: leave the PR open, run `git fetch origin`"
+    )
+    check_contains(
+        text, "run `check-paths` again, up to 2 times. Do not mark the finding attempted"
+    )
+    check_contains(
+        text, "Exit 2 or 3: leave the PR open and run `check-paths` again, up to 2 times"
+    )
+    check_contains(text, "Any other exit 1 (no offenders and no `reason`")
+    check_contains(
+        text,
+        "close the PR with a comment that names the exit, mark nothing, and go to record"
+        " with outcome `error`",
+    )
+    check_contains(text, "counts toward the abort streak like `no-pr`")
     check_contains(text, "do not merge")
     check_contains(text, "Never record outcome `pr` without a verified merge")
     check_contains(text, "go to record with outcome `no-pr` when no ready finding is left")
     stage = _next("ship")
     check_contains(stage, "Go to record with outcome pr only after a verified merge")
     check_contains(
-        stage, "or check-paths exits 1 with offending paths or a merge conflict, do not merge"
+        stage, "exits 1 with a non-empty offending list or the reason merge_conflict, do not merge"
     )
-    check_contains(stage, "exits 1 with no offenders, run git fetch origin")
     check_contains(
-        stage, "exits 2 or 3, run it again up to 2 times, then go to record with outcome error"
+        stage, "exits 1 with the reason stale_ref, leave the PR open, run git fetch origin"
     )
+    check_contains(stage, "If it exits 2 or 3, run it again, up to 2 times")
+    check_contains(
+        stage,
+        "exits 1 with no offenders and no reason, or a retry limit is reached, close the PR",
+    )
+    check_contains(stage, "An error record counts toward the abort streak like no-pr")
     check_contains(stage, "go to record with outcome no-pr when no ready finding is left")
 
 

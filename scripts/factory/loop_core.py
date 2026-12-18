@@ -68,11 +68,14 @@ class CycleRecord(_CycleRecordRequired, total=False):
 class LoopError(Exception):
     """A failure that maps to an ADR-035 exit code."""
 
-    def __init__(self, code: int, message: str, details: list[str] | None = None) -> None:
+    def __init__(
+        self, code: int, message: str, details: list[str] | None = None, reason: str | None = None
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.details = details or []
+        self.reason = reason
 
 
 def _reject_constant(name: str) -> float:

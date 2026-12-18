@@ -18,6 +18,6 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    abort streak skips such a record. A claim is superseded by the next ledger
    record, so a claimed cycle always ends in a record. Outcome `error` is for a
    cycle that ship could not finish because `check-paths` kept failing with exit 2
-   or 3. It carries no PR links and the abort streak ignores it.
+   or 3. It carries no PR links, and the abort streak counts it like `no-pr`.
 5. When the ledger reports the abort streak reached, state that plainly in the
    T3 thread and stop the schedule.

@@ -449,6 +449,7 @@ def test_a_conflicting_merge_with_the_trusted_ref_exits_one(
     code, out = _check(capsys, monkeypatch, tmp_path, base)
     check_equal(code, EXIT_LOGIC, "exit code")
     check_contains(str(out["error"]), "must be rebuilt")
+    check_equal(out["reason"], "merge_conflict", "reason")
 
 
 def test_origin_feature_exits_two(
@@ -476,6 +477,7 @@ def test_a_repointed_local_origin_main_exits_one(
     check_equal(
         out["error"], "local origin/main differs from the remote; run git fetch origin", "error"
     )
+    check_equal(out["reason"], "stale_ref", "reason")
 
 
 def test_a_failing_ls_remote_exits_three(

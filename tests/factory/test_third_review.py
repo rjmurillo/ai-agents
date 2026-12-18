@@ -6,9 +6,10 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
+from scripts.factory import improvement_loop as cli
 from scripts.factory import loop_ledger, loop_paths, loop_queue, loop_shipped
 from scripts.factory.loop_config import load_blueprint
-from scripts.factory.loop_core import DEFAULT_BLUEPRINT
+from scripts.factory.loop_core import DEFAULT_BLUEPRINT, EXIT_CONFIG
 from tests.factory.factory_helpers import (
     CONFIG,
     PR_URL,
@@ -94,16 +95,29 @@ def _error(cycle: int) -> CycleRecord:
     return record_with(cycle, "error", [])
 
 
-def test_an_error_record_does_not_advance_the_abort_streak() -> None:
-    state = loop_ledger.summarize_ledger([record(1, "no-pr"), _error(2), _error(3)], 2)
-    check_equal(
-        [state["streak_without_pr"], state["abort"], state["last_cycle"]], [1, False, 3], "state"
-    )
+def _abort(*records: CycleRecord) -> list[Json]:
+    state = loop_ledger.summarize_ledger(list(records), 2)
+    return [state["streak_without_pr"], state["abort"]]
 
 
-def test_an_error_record_does_not_end_the_streak() -> None:
-    state = loop_ledger.summarize_ledger([record(1, "no-pr"), _error(2), record(3, "no-pr")], 2)
-    check_equal([state["streak_without_pr"], state["abort"]], [2, True], "state")
+def test_two_consecutive_error_records_abort() -> None:
+    check_equal(_abort(_error(1), _error(2)), [2, True], "streak and abort")
+
+
+def test_an_error_then_a_no_pr_record_aborts() -> None:
+    check_equal(_abort(_error(1), record(2, "no-pr")), [2, True], "streak and abort")
+
+
+def test_a_no_pr_then_an_error_record_aborts() -> None:
+    check_equal(_abort(record(1, "no-pr"), _error(2)), [2, True], "streak and abort")
+
+
+def test_one_error_record_alone_does_not_abort() -> None:
+    check_equal(_abort(_error(1)), [1, False], "streak and abort")
+
+
+def test_a_pr_record_resets_the_streak_after_errors() -> None:
+    check_equal(_abort(_error(1), _error(2), pr_record(3)), [0, False], "streak and abort")
 
 
 def test_an_error_record_is_valid_without_prs_and_invalid_with_one() -> None:
@@ -117,3 +131,27 @@ def test_an_error_record_is_valid_without_prs_and_invalid_with_one() -> None:
         "rejected",
         expected=True,
     )
+
+
+def test_a_control_character_path_in_the_eval_range_is_flagged() -> None:
+    found = loop_paths.find_non_eval_paths(["evals/a\nb.yaml", "evals/ok.yaml", "src/x.py"])
+    check_equal(
+        [(item["path"], item["pattern"]) for item in found],
+        [
+            ("evals/a\nb.yaml", loop_paths.CONTROL_CHARACTERS),
+            ("src/x.py", loop_paths.OUTSIDE_EVALS),
+        ],
+        "flagged",
+    )
+
+
+@pytest.mark.parametrize("days", [str(10**12), str(10**6), "99999999999999999999"])
+def test_a_days_value_beyond_the_calendar_is_a_usage_error(days: str) -> None:
+    with pytest.raises(SystemExit) as excinfo:
+        cli.build_parser().parse_args(["scoreboard", "--days", days])
+    check_equal(excinfo.value.code, EXIT_CONFIG, "exit code")
+
+
+def test_a_large_days_value_inside_the_calendar_is_accepted() -> None:
+    args = cli.build_parser().parse_args(["scoreboard", "--days", "3650"])
+    check_equal(args.days, 3650, "days")

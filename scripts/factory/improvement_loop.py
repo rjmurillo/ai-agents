@@ -29,12 +29,14 @@ import argparse
 import json
 import math
 import sys
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.factory import loop_github as github
+from scripts.factory import loop_scoreboard
 from scripts.factory.loop_config import cmd_validate
 from scripts.factory.loop_core import (
     DEFAULT_BLUEPRINT,
@@ -65,12 +67,17 @@ def positive_int(text: str) -> int:
         The number.
 
     Raises:
-        argparse.ArgumentTypeError: When the value is below 1. A non-number raises
+        argparse.ArgumentTypeError: When the value is below 1 or reaches back past the
+            first date ``datetime.date`` can hold. A non-number raises
             ``ValueError``, which argparse reports the same way.
     """
     value = int(text)
-    if value < 1:
-        message = f"{text!r} must be one or more"
+    try:
+        window_start = loop_scoreboard.today() - timedelta(days=value)
+    except OverflowError:
+        window_start = None
+    if value < 1 or window_start is None:
+        message = f"{text!r} must be one or more, and a window that starts after year 1"
         raise argparse.ArgumentTypeError(message)
     return value
 
@@ -125,10 +132,12 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _fail(code: int, message: str, details: Sequence[str] = ()) -> int:
+def _fail(code: int, message: str, details: Sequence[str] = (), reason: str | None = None) -> int:
     error: JsonObject = {"error": message}
     if details:
         error["errors"] = list(details)
+    if reason:
+        error["reason"] = reason
     print(json.dumps(error, indent=2))
     print(message, file=sys.stderr)
     return code
@@ -167,7 +176,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         code, payload = handler(args)
     except LoopError as exc:
-        return _fail(exc.code, _describe(exc), exc.details)
+        return _fail(exc.code, _describe(exc), exc.details, exc.reason)
     except SystemExit as exc:
         return _fail(
             _system_exit_code(exc), f"a github_core helper exited with code {exc.code}; see stderr"

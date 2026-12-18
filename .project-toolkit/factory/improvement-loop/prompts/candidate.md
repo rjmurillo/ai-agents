@@ -16,8 +16,9 @@ Goal: apply the fix and measure it with the frozen eval.
    `origin/main` on any path outside `evals/`. It fails (exit 1) when that merge
    conflicts: rebuild the branch from the eval commit on current `origin/main`.
    It accepts only `origin/main`, and only when `git ls-remote origin refs/heads/main`
-   reports the same commit as the local ref. If it exits 1 with "run git fetch
-   origin", run `git fetch origin` and check again. A `--base` that does not resolve,
+   reports the same commit as the local ref. Its JSON carries `reason`: `stale_ref` for a local ref that
+   differs from the remote (run `git fetch origin` and check again), and
+   `merge_conflict` for a conflicting merge. A `--base` that does not resolve,
    or that starts with `-`, exits 2, and so does `--blueprint` with any path but the
    default one. Exit 3 means a git or remote failure, such as an unreachable remote.
    Each offender names the diff it came from.

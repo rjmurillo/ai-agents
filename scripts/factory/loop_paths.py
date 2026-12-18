@@ -60,6 +60,8 @@ MAIN_REF = "refs/remotes/origin/main"
 LS_REMOTE_TIMEOUT_SECONDS = 60
 REMOTE_NAME = "origin"
 REMOTE_BRANCH = "refs/heads/main"
+STALE_REASON = "stale_ref"
+CONFLICT_CODE = "merge_conflict"
 STALE_MESSAGE = "local origin/main differs from the remote; run git fetch origin"
 SHA_RE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 CONTROL_CHARACTERS = "control character in path"
@@ -291,7 +293,7 @@ def verified_trusted_sha(ref: str, cwd: Path) -> str:
     local = resolve_trusted_ref(ref, cwd)
     remote = remote_main_sha(cwd)
     if local != remote:
-        raise LoopError(EXIT_LOGIC, STALE_MESSAGE)
+        raise LoopError(EXIT_LOGIC, STALE_MESSAGE, reason=STALE_REASON)
     return remote
 
 
@@ -321,7 +323,11 @@ def expected_tree(base: str, upstream_ref: str, cwd: Path) -> str:
         conflict = result.returncode == GIT_ERROR_RC and bool(result.stdout.strip())
         code = EXIT_LOGIC if conflict else EXIT_EXTERNAL
         reason = CONFLICT_REASON if conflict else result.stderr.strip()
-        raise LoopError(code, f"cannot build the expected tree for {base}: {reason}")
+        raise LoopError(
+            code,
+            f"cannot build the expected tree for {base}: {reason}",
+            reason=CONFLICT_CODE if conflict else None,
+        )
     return result.stdout.splitlines()[0]
 
 
@@ -443,9 +449,13 @@ def find_non_eval_paths(paths: Sequence[str]) -> list[JsonObject]:
         One ``path``, ``pattern``, ``diff`` object per path outside ``evals/``.
     """
     return [
-        {"path": path, "pattern": OUTSIDE_EVALS, "diff": SOURCE_EVAL}
+        {
+            "path": path,
+            "pattern": CONTROL_CHARACTERS if has_control_character(path) else OUTSIDE_EVALS,
+            "diff": SOURCE_EVAL,
+        }
         for path in paths
-        if not match_protected(path, EVAL_ROOT_PATTERNS)
+        if has_control_character(path) or not match_protected(path, EVAL_ROOT_PATTERNS)
     ]
 
 
