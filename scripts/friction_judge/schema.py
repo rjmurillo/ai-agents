@@ -193,6 +193,7 @@ class FilingPlan(TypedDict):
     """``filing.json``: issue numbers by finding key, ``None`` for a dry run."""
 
     filed: dict[str, int | None]
+    unlabeled: dict[str, int]
     duplicates: dict[str, int]
     possible_duplicates: dict[str, list[int]]
     dry_run: bool

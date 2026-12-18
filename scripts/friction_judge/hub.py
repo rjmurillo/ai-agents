@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, TypeAlias
 
 from scripts.failure_classifier import redact_text
-from scripts.friction_judge.findings import Cost, Finding, slug
+from scripts.friction_judge.findings import Cost, Finding, scrub_home, slug
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -43,12 +43,12 @@ class HubUnavailableError(RuntimeError):
 
 
 def _https_opener() -> urllib.request.OpenerDirector:
-    # Default HTTPS behavior (proxies, redirects, HTTP errors); no file: or ftp: handler.
+    # Proxies and HTTP errors; no file: or ftp: handler. No redirect handler: a 3xx raises
+    # HTTPError, so the Basic auth header never goes to a redirect target.
     opener = urllib.request.OpenerDirector()
     for handler in (
         urllib.request.ProxyHandler(),
         urllib.request.HTTPSHandler(),
-        urllib.request.HTTPRedirectHandler(),
         urllib.request.HTTPDefaultErrorHandler(),
         urllib.request.HTTPErrorProcessor(),
     ):
@@ -151,6 +151,11 @@ def _window(start: str, end: str) -> str:
     return _bind(WINDOW_TEMPLATE, start=start, end=end)
 
 
+def _clean(text: str) -> str:
+    # Secrets and home directories leave external text before it feeds a key or a slug.
+    return scrub_home(redact_text(text))
+
+
 def _iso(value: str) -> str:
     return value[:19].replace(" ", "T") + "Z"
 
@@ -202,8 +207,8 @@ def error_findings(query: Query, start: str, end: str, min_count: int) -> list[F
     sql = _bind(_ERROR_SQL, window=_window(start, end), min_count=int(min_count))
     findings = []
     for row in query(sql):
-        provider = row["provider"] or "none"
-        msg_class = redact_text(row["msg_class"] or f"status-{row['status']}")
+        provider = _clean(row["provider"] or "none")
+        msg_class = _clean(row["msg_class"] or f"status-{row['status']}")
         key = f"hub:error:{row['client_status']}:{slug(provider, 16)}:{slug(msg_class, 40)}"
         sample = redact_text(row["sample"] or "")[:400]
         never = int(row["never_sent"])
@@ -244,9 +249,9 @@ def failover_findings(query: Query, start: str, end: str, min_retries: int) -> l
     sql = _bind(_FAILOVER_SQL, window=_window(start, end), min_retries=int(min_retries))
     return [
         Finding(
-            key=f"hub:failover:{slug(row['provider'] or 'none', 16)}",
+            key=f"hub:failover:{slug(_clean(row['provider'] or 'none'), 16)}",
             friction_class="model-provider",
-            title=f"hub retries {row['provider']} requests on a second attempt",
+            title=f"hub retries {_clean(row['provider'] or 'none')} requests on a second attempt",
             source="hub",
             cost=Cost(unit="retries", value=int(row["retries"])),
             root_cause=(
@@ -285,7 +290,7 @@ def spend_findings(
     rows = query(_bind(_OUTLIER_SQL, per_session=per_session, floor=floor))
     groups: dict[str, list[HubRow]] = {}
     for row in rows:
-        client = (row["ua"] or "unknown").split("/")[0].strip()
+        client = _clean((row["ua"] or "unknown").split("/")[0].strip())
         groups.setdefault(client, []).append(row)
     findings = []
     for client, members in groups.items():

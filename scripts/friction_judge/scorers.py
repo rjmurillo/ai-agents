@@ -11,15 +11,20 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections import defaultdict
 from operator import itemgetter
 from typing import TYPE_CHECKING, NamedTuple
 
+import yaml
+
 from scripts.failure_classifier import redact_text
-from scripts.friction_judge.findings import Cost, Finding, slug
+from scripts.friction_judge.findings import Cost, Finding, scrub_home, slug
+from scripts.friction_judge.github_io import REPO_ROOT
 from scripts.friction_judge.transcripts import _THREAD_RE, iter_records, session_tokens
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
     from scripts.friction_judge.schema import (
@@ -66,7 +71,9 @@ def sample_sessions(
     """Pick sessions to score: spend outliers first, then a seeded sample at ``rate``.
 
     Each session draws its own number from ``seed`` and its id, so a session's
-    pick does not depend on which other sessions are in ``files``.
+    draw does not depend on which other sessions are in ``files``. Sessions under
+    ``rate`` rank by draw, lowest first, so a binding ``cap`` does not favor the
+    alphabetically first paths.
 
     Returns:
         Up to ``cap`` pairs of transcript path and the reason it was picked.
@@ -74,7 +81,9 @@ def sample_sessions(
     by_id = {f.stem: f for f in files}
     chosen = [(by_id[i], "spend-anomaly") for i in sorted(priority_ids) if i in by_id][:cap]
     rest = sorted(f for f in files if f.stem not in priority_ids)
-    picked = [f for f in rest if _draw(seed, f.stem) < rate]
+    picked = sorted(
+        (f for f in rest if _draw(seed, f.stem) < rate), key=lambda f: _draw(seed, f.stem)
+    )
     chosen += [(f, "random") for f in picked[: max(0, cap - len(chosen))]]
     return chosen
 
@@ -230,8 +239,35 @@ def write_samples(
     return rows
 
 
-def _contract_problems(verdict: Verdict) -> list[str]:
-    problems = []
+def label_scores(rubric: Path) -> dict[str, float]:
+    """Read the label table from a rubric's front matter: each label maps to one score.
+
+    Returns:
+        The score of each label the rubric defines.
+
+    Raises:
+        ValueError: The rubric is unreadable or has no ``labels`` table.
+    """
+    try:
+        front = yaml.safe_load(rubric.read_text(encoding="utf-8").split("---", 2)[1])
+        return {str(row["value"]): float(row["score"]) for row in front["labels"]}
+    except (OSError, IndexError, KeyError, TypeError, ValueError, yaml.YAMLError) as exc:
+        message = f"rubric {rubric} has no readable label table: {exc}"
+        raise ValueError(message) from exc
+
+
+def _label_problems(verdict: Verdict, labels: Mapping[str, float]) -> list[str]:
+    if verdict["label"] not in labels:
+        return [f"label must be one of {sorted(labels)}"]
+    expected = labels[verdict["label"]]
+    score = verdict["score"]
+    if isinstance(score, (int, float)) and not math.isclose(score, expected):
+        return [f"score {score} does not match label {verdict['label']}, which scores {expected}"]
+    return []
+
+
+def _contract_problems(verdict: Verdict, labels: Mapping[str, float]) -> list[str]:
+    problems = _label_problems(verdict, labels)
     if not isinstance(verdict["score"], (int, float)) or not 0 <= verdict["score"] <= 1:
         problems.append("score must be a number from 0 to 1")
     if (
@@ -245,21 +281,24 @@ def _contract_problems(verdict: Verdict) -> list[str]:
     return problems
 
 
-def validate_verdict(verdict: Verdict) -> list[str]:
-    """Check one verdict against the verdict contract.
+def validate_verdict(verdict: Verdict, labels: Mapping[str, float]) -> list[str]:
+    """Check one verdict against the verdict contract and the rubric's label table.
+
+    ``labels`` maps each label to its one score (see ``label_scores``). A verdict
+    whose score differs from its label's score is refused.
 
     Returns:
         One message per broken rule. A missing field is reported alone.
     """
     missing = [f"missing {name}" for name in VERDICT_FIELDS if name not in verdict]
-    return missing or _contract_problems(verdict)
+    return missing or _contract_problems(verdict, labels)
 
 
-def _counts_toward(verdict: Verdict, scorer: ScorerConfig) -> bool:
+def _counts_toward(verdict: Verdict, scorer: ScorerConfig, labels: Mapping[str, float]) -> bool:
     return (
         verdict["scorer"] == scorer["name"]
         and verdict["label"] != INSUFFICIENT
-        and verdict["score"] < scorer["passing_score"]
+        and labels[verdict["label"]] < scorer["passing_score"]
         and verdict["waste_source"] in WASTE_CLASSES
     )
 
@@ -309,11 +348,13 @@ def findings_from_verdicts(
         One finding per incident.
 
     Raises:
-        ValueError: A verdict breaks the verdict contract or names an unsampled session.
+        ValueError: A verdict breaks the verdict contract, scores differently from its
+            label in the scorer's rubric, or names an unsampled session.
     """
+    labels = label_scores(REPO_ROOT / scorer["rubric"])
     groups: dict[str, list[Verdict]] = defaultdict(list)
     for verdict in verdicts:
-        problems = validate_verdict(verdict)
+        problems = validate_verdict(verdict, labels)
         if problems:
             message = f"verdict for {verdict.get('session_id')}: {'; '.join(problems)}"
             raise ValueError(message)
@@ -322,6 +363,6 @@ def findings_from_verdicts(
                 f"verdict names session {verdict['session_id']}, which this cycle did not sample"
             )
             raise ValueError(message)
-        if _counts_toward(verdict, scorer):
-            groups[slug(verdict["incident"], 60)].append(verdict)
+        if _counts_toward(verdict, scorer, labels):
+            groups[slug(scrub_home(verdict["incident"]), 60)].append(verdict)
     return [_incident_finding(name, members, scorer, samples) for name, members in groups.items()]

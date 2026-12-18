@@ -3,25 +3,70 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta
+from itertools import groupby
 from operator import itemgetter
 from typing import TYPE_CHECKING
 
 from scripts.friction_judge.findings import Cost, Finding, slug
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
     from scripts.friction_judge.schema import RunRow
+
+FAILED_CONCLUSIONS = ("failure", "timed_out")
+RATED_CONCLUSIONS = frozenset({"success", *FAILED_CONCLUSIONS})
+RUN_PAGE_SIZE = 100
+MAX_RUN_PAGES = 10
+# A run created before the window start can finish inside it. Page this far past the start.
+RUN_COMPLETION_SLACK = timedelta(days=1)
+
+
+def completed_at(run: RunRow) -> datetime:
+    """When a completed run finished: its ``updated_at`` stamp.
+
+    Returns:
+        The completion time of ``run``.
+    """
+    return datetime.fromisoformat(run["updated_at"])
+
+
+def _created(run: RunRow) -> datetime:
+    return datetime.fromisoformat(run["created_at"])
+
+
+def _pages(fetch_page: Callable[[int], list[RunRow]], horizon: datetime) -> Iterator[list[RunRow]]:
+    for page in range(1, MAX_RUN_PAGES + 1):
+        rows = fetch_page(page)
+        yield rows
+        if len(rows) < RUN_PAGE_SIZE or min(_created(r) for r in rows) < horizon:
+            return
+
+
+def fetch_runs_since(fetch_page: Callable[[int], list[RunRow]], start: datetime) -> list[RunRow]:
+    """Page through newest-first runs until a page reaches back before the window.
+
+    Stops at a short page, at a page whose oldest run was created more than
+    ``RUN_COMPLETION_SLACK`` before ``start``, or after ``MAX_RUN_PAGES`` pages.
+
+    Returns:
+        Every run on the pages read.
+    """
+    pages = _pages(fetch_page, start - RUN_COMPLETION_SLACK)
+    return [run for rows in pages for run in rows]
 
 
 def runs_for_failing_workflows(
     failed: list[RunRow],
     completed_for: Callable[[str], list[RunRow]],
     start: datetime,
+    end: datetime,
     min_failures: int,
 ) -> list[RunRow]:
-    """Completed runs of each workflow that failed ``min_failures`` times since ``start``.
+    """Completed runs of each workflow that failed ``min_failures`` times in the window.
+
+    A run counts when it completed in ``[start, end)``.
 
     The newest completed runs across all workflows cover only a few hours of a
     busy default branch, so the failure rate needs each failing workflow's own
@@ -34,15 +79,18 @@ def runs_for_failing_workflows(
     counts: dict[str, int] = defaultdict(int)
     for run in failed:
         path = run.get("workflow_path") or ""
-        if (
-            path.startswith(".github/workflows/")
-            and datetime.fromisoformat(run["created_at"]) >= start
-        ):
+        if path.startswith(".github/workflows/") and start <= completed_at(run) < end:
             counts[path] += 1
-    runs: list[RunRow] = []
-    for path in sorted(p for p, n in counts.items() if n >= min_failures):
-        runs += completed_for(path)
-    return runs
+    paths = sorted(p for p, n in counts.items() if n >= min_failures)
+    return [run for path in paths for run in completed_for(path)]
+
+
+def _workflow_key(run: RunRow) -> str:
+    for field in ("workflow_path", "workflow"):
+        value = run.get(field)
+        if value:
+            return str(value)
+    return run["name"]
 
 
 def red_workflow_findings(
@@ -54,17 +102,23 @@ def red_workflow_findings(
 ) -> list[Finding]:
     """One finding per workflow whose completed default-branch runs fail too often in the window.
 
-    ``runs`` are completed runs from ``get_workflow_runs.py``. Runs outside the
-    window are ignored. The cost is runner minutes spent on failed runs.
+    ``runs`` are completed runs from ``get_workflow_runs.py``. A run belongs to the
+    window by its completion time, so a run created before ``end`` that finishes
+    after it is counted by the next cycle, once. Runs outside the window are ignored.
+    The cost is runner minutes spent on failed runs.
 
     Returns:
         One finding per workflow over both thresholds, ordered by workflow path.
     """
-    by_workflow: dict[str, list[RunRow]] = defaultdict(list)
-    for run in runs:
-        created = datetime.fromisoformat(run["created_at"])
-        if start <= created < end and run.get("conclusion") in {"success", "failure", "timed_out"}:
-            by_workflow[run.get("workflow_path") or run.get("workflow") or run["name"]].append(run)
+    rated = sorted(
+        (
+            run
+            for run in runs
+            if start <= completed_at(run) < end and run.get("conclusion") in RATED_CONCLUSIONS
+        ),
+        key=_workflow_key,
+    )
+    by_workflow = {path: list(group) for path, group in groupby(rated, key=_workflow_key)}
     findings = []
     for path, members in sorted(by_workflow.items()):
         failed = [r for r in members if r["conclusion"] != "success"]

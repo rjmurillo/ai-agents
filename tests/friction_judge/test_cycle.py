@@ -97,6 +97,17 @@ def test_record_needs_the_file_step(run_dir: Path) -> None:
         cycle.record(CONFIG, FakeGitHub(), run_dir, scan_tokens=1, now=NOW)
 
 
+def test_record_refuses_a_dry_run_filing(run_dir: Path) -> None:
+    gh = FakeGitHub()
+    cycle.file_findings(CONFIG, gh, run_dir, dry_run=True, duplicates={}, file_anyway=set())
+    with pytest.raises(cycle.CycleError, match="dry run") as caught:
+        cycle.record(CONFIG, gh, run_dir, scan_tokens=1, now=NOW)
+    expect_equal(caught.value.code, ABORT_EXIT)
+    expect_equal(gh.comments, {})
+    preview = cycle.record(CONFIG, gh, run_dir, scan_tokens=1, now=NOW, dry_run=True)
+    expect("ledger_issue" not in preview, "a dry-run record wrote a ledger issue")
+
+
 def test_record_creates_the_ledger_and_appends_the_cycle(run_dir: Path) -> None:
     gh = FakeGitHub()
     cycle.file_findings(
@@ -128,7 +139,7 @@ def test_record_files_one_abort_issue(run_dir: Path) -> None:
         decision={"action": "continue", "cadence_minutes": 360, "reason": "no rule fired"},
     )
     gh.comments[number] = [{"author": "judge", "body": ledger.render_record(prior)}]
-    cycle.file_findings(CONFIG, gh, run_dir, dry_run=True, duplicates={}, file_anyway=set())
+    cycle.file_findings(CONFIG, gh, run_dir, dry_run=False, duplicates={}, file_anyway=set())
     result = cycle.record(CONFIG, gh, run_dir, scan_tokens=ABORT_TOKENS, now=NOW)
     expect_equal(result["decision"]["action"], "abort")
     abort = gh.issues[result["abort_issue"]]

@@ -80,7 +80,8 @@ def is_eval_session(path: Path, branch_prefixes: list[str], cwd_patterns: list[s
 
     The first record that names a working directory decides: its git branch
     starts with one of ``branch_prefixes``, or its directory matches one of
-    ``cwd_patterns``.
+    ``cwd_patterns``. Backslashes in the directory become forward slashes first,
+    so one pattern matches a Windows and a POSIX path alike.
 
     Returns:
         True for an eval session.
@@ -89,8 +90,9 @@ def is_eval_session(path: Path, branch_prefixes: list[str], cwd_patterns: list[s
         cwd = record.get("cwd")
         if isinstance(cwd, str):
             branch = str(record.get("gitBranch") or "")
+            posix_cwd = cwd.replace("\\", "/")
             return branch.startswith(tuple(branch_prefixes)) or any(
-                re.search(pattern, cwd) for pattern in cwd_patterns
+                re.search(pattern, posix_cwd) for pattern in cwd_patterns
             )
     return False
 
@@ -123,16 +125,8 @@ def _assistant_message(record: JsonObject) -> JsonObject:
     return message if record.get("type") == "assistant" and isinstance(message, dict) else {}
 
 
-def session_tokens(path: Path, since: str = "") -> int:
-    """Fresh tokens a session used: input, output, and cache write. Cache reads do not count.
-
-    A transcript repeats one assistant message's usage on every content block,
-    so each message id counts once. With ``since``, only records at or after
-    that ISO timestamp count.
-
-    Returns:
-        The token total across the counted records.
-    """
+def _measured_tokens(path: Path, since: str) -> int | None:
+    # None when no assistant usage row counts: a measured zero and no measurement differ.
     seen: set[str] = set()
     total = 0
     for record in iter_records(path):
@@ -145,20 +139,36 @@ def session_tokens(path: Path, since: str = "") -> int:
         if isinstance(usage, dict) and isinstance(message_id, str) and message_id not in seen:
             seen.add(message_id)
             total += sum(v for v in map(usage.get, _TOKEN_FIELDS) if isinstance(v, int))
-    return total
+    return total if seen else None
 
 
-def run_tokens(session_file: Path, since: str = "") -> int:
+def session_tokens(path: Path, since: str = "") -> int:
+    """Fresh tokens a session used: input, output, and cache write. Cache reads do not count.
+
+    A transcript repeats one assistant message's usage on every content block,
+    so each message id counts once. With ``since``, only records at or after
+    that ISO timestamp count.
+
+    Returns:
+        The token total across the counted records, 0 when none count.
+    """
+    return _measured_tokens(path, since) or 0
+
+
+def run_tokens(session_file: Path, since: str = "") -> int | None:
     """Tokens of one run: the session transcript plus its subagent transcripts.
 
     Returns:
-        The session total plus the total of each subagent transcript.
+        The session total plus the total of each subagent transcript, or None
+        when no assistant usage row at or after ``since`` exists in any of them.
+        None means unmeasured, which differs from a measured zero.
     """
-    total = session_tokens(session_file, since)
     subagents = session_file.with_suffix("") / "subagents"
+    files = [session_file]
     if subagents.is_dir():
-        total += sum(session_tokens(f, since) for f in sorted(subagents.glob("*.jsonl")))
-    return total
+        files += sorted(subagents.glob("*.jsonl"))
+    parts = [tokens for f in files if (tokens := _measured_tokens(f, since)) is not None]
+    return sum(parts) if parts else None
 
 
 def _is_noise(tool: str, error: str, command: str | None, first_line: str) -> bool:
@@ -184,7 +194,10 @@ def failure_key(tool: str, error: str, command: str | None) -> str | None:
     while lines and _EXIT_LINE.match(lines[0]):
         lines.pop(0)
     cause = next((line for line in lines if _CAUSE_LINE.match(line)), None)
-    return failure_fingerprint(tool, cause or "\n".join(lines))
+    # Redact the raw line first: the fingerprint lowercases it, and the AWS key and JWT
+    # rules in the classifier are case sensitive.
+    first = cause or (lines[0] if lines else "")
+    return failure_fingerprint(tool, redact_text(first))
 
 
 class _Cluster:
@@ -206,10 +219,15 @@ def _failures(records: list[JsonObject]) -> Iterator[tuple[str, FailureEvent]]:
             yield key, event
 
 
-def _add_session(clusters: dict[str, _Cluster], path: Path, records: list[JsonObject]) -> None:
+def _add_session(
+    clusters: dict[str, _Cluster],
+    path: Path,
+    records: list[JsonObject],
+    paired_records: list[JsonObject],
+) -> None:
     stamps = [str(r["timestamp"]) for r in records]
     thread = _THREAD_RE.search(path.parent.name)
-    for key, event in _failures(records):
+    for key, event in _failures(paired_records):
         cluster = clusters.setdefault(key, _Cluster())
         cluster.occurrences += 1
         cluster.denials += int(is_denial(event.error))
@@ -266,7 +284,10 @@ def tool_failure_findings(
 ) -> tuple[list[Finding], int]:
     """Group failed tool calls by fingerprint across sessions.
 
-    ``start`` and ``end`` are ISO timestamps; only records inside the window count.
+    ``start`` and ``end`` are ISO timestamps. A failure belongs to the window by
+    its result record, so a call made before ``start`` still pairs with a failing
+    result inside the window. Every assistant record in the file feeds the pairing;
+    only results inside the window can emit a failure.
 
     Returns:
         The findings, most costly first, and the number of sessions that had
@@ -275,10 +296,14 @@ def tool_failure_findings(
     clusters: dict[str, _Cluster] = {}
     sessions_read = 0
     for path in files:
-        records = [r for r in iter_records(path) if _in_window(r, start, end)]
+        everything = list(iter_records(path))
+        records = [r for r in everything if _in_window(r, start, end)]
         if records:
             sessions_read += 1
-            _add_session(clusters, path, records)
+            paired = [
+                r for r in everything if r.get("type") == "assistant" or _in_window(r, start, end)
+            ]
+            _add_session(clusters, path, records, paired)
     findings = [
         _cluster_finding(key, cluster)
         for key, cluster in clusters.items()

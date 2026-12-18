@@ -10,11 +10,20 @@ in this directory. Scorer rubrics: `scorers/`.
 | Source | Friction it finds | Class |
 |---|---|---|
 | Model hub request log (ClickHouse) | Error clusters (quota, auth, upstream status), failovers, token-spend outliers | `model-provider` |
-| GitHub Actions on `main` | Workflows that fail on 25 percent or more of default-branch runs | `agent-tool` |
+| GitHub Actions on `main` | Workflows whose failed (`failure` or `timed_out`) runs are 25 percent or more of default-branch runs | `agent-tool` |
 | Agent session transcripts | Tool failures that recur across 3 or more sessions; permission denials | `agent-tool`, `agent-requirements` |
 | Scorer verdicts on sampled sessions | Rework, iteration cycles, stage overhead, human steering, re-reads, failed tool calls, flailing | `agent-prior-run`, `agent-tool`, `agent-requirements`, `model-provider` |
 
-Two rules keep designed results and cached context out of the counts:
+Four rules keep the window honest:
+- The Actions collector reads run history newest first, 100 runs a page, and
+  stops once a page reaches back more than one day before the window start or
+  after 10 pages. A run belongs to the window by its completion time
+  (`updated_at`), so a run that finishes after the window end counts in the
+  next cycle, once. Failing workflows are found from `failure` and `timed_out`
+  runs together.
+- The transcript collector pairs each tool call with its result over the whole
+  file, then windows by the result record. A call made before the window start
+  still counts when its failing result lands inside the window.
 
 - The transcript collector and the scorer sample skip eval sessions: a git
   branch that starts with one of `exclude_branch_prefixes`, or a working
@@ -29,8 +38,10 @@ sample of sessions, spend outliers first, the way a Warp scorer judges a
 completed run: labels map to 0 to 1 scores, `passing_score` sets the
 threshold, `sampling_rate` and `max_sessions` bound the cost, `model` names the
 judge model, and `self_improvement` stays `false` (the judge proposes no rubric
-edits). A verdict below the passing score becomes a finding that carries the
-score and the reason.
+edits). The ingest step reads the label table from the rubric front matter and
+refuses a verdict whose label is not in the table or whose `score` differs from
+its label's score. The label's score decides pass or fail. A verdict below the
+passing score becomes a finding that carries the score and the reason.
 
 ## State
 
@@ -40,8 +51,9 @@ The judge keeps no state on the host that runs it.
 - Findings: open issues labeled `friction`. Each body carries a
   `<!-- friction-key: ... -->` marker; the judge never files a second issue
   for an open key. The filer creates a missing label. Every title, body, and
-  comment loses user home directories (`/home/<user>`, `-home-<user>-`) before
-  it reaches GitHub.
+  comment loses user home directories (`/home/<user>`, `C:\Users\<user>`, and
+  the whole `-home-...` project folder name) before it reaches GitHub. Home directories also leave hub error classes, providers,
+  client names, and scorer incidents before they become part of a finding key.
 - Cycle records: comments on the open issue titled `Friction judge ledger`
   (label `friction-judge`). Each record holds the window, source states, new and
   duplicate issues, the scan cost in tokens, the token-measured friction, and
@@ -50,6 +62,25 @@ The judge keeps no state on the host that runs it.
   stop the loop or change its cadence. A duplicate the runner names for an issue
   without a key marker stays in the ledger, and later cycles skip that finding
   while the issue stays open.
+- Ledger writer: keep the runner on one GitHub account. After an account
+  change, the new account's records are not the ledger author's, so the judge
+  ignores them. Close the ledger when the account changes; the next cycle opens
+  a new ledger under the new account.
+
+## What leaves the host
+
+This repository is public. Issues and ledger comments carry finding keys,
+record ids (session, run, and request ids), counts, timestamps, status codes,
+and the first line of a recurring tool error. The scorer agent reads a
+condensed session (prompts, tool calls, and errors, each cut short) and returns
+a reason that names the waste. Before text reaches GitHub, the judge removes
+home directories and the secret shapes that `scripts/failure_classifier`
+redacts (private keys, authorization headers, API tokens, JWTs, and passwords
+in URLs or command flags). Those filters match known
+shapes only. Confidential text in another shape, for example an internal host
+name in an error line, can reach a public issue. The duplicate search also
+sends a finding's search terms to GitHub search before it files, including in
+a dry run. Run the judge only on factory sessions whose content may be public.
 
 The sources need these environment variables on the host: `HUB_CLICKHOUSE_URL`
 and `HUB_CLICKHOUSE_READER_PASSWORD` (or `HUB_CLICKHOUSE_READER_PASSWORD_FILE`)
@@ -71,7 +102,9 @@ it does not fail the cycle.
   measured no friction in tokens, the comparison has no baseline and the
   record says `not_comparable`. On abort the judge files one issue with the
   evidence, the runner disables the schedule, and `scan` refuses to run while
-  the last record on the open ledger is an abort.
+  the last record on the open ledger is an abort. `record` posts the abort
+  record before it files the abort issue, so a GitHub failure between the two
+  leaves the judge stopped; a retry of `record` files the missing issue.
 - **Recovery after an abort.** Fix the cause, close the abort issue, close the
   ledger issue, and enable the schedule again. The judge reads only an open
   ledger, so the next cycle opens a new one and starts a new history: its
@@ -81,7 +114,15 @@ it does not fail the cycle.
   from this run's own transcript. With no transcript on the host, the record
   stores `scan_tokens: null` and `token_check: scan_cost_unmeasured`, and the
   token rule cannot abort that cycle. Pass `--scan-transcript PATH` when the
-  transcript lives elsewhere.
+  transcript lives elsewhere. A transcript with no usage row after
+  `--scan-started` also counts as unmeasured, not as zero.
+- **Source outage.** A source that was unavailable in the latest cycles reads
+  again from the start of the first cycle it missed, within `window.max_hours`.
+  A short outage leaves no gap in that source.
+- **Retry.** Re-run `file` after a GitHub failure: it keeps the issues it
+  created, labels any it created without a label, and files no issue twice.
+  Re-run `record` after a GitHub failure: when the ledger already holds this
+  run's record, it returns that decision and posts no second record.
 
 ## One cycle
 
@@ -112,6 +153,8 @@ uv run --frozen python -m scripts.friction_judge file --run-dir "$RUN" [--duplic
 uv run --frozen python -m scripts.friction_judge record --run-dir "$RUN" --scan-started "$STARTED"
 ```
 
+`record` refuses a `filing.json` that a dry run wrote, or one with an issue
+still unlabeled (exit 1), so a cycle never records findings it did not file.
 `record` prints the decision. On `lower_cadence` or `reset_cadence`, the runner
 updates the schedule interval to `decision.cadence_minutes`. On `abort`, it
 disables the schedule.

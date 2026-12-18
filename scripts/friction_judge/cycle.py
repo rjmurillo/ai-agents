@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict, Unpack
 
 from scripts.friction_judge import ledger, scorers, sources
-from scripts.friction_judge.filing import FileOptions, Filer, private_file
+from scripts.friction_judge.filing import FileOptions, Filer, open_keys, private_file
 from scripts.friction_judge.findings import Finding, read_findings, write_findings
 from scripts.friction_judge.github_io import REPO_ROOT, GitHub, GitHubError
 from scripts.friction_judge.ledger import find_ledger, ledger_history
@@ -40,6 +40,8 @@ LEDGER_BODY = (
     "Nobody needs to read this issue.\n"
 )
 _SLUG_UNSAFE = re.compile(r"[^A-Za-z0-9]")
+ABORT_KEY = "judge:abort"
+SOURCE_NAMES = ("hub", "actions", "transcripts")
 
 
 class RecordOptions(TypedDict):
@@ -61,7 +63,7 @@ class CycleError(RuntimeError):
 def load_config(path: Path) -> Config:
     try:
         config: Config = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         message = f"cannot read config {path}: {exc}"
         raise CycleError(message, 2) from exc
     return config
@@ -125,6 +127,30 @@ def _scan_window(config: Config, history: list[CycleRecord], end: datetime) -> t
     return start, cadence
 
 
+def source_starts(
+    config: Config, history: list[CycleRecord], start: datetime, end: datetime
+) -> dict[str, datetime]:
+    """The window start for each source.
+
+    A source that was unavailable in the latest cycles reads again from the
+    start of the first cycle it missed, so an outage leaves no gap. The
+    ``max_hours`` window still bounds every read.
+
+    Returns:
+        The start time by source name.
+    """
+    floor = end - timedelta(hours=config["window"]["max_hours"])
+    starts: dict[str, datetime] = {}
+    for name in SOURCE_NAMES:
+        source_start = start
+        for past in reversed(history):
+            if past["sources"].get(name) == "ok":
+                break
+            source_start = min(source_start, _parse(past["window_start"]))
+        starts[name] = max(source_start, floor)
+    return starts
+
+
 def scan(
     config: Config, gh: GitHub, run_dir: Path, now: datetime, env: Mapping[str, str]
 ) -> ScanResult:
@@ -149,25 +175,12 @@ def scan(
         raise CycleError(message, 1)
     end = now.astimezone(UTC).replace(microsecond=0)
     start, cadence = _scan_window(config, history, end)
-    hub_read = sources.read_hub(config, env, start, end)
-    actions_read = sources.read_actions(config, gh, start, end)
-    transcripts_read = sources.read_transcripts(config, env, start, end)
+    starts = source_starts(config, history, start, end)
+    hub_read = sources.read_hub(config, env, starts["hub"], end)
+    actions_read = sources.read_actions(config, gh, starts["actions"], end)
+    transcripts_read = sources.read_transcripts(config, env, starts["transcripts"], end)
     found = [*hub_read.findings, *actions_read.findings, *transcripts_read.findings]
-
-    spend_ids = {i for f in found if f.key.startswith("hub:spend-anomaly:") for i in f.ids}
-    samples: list[SampleRow] = []
-    for scorer in config["scorers"]:
-        picked = scorers.sample_sessions(
-            transcripts_read.files,
-            spend_ids,
-            scorer["sampling_rate"],
-            scorer["max_sessions"],
-            iso_z(end),
-        )
-        samples += scorers.write_samples(
-            picked, run_dir, iso_z(start)[:-1], iso_z(end)[:-1], scorer
-        )
-
+    samples = _sample(config, transcripts_read.files, found, run_dir, (start, end))
     meta: ScanMeta = {
         "window_start": iso_z(start),
         "window_end": iso_z(end),
@@ -185,6 +198,27 @@ def scan(
     return {**meta, "findings": len(found), "samples": len(samples)}
 
 
+def _sample(
+    config: Config,
+    files: list[Path],
+    found: list[Finding],
+    run_dir: Path,
+    window: tuple[datetime, datetime],
+) -> list[SampleRow]:
+    # Pick the sessions each scorer judges, spend outliers first, and write them out.
+    start, end = window
+    spend_ids = {i for f in found if f.key.startswith("hub:spend-anomaly:") for i in f.ids}
+    samples: list[SampleRow] = []
+    for scorer in config["scorers"]:
+        picked = scorers.sample_sessions(
+            files, spend_ids, scorer["sampling_rate"], scorer["max_sessions"], iso_z(end)
+        )
+        samples += scorers.write_samples(
+            picked, run_dir, iso_z(start)[:-1], iso_z(end)[:-1], scorer
+        )
+    return samples
+
+
 def load_verdicts(path: Path) -> list[Verdict]:
     """Read the verdict list the scorer agents wrote.
 
@@ -192,9 +226,13 @@ def load_verdicts(path: Path) -> list[Verdict]:
         The verdicts, not yet checked against the verdict contract.
 
     Raises:
-        CycleError: The file does not hold a JSON list.
+        CycleError: The file is unreadable, is not UTF-8 JSON, or does not hold a JSON list.
     """
-    payload = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        message = f"cannot read verdicts {path}: {exc}"
+        raise CycleError(message, 2) from exc
     if isinstance(payload, list):
         verdicts: list[Verdict] = payload
         return verdicts
@@ -300,11 +338,13 @@ def _write_ledger(
     current: CycleRecord,
     found_ledger: tuple[int, str] | None,
 ) -> int:
-    # Create the ledger issue when missing, file an abort issue on abort, and post the record.
+    # Create the ledger issue when missing, post the record, then file an abort issue on abort.
+    # The record goes first: once the ledger holds the abort, scan stays stopped even when
+    # filing the abort issue fails. A retry of record files the missing abort issue.
     number = found_ledger[0] if found_ledger else _create_ledger(config, gh, run_dir)
+    gh.comment(number, private_file(run_dir / "cycle.md", ledger.render_record(current)))
     if current["decision"]["action"] == "abort":
         current["abort_issue"] = _file_abort(config, gh, run_dir, current, number)
-    gh.comment(number, private_file(run_dir / "cycle.md", ledger.render_record(current)))
     return number
 
 
@@ -337,28 +377,67 @@ def record(
     Raises:
         CycleError: The filing step did not run, or GitHub fails.
     """
+    dry_run = bool(options.get("dry_run"))
     found, meta = read_findings(run_dir / "findings.json")
+    plan = _checked_plan(run_dir, dry_run=dry_run)
+    current = _cycle_record(found, meta, plan, options["scan_tokens"], options["now"])
+    try:
+        return _commit(config, gh, run_dir, current, dry_run=dry_run)
+    except GitHubError as exc:
+        message = f"GitHub failed while recording: {exc}"
+        raise CycleError(message, 3) from exc
+
+
+def _commit(
+    config: Config, gh: GitHub, run_dir: Path, current: CycleRecord, *, dry_run: bool
+) -> CycleRecord:
+    # Decide the cadence and write the record once per run. A retry returns the committed one.
+    found_ledger = find_ledger(gh, config)
+    history = ledger_history(gh, found_ledger)
+    committed = _committed(history, current)
+    if found_ledger and committed and not dry_run:
+        return _finish_committed(config, gh, run_dir, committed, found_ledger[0])
+    current["decision"] = ledger.decide(history, current, config["cadence"])
+    if not dry_run:
+        current["ledger_issue"] = _write_ledger(config, gh, run_dir, current, found_ledger)
+    return current
+
+
+def _checked_plan(run_dir: Path, *, dry_run: bool) -> FilingPlan:
+    # The filing plan, when it is complete enough to record.
     filing_path = run_dir / "filing.json"
     if not filing_path.is_file():
         message = "run the file step before record"
         raise CycleError(message, 1)
     plan: FilingPlan = json.loads(filing_path.read_text(encoding="utf-8"))
-    current = _cycle_record(found, meta, plan, options["scan_tokens"], options["now"])
-    try:
-        found_ledger = find_ledger(gh, config)
-        history = ledger_history(gh, found_ledger)
-        current["decision"] = ledger.decide(history, current, config["cadence"])
-        number = (
-            None
-            if options.get("dry_run")
-            else _write_ledger(config, gh, run_dir, current, found_ledger)
-        )
-    except GitHubError as exc:
-        message = f"GitHub failed while recording: {exc}"
-        raise CycleError(message, 3) from exc
-    if number is not None:
-        current["ledger_issue"] = number
-    return current
+    if plan.get("dry_run") and not dry_run:
+        message = "filing.json comes from a dry run; run the file step without --dry-run first"
+        raise CycleError(message, 1)
+    if plan.get("unlabeled"):
+        numbers = sorted(plan["unlabeled"].values())
+        message = f"issues {numbers} have no label; run the file step again"
+        raise CycleError(message, 1)
+    return plan
+
+
+def _committed(history: list[CycleRecord], current: CycleRecord) -> CycleRecord | None:
+    # The ledger record of this same run, when an earlier record call posted it.
+    window = (current["window_start"], current["window_end"])
+    return next(
+        (r for r in reversed(history) if (r["window_start"], r["window_end"]) == window), None
+    )
+
+
+def _finish_committed(
+    config: Config, gh: GitHub, run_dir: Path, committed: CycleRecord, ledger_number: int
+) -> CycleRecord:
+    # A retry returns the decision the ledger holds and posts no second record.
+    # An abort whose issue the earlier call did not file gets its issue now.
+    committed["ledger_issue"] = ledger_number
+    aborted = committed["decision"]["action"] == "abort"
+    if aborted and ABORT_KEY not in open_keys(gh, config["label"]):
+        committed["abort_issue"] = _file_abort(config, gh, run_dir, committed, ledger_number)
+    return committed
 
 
 def _file_abort(
@@ -367,7 +446,7 @@ def _file_abort(
     decision = current["decision"]
     cycle_id = current["cycle_id"]
     lines = [
-        "<!-- friction-key: judge:abort -->",
+        f"<!-- friction-key: {ABORT_KEY} -->",
         f"The friction judge stopped at cycle {cycle_id}: {decision['reason']}.",
         "",
         "## Evidence",

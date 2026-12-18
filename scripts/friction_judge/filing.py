@@ -68,13 +68,21 @@ def remembered_duplicates(gh: GitHub, config: Config) -> dict[str, int]:
     return {k: n for k, n in known.items() if states[n] == "OPEN"}
 
 
-def earlier_filed(run_dir: Path) -> dict[str, int | None]:
-    # Issues an earlier, non-dry run already filed: a re-run must not file them twice.
+def earlier_filed(run_dir: Path) -> tuple[dict[str, int | None], dict[str, int]]:
+    """Issues an earlier pass of this run created, and those still without labels.
+
+    A dry pass carries the real numbers forward, so a dry pass between two real
+    passes does not make the second one forget what the first one filed.
+
+    Returns:
+        The created issue numbers by key, and the unlabeled subset by key.
+    """
     path = run_dir / "filing.json"
     if not path.is_file():
-        return {}
+        return {}, {}
     earlier: FilingPlan = json.loads(path.read_text(encoding="utf-8"))
-    return {} if earlier.get("dry_run") else {k: v for k, v in earlier["filed"].items() if v}
+    filed: dict[str, int | None] = {k: v for k, v in earlier["filed"].items() if v}
+    return filed, dict(earlier.get("unlabeled") or {})
 
 
 def possible_duplicates(gh: GitHub, finding: Finding) -> list[int]:
@@ -98,14 +106,18 @@ class Filer:
         self.run_dir = run_dir
         self.options = options
         self.found, self.meta = read_findings(run_dir / "findings.json")
+        filed, unlabeled = earlier_filed(run_dir)
         self.plan: FilingPlan = {
-            "filed": earlier_filed(run_dir),
+            "filed": filed,
+            "unlabeled": unlabeled,
             "duplicates": {},
             "possible_duplicates": {},
             "dry_run": options["dry_run"],
         }
 
     def run(self) -> None:
+        if not self.options["dry_run"]:
+            self._repair_labels()
         keyed = open_keys(self.gh, self.config["label"])
         remembered = remembered_duplicates(self.gh, self.config)
         for finding in self.found:
@@ -117,6 +129,13 @@ class Filer:
                 self._file_or_hold(finding)
             else:
                 self.plan["duplicates"][finding.key] = known
+
+    def _repair_labels(self) -> None:
+        # An issue an earlier pass created but could not label is outside the
+        # label-based queue. Label it before the filer treats its key as done.
+        for key, number in sorted(self.plan["unlabeled"].items()):
+            self.gh.set_labels(number, [self.config["label"]])
+            del self.plan["unlabeled"][key]
 
     def _file_or_hold(self, finding: Finding) -> None:
         hits = possible_duplicates(self.gh, finding)
@@ -147,7 +166,8 @@ class Filer:
                 ),
             )
         except LabelError as exc:
-            # The issue exists. Record it so a re-run does not file it twice.
+            # The issue exists. Record it so a re-run labels it and does not file it twice.
             self.plan["filed"][finding.key] = exc.number
+            self.plan["unlabeled"][finding.key] = exc.number
             raise
         self.plan["filed"][finding.key] = int(created["number"])

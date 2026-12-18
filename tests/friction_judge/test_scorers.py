@@ -9,6 +9,7 @@ import pytest
 
 from scripts.friction_judge import scorers
 from scripts.friction_judge.findings import Cost
+from scripts.friction_judge.github_io import REPO_ROOT
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
@@ -16,9 +17,10 @@ if TYPE_CHECKING:
 
     from scripts.friction_judge.schema import JsonValue, SampleRow, ScorerConfig, Verdict
 
+RUBRIC = ".project-toolkit/operations/friction-judge/scorers/factory-efficiency.md"
 SCORER: ScorerConfig = {
     "name": "factory-efficiency",
-    "rubric": "r.md",
+    "rubric": RUBRIC,
     "passing_score": 0.5,
     "sampling_rate": 1.0,
     "max_sessions": 2,
@@ -27,6 +29,7 @@ SCORER: ScorerConfig = {
 }
 LOWEST_SCORE = 0.2
 STRICT_PASSING_SCORE = 0.6
+NEAR_PERFECT_SCORE = 0.9
 REWORK_EVENTS = 6
 CONDENSE_BUDGET = 400
 CONDENSE_SLACK = 440
@@ -85,7 +88,11 @@ SAMPLES = {s: _sample(s, i) for i, s in enumerate(["a", "b", "c"])}
 
 
 def test_failing_verdicts_group_by_incident() -> None:
-    verdicts = [_verdict("a", 0.4), _verdict("b", LOWEST_SCORE), _verdict("c", 0.8)]
+    verdicts = [
+        _verdict("a", 0.4),
+        _verdict("b", LOWEST_SCORE, label="highly_inefficient"),
+        _verdict("c", 0.8, label="mostly_efficient"),
+    ]
     [finding] = scorers.findings_from_verdicts(verdicts, SCORER, SAMPLES)
     expect_equal(finding.key, "scorer:factory-efficiency:late-local-check")
     expect_equal(finding.friction_class, "agent-prior-run")
@@ -117,14 +124,67 @@ def test_insufficient_evidence_never_files() -> None:
     ],
 )
 def test_bad_verdict_is_refused(field: str, value: JsonValue, problem: str) -> None:
-    verdicts = [cast("Verdict", {**_verdict("a", LOWEST_SCORE), field: value})]
+    verdicts = [
+        cast("Verdict", {**_verdict("a", LOWEST_SCORE, label="highly_inefficient"), field: value})
+    ]
     with pytest.raises(ValueError, match=problem):
         scorers.findings_from_verdicts(verdicts, SCORER, SAMPLES)
 
 
 def test_verdict_for_unsampled_session_is_refused() -> None:
     with pytest.raises(ValueError, match="did not sample"):
-        scorers.findings_from_verdicts([_verdict("zzz", LOWEST_SCORE)], SCORER, SAMPLES)
+        scorers.findings_from_verdicts(
+            [_verdict("zzz", LOWEST_SCORE, label="highly_inefficient")], SCORER, SAMPLES
+        )
+
+
+def test_label_table_is_read_from_the_rubric() -> None:
+    expect_equal(
+        scorers.label_scores(REPO_ROOT / RUBRIC),
+        {
+            "highly_efficient": 1.0,
+            "mostly_efficient": 0.8,
+            "mostly_inefficient": 0.4,
+            "highly_inefficient": LOWEST_SCORE,
+            "insufficient_evidence": 0.5,
+        },
+    )
+
+
+def test_unreadable_rubric_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "bad.md").write_text("no front matter", encoding="utf-8")
+    for name in ("missing.md", "bad.md"):
+        with pytest.raises(ValueError, match="no readable label table"):
+            scorers.label_scores(tmp_path / name)
+
+
+@pytest.mark.parametrize(
+    ("label", "score"),
+    [("mostly_efficient", LOWEST_SCORE), ("highly_inefficient", 0.8), ("mostly_inefficient", 1)],
+)
+def test_score_that_contradicts_its_label_is_refused(label: str, score: float) -> None:
+    with pytest.raises(ValueError, match="does not match label"):
+        scorers.findings_from_verdicts([_verdict("a", score, label=label)], SCORER, SAMPLES)
+
+
+def test_unknown_label_is_refused() -> None:
+    with pytest.raises(ValueError, match="label must be one of"):
+        scorers.findings_from_verdicts([_verdict("a", 0.4, label="vibes")], SCORER, SAMPLES)
+
+
+def test_label_score_decides_pass_or_fail() -> None:
+    verdict = _verdict("a", 0.8, label="mostly_efficient")
+    expect_equal(scorers.findings_from_verdicts([verdict], SCORER, SAMPLES), [])
+    found = scorers.findings_from_verdicts(
+        [verdict], SCORER | {"passing_score": NEAR_PERFECT_SCORE}, SAMPLES
+    )
+    expect_equal(len(found), 1)
+
+
+def test_home_directory_in_an_incident_never_reaches_the_key() -> None:
+    verdict = _verdict("a", 0.4, incident="rework in /home/someone/src/x")
+    [finding] = scorers.findings_from_verdicts([verdict], SCORER, SAMPLES)
+    expect("someone" not in finding.key, f"the key leaked a username: {finding.key}")
 
 
 def test_sampling_puts_spend_outliers_first_and_caps(tmp_path: Path) -> None:

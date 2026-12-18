@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
     from scripts.friction_judge.findings import Finding
     from scripts.friction_judge.github_io import GitHub
-    from scripts.friction_judge.schema import Config
+    from scripts.friction_judge.schema import Config, RunRow
 
 HUB_TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 
@@ -64,6 +64,21 @@ def read_hub(
     return SourceResult(found, "ok")
 
 
+def _runs_since(
+    gh: GitHub, start: datetime, branch: str, status: str, workflow: str | None = None
+) -> list[RunRow]:
+    return actions.fetch_runs_since(
+        lambda page: gh.workflow_runs(
+            branch=branch,
+            status=status,
+            workflow=workflow,
+            limit=actions.RUN_PAGE_SIZE,
+            page=page,
+        ),
+        start,
+    )
+
+
 def read_actions(config: Config, gh: GitHub, start: datetime, end: datetime) -> SourceResult:
     """Read workflows that keep failing on the default branch.
 
@@ -73,13 +88,16 @@ def read_actions(config: Config, gh: GitHub, start: datetime, end: datetime) -> 
     limits = config["thresholds"]
     branch = config["sources"]["actions"]["branch"]
     try:
-        failed = gh.workflow_runs(branch=branch, status="failure")
+        failed = [
+            run
+            for status in actions.FAILED_CONCLUSIONS
+            for run in _runs_since(gh, start, branch, status)
+        ]
         runs = actions.runs_for_failing_workflows(
             failed,
-            lambda path: gh.workflow_runs(
-                branch=branch, status="completed", workflow=Path(path).name
-            ),
+            lambda path: _runs_since(gh, start, branch, "completed", Path(path).name),
             start,
+            end,
             limits["actions_min_failures"],
         )
         found = actions.red_workflow_findings(

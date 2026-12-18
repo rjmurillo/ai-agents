@@ -26,6 +26,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 from scripts.friction_judge import cycle
 from scripts.friction_judge.github_io import GitHub
 from scripts.friction_judge.transcripts import run_tokens
@@ -115,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     except cycle.CycleError as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return exc.code
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))

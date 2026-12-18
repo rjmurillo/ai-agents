@@ -139,13 +139,11 @@ class GitHub:
         ``new_issue.py`` fails when a label does not exist yet, after the issue
         exists. ``set_issue_labels.py`` creates missing labels, so the first
         cycle in a repository works. A ``GitHubError`` from ``call`` means the
-        issue was not created.
+        issue was not created. A ``LabelError`` from ``set_labels`` means the
+        issue exists but the labels did not apply.
 
         Returns:
             The ``Data`` of ``new_issue.py``, which carries the issue number.
-
-        Raises:
-            LabelError: The issue exists but the labels did not apply.
         """
         created = self.call(
             "issue/new_issue.py",
@@ -160,14 +158,21 @@ class GitHub:
             "--signal",
             scrub_home(signal),
         )
-        number = int(created["number"])
         if labels:
-            try:
-                self.call("issue/set_issue_labels.py", "--issue", str(number), "--labels", *labels)
-            except GitHubError as exc:
-                message = f"issue #{number} exists without labels: {exc}"
-                raise LabelError(number, message) from exc
+            self.set_labels(int(created["number"]), labels)
         return created
+
+    def set_labels(self, number: int, labels: Sequence[str]) -> None:
+        """Apply ``labels`` to an existing issue. A missing label is created.
+
+        Raises:
+            LabelError: The labels did not apply.
+        """
+        try:
+            self.call("issue/set_issue_labels.py", "--issue", str(number), "--labels", *labels)
+        except GitHubError as exc:
+            message = f"issue #{number} exists without labels: {exc}"
+            raise LabelError(number, message) from exc
 
     def comment(self, number: int, body_file: Path) -> ScriptData:
         return self.call(
@@ -179,9 +184,15 @@ class GitHub:
         )
 
     def workflow_runs(
-        self, *, branch: str, status: str, workflow: str | None = None, limit: int = 100
+        self,
+        *,
+        branch: str,
+        status: str,
+        workflow: str | None = None,
+        limit: int = 100,
+        page: int = 1,
     ) -> list[RunRow]:
-        args = ["--branch", branch, "--status", status, "--limit", str(limit)]
+        args = ["--branch", branch, "--status", status, "--limit", str(limit), "--page", str(page)]
         if workflow:
             args += ["--workflow", workflow]
         return list(self.call("actions/get_workflow_runs.py", *args)["runs"])

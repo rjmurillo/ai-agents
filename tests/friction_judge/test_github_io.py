@@ -132,8 +132,11 @@ def test_comment_body_is_scrubbed(body: Path) -> None:
     ("text", "expected"),
     [
         ("/home/someone/src", "~/src"),
-        ("projects/-home-someone-src-repo/s.jsonl", "projects/~-src-repo/s.jsonl"),
+        ("projects/-home-someone-src-repo/s.jsonl", "projects/~/s.jsonl"),
+        ("projects/-home-jane-doe-src-repo/s.jsonl", "projects/~/s.jsonl"),
+        ("projects/C--Users-jane-doe-src/s.jsonl", "projects/C-~/s.jsonl"),
         ("C:\\Users\\someone\\src", "~\\src"),
+        ("C:\\Users\\Jane Doe\\src\\x.py", "~\\src\\x.py"),
         ("/srv/x and -homework-1", "/srv/x and -homework-1"),
     ],
 )

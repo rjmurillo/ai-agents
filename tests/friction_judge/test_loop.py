@@ -132,6 +132,22 @@ def test_verdicts_must_be_a_list(tmp_path: Path) -> None:
     expect_equal(code, USAGE_EXIT)
 
 
+def test_non_utf8_config_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    config = tmp_path / "c.json"
+    config.write_bytes(b"\xff\xfe{}")
+    code = main(["--config", str(config), "file", "--run-dir", str(tmp_path)])
+    expect_equal(code, USAGE_EXIT)
+    expect("cannot read config" in capsys.readouterr().err, "the config error is not reported")
+
+
+def test_non_utf8_verdicts_exit_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    verdicts = tmp_path / "v.json"
+    verdicts.write_bytes(b"\xff\xfe[]")
+    code = main(["ingest", "--run-dir", str(tmp_path), "--verdicts", str(verdicts)])
+    expect_equal(code, USAGE_EXIT)
+    expect("cannot read verdicts" in capsys.readouterr().err, "the verdicts error is not reported")
+
+
 def test_record_out_of_order_exits_1(run_dir: Path, tmp_path: Path) -> None:
     transcript = tmp_path / "t.jsonl"
     transcript.write_text("", encoding="utf-8")

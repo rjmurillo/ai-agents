@@ -114,6 +114,10 @@ class FakeGitHub(GitHub):
         return {"number": number}
 
     @override
+    def set_labels(self, number: int, labels: Sequence[str]) -> None:
+        self.issues[number]["labels"] = list(labels)
+
+    @override
     def comment(self, number: int, body_file: Path) -> ScriptData:
         body = body_file.read_text(encoding="utf-8")
         self.comments.setdefault(number, []).append({"author": "judge", "body": body})
@@ -121,12 +125,23 @@ class FakeGitHub(GitHub):
 
     @override
     def workflow_runs(
-        self, *, branch: str, status: str, workflow: str | None = None, limit: int = 100
+        self,
+        *,
+        branch: str,
+        status: str,
+        workflow: str | None = None,
+        limit: int = 100,
+        page: int = 1,
     ) -> list[RunRow]:
         raise GitHubError(RUNS_FAILURE)
 
 
 class UnlabeledGitHub(FakeGitHub):
+    # Creates the issue, then fails to label it until ``labels_down`` is False.
+    def __init__(self) -> None:
+        super().__init__()
+        self.labels_down = True
+
     @override
     def new_issue(
         self,
@@ -137,7 +152,22 @@ class UnlabeledGitHub(FakeGitHub):
         blocked_by: str,
         signal: str,
     ) -> ScriptData:
+        if not self.labels_down:
+            return super().new_issue(
+                title=title,
+                body_file=body_file,
+                labels=labels,
+                blocked_by=blocked_by,
+                signal=signal,
+            )
+        self.issues[UNLABELED_NUMBER] = {"title": title, "labels": [], "body": ""}
         raise LabelError(UNLABELED_NUMBER, UNLABELED_FAILURE)
+
+    @override
+    def set_labels(self, number: int, labels: Sequence[str]) -> None:
+        if self.labels_down:
+            raise LabelError(number, UNLABELED_FAILURE)
+        super().set_labels(number, labels)
 
 
 CONFIG: Config = json.loads((cycle.DEFAULT_CONFIG).read_text(encoding="utf-8"))

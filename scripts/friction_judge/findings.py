@@ -25,9 +25,11 @@ _SLUG_RE = re.compile(r"[^a-z0-9]+")
 # A user home directory names the person who ran the agent. Issues are public.
 _HOME_RE = re.compile(
     r"(?:/home|/Users)/[^/\s\"'`]+"
-    r"|[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s\"'`]+"
-    # A Claude project folder name encodes the path with dashes: -home-<user>-src-...
-    r"|-(?:home|Users)-[A-Za-z0-9_.]+(?=-)",
+    # A Windows user folder name can hold spaces: C:\Users\Jane Doe\src.
+    r"|[A-Za-z]:[\\/]+Users[\\/]+[^\\/\"'`\r\n]+"
+    # A Claude project folder name encodes the path with dashes: -home-jane-doe-src-...
+    # The user name and the path share the dash, so the whole folder name goes.
+    r"|-(?:home|Users)-[A-Za-z0-9_.-]+",
     re.IGNORECASE,
 )
 

@@ -317,7 +317,7 @@ def test_history_is_fetched_only_for_workflows_that_failed_enough() -> None:
         asked.append(path)
         return [{"id": path}]
 
-    runs = actions.runs_for_failing_workflows(failed, history, WINDOW_START, 3)
+    runs = actions.runs_for_failing_workflows(failed, history, WINDOW_START, WINDOW_END, 3)
     expect_equal(asked, [".github/workflows/pytest.yml"])
     expect_equal(runs, [{"id": ".github/workflows/pytest.yml"}])
 
