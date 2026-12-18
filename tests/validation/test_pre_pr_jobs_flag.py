@@ -110,7 +110,7 @@ class TestMainJoinsThePoolToTheLoop:
 
         @contextlib.contextmanager
         def fake_started(
-            _root: Path, args: argparse.Namespace
+            _root: Path, args: argparse.Namespace, **_use: pre_pr.PoolUse
         ) -> Generator[dict[str, Callable[[], bool]], None, None]:
             jobs_seen.append(args.jobs)
             yield {"Started Gate": lambda: True}
@@ -138,7 +138,7 @@ class TestMainJoinsThePoolToTheLoop:
     ) -> None:
         @contextlib.contextmanager
         def nothing_started(
-            _root: Path, _args: argparse.Namespace
+            _root: Path, _args: argparse.Namespace, **_use: pre_pr.PoolUse
         ) -> Generator[dict[str, Callable[[], bool]], None, None]:
             yield {}
 

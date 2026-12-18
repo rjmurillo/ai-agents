@@ -68,7 +68,7 @@ from base_fetch_lock import one_fetch_at_a_time
 from scripts.validation.evidence import REASON_TIMEOUT, CheckOutcome
 from scripts.validation.pre_pr_pool import open_gate_pool
 from scripts.validation.pre_pr_pool_deadline import PoolTimeoutError
-from scripts.validation.pre_pr_pooled_gate import note
+from scripts.validation.pre_pr_pooled_gate import PooledGate, note
 
 if TYPE_CHECKING:
     import argparse
@@ -95,6 +95,41 @@ POOL_ROW = "Gate Worker Pool"
 #: trees and restores them when it ends (``check_generated_staleness.py``).
 #: The pre-push hook defers that gate to CI, so the hook still uses workers.
 REWRITES_THE_TREE = frozenset({"Generated Artifact Staleness"})
+
+
+class PoolUse:
+    """What the worker pool did in one run, for the summary JSON.
+
+    On the console, a run that fell back from the workers to this process is
+    only slower, and the notes that say why go to standard error. The summary
+    is the output that a timing record keeps. So it holds the worker count
+    and each gate that was offered to a worker and ran in this process.
+    """
+
+    def __init__(self) -> None:
+        #: Worker processes of the pool; 0 when every gate ran in this process.
+        self.workers = 0
+        #: By gate name, what the pool returned for each gate offered to it.
+        self.offered: _Started = {}
+
+    def summary(self) -> dict[str, int | list[str]]:
+        """Return the ``worker_pool`` object of the summary JSON.
+
+        Returns:
+            The worker count, the count of gates offered to the pool, and the
+            names of the offered gates that this process runs: the pool
+            refused the gate, or its worker had no result.
+        """
+        in_caller = [
+            name
+            for name, gate in self.offered.items()
+            if not isinstance(gate, PooledGate) or gate.ran_in_caller
+        ]
+        return {
+            "workers": self.workers,
+            "gates_offered": len(self.offered),
+            "gates_run_in_caller": in_caller,
+        }
 
 
 def requested_jobs(args: argparse.Namespace) -> int:
@@ -170,17 +205,22 @@ def base_ref_worker_state(repo_root: Path) -> WorkerState:
 
 @contextlib.contextmanager
 def started_gates(
-    repo_root: Path, args: argparse.Namespace, registry: Registry = SEQUENCE_REGISTRY
+    repo_root: Path,
+    args: argparse.Namespace,
+    registry: Registry = SEQUENCE_REGISTRY,
+    use: PoolUse | None = None,
 ) -> Generator[_Started, None, None]:
     """Start each gate the sequence will run; yield the started gates by name.
 
     Yields an empty mapping when the run is serial (see ``requested_jobs`` and
     ``REWRITES_THE_TREE``, or outside the POSIX main thread), so every
     gate runs in the loop. ``registry`` is the table the loop reads.
+    ``use`` receives what the pool did, for the summary JSON.
 
     Yields:
         Callbacks indexed by gate name, empty for a serial run.
     """
+    use = use or PoolUse()
     table = gates(registry)
     fast_stage_ran = os.environ.get(pre_pr_sequence.FAST_STAGE_RAN_ENV) == "1"
     will_run = {
@@ -213,10 +253,12 @@ def started_gates(
                 # Serial gates need no lock after setup.
                 checks_common.fetch_lock = lock_before
             else:
+                use.workers = jobs
                 for index, gate in will_run.items():
                     if rows[gate.name] == 1:
                         inline = partial(gate.run, repo_root, args)
                         started[gate.name] = pool.submit(index, inline, gate.name)
+                        use.offered[gate.name] = started[gate.name]
             yield started
     finally:
         checks_common.fetch_lock = lock_before

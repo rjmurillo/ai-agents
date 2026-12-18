@@ -65,6 +65,7 @@ class _Report(NamedTuple):
     counters: tuple[int, ...]
     printed: str
     errors: str
+    pool: dict[str, int | list[str]]
 
 
 _Run = Callable[..., _Report]
@@ -87,8 +88,9 @@ def run(monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> _
     def run_once(jobs: int, *, compact: bool, quick: bool) -> _Report:
         args = argparse.Namespace(quick=quick, jobs=jobs)
         state = ValidationState(compact=compact)
+        use = pre_pr_jobs.PoolUse()
         capfd.readouterr()
-        with pre_pr_jobs.started_gates(REPO_ROOT, args, table.REGISTRY) as started:
+        with pre_pr_jobs.started_gates(REPO_ROOT, args, table.REGISTRY, use) as started:
             if jobs > 1:
                 expect(started, "started")
                 expect(
@@ -110,7 +112,8 @@ def run(monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> _
             for record in state.results
         )
         counters = (state.total, state.passed, state.failed, state.skipped, state.blocked)
-        return _Report(outcomes, counters, _RUN_TIME.sub("completed in <time>", printed), errors)
+        printed = _RUN_TIME.sub("completed in <time>", printed)
+        return _Report(outcomes, counters, printed, errors, use.summary())
 
     return run_once
 
@@ -163,3 +166,12 @@ class TestThePooledRunReportsWhatTheSerialRunReports:
         pooled = run(3, compact=False, quick=False)
 
         expect("NOTE:" not in pooled.errors, '"NOTE:" not in pooled.errors')
+        expect_equal(pooled.pool["workers"], 3)
+        expect_equal(pooled.pool["gates_run_in_caller"], [])
+        expect(pooled.pool["gates_offered"], "The pool was offered no gate")
+
+    @staticmethod
+    def test_the_serial_run_reports_no_workers(run: _Run) -> None:
+        serial = run(1, compact=False, quick=False)
+
+        expect_equal(serial.pool, {"workers": 0, "gates_offered": 0, "gates_run_in_caller": []})

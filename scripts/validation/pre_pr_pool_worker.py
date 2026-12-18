@@ -25,6 +25,7 @@ from operator import is_
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
+from scripts.validation.pre_pr_pool_debug import LOGGER
 from scripts.validation.pre_pr_pool_stop import recorded_children, stop_on_sigterm
 
 if TYPE_CHECKING:
@@ -43,7 +44,7 @@ WorkerArgs = tuple[
     | frozenset[tuple[str, str, str]],
     ...,
 ]
-logger = logging.getLogger(__name__)
+logger = logging.getLogger(LOGGER)
 
 STREAM_LIMIT = 64 * 1024
 _STDOUT_FD = 1

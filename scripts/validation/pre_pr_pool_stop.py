@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from scripts.validation import pre_pr_pool_children
+from scripts.validation.pre_pr_pool_debug import show_debug_records
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -197,6 +198,7 @@ def start_worker(
 ) -> None:
     """Start the caller watch and adopt cached state in the fresh process."""
     os.environ["SKIP_AUTOFIX"] = "1"
+    show_debug_records()
     if multiprocessing.parent_process() is not None:
         signal.signal(signal.SIGTERM, signal.SIG_DFL)
         signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})

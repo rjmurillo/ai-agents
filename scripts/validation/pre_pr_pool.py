@@ -24,6 +24,7 @@ gate's place in the sequence, standard error first.
 
 ``pre_pr_pool_deadline`` holds the one time limit of a run.
 ``pre_pr_pooled_gate`` reads one gate's result at its place in the sequence.
+``pre_pr_pool_debug`` prints the debug records of these modules on request.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from scripts.validation.pre_pr_pool_deadline import PoolDeadline, PoolTimeoutError
+from scripts.validation.pre_pr_pool_debug import LOGGER, show_debug_records
 from scripts.validation.pre_pr_pool_stop import start_worker
 from scripts.validation.pre_pr_pool_worker import WorkerArgs, run_gate
 from scripts.validation.pre_pr_pooled_gate import PooledGate, note
@@ -56,7 +58,7 @@ WorkerState = tuple[Callable[..., None] | None, WorkerArgs]
 
 
 _NO_STATE: WorkerState = (None, ())
-logger = logging.getLogger(__name__)
+logger = logging.getLogger(LOGGER)
 
 
 class GatePool:
@@ -241,11 +243,17 @@ def open_gate_pool(
         note("--jobs: worker startup needs the POSIX main thread. Running serially.")
         yield None
         return
+    show_debug_records()
     with contextlib.ExitStack() as stack:
         began = time.monotonic()
         try:
             context = multiprocessing.get_context("spawn")
-            directory = stack.enter_context(tempfile.TemporaryDirectory(prefix="pre-pr-"))
+            # A worker that was stopped at the deadline can still write here
+            # while the directory is removed. A failed removal must not raise
+            # in place of the run's summary; the leftover is in the temp root.
+            directory = stack.enter_context(
+                tempfile.TemporaryDirectory(prefix="pre-pr-", ignore_cleanup_errors=True)
+            )
             executor = ProcessPoolExecutor(
                 max_workers=jobs,
                 mp_context=context,

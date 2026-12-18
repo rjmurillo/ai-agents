@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import os
 import signal
 import tempfile
@@ -38,6 +39,30 @@ def test_unsupported_semaphore_limits_fall_back_to_serial(
         expect(opened is None, "An unsupported pool must run serially")
     constructor.assert_called_once()
     expect("too few semaphores" in capsys.readouterr().err, "Missing fallback reason")
+
+
+@_POSIX
+def test_a_pool_directory_that_cannot_be_removed_does_not_raise(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pool, "ProcessPoolExecutor", Mock())
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    remove = os.rmdir
+
+    def busy(path: str, *, dir_fd: int | None = None) -> None:
+        # A stopped worker that still writes makes the kernel refuse the removal.
+        if "pre-pr-" in os.fspath(path):
+            raise OSError(errno.ENOTEMPTY, "Directory not empty", os.fspath(path))
+        remove(path, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "rmdir", busy)
+
+    with pool.open_gate_pool(gates.REGISTRY, tmp_path, _ARGS, 2) as opened:
+        expect(opened is not None, "Expected a pool")
+
+    left = [entry.name for entry in tmp_path.iterdir()]
+    expect_equal(len(left), 1)
+    expect(left[0].startswith("pre-pr-"), f"Expected the pool directory, got {left}")
 
 
 @_POSIX

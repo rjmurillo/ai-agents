@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from scripts.validation.pre_pr_pool_children import stop_recorded
 from scripts.validation.pre_pr_pool_deadline import PoolDeadline
+from scripts.validation.pre_pr_pool_debug import LOGGER
 from scripts.validation.pre_pr_pool_worker import STREAM_LIMIT
 
 if TYPE_CHECKING:
@@ -35,7 +36,7 @@ if TYPE_CHECKING:
     from scripts.validation.evidence import GateResult
     from scripts.validation.pre_pr_pool_worker import GateRun
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger(LOGGER)
 
 
 def note(message: str) -> None:
@@ -93,6 +94,10 @@ class PooledGate:
     process when the worker had no result. It is ``None`` until the call.
     ``pre_pr.run_validation`` records it in place of its own clock, which
     would count only the wait.
+
+    ``ran_in_caller`` is true once the gate ran in this process because its
+    worker had no result. The summary JSON names those gates
+    (``pre_pr_jobs.PoolUse``).
     """
 
     def __init__(
@@ -109,6 +114,7 @@ class PooledGate:
         self._inline = inline
         self._name = name
         self.measured_seconds: float | None = None
+        self.ran_in_caller = False
 
     def __call__(self) -> GateResult:
         try:
@@ -117,7 +123,9 @@ class PooledGate:
             # A stalled gate must fail, never start again in the caller.
             if self._deadline.expired:
                 if self._stderr is not None:
-                    _stderr_tail(self._stderr)
+                    _stderr_tail(
+                        self._stderr, f"{self._name}: standard error of the stalled worker follows."
+                    )
                 raise
             logger.debug("Lost worker result for %s", self._name, exc_info=True)
             # A gate's own raise arrives as data in ``run.error``. A raise here
@@ -138,6 +146,7 @@ class PooledGate:
                 f"{self._name}: no result from its worker ({why}); "
                 "running the gate in this process."
             )
+            self.ran_in_caller = True
             start = time.monotonic()
             try:
                 return self._inline()

@@ -47,10 +47,14 @@ worker-count notice. This includes a one-CPU cap. The runner reports gates
 in sequence order. If a worker dies or cannot send the result,
 the main process runs that gate and prints a note. When the pool refuses
 a gate, it stops taking work. The main process runs the remaining gates.
+The summary JSON names each gate that ran in the main process for one of
+these reasons (`worker_pool`). `PRE_PR_POOL_DEBUG=1` also prints the
+traceback behind each such note on stderr.
 A worker captures both output streams, including writes by child
 processes. The caller replays the streams in gate order. Workers keep
 stderr in a file per submission. If a result times out, the caller prints
-up to the last 65,536 bytes of flushed stderr. Completed gates retain
+up to the last 65,536 bytes of flushed stderr under a note that names the
+gate. Completed gates retain
 all stderr. Workers send stdout over 65,536 characters as a file.
 In compact mode, the caller also spools stdout to disk above 65,536 bytes. It drops quiet output and
 copies the rest to the log in chunks. A `[SLOW]` line reports a wait in
@@ -70,7 +74,8 @@ shutdown thread, it requests worker termination. If the first submission
 fails, the caller stops workers without joining a manager that may never
 have started. Workers unblock SIGTERM and watch for caller exit or removal
 of the pool directory. On Linux, a worker checks `/proc` for child processes
-to stop before a hard exit.
+to stop before a hard exit. If the pool directory cannot be removed, it
+stays in the temporary directory and the run still writes its summary.
 
 The caller selects serial execution before pool setup if autofix is enabled
 or Generated Artifact Staleness will run. Both can rewrite files. A run
@@ -238,6 +243,9 @@ parent state, the counts per state, the declared policy, one row per gate with
 its state, reason code, scope, revision, and counts, and the subset that
 blocked. A run with only licensed `FAIL` rows has the parent state `ADVISORY`
 and exits 0. Those rows keep `FAIL`, and `advisory_count` counts them.
+`worker_pool` holds the worker count (`workers`, 0 for a serial run), the
+count of gates offered to the pool (`gates_offered`), and the names of the
+offered gates that ran in the caller instead (`gates_run_in_caller`).
 
 ```bash
 uv run --frozen python scripts/validation/pre_pr.py --summary-json /tmp/pre-pr.json

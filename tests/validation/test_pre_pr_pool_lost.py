@@ -152,13 +152,31 @@ def test_a_pool_timeout_in_a_gate_is_a_timeout_row_that_blocks(
     expect(aggregate("pre_pr", state.outcomes(), pre_pr_policy(), 0.0).blocking, "Did not block")
 
 
+def test_the_stderr_of_a_stalled_worker_is_replayed_under_the_gate_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(pre_pr_pool_deadline, "POOL_SECONDS", 0.0)
+    stderr = tmp_path / "0.stderr"
+    stderr.write_text("still fetching\n", encoding="utf-8")
+    deadline = pre_pr_pool_deadline.PoolDeadline()
+    stalled = PooledGate(Future(), lambda: True, "Stalled Gate", deadline, stderr)
+
+    with pytest.raises(pre_pr_pool_deadline.PoolTimeoutError):
+        stalled()
+
+    expect_equal(
+        capsys.readouterr().err,
+        "NOTE: Stalled Gate: standard error of the stalled worker follows.\nstill fetching\n",
+    )
+
+
 @pytest.mark.parametrize("phase", ["startup", "shutdown"])
 def test_a_pool_timeout_outside_a_gate_still_leaves_a_summary(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, phase: str
 ) -> None:
     @contextlib.contextmanager
     def stalled(
-        _root: Path, _args: argparse.Namespace
+        _root: Path, _args: argparse.Namespace, **_use: pre_pr.PoolUse
     ) -> Generator[dict[str, Callable[[], bool]], None, None]:
         if phase == "startup":
             raise pre_pr_pool_deadline.PoolTimeoutError(phase)
