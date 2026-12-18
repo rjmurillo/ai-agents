@@ -120,14 +120,11 @@ contract follow the finding disposition in `core.md`, Task Completion Contract.
 
 ## Choosing a persistence surface
 
-For durable knowledge, choose the persistence surface by who must obey it.
-Memory scoped to one harness is invisible to the other two.
+Choose the surface by who must obey it. Memory scoped to one harness is
+invisible to the other two.
 
-1. **Ephemeral, this-task-only**: Keep unfinished work in the issue handoff.
-   A blocker, a split into child work, or a state that another agent acts on
-   goes in native issue fields: a `blocked-by` dependency, a sub-issue, or a
-   label. A comment, in prose or as an HTML marker, is history, never the record.
-2. **Retrieval aid, non-binding**: `memory-search` recalls, `memory` (gate)
-   checks before a change, and `memory` saves verified context.
-3. **Durable convention that binds every contributor and every harness**:
-   Use the host's always-on rules.
+1. **This task only**: the issue handoff. Blockers, child work, and shared
+   state are native issue fields (`blocked-by`, sub-issue, label), not comments.
+2. **Non-binding aid**: `memory-search` recalls; `memory` (gate) checks and
+   saves verified context.
+3. **Binds every contributor and harness**: the host's always-on rules.
