@@ -10,6 +10,8 @@ Run 2 gives the same verdict as run 1 in every cell. The release gate is not met
 - Run 2 (freeze commit `761938d122`, 2026-12-15) is the run of record.
 - Run 1 (freeze commit `110cf2e144`, 2026-12-15) is void as the scored run of record under the protocol. The review of the harness code found structure defects in files that run 1 froze, and a frozen file may not change after its freeze. The owner ruled (decision D4, 2026-12-15) that the code gets the fixes, a new freeze, and a new run. Run 1 stays here as a prior run under the earlier freeze. Its numbers are unchanged.
 - The two runs are not pooled. Each table shows them side by side.
+- Run 1 covers 1750 distinct valid slots: its 1,764 rows hold each of the 1750 registered slots and no slot outside them (freeze commit `110cf2e144`, 2026-12-15).
+- Run 2 covers 1750 distinct valid slots: its 1,755 rows hold each of the 1750 registered slots and no slot outside them (freeze commit `761938d122`, 2026-12-15).
 
 What agrees between the runs (2026-12-15):
 
@@ -122,6 +124,13 @@ Tracks: 0 of 15 verdicts changed (toolkit 10, lean 5). Task tags: 0 of 6 verdict
 - The run-1 report text in `run-1/` was built again from the run-1 rows with the report code at commit `a7d81466e9` (2026-12-15). The rows, the protocol of the freeze, and each number are the ones of run 1.
 - The judge token counts above come from the provider log, and the statement on the Claude Code update of the host comes from the run log of run 1. Neither source is in the repository.
 - Each run report has its own Limits section. A limit of one run is not repeated here.
+
+## Corrections to the run reports
+
+The two run folders hold the files of commit `ba2e25bb6e` (2026-12-15), and those files do not change after it. This section states each correction to a sentence of a run report. The run report keeps its text.
+
+- `run-1/report.md` line 38 and `run-2/report.md` line 38 start with the sentence "The toolkit changed cost and did not change acceptance." Do not read that sentence as a verdict. The registered verdict is on cost per accepted outcome. The accepted counts of the toolkit arm and of the base arm differ by 2 to 4 of 250 on each harness in each run (2026-12-15), and the table under "Accepted outcomes" gives each count.
+- `run-2/report.md` line 139 says that `registration.md` gives the run-1 exposure "of two changes" as a count out of 1769 sandboxes (2026-12-15). One of the two is a change and one is a kept behavior. The rule on the ignore file of the source scan is in the table of behavior changes. The rule on a linked `codex-home` or `sessions` folder is in the table "Behavior kept as in run 1". This correction changes no count of `registration.md`.
 
 ## Reports
 

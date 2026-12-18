@@ -35,7 +35,7 @@ Verdict for each workflow track, toolkit against base:
 
 What the counts show (2026-12-15, freeze commit `110cf2e144`):
 
-- Accepted outcomes on Claude Code: 233 of 250 for base and 235 of 250 for the toolkit. On Codex: 229 of 250 for base and 227 of 250 for the toolkit.
+- The toolkit changed cost and did not change acceptance. Accepted outcomes on Claude Code: 233 of 250 for base and 235 of 250 for the toolkit. On Codex: 229 of 250 for base and 227 of 250 for the toolkit.
 - On Claude Code the toolkit arm started a skill in 1 of 250 runs and the lean arm in 0 of 250. The toolkit arm still used 1.32 times the tokens of base (43,590,825 against 33,137,446).
 - On Codex the toolkit arm read a skill file in 239 of 250 runs and used 2.62 times the tokens of base (70,296,045 against 26,791,257). 81 of its 250 runs started subagent threads.
 - Corrections by type do not separate the arms. On Claude Code no arm has a `procedure-fix` correction, and the `technical-or-system-decision` count is 17 for base and 15 for the toolkit. On Codex the toolkit has 3 `procedure-fix` corrections against 1 for base, and both have 20 `technical-or-system-decision` corrections. The toolkit did not remove `procedure-fix` corrections.
