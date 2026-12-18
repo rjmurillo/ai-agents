@@ -15,20 +15,24 @@ from scripts.factory.loop_core import (
     schema_errors,
 )
 from scripts.factory.loop_judge import JUDGE_SOURCE, is_judge_body, parse_judge_body
+from scripts.factory.loop_ledger import open_ledger, utc_now
+from scripts.factory.loop_shipped import shipped_keys
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Mapping, Sequence
+    from collections.abc import Set as AbstractSet
 
     from scripts.factory.loop_config import Config, CostRanking, JudgeFormat
     from scripts.factory.loop_core import Comment, Issue
 
-STATUSES = ("ready", "below_threshold", "unparsed", "attempted", "untrusted")
+STATUSES = ("ready", "below_threshold", "unparsed", "attempted", "shipped", "untrusted")
 MAX_COUNT = 10**9
 MAX_COST_VALUE = 10**12
 ROUND_DIGITS = 4
 MAX_PROBLEM_TEXT = 40
 
+KEY_RE = re.compile(r"<!--\s*friction-key:\s*(\S+)\s*-->")
 FENCE_RE = re.compile(r"```friction-finding[ \t]*\r?\n(.*?)\r?\n[ \t]*```", re.DOTALL)
 _SEP = r"\**\s*:\s*\**\s*"
 PROSE_PATTERNS: dict[str, re.Pattern[str]] = {
@@ -82,6 +86,7 @@ class Entry(NamedTuple):
     finding: ParsedFinding
     cost: float
     status: str
+    friction_key: str
 
 
 def blank_finding(source: str, problems: list[str]) -> ParsedFinding:
@@ -231,13 +236,32 @@ def trusted_bodies(comments: Sequence[Comment]) -> list[str]:
     return [comment.get("body") or "" for comment in comments if github.is_trusted(comment)]
 
 
-def _entry(issue: Issue, comments_by_issue: Mapping[int, Sequence[str]], config: Config) -> Entry:
+def friction_key(body: str | None) -> str:
+    """Read the judge's ``<!-- friction-key: ... -->`` marker.
+
+    Returns:
+        The key, or an empty string when the body has none.
+    """
+    match = KEY_RE.search(body or "")
+    return match[1] if match else ""
+
+
+def _entry(
+    issue: Issue,
+    comments_by_issue: Mapping[int, Sequence[str]],
+    config: Config,
+    shipped_keys: AbstractSet[str],
+) -> Entry:
     if not github.is_trusted(issue):
-        return Entry(issue, blank_finding("none", []), 0.0, "untrusted")
+        return Entry(issue, blank_finding("none", []), 0.0, "untrusted", "")
+    key = friction_key(issue.get("body"))
     finding = parse_finding(issue.get("body"), config["judge_format"])
     cost = compute_cost_agent_minutes(finding.cost, config["cost_ranking"])
     comments = comments_by_issue.get(issue.get("number", -1), ())
-    return Entry(issue, finding, cost, classify_finding(finding, comments, config))
+    status = (
+        "shipped" if key and key in shipped_keys else classify_finding(finding, comments, config)
+    )
+    return Entry(issue, finding, cost, status, key)
 
 
 def _item(entry: Entry) -> JsonObject:
@@ -248,6 +272,7 @@ def _item(entry: Entry) -> JsonObject:
         "url": issue.get("html_url", ""),
         "created_at": issue.get("created_at", ""),
         "status": entry.status,
+        "friction_key": entry.friction_key,
     }
     if entry.status == "untrusted":
         return {**head, "author_association": issue.get("author_association")}
@@ -275,7 +300,10 @@ def _group(entries: Sequence[Entry], status: str) -> list[Entry]:
 
 
 def build_queue(
-    issues: Sequence[Issue], comments_by_issue: Mapping[int, Sequence[str]], config: Config
+    issues: Sequence[Issue],
+    comments_by_issue: Mapping[int, Sequence[str]],
+    config: Config,
+    shipped_keys: AbstractSet[str] = frozenset(),
 ) -> JsonObject:
     """Build the queue from plain data. A malformed issue is listed as unparsed, never raised.
 
@@ -283,13 +311,18 @@ def build_queue(
         issues: REST issues. Pull requests are skipped.
         comments_by_issue: Trusted comment bodies by issue number.
         config: The blueprint config.
+        shipped_keys: Friction keys of fixes that already merged, from the ledger.
 
     Returns:
         The label, the counts, and one list per status. ``ready`` is ranked by cost,
-        then failed runs, then oldest first. ``untrusted`` issues are never ranked.
+        then failed runs, then oldest first. ``untrusted`` and ``shipped`` issues are
+        counted and never ranked. A trusted issue whose key is in ``shipped_keys`` is
+        ``shipped``, whatever else it would be.
     """
     entries = [
-        _entry(issue, comments_by_issue, config) for issue in issues if "pull_request" not in issue
+        _entry(issue, comments_by_issue, config, shipped_keys)
+        for issue in issues
+        if "pull_request" not in issue
     ]
     groups: dict[str, Json] = {
         status: [_item(entry) for entry in _group(entries, status)] for status in STATUSES
@@ -313,4 +346,5 @@ def cmd_queue(args: argparse.Namespace) -> tuple[int, JsonObject]:
         for issue in trusted
         if issue.get("comments")
     }
-    return EXIT_OK, build_queue(issues, comments, config)
+    ledger = open_ledger(config, utc_now())
+    return EXIT_OK, build_queue(issues, comments, config, shipped_keys(ledger.read.records))

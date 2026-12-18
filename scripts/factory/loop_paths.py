@@ -2,6 +2,8 @@
 
 The protected list comes from the blueprint committed at the trusted ref itself
 (default ``origin/main``), never from the working tree, ``--base`` or a merge base.
+The trusted ref must be a remote-tracking ref under ``refs/remotes/origin/``, so a
+caller cannot name its own commit or branch. CI enforcement is out of scope.
 Every range is a tree diff, so the content a merge commit adds is visible. Two
 checks run:
 
@@ -47,6 +49,7 @@ SOURCE_BRANCH = "branch"
 SOURCE_EVAL = "eval-commits"
 OUTSIDE_EVALS = "outside evals/**"
 GIT_ERROR_RC = 1
+TRUSTED_PREFIX = "refs/remotes/origin/"
 CONFLICT_REASON = "the merge conflicts, so the branch must be rebuilt on the current trusted ref"
 
 PROTECTED_SCHEMA: JsonObject = {
@@ -199,6 +202,31 @@ def require_strict_ancestor(base: str, cwd: Path) -> str:
     return commit
 
 
+def resolve_trusted_ref(ref: str, cwd: Path) -> str:
+    """Resolve ``ref`` to its full name and accept only a remote-tracking ref of origin.
+
+    A caller must not name its own commit or branch as the source of the protected list.
+    ``git rev-parse --symbolic-full-name`` prints the ref a name resolves to, so a local
+    branch called ``origin/main`` resolves to ``refs/heads/origin/main`` and is refused.
+
+    Args:
+        ref: The ``--trusted-ref`` value.
+        cwd: The repository directory.
+
+    Returns:
+        The full ref name, under ``refs/remotes/origin/``.
+
+    Raises:
+        LoopError: Exit 2 when ``ref`` is not a remote-tracking ref of origin.
+    """
+    _check_ref(ref)
+    result = git(cwd, "rev-parse", "--symbolic-full-name", ref)
+    full = result.stdout.strip()
+    if result.returncode or not full.startswith(TRUSTED_PREFIX):
+        raise LoopError(EXIT_CONFIG, f"trusted ref {ref!r} is not a ref under {TRUSTED_PREFIX}")
+    return full
+
+
 def _tree_diff(cwd: Path, *revs: str) -> list[str]:
     return git_paths(cwd, "diff", "--name-only", "--no-renames", "-z", *revs)
 
@@ -335,11 +363,12 @@ def find_non_eval_paths(paths: Sequence[str]) -> list[JsonObject]:
 
 
 def cmd_check_paths(args: argparse.Namespace) -> tuple[int, JsonObject]:
-    patterns = load_protected_paths(args.trusted_ref, args.blueprint, REPO_ROOT)
+    trusted = resolve_trusted_ref(args.trusted_ref, REPO_ROOT)
+    patterns = load_protected_paths(trusted, args.blueprint, REPO_ROOT)
     base = require_strict_ancestor(args.base, REPO_ROOT)
-    merge_base = resolve_merge_base(args.trusted_ref, base, REPO_ROOT)
+    merge_base = resolve_merge_base(trusted, base, REPO_ROOT)
     eval_paths = eval_commit_changes(merge_base, base, REPO_ROOT)
-    tree = expected_tree(base, args.trusted_ref, REPO_ROOT)
+    tree = expected_tree(base, trusted, REPO_ROOT)
     branch_paths = branch_changes(tree, REPO_ROOT)
     offending = [
         *find_offenders(branch_paths, patterns, SOURCE_BRANCH),
@@ -350,7 +379,7 @@ def cmd_check_paths(args: argparse.Namespace) -> tuple[int, JsonObject]:
         "trusted_ref": args.trusted_ref,
         "merge_base": merge_base,
         "expected_tree": tree,
-        "protected_from": f"{args.trusted_ref}:{blueprint_repo_path(args.blueprint)}",
+        "protected_from": f"{trusted}:{blueprint_repo_path(args.blueprint)}",
         "checked": {SOURCE_BRANCH: len(branch_paths), SOURCE_EVAL: len(eval_paths)},
         "offending": cast("Json", offending),
     }

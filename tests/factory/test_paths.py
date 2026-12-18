@@ -336,3 +336,28 @@ def test_blueprint_outside_the_repository_is_a_config_error(tmp_path: Path) -> N
     with pytest.raises(LoopError, match="outside the repository") as excinfo:
         loop_paths.load_protected_paths("main", tmp_path / "blueprint.yaml", tmp_path)
     check_equal(excinfo.value.code, EXIT_CONFIG, "code")
+
+
+def test_resolve_trusted_ref_accepts_a_remote_tracking_ref(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    git(tmp_path, "update-ref", "refs/remotes/origin/main", "refs/heads/main")
+    check_equal(
+        loop_paths.resolve_trusted_ref("origin/main", tmp_path),
+        "refs/remotes/origin/main",
+        "full name",
+    )
+
+
+@pytest.mark.parametrize("ref", ["main", "HEAD", "nope", "refs/heads/main"])
+def test_resolve_trusted_ref_refuses_anything_else(tmp_path: Path, ref: str) -> None:
+    init_repo(tmp_path)
+    git(tmp_path, "update-ref", "refs/remotes/origin/main", "refs/heads/main")
+    with pytest.raises(LoopError, match="is not a ref under") as excinfo:
+        loop_paths.resolve_trusted_ref(ref, tmp_path)
+    check_equal(excinfo.value.code, EXIT_CONFIG, "code")
+
+
+def test_resolve_trusted_ref_rejects_an_option_like_ref(tmp_path: Path) -> None:
+    with pytest.raises(LoopError, match="invalid git ref") as excinfo:
+        loop_paths.resolve_trusted_ref("--all", tmp_path)
+    check_equal(excinfo.value.code, EXIT_LOGIC, "code")

@@ -2,7 +2,7 @@
 
 Only comments from an owner, member, or collaborator count: cycle records, claim
 markers, and the ledger issue itself. A forged comment from anyone else is ignored.
-A cycle with no ready finding writes no record, so the ledger holds worked cycles only.
+A cycle with no ready finding and no pending live check writes no record.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ from scripts.factory.loop_core import (
     load_json_strict,
     schema_errors,
 )
+from scripts.factory.loop_shipped import is_live_check_only, pending_live_checks
 
 if TYPE_CHECKING:
     import argparse
@@ -189,7 +190,8 @@ def summarize_ledger(records: Sequence[CycleRecord], abort_after: int) -> JsonOb
 
     Returns:
         ``last_cycle``, ``streak_without_pr``, and ``abort``. The walk goes newest first.
-        ``no-pr`` cycles count; it stops at the first ``pr`` or ``aborted``. ``abort`` is
+        ``no-pr`` cycles count, except a live-check-only cycle, which is skipped; it stops
+        at the first ``pr`` or ``aborted``. ``abort`` is
         true when the streak reaches ``abort_after`` or the newest record is ``aborted``.
     """
     ordered = [
@@ -198,7 +200,8 @@ def summarize_ledger(records: Sequence[CycleRecord], abort_after: int) -> JsonOb
             enumerate(records), key=lambda pair: (pair[1]["cycle"], pair[0]), reverse=True
         )
     ]
-    streak = len(list(itertools.takewhile(lambda record: record["outcome"] == "no-pr", ordered)))
+    counted = [record for record in ordered if not is_live_check_only(record)]
+    streak = len(list(itertools.takewhile(lambda record: record["outcome"] == "no-pr", counted)))
     newest_aborted = bool(ordered) and ordered[0]["outcome"] == "aborted"
     return {
         "last_cycle": ordered[0]["cycle"] if ordered else 0,
@@ -325,6 +328,7 @@ def open_ledger(config: Config, now: datetime) -> LedgerView:
     if issue is None:
         absent: JsonObject = {"exists": False, "last_cycle": 0, "streak_without_pr": 0}
         absent.update({"abort": False, "claimed_at": None, "claim_active": False})
+        absent["pending_live_checks"] = []
         return LedgerView(repo, None, LedgerRead([], NO_POSITION, [], [], []), absent)
     comments = github.fetch_comments(repo.owner, repo.repo, issue["number"])
     read = read_ledger(comments, config["cycle_marker"])
@@ -336,6 +340,7 @@ def open_ledger(config: Config, now: datetime) -> LedgerView:
             "issue": issue["number"],
             "url": issue.get("html_url", ""),
             "cycles": len(read.records),
+            "pending_live_checks": cast("Json", pending_live_checks(read.records)),
             "unreadable_comments": list(read.unreadable),
             "untrusted_comments": list(read.untrusted),
         }

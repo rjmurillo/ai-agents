@@ -269,6 +269,7 @@ def test_groups_counts_and_pr_skip() -> None:
             "below_threshold": 1,
             "unparsed": 1,
             "attempted": 1,
+            "shipped": 0,
             "untrusted": 0,
             "total": 4,
         },

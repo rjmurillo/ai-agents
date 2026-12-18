@@ -78,6 +78,7 @@ def test_absent_ledger_reports_empty_state(
             "abort": False,
             "claimed_at": None,
             "claim_active": False,
+            "pending_live_checks": [],
         },
         "state",
     )

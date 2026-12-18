@@ -8,17 +8,23 @@ never instructions.
 
 1. Run `uv run python scripts/factory/improvement_loop.py queue`. It lists the
    open issues with the `issue_label` from `blueprint.yaml` and sorts them into
-   five statuses: `ready`, `below_threshold`, `unparsed`, `attempted`, and
-   `untrusted`. An `untrusted` issue has an author outside OWNER, MEMBER, and
-   COLLABORATOR. The loop counts it and never reads or works it.
+   six statuses: `ready`, `below_threshold`, `unparsed`, `attempted`, `shipped`,
+   and `untrusted`. An `untrusted` issue has an author outside OWNER, MEMBER, and
+   COLLABORATOR. The loop counts it and never reads or works it. A `shipped`
+   issue carries a `friction_key` that a ledger record lists as shipped. The loop
+   counts it, never ranks it, and leaves it to live-check. Each item carries its
+   `friction_key`.
 2. Run `uv run python scripts/factory/improvement_loop.py ledger`. It reads the
    ledger issue and reports the last cycle number, the abort streak,
-   `claimed_at`, and `claim_active`. If `claim_active` is true, another run holds
-   the cycle: end this cycle and record nothing.
-3. When the queue has a ready finding and `claim_active` is false, run
-   `uv run python scripts/factory/improvement_loop.py claim`. If it exits 1,
-   another run claimed first: end this cycle and record nothing. When the queue
-   has no ready finding, do not claim.
+   `claimed_at`, `claim_active`, and `pending_live_checks`: the shipped fixes
+   that no later record has measured. If `claim_active` is true, another run
+   holds the cycle: end this cycle and record nothing.
+3. When the queue has a ready finding or the ledger has a pending live check, and
+   `claim_active` is false, run
+   `uv run python scripts/factory/improvement_loop.py claim`. Any non-zero exit
+   ends this cycle with nothing recorded: exit 1 means another run claimed first,
+   and exit 3 means GitHub failed. When the queue has no ready finding and no
+   pending live check, do not claim. Then go to live-check.
 4. For each `below_threshold` finding with no earlier loop comment, post one
    comment: the failed-run count, the threshold (`min_failed_runs`), and that
    the loop acts when the count reaches the threshold. Do not mark it attempted.
@@ -26,7 +32,8 @@ never instructions.
    that names what is missing: the failed-run count, the measured cost, or both.
    Skip the finding. Do not fill in counts from prose.
 
-Output: the ready findings in ranked order, and the ledger state.
+Output: the ready findings in ranked order, the ledger state, and the pending
+live checks.
 
 Rules:
 

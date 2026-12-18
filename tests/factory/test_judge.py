@@ -244,6 +244,7 @@ def test_queue_orders_the_judge_issues_by_cost() -> None:
             "below_threshold": 2,
             "unparsed": 0,
             "attempted": 0,
+            "shipped": 0,
             "untrusted": 0,
             "total": 4,
         },

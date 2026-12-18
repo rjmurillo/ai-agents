@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
+OPTIONAL_SUFFIX = "?"
 PRIMITIVES = ("str", "int", "float", "bool", "dict")
 PRIMITIVE_SCHEMAS: dict[str, JsonObject] = {
     "str": {"type": "string"},
@@ -180,7 +181,7 @@ def type_expr_ok(expr: str, names: set[str]) -> bool:
     Returns:
         True when the expression is well formed.
     """
-    text = expr.strip()
+    text = expr.strip().removesuffix(OPTIONAL_SUFFIX)
     inner = _LIST_RE.fullmatch(text) or _DICT_RE.fullmatch(text)
     return (
         text in PRIMITIVES or text in names or (inner is not None and type_expr_ok(inner[1], names))
@@ -195,9 +196,10 @@ def schema_for(expr: str, types: Mapping[str, Mapping[str, str]]) -> JsonObject:
         types: The blueprint ``types`` section.
 
     Returns:
-        A JSON Schema. A named type is an object with exactly the declared fields.
+        A JSON Schema. A named type is an object with exactly the declared fields. A field
+        whose expression ends in ``?`` may be absent.
     """
-    text = expr.strip()
+    text = expr.strip().removesuffix(OPTIONAL_SUFFIX)
     list_match = _LIST_RE.fullmatch(text)
     dict_match = _DICT_RE.fullmatch(text)
     if text in PRIMITIVE_SCHEMAS:
@@ -210,7 +212,9 @@ def schema_for(expr: str, types: Mapping[str, Mapping[str, str]]) -> JsonObject:
     return {
         "type": "object",
         "properties": {name: schema_for(sub, types) for name, sub in fields.items()},
-        "required": list(fields),
+        "required": [
+            name for name, sub in fields.items() if not sub.strip().endswith(OPTIONAL_SUFFIX)
+        ],
         "additionalProperties": False,
     }
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
+import pytest
+
 from scripts.factory import improvement_loop as cli
 from scripts.factory import loop_paths
 from scripts.factory.loop_core import EXIT_CONFIG, EXIT_LOGIC, EXIT_OK, JsonObject
@@ -22,8 +24,7 @@ from tests.factory.paths_helpers import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
-
+TRUSTED = "origin/main"
 OUTSIDE = "outside evals/**"
 WORKFLOW = ".github/workflows/x.yml"
 WORKFLOW_PATTERN = ".github/workflows/**"
@@ -32,8 +33,19 @@ WORKFLOW_PATTERN = ".github/workflows/**"
 def _check(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, repo: Path, base: str
 ) -> tuple[int, JsonObject]:
+    return _check_ref(capsys, monkeypatch, repo, base, TRUSTED)
+
+
+def _check_ref(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    repo: Path,
+    base: str,
+    trusted_ref: str,
+) -> tuple[int, JsonObject]:
+    git(repo, "update-ref", f"refs/remotes/{TRUSTED}", "refs/heads/main")
     monkeypatch.setattr(loop_paths, "REPO_ROOT", repo)
-    code = cli.main(["check-paths", "--base", base, "--trusted-ref", "main"])
+    code = cli.main(["check-paths", "--base", base, "--trusted-ref", trusted_ref])
     return code, printed(capsys)
 
 
@@ -66,8 +78,10 @@ def test_fix_diff_touching_a_protected_path_exits_one(
         "offending",
     )
     check_equal(out["checked"], {"branch": 2, "eval-commits": 0}, "checked")
-    check_equal(out["protected_from"], f"main:{BLUEPRINT_REL}", "protected_from")
-    check_equal(out["trusted_ref"], "main", "trusted_ref")
+    check_equal(
+        out["protected_from"], f"refs/remotes/origin/main:{BLUEPRINT_REL}", "protected_from"
+    )
+    check_equal(out["trusted_ref"], TRUSTED, "trusted_ref")
 
 
 def test_clean_fix_exits_zero(
@@ -255,18 +269,61 @@ def test_missing_blueprint_at_the_trusted_ref_exits_two(
     check_contains(str(out["error"]), "has no blueprint")
 
 
-def test_unknown_trusted_ref_exits_two(
+def _attack_branch(repo: Path) -> str:
+    """Build a feature branch whose own blueprint lists nothing and whose fix edits an eval.
+
+    Returns:
+        The eval commit.
+    """
+    init_repo(repo)
+    feature(repo)
+    write_blueprint(repo, "config:\n  protected_paths:\n    - nothing/**\n")
+    base = commit(repo, "eval commit drops every protected path")
+    write(repo, "evals/old.yaml", "tampered")
+    commit(repo, "fix edits an eval")
+    return base
+
+
+@pytest.mark.parametrize("trusted_ref", ["nope", "HEAD", "main", "feature", "HEAD~0"])
+def test_a_trusted_ref_outside_origin_exits_two(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    trusted_ref: str,
+) -> None:
+    base = _attack_branch(tmp_path)
+    code, out = _check_ref(capsys, monkeypatch, tmp_path, base, trusted_ref)
+    check_equal(code, EXIT_CONFIG, "exit code")
+    check_in("error", out, "error reported")
+
+
+def test_a_commit_id_as_the_trusted_ref_exits_two(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    init_repo(tmp_path)
-    feature(tmp_path)
-    base = git(tmp_path, "rev-parse", "HEAD")
-    write(tmp_path, "src/ok.py")
-    commit(tmp_path, "fix")
-    monkeypatch.setattr(loop_paths, "REPO_ROOT", tmp_path)
-    code = cli.main(["check-paths", "--base", base, "--trusted-ref", "nope"])
+    base = _attack_branch(tmp_path)
+    head = git(tmp_path, "rev-parse", "HEAD")
+    code, out = _check_ref(capsys, monkeypatch, tmp_path, base, head)
     check_equal(code, EXIT_CONFIG, "exit code")
-    check_contains(str(printed(capsys)["error"]), "has no blueprint")
+    check_contains(str(out["error"]), "is not a ref under refs/remotes/origin/")
+
+
+def test_a_local_branch_named_like_the_remote_ref_exits_two(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base = _attack_branch(tmp_path)
+    git(tmp_path, "branch", TRUSTED, "HEAD")
+    code, out = _check(capsys, monkeypatch, tmp_path, base)
+    check_equal(code, EXIT_CONFIG, "exit code")
+    check_contains(str(out["error"]), "is not a ref under refs/remotes/origin/")
+
+
+def test_the_attack_is_caught_with_the_real_trusted_ref(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base = _attack_branch(tmp_path)
+    code, out = _check(capsys, monkeypatch, tmp_path, base)
+    check_equal(code, EXIT_LOGIC, "exit code")
+    check_in(("evals/old.yaml", "branch"), _found(out), "offenders")
 
 
 def _merged_branch(repo: Path) -> str:

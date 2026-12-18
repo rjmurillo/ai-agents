@@ -110,6 +110,7 @@ config:
 types:
   Finding:
     issue: int
+    friction_key: str
     friction_class: str
     metric: str
     failed_runs: int
@@ -148,6 +149,18 @@ types:
     prs: list[str]
     outcome: str
     scoreboard: dict
+    shipped: list[Shipped]?
+    live_checked: list[LiveChecked]?
+  Shipped:
+    issue: int
+    friction_key: str
+    pr: str
+    pre_count: int
+  LiveChecked:
+    friction_key: str
+    pr: str
+    post_count: int
+    moved: bool
 
 stages:
   - id: intake
@@ -156,11 +169,28 @@ stages:
     outputs:
       queue: list[Finding]
       ledger: list[CycleRecord]
+      pending_live_checks: list[Shipped]
     next: >-
       If the ledger shows the abort streak reached, go to record with outcome
       aborted. If the ledger shows an active claim, or the queue has no ready
-      finding, end the cycle and record nothing. Otherwise claim the cycle and
-      take the first ready finding to hypothesize.
+      finding and the ledger has no pending live check, end the cycle and record
+      nothing. Otherwise claim the cycle. Any non-zero exit from the claim ends the
+      cycle with nothing recorded. After the claim, go to live-check.
+
+  - id: live-check
+    prompt: prompts/live-check.md
+    inputs:
+      pending_live_checks: list[Shipped]
+    outputs:
+      live_checked: list[LiveChecked]
+    next: >-
+      Measure each pending live check with the friction judge's latest scan for
+      the same friction-key. Set moved to true when the count dropped below
+      pre_count. If it did not drop, file a friction issue that names the merged PR
+      and both counts. A metric that reads NOT MEASURED goes into the cycle
+      scoreboard and is never a reason to file. Then take the first ready finding
+      to hypothesize, or go to record with outcome no-pr when no ready finding is
+      left.
 
   - id: hypothesize
     prompt: prompts/hypothesize.md
@@ -171,7 +201,8 @@ stages:
     next: >-
       Go to baseline. If the root cause is outside every fix target, comment on
       the issue with the reason, mark it attempted, and take the next ready
-      finding, or go to record with outcome no-pr when no ready finding is left.
+      finding, or go to record with outcome no-pr when no ready finding is left
+      (outcome pr when this cycle already merged one).
 
   - id: baseline
     prompt: prompts/baseline.md
@@ -185,8 +216,8 @@ stages:
       Go to candidate. If no eval can compare two runs inside its own noise
       floor, file a friction issue about the eval, mark this finding attempted,
       and take the next ready finding, or go to record with outcome no-pr when no
-      ready finding is left. A routing finding with no replay of real past runs
-      follows the same exit.
+      ready finding is left (outcome pr when this cycle already merged one). A
+      routing finding with no replay of real past runs follows the same exit.
 
   - id: candidate
     prompt: prompts/candidate.md
@@ -208,38 +239,30 @@ stages:
     next: >-
       If the gate passes, go to ship. If it fails, comment the numbers on the
       issue, mark it attempted, and take the next ready finding, or go to record
-      with outcome no-pr when no ready finding is left.
+      with outcome no-pr when no ready finding is left (outcome pr when this cycle
+      already merged one).
 
   - id: ship
     prompt: prompts/ship.md
     inputs:
+      finding: Finding
       result: GateResult
       branch: str
     outputs:
       pr: str
       merge_commit: str
-    next: Go to live-check.
-
-  - id: live-check
-    prompt: prompts/live-check.md
-    inputs:
-      finding: Finding
-      merge_commit: str
-    outputs:
-      moved: bool
+      shipped: Shipped
     next: >-
-      Read the friction judge's next scan for the same friction-key and compare
-      its measured count with the count before the merge. Set moved to true when
-      the count dropped. If it did not drop, file a friction issue that names the
-      merged PR and both counts. A metric that reads NOT MEASURED goes into the
-      cycle scoreboard and is never a reason to file. Take the next ready
-      finding, or go to record when none is left.
+      Go to record with outcome pr. The cycle ends at ship. A later cycle measures
+      the fix in live-check.
 
   - id: record
     prompt: prompts/record.md
     inputs:
       worked: list[int]
       prs: list[str]
+      shipped: list[Shipped]
+      live_checked: list[LiveChecked]
     outputs:
       cycle: CycleRecord
     next: End of cycle.

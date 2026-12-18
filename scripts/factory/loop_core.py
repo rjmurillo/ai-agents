@@ -46,15 +46,23 @@ class Comment(TypedDict, total=False):
     author_association: str | None
 
 
-class CycleRecord(TypedDict):
-    """One ledger entry. The shape comes from ``types.CycleRecord`` in the blueprint."""
-
+class _CycleRecordRequired(TypedDict):
     cycle: int
     started_at: str
     worked: list[int]
     prs: list[str]
     outcome: str
     scoreboard: JsonObject
+
+
+class CycleRecord(_CycleRecordRequired, total=False):
+    """One ledger entry. The shape comes from ``types.CycleRecord`` in the blueprint.
+
+    ``shipped`` and ``live_checked`` are optional lists of objects, read by ``loop_shipped``.
+    """
+
+    shipped: list[JsonObject]
+    live_checked: list[JsonObject]
 
 
 class LoopError(Exception):

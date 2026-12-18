@@ -10,7 +10,8 @@ merge queue, no force-push, no `--no-verify`.
    changed any file the eval reads.
 2. Open the PR with the `github` skill (`new_pr.py`). The body carries the eval
    name, the before and after numbers, the run counts, the noise floor, the eval
-   commit, and `Closes #<issue>`.
+   commit, and `Refs #<issue>`. Never write `Closes` or `Fixes`: the issue stays
+   open until live-check measures the fix.
 3. Link and watch the PR in T3. Run a fresh `review`. Fix real findings and red
    checks, and measure again after any fix that changes behavior. After every
    fix you push during review, rerun
@@ -24,3 +25,7 @@ merge queue, no force-push, no `--no-verify`.
    step 1, merge it again first. Merge with
    `merge_pr.py --expected-head-sha <reviewed head>` only when it exits 0. Check
    that the merge commit is on `origin/main`.
+5. End the cycle here. Do not wait for a rescan. Build the `shipped` entry from
+   the finding: `{"issue": <number>, "friction_key": <the finding's friction_key>,
+   "pr": <PR url>, "pre_count": <the finding's failed_runs>}`. Go to record with
+   outcome `pr`. A later cycle runs live-check for this entry.
