@@ -46,7 +46,9 @@ def frontmatter_keys(text: str) -> list[str]:
         return []
     try:
         block = yaml.safe_load("\n".join(rest[: rest.index("---")]))
-    except yaml.YAMLError:
+    except (yaml.YAMLError, ValueError, KeyError, IndexError, AttributeError):
+        # PyYAML raises its own error for bad syntax, and a plain Python error
+        # when it builds a bad value (a date with month 13, an empty `!!int`).
         # The install check reports all affected skill names in one failure.
         return []
     return [str(name).lower() for name in block] if isinstance(block, dict) else []
@@ -69,15 +71,50 @@ def scan_skills(tree: Path) -> tuple[list[str], list[str]]:
     return hidden, unread
 
 
-@pytest.mark.parametrize("host", sorted(HOSTS))
-def test_no_shipped_skill_hides_from_the_model(host: str) -> None:
-    hidden, unread = scan_skills(REPO / HOSTS[host][1])
+def expect_every_skill_listed(host: str, tree: Path) -> None:
+    """Fail when a skill of `tree` hides from the model or has no readable frontmatter."""
+    hidden, unread = scan_skills(tree)
     expect(f"{host}: no frontmatter read for {unread}", ok=not unread)
     expect(
         f"{host}: {hidden} set {KEY}. The full plugin is the default install; a hidden "
         "skill needs a new amendment to ADR-064 (amendment 2026-12-15, decision 2)",
         ok=not hidden,
     )
+
+
+@pytest.mark.parametrize("host", sorted(HOSTS))
+def test_no_shipped_skill_hides_from_the_model(host: str) -> None:
+    expect_every_skill_listed(host, REPO / HOSTS[host][1])
+
+
+@pytest.mark.parametrize(
+    ("error", "line"),
+    [
+        (yaml.YAMLError, "name: [invalid"),
+        (ValueError, "updated: 2001-13-45"),
+        (KeyError, "flag: !!bool 'x'"),
+        (IndexError, "count: !!int ''"),
+        (AttributeError, "updated: !!timestamp 'x'"),
+    ],
+)
+def test_bad_frontmatter_fails_with_the_skill_folder(
+    tmp_path: Path, error: type[Exception], line: str
+) -> None:
+    # The line must still raise this error class in the installed PyYAML.
+    with pytest.raises(error):
+        yaml.safe_load(line)
+    skills = {
+        "open": "---\nname: open\n---\nbody\n",
+        "pack/nested/bad": f"---\nname: bad\n{line}\n---\nbody\n",
+    }
+    for name, text in skills.items():
+        (tmp_path / "skills" / name).mkdir(parents=True)
+        (tmp_path / "skills" / name / "SKILL.md").write_text(text, encoding="utf-8")
+    with pytest.raises(pytest.fail.Exception) as failure:
+        expect_every_skill_listed("fixture", tmp_path)
+    message = str(failure.value)
+    expect(f"the failure does not name the folder: {message}", ok="pack/nested/bad" in message)
+    expect(f"the failure names a readable skill: {message}", ok="'open'" not in message)
 
 
 @pytest.mark.parametrize(
