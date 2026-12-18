@@ -260,7 +260,8 @@ def error_findings(rows: list[HubRow], totals: Mapping[str, int]) -> list[Findin
         provider = _clean(row["provider"] or "none")
         msg_class = _clean(row["msg_class"] or f"status-{row['status']}")
         key = f"hub:error:{row['client_status']}:{slug(provider, 16)}:{slug(msg_class, 40)}"
-        sample = redact_text(row["sample"] or "")[:400]
+        # One line: an error page line such as "Blocked by #1" must not start a body line.
+        sample = " ".join(redact_text(row["sample"] or "").split())[:400]
         never = int(row["never_sent"])
         models = ", ".join(sorted(m for m in row["models"] if m)) or "none recorded"
         who = "requests no provider accepted" if provider == "none" else f"{provider} requests"

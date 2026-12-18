@@ -84,6 +84,14 @@ def test_error_cluster_to_a_named_provider_is_rated_over_that_provider() -> None
     expect_conforms(finding)
 
 
+def test_a_multi_line_error_sample_renders_on_one_line() -> None:
+    row = _error_row("codex")
+    row["sample"] = "upstream said:\nBlocked by #12 until quota resets"
+    [finding] = hub.error_findings(hub.error_rows(_Answers([row]), START, END, 5), {"codex": 80})
+    expect("upstream said: Blocked by #12" in finding.root_cause, finding.root_cause)
+    expect_conforms(finding)
+
+
 def test_error_cluster_no_provider_accepted_is_rated_over_every_request() -> None:
     totals = {"codex": 80, "claude": 20, "": 12}
     [finding] = hub.error_findings(
