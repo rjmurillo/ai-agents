@@ -404,7 +404,7 @@ def record(
         raise CycleError(message, 3) from exc
 
 
-def _check_ledger(run_dir: Path, found_ledger: tuple[int, str] | None) -> None:
+def _check_ledger(gh: GitHub, run_dir: Path, found_ledger: tuple[int, str] | None) -> None:
     # Record writes only to the ledger this run scanned against, or to one this run created.
     scanned = read_findings(run_dir / "findings.json")[1].get("ledger_issue")
     pending = run_dir / "ledger.json"
@@ -412,8 +412,14 @@ def _check_ledger(run_dir: Path, found_ledger: tuple[int, str] | None) -> None:
     if admitted is None and pending.is_file():
         admitted = int(json.loads(pending.read_text(encoding="utf-8"))["number"])
     found = found_ledger[0] if found_ledger else None
-    # A ledger this run created but could not label is not found by label yet.
-    created_here = scanned is None and found is None and pending.is_file()
+    # A ledger this run created but could not label is not found by label yet. It must
+    # still be open: a closed ledger is never read again, so a record there is lost.
+    created_here = (
+        scanned is None
+        and found is None
+        and admitted is not None
+        and gh.issue_state(admitted) == "OPEN"
+    )
     if found != admitted and not created_here:
         message = (
             f"the open ledger is #{found}, but this run scanned against #{admitted}; "
@@ -427,7 +433,7 @@ def _commit(
 ) -> CycleRecord:
     # Decide the cadence and write the record once per run. A retry returns the committed one.
     found_ledger = find_ledger(gh, config)
-    _check_ledger(run_dir, found_ledger)
+    _check_ledger(gh, run_dir, found_ledger)
     history = ledger_history(gh, found_ledger)
     committed = _committed(history, current)
     if found_ledger and committed and not dry_run:

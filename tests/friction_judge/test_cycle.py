@@ -17,6 +17,7 @@ from tests.friction_judge.fake_github import (
     KNOWN_TOKENS,
     LEDGER_ISSUE,
     LEDGER_TITLE,
+    UNLABELED_NUMBER,
     FakeGitHub,
     UnlabeledGitHub,
     admit_ledger,
@@ -136,6 +137,21 @@ def test_a_ledger_left_unlabeled_is_labeled_on_retry_not_made_again(run_dir: Pat
     ledgers = [n for n, issue in gh.issues.items() if issue["title"] == LEDGER_TITLE]
     expect_equal(ledgers, [result["ledger_issue"]])
     expect_equal(gh.issues[result["ledger_issue"]]["labels"], ["friction-judge"])
+
+
+def test_a_closed_pending_ledger_is_not_reused(run_dir: Path) -> None:
+    cycle.file_findings(
+        CONFIG, FakeGitHub(), run_dir, dry_run=False, duplicates={}, file_anyway=set()
+    )
+    gh = UnlabeledGitHub()
+    with pytest.raises(cycle.CycleError):
+        cycle.record(CONFIG, gh, run_dir, scan_tokens=1, now=NOW)
+    gh.labels_down = False
+    gh.closed.add(UNLABELED_NUMBER)
+    with pytest.raises(cycle.CycleError, match="ledger changed") as caught:
+        cycle.record(CONFIG, gh, run_dir, scan_tokens=1, now=NOW)
+    expect_equal(caught.value.code, ABORT_EXIT)
+    expect_equal(gh.comments, {})
 
 
 def test_record_creates_the_ledger_and_appends_the_cycle(run_dir: Path) -> None:

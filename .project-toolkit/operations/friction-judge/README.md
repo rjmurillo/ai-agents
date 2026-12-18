@@ -132,8 +132,17 @@ it does not fail the cycle.
   Re-run `record` after a GitHub failure: when the ledger already holds this
   run's record, it returns that decision and posts no second record.
   `record` writes only to the ledger that `scan` saw, or to a ledger this run
-  created. When the open ledger changed in between (an abort recovery closed
-  it), `record` exits 1 and writes nothing; start a new run.
+  created that is still open. When the open ledger changed in between (an
+  abort recovery closed it), `record` exits 1 and writes nothing; start a new
+  run.
+- **Ledger size.** The judge reads every ledger comment through
+  `get_issue_comments.py`: 100 comments a page, 3 seconds between pages, all
+  inside a 300-second subprocess timeout. The ledger stays readable to about
+  75 pages, about 7,500 records: about five years at the 360-minute cadence.
+  Other people's comments on the ledger count toward that size. A refused
+  read backs off 300 seconds, which is longer than the timeout, so it fails
+  closed with exit 3 and the `record` retry rule under One cycle applies. Before the ledger nears
+  that size, close it; the next cycle opens a new one at the initial cadence.
 
 ## One cycle
 
