@@ -701,3 +701,19 @@ class TestGenerateReportFormFactorFailure:
         payload = json.loads(report_json.read_text(encoding="utf-8"))
         assert payload["recommendation"] == "form-factor-invalid"
         assert "form_factor_invalid" in capsys.readouterr().err
+
+
+def test_skill_disagreement_blocks_preference_even_at_equal_pass_rates():
+    rows = []
+    for variant in ("agent", "baseline", "skill"):
+        for index in range(5):
+            row = _record("F001", variant, index, passed=True)
+            if variant == "skill":
+                row.assertions += _record("F001", variant, index, passed=False).assertions
+                if index == 4:
+                    row.assertions.reverse()
+            rows.append(row)
+    comparison = compute_form_factor(rows, iterations=50)
+    assert comparison.repeat_disagreements == ("F001/skill",)
+    assert comparison.agent_skill_differences == ("F001",)
+    assert comparison.verdict == "inconclusive"

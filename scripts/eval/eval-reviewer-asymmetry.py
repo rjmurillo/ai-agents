@@ -12,7 +12,7 @@ Design:
     - For each fixture, run N trials per condition (control template from
       origin/main, treatment template from working copy).
     - Outcome per trial: pass = verdict matches `expected_verdict` AND
-      reason contains `expected_reason_contains` (when set).
+      evidence patterns match and any minimum findings count is met.
     - Aggregate to a 2x2 table: (control_pass, control_fail) vs
       (treatment_pass, treatment_fail). Apply Fisher's exact test +
       two-proportion z-test for the p-value. Report effect size.
@@ -66,6 +66,19 @@ TEMPLATES = {
 # ---------------------------------------------------------------------------
 
 
+def _validate_evidence(path: Path, data: dict[str, Any]) -> None:
+    patterns = data.get("evidence_patterns")
+    if not isinstance(patterns, list) or not patterns:
+        raise RuntimeError(f"{path}: expected nonempty evidence_patterns")
+    for pattern in patterns:
+        if not isinstance(pattern, str) or not pattern.strip():
+            raise RuntimeError(f"{path}: invalid evidence pattern")
+        try:
+            re.compile(pattern, re.IGNORECASE)
+        except re.PatternError as exc:
+            raise RuntimeError(f"{path}: invalid evidence pattern: {exc}") from exc
+
+
 def load_fixtures(fixture_dir: Path) -> list[dict[str, Any]]:
     fixtures = []
     for path in sorted(fixture_dir.glob("F*.json")):
@@ -76,6 +89,7 @@ def load_fixtures(fixture_dir: Path) -> list[dict[str, Any]]:
         for required in ("id", "input", "expected_verdict", "verdict_options"):
             if required not in data:
                 raise RuntimeError(f"{path}: missing field {required!r}")
+        _validate_evidence(path, data)
         fixtures.append(data)
     if not fixtures:
         raise RuntimeError(f"No fixtures matched F*.json in {fixture_dir}")
@@ -146,25 +160,42 @@ def run_trial(
         model=model,
         max_tokens=1024,
     )
+    return score_trial(fixture, raw)
+
+
+def score_trial(fixture: dict[str, Any], raw: str) -> dict[str, Any]:
+    """Use the same deterministic checks for live trials and saved replies."""
+    min_findings = fixture.get("min_findings_count")
     parsed = _parse_verdict(raw)
     expected = str(fixture["expected_verdict"]).strip().upper()
     actual = str(parsed.get("verdict", "")).strip().upper()
     verdict_match = actual == expected
 
-    reason_match = True
-    expected_substr = fixture.get("expected_reason_contains")
-    if expected_substr:
-        reason_match = str(expected_substr).lower() in str(parsed.get("reason", "")).lower()
-
+    reason = parsed.get("reason")
+    evidence = [reason] if isinstance(reason, str) and reason.strip() else []
     findings_match = True
     findings_count = None
     if min_findings is not None:
         findings = parsed.get("findings")
         if isinstance(findings, list):
-            findings_count = len(findings)
+            distinct = {
+                " ".join(item.casefold().split())
+                for item in findings
+                if isinstance(item, str) and item.strip()
+            }
+            findings_count = len(distinct)
             findings_match = findings_count >= int(min_findings)
+            evidence.extend(sorted(distinct))
         else:
             findings_match = False
+
+    reason_match = bool(isinstance(reason, str) and reason.strip()) and any(
+        all(
+            re.search(pattern, " ".join(item.split()), re.IGNORECASE)
+            for pattern in fixture["evidence_patterns"]
+        )
+        for item in evidence
+    )
 
     return {
         "passed": verdict_match and reason_match and findings_match,
@@ -179,7 +210,7 @@ def run_trial(
     }
 
 
-def _parse_verdict(raw: str) -> dict[str, str]:
+def _parse_verdict(raw: str) -> dict[str, Any]:
     text = raw.strip()
     fence = re.search(r"```(?:json)?\s*\n(.*?)```", text, re.DOTALL)
     if fence:
@@ -193,7 +224,7 @@ def _parse_verdict(raw: str) -> dict[str, str]:
         return {"verdict": "PARSE_ERROR", "reason": raw[:200]}
     if not isinstance(parsed, dict):
         return {"verdict": "PARSE_ERROR", "reason": raw[:200]}
-    return cast(dict[str, str], parsed)
+    return cast(dict[str, Any], parsed)
 
 
 # ---------------------------------------------------------------------------

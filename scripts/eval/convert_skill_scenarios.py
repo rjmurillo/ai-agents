@@ -322,6 +322,8 @@ def _criteria(scenario: dict[str, Any], extra: list[str]) -> str:
         "",
         f"Rationale: {scenario['rationale'].strip()}",
     ]
+    if re.search(r"\b(?:CWE-|ASI)\d", scenario["rationale"], re.I):
+        lines.append("Accept an equivalent description of the risk without a taxonomy ID.")
     lines += extra
     return "\n".join(lines)
 
@@ -520,18 +522,9 @@ def convert_verdict(skill: str, scenario: dict[str, Any]) -> Case:
         "regex",
         regex_grader(r'"verdict"\s*:\s*"' + js_escape(expected) + '"', flags="i"),
     )
-    substring = scenario.get("expected_reason_contains")
-    if substring:
-        builder.add(
-            "reason-contains",
-            "regex",
-            regex_grader(
-                js_escape(require_str(substring, f"{where}.expected_reason_contains")), flags="i"
-            ),
-        )
     criteria = _criteria(scenario, [f"The correct verdict is {expected}."])
     builder.add("judge", "llm", llm_grader(criteria))
-    return _finish(
+    case = _finish(
         skill,
         VERDICT_PREFIX + raw_id,
         scenario,
@@ -540,6 +533,14 @@ def convert_verdict(skill: str, scenario: dict[str, Any]) -> Case:
         builder,
         corpus="verdict",
     )
+    # Match eval-prompt-change.reason_signal. A quoted keyword can occur in
+    # the verdict itself, and a good explanation can use a synonym.
+    substring = scenario.get("expected_reason_contains")
+    if substring:
+        case.extra_json["reason-signal"] = require_str(
+            substring, f"{where}.expected_reason_contains"
+        )
+    return case
 
 
 def _finish(
@@ -766,6 +767,10 @@ def write_skill_files(files: dict[str, dict[str, Any]], out: Path) -> int:
 
 def write_cases(cases: list[Case], out: Path) -> int:
     """Write every case under *out*. Returns the number of files written."""
+    for c in cases:
+        legacy = out / c.skill / c.case_id / "graders" / "reason-contains.md"
+        if c.corpus == "verdict" and legacy.exists():
+            raise ConversionError(f"{legacy}: stale keyword grader. Move it outside graders first")
     count = 0
     for c in cases:
         case_dir = out / c.skill / c.case_id

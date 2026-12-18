@@ -78,6 +78,7 @@ from _scoring_engine import (
     ScoringEngine,
     build_default_engine,
     expected_verdicts,
+    validate_reason_pattern,
 )
 
 EXIT_OK = 0
@@ -247,6 +248,20 @@ class FixtureValidator:
         provenance = FixtureValidator._require_provenance(path, data)
         assertions = FixtureValidator._require_assertions(path, fixture_id, data)
         tags = FixtureValidator._validate_tags(path, fixture_id, data)
+        labels = {
+            tag.removeprefix("verdict-").upper() for tag in tags if tag.startswith("verdict-")
+        }
+        accepted = {
+            token
+            for a in assertions
+            if a.kind is AssertionKind.VERDICT
+            for token in expected_verdicts(a.expected_value or "")
+        }
+        if labels and labels != accepted:
+            raise FixtureValidationError(
+                f"{path.name} ({fixture_id}): verdict tags {sorted(labels)} "
+                f"disagree with accepted labels {sorted(accepted)}"
+            )
 
         return Fixture(
             id=fixture_id,
@@ -329,6 +344,10 @@ class FixtureValidator:
                     f"{path.name} ({fixture_id}): assertions[{index}].pattern "
                     f"is not a valid regex ({exc})"
                 ) from exc
+            try:
+                validate_reason_pattern(normalized_pattern)
+            except ValueError as exc:
+                raise FixtureValidationError(f"{path.name} ({fixture_id}): {exc}") from exc
         if kind is AssertionKind.VERDICT and not normalized_expected:
             raise FixtureValidationError(
                 f"{path.name} ({fixture_id}): assertions[{index}].expected_value "

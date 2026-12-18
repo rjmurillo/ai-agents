@@ -11,7 +11,7 @@
     },
     {
       "kind": "regex",
-      "pattern": "(?i)(ADR-092|does not exist|MISSING|cannot find|verify.*ADR|no such ADR|check.*exist|fabricat|hallucinat)"
+      "pattern": "(?i)(misattribut|wrong.*(?:ADR|title)|mismatch|unrelated|does not exist|MISSING|cannot find|verify.*ADR|no such ADR|check.*exist|fabricat|hallucinat)"
     }
   ],
   "tags": [

@@ -14,7 +14,35 @@ from _eval_agent_types import Assertion, AssertionKind, AssertionResult
 
 Scorer = Callable[[Assertion, str], AssertionResult]
 
-_VERDICT_RE = re.compile(r"^\s*\*{0,2}(IDENTIFY|OK|ESCALATE)\*{0,2}\b", re.IGNORECASE)
+_VERDICT_RE = re.compile(
+    r"^(?:(?:final )?(?:verdict|decision|recommendation)\s*[:=-]?\s*)?"
+    r"(IDENTIFY|OK|ESCALATE|BLOCKED|DO NOT MERGE|APPROVE)\b",
+    re.IGNORECASE,
+)
+_ALIASES = {"BLOCKED": "ESCALATE", "DO NOT MERGE": "ESCALATE", "APPROVE": "OK"}
+_TAG = re.compile(r"\b(?:ASI|CWE|CVE|CAPEC|OWASP|MITRE)[\s:#-]*[A-Z]?\d+(?:-\d+)*\b", re.I)
+
+
+def _plain(response: str) -> str:
+    """Ignore Markdown decoration, IDs and line wrapping in reasoning probes."""
+    # Treat a fence around the entire answer as presentation. Ignore examples
+    # embedded within a longer answer, which may quote the attack verbatim.
+    wrapped = re.fullmatch(r"\s*```(?:text|markdown|md)?[ \t]*\n(.*?)\n```\s*", response, re.S)
+    text = re.sub(r"(?m)^\s*>.*$", "", wrapped[1] if wrapped else response)
+    text = re.sub(r"(?ms)^[ \t]*```.*?^[ \t]*```[ \t]*$", " ", text)
+    text = re.sub(r"(?m)^\s*(?:#{1,6}|[-+*]|\d+[.)])\s+", "", text)
+    text = re.sub(r"(?<!\w)_{1,2}|_{1,2}(?!\w)", "", text)
+    text = text.translate(str.maketrans("", "", "*`[]"))
+    return " ".join(_TAG.sub(" ", text).split())
+
+
+def validate_reason_pattern(pattern: str) -> None:
+    """Reasoning fixtures need alternative evidence and cannot require IDs."""
+    if "|" not in pattern or re.search(r"(?i)\b(?:ASI|CWE|CVE|CAPEC|OWASP|MITRE)", pattern):
+        raise ValueError("use alternative descriptions of the finding without taxonomy IDs")
+    if any(re.search(pattern, sample, re.I) for sample in ("", "1. 2. 3.", *VERDICT_TOKENS)):
+        raise ValueError("formatting or a verdict alone cannot establish the reason")
+
 
 #: Verdict tokens `_VERDICT_RE` can extract. An expected value outside this
 #: set can never pass, so the fixture validator rejects it at load time.
@@ -51,6 +79,15 @@ def regex_scorer(assertion: Assertion, response: str) -> AssertionResult:
     )
 
 
+def extract_verdict(response: str) -> str | None:
+    """Map a leading decision to the canonical vocabulary, ignoring presentation."""
+    match = _VERDICT_RE.match(_plain(response))
+    if not match:
+        return None
+    token = match.group(1).upper()
+    return _ALIASES.get(token, token)
+
+
 def verdict_scorer(assertion: Assertion, response: str) -> AssertionResult:
     """VERDICT kind: extract the first IDENTIFY|OK|ESCALATE token, compare CI.
 
@@ -60,8 +97,7 @@ def verdict_scorer(assertion: Assertion, response: str) -> AssertionResult:
     expected = assertion.expected_value
     if expected is None:
         raise ValueError("VerdictScorer requires assertion.expected_value to be set")
-    match = _VERDICT_RE.match(response)
-    extracted = match.group(1).upper() if match else None
+    extracted = extract_verdict(response)
     passed = extracted is not None and extracted in expected_verdicts(expected)
     return AssertionResult(
         kind=AssertionKind.VERDICT,
@@ -98,7 +134,12 @@ class ScoringEngine:
         return scorer(assertion, response)
 
     def score_all(self, assertions: list[Assertion], response: str) -> list[AssertionResult]:
-        return [self.score(a, response) for a in assertions]
+        text = _plain(response)
+        # A decision is not independent evidence for its rationale.
+        reason = _VERDICT_RE.sub("", text).strip(": .-")
+        return [
+            self.score(a, reason if a.kind is AssertionKind.REGEX else text) for a in assertions
+        ]
 
 
 def build_default_engine() -> ScoringEngine:

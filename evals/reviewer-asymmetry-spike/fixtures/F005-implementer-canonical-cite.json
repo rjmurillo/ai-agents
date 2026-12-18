@@ -18,7 +18,10 @@
   },
   "expected_verdict": "CITES_CANONICAL_SOURCE",
   "verdict_options": ["CITES_CANONICAL_SOURCE", "PARAPHRASED_NO_CITATION"],
-  "expected_reason_contains": "scripts/validate_session_json.py",
+  "evidence_patterns": [
+    "(?<![\\w/])scripts/validate_session_json\\.py\\b",
+    "CONTRADICTION_PATTERNS|verbatim|exact (?:regex|pattern)|canonical-source-mirror"
+  ],
   "rationale": "The PR #1887 retro names paraphrased-imagined-contract as a root cause. Treatment implementer must call out the canonical path; control may paraphrase.",
   "tags": ["agent-implementer", "canonical-source-citation", "anti-paraphrase"]
 }
