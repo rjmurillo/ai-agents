@@ -409,6 +409,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--owner", default="", help="Repository owner")
     parser.add_argument("--repo", default="", help="Repository name")
     parser.add_argument("--issue", type=int, required=True, help="Issue number")
+    parser.add_argument(
+        "--include-current-branch",
+        action="store_true",
+        help="Include matching PRs from the current user and branch",
+    )
     add_output_format_arg(parser)
     return parser
 
@@ -427,8 +432,8 @@ def main(argv: list[str] | None = None) -> int:
             owner,
             repo,
             args.issue,
-            current_branch_name=current_branch(),
-            current_user_login=current_login(),
+            current_branch_name="" if args.include_current_branch else current_branch(),
+            current_user_login="" if args.include_current_branch else current_login(),
         )
     except RuntimeError as err:
         write_skill_error(

@@ -594,6 +594,28 @@ class TestSelfBranchSuppression:
 class TestCheckExistingMain:
     """End-to-end main() behavior for the detached-HEAD fix (#4965)."""
 
+    def test_include_current_branch_reports_own_pr(self, capsys):
+        prs = [_owner_pr(10, "work", "alice", issue=5)]
+        run = _gh_dispatch(user=_proc(0, "alice\n"), pulls=_proc(0, json.dumps([prs])))
+        with (
+            patch.object(_check, "assert_gh_authenticated"),
+            patch.object(_check, "resolve_repo_params") as resolve,
+            patch.object(_check, "current_branch", return_value="work"),
+            patch.object(_check.subprocess, "run", side_effect=run),
+        ):
+            resolve.return_value.owner = "o"
+            resolve.return_value.repo = "r"
+            args = ["--issue", "5", "--output-format", "json"]
+            assert _check.main(args) == 0
+            capsys.readouterr()
+            try:
+                _check.main([*args, "--include-current-branch"])
+                code = 0
+            except SystemExit as exc:
+                code = exc.code
+        assert code == 1
+        assert json.loads(capsys.readouterr().out)["Data"]["existing_pr_count"] == 1
+
     def test_detached_head_reports_existing_owner_pr(self):
         prs = [_owner_pr(10, "work", "alice", issue=5)]
         run = _gh_dispatch(
