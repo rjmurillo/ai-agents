@@ -15,6 +15,8 @@ from scripts.factory.loop_core import (
     JsonObject,
     LoopError,
     schema_errors,
+    utc_today,
+    window_fits,
 )
 
 if TYPE_CHECKING:
@@ -248,6 +250,50 @@ def _type_expression_errors(blueprint: Blueprint) -> list[str]:
     ]
 
 
+def _references(expr: str, names: set[str]) -> list[str]:
+    text = expr.strip().removesuffix(OPTIONAL_SUFFIX)
+    inner = _LIST_RE.fullmatch(text) or _DICT_RE.fullmatch(text)
+    if inner:
+        return _references(inner[1], names)
+    return [text] if text in names else []
+
+
+def _reachable(start: str, graph: Mapping[str, list[str]]) -> set[str]:
+    seen: set[str] = set()
+    pending = list(graph[start])
+    while pending:
+        name = pending.pop()
+        if name not in seen:
+            seen.add(name)
+            pending.extend(graph[name])
+    return seen
+
+
+def _cycle_errors(blueprint: Blueprint) -> list[str]:
+    """Find the types that refer to themselves, directly or through ``list``, ``dict``, or ``?``.
+
+    Returns:
+        One error per type on a cycle. ``schema_for`` would recurse forever on it.
+    """
+    names = set(blueprint["types"])
+    graph = {
+        name: [ref for expr in fields.values() for ref in _references(expr, names)]
+        for name, fields in blueprint["types"].items()
+    }
+    return [
+        f"type {name!r} refers to itself through its fields"
+        for name in sorted(graph)
+        if name in _reachable(name, graph)
+    ]
+
+
+def _window_errors(blueprint: Blueprint) -> list[str]:
+    days = blueprint["config"]["scoreboard_window_days"]
+    if window_fits(days, utc_today()):
+        return []
+    return [f"config.scoreboard_window_days {days} reaches before the first calendar date"]
+
+
 def _stage_errors(blueprint: Blueprint, base_dir: Path) -> list[str]:
     stages = blueprint["stages"]
     ids = [stage["id"] for stage in stages]
@@ -274,7 +320,12 @@ def blueprint_errors(data: Json, base_dir: Path) -> list[str]:
     """
     errors = schema_errors(BLUEPRINT_SCHEMA, data)
     blueprint = cast("Blueprint", data)
-    return errors or [*_type_expression_errors(blueprint), *_stage_errors(blueprint, base_dir)]
+    return errors or [
+        *_type_expression_errors(blueprint),
+        *_cycle_errors(blueprint),
+        *_window_errors(blueprint),
+        *_stage_errors(blueprint, base_dir),
+    ]
 
 
 def read_blueprint_text(path: Path) -> str:

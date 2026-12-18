@@ -1,4 +1,4 @@
-"""The ``ledger`` and ``claim`` subcommands: durable loop state in one GitHub issue.
+"""The ``ledger`` subcommand: durable loop state in one GitHub issue.
 
 Only comments from an owner, member, or collaborator count: cycle records, claim
 markers, and the ledger issue itself. A forged comment from anyone else is ignored.
@@ -18,7 +18,6 @@ from scripts.factory import loop_github as github
 from scripts.factory.loop_config import load_blueprint, schema_for
 from scripts.factory.loop_core import (
     EXIT_CONFIG,
-    EXIT_EXTERNAL,
     EXIT_LOGIC,
     EXIT_OK,
     Json,
@@ -28,9 +27,11 @@ from scripts.factory.loop_core import (
     load_json_strict,
     schema_errors,
 )
-from scripts.factory.loop_shipped import merged_at_errors, pending_live_checks
+from scripts.factory.loop_reconcile import reconcile_state
+from scripts.factory.loop_shipped import entry_errors, merged_at_errors, pending_live_checks
 from scripts.factory.loop_streak import (
     CLAIM_WINDOW_FACTOR,
+    append_conflicts,
     orphan_summary,
     orphaned_claims,
     summarize_ledger,
@@ -249,11 +250,11 @@ def validate_cycle_record(record: Json, types: Mapping[str, Mapping[str, str]]) 
     if "CycleRecord" not in types:
         return ["blueprint types.CycleRecord is missing"]
     schema: JsonObject = {"allOf": [schema_for("CycleRecord", types), RECORD_RULES]}
-    return [*schema_errors(schema, record), *merged_at_errors(record)]
+    return [*schema_errors(schema, record), *entry_errors(record), *merged_at_errors(record)]
 
 
 def find_ledger_issue(owner: str, repo: str, config: Config) -> Issue | None:
-    """Find the open, trusted ledger issue.
+    """Find the trusted ledger issue: the lowest-numbered match, open or closed.
 
     Args:
         owner: The repository owner.
@@ -261,11 +262,13 @@ def find_ledger_issue(owner: str, repo: str, config: Config) -> Issue | None:
         config: The blueprint config.
 
     Returns:
-        The lowest-numbered open match, or None when there is none.
+        The lowest-numbered trusted match, or None when there is none.
 
     Raises:
-        LoopError: Exit 1 when only a closed ledger matches. A closed ledger is never
-            treated as absent: that would reset the cycle count and the abort streak.
+        LoopError: Exit 1 when that lowest-numbered match is closed, even when a
+            higher-numbered open duplicate exists. The oldest ledger holds the cycle
+            count and the abort streak, so a closed one is never treated as absent and
+            never replaced by a newer duplicate.
     """
     issues = github.fetch_issues(owner, repo, config["ledger_label"], "all")
     matches = [
@@ -275,17 +278,15 @@ def find_ledger_issue(owner: str, repo: str, config: Config) -> Issue | None:
         and issue.get("title") == config["ledger_issue_title"]
         and github.is_trusted(issue)
     ]
-    open_matches = sorted(
-        (issue for issue in matches if issue.get("state") == "open"), key=itemgetter("number")
-    )
-    if matches and not open_matches:
-        numbers = ", ".join(f"#{issue['number']}" for issue in matches)
+    ordered = sorted(matches, key=itemgetter("number"))
+    if ordered and ordered[0].get("state") != "open":
         message = (
-            f"the ledger issue {numbers} is closed. Reopen it; the loop will not start a new "
-            "ledger because that would reset the cycle count and the abort streak."
+            f"the ledger issue #{ordered[0]['number']} is closed. Reopen it; the loop will not "
+            "start a new ledger or use a newer one because that would reset the cycle count "
+            "and the abort streak."
         )
         raise LoopError(EXIT_LOGIC, message)
-    return open_matches[0] if open_matches else None
+    return ordered[0] if ordered else None
 
 
 def render_cycle_comment(record: CycleRecord, marker: str) -> str:
@@ -361,7 +362,7 @@ def _read_record_file(path: Path) -> Json:
         raise LoopError(EXIT_LOGIC, "the record file is not valid JSON") from exc
 
 
-def _post(view: LedgerView, config: Config, blueprint: Path, body: str) -> JsonObject:
+def post_to_ledger(view: LedgerView, config: Config, blueprint: Path, body: str) -> JsonObject:
     issue = _ensure_issue(view, config, blueprint)
     posted = github.post_comment(view.repo.owner, view.repo.repo, issue["number"], body)
     return {
@@ -390,8 +391,31 @@ def _ledger_after(read: LedgerRead, record: CycleRecord, config: Config) -> Json
     return summarize_ledger(appended.records, config["abort_after_cycles_without_pr"], orphans)
 
 
+def _check_ownership(
+    view: LedgerView, record: CycleRecord, claim_at: datetime | None, config: Config
+) -> None:
+    """Read the ledger again and refuse a record that another run has overtaken.
+
+    Raises:
+        LoopError: Exit 1 when a record for this cycle exists or a newer claim is active.
+    """
+    if view.issue is None:
+        return
+    comments = github.fetch_comments(view.repo.owner, view.repo.repo, view.issue["number"])
+    fresh = read_ledger(comments, config["cycle_marker"])
+    conflicts = append_conflicts(
+        fresh, record["cycle"], claim_at, utc_now(), config["cadence_minutes"]
+    )
+    if conflicts:
+        raise LoopError(EXIT_LOGIC, "another run owns this cycle; do not post", conflicts)
+
+
 def _append_cycle(
-    args: argparse.Namespace, record: CycleRecord, view: LedgerView, config: Config
+    args: argparse.Namespace,
+    record: CycleRecord,
+    view: LedgerView,
+    config: Config,
+    claim_at: datetime | None,
 ) -> JsonObject:
     expected = cast("int", view.state["last_cycle"]) + 1
     if record["cycle"] != expected:
@@ -400,77 +424,47 @@ def _append_cycle(
     comment = render_cycle_comment(record, config["cycle_marker"])
     if args.dry_run:
         return {"dry_run": True, "would_create_issue": view.issue is None, "comment": comment}
+    _check_ownership(view, record, claim_at, config)
     after = _ledger_after(view.read, record, config)
-    posted = _post(view, config, args.blueprint, comment)
+    posted = post_to_ledger(view, config, args.blueprint, comment)
     return {"posted": True, "cycle": record["cycle"], **posted, "ledger": after}
+
+
+def _claim_time(args: argparse.Namespace) -> datetime | None:
+    """Read ``--claim-at``.
+
+    Returns:
+        The run's claim time, or None when the flag is absent.
+
+    Raises:
+        LoopError: Exit 2 when the flag is used without ``--append`` or is not a time
+            with a timezone offset.
+    """
+    if not args.claim_at:
+        return None
+    claimed = _parse_time(args.claim_at) if args.append else None
+    if claimed is None:
+        message = "--claim-at needs --append and an ISO time with a timezone offset"
+        raise LoopError(EXIT_CONFIG, message)
+    return claimed
 
 
 def cmd_ledger(args: argparse.Namespace) -> tuple[int, JsonObject]:
     if args.dry_run and not args.append:
         raise LoopError(EXIT_CONFIG, "--dry-run needs --append")
+    claim_at = _claim_time(args)
     blueprint = load_blueprint(args.blueprint)
     config = blueprint["config"]
     if not args.append:
-        return EXIT_OK, open_ledger(config, utc_now()).state
+        now = utc_now()
+        view = open_ledger(config, now)
+        merges = reconcile_state(
+            view.repo.owner, view.repo.repo, config["ledger_label"], view.read.records, now
+        )
+        return EXIT_OK, {**view.state, **merges}
     loaded = _read_record_file(Path(args.append))
     errors = validate_cycle_record(loaded, blueprint["types"])
     if errors:
         raise LoopError(EXIT_LOGIC, "the cycle record is invalid", errors)
     view = open_ledger(config, utc_now())
-    return EXIT_OK, _append_cycle(args, cast("CycleRecord", loaded), view, config)
-
-
-def _confirm_claim(view: LedgerView, config: Config, now: datetime, posted: JsonObject) -> None:
-    """Refetch the ledger and keep the claim only when this run's comment owns the cycle.
-
-    Raises:
-        LoopError: Exit 3 when GitHub returned no comment id, exit 1 when another
-            run's claim came first.
-    """
-    if not posted["comment_id"]:
-        raise LoopError(EXIT_EXTERNAL, "GitHub did not return the id of the claim comment")
-    owner, repo = view.repo.owner, view.repo.repo
-    comments = github.fetch_comments(owner, repo, cast("int", posted["issue"]))
-    read = read_ledger(comments, config["cycle_marker"])
-    first = active_claims(read, now, config["cadence_minutes"])[:1]
-    if not first or first[0].comment_id != posted["comment_id"]:
-        message = "another run claimed this cycle first; skip this cycle"
-        raise LoopError(EXIT_LOGIC, message)
-
-
-def _confirm_ledger_issue(view: LedgerView, config: Config, posted: JsonObject) -> None:
-    """After a run created the ledger issue, check that its issue is the one runs will read.
-
-    Two first runs can each create a ledger issue. ``find_ledger_issue`` reads the
-    lowest-numbered open one, so the run whose issue is not that one lost the race.
-
-    Raises:
-        LoopError: Exit 1 when the ledger issue the runs will read is not this run's.
-    """
-    if not posted["created_issue"]:
-        return
-    owner, repo = view.repo.owner, view.repo.repo
-    winner = find_ledger_issue(owner, repo, config)
-    if not winner or winner["number"] != posted["issue"]:
-        message = "another run created the ledger issue first; skip this cycle"
-        raise LoopError(EXIT_LOGIC, message)
-
-
-def cmd_claim(args: argparse.Namespace) -> tuple[int, JsonObject]:
-    config = load_blueprint(args.blueprint)["config"]
-    now = utc_now()
-    view = open_ledger(config, now)
-    if view.state["claim_active"]:
-        message = f"a claim from {view.state['claimed_at']} is still active; skip this cycle"
-        raise LoopError(EXIT_LOGIC, message)
-    comment = render_claim_comment(now)
-    if args.dry_run:
-        return EXIT_OK, {
-            "dry_run": True,
-            "would_create_issue": view.issue is None,
-            "comment": comment,
-        }
-    posted = _post(view, config, args.blueprint, comment)
-    _confirm_ledger_issue(view, config, posted)
-    _confirm_claim(view, config, now, posted)
-    return EXIT_OK, {"claimed": True, "started_at": now.isoformat(timespec="seconds"), **posted}
+    return EXIT_OK, _append_cycle(args, cast("CycleRecord", loaded), view, config, claim_at)

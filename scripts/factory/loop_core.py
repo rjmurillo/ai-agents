@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TypedDict
 
@@ -91,6 +92,24 @@ def _parse_finite_float(text: str) -> float:
     return number
 
 
+def utc_today() -> date:
+    return datetime.now(UTC).date()
+
+
+def window_fits(days: int, end: date) -> bool:
+    """Say whether a window of ``days`` ending on ``end`` starts on a date Python can hold.
+
+    Returns:
+        False when ``end`` minus ``days`` leaves the calendar, which would raise
+        ``OverflowError`` in the scoreboard.
+    """
+    try:
+        end - timedelta(days=days)
+    except OverflowError:
+        return False
+    return True
+
+
 def load_json_strict(text: str) -> Json:
     """Parse JSON and reject NaN, Infinity, and numbers that overflow to infinity.
 
@@ -98,10 +117,19 @@ def load_json_strict(text: str) -> Json:
         text: The JSON text.
 
     Returns:
-        The parsed value. Invalid JSON and non-finite numbers raise ``ValueError``
-        (``json.JSONDecodeError`` is a subclass).
+        The parsed value.
+
+    Raises:
+        ValueError: For invalid JSON, non-finite numbers, and nesting deep enough to
+            exhaust the parser. ``json.JSONDecodeError`` is a subclass.
     """
-    value: Json = json.loads(text, parse_constant=_reject_constant, parse_float=_parse_finite_float)
+    try:
+        value: Json = json.loads(
+            text, parse_constant=_reject_constant, parse_float=_parse_finite_float
+        )
+    except RecursionError as exc:
+        message = "JSON is nested too deeply"
+        raise ValueError(message) from exc
     return value
 
 

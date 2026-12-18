@@ -93,6 +93,14 @@ def test_root_cause_stops_at_the_next_section() -> None:
     )
 
 
+def test_root_cause_stops_at_the_next_heading_when_there_is_no_footer() -> None:
+    body = judge_fixtures.TOOL_FAILURE.replace(judge_fixtures.FOOTER, "")
+    body = body.replace("## Step 0", "## Another heading", 1)
+    cause = _parse(body).suspected_root_cause
+    check_flag(cause.endswith("pays for the same failure again."), "end", expected=True)
+    check_flag("Another heading" in cause or "Q3" in cause, "next section", expected=False)
+
+
 def test_excess_tokens_are_not_counted_twice() -> None:
     finding = _parse(judge_fixtures.SPEND_ANOMALY)
     check_equal(finding.cost, {"tokens": TOKEN_COUNT}, "cost")

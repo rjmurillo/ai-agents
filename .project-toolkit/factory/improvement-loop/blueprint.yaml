@@ -197,7 +197,8 @@ stages:
       Measure each measurable pending live check against the friction judge's scan
       after the merge, and leave a waiting entry pending. Set moved to true when
       the count dropped below pre_count. If it did not drop, file a friction issue
-      that names the merged PR and both counts. A metric that reads NOT MEASURED
+      that names the merged PR and both counts, once per PR: search first for the
+      factory-loop:followup marker of that PR. A metric that reads NOT MEASURED
       goes into the cycle scoreboard and is never a reason to file. Run the
       scoreboard once, whether or not any entry was pending. Then take the first
       ready finding to hypothesize, skipping a finding whose friction key a live
@@ -243,8 +244,8 @@ stages:
       protected edit from the branch and run it again; when the fix needs that path,
       mark the finding attempted and take the next ready finding, or go to record
       with outcome no-pr when no ready finding is left. If it exits 1 with the
-      reason merge_conflict, rebuild the branch once, then mark the finding
-      attempted. If it exits 1 with the reason stale_ref, run git fetch origin and
+      reason merge_conflict, rebuild the branch once on current origin/main and
+      run it again; a second merge_conflict marks the finding attempted. If it exits 1 with the reason stale_ref, run git fetch origin and
       run it again, up to 2 times. If it exits 2 or 3, run it again, up to 2 times.
       If it exits 1 with no offenders and no reason, or a retry limit is reached, go
       to record with outcome error and no attempt marker.
@@ -273,7 +274,10 @@ stages:
       shipped: Shipped
     next: >-
       Go to record with outcome pr only after a verified merge. The cycle ends at
-      ship, and a later cycle measures the fix in live-check. If a re-run eval fails
+      ship, and a later cycle measures the fix in live-check. Every merge of
+      origin/main into the branch, in review and right before merge_pr.py, that
+      changes a file the eval reads means a re-run of the eval and the gate; a fail
+      takes the gate failure exit. If a re-run eval fails
       the gate, or check-paths exits 1 with a non-empty offending list or the reason
       merge_conflict, do not merge: close the PR, mark the finding attempted, and take
       the next ready finding, or go to record with outcome no-pr when no ready

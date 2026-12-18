@@ -46,8 +46,9 @@ def summarize_ledger(
         skipped. An ``error`` cycle produced no PR, so it counts like ``no-pr``. An
         orphaned claim counts as one ``error`` cycle, placed after the newest record
         that was posted before it. The walk stops at the first ``pr`` or ``aborted``.
-        ``abort`` is true when the streak reaches ``abort_after`` or the newest record
-        is ``aborted``. ``last_cycle`` comes from the records only.
+        ``abort`` is true when the streak reaches ``abort_after`` or the newest cycle record
+        is ``aborted``. An orphaned claim after an ``aborted`` record does not clear it.
+        ``last_cycle`` comes from the records only.
     """
     ordered = sorted(
         [
@@ -67,7 +68,8 @@ def summarize_ledger(
         if record is None or not is_live_check_only(record)
     ]
     streak = len(list(itertools.takewhile(lambda outcome: outcome in NO_PR_OUTCOMES, counted)))
-    newest_aborted = bool(ordered) and ordered[0][1] == "aborted"
+    newest_record = next((outcome for _, outcome, record in ordered if record is not None), None)
+    newest_aborted = newest_record == "aborted"
     return {
         "last_cycle": max((record["cycle"] for record in records), default=0),
         "streak_without_pr": streak,
@@ -122,14 +124,63 @@ def orphaned_claims(read: LedgerRead, now: datetime, cadence_minutes: int) -> li
     Returns:
         The orphans, first posted first. A claim is orphaned when it is older than
         ``CLAIM_WINDOW_FACTOR * cadence_minutes`` and no record follows it before the
-        next successor claim. A cycle that claims and then stalls leaves one.
+        next successor claim. A cycle that claims and then stalls leaves one. Claims
+        posted within one window of the first claim of a group, with no record
+        between them, raced for one cycle and count as one orphan.
     """
     window = timedelta(minutes=CLAIM_WINDOW_FACTOR * cadence_minutes)
-    return [
+    unanswered = [
         Orphan(claim, _cycle_before(read, claim.position))
         for claim in sorted(read.claims, key=lambda item: item.position)
         if _is_orphaned(read, claim, window, now)
     ]
+    return _one_per_race(unanswered, window)
+
+
+def _one_per_race(orphans: Sequence[Orphan], window: timedelta) -> list[Orphan]:
+    """Keep the first orphan of each group of claims that started within one window.
+
+    Returns:
+        One orphan per racing group, first posted first.
+    """
+
+    def pick(anchor: Orphan, orphan: Orphan) -> Orphan:
+        raced = orphan.claim.started_at - anchor.claim.started_at < window
+        return anchor if raced else orphan
+
+    anchors = itertools.accumulate(orphans, pick)
+    return [orphan for orphan, anchor in zip(orphans, anchors, strict=True) if orphan is anchor]
+
+
+def append_conflicts(
+    fresh: LedgerRead, cycle: int, claim_at: datetime | None, now: datetime, cadence_minutes: int
+) -> list[str]:
+    """Name what makes a record unsafe to post, from a ledger read just before the post.
+
+    Args:
+        fresh: The ledger read taken just before posting.
+        cycle: The cycle number of the record.
+        claim_at: The run's own claim time from ``claim``. None skips the claim check.
+        now: The current time.
+        cadence_minutes: ``config.cadence_minutes``.
+
+    Returns:
+        One message per conflict: a record for this cycle number already exists, or a
+        trusted claim newer than the run's own is still active, so another run owns the
+        cycle now.
+    """
+    window = timedelta(minutes=CLAIM_WINDOW_FACTOR * cadence_minutes)
+    duplicate = [
+        f"a record for cycle {cycle} already exists"
+        for rec in fresh.records
+        if rec["cycle"] == cycle
+    ]
+    newer = [
+        f"a newer claim from {claim.started_at.isoformat()} is still active"
+        for claim in fresh.claims
+        if claim_at is not None and claim.started_at > claim_at and now - claim.started_at < window
+    ]
+    return [*duplicate[:1], *newer[:1]]
 
 
 def orphan_summary(orphans: Sequence[Orphan]) -> JsonObject:

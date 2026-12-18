@@ -301,7 +301,11 @@ def test_ship_has_a_merge_exit_that_records_an_error_without_an_attempt_marker()
     text = _prompt("ship")
     check_contains(
         text,
-        "Merge exit: when `merge_pr.py` exits non-zero, the merge commit is not on `origin/main`",
+        "Merge exit: before deciding, read the PR state with the `github` skill",
+        "When GitHub reports the PR `MERGED` and its merge commit is on `origin/main`",
+        "take the normal path (build the shipped entry, outcome `pr`)",
+        "Only a PR that is not merged takes this exit",
+        "When `merge_pr.py` exits non-zero, the merge commit is not on `origin/main`",
         "still red after 3 rounds of fixes, close the PR with a comment that names the cause",
         "mark nothing, and go to record with outcome `error`",
     )
@@ -320,8 +324,9 @@ def test_candidate_copies_the_check_paths_exits_of_ship_with_the_same_limits() -
         "Read the `reason` field of the JSON and the `offending` list, not the message",
         "Exit 1 with a non-empty `offending` list: drop the protected or non-eval edit",
         "mark the finding attempted",
-        "Exit 1 with `reason` `merge_conflict`: rebuild the branch",
-        "once, and run `check-paths` again. A second `merge_conflict`: mark the finding attempted",
+        "Exit 1 with `reason` `merge_conflict`: rebuild the branch once on current",
+        "`origin/main` (from the eval commit) and run `check-paths` again",
+        "A second `merge_conflict` marks the finding attempted",
         "Exit 1 with `reason` `stale_ref`: run `git fetch origin`",
         "and run `check-paths` again, up to 2 times",
         "Exit 2 or 3: run `check-paths` again, up to 2 times",
@@ -331,7 +336,8 @@ def test_candidate_copies_the_check_paths_exits_of_ship_with_the_same_limits() -
     check_contains(
         _next("candidate"),
         "drop the protected edit from the branch and run it again",
-        "reason merge_conflict, rebuild the branch once, then mark the finding attempted",
+        "reason merge_conflict, rebuild the branch once on current origin/main and run it again",
+        "a second merge_conflict marks the finding attempted",
         "reason stale_ref, run git fetch origin and run it again, up to 2 times",
         "If it exits 2 or 3, run it again, up to 2 times",
         "go to record with outcome error and no attempt marker",
@@ -356,4 +362,88 @@ def test_hypothesize_stage_sends_a_fix_that_needs_a_protected_path_to_attempted(
     )
     check_contains(
         _prompt("hypothesize"), "or the fix needs a protected path from `protected_paths`"
+    )
+
+
+def test_intake_and_record_agree_that_a_note_goes_once_per_issue() -> None:
+    intake = _prompt("intake")
+    check_contains(
+        intake,
+        "An intake note goes once per issue: post it only on an issue with no earlier loop comment",
+        "When no issue is new (every `below_threshold` and `unparsed` issue already has a loop",
+        "comment) and the cycle has no work, it posts nothing and reports nothing",
+    )
+    check_contains(
+        _prompt("record"),
+        "Its only posts are the one-time intake notes on an issue with no earlier loop comment",
+        "When no issue is new and the cycle has no work, it posts nothing to any thread",
+        "and reports nothing",
+    )
+
+
+def test_live_check_measures_an_entry_with_no_friction_key_from_its_issue_comments() -> None:
+    check_contains(
+        _prompt("live-check"),
+        "The entry has an empty `friction_key`, and the newest trusted comment or body edit",
+        "on its issue dated after `merged_at` carries a failed-run count",
+        "`post_count` is that count",
+    )
+
+
+def test_ship_reruns_the_gate_after_every_merge_of_origin_main_that_changes_the_eval() -> None:
+    text = _prompt("ship")
+    check_contains(
+        text,
+        "When that merge changed any file the eval reads, rerun the eval and apply the gate",
+        "decision rule in `prompts/gate.md`; on a fail, close the PR, mark the finding attempted",
+        "5. Right before `merge_pr.py`, fetch and merge the latest `origin/main`. When that merge",
+    )
+    check_contains(
+        _next("ship"),
+        "Every merge of origin/main into the branch, in review and right before merge_pr.py",
+        "means a re-run of the eval and the gate; a fail takes the gate failure exit",
+    )
+
+
+def test_ship_labels_the_pr_and_marks_the_body_for_a_later_cycle() -> None:
+    check_contains(
+        _prompt("ship"),
+        "Give the PR the label `config.ledger_label` (`factory-loop`)",
+        '`<!-- factory-loop:ship {"issue": <number>, "friction_key": "<key or empty>",',
+        '"pre_count": <failed_runs>} -->`',
+        "let a later cycle find the merge if this one loses its record",
+    )
+
+
+def test_intake_records_unrecorded_merges_first_and_rereads_after_the_claim() -> None:
+    text = _prompt("intake")
+    check_contains(
+        text,
+        "`unrecorded_merges`: merged loop PRs",
+        "It has work when `unrecorded_merges` is not empty",
+        "If there is no unrecorded merge, no ready finding, and no measurable entry, end the cycle",
+        "Keep the `started_at` it prints: it is this run's claim time",
+        "Run `queue` and `ledger` again and use only those fresh outputs",
+        "the reads before the claim only decided whether to claim",
+        "record them before any new work: append a cycle record with outcome `pr`",
+        "the entries as they are in `shipped`, then end the cycle",
+    )
+
+
+def test_live_check_files_one_follow_up_per_pr() -> None:
+    check_contains(
+        _prompt("live-check"),
+        '`<!-- factory-loop:followup {"pr": "<PR url>"} -->`',
+        "Before filing, search the issues, open and closed, for that marker with the same PR url",
+        "When one exists, do not file again",
+    )
+    check_contains(_next("live-check"), "once per PR: search first for the factory-loop:followup")
+
+
+def test_record_passes_the_claim_time_and_stops_on_a_lost_cycle() -> None:
+    check_contains(
+        _prompt("record"),
+        "--claim-at <started_at>`, with the `started_at` that `claim` printed",
+        "The append refuses (exit 1) when a newer claim is active or a record for this cycle",
+        "number exists: another run owns the cycle, so end this cycle without a second try",
     )

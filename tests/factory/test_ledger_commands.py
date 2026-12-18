@@ -81,6 +81,8 @@ def test_absent_ledger_reports_empty_state(
             "claim_active": False,
             "pending_live_checks": [],
             "orphaned_claims": {"count": 0, "claimed_at": []},
+            "unrecorded_merges": [],
+            "unmarked_merges": [],
         },
         "state",
     )

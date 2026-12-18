@@ -159,7 +159,9 @@ def _search_page(query: str, page: int) -> JsonObject:
     raise LoopError(EXIT_EXTERNAL, "search/issues returned an unexpected shape")
 
 
-def fetch_merged_prs(owner: str, repo: str, since: date) -> SearchResult:
+def fetch_merged_prs(
+    owner: str, repo: str, since: date, *, label: str | None = None
+) -> SearchResult:
     """Page ``search/issues`` for merged PRs.
 
     ``gh_api_paginated`` expects list pages, and the search endpoint returns a dict
@@ -170,11 +172,14 @@ def fetch_merged_prs(owner: str, repo: str, since: date) -> SearchResult:
         owner: The repository owner.
         repo: The repository name.
         since: The first merge date to include.
+        label: Only PRs that carry this label. None reads every merged PR.
 
     Returns:
         The items, the reported total, and whether any page said ``incomplete_results``.
     """
     query = f"repo:{owner}/{repo} is:pr is:merged merged:>={since.isoformat()}"
+    if label:
+        query = f'{query} label:"{label}"'
     items: list[JsonObject] = []
     total = 0
     incomplete = False

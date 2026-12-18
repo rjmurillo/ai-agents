@@ -13,7 +13,15 @@ from scripts.ci.merge_tree_materialization import run_git
 from scripts.factory import loop_github as github
 from scripts.factory import loop_ledger
 from scripts.factory.loop_config import Config, load_blueprint
-from scripts.factory.loop_core import DEFAULT_BLUEPRINT, Comment, CycleRecord, Issue, Json
+from scripts.factory.loop_core import (
+    DEFAULT_BLUEPRINT,
+    Comment,
+    CycleRecord,
+    Issue,
+    Json,
+    JsonObject,
+)
+from scripts.factory.loop_github import SearchResult
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -284,6 +292,7 @@ class FakeGitHub:
         self.rival_before_post: Comment | None = None
         self.rival_after_post: Comment | None = None
         self.rival_issue: Issue | None = None
+        self.merged_prs: list[JsonObject] = []
         if exists:
             self.issues.append(
                 cast(
@@ -304,9 +313,15 @@ class FakeGitHub:
             "create_issue_comment": self._post,
             "ensure_label": lambda _o, _r, label: self.labels.append(label),
             "create_issue": self._create,
+            "fetch_merged_prs": lambda *_args, **_kwargs: SearchResult(
+                self.merged_prs, 0, incomplete=False
+            ),
         }
         for name, replacement in patches.items():
             monkeypatch.setattr(github, name, replacement)
+
+    def _merged(self, *_args: Json, **_kwargs: Json) -> SearchResult:
+        return SearchResult(self.merged_prs, len(self.merged_prs), incomplete=False)
 
     def _post(self, _owner: str, _repo: str, number: int, body: str) -> dict[str, str | int]:
         self.posted.append((number, body))

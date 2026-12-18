@@ -33,9 +33,9 @@ Check-paths exit: these are the same limits as in `prompts/ship.md`.
   the finding attempted with a comment that contains `config.attempt_marker` and
   the offending paths, then take the next ready finding, or go to record with
   outcome `no-pr` when no ready finding is left.
-- Exit 1 with `reason` `merge_conflict`: rebuild the branch from the eval commit on
-  current `origin/main`, once, and run `check-paths` again. A second
-  `merge_conflict`: mark the finding attempted as above.
+- Exit 1 with `reason` `merge_conflict`: rebuild the branch once on current
+  `origin/main` (from the eval commit) and run `check-paths` again. A second
+  `merge_conflict` marks the finding attempted as above.
 - Exit 1 with `reason` `stale_ref`: run `git fetch origin` and run `check-paths`
   again, up to 2 times.
 - Exit 2 or 3: run `check-paths` again, up to 2 times.

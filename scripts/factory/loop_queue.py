@@ -30,15 +30,17 @@ STATUSES = ("ready", "below_threshold", "unparsed", "attempted", "shipped", "unt
 MAX_COUNT = 10**9
 MAX_COST_VALUE = 10**12
 ROUND_DIGITS = 4
+COUNT_KEYS = ("tokens", "retries")
 MAX_PROBLEM_TEXT = 40
 
 KEY_RE = re.compile(r"<!--\s*friction-key:\s*(\S+)\s*-->")
 FENCE_RE = re.compile(r"```friction-finding[ \t]*\r?\n(.*?)\r?\n[ \t]*```", re.DOTALL)
 _SEP = r"\**\s*:\s*\**\s*"
+_COUNT = r"(\d[\d,.]*)(?!\w)"
 PROSE_PATTERNS: dict[str, re.Pattern[str]] = {
-    "failed_runs": re.compile(rf"failed runs?{_SEP}([\d,]+)", re.IGNORECASE),
-    "tokens": re.compile(rf"\btokens?{_SEP}([\d,]+)", re.IGNORECASE),
-    "retries": re.compile(rf"\bretries{_SEP}([\d,]+)", re.IGNORECASE),
+    "failed_runs": re.compile(rf"failed runs?{_SEP}{_COUNT}", re.IGNORECASE),
+    "tokens": re.compile(rf"\btokens?{_SEP}{_COUNT}", re.IGNORECASE),
+    "retries": re.compile(rf"\bretries{_SEP}{_COUNT}", re.IGNORECASE),
     "wall_minutes": re.compile(rf"\bwall(?: time)?(?: minutes)?{_SEP}([\d.]+)", re.IGNORECASE),
     "blocked_hours": re.compile(rf"\bblocked hours{_SEP}([\d.]+)", re.IGNORECASE),
     "friction_class": re.compile(rf"friction class{_SEP}(.+)", re.IGNORECASE),
@@ -138,9 +140,20 @@ def _read_count(key: str, text: str, problems: list[str]) -> int | None:
     return count
 
 
+def _read_cost(key: str, text: str, problems: list[str]) -> float | None:
+    """Read a prose cost. ``tokens`` and ``retries`` are counts; the others may be decimals.
+
+    Returns:
+        The value, or None with a problem appended.
+    """
+    if key in COUNT_KEYS and _read_count(key, text, problems) is None:
+        return None
+    return _read_number(key, text, problems)
+
+
 def _parse_prose(body: str) -> ParsedFinding:
     found = {
-        key: match[1].strip()
+        key: match[1].strip() if key == "friction_class" else match[1].strip().rstrip(".,")
         for key, pattern in PROSE_PATTERNS.items()
         if (match := pattern.search(body))
     }
@@ -151,7 +164,7 @@ def _parse_prose(body: str) -> ParsedFinding:
         else None
     )
     numbers = {
-        key: _read_number(key, value, problems) for key, value in found.items() if key in COST_KEYS
+        key: _read_cost(key, value, problems) for key, value in found.items() if key in COST_KEYS
     }
     data: JsonObject = {
         "friction_class": found.get("friction_class", "").strip("* "),
@@ -172,11 +185,23 @@ def _parse_judge(body: str, judge: JudgeFormat) -> ParsedFinding:
     return finding._replace(problems=parsed.notes)
 
 
+def _usable(finding: ParsedFinding) -> bool:
+    """Say whether a finding has what ``classify_finding`` needs to rank it.
+
+    Returns:
+        True when no fatal problem is left and the run count and the cost are present.
+    """
+    fatal = finding.problems and finding.source != JUDGE_SOURCE
+    return not fatal and finding.failed_runs is not None and bool(finding.cost)
+
+
 def parse_finding(body: str | None, judge: JudgeFormat) -> ParsedFinding:
     """Parse a friction finding.
 
-    A valid fenced block wins. A body in the judge's format is read next. Prose lines
-    are the last fallback.
+    A fenced block that validates wins. When it does not validate, a body in the
+    judge's format or prose lines that give a usable finding replace it. When neither
+    does, the fence's diagnostics stay. Without a fence, the judge format is read, then
+    prose lines.
 
     Args:
         body: The issue body.
@@ -188,7 +213,10 @@ def parse_finding(body: str | None, judge: JudgeFormat) -> ParsedFinding:
     """
     text = body or ""
     fallback = _parse_judge(text, judge) if is_judge_body(text) else _parse_prose(text)
-    return _parse_fenced(text) or fallback
+    fenced = _parse_fenced(text)
+    if fenced is None or not fenced.problems:
+        return fenced or fallback
+    return fallback if _usable(fallback) else fenced
 
 
 def compute_cost_agent_minutes(cost: Mapping[str, float], ranking: CostRanking) -> float:

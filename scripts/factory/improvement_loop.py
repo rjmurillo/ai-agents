@@ -8,6 +8,7 @@ Usage (run with ``uv run python``, the modules import PyYAML and jsonschema):
     uv run python scripts/factory/improvement_loop.py validate
     uv run python scripts/factory/improvement_loop.py queue
     uv run python scripts/factory/improvement_loop.py ledger [--append FILE] [--dry-run]
+    uv run python scripts/factory/improvement_loop.py ledger --append FILE --claim-at TIME
     uv run python scripts/factory/improvement_loop.py claim [--dry-run]
     uv run python scripts/factory/improvement_loop.py check-paths --base REF [--trusted-ref REF]
     uv run python scripts/factory/improvement_loop.py scoreboard [--days N]
@@ -29,7 +30,6 @@ import argparse
 import json
 import math
 import sys
-from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -37,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.factory import loop_github as github
 from scripts.factory import loop_scoreboard
+from scripts.factory.loop_claim import cmd_claim
 from scripts.factory.loop_config import cmd_validate
 from scripts.factory.loop_core import (
     DEFAULT_BLUEPRINT,
@@ -45,8 +46,9 @@ from scripts.factory.loop_core import (
     EXIT_EXTERNAL,
     JsonObject,
     LoopError,
+    window_fits,
 )
-from scripts.factory.loop_ledger import cmd_claim, cmd_ledger
+from scripts.factory.loop_ledger import cmd_ledger
 from scripts.factory.loop_paths import cmd_check_paths
 from scripts.factory.loop_queue import cmd_queue
 from scripts.factory.loop_scoreboard import cmd_scoreboard
@@ -72,11 +74,7 @@ def positive_int(text: str) -> int:
             ``ValueError``, which argparse reports the same way.
     """
     value = int(text)
-    try:
-        window_start = loop_scoreboard.today() - timedelta(days=value)
-    except OverflowError:
-        window_start = None
-    if value < 1 or window_start is None:
+    if value < 1 or not window_fits(value, loop_scoreboard.today()):
         message = f"{text!r} must be one or more, and a window that starts after year 1"
         raise argparse.ArgumentTypeError(message)
     return value
@@ -114,6 +112,11 @@ def build_parser() -> argparse.ArgumentParser:
     add("queue", cmd_queue, "Rank open friction issues.")
     ledger = add("ledger", cmd_ledger, "Read or append the cycle ledger.")
     ledger.add_argument("--append", metavar="FILE", help="CycleRecord JSON file to post.")
+    ledger.add_argument(
+        "--claim-at",
+        metavar="TIME",
+        help="The run's own claim time from `claim`. --append refuses a newer active claim.",
+    )
     ledger.add_argument("--dry-run", action="store_true", help="Print the comment, post nothing.")
     claim = add("claim", cmd_claim, "Post a claim so an overlapping run skips the cycle.")
     claim.add_argument("--dry-run", action="store_true", help="Print the comment, post nothing.")

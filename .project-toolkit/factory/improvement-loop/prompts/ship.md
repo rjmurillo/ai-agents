@@ -12,19 +12,29 @@ merge queue, no force-push, no `--no-verify`.
    A non-zero exit blocks the PR: take the check-paths exit below.
 3. Open the PR with the `github` skill (`new_pr.py`). The body carries the eval
    name, the before and after numbers, the run counts, the noise floor, the eval
-   commit, and `Refs #<issue>`. Never write `Closes` or `Fixes`: the issue stays
+   commit, and `Refs #<issue>`. Give the PR the label `config.ledger_label`
+   (`factory-loop`) and put this marker on its own line in the body:
+   `<!-- factory-loop:ship {"issue": <number>, "friction_key": "<key or empty>",
+   "pre_count": <failed_runs>} -->`. The marker and the label let a later cycle
+   find the merge if this one loses its record. Never write `Closes` or `Fixes`: the issue stays
    open until live-check measures the fix.
 4. Link and watch the PR in T3. Run a fresh `review`. Fix real findings and red
    checks. After every fix you push during review:
    - Merge the latest `origin/main` first, then rerun `check-paths` as in step 2.
-     A non-zero exit blocks the merge: take the check-paths exit below.
+     A non-zero exit blocks the merge: take the check-paths exit below. When that
+     merge changed any file the eval reads, rerun the eval and apply the gate
+     decision rule in `prompts/gate.md`; on a fail, close the PR, mark the finding
+     attempted with the new numbers, and take the gate exit below.
    - After a fix that changes behavior, rerun the same eval and apply the gate
      decision rule in `prompts/gate.md` to the new numbers. Merge only when the
      revised candidate still passes the gate. When it fails, close the PR, mark the
      finding attempted with a comment that contains `config.attempt_marker` and the
      new numbers, and take the gate failure exit below. Do not merge.
    - Update the PR body so its numbers are the ones for the head you will merge.
-5. Right before `merge_pr.py`, fetch and merge the latest `origin/main`, then rerun
+5. Right before `merge_pr.py`, fetch and merge the latest `origin/main`. When that
+   merge changed any file the eval reads, rerun the eval and apply the gate decision
+   rule in `prompts/gate.md`; on a fail, close the PR, mark the finding attempted
+   with the new numbers, and take the gate exit below. Then rerun
    `uv run python scripts/factory/improvement_loop.py check-paths --base <eval-commit>`
    at the reviewed head. It compares the candidate as it applies onto current
    `origin/main`, so the clean merge adds nothing and a file that `origin/main`
@@ -60,7 +70,11 @@ Exits. Never record outcome `pr` without a verified merge on `origin/main`.
     go to record with outcome `error`. The finding stays ready, so a later cycle
     opens a fresh PR. An `error` record counts toward the abort
     streak like `no-pr`: the cycle made no PR.
-- Merge exit: when `merge_pr.py` exits non-zero, the merge commit is not on
+- Merge exit: before deciding, read the PR state with the `github` skill. When
+  GitHub reports the PR `MERGED` and its merge commit is on `origin/main`, the fix
+  shipped: take the normal path (build the shipped entry, outcome `pr`), whatever
+  `merge_pr.py` returned. Only a PR that is not merged takes this exit. When
+  `merge_pr.py` exits non-zero, the merge commit is not on
   `origin/main`, or checks or review are still red after 3 rounds of fixes, close
   the PR with a comment that names the cause, mark nothing, and go to record with
   outcome `error`. The finding stays ready.

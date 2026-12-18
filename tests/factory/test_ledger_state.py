@@ -278,9 +278,19 @@ def test_closed_ledger_is_an_error_not_a_reset(monkeypatch: pytest.MonkeyPatch) 
     check_contains(excinfo.value.message, "reset")
 
 
-def test_open_ledger_wins_over_a_closed_one(monkeypatch: pytest.MonkeyPatch) -> None:
-    found = _find(monkeypatch, [_ledger_issue(5, "closed"), _ledger_issue(8)])
-    check_equal(found["number"] if found else None, 8, "number")
+def test_a_closed_lowest_ledger_is_never_replaced_by_a_higher_open_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with pytest.raises(LoopError, match="#5 is closed") as excinfo:
+        _find(monkeypatch, [_ledger_issue(5, "closed"), _ledger_issue(8)])
+    check_equal(excinfo.value.code, EXIT_LOGIC, "code")
+
+
+def test_the_lowest_open_ledger_wins_over_a_higher_closed_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    found = _find(monkeypatch, [_ledger_issue(8, "closed"), _ledger_issue(5)])
+    check_equal(found["number"] if found else None, 5, "number")
 
 
 def test_untrusted_and_pull_request_matches_are_skipped(monkeypatch: pytest.MonkeyPatch) -> None:

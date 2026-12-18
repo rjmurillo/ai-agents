@@ -10,14 +10,18 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    object per fix with `friction_key`, `pr`, `post_count`, and `moved`.
 2. Run the scoreboard here when live-check did not run this cycle (an aborted
    cycle), so every record carries one.
-3. Run `uv run python scripts/factory/improvement_loop.py ledger --append <record.json>`.
+3. Run `uv run python scripts/factory/improvement_loop.py ledger --append <record.json>
+   --claim-at <started_at>`, with the `started_at` that `claim` printed. The append
+   refuses (exit 1) when a newer claim is active or a record for this cycle number
+   exists: another run owns the cycle, so end this cycle without a second try.
    When it exits 3, run it again, up to 2 times. When it still fails, end the
    cycle. The claim then has no record after it, and once it is older than twice
    `config.cadence_minutes` the ledger counts it as one `error` cycle in the abort
    streak. The `orphaned_claims` field of `ledger` lists them.
 4. A cycle with no ready finding and no measurable live check never claims. It is
-   a no-op: it appends no ledger record, posts no claim, posts nothing to any
-   thread, and reports nothing. A cycle that only measured shipped fixes appends a
+   a no-op: it appends no ledger record and posts no claim. Its only posts are the
+   one-time intake notes on an issue with no earlier loop comment. When no issue is
+   new and the cycle has no work, it posts nothing to any thread and reports nothing. A cycle that only measured shipped fixes appends a
    `no-pr` record with an empty `worked` list and its `live_checked` list. The
    abort streak skips such a record. A claim is superseded by the next ledger
    record, so a claimed cycle always ends in a record. Outcome `error` covers

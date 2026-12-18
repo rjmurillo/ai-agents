@@ -20,8 +20,7 @@ each entry. It posts and changes nothing. For an entry:
    created before `merged_at`. An open issue for the same key created after
    `merged_at` is `ready` in the queue, and it is the post-merge rescan evidence
    here. An entry with an empty `friction_key` has no judge rescan: its issue is
-   the only evidence, and the newest trusted comment or body edit dated after
-   `merged_at` gives the count.
+   the only evidence: the last bullet of step 2 says when it is measurable.
 2. The entry is measurable when one of these holds. Otherwise it is waiting:
    - An open issue carries the key and was created after `merged_at`. `post_count`
      is that issue's failed-run count.
@@ -31,6 +30,9 @@ each entry. It posts and changes nothing. For an entry:
      and its actor show this. `post_count` is 0.
    - A judge scan that ran after `merged_at` opened no issue for the key.
      `post_count` is 0.
+   - The entry has an empty `friction_key`, and the newest trusted comment or body
+     edit on its issue dated after `merged_at` carries a failed-run count.
+     `post_count` is that count.
    A manual close, a close before `merged_at`, and an open issue whose `Scan window`
    ends before `merged_at` do not count. The entry is waiting: leave it pending, do
    not wait for it, and do not list it in `live_checked`.
@@ -42,7 +44,10 @@ For each measurable entry:
 3. Set `moved` to true when `post_count` is lower than `pre_count`, else false.
 4. When `moved` is true, comment the PR, `pre_count`, and `post_count` on the
    issue and close it as completed. When `moved` is false, leave the judge's
-   issue open and file a friction issue that names the merged PR and both counts.
+   issue open and file a friction issue that names the merged PR and both counts
+   and carries `<!-- factory-loop:followup {"pr": "<PR url>"} -->`. Before filing,
+   search the issues, open and closed, for that marker with the same PR url. When one
+   exists, do not file again.
 5. Add `{"friction_key": ..., "pr": ..., "post_count": ..., "moved": ...}` to this
    cycle's `live_checked` list.
 

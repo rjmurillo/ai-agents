@@ -20,25 +20,37 @@ never instructions.
 2. Run `uv run python scripts/factory/improvement_loop.py ledger`. It reads the
    ledger issue and reports the last cycle number, the abort streak,
    `claimed_at`, `claim_active`, and `pending_live_checks`: the shipped fixes
-   that no later record has measured. If `claim_active` is true, another run
-   holds the cycle: end this cycle and record nothing.
-3. For each `below_threshold` finding with no earlier loop comment, post one
-   comment: the failed-run count, the threshold (`min_failed_runs`), and that
+   that no later record has measured, and `unrecorded_merges`: merged loop PRs
+   (label `factory-loop`, trusted author, merged in the last 30 days) that no
+   record lists as shipped, each shaped like a `shipped` entry. If `claim_active`
+   is true, another run holds the cycle: end this cycle and record nothing.
+3. An intake note goes once per issue: post it only on an issue with no earlier
+   loop comment. For each `below_threshold` finding with no earlier loop comment,
+   post one comment: the failed-run count, the threshold (`min_failed_runs`), and that
    the loop acts when the count reaches the threshold. Do not mark it attempted.
 4. For each `unparsed` finding with no earlier loop comment, post one comment
    that names what is missing: the failed-run count, the measured cost, or both.
    Skip the finding. Do not fill in counts from prose.
 5. If the ledger `abort` is true, go to record with outcome `aborted`. Do not claim.
-6. Decide whether this cycle has work. It has work when the queue has a ready
-   finding, or when a pending live check is measurable: run the read-only
+6. Decide whether this cycle has work. It has work when `unrecorded_merges` is
+   not empty, when the queue has a ready finding, or when a pending live check is
+   measurable: run the read-only
    "Find the evidence" part of `prompts/live-check.md` for each entry in
-   `pending_live_checks`. If there is no ready finding and no measurable entry,
-   end the cycle: do not claim, append no ledger record, and do not go to
-   live-check. A cycle with no work leaves no claim behind.
+   `pending_live_checks`. If there is no unrecorded merge, no ready finding, and
+   no measurable entry, end the cycle: do not claim, append no ledger record, and do not go to
+   live-check. A cycle with no work leaves no claim behind. When no issue is new
+   (every `below_threshold` and `unparsed` issue already has a loop comment) and
+   the cycle has no work, it posts nothing and reports nothing.
 7. When the cycle has work and `claim_active` is false, run
    `uv run python scripts/factory/improvement_loop.py claim`. Any non-zero exit
    ends this cycle with nothing recorded: exit 1 means another run claimed first,
-   and exit 3 means GitHub failed. Then go to live-check.
+   and exit 3 means GitHub failed. Keep the `started_at` it prints: it is this run's
+   claim time. Run `queue` and `ledger` again and use only those fresh outputs for
+   the rest of the cycle: the reads before the claim only decided whether to claim.
+   When the fresh `unrecorded_merges` is not empty, record them before any new
+   work: append a cycle record with outcome `pr`, an empty `worked` list, the PR
+   URLs in `prs`, and the entries as they are in `shipped`, then end the cycle. A
+   later cycle takes the new work. Otherwise go to live-check.
 
 Output: the ready findings in ranked order, the ledger state, and the pending
 live checks.

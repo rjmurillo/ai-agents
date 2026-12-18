@@ -185,6 +185,30 @@ def merged_at_errors(record: Json) -> list[str]:
     ]
 
 
+def entry_errors(record: Json) -> list[str]:
+    """Check each ``shipped`` and ``live_checked`` entry against the schemas the reader uses.
+
+    ``shipped_entries`` and ``live_checked_entries`` drop an entry that fails these
+    schemas, so an entry the writer let through would vanish and its fix would never be
+    live-checked. The ledger refuses it at append time instead.
+
+    Args:
+        record: The parsed cycle record.
+
+    Returns:
+        One ``<list>.<index>: <message>`` line per violation. Empty when the record has none.
+    """
+    checks = (("shipped", SHIPPED_SCHEMA), ("live_checked", LIVE_CHECKED_SCHEMA))
+    return [
+        f"{name}.{index}: {message}"
+        for name, schema in checks
+        for index, entry in enumerate(
+            _list_items(record.get(name) if isinstance(record, dict) else None)
+        )
+        for message in schema_errors(schema, entry)
+    ]
+
+
 def is_shipped(state: ShippedState, number: int, key: str, created_at: str) -> bool:
     """Say whether an issue is the one a shipped fix addressed.
 

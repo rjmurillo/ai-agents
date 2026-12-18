@@ -19,7 +19,7 @@ JUDGE_SOURCE = "judge"
 
 _CLASS_RE = re.compile(r"^Friction class:\s*`([^`]+)`", re.MULTILINE)
 _SECTION_RE = re.compile(r"^## (.+?)\s*$", re.MULTILINE)
-_COST_LINE_RE = re.compile(r"^- ([\d.,]+) (\w+)", re.MULTILINE)
+_COST_LINE_RE = re.compile(r"^- (\S+) (\w+)", re.MULTILINE)
 _EVIDENCE_LINE_RE = re.compile(r"^- (\w+): ([^\s(]+)", re.MULTILINE)
 _IDS_LINE_RE = re.compile(r"^- Record ids:(.*)$", re.MULTILINE)
 _ID_RE = re.compile(r"`([^`]+)`")
@@ -66,7 +66,12 @@ def _whole(text: str) -> int | None:
 
 
 def _cost(section: str, judge: JudgeFormat) -> tuple[dict[str, float], list[str], list[str], str]:
-    rows = _COST_LINE_RE.findall(section)
+    known = {*judge["cost_units"], *judge["superseded_units"], *judge["metrics"]}
+    rows = [
+        (value, unit)
+        for value, unit in _COST_LINE_RE.findall(section)
+        if unit in known or _DECIMAL_RE.fullmatch(value)
+    ]
     units = {unit for _, unit in rows}
     counted = [
         (value, unit)

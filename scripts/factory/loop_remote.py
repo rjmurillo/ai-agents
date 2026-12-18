@@ -46,6 +46,8 @@ def _run_ls_remote(cwd: Path) -> git_runner.subprocess.CompletedProcess[str]:
             command,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
             timeout=LS_REMOTE_TIMEOUT_SECONDS,
         )

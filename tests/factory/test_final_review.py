@@ -122,9 +122,23 @@ def test_two_claims_that_raced_for_one_cycle_share_its_record() -> None:
     check_equal(loop_streak.orphaned_claims(read, NOW, CADENCE), [], "orphans")
 
 
-def test_two_raced_claims_with_no_record_are_both_orphans() -> None:
+def test_two_raced_claims_with_no_record_are_one_orphan() -> None:
     read = _read([_claim(0, EXPIRED), _claim(1, EXPIRED - 1)], [])
-    check_equal(len(loop_streak.orphaned_claims(read, NOW, CADENCE)), 2, "orphans")
+    orphans = loop_streak.orphaned_claims(read, NOW, CADENCE)
+    check_equal([orphan.claim.position for orphan in orphans], [0], "orphans")
+
+
+def test_a_second_claim_a_full_window_later_is_a_second_orphan() -> None:
+    window_minutes = 2 * CADENCE
+    read = _read([_claim(0, EXPIRED), _claim(1, EXPIRED - window_minutes)], [])
+    orphans = loop_streak.orphaned_claims(read, NOW, CADENCE)
+    check_equal([orphan.claim.position for orphan in orphans], [0, 1], "orphans")
+
+
+def test_a_claim_just_inside_the_window_of_the_first_still_races_it() -> None:
+    inside = 2 * CADENCE - 1
+    read = _read([_claim(0, EXPIRED), _claim(1, EXPIRED - inside)], [])
+    check_equal(len(loop_streak.orphaned_claims(read, NOW, CADENCE)), 1, "orphans")
 
 
 def test_an_orphan_is_placed_after_the_record_that_came_before_it() -> None:

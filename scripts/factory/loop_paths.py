@@ -303,8 +303,10 @@ def branch_changes(expected: str, candidate: str, cwd: Path) -> list[str]:
     """List the paths the fix changed, as it would apply onto the trusted ref.
 
     The paths are the tree diff ``<expected> <candidate>`` (merge commits included),
-    the uncommitted paths, and the untracked paths. ``--no-renames`` lists the old path
-    of a rename, so moving a file out of a protected directory is still caught.
+    the uncommitted paths, the staged paths (a staged edit whose working copy was
+    restored still ships with the next commit), and the untracked paths.
+    ``--no-renames`` lists the old path of a rename, so moving a file out of a
+    protected directory is still caught.
 
     Args:
         expected: The eval commit merged with the trusted ref.
@@ -319,6 +321,7 @@ def branch_changes(expected: str, candidate: str, cwd: Path) -> list[str]:
     found = {
         *_tree_diff(cwd, expected, candidate),
         *_tree_diff(cwd, "HEAD"),
+        *git_paths(cwd, "diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD"),
         *git_paths(cwd, "ls-files", "--others", "--exclude-standard", "-z"),
     }
     return sorted(found)
