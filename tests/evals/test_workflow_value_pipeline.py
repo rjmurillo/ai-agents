@@ -129,16 +129,14 @@ def test_jail_binds_lists_assets_and_tool_folders_that_exist(
     )
 
 
-def test_jail_command_without_network_or_writable_folder(monkeypatch: pytest.MonkeyPatch):
+def test_jail_command_has_its_own_network_and_no_writable_folder_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+):
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
     argv = arms.jail_command(
         ["python", "x.py"], [Path("/box")], arms.JailSpace(home=Path("/home/dev"))
     )
     verify("--bind" not in argv)
-    verify("--unshare-net" not in argv)
+    verify("--unshare-net" in argv[: argv.index("--")])
     verify_equal(argv[argv.index("--chdir") + 1], "/")
-    closed = arms.jail_command(
-        ["python", "x.py"], [], arms.JailSpace(home=Path("/home/dev")), network=False
-    )
-    verify("--unshare-net" in closed[: closed.index("--")])
-    verify_equal(closed[closed.index("--") + 1 :], ["python", "x.py"])
+    verify_equal(argv[argv.index("--") + 1 :], ["python", "x.py"])

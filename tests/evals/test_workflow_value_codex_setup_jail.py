@@ -98,6 +98,7 @@ def test_a_real_setup_step_has_no_network_no_key_and_writes_only_the_sandbox(
         "except OSError:\n"
         "    print('refused')\n"
         f"open({str(root / 'wrote.txt')!r}, 'w').write('x')\n"
+        f"open({str(home / 'escaped.txt')!r}, 'w').write('x')\n"
         "print('ok')\n"
     )
     env = {"HOME": str(root), "PATH": os.environ["PATH"]}
@@ -108,3 +109,4 @@ def test_a_real_setup_step_has_no_network_no_key_and_writes_only_the_sandbox(
         listener.close()
     verify_equal(out.split(), ["nokey", "refused", "ok"])
     verify_equal((root / "wrote.txt").read_text(encoding="utf-8"), "x")
+    verify(not (home / "escaped.txt").exists(), "a write outside the sandbox reached the host")

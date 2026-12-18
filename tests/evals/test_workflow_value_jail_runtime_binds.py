@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import os
 import shutil
+import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -139,6 +141,26 @@ def test_a_node_under_a_masked_folder_is_refused_and_the_mask_named(
     verify(str(lay.masked) in str(raised.value), str(raised.value))
 
 
+def test_a_node_at_the_real_tmp_mask_is_refused_with_the_default_masks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No `unmask_tmp`: the jail masks the real `/tmp`, `/var/tmp`, and `/run`.
+    folder = Path(tempfile.mkdtemp(prefix="wv-bind-test-", dir=os.sep + "tmp"))
+    try:
+        node = elf(folder / "bin" / "node")
+        monkeypatch.setattr(shutil, "which", lambda name: str(node) if name == "node" else None)
+        assets = arms.Assets(
+            "sha", tmp_path, None, None, sys.executable, Path(sys.executable).parent
+        )
+        with pytest.raises(HarnessError, match="restore the masked folder") as raised:
+            arms.jail_binds(assets, "base")
+        verify(f"{os.sep}tmp: {node}" in str(raised.value), str(raised.value))
+    finally:
+        node.unlink()
+        node.parent.rmdir()
+        folder.rmdir()
+
+
 def test_a_bind_above_a_masked_folder_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -167,6 +189,26 @@ def test_a_dedicated_nvm_prefix_still_binds_whole_for_a_script_cli(
     binds = arms.jail_binds(lay.assets(), "base")
     verify(prefix in binds, f"the dedicated prefix is not bound: {binds}")
     verify(lay.home not in binds, "the home is bound")
+
+
+def test_a_script_cli_that_resolves_outside_its_prefix_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lay = Layout(tmp_path, monkeypatch)
+    prefix = lay.home / ".nvm" / "versions" / "node" / "v1"
+    real = script(lay.home / "elsewhere" / "pkg" / "bin" / "codex.js")
+    link = prefix / "bin" / "codex"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(real)
+    lay.on_path(codex=link)
+    with pytest.raises(HarnessError, match="outside its prefix"):
+        arms.jail_binds(lay.assets(), "base")
+
+
+def test_a_missing_file_and_a_folder_are_not_elf(tmp_path: Path) -> None:
+    verify(not wv_jail._is_elf(tmp_path / "missing"), "a missing file was ELF")
+    verify(not wv_jail._is_elf(tmp_path), "a folder was ELF")
+    verify(wv_jail._is_elf(elf(tmp_path / "bin")), "an ELF file was not ELF")
 
 
 def test_a_script_cli_outside_a_bin_folder_is_refused(

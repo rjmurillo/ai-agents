@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import json
 import os
+import selectors
 import shutil
+import signal
 import socket
 import sys
 import tempfile
@@ -113,12 +115,16 @@ def test_a_plan_copies_the_launcher_and_names_the_in_jail_url(tmp_path: Path) ->
     verify(not plan.folder.exists(), "discard left the folder")
 
 
-def test_a_plan_for_an_https_endpoint_raises_and_makes_no_folder() -> None:
-    before = {p.name for p in Path(tempfile.gettempdir()).glob("wv-relay-*")}
+def test_a_plan_for_an_https_endpoint_raises_and_makes_no_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     with pytest.raises(HarnessError, match="plain http"):
         wv_relay.plan("https://llm.test", sys.executable)
-    after = {p.name for p in Path(tempfile.gettempdir()).glob("wv-relay-*")}
-    verify(after <= before, f"a relay folder leaked: {after - before}")
+    verify_equal(list(tmp_path.iterdir()), [])
+    plan = wv_relay.plan("http://127.0.0.1:1", sys.executable)
+    verify_equal(plan.folder.parent, tmp_path)
+    wv_relay.discard(plan)
 
 
 def test_a_jail_with_a_relay_has_its_own_network_and_starts_behind_the_launcher(
@@ -256,6 +262,146 @@ def test_the_bridge_carries_more_than_one_chunk() -> None:
     a_near.close()
 
 
+def test_send_all_raises_a_timeout_when_the_peer_never_reads() -> None:
+    near, far = _pair()
+    near.setblocking(False)
+    try:
+        with pytest.raises(TimeoutError):
+            wv_relay_launcher._send_all(near, b"x" * (64 * 1024 * 1024), 0.2)
+    finally:
+        near.close()
+        far.close()
+
+
+def test_the_bridge_closes_both_ends_when_a_socket_is_already_closed() -> None:
+    dead, dead_far = _pair()
+    live, live_far = _pair()
+    dead.close()
+    wv_relay_launcher.bridge(dead, live, TIMEOUT)
+    live_far.settimeout(TIMEOUT)
+    verify_equal(live_far.recv(8), b"")
+    dead_far.close()
+    live_far.close()
+
+
+def test_move_ignores_a_source_that_is_not_a_reading_socket_and_an_empty_read() -> None:
+    near, far = _pair()
+    other, other_far = _pair()
+    near.setblocking(False)
+    selector = selectors.DefaultSelector()
+    peers = {near: other, other: near}
+    reading = {near, other}
+    move = wv_relay_launcher._move
+    move(object(), peers, reading, selector, 0.2)
+    move(far, peers, reading, selector, 0.2)
+    move(near, peers, reading, selector, 0.2)
+    verify_equal(reading, {near, other})
+    selector.close()
+    for sock in (near, far, other, other_far):
+        sock.close()
+
+
+def test_move_ends_the_input_and_survives_a_peer_that_cannot_shut_down() -> None:
+    near, far = _pair()
+    other, other_far = _pair()
+    selector = selectors.DefaultSelector()
+    selector.register(near, selectors.EVENT_READ)
+    peers = {near: other, other: near}
+    reading = {near, other}
+    far.close()
+    other.close()
+    wv_relay_launcher._move(near, peers, reading, selector, 0.2)
+    verify_equal(reading, set())
+    selector.close()
+    near.close()
+    other_far.close()
+
+
+def test_the_connection_limit_closes_the_extra_connection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(wv_relay_launcher, "MAX_CONNECTIONS", 1)
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(4)
+    stop = threading.Event()
+    held: list[socket.socket] = []
+
+    def dial() -> socket.socket:
+        near, far = _pair()
+        held.append(far)
+        return near
+
+    worker = threading.Thread(
+        target=wv_relay_launcher.accept_loop, args=(listener, dial, TIMEOUT, stop), daemon=True
+    )
+    worker.start()
+    port = listener.getsockname()[1]
+    first = socket.create_connection(("127.0.0.1", port), timeout=TIMEOUT)
+    first.sendall(b"a")
+    held_far = _wait_for(held)
+    held_far.settimeout(TIMEOUT)
+    verify_equal(held_far.recv(8), b"a")
+    second = socket.create_connection(("127.0.0.1", port), timeout=TIMEOUT)
+    second.settimeout(TIMEOUT)
+    verify_equal(second.recv(8), b"")
+    stop.set()
+    for sock in (first, second, listener, held_far):
+        sock.close()
+    worker.join(TIMEOUT)
+
+
+def _wait_for(items: list[socket.socket]) -> socket.socket:
+    for _ in range(100):
+        if items:
+            return items[0]
+        threading.Event().wait(0.05)
+    pytest.fail("the dial was never called")
+
+
+def test_the_launcher_dials_a_unix_socket_and_reports_a_missing_one(tmp_path: Path) -> None:
+    dial = wv_relay_launcher._dial_unix
+    with pytest.raises(OSError, match="No such file"):
+        dial(str(tmp_path / "missing.sock"))()
+    path = tmp_path / "s.sock"
+    server = socket.socket(socket.AF_UNIX)
+    server.bind(str(path))
+    server.listen(1)
+    try:
+        client = dial(str(path))()
+        client.close()
+    finally:
+        server.close()
+
+
+def test_the_launcher_file_runs_as_a_script_and_passes_the_exit_code(tmp_path: Path) -> None:
+    launcher = Path(wv_relay_launcher.__file__)
+    free = socket.socket()
+    free.bind(("127.0.0.1", 0))
+    port = free.getsockname()[1]
+    free.close()
+    argv = [sys.executable, "-I", str(launcher), "--socket", str(tmp_path / "x")]
+    argv += ["--port", str(port), "--idle", "5", "--", sys.executable, "-c", "raise SystemExit(5)"]
+    done = proc.run(argv, tmp_path, {"PATH": os.environ["PATH"]}, limit=LIMIT)
+    verify_equal(done.returncode, 5)
+    bad = proc.run([sys.executable, "-I", str(launcher)], tmp_path, {}, limit=LIMIT)
+    verify_equal(bad.returncode, wv_relay_launcher.EXIT_USAGE)
+
+
+def test_the_launcher_returns_128_plus_the_signal_of_a_killed_child(tmp_path: Path) -> None:
+    script = "import os, signal; os.kill(os.getpid(), signal.SIGTERM)"
+    argv = ["--socket", str(tmp_path / "s"), "--port", "0", "--idle", "5", "--"]
+    code = wv_relay_launcher.main([*argv, sys.executable, "-c", script])
+    verify_equal(code, 128 + 15)
+
+
+def test_the_launcher_restores_the_signal_handlers_it_replaced(tmp_path: Path) -> None:
+    before = (signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM))
+    argv = ["--socket", str(tmp_path / "s"), "--port", "0", "--idle", "5", "--"]
+    wv_relay_launcher.main([*argv, sys.executable, "-c", "0"])
+    verify_equal((signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM)), before)
+
+
 # Tests of the launcher
 
 
@@ -384,6 +530,36 @@ def test_the_host_relay_closes_a_connection_when_the_destination_is_down() -> No
         verify_equal(sock.recv(16), b"")
 
 
+def test_a_second_bind_in_the_same_folder_fails_and_closes_its_socket() -> None:
+    plan = wv_relay.plan("http://127.0.0.1:1", sys.executable)
+    first = wv_relay._listen(plan.folder)
+    try:
+        with pytest.raises(OSError, match="in use"):
+            wv_relay._listen(plan.folder)
+    finally:
+        first.close()
+        wv_relay.discard(plan)
+
+
+def test_the_launch_builder_deletes_the_relay_folder_when_the_launch_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:8319")
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "tok")
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    box = fx.materialize(fx.load(fx.names()[0]), "plan", tmp_path / "sb")
+    assets = arms.Assets("c0", tmp_path / "export", None, None, sys.executable, tmp_path / "vbin")
+
+    def refuse(*_a: object, **_k: object) -> None:
+        msg = "no launch"
+        raise HarnessError(msg)
+
+    monkeypatch.setattr(arms, "launch", refuse)
+    with pytest.raises(HarnessError, match="no launch"):
+        jailed_launch(_Target("claude"), {"model": "m", "effort": "low"}, "p", box, assets)
+    verify_equal([p.name for p in tmp_path.glob("wv-relay-*")], [])
+
+
 def test_serve_with_no_plan_does_nothing() -> None:
     with wv_relay.serve(None):
         pass
@@ -462,6 +638,13 @@ def _netns_jail_works() -> bool:
 JAIL_SCRIPT = """
 import socket, urllib.request
 try:
+    abstract = socket.socket(socket.AF_UNIX)
+    abstract.settimeout(3)
+    abstract.connect("\\0{abstract}")
+    print("abstract=connected")
+except OSError:
+    print("abstract=refused")
+try:
     socket.create_connection(("127.0.0.1", {port}), timeout=3).close()
     print("direct=connected")
 except OSError:
@@ -486,10 +669,17 @@ def test_a_real_jail_cannot_reach_a_host_loopback_port_and_relays_one_http_reque
     (root / "work").mkdir(parents=True)
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
-    # Control: the same host port answers a connect from outside the jail.
+    # Control: the same host port answers a connect from outside the jail, and so does an
+    # abstract Unix socket of the host.
     socket.create_connection(("127.0.0.1", endpoint.port), timeout=TIMEOUT).close()
+    name = f"wv-test-{os.getpid()}-{endpoint.port}"
+    abstract = socket.socket(socket.AF_UNIX)
+    abstract.bind(f"\0{name}")
+    abstract.listen(1)
+    with socket.socket(socket.AF_UNIX) as control:
+        control.connect(f"\0{name}")
     plan = wv_relay.plan(f"http://127.0.0.1:{endpoint.port}/api", sys.executable)
-    script = JAIL_SCRIPT.format(port=endpoint.port, url=plan.url)
+    script = JAIL_SCRIPT.format(port=endpoint.port, url=plan.url, abstract=name)
     env = {"PATH": os.environ["PATH"], "HOME": str(home)}
     launch = arms.Launch([sys.executable, "-I", "-c", script], env, None, None, plan)
     jailed = arms.jail(launch, root, [], home=home)
@@ -499,7 +689,8 @@ def test_a_real_jail_cannot_reach_a_host_loopback_port_and_relays_one_http_reque
     stdout = (folder / "stream.jsonl").read_text(encoding="utf-8")
     stderr = (folder / "stderr.txt").read_text(encoding="utf-8")
     verify_equal((code, timed_out), (0, False))
-    verify_equal(stdout.split(), ["direct=refused", "relay=pong:/api/ping"])
+    verify_equal(stdout.split(), ["abstract=refused", "direct=refused", "relay=pong:/api/ping"])
+    abstract.close()
     verify_equal(endpoint.paths, ["/api/ping"])
     verify(not plan.folder.exists(), "the run left the relay folder")
     verify(stderr == "", stderr)

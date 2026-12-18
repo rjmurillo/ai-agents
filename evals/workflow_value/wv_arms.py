@@ -250,7 +250,7 @@ class _SetupSteps:
             chdir=self._root,
             locked=(bin_dir,) if bin_dir.is_dir() else (),
         )
-        wrapped = jail_command(argv, self._binds, space, network=False)
+        wrapped = jail_command(argv, self._binds, space)
         return _run(wrapped, env=self._env, cwd=self._root)
 
 

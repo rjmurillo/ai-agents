@@ -213,17 +213,15 @@ def check_hidden(paths: list[Path]) -> None:
 JAIL_HIDDEN = tuple(str(Path(os.sep, *parts)) for parts in (("tmp",), ("var", "tmp"), ("run",)))
 
 
-def jail_command(
-    argv: list[str], binds: list[Path], space: JailSpace | None = None, *, network: bool = True
-) -> list[str]:
+def jail_command(argv: list[str], binds: list[Path], space: JailSpace | None = None) -> list[str]:
     """Return `argv` wrapped in bubblewrap.
 
     The whole filesystem is read-only. The caller's home and every folder in
     `JAIL_HIDDEN` are replaced by empty ones, so the sockets of host services
     (a container engine, a virtual machine manager, a debugger pipe) are out of
     reach. This holds for sockets that have a path. An abstract unix socket (a name that
-    starts with `@` and has no file) is hidden only when `network` is False, because the jail
-    then has its own network namespace. A run jail always passes `network=False`. `binds`
+    starts with `@` and has no file) is out of reach too, because the jail always has its own
+    network namespace (`--unshare-net`). `binds`
     show again, read-only, inside the hidden home. Only
     `space.writable` (and the new `/tmp`) accepts writes. Each folder in
     `space.locked` is mounted read-only after the writable folder, because a
@@ -254,8 +252,7 @@ def jail_command(
         out += ["--ro-bind", str(folder), str(folder)]
     out += ["--new-session", "--die-with-parent"]
     out += ["--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try"]
-    if not network:
-        out.append("--unshare-net")
+    out.append("--unshare-net")
     out += ["--chdir", str(space.chdir or "/")]
     return [*out, "--", *argv]
 
@@ -282,4 +279,4 @@ def jail(launch: Launch, root: Path, binds: list[Path], home: Path | None = None
         relay=plan.folder if plan else None,
     )
     argv = launch.argv if plan is None else [*plan.prefix(), *launch.argv]
-    return launch._replace(argv=jail_command(argv, binds, space, network=False))
+    return launch._replace(argv=jail_command(argv, binds, space))

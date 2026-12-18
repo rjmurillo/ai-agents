@@ -208,11 +208,15 @@ def main(argv: list[str] | None = None) -> int:
         stop.set()
         listener.close()
         return EXIT_NOT_STARTED
-    for number in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(number, lambda _n, _f: child.terminate())
-    code = child.wait()
-    stop.set()
-    listener.close()
+    numbers = (signal.SIGTERM, signal.SIGINT)
+    previous = [signal.signal(number, lambda _n, _f: child.terminate()) for number in numbers]
+    try:
+        code = child.wait()
+    finally:
+        for number, handler in zip(numbers, previous, strict=True):
+            signal.signal(number, handler)
+        stop.set()
+        listener.close()
     return code if code >= 0 else SIGNAL_BASE - code
 
 
