@@ -16,16 +16,16 @@ from scripts.factory.loop_core import (
 )
 from scripts.factory.loop_judge import JUDGE_SOURCE, is_judge_body, parse_judge_body
 from scripts.factory.loop_ledger import open_ledger, utc_now
-from scripts.factory.loop_shipped import shipped_keys
+from scripts.factory.loop_shipped import ShippedState, is_shipped, shipped_state
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Mapping, Sequence
-    from collections.abc import Set as AbstractSet
 
     from scripts.factory.loop_config import Config, CostRanking, JudgeFormat
     from scripts.factory.loop_core import Comment, Issue
 
+NO_SHIPPED = ShippedState([], [])
 STATUSES = ("ready", "below_threshold", "unparsed", "attempted", "shipped", "untrusted")
 MAX_COUNT = 10**9
 MAX_COST_VALUE = 10**12
@@ -54,6 +54,7 @@ FINDING_SCHEMA: JsonObject = {
         "cost": {
             "type": "object",
             "properties": {key: dict(_COST_VALUE) for key in COST_KEYS},
+            "additionalProperties": False,
         },
         "evidence": {"type": "array", "items": {"type": "string"}},
         "suspected_root_cause": {"type": "string"},
@@ -250,7 +251,7 @@ def _entry(
     issue: Issue,
     comments_by_issue: Mapping[int, Sequence[str]],
     config: Config,
-    shipped_keys: AbstractSet[str],
+    shipped: ShippedState,
 ) -> Entry:
     if not github.is_trusted(issue):
         return Entry(issue, blank_finding("none", []), 0.0, "untrusted", "")
@@ -258,9 +259,8 @@ def _entry(
     finding = parse_finding(issue.get("body"), config["judge_format"])
     cost = compute_cost_agent_minutes(finding.cost, config["cost_ranking"])
     comments = comments_by_issue.get(issue.get("number", -1), ())
-    status = (
-        "shipped" if key and key in shipped_keys else classify_finding(finding, comments, config)
-    )
+    matched = is_shipped(shipped, issue.get("number", -1), key, issue.get("created_at", ""))
+    status = "shipped" if matched else classify_finding(finding, comments, config)
     return Entry(issue, finding, cost, status, key)
 
 
@@ -303,7 +303,7 @@ def build_queue(
     issues: Sequence[Issue],
     comments_by_issue: Mapping[int, Sequence[str]],
     config: Config,
-    shipped_keys: AbstractSet[str] = frozenset(),
+    shipped: ShippedState = NO_SHIPPED,
 ) -> JsonObject:
     """Build the queue from plain data. A malformed issue is listed as unparsed, never raised.
 
@@ -311,16 +311,16 @@ def build_queue(
         issues: REST issues. Pull requests are skipped.
         comments_by_issue: Trusted comment bodies by issue number.
         config: The blueprint config.
-        shipped_keys: Friction keys of fixes that already merged, from the ledger.
+        shipped: The fixes that already merged, from the ledger.
 
     Returns:
         The label, the counts, and one list per status. ``ready`` is ranked by cost,
         then failed runs, then oldest first. ``untrusted`` and ``shipped`` issues are
-        counted and never ranked. A trusted issue whose key is in ``shipped_keys`` is
-        ``shipped``, whatever else it would be.
+        counted and never ranked. A trusted issue that ``is_shipped`` matches is ``shipped``,
+        whatever else it would be.
     """
     entries = [
-        _entry(issue, comments_by_issue, config, shipped_keys)
+        _entry(issue, comments_by_issue, config, shipped)
         for issue in issues
         if "pull_request" not in issue
     ]
@@ -336,15 +336,13 @@ def cmd_queue(args: argparse.Namespace) -> tuple[int, JsonObject]:
     config = load_blueprint(args.blueprint)["config"]
     repo = github.current_repo()
     issues = github.fetch_issues(repo.owner, repo.repo, config["issue_label"], "open")
-    trusted = [
-        issue for issue in issues if "pull_request" not in issue and github.is_trusted(issue)
-    ]
+    vetted = [issue for issue in issues if "pull_request" not in issue and github.is_trusted(issue)]
     comments = {
         issue["number"]: trusted_bodies(
             github.fetch_comments(repo.owner, repo.repo, issue["number"])
         )
-        for issue in trusted
+        for issue in vetted
         if issue.get("comments")
     }
     ledger = open_ledger(config, utc_now())
-    return EXIT_OK, build_queue(issues, comments, config, shipped_keys(ledger.read.records))
+    return EXIT_OK, build_queue(issues, comments, config, shipped_state(ledger.read.records))

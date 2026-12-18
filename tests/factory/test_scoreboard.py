@@ -180,18 +180,9 @@ def test_incomplete_search_results_mark_the_board_truncated(
     check_flag(out["incomplete_results"], "incomplete_results", expected=True)
 
 
-@pytest.mark.parametrize("extra", [["--days", "0"], ["--cost-usd", "-1"], ["--agent-hours", "-2"]])
-def test_invalid_inputs_exit_one(monkeypatch: pytest.MonkeyPatch, extra: list[str]) -> None:
+def test_a_zero_day_window_exits_one(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch(monkeypatch, PRS, len(PRS))
-    check_equal(cli.main(["scoreboard", *extra]), EXIT_LOGIC, "exit code")
-
-
-def test_both_invalid_inputs_are_reported_together(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _patch(monkeypatch, PRS, len(PRS))
-    check_equal(cli.main(["scoreboard", "--days", "0", "--cost-usd", "-1"]), EXIT_LOGIC, "code")
-    check_contains(str(printed(capsys)["error"]), "--cost-usd must not be negative", "--days")
+    check_equal(cli.main(["scoreboard", "--days", "0"]), EXIT_LOGIC, "exit code")
 
 
 def test_fetch_pages_until_short_page(monkeypatch: pytest.MonkeyPatch) -> None:

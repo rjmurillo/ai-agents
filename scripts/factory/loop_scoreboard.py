@@ -151,25 +151,15 @@ def mark_partial(metrics: dict[str, JsonObject]) -> dict[str, JsonObject]:
     }
 
 
-def _check_inputs(args: argparse.Namespace, days: int) -> None:
-    negative = [
-        flag
-        for flag, value in (("--cost-usd", args.cost_usd), ("--agent-hours", args.agent_hours))
-        if value is not None and value < 0
-    ]
-    checks = (
-        (bool(negative), f"{', '.join(negative)} must not be negative"),
-        (days < 1, "--days must be at least 1"),
-    )
-    messages = [message for failed, message in checks if failed]
-    if messages:
-        raise LoopError(EXIT_LOGIC, "; ".join(messages))
+def _check_days(days: int) -> None:
+    if days < 1:
+        raise LoopError(EXIT_LOGIC, "--days must be at least 1")
 
 
 def cmd_scoreboard(args: argparse.Namespace) -> tuple[int, JsonObject]:
     config = load_blueprint(args.blueprint)["config"]
     days = args.days if args.days is not None else config["scoreboard_window_days"]
-    _check_inputs(args, days)
+    _check_days(days)
     end = today()
     start = end - timedelta(days=days)
     repo = github.current_repo()

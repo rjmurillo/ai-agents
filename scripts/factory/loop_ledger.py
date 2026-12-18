@@ -366,7 +366,7 @@ def _ensure_issue(view: LedgerView, config: Config, blueprint: Path) -> Issue:
 def _read_record_file(path: Path) -> Json:
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         raise LoopError(EXIT_CONFIG, "cannot read the record file") from exc
     try:
         return load_json_strict(text)
@@ -433,6 +433,24 @@ def _confirm_claim(view: LedgerView, config: Config, now: datetime, posted: Json
         raise LoopError(EXIT_LOGIC, message)
 
 
+def _confirm_ledger_issue(view: LedgerView, config: Config, posted: JsonObject) -> None:
+    """After a run created the ledger issue, check that its issue is the one runs will read.
+
+    Two first runs can each create a ledger issue. ``find_ledger_issue`` reads the
+    lowest-numbered open one, so the run whose issue is not that one lost the race.
+
+    Raises:
+        LoopError: Exit 1 when the ledger issue the runs will read is not this run's.
+    """
+    if not posted["created_issue"]:
+        return
+    owner, repo = view.repo.owner, view.repo.repo
+    winner = find_ledger_issue(owner, repo, config)
+    if not winner or winner["number"] != posted["issue"]:
+        message = "another run created the ledger issue first; skip this cycle"
+        raise LoopError(EXIT_LOGIC, message)
+
+
 def cmd_claim(args: argparse.Namespace) -> tuple[int, JsonObject]:
     config = load_blueprint(args.blueprint)["config"]
     now = utc_now()
@@ -448,5 +466,6 @@ def cmd_claim(args: argparse.Namespace) -> tuple[int, JsonObject]:
             "comment": comment,
         }
     posted = _post(view, config, args.blueprint, comment)
+    _confirm_ledger_issue(view, config, posted)
     _confirm_claim(view, config, now, posted)
     return EXIT_OK, {"claimed": True, "started_at": now.isoformat(timespec="seconds"), **posted}

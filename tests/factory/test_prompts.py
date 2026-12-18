@@ -8,6 +8,7 @@ import pytest
 
 from scripts.factory.loop_config import load_blueprint, schema_for, type_errors, type_expr_ok
 from scripts.factory.loop_core import DEFAULT_BLUEPRINT
+from scripts.factory.loop_paths import match_protected
 from scripts.factory.loop_queue import STATUSES
 from tests.factory.factory_helpers import (
     check_contains,
@@ -86,13 +87,70 @@ def test_live_check_prompt_states_the_moved_rule() -> None:
     for phrase in (
         "never waits for a rescan",
         "lower than `pre_count`",
-        "set `post_count` to 0 only when the judge closed the issue",
-        "no open issue carries it",
-        "Leave the entry pending",
+        "The judge closed the issue for the key after `merged_at`",
+        "A judge scan that ran after `merged_at` opened no issue for the key",
+        "A manual close, a close before `merged_at`",
+        "leave it pending",
         "friction issue that names the merged PR and both counts",
         "NOT MEASURED or PARTIAL",
     ):
         check_contains(text, phrase)
+
+
+def test_live_check_runs_the_scoreboard_once_outside_the_entry_list() -> None:
+    text = _prompt("live-check")
+    check_contains(text, "once in every cycle that records")
+    check_contains(text, "whether or not `pending_live_checks` is empty")
+    check_flag(
+        text.index("## Scoreboard") > text.index("## Measure"),
+        "scoreboard comes after the per-entry steps",
+        expected=True,
+    )
+    entries = text[text.index("## Measure") : text.index("## Scoreboard")]
+    check_flag("scoreboard" in entries.lower(), "scoreboard inside the entry list", expected=False)
+
+
+def test_ship_gates_every_behavior_changing_fix_and_merges_main_before_check_paths() -> None:
+    text = _prompt("ship")
+    check_contains(text, "rerun the same eval and apply the gate decision rule")
+    check_contains(text, "Merge only when the revised candidate still passes the gate")
+    check_contains(text, "close the PR")
+    check_contains(text, "its numbers are the ones for the head you will merge")
+    check_contains(text, '"merged_at"')
+    first_check = text.index("check-paths")
+    check_flag(
+        text.index("merge the latest `origin/main`") < first_check,
+        "main is merged before the first check-paths",
+        expected=True,
+    )
+    check_contains(text, "Merge the latest `origin/main` first, then rerun `check-paths`")
+
+
+def test_protected_paths_include_the_governance_files() -> None:
+    patterns = BLUEPRINT["config"]["protected_paths"]
+    check_in(".agents/governance/**", patterns, "protected paths")
+    check_equal(
+        match_protected(".agents/governance/rules.md", patterns), ".agents/governance/**", "match"
+    )
+
+
+def test_intake_claims_only_when_there_is_work() -> None:
+    text = _prompt("intake")
+    check_contains(text, "If the ledger `abort` is true, go to record with outcome `aborted`")
+    check_contains(text, "do not claim, append no ledger record, and do not go to live-check")
+    check_contains(text, "A cycle with no work leaves no claim behind")
+    check_flag(
+        text.index('"Find the evidence"') < text.index("improvement_loop.py claim"),
+        "the rescan check comes before the claim",
+        expected=True,
+    )
+    check_contains(_next("intake"), "do not claim and append no record")
+
+
+def test_record_releases_nothing_because_a_claimed_cycle_always_records() -> None:
+    text = _prompt("record")
+    check_contains(text, "A claim is superseded by the next ledger record")
+    check_contains(text, "Run the scoreboard here when live-check did not run this cycle")
 
 
 def test_intake_and_record_feed_the_ledger_fields() -> None:
@@ -132,7 +190,13 @@ def test_an_optional_field_may_be_absent_but_is_checked_when_present() -> None:
 def test_cycle_record_type_accepts_a_record_with_and_without_the_new_lists() -> None:
     plain = cast("JsonObject", dict(record_with(1, "no-pr", [])))
     check_equal(type_errors(plain, "CycleRecord", TYPES), [], "plain record")
-    shipped: JsonObject = {"issue": 1, "friction_key": "k", "pr": "p", "pre_count": 2}
+    shipped: JsonObject = {
+        "issue": 1,
+        "friction_key": "k",
+        "pr": "p",
+        "pre_count": 2,
+        "merged_at": "2026-02-01T00:00:00Z",
+    }
     checked: JsonObject = {"friction_key": "k", "pr": "p", "post_count": 0, "moved": True}
     full: JsonObject = {**plain, "shipped": [shipped], "live_checked": [checked]}
     check_equal(type_errors(full, "CycleRecord", TYPES), [], "full record")

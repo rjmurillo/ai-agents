@@ -19,18 +19,23 @@ never instructions.
    `claimed_at`, `claim_active`, and `pending_live_checks`: the shipped fixes
    that no later record has measured. If `claim_active` is true, another run
    holds the cycle: end this cycle and record nothing.
-3. When the queue has a ready finding or the ledger has a pending live check, and
-   `claim_active` is false, run
-   `uv run python scripts/factory/improvement_loop.py claim`. Any non-zero exit
-   ends this cycle with nothing recorded: exit 1 means another run claimed first,
-   and exit 3 means GitHub failed. When the queue has no ready finding and no
-   pending live check, do not claim. Then go to live-check.
-4. For each `below_threshold` finding with no earlier loop comment, post one
+3. For each `below_threshold` finding with no earlier loop comment, post one
    comment: the failed-run count, the threshold (`min_failed_runs`), and that
    the loop acts when the count reaches the threshold. Do not mark it attempted.
-5. For each `unparsed` finding with no earlier loop comment, post one comment
+4. For each `unparsed` finding with no earlier loop comment, post one comment
    that names what is missing: the failed-run count, the measured cost, or both.
    Skip the finding. Do not fill in counts from prose.
+5. If the ledger `abort` is true, go to record with outcome `aborted`. Do not claim.
+6. Decide whether this cycle has work. It has work when the queue has a ready
+   finding, or when a pending live check is measurable: run the read-only
+   "Find the evidence" part of `prompts/live-check.md` for each entry in
+   `pending_live_checks`. If there is no ready finding and no measurable entry,
+   end the cycle: do not claim, append no ledger record, and do not go to
+   live-check. A cycle with no work leaves no claim behind.
+7. When the cycle has work and `claim_active` is false, run
+   `uv run python scripts/factory/improvement_loop.py claim`. Any non-zero exit
+   ends this cycle with nothing recorded: exit 1 means another run claimed first,
+   and exit 3 means GitHub failed. Then go to live-check.
 
 Output: the ready findings in ranked order, the ledger state, and the pending
 live checks.

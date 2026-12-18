@@ -82,8 +82,9 @@ def test_branch_changes_collects_committed_uncommitted_and_untracked(tmp_path: P
     write(tmp_path, "keep.txt", "changed")
     write(tmp_path, "untracked file.txt", "c")
     tree = loop_paths.expected_tree("main", "main", tmp_path)
+    candidate = loop_paths.expected_tree("HEAD", "main", tmp_path)
     check_equal(
-        loop_paths.branch_changes(tree, tmp_path),
+        loop_paths.branch_changes(tree, candidate, tmp_path),
         ["committed.txt", "keep.txt", "untracked file.txt"],
         "paths",
     )
@@ -95,7 +96,8 @@ def test_committed_rename_out_of_a_protected_directory_lists_the_old_path(tmp_pa
     git(tmp_path, "mv", "evals/old.yaml", "moved.yaml")
     git(tmp_path, "commit", "-q", "-m", "move out of evals")
     tree = loop_paths.expected_tree("main", "main", tmp_path)
-    paths = loop_paths.branch_changes(tree, tmp_path)
+    candidate = loop_paths.expected_tree("HEAD", "main", tmp_path)
+    paths = loop_paths.branch_changes(tree, candidate, tmp_path)
     # Without --no-renames git reports only "moved.yaml" and the old path is lost.
     check_equal(paths, ["evals/old.yaml", "moved.yaml"], "paths")
     check_equal(loop_paths.match_protected("evals/old.yaml", PATTERNS), "evals/**", "pattern")
@@ -106,13 +108,15 @@ def test_uncommitted_rename_lists_the_old_path(tmp_path: Path) -> None:
     feature(tmp_path)
     git(tmp_path, "mv", "evals/old.yaml", "moved.yaml")
     tree = loop_paths.expected_tree("main", "main", tmp_path)
-    check_in("evals/old.yaml", loop_paths.branch_changes(tree, tmp_path), "paths")
+    candidate = loop_paths.expected_tree("HEAD", "main", tmp_path)
+    check_in("evals/old.yaml", loop_paths.branch_changes(tree, candidate, tmp_path), "paths")
 
 
 @pytest.mark.parametrize("ref", ["--output=x", "-p", ""])
 def test_option_like_or_empty_refs_are_rejected(tmp_path: Path, ref: str) -> None:
     calls = [
-        lambda: loop_paths.branch_changes(ref, tmp_path),
+        lambda: loop_paths.branch_changes(ref, "HEAD", tmp_path),
+        lambda: loop_paths.branch_changes("HEAD", ref, tmp_path),
         lambda: loop_paths.expected_tree(ref, "main", tmp_path),
         lambda: loop_paths.expected_tree("main", ref, tmp_path),
         lambda: loop_paths.eval_commit_changes(ref, "main", tmp_path),
@@ -126,7 +130,7 @@ def test_option_like_or_empty_refs_are_rejected(tmp_path: Path, ref: str) -> Non
 def test_unknown_ref_is_external_error(tmp_path: Path) -> None:
     init_repo(tmp_path)
     with pytest.raises(LoopError, match="failed") as excinfo:
-        loop_paths.branch_changes("nope", tmp_path)
+        loop_paths.branch_changes("nope", "HEAD", tmp_path)
     check_equal(excinfo.value.code, EXIT_EXTERNAL, "code")
 
 
@@ -295,7 +299,8 @@ def test_working_tree_edit_that_drops_an_entry_changes_nothing(tmp_path: Path) -
     write(tmp_path, "evals/old.yaml", "tampered")
     patterns = loop_paths.load_protected_paths("main", DEFAULT_BLUEPRINT, tmp_path)
     tree = loop_paths.expected_tree("main", "main", tmp_path)
-    paths = loop_paths.branch_changes(tree, tmp_path)
+    candidate = loop_paths.expected_tree("HEAD", "main", tmp_path)
+    paths = loop_paths.branch_changes(tree, candidate, tmp_path)
     offending = [path for path in paths if loop_paths.match_protected(path, patterns)]
     check_equal(patterns, BLUEPRINT_PATTERNS, "patterns")
     check_in("evals/old.yaml", offending, "offending")

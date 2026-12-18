@@ -287,11 +287,11 @@ def read_blueprint_text(path: Path) -> str:
         The file text.
 
     Raises:
-        LoopError: Exit 2 when the file cannot be read.
+        LoopError: Exit 2 when the file cannot be read or is not valid UTF-8.
     """
     try:
         return path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         raise LoopError(EXIT_CONFIG, "cannot read the blueprint") from exc
 
 

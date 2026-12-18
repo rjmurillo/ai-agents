@@ -62,7 +62,7 @@ def _fail_fetch(monkeypatch: pytest.MonkeyPatch, error: BaseException) -> None:
         (RuntimeError("bad shape"), EXIT_EXTERNAL),
         (GhTimeoutError("gh timed out"), EXIT_EXTERNAL),
         (OSError("no gh"), EXIT_EXTERNAL),
-        (FileNotFoundError("gh"), EXIT_EXTERNAL),
+        (FileNotFoundError("gh"), EXIT_CONFIG),
         (LoopError(EXIT_AUTH, "denied"), EXIT_AUTH),
     ],
 )
@@ -125,7 +125,7 @@ def test_every_subcommand_is_registered(name: str) -> None:
 
 def test_check_paths_defaults_to_the_origin_main_trusted_ref() -> None:
     args = cli.build_parser().parse_args(["check-paths", "--base", "abc"])
-    check_equal(args.trusted_ref, "origin/main", "trusted_ref")
+    check_equal(args.upstream_ref, "origin/main", "upstream_ref")
 
 
 def test_check_paths_requires_a_base() -> None:
@@ -180,16 +180,22 @@ def test_gh_call_failures_map_to_exit_codes(
     check_equal(excinfo.value.code, expected, "code")
 
 
-@pytest.mark.parametrize("error", [FileNotFoundError("gh"), GhTimeoutError("gh timed out")])
-def test_missing_binary_and_timeout_map_to_three(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], error: BaseException
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [(FileNotFoundError("gh"), EXIT_CONFIG), (GhTimeoutError("gh timed out"), EXIT_EXTERNAL)],
+)
+def test_missing_binary_is_config_and_timeout_is_external(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    error: BaseException,
+    expected: int,
 ) -> None:
     def boom(_args: list[str], **_kwargs: int) -> GhReply:
         raise error
 
     monkeypatch.setattr(github, "resolve_repo_params", lambda: SimpleNamespace(owner="o", repo="r"))
     monkeypatch.setattr(github, "_run_gh", boom)
-    check_equal(cli.main(["scoreboard"]), EXIT_EXTERNAL, "exit code")
+    check_equal(cli.main(["scoreboard"]), expected, "exit code")
     check_contains(capsys.readouterr().out, '"error"')
 
 

@@ -27,9 +27,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.factory import loop_github as github
 from scripts.factory.loop_config import cmd_validate
@@ -55,6 +58,39 @@ PRESERVED_SYSTEM_EXIT_CODES = (EXIT_CONFIG, EXIT_AUTH)
 SUBPROCESS_MODULE = "subprocess"
 
 
+def non_negative_int(text: str) -> int:
+    """Parse a whole number that is zero or more, for argparse.
+
+    Returns:
+        The number.
+
+    Raises:
+        argparse.ArgumentTypeError: When the value is negative. A non-number raises
+            ``ValueError``, which argparse reports the same way.
+    """
+    value = int(text)
+    if value < 0:
+        message = f"{text!r} must be zero or more"
+        raise argparse.ArgumentTypeError(message)
+    return value
+
+
+def non_negative_float(text: str) -> float:
+    """Parse a finite number that is zero or more, for argparse.
+
+    Returns:
+        The number.
+
+    Raises:
+        argparse.ArgumentTypeError: When the value is negative, infinite, or not a number.
+    """
+    value = float(text)
+    if not math.isfinite(value) or value < 0:
+        message = f"{text!r} must be a finite number, zero or more"
+        raise argparse.ArgumentTypeError(message)
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Factory improvement loop helpers.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -78,13 +114,14 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--base", required=True, help="The eval commit.")
     check.add_argument(
         "--trusted-ref",
+        dest="upstream_ref",
         default=DEFAULT_TRUSTED_REF,
         help="Ref whose committed blueprint supplies the protected paths and the eval merge base.",
     )
     board = add("scoreboard", cmd_scoreboard, "Report loop metrics for a window.")
-    board.add_argument("--days", type=int, default=None)
-    board.add_argument("--cost-usd", type=float, default=None)
-    board.add_argument("--agent-hours", type=float, default=None)
+    board.add_argument("--days", type=non_negative_int, default=None)
+    board.add_argument("--cost-usd", type=non_negative_float, default=None)
+    board.add_argument("--agent-hours", type=non_negative_float, default=None)
     return parser
 
 
@@ -135,6 +172,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _fail(
             _system_exit_code(exc), f"a github_core helper exited with code {exc.code}; see stderr"
         )
+    except FileNotFoundError as exc:
+        return _fail(EXIT_CONFIG, f"a required program is missing: {exc}")
     except (OSError, RuntimeError) as exc:
         return _fail(github.failure_exit_code(str(exc)), f"{type(exc).__name__}: {exc}")
     except Exception as exc:

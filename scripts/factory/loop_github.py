@@ -127,7 +127,7 @@ def fetch_issues(owner: str, repo: str, label: str, state: str) -> list[Issue]:
     Returns:
         The issues from the API.
     """
-    endpoint = f"repos/{owner}/{repo}/issues?state={state}&labels={quote(label)}"
+    endpoint = f"repos/{owner}/{repo}/issues?state={state}&labels={quote(label, safe='')}"
     return cast("list[Issue]", gh_api_paginated(endpoint))
 
 
@@ -189,7 +189,7 @@ def ensure_label(owner: str, repo: str, label: str) -> None:
     Raises:
         LoopError: When the lookup fails for a reason other than a missing label.
     """
-    result = gh_run(["api", f"repos/{owner}/{repo}/labels/{quote(label)}"])
+    result = gh_run(["api", f"repos/{owner}/{repo}/labels/{quote(label, safe='')}"])
     detail = (result.stderr or result.stdout).strip()
     if result.returncode and "404" not in detail and "not found" not in detail.lower():
         raise LoopError(failure_exit_code(detail), f"label lookup failed: {detail}")

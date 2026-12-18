@@ -40,10 +40,20 @@ PR_B = "https://example.test/pr/11"
 TOOL_ISSUE = 8188
 PRE_COUNT = 11
 LEDGER_NUMBER = 7
+MERGED = "2026-02-01T00:00:00Z"
+AFTER_MERGE = "2026-03-01T00:00:00Z"
 
 
-def shipped(key: str = KEY, pr: str = PR_A, pre_count: int = PRE_COUNT) -> JsonObject:
-    return {"issue": TOOL_ISSUE, "friction_key": key, "pr": pr, "pre_count": pre_count}
+def shipped(
+    key: str = KEY, pr: str = PR_A, pre_count: int = PRE_COUNT, number: int = TOOL_ISSUE
+) -> JsonObject:
+    return {
+        "issue": number,
+        "friction_key": key,
+        "pr": pr,
+        "pre_count": pre_count,
+        "merged_at": MERGED,
+    }
 
 
 def checked(key: str = KEY, pr: str = PR_A, post_count: int = 3) -> JsonObject:
@@ -123,11 +133,11 @@ def test_records_are_read_by_cycle_number_not_list_order() -> None:
 @pytest.mark.parametrize(
     "bad",
     [
-        {"issue": 1, "friction_key": KEY, "pr": PR_A},
-        {"issue": "1", "friction_key": KEY, "pr": PR_A, "pre_count": 1},
-        {"issue": 1, "friction_key": "", "pr": PR_A, "pre_count": 1},
-        {"issue": 1, "friction_key": KEY, "pr": "", "pre_count": 1},
-        {"issue": 1, "friction_key": KEY, "pr": PR_A, "pre_count": -1},
+        {"issue": 1, "friction_key": KEY, "pr": PR_A, "merged_at": MERGED},
+        {"issue": 1, "friction_key": KEY, "pr": PR_A, "pre_count": 1},
+        {"issue": "1", "friction_key": KEY, "pr": PR_A, "pre_count": 1, "merged_at": MERGED},
+        {"issue": 1, "friction_key": KEY, "pr": "", "pre_count": 1, "merged_at": MERGED},
+        {"issue": 1, "friction_key": KEY, "pr": PR_A, "pre_count": -1, "merged_at": MERGED},
     ],
 )
 def test_a_malformed_shipped_entry_is_dropped(bad: JsonObject) -> None:
@@ -141,14 +151,21 @@ def test_a_malformed_live_check_does_not_clear_an_entry() -> None:
     check_equal(_pending_pairs(records), [(KEY, PR_A)], "pending")
 
 
-def test_shipped_keys_cover_pending_and_checked_entries() -> None:
+def test_an_entry_without_a_friction_key_is_valid() -> None:
+    records = [rec(1, shipped_items=[shipped(key="", number=5)])]
+    check_equal(_pending_pairs(records), [("", PR_A)], "pending")
+
+
+def test_shipped_state_lists_pending_and_checked_entries() -> None:
     records = [
         rec(1, shipped_items=[shipped()]),
         rec(2, "no-pr", checked_items=[checked()], worked=[]),
-        rec(3, shipped_items=[shipped(OTHER_KEY, PR_B)]),
+        rec(3, shipped_items=[shipped(OTHER_KEY, PR_B, number=8184)]),
     ]
-    check_equal(sorted(loop_shipped.shipped_keys(records)), sorted([KEY, OTHER_KEY]), "keys")
-    check_equal(loop_shipped.shipped_keys([rec(1)]), frozenset(), "no keys")
+    state = loop_shipped.shipped_state(records)
+    check_equal([entry["issue"] for entry in state.entries], [TOOL_ISSUE, 8184], "entries")
+    check_equal([entry["issue"] for entry in state.pending], [8184], "pending")
+    check_equal(loop_shipped.shipped_state([rec(1)]), loop_queue.NO_SHIPPED, "empty")
 
 
 def test_a_live_check_only_cycle_is_recognised() -> None:
@@ -185,20 +202,24 @@ def test_friction_key_is_read_from_the_judge_marker() -> None:
     check_equal(loop_queue.friction_key(None), "", "no body")
 
 
-def _queue(issues: list[Issue], keys: frozenset[str]) -> JsonObject:
-    return loop_queue.build_queue(issues, {}, CONFIG, keys)
+def _state(*records: CycleRecord) -> loop_shipped.ShippedState:
+    return loop_shipped.shipped_state(list(records))
+
+
+def _queue(issues: list[Issue], state: loop_shipped.ShippedState) -> JsonObject:
+    return loop_queue.build_queue(issues, {}, CONFIG, state)
 
 
 def _numbers(queue: JsonObject, status: str) -> list[int]:
     return [cast("int", item["issue"]) for item in cast("list[JsonObject]", queue[status])]
 
 
-def test_a_shipped_key_moves_the_issue_to_the_shipped_status() -> None:
+def test_the_shipped_issue_moves_to_the_shipped_status() -> None:
     issues = [
         issue(TOOL_ISSUE, judge_fixtures.TOOL_FAILURE),
         issue(8184, judge_fixtures.SPEND_ANOMALY),
     ]
-    queue = _queue(issues, frozenset({KEY}))
+    queue = _queue(issues, _state(rec(1, shipped_items=[shipped()])))
     check_equal(_numbers(queue, "shipped"), [TOOL_ISSUE], "shipped")
     check_equal(_numbers(queue, "ready"), [8184], "ready")
     counts = cast("JsonObject", queue["counts"])
@@ -207,22 +228,73 @@ def test_a_shipped_key_moves_the_issue_to_the_shipped_status() -> None:
     check_equal(item["friction_key"], KEY, "key on the item")
 
 
-def test_without_a_shipped_key_the_issue_stays_ready() -> None:
-    queue = _queue([issue(TOOL_ISSUE, judge_fixtures.TOOL_FAILURE)], frozenset({OTHER_KEY}))
+def test_an_unrelated_shipped_entry_leaves_the_issue_ready() -> None:
+    state = _state(rec(1, shipped_items=[shipped(OTHER_KEY, PR_B, number=8184)]))
+    queue = _queue([issue(TOOL_ISSUE, judge_fixtures.TOOL_FAILURE)], state)
     check_equal(_numbers(queue, "ready"), [TOOL_ISSUE], "ready")
     check_equal(queue["shipped"], [], "shipped")
 
 
-def test_an_untrusted_issue_with_a_shipped_key_stays_untrusted() -> None:
-    forged = issue(9000, judge_fixtures.TOOL_FAILURE, author_association="NONE")
-    queue = _queue([forged], frozenset({KEY}))
-    check_equal(_numbers(queue, "untrusted"), [9000], "untrusted")
+def test_an_untrusted_issue_with_a_shipped_number_stays_untrusted() -> None:
+    forged = issue(TOOL_ISSUE, judge_fixtures.TOOL_FAILURE, author_association="NONE")
+    queue = _queue([forged], _state(rec(1, shipped_items=[shipped()])))
+    check_equal(_numbers(queue, "untrusted"), [TOOL_ISSUE], "untrusted")
     check_equal(queue["shipped"], [], "shipped")
 
 
-def test_an_issue_without_a_key_never_matches_the_empty_key() -> None:
-    queue = _queue([issue(5, "no marker")], frozenset({""}))
-    check_equal(queue["shipped"], [], "shipped")
+def test_an_unkeyed_finding_matches_its_shipped_entry_by_issue_number() -> None:
+    state = _state(rec(1, shipped_items=[shipped(key="", number=5)]))
+    queue = _queue(
+        [issue(5, "Failed runs: 20\nRetries: 1"), issue(6, "Failed runs: 20\nRetries: 1")], state
+    )
+    check_equal(_numbers(queue, "shipped"), [5], "shipped")
+    check_equal(_numbers(queue, "ready"), [6], "ready")
+
+
+def test_a_pending_key_matches_a_judge_issue_created_before_the_merge() -> None:
+    state = _state(rec(1, shipped_items=[shipped()]))
+    older = issue(8300, judge_fixtures.TOOL_FAILURE, "2026-01-15T00:00:00Z")
+    queue = _queue([older], state)
+    check_equal(_numbers(queue, "shipped"), [8300], "shipped")
+
+
+def test_a_pending_key_does_not_match_an_issue_created_after_the_merge() -> None:
+    state = _state(rec(1, shipped_items=[shipped()]))
+    newer = issue(8300, judge_fixtures.TOOL_FAILURE, AFTER_MERGE)
+    check_equal(_numbers(_queue([newer], state), "ready"), [8300], "ready")
+
+
+def test_a_recurring_key_after_a_completed_live_check_is_new_evidence() -> None:
+    state = _state(
+        rec(1, shipped_items=[shipped()]),
+        rec(2, "no-pr", checked_items=[checked(post_count=PRE_COUNT)], worked=[]),
+    )
+    old = issue(TOOL_ISSUE, judge_fixtures.TOOL_FAILURE, "2026-01-15T00:00:00Z")
+    recurring = issue(8300, judge_fixtures.TOOL_FAILURE, AFTER_MERGE)
+    queue = _queue([old, recurring], state)
+    check_equal(_numbers(queue, "shipped"), [TOOL_ISSUE], "the shipped issue stays shipped")
+    check_equal(_numbers(queue, "ready"), [8300], "the recurrence is ready")
+
+
+def test_a_completed_live_check_does_not_match_an_older_issue_by_key() -> None:
+    state = _state(
+        rec(1, shipped_items=[shipped()]),
+        rec(2, "no-pr", checked_items=[checked()], worked=[]),
+    )
+    other = issue(8300, judge_fixtures.TOOL_FAILURE, "2026-01-15T00:00:00Z")
+    check_equal(_numbers(_queue([other], state), "ready"), [8300], "ready")
+
+
+def test_an_unreadable_merge_time_never_matches_by_key() -> None:
+    entry = {**shipped(), "merged_at": "not a time"}
+    other = issue(8300, judge_fixtures.TOOL_FAILURE)
+    queue = _queue([other], _state(rec(1, shipped_items=[entry])))
+    check_equal(_numbers(queue, "ready"), [8300], "ready")
+
+
+def test_an_issue_without_a_key_never_matches_an_empty_key_entry() -> None:
+    state = _state(rec(1, shipped_items=[shipped(key="", number=5)]))
+    check_equal(_queue([issue(6, "no marker")], state)["shipped"], [], "shipped")
 
 
 def _patch_github(

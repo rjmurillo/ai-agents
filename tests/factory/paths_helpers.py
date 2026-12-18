@@ -4,11 +4,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from scripts.factory.loop_core import DEFAULT_BLUEPRINT, blueprint_repo_path
-from tests.factory.factory_helpers import git
+from scripts.factory import improvement_loop as cli
+from scripts.factory import loop_paths
+from scripts.factory.loop_core import DEFAULT_BLUEPRINT, JsonObject, blueprint_repo_path
+from tests.factory.factory_helpers import git, printed
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
 BLUEPRINT_REL = blueprint_repo_path(DEFAULT_BLUEPRINT)
 BLUEPRINT_TEXT = (
@@ -49,3 +53,19 @@ def write(repo: Path, name: str, text: str = "x") -> None:
     target = repo / name
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
+
+
+def run_check_paths(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, repo: Path, base: str
+) -> tuple[int, JsonObject]:
+    """Run ``check-paths`` with local ``main`` standing in for ``origin/main`` and the remote.
+
+    Returns:
+        The exit code and the JSON the command printed.
+    """
+    git(repo, "update-ref", "refs/remotes/origin/main", "refs/heads/main")
+    remote = git(repo, "rev-parse", "refs/heads/main")
+    monkeypatch.setattr(loop_paths, "remote_main_sha", lambda _cwd: remote)
+    monkeypatch.setattr(loop_paths, "REPO_ROOT", repo)
+    code = cli.main(["check-paths", "--base", base])
+    return code, printed(capsys)

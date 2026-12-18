@@ -264,6 +264,7 @@ class FakeGitHub:
         self.issues: list[Issue] = []
         self.rival_before_post: Comment | None = None
         self.rival_after_post: Comment | None = None
+        self.rival_issue: Issue | None = None
         if exists:
             self.issues.append(
                 cast(
@@ -302,7 +303,22 @@ class FakeGitHub:
         self, _owner: str, _repo: str, title: str, _body: str, _label: str
     ) -> dict[str, int]:
         self.created.append(title)
-        return {"number": 7}
+        number = 7
+        self.issues.append(
+            cast(
+                "Issue",
+                {
+                    "number": number,
+                    "title": title,
+                    "html_url": "u",
+                    "state": "open",
+                    "author_association": "OWNER",
+                },
+            )
+        )
+        if self.rival_issue is not None:
+            self.issues.append(self.rival_issue)
+        return {"number": number}
 
 
 def git(cwd: Path, *args: str) -> str:

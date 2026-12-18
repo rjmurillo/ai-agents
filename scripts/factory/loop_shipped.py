@@ -7,7 +7,8 @@ pending until a later record lists the same ``(friction_key, pr)`` pair.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypedDict, cast
+from datetime import datetime
+from typing import TYPE_CHECKING, NamedTuple, TypedDict, cast
 
 from scripts.factory.loop_core import JsonObject, schema_errors
 
@@ -18,19 +19,20 @@ if TYPE_CHECKING:
 
 SHIPPED_SCHEMA: JsonObject = {
     "type": "object",
-    "required": ["issue", "friction_key", "pr", "pre_count"],
+    "required": ["issue", "friction_key", "pr", "pre_count", "merged_at"],
     "properties": {
         "issue": {"type": "integer"},
-        "friction_key": {"type": "string", "minLength": 1},
+        "friction_key": {"type": "string"},
         "pr": {"type": "string", "minLength": 1},
         "pre_count": {"type": "integer", "minimum": 0},
+        "merged_at": {"type": "string", "minLength": 1},
     },
 }
 LIVE_CHECKED_SCHEMA: JsonObject = {
     "type": "object",
     "required": ["friction_key", "pr", "post_count", "moved"],
     "properties": {
-        "friction_key": {"type": "string", "minLength": 1},
+        "friction_key": {"type": "string"},
         "pr": {"type": "string", "minLength": 1},
         "post_count": {"type": "integer", "minimum": 0},
         "moved": {"type": "boolean"},
@@ -39,10 +41,18 @@ LIVE_CHECKED_SCHEMA: JsonObject = {
 
 
 class ShippedEntry(TypedDict):
+    """A merged fix. ``friction_key`` is empty for a finding that had no judge key."""
+
     issue: int
     friction_key: str
     pr: str
     pre_count: int
+    merged_at: str
+
+
+class ShippedState(NamedTuple):
+    entries: list[ShippedEntry]
+    pending: list[ShippedEntry]
 
 
 class LiveCheckedEntry(TypedDict):
@@ -110,15 +120,46 @@ def pending_live_checks(records: Sequence[CycleRecord]) -> list[ShippedEntry]:
     return pending
 
 
-def shipped_keys(records: Sequence[CycleRecord]) -> frozenset[str]:
-    """Return every friction key a record lists as shipped, pending or checked.
+def shipped_state(records: Sequence[CycleRecord]) -> ShippedState:
+    """Collect every shipped entry and the ones still waiting for a live check.
 
     Returns:
-        The keys.
+        All entries, pending or checked, and the pending ones.
     """
-    return frozenset(
-        entry["friction_key"] for record in records for entry in shipped_entries(record)
+    entries = [entry for record in _ordered(records) for entry in shipped_entries(record)]
+    return ShippedState(entries, pending_live_checks(records))
+
+
+def _before(created_at: str, merged_at: str) -> bool:
+    try:
+        return datetime.fromisoformat(created_at) < datetime.fromisoformat(merged_at)
+    except ValueError:
+        return False
+
+
+def is_shipped(state: ShippedState, number: int, key: str, created_at: str) -> bool:
+    """Say whether an issue is the one a shipped fix addressed.
+
+    An issue matches by number: a finding without a friction key ships under its own
+    number. A keyed issue also matches a pending entry with the same key when the issue
+    was created before the merge. A newer issue for the key, after a completed live
+    check, is new evidence and does not match.
+
+    Args:
+        state: The shipped entries from the ledger.
+        number: The issue number.
+        key: The issue's friction key, empty when it has none.
+        created_at: The issue creation time, ISO 8601.
+
+    Returns:
+        True when the issue counts as shipped.
+    """
+    by_number = any(entry["issue"] == number for entry in state.entries)
+    by_key = bool(key) and any(
+        entry["friction_key"] == key and _before(created_at, entry["merged_at"])
+        for entry in state.pending
     )
+    return by_number or by_key
 
 
 def is_live_check_only(record: CycleRecord) -> bool:
