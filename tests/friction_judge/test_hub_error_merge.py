@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from scripts.friction_judge import hub
 from scripts.friction_judge.filing_gate import refuse_duplicate_keys
@@ -18,7 +18,7 @@ START, END = "2026-12-11 00:00:00", "2026-12-18 00:00:00"
 def _row(
     msg_class: str, provider: str = "codex", **fields: str | int | list[str] | list[int]
 ) -> HubRow:
-    row: HubRow = {
+    row: dict[str, str | int | list[str] | list[int]] = {
         "client_status": 502,
         "statuses": [502],
         "provider": provider,
@@ -32,8 +32,8 @@ def _row(
         "ids": ["a"],
         "models": ["m1"],
     }
-    row.update(fields)  # type: ignore[typeddict-item]
-    return row
+    row.update(fields)
+    return cast("HubRow", row)
 
 
 def test_classes_that_differ_by_space_or_underscore_merge_into_one_finding() -> None:
