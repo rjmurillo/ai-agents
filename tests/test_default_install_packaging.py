@@ -12,7 +12,6 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import Any
 
 import pytest
 import yaml
@@ -27,6 +26,21 @@ HOSTS = {
     "claude": (".claude-plugin/marketplace.json", "src/claude"),
     "copilot-cli": (".github/plugin/marketplace.json", "src/copilot-cli"),
 }
+# What a read of one `SKILL.md` can raise. PyYAML raises its own error for bad
+# syntax, and a plain Python error when it builds a bad value (a date with
+# month 13, an empty `!!int`) or meets deep nesting. `ValueError` also covers a
+# file that is not UTF-8, and `LookupError` covers `KeyError` and `IndexError`.
+UNREADABLE = (
+    yaml.YAMLError,
+    ArithmeticError,
+    AttributeError,
+    LookupError,
+    RecursionError,
+    TypeError,
+    ValueError,
+)
+# The fields of one marketplace entry, or of one plugin manifest.
+Fields = dict[str, str | list[str]]
 
 
 def expect(message: str, *, ok: bool) -> None:
@@ -40,23 +54,15 @@ def frontmatter_keys(text: str) -> list[str]:
 
     `split_frontmatter` finds the block. It is the fence rule of the
     validators and generators of this repository, so this pin and those gates
-    read the same block.
+    read the same block. PyYAML raises an error for a block that it cannot
+    read; `UNREADABLE` lists the classes, and `scan_skills` catches them.
 
     Returns:
         Each key name in lower case. The list is empty when the file does not
         start with a frontmatter mapping.
     """
     block = split_frontmatter(text)
-    if not block.found:
-        return []
-    try:
-        mapping = yaml.safe_load(block.raw)
-    except Exception:
-        # PyYAML raises its own error for bad syntax, a plain Python error
-        # when it builds a bad value (a date with month 13, an empty `!!int`),
-        # and RecursionError for deep nesting. Each one means the file was not
-        # read. The install check reports all affected skill names in one failure.
-        return []
+    mapping = yaml.safe_load(block.raw) if block.found else None
     return [str(name).lower() for name in mapping] if isinstance(mapping, dict) else []
 
 
@@ -64,16 +70,26 @@ def scan_skills(tree: Path) -> tuple[list[str], list[str]]:
     """Read every skill once, including those in nested plugin folders.
 
     Returns:
-        Hidden and unreadable skill folders, relative to the skills root.
+        Hidden and unreadable skill folders, relative to the skills root. A
+        folder whose file raised an error carries the class of that error.
     """
     root = tree / "skills"
-    skills = {
-        path.parent.relative_to(root).as_posix(): frontmatter_keys(path.read_text(encoding="utf-8"))
-        for path in sorted(root.rglob("SKILL.md"))
-    }
-    expect(f"{tree} has no skills", ok=bool(skills))
-    hidden = [name for name, keys in skills.items() if KEY in keys]
-    unread = [name for name, keys in skills.items() if not keys]
+    paths = sorted(root.rglob("SKILL.md"))
+    expect(f"{tree} has no skills", ok=bool(paths))
+    hidden: list[str] = []
+    unread: list[str] = []
+    for path in paths:
+        name = path.parent.relative_to(root).as_posix()
+        try:
+            keys = frontmatter_keys(path.read_text(encoding="utf-8"))
+        except UNREADABLE as error:
+            # One failure reports every unread folder, so the scan goes on.
+            unread.append(f"{name} ({type(error).__name__})")
+            continue
+        if KEY in keys:
+            hidden.append(name)
+        if not keys:
+            unread.append(name)
     return hidden, unread
 
 
@@ -141,8 +157,27 @@ def test_the_scan_finds_the_key_and_names_an_unread_file(tmp_path: Path, line: s
         (tmp_path / "skills" / name / "SKILL.md").write_text(text, encoding="utf-8")
     found, unread = scan_skills(tmp_path)
     expect(f"unexpected hidden skills: {found}", ok=found == ["pack/nested/shut", "shut"])
+    folders = [entry.partition(" ")[0] for entry in unread]
     expect(
-        f"unexpected unread skills: {unread}", ok=unread == ["bare", "broken", "pack/nested/broken"]
+        f"unexpected unread skills: {unread}",
+        ok=folders == ["bare", "broken", "pack/nested/broken"],
+    )
+    # `bare` raised no error. Each broken file gives the class of its error.
+    classes = [entry.partition(" ")[2] for entry in unread]
+    expect(
+        f"unexpected error classes: {unread}", ok=classes == ["", "(ParserError)", "(ParserError)"]
+    )
+
+
+def test_a_file_that_is_not_utf8_fails_with_the_skill_folder(tmp_path: Path) -> None:
+    (tmp_path / "skills" / "latin").mkdir(parents=True)
+    (tmp_path / "skills" / "latin" / "SKILL.md").write_bytes(b"---\nname: caf\xe9\n---\nbody\n")
+    with pytest.raises(pytest.fail.Exception) as failure:
+        expect_every_skill_listed("fixture", tmp_path)
+    message = str(failure.value)
+    expect(
+        f"the failure does not name the folder: {message}",
+        ok="latin (UnicodeDecodeError)" in message,
     )
 
 
@@ -161,12 +196,17 @@ def test_the_fence_rule_is_the_rule_of_the_repository_parser() -> None:
 
 
 def expect_whole_tree_install(
-    marketplace: str, tree: str, listing: dict[str, Any], manifest: dict[str, Any]
+    marketplace: str, tree: str, plugins: list[Fields], manifest: Fields
 ) -> None:
-    """Fail unless `listing` installs one plugin, and that plugin is the whole of `tree`."""
-    names = [entry["name"] for entry in listing["plugins"]]
-    expect(f"{marketplace}: the plugins are {names}, not only {PLUGIN}", ok=names == [PLUGIN])
-    entry = listing["plugins"][0]
+    """Fail unless `plugins` installs one plugin, and that plugin is the whole of `tree`."""
+    names = [entry["name"] for entry in plugins]
+    expect(
+        f"{marketplace}: the plugins are {names}, not only {PLUGIN}. The full plugin is the "
+        "default install; another plugin entry needs a new amendment to ADR-064 "
+        "(amendment 2026-12-15, decision 1)",
+        ok=names == [PLUGIN],
+    )
+    entry = plugins[0]
     source = entry["source"]
     expect(f"{marketplace}: source is {source}, not ./{tree}", ok=source == f"./{tree}")
     expect(f"{tree}: the manifest name is {manifest['name']}", ok=manifest["name"] == PLUGIN)
@@ -182,11 +222,11 @@ def test_marketplace_installs_the_whole_tree(host: str) -> None:
     manifest = json.loads(
         (REPO / tree / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
     )
-    expect_whole_tree_install(marketplace, tree, listing, manifest)
+    expect_whole_tree_install(marketplace, tree, listing["plugins"], manifest)
 
 
-WHOLE = {"name": PLUGIN, "source": "./tree"}
-PACK = {"name": f"{PLUGIN}-pack", "source": "./packs/pack"}
+WHOLE: Fields = {"name": PLUGIN, "source": "./tree"}
+PACK: Fields = {"name": f"{PLUGIN}-pack", "source": "./packs/pack"}
 
 
 @pytest.mark.parametrize(
@@ -203,10 +243,10 @@ PACK = {"name": f"{PLUGIN}-pack", "source": "./packs/pack"}
     ],
 )
 def test_a_changed_install_fails_the_install_check(
-    plugins: list[dict[str, Any]], manifest: dict[str, Any], fact: str
+    plugins: list[Fields], manifest: Fields, fact: str
 ) -> None:
-    expect_whole_tree_install("fixture", "tree", {"plugins": [WHOLE]}, {"name": PLUGIN})
+    expect_whole_tree_install("fixture", "tree", [WHOLE], {"name": PLUGIN})
     with pytest.raises(pytest.fail.Exception) as failure:
-        expect_whole_tree_install("fixture", "tree", {"plugins": plugins}, manifest)
+        expect_whole_tree_install("fixture", "tree", plugins, manifest)
     message = str(failure.value)
     expect(f"the failure does not say {fact!r}: {message}", ok=fact in message)

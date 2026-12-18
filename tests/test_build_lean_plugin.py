@@ -240,7 +240,11 @@ def test_help_states_the_chaining_limit(capsys: pytest.CaptureFixture[str]) -> N
 
 
 def lean_profile_section(guide: str) -> str:
-    """Return the text of the lean profile section, up to the next heading of its level or above."""
+    """Cut the lean profile section out of the install guide.
+
+    Returns:
+        The text from the section heading to the next heading of its level or above.
+    """
     return re.split(r"\n#{1,3} ", guide.split("### Lean profile", 1)[1], maxsplit=1)[0]
 
 
