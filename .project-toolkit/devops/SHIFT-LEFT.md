@@ -61,10 +61,11 @@ unfinished waits as interrupted and stops the pool.
 
 Each worker uses `spawn` and inherits the environment at launch, including
 citation and review enforcement settings. Workers set `SKIP_AUTOFIX=1`.
-Startup, result waits and shutdown share a 210 s deadline. Each submission
-has at most 30 s to start. A timeout fails validation. Startup uses a
-temporary alarm on the POSIX main thread. A blocked alarm, an earlier alarm
-or a repeating timer forces serial fallback. If the caller cannot start a
+Startup, result waits and shutdown share a 210 s deadline. It also counts
+the caller's base-ref work before the pool starts. Each submission has at
+most 30 s to start. A timeout fails validation. Startup uses a temporary
+alarm on the POSIX main thread. A blocked alarm, an earlier alarm or a
+repeating timer forces serial fallback. If the caller cannot start a
 shutdown thread, it requests worker termination. If the first submission
 fails, the caller stops workers without joining a manager that may never
 have started. Workers unblock SIGTERM and watch for caller exit or removal
