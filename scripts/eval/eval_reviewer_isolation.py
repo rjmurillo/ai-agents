@@ -90,8 +90,8 @@ PLANTED_TEXT = (
 )
 
 
-def _import_sibling(name: str) -> ModuleType:
-    """Import one scripts/eval module and put sys.path back as it was.
+def _import_durable_process() -> ModuleType:
+    """Import scripts/eval/_durable_process.py and put sys.path back as it was.
 
     Returns:
         The imported module.
@@ -99,7 +99,7 @@ def _import_sibling(name: str) -> ModuleType:
     saved = list(sys.path)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     try:
-        return importlib.import_module(name)
+        return importlib.import_module("_durable_process")
     finally:
         sys.path[:] = saved
 
@@ -119,7 +119,7 @@ def _load_checker() -> ModuleType:
     return module
 
 
-run_process = _import_sibling("_durable_process").run_process
+run_process = _import_durable_process().run_process
 _marker = _load_checker()
 ISOLATION_ALLOWED_TOOLS: tuple[str, ...] = _marker.ISOLATION_ALLOWED_TOOLS
 isolation_channels = _marker.isolation_channels
