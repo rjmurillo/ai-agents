@@ -44,6 +44,7 @@ class Data(TypedDict, total=False):
     """Fields of the github scripts' ``Data`` object that this skill reads."""
 
     number: int
+    state: str
     labels: list[str]
     blocked_by: list[Node]
     parent: Node | None
@@ -166,18 +167,24 @@ class Relationships(NamedTuple):
     parent: int | None
 
 
-def read_labels(runner: Runner, scope: Sequence[str]) -> list[str]:
-    """Read an issue's label names with ``get_issue_context.py``.
+class IssueContext(NamedTuple):
+    labels: list[str]
+    state: str
+
+
+def read_context(runner: Runner, scope: Sequence[str]) -> IssueContext:
+    """Read an issue's label names and state with ``get_issue_context.py``.
 
     Returns:
-        The label names. The comments and body are never read.
+        The label names and the issue state (``OPEN`` or ``CLOSED``). The comments and
+        body are never read.
 
     Raises:
         GithubScriptError: the script failed or answered in an unexpected shape.
     """
     context = call_json(runner, SCRIPT_CONTEXT, scope)
     try:
-        return [str(name) for name in context["labels"]]
+        return IssueContext([str(name) for name in context["labels"]], str(context["state"]))
     except (KeyError, TypeError) as exc:
         detail = f"unexpected response shape: {exc!r}"
         raise GithubScriptError(SCRIPT_CONTEXT, detail, EXIT_EXTERNAL) from exc

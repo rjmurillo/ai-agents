@@ -6,7 +6,7 @@ The one home for the friction issue schema, the filing gate, and the native-stat
 
 - You file a `friction` issue and need the body to match schema v1.
 - You check whether an issue body parses before the factory loop reads it.
-- You read a friction issue's state (blocked, unmeasured, needs-format, attempted, below-threshold, open).
+- You read a friction issue's state (closed, blocked, unmeasured, needs-format, attempted, below-threshold, open).
 - Trigger phrases: `file a friction issue`, `friction issue schema`, `friction filing gate`, `read friction issue state`.
 
 ## When not to use it
@@ -34,7 +34,7 @@ The agent writes the body to schema v1, runs `file_issue.py`, and passes `--bloc
 
 `file_issue.py` validates first and creates nothing when the body is invalid. Then it creates the issue, applies the labels you pass plus `friction` (and `friction:unmeasured` when the cost is unmeasured) with `set_issue_labels.py`, which creates a label the repository lacks, sets each native relationship, and reads the relationships back. A label or relationship step that fails, or a relationship that is missing, exits 1 and prints the created issue number.
 
-`read_state.py --issue N` prints `{"state": ..., "blocked_by": [...], "labels": [...]}`. It reads labels and relationships only, never comments. State precedence: `blocked`, `unmeasured`, `needs-format`, `attempted`, `below-threshold`, `open`.
+`read_state.py --issue N` prints `{"state": ..., "blocked_by": [...], "labels": [...]}`. It reads the issue state, labels, and relationships only, never comments. State precedence: `closed` (the issue is closed), `blocked`, `unmeasured`, `needs-format`, `attempted`, `below-threshold`, `open`.
 
 Labels:
 

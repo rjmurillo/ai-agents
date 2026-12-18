@@ -148,7 +148,7 @@ Blocked is never a label or a comment. The validator rejects a line such as `Blo
 
 ## Read state
 
-Run `read_state.py --issue N`. It reads labels and relationships only, never comments, and prints one state by this precedence: `blocked` (any open blocked-by issue), `unmeasured`, `needs-format`, `attempted`, `below-threshold`, `open`.
+Run `read_state.py --issue N`. It reads the issue state, labels, and relationships only, never comments, and prints one state by this precedence: `closed` (the issue is closed), `blocked` (any open blocked-by issue), `unmeasured`, `needs-format`, `attempted`, `below-threshold`, `open`.
 
 ## Verification
 

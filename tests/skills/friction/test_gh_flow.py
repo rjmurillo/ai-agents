@@ -29,6 +29,7 @@ class FakeRunner:
         default: dict = {"blocked_by": [], "parent": None}
         self.relationships = relationships if relationships is not None else default
         self.labels = labels or []
+        self.issue_state = "OPEN"
         self.missing_labels: set[str] = set()
         self.fail: dict[str, gh_runner.RunResult] = {}
 
@@ -44,7 +45,12 @@ class FakeRunner:
             "set_issue_labels.py": {"applied": True},
             "set_issue_relationship.py": {"status": "linked"},
             "get_issue_relationships.py": self.relationships,
-            "get_issue_context.py": {"number": 7, "labels": self.labels, "body": "b"},
+            "get_issue_context.py": {
+                "number": 7,
+                "state": self.issue_state,
+                "labels": self.labels,
+                "body": "b",
+            },
         }
         return gh_runner.RunResult(0, _envelope(replies[script]), "")
 
@@ -270,6 +276,45 @@ def test_cli_reads_labels_and_relationships_never_comments(
     )
     expect_equal(sorted(runner.scripts()), ["get_issue_context.py", "get_issue_relationships.py"])
     expect("get_issue_comments.py" not in runner.scripts(), "state must not come from comments")
+
+
+@pytest.mark.parametrize(
+    ("labels", "blockers"),
+    [
+        ([], []),
+        (["friction:attempted"], []),
+        (["friction:unmeasured"], [{"number": 5, "state": "OPEN"}]),
+    ],
+)
+def test_a_closed_issue_reports_closed_before_any_other_state(
+    capsys: pytest.CaptureFixture[str], labels: list[str], blockers: list[dict]
+) -> None:
+    runner = FakeRunner(relationships={"blocked_by": blockers}, labels=labels)
+    runner.issue_state = "CLOSED"
+    expect_equal(read_state.main(["--issue", "7"], runner=runner), 0)
+    payload = json.loads(capsys.readouterr().out)
+    expect_equal(
+        (payload["state"], payload["blocked_by"], payload["labels"]), ("closed", [], labels)
+    )
+
+
+def test_an_open_issue_keeps_the_existing_order(capsys: pytest.CaptureFixture[str]) -> None:
+    runner = FakeRunner(relationships={"blocked_by": []}, labels=["friction:unmeasured"])
+    expect_equal(read_state.main(["--issue", "7"], runner=runner), 0)
+    expect_equal(json.loads(capsys.readouterr().out)["state"], "unmeasured")
+
+
+def test_a_context_without_a_state_is_an_external_failure() -> None:
+    runner = FakeRunner()
+    runner.fail["get_issue_context.py"] = gh_runner.RunResult(
+        0, json.dumps({"Success": True, "Data": {"number": 7, "labels": []}, "Error": None}), ""
+    )
+    expect_equal(read_state.main(["--issue", "7"], runner=runner), 3)
+
+
+def test_closed_outranks_blocked_in_issue_state() -> None:
+    state = read_state.issue_state(["friction"], [5], closed=True)
+    expect_equal((state.state, state.blocked_by), ("closed", []))
 
 
 def test_cli_attempted_label_with_no_blockers(capsys: pytest.CaptureFixture[str]) -> None:

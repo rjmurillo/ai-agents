@@ -3,7 +3,7 @@
 State comes from labels and the issue-dependency relationships. This module
 never reads comments or the body: a comment is history, never the record.
 
-Importable: ``issue_state(labels, blocked_by_open) -> State``. CLI: ``--issue N``
+Importable: ``issue_state(labels, blocked_by_open, closed=False) -> State``. CLI: ``--issue N``
 prints ``{"state": ..., "blocked_by": [...], "labels": [...]}``.
 Exit codes (ADR-035): 0 ok, 1 invalid input, 2 config, 3 external.
 """
@@ -28,7 +28,7 @@ try:
         Runner,
         default_runner,
         parse_args,
-        read_labels,
+        read_context,
         read_relationships,
     )
 finally:
@@ -37,16 +37,18 @@ finally:
 EXIT_OK = 0
 EXIT_INVALID = 1
 
-# Precedence order: the first matching label wins after "blocked".
+# Precedence order: "closed" first, then "blocked", then the first matching label.
 LABEL_STATES = (
     ("friction:unmeasured", "unmeasured"),
     ("friction:needs-format", "needs-format"),
     ("friction:attempted", "attempted"),
     ("friction:below-threshold", "below-threshold"),
 )
+STATE_CLOSED = "closed"
 STATE_BLOCKED = "blocked"
 STATE_OPEN = "open"
 OPEN_STATE = "OPEN"
+CLOSED_STATE = "CLOSED"
 
 
 class State(NamedTuple):
@@ -55,12 +57,17 @@ class State(NamedTuple):
     labels: list[str]
 
 
-def issue_state(labels: list[str], blocked_by_open: list[int]) -> State:
-    """Compute the state: blocked, unmeasured, needs-format, attempted, below-threshold, open.
+def issue_state(labels: list[str], blocked_by_open: list[int], *, closed: bool = False) -> State:
+    """Compute the state: closed, blocked, unmeasured, needs-format, attempted, below-threshold, open.
+
+    A closed issue reports ``closed`` whatever its labels or blockers say. The open
+    blockers list is empty then: it names blockers only for the ``blocked`` state.
 
     Returns:
         The state name with the open blockers and the labels it was computed from.
     """
+    if closed:
+        return State(STATE_CLOSED, [], list(labels))
     if blocked_by_open:
         return State(STATE_BLOCKED, list(blocked_by_open), list(labels))
     present = set(labels)
@@ -84,9 +91,13 @@ def read_issue_state(runner: Runner, issue: int, scope: list[str]) -> State:
         The issue's state.
     """
     target = ["--issue", str(issue), *scope]
-    labels = read_labels(runner, target)
+    context = read_context(runner, target)
     relationships = read_relationships(runner, target)
-    return issue_state(labels, open_blockers(relationships.blocked_by))
+    return issue_state(
+        context.labels,
+        open_blockers(relationships.blocked_by),
+        closed=context.state.upper() == CLOSED_STATE,
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
