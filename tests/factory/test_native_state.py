@@ -298,3 +298,26 @@ def test_the_state_labels_are_configured() -> None:
         },
         "labels",
     )
+
+
+# Prose total runs.
+
+
+def test_a_prose_total_lets_four_of_five_qualify_by_rate() -> None:
+    body = "Failed runs: 4, Total runs: 5\nRetries: 1"
+    check_equal(_status_of(issue(1, body)), "ready", "status")
+    item = _item(issue(1, body), "ready")
+    check_equal([item["total_runs"], item["gate_path"]], [5, "rate"], "rate path")
+
+
+def test_a_prose_completed_runs_alias_is_read_as_the_total() -> None:
+    check_equal(_status_of(issue(1, "Failed runs: 4\nCompleted runs: 5\nRetries: 1")), "ready", "s")
+
+
+def test_prose_with_four_failed_runs_and_no_total_stays_below_threshold() -> None:
+    check_equal(_status_of(issue(1, "Failed runs: 4\nRetries: 1")), "below_threshold", "status")
+
+
+def test_a_prose_total_below_the_rate_floor_stays_below_threshold() -> None:
+    body = "Failed runs: 3, Total runs: 4\nRetries: 1"
+    check_equal(_status_of(issue(1, body)), "below_threshold", "status")
