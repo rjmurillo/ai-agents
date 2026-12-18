@@ -131,14 +131,14 @@ Changes after round 6: this section, the residual list, and the decision. No cod
 
 ## Factual exit gates
 
-Run on 2026-12-17 at `644b78bda5`. The last commit that changes code or tests is `61500af55f`. The commits after it change documents only, and the commit that adds this section changes this log only.
+Run on 2026-12-17 at `a9fd07f7e2`, the merge of `origin/main` at `ac8354c010` into the branch. The last commit that changes code or tests is `61a21cb890`. The commits after it change documents only, and the commit that adds this section changes this log only.
 
-- `uv run pytest` over `tests/validation/` and the nine test files this branch touches: 15690 passed, 10 skipped.
-- The two grant and layout test files pass 140 tests on Python 3.14.8 and on 3.15.2, each with `PYTHONINTMAXSTRDIGITS` set to 0, 640, and 4300. These runs were made at `61500af55f`, which holds the same code and tests.
-- `ruff check .` and `ruff format --check .`: exit 0. `mypy` on the six source files of the diff: two `no-any-return` errors at `check_skill_rewrite_evidence.py:131` and `:165`, lines this branch does not change (it adds one path to a tuple in that file). The other five files are clean, and the mypy ratchet of `pre_pr.py` passes.
-- `check_adr_lifecycle` (143 violations, none outside the baseline), `generate_adr_index --check`, `build_all.py --check`, `citation_reverse_pass`, and `check_skill_rewrite_evidence` (0 findings): exit 0.
+- `uv run pytest` over `tests/validation/` and the nine test files this branch touches: 15693 passed, 10 skipped.
+- The two grant and layout test files pass 143 tests on Python 3.14.8 and on 3.15.2, each with `PYTHONINTMAXSTRDIGITS` set to 0, 640, and 4300. These runs were made at `61a21cb890`.
+- `ruff check .` and `ruff format --check .` (17125 files): exit 0. `mypy` on the six source files of the diff: two `no-any-return` errors at `check_skill_rewrite_evidence.py:131` and `:165`, lines this branch does not change (it adds one path to a tuple in that file). The other five files are clean, and the mypy ratchet of `pre_pr.py` passes.
+- `check_adr_lifecycle`, `generate_adr_index --check`, `build_all.py --check`, `citation_reverse_pass`, and `check_skill_rewrite_evidence`: exit 0.
 - `pre_pr.py`: exit 0. No validation blocked the gate. Of 137 validations, 3 did not prove their contract: one advisory (`validate_active_plan_closeout`, 3 findings) and two skips (`validate_spec_contradiction`, no pull request resolved in the run, and `validate_review_marker`, exempt by policy).
-- Mutations at `61500af55f` are in ledger row 205: twelve further runs, each failed at least one test, and the total is thirty-nine.
+- Mutations are in ledger row 205: forty runs in all, each failed at least one test. The last one, at `61a21cb890`, drops the null description check and fails 3 tests.
 
 ## Dissent and residual items
 
