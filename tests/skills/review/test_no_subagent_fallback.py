@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.require_support import require
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 RESOURCE = Path("skills/review/resources/marker-and-no-task.md")
 SKILL = Path("skills/review/SKILL.md")
@@ -150,14 +152,14 @@ def _path_two_command(tree: str) -> str:
 @pytest.mark.parametrize("flag", ISOLATION_FLAGS)
 def test_path_two_command_loads_no_outside_context(tree: str, flag: str) -> None:
     """Issue #7872: a plain `claude -p` ran the user's memory hook in a marker review."""
-    assert flag in _path_two_command(tree)
+    require(flag in _path_two_command(tree))
 
 
 def test_path_two_checks_isolation_before_the_out_file_is_read() -> None:
     second = _paths(_section(_resource()))[1]
 
-    assert '> "axis-{role}.jsonl"' in _path_two_command("src/claude")
-    assert (
+    require('> "axis-{role}.jsonl"' in _path_two_command("src/claude"))
+    require(
         'validate_review_marker.py> --isolation "axis-{role}.jsonl" --out "axis-{role}.out"'
         in second
     )
@@ -166,12 +168,12 @@ def test_path_two_checks_isolation_before_the_out_file_is_read() -> None:
 def test_path_two_marker_needs_isolation_exit_zero_on_every_axis() -> None:
     section = _section(_resource())
 
-    assert (
+    require(
         "the marker is allowed only when `validate_review_marker.py --isolation`"
         " exited `0` for every axis" in section
     )
-    assert "path 2 not isolated, no marker" in section
-    assert "apply the marker eligibility rules in SKILL.md" not in section
+    require("path 2 not isolated, no marker" in section)
+    require("apply the marker eligibility rules in SKILL.md" not in section)
 
 
 @pytest.mark.parametrize("tree", TREES)
@@ -182,11 +184,11 @@ def test_marker_skip_list_names_a_path_two_axis_without_isolation(tree: str) -> 
         block[block.index("Skip this on") : block.index("The marker is an empty commit")].split()
     )
 
-    assert "a path 2 axis whose `--isolation` check did not exit `0`" in skip
+    require("a path 2 axis whose `--isolation` check did not exit `0`" in skip)
 
 
 @pytest.mark.parametrize("tree", TREES)
 def test_isolation_mode_ships_in_every_tree(tree: str) -> None:
     script = REPO_ROOT / tree / "skills/review/scripts/validate_review_marker.py"
 
-    assert "def inspect_isolation(" in script.read_text(encoding="utf-8")
+    require("def isolation_channels(" in script.read_text(encoding="utf-8"))

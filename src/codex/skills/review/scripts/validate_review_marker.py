@@ -91,8 +91,10 @@ writes ``--out`` even when a channel is open, because the file is evidence.
 Its codes:
     0 - Isolated: no channel was open. A PASS from this axis may back a marker.
     1 - Not isolated: a channel was open. No marker.
-    2 - The stream is unreadable or has no ``init`` or ``result`` event, or
-        ``--out`` cannot be written. The axis is ``UNKNOWN``.
+    2 - The stream is unreadable, has no ``init`` or ``result`` event, or has
+        an ``init`` without its ``tools``, ``mcp_servers``, and ``skills``
+        lists, or ``--out`` cannot be written. ``--out`` is emptied first, so
+        no older answer survives. The axis is ``UNKNOWN``.
 """
 
 from __future__ import annotations
@@ -105,9 +107,11 @@ import shutil
 import subprocess
 import sys
 from collections import Counter
-from collections.abc import Iterable
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, TypedDict
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 # The trailer key the /review skill writes and /ship reads. Defined once here
 # and quoted verbatim in .claude/skills/review/resources/marker-and-no-task.md
@@ -1007,96 +1011,98 @@ def print_report_digest(report_file: Path) -> int:
 ISOLATION_ALLOWED_TOOLS = ("Read", "Grep", "Glob")
 
 
-class IsolationReport(NamedTuple):
-    """Open outside-context channels in one reviewer stream, plus its answer."""
+class _StreamEvent(TypedDict, total=False):
+    """The stream-json fields the isolation check reads."""
 
-    channels: dict[str, object]
-    result_text: str
-    context_tokens: int | None
-
-
-def _usage_tokens(event: dict[str, object]) -> int | None:
-    message = event.get("message")
-    usage = message.get("usage") if isinstance(message, dict) else None
-    if not isinstance(usage, dict):
-        return None
-    keys = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
-    return sum(int(usage.get(key) or 0) for key in keys)
+    type: str
+    subtype: str
+    hook_event: str
+    tools: list[str]
+    mcp_servers: list[dict[str, str]]
+    skills: list[str]
+    memory_paths: dict[str, str]
+    result: str
 
 
-def _json_events(lines: Iterable[str]) -> Iterable[dict[str, object]]:
+def _json_events(lines: list[str]) -> Iterator[_StreamEvent]:
     for line in lines:
         try:
-            event = json.loads(line)
+            event: _StreamEvent = json.loads(line)
         except ValueError:
             continue
         if isinstance(event, dict):
             yield event
 
 
-def _scan_isolation_events(
-    lines: Iterable[str],
-) -> tuple[dict[str, object] | None, dict[str, object] | None, Counter[str], int | None]:
-    """Return the first init event, the last result event, hook counts, and first-turn tokens."""
-    init: dict[str, object] | None = None
-    result: dict[str, object] | None = None
-    hooks: Counter[str] = Counter()
-    tokens: int | None = None
+def isolation_channels(
+    lines: list[str], allowed_tools: tuple[str, ...]
+) -> tuple[dict[str, list[str]], str, list[str]]:
+    """Read a ``claude -p`` stream-json transcript.
+
+    Returns:
+        The open outside-context channels (empty when isolated), each as a list
+        of names, the reviewer's final answer, and the parts the stream lacks.
+        A missing ``init`` or ``result`` event, or an ``init`` without its
+        tool, MCP, and skill lists, is missing: the stream cannot show
+        isolation, so the caller fails closed.
+    """
+    init: _StreamEvent = {}
+    result: _StreamEvent = {}
+    hooks: list[str] = []
     for event in _json_events(lines):
-        kind, subtype = event.get("type"), str(event.get("subtype") or "")
+        kind, subtype = event.get("type"), event.get("subtype") or ""
         if kind == "system" and subtype == "init":
             init = init or event
         elif kind == "system" and subtype.startswith("hook"):
-            hooks[
-                f"{event.get('hook_event') or event.get('hook_name') or 'unknown'}/{subtype}"
-            ] += 1
-        elif kind == "assistant" and tokens is None:
-            tokens = _usage_tokens(event)
+            hooks.append(f"{event.get('hook_event') or 'unknown'}/{subtype}")
         elif kind == "result":
             result = event
-    return init, result, hooks, tokens
+    tools, servers, skills = init.get("tools"), init.get("mcp_servers"), init.get("skills")
+    listed = (("tools", tools), ("mcp_servers", servers), ("skills", skills))
+    missing = [name for name, value in listed if not isinstance(value, list)]
+    missing += [name for name, event in (("init", init), ("result", result)) if not event]
+    channels = {
+        "hooks": sorted(hooks),
+        "mcp_servers": sorted(
+            str(s.get("name") if isinstance(s, dict) else s) for s in servers or []
+        ),
+        "skills": sorted(str(name) for name in skills or []),
+        "memory_paths": sorted((init.get("memory_paths") or {}).values()),
+        "tools": sorted({str(t) for t in tools or []} - set(allowed_tools)),
+    }
+    open_channels = {name: value for name, value in channels.items() if value}
+    return open_channels, str(result.get("result") or ""), missing
 
 
-def inspect_isolation(lines: Iterable[str], allowed_tools: Iterable[str]) -> IsolationReport:
-    """Return the open channels in a ``claude -p`` stream-json transcript.
+def _write_out(out: Path | None, text: str) -> None:
+    if out is not None:
+        out.write_text(text, encoding="utf-8")
 
-    Raises ``ValueError`` when the stream has no ``init`` or no ``result`` event.
+
+def print_isolation(stream: Path, out: Path | None, allowed_tools: tuple[str, ...]) -> int:
+    """Run ``--isolation`` mode and print its JSON line.
+
+    Returns:
+        ``0`` isolated, ``1`` a channel was open, ``2`` the stream cannot show
+        isolation or ``--out`` cannot be written.
     """
-    init, result, hooks, tokens = _scan_isolation_events(lines)
-    if init is None:
-        raise ValueError("no init event: run claude -p with --output-format stream-json --verbose")
-    if result is None:
-        raise ValueError("no result event: the reviewer did not finish")
-    channels: dict[str, object] = {"hooks": dict(hooks)} if hooks else {}
-    for name in ("mcp_servers", "skills", "memory_paths"):
-        if init.get(name):
-            channels[name] = init[name]
-    tools = init.get("tools")
-    allowed = set(allowed_tools)
-    extra = sorted(str(t) for t in tools if t not in allowed) if isinstance(tools, list) else []
-    if extra:
-        channels["tools"] = extra
-    return IsolationReport(channels, str(result.get("result") or ""), tokens)
-
-
-def print_isolation(stream: Path, out: Path | None, allowed_tools: list[str]) -> int:
-    """Run ``--isolation`` mode; return its exit code."""
+    channels: dict[str, list[str]] = {}
     try:
-        report = inspect_isolation(stream.read_text(encoding="utf-8").splitlines(), allowed_tools)
-        if out is not None:
-            out.write_text(report.result_text, encoding="utf-8")
-    except (OSError, UnicodeDecodeError, ValueError) as exc:
-        print(json.dumps({"isolated": None, "detail": str(exc)}))
-        print(f"[FAIL] isolation check: {exc}", file=sys.stderr)
-        return 2
-    isolated = not report.channels
-    detail = (
-        "no outside context reached the reviewer"
-        if isolated
-        else "outside context could reach the reviewer: " + ", ".join(sorted(report.channels))
-    )
-    print(json.dumps({"isolated": isolated, "channels": report.channels, "detail": detail}))
-    return 0 if isolated else 1
+        _write_out(out, "")
+        lines = stream.read_text(encoding="utf-8").splitlines()
+        channels, answer, missing = isolation_channels(lines, allowed_tools)
+        _write_out(out, answer)
+    except (OSError, UnicodeDecodeError) as exc:
+        missing = [str(exc)]
+    code = 2 if missing else int(bool(channels))
+    detail = {
+        0: "no outside context reached the reviewer",
+        1: "outside context could reach the reviewer: " + ", ".join(sorted(channels)),
+        2: "the stream cannot show isolation, missing: " + ", ".join(missing),
+    }[code]
+    isolated = {0: True, 1: False, 2: None}[code]
+    print(json.dumps({"isolated": isolated, "channels": channels, "detail": detail}))
+    return code
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1106,7 +1112,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.digest is not None:
         return print_report_digest(args.digest)
     if args.isolation is not None:
-        allowed = [t.strip() for t in args.allowed_tools.split(",") if t.strip()]
+        allowed = tuple(t.strip() for t in args.allowed_tools.split(",") if t.strip())
         return print_isolation(args.isolation, args.out, allowed)
 
     repo_root = args.repo_root or Path.cwd()
