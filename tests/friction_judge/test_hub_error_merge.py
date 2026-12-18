@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import TYPE_CHECKING, cast
 
 from scripts.friction_judge import hub
@@ -120,3 +121,30 @@ def test_distinct_failover_providers_stay_separate_findings() -> None:
     rows = [_failover("codex", 9, ["a"]), _failover("claude", 9, ["b"])]
     findings = hub.failover_findings(rows, {"codex": 100, "claude": 100})
     expect_equal([f.key for f in findings], ["hub:failover:codex", "hub:failover:claude"])
+
+
+def _session(ua: str, session_id: str) -> HubRow:
+    row: dict[str, str | int] = {
+        "ua": ua,
+        "t": 900_000,
+        "req": 40,
+        "first": "2026-12-12 00:00:00",
+        "last": "2026-12-13 00:00:00",
+        "session_id": session_id,
+    }
+    return cast("HubRow", row)
+
+
+def test_spend_clients_that_differ_by_case_merge_into_one_finding() -> None:
+    rows = [_session("Codex/1.2", "s1"), _session("codex/1.3", "s2")]
+    spend = hub.SpendRows("", 100_000.0, 500_000, 5.0, 1000, rows)
+    sessions = hub.ClientSessions(
+        total=Counter({"Codex": 4, "codex": 6}), anomalous=Counter({"Codex": 1, "codex": 1})
+    )
+    findings = hub.spend_findings(spend, sessions)
+    refuse_duplicate_keys(f.key for f in findings)
+    [finding] = findings
+    expect_equal(finding.key, "hub:spend-anomaly:codex")
+    expect_equal((finding.counts["failed_runs"], finding.counts["total_runs"]), (2, 10))
+    expect_equal(finding.ids, ["s1", "s2"])
+    expect_conforms(finding)

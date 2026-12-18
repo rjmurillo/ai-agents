@@ -438,6 +438,47 @@ def spend_rows(
     return SpendRows(per_session, median, floor, multiplier, int(min_tokens), rows)
 
 
+def _spend_key(row: HubRow) -> str:
+    return f"hub:spend-anomaly:{slug(_client(row['ua']), 32)}"
+
+
+def _spend_finding(
+    key: str, members: list[HubRow], spend: SpendRows, sessions: ClientSessions
+) -> Finding:
+    # The members share one key: client names that differ only in case or punctuation.
+    # Their session counts add.
+    clients = list(dict.fromkeys(_client(r["ua"]) for r in members))
+    client, median, floor = clients[0], int(spend.median), spend.floor
+    excess = sum(int(r["t"]) - median for r in members)
+    return Finding(
+        key=key,
+        friction_class="model-provider",
+        title=f"{client} sessions spend over {floor} fresh tokens each",
+        source="hub",
+        cost=Cost(unit="excess_fresh_tokens", value=excess, tokens=excess),
+        root_cause=(
+            f"{len(members)} sessions passed the spend floor of {floor} fresh tokens "
+            f"({spend.multiplier}x the median session of {median} fresh tokens, "
+            f"minimum {spend.min_tokens}). "
+            "Token-spend outliers usually mean long waits, polling loops, sandbox trouble, "
+            "or context that grows without compaction. "
+            "The scorer samples these sessions first."
+        ),
+        fix_detail=f"{client} session spend",
+        counts={
+            "failed_runs": sum(sessions.anomalous[c] for c in clients),
+            "total_runs": sum(sessions.total[c] for c in clients),
+            "sessions": len(members),
+            "requests": sum(int(r["req"]) for r in members),
+            "fresh_tokens": sum(int(r["t"]) for r in members),
+            "median_session_fresh_tokens": median,
+        },
+        first_seen=_iso(min(r["first"] for r in members)),
+        last_seen=_iso(max(r["last"] for r in members)),
+        ids=[r["session_id"] for r in members],
+    )
+
+
 def spend_findings(spend: SpendRows, sessions: ClientSessions) -> list[Finding]:
     """One finding per client whose sessions pass the spend floor.
 
@@ -447,50 +488,16 @@ def spend_findings(spend: SpendRows, sessions: ClientSessions) -> list[Finding]:
     A client with no known session total is refused: ``Finding`` raises
     ``FindingCountsError``.
 
+    Clients whose names share a key (``Codex`` and ``codex``) merge into one finding, and
+    their session counts add, so ``refuse_duplicate_keys`` never refuses the plan.
+
     Returns:
-        The findings, one per client.
+        The findings, one per client key, in the order of each key's first row.
     """
-    median, floor, multiplier, min_tokens = (
-        spend.median,
-        spend.floor,
-        spend.multiplier,
-        spend.min_tokens,
-    )
-    rows = spend.rows
-    groups: dict[str, list[HubRow]] = {}
-    for row in rows:
-        client = _client(row["ua"])
-        groups.setdefault(client, []).append(row)
-    findings = []
-    for client, members in groups.items():
-        excess = sum(int(r["t"]) - int(median) for r in members)
-        findings.append(
-            Finding(
-                key=f"hub:spend-anomaly:{slug(client, 32)}",
-                friction_class="model-provider",
-                title=f"{client} sessions spend over {floor} fresh tokens each",
-                source="hub",
-                cost=Cost(unit="excess_fresh_tokens", value=excess, tokens=excess),
-                root_cause=(
-                    f"{len(members)} sessions passed the spend floor of {floor} fresh tokens "
-                    f"({multiplier}x the median session of {int(median)} fresh tokens, "
-                    f"minimum {min_tokens}). "
-                    "Token-spend outliers usually mean long waits, polling loops, sandbox trouble, "
-                    "or context that grows without compaction. "
-                    "The scorer samples these sessions first."
-                ),
-                fix_detail=f"{client} session spend",
-                counts={
-                    "failed_runs": sessions.anomalous[client],
-                    "total_runs": sessions.total[client],
-                    "sessions": len(members),
-                    "requests": sum(int(r["req"]) for r in members),
-                    "fresh_tokens": sum(int(r["t"]) for r in members),
-                    "median_session_fresh_tokens": int(median),
-                },
-                first_seen=_iso(min(r["first"] for r in members)),
-                last_seen=_iso(max(r["last"] for r in members)),
-                ids=[r["session_id"] for r in members],
-            )
+    keys = [_spend_key(row) for row in spend.rows]
+    return [
+        _spend_finding(
+            key, [r for r, k in zip(spend.rows, keys, strict=True) if k == key], spend, sessions
         )
-    return findings
+        for key in dict.fromkeys(keys)
+    ]
