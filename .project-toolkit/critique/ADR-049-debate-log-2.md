@@ -9,7 +9,7 @@
 
 ## Factual amendment check
 
-Item 3 (`ADR-049:97`) updates the cited RoutingEval round from Round 2 to Round 3 (`24` publication requests to `ship`) and updates the referenced Copilot CLI ceilings in [ADR-131](ADR-131-skill-catalog-listing-budgets-and-dispositions.md) from `7,694` and `14,429` to `7,701` and `14,436`. The repository pre-push hook (`scripts/validation/pre_pr.py`) and the `ship` driver clean-tree preflight boundary remain unchanged, and the PR #8151 hold remains in place.
+Item 3 (`ADR-049:97`) updates the cited RoutingEval round from Round 2 to Round 3 (`24` publication requests to `ship`) and updates the referenced Copilot CLI ceilings in [ADR-131](../architecture/ADR-131-skill-catalog-listing-budgets-and-dispositions.md) from `7,694` and `14,429` to `7,701` and `14,436`. The repository pre-push hook (`scripts/validation/pre_pr.py`) and the `ship` driver clean-tree preflight boundary remain unchanged, and the PR #8151 hold remains in place.
 
 ## Round 1
 
