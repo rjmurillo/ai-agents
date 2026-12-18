@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, Protocol, TypeAlias
@@ -19,8 +18,6 @@ if TYPE_CHECKING:
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = REPO_ROOT / ".claude" / "skills" / "github" / "scripts"
 TIMEOUT_SECONDS = 300
-# The identity marker a judge issue body carries: a friction-key or the ledger marker.
-MARKER_RE = re.compile(r"<!-- [a-z][a-z-]*(?::[^>]*)? -->")
 
 
 class GitHubError(RuntimeError):
@@ -60,6 +57,16 @@ class _Completed(NamedTuple):
 
 
 Runner: TypeAlias = "Callable[[Sequence[str]], ProcessResult]"
+
+
+def identity_marker(text: str) -> str | None:
+    """The first judge marker line in an issue body: a friction-key or the ledger marker.
+
+    Returns:
+        The stripped marker line, or None when the body has none.
+    """
+    lines = (line.strip() for line in text.splitlines())
+    return next((s for s in lines if s.startswith("<!-- friction-") and s.endswith(" -->")), None)
 
 
 def _scrubbed(body_file: Path) -> Path:
@@ -149,8 +156,8 @@ class GitHub:
 
         When the create times out, ``new_issue.py`` can name an issue with the
         same title that appeared meanwhile. A title is not an identity, so the
-        candidate is used only when its body carries the first HTML-comment
-        marker of ``body_file`` (a ``friction-key`` or the ledger marker).
+        candidate is used only when its body carries the ``identity_marker``
+        of ``body_file``.
 
         Returns:
             The ``Data`` of ``new_issue.py``, which carries the issue number.
@@ -182,8 +189,8 @@ class GitHub:
             if not (candidate and str(candidate.get("number", "")).isdigit()):
                 raise
             number = int(candidate["number"])
-            marker = MARKER_RE.search(scrubbed.read_text(encoding="utf-8"))
-            if marker is None or marker.group(0) not in self.issue_body(number):
+            marker = identity_marker(scrubbed.read_text(encoding="utf-8"))
+            if marker is None or marker not in self.issue_body(number):
                 message = (
                     f"{exc}; candidate issue #{number} has the same title but not this "
                     "issue's marker, so it is not reused. Check it before a retry."

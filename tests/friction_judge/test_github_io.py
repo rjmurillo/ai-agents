@@ -10,7 +10,7 @@ import pytest
 
 from scripts.friction_judge import cycle
 from scripts.friction_judge.findings import scrub_home
-from scripts.friction_judge.github_io import MARKER_RE, GitHub, GitHubError, LabelError
+from scripts.friction_judge.github_io import GitHub, GitHubError, LabelError, identity_marker
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
@@ -181,4 +181,4 @@ def test_home_shapes_are_replaced(text: str, expected: str) -> None:
 
 
 def test_the_ledger_body_carries_an_identity_marker() -> None:
-    expect(MARKER_RE.search(cycle.LEDGER_BODY) is not None, "the ledger body has no marker")
+    expect_equal(identity_marker(cycle.LEDGER_BODY), cycle.LEDGER_MARKER)
