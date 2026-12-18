@@ -6,8 +6,10 @@ The forge server starts each served call through this program. It makes itself a
 subreaper (Linux `prctl`, `PR_SET_CHILD_SUBREAPER`), so a process of the call that loses its
 parent, or leaves the process group or the session of the call (`setsid`, a nested `timeout`),
 becomes a child of this program and not of `init`. When the command ends, and when this program
-gets `SIGTERM`, it kills and reaps every child, until none is left. A kill of one process group
-cannot do this: a descendant in another group survives it.
+gets `SIGTERM`, it kills and reaps every child, until none is left, within `CLEANUP_SECONDS`.
+It ignores `SIGTERM` while it cleans up. A kill of one process group cannot do this: a
+descendant in another group survives it. The caller waits `runner.TERM_SECONDS`, which is longer
+than the cleanup bound, before it sends `SIGKILL`.
 
 The exit code is the code of the command. A command that a signal ended gives 128 plus the
 signal. A start that cannot become a subreaper fails closed with exit code 70 and runs nothing.
@@ -23,14 +25,13 @@ import sys
 import time
 from pathlib import Path
 
-from .runner import run_attached
+from .runner import CLEANUP_SECONDS, run_attached
 
 PR_SET_CHILD_SUBREAPER = 36
 UNAVAILABLE = 70
 USAGE = 64
 MIN_ARGS = 3  # the program name, the dashes, and the command
 SIGNAL_EXIT = 128
-KILL_SECONDS = 10.0
 
 
 def become_subreaper() -> bool:
@@ -67,7 +68,7 @@ def children(parent: int) -> list[int]:
     return found
 
 
-def kill_children(limit: float = KILL_SECONDS) -> int:
+def kill_children(limit: float = CLEANUP_SECONDS) -> int:
     """Kill and reap every child of this process, and every child that they leave behind.
 
     A killed process hands its own children to this process, so the loop runs until a scan
@@ -89,6 +90,8 @@ def kill_children(limit: float = KILL_SECONDS) -> int:
 
 
 def _terminate(_signum: int, _frame: object) -> None:
+    # A second signal must not start a second cleanup, or end this one.
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
     kill_children()
     os._exit(SIGNAL_EXIT + signal.SIGTERM)
 
@@ -116,6 +119,7 @@ def main(argv: list[str]) -> int:
     except OSError as exc:
         print(f"supervise: {exc}", file=sys.stderr)
         code = UNAVAILABLE
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
     kill_children()
     return code
 

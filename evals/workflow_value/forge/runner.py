@@ -22,8 +22,11 @@ if TYPE_CHECKING:
 
 CommandResult = subprocess.CompletedProcess[str]
 RunTimeout = subprocess.TimeoutExpired
-# The time that a tracked process group has to end after `SIGTERM`, before `SIGKILL`.
-TERM_SECONDS = 2.0
+# The most time that `supervise.py` spends to kill and reap what a call left.
+CLEANUP_SECONDS = 10.0
+# The time that a tracked process group has to end after `SIGTERM`, before `SIGKILL`. It is the
+# cleanup bound of the supervisor plus a margin, so the kill cannot cut a cleanup short.
+TERM_SECONDS = CLEANUP_SECONDS + 2.0
 
 
 class Start(NamedTuple):

@@ -10,17 +10,20 @@ leaves the tree alive. No jail, no model, no provider.
 
 from __future__ import annotations
 
+import inspect
 import os
 import signal
 import sys
 import threading
+import time
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
 from evals.workflow_value import wv_forge_entry, wv_forge_server
-from evals.workflow_value.forge import proc, supervise
+from evals.workflow_value.forge import proc, runner, supervise
 from evals.workflow_value.forge.runner import Live, Start
 from tests.evals import workflow_value_forge_support as support
 from tests.require_support import require as verify
@@ -101,7 +104,7 @@ def test_a_stopped_call_leaves_no_descendant_alive(tmp_path: Path) -> None:
         verify_equal(live.close(0.1), 1)
         thread.join(support.WAIT)
         for name, pid in pids.items():
-            support.wait_for(lambda pid=pid: support.gone(pid), f"the {name} process still runs")
+            support.wait_for(partial(support.gone, pid), f"the {name} process still runs")
     finally:
         _end(pids)
 
@@ -214,3 +217,102 @@ def test_a_real_check_call_runs_under_the_supervisor_and_answers(tmp_path: Path)
         wv_forge_server.entry_argv(forge, wv_forge_entry.CHECK_FLAG), start, limit=60
     )
     verify_equal((done.returncode, done.stdout.strip()), (0, "ok"))
+
+
+BULK = 60  # the same number as the loop bound in STORM
+STORM = """#!/bin/sh
+i=0
+while [ $i -lt 60 ]; do ( sleep 30 & echo $! >> "$1/bulk.pids" ); i=$((i+1)); done
+setsid sh -c 'echo $$ > "$1/setsid.pid"; exec sleep 30' sh "$1" &
+echo ready > "$1/ready"
+wait
+"""
+
+# A supervisor that is slow to clean up: on SIGTERM it waits, then it kills its own descendant.
+SLOW = """
+import os, signal, subprocess, sys, time
+folder = sys.argv[1]
+child = subprocess.Popen(["sleep", "30"], start_new_session=True)
+open(os.path.join(folder, "slow.pid"), "w").write(str(child.pid))
+def end(_signum, _frame):
+    time.sleep(2.0)
+    child.kill()
+    child.wait()
+    sys.exit(0)
+signal.signal(signal.SIGTERM, end)
+open(os.path.join(folder, "ready"), "w").write("ready")
+time.sleep(60)
+"""
+
+
+def test_a_term_while_the_supervisor_reaps_leaves_no_descendant(tmp_path: Path) -> None:
+    script = tmp_path / "storm.sh"
+    script.write_text(STORM, encoding="utf-8")
+    live = Live()
+    thread, _out = _run_in_thread(_supervised(["sh", str(script), str(tmp_path)]), tmp_path, live)
+    support.wait_for((tmp_path / "ready").exists, "the call did not start")
+    support.wait_for(lambda: bool(_pid_text(tmp_path, "setsid")), "the setsid child did not start")
+    support.wait_for(
+        lambda: len((tmp_path / "bulk.pids").read_text(encoding="utf-8").split()) == BULK,
+        "the bulk children did not start",
+    )
+    pids = [int(n) for n in (tmp_path / "bulk.pids").read_text(encoding="utf-8").split()]
+    pids.append(int(_pid_text(tmp_path, "setsid")))
+    supervisors = supervise.children(os.getpid())
+    closer = threading.Thread(target=lambda: live.close(0.1))
+    closer.start()
+    try:
+        while closer.is_alive():
+            for pid in supervisors:
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    continue
+            time.sleep(0.01)
+        thread.join(support.WAIT)
+        alive = [pid for pid in pids if not support.gone(pid)]
+        verify(not alive, f"alive after the storm: {alive}")
+    finally:
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                continue
+
+
+def _slow_call(folder: Path) -> tuple[Live, threading.Thread, int]:
+    live = Live()
+    argv = [sys.executable, "-I", "-c", SLOW, str(folder)]
+    thread, _out = _run_in_thread(argv, folder, live)
+    support.wait_for((folder / "ready").exists, "the slow supervisor did not start")
+    return live, thread, int(_pid_text(folder, "slow"))
+
+
+def test_control_a_short_term_grace_cuts_the_cleanup_short(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runner, "TERM_SECONDS", 0.5)
+    live, thread, pid = _slow_call(tmp_path)
+    try:
+        live.close(0.1)
+        thread.join(support.WAIT)
+        verify(not support.gone(pid), "the descendant ended although the cleanup was cut short")
+    finally:
+        _end({"slow": pid})
+
+
+def test_the_term_grace_lets_a_slow_cleanup_finish(tmp_path: Path) -> None:
+    live, thread, pid = _slow_call(tmp_path)
+    try:
+        live.close(0.1)
+        thread.join(support.WAIT)
+        support.wait_for(lambda: support.gone(pid), "the descendant outlived the cleanup")
+        verify(support.gone(pid), "the descendant outlived the cleanup")
+    finally:
+        _end({"slow": pid})
+
+
+def test_the_term_grace_outlasts_the_cleanup_bound() -> None:
+    limit = inspect.signature(supervise.kill_children).parameters["limit"].default
+    verify_equal(limit, runner.CLEANUP_SECONDS)
+    verify(runner.TERM_SECONDS > runner.CLEANUP_SECONDS, "TERM_SECONDS must exceed CLEANUP_SECONDS")
