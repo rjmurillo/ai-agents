@@ -101,6 +101,7 @@ config:
     - src/claude/skills/skillopt/scripts/_skillopt_trust.py
     - scripts/github_core/**
     - scripts/__init__.py
+    - scripts/cli_exec.py
     - pyproject.toml
     - uv.lock
   # Scoreboard, reported every cycle. A metric with no measured source reads NOT MEASURED.
