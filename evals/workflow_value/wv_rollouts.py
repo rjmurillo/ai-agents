@@ -29,7 +29,7 @@ def _start_folder(root: Path) -> str:
     """
     here = root
     for part in ("codex-home", "sessions"):
-        here = here / part
+        here /= part
         try:
             mode = here.lstat().st_mode
         except FileNotFoundError:

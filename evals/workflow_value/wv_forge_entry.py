@@ -21,10 +21,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .forge import gh_stub, gh_stub_remote, gh_stub_store
-from .forge.check_runner import Wrap
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
+
+    from .forge.check_runner import Wrap
 
 ENTRY = (
     "import sys; sys.path.insert(0, sys.argv[1]); "
@@ -111,7 +112,7 @@ def serve_call(text: str) -> dict[str, object]:
 
 
 @contextlib.contextmanager
-def _stdin(text: str) -> Iterator[None]:
+def _stdin(text: str) -> Generator[None, None, None]:
     saved = sys.stdin
     sys.stdin = io.StringIO(text)
     try:

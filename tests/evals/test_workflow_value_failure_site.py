@@ -7,14 +7,17 @@ A failure record named only `type: message`, so a reader could not find the line
 from __future__ import annotations
 
 import json
+import string
 from pathlib import Path
-
-import pytest
+from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_attempts, wv_run
 from tests.evals.test_workflow_value_run_plan_errors import _argv
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
+
+if TYPE_CHECKING:
+    import pytest
 
 
 def _raise_in_harness() -> None:
@@ -66,7 +69,7 @@ def test_the_written_failure_record_holds_the_site(tmp_path: Path) -> None:
     except OSError as exc:
         wv_attempts.failure(tmp_path / "f", {"run_id": "r"}, exc)
     saved = json.loads((tmp_path / "f" / "record.json").read_text(encoding="utf-8"))
-    verify(saved["failure_site"].endswith(tuple("0123456789")), str(saved))
+    verify(saved["failure_site"].endswith(tuple(string.digits)), str(saved))
 
 
 def test_a_negative_rep_count_names_the_rep_error_not_the_empty_plan(

@@ -12,14 +12,14 @@ from evals.workflow_value.forge import gh_client
 from tests.bash_runner import run_command
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
     from pathlib import Path
 
     from tests.bash_runner import CommandResult
 
 
 @contextmanager
-def forge_env(root: Path, binds: list[Path] | None = None) -> Iterator[dict[str, str]]:
+def forge_env(root: Path, binds: list[Path] | None = None) -> Generator[dict[str, str], None, None]:
     """Serve the forge of the sandbox `root` and yield the environment of a client.
 
     Yields:

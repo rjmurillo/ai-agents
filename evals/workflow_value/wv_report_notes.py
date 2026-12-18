@@ -121,9 +121,11 @@ def coverage_lines(state: RunState, cfg: Doc, stamp: Stamp) -> list[str]:
         names = ", ".join(state.run_writable_cost[:MISSING_SHOWN])
         lines += [
             "",
-            f"Scored rows with no provider token count: {len(state.run_writable_cost)}. "
-            "Their cost is not taken from the rollout files, which the run can write, "
-            f"so they have no gated cost. {names} {where}",
+            (
+                f"Scored rows with no provider token count: {len(state.run_writable_cost)}. "
+                "Their cost is not taken from the rollout files, which the run can write, "
+                f"so they have no gated cost. {names} {where}"
+            ),
         ]
     return lines
 

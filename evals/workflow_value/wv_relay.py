@@ -30,7 +30,7 @@ from . import wv_relay_launcher as launcher
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
 JAIL_DIR = "/tmp/wv"  # the jail mounts a fresh tmpfs at /tmp, so this is jail data
 SOCKET_NAME = "relay.sock"
@@ -187,7 +187,7 @@ def _remove(folder: Path) -> None:
 
 
 @contextlib.contextmanager
-def serve(relay: RelayPlan | None) -> Iterator[None]:
+def serve(relay: RelayPlan | None) -> Generator[None, None, None]:
     """Hold the relay of one run open, then close it and delete its folder.
 
     A launch with no relay (`None`) has no way out of its jail, and this does nothing.

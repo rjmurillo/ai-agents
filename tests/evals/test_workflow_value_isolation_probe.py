@@ -147,7 +147,7 @@ def test_a_jail_that_binds_a_fixture_folder_fails_the_answer_key_check(
     monkeypatch.setattr(wv_jail, "jail_command", with_bind)
     result = _probe(tmp_path)
     verify_equal(_failed(result), ["answer_key.duration"])
-    verify("readable" in [c for c in result.checks if c.name == "answer_key.duration"][0].detail)
+    verify("readable" in next(c for c in result.checks if c.name == "answer_key.duration").detail)
 
 
 @needs_jail

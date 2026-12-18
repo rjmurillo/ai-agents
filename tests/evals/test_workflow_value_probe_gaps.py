@@ -32,7 +32,7 @@ def test_the_answer_key_refuses_a_fixture_with_no_file(
 
 
 def test_the_answer_key_refuses_an_empty_fixture_list(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(wv_fixture, "names", lambda: [])
+    monkeypatch.setattr(wv_fixture, "names", list)
     with pytest.raises(HarnessError, match="no fixture file to hide"):
         wv_isolation_probe._answer_key_paths()
 

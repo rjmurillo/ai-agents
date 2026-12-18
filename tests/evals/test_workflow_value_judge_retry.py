@@ -18,7 +18,6 @@ from tests.evals.test_workflow_value_judge_call import (
     JUDGE_CFG,
     JUDGE_RECORD,
     _stdout,
-    provider,  # noqa: F401  (fixture)
 )
 from tests.evals.workflow_value_judge_support import TASKS
 from tests.require_support import require as verify

@@ -12,8 +12,6 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 from unittest import mock
 
-import pytest
-
 from evals.workflow_value import wv_arms
 from evals.workflow_value.forge import gh_stub_store
 from tests.evals import workflow_value_forge_support as forge_support
@@ -24,6 +22,8 @@ from tests.require_support import require_equal as verify_equal
 if TYPE_CHECKING:
     from pathlib import Path
     from types import ModuleType
+
+    import pytest
 
     from tests.evals.workflow_value_gh_stub_support import Box
 

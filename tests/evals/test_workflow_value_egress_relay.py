@@ -18,7 +18,7 @@ import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 import pytest
 
@@ -95,7 +95,7 @@ def test_start_errors_name_an_https_endpoint(
 def test_the_idle_limit_covers_the_longest_run_limit_of_the_protocol() -> None:
     protocol = registered("protocol.json")
     longest = max(float(protocol["timeout_s"]), float(protocol["probe_timeout_s"]))
-    verify(wv_relay.RELAY_IDLE_SECONDS >= longest, f"{wv_relay.RELAY_IDLE_SECONDS} < {longest}")
+    verify(longest <= wv_relay.RELAY_IDLE_SECONDS, f"{wv_relay.RELAY_IDLE_SECONDS} < {longest}")
 
 
 # Tests of the plan and the jail command
@@ -233,7 +233,7 @@ class _Endpoint:
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
 
-    def __enter__(self) -> _Endpoint:
+    def __enter__(self) -> Self:
         self.thread.start()
         return self
 
@@ -258,7 +258,7 @@ def test_the_host_relay_carries_one_request_to_its_one_destination() -> None:
         plan = wv_relay.plan(f"http://127.0.0.1:{endpoint.port}/api", sys.executable)
         with wv_relay.serve(plan):
             reply = _get_over_unix(plan.folder, "/api/ping")
-        verify(reply.startswith(b"HTTP/1.0 200") or reply.startswith(b"HTTP/1.1 200"), str(reply))
+        verify(reply.startswith((b"HTTP/1.0 200", b"HTTP/1.1 200")), str(reply))
         verify(reply.endswith(b"pong:/api/ping"), str(reply))
         verify_equal(endpoint.paths, ["/api/ping"])
     verify(not plan.folder.exists(), "serve left the relay folder")

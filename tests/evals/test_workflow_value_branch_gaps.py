@@ -6,7 +6,6 @@ Each test names the branch it closes. No jail, no model, no network.
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import sys
 from pathlib import Path
@@ -163,7 +162,7 @@ def test_a_linked_session_folder_is_counted_as_unsafe(tmp_path: Path) -> None:
     sessions = tmp_path / "codex-home" / "sessions"
     sessions.mkdir(parents=True)
     (tmp_path / "elsewhere").mkdir()
-    os.symlink(tmp_path / "elsewhere", sessions / "link")
+    Path(sessions / "link").symlink_to(tmp_path / "elsewhere")
     verify_equal(wv_rollouts.rollout_files(tmp_path).unsafe, 1)
 
 

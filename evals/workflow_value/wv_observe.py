@@ -111,7 +111,7 @@ def _first_unsafe(root: Path, chain: tuple[str, ...], *, folder: bool) -> str | 
     """
     here = root
     for index, name in enumerate(chain):
-        here = here / name
+        here /= name
         try:
             mode = here.lstat().st_mode
         except OSError:

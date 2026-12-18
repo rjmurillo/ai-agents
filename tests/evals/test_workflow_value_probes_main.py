@@ -8,6 +8,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+import pytest
+
 from evals.workflow_value import (
     wv_arms,
     wv_assets,
@@ -26,8 +28,6 @@ from tests.require_support import require_equal as verify_equal
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-
-    import pytest
 
     from evals.workflow_value.wv_types import Doc
 
@@ -78,7 +78,7 @@ def _patch_setup(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Calls:
     monkeypatch.setattr(wv_arms, "check_hidden", calls.hidden.extend)
     monkeypatch.setattr(wv_arms, "provider", lambda: None)
     monkeypatch.setattr(wv_arms, "build_assets", build)
-    monkeypatch.setattr(wv_relay, "endpoint_errors", lambda: [])
+    monkeypatch.setattr(wv_relay, "endpoint_errors", list)
 
     def bind_errors(_assets: wv_arms.Assets, arms: list[str]) -> list[str]:
         calls.bound.append(arms)

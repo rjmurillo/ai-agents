@@ -19,7 +19,6 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import socket
 import tempfile
 import threading
 from pathlib import Path
@@ -30,7 +29,8 @@ from .forge import gh_client, proc
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    import socket
+    from collections.abc import Generator
 
 REPO = Path(__file__).resolve().parents[2]
 JAIL_DIR = "/tmp/wv-forge"  # the jail mounts a fresh tmpfs at /tmp, so this is jail data
@@ -207,7 +207,7 @@ def check_ready(forge: ForgePlan) -> None:
 
 
 @contextlib.contextmanager
-def serve(forge: ForgePlan | None) -> Iterator[None]:
+def serve(forge: ForgePlan | None) -> Generator[None, None, None]:
     """Hold the forge server of one run open, then close it and delete its folder.
 
     A launch with no forge plan (`None`) has no forge, and this does nothing.

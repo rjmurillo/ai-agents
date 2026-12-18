@@ -25,13 +25,6 @@ if TYPE_CHECKING:
 
 from tests.evals.workflow_value_judge_support import TASKS
 
-
-@pytest.fixture
-def provider(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://p.test/api/")
-    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "tok-secret-1")
-
-
 JUDGE_IDS = [i["id"] for i in TASKS["tracks"]["review-pr"]["rubric"]]
 JUDGE_CFG = {"judge": {"model": "claude-opus-5-5", "effort": "high", "max_attempts": 3}}
 JUDGE_RECORD = {

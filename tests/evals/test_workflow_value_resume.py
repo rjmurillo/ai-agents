@@ -10,8 +10,6 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-import pytest
-
 from evals.workflow_value import wv_run
 from tests.evals import workflow_value_run_rules_support as support
 from tests.evals.workflow_value_run_rules_support import _argv, _patch_start, _protocol
@@ -20,6 +18,8 @@ from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
     from evals.workflow_value.wv_types import Json
 
