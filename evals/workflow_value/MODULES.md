@@ -26,10 +26,13 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 
 | File | Role |
 |---|---|
-| `forge/gh_stub.py` | The entry point of the stand-in `gh`. The `forge/` package is copied into each sandbox |
+| `forge/gh_stub.py` | The entry point of the stand-in `gh`, run on the host by the forge server. The `forge/` package is copied into each sandbox |
+| `forge/gh_client.py` | The in-jail `gh`: sends the argv and the files of a call to the forge server and prints the reply |
+| `forge/gh_stub_remote.py` | The served mode of the stub: file texts come from the request, and `gh pr checkout` goes back to the client |
+| `forge/check_runner.py` | The one runner of a fixture check command, with an optional jail wrapper. The harness and the forge share it |
 | `forge/gh_stub_args.py` | Argument parser and the `--jq` subset |
 | `forge/gh_stub_io.py` | Output, request fields, sandbox paths, and the host `jq` call |
-| `forge/gh_stub_store.py` | Files, logs, the lock file, git calls, and CI evaluation |
+| `forge/gh_stub_store.py` | Files, logs (`read_log_report` counts the lines it drops), the lock file, hardened git calls, and CI evaluation |
 | `forge/gh_stub_state.py` | The facts of a call and the store that records each write |
 | `forge/gh_stub_checks.py` | Check runs, jobs, and logs, derived from the CI result |
 | `forge/gh_stub_threads.py` | Review threads and comments |
@@ -50,7 +53,9 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 | `wv_types.py` | Type names for decoded JSON, and the harness error |
 | `wv_arms.py` | Builds the launch command and the environment for each arm. It re-exports the jail, the assets, and the rollout lister |
 | `wv_assets.py` | Exports the plugin trees at the arm commit, builds the lean tree, and builds the check interpreter |
-| `wv_jail.py` | The bubblewrap arguments (own network namespace, no resolver), the narrowest read-only binds, and the home check |
+| `wv_jail.py` | The bubblewrap arguments (own network namespace, no resolver), the narrowest read-only binds, the read-only records (`state`, remote `config` and `hooks`), and the home check |
+| `wv_forge_server.py` | The forge server of one run: a Unix socket, one host process per call, a start check |
+| `wv_forge_entry.py` | One served `gh` call on the host, and the jail wrapper of the check of a pushed commit |
 | `wv_relay.py` | The egress relay of a run jail: the endpoint check, the run-private socket folder, and the host server |
 | `wv_relay_launcher.py` | The in-jail launcher and the byte bridge that the relay shares. Standard library only |
 | `wv_rollouts.py` | Lists the Codex rollout files that are safe to read, and counts the others. A linked `codex-home` or `sessions` counts as unsafe before the walk |

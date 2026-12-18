@@ -141,11 +141,11 @@ def discard(relay: RelayPlan) -> None:
     _remove(relay.folder)
 
 
-def _listen(folder: Path) -> socket.socket:
-    """Bind the Unix socket in `folder`, whatever the length of the folder path.
+def bind_unix(folder: Path, name: str, backlog: int) -> socket.socket:
+    """Bind a Unix socket `name` in `folder`, whatever the length of the folder path.
 
     A Unix socket path over 108 bytes fails, and sandbox folders are deep. The bind goes
-    through `/proc/self/fd` of an open folder, which is short.
+    through `/proc/self/fd` of an open folder, which is short. The forge server uses it too.
 
     Returns:
         The listening socket.
@@ -154,14 +154,23 @@ def _listen(folder: Path) -> socket.socket:
     try:
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
-            sock.bind(f"/proc/self/fd/{descriptor}/{SOCKET_NAME}")
-            sock.listen(launcher.MAX_CONNECTIONS)
+            sock.bind(f"/proc/self/fd/{descriptor}/{name}")
+            sock.listen(backlog)
         except OSError:
             sock.close()
             raise
         return sock
     finally:
         os.close(descriptor)
+
+
+def _listen(folder: Path) -> socket.socket:
+    """Bind the relay socket in `folder`.
+
+    Returns:
+        The listening socket.
+    """
+    return bind_unix(folder, SOCKET_NAME, launcher.MAX_CONNECTIONS)
 
 
 def _dial(host: str, port: int) -> socket.socket:

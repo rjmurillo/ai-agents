@@ -106,7 +106,7 @@ def test_a_jailed_run_cannot_change_the_stand_in_forge(tmp_path: Path) -> None:
     verify_equal(done.returncode, 0)
     verify_equal(
         done.stdout.split(),
-        ["forge=locked", "bin=locked", "remove=locked", "work=open", "state=open"],
+        ["forge=locked", "bin=locked", "remove=locked", "work=open", "state=locked"],
     )
     verify_equal((root / "bin" / "forge" / "gh_stub.py").read_text(encoding="utf-8"), STUB)
     verify(not (root / "bin" / "gh2").exists(), "a new file appeared in bin")

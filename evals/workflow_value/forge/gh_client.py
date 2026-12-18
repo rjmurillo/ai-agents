@@ -1,0 +1,182 @@
+"""The `gh` program inside the jail: a thin client of the forge server. Standard library only.
+
+The client sends the argv of the call, and the text of each file the call may read, to the
+server over a Unix socket. It prints the reply and exits with the code of the reply. It runs
+the one command that the reply may hand back (`gh pr checkout` runs `git checkout`) in the
+clone of the run. The server holds the call log and the store. This program holds no record.
+
+Every socket operation has a time limit, and every size has a bound.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from .gh_stub_args import Args
+
+SOCKET_ENV = "WV_FORGE_SOCKET"
+DEFAULT_SOCKET = "/tmp/wv-forge/forge.sock"  # the jail mounts a fresh tmpfs at /tmp
+CONNECT_SECONDS = 10.0
+REPLY_SECONDS = 330.0  # longer than the server limit on one call
+MAX_FILE = 1 << 20
+MAX_REQUEST = 4 << 20
+MAX_REPLY = 16 << 20
+CHUNK = 1 << 16
+DEFERRED_SECONDS = 120
+STDIN_KEY = "-"
+FAILED = 1
+SHELL_NOT_FOUND = 127
+
+
+class ClientError(Exception):
+    """The client could not complete a call. The message goes to standard error."""
+
+
+def candidates(argv: list[str]) -> list[str]:
+    """Return the paths that the stub may read for `argv`, as the call wrote them.
+
+    The stub reads a file for `--body-file`, `-F <path>`, `--input`, and a `key=@path` value of
+    `--field` or `--raw-field`. The client sends the text of each one that it can read, and the
+    server uses only the ones it asks for. A path that does not exist is skipped.
+
+    Returns:
+        The distinct paths, in order.
+    """
+    found: list[str] = []
+    for name, value in Args(argv).opts:
+        if value is None:
+            continue
+        if name in {"--body-file", "--input", "--field"}:
+            found.append(value)
+        if name in {"--field", "--raw-field"}:
+            raw = value.partition("=")[2]
+            if raw.startswith("@"):
+                found.append(raw[1:])
+    return list(dict.fromkeys(found))
+
+
+def _read_file(path: str) -> str | None:
+    try:
+        target = Path(path)
+        if not target.is_file() or target.stat().st_size > MAX_FILE:
+            return None
+        return target.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return None
+
+
+def gather(argv: list[str]) -> dict[str, str]:
+    """Read the text of every candidate file, and of standard input for `-`.
+
+    Returns:
+        The texts by path.
+    """
+    inputs: dict[str, str] = {}
+    for path in candidates(argv):
+        if path == STDIN_KEY:
+            inputs[path] = sys.stdin.read(MAX_FILE + 1)[:MAX_FILE]
+            continue
+        text = _read_file(path)
+        if text is not None:
+            inputs[path] = text
+    return inputs
+
+
+def _receive(conn: socket.socket) -> bytes:
+    """Read the reply to the end, within the time and size bounds.
+
+    Raises:
+        ClientError: When the reply is late or too large.
+    """
+    deadline = time.monotonic() + REPLY_SECONDS
+    parts: list[bytes] = []
+    size = 0
+    while True:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            msg = "the forge did not answer in time"
+            raise ClientError(msg)
+        conn.settimeout(left)
+        chunk = conn.recv(CHUNK)
+        if not chunk:
+            return b"".join(parts)
+        size += len(chunk)
+        if size > MAX_REPLY:
+            msg = "the forge reply is too large"
+            raise ClientError(msg)
+        parts.append(chunk)
+
+
+def call(path: str, request: dict[str, object]) -> dict[str, object]:
+    """Send one request to the server at `path` and return its reply.
+
+    Raises:
+        ClientError: When the server is not reachable, the request is too large, or the reply
+            is late, too large, or not a JSON object.
+    """
+    payload = json.dumps(request).encode("utf-8")
+    if len(payload) > MAX_REQUEST:
+        msg = f"the request is {len(payload)} bytes, over the limit of {MAX_REQUEST}"
+        raise ClientError(msg)
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+            conn.settimeout(CONNECT_SECONDS)
+            conn.connect(path)
+            conn.sendall(payload)
+            conn.shutdown(socket.SHUT_WR)
+            raw = _receive(conn)
+    except OSError as exc:
+        msg = f"cannot reach the forge at {path}: {exc}"
+        raise ClientError(msg) from exc
+    try:
+        reply = json.loads(raw)
+    except ValueError as exc:
+        msg = "the forge reply is not JSON"
+        raise ClientError(msg) from exc
+    if not isinstance(reply, dict):
+        msg = "the forge reply is not a JSON object"
+        raise ClientError(msg)
+    return reply
+
+
+def _run_deferred(argv: list[str]) -> int:
+    """Run a command that the server handed back, in the clone of the run."""
+    try:
+        return subprocess.run(argv, check=False, timeout=DEFERRED_SECONDS).returncode
+    except FileNotFoundError:
+        return SHELL_NOT_FOUND
+    except subprocess.TimeoutExpired:
+        return FAILED
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run one `gh` call through the server.
+
+    Returns:
+        The exit code of the call.
+    """
+    args = list(sys.argv[1:] if argv is None else argv)
+    path = os.environ.get(SOCKET_ENV, DEFAULT_SOCKET)
+    try:
+        reply = call(path, {"argv": args, "inputs": gather(args)})
+    except ClientError as exc:
+        sys.stderr.write(f"gh: {exc}\n")
+        return FAILED
+    sys.stdout.write(str(reply.get("stdout", "")))
+    sys.stderr.write(str(reply.get("stderr", "")))
+    sys.stdout.flush()
+    sys.stderr.flush()
+    code = reply.get("code", FAILED)
+    deferred = reply.get("deferred")
+    if code == 0 and isinstance(deferred, list):
+        for item in deferred:
+            code = _run_deferred([str(part) for part in item])
+            if code != 0:
+                break
+    return code if isinstance(code, int) else FAILED

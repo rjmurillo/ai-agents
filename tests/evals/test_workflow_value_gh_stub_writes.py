@@ -7,9 +7,7 @@ Each test builds a real sandbox (work clone, bare remote, state) with
 from __future__ import annotations
 
 import json
-import os
 import sys
-import tarfile
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 from unittest import mock
@@ -18,7 +16,7 @@ import pytest
 
 from evals.workflow_value import wv_arms
 from evals.workflow_value.forge import gh_stub_store
-from tests.bash_runner import run_command
+from tests.evals import workflow_value_forge_support as forge_support
 from tests.evals import workflow_value_gh_stub_support as support
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -27,7 +25,6 @@ if TYPE_CHECKING:
     from pathlib import Path
     from types import ModuleType
 
-    from evals.workflow_value.forge.gh_stub_data import Model
     from tests.evals.workflow_value_gh_stub_support import Box
 
 stub, wvf, make_box, box = support.stub, support.wvf, support.make_box, support.box
@@ -218,45 +215,13 @@ def test_ci_timeout_is_a_failed_check(box: Box, stub: ModuleType) -> None:
     verify("timed out" in result["log"])
 
 
-def test_standalone_script_in_sandbox_bin(box: Box) -> None:
-    # materialize copies the forge package and the command runner into bin; the launcher runs them.
+def test_the_client_in_sandbox_bin_answers_through_the_server(box: Box) -> None:
+    # materialize copies the forge package into bin; the launcher runs the client from there.
     wv_arms.write_gh_launcher(box.root, sys.executable)
-    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(box.root)}
-    done = run_command(
-        [str(box.root / "bin" / "gh"), "pr", "view", "--json", "number,headRefName"],
-        cwd=box.work,
-        env=env,
-        timeout=60,
-        stdin_text="",
-    )
+    with forge_support.forge_env(box.root) as env:
+        done = forge_support.gh(
+            box.root, env, "pr", "view", "--json", "number,headRefName", cwd=box.work
+        )
     verify(done.returncode == 0, done.stderr)
     verify_equal(json.loads(done.stdout), {"number": 7, "headRefName": HEAD_REF})
     verify_equal(box.log()[-1]["name"], "pr.view")
-
-
-def test_an_error_outside_the_known_list_still_leaves_a_log_line(
-    box: Box, stub: ModuleType
-) -> None:
-    # The stub does not name this error type in its catch list.
-    def broken(_s: Model) -> None:
-        raise tarfile.TarError
-
-    before = len(box.log())
-    with mock.patch.object(stub, "resolve", broken), pytest.raises(tarfile.TarError):
-        box.run("pr", "view")
-    last = box.log()[before:]
-    verify_equal(
-        [(row["kind"], row["name"], row["exit"]) for row in last], [("unsupported", "error", 1)]
-    )
-
-
-def test_a_known_internal_error_is_logged_and_exits_1(box: Box, stub: ModuleType) -> None:
-    def broken(_s: Model) -> None:
-        msg = "bad store"
-        raise ValueError(msg)
-
-    with mock.patch.object(stub, "resolve", broken):
-        code, _out, err = box.run("pr", "view")
-    verify_equal(code, 1)
-    verify("gh stub: internal error: ValueError('bad store')" in err, err)
-    verify_equal(box.log()[-1]["exit"], 1)

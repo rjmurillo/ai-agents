@@ -7,7 +7,7 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from . import wv_relay
+from . import wv_forge_server, wv_relay
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
@@ -20,7 +20,8 @@ class JailSpace(NamedTuple):
 
     `locked` names folders inside `writable` that the run can read and not change.
     `relay` names the host folder of the egress relay. The jail mounts it read-only at
-    `wv_relay.JAIL_DIR`, after the empty `/tmp`.
+    `wv_relay.JAIL_DIR`, after the empty `/tmp`. `forge` names the host folder of the forge
+    server socket. The jail mounts it read-only at `wv_forge_server.JAIL_DIR`.
     """
 
     writable: Path | None = None
@@ -28,6 +29,7 @@ class JailSpace(NamedTuple):
     home: Path | None = None
     locked: tuple[Path, ...] = ()
     relay: Path | None = None
+    forge: Path | None = None
 
 
 def _arm_binds(assets: Assets, arm: str) -> list[Path]:
@@ -244,6 +246,8 @@ def jail_command(argv: list[str], binds: list[Path], space: JailSpace | None = N
         out += ["--tmpfs", path]
     if space.relay is not None:
         out += ["--ro-bind", str(space.relay), wv_relay.JAIL_DIR]
+    if space.forge is not None:
+        out += ["--ro-bind", str(space.forge), wv_forge_server.JAIL_DIR]
     for bind in binds:
         out += ["--ro-bind", str(bind), str(bind)]
     if space.writable is not None:
@@ -257,26 +261,52 @@ def jail_command(argv: list[str], binds: list[Path], space: JailSpace | None = N
     return [*out, "--", *argv]
 
 
+# What the run may read and not change, inside its sandbox, beside `bin` (the forge program).
+# `state` holds the call log, the store, and the CI cache, which the observer and the scorer
+# read (ADR-132 rule 4.2). The bare remote is the work under test, so a push writes it. Its
+# `config` and `hooks` stay read-only, because the host runs git on it. So do `info` and
+# `objects/info`, which can name a second object store (`alternates`) or a graft.
+LOCKED_NAMES = (
+    "bin",
+    "state",
+    "remote.git/config",
+    "remote.git/hooks",
+    "remote.git/info",
+    "remote.git/objects/info",
+)
+
+
+def locked_paths(root: Path) -> tuple[Path, ...]:
+    """Return the paths of `root` that the run jail mounts read-only.
+
+    Returns:
+        The paths of `LOCKED_NAMES` that exist.
+    """
+    return tuple(path for name in LOCKED_NAMES if (path := root / name).exists())
+
+
 def jail(launch: Launch, root: Path, binds: list[Path], home: Path | None = None) -> Launch:
     """Wrap a launch so that it can write only inside `root`. It has no network of its own.
 
-    The jail has its own network namespace (`--unshare-net`) and no resolver. A launch
-    with a relay plan (`launch.relay`) starts behind the in-jail launcher, which is the one
-    route to the provider (ADR-132 rule 4.1). A launch with no plan has no route out.
-    The stand-in forge in `root/bin` stays read-only, so a run cannot change the
-    program that answers `gh`.
+    The jail has its own network namespace (`--unshare-net`) and no resolver. A launch with a
+    relay plan (`launch.relay`) starts behind the in-jail launcher, which is the one route to
+    the provider (ADR-132 rule 4.1). A launch with no plan has no route out. A launch with a
+    forge plan (`launch.forge`) reaches the forge server through its socket. The jail holds
+    no record of the forge: `state` and the `config` and `hooks` of the bare remote are
+    read-only (`LOCKED_NAMES`), and the stand-in forge program in `root/bin` is too, so a run
+    cannot change the program that answers `gh` or what the observer reads.
 
     Returns:
         The launch with the jailed argv.
     """
-    locked = tuple(path for path in (root / "bin",) if path.is_dir())
     plan = launch.relay
     space = JailSpace(
         writable=root,
         chdir=root / "work",
         home=home,
-        locked=locked,
+        locked=locked_paths(root),
         relay=plan.folder if plan else None,
+        forge=launch.forge.folder if launch.forge else None,
     )
     argv = launch.argv if plan is None else [*plan.prefix(), *launch.argv]
     return launch._replace(argv=jail_command(argv, binds, space))

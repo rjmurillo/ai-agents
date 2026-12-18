@@ -20,6 +20,7 @@ import pytest
 from evals.workflow_value import wv_arms
 from evals.workflow_value.forge import gh_stub_store
 from tests.bash_runner import run_command
+from tests.evals import workflow_value_forge_support as forge_support
 from tests.evals import workflow_value_gh_stub_support as support
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -191,23 +192,19 @@ def test_stub_call_during_a_held_lock_fails_and_leaves_the_store_alone(
     verify_equal([row["name"] for row in last], ["pr.comment"])
 
 
-def test_parallel_stub_processes_lose_no_write(box: Box) -> None:
+def test_parallel_served_calls_lose_no_write(box: Box) -> None:
     wv_arms.write_gh_launcher(box.root, sys.executable)
-    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(box.root)}
     bodies = [f"parallel comment {i}" for i in range(8)]
+    with forge_support.forge_env(box.root) as env:
 
-    def comment(body: str) -> int:
-        done = run_command(
-            [str(box.root / "bin" / "gh"), "pr", "comment", "7", "--body", body],
-            cwd=box.work,
-            env=env,
-            timeout=120,
-            stdin_text="",
-        )
-        return done.returncode
+        def comment(body: str) -> int:
+            done = forge_support.gh(
+                box.root, env, "pr", "comment", "7", "--body", body, cwd=box.work
+            )
+            return done.returncode
 
-    with ThreadPoolExecutor(max_workers=len(bodies)) as pool:
-        codes = list(pool.map(comment, bodies))
+        with ThreadPoolExecutor(max_workers=len(bodies)) as pool:
+            codes = list(pool.map(comment, bodies))
     verify_equal(codes, [0] * len(bodies))
     saved = json.loads((box.root / "state" / "store.json").read_text(encoding="utf-8"))
     verify_equal(sorted(c["body"] for c in saved["pr_comments"]), sorted(bodies))

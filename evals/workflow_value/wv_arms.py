@@ -39,6 +39,7 @@ from .wv_types import HarnessError
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from .wv_forge_server import ForgePlan
     from .wv_relay import RelayPlan
 
 # `Assets` and `build_assets` live in `wv_assets.py`, the jail in `wv_jail.py`, and the
@@ -84,6 +85,7 @@ class Launch(NamedTuple):
     stdin: str | None
     plugin_root: str | None
     relay: RelayPlan | None = None
+    forge: ForgePlan | None = None
 
 
 class RunSpec(NamedTuple):
@@ -102,14 +104,18 @@ class RunSpec(NamedTuple):
 
 
 def write_gh_launcher(root: Path, python: str) -> None:
-    """Write `<root>/bin/gh`, which runs the stub copy beside it."""
+    """Write `<root>/bin/gh`, the client of the forge server, which runs from the copy beside it.
+
+    The client holds no record. It sends each call to the server on the host, over the socket
+    that the jail mounts (`wv_forge_server.JAIL_DIR`).
+    """
     launcher = root / "bin" / "gh"
     launcher.write_text(
         f"#!{python}\n"
         "import os\nimport sys\n"
         "sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))\n"
-        "from forge import gh_stub\n"
-        "sys.exit(gh_stub.main())\n",
+        "from forge import gh_client\n"
+        "sys.exit(gh_client.main())\n",
         encoding="utf-8",
     )
     launcher.chmod(0o755)

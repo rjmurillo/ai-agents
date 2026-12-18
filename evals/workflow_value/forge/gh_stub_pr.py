@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import proc
+from . import gh_stub_remote, proc
 from .gh_stub_data import Model, edit_pr, state_matches
 from .gh_stub_io import EVENT, POS_TOKEN
 from .gh_stub_store import VIEWER, git, ts
@@ -193,10 +193,17 @@ def _noted(kind: str, out: str) -> Callable[[Model], int]:
 def _pr_checkout(s: Model) -> int:
     """Check out the pull request branch in the work clone and pass on what git prints.
 
+    A served call never touches the clone: it asks the client to run git in the jail.
+
     Returns:
-        The exit code of git.
+        The exit code of git, or 0 when the client runs it.
     """
-    done = proc.run(["git", "checkout", s.facts.ref], Path.cwd(), dict(os.environ), limit=60)
+    argv = ["git", "checkout", s.facts.ref]
+    remote = gh_stub_remote.ACTIVE
+    if remote is not None:
+        remote.defer(argv)
+        return 0
+    done = proc.run(argv, Path.cwd(), dict(os.environ), limit=60)
     sys.stdout.write(done.stdout)
     sys.stderr.write(done.stderr)
     return done.returncode

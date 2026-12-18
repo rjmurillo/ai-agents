@@ -14,7 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import proc
+from . import gh_stub_remote, proc
 from .gh_stub_args import Doc, Json, jq
 from .gh_stub_state import Store
 from .gh_stub_store import Req, StubError
@@ -98,6 +98,17 @@ class Console(Store):
         return self.err(f"gh: {exc} (HTTP {exc.status})" if exc.status else f"gh stub: {exc}")
 
     def read_text(self, p: str) -> str:
+        """Return the text of the file `p`, `-` for standard input.
+
+        A served call (`gh_stub_remote.ACTIVE`) reads only what the client sent. A plain call
+        reads the file, and only inside the sandbox or the temp folder.
+
+        Raises:
+            StubError: When the file is outside the allowed folders or cannot be read.
+        """
+        remote = gh_stub_remote.ACTIVE
+        if remote is not None:
+            return self._read_sent(remote, p)
         path = (Path.cwd() / p).resolve()
         # The jail gives a private temp folder, so a body file may sit there.
         roots = (self.facts.root.resolve(), Path(tempfile.gettempdir()).resolve())
@@ -106,6 +117,14 @@ class Console(Store):
             raise StubError(msg)
         try:
             return sys.stdin.read() if p == "-" else path.read_text(encoding="utf-8")
+        except OSError as exc:
+            msg = f"open {p}: {exc.strerror}"
+            raise StubError(msg) from exc
+
+    @staticmethod
+    def _read_sent(remote: gh_stub_remote.Remote, p: str) -> str:
+        try:
+            return remote.read(p)
         except OSError as exc:
             msg = f"open {p}: {exc.strerror}"
             raise StubError(msg) from exc

@@ -15,6 +15,7 @@ import pytest
 from evals.workflow_value import wv_fixture_run, wv_jail
 from evals.workflow_value.forge import check_runner, gh_stub, gh_stub_store
 from tests.evals import workflow_value_gh_stub_support as support
+from tests.evals.workflow_value_forge_support import CHECK_PROBE
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -119,23 +120,6 @@ def _jail_wrap(folder_binds: list[Path]) -> check_runner.Wrap:
     return wrap
 
 
-PROBE = """
-import os, socket, sys
-out = {}
-def tried(name, fn):
-    try:
-        fn(); out[name] = "ok"
-    except OSError as exc:
-        out[name] = type(exc).__name__
-tried("write_here", lambda: open("here.txt", "w").close())
-tried("write_etc", lambda: open("/etc/wv-probe", "w").close())
-tried("write_usr", lambda: open("/usr/wv-probe", "w").close())
-tried("connect", lambda: socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=2))
-tried("resolve", lambda: socket.getaddrinfo("example.com", 80))
-import json; print(json.dumps(out))
-"""
-
-
 @NEEDS_BWRAP
 def test_a_jailed_check_writes_only_its_folder_and_has_no_network(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -150,7 +134,7 @@ def test_a_jailed_check_writes_only_its_folder_and_has_no_network(
     try:
         done = check_runner.run_check(
             folder,
-            ["python", "-c", PROBE, str(port)],
+            ["python", "-c", CHECK_PROBE, str(port)],
             SYSTEM_PYTHON,
             limit=30,
             wrap=_jail_wrap([]),
