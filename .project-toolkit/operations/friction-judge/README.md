@@ -155,6 +155,10 @@ uv run --frozen python -m scripts.friction_judge record --run-dir "$RUN" --scan-
 
 `record` refuses a `filing.json` that a dry run wrote, or one with an issue
 still unlabeled (exit 1), so a cycle never records findings it did not file.
+When `record` exits 3 (GitHub failed), the runner runs the same `record`
+command again in the same run directory, up to three times. If it still
+exits 3, the runner disables the schedule and stops: a failed ledger write may
+hold an abort, so the loop fails closed until someone checks the ledger.
 `record` prints the decision. On `lower_cadence` or `reset_cadence`, the runner
 updates the schedule interval to `decision.cadence_minutes`. On `abort`, it
 disables the schedule.

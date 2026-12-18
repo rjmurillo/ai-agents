@@ -10,8 +10,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict, Unpack
 
-from scripts.friction_judge import ledger, scorers, sources
-from scripts.friction_judge.filing import FileOptions, Filer, open_keys, private_file
+from scripts.friction_judge import abort, ledger, scorers, sources
+from scripts.friction_judge.filing import FileOptions, Filer, private_file
 from scripts.friction_judge.findings import Finding, read_findings, write_findings
 from scripts.friction_judge.github_io import REPO_ROOT, GitHub, GitHubError
 from scripts.friction_judge.ledger import find_ledger, ledger_history
@@ -40,7 +40,6 @@ LEDGER_BODY = (
     "Nobody needs to read this issue.\n"
 )
 _SLUG_UNSAFE = re.compile(r"[^A-Za-z0-9]")
-ABORT_KEY = "judge:abort"
 SOURCE_NAMES = ("hub", "actions", "transcripts")
 
 
@@ -180,7 +179,8 @@ def scan(
     actions_read = sources.read_actions(config, gh, starts["actions"], end)
     transcripts_read = sources.read_transcripts(config, env, starts["transcripts"], end)
     found = [*hub_read.findings, *actions_read.findings, *transcripts_read.findings]
-    samples = _sample(config, transcripts_read.files, found, run_dir, (start, end))
+    window = (starts["transcripts"], end)
+    samples = _sample(config, transcripts_read.files, found, run_dir, window)
     meta: ScanMeta = {
         "window_start": iso_z(start),
         "window_end": iso_z(end),
@@ -344,14 +344,8 @@ def _write_ledger(
     number = found_ledger[0] if found_ledger else _create_ledger(config, gh, run_dir)
     gh.comment(number, private_file(run_dir / "cycle.md", ledger.render_record(current)))
     if current["decision"]["action"] == "abort":
-        current["abort_issue"] = _file_abort(config, gh, run_dir, current, number)
+        current["abort_issue"] = abort.file_abort(config, gh, run_dir, current, number)
     return number
-
-
-def _tokens_text(tokens: int | None) -> str:
-    if tokens is None:
-        return "unmeasured (no transcript of this run on the host)"
-    return f"{tokens} tokens"
 
 
 def _create_ledger(config: Config, gh: GitHub, run_dir: Path) -> int:
@@ -396,7 +390,7 @@ def _commit(
     history = ledger_history(gh, found_ledger)
     committed = _committed(history, current)
     if found_ledger and committed and not dry_run:
-        return _finish_committed(config, gh, run_dir, committed, found_ledger[0])
+        return abort.finish_committed(config, gh, run_dir, committed, found_ledger[0])
     current["decision"] = ledger.decide(history, current, config["cadence"])
     if not dry_run:
         current["ledger_issue"] = _write_ledger(config, gh, run_dir, current, found_ledger)
@@ -426,55 +420,6 @@ def _committed(history: list[CycleRecord], current: CycleRecord) -> CycleRecord 
     return next(
         (r for r in reversed(history) if (r["window_start"], r["window_end"]) == window), None
     )
-
-
-def _finish_committed(
-    config: Config, gh: GitHub, run_dir: Path, committed: CycleRecord, ledger_number: int
-) -> CycleRecord:
-    # A retry returns the decision the ledger holds and posts no second record.
-    # An abort whose issue the earlier call did not file gets its issue now.
-    committed["ledger_issue"] = ledger_number
-    aborted = committed["decision"]["action"] == "abort"
-    if aborted and ABORT_KEY not in open_keys(gh, config["label"]):
-        committed["abort_issue"] = _file_abort(config, gh, run_dir, committed, ledger_number)
-    return committed
-
-
-def _file_abort(
-    config: Config, gh: GitHub, run_dir: Path, current: CycleRecord, ledger_number: int
-) -> int:
-    decision = current["decision"]
-    cycle_id = current["cycle_id"]
-    lines = [
-        f"<!-- friction-key: {ABORT_KEY} -->",
-        f"The friction judge stopped at cycle {cycle_id}: {decision['reason']}.",
-        "",
-        "## Evidence",
-        "",
-        f"- Scan window: {current['window_start']} to {current['window_end']}",
-        *[
-            f"- Source `{name}`: {state} ({cycle_id})"
-            for name, state in sorted(current["sources"].items())
-        ],
-        f"- Scan cost: {_tokens_text(current['scan_tokens'])} ({cycle_id})",
-        (f"- Token-measured friction this cycle: {current['friction_tokens']} tokens ({cycle_id})"),
-        "",
-        "## Recovery",
-        "",
-        "The scheduled run disables its schedule after it files this issue.",
-        f"`scan` refuses to run while the last record on ledger #{ledger_number} is an abort.",
-        f"Fix the cause, close this issue, close ledger #{ledger_number}, and enable the",
-        "schedule again. The next cycle opens a new ledger and starts a new history.",
-    ]
-    body = private_file(run_dir / "abort.md", "\n".join(lines) + "\n")
-    created = gh.new_issue(
-        title=f"friction(judge): the friction judge aborted: {decision['reason']}"[:240],
-        body_file=body,
-        labels=[config["label"]],
-        blocked_by="The friction judge loop, which stops until the cause is fixed",
-        signal=decision["reason"],
-    )
-    return int(created["number"])
 
 
 def default_run_dir() -> Path:

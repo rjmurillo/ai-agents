@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING, override
 
 import pytest
 
-from scripts.friction_judge import cycle, ledger
-from scripts.friction_judge.github_io import GitHubError
+from scripts.friction_judge import cycle, ledger, scorers
+from scripts.friction_judge.github_io import GitHubError, LabelError
 from tests.friction_judge.fake_github import (
     CONFIG,
     LEDGER_TITLE,
@@ -17,6 +17,7 @@ from tests.friction_judge.fake_github import (
     FakeGitHub,
     UnlabeledGitHub,
     cycle_record,
+    ledger_issue,
     secret_file,
 )
 from tests.lib.expectations import expect, expect_equal
@@ -25,7 +26,13 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from scripts.friction_judge.schema import CycleRecord, FilingPlan, ScriptData
+    from scripts.friction_judge.schema import (
+        CycleRecord,
+        FilingPlan,
+        SampleRow,
+        ScorerConfig,
+        ScriptData,
+    )
 
 NOW = datetime(2026, 12, 18, tzinfo=UTC)
 ABORT_TOKENS = 999
@@ -55,6 +62,42 @@ class AbortIssueDown(FakeGitHub):
         return super().new_issue(
             title=title, body_file=body_file, labels=labels, blocked_by=blocked_by, signal=signal
         )
+
+
+class AbortUnlabeled(FakeGitHub):
+    # Creates the abort issue but cannot label it while ``labels_down``.
+    def __init__(self) -> None:
+        super().__init__()
+        self.labels_down = True
+
+    @override
+    def new_issue(
+        self,
+        *,
+        title: str,
+        body_file: Path,
+        labels: Sequence[str],
+        blocked_by: str,
+        signal: str,
+    ) -> ScriptData:
+        aborting = self.labels_down and "aborted" in title
+        created = super().new_issue(
+            title=title,
+            body_file=body_file,
+            labels=[] if aborting else labels,
+            blocked_by=blocked_by,
+            signal=signal,
+        )
+        if aborting:
+            message = "labels down"
+            raise LabelError(int(created["number"]), message)
+        return created
+
+    @override
+    def set_labels(self, number: int, labels: Sequence[str]) -> None:
+        if self.labels_down:
+            raise LabelError(number, "labels down")
+        super().set_labels(number, labels)
 
 
 def _file(gh: FakeGitHub, run_dir: Path, *, dry_run: bool = False) -> FilingPlan:
@@ -175,3 +218,46 @@ def test_an_abort_is_recorded_before_its_issue_is_filed(run_dir: Path, tmp_path:
     cycle.record(CONFIG, gh, run_dir, scan_tokens=ABORT_TOKENS, now=NOW)
     expect_equal(len(_abort_issues(gh)), 1)
     expect_equal(len(_records(gh, number)), 2)
+
+
+def test_an_unlabeled_abort_issue_is_labeled_on_retry_not_filed_again(run_dir: Path) -> None:
+    gh = AbortUnlabeled()
+    _ledger_with_cheap_prior(gh, run_dir)
+    _file(gh, run_dir)
+    with pytest.raises(cycle.CycleError):
+        cycle.record(CONFIG, gh, run_dir, scan_tokens=ABORT_TOKENS, now=NOW)
+    [first] = _abort_issues(gh)
+
+    gh.labels_down = False
+    retried = cycle.record(CONFIG, gh, run_dir, scan_tokens=ABORT_TOKENS, now=NOW)
+    expect_equal(_abort_issues(gh), [first])
+    expect_equal(retried["abort_issue"], first)
+    expect_equal(gh.issues[first]["labels"], [CONFIG["label"]])
+
+
+def test_the_scorer_reads_sessions_from_the_transcript_catch_up_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    down = {"hub": "ok", "actions": "ok", "transcripts": "unavailable: x"}
+    missed = cycle_record(
+        window_start="2026-12-16T00:00:00Z",
+        window_end="2026-12-17T00:00:00Z",
+        sources=down,
+        decision={"action": "continue", "cadence_minutes": 360, "reason": "no rule fired"},
+    )
+    gh = ledger_issue({"author": "judge", "body": ledger.render_record(missed)})
+    starts: list[str] = []
+
+    def record_start(
+        _samples: list[tuple[Path, str]],
+        _run_dir: Path,
+        start: str,
+        _end: str,
+        _scorer: ScorerConfig,
+    ) -> list[SampleRow]:
+        starts.append(start)
+        return []
+
+    monkeypatch.setattr(scorers, "write_samples", record_start)
+    cycle.scan(CONFIG, gh, tmp_path, NOW, {})
+    expect_equal(starts, ["2026-12-16T00:00:00"] * len(CONFIG["scorers"]))
