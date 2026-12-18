@@ -176,9 +176,10 @@ class GitHub:
 
         Raises:
             LabelError: The issue exists but the labels did not apply:
-                ``set_labels`` failed, or the create timed out and the candidate
-                carries the marker or its body could not be read. A retry
-                passes the number to ``label_owned``.
+                ``set_labels`` failed, ``new_issue.py`` failed after it created the
+                issue (its envelope carries ``Data.issue_number``), or the create
+                timed out and the candidate carries the marker or its body could
+                not be read. A retry passes the number to ``label_owned``.
             GitHubError: No issue was created, or a timeout candidate does not
                 carry the marker and so cannot be shown to be this issue.
         """
@@ -200,6 +201,12 @@ class GitHub:
                 *milestone_args,
             )
         except GitHubError as exc:
+            created_number = exc.data.get("issue_number")
+            if isinstance(created_number, int) and not isinstance(created_number, bool):
+                # new_issue.py created this issue, then a later step failed. The number is
+                # authoritative, so no marker check is needed. The retry labels it.
+                message = f"issue #{created_number} exists without labels: {exc}"
+                raise LabelError(created_number, message) from exc
             candidate = exc.data.get("existing_issue")
             if not (candidate and str(candidate.get("number", "")).isdigit()):
                 raise

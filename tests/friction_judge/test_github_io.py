@@ -194,6 +194,33 @@ def test_a_timeout_candidate_is_not_reused_for_a_body_without_a_marker(body: Pat
     expect(not isinstance(caught.value, LabelError), "an unmarked candidate was reused")
 
 
+def test_a_post_create_failure_keeps_the_created_issue_number(body: Path) -> None:
+    failed: Envelope = cast(
+        "Envelope",
+        {
+            "Success": False,
+            "Error": "created but label application failed",
+            "Data": {"issue_number": 91, "url": "https://github.com/o/r/issues/91"},
+        },
+    )
+    run = RecordingRunner({"new_issue.py": (3, failed)})
+    with pytest.raises(LabelError) as caught:
+        _new_issue(_github(run), body, ["friction"])
+    expect_equal(caught.value.number, 91)
+    expect_equal(len(run.calls), 1)
+
+
+@pytest.mark.parametrize("number", ["91", True, None, 0.5])
+def test_a_non_integer_issue_number_is_not_recovered(body: Path, number: object) -> None:
+    failed: Envelope = cast(
+        "Envelope", {"Success": False, "Error": "boom", "Data": {"issue_number": number}}
+    )
+    run = RecordingRunner({"new_issue.py": (3, failed)})
+    with pytest.raises(GitHubError) as caught:
+        _new_issue(_github(run), body, ["friction"])
+    expect(not isinstance(caught.value, LabelError), "a malformed number was recovered")
+
+
 def test_title_signal_and_body_leave_without_home_directories(body: Path) -> None:
     run = RecordingRunner({"new_issue.py": _ok({"number": 1})})
     _new_issue(_github(run), body, [])
