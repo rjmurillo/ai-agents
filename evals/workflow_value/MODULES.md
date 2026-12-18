@@ -44,7 +44,7 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 | `forge/gh_stub_mutations.py` | The GraphQL mutations and their input parsing |
 | `forge/atomic.py` | The one atomic file write (temp file, then rename), used by the harness and the forge |
 | `forge/archive.py` | Tar extraction with a path check on every member |
-| `forge/proc.py` | The one place that starts a process. It runs each command under coreutils `timeout` through the repository's shared runner `tests/bash_runner.py` |
+| `forge/proc.py` | The one place that starts a process. It runs each command under coreutils `timeout` through `forge/runner.py` |
 
 ## Arms and jail
 
@@ -95,6 +95,7 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 |---|---|
 | `wv_pipeline.py` | The `confirm-models`, `judge`, `rows`, `calibrate`, and `spread` commands |
 | `wv_pipeline_models.py` | Joins attempts to the provider log and voids the foreign ones |
+| `wv_served.py` | Builds `served.json` for `confirm-models` from a hub log export, and lists the session ids of a run folder |
 | `wv_pipeline_rows.py` | Builds the compact scored rows and writes `runs.jsonl` |
 | `wv_pipeline_spread.py` | The `spread` command |
 | `wv_calibrate.py` | The calibration of the rubric: reference and swapped deliverables through the judge |
