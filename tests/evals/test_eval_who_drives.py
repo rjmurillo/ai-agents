@@ -133,6 +133,7 @@ def _cli_result(result: str, cost: float | None = 0.01) -> JsonObject:
         "output_tokens": 10,
         "wall_s": 1.0,
         "trace": {"failed_or_denied_calls": 0, "repeated_calls": 0, "cost_usd": cost},
+        "stream": '{"type": "result"}\n',
     }
 
 
@@ -551,8 +552,58 @@ def test_full_mocked_run_writes_every_cell_and_resumes_without_repeats(
     scores = {(r["score"]["f1"], r["wrong_turns"]) for r in records}
     _expect_equal(scores, {(1.0, 0)}, "f1 and wrong turns")
     _expect_equal(wd.main(args), 0, "resume exit")
-    _expect("lock removed", ok=not (tmp_path / "runs" / "r1" / "runs.lock").exists())
+    run_dir = tmp_path / "runs" / "r1"
+    _expect("lock removed", ok=not (run_dir / "runs.lock").exists())
+    _expect("in-flight marker removed", ok=not (run_dir / wd.IN_FLIGHT_FILE).exists())
+    traces = {r["trace_file"] for r in records}
+    _expect_equal(len(traces), len(records), "one trace file per cell")
+    _expect("no stream in records", ok=all("stream" not in r for r in records))
+    first = (run_dir / records[0]["trace_file"]).read_text(encoding="utf-8")
+    _expect_in('"type": "result"', first, "trace content")
     _expect_equal(len(path.read_text(encoding="utf-8").splitlines()), len(records), "no repeats")
+
+
+def _interrupt(_command: list[str], _checkout: Path) -> JsonObject:
+    raise KeyboardInterrupt
+
+
+def test_an_interrupted_cell_leaves_its_marker_and_blocks_resume(
+    clone: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(wd, "invoke_cli", _interrupt)
+    args = _run_args(clone, tmp_path, "--ceiling-usd", "5", "--condition", "no_skill")
+    with pytest.raises(KeyboardInterrupt):
+        wd.main(args)
+    run_dir = tmp_path / "runs" / "r1"
+    marker = json.loads((run_dir / wd.IN_FLIGHT_FILE).read_text(encoding="utf-8"))
+    _expect_equal((marker["condition"], marker["rep"]), ("no_skill", 0), "marker cell")
+    _expect("lock released", ok=not (run_dir / "runs.lock").exists())
+    monkeypatch.setattr(wd, "invoke_cli", _refuse_model_call)
+    _expect_equal(wd.main(args), 2, "resume exit")
+
+
+class _InterruptedChild:
+    pid = 0
+
+    @staticmethod
+    def communicate(**_kwargs: float) -> tuple[str, str]:
+        raise KeyboardInterrupt
+
+
+def test_invoke_cli_kills_the_process_group_on_interrupt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    killed: list[_InterruptedChild] = []
+    child = _InterruptedChild()
+
+    def popen(*_args: str, **_kwargs: str) -> _InterruptedChild:
+        return child
+
+    monkeypatch.setattr(wd.process, "Popen", popen)
+    monkeypatch.setattr(wd, "kill_group", killed.append)
+    with pytest.raises(KeyboardInterrupt):
+        wd.invoke_cli(["claude"], tmp_path)
+    _expect_equal(killed, [child], "killed child")
 
 
 # ---------------------------------------------------------------- wrong turns

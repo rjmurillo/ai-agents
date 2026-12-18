@@ -36,6 +36,11 @@ Guards on `run`:
       A cell whose cost the CLI does not report also stops the run, and a
       resume refuses until that record has a cost.
     - One writer per run id: a lock file next to runs.jsonl (exit 2 if held).
+    - Before each cell, `run` writes in_flight.json naming it, and removes it
+      after the record. A resume refuses (exit 2) while the file exists.
+    - Ctrl+C kills the CLI's process group before the runner exits.
+    - Each cell's raw stream-json goes to `<RUN_ID>/traces/`, and the record
+      names it in `trace_file`.
     - A checkout that holds the tasks file, or whose refs reach a commit that
       touched it, is refused (exit 2). Use a standalone clone at base_commit.
     - The checkout HEAD must equal the tasks file base_commit, with no local
@@ -60,8 +65,8 @@ Exit codes:
     1 logic (a cell errored, the ceiling stopped the run, a cost was not
       reported, or `score` found an errored or incomplete matrix)
     2 config (bad tasks file, gold exposure, HEAD not base_commit, local
-      changes, a held lock, a resume with unknown cost, bad ceiling,
-      unreadable or confounded runs)
+      changes, a held lock, an in-flight marker, a resume with unknown cost,
+      bad ceiling, unreadable or confounded runs)
     3 external (Claude CLI missing, or git HEAD unreadable)
     4 auth (a metered credential is set, or no claude.ai subscription login)
 """
@@ -80,7 +85,7 @@ import sys
 import time
 from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 _EVAL_DIR = Path(__file__).resolve().parent
 if str(_EVAL_DIR) not in sys.path:
@@ -138,6 +143,9 @@ ISOLATION_ARGS = (
 AGENT_BUILTIN_TOOLS = "Read,Grep,Glob,Bash"
 # Task fields that only score reads. A change to them does not change a run.
 GOLD_FIELDS = ("gold", "gold_derivation")
+# Run-directory names: the raw stream per cell, and the cell that is running now.
+TRACES_DIR = "traces"
+IN_FLIGHT_FILE = "in_flight.json"
 # Changed paths named in a dirty-checkout refusal.
 SHOWN_CHANGES = 5
 
@@ -479,6 +487,8 @@ def _completed_record(stdout: str, stderr: str, returncode: int, elapsed: float)
     trace = scan_trace(stdout)
     failed = not facts.completed or returncode != 0
     record: JsonObject = {
+        # The raw stream-json events. `run` writes them to traces/ and drops them here.
+        "stream": stdout,
         "result": facts.final_text,
         # The model names the API responses carry; `score` refuses runs whose sets differ.
         "observed_models": list(facts.models),
@@ -527,7 +537,11 @@ def invoke_cli(command: list[str], checkout: Path) -> JsonObject:
         failure: JsonObject = failure_record(
             "timeout", time.monotonic() - started, None, exc.stderr
         )
-        return failure | {"observed_models": [], "trace": dict(EMPTY_TRACE)}
+        return failure | {"observed_models": [], "trace": dict(EMPTY_TRACE), "stream": ""}
+    except BaseException:
+        # The CLI runs in its own session, so Ctrl+C does not reach it. Stop it here.
+        kill_group(child)
+        raise
     return _completed_record(stdout, stderr, child.returncode, time.monotonic() - started)
 
 
@@ -902,12 +916,47 @@ def _resume_problem(prior: list[JsonObject], current: JsonObject) -> str | None:
     return f"the runs file already holds other runs: {confound}" if confound else None
 
 
+def _record_cell(
+    args: argparse.Namespace, checkout: Path, data: JsonObject, out: TextIO, base: JsonObject
+) -> JsonObject:
+    """Run one cell between an in-flight marker and its record.
+
+    The marker names the cell before the CLI starts. It goes away only after
+    the record is written, so a run that dies mid-cell leaves it behind, and
+    the next resume refuses until the operator reconciles that spend.
+
+    Returns:
+        The record written to runs.jsonl.
+    """
+    run_dir = Path(args.runs_root) / args.run_id
+    marker = run_dir / IN_FLIGHT_FILE
+    marker.write_text(json.dumps(base) + "\n", encoding="utf-8")
+    task = next(t for t in data["tasks"] if t["id"] == base["task"])
+    record = base | run_cell(checkout, data, task, base["condition"], args.model)
+    trace = Path(TRACES_DIR) / f"{base['condition']}__{base['task']}__rep{base['rep']}.jsonl"
+    (run_dir / trace).parent.mkdir(exist_ok=True)
+    (run_dir / trace).write_text(record.pop("stream", ""), encoding="utf-8")
+    record["trace_file"] = trace.as_posix()
+    out.write(json.dumps(record) + "\n")
+    out.flush()
+    marker.unlink()
+    return record
+
+
 def _run_locked(
     args: argparse.Namespace, checkout: Path, data: JsonObject, head: str, out_path: Path
 ) -> int:
     tasks, conditions = _selection(args, data)
     prior = _prior_records(out_path)
     identity = {"model": args.model, "checkout_head": head, "inputs_sha": inputs_sha(data)}
+    marker = out_path.with_name(IN_FLIGHT_FILE)
+    if marker.exists():
+        print(
+            f"ERROR: {marker} names a cell that started and has no record, so it may "
+            "have billed. Check the account usage, then remove the file to resume.",
+            file=sys.stderr,
+        )
+        return 2
     if problem := _resume_problem(prior, identity):
         print(f"ERROR: {out_path}: {problem}", file=sys.stderr)
         return 2
@@ -922,10 +971,7 @@ def _run_locked(
                     f"${args.ceiling_usd:.2f} ceiling. Completed records stay in {out_path}."
                 )
             cell = {"run_id": args.run_id, "condition": condition, "task": task["id"]}
-            record = cell | {"rep": rep} | identity
-            record |= run_cell(checkout, data, task, condition, args.model)
-            out.write(json.dumps(record) + "\n")
-            out.flush()
+            record = _record_cell(args, checkout, data, out, cell | {"rep": rep} | identity)
             _print_cell(record)
             errored = errored or record["is_error"]
             if record["cost_usd"] is None:

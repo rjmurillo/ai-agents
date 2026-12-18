@@ -156,6 +156,15 @@ silent model fallback also counts as mixed models.
   resumes and skips the recorded cells. A resume refuses (exit 2) while a
   record has no cost: set its `cost_usd` from the account usage, or use a new
   run id.
+- Before each cell, `run` writes `runs/<RUN_ID>/in_flight.json` naming the
+  cell, and removes it after the record is written. If the run dies mid-cell,
+  the file stays, and a resume refuses (exit 2): that cell may have billed.
+  Check the account usage, then remove the file.
+- Ctrl+C kills the CLI's whole process group before the runner exits, so no
+  model call keeps running after you stop the run.
+- Each cell writes its raw stream-json events to
+  `runs/<RUN_ID>/traces/<condition>__<task>__rep<N>.jsonl`, and the record
+  names the file in `trace_file`. The smoke checks below read these files.
 - One writer per run id: `run` holds `runs/<RUN_ID>/runs.lock` for the whole
   run and refuses (exit 2) when the file exists. If a crash leaves the lock,
   remove it only when no run is active.
@@ -198,8 +207,12 @@ python3 scripts/eval/eval_who_drives.py run --checkout ~/src/who-drives-clone \
   --run-id smoke --task T1-commands-context --reps 1 --ceiling-usd 2
 ```
 
-The smoke run runs T1, because its fixed pipeline step calls `claims`. It
-must confirm these things before a scored run:
+The smoke run runs T1, because its fixed pipeline step calls `claims`. Read
+the stream files in `runs/smoke/traces/` (the `init` event lists the tools
+and MCP servers the CLI loaded). Use a new run id for each smoke retry, such
+as `smoke-2`: the same run id resumes and skips every recorded cell. Keep the
+earlier runs to compare. The smoke run must confirm these things before a
+scored run:
 
 - The stream-json fields that `wrong_turns` reads: `tool_use` blocks,
   `tool_result` blocks with `is_error` and `tool_use_id`, and
@@ -232,6 +245,6 @@ python3 scripts/eval/eval_who_drives.py score --run-id <RUN_ID>
 |---|---|
 | 0 | ok |
 | 1 | A cell errored, the ceiling stopped the run, a cost was missing, or `score` found errors or a gap |
-| 2 | Bad tasks file, gold exposure, HEAD not `base_commit`, local changes, a held lock, a resume with unknown cost, bad ceiling, or unreadable or confounded runs |
+| 2 | Bad tasks file, gold exposure, HEAD not `base_commit`, local changes, a held lock, an in-flight marker, a resume with unknown cost, bad ceiling, or unreadable or confounded runs |
 | 3 | Claude CLI missing, or git HEAD unreadable |
 | 4 | A metered credential is set, or `claude auth status` reports no claude.ai subscription login |
