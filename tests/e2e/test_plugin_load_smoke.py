@@ -95,11 +95,13 @@ agent-copilot smoke leg was deleted.
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -396,13 +398,72 @@ def _copilot_probe_env() -> dict[str, str]:
     }
 
 
+_SESSION_STOP_SECONDS = 10.0
+
+
+def _session_alive(pgid: int) -> bool:
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def _stop_session(pgid: int) -> None:
+    """Stop and wait out every process left in the CLI's process group (issue #8213).
+
+    The CLI exits before the project MCP servers it started (Serena) finish their
+    own shutdown, and they keep writing into the disposable HOME. Cleanup of that
+    HOME then fails with ``Directory not empty``. SIGTERM first, SIGKILL after
+    ``_SESSION_STOP_SECONDS``.
+    """
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        if not _session_alive(pgid):
+            return
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(pgid, sig)
+        deadline = time.monotonic() + _SESSION_STOP_SECONDS
+        while _session_alive(pgid) and time.monotonic() < deadline:
+            time.sleep(0.05)
+
+
+def _run_cli_in_own_session(
+    args: list[str], *, timeout: int, cwd: Path | None, env: Mapping[str, str]
+) -> subprocess.CompletedProcess[str]:
+    """Run ``args`` as a session leader and stop its whole group before returning."""
+    proc = subprocess.Popen(
+        args,
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        encoding="utf-8",
+        errors="replace",
+        env=dict(env),
+        start_new_session=True,
+    )
+    try:
+        try:
+            stdout, stderr = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            proc.kill()
+            stdout, stderr = proc.communicate()
+            raise subprocess.TimeoutExpired(args, timeout, output=stdout, stderr=stderr) from exc
+    finally:
+        _stop_session(proc.pid)
+    return subprocess.CompletedProcess(args, proc.returncode, stdout, stderr)
+
+
 def _run_cli(
     args: list[str],
     *,
     timeout: int,
     cwd: Path | None = None,
     env: Mapping[str, str] | None = None,
+    own_session: bool = False,
 ) -> subprocess.CompletedProcess[str]:
+    if own_session and hasattr(os, "killpg"):
+        clean = _clean_env() if env is None else env
+        return _run_cli_in_own_session(args, timeout=timeout, cwd=cwd, env=clean)
     return subprocess.run(
         args,
         cwd=cwd,
@@ -1365,6 +1426,7 @@ def test_claude_analyst_makes_a_live_github_mcp_read() -> None:
                 cwd=REPO_ROOT,
                 timeout=_CLI_TIMEOUT_SECONDS,
                 env=env,
+                own_session=True,
             )
     except subprocess.TimeoutExpired as exc:
         _skip_or_fail_claude_timeout("claude live github MCP probe", exc)
@@ -2164,6 +2226,24 @@ def _fake_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str) -> Pat
 
 
 _posix_only = pytest.mark.skipif(sys.platform == "win32", reason="fake CLI is a POSIX shell script")
+
+
+@_posix_only
+def test_own_session_stops_a_child_that_outlives_the_cli(tmp_path: Path) -> None:
+    """A child that keeps running after the CLI exits is stopped before return (issue #8213)."""
+    late = tmp_path / "late"
+    child = f"import pathlib, time; time.sleep(1.5); pathlib.Path({str(late)!r}).write_text('x')"
+    # The child drops the CLI's pipes, as an MCP server does, so only the session stop ends it.
+    cli = (
+        "import subprocess, sys; d = subprocess.DEVNULL; "
+        f"subprocess.Popen([sys.executable, '-c', {child!r}], stdin=d, stdout=d, stderr=d)"
+    )
+
+    run = _run_cli([sys.executable, "-c", cli], timeout=30, env=dict(os.environ), own_session=True)
+
+    expect_equal(run.returncode, 0)
+    time.sleep(2.5)
+    require(not late.exists(), "the child outlived the CLI and wrote after _run_cli returned")
 
 
 @_posix_only
@@ -4100,9 +4180,10 @@ def test_github_probe_isolates_cleanup_and_keeps_the_read(
     real_run = _run_cli
 
     def launch(
-        args: list[str], *, env: dict[str, str], timeout: int, cwd: Path
+        args: list[str], *, env: dict[str, str], timeout: int, cwd: Path, own_session: bool
     ) -> subprocess.CompletedProcess[str]:
         expect_equal(cwd, REPO_ROOT)
+        require(own_session)
         file = Path(env["CLAUDE_CONFIG_DIR"]) / "github.json"
         require(args == _github_mcp_probe_command("claude", file))
         require(json.loads(args[args.index("--settings") + 1]) == {"disableAllHooks": True})
@@ -4113,7 +4194,9 @@ def test_github_probe_isolates_cleanup_and_keeps_the_read(
             str(receipt),
             "\n".join(map(json.dumps, events)),
         ]
-        return real_run([*script, *args[1:]], env=env, cwd=cwd, timeout=timeout)
+        return real_run(
+            [*script, *args[1:]], env=env, cwd=cwd, timeout=timeout, own_session=own_session
+        )
 
     monkeypatch.setattr(sys.modules[__name__], "resolve_executable", lambda _: "claude")
     monkeypatch.setattr(sys.modules[__name__], "_run_cli", launch)
