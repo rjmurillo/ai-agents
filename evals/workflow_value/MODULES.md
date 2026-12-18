@@ -18,7 +18,7 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 | `wv_fixture.py` | Loads a fixture, merges its parts, and materializes it as a sandbox |
 | `wv_fixture_parts.py` | Splits the file trees into part files of 300 lines or fewer, and merges them back |
 | `wv_fixture_tree.py` | Builds the file tree of each variant, writes a tree, and builds the public state |
-| `wv_fixture_run.py` | Runs the check command and the hidden tests, in an isolated pytest run |
+| `wv_fixture_run.py` | Runs the check command (through `forge/check_runner.py`, which the forge shares) and the hidden tests, in an isolated pytest run |
 | `wv_fixture_pack.py` | Packs an authoring folder into a fixture and validates a fixture. It holds the `validate`, `pack`, and `unpack` commands |
 | `wv_sourcediff.py` | Tells if a run changed source files in the work clone |
 
