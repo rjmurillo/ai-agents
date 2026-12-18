@@ -66,6 +66,14 @@ _HTML_STATE = re.compile(r"blocked|attempt|state", re.IGNORECASE)
 # One comment span, across lines. An unterminated opener runs to the end of the body, as a renderer reads it.
 _HTML_COMMENT = re.compile(r"<!--(.*?)(?:-->|\Z)", re.DOTALL)
 _IDENTITY_LINE = re.compile(r"^\s*<!--\s*friction-key:.*-->\s*$")
+# A traceable reference: a URL, an issue number, a backticked id or path, a commit hash, or a
+# line labeled as one ("- trace: abc123", "- run id: 42").
+_REFERENCE = re.compile(
+    r"https?://\S+|(?<![\w&])#\d+\b|`[^`\s][^`]*`|(?<![\w/.-])(?=[0-9a-f]*\d)[0-9a-f]{7,40}(?![\w/.-])"
+    r"|^- (?:trace(?: id)?|trace_id|run(?: id| url)?|run_id|session(?: id)?|record ids?"
+    r"|link|url|issue|pr|commit|log|file):\s*\S",
+    re.IGNORECASE,
+)
 _ROUND_HALF = Fraction(1, 2)
 _ROUND_TENTH = Fraction(1, 20)
 
@@ -299,8 +307,10 @@ def _check_evidence(sections: dict[str, list[str]], *, cost_unmeasured: bool) ->
         *_repeated_counts(lines),
         *_check_counts(counts, cost_unmeasured=cost_unmeasured),
     ]
-    if not others:
-        errors.append("Evidence needs at least one more line: trace id, run URL, or link")
+    if not any(_REFERENCE.search(line) for line in others):
+        errors.append(
+            "Evidence needs at least one more line with a trace id, run URL, issue number, or link"
+        )
     return errors
 
 

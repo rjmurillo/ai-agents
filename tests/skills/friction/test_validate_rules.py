@@ -128,3 +128,47 @@ def test_the_cli_prints_a_verdict_for_an_oversized_rate(capsys: pytest.CaptureFi
 def test_rounding_of_parsed_rates_is_unchanged(rate: str) -> None:
     failed, total = rate.split(" ")[0].split("/")
     expect_equal(validate_issue.validate(_rate_body(rate, failed, total)).errors, [])
+
+
+def _evidence(extra_line: str) -> str:
+    counts = "- failed_runs: 1\n- total_runs: 2\n- failure_rate: 1/2 (50%)\n"
+    return build(evidence=f"## Evidence\n\n{counts}{extra_line}\n")
+
+
+@pytest.mark.parametrize("line", ["- x: y", "- note: it failed", "- some words here", "- 12: 34"])
+def test_an_evidence_line_that_is_not_a_reference_does_not_count(line: str) -> None:
+    errors = _errors(_evidence(line))
+    expect(_has_error(errors, "at least one more line"), str(errors))
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "- run: https://github.com/example/repo/actions/runs/1",
+        "- see https://example.com/trace/9f3",
+        "- Record ids: `s1`, `s2`",
+        "- touched `src/claude/skills/friction/scripts/validate_issue.py`",
+        "- Audit at `9b0da792a1` (origin/main)",
+        "- first seen in 9b0da792a1c",
+        "- #8184 is the earlier report",
+        "- trace: abc123",
+        "- Trace ID: 4bf92f3577b34da6",
+        "- run id: 9981",
+    ],
+)
+def test_an_evidence_line_with_a_reference_counts(line: str) -> None:
+    expect_equal(validate_issue.validate(_evidence(line)).errors, [])
+
+
+def test_a_reference_beside_free_notes_stays_valid() -> None:
+    body = _evidence("- note: it failed twice\n- run: https://github.com/example/repo/runs/1")
+    expect_equal(validate_issue.validate(body).errors, [])
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["- note: v#1.2", "- ratio 5#6", "- word abcdef", "- word defaced", "- id: abc-123x"],
+)
+def test_a_near_miss_is_not_a_reference(line: str) -> None:
+    errors = _errors(_evidence(line))
+    expect(_has_error(errors, "at least one more line"), str(errors))

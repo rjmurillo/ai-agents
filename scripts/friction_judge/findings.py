@@ -369,6 +369,10 @@ def issue_body(finding: Finding, window: tuple[str, str]) -> str:
     lines += [_count_line(name, val, finding) for name, val in others]
     if finding.ids:
         lines.append("- Record ids: " + ", ".join(f"`{i}`" for i in finding.ids))
+    else:
+        # Schema v1 needs one traceable reference. With no record id, the dedupe key is the
+        # handle that finds this finding again.
+        lines.append(f"- Finding key: `{finding.key}`")
     if finding.score:
         lines += ["", "## Scorer verdict", ""]
         lines += _verdict_lines(finding.score)

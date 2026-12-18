@@ -29,6 +29,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+RUN_LINE = "- run: https://github.com/example/repo/actions/runs/1"
+
+
 def _errors(body: str) -> list[str]:
     result = validate_issue.validate(body)
     expect(not result.valid, f"body should be invalid: {body!r}")
@@ -125,7 +128,9 @@ def test_failed_greater_than_total_fails() -> None:
 
 def test_zero_total_fails() -> None:
     evidence = (
-        "## Evidence\n\n- failed_runs: 0\n- total_runs: 0\n- failure_rate: 0/0 (0%)\n- x: y\n"
+        "## Evidence\n\n- failed_runs: 0\n- total_runs: 0\n- failure_rate: 0/0 (0%)\n"
+        + RUN_LINE
+        + "\n"
     )
     expect(
         _has_error(_errors(build(evidence=evidence)), "total_runs must be greater than 0"),
@@ -136,7 +141,8 @@ def test_zero_total_fails() -> None:
 @pytest.mark.parametrize("pct", ["33%", "33.3%"])
 def test_failure_rate_accepts_zero_or_one_decimal(pct: str) -> None:
     evidence = (
-        f"## Evidence\n\n- failed_runs: 1\n- total_runs: 3\n- failure_rate: 1/3 ({pct})\n- x: y\n"
+        "## Evidence\n\n- failed_runs: 1\n- total_runs: 3\n"
+        f"- failure_rate: 1/3 ({pct})\n{RUN_LINE}\n"
     )
     expect_equal(validate_issue.validate(build(evidence=evidence)).errors, [])
 
@@ -144,7 +150,8 @@ def test_failure_rate_accepts_zero_or_one_decimal(pct: str) -> None:
 @pytest.mark.parametrize("pct", ["34%", "50%", "33.4%", "33.5%"])
 def test_failure_rate_rejects_wrong_pct(pct: str) -> None:
     evidence = (
-        f"## Evidence\n\n- failed_runs: 1\n- total_runs: 3\n- failure_rate: 1/3 ({pct})\n- x: y\n"
+        "## Evidence\n\n- failed_runs: 1\n- total_runs: 3\n"
+        f"- failure_rate: 1/3 ({pct})\n{RUN_LINE}\n"
     )
     expect(_has_error(_errors(build(evidence=evidence)), "is not round"), "wrong error")
 
@@ -153,7 +160,7 @@ def test_failure_rate_half_accepts_either_tie_direction() -> None:
     for pct in ("12%", "13%"):
         evidence = (
             "## Evidence\n\n- failed_runs: 1\n- total_runs: 8\n"
-            f"- failure_rate: 1/8 ({pct})\n- x: y\n"
+            f"- failure_rate: 1/8 ({pct})\n{RUN_LINE}\n"
         )
         expect_equal(validate_issue.validate(build(evidence=evidence)).errors, [])
 
