@@ -65,7 +65,7 @@ def fetches(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Path, str]]:
         calls.append((repo_root, label))
         return "origin/main"
 
-    monkeypatch.setattr(checks_ci_parity, "_require_base_ref", require)
+    monkeypatch.setattr(checks_ci_parity, "require_base_ref", require)
     # A worker sets the fetch lock when it adopts; put it back after the test.
     monkeypatch.setattr(checks_common, "fetch_lock", None)
     return calls
@@ -208,7 +208,7 @@ class TestTheCallerFetchesBeforeTheWorkers:
             return "origin/main"
 
         monkeypatch.setattr(checks_common, "resolve_branch_base_ref", resolve)
-        monkeypatch.setattr(checks_ci_parity, "_require_base_ref", require)
+        monkeypatch.setattr(checks_ci_parity, "require_base_ref", require)
 
         pre_pr_jobs.base_ref_worker_state(tmp_path)
 
@@ -234,7 +234,7 @@ class TestTheCallerFetchesBeforeTheWorkers:
             message = f"{label} could not refresh origin/main"
             raise checks_ci_parity.BaseRefUnavailable(message)
 
-        monkeypatch.setattr(checks_ci_parity, "_require_base_ref", unavailable)
+        monkeypatch.setattr(checks_ci_parity, "require_base_ref", unavailable)
 
         adopt, state = pre_pr_jobs.base_ref_worker_state(tmp_path)
 
@@ -256,7 +256,7 @@ class TestTheCallerFetchesBeforeTheWorkers:
             message = "not a base-ref failure"
             raise RuntimeError(message)
 
-        monkeypatch.setattr(checks_ci_parity, "_require_base_ref", broken)
+        monkeypatch.setattr(checks_ci_parity, "require_base_ref", broken)
 
         adopt, state = pre_pr_jobs.base_ref_worker_state(tmp_path)
 

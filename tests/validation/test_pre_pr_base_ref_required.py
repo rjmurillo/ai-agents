@@ -49,7 +49,7 @@ def _stub_base(
 def test_the_base_is_refreshed_before_the_gate_diffs(monkeypatch: pytest.MonkeyPatch) -> None:
     refreshed = _stub_base(monkeypatch, "origin/main")
 
-    assert checks_ci_parity._require_base_ref(REPO_ROOT, "test gate") == "origin/main"
+    assert checks_ci_parity.require_base_ref(REPO_ROOT, "test gate") == "origin/main"
     assert refreshed == ["origin/main"]
 
 
@@ -63,7 +63,7 @@ def test_an_origin_base_that_needs_no_refresh_is_accepted_under_ci(
     monkeypatch.setenv(var, "true")
     _stub_base(monkeypatch, "origin/main", refresh=None)
 
-    assert checks_ci_parity._require_base_ref(REPO_ROOT, "test gate") == "origin/main"
+    assert checks_ci_parity.require_base_ref(REPO_ROOT, "test gate") == "origin/main"
 
 
 _REMOTE_TIP = "a" * 40
@@ -104,7 +104,7 @@ def test_a_slash_base_matching_the_remote_tip_is_accepted_outside_ci(
     refreshed = _stub_base(monkeypatch, base, refresh=None)
     commands = _stub_git(monkeypatch, remote=(0, f"{_REMOTE_TIP}\trefs/heads/x\n", ""))
 
-    assert checks_ci_parity._require_base_ref(REPO_ROOT, "test gate") == base
+    assert checks_ci_parity.require_base_ref(REPO_ROOT, "test gate") == base
     assert refreshed == [base]
     branch = base.removeprefix("origin/")
     assert any(cmd[-3:] == ["ls-remote", "origin", f"refs/heads/{branch}"] for cmd in commands)
@@ -121,7 +121,7 @@ def test_a_slash_base_behind_the_remote_tip_fails_outside_ci(
     )
 
     with pytest.raises(checks_ci_parity.BaseRefUnavailable, match=r"did not refresh") as caught:
-        checks_ci_parity._require_base_ref(REPO_ROOT, "test gate")
+        checks_ci_parity.require_base_ref(REPO_ROOT, "test gate")
     message = str(caught.value)
     assert "differs from remote" in message
     assert f"git fetch origin {base.removeprefix('origin/')}" in message
@@ -145,7 +145,7 @@ def test_an_unreadable_remote_tip_fails_outside_ci(
     _stub_git(monkeypatch, remote=remote)
 
     with pytest.raises(checks_ci_parity.BaseRefUnavailable, match=detail) as caught:
-        checks_ci_parity._require_base_ref(REPO_ROOT, "test gate")
+        checks_ci_parity.require_base_ref(REPO_ROOT, "test gate")
     assert "CI=true" not in str(caught.value)
 
 
@@ -157,7 +157,7 @@ def test_a_slash_base_missing_locally_fails_outside_ci(monkeypatch: pytest.Monke
     )
 
     with pytest.raises(checks_ci_parity.BaseRefUnavailable, match=r"local missing differs"):
-        checks_ci_parity._require_base_ref(REPO_ROOT, "test gate")
+        checks_ci_parity.require_base_ref(REPO_ROOT, "test gate")
 
 
 def test_a_slash_base_through_the_real_refresh_is_checked_against_the_remote(
@@ -176,7 +176,7 @@ def test_a_slash_base_through_the_real_refresh_is_checked_against_the_remote(
     )
 
     with pytest.raises(checks_ci_parity.BaseRefUnavailable, match=r"did not refresh origin/a/b"):
-        checks_ci_parity._require_base_ref(REPO_ROOT, "test gate")
+        checks_ci_parity.require_base_ref(REPO_ROOT, "test gate")
 
 
 def test_a_local_base_fails_because_it_is_never_fetched(
@@ -187,7 +187,7 @@ def test_a_local_base_fails_because_it_is_never_fetched(
     refreshed = _stub_base(monkeypatch, "main", refresh=None)
 
     with pytest.raises(checks_ci_parity.BaseRefUnavailable, match=r"local ref that is never"):
-        checks_ci_parity._require_base_ref(REPO_ROOT, "test gate")
+        checks_ci_parity.require_base_ref(REPO_ROOT, "test gate")
     assert refreshed == []
 
 
@@ -199,7 +199,7 @@ def test_a_local_base_is_accepted_under_ci(monkeypatch: pytest.MonkeyPatch, var:
     monkeypatch.setenv(var, "true")
     _stub_base(monkeypatch, "main", refresh=None)
 
-    assert checks_ci_parity._require_base_ref(REPO_ROOT, "test gate") == "main"
+    assert checks_ci_parity.require_base_ref(REPO_ROOT, "test gate") == "main"
 
 
 def _stub_symbolic_ref(
@@ -217,7 +217,7 @@ def test_remote_head_is_resolved_to_a_branch_and_fetched(monkeypatch: pytest.Mon
     refreshed = _stub_base(monkeypatch, "refs/remotes/origin/HEAD")
     _stub_symbolic_ref(monkeypatch, 0, "origin/main\n")
 
-    assert checks_ci_parity._require_base_ref(REPO_ROOT, "test gate") == "origin/main"
+    assert checks_ci_parity.require_base_ref(REPO_ROOT, "test gate") == "origin/main"
     assert refreshed == ["origin/main"]
 
 
@@ -226,7 +226,7 @@ def test_a_failed_refresh_of_remote_head_fails(monkeypatch: pytest.MonkeyPatch) 
     _stub_symbolic_ref(monkeypatch, 0, "origin/main\n")
 
     with pytest.raises(checks_ci_parity.BaseRefUnavailable, match=r"could not refresh origin/main"):
-        checks_ci_parity._require_base_ref(REPO_ROOT, "test gate")
+        checks_ci_parity.require_base_ref(REPO_ROOT, "test gate")
 
 
 @pytest.mark.parametrize(
@@ -249,7 +249,7 @@ def test_an_unresolvable_remote_head_fails(
     _stub_symbolic_ref(monkeypatch, exit_code, stdout, stderr)
 
     with pytest.raises(checks_ci_parity.BaseRefUnavailable, match=detail):
-        checks_ci_parity._require_base_ref(REPO_ROOT, "test gate")
+        checks_ci_parity.require_base_ref(REPO_ROOT, "test gate")
     assert refreshed == []
 
 
@@ -259,14 +259,14 @@ def test_a_failed_refresh_fails_instead_of_using_the_stale_cache(
     _stub_base(monkeypatch, "origin/main", refresh="offline")
 
     with pytest.raises(checks_ci_parity.BaseRefUnavailable, match=r"could not refresh origin/main"):
-        checks_ci_parity._require_base_ref(REPO_ROOT, "test gate")
+        checks_ci_parity.require_base_ref(REPO_ROOT, "test gate")
 
 
 def test_an_unresolved_base_fails_instead_of_skipping(monkeypatch: pytest.MonkeyPatch) -> None:
     _stub_base(monkeypatch, None)
 
     with pytest.raises(checks_ci_parity.BaseRefUnavailable, match="none resolved"):
-        checks_ci_parity._require_base_ref(REPO_ROOT, "test gate")
+        checks_ci_parity.require_base_ref(REPO_ROOT, "test gate")
 
 
 @pytest.mark.parametrize("gate", _DIFF_GATES)

@@ -3,7 +3,9 @@
 
 Gate modules share the SKIP signal and Git base resolution here (#2223).
 The subprocess runner retains partial output on timeout (#4955). Its
-legacy name remains available here for existing checks.
+legacy name remains available here for existing checks. ``pre_pr`` re-exports
+these names, so ``from scripts.validation.pre_pr import MissingScriptSkip`` and
+the rest keep working for existing callers and tests.
 """
 
 from __future__ import annotations
@@ -22,8 +24,13 @@ if str(_SCRIPT_DIR) not in sys.path:
 from pre_pr_console import note_once, reset_noted  # noqa: E402
 
 if TYPE_CHECKING:
-    # Check the package path but load the bare sibling at runtime.
-    # pre_pr and checks_ratchet add the script directory to sys.path.
+    # Type checkers resolve the sibling via its package path so the wrapper's
+    # ``tuple[int, str, str]`` return type is preserved. Runtime uses the bare
+    # import because ``pre_pr`` and ``checks_ratchet`` load this module as a
+    # top-level name after inserting ``_SCRIPT_DIR`` on ``sys.path``.
+    # ``classify_subprocess_failure`` reads that wrapper's return contract, so
+    # it lives beside it and is re-exported here to keep one shared subprocess
+    # surface for the ``checks_*`` modules. Unused here by design (noqa below).
     from collections.abc import Callable, Iterable
 
     from scripts.validation.subprocess_runner import (
@@ -205,10 +212,21 @@ def _reset_gh_base_cache() -> None:
 def _gh_base_ref(repo_root: Path) -> str | None:
     """Return ``origin/<baseRefName>`` for the open PR, or None.
 
-    Both resolvers share a query per checkout, branch and HEAD. Cache a
-    success or a confirmed absence. Log the first transient failure per
-    key and retry on the next call. The probe also tries the upstream
-    branch when its name differs (#4382).
+    Asks gh for the PR's base branch, then prefixes ``origin/`` so callers
+    can pass the result to ``git diff`` directly. :func:`_gh_base_ref_probe`
+    is the expensive part (``gh pr view``, ~0.42-0.49s/call); this wrapper
+    caches ITS result keyed on ``(repo_root, branch, HEAD sha)`` so both
+    resolver functions share one query per branch/HEAD state. A transient
+    failure is NOT cached (retrying is correct once the condition clears);
+    only success or a confirmed "no open PR" is cached, and the first
+    non-authoritative failure per key is logged once, not once per gate.
+    Retries with the upstream head branch per :func:`_gh_base_ref_probe`
+    (issue #4382).
+
+    A same-named, but NOT behaviorally identical, helper used to live in
+    ``.claude/hooks/PreToolUse/push_guard_base.py`` and lacked this retry.
+    Issue #5154 deleted that file with the push guards, so this is now the
+    only copy.
     """
     if not shutil.which("gh"):
         return None

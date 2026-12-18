@@ -41,7 +41,7 @@ as serial before pool setup takes no lock.
 One order stays: the first fetch ends before a gate reads the base ref. One
 at a time, the first gate that fetches ends before the next gate starts.
 Workers have no such order, so the caller fetches once before the pool opens
-(``checks_ci_parity.refresh_before_workers``).
+(``base_ref_worker_state``).
 """
 
 from __future__ import annotations
@@ -153,7 +153,10 @@ def base_ref_worker_state(repo_root: Path) -> WorkerState:
     """
     try:
         checks_common.resolve_branch_base_ref(repo_root)
-        checks_ci_parity.refresh_before_workers(repo_root)
+        # Warm the same ref the first gate will require. Gates retry and report failures.
+        checks_ci_parity.require_base_ref(repo_root, "The gate workers")
+    except checks_ci_parity.BaseRefUnavailable:
+        note("initial base refresh failed. Gates will retry.")
     except (OSError, RuntimeError, ValueError) as failed:
         # The workers still need the rest of the state: with none, a worker
         # sets no fetch lock (``pre_pr_pool._computed``).

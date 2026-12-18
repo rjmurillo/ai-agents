@@ -165,7 +165,7 @@ class TestWhichProcessesFetchInTurn:
 
         monkeypatch.setattr(pre_pr_jobs, "open_gate_pool", opens_as_the_pool_does)
         monkeypatch.setattr(checks_common, "resolve_branch_base_ref", lambda _root: "origin/main")
-        monkeypatch.setattr(checks_ci_parity, "_require_base_ref", refresh)
+        monkeypatch.setattr(checks_ci_parity, "require_base_ref", refresh)
         monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
 
         with pre_pr_jobs.started_gates(tmp_path, argparse.Namespace(quick=False, jobs=8)):
