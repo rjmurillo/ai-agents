@@ -13,6 +13,7 @@ from scripts.ci import merge_tree_materialization as mtm
 from scripts.factory import improvement_loop as cli
 from scripts.factory import (
     loop_config,
+    loop_core,
     loop_ledger,
     loop_paths,
     loop_queue,
@@ -167,8 +168,21 @@ def test_comma_grouped_counts_and_a_sentence_period_still_parse() -> None:
 
 
 def test_deeply_nested_json_is_a_value_error() -> None:
-    with pytest.raises(ValueError, match="nested too deeply"):
+    # The depth at which the decoder recurses out depends on the C stack size,
+    # so the real input asserts only the exception type on every platform.
+    with pytest.raises(ValueError):
         load_json_strict("[" * 100000)
+
+
+def test_a_recursion_error_maps_to_a_nesting_value_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def recurse_out(*_args: object, **_kwargs: object) -> object:
+        raise RecursionError
+
+    monkeypatch.setattr(loop_core.json, "loads", recurse_out)
+    with pytest.raises(ValueError, match="nested too deeply"):
+        load_json_strict("[]")
 
 
 def test_a_deeply_nested_fence_does_not_crash_the_parser() -> None:
