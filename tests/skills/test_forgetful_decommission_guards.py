@@ -53,10 +53,10 @@ CLEANED_SKILL_FILES = (
     "programming-advisor/SKILL.md",
     "retrospective/references/reflect.md",
     "retrospective/references/reflect-integration-and-design.md",
+    "security-review/references/threat-modeling.md",
     "software-engineering-library/references/domain-driven-design.md",
     "software-engineering-library/references/enterprise-patterns.md",
     "software-engineering-library/references/release-it.md",
-    "threat-modeling/SKILL.md",
     "using-serena-symbols/SKILL.md",
     "work-operating-model/references/world-model-diagnostic.md",
 )

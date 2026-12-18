@@ -1,0 +1,38 @@
+[
+ {
+  "id": "held:scan-1",
+  "skill": "security-scan",
+  "kind": "held-out",
+  "query": "Before I merge, check my bash and Python helpers for spots where a variable reaches subprocess or eval without quoting."
+ },
+ {
+  "id": "held:scan-2",
+  "skill": "security-scan",
+  "kind": "held-out",
+  "query": "Run the CWE-78 detector over the PowerShell module and list each finding with its line."
+ },
+ {
+  "id": "held:threat-1",
+  "skill": "security-review",
+  "kind": "held-out",
+  "query": "Build a STRIDE table for the new plugin installer: trust boundaries, data flows, and a risk rating per threat."
+ },
+ {
+  "id": "held:threat-2",
+  "skill": "security-review",
+  "kind": "held-out",
+  "query": "We are designing a multi-tenant file upload service; enumerate threats per component and propose mitigations ranked by risk."
+ },
+ {
+  "id": "held:codeql-1",
+  "skill": "security-review",
+  "kind": "held-out",
+  "query": "Do a CodeQL pass over the repo's Python and Actions workflows using the cached database, quick mode."
+ },
+ {
+  "id": "held:codeql-2",
+  "skill": "security-review",
+  "kind": "held-out",
+  "query": "Produce SARIF results from GitHub's semantic code analysis engine for our scripts folder so I can upload them."
+ }
+]

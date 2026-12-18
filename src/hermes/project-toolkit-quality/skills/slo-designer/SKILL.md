@@ -47,7 +47,7 @@ Use [chaos-experiment](../chaos-experiment/SKILL.md) instead when:
 - Testing whether the system meets its SLOs through failure injection
 - Validating resilience mechanisms work as designed
 
-Use [threat-modeling](../threat-modeling/SKILL.md) instead when:
+Use the threat model of [security-review](../security-review/SKILL.md) instead when:
 
 - Analyzing security threats, not reliability targets
 

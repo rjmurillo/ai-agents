@@ -1,18 +1,21 @@
 # security-review
 
-Reviews a diff or snippet for vulnerabilities inside your current session. It threat-models the change, maps findings to CWEs, and ends with one verdict: `IDENTIFY`, `OK`, or `ESCALATE`.
+Reviews a diff or snippet for vulnerabilities inside your current session. It threat-models the change, maps findings to CWEs, and ends with one verdict: `IDENTIFY`, `OK`, or `ESCALATE`. It also holds two more security modes: a STRIDE threat model of a system, and a CodeQL scan with SARIF output. On 2026-12-08 the `threat-modeling` and `codeql-scan` skills folded into this skill (ADR-131).
 
 ## When to use it
 
 - You want to review a diff, file, or snippet for exploitable risk, with the security knowledge inline instead of in a subagent.
 - You want a CWE-mapped risk assessment before merge.
-- Trigger phrases: `security review`, `review this diff for security`, `inline security review`, `check CWE risk`.
+- You want a STRIDE threat model, an attack surface analysis, or an answer to "what can go wrong".
+- You want a CodeQL static analysis of Python or GitHub Actions code with SARIF output.
+- Trigger phrases: `security review`, `review this diff for security`, `check CWE risk`, `threat model`, `STRIDE analysis`, `run CodeQL`.
 
 ## When not to use it
 
-- You want STRIDE attack-surface analysis of a system or architecture: use [`threat-modeling`](threat-modeling.md).
+- You want general project risks, not security threats: use [`pre-mortem`](pre-mortem.md).
 - You want to decide whether a review is needed at all: use [`review`](review.md#security-critical-file-detection).
 - You want a dispatched subagent with its own context: use the [`security`](../agents/security.md) agent.
+- You want to scan staged or named files for CWE-78 command injection: use [`security-scan`](security-scan.md).
 
 ## Quick start
 
@@ -22,7 +25,13 @@ This skill has no short slash command, so the agent usually loads it for you. In
 Use the security-review skill to review the diff in scripts/sync_artifacts.py for command injection and path traversal.
 ```
 
-The skill reads the change as untrusted data, threat-models it, and returns findings with a final verdict line.
+The skill reads the change as untrusted data, threat-models it, and returns findings with a final verdict line. The skill picks a mode from your request:
+
+| Request | Mode | Procedure |
+| --- | --- | --- |
+| Review a diff or snippet | Inline review | `SKILL.md` |
+| Threat model, STRIDE, attack surface | Threat model | `references/threat-modeling.md`, scripts `generate_threat_matrix.py`, `generate_mitigation_roadmap.py`, `validate_threat_model.py` |
+| CodeQL static analysis | CodeQL scan | `references/codeql-scan.md`, script `codeql/invoke_codeql_scan.py` |
 
 ## What you get
 
@@ -37,6 +46,11 @@ The final line holds exactly one verdict:
 | `ESCALATE` | The diff is incomplete, or an external or irreversible decision (disclosure, secret rotation) needs an owner. Name the missing artifact or owner decision. |
 
 If the shown diff lets you answer the threat-model questions, the verdict is `IDENTIFY` or `OK`, never `ESCALATE`. The verdict set differs from the security agent's `APPROVED`, `CONDITIONAL`, and `BLOCKED`, which suits the agent-versus-skill evaluation.
+
+The other modes return their own output:
+
+- Threat model: a threat matrix, a mitigation roadmap, and a validated threat model document from the template `templates/threat-model-template.md`. The scripts exit 0 on success, 1 on failure, 10 when validation finds a missing element.
+- CodeQL scan: SARIF results from the delegate scripts under `.codeql/scripts/` in the consumer repository, with database caching. Exit 0 on success (or when `.codeql/` is missing without `--ci`), 1 on findings in CI mode, 2 on invalid configuration (or `.codeql/` missing with `--ci`), 3 when the scan failed.
 
 ## Advanced use
 
@@ -63,12 +77,13 @@ The agent template [`templates/agents/security.shared.md`](../../templates/agent
 | Codex | Yes |
 | Cursor | Yes |
 | Muse | Yes |
+| Hermes | Yes |
 
 ## Related
 
 - [`security`](../agents/security.md): the subagent form of the same review.
-- [`threat-modeling`](threat-modeling.md): STRIDE analysis of systems.
 - [`security-scan`](security-scan.md): regex scanner for CWE-78 command injection.
+- [`pre-mortem`](pre-mortem.md): general project risk, not security threats.
 - [`review`](review.md#security-critical-file-detection): decides whether review is warranted.
 - Source: [`SKILL.md`](../../src/claude/skills/security-review/SKILL.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

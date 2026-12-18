@@ -19,12 +19,6 @@
         1
       ]
     ],
-    "codeql-scan/scripts/invoke_codeql_scan.py": [
-      [
-        "result = subprocess.run(",
-        0
-      ]
-    ],
     "context-optimizer/scripts/path_validation.py": [
       [
         "result = subprocess.run(",
@@ -215,6 +209,12 @@
       ]
     ],
     "retrospective/scripts/extract_evidence.py": [
+      [
+        "result = subprocess.run(",
+        0
+      ]
+    ],
+    "security-review/scripts/codeql/invoke_codeql_scan.py": [
       [
         "result = subprocess.run(",
         0

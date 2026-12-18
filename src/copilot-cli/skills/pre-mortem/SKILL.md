@@ -60,7 +60,7 @@ Use this skill when:
 - Stakeholders need to understand risk before committing resources
 - After major scope changes to reassess risk landscape
 
-Use [threat-modeling](../threat-modeling/SKILL.md) instead when:
+Use the threat model of [security-review](../security-review/SKILL.md) instead when:
 
 - Analyzing security threats specifically (STRIDE, attack trees)
 - Need structured vulnerability assessment, not general project risk

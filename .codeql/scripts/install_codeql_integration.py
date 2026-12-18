@@ -140,15 +140,17 @@ def step_verify_vscode(repo_root: str) -> str:
 
 def step_verify_claude_skill(repo_root: str) -> str:
     write_status("Verifying Claude Code skill...", "info")
-    skill_dir = os.path.join(repo_root, ".claude", "skills", "codeql-scan")
+    skill_dir = os.path.join(repo_root, ".claude", "skills", "security-review")
     skill_file = os.path.join(skill_dir, "SKILL.md")
-    # Entry point documented by .claude/skills/codeql-scan/SKILL.md:
-    #   python3 .claude/skills/codeql-scan/scripts/invoke_codeql_scan.py --operation full
+    # Entry point documented by .claude/skills/security-review/references/codeql-scan.md:
+    #   python3 .claude/skills/security-review/scripts/codeql/invoke_codeql_scan.py --operation full
     # This verified the removed Invoke-CodeQLScanSkill.ps1 until Issue #4921, so
     # the step reported the skill missing even when it was correctly installed.
+    # The CodeQL scan moved into the security-review skill on 2026-12-08 (ADR-131).
     skill_script = os.path.join(
         skill_dir,
         "scripts",
+        "codeql",
         "invoke_codeql_scan.py",
     )
 

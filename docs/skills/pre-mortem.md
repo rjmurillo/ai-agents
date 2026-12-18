@@ -12,7 +12,7 @@ Finds project risks before they happen. You imagine the project has already fail
 
 ## When not to use it
 
-- You are analyzing security threats, such as STRIDE or attack trees: use [`threat-modeling`](threat-modeling.md) instead.
+- You are analyzing security threats, such as STRIDE or attack trees: use [`security-review`](security-review.md) instead.
 - You want to stress-test a single decision's reasoning: use [`decision-critic`](decision-critic.md) instead.
 
 ## Quick start
@@ -106,7 +106,7 @@ uv run python .claude/skills/pre-mortem/scripts/pre-mortem.py --inventory-path i
 ## Related
 
 - [`decision-critic`](decision-critic.md): stress-tests a single decision after it is made.
-- [`threat-modeling`](threat-modeling.md): security-specific threat analysis.
+- [`security-review`](security-review.md): security-specific threat analysis.
 - [`buy-vs-build-framework`](buy-vs-build-framework.md): runs this skill in Phase 3.
 - [`plan`](plan.md): uses the output to inform planning.
 - Source: [`SKILL.md`](../../src/claude/skills/pre-mortem/SKILL.md)

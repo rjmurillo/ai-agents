@@ -4,7 +4,7 @@
 
 This document explains the current CodeQL security analysis architecture. The implementation is Python-first per ADR-042, and the operational strategy is two-tier per ADR-041 as amended on 2026-07-21.
 
-The former automatic edit-time hook was retired on 2026-07-21. A portable rebuild for automatic edit-time scanning is deferred to issue #3219. Quick scans remain available on demand through `invoke_codeql_scan.py --quick-scan` and the `codeql-scan` skill.
+The former automatic edit-time hook was retired on 2026-07-21. A portable rebuild for automatic edit-time scanning is deferred to issue #3219. Quick scans remain available on demand through `invoke_codeql_scan.py --quick-scan` and the CodeQL scan of the `security-review` skill.
 
 ---
 
@@ -27,7 +27,7 @@ flowchart TB
     end
 
     subgraph T2["Tier 2: Local On-Demand"]
-        Dev[Developer or Agent] --> Skill[codeql-scan skill]
+        Dev[Developer or Agent] --> Skill[security-review skill]
         Dev --> Script[invoke_codeql_scan.py]
         Skill --> Script
         Script --> ConfigChoice{Scan mode}
@@ -49,7 +49,7 @@ graph LR
     Installer[install_codeql.py] --> CLI[CodeQL CLI]
     Integration[install_codeql_integration.py] --> Installer
     Integration --> VSCode[VS Code integration]
-    Integration --> Skill[codeql-scan skill]
+    Integration --> Skill[security-review skill]
     Integration --> Configs[CodeQL configs]
 
     CLI --> Scan[invoke_codeql_scan.py]
@@ -113,7 +113,7 @@ The workflow comments mention security coverage for repository automation. The a
 
 **Implementation**:
 
-- `.claude/skills/codeql-scan/`
+- `.claude/skills/security-review/`
 - `.codeql/scripts/invoke_codeql_scan.py`
 - Optional VS Code integration installed by `.codeql/scripts/install_codeql_integration.py`
 - `/review` security axis (ADR-041 amendment 2026-11-09): reads Tier 1 alerts, local scan only as a guarded fallback
@@ -601,13 +601,13 @@ Current test files include:
 - `tests/test_test_codeql_config.py`
 - `tests/test_get_codeql_diagnostics.py`
 - `tests/test_test_codeql_rollout.py`
-- `tests/skills/codeql-scan/test_invoke_codeql_scan.py`
-- `tests/skills/codeql-scan/test_codeql_delegate_paths.py`
+- `tests/skills/security-review/test_invoke_codeql_scan.py`
+- `tests/skills/security-review/test_codeql_delegate_paths.py`
 
 Run the targeted test set with:
 
 ```bash
-uv run pytest tests/test_install_codeql.py tests/test_install_codeql_integration.py tests/test_invoke_codeql_scan_py.py tests/test_test_codeql_config.py tests/test_get_codeql_diagnostics.py tests/test_test_codeql_rollout.py tests/skills/codeql-scan/test_invoke_codeql_scan.py tests/skills/codeql-scan/test_codeql_delegate_paths.py
+uv run pytest tests/test_install_codeql.py tests/test_install_codeql_integration.py tests/test_invoke_codeql_scan_py.py tests/test_test_codeql_config.py tests/test_get_codeql_diagnostics.py tests/test_test_codeql_rollout.py tests/skills/security-review/test_invoke_codeql_scan.py tests/skills/security-review/test_codeql_delegate_paths.py
 ```
 
 ### Integration Tests

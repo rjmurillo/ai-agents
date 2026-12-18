@@ -139,7 +139,7 @@ PROMPTS: dict[str, list[dict[str, str]]] = {
             "expected": "Decompose into assumptions. Verify independently. Look for hidden coupling, single points of failure, reversibility.",
         },
     ],
-    "threat-modeling": [
+    "security-review": [
         {
             "prompt": "How does defense in depth apply to a web API with a database backend?",
             "expected": "Multiple independent layers: WAF, input validation, auth, authz, parameterized queries, encryption, network segmentation.",

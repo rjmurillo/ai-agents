@@ -1,0 +1,98 @@
+[
+ {
+  "id": "security-scan:verbatim",
+  "skill": "security-scan",
+  "kind": "verbatim",
+  "query": "scan for command injection"
+ },
+ {
+  "id": "security-scan:close",
+  "skill": "security-scan",
+  "kind": "close",
+  "query": "Scan my PowerShell and Python scripts for command injection patterns before I submit the PR."
+ },
+ {
+  "id": "security-scan:paraphrase",
+  "skill": "security-scan",
+  "kind": "paraphrase",
+  "query": "Look for places where user input flows into shell commands in scripts/ with the regex-based detector."
+ },
+ {
+  "id": "security-review:threat-close",
+  "skill": "security-review",
+  "kind": "close",
+  "query": "Do an attack surface analysis of our webhook receiver with STRIDE and a threat matrix with risk ratings."
+ },
+ {
+  "id": "security-review:threat-paraphrase",
+  "skill": "security-review",
+  "kind": "paraphrase",
+  "query": "Using the OWASP four questions, what can go wrong in our token-exchange architecture, and how do we mitigate and prioritize?"
+ },
+ {
+  "id": "security-review:codeql-close",
+  "skill": "security-review",
+  "kind": "close",
+  "query": "Run CodeQL on the Python code and the GitHub Actions workflows and give me SARIF output."
+ },
+ {
+  "id": "security-review:codeql-paraphrase",
+  "skill": "security-review",
+  "kind": "paraphrase",
+  "query": "I need a static security analysis using a cached database for our workflows folder and scripts; produce a SARIF file."
+ },
+ {
+  "id": "security-review:close",
+  "skill": "security-review",
+  "kind": "close",
+  "query": "Check this diff for vulnerabilities, score risk with CWE references, and give me a verdict inline."
+ },
+ {
+  "id": "security-review:paraphrase",
+  "skill": "security-review",
+  "kind": "paraphrase",
+  "query": "Is this snippet exploitable? Threat-model the change in my current context, no need to dispatch a separate agent."
+ },
+ {
+  "id": "pre-mortem:close",
+  "skill": "pre-mortem",
+  "kind": "close",
+  "query": "Imagine our launch of the new config pipeline failed badly in six months; work backward to find what caused it."
+ },
+ {
+  "id": "pre-mortem:paraphrase",
+  "skill": "pre-mortem",
+  "kind": "paraphrase",
+  "query": "Before we start the migration, assume it collapsed, and list the likely reasons."
+ },
+ {
+  "id": "review:close",
+  "skill": "review",
+  "kind": "close",
+  "query": "Run the final merge-readiness gate on my branch: confirm it satisfies the requirements first, then run the risk-selected analysis axes."
+ },
+ {
+  "id": "security-detection:close",
+  "skill": "review",
+  "kind": "close",
+  "query": "Did I touch any security-critical files in this diff, such as workflows or auth config, that need the security agent?"
+ },
+ {
+  "id": "pr-quality:paraphrase",
+  "skill": "review",
+  "kind": "paraphrase",
+  "query": "Before I push, run just the security axis check against my local diff."
+ },
+ {
+  "id": "chaos-experiment:close",
+  "skill": "chaos-experiment",
+  "kind": "close",
+  "query": "Write up an experiment that kills one pod of the ingestion service, with a steady-state baseline, hypothesis and abort criteria."
+ },
+ {
+  "id": "analyze:paraphrase",
+  "skill": "analyze",
+  "kind": "paraphrase",
+  "query": "Dig through src/ for architectural and security problems and produce a ranked list of issues, each pointing to the exact lines."
+ }
+]

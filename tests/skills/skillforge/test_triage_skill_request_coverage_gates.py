@@ -34,7 +34,7 @@ from tests.skills.skillforge.triage_support import (
         ("grade quality across domains", {"quality-grades"}),
         ("assess the maintainability of this module", {"code-qualities-assessment"}),
         ("debug this flaky test", {"test"}),
-        ("threat model the auth service", {"threat-modeling"}),
+        ("threat model the auth service", {"security-review"}),
     ],
 )
 def test_covered_requests_never_route_to_create_new_on_the_real_index(
@@ -55,7 +55,7 @@ def test_covered_requests_never_route_to_create_new_on_the_real_index(
     ("query", "skill_name"),
     [
         ("debug this flaky test", "test"),
-        ("threat model the auth service", "threat-modeling"),
+        ("threat model the auth service", "security-review"),
     ],
 )
 def test_named_skill_requests_reach_use_existing_on_the_real_index(

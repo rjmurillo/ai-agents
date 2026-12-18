@@ -136,8 +136,8 @@ class TestStepVerifyClaudeSkill:
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        skill_dir = tmp_path / ".claude" / "skills" / "codeql-scan"
-        scripts_dir = skill_dir / "scripts"
+        skill_dir = tmp_path / ".claude" / "skills" / "security-review"
+        scripts_dir = skill_dir / "scripts" / "codeql"
         scripts_dir.mkdir(parents=True)
         (skill_dir / "SKILL.md").write_text("# Skill")
         (scripts_dir / "invoke_codeql_scan.py").write_text("# skill wrapper")
@@ -152,8 +152,8 @@ class TestStepVerifyClaudeSkill:
         assert "Operation not permitted" in captured.err
 
     def test_skill_files_present_returns_pass(self, tmp_path: Path) -> None:
-        skill_dir = tmp_path / ".claude" / "skills" / "codeql-scan"
-        scripts_dir = skill_dir / "scripts"
+        skill_dir = tmp_path / ".claude" / "skills" / "security-review"
+        scripts_dir = skill_dir / "scripts" / "codeql"
         scripts_dir.mkdir(parents=True)
         (skill_dir / "SKILL.md").write_text("# Skill")
         (scripts_dir / "invoke_codeql_scan.py").write_text("# skill wrapper")
