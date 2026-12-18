@@ -244,3 +244,18 @@ def test_one_fix_target_with_unrelated_lines_stays_valid(text: str) -> None:
 def test_the_first_line_still_has_to_be_a_target() -> None:
     errors = _errors(_target("see below\ncodebase: scripts/a.py"))
     expect(_has_error(errors, "Fix target must be"), str(errors))
+
+
+@pytest.mark.parametrize(
+    ("failed", "total"), [("+7", "7"), ("7", "0_7"), ("7", "1_000"), ("7", " 7"), ("7", "7.0")]
+)
+def test_counts_must_be_plain_digits_the_factory_can_read(failed: str, total: str) -> None:
+    evidence = (
+        "## Evidence\n\n"
+        f"- failed_runs: {failed}\n"
+        f"- total_runs: {total}\n"
+        "- failure_rate: 7/7 (100%)\n"
+        "- trace: abc123\n"
+    )
+    errors = _errors(build(evidence=evidence))
+    expect(_has_error(errors, "in plain digits"), str(errors))

@@ -62,6 +62,8 @@ _ISSUE_REF = r"(?:#\d+|https?://\S+/(?:issues|pull)/\d+)"
 _BLOCKER_PROSE = re.compile(
     rf"^\s*[-*]?\s*(blocked by|depends on|blocking|blocks)\b[^\n]*{_ISSUE_REF}", re.IGNORECASE
 )
+# The count syntax both this gate and the factory parser read: plain digits.
+_DIGITS = re.compile(r"\d+")
 _HTML_STATE = re.compile(r"blocked|attempt|state", re.IGNORECASE)
 # One comment span, across lines. An unterminated opener runs to the end of the body, as a renderer reads it.
 _HTML_COMMENT = re.compile(r"<!--(.*?)(-->|\Z)", re.DOTALL)
@@ -273,10 +275,15 @@ def _rate_errors(failed: int, total: int, rate: str) -> list[str]:
 
 
 def _check_numeric_counts(counts: dict[str, str]) -> list[str]:
+    if not all(_DIGITS.fullmatch(counts[name]) for name in ("failed_runs", "total_runs")):
+        return [
+            "failed_runs and total_runs must be integers in plain digits, or all three unmeasured"
+        ]
     try:
         failed, total = int(counts["failed_runs"]), int(counts["total_runs"])
     except ValueError:
-        return ["failed_runs and total_runs must be integers, or all three lines unmeasured"]
+        # CPython raises ValueError for a number past its digit limit.
+        return ["failed_runs and total_runs must be integers small enough to read"]
     if total <= 0:
         return ["total_runs must be greater than 0"]
     if failed > total:
