@@ -56,7 +56,8 @@ _SEP = r"\**\s*:\s*\**\s*"
 _COUNT = r"(\d[\d,.]*)(?!\w)"
 PROSE_PATTERNS: dict[str, re.Pattern[str]] = {
     "failed_runs": re.compile(rf"failed runs?{_SEP}{_COUNT}", re.IGNORECASE),
-    "total_runs": re.compile(rf"\b(?:total|completed) runs?{_SEP}{_COUNT}", re.IGNORECASE),
+    "total_runs": re.compile(rf"\btotal runs?{_SEP}{_COUNT}", re.IGNORECASE),
+    "completed_runs": re.compile(rf"\bcompleted runs?{_SEP}{_COUNT}", re.IGNORECASE),
     "tokens": re.compile(rf"\btokens?{_SEP}{_COUNT}", re.IGNORECASE),
     "retries": re.compile(rf"\bretries{_SEP}{_COUNT}", re.IGNORECASE),
     "wall_minutes": re.compile(rf"\bwall(?: time)?(?: minutes)?{_SEP}([\d.]+)", re.IGNORECASE),
@@ -180,9 +181,10 @@ def _parse_prose(body: str) -> ParsedFinding:
         if (match := pattern.search(body))
     }
     problems: list[str] = []
+    total_key = "total_runs" if "total_runs" in found else "completed_runs"
     runs, total = (
         _read_count(key, found[key], problems) if key in found else None
-        for key in ("failed_runs", "total_runs")
+        for key in ("failed_runs", total_key)
     )
     numbers = {
         key: _read_cost(key, value, problems) for key, value in found.items() if key in COST_KEYS
