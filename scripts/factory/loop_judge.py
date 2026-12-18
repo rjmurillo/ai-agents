@@ -21,6 +21,7 @@ JUDGE_SOURCE = "judge"
 
 _CLASS_RE = re.compile(r"^Friction class:\s*`([^`]+)`", re.MULTILINE)
 _SECTION_RE = re.compile(r"^## (.+?)\s*$", re.MULTILINE)
+_FENCE_RE = re.compile(r"^[ \t]*```.*?^[ \t]*```[ \t\r]*$", re.MULTILINE | re.DOTALL)
 _COST_LINE_RE = re.compile(r"^- (\S+) (\w+)", re.MULTILINE)
 _EVIDENCE_LINE_RE = re.compile(r"^- (\w+): ([^\s(]+)", re.MULTILINE)
 _IDS_LINE_RE = re.compile(r"^- Record ids:(.*)$", re.MULTILINE)
@@ -57,6 +58,15 @@ def _sections(body: str) -> dict[str, str]:
     heads = list(_SECTION_RE.finditer(body))
     starts = [*(head.start() for head in heads), len(body)]
     return {head[1]: body[head.end() : starts[index + 1]] for index, head in enumerate(heads)}
+
+
+def measured_cost_section(body: str) -> str:
+    """Read the ``## Measured cost`` section, leaving out fenced code blocks.
+
+    Returns:
+        The section text, or an empty string when the body has none.
+    """
+    return _sections(_FENCE_RE.sub("", body)).get("Measured cost", "")
 
 
 def _number(text: str) -> float | None:

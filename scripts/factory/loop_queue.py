@@ -15,7 +15,12 @@ from scripts.factory.loop_core import (
     schema_errors,
 )
 from scripts.factory.loop_gate import blocked_by_count, failure_rate, gate_path, label_names
-from scripts.factory.loop_judge import JUDGE_SOURCE, is_judge_body, parse_judge_body
+from scripts.factory.loop_judge import (
+    JUDGE_SOURCE,
+    is_judge_body,
+    measured_cost_section,
+    parse_judge_body,
+)
 from scripts.factory.loop_ledger import open_ledger, utc_now
 from scripts.factory.loop_shipped import ShippedState, is_shipped, shipped_state
 
@@ -296,8 +301,9 @@ def classify_finding(finding: ParsedFinding, config: Config) -> str:
 def issue_status(issue: Issue, finding: ParsedFinding, config: Config) -> str:
     """Pick the status of a trusted, unshipped issue from GitHub state, then its body.
 
-    Order: attempted (label), blocked (open blockers), unmeasured (label or the body's
-    ``- cost: unmeasured`` line), then the body classification.
+    Order: attempted (label), blocked (open blockers), unmeasured (label or the
+    ``- cost: unmeasured`` line of the ``## Measured cost`` section, outside fenced code),
+    then the body classification.
 
     Returns:
         The status.
@@ -308,7 +314,7 @@ def issue_status(issue: Issue, finding: ParsedFinding, config: Config) -> str:
     if blocked_by_count(issue) > 0:
         return "blocked"
     if config["state_labels"]["unmeasured"] in labels or UNMEASURED_COST_RE.search(
-        issue.get("body") or ""
+        measured_cost_section(issue.get("body") or "")
     ):
         return "unmeasured"
     return classify_finding(finding, config)

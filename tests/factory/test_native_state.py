@@ -214,6 +214,35 @@ def test_the_unmeasured_body_with_crlf_line_endings_is_unmeasured() -> None:
     check_equal(_status_of(issue(1, crlf)), "unmeasured", "status")
 
 
+MEASURED_WITH_EXAMPLE = (
+    "Friction class: `agent-tool`. Source: `transcripts`.\n\n## Measured cost\n\n"
+    "- 8 failed_tool_calls (w)\n\n## Evidence\n\n- failed_runs: 20 (w)\n\n"
+    "## Example\n\n```markdown\n- cost: unmeasured\n```\n"
+)
+
+
+def test_an_unmeasured_example_in_a_fence_in_another_section_stays_measured() -> None:
+    check_equal(_status_of(issue(1, MEASURED_WITH_EXAMPLE)), "ready", "status")
+
+
+def test_an_unmeasured_line_in_a_fence_inside_the_cost_section_stays_measured() -> None:
+    body = (
+        "## Measured cost\n\n- 8 failed_tool_calls (w)\n\n```\n- cost: unmeasured\n```\n\n"
+        "## Evidence\n\n- failed_runs: 20 (w)\n"
+    )
+    check_equal(_status_of(issue(1, body)), "ready", "status")
+
+
+def test_an_unmeasured_line_outside_the_cost_section_is_not_unmeasured() -> None:
+    body = "- cost: unmeasured\n\n## Evidence\n\n- failed_runs: 20 (w)\n"
+    check_flag(_status_of(issue(1, body)) == "unmeasured", "unmeasured", expected=False)
+
+
+def test_the_real_unmeasured_line_after_a_fenced_example_still_reads_unmeasured() -> None:
+    body = UNMEASURED_BODY.replace("## Evidence", "```\n- cost: 3\n```\n\n## Evidence", 1)
+    check_equal(_status_of(issue(1, body)), "unmeasured", "status")
+
+
 def test_the_unmeasured_label_alone_is_unmeasured() -> None:
     check_equal(_status_of(_labeled(1, AUDIT_BODY, LABELS["unmeasured"])), "unmeasured", "status")
 
