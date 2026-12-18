@@ -14,87 +14,148 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, NamedTuple, TypeAlias
 
 from scripts.failure_classifier import redact_text
 from scripts.friction_judge.findings import Cost, Finding, slug
 
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+
+    from scripts.friction_judge.schema import HubRow, HubSettings
+
 _TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
+_PLACEHOLDER = re.compile(r"\{(\w+)\}")
 TOTAL_TOKENS = "input_tokens + output_tokens + cache_read_tokens + cache_write_tokens"
 MAX_RESPONSE_BYTES = 2_000_000
+WINDOW_TEMPLATE = "ts >= toDateTime64('{start}', 6, 'UTC') AND ts < toDateTime64('{end}', 6, 'UTC')"
 
 
 class HubUnavailableError(RuntimeError):
     """The hub could not be reached or refused the query."""
 
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
 
-@dataclass(frozen=True)
-class HubClient:
+
+def _https_opener() -> urllib.request.OpenerDirector:
+    # Default HTTPS behavior (proxies, redirects, HTTP errors); no file: or ftp: handler.
+    opener = urllib.request.OpenerDirector()
+    for handler in (
+        urllib.request.ProxyHandler(),
+        urllib.request.HTTPSHandler(),
+        urllib.request.HTTPRedirectHandler(),
+        urllib.request.HTTPDefaultErrorHandler(),
+        urllib.request.HTTPErrorProcessor(),
+    ):
+        opener.add_handler(handler)
+    return opener
+
+
+class HubClient(NamedTuple):
+    """A read-only ClickHouse HTTPS client. The URL must be ``https://``."""
+
     url: str
     password: str
     timeout: float = 120.0
 
-    def query(self, sql: str) -> list[dict[str, Any]]:
-        params = {"query": sql + " FORMAT JSONEachRow", "max_result_rows": "5000"}
-        request = urllib.request.Request(self.url + "/?" + urllib.parse.urlencode(params))
+    def _read(self, query: str) -> tuple[bytes, bool]:
+        params = {"query": query + " FORMAT JSONEachRow", "max_result_rows": "5000"}
         token = base64.b64encode(f"reader:{self.password}".encode()).decode()
-        request.add_header("Authorization", "Basic " + token)
+        opener = _https_opener()
+        opener.addheaders += [("Authorization", "Basic " + token)]
+        url = f"{self.url}/?{urllib.parse.urlencode(params)}"
+        with opener.open(url, timeout=self.timeout) as response:
+            body = response.read(MAX_RESPONSE_BYTES)
+            return body, bool(response.read(1))
+
+    def query(self, sql: str) -> list[HubRow]:
+        """Run ``sql`` and decode its JSONEachRow answer.
+
+        Returns:
+            One row per line of the answer.
+
+        Raises:
+            HubUnavailableError: The URL is not https, or the hub is unreachable, answers
+                an error, or answers too much.
+        """
+        if not self.url.startswith("https://"):
+            message = "hub URL must start with https://"
+            raise HubUnavailableError(message)
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                data = response.read(MAX_RESPONSE_BYTES + 1)
+            data, oversized = self._read(sql)
         except urllib.error.HTTPError as exc:
-            raise HubUnavailableError(f"HTTP {exc.code}") from exc
+            message = f"HTTP {exc.code}"
+            raise HubUnavailableError(message) from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise HubUnavailableError(f"unreachable: {exc}") from exc
-        if len(data) > MAX_RESPONSE_BYTES:
-            raise HubUnavailableError("response over the size cap")
+            message = f"unreachable: {exc}"
+            raise HubUnavailableError(message) from exc
+        if oversized:
+            message = "response over the size cap"
+            raise HubUnavailableError(message)
         text = data.decode("utf-8", errors="replace")
-        return [json.loads(line) for line in text.splitlines() if line.strip()]
+        rows: list[HubRow] = [json.loads(line) for line in text.splitlines() if line.strip()]
+        return rows
 
 
-def client_from_env(settings: Mapping[str, str], env: Mapping[str, str] | None = None) -> HubClient:
+def _password(settings: HubSettings, env: Mapping[str, str]) -> str:
+    password = env.get(settings["password_env"], "").strip()
+    file_name = env.get(settings["password_file_env"], "").strip()
+    if not password and file_name and Path(file_name).is_file():
+        password = Path(file_name).read_text(encoding="utf-8").strip()
+    return password
+
+
+def client_from_env(settings: HubSettings, env: Mapping[str, str] | None = None) -> HubClient:
     """Build a client from the environment variables the configuration names.
+
+    Returns:
+        A client for the hub URL with the reader password.
 
     Raises:
         HubUnavailableError: The URL or the password is not set, or the URL is not HTTPS.
     """
-    env = os.environ if env is None else env
+    env = env if env is not None else os.environ
     url = env.get(settings["url_env"], "").strip().rstrip("/")
     if not url.startswith("https://"):
-        raise HubUnavailableError(f"{settings['url_env']} is not set to an https URL")
-    password = env.get(settings["password_env"], "").strip()
+        message = f"{settings['url_env']} is not set to an https URL"
+        raise HubUnavailableError(message)
+    password = _password(settings, env)
     if not password:
-        file_name = env.get(settings["password_file_env"], "").strip()
-        if file_name and Path(file_name).is_file():
-            password = Path(file_name).read_text(encoding="utf-8").strip()
-    if not password:
-        raise HubUnavailableError(
+        message = (
             f"neither {settings['password_env']} nor {settings['password_file_env']} "
             "gives a password"
         )
+        raise HubUnavailableError(message)
     return HubClient(url=url, password=password)
+
+
+def _bind(template: str, **values: str | int) -> str:
+    """Fill ``{name}`` markers. Callers pass only integers and fragments built in this module.
+
+    Returns:
+        ``template`` with each marker replaced by its value.
+    """
+    return _PLACEHOLDER.sub(lambda match: str(values[match.group(1)]), template)
 
 
 def _window(start: str, end: str) -> str:
     for value in (start, end):
         if not _TS_RE.match(value):
-            raise ValueError(f"bad timestamp: {value!r}")
-    return f"ts >= toDateTime64('{start}', 6, 'UTC') AND ts < toDateTime64('{end}', 6, 'UTC')"
+            message = f"bad timestamp: {value!r}"
+            raise ValueError(message)
+    return _bind(WINDOW_TEMPLATE, start=start, end=end)
 
 
 def _iso(value: str) -> str:
     return value[:19].replace(" ", "T") + "Z"
 
 
-Query = Callable[[str], list[dict[str, Any]]]
+Query: TypeAlias = "Callable[[str], list[HubRow]]"
 
-
-def error_findings(query: Query, start: str, end: str, min_count: int) -> list[Finding]:
-    """Cluster failed requests by client status, provider, and error class."""
-    sql = f"""
+_ERROR_SQL = """
     SELECT client_status, status, provider,
       replaceRegexpAll(lower(trimBoth(splitByChar('(', msg)[1])), '[0-9]+', '#') AS msg_class,
       any(msg) AS sample, count() AS n, uniqExact(session_id) AS sessions,
@@ -104,12 +165,39 @@ def error_findings(query: Query, start: str, end: str, min_count: int) -> list[F
     FROM (
       SELECT client_status, status, provider, attempts, session_id, requested_model, ts,
         extract(substring(raw, greatest(1, length(raw) - 4000)),
-                '"message":"([^"]{{0,400}})') AS msg
-      FROM hub.requests WHERE is_error = 1 AND {_window(start, end)}
+                '"message":"([^"]{0,400})') AS msg
+      FROM hub.requests WHERE is_error = 1 AND {window}
     )
     GROUP BY client_status, status, provider, msg_class
-    HAVING n >= {int(min_count)}
+    HAVING n >= {min_count}
     ORDER BY n DESC LIMIT 50"""
+
+_FAILOVER_SQL = """
+    SELECT provider, count() AS n, sum(attempts - 1) AS retries, uniqExact(session_id) AS sessions,
+      toString(min(ts)) AS first, toString(max(ts)) AS last, groupUniqArray(10)(session_id) AS ids
+    FROM hub.requests_meta WHERE attempts > 1 AND {window}
+    GROUP BY provider HAVING retries >= {min_retries} ORDER BY retries DESC"""
+
+_PER_SESSION_SQL = (
+    "SELECT session_id, any(user_agent) AS ua, count() AS req, sum({total_tokens}) AS t, "
+    "min(ts) AS s, max(ts) AS e FROM hub.requests_meta "
+    "WHERE session_id != '' AND {window} GROUP BY session_id"
+)
+_MEDIAN_SQL = "SELECT median(t) AS m, count() AS n FROM ({per_session}) AS per_session"
+_OUTLIER_SQL = (
+    "SELECT session_id, ua, req, t, toString(s) AS first, toString(e) AS last "
+    "FROM ({per_session}) AS per_session "
+    "WHERE t > {floor} ORDER BY t DESC LIMIT 100"
+)
+
+
+def error_findings(query: Query, start: str, end: str, min_count: int) -> list[Finding]:
+    """Cluster failed requests by client status, provider, and error class.
+
+    Returns:
+        One finding per cluster of at least ``min_count`` failed requests.
+    """
+    sql = _bind(_ERROR_SQL, window=_window(start, end), min_count=int(min_count))
     findings = []
     for row in query(sql):
         provider = row["provider"] or "none"
@@ -146,12 +234,12 @@ def error_findings(query: Query, start: str, end: str, min_count: int) -> list[F
 
 
 def failover_findings(query: Query, start: str, end: str, min_retries: int) -> list[Finding]:
-    """Requests the hub had to retry on another attempt, per provider."""
-    sql = f"""
-    SELECT provider, count() AS n, sum(attempts - 1) AS retries, uniqExact(session_id) AS sessions,
-      toString(min(ts)) AS first, toString(max(ts)) AS last, groupUniqArray(10)(session_id) AS ids
-    FROM hub.requests_meta WHERE attempts > 1 AND {_window(start, end)}
-    GROUP BY provider HAVING retries >= {int(min_retries)} ORDER BY retries DESC"""
+    """Requests the hub had to retry on another attempt, per provider.
+
+    Returns:
+        One finding per provider with at least ``min_retries`` retries.
+    """
+    sql = _bind(_FAILOVER_SQL, window=_window(start, end), min_retries=int(min_retries))
     return [
         Finding(
             key=f"hub:failover:{slug(row['provider'] or 'none', 16)}",
@@ -179,24 +267,19 @@ def failover_findings(query: Query, start: str, end: str, min_retries: int) -> l
 def spend_findings(
     query: Query, start: str, end: str, multiplier: float, min_tokens: int
 ) -> list[Finding]:
-    """Sessions whose token spend is far above the median session, per client."""
-    window = _window(start, end)
-    per_session = (
-        f"SELECT session_id, any(user_agent) AS ua, count() AS req, sum({TOTAL_TOKENS}) AS t, "
-        f"min(ts) AS s, max(ts) AS e FROM hub.requests_meta "
-        f"WHERE session_id != '' AND {window} GROUP BY session_id"
-    )
-    median_rows = query(f"SELECT median(t) AS m, count() AS n FROM ({per_session}) AS per_session")
+    """Sessions whose token spend is far above the median session, per client.
+
+    Returns:
+        One finding per client whose sessions pass the spend floor.
+    """
+    per_session = _bind(_PER_SESSION_SQL, total_tokens=TOTAL_TOKENS, window=_window(start, end))
+    median_rows = query(_bind(_MEDIAN_SQL, per_session=per_session))
     if not median_rows or not median_rows[0]["n"]:
         return []
     median = float(median_rows[0]["m"])
     floor = max(int(min_tokens), int(multiplier * median))
-    rows = query(
-        f"SELECT session_id, ua, req, t, toString(s) AS first, toString(e) AS last "
-        f"FROM ({per_session}) AS per_session "
-        f"WHERE t > {floor} ORDER BY t DESC LIMIT 100"
-    )
-    groups: dict[str, list[dict[str, Any]]] = {}
+    rows = query(_bind(_OUTLIER_SQL, per_session=per_session, floor=floor))
+    groups: dict[str, list[HubRow]] = {}
     for row in rows:
         client = (row["ua"] or "unknown").split("/")[0].strip()
         groups.setdefault(client, []).append(row)

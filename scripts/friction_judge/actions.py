@@ -3,43 +3,50 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable
 from datetime import datetime
-from typing import Any
+from operator import itemgetter
+from typing import TYPE_CHECKING
 
 from scripts.friction_judge.findings import Cost, Finding, slug
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
-def _parse(value: str) -> datetime:
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    from scripts.friction_judge.schema import RunRow
 
 
 def runs_for_failing_workflows(
-    failed: list[dict[str, Any]],
-    completed_for: Callable[[str], list[dict[str, Any]]],
+    failed: list[RunRow],
+    completed_for: Callable[[str], list[RunRow]],
     start: datetime,
     min_failures: int,
-) -> list[dict[str, Any]]:
+) -> list[RunRow]:
     """Completed runs of each workflow that failed ``min_failures`` times since ``start``.
 
     The newest completed runs across all workflows cover only a few hours of a
     busy default branch, so the failure rate needs each failing workflow's own
     run history. Workflows under ``.github/workflows/`` only: a dynamic
     workflow (Dependabot, Copilot) has no file to query by.
+
+    Returns:
+        The completed runs of every workflow that failed often enough.
     """
     counts: dict[str, int] = defaultdict(int)
     for run in failed:
         path = run.get("workflow_path") or ""
-        if path.startswith(".github/workflows/") and _parse(run["created_at"]) >= start:
+        if (
+            path.startswith(".github/workflows/")
+            and datetime.fromisoformat(run["created_at"]) >= start
+        ):
             counts[path] += 1
-    runs: list[dict[str, Any]] = []
+    runs: list[RunRow] = []
     for path in sorted(p for p, n in counts.items() if n >= min_failures):
         runs += completed_for(path)
     return runs
 
 
 def red_workflow_findings(
-    runs: list[dict[str, Any]],
+    runs: list[RunRow],
     start: datetime,
     end: datetime,
     min_failures: int,
@@ -49,10 +56,13 @@ def red_workflow_findings(
 
     ``runs`` are completed runs from ``get_workflow_runs.py``. Runs outside the
     window are ignored. The cost is runner minutes spent on failed runs.
+
+    Returns:
+        One finding per workflow over both thresholds, ordered by workflow path.
     """
-    by_workflow: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    by_workflow: dict[str, list[RunRow]] = defaultdict(list)
     for run in runs:
-        created = _parse(run["created_at"])
+        created = datetime.fromisoformat(run["created_at"])
         if start <= created < end and run.get("conclusion") in {"success", "failure", "timed_out"}:
             by_workflow[run.get("workflow_path") or run.get("workflow") or run["name"]].append(run)
     findings = []
@@ -62,7 +72,13 @@ def red_workflow_findings(
         if len(failed) < min_failures or rate < min_failure_rate:
             continue
         minutes = (
-            sum((_parse(r["updated_at"]) - _parse(r["created_at"])).total_seconds() for r in failed)
+            sum(
+                (
+                    datetime.fromisoformat(r["updated_at"])
+                    - datetime.fromisoformat(r["created_at"])
+                ).total_seconds()
+                for r in failed
+            )
             / 60
         )
         passed = [r for r in members if r["conclusion"] == "success"]
@@ -89,8 +105,7 @@ def red_workflow_findings(
                 first_seen=min(r["created_at"] for r in failed),
                 last_seen=max(r["created_at"] for r in failed),
                 ids=[
-                    str(r["id"])
-                    for r in sorted(failed, key=lambda r: r["created_at"], reverse=True)
+                    str(r["id"]) for r in sorted(failed, key=itemgetter("created_at"), reverse=True)
                 ],
                 search_terms=[name],
             )

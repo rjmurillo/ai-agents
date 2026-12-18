@@ -29,7 +29,9 @@ The judge keeps no state on the host that runs it.
 - Configuration and rubrics: this directory.
 - Findings: open issues labeled `friction`. Each body carries a
   `<!-- friction-key: ... -->` marker; the judge never files a second issue
-  for an open key.
+  for an open key. The filer creates a missing label. Every title, body, and
+  comment loses user home directories (`/home/<user>`, `-home-<user>-`) before
+  it reaches GitHub.
 - Cycle records: comments on the open issue titled `Friction judge ledger`
   (label `friction-judge`). Each record holds the window, source states, new and
   duplicate issues, the scan cost in tokens, the token-measured friction, and

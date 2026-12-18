@@ -19,7 +19,17 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from scripts.friction_judge.github_io import GitHub
+    from scripts.friction_judge.schema import (
+        CadenceConfig,
+        CommentRow,
+        Config,
+        CycleRecord,
+        Decision,
+    )
 
 CYCLE_MARKER = "<!-- friction-judge-cycle -->"
 _JSON_BLOCK = re.compile(r"```json\n(.*?)\n```", re.DOTALL)
@@ -27,40 +37,51 @@ THREAD_SOURCES = frozenset({"transcripts", "hub"})
 RUN_SOURCES = frozenset({"actions", "hub"})
 
 
-def render_record(record: dict[str, Any]) -> str:
+def render_record(record: CycleRecord) -> str:
+    decision = record["decision"]
     summary = (
         f"Cycle {record['cycle_id']}: {len(record['new_filed'])} new, "
-        f"{len(record['duplicates'])} already filed, decision `{record['decision']['action']}`, "
-        f"cadence {record['decision']['cadence_minutes']} minutes."
+        f"{len(record['duplicates'])} already filed, decision `{decision['action']}`, "
+        f"cadence {decision['cadence_minutes']} minutes."
     )
     payload = json.dumps(record, indent=2, sort_keys=True)
     return f"{CYCLE_MARKER}\n{summary}\n\n```json\n{payload}\n```\n"
 
 
-def parse_records(comments: list[dict[str, Any]], author: str) -> list[dict[str, Any]]:
+def _decode_block(body: str) -> list[CycleRecord]:
+    match = _JSON_BLOCK.search(body)
+    if match is None:
+        return []
+    try:
+        record: CycleRecord = json.loads(match.group(1))
+    except json.JSONDecodeError:
+        return []
+    return [record]
+
+
+def parse_records(comments: list[CommentRow], author: str) -> list[CycleRecord]:
     """Cycle records in comment order, from ``author`` only.
 
     A comment from anyone else, or without the marker, is ignored: a forged
     record could otherwise stop the judge or change its cadence.
+
+    Returns:
+        The decoded records. A comment with a malformed JSON block adds none.
     """
-    records = []
+    records: list[CycleRecord] = []
     for comment in comments:
-        body = str(comment.get("body") or "")
-        if not author or comment.get("author") != author or CYCLE_MARKER not in body:
-            continue
-        match = _JSON_BLOCK.search(body)
-        if match:
-            try:
-                records.append(json.loads(match.group(1)))
-            except json.JSONDecodeError:
-                continue
+        body = comment.get("body") or ""
+        if author and comment.get("author") == author and CYCLE_MARKER in body:
+            records += _decode_block(body)
     return records
 
 
-def decide(
-    history: list[dict[str, Any]], current: dict[str, Any], cadence: dict[str, Any]
-) -> dict[str, Any]:
-    """Apply the abort and cadence rules to the finished cycle ``current``."""
+def decide(history: list[CycleRecord], current: CycleRecord, cadence: CadenceConfig) -> Decision:
+    """Apply the abort and cadence rules to the finished cycle ``current``.
+
+    Returns:
+        The decision: ``abort``, ``reset_cadence``, ``lower_cadence``, or ``continue``.
+    """
     minutes = int(current["cadence_minutes"])
     down = {name for name, state in current["sources"].items() if state != "ok"}
     for kind, needed in (("thread", THREAD_SOURCES), ("run", RUN_SOURCES)):
@@ -72,11 +93,11 @@ def decide(
                 "reason": f"no route to {kind} records ({routes})",
             }
     prior = history[-1] if history else None
-    token_check = "no_prior_cycle"
+    baseline = "no_prior_cycle"
     if prior is not None:
         prior_tokens = int(prior.get("friction_tokens") or 0)
         if prior_tokens <= 0:
-            token_check = "not_comparable"
+            baseline = "not_comparable"
         elif int(current["scan_tokens"]) > prior_tokens:
             return {
                 "action": "abort",
@@ -88,13 +109,13 @@ def decide(
                 ),
             }
         else:
-            token_check = "scan_under_friction"
+            baseline = "scan_under_friction"
     initial = int(cadence["initial_minutes"])
     if current["new_filed"] and minutes != initial:
         return {
             "action": "reset_cadence",
             "cadence_minutes": initial,
-            "token_check": token_check,
+            "token_check": baseline,
             "reason": "this cycle filed new friction, so the cadence returns to its initial value",
         }
     if prior is not None and not current["new_filed"] and not prior.get("new_filed"):
@@ -103,12 +124,35 @@ def decide(
             return {
                 "action": "lower_cadence",
                 "cadence_minutes": lowered,
-                "token_check": token_check,
+                "token_check": baseline,
                 "reason": "two consecutive cycles filed no new friction",
             }
     return {
         "action": "continue",
         "cadence_minutes": minutes,
-        "token_check": token_check,
+        "token_check": baseline,
         "reason": "no rule fired",
     }
+
+
+def find_ledger(gh: GitHub, config: Config) -> tuple[int, str] | None:
+    """The open ledger issue and its author. Only a maintainer can apply its label.
+
+    Returns:
+        The issue number and author, or None when no ledger issue exists.
+    """
+    title = config["ledger"]["title"]
+    matches = [i for i in gh.list_issues(label=config["ledger"]["label"]) if i["title"] == title]
+    return (int(matches[0]["number"]), str(matches[0].get("author") or "")) if matches else None
+
+
+def ledger_history(gh: GitHub, found: tuple[int, str] | None) -> list[CycleRecord]:
+    """Cycle records written by the ledger author; comments from anyone else are ignored.
+
+    Returns:
+        The records in comment order, or an empty list when there is no ledger.
+    """
+    if found is None:
+        return []
+    number, author = found
+    return parse_records(gh.issue_comments(number), author)

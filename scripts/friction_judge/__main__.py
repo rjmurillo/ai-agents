@@ -24,16 +24,21 @@ import json
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from scripts.friction_judge import cycle
 from scripts.friction_judge.github_io import GitHub
 from scripts.friction_judge.transcripts import run_tokens
 
+if TYPE_CHECKING:
+    from scripts.friction_judge.schema import CycleRecord, FilingPlan, IngestResult, ScanResult
+
 
 def _pair(value: str) -> tuple[str, int]:
     key, sep, number = value.partition("=")
     if not sep or not number.isdigit():
-        raise argparse.ArgumentTypeError(f"expected KEY=ISSUE_NUMBER, got {value!r}")
+        message = f"expected KEY=ISSUE_NUMBER, got {value!r}"
+        raise argparse.ArgumentTypeError(message)
     return key, int(number)
 
 
@@ -75,36 +80,36 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _dispatch(args: argparse.Namespace) -> ScanResult | IngestResult | FilingPlan | CycleRecord:
+    config = cycle.load_config(args.config)
+    gh = GitHub(config["repo"]["owner"], config["repo"]["name"])
+    now = datetime.now(UTC)
+    if args.command == "scan":
+        env = cycle.environment()
+        return cycle.scan(config, gh, cycle.prepare_run_dir(args.run_dir), now, env)
+    if args.command == "ingest":
+        return cycle.ingest(config, args.run_dir, cycle.load_verdicts(args.verdicts))
+    if args.command == "file":
+        return cycle.file_findings(
+            config,
+            gh,
+            args.run_dir,
+            dry_run=args.dry_run,
+            duplicates=dict(args.duplicate),
+            file_anyway=set(args.file_anyway),
+        )
+    root_env = config["sources"]["transcripts"]["root_env"]
+    transcript = args.scan_transcript or cycle.scan_transcript(
+        cycle.environment(), Path.cwd(), root_env
+    )
+    tokens = run_tokens(transcript, args.scan_started)
+    return cycle.record(config, gh, args.run_dir, scan_tokens=tokens, now=now, dry_run=args.dry_run)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        config = cycle.load_config(args.config)
-        gh = GitHub(config["repo"]["owner"], config["repo"]["name"])
-        env = cycle.environment()
-        now = datetime.now(UTC)
-        if args.command == "scan":
-            result = cycle.scan(config, gh, cycle.prepare_run_dir(args.run_dir), now, env)
-        elif args.command == "ingest":
-            verdicts = json.loads(args.verdicts.read_text(encoding="utf-8"))
-            if not isinstance(verdicts, list):
-                raise cycle.CycleError("verdicts file must hold a JSON list", 2)
-            result = cycle.ingest(config, args.run_dir, verdicts)
-        elif args.command == "file":
-            result = cycle.file_findings(
-                config,
-                gh,
-                args.run_dir,
-                dry_run=args.dry_run,
-                duplicates=dict(args.duplicate),
-                file_anyway=set(args.file_anyway),
-            )
-        else:
-            root_env = config["sources"]["transcripts"]["root_env"]
-            transcript = args.scan_transcript or cycle.scan_transcript(env, Path.cwd(), root_env)
-            tokens = run_tokens(transcript, args.scan_started)
-            result = cycle.record(
-                config, gh, args.run_dir, scan_tokens=tokens, now=now, dry_run=args.dry_run
-            )
+        result = _dispatch(args)
     except cycle.CycleError as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return exc.code
