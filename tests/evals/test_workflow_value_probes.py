@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import json
-import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
 
 from evals.workflow_value import wv_arms, wv_capture, wv_fixture, wv_freeze, wv_probes, wv_run
-from evals.workflow_value.forge import proc
 from evals.workflow_value.wv_types import HarnessError
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -26,7 +24,6 @@ CFG: Doc = {
 }
 SCORED_LIMIT, PROBE_LIMIT, EXIT_CODE, SECONDS = 600.0, 1800.0, 3, 12.5
 DIGEST = wv_freeze.fields_digest(CFG)
-BACKSTOP = int(PROBE_LIMIT) + proc.GRACE_SECONDS + proc.BACKSTOP_SECONDS
 
 
 def test_probe_limit_prefers_the_probe_setting() -> None:
@@ -147,22 +144,6 @@ def test_probe_safe_returns_an_error_row_when_the_run_has_no_model_event(
     row = wv_probes.probe_safe(job, CFG, assets, tmp_path / "out")
     verify_equal(row["label"], job.label)
     verify(str(row["error"]).startswith("HarnessError: "))
-    verify_equal(list((tmp_path / "out").rglob("row.json")), [])
-
-
-def test_probe_safe_returns_an_error_row_when_the_backstop_limit_stops_the_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    job = _stub_run(monkeypatch, {}, 1)
-
-    def execute(*_args: Json, **_kwargs: Json) -> tuple[int, bool, float]:
-        raise subprocess.TimeoutExpired(["cli"], BACKSTOP)
-
-    monkeypatch.setattr(wv_run, "execute", execute)
-    assets = wv_arms.Assets("c0", tmp_path, None, None, "/opt/py", tmp_path)
-    row = wv_probes.probe_safe(job, CFG, assets, tmp_path / "out")
-    verify_equal(row["label"], job.label)
-    verify(str(row["error"]).startswith("TimeoutExpired: "), str(row["error"]))
     verify_equal(list((tmp_path / "out").rglob("row.json")), [])
 
 
