@@ -167,7 +167,10 @@ silent model fallback also counts as mixed models.
 - Before each cell, `run` writes `runs/<RUN_ID>/in_flight.json` naming the
   cell, and removes it after the record is written. If the run dies mid-cell,
   the file stays, and a resume refuses (exit 2): that cell may have billed.
-  Check the account usage, then remove the file.
+  Add `"cost_usd": <amount>` from the account usage to that file. Do not
+  remove it. The next run moves the charge to `charges.jsonl`, every later
+  budget counts it, and the cell runs again. A timed-out cell keeps the
+  stream events it wrote before the timeout in its trace file.
 - Ctrl+C kills the CLI's whole process group before the runner exits, so no
   model call keeps running after you stop the run.
 - Each cell writes its raw stream-json events to
@@ -237,6 +240,13 @@ scored run:
   `Glob`, and `Bash`.
 - That no user or project hook on the run machine adds tool errors. A hook
   error counts against the agent conditions only.
+- That a helper call from `no_skill`, `map`, or `gps` is denied, and that an
+  `agent_hybrid` helper call with another `--repo` or an import flag is
+  denied. Look for the `permission_denials` entries in the trace files.
+- That the auth check matches the cells. In the run environment, with the
+  checkout as the working directory, run `claude auth status`. If a managed
+  `apiKeyHelper` or any method other than `claude.ai` (or the exported
+  `CLAUDE_CODE_OAUTH_TOKEN`) is active, stop. Do not run the smoke.
 
 Step 4. Run the scored matrix (4 tasks x 5 conditions x 3 reps = 60 cells),
 then score it:

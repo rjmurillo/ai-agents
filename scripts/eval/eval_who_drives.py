@@ -38,7 +38,9 @@ Guards on `run`:
       resume refuses until that record has a cost.
     - One writer per run id: a lock file next to runs.jsonl (exit 2 if held).
     - Before each cell, `run` writes in_flight.json naming it, and removes it
-      after the record. A resume refuses (exit 2) while the file exists.
+      after the record. A resume refuses (exit 2) until the operator adds the
+      cell's `cost_usd`; then the charge moves to charges.jsonl, the budget
+      counts it, and the cell runs again.
     - Ctrl+C kills the CLI's process group before the runner exits.
     - Each cell's raw stream-json goes to `<RUN_ID>/traces/`, and the record
       names it in `trace_file`.
@@ -75,19 +77,21 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import importlib
 import json
 import math
 import os
 import shutil
+import signal
 import statistics
 import sys
 import time
 from collections import Counter
 from itertools import pairwise
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any, Protocol, TextIO
 
 _EVAL_DIR = Path(__file__).resolve().parent
 if str(_EVAL_DIR) not in sys.path:
@@ -151,6 +155,8 @@ GOLD_FIELDS = ("gold", "gold_derivation")
 # Run-directory names: the raw stream per cell, and the cell that is running now.
 TRACES_DIR = "traces"
 IN_FLIGHT_FILE = "in_flight.json"
+# Reconciled charges of interrupted cells. The budget counts them; they are not records.
+CHARGES_FILE = "charges.jsonl"
 # Changed paths named in a dirty-checkout refusal.
 SHOWN_CHANGES = 5
 
@@ -548,6 +554,34 @@ def _completed_record(stdout: str, stderr: str, returncode: int, elapsed: float)
     return record
 
 
+class _Child(Protocol):
+    pid: int
+
+    def kill(self) -> None: ...
+
+    def communicate(self, timeout: float | None = None) -> tuple[str, str]: ...
+
+
+def _stop_and_drain(child: _Child) -> tuple[str, str]:
+    """Kill the child's process group, then read everything it wrote.
+
+    A second communicate() returns all output, including what the timed-out
+    call already read, so the trace keeps the events before the hang.
+
+    Returns:
+        stdout and stderr, or empty strings when the pipes do not close.
+    """
+    if hasattr(os, "killpg"):
+        with contextlib.suppress(OSError):
+            os.killpg(child.pid, signal.SIGKILL)
+    child.kill()
+    try:
+        stdout, stderr = child.communicate(timeout=HELPER_TIMEOUT_S)
+    except process.TimeoutExpired:
+        return "", ""
+    return stdout or "", stderr or ""
+
+
 def invoke_cli(command: list[str], checkout: Path) -> JsonObject:
     """Run one `claude -p` stream-json call. Tests replace this seam.
 
@@ -569,12 +603,11 @@ def invoke_cli(command: list[str], checkout: Path) -> JsonObject:
     )
     try:
         stdout, stderr = child.communicate(timeout=RUN_TIMEOUT_S)
-    except process.TimeoutExpired as exc:
-        kill_group(child)
-        failure: JsonObject = failure_record(
-            "timeout", time.monotonic() - started, None, exc.stderr
-        )
-        return failure | {"observed_models": [], "trace": dict(EMPTY_TRACE), "stream": ""}
+    except process.TimeoutExpired:
+        stdout, stderr = _stop_and_drain(child)
+        failure: JsonObject = failure_record("timeout", time.monotonic() - started, None, stderr)
+        trace = scan_trace(stdout)
+        return failure | {"observed_models": [], "trace": trace, "stream": stdout}
     except BaseException:
         # The CLI runs in its own session, so Ctrl+C does not reach it. Stop it here.
         kill_group(child)
@@ -966,6 +999,37 @@ def _resume_problem(prior: list[JsonObject], current: JsonObject) -> str | None:
     return f"the runs file already holds other runs: {confound}" if confound else None
 
 
+def _is_amount(value: JsonValue) -> bool:
+    # str() rejects bools ("True") and non-finite floats ("nan", "inf").
+    return isinstance(value, (int, float)) and not str(value).isalpha() and value >= 0
+
+
+def reconcile_in_flight(run_dir: Path) -> str | None:
+    """Turn a reconciled in-flight marker into a charge the budget counts.
+
+    The marker names a cell that started and has no record. The operator adds
+    `"cost_usd": <amount>` from the account usage. That charge moves to
+    charges.jsonl, so every later budget counts it, and the cell runs again.
+
+    Returns:
+        None when no marker is left, else the refusal message.
+    """
+    marker = run_dir / IN_FLIGHT_FILE
+    if not marker.exists():
+        return None
+    entry: JsonObject = json.loads(marker.read_text(encoding="utf-8"))
+    if _is_amount(entry.get("cost_usd")):
+        with (run_dir / CHARGES_FILE).open("a", encoding="utf-8") as charges:
+            charges.write(json.dumps(entry) + "\n")
+        marker.unlink()
+        return None
+    return (
+        f"{marker} names a cell that started and has no record, so it may have "
+        'billed. Add "cost_usd": <amount> from the account usage to that file, '
+        "then run again. Do not remove the file."
+    )
+
+
 def _record_cell(
     args: argparse.Namespace, checkout: Path, data: JsonObject, out: TextIO, base: JsonObject
 ) -> JsonObject:
@@ -1004,18 +1068,14 @@ def _run_locked(
         "inputs_sha": inputs_sha(data),
         "login_source": login_source(str(shutil.which("claude"))),
     }
-    marker = out_path.with_name(IN_FLIGHT_FILE)
-    if marker.exists():
-        print(
-            f"ERROR: {marker} names a cell that started and has no record, so it may "
-            "have billed. Check the account usage, then remove the file to resume.",
-            file=sys.stderr,
-        )
+    if problem := reconcile_in_flight(out_path.parent):
+        print(f"ERROR: {problem}", file=sys.stderr)
         return 2
     if problem := _resume_problem(prior, identity):
         print(f"ERROR: {out_path}: {problem}", file=sys.stderr)
         return 2
-    budget = _Budget(args.ceiling_usd, prior)
+    charges = _prior_records(out_path.with_name(CHARGES_FILE))
+    budget = _Budget(args.ceiling_usd, [*prior, *charges])
     errored = any(r["is_error"] for r in prior)
     done = {(r["condition"], r["task"], r["rep"]) for r in prior}
     with out_path.open("a", encoding="utf-8") as out:

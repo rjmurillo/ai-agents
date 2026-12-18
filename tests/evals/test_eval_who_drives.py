@@ -606,6 +606,40 @@ def test_an_interrupted_cell_leaves_its_marker_and_blocks_resume(
     _expect_equal(wd.main(args), 2, "resume exit")
 
 
+def test_a_reconciled_marker_becomes_a_charge_the_budget_counts(
+    clone: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = tmp_path / "runs" / "r1"
+    run_dir.mkdir(parents=True)
+    marker = {"condition": "no_skill", "task": TASK_IDS[0], "rep": 0, "cost_usd": 2.0}
+    (run_dir / wd.IN_FLIGHT_FILE).write_text(json.dumps(marker), encoding="utf-8")
+    monkeypatch.setattr(wd, "invoke_cli", _refuse_model_call)
+    # The $2.00 charge alone reaches the $2.00 ceiling, so no cell starts.
+    _expect_equal(wd.main(_run_args(clone, tmp_path, "--ceiling-usd", "2")), 1, "exit")
+    _expect("marker consumed", ok=not (run_dir / wd.IN_FLIGHT_FILE).exists())
+    charges = (run_dir / wd.CHARGES_FILE).read_text(encoding="utf-8").splitlines()
+    _expect_equal([json.loads(c)["cost_usd"] for c in charges], [2.0], "charges")
+
+
+@pytest.mark.parametrize("value", [True, "1", -1, float("nan"), float("inf"), None])
+def test_a_marker_needs_a_real_amount(tmp_path: Path, value: Field) -> None:
+    marker = {"condition": "no_skill", "cost_usd": value}
+    (tmp_path / wd.IN_FLIGHT_FILE).write_text(json.dumps(marker), encoding="utf-8")
+    _expect_in('Add "cost_usd"', str(wd.reconcile_in_flight(tmp_path)), "refusal")
+    _expect("marker kept", ok=(tmp_path / wd.IN_FLIGHT_FILE).exists())
+
+
+def test_invoke_cli_keeps_the_stream_of_a_timed_out_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    init = json.dumps({"type": "system", "subtype": "init", "tools": ["Read"]})
+    body = f"import sys, time\nprint({init!r}, flush=True)\ntime.sleep(30)\n"
+    monkeypatch.setattr(wd, "RUN_TIMEOUT_S", 1)
+    record = wd.invoke_cli(_fake_cli(tmp_path, body), tmp_path)
+    _expect_equal(record["error_kind"], "timeout", "error kind")
+    _expect_in('"subtype": "init"', record["stream"], "stream before the timeout")
+
+
 class _InterruptedChild:
     pid = 0
 
