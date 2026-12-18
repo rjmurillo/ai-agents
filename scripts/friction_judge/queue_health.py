@@ -111,7 +111,7 @@ def _has_open_pr(gh: GitHub, number: int) -> bool:
     # The script exits 1 when an open PR claims the issue and puts the matches in Data.
     # Any other failure, such as exit 3 with no match count, is not an answer: it propagates.
     try:
-        data = gh.call(PR_SCRIPT, "--issue", str(number))
+        data = gh.call(PR_SCRIPT, "--issue", str(number), "--include-current-branch")
     except GitHubError as exc:
         if exc.script != PR_SCRIPT or not exc.data.get("existing_pr_count"):
             raise

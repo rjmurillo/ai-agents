@@ -272,6 +272,8 @@ def test_a_release_issue_with_a_linked_open_pr_is_not_an_orphan_candidate() -> N
     queue.release = [issue(1)]
     queue.with_pr = {1}
     expect_equal(queue_health.report(queue.github(), NOW)["orphan_candidates"], [])
+    [lookup] = [call for call in queue.calls if call[1].endswith(PR_CHECK)]
+    expect("--include-current-branch" in lookup, "PR lookup excluded the current branch")
 
 
 def test_a_release_issue_with_no_assignee_and_no_pr_is_an_orphan_candidate() -> None:
