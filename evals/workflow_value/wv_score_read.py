@@ -6,8 +6,9 @@ The rules are in the docstring of `wv_score`. A reading is one `Reading` of
 
 from __future__ import annotations
 
+from fractions import Fraction
 from math import comb
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from .wv_score_gate import check_acceptance
 from .wv_score_types import LOSES, NO_READING, TIES, WINS, Band, Key, Reading, Rule, TrackCost
@@ -48,17 +49,43 @@ def _counts_differ(arm: TrackCost, base: TrackCost, band: Band) -> bool:
     return fisher_exact(pairs[0], pairs[1]) < band.count_alpha
 
 
-def _ratio(arm: TrackCost, base: TrackCost, *, high_arm: bool, high_base: bool) -> float | None:
-    """Divide the arm CPAO by the base CPAO under one usage reading.
+class _Ratio(NamedTuple):
+    """A ratio twice: `exact` decides every comparison, `shown` is the float that prints."""
+
+    exact: Fraction
+    shown: float
+
+
+def _ratio(arm: TrackCost, base: TrackCost, *, high_arm: bool, high_base: bool) -> _Ratio | None:
+    """Divide the arm CPAO by the base CPAO under one usage reading, as an exact fraction.
+
+    The quotient is `(arm tokens * base accepted) / (arm accepted * base tokens)`,
+    whole-number arithmetic, so a ratio that sits on a band edge compares equal to
+    that edge whatever the size of the totals (ADR-132 rule 2, round 12 finding R12-11).
 
     Returns:
         The ratio, or None when a side has no accepted outcome or a cost of zero.
     """
-    arm_cost, base_cost = arm.cpao(high=high_arm), base.cpao(high=high_base)
-    return arm_cost / base_cost if arm_cost and base_cost else None
+    arm_tokens = arm.tokens_high if high_arm else arm.tokens_low
+    base_tokens = base.tokens_high if high_base else base.tokens_low
+    if not (arm.accepted and base.accepted and arm_tokens and base_tokens):
+        return None
+    exact = Fraction(arm_tokens * base.accepted, arm.accepted * base_tokens)
+    return _Ratio(exact, (arm_tokens / arm.accepted) / (base_tokens / base.accepted))
 
 
-def _count_verdict(arm: TrackCost, base: TrackCost, band: Band, ratio: float | None) -> str:
+def _edges(band: Band) -> tuple[Fraction, Fraction]:
+    """Return the band edges as the decimals that the protocol writes.
+
+    `Fraction(str(0.6))` is 3/5. `Fraction(0.6)` is the float, which is not.
+
+    Returns:
+        The pair (lo, hi).
+    """
+    return Fraction(str(band.lo)), Fraction(str(band.hi))
+
+
+def _count_verdict(arm: TrackCost, base: TrackCost, band: Band, ratio: _Ratio | None) -> str:
     """Apply rule 2 of the module docstring: one arm is below the floor.
 
     Returns:
@@ -69,7 +96,8 @@ def _count_verdict(arm: TrackCost, base: TrackCost, band: Band, ratio: float | N
         return NO_READING
     arm_is_low = arm.accepted < base.accepted
     low = arm if arm_is_low else base
-    against = ratio is not None and (ratio >= band.hi if arm_is_low else ratio <= band.lo)
+    lo, hi = _edges(band)
+    against = ratio is not None and (ratio.exact >= hi if arm_is_low else ratio.exact <= lo)
     if low.accepted == 0 or against:
         return LOSES if arm_is_low else WINS
     return NO_READING
@@ -77,7 +105,7 @@ def _count_verdict(arm: TrackCost, base: TrackCost, band: Band, ratio: float | N
 
 def _verdict(
     arm: TrackCost, base: TrackCost, band: Band, *, high_arm: bool, high_base: bool
-) -> tuple[str, float | None]:
+) -> tuple[str, _Ratio | None]:
     """Apply rules 1 to 4 of the module docstring under one usage reading.
 
     Returns:
@@ -91,9 +119,10 @@ def _verdict(
         return verdict, (None if verdict == NO_READING else ratio)
     if below or ratio is None:
         return NO_READING, None
-    if ratio <= band.lo:
+    lo, hi = _edges(band)
+    if ratio.exact <= lo:
         return WINS, ratio
-    return (LOSES if ratio >= band.hi else TIES), ratio
+    return (LOSES if ratio.exact >= hi else TIES), ratio
 
 
 def _note(verdict: str, *, flagged: bool, arm: TrackCost, base: TrackCost, band: Band) -> str:
@@ -129,6 +158,10 @@ def _require_acceptance(acceptance: str, *costs: TrackCost) -> None:
         raise ValueError(msg)
 
 
+def _as_float(ratio: _Ratio | None) -> float | None:
+    return None if ratio is None else ratio.shown
+
+
 def read_pair(arm: TrackCost, base: TrackCost, band: Band, acceptance: str) -> Reading:
     """Read one arm against base under all three usage readings.
 
@@ -149,10 +182,10 @@ def read_pair(arm: TrackCost, base: TrackCost, band: Band, acceptance: str) -> R
     verdict, standing = max(pairs, key=lambda pair: _RANK[pair[0]])
     recorded = pairs[0][1]
     arm_high = pairs[1][1] if len(pairs) > 1 else recorded
-    ratio = recorded if recorded is not None else standing
+    exact = recorded if recorded is not None else standing
     flagged = len({pair[0] for pair in pairs}) > 1
     note = _note(verdict, flagged=flagged, arm=arm, base=base, band=band)
-    return Reading(verdict, ratio, arm_high, flagged, note)
+    return Reading(verdict, _as_float(exact), _as_float(arm_high), flagged, note)
 
 
 def read_tracks(
@@ -235,3 +268,33 @@ def verdict_ok(control: Doc) -> dict[str, bool]:
     return {
         t: bool(control["holds"]) and t in control["readings"] and t not in unread for t in tracks
     }
+
+
+def withhold_verdicts(
+    readings: dict[Key, Reading], controls: dict[str, Doc], tracks: set[str]
+) -> dict[Key, Reading]:
+    """Print no track verdict where the A/A control gives none (ADR-132 rule 2.5).
+
+    `controls` maps a harness to its `aa_control` document. A reading on a track
+    of `tracks` keeps its ratio and loses its verdict (`no reading`, with a note
+    that names the cause) when `verdict_ok` is False for its harness and track,
+    or when the harness has no control. A name outside `tracks` stands as it is.
+
+    Returns:
+        A copy of `readings` with the withheld verdicts replaced.
+    """
+    allowed = {h: verdict_ok(c) for h, c in controls.items()}
+    out: dict[Key, Reading] = {}
+    for key, reading in readings.items():
+        harness, _, track = key
+        if track not in tracks or allowed.get(harness, {}).get(track, False):
+            out[key] = reading
+            continue
+        control = controls.get(harness)
+        cause = (
+            "the A/A cell of this track reads no reading"
+            if control is not None and control["holds"]
+            else "the A/A control does not hold"
+        )
+        out[key] = reading._replace(verdict=NO_READING, flagged=False, note=f"no verdict: {cause}")
+    return out

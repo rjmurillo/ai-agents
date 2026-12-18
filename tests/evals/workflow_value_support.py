@@ -66,6 +66,8 @@ def report_row(slot: wv_score.Slot, **over: Json) -> Doc:
         "skipped_lines": 0,
     }
     run.update(over)
+    if "accepted" in over and "gated" not in over:
+        run["gated"] = over["accepted"]
     return run
 
 

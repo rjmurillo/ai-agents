@@ -230,7 +230,10 @@ def line_and_extra(name: str) -> tuple[str, wv_splits_gate.GateExtra]:
     cfg, splits = protocol_of(branch.arms), splits_of(branch.splits)
     rows = build_rows(branch, cfg, tasks)
     harnesses = wv_report_gate.harness_arms(cfg)
-    extra = wv_report_gate.gate_extra(rows, harnesses, splits, wv_score.band_of(cfg))
+    band = wv_score.band_of(cfg)
+    costs = wv_score.track_costs(rows, wv_score.GATED)
+    controls = wv_report_gate.aa_controls(costs, harnesses, sorted(tasks["tracks"]), band)
+    extra = wv_report_gate.gate_extra(rows, harnesses, splits, band, controls)
     return wv_report_gate.release_gate_line(rows, cfg, tasks, splits), extra
 
 

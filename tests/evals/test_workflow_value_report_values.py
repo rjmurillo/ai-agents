@@ -88,7 +88,9 @@ def test_dollar_reading_that_differs_from_tokens_is_named() -> None:
         ("claude", "base", "t2"): cell(5, 1000, 10.0),
         ("claude", "toolkit", "t2"): cell(5, 400, 4.0),
     }
-    cells = wv_report_cells.cells_of(costs, {"claude": ["base", "toolkit"]}, BAND, ["t1", "t2"])
+    cells = wv_report_cells.cells_of(
+        costs, {"claude": ["base", "toolkit"]}, BAND, ["t1", "t2"], registered=False
+    )
     lines = wv_report_notes.dollar_lines(cells, "claude")
     line = (
         "Dollar reading differs from the token reading on claude / toolkit / t1: "

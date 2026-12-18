@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, NamedTuple
 
 from . import wv_report_cells, wv_report_notes
+from .wv_report_cells import ADVISORY_LABEL
 from .wv_report_gate import AA, BASE
 from .wv_report_tables import NOT_MEASURED, num, table
 
@@ -50,6 +51,19 @@ def dollar_ratio(cost: wv_score.TrackCost, base: wv_score.TrackCost | None) -> s
     return f"{ratio:.3f}" if ratio is not None else "n/a"
 
 
+def advisory_cell(cells: Cells, key: wv_score.Key) -> str:
+    """Show the judged reading of one cell. It is not part of the gated signal.
+
+    Returns:
+        The judged accepted count, verdict, and ratio, or `n/a` when the cell has no judged reading.
+    """
+    reading, cost = cells.advisory.get(key), cells.judged_costs.get(key)
+    if reading is None or cost is None:
+        return "n/a"
+    ratio = f"{reading.ratio:.3f}" if reading.ratio is not None else "no quotient"
+    return f"judged accepted {cost.accepted}: {reading.verdict} ({ratio})"
+
+
 def track_table(cells: Cells, harness: str, arms: list[str]) -> str:
     """One row per track and arm: counts, cost per accepted outcome, verdict.
 
@@ -78,6 +92,7 @@ def track_table(cells: Cells, harness: str, arms: list[str]) -> str:
                     cpao_cell(cost),
                     ratio,
                     verdict,
+                    advisory_cell(cells, (harness, arm, track)),
                     dollar_cell(cost),
                     dollar_ratio(cost, costs.get((harness, BASE, track))),
                     f"{cost.skill_started} of {cost.runs}",
@@ -87,19 +102,25 @@ def track_table(cells: Cells, harness: str, arms: list[str]) -> str:
                 ]
             )
     header = [
-        "Track", "Arm", "Runs", "Accepted", "Tokens / accepted = tokens per accepted outcome",
-        "Ratio to base", "Reading", "CLI dollars per accepted outcome", "Dollar ratio to base",
+        "Track", "Arm", "Runs", "Accepted (gated)",
+        "Tokens / accepted = tokens per accepted outcome",
+        "Ratio to base", "Reading (gated)", ADVISORY_LABEL,
+        "CLI dollars per accepted outcome", "Dollar ratio to base",
         "Runs with a skill start",
         "Rework items", "Seconds", "Runs with no usage record",
     ]  # fmt: skip
     return table(header, body)
 
 
-def _verdict_cell(arm: str, reading: wv_score.Reading | None) -> str:
+def _verdict_cell(cells: Cells, arm: str, key: wv_score.Key) -> str:
+    reading = cells.readings.get(key)
     if reading is None:
         return "not run"
     ratio = f"ratio {reading.ratio:.3f}" if reading.ratio is not None else "no quotient"
-    return f"{arm} {reading.verdict} ({ratio}){' ' + reading.note if reading.note else ''}"
+    text = f"{arm} {reading.verdict} ({ratio}){' ' + reading.note if reading.note else ''}"
+    if cells.advisory:
+        text += f". {ADVISORY_LABEL}: {advisory_cell(cells, key)}"
+    return text
 
 
 def verdict_table(cells: Cells, harnesses: dict[str, list[str]], arm: str) -> str:
@@ -112,8 +133,7 @@ def verdict_table(cells: Cells, harnesses: dict[str, list[str]], arm: str) -> st
     readings = cells.readings
     tracks = sorted({key[2] for key in readings if key[1] == arm and key[0] in names})
     body = [
-        [track, *[_verdict_cell(arm, readings.get((h, arm, track))) for h in names]]
-        for track in tracks
+        [track, *[_verdict_cell(cells, arm, (h, arm, track)) for h in names]] for track in tracks
     ]
     return table(["Track", *names], body)
 

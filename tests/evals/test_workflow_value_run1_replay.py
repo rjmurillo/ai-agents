@@ -12,11 +12,17 @@ later run cannot change what this test checks. The release gate line is compared
 as the ordered list of its verdict words, harness names, arm names, tag names,
 track names, and numbers, not by its wording, so a rewrite of its sentences that
 keeps those values in that order passes and a swap of two harnesses fails.
-The three part files `claude.md`, `codex.md`, and `splits.md` are compared byte for byte.
+The scoring modules now read the gated acceptance (ADR-132 rule 2.2). The golden file
+holds the judged reading of the experiment, so the test compares it with the advisory
+values (`judged_costs`, `advisory`) of the current evidence. The golden `aa` and `dollars`
+parts and the part files were built from the judged reading. The part files cannot be
+rebuilt byte for byte, so the test pins the bytes of the committed files (ADR-132 lines
+322 to 324: runs 1 and 2 stay as prior runs with their bytes unchanged).
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -36,6 +42,11 @@ RUN1_ROWS = REPO / "evals" / "reports" / "workflow-value-paired-2026-12-15" / "r
 RUN1_CSV = RUN1_ROWS.with_name("tasks.csv")
 RUN1_PROTOCOL = RUN1_ROWS.with_name("protocol.json")
 PART_FILES = ("claude.md", "codex.md", "splits.md")
+PART_DIGESTS = {
+    "claude.md": "3b411bb7e024cbf3182cd7b695e7ed85703442a94a5dd2cc0b9706fa2831e224",
+    "codex.md": "86ea8112db532384d6774fba0bd7398e3b03aed2a32d8e55bb14bf01e3eeaad9",
+    "splits.md": "208ba51529f2f9caeaa5e1d4783b4a7f4b2fefa44fccd641a2a0e712dc3a9692",
+}
 GOLDEN = Path(__file__).with_name("workflow_value_run1_evidence.json")
 GATE_TOKEN = re.compile(
     r"\b(?:not met|met|no reading|wins|ties|loses|claude|codex|toolkit|lean|judgment|procedure)\b"
@@ -90,6 +101,10 @@ def run1_evidence(rows: list[Doc]) -> Doc:
     )
     place = {id(row): index for index, row in enumerate(rows)}
     plain: Doc = _plain(evidence)
+    for part in (plain["tracks"], plain["tags"]["cells"]):
+        part["costs"], part["readings"] = part.pop("judged_costs"), part.pop("advisory")
+        for name in ("aa", "dollars", "cost_only"):
+            part.pop(name)
     plain["scored"] = [place[id(row)] for row in evidence.scored]
     gate_line = evidence.tags.gate_line if evidence.tags else ""
     plain["tags"]["gate_line"] = GATE_TOKEN.findall(gate_line)
@@ -108,7 +123,11 @@ def _leaves(value: Json, path: str = "") -> Iterator[tuple[str, Json]]:
 
 
 def test_the_evidence_of_the_committed_rows_equals_the_golden_values() -> None:
-    golden = _leaves(json.loads(GOLDEN.read_text(encoding="utf-8")))
+    golden_doc = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    for part in (golden_doc["tracks"], golden_doc["tags"]["cells"]):
+        part.pop("aa")
+        part.pop("dollars")
+    golden = _leaves(golden_doc)
     current = _leaves(run1_evidence(load_rows()))
     expected, observed = dict(golden), dict(current)
     gone = sorted(set(expected) - set(observed))
@@ -144,11 +163,17 @@ def test_the_task_table_of_the_committed_rows_is_the_committed_csv(tmp_path: Pat
     verify(table.read_bytes() == RUN1_CSV.read_bytes(), "tasks.csv differs from the committed file")
 
 
-def test_the_part_files_of_the_committed_rows_are_the_committed_files(tmp_path: Path) -> None:
-    out = _build(tmp_path / "out")
+def test_the_part_files_of_the_committed_rows_keep_their_bytes() -> None:
     differ = [
         name
-        for name in PART_FILES
-        if (out / name).read_bytes() != RUN1_ROWS.with_name(name).read_bytes()
+        for name, digest in PART_DIGESTS.items()
+        if hashlib.sha256(RUN1_ROWS.with_name(name).read_bytes()).hexdigest() != digest
     ]
-    verify(not differ, f"differ from the committed files: {differ}")
+    verify(not differ, f"differ from the digest of the committed files: {differ}")
+
+
+def test_the_report_builder_still_builds_the_parts_of_run_1(tmp_path: Path) -> None:
+    out = _build(tmp_path / "out")
+    for name in PART_FILES:
+        text = (out / name).read_text(encoding="utf-8")
+        verify("Advisory: not part of the gated signal" in text, f"{name} has no advisory label")

@@ -22,6 +22,7 @@ from tests.require_support import require_equal as verify_equal
 if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc
 
+ADVISORY = wv_report_cells.ADVISORY_LABEL
 # The tracks that hold rows on both harnesses: the registered tracks of this test.
 TRACKS = ["babysit-pr", "review-pr"]
 TASKS: Doc = {
@@ -67,11 +68,19 @@ def test_split_sections_hold_the_verdict_per_tag_for_each_harness() -> None:
     verify_equal(_cells(verdicts, "Task tag"), ["Task tag", "claude", "codex"])
     verify_equal(
         _cells(verdicts, "judgment"),
-        ["judgment", "toolkit wins (ratio 0.250)", "toolkit ties (ratio 1.050)"],
+        [
+            "judgment",
+            f"toolkit wins (ratio 0.250). {ADVISORY}: judged accepted 2: wins (0.250)",
+            f"toolkit ties (ratio 1.050). {ADVISORY}: judged accepted 1: ties (1.050)",
+        ],
     )
     verify_equal(
         _cells(verdicts, "procedure"),
-        ["procedure", "toolkit loses (ratio 3.000)", "toolkit wins (ratio 0.250)"],
+        [
+            "procedure",
+            f"toolkit loses (ratio 3.000). {ADVISORY}: judged accepted 1: loses (3.000)",
+            f"toolkit wins (ratio 0.250). {ADVISORY}: judged accepted 1: wins (0.250)",
+        ],
     )
     verify("### lean against base" not in text, "no harness runs the lean arm")
 

@@ -44,7 +44,8 @@ def verdict_lines(ev: Evidence) -> list[str]:
         if any(arm in arms for arms in ev.harnesses.values()):
             table_text = verdict_table(ev.tracks, ev.harnesses, arm)
             parts += [f"### {arm} against base", "", table_text, ""]
-    return parts
+    only = wv_report_notes.cost_only_lines(ev.tracks)
+    return [*parts, *only, ""] if only else parts
 
 
 def _relabel(text: str, label: str) -> str:
@@ -100,6 +101,16 @@ def _dollar_block(cells: Cells, harness: str) -> list[str]:
     return [*lines, ""] if lines else []
 
 
+def _cost_only_block(cells: Cells, harness: str) -> list[str]:
+    """Return the cost-only lines of one harness, with a blank line.
+
+    Returns:
+        The lines, empty when no track of the harness qualifies.
+    """
+    lines = wv_report_notes.cost_only_lines(cells, harness)
+    return [*lines, ""] if lines else []
+
+
 def harness_parts(ev: Evidence, cfg: Doc, harness: str, arms: list[str]) -> list[str]:
     """Build the section of one harness: cost per track, A/A control, per-task table.
 
@@ -112,6 +123,7 @@ def harness_parts(ev: Evidence, cfg: Doc, harness: str, arms: list[str]) -> list
         f"## {harness}: model `{model}`", "",
         "### Cost per accepted outcome, by track", "",
         track_table(cells, harness, arms), "",
+        *_cost_only_block(cells, harness),
         *_dollar_block(cells, harness),
         f"### A/A control: {wv_report_notes.aa_heading(cells.aa[harness])}", "",
         aa_table(cells, harness), "",

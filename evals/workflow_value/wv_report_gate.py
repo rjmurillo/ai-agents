@@ -163,6 +163,18 @@ def run_health(rows: list[Doc], cfg: Doc) -> dict[tuple[str, str], Health]:
     return {key: Health(*cell) for key, cell in sorted(tally.items())}
 
 
+def acceptance_of(costs: dict[wv_score.Key, wv_score.TrackCost]) -> str:
+    """Name the acceptance that a set of costs counts under.
+
+    `wv_score.track_costs` totals every cell of a set under one acceptance. The
+    report passes the gated one (ADR-132 rule 2.2).
+
+    Returns:
+        The acceptance of the first cell, `gated` for no cell.
+    """
+    return next(iter(costs.values())).acceptance if costs else wv_score.GATED
+
+
 def aa_controls(
     costs: dict[wv_score.Key, wv_score.TrackCost],
     harnesses: dict[str, list[str]],
@@ -171,13 +183,15 @@ def aa_controls(
 ) -> dict[str, Doc]:
     """Run the A/A control of each harness over the registered tracks.
 
+    The control reads the acceptance that `costs` count under (ADR-132 rule 2.5:
+    the gated one in the report).
+
     Returns:
         Harness name to the result of `wv_score.aa_control`.
     """
+    rule = wv_score.Rule(band, acceptance_of(costs))
     return {
-        harness: wv_score.aa_control(
-            costs, harness, (AA, BASE), wv_score.Rule(band, "judged"), tracks
-        )
+        harness: wv_score.aa_control(costs, harness, (AA, BASE), rule, tracks)
         for harness in sorted(harnesses)
     }
 
@@ -203,44 +217,56 @@ def _track_readings(
     arm: str,
     band: wv_score.Band,
     tracks: list[str],
+    controls: dict[str, Doc],
 ) -> dict[str, wv_score.Reading]:
-    """Read one arm against base on `tracks`.
+    """Read one arm against base on `tracks`, in the gated acceptance.
+
+    A track whose A/A control gives no verdict reads `no reading` (ADR-132 rule 2.5).
 
     Returns:
         The reading per track that both arms ran.
     """
-    read = wv_score.read_tracks(costs, harness, arm, BASE, wv_score.Rule(band, "judged"))
-    return {track: read[track] for track in tracks if track in read}
+    read = wv_score.read_tracks(costs, harness, arm, BASE, wv_score.Rule(band, wv_score.GATED))
+    keyed = {(harness, arm, track): read[track] for track in tracks if track in read}
+    kept = wv_score.withhold_verdicts(keyed, controls, set(tracks))
+    return {key[2]: reading for key, reading in kept.items()}
 
 
 def gate_extra(
-    rows: list[Doc], harnesses: dict[str, list[str]], splits: Doc, band: wv_score.Band
+    rows: list[Doc],
+    harnesses: dict[str, list[str]],
+    splits: Doc,
+    band: wv_score.Band,
+    controls: dict[str, Doc],
 ) -> wv_splits_gate.GateExtra:
     """Collect the evidence that the release gate line lists.
 
-    The track readings are the toolkit arm against base on each `judgment`
-    track. The lean readings are the lean arm against base, for each harness
+    Every reading counts the gated acceptance (ADR-132 rule 2.2). `controls`
+    holds the A/A control per harness. The track readings are the toolkit arm
+    against base on each `judgment` track. The lean readings are the lean arm against base, for each harness
     where it ran. The second reading is the `judgment` tag under the tags of
     the second rater.
 
     Returns:
         The evidence for `wv_splits_gate.release_gate`.
     """
-    costs = wv_score.track_costs(rows, "judged")
+    costs = wv_score.track_costs(rows, wv_score.GATED)
     second = wv_splits.tag_costs(rows, splits, SECOND_RATING)
     judged = judgment_tracks(splits)
     tracks = {
-        harness: _track_readings(costs, harness, TOOLKIT, band, judged)
+        harness: _track_readings(costs, harness, TOOLKIT, band, judged, controls)
         for harness in sorted(harnesses)
     }
     lean = {
         harness: per
         for harness in sorted(harnesses)
         if LEAN in harnesses[harness]
-        and (per := _track_readings(costs, harness, LEAN, band, judged))
+        and (per := _track_readings(costs, harness, LEAN, band, judged, controls))
     }
     reads = {
-        harness: wv_score.read_tracks(second, harness, TOOLKIT, BASE, wv_score.Rule(band, "judged"))
+        harness: wv_score.read_tracks(
+            second, harness, TOOLKIT, BASE, wv_score.Rule(band, wv_score.GATED)
+        )
         for harness in sorted(harnesses)
     }
     sensitivity = {
@@ -262,11 +288,11 @@ def release_gate_line(rows: list[Doc], cfg: Doc, tasks: Doc, splits: Doc) -> str
     band = wv_score.band_of(cfg)
     harnesses = harness_arms(cfg)
     controls = aa_controls(
-        wv_score.track_costs(rows, "judged"), harnesses, sorted(tasks["tracks"]), band
+        wv_score.track_costs(rows, wv_score.GATED), harnesses, sorted(tasks["tracks"]), band
     )
     tag_costs = wv_splits.tag_costs(rows, splits)
     readings = {
-        h: wv_score.read_tracks(tag_costs, h, TOOLKIT, BASE, wv_score.Rule(band, "judged"))
+        h: wv_score.read_tracks(tag_costs, h, TOOLKIT, BASE, wv_score.Rule(band, wv_score.GATED))
         for h in harnesses
     }
     return wv_splits_gate.release_gate(
@@ -274,5 +300,5 @@ def release_gate_line(rows: list[Doc], cfg: Doc, tasks: Doc, splits: Doc) -> str
         TOOLKIT,
         control_holds=all(control["holds"] for control in controls.values()),
         complete=run_state(rows, cfg, tasks).complete,
-        extra=gate_extra(rows, harnesses, splits, band),
+        extra=gate_extra(rows, harnesses, splits, band, controls),
     )

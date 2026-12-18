@@ -131,7 +131,7 @@ def test_frozen_complete_run_prints_the_verdict() -> None:
 
 def test_a_no_deliverable_row_is_a_scored_failure_not_a_judge_fault() -> None:
     rows = _complete()
-    rows[0] = {**rows[0], "accepted": False, "judge_fault": "no deliverable"}
+    rows[0] = {**rows[0], "accepted": False, "gated": False, "judge_fault": "no deliverable"}
     verify(not wv_report_gate.withhold_verdict(rows, FROZEN, TASKS), "no deliverable is scored")
     verify_equal(wv_report_gate.run_state(rows, FROZEN, TASKS).judge_faults, 0)
 
@@ -184,7 +184,7 @@ def test_a_void_slot_with_attempts_left_is_missing_not_void_at_the_limit() -> No
 
 def test_aa_no_reading_cell_names_the_reason_and_the_floor() -> None:
     rows = [
-        {**r, "accepted": False}
+        {**r, "accepted": False, "gated": False}
         if r["harness"] == "claude" and r["track"] == "plan-feature" and r["arm"] in {"aa", "base"}
         else r
         for r in _complete()
@@ -197,7 +197,7 @@ def test_aa_no_reading_cell_names_the_reason_and_the_floor() -> None:
 
 def test_aa_outside_cell_by_the_count_rule_shows_the_counts_and_the_floor() -> None:
     rows = [
-        {**r, "accepted": False}
+        {**r, "accepted": False, "gated": False}
         if r["harness"] == "claude" and r["track"] == "plan-feature" and r["arm"] == "aa"
         else r
         for r in _complete()

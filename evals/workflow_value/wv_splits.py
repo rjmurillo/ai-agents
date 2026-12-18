@@ -136,14 +136,17 @@ def by_tag(runs: list[Doc], splits: Doc, rating: str = "tag") -> list[Doc]:
 
 
 def tag_costs(
-    runs: list[Doc], splits: Doc, rating: str = "tag"
+    runs: list[Doc], splits: Doc, rating: str = "tag", acceptance: str = wv_score.GATED
 ) -> dict[wv_score.Key, wv_score.TrackCost]:
     """Total the scored runs by (harness, arm, tag), under the tags of `rating`.
+
+    The accepted counts follow `acceptance`, the gated reading unless the caller
+    asks for the advisory judged one (ADR-132 rule 2.2 and 2.3).
 
     Returns:
         The totals, with the tag in the place of the track.
     """
-    return wv_score.track_costs(by_tag(runs, splits, rating), "judged")
+    return wv_score.track_costs(by_tag(runs, splits, rating), acceptance)
 
 
 def run_corrections(run: Doc, splits: Doc) -> list[str]:

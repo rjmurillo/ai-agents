@@ -174,6 +174,23 @@ def dollar_lines(cells: Cells, harness: str) -> list[str]:
     ]
 
 
+def cost_only_lines(cells: Cells, harness: str | None = None) -> list[str]:
+    """Say where the gated verdict of a track compares cost only (ADR-132 rule 2.4).
+
+    The gate module found each track where gated acceptance is 100 percent in
+    every arm. Without `harness`, the lines cover every harness.
+
+    Returns:
+        One line per harness and track, in order. Empty when no track qualifies.
+    """
+    return [
+        f"On {name}, the gated acceptance of track {track} is 100 percent in every arm, "
+        "so the gated verdict of that track compares cost only."
+        for name, track in sorted(cells.cost_only)
+        if harness is None or name == harness
+    ]
+
+
 def discard_lines(discards: Discards, cfg: Doc, stamp: Stamp) -> list[str]:
     """List the discarded attempts: totals, count per void cause, and a table per group.
 

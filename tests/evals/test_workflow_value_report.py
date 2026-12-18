@@ -54,11 +54,12 @@ def test_track_table_rows_ratio_and_verdict():
     data = body(text)
     verify_equal(len(data), 2)  # lean has no runs, so no row
     verify_equal(data[0], [
-        "t1", "base", "1", "1", "1,000 / 1 = 1,000", "1.000", "baseline", "$1.00 / 1 = $1.000",
-        "1.000", "0 of 1", "0", "10", "0",
+        "t1", "base", "1", "1", "1,000 / 1 = 1,000", "1.000", "baseline", "n/a",
+        "$1.00 / 1 = $1.000", "1.000", "0 of 1", "0", "10", "0",
     ])  # fmt: skip
-    verify_equal(data[1][:9], [
-        "t1", "toolkit", "1", "1", "500 / 1 = 500", "0.500", "wins", "$0.40 / 1 = $0.400", "0.400",
+    verify_equal(data[1][:10], [
+        "t1", "toolkit", "1", "1", "500 / 1 = 500", "0.500", "wins", "n/a", "$0.40 / 1 = $0.400",
+        "0.400",
     ])  # fmt: skip
     verify("Ratio to base" in text.splitlines()[0])
 
@@ -76,11 +77,12 @@ def test_track_table_zero_accepted_arm_has_no_ratio():
     rows = [row(), row(arm="toolkit", tokens=50, cost_usd=0.4, accepted=False)]
     data = tt(rows, ["base", "toolkit"])
     verify_equal(
-        data[1][4:8],
+        data[1][4:9],
         [
             "50 tokens, 0 accepted: no quotient",
             "n/a",
             "no reading",
+            "n/a",
             "$0.40, 0 accepted: no quotient",
         ],
     )

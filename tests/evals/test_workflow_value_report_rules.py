@@ -126,7 +126,7 @@ def test_aa_table_lists_a_registered_track_with_no_runs_as_not_run() -> None:
 
 def test_aa_control_names_the_tracks_with_no_reading() -> None:
     rows = [
-        {**r, "accepted": False}
+        {**r, "accepted": False, "gated": False}
         if r["harness"] == "claude" and r["track"] == "plan-feature" and r["arm"] in {"aa", "base"}
         else r
         for r in _complete()

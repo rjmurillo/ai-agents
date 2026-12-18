@@ -75,6 +75,7 @@ from .wv_score_read import (
     read_pair,
     read_tracks,
     verdict_ok,
+    withhold_verdicts,
 )
 from .wv_score_runs import (
     attempts_by_slot,
@@ -136,4 +137,5 @@ __all__ = (
     "token_differences",
     "track_costs",
     "verdict_ok",
+    "withhold_verdicts",
 )

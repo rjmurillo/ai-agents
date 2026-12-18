@@ -42,6 +42,8 @@ def row(**overrides: Json) -> Doc:
     }
     # fmt: on
     base.update(overrides)
+    if "accepted" in overrides and "gated" not in overrides:
+        base["gated"] = overrides["accepted"]
     if "requested_model" not in overrides and base["harness"] == "codex":
         base["requested_model"] = SOL
     return base
@@ -64,7 +66,9 @@ def tcost(accepted: int, low: int, dollars: float | None = None) -> Json:
 
 
 def gcells(costs: Json, names: tuple[str, ...] = ("t1",)) -> wc.Cells:
-    return wc.cells_of(costs, HARNESSES, BAND, list(names))
+    # The table tests print one cell family without an A/A arm. `registered=False` keeps
+    # their verdicts: the withholding of rule 2.5 has its own tests.
+    return wc.cells_of(costs, HARNESSES, BAND, list(names), registered=False)
 
 
 def tt(rows: list[Doc], arms: list[str], harness: str = "claude") -> list[list[str]]:

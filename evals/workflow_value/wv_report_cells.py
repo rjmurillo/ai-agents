@@ -16,6 +16,7 @@ from .wv_report_gate import (
     Health,
     RunState,
     aa_controls,
+    acceptance_of,
     harness_arms,
     release_gate_line,
     run_health,
@@ -27,6 +28,7 @@ if TYPE_CHECKING:
     from .wv_types import Doc
 
 MICRO = 1_000_000
+ADVISORY_LABEL = "Advisory: not part of the gated signal"
 
 
 class DollarReading(NamedTuple):
@@ -39,9 +41,16 @@ class DollarReading(NamedTuple):
 class Cells(NamedTuple):
     """The values of one family of cost tables, by track or by task tag.
 
+    `costs` and `readings` count the gated acceptance (ADR-132 rule 2.2).
     `readings` holds every non-base cell that has a base cell, keyed like `costs`.
+    On the registered tracks, a reading whose A/A control gives no verdict reads
+    `no reading` with a note (rule 2.5). `advisory` holds the judged reading of the
+    same cells, which the report prints under the label `ADVISORY_LABEL` (rule 2.3);
+    `judged_costs` holds their totals.
     `aa` is the A/A control per harness. `dollars` holds only the cells where the
-    dollar reading gives another verdict than the token reading.
+    dollar reading gives another verdict than the token reading. `cost_only` holds
+    the (harness, name) pairs where gated acceptance is 100 percent in every arm
+    (rule 2.4).
     """
 
     costs: dict[wv_score.Key, wv_score.TrackCost]
@@ -49,6 +58,9 @@ class Cells(NamedTuple):
     aa: dict[str, Doc]
     dollars: dict[wv_score.Key, DollarReading]
     band: wv_score.Band
+    advisory: dict[wv_score.Key, wv_score.Reading]
+    cost_only: frozenset[tuple[str, str]]
+    judged_costs: dict[wv_score.Key, wv_score.TrackCost]
 
 
 class TagEvidence(NamedTuple):
@@ -87,11 +99,14 @@ def pair_readings(
 ) -> dict[wv_score.Key, wv_score.Reading]:
     """Read each non-base cell against the base cell of its harness and track.
 
+    The reading counts under the acceptance that `costs` carry.
+
     Returns:
         The reading per (harness, arm, track), for every cell that has a base cell.
     """
+    acceptance = acceptance_of(costs)
     return {
-        key: wv_score.read_pair(cost, costs[key[0], BASE, key[2]], band, "judged")
+        key: wv_score.read_pair(cost, costs[key[0], BASE, key[2]], band, acceptance)
         for key, cost in costs.items()
         if key[1] != BASE and (key[0], BASE, key[2]) in costs
     }
@@ -136,11 +151,30 @@ def dollar_differences(
         if arm == BASE or (harness, BASE, track) not in priced:
             continue
         base = priced[harness, BASE, track]
-        tokens = wv_score.read_pair(cost, base, band, "judged")
-        dollars = wv_score.read_pair(_in_dollars(cost), _in_dollars(base), band, "judged")
+        acceptance = cost.acceptance
+        tokens = wv_score.read_pair(cost, base, band, acceptance)
+        dollars = wv_score.read_pair(_in_dollars(cost), _in_dollars(base), band, acceptance)
         if tokens.verdict != dollars.verdict:
             out[key] = DollarReading(tokens, dollars)
     return out
+
+
+def cost_only_pairs(
+    costs: dict[wv_score.Key, wv_score.TrackCost],
+) -> frozenset[tuple[str, str]]:
+    """Name each (harness, track or tag) where every arm has gated acceptance of 100 percent.
+
+    An arm with no run does not count as accepted in full. Only costs that count
+    the gated acceptance can qualify.
+
+    Returns:
+        The pairs where the verdict compares cost only (ADR-132 rule 2.4).
+    """
+    full: dict[tuple[str, str], bool] = {}
+    for (harness, _, name), cost in costs.items():
+        stands = cost.acceptance == wv_score.GATED and cost.runs > 0 and cost.accepted == cost.runs
+        full[harness, name] = full.get((harness, name), True) and stands
+    return frozenset(pair for pair, every in full.items() if every)
 
 
 def cells_of(
@@ -148,18 +182,33 @@ def cells_of(
     harnesses: dict[str, list[str]],
     band: wv_score.Band,
     names: list[str],
+    *,
+    judged: dict[wv_score.Key, wv_score.TrackCost] | None = None,
+    registered: bool = True,
 ) -> Cells:
     """Compute every reading over one set of costs. `names` are the registered tracks or tags.
 
+    `costs` count the gated acceptance. `judged` holds the same cells counted
+    under the judged acceptance, for the advisory readings. With `registered`,
+    `names` are the tracks of the registered A/A control, and a reading with no
+    control verdict is withheld (ADR-132 rule 2.5). Tags have no registered
+    control: the A/A table of a tag is for information only.
+
     Returns:
-        The costs with their readings, A/A controls, and dollar differences.
+        The costs with their readings, A/A controls, advisory readings, and dollar differences.
     """
+    controls = aa_controls(costs, harnesses, names, band)
+    raw = pair_readings(costs, band)
+    advisory = pair_readings(judged, band) if judged is not None else {}
+    dollars = dollar_differences(costs, band)
+    readings = raw
+    if registered:
+        readings = wv_score.withhold_verdicts(raw, controls, set(names))
+        advisory = wv_score.withhold_verdicts(advisory, controls, set(names))
+        withheld = {key for key, reading in readings.items() if reading is not raw[key]}
+        dollars = {key: pair for key, pair in dollars.items() if key not in withheld}
     return Cells(
-        costs,
-        pair_readings(costs, band),
-        aa_controls(costs, harnesses, names, band),
-        dollar_differences(costs, band),
-        band,
+        costs, readings, controls, dollars, band, advisory, cost_only_pairs(costs), judged or {}
     )
 
 
@@ -187,12 +236,21 @@ def evidence(rows: list[Doc], cfg: Doc, tasks: Doc, splits: Doc | None) -> Evide
     band = wv_score.band_of(cfg)
     harnesses = harness_arms(cfg)
     tracks = cells_of(
-        wv_score.track_costs(rows, "judged"), harnesses, band, sorted(tasks["tracks"])
+        wv_score.track_costs(rows, wv_score.GATED),
+        harnesses,
+        band,
+        sorted(tasks["tracks"]),
+        judged=wv_score.track_costs(rows, wv_score.JUDGED),
     )
     tags = None
     if splits is not None:
         tag_cells = cells_of(
-            wv_splits.tag_costs(rows, splits), harnesses, band, list(wv_splits.TAGS)
+            wv_splits.tag_costs(rows, splits),
+            harnesses,
+            band,
+            list(wv_splits.TAGS),
+            judged=wv_splits.tag_costs(rows, splits, acceptance=wv_score.JUDGED),
+            registered=False,
         )
         tags = TagEvidence(tag_cells, release_gate_line(rows, cfg, tasks, splits))
     return Evidence(
