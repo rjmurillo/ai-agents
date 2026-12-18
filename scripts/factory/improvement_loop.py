@@ -7,13 +7,15 @@ cycle calls these subcommands and reads their JSON.
 Usage (run with ``uv run python``, the modules import PyYAML and jsonschema):
     uv run python scripts/factory/improvement_loop.py validate
     uv run python scripts/factory/improvement_loop.py queue
+    uv run python scripts/factory/improvement_loop.py intake-sync [--dry-run]
+    uv run python scripts/factory/improvement_loop.py mark-attempted --issue N [--dry-run]
     uv run python scripts/factory/improvement_loop.py ledger [--append FILE] [--dry-run]
     uv run python scripts/factory/improvement_loop.py ledger --append FILE --claim-at TIME
     uv run python scripts/factory/improvement_loop.py claim [--dry-run]
     uv run python scripts/factory/improvement_loop.py check-paths --base REF [--trusted-ref REF]
     uv run python scripts/factory/improvement_loop.py scoreboard [--days N]
 
-The subcommands live in ``loop_config``, ``loop_queue``, ``loop_ledger``,
+The subcommands live in ``loop_config``, ``loop_queue``, ``loop_intake``, ``loop_ledger``,
 ``loop_paths``, and ``loop_scoreboard``. GitHub access is in ``loop_github``.
 
 EXIT CODES (ADR-035):
@@ -48,6 +50,7 @@ from scripts.factory.loop_core import (
     LoopError,
     window_fits,
 )
+from scripts.factory.loop_intake import cmd_intake_sync, cmd_mark_attempted
 from scripts.factory.loop_ledger import cmd_ledger
 from scripts.factory.loop_paths import cmd_check_paths
 from scripts.factory.loop_queue import cmd_queue
@@ -76,6 +79,23 @@ def positive_int(text: str) -> int:
     value = int(text)
     if value < 1 or not window_fits(value, loop_scoreboard.today()):
         message = f"{text!r} must be one or more, and a window that starts after year 1"
+        raise argparse.ArgumentTypeError(message)
+    return value
+
+
+def issue_number(text: str) -> int:
+    """Parse an issue number, for argparse.
+
+    Returns:
+        The number.
+
+    Raises:
+        argparse.ArgumentTypeError: When the value is below 1. A non-number raises
+            ``ValueError``, which argparse reports the same way.
+    """
+    value = int(text)
+    if value < 1:
+        message = f"{text!r} must be an issue number, one or more"
         raise argparse.ArgumentTypeError(message)
     return value
 
@@ -110,6 +130,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     add("validate", cmd_validate, "Check the blueprint shape.")
     add("queue", cmd_queue, "Rank open friction issues.")
+    sync = add("intake-sync", cmd_intake_sync, "Set or clear the intake labels from the status.")
+    sync.add_argument("--dry-run", action="store_true", help="Print the actions, change nothing.")
+    marked = add("mark-attempted", cmd_mark_attempted, "Label an issue as worked with no fix.")
+    marked.add_argument("--issue", required=True, type=issue_number, help="The issue number.")
+    marked.add_argument("--dry-run", action="store_true", help="Print the action, change nothing.")
     ledger = add("ledger", cmd_ledger, "Read or append the cycle ledger.")
     ledger.add_argument("--append", metavar="FILE", help="CycleRecord JSON file to post.")
     ledger.add_argument(

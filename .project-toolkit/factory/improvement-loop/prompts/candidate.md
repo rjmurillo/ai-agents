@@ -29,9 +29,7 @@ Goal: apply the fix and measure it with the frozen eval.
 Check-paths exit: these are the same limits as in `prompts/ship.md`.
 
 - Exit 1 with a non-empty `offending` list: drop the protected or non-eval edit
-  from the branch and run `check-paths` again. When the fix needs that path, mark
-  the finding attempted with a comment that contains `config.attempt_marker` and
-  the offending paths, then take the next ready finding, or go to record with
+  from the branch and run `check-paths` again. When the fix needs that path, mark the finding attempted with the offending paths, then take the next ready finding, or go to record with
   outcome `no-pr` when no ready finding is left.
 - Exit 1 with `reason` `merge_conflict`: rebuild the branch once on current
   `origin/main` (from the eval commit) and run `check-paths` again. A second
@@ -42,3 +40,16 @@ Check-paths exit: these are the same limits as in `prompts/ship.md`.
 - Any other exit 1 (no offenders and no `reason`, such as a base that is `HEAD` or
   not an ancestor), or a retry limit reached: mark nothing and go to record with
   outcome `error`. An `error` record counts toward the abort streak like `no-pr`.
+
+Mark attempted: first pass the claim check in `prompts/claim-check.md`. When it fails,
+stop and end the run with no record. Then run
+`uv run python scripts/factory/improvement_loop.py mark-attempted --issue <number>`.
+When it exits non-zero, go to record with outcome `error`. After the label is set, post
+one comment with the numbers or paths (history only). The label comes first because it
+is the state: a lost comment loses history, never the attempted state.
+The `friction:attempted` label is the state. No comment text decides it.
+
+Missing prerequisite: when this stage finds that the finding cannot proceed without
+something that does not exist yet, follow `prompts/prerequisite.md`. It reuses a
+prerequisite that already exists, files one only when none does, and links it with a
+blocked-by dependency. Never mark the finding attempted.

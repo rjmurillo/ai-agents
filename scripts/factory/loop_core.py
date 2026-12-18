@@ -37,6 +37,8 @@ class Issue(TypedDict, total=False):
     comments: int
     state: str
     pull_request: JsonObject
+    labels: list[JsonObject]
+    issue_dependencies_summary: JsonObject
 
 
 class Comment(TypedDict, total=False):
@@ -60,10 +62,12 @@ class CycleRecord(_CycleRecordRequired, total=False):
     """One ledger entry. The shape comes from ``types.CycleRecord`` in the blueprint.
 
     ``shipped`` and ``live_checked`` are optional lists of objects, read by ``loop_shipped``.
+    ``blocked`` lists the issues a cycle linked to a prerequisite instead of working them.
     """
 
     shipped: list[JsonObject]
     live_checked: list[JsonObject]
+    blocked: list[int]
 
 
 class LoopError(Exception):
