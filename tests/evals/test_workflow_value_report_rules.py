@@ -158,6 +158,7 @@ def test_gate_line_shows_the_lean_arm_where_it_ran() -> None:
     verify("review-pr wins" in toolkit and "review-pr ties" not in toolkit, gate)
     no_lean = copy.deepcopy(CFG)
     no_lean["harnesses"]["claude"]["arms"].remove("lean")
+    no_lean["pairs"]["claude"] = [e for e in no_lean["pairs"]["claude"] if "lean" not in e.values()]
     rows = [r for r in _complete() if r["arm"] != "lean"]
     plain = _line(_render(rows, no_lean), "Release gate")
     verify("Release gate: met." in plain, plain)

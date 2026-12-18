@@ -114,7 +114,7 @@ Every Python file and `AUTHORING.md` of `evals/workflow_value/`, grouped by job.
 | `wv_score.py` | The verdict rules and the terms. It re-exports the scorer modules |
 | `wv_score_types.py` | The band, the totals of one cell, and one reading |
 | `wv_score_gate.py` | Gated and judged acceptance of one run, and the cost tokens of one run |
-| `wv_score_pairs.py` | Reads the pairs of arms that `protocol.json` registers. No report module calls it yet |
+| `wv_score_pairs.py` | Reads the pairs of arms that `protocol.json` registers. `wv_report_cells.pair_evidence` calls it for the report |
 | `wv_score_runs.py` | Picks the scored run of each slot, lists the slots a run owes, and totals the cells |
 | `wv_score_read.py` | The count rule, the ratio rule on exact fractions, the A/A control, and `withhold_verdicts` |
 | `wv_splits.py` | The tags, the correction types, and the corrections by type |
@@ -126,10 +126,10 @@ Every Python file and `AUTHORING.md` of `evals/workflow_value/`, grouped by job.
 | File | Role |
 |---|---|
 | `wv_report_gate.py` | Computes the values that decide a report from the rows: coverage, health counts, the A/A control, and the release gate line (frozen) |
-| `wv_report_cells.py` | Computes the gated cost cells, the readings with the A/A withholding, the advisory judged readings, the cost-only tracks, the dollar readings, and the discards, and hands every value over in `evidence` (frozen) |
+| `wv_report_cells.py` | Computes the gated cost cells, the readings with the A/A withholding, the advisory judged readings, the cost-only tracks, the dollar readings, the registered pair readings (`pair_evidence`), and the discards, and hands every value over in `evidence` (frozen) |
 | `wv_report.py` | The report command. It writes one run as part files in a folder (not frozen) |
-| `wv_report_sections.py` | The sections of a report: splits, one harness, validity (not frozen) |
-| `wv_report_cost.py` | The cost, verdict, and A/A tables (not frozen) |
+| `wv_report_sections.py` | The sections of a report: verdicts, registered pairs, splits, one harness, validity (not frozen) |
+| `wv_report_cost.py` | The cost, verdict, registered pair, and A/A tables (not frozen) |
 | `wv_report_tables.py` | The task, routing, validity, and token tables and the per-task CSV (not frozen) |
 | `wv_report_notes.py` | The header, coverage, health, and discard text (not frozen) |
 | `wv_report_inputs.py` | Checks the inputs of a report: the task and split files and the protocol fields against the hashes of the freeze, the model of each row against the registered model, and the slots (not frozen) |

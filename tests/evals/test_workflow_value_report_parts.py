@@ -30,7 +30,14 @@ NOTES = {
 }
 NOTE_LINES = {line for text in NOTES.values() for line in text.splitlines() if line.strip()}
 HEADINGS = {
-    "report.md": ["Coverage", "Summary", "Verdict per workflow track", "Parts", "Limits"],
+    "report.md": [
+        "Coverage",
+        "Summary",
+        "Verdict per workflow track",
+        "Verdict per registered pair",
+        "Parts",
+        "Limits",
+    ],
     "splits.md": ["Verdict per task tag", "Corrections by type, per arm"],
     "claude.md": ["claude: model `claude-sonnet-5-5`"],
     "codex.md": ["codex: model `gpt-6.2-sol`"],

@@ -17,7 +17,8 @@ from .wv_score_gate import cost_tokens
 if TYPE_CHECKING:
     from . import wv_score
     from .wv_replicate_tables import Run
-    from .wv_report_cells import Cells
+    from .wv_report_cells import Cells, PairEvidence
+    from .wv_score_pairs import Pair
     from .wv_types import Doc
 
 NOT_GIVEN = "not given by the CLI"
@@ -58,7 +59,15 @@ def advisory_cell(cells: Cells, key: wv_score.Key) -> str:
     Returns:
         The judged accepted count, verdict, and ratio, or `n/a` when the cell has no judged reading.
     """
-    reading, cost = cells.advisory.get(key), cells.judged_costs.get(key)
+    return judged_text(cells.advisory.get(key), cells.judged_costs.get(key))
+
+
+def judged_text(reading: wv_score.Reading | None, cost: wv_score.TrackCost | None) -> str:
+    """Show a judged reading with its judged accepted count.
+
+    Returns:
+        The text, or `n/a` when the cell has no judged reading.
+    """
     if reading is None or cost is None:
         return "n/a"
     ratio = f"{reading.ratio:.3f}" if reading.ratio is not None else "no quotient"
@@ -137,6 +146,38 @@ def verdict_table(cells: Cells, harnesses: dict[str, list[str]], arm: str) -> st
         [track, *[_verdict_cell(cells, arm, (h, arm, track)) for h in names]] for track in tracks
     ]
     return table(["Track", *names], body)
+
+
+def _pair_gated_cell(reading: wv_score.Reading | None) -> str:
+    if reading is None:
+        return "not run"
+    ratio = f"ratio {reading.ratio:.3f}" if reading.ratio is not None else "no quotient"
+    flag = " (flagged)" if reading.flagged else ""
+    return f"{reading.verdict}{flag} ({ratio}){' ' + reading.note if reading.note else ''}"
+
+
+def pair_table(cells: Cells, evidence: PairEvidence, harness: str, pair: Pair) -> str:
+    """One row per track: the gated verdict of a registered pair and the judged verdict beside it.
+
+    The judged accepted count comes from the arm of the pair (ADR-132 rule 2.3).
+
+    Returns:
+        The Markdown table.
+    """
+    key = (harness, pair.arm, pair.reference)
+    tracks = sorted(k[3] for k in evidence.gated if k[:3] == key)
+    body = [
+        [
+            track,
+            _pair_gated_cell(evidence.gated.get((*key, track))),
+            judged_text(
+                evidence.advisory.get((*key, track)),
+                cells.judged_costs.get((harness, pair.arm, track)),
+            ),
+        ]
+        for track in tracks
+    ]
+    return table(["Track", "Reading (gated)", ADVISORY_LABEL], body)
 
 
 def _aa_reading(track: str, control: Doc) -> list[str]:

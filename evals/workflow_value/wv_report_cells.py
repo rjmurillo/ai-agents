@@ -23,6 +23,7 @@ from .wv_report_gate import (
     run_state,
     scored_rows,
 )
+from .wv_score_pairs import Pair, read_pairs, registered_pairs
 
 if TYPE_CHECKING:
     from .wv_types import Doc
@@ -61,6 +62,22 @@ class Cells(NamedTuple):
     advisory: dict[wv_score.Key, wv_score.Reading]
     cost_only: frozenset[tuple[str, str]]
     judged_costs: dict[wv_score.Key, wv_score.TrackCost]
+
+
+PairKey = tuple[str, str, str, str]
+
+
+class PairEvidence(NamedTuple):
+    """The registered pairs of the protocol and their readings (ADR-132 rules 2.2, 2.3, 2.5).
+
+    `pairs` is the registration per harness. `gated` and `advisory` are keyed by
+    (harness, arm, reference, track). Both pass through the A/A withholding of the
+    harness, so a failed control leaves every pair of that harness with no verdict.
+    """
+
+    pairs: dict[str, list[Pair]]
+    gated: dict[PairKey, wv_score.Reading]
+    advisory: dict[PairKey, wv_score.Reading]
 
 
 class TagEvidence(NamedTuple):
@@ -210,6 +227,49 @@ def cells_of(
     return Cells(
         costs, readings, controls, dollars, band, advisory, cost_only_pairs(costs), judged or {}
     )
+
+
+def _read_registered(
+    costs: dict[wv_score.Key, wv_score.TrackCost],
+    pairs: dict[str, list[Pair]],
+    rule: wv_score.Rule,
+    cells: Cells,
+    names: list[str],
+) -> dict[PairKey, wv_score.Reading]:
+    """Read every registered pair under one rule, then withhold by the A/A control.
+
+    Returns:
+        The readings keyed by (harness, arm, reference, track).
+    """
+    out: dict[PairKey, wv_score.Reading] = {}
+    for harness, held in pairs.items():
+        for (arm, reference), by_track in read_pairs(costs, harness, held, rule).items():
+            keyed = {(harness, arm, track): reading for track, reading in by_track.items()}
+            kept = wv_score.withhold_verdicts(keyed, cells.aa, set(names))
+            out |= {(harness, arm, reference, key[2]): reading for key, reading in kept.items()}
+    return out
+
+
+def pair_evidence(cfg: Doc, cells: Cells, names: list[str]) -> PairEvidence | None:
+    """Read each registered pair in the gated acceptance and in the judged acceptance.
+
+    The reading functions are the ones the base tables use. `Evidence` does not hold
+    this value: the run-1 golden test pins the field set of `Evidence`. A protocol with no
+    `pairs` field (runs 1 and 2) has no pair evidence.
+
+    Returns:
+        The pair evidence, or None when the protocol registers no pairs.
+    """
+    if not cfg.get("pairs"):
+        return None
+    pairs = registered_pairs(cfg)
+    gated = _read_registered(
+        cells.costs, pairs, wv_score.Rule(cells.band, wv_score.GATED), cells, names
+    )
+    judged = _read_registered(
+        cells.judged_costs, pairs, wv_score.Rule(cells.band, wv_score.JUDGED), cells, names
+    )
+    return PairEvidence(pairs, gated, judged)
 
 
 def discards_of(rows: list[Doc]) -> Discards:

@@ -10,12 +10,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from . import wv_report_gate, wv_report_notes, wv_splits
-from .wv_report_cost import aa_table, track_table, verdict_table
+from .wv_report_cost import aa_table, pair_table, track_table, verdict_table
 from .wv_report_gate import COMPARED
 from .wv_report_tables import table, task_table, validity_table
 
 if TYPE_CHECKING:
-    from .wv_report_cells import Cells, Evidence
+    from .wv_report_cells import Cells, Evidence, PairEvidence
     from .wv_report_gate import Health
     from .wv_report_notes import Stamp
     from .wv_types import Doc
@@ -45,7 +45,30 @@ def verdict_lines(ev: Evidence) -> list[str]:
             table_text = verdict_table(ev.tracks, ev.harnesses, arm)
             parts += [f"### {arm} against base", "", table_text, ""]
     only = wv_report_notes.cost_only_lines(ev.tracks)
-    return [*parts, *only, ""] if only else parts
+    parts = [*parts, *only, ""] if only else parts
+    return parts
+
+
+def pair_lines(ev: Evidence, pairs: PairEvidence | None) -> list[str]:
+    """Build the section "Verdict per registered pair": a table per pair, with its limit.
+
+    The gated reading comes first (ADR-132 rule 2.2) and the judged reading sits beside it
+    under the advisory label (rule 2.3). A harness whose A/A control fails shows no verdict
+    for its pairs (rule 2.5). A protocol with no `pairs` field has no section.
+
+    Returns:
+        The Markdown lines, empty when the protocol registers no pairs.
+    """
+    if pairs is None:
+        return []
+    parts = ["## Verdict per registered pair", ""]
+    for harness, held in sorted(pairs.pairs.items()):
+        for pair in held:
+            parts += [f"### {harness}: {pair.arm} against {pair.reference}", ""]
+            if pair.limit:
+                parts += [f"Limit: {pair.limit}", ""]
+            parts += [pair_table(ev.tracks, pairs, harness, pair), ""]
+    return parts
 
 
 def _relabel(text: str, label: str) -> str:
