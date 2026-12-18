@@ -192,6 +192,8 @@ def _forge_call(results: Results) -> None:
             ["gh", "pr", "view", "--json", "number"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=GH_SECONDS,
             check=False,
         )
