@@ -1024,7 +1024,12 @@ class _StreamEvent(TypedDict, total=False):
     result: str
 
 
-def _json_events(lines: list[str]) -> Iterator[_StreamEvent]:
+def stream_events(lines: list[str]) -> Iterator[_StreamEvent]:
+    """Parse a stream-json transcript and skip the lines that do not parse.
+
+    Yields:
+        Each line that is a JSON object, in order.
+    """
     for line in lines:
         try:
             event: _StreamEvent = json.loads(line)
@@ -1049,8 +1054,8 @@ def isolation_channels(
     init: _StreamEvent = {}
     result: _StreamEvent = {}
     hooks: list[str] = []
-    for event in _json_events(lines):
-        kind, subtype = event.get("type"), event.get("subtype") or ""
+    for event in stream_events(lines):
+        kind, subtype = event.get("type"), str(event.get("subtype") or "")
         if kind == "system" and subtype == "init":
             init = init or event
         elif kind == "system" and subtype.startswith("hook"):
@@ -1058,6 +1063,7 @@ def isolation_channels(
         elif kind == "result":
             result = event
     tools, servers, skills = init.get("tools"), init.get("mcp_servers"), init.get("skills")
+    paths = init.get("memory_paths")
     listed = (("tools", tools), ("mcp_servers", servers), ("skills", skills))
     missing = [name for name, value in listed if not isinstance(value, list)]
     missing += [name for name, event in (("init", init), ("result", result)) if not event]
@@ -1067,7 +1073,7 @@ def isolation_channels(
             str(s.get("name") if isinstance(s, dict) else s) for s in servers or []
         ),
         "skills": sorted(str(name) for name in skills or []),
-        "memory_paths": sorted((init.get("memory_paths") or {}).values()),
+        "memory_paths": [json.dumps(paths, sort_keys=True)] if paths else [],
         "tools": sorted({str(t) for t in tools or []} - set(allowed_tools)),
     }
     open_channels = {name: value for name, value in channels.items() if value}
@@ -1091,8 +1097,8 @@ def print_isolation(stream: Path, out: Path | None, allowed_tools: tuple[str, ..
         _write_out(out, "")
         lines = stream.read_text(encoding="utf-8").splitlines()
         channels, answer, missing = isolation_channels(lines, allowed_tools)
-        _write_out(out, answer)
-    except (OSError, UnicodeDecodeError) as exc:
+        _write_out(out, "" if missing else answer)
+    except (OSError, UnicodeDecodeError, TypeError, AttributeError) as exc:
         missing = [str(exc)]
     code = 2 if missing else int(bool(channels))
     detail = {

@@ -92,6 +92,7 @@ run_process = importlib.import_module("_durable_process").run_process
 _marker = importlib.import_module("validate_review_marker")
 ISOLATION_ALLOWED_TOOLS: tuple[str, ...] = _marker.ISOLATION_ALLOWED_TOOLS
 isolation_channels = _marker.isolation_channels
+stream_events = _marker.stream_events
 
 
 def read_doc(ref: str | None) -> str:
@@ -208,7 +209,7 @@ def stream_facts(stdout: str) -> tuple[str | None, int]:
         ``claude_code_version`` from the init event, and the input tokens of the
         first assistant message (0 when there is none).
     """
-    events = [json.loads(line) for line in stdout.splitlines() if line.startswith("{")]
+    events = list(stream_events(stdout.splitlines()))
     versions = [str(e.get("claude_code_version")) for e in events if e.get("subtype") == "init"]
     usages = [(e.get("message") or {}).get("usage") for e in events if e.get("type") == "assistant"]
     usage = next(iter(usages), None) or {}
@@ -293,11 +294,12 @@ def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
     try:
         command = args.command or extract_command(read_doc(args.ref))
+        preview = build_argv(command, Path("<axis-prompt>"), args.model)
     except ValueError as exc:
         print(f"eval_reviewer_isolation: {exc}", file=sys.stderr)
         return 2
     if args.print_command:
-        print(json.dumps(build_argv(command, Path("<axis-prompt>"), args.model)))
+        print(json.dumps(preview))
         return 0
     with tempfile.TemporaryDirectory(prefix="reviewer-isolation-") as tmp:
         run_argv, arms = evaluate(command, args.model, Path(tmp))

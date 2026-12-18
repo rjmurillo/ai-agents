@@ -22,8 +22,8 @@ ALLOWED = ("Read", "Grep", "Glob")
 EXIT_UNKNOWN = 2
 
 
-def _init(**overrides: list | dict) -> dict:
-    event = {
+def _init(**overrides: list | dict | str) -> dict:
+    event: dict[str, list | dict | str] = {
         "type": "system",
         "subtype": "init",
         "tools": ["Glob", "Grep", "Read"],
@@ -156,6 +156,18 @@ def test_main_exit_2_empties_an_older_out_file(tmp_path: Path) -> None:
     out.write_text("VERDICT: PASS", encoding="utf-8")
 
     require_equal(main(["--isolation", str(tmp_path / "absent.jsonl"), "--out", str(out)]), 2)
+    require_equal(out.read_text(encoding="utf-8"), "")
+
+
+def test_main_exit_2_with_a_result_still_empties_the_out_file(tmp_path: Path) -> None:
+    """An init event with no skills list proves nothing, even when a PASS result follows."""
+    init = _init()
+    del init["skills"]
+    stream = tmp_path / "axis-security.jsonl"
+    stream.write_text("\n".join(_lines(init, _result())), encoding="utf-8")
+    out = tmp_path / "axis-security.out"
+
+    require_equal(main(["--isolation", str(stream), "--out", str(out)]), EXIT_UNKNOWN)
     require_equal(out.read_text(encoding="utf-8"), "")
 
 

@@ -63,6 +63,9 @@ input tokens before the change and 3,665 after it.
 - `--safe-mode` and `--include-hook-events` need a Claude Code version that
   has them. A CLI that rejects a flag gives no stream, and the checker exits
   `2`, so the axis is `UNKNOWN` and no marker is written.
+- The checker cannot require a `memory_paths` key. Under `--safe-mode` the
+  `init` event has no such key, so the checker treats an absent key as closed
+  and reports only a key that is present and not empty.
 - Managed (policy) settings and the hooks of managed plugins still apply under
   every flag set. The checker reports such a hook, because
   `--include-hook-events` shows it.

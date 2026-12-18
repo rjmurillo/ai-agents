@@ -160,6 +160,10 @@ def test_main_exit_2_for_a_ref_without_the_document() -> None:
     require_equal(ev.main(["--ref", ref, "--print-command"]), EXIT_CONFIG)
 
 
+def test_main_exit_2_for_a_command_that_is_not_claude_p() -> None:
+    require_equal(ev.main(["--command", "echo hello", "--print-command"]), EXIT_CONFIG)
+
+
 def test_main_print_command_needs_no_cli(capsys: pytest.CaptureFixture[str]) -> None:
     require_equal(ev.main(["--print-command"]), 0)
     require_equal(json.loads(capsys.readouterr().out)[:2], ["claude", "-p"])
