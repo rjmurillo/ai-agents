@@ -1,6 +1,6 @@
 # Workflow value modules
 
-Every file of `evals/workflow_value/`, grouped by job. The README links here.
+Every Python file and `AUTHORING.md` of `evals/workflow_value/`, grouped by job. The data files and the `fixtures/` folder have rows too. `tests/evals/test_workflow_value_modules.py` fails when a Python file has no row here. The README links here.
 
 ## Data
 
@@ -9,6 +9,8 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 | `protocol.json` | The registered settings |
 | `tasks.json` | Tracks, prompts, checks, rubrics, fixture lists |
 | `splits.json` | The registered task tags and the mapping from each item to a correction type |
+| `AUTHORING.md` | The rules for authoring a fixture |
+| `__init__.py` | Marks `evals/workflow_value` as a package |
 | `fixtures/<name>/` | One packed fixture each: `fixture.json` and the part files `files-1.json`, `files-2.json`, and so on |
 
 ## Fixtures
@@ -42,9 +44,11 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 | `forge/gh_stub_routes.py` | The REST route table and its handlers |
 | `forge/gh_stub_graphql.py` | The `gh api graphql` queries and dispatch |
 | `forge/gh_stub_mutations.py` | The GraphQL mutations and their input parsing |
+| `forge/__init__.py` | Marks `forge` as a package, so a sandbox copy of it imports on its own |
 | `forge/atomic.py` | The one atomic file write (temp file, then rename), used by the harness and the forge |
 | `forge/archive.py` | Tar extraction with a path check on every member |
-| `forge/proc.py` | The one place that starts a process. It runs each command under coreutils `timeout` through `forge/runner.py` |
+| `forge/runner.py` | The one subprocess call site of the repository: `run_command` and `run_attached`. `tests/bash_runner.py` re-exports them |
+| `forge/proc.py` | Starts each command of the harness and the forge under coreutils `timeout`, through `forge/runner.py` |
 
 ## Arms and jail
 
@@ -53,7 +57,8 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 | `wv_types.py` | Type names for decoded JSON, and the harness error |
 | `wv_arms.py` | Builds the launch command and the environment for each arm. It re-exports the jail, the assets, and the rollout lister |
 | `wv_assets.py` | Exports the plugin trees at the arm commit, builds the lean tree, and builds the check interpreter |
-| `wv_jail.py` | The bubblewrap arguments (own network namespace, no resolver), the narrowest read-only binds, the read-only records (`state`, remote `config` and `hooks`), and the home check |
+| `wv_jail.py` | The bubblewrap arguments (own network namespace, no resolver), the narrowest read-only binds, the read-only records (`bin`, `state`, and the remote `config`, `hooks`, `info`, and `objects/info`), and the home check |
+| `wv_run_launch.py` | Builds the jailed launch of one run, with the egress relay. A paired run and a probe share it |
 | `wv_forge_server.py` | The forge server of one run: a Unix socket, one host process per call, a start check |
 | `wv_forge_entry.py` | One served `gh` call on the host, and the jail wrapper of the check of a pushed commit |
 | `wv_relay.py` | The egress relay of a run jail: the endpoint check, the run-private socket folder, and the host server |
@@ -69,6 +74,7 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 | `wv_run_start.py` | The plan checks, the start checks, and the build of the arm assets |
 | `wv_run_exec.py` | Starts the model process, checks the arm, and flags an isolation hit |
 | `wv_isolation_probe.py` | The isolation probe of a run start (ADR-132 rule 4, properties 1 to 3): one jailed run per harness, no model, and the record `isolation-probe.json` |
+| `wv_probe_breaker.py` | Stops the probes of a harness after a run of failed probes |
 | `wv_isolation_probe_script.py` | The program that the probe runs in the jail in place of the CLI. Standard library only |
 | `wv_run_ident.py` | The sandbox folder name and the identity fields of an attempt |
 | `wv_attempts.py` | The void rule, the breaker, and the start checks |
@@ -107,6 +113,8 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 |---|---|
 | `wv_score.py` | The verdict rules and the terms. It re-exports the scorer modules |
 | `wv_score_types.py` | The band, the totals of one cell, and one reading |
+| `wv_score_gate.py` | Gated and judged acceptance of one run, and the cost tokens of one run |
+| `wv_score_pairs.py` | Reads the pairs of arms that `protocol.json` registers. No report module calls it yet |
 | `wv_score_runs.py` | Picks the scored run of each slot, lists the slots a run owes, and totals the cells |
 | `wv_score_read.py` | The count rule, the ratio rule on exact fractions, the A/A control, and `withhold_verdicts` |
 | `wv_splits.py` | The tags, the correction types, and the corrections by type |
