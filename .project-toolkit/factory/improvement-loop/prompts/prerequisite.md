@@ -11,9 +11,11 @@ dependency, so only a dependency is trusted.
    create no link. Go to step 5. A closed blocked-by issue is not a blocker: do not reuse
    it. No other source selects a prerequisite. Do not search issue bodies or titles.
 2. Check ownership. Pass the claim check in `prompts/claim-check.md` before you file
-   anything, and again right before the link command in step 4. When it fails, stop
-   without filing or linking, and end the run with no record: the successor owns the
-   cycle.
+   anything, and again right before the link command in step 4. When the first check
+   fails, stop without filing, and end the run with no record: the successor owns the
+   cycle. When the second check fails, do not link. Close the prerequisite you just
+   filed as not planned, with a one-line comment that names the lost claim, so no
+   unlinked prerequisite stays open. Then end the run with no record.
 3. File the prerequisite as its own friction issue in judge schema v1. Put the plain-text
    line `Prerequisite for #<finding>.` in its body as context for a human reader. Nothing
    reads that line as state.

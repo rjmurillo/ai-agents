@@ -391,7 +391,7 @@ def test_record_retries_a_failed_append_and_points_at_every_error_exit() -> None
 def test_hypothesize_stage_sends_a_fix_that_needs_a_protected_path_to_attempted() -> None:
     check_contains(
         _next("hypothesize"),
-        "or the fix needs a path from protected_paths, comment on the issue with the reason",
+        "or the fix needs a path from protected_paths, pass the claim check, comment the reason",
     )
     check_contains(
         _prompt("hypothesize"), "or the fix needs a protected path from `protected_paths`"

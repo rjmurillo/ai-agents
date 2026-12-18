@@ -13,8 +13,8 @@ Goal: state one fix hypothesis for one finding, before any change.
 4. Before you change existing code or a constraint, run `chestertons-fence` on it.
 
 Exit: if the cause is outside every fix target, or the fix needs a protected
-path from `protected_paths`, post one comment with the reason (history only) and
-mark the finding attempted. Stop work on this finding. Take
+path from `protected_paths`, mark the finding attempted as below. Its one
+comment, posted only after the claim check passes, carries the reason (history only). Stop work on this finding. Take
 the next ready finding, or go to record with outcome `no-pr` when no ready
 finding is left.
 

@@ -263,8 +263,8 @@ def test_the_prerequisite_checks_ownership_before_filing_and_before_the_link() -
         text,
         "Pass the claim check in `prompts/claim-check.md` before you file anything, and again "
         "right before the link command in step 4.",
-        "stop without filing or linking, and end the run with no record: the successor owns "
-        "the cycle",
+        "When the first check fails, stop without filing, and end the run with no record: "
+        "the successor owns the cycle",
     )
     check_flag(
         text.index("Pass the claim check")
@@ -282,4 +282,20 @@ def test_every_mark_attempted_stage_passes_the_claim_check_first(name: str) -> N
         text.index("prompts/claim-check.md") < text.index(MARK_CMD),
         "claim check precedes mark-attempted",
         expected=True,
+    )
+
+
+def test_a_history_comment_waits_for_the_claim_check() -> None:
+    check_contains(_prompt("gate"), "posted only after the claim check passes")
+    check_contains(_prompt("hypothesize"), "posted only after the claim check passes")
+    check_contains(_next("gate"), "If it fails, pass the claim check, comment the numbers")
+    check_contains(_next("hypothesize"), "pass the claim check, comment the reason")
+
+
+def test_a_lost_claim_after_filing_closes_the_unlinked_prerequisite() -> None:
+    check_contains(
+        _prompt("prerequisite"),
+        "When the second check fails, do not link",
+        "Close the prerequisite you just",
+        "so no unlinked prerequisite stays open",
     )
