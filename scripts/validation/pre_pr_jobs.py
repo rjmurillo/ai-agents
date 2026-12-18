@@ -62,7 +62,7 @@ import pre_pr_console
 import pre_pr_sequence
 from base_fetch_lock import one_fetch_at_a_time
 
-# By package name, as ``pre_pr_pool`` imports its worker module: a worker
+# By package name, as ``pre_pr_pool`` imports its worker modules: a worker
 # process finds ``run_gate`` and ``start_worker`` under that name. The module
 # holds no state that a gate reads, so a second module object does no harm.
 from scripts.validation.evidence import REASON_TIMEOUT, CheckOutcome

@@ -37,7 +37,9 @@ if TYPE_CHECKING:
 # A stopped worker has no result and no reader, so its exit status is only 1.
 _STOPPED_EXIT = 1
 # A stopping worker gets this long to unwind its gate, which stops the gate's
-# child process (``subprocess_runner._TERM_GRACE`` is 5s), before the hard exit.
+# child process inside ``subprocess_runner._TERM_GRACE``, before the hard exit.
+# ``tests/validation/test_pre_pr_pool_grace.py`` checks that this limit is the
+# longer of the two.
 STOP_GRACE_SECONDS = 10.0
 # How often the watch thread looks for a stop that SIGTERM began.
 _WATCH_SECONDS = 0.2

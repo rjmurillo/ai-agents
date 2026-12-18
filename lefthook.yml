@@ -710,7 +710,7 @@ pre-push:
               # `--jobs 8` in the run line (W8, 2026-12-15): the gates run in up to
               # 8 worker processes, never more than the CPUs, and are reported in
               # sequence order. A lost result runs again in the main process.
-              # A pool timeout fails validation (scripts/validation/pre_pr_pool.py).
+              # A pool timeout fails validation (scripts/validation/pre_pr_pool_deadline.py).
               # It needs the SKIP_AUTOFIX=1 above. The heavy-stage slots of
               # host_headroom.py (DEFAULT_SLOTS) bound how many of these hooks run
               # at once on one host; a gate can still start processes of its own.

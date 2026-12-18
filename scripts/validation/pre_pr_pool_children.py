@@ -28,10 +28,11 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-# A stopped child gets this long after SIGTERM, then SIGKILL. The same grace as
-# ``subprocess_runner._TERM_GRACE``: ``git fetch`` removes its lock files on
-# SIGTERM, and a lock file left behind fails the run that follows.
-STOP_GRACE_SECONDS = 5.0
+# A stopped child gets this long after SIGTERM, then SIGKILL: ``git fetch``
+# removes its lock files on SIGTERM, and a lock file left behind fails the run
+# that follows. The same grace as ``subprocess_runner._TERM_GRACE``;
+# ``tests/validation/test_pre_pr_pool_grace.py`` compares the two.
+TERM_GRACE_SECONDS = 5.0
 _POLL_SECONDS = 0.05
 # Fields of ``/proc/<pid>/stat`` after the command name: the state is the first
 # and the start time, in clock ticks since boot, is the twentieth.
@@ -102,7 +103,7 @@ def stop_recorded(path: Path) -> int:
     """Stop the recorded children that still run; return how many there were.
 
     SIGTERM first, so a child can clean up. SIGKILL after
-    ``STOP_GRACE_SECONDS`` for the ones that did not end.
+    ``TERM_GRACE_SECONDS`` for the ones that did not end.
 
     Returns:
         The count of children that ran when this call began.
@@ -110,7 +111,7 @@ def stop_recorded(path: Path) -> int:
     running = [(pid, started) for pid, started in _recorded(path) if start_time(pid) == started]
     for pid, _started in running:
         _signal(pid, signal.SIGTERM)
-    deadline = time.monotonic() + STOP_GRACE_SECONDS
+    deadline = time.monotonic() + TERM_GRACE_SECONDS
     left = running
     while left and time.monotonic() < deadline:
         time.sleep(_POLL_SECONDS)
