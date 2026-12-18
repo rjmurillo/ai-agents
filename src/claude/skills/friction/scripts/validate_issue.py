@@ -94,8 +94,33 @@ def _check_header(body: str) -> list[str]:
     return errors
 
 
+def _repeated(lines: list[str], shapes: tuple[re.Pattern[str], ...]) -> list[str]:
+    # The first line of each shape that appears more than once. The loop's parser
+    # keeps one of them, so a repeat could carry a value the gate never checked.
+    errors = []
+    for shape in shapes:
+        matches = [line for line in lines if shape.match(line)]
+        if len(matches) > 1:
+            errors.append(f"line repeated {len(matches)} times: {matches[0]}")
+    return errors
+
+
+def _repeated_counts(lines: list[str]) -> list[str]:
+    # A count key that appears twice. The first one wins in ``_parse_counts``, so a
+    # second value would pass the gate unread.
+    names = [m.group(1) for m in map(_COUNT_LINE.match, lines) if m]
+    return [
+        f"Evidence repeats {name} ({names.count(name)} lines), keep one"
+        for name in dict.fromkeys(names)
+        if names.count(name) > 1
+    ]
+
+
 def _check_unmeasured_cost(lines: list[str]) -> list[str]:
     shapes = (_COST_UNMEASURED, _COST_REASON, _COST_CLOSING)
+    repeats = _repeated(lines, shapes)
+    if repeats:
+        return [f"Measured cost repeats a line, {message}" for message in repeats]
     if any(_COST_LINE.match(line) for line in lines):
         return ["Measured cost mixes number lines with 'cost: unmeasured'"]
     if len(lines) != len(shapes) or not all(s.match(x) for s, x in zip(shapes, lines, strict=True)):
@@ -201,8 +226,12 @@ def _check_counts(counts: dict[str, str], *, cost_unmeasured: bool) -> list[str]
 def _check_evidence(sections: dict[str, list[str]], *, cost_unmeasured: bool) -> list[str]:
     if "Evidence" not in sections:
         return ["missing section: ## Evidence"]
-    counts, others = _parse_counts(_nonblank(sections["Evidence"]))
-    errors = _check_counts(counts, cost_unmeasured=cost_unmeasured)
+    lines = _nonblank(sections["Evidence"])
+    counts, others = _parse_counts(lines)
+    errors = [
+        *_repeated_counts(lines),
+        *_check_counts(counts, cost_unmeasured=cost_unmeasured),
+    ]
     if not others:
         errors.append("Evidence needs at least one more line: trace id, run URL, or link")
     return errors

@@ -349,3 +349,30 @@ def test_cli_missing_file_is_usage_error(tmp_path: Path) -> None:
 
 def test_cli_missing_argument_is_usage_error() -> None:
     expect_equal(validate_issue.main([]), 2)
+
+
+REPEATED_COUNT_LINES = {
+    "failed_runs": "- failed_runs: 7\n",
+    "total_runs": "- total_runs: 7\n",
+    "completed_runs": "- completed_runs: 7\n- completed_runs: 7\n",
+    "failure_rate": "- failure_rate: 7/7 (100%)\n",
+}
+
+
+@pytest.mark.parametrize("name", list(REPEATED_COUNT_LINES))
+def test_evidence_that_repeats_a_count_key_is_refused(name: str) -> None:
+    errors = _errors(build(evidence=EVIDENCE + REPEATED_COUNT_LINES[name]))
+    expect(_has_error(errors, rf"Evidence repeats {name} \(2 lines\)"), f"errors: {errors}")
+
+
+def test_evidence_with_each_count_key_once_is_valid() -> None:
+    expect(validate_issue.validate(build(evidence=EVIDENCE + "- completed_runs: 7\n")).valid, "x")
+
+
+def test_a_repeated_unmeasured_cost_triple_is_refused() -> None:
+    errors = _errors(
+        build(
+            cost=UNMEASURED_COST + UNMEASURED_COST.split("\n\n", 1)[1], evidence=UNMEASURED_EVIDENCE
+        )
+    )
+    expect(_has_error(errors, r"Measured cost repeats a line, line repeated 2 times"), str(errors))
