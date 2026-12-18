@@ -115,7 +115,7 @@ enough apart to be explicable by distance.
 ## Date
 
 2026-06-09. On 2026-12-17, corrected the ADR-064 references and aligned
-the dependency and Codex summaries with Decisions 3 and 5. On 2026-12-18, moved one commit date onto the line of its commit hash, and stated a reason for the Codex statement of Decision 5.
+the dependency and Codex summaries with Decisions 3 and 5. On 2026-12-18, moved one commit date onto the line of its commit hash, and stated a reason for the Codex statement of Decision 5. A third edit of 2026-12-18 gave the reason for the split between Cursor and Codex, cited a commit that `main` holds for the earlier record of the `jobs` warning, and named the ADR-064 pin in M4.
 
 ## Distribution context
 
@@ -388,7 +388,7 @@ One such ending is `src/claude/.claude-plugin/plugin.json`.
   the hand-authored guides in place.
 - M4: capability plugin manifests with declared `dependencies`. Per ADR-092 a
   dependency here can only ever be a bare name or `name@marketplace`, never
-  version-constrained, and M4 must say so rather than implying a constrained edge.
+  version-constrained, and M4 must say so rather than implying a constrained edge. ADR-064 (amendment 2026-12-15) keeps one plugin entry in each marketplace file of Claude Code and Copilot CLI, and `tests/test_default_install_packaging.py` fails when one of those files lists an entry other than that one. A capability plugin entry in one of those files needs a new ADR-064 amendment first.
 - M5: cut `project-toolkit` to depend on the capability plugins and deprecate the
   directory-named plugins. This is the irreversible, install-contract-breaking
   milestone and MUST ship with an installed-user migration path and a marketplace
@@ -417,7 +417,7 @@ itself.
 **Use `keywords` for a `jobs` label.** At `c04f8a1ee6` (2026-09-11),
 `ALLOWED_KEYS` in `build/scripts/validate_plugin_manifests.py` included
 `keywords`. None of the three tracked `.claude-plugin/plugin.json` files
-used that field. The earlier record at `ca5a97db33` (2026-12-17)
+used that field. The earlier record at `1ce8a80b6f` (2026-12-18)
 attributes the warning about an unknown `jobs` field to a probe on 2026-09-09.
 Use a `jtbd:` prefixed keyword, and have the M4 gate require
 exactly one such keyword per capability plugin, which buys the one-job-per-plugin
@@ -427,7 +427,7 @@ only when a consumer needs typed values a string convention cannot carry.
 **Cursor ships in v0.4.0. Codex is deferred.** See the inventory at
 `c04f8a1ee6` (2026-09-11). The tree had no
 tracked Cursor rules under `.cursor/` or in `.mdc` files. It already had
-hand-authored Codex guides.
+hand-authored Codex guides. At that revision a Cursor emitter writes where no file exists, so it has no workflow in use to fit. A Codex emitter must fit beside guides that are edited by hand, and that work is not scoped: the next paragraph sets only its limit. So Codex is the deferred half.
 
 **A Codex emitter, when it is scoped, writes a new generated surface and leaves
 the hand-authored guides alone.** This is the fourth question, which the record did

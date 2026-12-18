@@ -245,8 +245,8 @@ and the [plugin manifest fields](https://code.claude.com/docs/en/plugins/manifes
 The full plugin is the default install (ADR-064, amendment 2026-12-15). The
 lean profile is for evaluations and for users who start each skill by name.
 Read the limit below before you install it: in the measured runs of the lean
-profile, Claude Code refused the `Skill` calls that one skill made to start
-another.
+profile, Claude Code refused most of the `Skill` calls that one skill made to
+start another. The refusal is not certain, and the counts are below.
 
 The full plugin lists every skill and every agent to the model on each
 request. At `9855c58d7d` (2026-12-15, Claude Code 2.1.346,
