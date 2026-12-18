@@ -98,6 +98,7 @@ def test_surrounding_whitespace_is_stripped_before_lookup(capsys):
     rc, gh = _run([*BASE, "--milestone", " v0.7.0 "], gh)
 
     assert rc == 0
-    edit = gh.milestone_edits()[0]
-    assert edit[edit.index("--milestone") + 1] == "v0.7.0"
+    create = gh.find("issue", "create")
+    assert create[create.index("--milestone") + 1] == "v0.7.0"
+    assert gh.milestone_edits() == []
     assert json.loads(capsys.readouterr().out)["Data"]["milestone"] == "v0.7.0"
