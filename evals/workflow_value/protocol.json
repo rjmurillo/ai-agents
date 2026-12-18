@@ -5,7 +5,7 @@
   "arm_commit": "e5aa2497f9b68c9d95594bad5376bed1762d9bef",
   "harnesses": {
     "claude": {
-      "cli": "Claude Code 2.1.346",
+      "cli": "Claude Code 2.1.352",
       "model": "claude-sonnet-5-5",
       "effort": "high",
       "arms": [
@@ -30,7 +30,7 @@
       }
     },
     "codex": {
-      "cli": "codex-cli 0.177.4",
+      "cli": "codex-cli 0.179.0",
       "model": "gpt-6.2-sol",
       "effort": "medium",
       "arms": [
