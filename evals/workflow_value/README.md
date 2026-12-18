@@ -244,6 +244,21 @@ uv run --frozen python -m evals.workflow_value.wv_pipeline spread --rows <pilot>
 
 `<served.json>` maps each session id to `{"models": [...], "tokens": N, "errors": N, "efforts": [...]}` from the provider log. The log can lag a run by about a minute, so export it after the last run ends. A rerun of `wv_run.py run` with the same `--out` skips every slot that needs no more attempts and never reuses an attempt folder. The runner exits 0 when every slot has a scored run, 1 when a slot is still void, 2 on a failed start check or when the filters select no slot (`--dry-run` skips that check), 3 when the breaker stopped a harness, and 130 on an interrupt. An interrupt cancels the slots that did not start. The slots in flight keep running to their end, and each may use its remaining attempts. The process exits when they end. A cut-off attempt would spend tokens that no record holds.
 
+Served-model export. `wv_served.py` builds `<served.json>` from the hub log, so no one writes it by hand:
+
+```bash
+uv run --frozen python -m evals.workflow_value.wv_served sessions --runs <dir>
+# Run the query below in the hub ClickHouse with the ids from the first command and the UTC start and end of the run.
+# Save the JSONEachRow output as <rows>.
+uv run --frozen python -m evals.workflow_value.wv_served export --rows <rows> --out <served.json>
+```
+
+```sql
+SELECT session_id, groupUniqArray(model) models, sum(input_tokens+cache_read_tokens+cache_write_tokens+output_tokens) tokens, countIf(is_error) errors, groupUniqArray(effort) efforts FROM hub.requests_meta WHERE ts BETWEEN '<start>' AND '<end>' AND session_id IN (<ids>) GROUP BY session_id FORMAT JSONEachRow
+```
+
+On 2026-12-18 this query matched the token count of the harness for 10 of 10 pilot sessions. `export` refuses, with exit code 2 and no file written, a row that is not a JSON object, an empty or repeated `session_id`, a `models` or `efforts` value that is not a list of text, and a `tokens` or `errors` value that is not an integer of 0 or more.
+
 The tests use no model and no network:
 
 ```bash
