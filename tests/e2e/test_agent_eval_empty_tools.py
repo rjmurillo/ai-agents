@@ -11,7 +11,8 @@ from uuid import uuid4
 import pytest
 
 from evals.agents.run_args import TRUST_TOOL_DENY
-from tests.e2e.test_plugin_load_smoke import _run_cli
+from tests.e2e.claude_probe import claude_env
+from tests.e2e.test_plugin_load_smoke import _clean_env, _run_cli
 
 
 @pytest.mark.claude
@@ -77,6 +78,7 @@ def test_tool_grant_in_plugin_eval(tmp_path: Path, *, empty: bool) -> None:
         ],
         cwd=tmp_path,
         timeout=100,
+        env=claude_env(tmp_path / "home", _clean_env()),
     )
     if proc.returncode != 0:
         pytest.fail(proc.stderr[-2000:])
