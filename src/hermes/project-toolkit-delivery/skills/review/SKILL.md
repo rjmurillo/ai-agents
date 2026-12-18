@@ -166,17 +166,11 @@ state without re-running the review. Skip this on `CRITICAL_FAIL`, a Stage-1
 short-circuit, `UNKNOWN`, an in-session review, or an unacknowledged WARN: none
 may leave a marker.
 
-The marker is an empty commit on top of the reviewed tip. Its body holds a review
-report (the reviewed SHA plus one `<axis>: <VERDICT>` row per axis that ran), then
-the trailers `Reviewed-By: /review@<axis-list> on <reviewed-tip-sha>` and
-`Review-Artifact: sha256:<digest of the report lines>`. A bare `Reviewed-By`
-trailer is rejected: any agent can type one. Write the marker only as
+The marker is an empty commit on top of the reviewed tip. Write the marker only as
 `resources/marker-and-no-task.md` says, and never add a row for an axis that did
 not run.
 
 The marker is valid only while its parent (the reviewed tip) is HEAD's parent or a clean `origin/main` merge sits above it. New code makes it stale.
-
-A re-run after PASS writes another marker, which is safe.
 
 ## Principles
 
@@ -185,15 +179,9 @@ A re-run after PASS writes another marker, which is safe.
 
 ## Verification
 
-- [ ] The `spec-compliance` Stage-1 axis file exists under `references/spec-compliance.md` and runs before Stage 2 (Process step 2)
-- [ ] Every non-spec `references/*.md` file is either selected by change risk or reported as SKIPPED with a reason, and deep review still runs the full set (11 with the current set: analyst, architect, qa, security, devops, roadmap, reliability, observability, agent-safety, decision-rigor, code-quality)
-- [ ] Stage-2 selection came from `select_axes.py` over the verified three-dot diff; local axes stayed out of `canonical_selected`; an unclassifiable path, a blank-only path list, or an unknown `--effect` gave `fail_closed: true`
-- [ ] Each axis emits a parseable verdict line per the `extract_verdict` regex
-- [ ] The verdict library resolves under one of the two documented candidate paths
-- [ ] `merge_verdicts` produces a single final verdict consistent with the rules in Process step 7
-- [ ] On a Stage-1 `CRITICAL_FAIL`, Stage 2 axes are marked `SKIPPED` and the final verdict is the Stage-1 `CRITICAL_FAIL`; on a Stage-1 `UNKNOWN` (INCONCLUSIVE), Stage 2 STILL runs and the UNKNOWN is carried into the merge (it never suppresses a real Stage-2 finding such as a security `CRITICAL_FAIL`)
-- [ ] When Stage 2 runs, the output table contains the spec-compliance row plus one row per candidate axis with selection status and reason, and deep review still yields 16 rows with the current set, plus the final verdict line
-- [ ] Step 4c ran, its verdict joined the step 7 merge, and the table has a `correctness` row
+Before the final verdict, check the nine items under `## Verification before the marker` in
+`resources/marker-and-no-task.md`, then this one:
+
 - [ ] After round 1: step 4a used `--frozen`; flagged notes stayed out of `merge_verdicts`
 
 ## Refs
