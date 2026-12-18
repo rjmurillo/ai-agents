@@ -7,6 +7,8 @@ import re
 from copy import deepcopy
 from typing import TYPE_CHECKING, NamedTuple, NotRequired, TypedDict, Unpack
 
+from scripts.friction_judge.fix_target import fix_target
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -32,6 +34,8 @@ def key_marker(key: str) -> str:
 
 
 MAX_IDS = 20
+FINDINGS_VERSION = 2
+RUN_COUNTS = ("failed_runs", "total_runs")
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 # A user home directory names the person who ran the agent. Issues are public.
 _HOME_RE = re.compile(
@@ -72,6 +76,37 @@ class Cost(NamedTuple):
     tokens: int | None = None
 
 
+class FindingCountsError(ValueError):
+    """A finding has no usable run rate: a total is missing, zero, or below the failures."""
+
+    def __init__(self, key: str, problem: str) -> None:
+        super().__init__(f"finding {key}: {problem}")
+        self.key = key
+
+
+class FindingsVersionError(RuntimeError):
+    """``findings.json`` was written by a different version of the judge."""
+
+    def __init__(self, path: Path, found: int | None) -> None:
+        super().__init__(
+            f"{path} has schema version {found}, this judge reads {FINDINGS_VERSION}; "
+            "run scan again in a new run directory"
+        )
+        self.found = found
+
+
+def _counts_problem(counts: dict[str, float]) -> str:
+    values = [counts.get(name) for name in RUN_COUNTS]
+    if not all(isinstance(v, int) for v in values):
+        return f"{' and '.join(RUN_COUNTS)} must be whole numbers, got {values}"
+    failed, total = counts["failed_runs"], counts["total_runs"]
+    if total <= 0:
+        return f"total_runs is {total}: a run rate needs a total above 0, and none is known"
+    if failed < 0 or failed > total:
+        return f"failed_runs {failed} is outside 0 to total_runs {total}"
+    return ""
+
+
 def _identity_problem(key: str, friction_class: str) -> str:
     if not KEY_RE.match(key):
         return f"invalid finding key: {key!r}"
@@ -89,6 +124,7 @@ class FindingFields(TypedDict):
     source: str
     cost: Cost
     root_cause: str
+    fix_detail: str
     counts: dict[str, float]
     first_seen: str
     last_seen: str
@@ -100,14 +136,21 @@ class FindingFields(TypedDict):
 class Finding:
     """One friction finding. ``key`` is the dedupe key across cycles.
 
-    The constructor checks the key and the class, removes user home
+    The constructor checks the key and the class, refuses counts without a
+    usable run rate (``failed_runs`` and ``total_runs``), removes user home
     directories from the free text, and dedupes and caps the ids.
+    ``fix_detail`` is the one-line detail after the fix target in the body.
+
+    Raises:
+        ValueError: The key or the class is not valid.
+        FindingCountsError: ``counts`` lacks a usable ``failed_runs`` and ``total_runs``.
     """
 
     __slots__ = (
         "cost",
         "counts",
         "first_seen",
+        "fix_detail",
         "friction_class",
         "ids",
         "key",
@@ -123,12 +166,16 @@ class Finding:
         problem = _identity_problem(fields["key"], fields["friction_class"])
         if problem:
             raise ValueError(problem)
+        count_problem = _counts_problem(fields["counts"])
+        if count_problem:
+            raise FindingCountsError(fields["key"], count_problem)
         self.key = fields["key"]
         self.friction_class = fields["friction_class"]
         self.title = scrub_home(fields["title"])
         self.source = fields["source"]
         self.cost = fields["cost"]
         self.root_cause = scrub_home(fields["root_cause"])
+        self.fix_detail = scrub_home(" ".join(fields["fix_detail"].split()))
         self.counts = fields["counts"]
         self.first_seen = fields["first_seen"]
         self.last_seen = fields["last_seen"]
@@ -158,6 +205,7 @@ class Finding:
                 "tokens": self.cost.tokens,
             },
             "root_cause": self.root_cause,
+            "fix_detail": self.fix_detail,
             "counts": dict(self.counts),
             "first_seen": self.first_seen,
             "last_seen": self.last_seen,
@@ -180,6 +228,7 @@ class Finding:
             source=data["source"],
             cost=Cost(**data["cost"]),
             root_cause=data["root_cause"],
+            fix_detail=data["fix_detail"],
             counts=data["counts"],
             first_seen=data["first_seen"],
             last_seen=data["last_seen"],
@@ -190,12 +239,26 @@ class Finding:
 
 
 def write_findings(path: Path, findings: list[Finding], extra: ScanMeta | None = None) -> None:
-    payload = {"schema_version": 1, **(extra or {}), "findings": [f.to_dict() for f in findings]}
+    payload = {
+        "schema_version": FINDINGS_VERSION,
+        **(extra or {}),
+        "findings": [f.to_dict() for f in findings],
+    }
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def read_findings(path: Path) -> tuple[list[Finding], FindingsFile]:
+    """Read a ``findings.json`` that ``write_findings`` wrote.
+
+    Returns:
+        The findings and the whole payload.
+
+    Raises:
+        FindingsVersionError: The file has another schema version. Run ``scan`` again.
+    """
     payload: FindingsFile = json.loads(path.read_text(encoding="utf-8"))
+    if payload.get("schema_version") != FINDINGS_VERSION:
+        raise FindingsVersionError(path, payload.get("schema_version"))
     findings = [Finding.from_dict(item) for item in payload.get("findings") or []]
     return findings, payload
 
@@ -204,32 +267,67 @@ def issue_title(finding: Finding) -> str:
     return scrub_home(f"friction({finding.friction_class}): {finding.title}")[:240]
 
 
+def _number(value: float) -> int | float:
+    return int(value) if float(value).is_integer() else round(value, 3)
+
+
 def _count_line(name: str, value: float, finding: Finding) -> str:
-    number = int(value) if float(value).is_integer() else round(value, 3)
-    return f"- {name}: {number} ({finding.first_seen} to {finding.last_seen})"
+    return f"- {name}: {_number(value)} ({finding.first_seen} to {finding.last_seen})"
+
+
+def _measured(value: float, unit: str, finding: Finding) -> str:
+    return f"- {_number(value)} {unit} (measured, {finding.first_seen} to {finding.last_seen})"
+
+
+def failure_percent(failed: int, total: int) -> int:
+    """Round ``100 * failed / total`` half up, in integers.
+
+    Returns:
+        The whole-number percent. A float would round 12.5 down to 12.
+    """
+    return (200 * failed + total) // (2 * total)
+
+
+def _run_rate_lines(finding: Finding) -> list[str]:
+    failed, total = int(finding.counts["failed_runs"]), int(finding.counts["total_runs"])
+    percent = failure_percent(failed, total)
+    return [
+        f"- failed_runs: {failed}",
+        f"- total_runs: {total}",
+        f"- failure_rate: {failed}/{total} ({percent}%)",
+    ]
+
+
+def _defang(line: str) -> str:
+    # Free text can hold an HTML comment opener (a hub error page). The body carries
+    # no HTML comment but the identity marker, so the opener becomes visible text.
+    return line.replace("<!--", "&lt;!--")
 
 
 def issue_body(finding: Finding, window: tuple[str, str]) -> str:
-    """Render the issue body. Every count line carries its ISO time span.
+    """Render the issue body to friction schema v1 (the ``friction`` skill).
+
+    The cost lines say ``measured`` with the finding's time span. The run rate
+    leads the evidence. The fix target follows the root cause.
 
     Returns:
-        The Markdown body, with home directories scrubbed.
+        The Markdown body, with home directories scrubbed and HTML comment
+        openers in free text made visible. The identity marker stays a comment.
     """
     cost = finding.cost
-    value = int(cost.value) if float(cost.value).is_integer() else round(cost.value, 3)
     lines = [
-        key_marker(finding.key),
         f"Friction class: `{finding.friction_class}`. Source: `{finding.source}`.",
         f"Scan window: {window[0]} to {window[1]}.",
         "",
         "## Measured cost",
         "",
-        f"- {value} {cost.unit} ({finding.first_seen} to {finding.last_seen})",
+        _measured(cost.value, cost.unit, finding),
     ]
     if cost.tokens is not None:
-        lines.append(f"- {cost.tokens} tokens ({finding.first_seen} to {finding.last_seen})")
-    lines += ["", "## Evidence", ""]
-    lines += [_count_line(name, val, finding) for name, val in sorted(finding.counts.items())]
+        lines.append(_measured(cost.tokens, "tokens", finding))
+    lines += ["", "## Evidence", "", *_run_rate_lines(finding)]
+    others = sorted((n, v) for n, v in finding.counts.items() if n not in RUN_COUNTS)
+    lines += [_count_line(name, val, finding) for name, val in others]
     if finding.ids:
         lines.append("- Record ids: " + ", ".join(f"`{i}`" for i in finding.ids))
     if finding.score:
@@ -244,5 +342,10 @@ def issue_body(finding: Finding, window: tuple[str, str]) -> str:
         "Filed by the friction judge (`scripts/friction_judge`). The judge dedupes on the",
         "`friction-key` marker above. Close this issue when the cause is fixed; a later",
         "cycle files a new issue if the friction comes back.",
+        "",
+        "## Fix target",
+        "",
+        f"{fix_target(finding.key, finding.friction_class)}: {finding.fix_detail}",
     ]
-    return scrub_home("\n".join(lines)) + "\n"
+    text = "\n".join([key_marker(finding.key), *(_defang(line) for line in lines)])
+    return scrub_home(text) + "\n"

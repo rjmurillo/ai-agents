@@ -292,6 +292,9 @@ def test_failure_after_the_window_end_does_not_count(tmp_path: Path) -> None:
     expect_equal(findings, [])
 
 
+TOTALS = {"codex": 100}
+
+
 def _error_row(msg_class: str, provider: str = "codex") -> HubRow:
     return {
         "client_status": 500,
@@ -319,20 +322,22 @@ class _Rows:
 
 def test_error_class_with_a_home_path_keeps_the_username_out_of_the_key() -> None:
     row = _error_row(f"cannot read /home/{USERNAME}/src/app/config.json")
-    [finding] = hub.error_findings(_Rows([row]), HUB_START, HUB_END, 5)
+    [finding] = hub.error_findings(_Rows([row]), HUB_START, HUB_END, 5, TOTALS)
     expect(USERNAME not in finding.key, f"the key leaked a username: {finding.key}")
     expect(USERNAME not in json.dumps(finding.to_dict()), "the finding leaked a username")
 
 
 def test_windows_home_path_in_an_error_class_is_scrubbed_from_the_key() -> None:
     row = _error_row(f"missing C:\\Users\\{USERNAME}\\app\\x.json")
-    [finding] = hub.error_findings(_Rows([row]), HUB_START, HUB_END, 5)
+    [finding] = hub.error_findings(_Rows([row]), HUB_START, HUB_END, 5, TOTALS)
     expect(USERNAME not in finding.key, f"the key leaked a username: {finding.key}")
 
 
 def test_provider_with_a_home_path_is_scrubbed_from_failover_and_error_keys() -> None:
     provider = f"/home/{USERNAME}/bin/proxy"
-    [errored] = hub.error_findings(_Rows([_error_row("boom", provider)]), HUB_START, HUB_END, 5)
+    [errored] = hub.error_findings(
+        _Rows([_error_row("boom", provider)]), HUB_START, HUB_END, 5, {**TOTALS, provider: 50}
+    )
     failover_row = cast(
         "HubRow",
         {
@@ -345,7 +350,9 @@ def test_provider_with_a_home_path_is_scrubbed_from_failover_and_error_keys() ->
             "ids": [],
         },
     )
-    [failed_over] = hub.failover_findings(_Rows([failover_row]), HUB_START, HUB_END, 5)
+    [failed_over] = hub.failover_findings(
+        _Rows([failover_row]), HUB_START, HUB_END, 5, {**TOTALS, provider: 50}
+    )
     for finding in (errored, failed_over):
         expect(USERNAME not in finding.key, f"the key leaked a username: {finding.key}")
         expect(USERNAME not in json.dumps(finding.to_dict()), "the finding leaked a username")
@@ -365,7 +372,8 @@ def test_user_agent_with_a_home_path_is_scrubbed_from_the_spend_key() -> None:
             "last": HUB_END,
         },
     )
-    answers = iter([[median], [outlier]])
+    sessions = cast("HubRow", {"ua": ua, "sessions": 5})
+    answers = iter([[median], [outlier], [sessions]])
 
     def query(_sql: str) -> list[HubRow]:
         return next(answers)

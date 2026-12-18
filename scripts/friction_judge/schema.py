@@ -236,7 +236,11 @@ class CostRecord(TypedDict):
 
 
 class FindingRecord(TypedDict):
-    """One finding as ``findings.json`` stores it."""
+    """One finding as ``findings.json`` stores it (schema version 2).
+
+    ``counts`` always holds ``failed_runs`` and ``total_runs``. ``fix_detail`` is
+    the text after the fix target in the issue body.
+    """
 
     key: str
     friction_class: str
@@ -244,6 +248,7 @@ class FindingRecord(TypedDict):
     source: str
     cost: CostRecord
     root_cause: str
+    fix_detail: str
     counts: dict[str, float]
     first_seen: str
     last_seen: str

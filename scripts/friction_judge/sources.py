@@ -49,14 +49,20 @@ def read_hub(
 
     Returns:
         The findings read before any failure, and ``ok`` or ``unavailable: <reason>``.
+
+    A finding with no known run total is not caught here: ``FindingCountsError``
+    stops the cycle instead of filing a finding with an invented rate.
     """
     limits = config["thresholds"]
     window = (start.strftime(HUB_TIME_FORMAT), end.strftime(HUB_TIME_FORMAT))
     found: list[Finding] = []
     try:
         client = hub.client_from_env(config["sources"]["hub"], env)
-        found += hub.error_findings(client.query, *window, limits["hub_error_min_count"])
-        found += hub.failover_findings(client.query, *window, limits["hub_failover_min_retries"])
+        totals = hub.provider_totals(client.query, *window)
+        found += hub.error_findings(client.query, *window, limits["hub_error_min_count"], totals)
+        found += hub.failover_findings(
+            client.query, *window, limits["hub_failover_min_retries"], totals
+        )
         found += hub.spend_findings(
             client.query, *window, limits["spend_multiplier"], limits["spend_min_tokens"]
         )

@@ -177,16 +177,13 @@ def red_workflow_findings(
                 title=f"{name} fails on {len(failed)} of {len(members)} default-branch runs",
                 source="actions",
                 cost=Cost(unit="runner_minutes_on_failed_runs", value=round(minutes, 1)),
+                fix_detail=path,
                 root_cause=(
                     f"Workflow `{path}` failed {len(failed)} times on the default branch "
                     f"(events: {', '.join(events)}). Last green run in the window: {last_green}. "
                     "A red default branch makes every agent PR triage a failure it did not cause."
                 ),
-                counts={
-                    "failed_runs": len(failed),
-                    "completed_runs": len(members),
-                    "failure_rate": round(rate, 3),
-                },
+                counts={"failed_runs": len(failed), "total_runs": len(members)},
                 first_seen=min(r["created_at"] for r in failed),
                 last_seen=max(r["created_at"] for r in failed),
                 ids=[

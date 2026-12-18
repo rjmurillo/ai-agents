@@ -4,18 +4,14 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, TypedDict, Unpack
+from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.friction_judge import actions, hub, transcripts
-from scripts.friction_judge.findings import (
-    Cost,
-    Finding,
-    FindingFields,
-    issue_body,
-    issue_title,
-)
+from scripts.friction_judge.findings import Cost, Finding, issue_title
+from tests.friction_judge.builders import FAILED_REQUESTS
+from tests.friction_judge.builders import hub_finding as _finding
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
@@ -26,9 +22,9 @@ if TYPE_CHECKING:
 START, END = "2026-12-11 00:00:00", "2026-12-18 00:00:00"
 WINDOW_START = datetime(2026, 12, 11, tzinfo=UTC)
 WINDOW_END = datetime(2026, 12, 18, tzinfo=UTC)
-FAILED_REQUESTS = 611
 MAX_IDS = 20
 FAILOVERS = 13
+TOTALS = {"codex": 400, "": 4600, "claude": 0}
 RED_RUNS = 4
 COMPLETED_RUNS = 5
 RED_COST = 2.0
@@ -36,37 +32,6 @@ SESSIONS = 3
 SESSION_TOKENS = 30
 SINCE_TOKENS = 15
 RUN_TOKENS = 45
-
-
-class FindingOverrides(TypedDict, total=False):
-    key: str
-    friction_class: str
-    title: str
-    source: str
-    cost: Cost
-    root_cause: str
-    counts: dict[str, float]
-    first_seen: str
-    last_seen: str
-    ids: list[str]
-    search_terms: list[str]
-    score: JsonObject | None
-
-
-def _finding(**overrides: Unpack[FindingOverrides]) -> Finding:
-    fields = FindingFields(
-        key="hub:error:503:none:auth-unavailable",
-        friction_class="model-provider",
-        title="t",
-        source="hub",
-        cost=Cost(unit="failed_requests", value=FAILED_REQUESTS),
-        root_cause="cause",
-        counts={"failed_requests": FAILED_REQUESTS, "sessions": 564},
-        first_seen="2026-12-15T10:40:28Z",
-        last_seen="2026-12-18T02:19:28Z",
-    )
-    fields.update(overrides)
-    return Finding(**fields)
 
 
 def test_bad_key_is_refused() -> None:
@@ -110,31 +75,7 @@ def test_round_trip() -> None:
     expect_equal(Finding.from_dict(json.loads(encoded)).to_dict(), original.to_dict())
 
 
-def test_body_carries_marker_and_dated_counts() -> None:
-    body = issue_body(
-        _finding(cost=Cost(unit="excess_tokens", value=10, tokens=10)),
-        ("2026-12-11T00:00:00Z", "2026-12-18T00:00:00Z"),
-    )
-    expect(
-        body.startswith("<!-- friction-key: hub:error:503:none:auth-unavailable -->"),
-        "the body does not start with the friction key marker",
-    )
-    count_lines = [line for line in body.splitlines() if line.startswith("- ")]
-    expect_equal(
-        {line.split(" (")[0] for line in count_lines},
-        {
-            "- 10 excess_tokens",
-            "- 10 tokens",
-            "- failed_requests: 611",
-            "- sessions: 564",
-        },
-    )
-    expect(
-        all(
-            line.endswith("(2026-12-15T10:40:28Z to 2026-12-18T02:19:28Z)") for line in count_lines
-        ),
-        "a count line is missing its date range",
-    )
+def test_issue_title_names_the_class() -> None:
     expect_equal(issue_title(_finding()), "friction(model-provider): t")
 
 
@@ -167,8 +108,10 @@ def test_error_cluster_becomes_provider_finding() -> None:
             },
         ]
     )
-    [finding] = hub.error_findings(query, START, END, 5)
+    [finding] = hub.error_findings(query, START, END, 5, TOTALS)
     expect_equal(finding.key, "hub:error:503:none:auth-unavailable-no-auth-available")
+    expect_equal((finding.counts["failed_runs"], finding.counts["total_runs"]), (611, 5000))
+    expect_equal(finding.fix_detail, "none status 503")
     expect_equal(finding.cost, Cost(unit="failed_requests", value=FAILED_REQUESTS))
     expect("credit balance" in finding.root_cause, "the root cause lost the sample text")
     expect_equal(finding.ids, ["s1"])
@@ -192,13 +135,13 @@ def test_error_class_is_redacted_before_it_reaches_an_issue() -> None:
         "ids": [],
         "models": [],
     }
-    [finding] = hub.error_findings(FakeQuery([row]), START, END, 5)
+    [finding] = hub.error_findings(FakeQuery([row]), START, END, 5, TOTALS)
     expect(secret not in json.dumps(finding.to_dict()), "the secret reached the finding")
 
 
 def test_bad_timestamp_never_reaches_sql() -> None:
     with pytest.raises(ValueError, match="bad timestamp"):
-        hub.error_findings(FakeQuery(), "2026-12-11'; DROP", END, 5)
+        hub.error_findings(FakeQuery(), "2026-12-11'; DROP", END, 5, TOTALS)
 
 
 def test_failover_finding() -> None:
@@ -215,8 +158,9 @@ def test_failover_finding() -> None:
             }
         ]
     )
-    [finding] = hub.failover_findings(query, START, END, 10)
+    [finding] = hub.failover_findings(query, START, END, 10, TOTALS)
     expect_equal(finding.key, "hub:failover:codex")
+    expect_equal((finding.counts["failed_runs"], finding.counts["total_runs"]), (13, 400))
     expect_equal(finding.cost.value, FAILOVERS)
 
 
@@ -249,12 +193,15 @@ def test_spend_outliers_group_by_client_and_measure_excess_tokens() -> None:
                 "last": END,
             },
         ],
+        [{"ua": "claude-cli/2.1 (t3-code)", "sessions": 40}, {"ua": "T3 Code/0.1", "sessions": 9}],
     )
     findings = hub.spend_findings(query, START, END, 1000, 100_000_000)
     by_key = {f.key: f for f in findings}
     claude = by_key["hub:spend-anomaly:claude-cli"]
     expect_equal(claude.cost.tokens, 300_000_000 + 200_000_000 - 2000)
     expect_equal(claude.ids, ["a", "b"])
+    expect_equal((claude.counts["failed_runs"], claude.counts["total_runs"]), (2, 40))
+    expect("GROUP BY ua" in query.sql[2], "the third query does not count sessions per client")
     expect("WHERE t > 100000000" in query.sql[1], "the query does not apply the spend floor")
     expect("cache_read" not in query.sql[0], "the spend total counts cache reads")
     expect_equal(claude.cost.unit, "excess_fresh_tokens")
@@ -299,7 +246,10 @@ def test_red_workflow_is_a_finding() -> None:
     ]
     [finding] = actions.red_workflow_findings(runs, WINDOW_START, WINDOW_END, 3, 0.25)
     expect_equal(finding.counts["failed_runs"], RED_RUNS)
-    expect_equal(finding.counts["completed_runs"], COMPLETED_RUNS)
+    expect_equal(finding.counts["total_runs"], COMPLETED_RUNS)
+    expect("completed_runs" not in finding.counts, "the old count key is still written")
+    expect("failure_rate" not in finding.counts, "the rate is rendered, not stored")
+    expect_equal(finding.fix_detail, ".github/workflows/pytest.yml")
     expect_equal(finding.cost.value, RED_COST)
     expect("2026-12-12T09:00:00Z" in finding.root_cause, "the root cause lost the last green run")
 
@@ -413,8 +363,16 @@ def test_cluster_across_sessions(tmp_path: Path) -> None:
     expect_equal(finding.friction_class, "agent-requirements")
     expect_equal(
         finding.counts,
-        {"failed_tool_calls": 6, "sessions": 3, "t3_threads": 1, "denials": 6},
+        {
+            "failed_runs": 3,
+            "total_runs": 3,
+            "failed_tool_calls": 6,
+            "sessions": 3,
+            "t3_threads": 1,
+            "denials": 6,
+        },
     )
+    expect_equal(finding.fix_detail, "read")
     expect("thread:abcdef12" in finding.ids, "the T3 thread id is missing")
 
 
