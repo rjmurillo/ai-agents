@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import pytest
 import yaml
 
-from tests.require_support import require
+from tests.require_support import require as _verify
 from tests.skills.fold_contract_support import (
     RENDERED_SKILL_ROOTS,
     REPO_ROOT,
@@ -26,16 +26,6 @@ from tests.skills.fold_contract_support import (
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-
-def _verify(condition: bool, message: str) -> None:
-    """Fail the test with message unless condition is true.
-
-    Args:
-        condition: The check that must be true.
-        message: The failure text.
-    """
-    require(condition, message)
 
 
 _RETIRED = "push-pr"
