@@ -151,6 +151,7 @@ class HubRow(TypedDict, total=False):
     sample: str
     n: int | str
     sessions: int | str
+    anomalous: int | str
     never_sent: int | str
     first: str
     last: str

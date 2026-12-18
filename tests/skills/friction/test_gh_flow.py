@@ -491,7 +491,7 @@ def test_read_relationships_refuses_a_truncated_blocker_list(read: int, total: i
 
 
 def test_read_relationships_refuses_a_total_that_is_not_a_number() -> None:
-    reply = {"blocked_by": [], "blocked_by_total": "many", "parent": None}
+    reply: dict[str, object] = {"blocked_by": [], "blocked_by_total": "many", "parent": None}
     with pytest.raises(gh_runner.GithubScriptError, match="unexpected response shape"):
         gh_runner.read_relationships(FakeRunner(relationships=reply), ["--issue", "7"])
 
