@@ -80,17 +80,32 @@ EXIT CODES (``AGENTS.md``, ADR-035):
     0 - The digest was printed.
     1 - The file does not hold exactly one report block.
     2 - The file cannot be read.
+
+``--isolation STREAM_JSONL`` mode checks a path 2 ``claude -p`` reviewer
+(issue #7872). It reads the reviewer's ``--output-format stream-json`` output,
+writes the final answer to ``--out`` (the plain ``axis-{role}.out`` file), and
+prints one JSON object that names each open channel for outside context: a
+``hook*`` system event (``hooks``), an MCP server, a tool outside
+``--allowed-tools``, an auto-memory path, or a skill in the ``init`` event. It
+writes ``--out`` even when a channel is open, because the file is evidence.
+Its codes:
+    0 - Isolated: no channel was open. A PASS from this axis may back a marker.
+    1 - Not isolated: a channel was open. No marker.
+    2 - The stream is unreadable or has no ``init`` or ``result`` event, or
+        ``--out`` cannot be written. The axis is ``UNKNOWN``.
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import shutil
 import subprocess
 import sys
 from collections import Counter
+from collections.abc import Iterable
 from pathlib import Path
 from typing import NamedTuple
 
@@ -946,6 +961,23 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--isolation",
+        type=Path,
+        default=None,
+        metavar="STREAM_JSONL",
+        help=(
+            "Check the stream-json output of a path 2 claude -p reviewer for "
+            "outside context (hooks, MCP servers, extra tools, auto-memory, "
+            "skills) and exit. With --out, write the reviewer's answer there."
+        ),
+    )
+    parser.add_argument("--out", type=Path, default=None, metavar="AXIS_OUT")
+    parser.add_argument(
+        "--allowed-tools",
+        default=",".join(ISOLATION_ALLOWED_TOOLS),
+        help="Tools the --isolation reviewer may have (default: Read,Grep,Glob).",
+    )
+    parser.add_argument(
         "--repo-root",
         type=Path,
         default=None,
@@ -972,12 +1004,97 @@ def print_report_digest(report_file: Path) -> int:
     return 0
 
 
+ISOLATION_ALLOWED_TOOLS = ("Read", "Grep", "Glob")
+
+
+class IsolationReport(NamedTuple):
+    """Open outside-context channels in one reviewer stream, plus its answer."""
+
+    channels: dict[str, object]
+    result_text: str
+    context_tokens: int | None
+
+
+def _usage_tokens(event: dict[str, object]) -> int | None:
+    message = event.get("message")
+    usage = message.get("usage") if isinstance(message, dict) else None
+    if not isinstance(usage, dict):
+        return None
+    keys = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    return sum(int(usage.get(key) or 0) for key in keys)
+
+
+def inspect_isolation(lines: Iterable[str], allowed_tools: Iterable[str]) -> IsolationReport:
+    """Return the open channels in a ``claude -p`` stream-json transcript.
+
+    Raises ``ValueError`` when the stream has no ``init`` or no ``result`` event.
+    """
+    hooks: Counter[str] = Counter()
+    init: dict[str, object] | None = None
+    result: dict[str, object] | None = None
+    tokens: int | None = None
+    for line in lines:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        kind, subtype = event.get("type"), str(event.get("subtype") or "")
+        if kind == "system" and subtype == "init" and init is None:
+            init = event
+        elif kind == "system" and subtype.startswith("hook"):
+            hooks[
+                f"{event.get('hook_event') or event.get('hook_name') or 'unknown'}/{subtype}"
+            ] += 1
+        elif kind == "assistant" and tokens is None:
+            tokens = _usage_tokens(event)
+        elif kind == "result":
+            result = event
+    if init is None:
+        raise ValueError("no init event: run claude -p with --output-format stream-json --verbose")
+    if result is None:
+        raise ValueError("no result event: the reviewer did not finish")
+    channels: dict[str, object] = {"hooks": dict(hooks)} if hooks else {}
+    for name in ("mcp_servers", "skills", "memory_paths"):
+        if init.get(name):
+            channels[name] = init[name]
+    allowed = set(allowed_tools)
+    extra = sorted(str(t) for t in (init.get("tools") or []) if t not in allowed)
+    if extra:
+        channels["tools"] = extra
+    return IsolationReport(channels, str(result.get("result") or ""), tokens)
+
+
+def print_isolation(stream: Path, out: Path | None, allowed_tools: list[str]) -> int:
+    """Run ``--isolation`` mode; return its exit code."""
+    try:
+        report = inspect_isolation(stream.read_text(encoding="utf-8").splitlines(), allowed_tools)
+        if out is not None:
+            out.write_text(report.result_text, encoding="utf-8")
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        print(json.dumps({"isolated": None, "detail": str(exc)}))
+        print(f"[FAIL] isolation check: {exc}", file=sys.stderr)
+        return 2
+    isolated = not report.channels
+    detail = (
+        "no outside context reached the reviewer"
+        if isolated
+        else "outside context could reach the reviewer: " + ", ".join(sorted(report.channels))
+    )
+    print(json.dumps({"isolated": isolated, "channels": report.channels, "detail": detail}))
+    return 0 if isolated else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
 
     if args.digest is not None:
         return print_report_digest(args.digest)
+    if args.isolation is not None:
+        allowed = [t.strip() for t in args.allowed_tools.split(",") if t.strip()]
+        return print_isolation(args.isolation, args.out, allowed)
 
     repo_root = args.repo_root or Path.cwd()
     repo_root = repo_root.resolve()

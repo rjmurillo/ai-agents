@@ -125,3 +125,68 @@ def test_section_parser_rejects_a_dropped_path() -> None:
     without_third = section[: section.index("3. **")]
 
     assert len(_paths(without_third)) == 2
+
+
+ISOLATION_FLAGS = (
+    "--safe-mode",
+    '--setting-sources ""',
+    """--settings '{"disableAllHooks":true}'""",
+    "--strict-mcp-config",
+    "--disable-slash-commands",
+    '--tools "Read,Grep,Glob"',
+    "--output-format stream-json",
+    "--include-hook-events",
+)
+
+
+def _path_two_command(tree: str) -> str:
+    second = _paths(_section(_resource(tree)))[1]
+    return next(
+        line.strip() for line in second.splitlines() if line.strip().startswith("claude -p")
+    )
+
+
+@pytest.mark.parametrize("tree", TREES)
+@pytest.mark.parametrize("flag", ISOLATION_FLAGS)
+def test_path_two_command_loads_no_outside_context(tree: str, flag: str) -> None:
+    """Issue #7872: a plain `claude -p` ran the user's memory hook in a marker review."""
+    assert flag in _path_two_command(tree)
+
+
+def test_path_two_checks_isolation_before_the_out_file_is_read() -> None:
+    second = _paths(_section(_resource()))[1]
+
+    assert '> "axis-{role}.jsonl"' in _path_two_command("src/claude")
+    assert (
+        'validate_review_marker.py> --isolation "axis-{role}.jsonl" --out "axis-{role}.out"'
+        in second
+    )
+
+
+def test_path_two_marker_needs_isolation_exit_zero_on_every_axis() -> None:
+    section = _section(_resource())
+
+    assert (
+        "the marker is allowed only when `validate_review_marker.py --isolation`"
+        " exited `0` for every axis" in section
+    )
+    assert "path 2 not isolated, no marker" in section
+    assert "apply the marker eligibility rules in SKILL.md" not in section
+
+
+@pytest.mark.parametrize("tree", TREES)
+def test_marker_skip_list_names_a_path_two_axis_without_isolation(tree: str) -> None:
+    skill = (REPO_ROOT / tree / SKILL).read_text(encoding="utf-8")
+    block = skill[skill.index("## Write the SHA-bound PASS marker") :]
+    skip = " ".join(
+        block[block.index("Skip this on") : block.index("The marker is an empty commit")].split()
+    )
+
+    assert "a path 2 axis whose `--isolation` check did not exit `0`" in skip
+
+
+@pytest.mark.parametrize("tree", TREES)
+def test_isolation_mode_ships_in_every_tree(tree: str) -> None:
+    script = REPO_ROOT / tree / "skills/review/scripts/validate_review_marker.py"
+
+    assert "def inspect_isolation(" in script.read_text(encoding="utf-8")
