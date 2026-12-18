@@ -115,6 +115,15 @@ def test_create_failure_is_a_plain_github_error(body: Path) -> None:
     expect(not isinstance(caught.value, LabelError), "a create failure raised LabelError")
 
 
+def test_timed_out_create_with_a_candidate_names_the_issue_that_may_exist(body: Path) -> None:
+    timed_out = {"Success": False, "Error": "timed out", "Data": {"existing_issue": {"number": 77}}}
+    run = RecordingRunner({"new_issue.py": (3, cast("Envelope", timed_out))})
+    with pytest.raises(LabelError) as caught:
+        _new_issue(_github(run), body, ["friction"])
+    expect_equal(caught.value.number, 77)
+    expect_equal(len(run.calls), 1)
+
+
 def test_title_signal_and_body_leave_without_home_directories(body: Path) -> None:
     run = RecordingRunner({"new_issue.py": _ok({"number": 1})})
     _new_issue(_github(run), body, [])

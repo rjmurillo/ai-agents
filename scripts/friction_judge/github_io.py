@@ -23,9 +23,10 @@ TIMEOUT_SECONDS = 300
 class GitHubError(RuntimeError):
     """A github skill script failed or returned an unsuccessful envelope."""
 
-    def __init__(self, message: str, *, script: str = "") -> None:
+    def __init__(self, message: str, *, script: str = "", data: ScriptData | None = None) -> None:
         super().__init__(message)
         self.script = script
+        self.data: ScriptData = data or {}
 
 
 class LabelError(GitHubError):
@@ -101,7 +102,10 @@ class GitHub:
             raise GitHubError(message, script=script) from exc
         if result.returncode != 0 or not envelope.get("Success", False):
             message = f"{script} exited {result.returncode}: {envelope.get('Error')}"
-            raise GitHubError(message, script=script)
+            failed = envelope.get("Data")
+            raise GitHubError(
+                message, script=script, data=failed if isinstance(failed, dict) else None
+            )
         data = envelope.get("Data")
         if isinstance(data, dict):
             return data
@@ -138,26 +142,38 @@ class GitHub:
 
         ``new_issue.py`` fails when a label does not exist yet, after the issue
         exists. ``set_issue_labels.py`` creates missing labels, so the first
-        cycle in a repository works. A ``GitHubError`` from ``call`` means the
-        issue was not created. A ``LabelError`` from ``set_labels`` means the
-        issue exists but the labels did not apply.
+        cycle in a repository works.
 
         Returns:
             The ``Data`` of ``new_issue.py``, which carries the issue number.
+
+        Raises:
+            LabelError: The issue exists but the labels did not apply:
+                ``set_labels`` failed, or the create timed out after GitHub made
+                an issue with this title.
+            GitHubError: No issue was created.
         """
-        created = self.call(
-            "issue/new_issue.py",
-            "--title",
-            scrub_home(title),
-            "--body-file",
-            str(_scrubbed(body_file)),
-            "--source",
-            "agent",
-            "--blocked-by",
-            scrub_home(blocked_by),
-            "--signal",
-            scrub_home(signal),
-        )
+        try:
+            created = self.call(
+                "issue/new_issue.py",
+                "--title",
+                scrub_home(title),
+                "--body-file",
+                str(_scrubbed(body_file)),
+                "--source",
+                "agent",
+                "--blocked-by",
+                scrub_home(blocked_by),
+                "--signal",
+                scrub_home(signal),
+            )
+        except GitHubError as exc:
+            candidate = exc.data.get("existing_issue")
+            if candidate and str(candidate.get("number", "")).isdigit():
+                number = int(candidate["number"])
+                message = f"issue #{number} may exist without labels: {exc}"
+                raise LabelError(number, message) from exc
+            raise
         if labels:
             self.set_labels(int(created["number"]), labels)
         return created

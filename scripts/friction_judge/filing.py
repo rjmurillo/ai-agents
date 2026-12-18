@@ -113,6 +113,7 @@ class Filer:
             "duplicates": {},
             "possible_duplicates": {},
             "dry_run": options["dry_run"],
+            "complete": False,
         }
 
     def run(self) -> None:

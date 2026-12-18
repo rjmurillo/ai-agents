@@ -76,6 +76,15 @@ def parse_records(comments: list[CommentRow], author: str) -> list[CycleRecord]:
     return records
 
 
+def source_up(state: str) -> bool:
+    """Whether a source state says the source was read: ``ok`` or ``ok (<note>)``.
+
+    Returns:
+        True for a read source, False for an unavailable one.
+    """
+    return state == "ok" or state.startswith("ok (")
+
+
 def decide(history: list[CycleRecord], current: CycleRecord, cadence: CadenceConfig) -> Decision:
     """Apply the abort and cadence rules to the finished cycle ``current``.
 
@@ -83,7 +92,7 @@ def decide(history: list[CycleRecord], current: CycleRecord, cadence: CadenceCon
         The decision: ``abort``, ``reset_cadence``, ``lower_cadence``, or ``continue``.
     """
     minutes = int(current["cadence_minutes"])
-    down = {name for name, state in current["sources"].items() if state != "ok"}
+    down = {name for name, state in current["sources"].items() if not source_up(state)}
     for kind, needed in (("thread", THREAD_SOURCES), ("run", RUN_SOURCES)):
         if needed <= down:
             routes = ", ".join(f"{n}: {current['sources'][n]}" for n in sorted(needed))

@@ -129,6 +129,7 @@ class ScriptData(TypedDict, total=False):
     issues: list[IssueRow]
     comments: list[CommentRow]
     runs: list[RunRow]
+    existing_issue: IssueRow
 
 
 class Envelope(TypedDict, total=False):
@@ -197,6 +198,7 @@ class FilingPlan(TypedDict):
     duplicates: dict[str, int]
     possible_duplicates: dict[str, list[int]]
     dry_run: bool
+    complete: bool
 
 
 class SampleRow(TypedDict):

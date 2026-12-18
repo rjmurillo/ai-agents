@@ -20,7 +20,12 @@ Four rules keep the window honest:
   after 10 pages. A run belongs to the window by its completion time
   (`updated_at`), so a run that finishes after the window end counts in the
   next cycle, once. Failing workflows are found from `failure` and `timed_out`
-  runs together.
+  runs together. When the 10-page cap stops a read before the one-day horizon,
+  the history is incomplete: the collector does not rate that workflow, and
+  the source state reads `ok (history capped: ...)` with each capped history.
+  A run created more than one day before the window start (for example, one
+  that waits days for an environment approval) is not read. Its loss can only
+  hide a finding, never make one.
 - The transcript collector pairs each tool call with its result over the whole
   file, then windows by the result record. A call made before the window start
   still counts when its failing result lands inside the window.

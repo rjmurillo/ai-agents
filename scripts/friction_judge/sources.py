@@ -1,8 +1,9 @@
 """The three friction sources a cycle reads: the model hub, GitHub Actions, and transcripts.
 
 Each reader returns its findings and a state string. ``ok`` means the source
-was read. ``unavailable: <reason>`` means it was not, and the ledger rules use
-that state to decide whether the cycle must abort.
+was read; ``ok (<note>)`` means it was read with a stated limit.
+``unavailable: <reason>`` means it was not, and the ledger rules use that
+state to decide whether the cycle must abort.
 """
 
 from __future__ import annotations
@@ -66,7 +67,7 @@ def read_hub(
 
 def _runs_since(
     gh: GitHub, start: datetime, branch: str, status: str, workflow: str | None = None
-) -> list[RunRow]:
+) -> actions.RunHistory:
     return actions.fetch_runs_since(
         lambda page: gh.workflow_runs(
             branch=branch,
@@ -79,33 +80,50 @@ def _runs_since(
     )
 
 
+def _failed_runs(gh: GitHub, start: datetime, branch: str, capped: list[str]) -> list[RunRow]:
+    failed: list[RunRow] = []
+    for status in actions.FAILED_CONCLUSIONS:
+        history = _runs_since(gh, start, branch, status)
+        failed += history.runs
+        if history.capped:
+            capped.append(f"{status} runs")
+    return failed
+
+
 def read_actions(config: Config, gh: GitHub, start: datetime, end: datetime) -> SourceResult:
     """Read workflows that keep failing on the default branch.
 
+    A workflow whose run history hits the page cap is not rated: a partial
+    history gives a wrong failure count and rate. The state names each capped
+    history, so the cycle record shows that the read was incomplete.
+
     Returns:
-        The red-workflow findings, and ``ok`` or ``unavailable: <reason>``.
+        The red-workflow findings, and ``ok``, ``ok (history capped: ...)``,
+        or ``unavailable: <reason>``.
     """
     limits = config["thresholds"]
     branch = config["sources"]["actions"]["branch"]
+    capped: list[str] = []
+
+    def completed_for(path: str) -> list[RunRow]:
+        history = _runs_since(gh, start, branch, "completed", Path(path).name)
+        if history.capped:
+            capped.append(path)
+            return []
+        return history.runs
+
     try:
-        failed = [
-            run
-            for status in actions.FAILED_CONCLUSIONS
-            for run in _runs_since(gh, start, branch, status)
-        ]
+        failed = _failed_runs(gh, start, branch, capped)
         runs = actions.runs_for_failing_workflows(
-            failed,
-            lambda path: _runs_since(gh, start, branch, "completed", Path(path).name),
-            start,
-            end,
-            limits["actions_min_failures"],
-        )
-        found = actions.red_workflow_findings(
-            runs, start, end, limits["actions_min_failures"], limits["actions_min_failure_rate"]
+            failed, completed_for, start, end, limits["actions_min_failures"]
         )
     except GitHubError as exc:
         return SourceResult([], f"unavailable: {exc}")
-    return SourceResult(found, "ok")
+    found = actions.red_workflow_findings(
+        runs, start, end, limits["actions_min_failures"], limits["actions_min_failure_rate"]
+    )
+    state = f"ok (history capped: {', '.join(capped)})" if capped else "ok"
+    return SourceResult(found, state)
 
 
 def read_transcripts(

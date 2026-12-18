@@ -57,6 +57,7 @@ VERDICT_FIELDS = (
     "incident",
 )
 INSUFFICIENT = "insufficient_evidence"
+TEXT_FIELDS = tuple(f for f in VERDICT_FIELDS if f not in {"score", "count"})
 
 
 def _draw(seed: str, session_id: str) -> float:
@@ -291,7 +292,13 @@ def validate_verdict(verdict: Verdict, labels: Mapping[str, float]) -> list[str]
         One message per broken rule. A missing field is reported alone.
     """
     missing = [f"missing {name}" for name in VERDICT_FIELDS if name not in verdict]
-    return missing or _contract_problems(verdict, labels)
+    # The verdict comes from a model's JSON, so the TypedDict shape is not a guarantee.
+    not_text = [
+        f"{name} must be a string"
+        for name in TEXT_FIELDS
+        if name in verdict and not isinstance(verdict.get(name), str)
+    ]
+    return missing or not_text or _contract_problems(verdict, labels)
 
 
 def _counts_toward(verdict: Verdict, scorer: ScorerConfig, labels: Mapping[str, float]) -> bool:
@@ -312,7 +319,7 @@ def _incident_finding(
         key=f"scorer:{slug(scorer['name'], 24)}:{incident}",
         friction_class=WASTE_CLASSES[lead["waste_source"]],
         title=(
-            f"{lead['waste_source'].replace('_', ' ')} in {lead['stage']}: "
+            f"{lead['waste_source'].replace('_', ' ')} in {redact_text(lead['stage'])[:60]}: "
             f"{redact_text(lead['fixable_cause'])[:100]}"
         ),
         source=f"scorer:{scorer['name']}",
@@ -364,5 +371,5 @@ def findings_from_verdicts(
             )
             raise ValueError(message)
         if _counts_toward(verdict, scorer, labels):
-            groups[slug(scrub_home(verdict["incident"]), 60)].append(verdict)
+            groups[slug(scrub_home(redact_text(verdict["incident"])), 60)].append(verdict)
     return [_incident_finding(name, members, scorer, samples) for name, members in groups.items()]

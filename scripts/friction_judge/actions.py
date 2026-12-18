@@ -6,12 +6,12 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from itertools import groupby
 from operator import itemgetter
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.friction_judge.findings import Cost, Finding, slug
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable
 
     from scripts.friction_judge.schema import RunRow
 
@@ -36,25 +36,32 @@ def _created(run: RunRow) -> datetime:
     return datetime.fromisoformat(run["created_at"])
 
 
-def _pages(fetch_page: Callable[[int], list[RunRow]], horizon: datetime) -> Iterator[list[RunRow]]:
-    for page in range(1, MAX_RUN_PAGES + 1):
-        rows = fetch_page(page)
-        yield rows
-        if len(rows) < RUN_PAGE_SIZE or min(_created(r) for r in rows) < horizon:
-            return
+class RunHistory(NamedTuple):
+    runs: list[RunRow]
+    capped: bool
 
 
-def fetch_runs_since(fetch_page: Callable[[int], list[RunRow]], start: datetime) -> list[RunRow]:
+def fetch_runs_since(fetch_page: Callable[[int], list[RunRow]], start: datetime) -> RunHistory:
     """Page through newest-first runs until a page reaches back before the window.
 
     Stops at a short page, at a page whose oldest run was created more than
     ``RUN_COMPLETION_SLACK`` before ``start``, or after ``MAX_RUN_PAGES`` pages.
+    A run created earlier than that horizon is not read, even when it finishes
+    inside the window (for example, a run that waits days for an environment
+    approval). Such a run is rare and its loss can only hide a finding.
 
     Returns:
-        Every run on the pages read.
+        Every run on the pages read, and ``capped`` when the page cap stopped
+        the read before it reached the horizon, so the history is incomplete.
     """
-    pages = _pages(fetch_page, start - RUN_COMPLETION_SLACK)
-    return [run for rows in pages for run in rows]
+    horizon = start - RUN_COMPLETION_SLACK
+    runs: list[RunRow] = []
+    for page in range(1, MAX_RUN_PAGES + 1):
+        rows = fetch_page(page)
+        runs += rows
+        if len(rows) < RUN_PAGE_SIZE or min(_created(r) for r in rows) < horizon:
+            return RunHistory(runs, capped=False)
+    return RunHistory(runs, capped=True)
 
 
 def runs_for_failing_workflows(

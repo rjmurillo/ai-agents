@@ -108,6 +108,33 @@ def test_record_refuses_a_dry_run_filing(run_dir: Path) -> None:
     expect("ledger_issue" not in preview, "a dry-run record wrote a ledger issue")
 
 
+def test_record_refuses_a_filing_that_did_not_finish(run_dir: Path) -> None:
+    gh = FakeGitHub()
+    gh.fail = True
+    with pytest.raises(cycle.CycleError):
+        cycle.file_findings(CONFIG, gh, run_dir, dry_run=False, duplicates={}, file_anyway=set())
+    gh.fail = False
+    with pytest.raises(cycle.CycleError, match="did not finish") as caught:
+        cycle.record(CONFIG, gh, run_dir, scan_tokens=1, now=NOW)
+    expect_equal(caught.value.code, ABORT_EXIT)
+    expect_equal(gh.comments, {})
+
+
+def test_a_ledger_left_unlabeled_is_labeled_on_retry_not_made_again(run_dir: Path) -> None:
+    cycle.file_findings(
+        CONFIG, FakeGitHub(), run_dir, dry_run=False, duplicates={}, file_anyway=set()
+    )
+    gh = UnlabeledGitHub()
+    with pytest.raises(cycle.CycleError):
+        cycle.record(CONFIG, gh, run_dir, scan_tokens=1, now=NOW)
+    expect((run_dir / "ledger.json").is_file(), "the unlabeled ledger number was not kept")
+    gh.labels_down = False
+    result = cycle.record(CONFIG, gh, run_dir, scan_tokens=1, now=NOW)
+    ledgers = [n for n, issue in gh.issues.items() if issue["title"] == LEDGER_TITLE]
+    expect_equal(ledgers, [result["ledger_issue"]])
+    expect_equal(gh.issues[result["ledger_issue"]]["labels"], ["friction-judge"])
+
+
 def test_record_creates_the_ledger_and_appends_the_cycle(run_dir: Path) -> None:
     gh = FakeGitHub()
     cycle.file_findings(

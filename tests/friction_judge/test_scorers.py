@@ -121,6 +121,8 @@ def test_insufficient_evidence_never_files() -> None:
         ("score", 2, "score must be a number from 0 to 1"),
         ("waste_source", "vibes", "waste_source must be one of"),
         ("count", -1, "count must be a non-negative integer"),
+        ("stage", 7, "stage must be a string"),
+        ("incident", None, "incident must be a string"),
     ],
 )
 def test_bad_verdict_is_refused(field: str, value: JsonValue, problem: str) -> None:
@@ -185,6 +187,13 @@ def test_home_directory_in_an_incident_never_reaches_the_key() -> None:
     verdict = _verdict("a", 0.4, incident="rework in /home/someone/src/x")
     [finding] = scorers.findings_from_verdicts([verdict], SCORER, SAMPLES)
     expect("someone" not in finding.key, f"the key leaked a username: {finding.key}")
+
+
+def test_secrets_in_stage_and_incident_never_reach_the_title_or_key() -> None:
+    verdict = _verdict("a", 0.4, stage=f"push {TOKEN}", incident=f"leak {TOKEN}")
+    [finding] = scorers.findings_from_verdicts([verdict], SCORER, SAMPLES)
+    expect(TOKEN not in finding.title, f"the title leaked a token: {finding.title}")
+    expect(TOKEN[4:20] not in finding.key, f"the key leaked a token: {finding.key}")
 
 
 def test_sampling_puts_spend_outliers_first_and_caps(tmp_path: Path) -> None:

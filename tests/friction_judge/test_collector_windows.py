@@ -115,8 +115,9 @@ def test_paging_stops_at_the_page_cap() -> None:
         pages.append(page)
         return _hourly({})[: actions.RUN_PAGE_SIZE]
 
-    actions.fetch_runs_since(fetch, START)
+    history = actions.fetch_runs_since(fetch, START)
     expect_equal(pages, list(range(1, actions.MAX_RUN_PAGES + 1)))
+    expect(history.capped, "a read stopped by the page cap is reported as capped")
 
 
 def test_paging_reads_one_page_past_the_start_for_late_finishers() -> None:
@@ -129,9 +130,10 @@ def test_paging_reads_one_page_past_the_start_for_late_finishers() -> None:
         return full[(page - 1) * size : page * size]
 
     # Page 2 ends 200 hours back, 32 hours before the window start: past the one day slack.
-    runs = actions.fetch_runs_since(fetch, START)
+    history = actions.fetch_runs_since(fetch, START)
     expect_equal(pages, [1, 2])
-    expect_equal(len(runs), 2 * actions.RUN_PAGE_SIZE)
+    expect_equal(len(history.runs), 2 * actions.RUN_PAGE_SIZE)
+    expect(not history.capped, "a read that reached the horizon is complete")
 
 
 def test_short_page_ends_paging() -> None:
@@ -141,8 +143,26 @@ def test_short_page_ends_paging() -> None:
         pages.append(page)
         return _hourly({})[:7]
 
-    expect_equal(len(actions.fetch_runs_since(fetch, START)), 7)
+    history = actions.fetch_runs_since(fetch, START)
+    expect_equal(len(history.runs), 7)
     expect_equal(pages, [1])
+    expect(not history.capped, "a short page ends a complete read")
+
+
+def test_capped_history_is_not_rated_and_the_state_says_so() -> None:
+    # Runs every 5 minutes: 1,100 runs stay inside the window, past the page cap.
+    dense = [
+        {
+            **run,
+            "created_at": _stamp(END - timedelta(minutes=5 * (n + 1))),
+            "updated_at": _stamp(END - timedelta(minutes=5 * n + 1)),
+        }
+        for n, run in enumerate(_hourly(_marked(range(60), "failure")) * 5)
+    ][:1100]
+    fake = FakeRuns(cast("list[RunRow]", dense))
+    result = sources.read_actions(CONFIG, GitHub("o", "r", cast("Runner", fake)), START, END)
+    expect_equal(result.findings, [])
+    expect_equal(result.state, f"ok (history capped: {PATH})")
 
 
 def _run(created: str, finished: str, conclusion: str, number: int) -> RunRow:

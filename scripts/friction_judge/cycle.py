@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict, Unpack
 from scripts.friction_judge import abort, ledger, scorers, sources
 from scripts.friction_judge.filing import FileOptions, Filer, private_file
 from scripts.friction_judge.findings import Finding, read_findings, write_findings
-from scripts.friction_judge.github_io import REPO_ROOT, GitHub, GitHubError
+from scripts.friction_judge.github_io import REPO_ROOT, GitHub, GitHubError, LabelError
 from scripts.friction_judge.ledger import find_ledger, ledger_history
 from scripts.friction_judge.sources import iso_z
 
@@ -143,7 +143,7 @@ def source_starts(
     for name in SOURCE_NAMES:
         source_start = start
         for past in reversed(history):
-            if past["sources"].get(name) == "ok":
+            if ledger.source_up(past["sources"].get(name, "")):
                 break
             source_start = min(source_start, _parse(past["window_start"]))
         starts[name] = max(source_start, floor)
@@ -233,10 +233,10 @@ def load_verdicts(path: Path) -> list[Verdict]:
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         message = f"cannot read verdicts {path}: {exc}"
         raise CycleError(message, 2) from exc
-    if isinstance(payload, list):
+    if isinstance(payload, list) and all(isinstance(v, dict) for v in payload):
         verdicts: list[Verdict] = payload
         return verdicts
-    message = "verdicts file must hold a JSON list"
+    message = "verdicts file must hold a JSON list of objects"
     raise CycleError(message, 2)
 
 
@@ -288,6 +288,7 @@ def file_findings(
     filing_path = run_dir / "filing.json"
     try:
         filer.run()
+        filer.plan["complete"] = True
     except GitHubError as exc:
         private_file(filing_path, json.dumps(filer.plan, indent=2) + "\n")
         message = f"GitHub failed while filing: {exc}"
@@ -349,14 +350,24 @@ def _write_ledger(
 
 
 def _create_ledger(config: Config, gh: GitHub, run_dir: Path) -> int:
-    body = private_file(run_dir / "ledger.md", LEDGER_BODY)
-    created = gh.new_issue(
-        title=config["ledger"]["title"],
-        body_file=body,
-        labels=[config["ledger"]["label"]],
-        blocked_by="The friction judge, which reads its prior cycles to set cadence and abort",
-        signal="No ledger issue exists for the judge's cycle records",
-    )
+    # A ledger an earlier call of this run created without its label is labeled, not made again.
+    pending = run_dir / "ledger.json"
+    label = config["ledger"]["label"]
+    if pending.is_file():
+        number = int(json.loads(pending.read_text(encoding="utf-8"))["number"])
+        gh.set_labels(number, [label])
+        return number
+    try:
+        created = gh.new_issue(
+            title=config["ledger"]["title"],
+            body_file=private_file(run_dir / "ledger.md", LEDGER_BODY),
+            labels=[label],
+            blocked_by="The friction judge, which reads its prior cycles to set cadence and abort",
+            signal="No ledger issue exists for the judge's cycle records",
+        )
+    except LabelError as exc:
+        private_file(pending, json.dumps({"number": exc.number}) + "\n")
+        raise
     return int(created["number"])
 
 
@@ -410,6 +421,9 @@ def _checked_plan(run_dir: Path, *, dry_run: bool) -> FilingPlan:
     if plan.get("unlabeled"):
         numbers = sorted(plan["unlabeled"].values())
         message = f"issues {numbers} have no label; run the file step again"
+        raise CycleError(message, 1)
+    if not plan.get("complete"):
+        message = "the file step did not finish; run it again before record"
         raise CycleError(message, 1)
     return plan
 

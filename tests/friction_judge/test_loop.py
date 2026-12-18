@@ -94,6 +94,17 @@ def test_no_route_to_records_aborts(down: tuple[str, str]) -> None:
     expect("no route" in decision["reason"], f"the abort reason is {decision['reason']!r}")
 
 
+def test_a_capped_read_counts_as_a_read_source() -> None:
+    sources = {
+        "hub": "unavailable: x",
+        "actions": "ok (history capped: .github/workflows/ci.yml)",
+        "transcripts": "ok",
+    }
+    decision = ledger.decide([], _current(sources=sources), CADENCE)
+    expect_equal(decision["action"], "continue")
+    expect(not ledger.source_up("okay"), "only ok or ok (<note>) is a read source")
+
+
 def test_one_source_down_does_not_abort() -> None:
     sources = {"hub": "unavailable: x", "actions": "ok", "transcripts": "ok"}
     decision = ledger.decide([], _current(sources=sources), CADENCE)
@@ -125,9 +136,10 @@ def test_bad_duplicate_pair_exits_2(tmp_path: Path) -> None:
     expect_equal(caught.value.code, USAGE_EXIT)
 
 
-def test_verdicts_must_be_a_list(tmp_path: Path) -> None:
+@pytest.mark.parametrize("payload", ["{}", '["a"]', '[{"scorer": "x"}, 7]'])
+def test_verdicts_must_be_a_list_of_objects(tmp_path: Path, payload: str) -> None:
     verdicts = tmp_path / "v.json"
-    verdicts.write_text("{}", encoding="utf-8")
+    verdicts.write_text(payload, encoding="utf-8")
     code = main(["ingest", "--run-dir", str(tmp_path), "--verdicts", str(verdicts)])
     expect_equal(code, USAGE_EXIT)
 
