@@ -16,6 +16,17 @@ if TYPE_CHECKING:
     from .gh_stub_args import Doc, Json
 
 
+# `comments(first: N)` or `comments(last: N)`, with or without an alias in front of it.
+COMMENT_PAGE = re.compile(r"(?:(\w+)\s*:\s*)?\bcomments\(\s*(first|last)\s*:\s*(\d+)")
+
+
+def _page(nodes: list[Doc], which: str, count: int) -> list[Doc]:
+    """Return the first or the last `count` nodes. A count of 0 gives no node."""
+    if count <= 0:
+        return []
+    return nodes[:count] if which == "first" else nodes[-count:]
+
+
 class Threads(Checks):
     """Review threads and comments from the recorded state and the store."""
 
@@ -138,13 +149,8 @@ class Threads(Checks):
             "comments": conn(nodes),
             "resolvedBy": {"login": VIEWER} if done else None,
         }
-        aliases = re.findall(r"(\w+)\s*:\s*comments\(\s*(first|last)\b", query)
-        out.update(
-            {
-                alias: conn(nodes[:1] if which == "first" else nodes[-1:], len(nodes))
-                for alias, which in aliases
-            }
-        )
+        for alias, which, count in COMMENT_PAGE.findall(query):
+            out[alias or "comments"] = conn(_page(nodes, which, int(count)), len(nodes))
         return out
 
     def unresolved(self) -> list[Doc]:

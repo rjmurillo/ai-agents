@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from functools import cached_property
 from typing import TYPE_CHECKING, NamedTuple
@@ -84,7 +85,8 @@ class Store:
 
     @property
     def extra(self) -> Doc:
-        return self._extra
+        """A copy of the log fields of the call. Add a field through `note`."""
+        return copy.deepcopy(self._extra)
 
     @property
     def status(self) -> int:
@@ -92,7 +94,8 @@ class Store:
 
     @property
     def store(self) -> Doc:
-        return self._store
+        """A copy of the store. A write goes through `mutate` and the methods built on it."""
+        return copy.deepcopy(self._store)
 
     def note(self, key: str, value: Json) -> None:
         self._extra[key] = value
