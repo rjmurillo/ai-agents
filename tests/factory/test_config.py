@@ -231,3 +231,29 @@ def test_judge_format_needs_a_run_count_key(blueprint_dir: Path) -> None:
     data = _load(blueprint_dir)
     _section(_section(data, "config"), "judge_format")["failed_runs_keys"] = []
     check_contains(_errors(data, blueprint_dir), "config.judge_format.failed_runs_keys")
+
+
+@pytest.mark.parametrize("value", [0, -0.1, 1.5, "half", True])
+def test_the_rate_floor_must_be_a_share_above_zero(blueprint_dir: Path, value: Json) -> None:
+    data = _load(blueprint_dir)
+    _section(data, "config")["min_failure_rate"] = value
+    check_contains(_errors(data, blueprint_dir), "config.min_failure_rate")
+
+
+def test_the_rate_floor_of_one_is_valid(blueprint_dir: Path) -> None:
+    data = _load(blueprint_dir)
+    _section(data, "config")["min_failure_rate"] = 1
+    check_equal(_errors(data, blueprint_dir), "", "errors")
+
+
+@pytest.mark.parametrize("key", ["min_failure_rate", "min_rate_runs"])
+def test_the_rate_gate_keys_are_required(blueprint_dir: Path, key: str) -> None:
+    data = _load(blueprint_dir)
+    del _section(data, "config")[key]
+    check_contains(_errors(data, blueprint_dir), key)
+
+
+def test_the_total_runs_keys_must_not_be_empty(blueprint_dir: Path) -> None:
+    data = _load(blueprint_dir)
+    _section(_section(data, "config"), "judge_format")["total_runs_keys"] = []
+    check_contains(_errors(data, blueprint_dir), "config.judge_format.total_runs_keys")

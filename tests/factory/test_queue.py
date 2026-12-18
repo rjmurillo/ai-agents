@@ -2,31 +2,28 @@
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from scripts.factory import improvement_loop as cli
-from scripts.factory import loop_github as github
 from scripts.factory import loop_queue
-from scripts.factory.loop_core import EXIT_OK, Comment, Issue, Json, JsonObject
 from tests.factory.factory_helpers import (
-    ATTEMPT_MARKER,
+    ATTEMPTED_LABEL,
     CONFIG,
     JUDGE,
     check_close,
     check_contains,
     check_equal,
     check_true,
-    comment,
     fenced,
     issue,
-    printed,
 )
 
-NO_COMMENTS: dict[int, list[str]] = {}
 READY_BODY = "Failed runs: 20\nRetries: 1"
+
+
+if TYPE_CHECKING:
+    from scripts.factory.loop_core import Json, JsonObject
 
 
 def _body(raw_json: str) -> str:
@@ -116,8 +113,8 @@ def test_empty_body(body: str | None) -> None:
     ],
 )
 def test_non_finite_json_is_rejected(raw: str) -> None:
-    queue = loop_queue.build_queue([issue(1, _body(raw))], NO_COMMENTS, CONFIG)
-    check_equal(_numbers(queue, "unparsed"), [1], "unparsed")
+    queue = loop_queue.build_queue([issue(1, _body(raw))], CONFIG)
+    check_equal(_numbers(queue, "needs_format"), [1], "needs_format")
     check_equal(queue["ready"], [], "ready")
 
 
@@ -133,43 +130,43 @@ def test_non_finite_json_is_rejected(raw: str) -> None:
         ('{"failed_runs": 12, "cost": [1]}', "cost"),
     ],
 )
-def test_bad_values_leave_the_issue_unparsed(raw: str, fragment: str) -> None:
+def test_bad_values_leave_the_issue_needing_format(raw: str, fragment: str) -> None:
     finding = loop_queue.parse_finding(_body(raw), JUDGE)
     check_contains("\n".join(finding.problems), fragment)
-    queue = loop_queue.build_queue([issue(1, _body(raw))], NO_COMMENTS, CONFIG)
-    check_equal(_counts(queue)["unparsed"], 1, "unparsed count")
+    queue = loop_queue.build_queue([issue(1, _body(raw))], CONFIG)
+    check_equal(_counts(queue)["needs_format"], 1, "unparsed count")
     check_equal(_counts(queue)["ready"], 0, "ready count")
 
 
 def test_integer_too_large_for_a_float() -> None:
     raw = '{"failed_runs": 12, "cost": {"tokens": 1' + "0" * 400 + "}}"
-    queue = loop_queue.build_queue([issue(1, _body(raw))], NO_COMMENTS, CONFIG)
-    check_equal(_counts(queue)["unparsed"], 1, "unparsed count")
-    check_contains(_problems(queue, "unparsed"), "cost.tokens")
+    queue = loop_queue.build_queue([issue(1, _body(raw))], CONFIG)
+    check_equal(_counts(queue)["needs_format"], 1, "unparsed count")
+    check_contains(_problems(queue, "needs_format"), "cost.tokens")
 
 
 def test_prose_number_that_overflows() -> None:
     body = "Failed runs: 12\nTokens: " + "9" * 400
-    queue = loop_queue.build_queue([issue(1, body)], NO_COMMENTS, CONFIG)
-    check_equal(_counts(queue)["unparsed"], 1, "unparsed count")
+    queue = loop_queue.build_queue([issue(1, body)], CONFIG)
+    check_equal(_counts(queue)["needs_format"], 1, "unparsed count")
 
 
 def test_prose_failed_runs_beyond_int_string_limit() -> None:
     body = "Failed runs: " + "9" * 5000 + "\nRetries: 1"
-    queue = loop_queue.build_queue([issue(1, body)], NO_COMMENTS, CONFIG)
-    check_equal(_counts(queue)["unparsed"], 1, "unparsed count")
+    queue = loop_queue.build_queue([issue(1, body)], CONFIG)
+    check_equal(_counts(queue)["needs_format"], 1, "unparsed count")
 
 
 def test_prose_malformed_decimal() -> None:
-    queue = loop_queue.build_queue([issue(1, "Failed runs: 12\nWall: 1.2.3")], NO_COMMENTS, CONFIG)
-    check_equal(_counts(queue)["unparsed"], 1, "unparsed count")
+    queue = loop_queue.build_queue([issue(1, "Failed runs: 12\nWall: 1.2.3")], CONFIG)
+    check_equal(_counts(queue)["needs_format"], 1, "unparsed count")
 
 
 def test_value_above_the_sanity_bound() -> None:
     raw = '{"failed_runs": 12, "cost": {"blocked_hours": 1e308}}'
-    queue = loop_queue.build_queue([issue(1, _body(raw))], NO_COMMENTS, CONFIG)
-    check_equal(_counts(queue)["unparsed"], 1, "unparsed count")
-    check_contains(_problems(queue, "unparsed"), "cost.blocked_hours", "maximum")
+    queue = loop_queue.build_queue([issue(1, _body(raw))], CONFIG)
+    check_equal(_counts(queue)["needs_format"], 1, "unparsed count")
+    check_contains(_problems(queue, "needs_format"), "cost.blocked_hours", "maximum")
 
 
 def test_one_bad_issue_does_not_hide_the_others() -> None:
@@ -178,9 +175,9 @@ def test_one_bad_issue_does_not_hide_the_others() -> None:
         issue(2, "Failed runs: 20\nRetries: 3"),
         issue(3, None),
     ]
-    queue = loop_queue.build_queue(issues, NO_COMMENTS, CONFIG)
+    queue = loop_queue.build_queue(issues, CONFIG)
     check_equal(_numbers(queue, "ready"), [2], "ready")
-    check_equal(sorted(cast("list[int]", _numbers(queue, "unparsed"))), [1, 3], "unparsed")
+    check_equal(sorted(cast("list[int]", _numbers(queue, "needs_format"))), [1, 3], "needs_format")
 
 
 def test_cost_formula() -> None:
@@ -195,48 +192,21 @@ def test_missing_cost_parts_are_zero() -> None:
     check_close(loop_queue.compute_cost_agent_minutes({}, ranking), 0.0, "empty")
 
 
-def test_unparsed_without_failed_runs() -> None:
+def test_needs_format_without_failed_runs() -> None:
     finding = loop_queue.parse_finding("Tokens: 500000", JUDGE)
-    check_equal(loop_queue.classify_finding(finding, [], CONFIG), "unparsed", "status")
+    check_equal(loop_queue.classify_finding(finding, CONFIG), "needs_format", "status")
 
 
-def test_unparsed_without_cost_part() -> None:
+def test_needs_format_without_cost_part() -> None:
     finding = loop_queue.parse_finding("Failed runs: 50", JUDGE)
-    check_equal(loop_queue.classify_finding(finding, [], CONFIG), "unparsed", "status")
+    check_equal(loop_queue.classify_finding(finding, CONFIG), "needs_format", "status")
 
 
 def test_below_threshold_at_nine_ready_at_ten() -> None:
     nine = loop_queue.parse_finding("Failed runs: 9\nRetries: 1", JUDGE)
     ten = loop_queue.parse_finding("Failed runs: 10\nRetries: 1", JUDGE)
-    check_equal(loop_queue.classify_finding(nine, [], CONFIG), "below_threshold", "nine")
-    check_equal(loop_queue.classify_finding(ten, [], CONFIG), "ready", "ten")
-
-
-def test_attempt_marker_wins_over_ready_and_unparsed() -> None:
-    marked = ["thanks", "x <!-- attempt --> y"]
-    ready = loop_queue.parse_finding("Failed runs: 50\nRetries: 1", JUDGE)
-    garbage = loop_queue.parse_finding("nothing useful", JUDGE)
-    check_equal(loop_queue.classify_finding(ready, marked, CONFIG), "attempted", "ready")
-    check_equal(loop_queue.classify_finding(garbage, marked, CONFIG), "attempted", "garbage")
-
-
-def test_other_comments_do_not_mark_attempted() -> None:
-    finding = loop_queue.parse_finding("Failed runs: 50\nRetries: 1", JUDGE)
-    check_equal(loop_queue.classify_finding(finding, ["plain", ""], CONFIG), "ready", "status")
-
-
-def test_trusted_bodies_keep_only_trusted_authors() -> None:
-    comments = [
-        comment("owner", "OWNER"),
-        comment("member", "MEMBER"),
-        comment("collab", "COLLABORATOR"),
-        comment("stranger", "NONE"),
-        comment(None, "OWNER"),
-        comment("no association", None),
-    ]
-    check_equal(
-        loop_queue.trusted_bodies(comments), ["owner", "member", "collab", ""], "trusted bodies"
-    )
+    check_equal(loop_queue.classify_finding(nine, CONFIG), "below_threshold", "nine")
+    check_equal(loop_queue.classify_finding(ten, CONFIG), "ready", "ten")
 
 
 def test_ranking_cost_then_runs_then_age() -> None:
@@ -246,7 +216,7 @@ def test_ranking_cost_then_runs_then_age() -> None:
         issue(3, "Failed runs: 10\nRetries: 5", "2026-02-01T00:00:00Z"),  # cost 10, older
         issue(4, "Failed runs: 10\nRetries: 50", "2026-04-01T00:00:00Z"),  # cost 100
     ]
-    queue = loop_queue.build_queue(issues, NO_COMMENTS, CONFIG)
+    queue = loop_queue.build_queue(issues, CONFIG)
     check_equal(_numbers(queue, "ready"), [4, 2, 3, 1], "ready order")
     first = cast("list[JsonObject]", queue["ready"])[0]
     check_equal(first["cost_agent_minutes"], 100.0, "top cost")
@@ -260,17 +230,20 @@ def test_groups_counts_and_pr_skip() -> None:
         issue(4, READY_BODY),
         issue(5, READY_BODY, pull_request={"url": "x"}),
     ]
-    queue = loop_queue.build_queue(issues, {4: ["<!-- attempt -->"]}, CONFIG)
+    issues[3]["labels"] = [{"name": ATTEMPTED_LABEL}]
+    queue = loop_queue.build_queue(issues, CONFIG)
     check_equal(queue["label"], "friction", "label")
     check_equal(
         queue["counts"],
         {
-            "ready": 1,
-            "below_threshold": 1,
-            "unparsed": 1,
-            "attempted": 1,
-            "shipped": 0,
             "untrusted": 0,
+            "shipped": 0,
+            "attempted": 1,
+            "blocked": 0,
+            "unmeasured": 0,
+            "needs_format": 1,
+            "below_threshold": 1,
+            "ready": 1,
             "total": 4,
         },
         "counts",
@@ -284,7 +257,7 @@ def test_groups_counts_and_pr_skip() -> None:
 @pytest.mark.parametrize("association", ["NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", None])
 def test_untrusted_author_is_listed_and_never_ranked(association: str | None) -> None:
     issues = [issue(1, READY_BODY), issue(6, READY_BODY, author_association=association)]
-    queue = loop_queue.build_queue(issues, NO_COMMENTS, CONFIG)
+    queue = loop_queue.build_queue(issues, CONFIG)
     check_equal(_numbers(queue, "ready"), [1], "ready")
     check_equal(_numbers(queue, "untrusted"), [6], "untrusted")
     check_equal(_counts(queue)["untrusted"], 1, "untrusted count")
@@ -293,81 +266,3 @@ def test_untrusted_author_is_listed_and_never_ranked(association: str | None) ->
     check_equal(listed["author_association"], association, "association")
     leaked = {"failed_runs", "cost"} & set(listed)
     check_equal(leaked, set(), "parsed fields leaked")
-
-
-def test_untrusted_issue_with_attempt_marker_stays_untrusted() -> None:
-    issues = [issue(6, READY_BODY, author_association="NONE")]
-    queue = loop_queue.build_queue(issues, {6: ["<!-- attempt -->"]}, CONFIG)
-    check_equal(_numbers(queue, "untrusted"), [6], "untrusted")
-    check_equal(queue["attempted"], [], "attempted")
-
-
-def _patch_github(
-    monkeypatch: pytest.MonkeyPatch, issues: list[Issue], comments: dict[int, list[Comment]]
-) -> list[int]:
-    fetched: list[int] = []
-
-    def fetch_comments(_owner: str, _repo: str, number: int) -> list[Comment]:
-        fetched.append(number)
-        return comments[number]
-
-    monkeypatch.setattr(github, "resolve_repo_params", lambda: SimpleNamespace(owner="o", repo="r"))
-    monkeypatch.setattr(github, "fetch_issues", lambda _o, _r, _label, _state: issues)
-    monkeypatch.setattr(github, "fetch_comments", fetch_comments)
-    return fetched
-
-
-def test_comments_fetched_only_when_present(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    issues = [issue(1, READY_BODY, comments=1), issue(2, READY_BODY, comments=0)]
-    fetched = _patch_github(monkeypatch, issues, {1: [comment(ATTEMPT_MARKER)]})
-    check_equal(cli.main(["queue"]), EXIT_OK, "exit code")
-    out = printed(capsys)
-    check_equal(fetched, [1], "fetched")
-    check_equal(_numbers(out, "attempted"), [1], "attempted")
-    check_equal(_numbers(out, "ready"), [2], "ready")
-
-
-@pytest.mark.parametrize("association", ["NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", None])
-def test_forged_attempt_marker_is_ignored(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], association: str | None
-) -> None:
-    issues = [issue(1, READY_BODY, comments=1)]
-    _patch_github(monkeypatch, issues, {1: [comment(ATTEMPT_MARKER, association)]})
-    check_equal(cli.main(["queue"]), EXIT_OK, "exit code")
-    out = printed(capsys)
-    check_equal(_numbers(out, "ready"), [1], "ready")
-    check_equal(out["attempted"], [], "attempted")
-
-
-@pytest.mark.parametrize("association", ["OWNER", "MEMBER", "COLLABORATOR"])
-def test_trusted_associations_count(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], association: str
-) -> None:
-    issues = [issue(1, READY_BODY, comments=1)]
-    _patch_github(monkeypatch, issues, {1: [comment(ATTEMPT_MARKER, association)]})
-    check_equal(cli.main(["queue"]), EXIT_OK, "exit code")
-    check_equal(_numbers(printed(capsys), "attempted"), [1], "attempted")
-
-
-def test_untrusted_issue_comments_are_not_fetched(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    issues = [issue(1, READY_BODY, comments=2, author_association="NONE")]
-    fetched = _patch_github(monkeypatch, issues, {})
-    check_equal(cli.main(["queue"]), EXIT_OK, "exit code")
-    out = printed(capsys)
-    check_equal(fetched, [], "fetched")
-    check_equal(_numbers(out, "untrusted"), [1], "untrusted")
-    check_equal(out["ready"], [], "ready")
-
-
-def test_pull_requests_are_skipped_before_comments_are_fetched(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    issues = [issue(1, READY_BODY, comments=1, pull_request={"url": "x"})]
-    fetched = _patch_github(monkeypatch, issues, {})
-    check_equal(cli.main(["queue"]), EXIT_OK, "exit code")
-    check_equal(fetched, [], "fetched")
-    check_equal(_counts(printed(capsys))["total"], 0, "total")

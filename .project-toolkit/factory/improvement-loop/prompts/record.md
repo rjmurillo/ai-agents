@@ -7,7 +7,14 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    scoreboard. Add `shipped` when this cycle merged a fix: one object per fix with
    `issue`, `friction_key` (empty when the finding had none), `pr`, `pre_count`,
    and `merged_at`. Add `live_checked` when this cycle measured earlier fixes: one
-   object per fix with `friction_key`, `pr`, `post_count`, and `moved`.
+   object per fix with `friction_key`, `pr`, `post_count`, and `moved`. Add `blocked`
+   when this cycle linked a finding to a prerequisite with a blocked-by dependency
+   (see `prompts/prerequisite.md`): the finding numbers. List a finding in `blocked`
+   only when a fresh read now shows an open blocked-by on it, never in `worked`. The
+   `ledger --append` call reads each listed finding and refuses the record when one
+   has no open blocker (exit 1). Take that finding out of `blocked`: it returns to normal
+   handling. When the read fails (exit 3 or 4), retry the append as for any other
+   external failure. Never drop a finding from `blocked` for that.
 2. Run the scoreboard here when live-check did not run this cycle (an aborted
    cycle), so every record carries one.
 3. Run `uv run python scripts/factory/improvement_loop.py ledger --append <record.json>
@@ -32,14 +39,20 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    already lists the entry, so no later cycle measures it again.
 4. A cycle with no ready finding, no measurable live check, and no unrecorded
    merge never claims. Unrecorded merges are work: record them and end the cycle.
-   A cycle with no work ends at intake. It is a no-op: it appends no ledger record and posts no claim. Its only posts are the
-   one-time intake notes on an issue with no earlier loop comment. When no issue is
-   new and the cycle has no work, it posts nothing to any thread and reports nothing. A cycle that only measured shipped fixes appends a
+   A cycle with no work ends at intake. It is a no-op: it appends no ledger record and
+   posts no claim. Its only change is the label and comment that `intake-sync` makes.
+   When `intake-sync` reports no action and the cycle has no work, it posts nothing to
+   any thread and reports nothing. A cycle that only blocked findings appends a `no-pr`
+   record with an empty `worked` list and its `blocked` list. The abort streak skips
+   such a record. A cycle that also worked a finding keeps it in `worked` and counts.
+   `ledger --append` decided that once, when it verified an open blocker on
+   each listed finding. A blocker that closes later does not change it. A cycle that only measured shipped fixes appends a
    `no-pr` record with an empty `worked` list and its `live_checked` list. The
    abort streak skips such a record. A claim is superseded by the next ledger
    record, so a claimed cycle always ends in a record. Outcome `error` covers
    every error exit in `prompts/candidate.md` (check-paths exit) and
-   `prompts/ship.md` (check-paths exit and merge exit): a cycle that claimed a
+   `prompts/ship.md` (check-paths exit and merge exit), and a failed prerequisite link
+   in `prompts/prerequisite.md`: a cycle that claimed a
    finding and could not finish for a tool or merge failure. It carries no PR
    links, marks no finding attempted, and the abort streak counts it like `no-pr`.
 5. When the ledger reports the abort streak reached, state that plainly in the
