@@ -9,6 +9,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+from scripts.friction_judge.findings import scrub_home
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = REPO_ROOT / ".claude" / "skills" / "github" / "scripts"
 TIMEOUT_SECONDS = 300
@@ -16,6 +18,23 @@ TIMEOUT_SECONDS = 300
 
 class GitHubError(RuntimeError):
     """A github skill script failed or returned an unsuccessful envelope."""
+
+
+class LabelError(GitHubError):
+    """The issue exists, but its labels did not apply. ``number`` names the issue."""
+
+    def __init__(self, number: int, message: str) -> None:
+        super().__init__(message)
+        self.number = number
+
+
+def _scrubbed(body_file: Path) -> Path:
+    """Remove user home directories from a body file before it leaves the machine."""
+    text = body_file.read_text(encoding="utf-8")
+    clean = scrub_home(text)
+    if clean != text:
+        body_file.write_text(clean, encoding="utf-8")
+    return body_file
 
 
 Runner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
@@ -84,28 +103,47 @@ class GitHub:
     def new_issue(
         self, *, title: str, body_file: Path, labels: Sequence[str], blocked_by: str, signal: str
     ) -> dict[str, Any]:
-        return dict(
+        """Create the issue, then apply ``labels``. A missing label is created.
+
+        ``new_issue.py`` fails when a label does not exist yet, after the issue
+        exists. ``set_issue_labels.py`` creates missing labels, so the first
+        cycle in a repository works.
+
+        Raises:
+            LabelError: The issue exists but the labels did not apply.
+            GitHubError: The issue was not created.
+        """
+        created = dict(
             self.call(
                 "issue/new_issue.py",
                 "--title",
-                title,
+                scrub_home(title),
                 "--body-file",
-                str(body_file),
-                "--labels",
-                ",".join(labels),
+                str(_scrubbed(body_file)),
                 "--source",
                 "agent",
                 "--blocked-by",
-                blocked_by,
+                scrub_home(blocked_by),
                 "--signal",
-                signal,
+                scrub_home(signal),
             )
         )
+        number = int(created["number"])
+        if labels:
+            try:
+                self.call("issue/set_issue_labels.py", "--issue", str(number), "--labels", *labels)
+            except GitHubError as exc:
+                raise LabelError(number, f"issue #{number} exists without labels: {exc}") from exc
+        return created
 
     def comment(self, number: int, body_file: Path) -> dict[str, Any]:
         return dict(
             self.call(
-                "issue/post_issue_comment.py", "--issue", str(number), "--body-file", str(body_file)
+                "issue/post_issue_comment.py",
+                "--issue",
+                str(number),
+                "--body-file",
+                str(_scrubbed(body_file)),
             )
         )
 

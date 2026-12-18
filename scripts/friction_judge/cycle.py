@@ -20,7 +20,7 @@ from scripts.friction_judge.findings import (
     read_findings,
     write_findings,
 )
-from scripts.friction_judge.github_io import REPO_ROOT, GitHub, GitHubError
+from scripts.friction_judge.github_io import REPO_ROOT, GitHub, GitHubError, LabelError
 
 DEFAULT_CONFIG = REPO_ROOT / ".project-toolkit" / "operations" / "friction-judge" / "config.json"
 LEDGER_BODY = (
@@ -331,19 +331,24 @@ def file_findings(
                 run_dir / f"issue-{len(plan['filed'])}.md",
                 issue_body(finding, (meta["window_start"], meta["window_end"])),
             )
-            created = gh.new_issue(
-                title=issue_title(finding),
-                body_file=body,
-                labels=[label],
-                blocked_by=(
-                    f"Factory agent runs that pay this {finding.friction_class} friction "
-                    "on every recurrence"
-                ),
-                signal=(
-                    f"{finding.cost.value} {finding.cost.unit} from {finding.first_seen} "
-                    f"to {finding.last_seen} ({finding.source})"
-                ),
-            )
+            try:
+                created = gh.new_issue(
+                    title=issue_title(finding),
+                    body_file=body,
+                    labels=[label],
+                    blocked_by=(
+                        f"Factory agent runs that pay this {finding.friction_class} friction "
+                        "on every recurrence"
+                    ),
+                    signal=(
+                        f"{finding.cost.value} {finding.cost.unit} from {finding.first_seen} "
+                        f"to {finding.last_seen} ({finding.source})"
+                    ),
+                )
+            except LabelError as exc:
+                # The issue exists. Record it so a re-run does not file it twice.
+                plan["filed"][finding.key] = exc.number
+                raise
             plan["filed"][finding.key] = int(created["number"])
     except GitHubError as exc:
         _private_file(run_dir / "filing.json", json.dumps(plan, indent=2) + "\n")

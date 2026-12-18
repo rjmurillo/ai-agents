@@ -14,7 +14,13 @@ KEY_MARKER_RE = re.compile(r"<!-- friction-key: ([a-z0-9][a-z0-9:._-]{2,119}) --
 MAX_IDS = 20
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 # A user home directory names the person who ran the agent. Issues are public.
-_HOME_RE = re.compile(r"(?:/home|/Users)/[^/\s\"'`]+|[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s\"'`]+", re.I)
+_HOME_RE = re.compile(
+    r"(?:/home|/Users)/[^/\s\"'`]+"
+    r"|[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s\"'`]+"
+    # A Claude project folder name encodes the path with dashes: -home-<user>-src-...
+    r"|-(?:home|Users)-[A-Za-z0-9_.]+(?=-)",
+    re.I,
+)
 
 
 def scrub_home(text: str) -> str:
@@ -89,7 +95,7 @@ def read_findings(path: Path) -> tuple[list[Finding], dict[str, Any]]:
 
 
 def issue_title(finding: Finding) -> str:
-    return f"friction({finding.friction_class}): {finding.title}"[:240]
+    return scrub_home(f"friction({finding.friction_class}): {finding.title}")[:240]
 
 
 def _count_line(name: str, value: float, finding: Finding) -> str:
@@ -129,4 +135,4 @@ def issue_body(finding: Finding, window: tuple[str, str]) -> str:
         "`friction-key` marker above. Close this issue when the cause is fixed; a later",
         "cycle files a new issue if the friction comes back.",
     ]
-    return "\n".join(lines) + "\n"
+    return scrub_home("\n".join(lines)) + "\n"

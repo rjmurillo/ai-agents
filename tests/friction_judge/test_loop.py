@@ -12,7 +12,7 @@ import pytest
 from scripts.friction_judge import cycle, ledger
 from scripts.friction_judge.__main__ import main
 from scripts.friction_judge.findings import Cost, Finding, write_findings
-from scripts.friction_judge.github_io import REPO_ROOT, GitHub, GitHubError
+from scripts.friction_judge.github_io import REPO_ROOT, GitHub, GitHubError, LabelError
 
 CADENCE = {"initial_minutes": 360, "backoff_factor": 2, "max_minutes": 1440}
 
@@ -253,6 +253,21 @@ class TestCycle:
                 CONFIG, gh, run_dir, dry_run=False, duplicates={}, file_anyway=set()
             )
         assert caught.value.code == 3
+
+    def test_an_issue_left_without_labels_is_recorded_as_filed(self, run_dir: Path) -> None:
+        class Unlabeled(FakeGitHub):
+            def new_issue(
+                self, *, title: str, body_file: Path, labels: Any, blocked_by: str, signal: str
+            ) -> dict[str, Any]:
+                raise LabelError(77, "issue #77 exists without labels")
+
+        gh = Unlabeled()
+        with pytest.raises(cycle.CycleError):
+            cycle.file_findings(
+                CONFIG, gh, run_dir, dry_run=False, duplicates={}, file_anyway=set()
+            )
+        filing = json.loads((run_dir / "filing.json").read_text(encoding="utf-8"))
+        assert list(filing["filed"].values()) == [77]
 
     def test_record_needs_the_file_step(self, run_dir: Path) -> None:
         with pytest.raises(cycle.CycleError, match="file step"):
