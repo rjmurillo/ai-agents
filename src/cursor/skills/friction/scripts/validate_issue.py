@@ -58,8 +58,9 @@ _REQUIRED_LINES = (
     _COST_CLOSING,
     _COUNT_LINE,
 )
+_ISSUE_REF = r"(?:#\d+|https?://\S+/(?:issues|pull)/\d+)"
 _BLOCKER_PROSE = re.compile(
-    r"^\s*[-*]?\s*(blocked by|depends on|blocking|blocks)\b[^\n]*#\d+", re.IGNORECASE
+    rf"^\s*[-*]?\s*(blocked by|depends on|blocking|blocks)\b[^\n]*{_ISSUE_REF}", re.IGNORECASE
 )
 _HTML_STATE = re.compile(r"blocked|attempt|state", re.IGNORECASE)
 # One comment span, across lines. An unterminated opener runs to the end of the body, as a renderer reads it.
