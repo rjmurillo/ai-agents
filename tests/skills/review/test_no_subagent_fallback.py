@@ -129,6 +129,7 @@ def test_section_parser_rejects_a_dropped_path() -> None:
     assert len(_paths(without_third)) == 2
 
 
+ISOLATION_TREES = (*TREES, "src/hermes/project-toolkit-delivery")
 ISOLATION_FLAGS = (
     "--safe-mode",
     '--setting-sources ""',
@@ -148,7 +149,7 @@ def _path_two_command(tree: str) -> str:
     )
 
 
-@pytest.mark.parametrize("tree", TREES)
+@pytest.mark.parametrize("tree", ISOLATION_TREES)
 @pytest.mark.parametrize("flag", ISOLATION_FLAGS)
 def test_path_two_command_loads_no_outside_context(tree: str, flag: str) -> None:
     """Issue #7872: a plain `claude -p` ran the user's memory hook in a marker review."""
@@ -176,7 +177,7 @@ def test_path_two_marker_needs_isolation_exit_zero_on_every_axis() -> None:
     require("apply the marker eligibility rules in SKILL.md" not in section)
 
 
-@pytest.mark.parametrize("tree", TREES)
+@pytest.mark.parametrize("tree", ISOLATION_TREES)
 def test_marker_skip_list_names_a_path_two_axis_without_isolation(tree: str) -> None:
     skill = (REPO_ROOT / tree / SKILL).read_text(encoding="utf-8")
     block = skill[skill.index("## Write the SHA-bound PASS marker") :]
@@ -187,7 +188,7 @@ def test_marker_skip_list_names_a_path_two_axis_without_isolation(tree: str) -> 
     require("a path 2 axis whose `--isolation` check did not exit `0`" in skip)
 
 
-@pytest.mark.parametrize("tree", TREES)
+@pytest.mark.parametrize("tree", ISOLATION_TREES)
 def test_isolation_mode_ships_in_every_tree(tree: str) -> None:
     script = REPO_ROOT / tree / "skills/review/scripts/validate_review_marker.py"
 
