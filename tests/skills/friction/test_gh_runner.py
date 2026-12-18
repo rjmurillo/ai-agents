@@ -21,8 +21,6 @@ from tests.skills.friction.skill_modules import file_issue, gh_runner, read_stat
 if TYPE_CHECKING:
     from pathlib import Path
 
-    pass
-
 
 def test_call_json_rejects_bad_output() -> None:
     bad_json = gh_runner.RunResult(0, "not json", "")
