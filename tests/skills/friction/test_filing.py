@@ -9,8 +9,11 @@ import pytest
 
 from tests.lib.expectations import expect, expect_equal
 from tests.skills.friction.fake_runner import (
+    MILESTONE,
+    TEST_MILESTONE,
     FakeRunner,
     file_with,
+    write_body,
 )
 from tests.skills.friction.friction_bodies import (
     ISSUE_8207,
@@ -149,7 +152,8 @@ def test_relation_failure_reports_created_number(
 
 def test_unreadable_body_is_usage_error(tmp_path: Path) -> None:
     code = file_issue.main(
-        ["--title", "T", "--body-file", str(tmp_path / "absent.md")], runner=FakeRunner()
+        ["--title", "T", "--body-file", str(tmp_path / "absent.md"), *MILESTONE],
+        runner=FakeRunner(),
     )
     expect_equal(code, 2)
 
@@ -219,3 +223,48 @@ def test_positive_relationship_numbers_still_pass_a_dry_run(
     expect_equal(file_with(tmp_path, runner, "--blocked-by", "1", "--parent", "9", "--dry-run"), 0)
     expect_equal(runner.calls, [])
     expect(json.loads(capsys.readouterr().out)["dry_run"], "dry run flag missing")
+
+
+def _main_without_milestone(tmp_path: Path, runner: FakeRunner, *milestone: str) -> int:
+    body = write_body(tmp_path, VALID_MEASURED)
+    return file_issue.main(["--title", "T", "--body-file", body, *milestone], runner=runner)
+
+
+@pytest.mark.parametrize("milestone", [[], ["--milestone", ""], ["--milestone", "   "]])
+def test_a_missing_or_blank_milestone_is_a_usage_error_and_creates_nothing(
+    tmp_path: Path, milestone: list[str]
+) -> None:
+    runner = FakeRunner()
+    expect_equal(_main_without_milestone(tmp_path, runner, *milestone), 2)
+    expect_equal(runner.calls, [])
+
+
+def test_a_missing_milestone_fails_a_dry_run_too(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    body = write_body(tmp_path, VALID_MEASURED)
+    expect_equal(
+        file_issue.main(["--title", "T", "--body-file", body, "--dry-run"], runner=runner), 2
+    )
+    expect_equal(runner.calls, [])
+
+
+def test_the_milestone_reaches_new_issue_argv(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    expect_equal(file_with(tmp_path, runner), 0)
+    expect_equal(_pair(runner.args_for("new_issue.py"), "--milestone"), TEST_MILESTONE)
+
+
+def test_the_milestone_title_is_trimmed_before_it_reaches_new_issue(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    expect_equal(_main_without_milestone(tmp_path, runner, "--milestone", " Future "), 0)
+    expect_equal(_pair(runner.args_for("new_issue.py"), "--milestone"), "Future")
+
+
+def test_a_nonexistent_milestone_creates_nothing_and_returns_the_new_issue_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runner = FakeRunner()
+    runner.fail["new_issue.py"] = gh_runner.RunResult(3, "", "Milestone 'v9' not found")
+    expect_equal(file_with(tmp_path, runner, "--milestone", "v9"), 3)
+    expect_equal(runner.scripts(), ["new_issue.py"])
+    expect("not found" in capsys.readouterr().err, "the new_issue.py error was not reported")

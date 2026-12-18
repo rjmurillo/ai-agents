@@ -10,6 +10,7 @@ import pytest
 
 from tests.lib.expectations import expect, expect_equal
 from tests.skills.friction.fake_runner import (
+    MILESTONE,
     FakeRunner,
     blocker_nodes,
     file_with,
@@ -87,7 +88,7 @@ def test_default_runner_maps_any_other_exception_to_external(tmp_path: Path, rai
 def test_a_script_exception_reaches_the_filer_as_exit_three(tmp_path: Path) -> None:
     root = _script_tree(tmp_path / "root", "raise KeyError('number')\n")
     code = file_issue.main(
-        ["--title", "T", "--body-file", write_body(tmp_path, VALID_MEASURED)],
+        ["--title", "T", "--body-file", write_body(tmp_path, VALID_MEASURED), *MILESTONE],
         runner=lambda _script, args: gh_runner.default_runner("fake.py", args, root),
     )
     expect_equal(code, 3)
