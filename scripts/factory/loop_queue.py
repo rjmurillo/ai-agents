@@ -201,7 +201,8 @@ def parse_finding(body: str | None, judge: JudgeFormat) -> ParsedFinding:
     A fenced block that validates wins. When it does not validate, a body in the
     judge's format or prose lines that give a usable finding replace it. When neither
     does, the fence's diagnostics stay. Without a fence, the judge format is read, then
-    prose lines.
+    prose lines. The fallback reads only the text outside every ``friction-finding``
+    fence, so a number inside a rejected fence never counts.
 
     Args:
         body: The issue body.
@@ -212,7 +213,8 @@ def parse_finding(body: str | None, judge: JudgeFormat) -> ParsedFinding:
         A judge issue keeps notes about unknown cost units in ``problems`` and stays usable.
     """
     text = body or ""
-    fallback = _parse_judge(text, judge) if is_judge_body(text) else _parse_prose(text)
+    outside = FENCE_RE.sub("", text)
+    fallback = _parse_judge(outside, judge) if is_judge_body(outside) else _parse_prose(outside)
     fenced = _parse_fenced(text)
     if fenced is None or not fenced.problems:
         return fenced or fallback

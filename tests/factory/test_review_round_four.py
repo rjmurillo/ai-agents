@@ -212,6 +212,30 @@ def test_an_invalid_fence_with_no_usable_prose_keeps_its_diagnostics() -> None:
     check_flag(bool(finding.problems), "diagnostics", expected=True)
 
 
+REJECTED_FENCE = (
+    "```friction-finding\n"
+    '{"failed_runs": 12, "cost": {"retries": -1}, '
+    '"suspected_root_cause": "Failed runs: 20. Tokens: 1000."}\n'
+    "```\n"
+)
+
+
+def test_prose_inside_an_invalid_fence_is_never_read() -> None:
+    finding = loop_queue.parse_finding(REJECTED_FENCE, JUDGE)
+    check_equal([finding.source, finding.failed_runs], ["fenced", None], "fence stays")
+    check_flag(bool(finding.problems), "diagnostics", expected=True)
+
+
+def test_prose_outside_an_invalid_fence_is_still_read() -> None:
+    finding = loop_queue.parse_finding(REJECTED_FENCE + PROSE, JUDGE)
+    check_equal([finding.source, finding.failed_runs, finding.problems], ["prose", 12, []], "prose")
+
+
+def test_prose_inside_a_fence_with_broken_json_is_never_read() -> None:
+    body = '```friction-finding\n{"suspected_root_cause": "Failed runs: 20. Tokens: 1000."\n```\n'
+    check_equal(loop_queue.parse_finding(body, JUDGE).failed_runs, None, "failed_runs")
+
+
 # Item 11: the claim lease is judged when the run confirms.
 
 
