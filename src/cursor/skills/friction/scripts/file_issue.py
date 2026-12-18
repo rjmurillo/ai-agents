@@ -178,8 +178,9 @@ def _file_or_report(runner: Runner, args: argparse.Namespace, body: str, labels:
 
 
 def _lib_dir() -> Path:
-    # ADR-047: the plugin root variable first, then the plugin root this script ships in.
-    plugin_root = os.environ.get("CLAUDE_PLUGIN_ROOT")
+    # ADR-047: the host's plugin root variable first, then the plugin root this script ships
+    # in. The Copilot CLI sets only COPILOT_PLUGIN_ROOT, so read it before CLAUDE_PLUGIN_ROOT.
+    plugin_root = os.environ.get("COPILOT_PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")
     return Path(plugin_root) / "lib" if plugin_root else PLUGIN_ROOT / "lib"
 
 
@@ -213,7 +214,8 @@ def _read_body(path: str) -> str | None:
     lib_dir = _lib_dir()
     if not lib_dir.is_dir():
         print(
-            f"lib directory not found: {lib_dir}. Set CLAUDE_PLUGIN_ROOT to the plugin root, "
+            f"lib directory not found: {lib_dir}. Set COPILOT_PLUGIN_ROOT or CLAUDE_PLUGIN_ROOT "
+            "to the plugin root, "
             "or run from an ai-agents checkout.",
             file=sys.stderr,
         )
