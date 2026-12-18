@@ -101,9 +101,8 @@ def _milestone_title(text: str) -> str:
     """
     title = text.strip()
     if not title:
-        raise argparse.ArgumentTypeError(
-            "milestone must name a GitHub milestone, got a blank value"
-        )
+        message = "milestone must name a GitHub milestone, got a blank value"
+        raise argparse.ArgumentTypeError(message)
     return title
 
 
