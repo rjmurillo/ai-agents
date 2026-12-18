@@ -183,6 +183,118 @@ hold an abort, so the loop fails closed until someone checks the ledger.
 updates the schedule interval to `decision.cadence_minutes`. On `abort`, it
 disables the schedule.
 
+## Queue governance
+
+The repo owner gave the judge four standing duties on 2026-12-18. The script
+does the counting. The scheduled agent does the judgment.
+
+1. **Full-queue governance.** Every open issue in `rjmurillo/ai-agents` carries
+   a maintainer review and a milestone. The target is zero unmilestoned open
+   issues, held continuously.
+2. **Milestone at intake.** Every issue the judge files carries its milestone at
+   creation: findings, the abort issue, and the ledger. `milestone_default` in
+   `config.json` names it (`Future`). The judge cannot prove release necessity,
+   so it never files into `v0.7.0`. `new_issue.py --milestone` checks the title
+   before it creates anything.
+3. **Orphan check.** A `v0.7.0` open issue that no workstream or thread owns is
+   flagged by name to the v0.7.0 orchestrator thread.
+4. **Weekly queue health line.** One line, with drift as a finding.
+
+### Milestones and the necessity test
+
+Two milestones exist: `v0.7.0` and `Future`. An issue gets `v0.7.0` only when
+the release ships wrong without it:
+
+- it blocks a planned v0.7.0 deliverable or workstream;
+- it is a defect in a feature v0.7.0 introduces or changes;
+- it gates the release mechanically: CI, eval, packaging, or publish;
+- the plan or an ADR ties it to 0.7.0 by name.
+
+Every other issue gets `Future`. When necessity is unsettled, the answer is
+`Future`.
+
+### Need status
+
+The agent classifies each unmilestoned issue before it picks a milestone, with
+the statuses in `src/claude/skills/pr/references/maintainer-evaluation-framework.md`
+and the issue action in `maintainer-decision.md`:
+
+| Status | Meaning |
+|---|---|
+| Demonstrated | A concrete supported scenario, real-path reproduction, released compatibility requirement, repeated demand, or broad invariant with meaningful consequence. |
+| Plausible but unproven | The path is possible, but realistic reach, frequency, consequence, or demand is missing. |
+| Already covered | A supported workflow already satisfies the outcome. |
+| Unsupported | The outcome is outside the project contract or belongs at another layer. |
+
+The status is an evidence class, not the action. Only `Demonstrated` supports
+`v0.7.0`, and it still needs the necessity test above.
+
+### The queue command
+
+```bash
+uv run --frozen python -m scripts.friction_judge queue
+```
+
+The command is read-only. It reads GitHub through the github skill scripts and
+prints one JSON object: `health_line`, `counts`, `truncated`, `drift`,
+`unmilestoned` (number, title, url), and `orphan_candidates` (number, title,
+url). Exit codes follow ADR-035: 0 success (drift included), 2 unreadable
+config, 3 GitHub failed.
+
+An orphan candidate is a `v0.7.0` open issue with no assignee and no open pull
+request that claims it with a closing keyword (the rules of
+`check_existing_pr_for_issue.py`). A candidate is a lead, not proof: a T3 thread
+or a workstream can own an issue with neither signal.
+
+### Health line
+
+```text
+queue 2026-12-18T16:11Z: open=209 unmilestoned=0 opened_7d=40 closed_7d=11 median_age_days=20.5 v0.7.0=8 DRIFT=growing_queue
+```
+
+That line is the live output of 2026-12-18T16:11Z. Fields:
+
+| Field | Source |
+|---|---|
+| `open` | open issues |
+| `unmilestoned` | search `is:issue is:open no:milestone` |
+| `opened_7d` | search `is:issue created:>=<now minus 7 days>`, any state |
+| `closed_7d` | search `is:issue closed:>=<now minus 7 days>`, any state |
+| `median_age_days` | median of `now - createdAt` over the open issues |
+| `v0.7.0` | open issues in milestone `v0.7.0` |
+
+`DRIFT=` appears only when a drift finding fires:
+
+- `growing_queue`: `opened_7d` is greater than `closed_7d`.
+- `unmilestoned`: `unmilestoned` is greater than 0.
+
+A list that reaches the 1000-row search cap prints as a lower bound (`>=N`), and
+the median prints with `~` when the open list is truncated. A truncated
+`closed_7d` is a lower bound, so it cannot prove `growing_queue`; the check
+stays silent rather than guess.
+
+### How the scheduled run acts on it
+
+Each run, after the cycle's `record` step:
+
+1. Run the `queue` command.
+2. For each issue in `unmilestoned`: read it, set its need status, apply the
+   necessity test, and assign the milestone:
+
+   ```bash
+   uv run --frozen python .claude/skills/github/scripts/issue/set_issue_milestone.py --issue N --milestone Future
+   ```
+
+   Post the review as an issue comment. Unmilestoned issues must reach 0 in the
+   same run.
+3. For each issue in `orphan_candidates`: look for an owning T3 thread or
+   workstream (`t3_thread_search`, the v0.7.0 plan). An owner found: leave it.
+4. Flag every remaining orphan by number and title to the v0.7.0 orchestrator
+   thread.
+5. Report the health line in the run report at least once a week. A drift
+   finding goes in the report of every run that sees it; `unmilestoned` drift
+   is fixed in step 2 before the report.
+
 ## Runtime
 
 Phase 1 runs as a T3 Code scheduled task on the development workstation. The
