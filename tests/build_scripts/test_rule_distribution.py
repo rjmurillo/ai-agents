@@ -270,7 +270,8 @@ _FOLDED_RULES = {
 def test_push_lock_rule_lives_in_governance() -> None:
     assert "push-lock" not in _template_names()
     rule = _REPO_ROOT / ".agents" / "governance" / "rule-push-lock.md"
-    assert "paths:" in rule.read_text(encoding="utf-8").splitlines()[0]
+    # The validators cite this file as the source of the canonical lock path.
+    assert "$HOME/src/scratch/locks/push-lock-" in rule.read_text(encoding="utf-8")
     assert not any((_REPO_ROOT / "src").glob("**/skills/*/references/rule-push-lock.md"))
 
 

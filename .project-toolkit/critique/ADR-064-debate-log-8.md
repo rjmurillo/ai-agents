@@ -36,3 +36,7 @@ Both seats re-read the revised section, the SPEC edit, and ledger rows 27 to 31,
 ## Relocation
 
 The full test sweep after Round 2 failed `tests/validation/test_check_adr_lifecycle.py::test_the_repository_corpus_does_not_exceed_the_shipped_baseline`: `scripts/validation/check_adr_lifecycle.py` reported ADR-064 at 572 lines against its 500-line `size-cap` (the base record had 499). The checker says to move detail to an analysis or critique file and link it. The accepted section moved word for word to `.project-toolkit/analysis/ADR-064-amendment-2026-12-18-push-pr-retirement.md`, with its subheadings raised one level and its ADR-131 link made relative to the new folder. ADR-064 keeps the Date line and gains one **Amended by** bullet, as ADR-106 did on 2026-09-09; the ADR-131 row under Related Decisions was dropped because the bullet links it. ADR-064 is now 500 lines, and the lifecycle check reports no violation outside its baseline. The line numbers that the reviewer positions above cite (473 to 526) now refer to the same text in the amendment record. No decision text changed, so no new round ran.
+
+## Pointer correction
+
+A code review on 2026-12-18 found that the **Amended by** bullet named ADR-131 Amendment 2026-12-17 as the record that retires `push-pr`. The retirement decision is in the ADR-064 amendment record of 2026-12-18. ADR-131 holds the routing evidence. The bullet now says that. No decision text changed, ADR-064 stays at 500 lines, so no new round ran.
