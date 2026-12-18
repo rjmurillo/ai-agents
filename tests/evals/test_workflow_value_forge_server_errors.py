@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from evals.workflow_value import wv_forge_entry, wv_forge_server, wv_relay
-from evals.workflow_value.forge import gh_client, gh_stub, proc
+from evals.workflow_value.forge import gh_client, gh_stub, gh_stub_remote, gh_stub_store, proc
 from evals.workflow_value.wv_types import HarnessError
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -176,6 +176,9 @@ def test_a_stub_that_raises_gives_code_1_and_names_the_error(
         raise RuntimeError(msg)
 
     monkeypatch.setenv(wv_forge_entry.BINDS_ENV, "[]")
+    # serve_call sets these two module globals; patch them so they reset after the test.
+    monkeypatch.setattr(gh_stub_store, "CI_WRAP", None)
+    monkeypatch.setattr(gh_stub_remote, "ACTIVE", None)
     monkeypatch.setattr(gh_stub, "main", boom)
     reply = wv_forge_entry.serve_call(json.dumps({"argv": ["pr", "view"]}))
     verify_equal(reply["code"], wv_forge_entry.FAILED)
