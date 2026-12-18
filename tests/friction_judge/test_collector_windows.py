@@ -373,3 +373,11 @@ def test_user_agent_with_a_home_path_is_scrubbed_from_the_spend_key() -> None:
     [finding] = hub.spend_findings(query, HUB_START, HUB_END, 3.0, 1000)
     expect(USERNAME not in finding.key, f"the key leaked a username: {finding.key}")
     expect(USERNAME not in json.dumps(finding.to_dict()), "the finding leaked a username")
+
+
+def test_a_rerun_or_cancelled_run_is_not_a_long_run() -> None:
+    long_open = _run("2026-12-10T00:00:00Z", "2026-12-12T00:00:00Z", "success", 7)
+    rerun: RunRow = {**long_open, "run_attempt": 2}
+    cancelled: RunRow = {**long_open, "conclusion": "cancelled"}
+    expect(actions.outlasts_slack([long_open]), "a first-attempt run open two days is long")
+    expect(not actions.outlasts_slack([rerun, cancelled]), "a re-run or cancel counted as long")

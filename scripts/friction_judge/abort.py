@@ -6,6 +6,7 @@ import json
 from typing import TYPE_CHECKING
 
 from scripts.friction_judge.filing import open_keys, private_file
+from scripts.friction_judge.findings import key_marker
 from scripts.friction_judge.github_io import LabelError
 
 if TYPE_CHECKING:
@@ -34,7 +35,7 @@ def finish_committed(
         return committed
     if created.is_file():
         number = int(json.loads(created.read_text(encoding="utf-8"))["number"])
-        gh.set_labels(number, [config["label"]])
+        gh.label_owned(number, key_marker(ABORT_KEY), [config["label"]])
         committed["abort_issue"] = number
     elif ABORT_KEY not in open_keys(gh, config["label"]):
         committed["abort_issue"] = file_abort(config, gh, run_dir, committed, ledger_number)
@@ -47,7 +48,7 @@ def file_abort(
     decision = current["decision"]
     cycle_id = current["cycle_id"]
     lines = [
-        f"<!-- friction-key: {ABORT_KEY} -->",
+        key_marker(ABORT_KEY),
         f"The friction judge stopped at cycle {cycle_id}: {decision['reason']}.",
         "",
         "## Evidence",

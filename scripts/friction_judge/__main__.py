@@ -76,7 +76,7 @@ def build_parser() -> argparse.ArgumentParser:
     rec.add_argument(
         "--scan-transcript",
         type=Path,
-        help="this run's transcript; default: newest for the working directory",
+        help="this run's transcript; default: the one written since --scan-started",
     )
     rec.add_argument("--dry-run", action="store_true")
     return parser
@@ -101,8 +101,9 @@ def _dispatch(args: argparse.Namespace) -> ScanResult | IngestResult | FilingPla
             file_anyway=set(args.file_anyway),
         )
     root_env = config["sources"]["transcripts"]["root_env"]
+    started = datetime.fromisoformat(args.scan_started) if args.scan_started else None
     transcript = args.scan_transcript or cycle.scan_transcript(
-        cycle.environment(), Path.cwd(), root_env
+        cycle.environment(), Path.cwd(), root_env, started
     )
     tokens: int | None = None
     if transcript:

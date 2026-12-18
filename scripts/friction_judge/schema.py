@@ -118,6 +118,7 @@ class RunRow(TypedDict, total=False):
     updated_at: str
     conclusion: str
     event: str
+    run_attempt: int
 
 
 class ScriptData(TypedDict, total=False):

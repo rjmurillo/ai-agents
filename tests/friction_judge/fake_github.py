@@ -6,6 +6,7 @@ import json
 from typing import TYPE_CHECKING, NotRequired, TypedDict, Unpack, override
 
 from scripts.friction_judge import cycle
+from scripts.friction_judge.findings import read_findings, write_findings
 from scripts.friction_judge.github_io import GitHub, GitHubError, LabelError
 from scripts.friction_judge.schema import CycleRecord
 from tests.lib.expectations import expect_equal
@@ -160,7 +161,8 @@ class UnlabeledGitHub(FakeGitHub):
                 blocked_by=blocked_by,
                 signal=signal,
             )
-        self.issues[UNLABELED_NUMBER] = {"title": title, "labels": [], "body": ""}
+        body = body_file.read_text(encoding="utf-8")
+        self.issues[UNLABELED_NUMBER] = {"title": title, "labels": [], "body": body}
         raise LabelError(UNLABELED_NUMBER, UNLABELED_FAILURE)
 
     @override
@@ -178,6 +180,13 @@ def secret_file(path: Path) -> Path:
     path.write_text("ledger", encoding="utf-8")
     path.chmod(0o600)
     return path
+
+
+def admit_ledger(run_dir: Path, number: int) -> None:
+    # Record that the scan saw ledger ``number``, as a real scan does.
+    found, meta = read_findings(run_dir / "findings.json")
+    meta["ledger_issue"] = number
+    write_findings(run_dir / "findings.json", found, meta)
 
 
 def ledger_issue(comment: CommentRow | None = None) -> FakeGitHub:

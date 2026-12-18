@@ -67,16 +67,25 @@ def fetch_runs_since(fetch_page: Callable[[int], list[RunRow]], start: datetime)
 
 
 def outlasts_slack(runs: list[RunRow]) -> bool:
-    """Whether any run stayed open longer than ``RUN_COMPLETION_SLACK``.
+    """Whether any first-attempt rated run stayed open longer than ``RUN_COMPLETION_SLACK``.
 
     Such a workflow can have a run that started before the paging horizon and
     finished inside the window, which the read misses. A history without one
     can still miss such a run, but only one that no other read run resembles.
 
+    A re-run keeps its first ``created_at`` and moves ``updated_at``, so a
+    re-run (``run_attempt`` above 1) is not evidence of a long run and is
+    skipped. A cancelled or skipped run never enters the rate, so it is
+    skipped too. A re-run of a run created before the horizon is not read.
+
     Returns:
-        True when a run's completion is more than the slack after its creation.
+        True when such a run completed more than the slack after its creation.
     """
-    return any(completed_at(r) - _created(r) > RUN_COMPLETION_SLACK for r in runs)
+    return any(
+        completed_at(r) - _created(r) > RUN_COMPLETION_SLACK
+        for r in runs
+        if r.get("conclusion") in RATED_CONCLUSIONS and int(r.get("run_attempt") or 1) == 1
+    )
 
 
 def runs_for_failing_workflows(

@@ -182,3 +182,34 @@ def test_home_shapes_are_replaced(text: str, expected: str) -> None:
 
 def test_the_ledger_body_carries_an_identity_marker() -> None:
     expect_equal(identity_marker(cycle.LEDGER_BODY), cycle.LEDGER_MARKER)
+
+
+def test_an_unreadable_candidate_keeps_its_number_for_a_checked_retry(tmp_path: Path) -> None:
+    body = tmp_path / "body.md"
+    body.write_text(f"{MARKER}\nci fails\n", encoding="utf-8")
+    run = RecordingRunner(
+        {
+            "new_issue.py": (3, TIMED_OUT),
+            "get_issue_context.py": (3, {"Success": False, "Error": "api down"}),
+        }
+    )
+    with pytest.raises(LabelError) as caught:
+        _new_issue(_github(run), body, ["friction"])
+    expect_equal(caught.value.number, 77)
+
+
+@pytest.mark.parametrize(("candidate_body", "labeled"), [(MARKER, True), ("other", False)])
+def test_label_owned_labels_only_an_issue_with_the_marker(
+    candidate_body: str, *, labeled: bool
+) -> None:
+    run = RecordingRunner(
+        {"get_issue_context.py": _ok({"body": candidate_body}), "set_issue_labels.py": _ok({})}
+    )
+    gh = _github(run)
+    if labeled:
+        gh.label_owned(77, MARKER, ["friction"])
+    else:
+        with pytest.raises(GitHubError, match="not labeled"):
+            gh.label_owned(77, MARKER, ["friction"])
+    scripts = [Path(call[1]).name for call in run.calls]
+    expect_equal("set_issue_labels.py" in scripts, labeled)

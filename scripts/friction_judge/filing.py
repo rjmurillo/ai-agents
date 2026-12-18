@@ -14,6 +14,7 @@ from scripts.friction_judge.findings import (
     KEY_MARKER_RE,
     issue_body,
     issue_title,
+    key_marker,
     read_findings,
 )
 from scripts.friction_judge.github_io import LabelError
@@ -135,7 +136,7 @@ class Filer:
         # An issue an earlier pass created but could not label is outside the
         # label-based queue. Label it before the filer treats its key as done.
         for key, number in sorted(self.plan["unlabeled"].items()):
-            self.gh.set_labels(number, [self.config["label"]])
+            self.gh.label_owned(number, key_marker(key), [self.config["label"]])
             del self.plan["unlabeled"][key]
 
     def _file_or_hold(self, finding: Finding) -> None:

@@ -119,8 +119,11 @@ it does not fail the cycle.
   from this run's own transcript. With no transcript on the host, the record
   stores `scan_tokens: null` and `token_check: scan_cost_unmeasured`, and the
   token rule cannot abort that cycle. Pass `--scan-transcript PATH` when the
-  transcript lives elsewhere. A transcript with no usage row after
-  `--scan-started` also counts as unmeasured, not as zero.
+  transcript lives elsewhere. Without it, `record` charges the one transcript
+  for the working directory written since `--scan-started`. When two or more
+  were written, another session shares the checkout, so the cost is recorded
+  as unmeasured instead of charging that session's usage. A transcript with
+  no usage row after `--scan-started` also counts as unmeasured, not as zero.
 - **Source outage.** A source that was unavailable in the latest cycles reads
   again from the start of the first cycle it missed, within `window.max_hours`.
   A short outage leaves no gap in that source.
@@ -128,6 +131,9 @@ it does not fail the cycle.
   created, labels any it created without a label, and files no issue twice.
   Re-run `record` after a GitHub failure: when the ledger already holds this
   run's record, it returns that decision and posts no second record.
+  `record` writes only to the ledger that `scan` saw, or to a ledger this run
+  created. When the open ledger changed in between (an abort recovery closed
+  it), `record` exits 1 and writes nothing; start a new run.
 
 ## One cycle
 

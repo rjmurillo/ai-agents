@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -17,6 +19,7 @@ from tests.friction_judge.fake_github import (
     LEDGER_TITLE,
     FakeGitHub,
     UnlabeledGitHub,
+    admit_ledger,
     cycle_record,
     ledger_issue,
     secret_file,
@@ -166,6 +169,7 @@ def test_record_files_one_abort_issue(run_dir: Path) -> None:
         decision={"action": "continue", "cadence_minutes": 360, "reason": "no rule fired"},
     )
     gh.comments[number] = [{"author": "judge", "body": ledger.render_record(prior)}]
+    admit_ledger(run_dir, int(number))
     cycle.file_findings(CONFIG, gh, run_dir, dry_run=False, duplicates={}, file_anyway=set())
     result = cycle.record(CONFIG, gh, run_dir, scan_tokens=ABORT_TOKENS, now=NOW)
     expect_equal(result["decision"]["action"], "abort")
@@ -268,3 +272,32 @@ def test_run_dir_must_be_outside_the_repo_and_empty(tmp_path: Path) -> None:
 def test_a_host_without_transcripts_has_no_scan_transcript(tmp_path: Path) -> None:
     found = cycle.scan_transcript({"ROOT": str(tmp_path)}, tmp_path / "repo", "ROOT")
     expect(found is None, f"found a transcript at {found}")
+
+
+def test_only_one_transcript_written_since_the_start_is_charged(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    folder = tmp_path / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(repo))
+    folder.mkdir(parents=True)
+    (folder / "old.jsonl").write_text("{}\n", encoding="utf-8")
+    os.utime(folder / "old.jsonl", (0, 0))
+    started = datetime.fromtimestamp(1, UTC)
+    (folder / "mine.jsonl").write_text("{}\n", encoding="utf-8")
+    found = cycle.scan_transcript({"ROOT": str(tmp_path)}, repo, "ROOT", started)
+    expect_equal(found, folder / "mine.jsonl")
+    (folder / "other.jsonl").write_text("{}\n", encoding="utf-8")
+    shared = cycle.scan_transcript({"ROOT": str(tmp_path)}, repo, "ROOT", started)
+    expect(shared is None, "a checkout shared by two sessions charged one of them")
+
+
+@pytest.mark.parametrize("scanned", [LEDGER_ISSUE, None])
+def test_record_refuses_a_ledger_that_changed_since_scan(
+    run_dir: Path, scanned: int | None
+) -> None:
+    gh = FakeGitHub() if scanned else ledger_issue()
+    if scanned:
+        admit_ledger(run_dir, scanned)
+    cycle.file_findings(CONFIG, gh, run_dir, dry_run=False, duplicates={}, file_anyway=set())
+    with pytest.raises(cycle.CycleError, match="ledger changed") as caught:
+        cycle.record(CONFIG, gh, run_dir, scan_tokens=1, now=NOW)
+    expect_equal(caught.value.code, ABORT_EXIT)
+    expect_equal(gh.comments, {})

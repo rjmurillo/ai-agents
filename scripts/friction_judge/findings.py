@@ -20,6 +20,17 @@ if TYPE_CHECKING:
 FRICTION_CLASSES = ("agent-prior-run", "agent-tool", "agent-requirements", "model-provider")
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9:._-]{2,119}$")
 KEY_MARKER_RE = re.compile(r"<!-- friction-key: ([a-z0-9][a-z0-9:._-]{2,119}) -->")
+
+
+def key_marker(key: str) -> str:
+    """The ``friction-key`` marker line an issue body carries for ``key``.
+
+    Returns:
+        The HTML comment that ``KEY_MARKER_RE`` reads back.
+    """
+    return f"<!-- friction-key: {key} -->"
+
+
 MAX_IDS = 20
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 # A user home directory names the person who ran the agent. Issues are public.
@@ -207,7 +218,7 @@ def issue_body(finding: Finding, window: tuple[str, str]) -> str:
     cost = finding.cost
     value = int(cost.value) if float(cost.value).is_integer() else round(cost.value, 3)
     lines = [
-        f"<!-- friction-key: {finding.key} -->",
+        key_marker(finding.key),
         f"Friction class: `{finding.friction_class}`. Source: `{finding.source}`.",
         f"Scan window: {window[0]} to {window[1]}.",
         "",

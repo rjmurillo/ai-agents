@@ -299,20 +299,28 @@ def file_findings(
     return filer.plan
 
 
-def scan_transcript(env: Mapping[str, str], cwd: Path, root_env: str) -> Path | None:
-    """The newest session transcript for ``cwd``: the run that is recording its own cost.
+def scan_transcript(
+    env: Mapping[str, str], cwd: Path, root_env: str, since: datetime | None = None
+) -> Path | None:
+    """This run's session transcript for ``cwd``, when it can be told apart from others.
 
-    A host that keeps no transcripts (for example a container) has none. The
-    cycle then records its scan cost as unmeasured instead of failing.
+    A host that keeps no transcripts (for example a container) has none. With
+    ``since``, the transcript is the one file written at or after the cycle
+    start. When two or more were, another session shares this checkout and
+    its usage would be charged to this cycle, so none is returned. The cycle
+    then records its scan cost as unmeasured instead of using a wrong one.
 
     Returns:
-        The path of the most recently changed ``*.jsonl`` file, or None.
+        The transcript path, or None.
     """
     root = env.get(root_env, "").strip() or str(Path.home() / ".claude")
     folder = Path(root) / "projects" / _SLUG_UNSAFE.sub("-", str(cwd))
     files = (
         sorted(folder.glob("*.jsonl"), key=lambda p: p.stat().st_mtime) if folder.is_dir() else []
     )
+    if since is not None:
+        files = [f for f in files if f.stat().st_mtime >= since.timestamp()]
+        return files[0] if len(files) == 1 else None
     return files[-1] if files else None
 
 
@@ -352,12 +360,12 @@ def _write_ledger(
 
 
 def _create_ledger(config: Config, gh: GitHub, run_dir: Path) -> int:
-    # A ledger an earlier call of this run created without its label is labeled, not made again.
+    # ledger.json keeps the number of a ledger this run created. A retry labels it, not a new one.
     pending = run_dir / "ledger.json"
     label = config["ledger"]["label"]
     if pending.is_file():
         number = int(json.loads(pending.read_text(encoding="utf-8"))["number"])
-        gh.set_labels(number, [label])
+        gh.label_owned(number, LEDGER_MARKER, [label])
         return number
     try:
         created = gh.new_issue(
@@ -370,6 +378,7 @@ def _create_ledger(config: Config, gh: GitHub, run_dir: Path) -> int:
     except LabelError as exc:
         private_file(pending, json.dumps({"number": exc.number}) + "\n")
         raise
+    private_file(pending, json.dumps({"number": int(created["number"])}) + "\n")
     return int(created["number"])
 
 
@@ -395,11 +404,30 @@ def record(
         raise CycleError(message, 3) from exc
 
 
+def _check_ledger(run_dir: Path, found_ledger: tuple[int, str] | None) -> None:
+    # Record writes only to the ledger this run scanned against, or to one this run created.
+    scanned = read_findings(run_dir / "findings.json")[1].get("ledger_issue")
+    pending = run_dir / "ledger.json"
+    admitted = scanned
+    if admitted is None and pending.is_file():
+        admitted = int(json.loads(pending.read_text(encoding="utf-8"))["number"])
+    found = found_ledger[0] if found_ledger else None
+    # A ledger this run created but could not label is not found by label yet.
+    created_here = scanned is None and found is None and pending.is_file()
+    if found != admitted and not created_here:
+        message = (
+            f"the open ledger is #{found}, but this run scanned against #{admitted}; "
+            "the ledger changed, so start a new run instead of recording this one"
+        )
+        raise CycleError(message, 1)
+
+
 def _commit(
     config: Config, gh: GitHub, run_dir: Path, current: CycleRecord, *, dry_run: bool
 ) -> CycleRecord:
     # Decide the cadence and write the record once per run. A retry returns the committed one.
     found_ledger = find_ledger(gh, config)
+    _check_ledger(run_dir, found_ledger)
     history = ledger_history(gh, found_ledger)
     committed = _committed(history, current)
     if found_ledger and committed and not dry_run:

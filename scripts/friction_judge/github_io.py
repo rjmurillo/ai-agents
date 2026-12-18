@@ -164,8 +164,9 @@ class GitHub:
 
         Raises:
             LabelError: The issue exists but the labels did not apply:
-                ``set_labels`` failed, or the create timed out after GitHub made
-                this issue, checked by its marker.
+                ``set_labels`` failed, or the create timed out and the candidate
+                carries the marker or its body could not be read. A retry
+                passes the number to ``label_owned``.
             GitHubError: No issue was created, or a timeout candidate does not
                 carry the marker and so cannot be shown to be this issue.
         """
@@ -190,7 +191,13 @@ class GitHub:
                 raise
             number = int(candidate["number"])
             marker = identity_marker(scrubbed.read_text(encoding="utf-8"))
-            if marker is None or marker not in self.issue_body(number):
+            try:
+                owned = marker is not None and marker in self.issue_body(number)
+            except GitHubError as read_exc:
+                # Keep the number. The retry checks the marker before it labels.
+                message = f"issue #{number} may be this issue; its body is unread: {read_exc}"
+                raise LabelError(number, message) from exc
+            if not owned:
                 message = (
                     f"{exc}; candidate issue #{number} has the same title but not this "
                     "issue's marker, so it is not reused. Check it before a retry."
@@ -201,6 +208,20 @@ class GitHub:
         if labels:
             self.set_labels(int(created["number"]), labels)
         return created
+
+    def label_owned(self, number: int, marker: str, labels: Sequence[str]) -> None:
+        """Label an issue an earlier pass created, after checking it carries ``marker``.
+
+        A retry uses this for an issue number it kept: a timeout candidate can
+        be unverified, and labeling an unrelated issue would mark it as filed.
+
+        Raises:
+            GitHubError: The issue body does not carry ``marker``.
+        """
+        if marker not in self.issue_body(number):
+            message = f"issue #{number} does not carry {marker}; it is not labeled or reused"
+            raise GitHubError(message)
+        self.set_labels(number, labels)
 
     def set_labels(self, number: int, labels: Sequence[str]) -> None:
         """Apply ``labels`` to an existing issue. A missing label is created.

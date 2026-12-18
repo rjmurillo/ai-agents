@@ -16,6 +16,7 @@ from tests.friction_judge.fake_github import (
     UNLABELED_NUMBER,
     FakeGitHub,
     UnlabeledGitHub,
+    admit_ledger,
     cycle_record,
     ledger_issue,
     secret_file,
@@ -123,6 +124,7 @@ def _ledger_with_cheap_prior(gh: FakeGitHub, run_dir: Path) -> int:
         decision={"action": "continue", "cadence_minutes": 360, "reason": "no rule fired"},
     )
     gh.comments[number] = [{"author": "judge", "body": ledger.render_record(prior)}]
+    admit_ledger(run_dir, int(number))
     return int(number)
 
 
