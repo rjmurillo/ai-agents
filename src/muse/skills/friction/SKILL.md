@@ -1,7 +1,7 @@
 ---
 name: friction
 version: 1.0.0
-description: "Friction issue schema v1, filing gate, native-state rule, label map. Use for \"file a friction issue\", \"friction issue schema\", or \"read friction issue state\". Do NOT use for a DX audit (use dx-review)."
+description: "File and read friction issues: schema v1, filing gate, native state. Use for \"file a friction issue\" or \"read friction issue state\"."
 license: MIT
 metadata:
   routing:
@@ -13,6 +13,7 @@ metadata:
       - file friction issue
       - friction issue schema
       - friction filing gate
+      - read friction issue state
 ---
 
 # friction
@@ -44,7 +45,7 @@ read_state.py --issue N                       prints {"state","blocked_by","labe
 ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/friction/scripts/validate_issue.py --body-file body.md; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 ```
 
-`gh_runner.py` is the shared helper that runs the github skill's issue scripts through the same launcher. Swap `validate_issue.py --body-file body.md` for `file_issue.py --title "..." --body-file body.md --blocked-by 5` or `read_state.py --issue 123`. Write every argument inside the locator, before its closing `; fi`. Exit codes: 0 ok, 1 logic or invalid, 2 config or usage, 3 external.
+`gh_runner.py` is the shared helper that runs the github skill's issue scripts through the same launcher. Swap `validate_issue.py --body-file body.md` for `file_issue.py --title "..." --body-file body.md --blocked-by 5` or `read_state.py --issue 7`. Write every argument inside the locator, before its closing `; fi`. Exit codes: 0 ok, 1 logic or invalid, 2 config or usage, 3 external.
 
 ## Process
 
@@ -96,7 +97,7 @@ Scan window: <ISO-8601> to <ISO-8601>.
 - `failed_runs`, `total_runs`, and `failure_rate` may all read `unmeasured`, only with `cost: unmeasured`. All three or none. Otherwise `failure_rate` equals the two counts, `pct = round(100*failed/total)` with 0 or 1 decimal, `failed <= total`, `total > 0`.
 - `total_runs` is the canonical key that new filings write. The validator also reads `completed_runs` as an alias for it, only when the body has no `total_runs` line.
 - Evidence needs at least one more line beyond those three.
-- Other sections and lines are allowed (`## Scorer verdict`, a footer, `<!-- friction-key: ... -->`). A section runs to the next `## ` heading.
+- Other sections and lines are allowed (`## Scorer verdict`, a footer, `<!-- friction-key: ... -->`). A section runs to the next level-2 heading.
 
 Fix targets, one per issue:
 
@@ -125,11 +126,11 @@ Standing rule (Richard, 2026-12-17, factory-wide): when work has a prerequisite 
 
 | Need | Mechanism |
 |---|---|
-| Blocked by another issue | dependency: `set_issue_relationship.py --issue N --relation blocked-by --target M` (github skill, `scripts/issue/`) |
+| Blocked by another issue | dependency: `set_issue_relationship.py --issue N --relation blocked-by --target M` (github skill, issue scripts) |
 | Split into child work | sub-issue: `--relation sub-issue` |
 | Any other state | a label from the map above. When a needed state has no label, add one to this map first. |
 
-Blocked is never a label or a comment. The validator rejects a line such as `Blocked by #123` and an HTML comment line holding `blocked`, `attempt`, or `state`, with: use the native relationship (`--blocked-by`) or a label. The identity line `<!-- friction-key: ... -->` stays allowed.
+Blocked is never a label or a comment. The validator rejects a line such as `Blocked by #<number>` and an HTML comment line holding `blocked`, `attempt`, or `state`, with: use the native relationship (`--blocked-by`) or a label. The identity line `<!-- friction-key: ... -->` stays allowed.
 
 ## Read state
 
