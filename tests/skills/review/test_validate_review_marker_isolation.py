@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
 import pytest
+from validate_review_marker import isolation_channels, main
 
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -15,9 +15,6 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = (
     REPO_ROOT / "src" / "claude" / "skills" / "review" / "scripts" / "validate_review_marker.py"
 )
-sys.path.insert(0, str(SCRIPT.parent))
-
-from validate_review_marker import isolation_channels, main
 
 ALLOWED = ("Read", "Grep", "Glob")
 EXIT_UNKNOWN = 2
