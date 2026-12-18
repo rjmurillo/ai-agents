@@ -247,7 +247,8 @@ def test_the_first_line_still_has_to_be_a_target() -> None:
 
 
 @pytest.mark.parametrize(
-    ("failed", "total"), [("+7", "7"), ("7", "0_7"), ("7", "1_000"), ("7", " 7"), ("7", "7.0")]
+    ("failed", "total"),
+    [("+7", "7"), ("7", "0_7"), ("7", "1_000"), ("7", " 7"), ("7", "7.0"), ("7", "1" + "0" * 25)],
 )
 def test_counts_must_be_plain_digits_the_factory_can_read(failed: str, total: str) -> None:
     evidence = (
@@ -259,3 +260,15 @@ def test_counts_must_be_plain_digits_the_factory_can_read(failed: str, total: st
     )
     errors = _errors(build(evidence=evidence))
     expect(_has_error(errors, "in plain digits"), str(errors))
+
+
+def test_a_25_digit_count_the_factory_reads_still_passes() -> None:
+    total = "1" + "0" * 24
+    evidence = (
+        "## Evidence\n\n"
+        "- failed_runs: 1\n"
+        f"- total_runs: {total}\n"
+        f"- failure_rate: 1/{total} (0%)\n"
+        "- trace: abc123\n"
+    )
+    expect_equal(validate_issue.validate(build(evidence=evidence)).errors, [])

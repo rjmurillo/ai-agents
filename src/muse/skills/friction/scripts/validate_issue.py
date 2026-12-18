@@ -62,8 +62,9 @@ _ISSUE_REF = r"(?:#\d+|https?://\S+/(?:issues|pull)/\d+)"
 _BLOCKER_PROSE = re.compile(
     rf"^\s*[-*]?\s*(blocked by|depends on|blocking|blocks)\b[^\n]*{_ISSUE_REF}", re.IGNORECASE
 )
-# The count syntax both this gate and the factory parser read: plain digits.
-_DIGITS = re.compile(r"\d+")
+# The count syntax both this gate and the factory parser read: plain digits, at most 25,
+# the longest count the factory's whole-number pattern reads.
+_DIGITS = re.compile(r"\d{1,25}")
 _HTML_STATE = re.compile(r"blocked|attempt|state", re.IGNORECASE)
 # One comment span, across lines. An unterminated opener runs to the end of the body, as a renderer reads it.
 _HTML_COMMENT = re.compile(r"<!--(.*?)(-->|\Z)", re.DOTALL)
