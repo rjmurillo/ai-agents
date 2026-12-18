@@ -104,7 +104,7 @@ def counts(**fields: float | None) -> Counts:
         "opened_7d": 3,
         "closed_7d": 3,
         "median_age_days": 5.0,
-        "v070": 2,
+        "release": 2,
     }
     base.update(cast("Counts", fields))
     return base
@@ -181,7 +181,7 @@ def test_report_builds_the_health_line_and_counts() -> None:
         "median_age_days=4.0 v0.7.0=2 DRIFT=growing_queue",
     )
     expect_equal(result["drift"], ["growing_queue"])
-    expect_equal(result["counts"]["v070"], 2)
+    expect_equal(result["counts"]["release"], 2)
     expect_equal(result["generated_at"], "2026-12-18T16:30:00Z")
 
 
@@ -228,7 +228,7 @@ def test_a_truncated_list_prints_as_a_lower_bound() -> None:
     queue.truncated = {"open"}
     result = queue_health.report(queue.github(), NOW)
     expect(result["truncated"]["open"], "the open list was not flagged truncated")
-    expect(not result["truncated"]["v070"], "the release list was flagged truncated")
+    expect(not result["truncated"]["release"], "the release list was flagged truncated")
     expect("open=>=3" in result["health_line"], result["health_line"])
     expect("median_age_days=~5.0" in result["health_line"], result["health_line"])
 
@@ -248,7 +248,13 @@ def test_each_list_reports_its_own_truncation() -> None:
     result = queue_health.report(queue.github(), NOW)
     expect_equal(
         result["truncated"],
-        {"open": False, "unmilestoned": True, "v070": True, "opened_7d": True, "closed_7d": True},
+        {
+            "open": False,
+            "unmilestoned": True,
+            "release": True,
+            "opened_7d": True,
+            "closed_7d": True,
+        },
     )
 
 
@@ -367,7 +373,8 @@ def test_the_queue_command_exits_2_for_an_unreadable_config(
 
 def _config_without(tmp_path: Path, **changes: object) -> Path:
     config = json.loads(cycle.DEFAULT_CONFIG.read_text(encoding="utf-8"))
-    del config["milestone_default"]
+    config.pop("milestone_default")
+    config.pop("release_milestone")
     config.update(changes)
     path = tmp_path / "config.json"
     path.write_text(json.dumps(config), encoding="utf-8")
@@ -395,3 +402,38 @@ def test_a_blank_or_non_string_milestone_default_is_a_config_error(
     path = _config_without(tmp_path, milestone_default=value)
     expect_equal(cli.main(["--config", str(path), "queue"]), 2)
     expect("milestone_default" in capsys.readouterr().err, "stderr misses the config key")
+
+
+def test_the_release_milestone_is_read_from_the_report_argument() -> None:
+    queue = FakeQueue()
+    queue.release = [issue(1), issue(2)]
+    result = queue_health.report(queue.github(), NOW, "v0.8.0")
+    asked = [c[c.index("--milestone") + 1] for c in queue.calls if "--milestone" in c]
+    expect_equal(asked, ["v0.8.0"])
+    expect("v0.8.0=2" in result["health_line"], result["health_line"])
+    expect_equal(result["counts"]["release"], 2)
+
+
+def test_the_cli_passes_the_configured_release_milestone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    queue = FakeQueue()
+    monkeypatch.setattr(cli, "GitHub", lambda _owner, _repo, **_kw: queue.github())
+    path = _config_without(tmp_path, milestone_default="Future", release_milestone="v0.9.0")
+    expect_equal(cli.main(["--config", str(path), "queue"]), 0)
+    asked = [c[c.index("--milestone") + 1] for c in queue.calls if "--milestone" in c]
+    expect_equal(asked, ["v0.9.0"])
+
+
+def test_a_config_without_release_milestone_uses_v070(tmp_path: Path) -> None:
+    config = cycle.load_config(_config_without(tmp_path, milestone_default="Future"))
+    expect_equal(config["release_milestone"], "v0.7.0")
+
+
+@pytest.mark.parametrize("value", ["", "  ", None, 7])
+def test_a_blank_or_non_string_release_milestone_is_a_config_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], value: object
+) -> None:
+    path = _config_without(tmp_path, milestone_default="Future", release_milestone=value)
+    expect_equal(cli.main(["--config", str(path), "queue"]), 2)
+    expect("release_milestone" in capsys.readouterr().err, "stderr misses the config key")

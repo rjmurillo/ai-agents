@@ -1,7 +1,7 @@
 """Queue health: the deterministic half of issue queue governance.
 
 Counts the open issue queue, finds the issues with no milestone, and lists the
-v0.7.0 issues that nobody visibly owns. The scheduled agent does the judgment:
+release-milestone issues that nobody visibly owns. The scheduled agent does the judgment:
 maintainer review, release necessity, and thread ownership. This module reads
 GitHub only through ``GitHub.call`` (the github skill scripts), never raw ``gh``.
 
@@ -9,7 +9,7 @@ Every list the module reads carries a ``truncated`` flag from ``list_issues.py``
 A truncated list holds a lower bound, never an exact count. The health line marks
 it with ``>=``, and ``truncated`` in the report names the list.
 
-An orphan candidate is a v0.7.0 open issue with no assignee and no open pull
+An orphan candidate is an open issue in the release milestone with no assignee and no open pull
 request that claims it with a closing keyword (``check_existing_pr_for_issue.py``
 rules). A candidate is not proof of an orphan: an agent thread or a workstream can
 own an issue without either signal. The scheduled agent checks those.
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from scripts.friction_judge.github_io import GitHub
     from scripts.friction_judge.schema import IssueRow
 
-RELEASE_MILESTONE = "v0.7.0"
+DEFAULT_RELEASE_MILESTONE = "v0.7.0"
 WINDOW_DAYS = 7
 LIST_LIMIT = "1000"
 DRIFT_GROWING = "growing_queue"
@@ -44,7 +44,7 @@ class Counts(TypedDict):
     opened_7d: int
     closed_7d: int
     median_age_days: float | None
-    v070: int
+    release: int
 
 
 class IssueRef(TypedDict):
@@ -154,7 +154,11 @@ def _age_text(age: float | None, *, approximate: bool) -> str:
 
 
 def health_line(
-    now: datetime, counts: Counts, truncated: dict[str, bool], findings: list[str]
+    now: datetime,
+    counts: Counts,
+    truncated: dict[str, bool],
+    findings: list[str],
+    release_milestone: str = DEFAULT_RELEASE_MILESTONE,
 ) -> str:
     """One line: ``queue 2026-12-18T16:30Z: open=209 unmilestoned=0 ...``.
 
@@ -171,7 +175,7 @@ def health_line(
         f"opened_7d={_bound(counts['opened_7d'], truncated=truncated['opened_7d'])}",
         f"closed_7d={_bound(counts['closed_7d'], truncated=truncated['closed_7d'])}",
         f"median_age_days={age_text}",
-        f"{RELEASE_MILESTONE}={_bound(counts['v070'], truncated=truncated['v070'])}",
+        f"{release_milestone}={_bound(counts['release'], truncated=truncated['release'])}",
     ]
     line = f"queue {now.astimezone(UTC).strftime('%Y-%m-%dT%H:%MZ')}: {' '.join(fields)}"
     if findings:
@@ -179,24 +183,27 @@ def health_line(
     return line
 
 
-def _reads(gh: GitHub, now: datetime) -> dict[str, Listing]:
+def _reads(gh: GitHub, now: datetime, release_milestone: str) -> dict[str, Listing]:
     since = _stamp(now - timedelta(days=WINDOW_DAYS))
     queries = {
         "open": ("--state", "open"),
         "unmilestoned": ("--search", "is:issue is:open no:milestone"),
-        "release": ("--state", "open", "--milestone", RELEASE_MILESTONE),
+        "release": ("--state", "open", "--milestone", release_milestone),
         "opened": ("--state", "all", "--search", f"is:issue created:>={since}"),
         "closed": ("--state", "all", "--search", f"is:issue closed:>={since}"),
     }
     return {name: _read(gh, *args) for name, args in queries.items()}
 
 
-def report(gh: GitHub, now: datetime) -> QueueReport:
+def report(
+    gh: GitHub, now: datetime, release_milestone: str = DEFAULT_RELEASE_MILESTONE
+) -> QueueReport:
     """Read the queue and build the report.
 
     Args:
         gh: The GitHub client.
         now: The clock. Tests inject it; the CLI passes the current time.
+        release_milestone: The release milestone to count, from ``config.json``.
 
     Returns:
         The health line, the counts, the truncation flags, the drift findings,
@@ -207,7 +214,7 @@ def report(gh: GitHub, now: datetime) -> QueueReport:
             authentication failure (ADR-035), else 3.
     """
     try:
-        lists = _reads(gh, now)
+        lists = _reads(gh, now, release_milestone)
         orphans = orphan_candidates(gh, lists["release"].issues)
     except GitHubError as exc:
         message = f"GitHub failed while reading the queue: {exc}"
@@ -218,19 +225,19 @@ def report(gh: GitHub, now: datetime) -> QueueReport:
         "opened_7d": lists["opened"].size,
         "closed_7d": lists["closed"].size,
         "median_age_days": median_age_days(lists["open"].issues, now),
-        "v070": lists["release"].size,
+        "release": lists["release"].size,
     }
     truncated = {
         "open": lists["open"].truncated,
         "unmilestoned": lists["unmilestoned"].truncated,
-        "v070": lists["release"].truncated,
+        "release": lists["release"].truncated,
         "opened_7d": lists["opened"].truncated,
         "closed_7d": lists["closed"].truncated,
     }
     findings = drift(counts, closed_truncated=truncated["closed_7d"])
     return {
         "generated_at": _stamp(now),
-        "health_line": health_line(now, counts, truncated, findings),
+        "health_line": health_line(now, counts, truncated, findings, release_milestone),
         "counts": counts,
         "truncated": truncated,
         "drift": findings,

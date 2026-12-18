@@ -96,7 +96,7 @@ def _dispatch(
     )
     now = datetime.now(UTC)
     if args.command == "queue":
-        return queue_health.report(gh, now)
+        return queue_health.report(gh, now, config["release_milestone"])
     if args.command == "scan":
         env = cycle.environment()
         return cycle.scan(config, gh, cycle.prepare_run_dir(args.run_dir), now, env)

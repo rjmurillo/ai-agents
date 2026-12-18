@@ -193,7 +193,7 @@ does the counting. The scheduled agent does the judgment.
    issues, held continuously.
 2. **Milestone at intake.** Every issue the judge files carries its milestone at
    creation: findings, the abort issue, and the ledger. `milestone_default` in
-   `config.json` names it (`Future`). The judge cannot prove release necessity,
+   `config.json` names it (`Future`); `release_milestone` names the release milestone. The judge cannot prove release necessity,
    so it never files into `v0.7.0`. `new_issue.py --milestone` checks the title
    before it creates anything.
 3. **Orphan check.** A `v0.7.0` open issue that no workstream or thread owns is
@@ -239,9 +239,10 @@ The command is read-only. It reads GitHub through the github skill scripts and
 prints one JSON object: `health_line`, `counts`, `truncated`, `drift`,
 `unmilestoned` (number, url), and `orphan_candidates` (number, url). The
 report leaves out issue titles: a title is untrusted text. Exit codes follow ADR-035: 0 success (drift included), 2 unreadable
-config, 3 GitHub failed.
+config, 3 GitHub failed, 4 GitHub rejected the credentials.
 
-An orphan candidate is a `v0.7.0` open issue with no assignee and no open pull
+An orphan candidate is an open issue in the release milestone (`release_milestone` in
+`config.json`, `v0.7.0` now) with no assignee and no open pull
 request that claims it with a closing keyword (the rules of
 `check_existing_pr_for_issue.py`). A candidate is a lead, not proof: a T3 thread
 or a workstream can own an issue with neither signal.
@@ -261,7 +262,7 @@ That line is the live output of 2026-12-18T16:11Z. Fields:
 | `opened_7d` | search `is:issue created:>=<now minus 7 days>`, any state |
 | `closed_7d` | search `is:issue closed:>=<now minus 7 days>`, any state |
 | `median_age_days` | median of `now - createdAt` over the open issues |
-| `v0.7.0` | open issues in milestone `v0.7.0` |
+| `<release_milestone>` (`v0.7.0` now) | open issues in the milestone `release_milestone` names in `config.json`; the JSON counts key is `release` |
 
 `DRIFT=` appears only when a drift finding fires:
 

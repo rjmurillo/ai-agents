@@ -84,6 +84,7 @@ class Config(TypedDict):
     repo: RepoConfig
     label: str
     milestone_default: str
+    release_milestone: str
     ledger: LedgerConfig
     cadence: CadenceConfig
     window: WindowConfig
