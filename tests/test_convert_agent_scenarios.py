@@ -320,13 +320,13 @@ def test_check_fails_on_changed_line_endings(
 
 
 def _is_gate_input(path: str) -> bool:
-    """Check whether the gate and the runner read *path*.
+    """Check whether the gate reads *path*.
 
     Returns:
-        True for `<agent>/split.json` and the top-level `owner-read.json`.
+        True for `<agent>/split.json`.
     """
     agent, _, rest = path.partition("/")
-    return path == "owner-read.json" or (bool(agent) and rest == "split.json")
+    return bool(agent) and rest == "split.json"
 
 
 def test_check_ignores_the_split_file_directly_under_an_agent(
