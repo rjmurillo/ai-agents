@@ -145,7 +145,7 @@ class HubRow(TypedDict, total=False):
     """One ClickHouse row. Every query selects a subset of these columns."""
 
     client_status: int | str
-    status: int | str
+    statuses: list[int | str]
     provider: str
     msg_class: str
     sample: str

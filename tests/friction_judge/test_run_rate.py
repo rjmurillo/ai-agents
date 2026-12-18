@@ -40,7 +40,7 @@ class _Answers:
 def _error_row(provider: str, n: int = 12) -> HubRow:
     return {
         "client_status": 502,
-        "status": 502,
+        "statuses": [502],
         "provider": provider,
         "msg_class": "bad gateway",
         "sample": "",

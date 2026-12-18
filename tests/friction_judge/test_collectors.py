@@ -94,7 +94,7 @@ def test_error_cluster_becomes_provider_finding() -> None:
         [
             {
                 "client_status": 503,
-                "status": 0,
+                "statuses": [0],
                 "provider": "",
                 "msg_class": "auth_unavailable: no auth available",
                 "sample": "auth_unavailable: no auth available (credit balance is too low)",
@@ -123,7 +123,7 @@ def test_error_class_is_redacted_before_it_reaches_an_issue() -> None:
     secret = "ghp_" + "c" * 36
     row: HubRow = {
         "client_status": 401,
-        "status": 401,
+        "statuses": [401],
         "provider": "codex",
         "msg_class": f"bad token {secret}",
         "sample": "",

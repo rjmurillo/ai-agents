@@ -79,7 +79,7 @@ class _GrowingHub:
     def _error_row(self) -> HubRow:
         return {
             "client_status": 502,
-            "status": 502,
+            "statuses": [502],
             "provider": self.provider,
             "msg_class": "bad gateway",
             "sample": "",

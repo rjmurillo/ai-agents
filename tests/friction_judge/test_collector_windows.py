@@ -299,7 +299,7 @@ TOTALS = {"codex": 100}
 def _error_row(msg_class: str, provider: str = "codex") -> HubRow:
     return {
         "client_status": 500,
-        "status": 500,
+        "statuses": [500],
         "provider": provider,
         "msg_class": msg_class,
         "sample": "",

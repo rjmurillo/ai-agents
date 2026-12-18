@@ -9,13 +9,14 @@ requires. The judge creates nothing when one body fails.
 from __future__ import annotations
 
 import runpy
+from collections import Counter
 from functools import cache
 from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from scripts.friction_judge.github_io import REPO_ROOT
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
 
 VALIDATOR_PATH = (
     REPO_ROOT / "src" / "claude" / "skills" / "friction" / "scripts" / "validate_issue.py"
@@ -99,5 +100,24 @@ def gate(bodies: Mapping[str, str]) -> None:
     """
     results = {key: check_body(body) for key, body in bodies.items()}
     problems = {key: r.errors for key, r in results.items() if not r.valid}
+    if problems:
+        raise FilingGateError(problems)
+
+
+def refuse_duplicate_keys(keys: Iterable[str]) -> None:
+    """Refuse a plan in which two findings share one key.
+
+    The key is the identity of an issue. Two findings with one key would file two
+    issues with one ``friction-key`` marker, and every later cycle would see one
+    of them as the duplicate of the other.
+
+    Raises:
+        FilingGateError: A key appears more than once. Nothing is created.
+    """
+    problems = {
+        key: [f"key appears {count} times in findings.json, one issue per key"]
+        for key, count in Counter(keys).items()
+        if count > 1
+    }
     if problems:
         raise FilingGateError(problems)

@@ -163,10 +163,15 @@ def _iso(value: str) -> str:
 
 Query: TypeAlias = "Callable[[str], list[HubRow]]"
 
+# One cluster per finding key: client status, provider, and error class. The upstream
+# statuses of a cluster are listed, not grouped on, so two clusters never share a key.
+# An error with no message has no class, and the key then falls back to its status
+# (see ``error_findings``), so each such status stays a group of its own.
 _ERROR_SQL = """
-    SELECT client_status, status, provider,
+    SELECT client_status, provider,
       replaceRegexpAll(lower(trimBoth(splitByChar('(', msg)[1])), '[0-9]+', '#') AS msg_class,
-      any(msg) AS sample, count() AS n, uniqExact(session_id) AS sessions,
+      groupUniqArray(status) AS statuses, any(msg) AS sample, count() AS n,
+      uniqExact(session_id) AS sessions,
       countIf(attempts = 0) AS never_sent,
       toString(min(ts)) AS first, toString(max(ts)) AS last,
       groupUniqArray(10)(session_id) AS ids, groupUniqArray(5)(requested_model) AS models
@@ -176,7 +181,7 @@ _ERROR_SQL = """
                 '"message":"([^"]{0,400})') AS msg
       FROM hub.requests WHERE is_error = 1 AND {window}
     )
-    GROUP BY client_status, status, provider, msg_class
+    GROUP BY client_status, provider, msg_class, if(msg_class = '', status, 0)
     HAVING n >= {min_count}
     ORDER BY n DESC LIMIT 50"""
 
@@ -256,6 +261,11 @@ def error_rows(query: Query, start: str, end: str, min_count: int) -> list[HubRo
     return query(_bind(_ERROR_SQL, window=_window(start, end), min_count=int(min_count)))
 
 
+def _statuses(row: HubRow) -> list[str]:
+    # The upstream statuses of a cluster, as text, in numeric order.
+    return [str(n) for n in sorted({int(s) for s in row["statuses"]})]
+
+
 def error_findings(rows: list[HubRow], totals: Mapping[str, int]) -> list[Finding]:
     """One finding per error cluster in ``rows`` (from ``error_rows``).
 
@@ -272,7 +282,8 @@ def error_findings(rows: list[HubRow], totals: Mapping[str, int]) -> list[Findin
     findings = []
     for row in rows:
         provider = _clean(row["provider"] or "none")
-        msg_class = _clean(row["msg_class"] or f"status-{row['status']}")
+        statuses = _statuses(row)
+        msg_class = _clean(row["msg_class"] or "status-" + "-".join(statuses))
         key = f"hub:error:{row['client_status']}:{slug(provider, 16)}:{slug(msg_class, 40)}"
         # One line: an error page line such as "Blocked by #1" must not start a body line.
         sample = " ".join(redact_text(row["sample"] or "").split())[:400]
@@ -288,7 +299,8 @@ def error_findings(rows: list[HubRow], totals: Mapping[str, int]) -> list[Findin
                 cost=Cost(unit="failed_requests", value=int(row["n"])),
                 fix_detail=f"{provider} status {row['client_status']}",
                 root_cause=(
-                    f"The hub answered {row['client_status']} (upstream status {row['status']}). "
+                    f"The hub answered {row['client_status']} "
+                    f"(upstream status {', '.join(statuses)}). "
                     f"{never} of {row['n']} requests never reached a provider (attempts = 0). "
                     f"Requested models: {models}. Representative error: `{sample}`"
                 ),

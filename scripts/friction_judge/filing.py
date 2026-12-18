@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, TypedDict
 
-from scripts.friction_judge.filing_gate import gate, required_labels
+from scripts.friction_judge.filing_gate import gate, refuse_duplicate_keys, required_labels
 from scripts.friction_judge.findings import (
     KEY_MARKER_RE,
     issue_body,
@@ -121,9 +121,11 @@ class Filer:
     def run(self) -> None:
         """Decide each finding, gate every body to be filed, then create the issues.
 
-        ``gate`` raises ``FilingGateError`` when a body breaks friction schema v1.
-        No issue is created then.
+        ``refuse_duplicate_keys`` raises ``FilingGateError`` first, when two findings
+        share a key. ``gate`` raises it when a body breaks friction schema v1. No
+        issue is created in either case.
         """
+        refuse_duplicate_keys(f.key for f in self.found)
         if not self.options["dry_run"]:
             self._repair_labels()
         known_keys = (
