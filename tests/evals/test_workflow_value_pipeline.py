@@ -63,7 +63,7 @@ def test_jail_mounts_root_read_only_hides_home_and_tmp_and_binds_only_the_sandbo
     verify("--chdir /sandbox/work" in text)
     writable = [argv[i + 1] for i, word in enumerate(argv) if word == "--bind"]
     verify_equal(writable, ["/sandbox"])
-    verify("--unshare-net" not in argv)
+    verify("--unshare-net" in argv[: argv.index("--")], "the run jail keeps the host network")
 
 
 def test_jail_orders_mounts_so_that_later_ones_show_inside_the_hidden_home(
@@ -82,20 +82,12 @@ def test_jail_orders_mounts_so_that_later_ones_show_inside_the_hidden_home(
     verify(hide < tool < box)
 
 
-def test_jail_shows_a_kept_folder_again_only_when_it_exists(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    # A kept folder sits under a hidden one, so its mount must come later.
+def test_jail_keeps_no_resolver_folder_of_the_host(monkeypatch: pytest.MonkeyPatch):
+    # Rule 4.1: the jail holds no resolver. `/run` is empty, and nothing shows it again.
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
-    kept = tmp_path / "run" / "resolve"
-    kept.mkdir(parents=True)
-    monkeypatch.setattr(wv_jail, "JAIL_HIDDEN", (str(tmp_path / "run"),))
-    monkeypatch.setattr(wv_jail, "JAIL_KEPT", (str(kept), str(tmp_path / "run" / "absent")))
     argv = arms.jail(launch(), Path("/sandbox"), [], home=Path("/home/dev")).argv
-    text = " ".join(argv)
-    verify(f"--ro-bind {kept} {kept}" in text)
-    verify("absent" not in text)
-    verify(argv.index(str(tmp_path / "run")) < argv.index(str(kept)))
+    verify(not hasattr(wv_jail, "JAIL_KEPT"), "the jail still names a kept folder")
+    verify(not any("resolve" in word for word in argv), " ".join(argv))
 
 
 def test_jail_without_bwrap_raises(monkeypatch: pytest.MonkeyPatch):

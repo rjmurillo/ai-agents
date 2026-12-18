@@ -11,7 +11,7 @@ import re
 import time
 from typing import TYPE_CHECKING
 
-from . import wv_arms, wv_capture
+from . import wv_arms, wv_capture, wv_relay
 from .forge import proc
 
 if TYPE_CHECKING:
@@ -27,11 +27,16 @@ def execute(
 ) -> tuple[int | None, bool, float]:
     """Run one launch and save its stream and stderr in `folder`.
 
+    The egress relay of the launch (`launch.relay`) is open for the run and gone after it.
+
     Returns:
         The exit code (None on timeout), whether it timed out, and the wall seconds.
     """
     started = time.monotonic()
-    done = proc.run(launch.argv, cwd, launch.env, limit=int(timeout), stdin_text=launch.stdin or "")
+    with wv_relay.serve(launch.relay):
+        done = proc.run(
+            launch.argv, cwd, launch.env, limit=int(timeout), stdin_text=launch.stdin or ""
+        )
     seconds = round(time.monotonic() - started, 1)
     (folder / "stream.jsonl").write_text(done.stdout, encoding="utf-8")
     (folder / "stderr.txt").write_text(done.stderr, encoding="utf-8")

@@ -26,7 +26,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from . import wv_arms, wv_freeze
+from . import wv_arms, wv_freeze, wv_relay
 from .forge import proc
 from .forge.gh_stub_store import atomic_write
 from .wv_budget import NO_MODEL_OUTPUT, SETUP_FAILED
@@ -228,4 +228,6 @@ def start_errors(paths: StartPaths, cfg: Doc, harnesses: list[str]) -> list[str]
         return [str(exc)]
     if re.search(cfg["isolation_regex"], str(paths.out)):
         return [f"the run folder {paths.out} matches the isolation pattern; pick another folder"]
+    if endpoint := wv_relay.endpoint_errors():
+        return endpoint
     return check_versions(cfg, harnesses) or wv_freeze.stamp(paths.out, paths.protocol, paths.repo)

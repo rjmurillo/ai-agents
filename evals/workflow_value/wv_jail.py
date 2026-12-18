@@ -7,6 +7,7 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
+from . import wv_relay
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
@@ -18,12 +19,15 @@ class JailSpace(NamedTuple):
     """The folders a jailed run sees.
 
     `locked` names folders inside `writable` that the run can read and not change.
+    `relay` names the host folder of the egress relay. The jail mounts it read-only at
+    `wv_relay.JAIL_DIR`, after the empty `/tmp`.
     """
 
     writable: Path | None = None
     chdir: Path | None = None
     home: Path | None = None
     locked: tuple[Path, ...] = ()
+    relay: Path | None = None
 
 
 def _arm_binds(assets: Assets, arm: str) -> list[Path]:
@@ -207,8 +211,6 @@ def check_hidden(paths: list[Path]) -> None:
 # Folders that hold the sockets of host services. A jailed run sees them empty.
 # The paths are data, not temp files, so they are built from parts.
 JAIL_HIDDEN = tuple(str(Path(os.sep, *parts)) for parts in (("tmp",), ("var", "tmp"), ("run",)))
-# The one part of `/run` a run needs: the resolver file that `/etc/resolv.conf` points to.
-JAIL_KEPT = ("/run/systemd/resolve",)
 
 
 def jail_command(
@@ -220,8 +222,9 @@ def jail_command(
     `JAIL_HIDDEN` are replaced by empty ones, so the sockets of host services
     (a container engine, a virtual machine manager, a debugger pipe) are out of
     reach. This holds for sockets that have a path. An abstract unix socket (a name that
-    starts with `@` and has no file) is not hidden when `network` is True, because the jail
-    keeps the network namespace of the host then. `binds` show again, read-only, inside the hidden home. Only
+    starts with `@` and has no file) is hidden only when `network` is False, because the jail
+    then has its own network namespace. A run jail always passes `network=False`. `binds`
+    show again, read-only, inside the hidden home. Only
     `space.writable` (and the new `/tmp`) accepts writes. Each folder in
     `space.locked` is mounted read-only after the writable folder, because a
     later mount wins. The jailed process gets its own session, so it has no
@@ -241,9 +244,8 @@ def jail_command(
     out = [bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
     for path in (str(space.home or Path.home()), *JAIL_HIDDEN):
         out += ["--tmpfs", path]
-    for path in JAIL_KEPT:
-        if Path(path).is_dir():
-            out += ["--ro-bind", path, path]
+    if space.relay is not None:
+        out += ["--ro-bind", str(space.relay), wv_relay.JAIL_DIR]
     for bind in binds:
         out += ["--ro-bind", str(bind), str(bind)]
     if space.writable is not None:
@@ -259,8 +261,11 @@ def jail_command(
 
 
 def jail(launch: Launch, root: Path, binds: list[Path], home: Path | None = None) -> Launch:
-    """Wrap a launch so that it can write only inside `root`. It keeps the network.
+    """Wrap a launch so that it can write only inside `root`. It has no network of its own.
 
+    The jail has its own network namespace (`--unshare-net`) and no resolver. A launch
+    with a relay plan (`launch.relay`) starts behind the in-jail launcher, which is the one
+    route to the provider (ADR-132 rule 4.1). A launch with no plan has no route out.
     The stand-in forge in `root/bin` stays read-only, so a run cannot change the
     program that answers `gh`.
 
@@ -268,5 +273,13 @@ def jail(launch: Launch, root: Path, binds: list[Path], home: Path | None = None
         The launch with the jailed argv.
     """
     locked = tuple(path for path in (root / "bin",) if path.is_dir())
-    space = JailSpace(writable=root, chdir=root / "work", home=home, locked=locked)
-    return launch._replace(argv=jail_command(launch.argv, binds, space))
+    plan = launch.relay
+    space = JailSpace(
+        writable=root,
+        chdir=root / "work",
+        home=home,
+        locked=locked,
+        relay=plan.folder if plan else None,
+    )
+    argv = launch.argv if plan is None else [*plan.prefix(), *launch.argv]
+    return launch._replace(argv=jail_command(argv, binds, space, network=False))

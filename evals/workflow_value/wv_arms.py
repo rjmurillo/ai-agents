@@ -20,8 +20,9 @@ Both harnesses run with their permission prompts off, because no person is
 there to answer them. `jail` is the boundary that makes this safe: it wraps
 the launch in bubblewrap (`bwrap`). Inside the jail the whole filesystem is
 read-only, the caller's home folder and `/tmp` are empty, and only the run's
-sandbox folder is writable. The jail keeps the network, because the provider
-endpoint can be on the loopback interface.
+sandbox folder is writable. The jail has its own network namespace and no resolver.
+Its one route out is the relay of `wv_relay.py` to the provider endpoint, which must
+be plain `http`.
 """
 
 from __future__ import annotations
@@ -37,6 +38,8 @@ from .wv_types import HarnessError
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from .wv_relay import RelayPlan
 
 # `Assets` and `build_assets` live in `wv_assets.py`, the jail in `wv_jail.py`, and the
 # rollout lister in `wv_rollouts.py`. Callers keep reaching them here.
@@ -70,22 +73,32 @@ PASS_THROUGH = ("LANG", "LC_ALL", "TZ", "SSL_CERT_FILE", "SSL_CERT_DIR", "UV_CAC
 
 
 class Launch(NamedTuple):
-    """What to execute for one run."""
+    """What to execute for one run.
+
+    `relay` is the egress plan of the run. `wv_run_exec.execute` holds it open while the
+    process runs, and `jail` starts the process behind its in-jail launcher.
+    """
 
     argv: list[str]
     env: dict[str, str]
     stdin: str | None
     plugin_root: str | None
+    relay: RelayPlan | None = None
 
 
 class RunSpec(NamedTuple):
-    """The values that pick one run of one arm: arm, model, effort, prompt, ssh command."""
+    """The values that pick one run of one arm: arm, model, effort, prompt, ssh command.
+
+    `base_url` is the provider URL the arm receives. It is empty when the arm talks to the
+    registered endpoint itself. A jailed run gets the in-jail relay URL here.
+    """
 
     arm: str
     model: str
     effort: str
     prompt: str
     ssh: str
+    base_url: str = ""
 
 
 def write_gh_launcher(root: Path, python: str) -> None:
@@ -156,6 +169,7 @@ def claude_launch(spec: RunSpec, root: Path, assets: Assets) -> Launch:
     """
     arm = spec.arm
     endpoint, key = provider()
+    endpoint = spec.base_url or endpoint
     config = root / "claude-config"
     config.mkdir(exist_ok=True)
     env = base_env(root, assets, spec.ssh)
@@ -251,6 +265,7 @@ def codex_launch(spec: RunSpec, root: Path, assets: Assets) -> Launch:
     """
     arm = spec.arm
     endpoint, key = provider()
+    endpoint = spec.base_url or endpoint
     codex_home = root / "codex-home"
     codex_home.mkdir(exist_ok=True)
     (codex_home / "config.toml").write_text(
