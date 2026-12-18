@@ -137,7 +137,7 @@ Run axes sequentially. Each axis emits a verdict token (`PASS`, `WARN`, `CRITICA
 
 - local axis 1: Invoke `python3 <assess.py> --target . --changed-only --base "origin/$BASE_BRANCH" --format json` through `skill: "code-qualities-assessment"`. Review generated files through their sources. For rules, skills, agents, or abstractions, see `references/executable-nl-artifacts.md` in that skill.
 - local axis 2: `skill: "technical-writing"`, invoking `python3 <doc_accuracy.py> --target . --diff-base "origin/$BASE_BRANCH" --same-pr --format gate`. Also run it when the `test` skill's `doc_accuracy_trigger.py` says `activate`; see `resources/documentation-findings.md`.
-- local axis 3: follow `resources/golden-principles.md`, invoking `python3 <scan_principles.py> --diff-scope "origin/$BASE_BRANCH" --format json`.
+- local axis 3: follow `resources/golden-principles.md`, invoking `python3 <scan_principles.py> --diff-scope "origin/$BASE_BRANCH" --format json`. A clean result on a non-toolkit repo means no rule applied, not that design was reviewed.
 - local axis 4: follow `resources/taste-lints.md`, invoking `python3 <taste_lints.py> --diff-scope "origin/$BASE_BRANCH" --format json`.
 
 6. **Extract verdict per axis**. Canonical axes end with a line matching `(?m)^\s*(?i:(?:Final\s+)?Verdict):\s*\[?(PASS|WARN|CRITICAL_FAIL|REJECTED|FAIL|NEEDS_REVIEW|NON_COMPLIANT|COMPLIANT|PARTIAL|UNKNOWN)(?![|A-Z_])\]?` (label case-insensitive; tokens case-sensitive uppercase; trailing lookahead rejects template-form lines like `VERDICT: [PASS|WARN|CRITICAL_FAIL]` and token-prefix collisions). Parse them with `extract_verdict` from the verdict library. Normalize local outputs with `adapt_local_axis_verdict`. Record UNKNOWN on missing or unclassified evidence.

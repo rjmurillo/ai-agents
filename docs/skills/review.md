@@ -471,5 +471,6 @@ Cost: `pr-quality` ran under a read-only `allowed-tools` list of five git comman
 - [`analyst`](../agents/analyst.md): the axis that always runs.
 - Source: [`SKILL.md`](../../src/claude/skills/review/SKILL.md)
 - Axis prompts: [`spec-compliance.md`](../../src/claude/skills/review/references/spec-compliance.md)
+- Script purposes and exit codes: [`review-reference-notes.md`](../../src/claude/skills/review/resources/review-reference-notes.md)
 - Folded procedures: [`pr-quality.md`](../../src/claude/skills/review/resources/pr-quality.md), [`security-detection.md`](../../src/claude/skills/review/resources/security-detection.md), [`taste-lints.md`](../../src/claude/skills/review/resources/taste-lints.md), [`golden-principles.md`](../../src/claude/skills/review/resources/golden-principles.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)
