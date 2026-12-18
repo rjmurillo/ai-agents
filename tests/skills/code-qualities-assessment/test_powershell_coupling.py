@@ -189,14 +189,18 @@ def test_psd1_manifest_is_assessed() -> None:
     assert coupling.confidence == 0.6
 
 
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
 def test_invalid_powershell_fails_cli_instead_of_reporting_no_dependencies(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    encoding: str,
 ) -> None:
     """AC2: A syntax error must not become a zero-dependency pass."""
     require_working_pwsh()
     monkeypatch.chdir(tmp_path)
     target = tmp_path / "Invalid.ps1"
-    target.write_text("Import-Module A\nfunction Broken( {\n", encoding="utf-8")
+    target.write_text("Import-Module A\nfunction Broken( {\n", encoding=encoding)
     report = tmp_path / "report.json"
 
     result = _mod.main(["--target", str(target), "--format", "json", "--output", str(report)])
@@ -240,15 +244,21 @@ def test_raw_lines_keep_requires_statements() -> None:
     assert coupling.reasons[0] == "2 import/dependency statements"
 
 
+@pytest.mark.parametrize("prefix", ["", "\ufeff"], ids=["utf8", "utf8-bom"])
 def test_new_powershell_import_regresses_coupling_in_regression_mode(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    prefix: str,
 ) -> None:
     """The gate compares PowerShell coupling base to head like any tuned language."""
     require_working_pwsh()
     _init_repo(tmp_path)
-    _commit(tmp_path, "Tool.ps1", "Write-Output 1\n", "base")
+    header = prefix + "<#\n.SYNOPSIS\nPrints a value.\n#>\n[CmdletBinding()]\nparam()\n"
+    _commit(tmp_path, "Tool.ps1", header + "Write-Output 1\n", "base")
     _run_git(tmp_path, "checkout", "-b", "feature")
-    _commit(tmp_path, "Tool.ps1", "Import-Module A\nImport-Module B\nWrite-Output 1\n", "head")
+    head = header + "Import-Module A\nImport-Module B\nWrite-Output 1\n"
+    _commit(tmp_path, "Tool.ps1", head, "head")
     monkeypatch.chdir(tmp_path)
 
     result = _mod.main(_regression_argv())
@@ -288,8 +298,9 @@ def test_unparseable_base_powershell_fails_regression_mode_with_revision(
         ("muse",),
     ],
 )
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
 def test_shipped_powershell_counter_runs_from_consumer_directory(
-    tmp_path: Path, plugin_parts: tuple[str, ...]
+    tmp_path: Path, plugin_parts: tuple[str, ...], encoding: str
 ) -> None:
     """AC3: Every shipped scanner counts PowerShell outside its own plugin directory."""
     require_working_pwsh()
@@ -299,9 +310,11 @@ def test_shipped_powershell_counter_runs_from_consumer_directory(
     )
     target = tmp_path / "Consumer.psm1"
     target.write_text(
-        "#Requires -Modules Pester\nusing namespace System.Text\n"
-        "$t = 'Import-Module NotOne'\nExport-ModuleMember -Function Get-A, Set-B\n",
-        encoding="utf-8",
+        "# Exports sample functions.\n"
+        "#Requires -Modules Pester\nusing namespace System.Text\n[CmdletBinding()]\nparam()\n"
+        "$t = 'Import-Module NotOne'\n$t = 'Import-Module NotOne'\n"
+        "Export-ModuleMember -Function Get-A, Set-B\n",
+        encoding=encoding,
     )
 
     result = subprocess.run(
@@ -316,8 +329,9 @@ def test_shipped_powershell_counter_runs_from_consumer_directory(
     )
 
     assert result.returncode == 0, result.stderr
-    coupling = json.loads(result.stdout)["files"][0]["coupling"]
-    assert coupling["value"] == 8.0
+    scores = json.loads(result.stdout)["files"][0]
+    coupling = scores["coupling"]
+    assert (coupling["value"], scores["non_redundancy"]["value"]) == (8.0, 8.3)
     assert coupling["confidence"] == 0.6
     assert coupling["reasons"][0] == "2 import/dependency statements"
 
