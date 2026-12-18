@@ -84,6 +84,26 @@ class TestMain:
         rc = _run(mod, ["--limit", "0"])
         assert rc == 2
 
+    def test_zero_page_rejected(self, mod):
+        rc = _run(mod, ["--page", "0"])
+        assert rc == 2
+
+    def test_page_is_sent_to_the_api(self, mod):
+        captured = []
+
+        def fake_run(cmd, **kwargs):
+            captured.append(" ".join(cmd))
+            payload = {"total_count": 0, "workflow_runs": []}
+            return type("R", (), {"returncode": 0, "stdout": json.dumps(payload), "stderr": ""})()
+
+        with (
+            patch.object(mod, "assert_gh_authenticated"),
+            patch.object(mod, "resolve_repo_params", return_value=_mock_repo()),
+            patch("subprocess.run", side_effect=fake_run),
+        ):
+            mod.main(["--limit", "100", "--page", "3"])
+        assert "per_page=100&page=3" in captured[0]
+
     def test_pull_request_filter_client_side(self, mod, capsys):
         payload = _run_payload(2)
         payload["workflow_runs"][0]["pull_requests"] = [{"number": 7}]
