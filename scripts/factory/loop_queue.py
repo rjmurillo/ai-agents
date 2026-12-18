@@ -38,7 +38,7 @@ STATUSES = (
     "below_threshold",
     "ready",
 )
-UNMEASURED_COST_RE = re.compile(r"^- cost: unmeasured[ \t]*$", re.MULTILINE)
+UNMEASURED_COST_RE = re.compile(r"^- cost: unmeasured[ \t\r]*$", re.MULTILINE)
 MAX_COUNT = 10**9
 MAX_COST_VALUE = 10**12
 ROUND_DIGITS = 4

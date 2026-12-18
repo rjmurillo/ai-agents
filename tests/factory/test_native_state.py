@@ -209,6 +209,11 @@ def test_the_unmeasured_body_is_unmeasured_not_needs_format() -> None:
     check_equal(_status_of(issue(1, UNMEASURED_BODY)), "unmeasured", "status")
 
 
+def test_the_unmeasured_body_with_crlf_line_endings_is_unmeasured() -> None:
+    crlf = UNMEASURED_BODY.replace("\r\n", "\n").replace("\n", "\r\n")
+    check_equal(_status_of(issue(1, crlf)), "unmeasured", "status")
+
+
 def test_the_unmeasured_label_alone_is_unmeasured() -> None:
     check_equal(_status_of(_labeled(1, AUDIT_BODY, LABELS["unmeasured"])), "unmeasured", "status")
 
