@@ -80,19 +80,38 @@ EXIT CODES (``AGENTS.md``, ADR-035):
     0 - The digest was printed.
     1 - The file does not hold exactly one report block.
     2 - The file cannot be read.
+
+``--isolation STREAM_JSONL`` mode checks a path 2 ``claude -p`` reviewer
+(issue #7872). It reads the reviewer's ``--output-format stream-json`` output,
+writes the final answer to ``--out`` (the plain ``axis-{role}.out`` file), and
+prints one JSON object that names each open channel for outside context: a
+``hook*`` system event (``hooks``), an MCP server, a tool outside
+``--allowed-tools``, an auto-memory path, or a skill in the ``init`` event. It
+writes ``--out`` even when a channel is open, because the file is evidence.
+Its codes:
+    0 - Isolated: no channel was open. A PASS from this axis may back a marker.
+    1 - Not isolated: a channel was open. No marker.
+    2 - The stream is unreadable, has no ``init`` or ``result`` event, or has
+        an ``init`` without its ``tools``, ``mcp_servers``, and ``skills``
+        lists, or ``--out`` cannot be written. ``--out`` is emptied first, so
+        no older answer survives. The axis is ``UNKNOWN``.
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import shutil
 import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, TypedDict
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 # The trailer key the /review skill writes and /ship reads. Defined once here
 # and quoted verbatim in .claude/skills/review/resources/marker-and-no-task.md
@@ -946,6 +965,23 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--isolation",
+        type=Path,
+        default=None,
+        metavar="STREAM_JSONL",
+        help=(
+            "Check the stream-json output of a path 2 claude -p reviewer for "
+            "outside context (hooks, MCP servers, extra tools, auto-memory, "
+            "skills) and exit. With --out, write the reviewer's answer there."
+        ),
+    )
+    parser.add_argument("--out", type=Path, default=None, metavar="AXIS_OUT")
+    parser.add_argument(
+        "--allowed-tools",
+        default=",".join(ISOLATION_ALLOWED_TOOLS),
+        help="Tools the --isolation reviewer may have (default: Read,Grep,Glob).",
+    )
+    parser.add_argument(
         "--repo-root",
         type=Path,
         default=None,
@@ -972,12 +1008,118 @@ def print_report_digest(report_file: Path) -> int:
     return 0
 
 
+ISOLATION_ALLOWED_TOOLS = ("Read", "Grep", "Glob")
+
+
+class _StreamEvent(TypedDict, total=False):
+    """The stream-json fields the isolation check reads."""
+
+    type: str
+    subtype: str
+    hook_event: str
+    tools: list[str]
+    mcp_servers: list[dict[str, str]]
+    skills: list[str]
+    memory_paths: dict[str, str]
+    result: str
+
+
+def stream_events(lines: list[str]) -> Iterator[_StreamEvent]:
+    """Parse a stream-json transcript and skip the lines that do not parse.
+
+    Yields:
+        Each line that is a JSON object, in order.
+    """
+    for line in lines:
+        try:
+            event: _StreamEvent = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict):
+            yield event
+
+
+def isolation_channels(
+    lines: list[str], allowed_tools: tuple[str, ...]
+) -> tuple[dict[str, list[str]], str, list[str]]:
+    """Read a ``claude -p`` stream-json transcript.
+
+    Returns:
+        The open outside-context channels (empty when isolated), each as a list
+        of names, the reviewer's final answer, and the parts the stream lacks.
+        A missing ``init`` or ``result`` event, or an ``init`` without its
+        tool, MCP, and skill lists, is missing: the stream cannot show
+        isolation, so the caller fails closed.
+    """
+    init: _StreamEvent = {}
+    result: _StreamEvent = {}
+    hooks: list[str] = []
+    for event in stream_events(lines):
+        kind, subtype = event.get("type"), str(event.get("subtype") or "")
+        if kind == "system" and subtype == "init":
+            init = init or event
+        elif kind == "system" and subtype.startswith("hook"):
+            hooks.append(f"{event.get('hook_event') or 'unknown'}/{subtype}")
+        elif kind == "result":
+            result = event
+    tools, servers, skills = init.get("tools"), init.get("mcp_servers"), init.get("skills")
+    paths = init.get("memory_paths")
+    listed = (("tools", tools), ("mcp_servers", servers), ("skills", skills))
+    missing = [name for name, value in listed if not isinstance(value, list)]
+    missing += [name for name, event in (("init", init), ("result", result)) if not event]
+    channels = {
+        "hooks": sorted(hooks),
+        "mcp_servers": sorted(
+            str(s.get("name") if isinstance(s, dict) else s) for s in servers or []
+        ),
+        "skills": sorted(str(name) for name in skills or []),
+        "memory_paths": [json.dumps(paths, sort_keys=True)] if paths else [],
+        "tools": sorted({str(t) for t in tools or []} - set(allowed_tools)),
+    }
+    open_channels = {name: value for name, value in channels.items() if value}
+    return open_channels, str(result.get("result") or ""), missing
+
+
+def _write_out(out: Path | None, text: str) -> None:
+    if out is not None:
+        out.write_text(text, encoding="utf-8")
+
+
+def print_isolation(stream: Path, out: Path | None, allowed_tools: tuple[str, ...]) -> int:
+    """Run ``--isolation`` mode and print its JSON line.
+
+    Returns:
+        ``0`` isolated, ``1`` a channel was open, ``2`` the stream cannot show
+        isolation or ``--out`` cannot be written.
+    """
+    channels: dict[str, list[str]] = {}
+    try:
+        _write_out(out, "")
+        lines = stream.read_text(encoding="utf-8").splitlines()
+        channels, answer, missing = isolation_channels(lines, allowed_tools)
+        _write_out(out, "" if missing else answer)
+    except (OSError, UnicodeDecodeError, TypeError, AttributeError) as exc:
+        missing = [str(exc)]
+    code = 2 if missing else int(bool(channels))
+    detail = {
+        0: "no outside context reached the reviewer",
+        1: "outside context could reach the reviewer: " + ", ".join(sorted(channels)),
+        2: "the stream cannot show isolation, missing: " + ", ".join(missing),
+    }[code]
+    isolated = {0: True, 1: False, 2: None}[code]
+    print(json.dumps({"isolated": isolated, "channels": channels, "detail": detail}))
+    return code
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
 
     if args.digest is not None:
         return print_report_digest(args.digest)
+    if args.isolation is not None:
+        allowed = tuple(t.strip() for t in args.allowed_tools.split(",") if t.strip())
+        return print_isolation(args.isolation, args.out, allowed)
 
     repo_root = args.repo_root or Path.cwd()
     repo_root = repo_root.resolve()
