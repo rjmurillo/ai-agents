@@ -261,12 +261,10 @@ def _is_text_list(value: JsonValue) -> bool:
 def _leaves_checkout(arg: str) -> bool:
     # A tasks file runs helpers with the runner's read access, so every path
     # argument must stay inside the checkout: no absolute, home, variable, or
-    # parent path. Check the whole argument and the value after an `=`, so a
-    # positional path that holds an `=` is checked as well.
-    return any(
-        part.startswith(("/", "~", "$", "\\")) or ".." in Path(part).parts
-        for part in (arg, arg.split("=", 1)[-1])
-    )
+    # parent path. An option such as `--exclude=~/x` is checked by its value
+    # after the `=`; a positional argument is one path, `=` included.
+    value = arg.split("=", 1)[-1] if arg.startswith("-") else arg
+    return value.startswith(("/", "~", "$", "\\")) or ".." in Path(value).parts
 
 
 def _flag_is_forbidden(arg: str) -> bool:

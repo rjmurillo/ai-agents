@@ -216,6 +216,13 @@ def test_load_tasks_refuses_bad_schema(tmp_path: Path, mutate: Mutation, message
         wd.load_tasks(_write(tmp_path, data))
 
 
+@pytest.mark.parametrize("path", ["docs/report=~draft.md", "notes=a.md", "src/x..y.py"])
+def test_load_tasks_keeps_a_positional_path_inside_the_checkout(tmp_path: Path, path: str) -> None:
+    data = copy.deepcopy(REAL)
+    _step(data, 1, 0)["args"].append(path)
+    wd.load_tasks(_write(tmp_path, data))
+
+
 # ---------------------------------------------------------------- commands and prompts
 
 
