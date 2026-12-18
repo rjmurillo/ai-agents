@@ -135,3 +135,19 @@ def test_a_created_issue_number_must_be_a_positive_whole_number(
     text = json.dumps({"Success": True, "Data": {"number": number}, "Error": None})
     with pytest.raises(gh_runner.GithubScriptError, match="created issue number"):
         gh_runner.create_issue(_reply(text), ["--title", "T"])
+
+
+def test_an_integer_past_the_decoder_digit_limit_is_an_external_failure() -> None:
+    # json.loads raises a plain ValueError, not JSONDecodeError, for this token.
+    text = '{"Success": true, "Data": {"number": ' + "9" * 5000 + "}}"
+    with pytest.raises(gh_runner.GithubScriptError, match="no usable envelope") as raised:
+        gh_runner.call_json(_reply(text), "set_issue_labels.py", [])
+    expect_equal(raised.value.code, gh_runner.EXIT_EXTERNAL)
+
+
+def test_a_failed_create_with_an_oversized_number_names_no_existing_issue() -> None:
+    text = '{"Success": false, "Data": {"existing_issue": {"number": ' + "9" * 5000 + "}}}"
+    runner = lambda _script, _args: gh_runner.RunResult(3, text, "timeout")  # noqa: E731
+    with pytest.raises(gh_runner.CreateFailedError) as raised:
+        gh_runner.create_issue(runner, [])
+    expect_equal((raised.value.existing, raised.value.code), (None, gh_runner.EXIT_EXTERNAL))

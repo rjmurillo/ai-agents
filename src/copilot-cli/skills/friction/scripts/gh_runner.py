@@ -158,7 +158,8 @@ def _parse_data(script: str, text: str) -> Data:
     try:
         envelope = json.loads(text)
         success, data = envelope["Success"], envelope["Data"]
-    except (json.JSONDecodeError, KeyError, TypeError) as exc:
+    # ValueError covers JSONDecodeError and an integer past the decoder's digit limit.
+    except (ValueError, KeyError, TypeError) as exc:
         detail = f"printed no usable envelope: {text.strip()[:300]}"
         raise GithubScriptError(script, detail, EXIT_EXTERNAL) from exc
     # "false" is a nonempty string and truthy: only the JSON literal true is a success.
@@ -328,7 +329,7 @@ def _existing_issue(text: str) -> int | None:
     """
     try:
         found = json.loads(text)["Data"]["existing_issue"]["number"]
-    except (json.JSONDecodeError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError):
         return None
     number = _json_integer(found)
     return number if number is not None and number > 0 else None
