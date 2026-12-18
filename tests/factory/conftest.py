@@ -2,16 +2,26 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.factory.loop_core import DEFAULT_BLUEPRINT
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 
 @pytest.fixture
 def blueprint_dir(tmp_path: Path) -> Path:
-    """A copy of the real blueprint and prompts that a test can break."""
+    """Copy the real blueprint and prompts so a test can break them.
+
+    Args:
+        tmp_path: The test directory.
+
+    Returns:
+        The directory that holds the copy.
+    """
     source = DEFAULT_BLUEPRINT.parent
     target = tmp_path / "loop"
     (target / "prompts").mkdir(parents=True)

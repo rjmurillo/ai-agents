@@ -2,28 +2,36 @@
 
 from __future__ import annotations
 
-import argparse
-import math
 import re
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, NamedTuple, TypedDict, cast
 
 from scripts.factory import loop_github as github
 from scripts.factory.loop_config import load_blueprint
 from scripts.factory.loop_core import (
     EXIT_OK,
+    Json,
     JsonObject,
-    clean_number,
-    is_int,
     load_json_strict,
+    schema_errors,
 )
 
-COST_KEYS = ("tokens", "wall_minutes", "retries", "blocked_hours")
+if TYPE_CHECKING:
+    import argparse
+    from collections.abc import Mapping, Sequence
 
-_FENCE_RE = re.compile(r"```friction-finding[ \t]*\r?\n(.*?)\r?\n[ \t]*```", re.DOTALL)
+    from scripts.factory.loop_config import Config, CostRanking
+    from scripts.factory.loop_core import Comment, Issue
+
+COST_KEYS = ("tokens", "wall_minutes", "retries", "blocked_hours")
+STATUSES = ("ready", "below_threshold", "unparsed", "attempted", "untrusted")
+MAX_COUNT = 10**9
+MAX_COST_VALUE = 10**12
+ROUND_DIGITS = 4
+MAX_PROBLEM_TEXT = 40
+
+FENCE_RE = re.compile(r"```friction-finding[ \t]*\r?\n(.*?)\r?\n[ \t]*```", re.DOTALL)
 _SEP = r"\**\s*:\s*\**\s*"
-_PROSE_PATTERNS: dict[str, re.Pattern[str]] = {
+PROSE_PATTERNS: dict[str, re.Pattern[str]] = {
     "failed_runs": re.compile(rf"failed runs?{_SEP}([\d,]+)", re.IGNORECASE),
     "tokens": re.compile(rf"\btokens?{_SEP}([\d,]+)", re.IGNORECASE),
     "retries": re.compile(rf"\bretries{_SEP}([\d,]+)", re.IGNORECASE),
@@ -32,130 +40,146 @@ _PROSE_PATTERNS: dict[str, re.Pattern[str]] = {
     "friction_class": re.compile(rf"friction class{_SEP}(.+)", re.IGNORECASE),
 }
 
-
-@dataclass
-class ParsedFinding:
-    friction_class: str = ""
-    metric: str = ""
-    failed_runs: int | None = None
-    cost: dict[str, float] = field(default_factory=dict)
-    evidence: list[str] = field(default_factory=list)
-    suspected_root_cause: str = ""
-    source: str = "none"
-    problems: list[str] = field(default_factory=list)
-
-
-def _text_field(data: Mapping[str, Any], key: str) -> str:
-    value = data.get(key)
-    return value if isinstance(value, str) else ""
-
-
-def _runs_field(value: object, problems: list[str]) -> int | None:
-    if value is None:
-        return None
-    if is_int(value) and isinstance(value, int) and value >= 0:
-        return value
-    problems.append("failed_runs must be a non-negative integer")
-    return None
+_COST_VALUE: JsonObject = {"type": "number", "minimum": 0, "maximum": MAX_COST_VALUE}
+FINDING_SCHEMA: JsonObject = {
+    "type": "object",
+    "properties": {
+        "friction_class": {"type": "string"},
+        "metric": {"type": "string"},
+        "failed_runs": {"type": "integer", "minimum": 0, "maximum": MAX_COUNT},
+        "cost": {
+            "type": "object",
+            "properties": {key: dict(_COST_VALUE) for key in COST_KEYS},
+        },
+        "evidence": {"type": "array", "items": {"type": "string"}},
+        "suspected_root_cause": {"type": "string"},
+    },
+}
 
 
-def _cost_field(raw: object, problems: list[str]) -> dict[str, float]:
-    if raw is None:
-        return {}
-    if not isinstance(raw, dict):
-        problems.append("cost must be an object")
-        return {}
-    cost: dict[str, float] = {}
-    for key in COST_KEYS:
-        if key not in raw:
-            continue
-        number = clean_number(raw[key])
-        if number is None:
-            problems.append(f"cost.{key} must be a finite non-negative number")
-        else:
-            cost[key] = number
-    return cost
+class FindingData(TypedDict, total=False):
+    friction_class: str
+    metric: str
+    failed_runs: int
+    cost: dict[str, float]
+    evidence: list[str]
+    suspected_root_cause: str
+
+
+class ParsedFinding(NamedTuple):
+    friction_class: str
+    metric: str
+    failed_runs: int | None
+    cost: dict[str, float]
+    evidence: list[str]
+    suspected_root_cause: str
+    source: str
+    problems: list[str]
+
+
+class Entry(NamedTuple):
+    issue: Issue
+    finding: ParsedFinding
+    cost: float
+    status: str
+
+
+def blank_finding(source: str, problems: list[str]) -> ParsedFinding:
+    return ParsedFinding("", "", None, {}, [], "", source, problems)
+
+
+def _finding(source: str, problems: list[str], data: FindingData) -> ParsedFinding:
+    if problems:
+        return blank_finding(source, problems)
+    return ParsedFinding(
+        friction_class=data.get("friction_class", ""),
+        metric=data.get("metric", ""),
+        failed_runs=data.get("failed_runs"),
+        cost={key: float(value) for key, value in (data.get("cost") or {}).items()},
+        evidence=data.get("evidence") or [],
+        suspected_root_cause=data.get("suspected_root_cause", ""),
+        source=source,
+        problems=[],
+    )
 
 
 def _parse_fenced(body: str) -> ParsedFinding | None:
-    match = _FENCE_RE.search(body)
-    if not match:
+    match = FENCE_RE.search(body)
+    if match is None:
         return None
     try:
-        data = load_json_strict(match.group(1))
+        data = load_json_strict(match[1])
     except ValueError:
         return None
-    if not isinstance(data, dict):
-        return None
-    problems: list[str] = []
-    evidence = data.get("evidence")
-    return ParsedFinding(
-        friction_class=_text_field(data, "friction_class"),
-        metric=_text_field(data, "metric"),
-        failed_runs=_runs_field(data.get("failed_runs"), problems),
-        cost=_cost_field(data.get("cost"), problems),
-        evidence=[e for e in evidence if isinstance(e, str)] if isinstance(evidence, list) else [],
-        suspected_root_cause=_text_field(data, "suspected_root_cause"),
-        source="fenced",
-        problems=problems,
-    )
+    return _finding("fenced", schema_errors(FINDING_SCHEMA, data), cast("FindingData", data))
 
 
-def _prose_runs(text: str, problems: list[str]) -> int | None:
+def _read_number(key: str, text: str, problems: list[str]) -> float | None:
     try:
-        return int(text.replace(",", ""))
+        number = float(text.replace(",", ""))
     except ValueError:
-        problems.append("failed runs is not a readable integer")
+        problems.append(f"{key}: {text[:MAX_PROBLEM_TEXT]!r} is not a number")
         return None
-
-
-def _prose_number(key: str, text: str, problems: list[str]) -> float | None:
-    try:
-        number = clean_number(float(text.replace(",", "")))
-    except ValueError:
-        number = None
-    if number is None:
-        problems.append(f"{key} is not a finite non-negative number")
     return number
 
 
+def _read_count(key: str, text: str, problems: list[str]) -> int | None:
+    try:
+        count = int(text.replace(",", ""))
+    except ValueError:
+        problems.append(f"{key}: {text[:MAX_PROBLEM_TEXT]!r} is not a whole number")
+        return None
+    return count
+
+
 def _parse_prose(body: str) -> ParsedFinding:
-    found: dict[str, str] = {}
-    for key, pattern in _PROSE_PATTERNS.items():
-        match = pattern.search(body)
-        if match:
-            found[key] = match.group(1).strip()
+    found = {
+        key: match[1].strip()
+        for key, pattern in PROSE_PATTERNS.items()
+        if (match := pattern.search(body))
+    }
     problems: list[str] = []
-    runs = _prose_runs(found["failed_runs"], problems) if "failed_runs" in found else None
-    cost: dict[str, float] = {}
-    for key in COST_KEYS:
-        number = _prose_number(key, found[key], problems) if key in found else None
-        if number is not None:
-            cost[key] = number
-    return ParsedFinding(
-        friction_class=found.get("friction_class", "").strip("* "),
-        failed_runs=runs,
-        cost=cost,
-        source="prose" if found else "none",
-        problems=problems,
+    runs = (
+        _read_count("failed_runs", found["failed_runs"], problems)
+        if "failed_runs" in found
+        else None
     )
+    numbers = {
+        key: _read_number(key, value, problems) for key, value in found.items() if key in COST_KEYS
+    }
+    data: JsonObject = {
+        "friction_class": found.get("friction_class", "").strip("* "),
+        "cost": {key: number for key, number in numbers.items() if number is not None},
+    }
+    if runs is not None:
+        data["failed_runs"] = runs
+    problems.extend(schema_errors(FINDING_SCHEMA, data))
+    return _finding("prose" if found else "none", problems, cast("FindingData", data))
 
 
-def parse_finding(body: object) -> ParsedFinding:
-    """Parse a friction finding. A valid fenced block wins; prose lines are the fallback."""
-    text = body if isinstance(body, str) else ""
+def parse_finding(body: str | None) -> ParsedFinding:
+    """Parse a friction finding. A valid fenced block wins; prose lines are the fallback.
+
+    Args:
+        body: The issue body.
+
+    Returns:
+        The finding. A malformed value leaves it blank with the reasons in ``problems``.
+    """
+    text = body or ""
     return _parse_fenced(text) or _parse_prose(text)
 
 
-def _safe_parse(body: object) -> ParsedFinding:
-    try:
-        return parse_finding(body)
-    except (ArithmeticError, ValueError, TypeError) as exc:
-        return ParsedFinding(problems=[f"finding could not be read: {exc}"])
+def compute_cost_agent_minutes(cost: Mapping[str, float], ranking: CostRanking) -> float:
+    """Convert the cost parts to agent-minutes.
 
+    Args:
+        cost: Any of tokens, wall_minutes, retries, and blocked_hours.
+        ranking: The ``config.cost_ranking`` rates.
 
-def compute_cost_agent_minutes(cost: Mapping[str, float], ranking: Mapping[str, float]) -> float:
-    """tokens / tokens_per_agent_minute + wall + retries * per-retry + blocked * per-hour."""
+    Returns:
+        tokens / tokens_per_agent_minute + wall + retries * per-retry + blocked * per-hour.
+    """
     return (
         cost.get("tokens", 0.0) / ranking["tokens_per_agent_minute"]
         + cost.get("wall_minutes", 0.0)
@@ -164,104 +188,113 @@ def compute_cost_agent_minutes(cost: Mapping[str, float], ranking: Mapping[str, 
     )
 
 
-def classify_finding(
-    finding: ParsedFinding, comment_bodies: Sequence[str], config: Mapping[str, Any]
-) -> str:
-    """Return attempted, unparsed, below_threshold, or ready. The attempt marker wins."""
+def classify_finding(finding: ParsedFinding, comment_bodies: Sequence[str], config: Config) -> str:
+    """Classify a finding of a trusted author.
+
+    Args:
+        finding: The parsed finding.
+        comment_bodies: Bodies of the trusted comments on the issue.
+        config: The blueprint config.
+
+    Returns:
+        attempted, unparsed, below_threshold, or ready. The attempt marker wins.
+    """
     if any(config["attempt_marker"] in body for body in comment_bodies):
         return "attempted"
     if finding.problems or finding.failed_runs is None or not finding.cost:
         return "unparsed"
-    if finding.failed_runs < config["min_failed_runs"]:
-        return "below_threshold"
-    return "ready"
+    return "below_threshold" if finding.failed_runs < config["min_failed_runs"] else "ready"
 
 
-def trusted_bodies(comments: Sequence[Mapping[str, Any]]) -> list[str]:
-    """Comment bodies from owners, members, and collaborators only."""
-    return [c.get("body") or "" for c in comments if github.is_trusted(c)]
+def trusted_bodies(comments: Sequence[Comment]) -> list[str]:
+    """Return the bodies of the comments written by owners, members, and collaborators.
+
+    Returns:
+        The comment bodies, empty string for a missing body.
+    """
+    return [comment.get("body") or "" for comment in comments if github.is_trusted(comment)]
 
 
-def _queue_item(
-    issue: Mapping[str, Any], finding: ParsedFinding, cost: float, status: str
-) -> JsonObject:
-    return {
+def _entry(issue: Issue, comments_by_issue: Mapping[int, Sequence[str]], config: Config) -> Entry:
+    if not github.is_trusted(issue):
+        return Entry(issue, blank_finding("none", []), 0.0, "untrusted")
+    finding = parse_finding(issue.get("body"))
+    cost = compute_cost_agent_minutes(finding.cost, config["cost_ranking"])
+    comments = comments_by_issue.get(issue.get("number", -1), ())
+    return Entry(issue, finding, cost, classify_finding(finding, comments, config))
+
+
+def _item(entry: Entry) -> JsonObject:
+    issue, finding = entry.issue, entry.finding
+    head: JsonObject = {
         "issue": issue.get("number"),
         "title": issue.get("title", ""),
         "url": issue.get("html_url", ""),
         "created_at": issue.get("created_at", ""),
-        "status": status,
+        "status": entry.status,
+    }
+    if entry.status == "untrusted":
+        return {**head, "author_association": issue.get("author_association")}
+    return {
+        **head,
         "friction_class": finding.friction_class,
         "metric": finding.metric,
         "failed_runs": finding.failed_runs,
-        "cost": finding.cost,
-        "cost_agent_minutes": round(cost, 4),
-        "evidence": finding.evidence,
+        "cost": dict(finding.cost),
+        "cost_agent_minutes": round(entry.cost, ROUND_DIGITS),
+        "evidence": list(finding.evidence),
         "suspected_root_cause": finding.suspected_root_cause,
         "parsed_from": finding.source,
-        "problems": finding.problems,
+        "problems": list(finding.problems),
     }
 
 
-def rank_ready(items: list[JsonObject]) -> list[JsonObject]:
-    """Sort by cost desc, then failed runs desc, then oldest issue first."""
-    return sorted(
-        items,
-        key=lambda item: (-item["cost_agent_minutes"], -item["failed_runs"], item["created_at"]),
-    )
+def _rank_key(entry: Entry) -> tuple[float, int, str]:
+    return (-entry.cost, -(entry.finding.failed_runs or 0), entry.issue.get("created_at", ""))
 
 
-def _cost_or_problem(finding: ParsedFinding, ranking: Mapping[str, float]) -> float:
-    try:
-        cost = compute_cost_agent_minutes(finding.cost, ranking)
-    except ArithmeticError:
-        cost = math.inf
-    if math.isfinite(cost):
-        return cost
-    finding.problems.append("cost_agent_minutes is not finite")
-    return 0.0
+def _group(entries: Sequence[Entry], status: str) -> list[Entry]:
+    members = [entry for entry in entries if entry.status == status]
+    return sorted(members, key=_rank_key) if status == "ready" else members
 
 
 def build_queue(
-    issues: Sequence[Mapping[str, Any]],
-    comments_by_issue: Mapping[int, Sequence[str]],
-    config: Mapping[str, Any],
+    issues: Sequence[Issue], comments_by_issue: Mapping[int, Sequence[str]], config: Config
 ) -> JsonObject:
-    """Pure queue builder. ``comments_by_issue`` holds trusted comment bodies only.
+    """Build the queue from plain data. A malformed issue is listed as unparsed, never raised.
 
-    A malformed issue lands in ``unparsed`` with its problems listed. It never raises.
+    Args:
+        issues: REST issues. Pull requests are skipped.
+        comments_by_issue: Trusted comment bodies by issue number.
+        config: The blueprint config.
+
+    Returns:
+        The label, the counts, and one list per status. ``ready`` is ranked by cost,
+        then failed runs, then oldest first. ``untrusted`` issues are never ranked.
     """
-    groups: dict[str, list[JsonObject]] = {
-        "ready": [],
-        "below_threshold": [],
-        "unparsed": [],
-        "attempted": [],
+    entries = [
+        _entry(issue, comments_by_issue, config) for issue in issues if "pull_request" not in issue
+    ]
+    groups: dict[str, Json] = {
+        status: [_item(entry) for entry in _group(entries, status)] for status in STATUSES
     }
-    for issue in issues:
-        if "pull_request" in issue:
-            continue
-        finding = _safe_parse(issue.get("body"))
-        cost = _cost_or_problem(finding, config["cost_ranking"])
-        comments = comments_by_issue.get(issue.get("number", -1), ())
-        status = classify_finding(finding, comments, config)
-        groups[status].append(_queue_item(issue, finding, cost, status))
-    groups["ready"] = rank_ready(groups["ready"])
-    counts = {name: len(items) for name, items in groups.items()}
-    counts["total"] = sum(counts.values())
+    counts: JsonObject = {status: len(cast("list[Json]", groups[status])) for status in STATUSES}
+    counts["total"] = len(entries)
     return {"label": config["issue_label"], "counts": counts, **groups}
 
 
 def cmd_queue(args: argparse.Namespace) -> tuple[int, JsonObject]:
     config = load_blueprint(args.blueprint)["config"]
-    repo = github.resolve_repo_params()
-    issues = [
-        issue
-        for issue in github.fetch_issues(repo.owner, repo.repo, config["issue_label"], "open")
-        if "pull_request" not in issue
+    repo = github.current_repo()
+    issues = github.fetch_issues(repo.owner, repo.repo, config["issue_label"], "open")
+    trusted = [
+        issue for issue in issues if "pull_request" not in issue and github.is_trusted(issue)
     ]
-    comments: dict[int, list[str]] = {}
-    for issue in issues:
-        if issue.get("comments", 0):
-            fetched = github.fetch_comments(repo.owner, repo.repo, issue["number"])
-            comments[issue["number"]] = trusted_bodies(fetched)
+    comments = {
+        issue["number"]: trusted_bodies(
+            github.fetch_comments(repo.owner, repo.repo, issue["number"])
+        )
+        for issue in trusted
+        if issue.get("comments")
+    }
     return EXIT_OK, build_queue(issues, comments, config)

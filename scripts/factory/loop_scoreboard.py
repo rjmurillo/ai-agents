@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-import argparse
-from collections.abc import Callable, Mapping, Sequence
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, TypedDict, cast
 
 from scripts.factory import loop_github as github
 from scripts.factory.loop_config import load_blueprint
 from scripts.factory.loop_core import EXIT_LOGIC, EXIT_OK, JsonObject, LoopError
+
+if TYPE_CHECKING:
+    import argparse
+    from collections.abc import Callable, Sequence
+    from datetime import date
 
 FACTORY_BODY_MARKERS = ("generated with [claude code]", "co-authored-by: claude")
 OPERATOR_SOURCE = "operator input"
@@ -24,6 +28,13 @@ NOT_MEASURED_REASONS = {
     "scorer_weighted_pass_rate": "comes from the friction judge's scorers, which are not "
     "yet published",
 }
+PER_THOUSAND = 1000
+ROUND_DIGITS = 4
+
+
+class Pr(TypedDict, total=False):
+    title: str | None
+    body: str | None
 
 
 def today() -> date:
@@ -42,7 +53,7 @@ def _share(numerator: int, denominator: int, source: str) -> JsonObject:
     if denominator == 0:
         return _not_measured("", "no merged PRs in the window")
     return {
-        "value": round(numerator / denominator, 4),
+        "value": round(numerator / denominator, ROUND_DIGITS),
         "status": "MEASURED",
         "numerator": numerator,
         "denominator": denominator,
@@ -50,17 +61,21 @@ def _share(numerator: int, denominator: int, source: str) -> JsonObject:
     }
 
 
-def is_factory_pr(pr: Mapping[str, object]) -> bool:
-    body = str(pr.get("body") or "").lower()
+def is_factory_pr(pr: Pr) -> bool:
+    body = (pr.get("body") or "").lower()
     return any(marker in body for marker in FACTORY_BODY_MARKERS)
 
 
-def is_revert_pr(pr: Mapping[str, object]) -> bool:
-    return str(pr.get("title") or "").lstrip().lower().startswith("revert")
+def is_revert_pr(pr: Pr) -> bool:
+    return (pr.get("title") or "").lstrip().lower().startswith("revert")
 
 
 def _operator_metric(value: float, build: Callable[[float], float]) -> JsonObject:
-    return {"value": round(build(value), 4), "status": "MEASURED", "source": OPERATOR_SOURCE}
+    return {
+        "value": round(build(value), ROUND_DIGITS),
+        "status": "MEASURED",
+        "source": OPERATOR_SOURCE,
+    }
 
 
 def _cost_metrics(
@@ -70,24 +85,34 @@ def _cost_metrics(
     if not merged:
         return metrics
     if cost_usd is not None:
-        metrics["cost_per_merged_pr_usd"] = _operator_metric(cost_usd, lambda c: c / merged)
+        metrics["cost_per_merged_pr_usd"] = _operator_metric(cost_usd, lambda cost: cost / merged)
         metrics["prs_per_1k_usd"] = (
-            _operator_metric(cost_usd, lambda c: merged / c * 1000)
+            _operator_metric(cost_usd, lambda cost: merged / cost * PER_THOUSAND)
             if cost_usd > 0
             else _not_measured("", "cost must be above zero")
         )
     if hours is not None:
-        metrics["agent_hours_per_pr"] = _operator_metric(hours, lambda h: h / merged)
+        metrics["agent_hours_per_pr"] = _operator_metric(hours, lambda spent: spent / merged)
     return metrics
 
 
 def compute_scoreboard(
-    prs: Sequence[Mapping[str, object]],
+    prs: Sequence[Pr],
     metric_names: Sequence[str],
     cost_usd: float | None = None,
     agent_hours: float | None = None,
 ) -> dict[str, JsonObject]:
-    """Build the metric block. Only measured values are reported; nothing is estimated."""
+    """Build the metric block. Only measured values are reported; nothing is estimated.
+
+    Args:
+        prs: The merged PRs in the window.
+        metric_names: ``config.scoreboard_metrics``.
+        cost_usd: Operator-supplied spend, or None.
+        agent_hours: Operator-supplied agent hours, or None.
+
+    Returns:
+        One entry per metric name, each ``MEASURED`` or ``NOT MEASURED`` with a reason.
+    """
     merged = len(prs)
     measured: dict[str, JsonObject] = {
         "factory_share_of_merged_prs": _share(
@@ -106,11 +131,18 @@ def compute_scoreboard(
 
 
 def _check_inputs(args: argparse.Namespace, days: int) -> None:
-    for flag, value in (("--cost-usd", args.cost_usd), ("--agent-hours", args.agent_hours)):
-        if value is not None and value < 0:
-            raise LoopError(EXIT_LOGIC, f"{flag} must not be negative")
-    if days < 1:
-        raise LoopError(EXIT_LOGIC, "--days must be at least 1")
+    negative = [
+        flag
+        for flag, value in (("--cost-usd", args.cost_usd), ("--agent-hours", args.agent_hours))
+        if value is not None and value < 0
+    ]
+    checks = (
+        (bool(negative), f"{', '.join(negative)} must not be negative"),
+        (days < 1, "--days must be at least 1"),
+    )
+    messages = [message for failed, message in checks if failed]
+    if messages:
+        raise LoopError(EXIT_LOGIC, "; ".join(messages))
 
 
 def cmd_scoreboard(args: argparse.Namespace) -> tuple[int, JsonObject]:
@@ -119,15 +151,15 @@ def cmd_scoreboard(args: argparse.Namespace) -> tuple[int, JsonObject]:
     _check_inputs(args, days)
     end = today()
     start = end - timedelta(days=days)
-    repo = github.resolve_repo_params()
+    repo = github.current_repo()
     found = github.fetch_merged_prs(repo.owner, repo.repo, start)
+    prs = cast("list[Pr]", found.items)
+    metrics = compute_scoreboard(prs, config["scoreboard_metrics"], args.cost_usd, args.agent_hours)
     payload: JsonObject = {
         "window": {"start": start.isoformat(), "end": end.isoformat(), "days": days},
-        "merged_prs": len(found.items),
-        "truncated": found.total_count > len(found.items) or found.incomplete,
+        "merged_prs": len(prs),
+        "truncated": found.total_count > len(prs) or found.incomplete,
         "incomplete_results": found.incomplete,
-        "metrics": compute_scoreboard(
-            found.items, config["scoreboard_metrics"], args.cost_usd, args.agent_hours
-        ),
+        "metrics": cast("JsonObject", metrics),
     }
     return EXIT_OK, payload

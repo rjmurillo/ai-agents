@@ -1,12 +1,13 @@
-"""Shared constants, the error type, number checks, and strict JSON for the loop modules."""
+"""Shared constants, types, and strict JSON handling for the loop modules."""
 
 from __future__ import annotations
 
 import json
 import math
-from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
+
+from jsonschema import Draft202012Validator
 
 EXIT_OK = 0
 EXIT_LOGIC = 1
@@ -17,67 +18,114 @@ EXIT_AUTH = 4
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_BLUEPRINT = REPO_ROOT / ".project-toolkit/factory/improvement-loop/blueprint.yaml"
 
-JsonObject = dict[str, Any]
+MAX_MESSAGE_CHARS = 200
+
+Json = dict[str, "Json"] | list["Json"] | str | int | float | bool | None
+JsonObject = dict[str, Json]
+
+
+class Issue(TypedDict, total=False):
+    """A GitHub REST issue, reduced to the fields the loop reads."""
+
+    number: int
+    title: str
+    html_url: str
+    created_at: str
+    body: str | None
+    author_association: str | None
+    comments: int
+    state: str
+    pull_request: JsonObject
+
+
+class Comment(TypedDict, total=False):
+    """A GitHub REST issue comment, reduced to the fields the loop reads."""
+
+    id: int
+    body: str | None
+    author_association: str | None
+
+
+class CycleRecord(TypedDict):
+    """One ledger entry. The shape comes from ``types.CycleRecord`` in the blueprint."""
+
+    cycle: int
+    started_at: str
+    worked: list[int]
+    prs: list[str]
+    outcome: str
+    scoreboard: JsonObject
 
 
 class LoopError(Exception):
     """A failure that maps to an ADR-035 exit code."""
 
-    def __init__(self, code: int, message: str, details: Sequence[str] = ()) -> None:
+    def __init__(self, code: int, message: str, details: list[str] | None = None) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
-        self.details = list(details)
-
-
-def is_int(value: object) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def is_number(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
-
-
-def clean_number(value: object) -> float | None:
-    """Return the value as a finite, non-negative float, or None.
-
-    A bool, a string, NaN, an infinity, a negative number, and an int too large for
-    a float (OverflowError) all return None.
-    """
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    try:
-        number = float(value)
-    except OverflowError:
-        return None
-    return number if math.isfinite(number) and number >= 0 else None
+        self.details = details or []
 
 
 def _reject_constant(name: str) -> float:
-    raise ValueError(f"non-finite JSON constant {name}")
+    message = f"non-finite JSON constant {name}"
+    raise ValueError(message)
 
 
 def _parse_finite_float(text: str) -> float:
     number = float(text)
     if not math.isfinite(number):
-        raise ValueError(f"non-finite JSON number {text}")
+        message = f"non-finite JSON number {text[:MAX_MESSAGE_CHARS]}"
+        raise ValueError(message)
     return number
 
 
-def load_json_strict(text: str) -> object:
-    """``json.loads`` that rejects NaN, Infinity, and numbers that overflow to infinity.
+def load_json_strict(text: str) -> Json:
+    """Parse JSON and reject NaN, Infinity, and numbers that overflow to infinity.
 
-    Raises ValueError (``json.JSONDecodeError`` is a subclass) on any of them.
+    Args:
+        text: The JSON text.
+
+    Returns:
+        The parsed value. Invalid JSON and non-finite numbers raise ``ValueError``
+        (``json.JSONDecodeError`` is a subclass).
     """
-    value: object = json.loads(
-        text, parse_constant=_reject_constant, parse_float=_parse_finite_float
-    )
+    value: Json = json.loads(text, parse_constant=_reject_constant, parse_float=_parse_finite_float)
     return value
 
 
+def schema_errors(schema: JsonObject, data: Json) -> list[str]:
+    """Validate ``data`` against a JSON Schema.
+
+    Args:
+        schema: The JSON Schema.
+        data: The value to check.
+
+    Returns:
+        One sorted ``location: message`` line per violation. Empty when valid.
+    """
+    validator = Draft202012Validator(schema)
+    return sorted(
+        f"{'.'.join(str(part) for part in error.absolute_path) or 'root'}: "
+        f"{error.message[:MAX_MESSAGE_CHARS]}"
+        for error in validator.iter_errors(data)
+    )
+
+
 def blueprint_repo_path(blueprint: Path) -> str:
-    """Repository-relative POSIX path of the blueprint. Raises exit 2 outside the repo."""
+    """Return the repository-relative POSIX path of the blueprint.
+
+    Args:
+        blueprint: A path to the blueprint file.
+
+    Returns:
+        The path relative to the repository root.
+
+    Raises:
+        LoopError: Exit 2 when the blueprint is outside the repository.
+    """
     try:
-        return blueprint.resolve().relative_to(REPO_ROOT).as_posix()
+        relative = blueprint.resolve().relative_to(REPO_ROOT)
     except ValueError as exc:
-        raise LoopError(EXIT_CONFIG, f"blueprint {blueprint} is outside the repository") from exc
+        raise LoopError(EXIT_CONFIG, "the blueprint is outside the repository") from exc
+    return relative.as_posix()

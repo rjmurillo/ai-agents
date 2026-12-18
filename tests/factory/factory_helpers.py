@@ -1,60 +1,150 @@
-"""Shared builders and a GitHub fake for the factory loop tests."""
+"""Shared builders, checks, and a GitHub fake for the factory loop tests."""
 
 from __future__ import annotations
 
 import json
-import subprocess
-from pathlib import Path
+import math
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, NamedTuple, TypeVar, cast
 
 import pytest
 
+from scripts.ci.merge_tree_materialization import run_git
 from scripts.factory import loop_github as github
 from scripts.factory import loop_ledger
-from scripts.factory.loop_config import load_blueprint
-from scripts.factory.loop_core import DEFAULT_BLUEPRINT
+from scripts.factory.loop_config import Config, load_blueprint
+from scripts.factory.loop_core import DEFAULT_BLUEPRINT, Comment, CycleRecord, Issue, Json
 
-REAL_CONFIG: dict[str, Any] = load_blueprint(DEFAULT_BLUEPRINT)["config"]
+if TYPE_CHECKING:
+    from collections.abc import Collection
+    from pathlib import Path
+
+T = TypeVar("T")
+
+REAL_CONFIG: Config = load_blueprint(DEFAULT_BLUEPRINT)["config"]
 CYCLE_MARKER: str = REAL_CONFIG["cycle_marker"]
 ATTEMPT_MARKER: str = REAL_CONFIG["attempt_marker"]
 LEDGER_TITLE: str = REAL_CONFIG["ledger_issue_title"]
 
-CONFIG: dict[str, Any] = {
-    "cadence_minutes": 240,
-    "issue_label": "friction",
-    "ledger_issue_title": "Ledger",
-    "ledger_label": "factory-loop",
-    "cycle_marker": "<!-- cycle -->",
-    "attempt_marker": "<!-- attempt -->",
-    "min_failed_runs": 10,
-    "abort_after_cycles_without_pr": 2,
-    "cost_ranking": {
-        "tokens_per_agent_minute": 50000,
-        "minutes_per_retry": 2,
-        "minutes_per_blocked_hour": 60,
+CONFIG: Config = cast(
+    "Config",
+    {
+        "cadence_minutes": 240,
+        "issue_label": "friction",
+        "ledger_issue_title": "Ledger",
+        "ledger_label": "factory-loop",
+        "cycle_marker": "<!-- cycle -->",
+        "attempt_marker": "<!-- attempt -->",
+        "min_failed_runs": 10,
+        "abort_after_cycles_without_pr": 2,
+        "cost_ranking": {
+            "tokens_per_agent_minute": 50000,
+            "minutes_per_retry": 2,
+            "minutes_per_blocked_hour": 60,
+        },
+        "protected_paths": [
+            "evals/**",
+            ".claude/settings.json",
+            ".project-toolkit/factory/**",
+            "**/secret.txt",
+        ],
+        "scoreboard_window_days": 7,
+        "scoreboard_metrics": [
+            "cost_per_merged_pr_usd",
+            "prs_per_1k_usd",
+            "agent_hours_per_pr",
+            "human_touchpoints_per_merged_pr",
+            "revert_rate",
+            "scorer_weighted_pass_rate",
+            "factory_share_of_merged_prs",
+        ],
     },
-    "protected_paths": [
-        "evals/**",
-        ".claude/settings.json",
-        ".project-toolkit/factory/**",
-        "**/secret.txt",
-    ],
-    "scoreboard_window_days": 7,
-    "scoreboard_metrics": [
-        "cost_per_merged_pr_usd",
-        "prs_per_1k_usd",
-        "agent_hours_per_pr",
-        "human_touchpoints_per_merged_pr",
-        "revert_rate",
-        "scorer_weighted_pass_rate",
-        "factory_share_of_merged_prs",
-    ],
-}
+)
+
+GIT_IDENTITY = (
+    "-c",
+    "user.name=t",
+    "-c",
+    "user.email=t@example.test",
+    "-c",
+    "commit.gpgsign=false",
+)
+DEFAULT_CREATED = "2026-01-01T00:00:00Z"
 
 
-def fenced(**overrides: Any) -> str:
-    payload = {
+def check_equal(actual: T, expected: T, what: str = "value") -> None:
+    """Fail the test when ``actual`` differs from ``expected``.
+
+    Args:
+        actual: The observed value.
+        expected: The wanted value.
+        what: A label for the failure message.
+    """
+    if actual != expected:
+        pytest.fail(f"{what}: expected {expected!r}, got {actual!r}")
+
+
+def check_true(what: str, *, holds: bool) -> None:
+    """Fail the test unless ``holds`` is true.
+
+    Args:
+        what: A label for the failure message.
+        holds: The condition.
+    """
+    if not holds:
+        pytest.fail(f"expected: {what}")
+
+
+def check_flag(actual: Json, what: str, *, expected: bool) -> None:
+    """Fail the test unless ``actual`` is the boolean ``expected``.
+
+    Args:
+        actual: The observed value.
+        what: A label for the failure message.
+        expected: The wanted boolean.
+    """
+    if actual is not expected:
+        pytest.fail(f"{what}: expected {expected!r}, got {actual!r}")
+
+
+def check_in(needle: T, haystack: Collection[T], what: str = "value") -> None:
+    """Fail the test unless ``needle`` is in ``haystack``.
+
+    Args:
+        needle: The wanted member.
+        haystack: The collection or string to search.
+        what: A label for the failure message.
+    """
+    if needle not in haystack:
+        pytest.fail(f"{what}: {needle!r} not found in {haystack!r}")
+
+
+def check_contains(text: str, *needles: str) -> None:
+    """Fail the test unless every needle is a substring of ``text``.
+
+    Args:
+        text: The text to search.
+        *needles: The wanted substrings.
+    """
+    missing = [needle for needle in needles if needle not in text]
+    if missing:
+        pytest.fail(f"expected {missing!r} in {text!r}")
+
+
+def check_close(actual: float | None, expected: float, what: str = "value") -> None:
+    """Fail the test unless two floats are close.
+
+    Args:
+        actual: The observed number.
+        expected: The wanted number.
+        what: A label for the failure message.
+    """
+    if actual is None or not math.isclose(actual, expected, rel_tol=1e-9, abs_tol=1e-9):
+        pytest.fail(f"{what}: expected {expected!r}, got {actual!r}")
+
+
+def fenced(**overrides: Json) -> str:
+    payload: dict[str, Json] = {
         "friction_class": "flaky-ci",
         "metric": "retries per run",
         "failed_runs": 12,
@@ -66,66 +156,91 @@ def fenced(**overrides: Any) -> str:
     return "Summary\n\n```friction-finding\n" + json.dumps(payload) + "\n```\n"
 
 
-def issue(
-    number: int, body: str | None, created: str = "2026-01-01T00:00:00Z", **extra: Any
-) -> dict:
-    return {
-        "number": number,
-        "title": f"issue {number}",
-        "html_url": f"https://example.test/{number}",
-        "created_at": created,
-        "body": body,
-        **extra,
-    }
+def issue(number: int, body: str | None, created: str = DEFAULT_CREATED, **extra: Json) -> Issue:
+    """Build an issue that an owner wrote.
+
+    Args:
+        number: The issue number.
+        body: The issue body.
+        created: The creation time.
+        **extra: Fields that replace or extend the defaults.
+
+    Returns:
+        The issue.
+    """
+    return cast(
+        "Issue",
+        {
+            "number": number,
+            "title": f"issue {number}",
+            "html_url": f"https://example.test/{number}",
+            "created_at": created,
+            "body": body,
+            "author_association": "OWNER",
+            **extra,
+        },
+    )
 
 
-def record(cycle: int, outcome: str, prs: list[str] | None = None) -> dict[str, Any]:
-    if prs is None:
-        prs = ["https://example.test/pr/1"] if outcome == "pr" else []
-    return {
-        "cycle": cycle,
-        "started_at": "2026-01-01T00:00:00Z",
-        "worked": [1],
-        "prs": prs,
-        "outcome": outcome,
-        "scoreboard": {},
-    }
+def comment(body: str | None, association: str | None = "OWNER", comment_id: int = 1) -> Comment:
+    return cast("Comment", {"id": comment_id, "body": body, "author_association": association})
 
 
-def records(*outcomes: str) -> list[dict[str, Any]]:
-    return [record(i + 1, outcome) for i, outcome in enumerate(outcomes)]
+PR_URL = "https://example.test/pr/1"
+
+
+def record_with(cycle: int, outcome: str, prs: list[str]) -> CycleRecord:
+    return cast(
+        "CycleRecord",
+        {
+            "cycle": cycle,
+            "started_at": DEFAULT_CREATED,
+            "worked": [1],
+            "prs": prs,
+            "outcome": outcome,
+            "scoreboard": {},
+        },
+    )
+
+
+def record(cycle: int, outcome: str) -> CycleRecord:
+    return record_with(cycle, outcome, [PR_URL] if outcome == "pr" else [])
+
+
+def records(*outcomes: str) -> list[CycleRecord]:
+    return [record(index + 1, outcome) for index, outcome in enumerate(outcomes)]
 
 
 def cycle_comment(
-    rec: dict[str, Any],
+    rec: CycleRecord,
     comment_id: int = 1,
     marker: str = CYCLE_MARKER,
     association: str = "OWNER",
-) -> dict[str, Any]:
-    return {
-        "id": comment_id,
-        "author_association": association,
-        "body": loop_ledger.render_cycle_comment(rec, marker),
-    }
+) -> Comment:
+    return comment(loop_ledger.render_cycle_comment(rec, marker), association, comment_id)
 
 
-def claim_comment(
-    started_at: str, comment_id: int = 50, association: str = "OWNER"
-) -> dict[str, Any]:
-    body = (
-        f"{loop_ledger.CLAIM_MARKER}\n```json\n" + json.dumps({"started_at": started_at}) + "\n```"
-    )
-    return {"id": comment_id, "author_association": association, "body": body}
+def claim_comment(started_at: Json, comment_id: int = 50, association: str = "OWNER") -> Comment:
+    body = f"{loop_ledger.CLAIM_MARKER}\n```json\n{json.dumps({'started_at': started_at})}\n```"
+    return comment(body, association, comment_id)
 
 
-def ledger_comments(*outcomes: str) -> list[dict[str, Any]]:
-    return [cycle_comment(r, i) for i, r in enumerate(records(*outcomes), start=1)]
+def ledger_comments(*outcomes: str) -> list[Comment]:
+    return [cycle_comment(rec, index) for index, rec in enumerate(records(*outcomes), start=1)]
 
 
-def write_record(tmp_path: Path, rec: dict[str, Any]) -> Path:
+def write_record(tmp_path: Path, rec: CycleRecord) -> Path:
     path = tmp_path / "record.json"
     path.write_text(json.dumps(rec), encoding="utf-8")
     return path
+
+
+class GhReply(NamedTuple):
+    """What ``_run_gh`` returns: the three fields the loop reads."""
+
+    returncode: int
+    stdout: str
+    stderr: str
 
 
 class FakeGitHub:
@@ -134,7 +249,8 @@ class FakeGitHub:
     def __init__(
         self,
         monkeypatch: pytest.MonkeyPatch,
-        comments: list[dict[str, Any]],
+        comments: list[Comment],
+        *,
         exists: bool = True,
         state: str = "open",
     ) -> None:
@@ -142,50 +258,65 @@ class FakeGitHub:
         self.posted: list[tuple[int, str]] = []
         self.labels: list[str] = []
         self.created: list[str] = []
-        self.issues: list[dict[str, Any]] = []
+        self.issues: list[Issue] = []
         if exists:
             self.issues.append(
-                {
-                    "number": 7,
-                    "title": LEDGER_TITLE,
-                    "html_url": "u",
-                    "state": state,
-                    "author_association": "OWNER",
-                }
+                cast(
+                    "Issue",
+                    {
+                        "number": 7,
+                        "title": LEDGER_TITLE,
+                        "html_url": "u",
+                        "state": state,
+                        "author_association": "OWNER",
+                    },
+                )
             )
-        monkeypatch.setattr(
-            github, "resolve_repo_params", lambda: SimpleNamespace(owner="o", repo="r")
-        )
-        monkeypatch.setattr(github, "fetch_issues", lambda o, r, label, state: self.issues)
-        monkeypatch.setattr(github, "fetch_comments", lambda o, r, n: self.comments)
-        monkeypatch.setattr(github, "create_issue_comment", self._post)
-        monkeypatch.setattr(github, "ensure_label", lambda o, r, label: self.labels.append(label))
-        monkeypatch.setattr(github, "create_issue", self._create)
+        patches = {
+            "resolve_repo_params": lambda: SimpleNamespace(owner="o", repo="r"),
+            "fetch_issues": lambda _o, _r, _label, _state: self.issues,
+            "fetch_comments": lambda _o, _r, _n: self.comments,
+            "create_issue_comment": self._post,
+            "ensure_label": lambda _o, _r, label: self.labels.append(label),
+            "create_issue": self._create,
+        }
+        for name, replacement in patches.items():
+            monkeypatch.setattr(github, name, replacement)
 
-    def _post(self, owner: str, repo: str, number: int, body: str) -> dict[str, Any]:
+    def _post(self, _owner: str, _repo: str, number: int, body: str) -> dict[str, str]:
         self.posted.append((number, body))
         return {"html_url": "https://example.test/c/1"}
 
-    def _create(self, owner: str, repo: str, title: str, body: str, label: str) -> dict[str, Any]:
+    def _create(
+        self, _owner: str, _repo: str, title: str, _body: str, _label: str
+    ) -> dict[str, int]:
         self.created.append(title)
         return {"number": 7}
 
 
-def git(cwd: Path, *args: str) -> None:
-    subprocess.run(
-        [
-            "git",
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@example.test",
-            "-c",
-            "commit.gpgsign=false",
-            *args,
-        ],
-        cwd=cwd,
-        check=True,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+def git(cwd: Path, *args: str) -> str:
+    """Run git in ``cwd`` with a fixed identity and fail the test when it fails.
+
+    Args:
+        cwd: The repository directory.
+        *args: The git arguments.
+
+    Returns:
+        The stripped standard output.
+    """
+    result = run_git(cwd, *GIT_IDENTITY, *args)
+    if result.returncode:
+        pytest.fail(f"git {' '.join(args)} failed: {result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+def printed(capsys: pytest.CaptureFixture[str]) -> dict[str, Json]:
+    """Parse the JSON a subcommand printed on standard output.
+
+    Args:
+        capsys: The pytest capture fixture.
+
+    Returns:
+        The parsed JSON object.
+    """
+    return cast("dict[str, Json]", json.loads(capsys.readouterr().out))

@@ -2,132 +2,201 @@
 
 Only comments from an owner, member, or collaborator count: cycle records, claim
 markers, and the ledger issue itself. A forged comment from anyone else is ignored.
+A cycle with no ready finding writes no record, so the ledger holds worked cycles only.
 """
 
 from __future__ import annotations
 
-import argparse
+import itertools
 import json
 import re
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from operator import itemgetter
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, NamedTuple, TypedDict, cast
 
 from scripts.factory import loop_github as github
-from scripts.factory.loop_config import load_blueprint, value_matches
+from scripts.factory.loop_config import load_blueprint, schema_for
 from scripts.factory.loop_core import (
     EXIT_CONFIG,
     EXIT_LOGIC,
     EXIT_OK,
+    Json,
     JsonObject,
     LoopError,
     blueprint_repo_path,
-    is_int,
     load_json_strict,
+    schema_errors,
 )
-from scripts.github_core.api import RepoInfo
+
+if TYPE_CHECKING:
+    import argparse
+    from collections.abc import Mapping, Sequence
+
+    from scripts.factory.loop_config import Config
+    from scripts.factory.loop_core import Comment, CycleRecord, Issue
+    from scripts.github_core.api import RepoInfo
 
 CYCLE_OUTCOMES = ("pr", "no-pr", "aborted")
 CLAIM_MARKER = "<!-- factory-loop:claim -->"
 CLAIM_WINDOW_FACTOR = 2
+NO_POSITION = -1
 
 _BLOCK = r"\s*```json[ \t]*\r?\n(.*?)\r?\n[ \t]*```"
+
+RECORD_HEAD_SCHEMA: JsonObject = {
+    "type": "object",
+    "required": ["cycle", "outcome"],
+    "properties": {"cycle": {"type": "integer"}, "outcome": {"enum": list(CYCLE_OUTCOMES)}},
+}
+CLAIM_SCHEMA: JsonObject = {
+    "type": "object",
+    "required": ["started_at"],
+    "properties": {"started_at": {"type": "string"}},
+}
+RECORD_RULES: JsonObject = {
+    "properties": {"cycle": {"minimum": 1}, "outcome": {"enum": list(CYCLE_OUTCOMES)}},
+    "allOf": [
+        {
+            "if": {"properties": {"outcome": {"const": "pr"}}, "required": ["outcome"]},
+            "then": {"properties": {"prs": {"minItems": 1}}},
+        },
+        {
+            "if": {"properties": {"outcome": {"const": "no-pr"}}, "required": ["outcome"]},
+            "then": {"properties": {"prs": {"maxItems": 0}}},
+        },
+    ],
+}
+
+
+class ClaimData(TypedDict):
+    started_at: str
+
+
+class Claim(NamedTuple):
+    started_at: datetime
+    position: int
+
+
+class LedgerRead(NamedTuple):
+    records: list[CycleRecord]
+    last_record_position: int
+    claims: list[Claim]
+    unreadable: list[int | None]
+    untrusted: list[int | None]
+
+
+class LedgerView(NamedTuple):
+    repo: RepoInfo
+    issue: Issue | None
+    read: LedgerRead
+    state: JsonObject
 
 
 def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-@dataclass
-class Claim:
-    started_at: datetime
-    position: int
+def _body(comment: Comment) -> str:
+    return comment.get("body") or ""
 
 
-@dataclass
-class LedgerRead:
-    """Everything the ledger comments say, in comment order."""
-
-    records: list[JsonObject] = field(default_factory=list)
-    claims: list[Claim] = field(default_factory=list)
-    unreadable: list[object] = field(default_factory=list)
-    untrusted: list[object] = field(default_factory=list)
-    last_record_position: int = -1
-
-
-def _load_block(body: str, marker: str) -> object:
+def _load_block(body: str, marker: str) -> Json:
     match = re.search(re.escape(marker) + _BLOCK, body, re.DOTALL)
-    if not match:
+    if match is None:
         return None
     try:
-        return load_json_strict(match.group(1))
+        return load_json_strict(match[1])
     except ValueError:
         return None
 
 
-def _valid_record(record: object) -> bool:
-    return (
-        isinstance(record, dict)
-        and is_int(record.get("cycle"))
-        and record.get("outcome") in CYCLE_OUTCOMES
+def parse_record(body: str, marker: str) -> CycleRecord | None:
+    """Read the CycleRecord json block that follows ``marker``, or None when unreadable.
+
+    Returns:
+        The parsed record, or None.
+    """
+    data = _load_block(body, marker)
+    return None if schema_errors(RECORD_HEAD_SCHEMA, data) else cast("CycleRecord", data)
+
+
+def _parse_time(text: str) -> datetime | None:
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return parsed.astimezone(UTC) if parsed.tzinfo else None
+
+
+def parse_claim(body: str, position: int) -> Claim | None:
+    """Read the claim json block, or None when it is missing, malformed, or has no timezone.
+
+    Returns:
+        The parsed claim, or None.
+    """
+    data = _load_block(body, CLAIM_MARKER)
+    if schema_errors(CLAIM_SCHEMA, data):
+        return None
+    started = _parse_time(cast("ClaimData", data)["started_at"])
+    return Claim(started, position) if started else None
+
+
+def read_ledger(comments: Sequence[Comment], cycle_marker: str) -> LedgerRead:
+    """Read cycle records and claims from trusted comments. Others are listed, not used.
+
+    Returns:
+        The trusted records and claims, plus the ids that were skipped.
+    """
+    marked = [
+        (position, comment)
+        for position, comment in enumerate(comments)
+        if cycle_marker in _body(comment) or CLAIM_MARKER in _body(comment)
+    ]
+    trusted = [(position, comment) for position, comment in marked if github.is_trusted(comment)]
+    cycles = [
+        (position, comment, parse_record(_body(comment), cycle_marker))
+        for position, comment in trusted
+        if cycle_marker in _body(comment)
+    ]
+    claims = [
+        (comment, parse_claim(_body(comment), position))
+        for position, comment in trusted
+        if cycle_marker not in _body(comment)
+    ]
+    return LedgerRead(
+        records=[record for _, _, record in cycles if record],
+        last_record_position=max(
+            (position for position, _, record in cycles if record), default=NO_POSITION
+        ),
+        claims=[claim for _, claim in claims if claim],
+        unreadable=[
+            *(comment.get("id") for _, comment, record in cycles if not record),
+            *(comment.get("id") for comment, claim in claims if not claim),
+        ],
+        untrusted=[comment.get("id") for _, comment in marked if not github.is_trusted(comment)],
     )
 
 
-def _parse_claim(data: object, position: int) -> Claim | None:
-    if not isinstance(data, dict) or not isinstance(data.get("started_at"), str):
-        return None
-    try:
-        started = datetime.fromisoformat(data["started_at"])
-    except ValueError:
-        return None
-    if started.tzinfo is None:
-        return None
-    return Claim(started.astimezone(UTC), position)
+def summarize_ledger(records: Sequence[CycleRecord], abort_after: int) -> JsonObject:
+    """Compute the last cycle, the no-PR streak, and the abort flag.
 
+    Args:
+        records: The trusted cycle records.
+        abort_after: ``config.abort_after_cycles_without_pr``.
 
-def read_ledger(comments: Sequence[Mapping[str, Any]], cycle_marker: str) -> LedgerRead:
-    """Read cycle records and claims from trusted comments. Others are reported, not used."""
-    result = LedgerRead()
-    for position, comment in enumerate(comments):
-        body = comment.get("body") or ""
-        is_cycle = cycle_marker in body
-        is_claim = CLAIM_MARKER in body
-        if not (is_cycle or is_claim):
-            continue
-        if not github.is_trusted(comment):
-            result.untrusted.append(comment.get("id"))
-        elif is_cycle:
-            record = _load_block(body, cycle_marker)
-            if _valid_record(record) and isinstance(record, dict):
-                result.records.append(record)
-                result.last_record_position = position
-            else:
-                result.unreadable.append(comment.get("id"))
-        else:
-            claim = _parse_claim(_load_block(body, CLAIM_MARKER), position)
-            if claim is None:
-                result.unreadable.append(comment.get("id"))
-            else:
-                result.claims.append(claim)
-    return result
-
-
-def summarize_ledger(records: Sequence[Mapping[str, Any]], abort_after: int) -> JsonObject:
-    """Compute last cycle, the no-PR streak, and the abort flag.
-
-    Walk newest first. ``no-pr`` cycles count. The walk stops at the first ``pr`` and
-    at an ``aborted`` record. ``abort`` is true when the streak reaches ``abort_after``
-    or the newest record is ``aborted``. A cycle with no ready finding writes no record.
+    Returns:
+        ``last_cycle``, ``streak_without_pr``, and ``abort``. The walk goes newest first.
+        ``no-pr`` cycles count; it stops at the first ``pr`` or ``aborted``. ``abort`` is
+        true when the streak reaches ``abort_after`` or the newest record is ``aborted``.
     """
-    ordered = [r for _, r in sorted(enumerate(records), key=lambda p: (p[1]["cycle"], p[0]))]
-    ordered.reverse()
-    streak = 0
-    for record in ordered:
-        if record["outcome"] != "no-pr":
-            break
-        streak += 1
+    ordered = [
+        record
+        for _, record in sorted(
+            enumerate(records), key=lambda pair: (pair[1]["cycle"], pair[0]), reverse=True
+        )
+    ]
+    streak = len(list(itertools.takewhile(lambda record: record["outcome"] == "no-pr", ordered)))
     newest_aborted = bool(ordered) and ordered[0]["outcome"] == "aborted"
     return {
         "last_cycle": ordered[0]["cycle"] if ordered else 0,
@@ -137,10 +206,17 @@ def summarize_ledger(records: Sequence[Mapping[str, Any]], abort_after: int) -> 
 
 
 def claim_state(read: LedgerRead, now: datetime, cadence_minutes: int) -> JsonObject:
-    """``claimed_at`` and ``claim_active`` from the newest trusted claim.
+    """Report ``claimed_at`` and ``claim_active`` from the newest trusted claim.
 
-    A claim is active when it was posted after the newest cycle record (comment order,
-    not clock time) and is younger than ``CLAIM_WINDOW_FACTOR * cadence_minutes``.
+    Args:
+        read: The ledger read.
+        now: The current time.
+        cadence_minutes: ``config.cadence_minutes``.
+
+    Returns:
+        ``claimed_at`` (ISO UTC or None) and ``claim_active``. A claim is active when it
+        was posted after the newest cycle record (comment order, not clock time) and is
+        younger than ``CLAIM_WINDOW_FACTOR * cadence_minutes``.
     """
     if not read.claims:
         return {"claimed_at": None, "claim_active": False}
@@ -150,41 +226,37 @@ def claim_state(read: LedgerRead, now: datetime, cadence_minutes: int) -> JsonOb
     return {"claimed_at": newest.started_at.isoformat(), "claim_active": active}
 
 
-def validate_cycle_record(record: object, types: Mapping[str, Any]) -> list[str]:
-    spec = types.get("CycleRecord")
-    if not isinstance(spec, dict):
+def validate_cycle_record(record: Json, types: Mapping[str, Mapping[str, str]]) -> list[str]:
+    """Check a record against ``types.CycleRecord`` plus the outcome rules.
+
+    Args:
+        record: The parsed record.
+        types: The blueprint ``types`` section.
+
+    Returns:
+        The violations. Empty means valid. ``pr`` needs a non-empty ``prs``; ``no-pr``
+        needs an empty one; ``cycle`` is at least 1; ``outcome`` is one of ``CYCLE_OUTCOMES``.
+    """
+    if "CycleRecord" not in types:
         return ["blueprint types.CycleRecord is missing"]
-    if not isinstance(record, dict):
-        return ["record must be a JSON object"]
-    errors = [f"field {key!r} is missing" for key in spec if key not in record]
-    errors += [f"field {key!r} is not in types.CycleRecord" for key in record if key not in spec]
-    for key, expr in spec.items():
-        if key in record and not value_matches(record[key], str(expr), types):
-            errors.append(f"field {key!r} does not match type {expr}")
-    return errors + _check_record_rules(record)
+    schema: JsonObject = {"allOf": [schema_for("CycleRecord", types), RECORD_RULES]}
+    return schema_errors(schema, record)
 
 
-def _check_record_rules(record: Mapping[str, Any]) -> list[str]:
-    errors: list[str] = []
-    cycle = record.get("cycle")
-    if isinstance(cycle, int) and not isinstance(cycle, bool) and cycle < 1:
-        errors.append("field 'cycle' must be at least 1")
-    outcome = record.get("outcome")
-    if isinstance(outcome, str) and outcome not in CYCLE_OUTCOMES:
-        errors.append(f"field 'outcome' must be one of {', '.join(CYCLE_OUTCOMES)}")
-    prs = record.get("prs")
-    if isinstance(prs, list) and outcome == "pr" and not prs:
-        errors.append("outcome 'pr' needs a non-empty 'prs'")
-    if isinstance(prs, list) and outcome == "no-pr" and prs:
-        errors.append("outcome 'no-pr' needs an empty 'prs'")
-    return errors
+def find_ledger_issue(owner: str, repo: str, config: Config) -> Issue | None:
+    """Find the open, trusted ledger issue.
 
+    Args:
+        owner: The repository owner.
+        repo: The repository name.
+        config: The blueprint config.
 
-def find_ledger_issue(owner: str, repo: str, config: Mapping[str, Any]) -> JsonObject | None:
-    """The open, trusted ledger issue, or None. A closed ledger raises exit 1.
+    Returns:
+        The lowest-numbered open match, or None when there is none.
 
-    A closed match is never treated as absent: that would silently reset the cycle
-    count and the abort streak.
+    Raises:
+        LoopError: Exit 1 when only a closed ledger matches. A closed ledger is never
+            treated as absent: that would reset the cycle count and the abort streak.
     """
     issues = github.fetch_issues(owner, repo, config["ledger_label"], "all")
     matches = [
@@ -194,25 +266,20 @@ def find_ledger_issue(owner: str, repo: str, config: Mapping[str, Any]) -> JsonO
         and issue.get("title") == config["ledger_issue_title"]
         and github.is_trusted(issue)
     ]
-    open_matches = sorted((i for i in matches if i.get("state") == "open"), key=_number)
-    if open_matches:
-        return open_matches[0]
-    if matches:
-        numbers = ", ".join(f"#{_number(i)}" for i in matches)
-        raise LoopError(
-            EXIT_LOGIC,
+    open_matches = sorted(
+        (issue for issue in matches if issue.get("state") == "open"), key=itemgetter("number")
+    )
+    if matches and not open_matches:
+        numbers = ", ".join(f"#{issue['number']}" for issue in matches)
+        message = (
             f"the ledger issue {numbers} is closed. Reopen it; the loop will not start a new "
-            "ledger because that would reset the cycle count and the abort streak.",
+            "ledger because that would reset the cycle count and the abort streak."
         )
-    return None
+        raise LoopError(EXIT_LOGIC, message)
+    return open_matches[0] if open_matches else None
 
 
-def _number(issue: Mapping[str, Any]) -> int:
-    number = issue.get("number")
-    return number if isinstance(number, int) else 0
-
-
-def render_cycle_comment(record: Mapping[str, Any], marker: str) -> str:
+def render_cycle_comment(record: CycleRecord, marker: str) -> str:
     return f"{marker}\n```json\n{json.dumps(record, indent=2)}\n```"
 
 
@@ -221,21 +288,22 @@ def render_claim_comment(started_at: datetime) -> str:
     return f"{CLAIM_MARKER}\n```json\n{payload}\n```"
 
 
-@dataclass
-class LedgerView:
-    repo: RepoInfo
-    issue: JsonObject | None
-    read: LedgerRead
-    state: JsonObject
+def open_ledger(config: Config, now: datetime) -> LedgerView:
+    """Find and read the ledger.
 
+    Args:
+        config: The blueprint config.
+        now: The current time, for the claim check.
 
-def open_ledger(config: Mapping[str, Any], now: datetime) -> LedgerView:
-    repo = github.resolve_repo_params()
+    Returns:
+        The repo, the issue (None when absent), the read, and the reported state.
+    """
+    repo = github.current_repo()
     issue = find_ledger_issue(repo.owner, repo.repo, config)
     if issue is None:
-        empty: JsonObject = {"exists": False, "last_cycle": 0, "streak_without_pr": 0}
-        empty.update({"abort": False, "claimed_at": None, "claim_active": False})
-        return LedgerView(repo, None, LedgerRead(), empty)
+        absent: JsonObject = {"exists": False, "last_cycle": 0, "streak_without_pr": 0}
+        absent.update({"abort": False, "claimed_at": None, "claim_active": False})
+        return LedgerView(repo, None, LedgerRead([], NO_POSITION, [], [], []), absent)
     comments = github.fetch_comments(repo.owner, repo.repo, issue["number"])
     read = read_ledger(comments, config["cycle_marker"])
     state = summarize_ledger(read.records, config["abort_after_cycles_without_pr"])
@@ -246,14 +314,14 @@ def open_ledger(config: Mapping[str, Any], now: datetime) -> LedgerView:
             "issue": issue["number"],
             "url": issue.get("html_url", ""),
             "cycles": len(read.records),
-            "unreadable_comments": read.unreadable,
-            "untrusted_comments": read.untrusted,
+            "unreadable_comments": list(read.unreadable),
+            "untrusted_comments": list(read.untrusted),
         }
     )
     return LedgerView(repo, issue, read, state)
 
 
-def _ensure_issue(view: LedgerView, config: Mapping[str, Any], blueprint: Path) -> JsonObject:
+def _ensure_issue(view: LedgerView, config: Config, blueprint: Path) -> Issue:
     if view.issue is not None:
         return view.issue
     owner, repo = view.repo.owner, view.repo.repo
@@ -268,20 +336,20 @@ def _ensure_issue(view: LedgerView, config: Mapping[str, Any], blueprint: Path) 
     )
 
 
-def _read_record_file(path: Path) -> object:
+def _read_record_file(path: Path) -> Json:
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
-        raise LoopError(EXIT_CONFIG, f"cannot read record file {path}: {exc}") from exc
+        raise LoopError(EXIT_CONFIG, "cannot read the record file") from exc
     try:
         return load_json_strict(text)
     except ValueError as exc:
-        raise LoopError(EXIT_LOGIC, f"record file {path} is not valid JSON: {exc}") from exc
+        raise LoopError(EXIT_LOGIC, "the record file is not valid JSON") from exc
 
 
-def _post(view: LedgerView, config: Mapping[str, Any], blueprint: Path, body: str) -> JsonObject:
+def _post(view: LedgerView, config: Config, blueprint: Path, body: str) -> JsonObject:
     issue = _ensure_issue(view, config, blueprint)
-    posted = github.create_issue_comment(view.repo.owner, view.repo.repo, issue["number"], body)
+    posted = github.post_comment(view.repo.owner, view.repo.repo, issue["number"], body)
     return {
         "issue": issue["number"],
         "created_issue": view.issue is None,
@@ -290,13 +358,12 @@ def _post(view: LedgerView, config: Mapping[str, Any], blueprint: Path, body: st
 
 
 def _append_cycle(
-    args: argparse.Namespace, record: JsonObject, view: LedgerView, config: Mapping[str, Any]
+    args: argparse.Namespace, record: CycleRecord, view: LedgerView, config: Config
 ) -> JsonObject:
-    expected = view.state["last_cycle"] + 1
+    expected = cast("int", view.state["last_cycle"]) + 1
     if record["cycle"] != expected:
-        raise LoopError(
-            EXIT_LOGIC, f"record cycle {record['cycle']} must be last_cycle + 1 ({expected})"
-        )
+        message = f"record cycle {record['cycle']} must be last_cycle + 1 ({expected})"
+        raise LoopError(EXIT_LOGIC, message)
     comment = render_cycle_comment(record, config["cycle_marker"])
     if args.dry_run:
         return {"dry_run": True, "would_create_issue": view.issue is None, "comment": comment}
@@ -308,29 +375,25 @@ def _append_cycle(
 def cmd_ledger(args: argparse.Namespace) -> tuple[int, JsonObject]:
     if args.dry_run and not args.append:
         raise LoopError(EXIT_LOGIC, "--dry-run needs --append")
-    bp = load_blueprint(args.blueprint)
-    record: JsonObject | None = None
-    if args.append:
-        loaded = _read_record_file(Path(args.append))
-        errors = validate_cycle_record(loaded, bp["types"])
-        if errors or not isinstance(loaded, dict):
-            raise LoopError(EXIT_LOGIC, "cycle record is invalid", errors)
-        record = loaded
-    view = open_ledger(bp["config"], utc_now())
-    if record is None:
-        return EXIT_OK, view.state
-    return EXIT_OK, _append_cycle(args, record, view, bp["config"])
+    blueprint = load_blueprint(args.blueprint)
+    config = blueprint["config"]
+    if not args.append:
+        return EXIT_OK, open_ledger(config, utc_now()).state
+    loaded = _read_record_file(Path(args.append))
+    errors = validate_cycle_record(loaded, blueprint["types"])
+    if errors:
+        raise LoopError(EXIT_LOGIC, "the cycle record is invalid", errors)
+    view = open_ledger(config, utc_now())
+    return EXIT_OK, _append_cycle(args, cast("CycleRecord", loaded), view, config)
 
 
 def cmd_claim(args: argparse.Namespace) -> tuple[int, JsonObject]:
-    """Post a claim comment so an overlapping run can see this cycle is in progress."""
     config = load_blueprint(args.blueprint)["config"]
     now = utc_now()
     view = open_ledger(config, now)
     if view.state["claim_active"]:
-        raise LoopError(
-            EXIT_LOGIC, f"a claim from {view.state['claimed_at']} is still active; skip this cycle"
-        )
+        message = f"a claim from {view.state['claimed_at']} is still active; skip this cycle"
+        raise LoopError(EXIT_LOGIC, message)
     comment = render_claim_comment(now)
     if args.dry_run:
         return EXIT_OK, {

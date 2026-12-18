@@ -2,165 +2,213 @@
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, cast
 
 import pytest
 import yaml
 
 from scripts.factory import improvement_loop as cli
 from scripts.factory import loop_config
-from scripts.factory.loop_core import DEFAULT_BLUEPRINT, EXIT_CONFIG, EXIT_LOGIC, EXIT_OK
+from scripts.factory.loop_core import (
+    DEFAULT_BLUEPRINT,
+    EXIT_CONFIG,
+    EXIT_LOGIC,
+    EXIT_OK,
+    Json,
+    JsonObject,
+)
+from tests.factory.factory_helpers import (
+    check_contains,
+    check_equal,
+    check_flag,
+    check_true,
+    printed,
+)
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
-def _load(directory: Path) -> dict[str, Any]:
-    return yaml.safe_load((directory / "blueprint.yaml").read_text(encoding="utf-8"))
+def _load(directory: Path) -> JsonObject:
+    text = (directory / "blueprint.yaml").read_text(encoding="utf-8")
+    return cast("JsonObject", yaml.safe_load(text))
 
 
-def _save(directory: Path, data: dict[str, Any]) -> None:
+def _save(directory: Path, data: JsonObject) -> None:
     (directory / "blueprint.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
 
 
-class TestValidate:
-    def test_real_blueprint_is_valid(self) -> None:
-        data, yaml_error = loop_config.read_yaml(DEFAULT_BLUEPRINT)
-        assert yaml_error is None
-        assert loop_config.validate_blueprint(data, DEFAULT_BLUEPRINT.parent) == []
-
-    def test_real_blueprint_protects_the_loop_itself(self) -> None:
-        paths = loop_config.load_blueprint(DEFAULT_BLUEPRINT)["config"]["protected_paths"]
-        assert {"scripts/factory/**", "tests/factory/**", "scripts/ci/**"} <= set(paths)
-
-    def test_copy_passes(self, blueprint_dir: Path) -> None:
-        assert loop_config.validate_blueprint(_load(blueprint_dir), blueprint_dir) == []
-
-    def test_missing_top_level_key(self, blueprint_dir: Path) -> None:
-        data = _load(blueprint_dir)
-        del data["types"]
-        assert "types is missing" in loop_config.validate_blueprint(data, blueprint_dir)
-
-    def test_duplicate_stage_id(self, blueprint_dir: Path) -> None:
-        data = _load(blueprint_dir)
-        data["stages"][1]["id"] = data["stages"][0]["id"]
-        errors = loop_config.validate_blueprint(data, blueprint_dir)
-        assert any("duplicated" in e for e in errors)
-
-    def test_missing_prompt_file(self, blueprint_dir: Path) -> None:
-        data = _load(blueprint_dir)
-        data["stages"][0]["prompt"] = "prompts/nope.md"
-        errors = loop_config.validate_blueprint(data, blueprint_dir)
-        assert any("nope.md does not exist" in e for e in errors)
-
-    def test_unknown_stage_type(self, blueprint_dir: Path) -> None:
-        data = _load(blueprint_dir)
-        data["stages"][1]["inputs"]["finding"] = "Nonsense"
-        errors = loop_config.validate_blueprint(data, blueprint_dir)
-        assert any("unknown type 'Nonsense'" in e for e in errors)
-
-    def test_unknown_type_inside_list(self, blueprint_dir: Path) -> None:
-        data = _load(blueprint_dir)
-        data["stages"][0]["outputs"]["queue"] = "list[Nonsense]"
-        assert loop_config.validate_blueprint(data, blueprint_dir)
-
-    def test_next_must_be_string(self, blueprint_dir: Path) -> None:
-        data = _load(blueprint_dir)
-        data["stages"][0]["next"] = ["ledger"]
-        errors = loop_config.validate_blueprint(data, blueprint_dir)
-        assert any("next must be a string" in e for e in errors)
-
-    def test_config_wrong_primitive_type(self, blueprint_dir: Path) -> None:
-        data = _load(blueprint_dir)
-        data["config"]["min_failed_runs"] = "ten"
-        errors = loop_config.validate_blueprint(data, blueprint_dir)
-        assert "config.min_failed_runs must be int" in errors
-
-    def test_config_bool_is_not_int(self, blueprint_dir: Path) -> None:
-        data = _load(blueprint_dir)
-        data["config"]["min_failed_runs"] = True
-        assert loop_config.validate_blueprint(data, blueprint_dir)
-
-    def test_config_missing_key(self, blueprint_dir: Path) -> None:
-        data = _load(blueprint_dir)
-        del data["config"]["cycle_marker"]
-        errors = loop_config.validate_blueprint(data, blueprint_dir)
-        assert "config.cycle_marker is missing" in errors
-
-    @pytest.mark.parametrize("bad", [0, -1, "x", True])
-    def test_cost_ranking_must_be_positive_number(self, blueprint_dir: Path, bad: Any) -> None:
-        data = _load(blueprint_dir)
-        data["config"]["cost_ranking"]["tokens_per_agent_minute"] = bad
-        errors = loop_config.validate_blueprint(data, blueprint_dir)
-        assert any("tokens_per_agent_minute" in e for e in errors)
-
-    def test_non_mapping_blueprint(self, tmp_path: Path) -> None:
-        assert loop_config.validate_blueprint(["x"], tmp_path) == ["blueprint must be a mapping"]
+def _section(data: JsonObject, key: str) -> JsonObject:
+    return cast("JsonObject", data[key])
 
 
-class TestValidateCommand:
-    def test_valid(self, capsys: pytest.CaptureFixture[str]) -> None:
-        assert cli.main(["validate"]) == EXIT_OK
-        assert json.loads(capsys.readouterr().out) == {"valid": True}
-
-    def test_invalid_exits_one(
-        self, blueprint_dir: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        data = _load(blueprint_dir)
-        del data["stages"]
-        _save(blueprint_dir, data)
-        code = cli.main(["validate", "--blueprint", str(blueprint_dir / "blueprint.yaml")])
-        out = json.loads(capsys.readouterr().out)
-        assert code == EXIT_LOGIC
-        assert out["valid"] is False
-        assert "stages is missing" in out["errors"]
-
-    def test_invalid_yaml_exits_one(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        bad = tmp_path / "bad.yaml"
-        bad.write_text("a: [unclosed\n", encoding="utf-8")
-        assert cli.main(["validate", "--blueprint", str(bad)]) == EXIT_LOGIC
-        assert json.loads(capsys.readouterr().out)["valid"] is False
-
-    def test_missing_file_exits_two(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        code = cli.main(["validate", "--blueprint", str(tmp_path / "none.yaml")])
-        assert code == EXIT_CONFIG
-        assert "error" in json.loads(capsys.readouterr().out)
-
-    def test_other_commands_exit_two_on_invalid_blueprint(
-        self, blueprint_dir: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        data = _load(blueprint_dir)
-        del data["config"]["issue_label"]
-        _save(blueprint_dir, data)
-        path = str(blueprint_dir / "blueprint.yaml")
-        assert cli.main(["queue", "--blueprint", path]) == EXIT_CONFIG
-        assert "config.issue_label is missing" in json.loads(capsys.readouterr().out)["errors"]
+def _stage(data: JsonObject, index: int) -> JsonObject:
+    return cast("list[JsonObject]", data["stages"])[index]
 
 
-class TestValueMatching:
-    @pytest.mark.parametrize(
-        ("value", "expr", "expected"),
-        [
-            (1, "int", True),
-            (True, "int", False),
-            (1, "float", True),
-            ("a", "float", False),
-            (["a"], "list[str]", True),
-            (["a", 1], "list[str]", False),
-            ({"a": 1}, "dict", True),
-            ({"a": 1}, "dict[str, int]", True),
-            ({"a": "x"}, "dict[str, int]", False),
-        ],
+def _errors(data: Json, directory: Path) -> str:
+    return "\n".join(loop_config.blueprint_errors(data, directory))
+
+
+def _without(data: JsonObject, key: str) -> JsonObject:
+    return {name: value for name, value in data.items() if name != key}
+
+
+def test_real_blueprint_is_valid() -> None:
+    data = yaml.safe_load(DEFAULT_BLUEPRINT.read_text(encoding="utf-8"))
+    check_equal(loop_config.blueprint_errors(data, DEFAULT_BLUEPRINT.parent), [], "errors")
+
+
+def test_real_blueprint_protects_the_loop_itself() -> None:
+    paths = loop_config.load_blueprint(DEFAULT_BLUEPRINT)["config"]["protected_paths"]
+    wanted = {"scripts/factory/**", "tests/factory/**", "scripts/ci/**"}
+    check_true("the loop paths are protected", holds=wanted <= set(paths))
+
+
+def test_copy_passes(blueprint_dir: Path) -> None:
+    check_equal(loop_config.blueprint_errors(_load(blueprint_dir), blueprint_dir), [], "errors")
+
+
+def test_missing_top_level_key(blueprint_dir: Path) -> None:
+    data = _without(_load(blueprint_dir), "types")
+    check_contains(_errors(data, blueprint_dir), "'types' is a required property")
+
+
+def test_duplicate_stage_id(blueprint_dir: Path) -> None:
+    data = _load(blueprint_dir)
+    _stage(data, 1)["id"] = _stage(data, 0)["id"]
+    check_contains(_errors(data, blueprint_dir), "duplicated")
+
+
+def test_missing_prompt_file(blueprint_dir: Path) -> None:
+    data = _load(blueprint_dir)
+    _stage(data, 0)["prompt"] = "prompts/nope.md"
+    check_contains(_errors(data, blueprint_dir), "nope.md does not exist")
+
+
+def test_unknown_stage_type(blueprint_dir: Path) -> None:
+    data = _load(blueprint_dir)
+    cast("JsonObject", _stage(data, 1)["inputs"])["finding"] = "Nonsense"
+    check_contains(_errors(data, blueprint_dir), "unknown type 'Nonsense'")
+
+
+def test_unknown_type_inside_list(blueprint_dir: Path) -> None:
+    data = _load(blueprint_dir)
+    cast("JsonObject", _stage(data, 0)["outputs"])["queue"] = "list[Nonsense]"
+    check_contains(_errors(data, blueprint_dir), "unknown type 'list[Nonsense]'")
+
+
+def test_next_must_be_string(blueprint_dir: Path) -> None:
+    data = _load(blueprint_dir)
+    _stage(data, 0)["next"] = ["ledger"]
+    check_contains(_errors(data, blueprint_dir), "stages.0.next", "is not of type 'string'")
+
+
+def test_config_wrong_primitive_type(blueprint_dir: Path) -> None:
+    data = _load(blueprint_dir)
+    _section(data, "config")["min_failed_runs"] = "ten"
+    check_contains(_errors(data, blueprint_dir), "config.min_failed_runs", "'integer'")
+
+
+def test_config_bool_is_not_int(blueprint_dir: Path) -> None:
+    data = _load(blueprint_dir)
+    _section(data, "config")["min_failed_runs"] = True
+    check_contains(_errors(data, blueprint_dir), "config.min_failed_runs")
+
+
+def test_config_missing_key(blueprint_dir: Path) -> None:
+    data = _load(blueprint_dir)
+    data["config"] = _without(_section(data, "config"), "cycle_marker")
+    check_contains(_errors(data, blueprint_dir), "'cycle_marker' is a required property")
+
+
+@pytest.mark.parametrize("bad", [0, -1, "x", True])
+def test_cost_ranking_must_be_positive_number(blueprint_dir: Path, bad: Json) -> None:
+    data = _load(blueprint_dir)
+    _section(_section(data, "config"), "cost_ranking")["tokens_per_agent_minute"] = bad
+    check_contains(_errors(data, blueprint_dir), "tokens_per_agent_minute")
+
+
+def test_non_mapping_blueprint(tmp_path: Path) -> None:
+    check_contains(_errors(["x"], tmp_path), "is not of type 'object'")
+
+
+def test_valid_command(capsys: pytest.CaptureFixture[str]) -> None:
+    check_equal(cli.main(["validate"]), EXIT_OK, "exit code")
+    check_equal(printed(capsys), {"valid": True}, "output")
+
+
+def test_invalid_exits_one(blueprint_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _save(blueprint_dir, _without(_load(blueprint_dir), "stages"))
+    code = cli.main(["validate", "--blueprint", str(blueprint_dir / "blueprint.yaml")])
+    out = printed(capsys)
+    check_equal(code, EXIT_LOGIC, "exit code")
+    check_flag(out["valid"], "valid", expected=False)
+    check_contains("\n".join(cast("list[str]", out["errors"])), "'stages' is a required property")
+
+
+def test_invalid_yaml_exits_one(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("a: [unclosed\n", encoding="utf-8")
+    check_equal(cli.main(["validate", "--blueprint", str(bad)]), EXIT_LOGIC, "exit code")
+    check_flag(printed(capsys)["valid"], "valid", expected=False)
+
+
+def test_missing_file_exits_two(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code = cli.main(["validate", "--blueprint", str(tmp_path / "none.yaml")])
+    check_equal(code, EXIT_CONFIG, "exit code")
+    check_contains(str(printed(capsys)), "error")
+
+
+def test_other_commands_exit_two_on_invalid_blueprint(
+    blueprint_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    data = _load(blueprint_dir)
+    data["config"] = _without(_section(data, "config"), "issue_label")
+    _save(blueprint_dir, data)
+    path = str(blueprint_dir / "blueprint.yaml")
+    check_equal(cli.main(["queue", "--blueprint", path]), EXIT_CONFIG, "exit code")
+    errors = "\n".join(cast("list[str]", printed(capsys)["errors"]))
+    check_contains(errors, "'issue_label' is a required property")
+
+
+@pytest.mark.parametrize(
+    ("value", "expr"),
+    [
+        (1, "int"),
+        (1, "float"),
+        (["a"], "list[str]"),
+        ({"a": 1}, "dict"),
+        ({"a": 1}, "dict[str, int]"),
+    ],
+)
+def test_value_matches_expression(value: Json, expr: str) -> None:
+    check_equal(loop_config.type_errors(value, expr, {}), [], "errors")
+
+
+@pytest.mark.parametrize(
+    ("value", "expr"),
+    [
+        (True, "int"),
+        ("a", "float"),
+        (["a", 1], "list[str]"),
+        ({"a": "x"}, "dict[str, int]"),
+    ],
+)
+def test_value_violates_expression(value: Json, expr: str) -> None:
+    check_true("the value is rejected", holds=bool(loop_config.type_errors(value, expr, {})))
+
+
+def test_named_type_requires_exact_fields() -> None:
+    types = {"M": {"a": "int"}}
+    check_equal(loop_config.type_errors({"a": 1}, "M", types), [], "exact fields")
+    check_true(
+        "extra field rejected", holds=bool(loop_config.type_errors({"a": 1, "b": 2}, "M", types))
     )
-    def test_primitives_and_generics(self, value: Any, expr: str, expected: bool) -> None:
-        assert loop_config.value_matches(value, expr, {}) is expected
+    check_true("missing field rejected", holds=bool(loop_config.type_errors({}, "M", types)))
 
-    def test_named_type_requires_exact_fields(self) -> None:
-        types = {"M": {"a": "int"}}
-        assert loop_config.value_matches({"a": 1}, "M", types)
-        assert not loop_config.value_matches({"a": 1, "b": 2}, "M", types)
-        assert not loop_config.value_matches({}, "M", types)
-        assert not loop_config.value_matches({"a": 1}, "Unknown", types)
+
+def test_type_expr_ok_rejects_unknown_names() -> None:
+    names = {"M"}
+    check_true("a known name is ok", holds=loop_config.type_expr_ok("list[M]", names))
+    check_true("an unknown name is not", holds=not loop_config.type_expr_ok("Unknown", names))

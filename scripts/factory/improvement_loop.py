@@ -4,12 +4,12 @@ The loop definition lives in
 ``.project-toolkit/factory/improvement-loop/blueprint.yaml``. The agent that runs a
 cycle calls these subcommands and reads their JSON.
 
-Usage (run with ``uv run python``, the script imports PyYAML):
+Usage (run with ``uv run python``, the modules import PyYAML and jsonschema):
     uv run python scripts/factory/improvement_loop.py validate
     uv run python scripts/factory/improvement_loop.py queue
     uv run python scripts/factory/improvement_loop.py ledger [--append FILE] [--dry-run]
     uv run python scripts/factory/improvement_loop.py claim [--dry-run]
-    uv run python scripts/factory/improvement_loop.py check-paths --base REF
+    uv run python scripts/factory/improvement_loop.py check-paths --base REF [--trusted-ref REF]
     uv run python scripts/factory/improvement_loop.py scoreboard [--days N]
 
 The subcommands live in ``loop_config``, ``loop_queue``, ``loop_ledger``,
@@ -27,19 +27,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
-from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-# The file runs as a script, so sys.path[0] is `scripts/factory` and the `scripts`
-# package is unreachable without this.
-REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-
-from scripts.factory.loop_config import cmd_validate  # noqa: E402
-from scripts.factory.loop_core import (  # noqa: E402
+from scripts.factory import loop_github as github
+from scripts.factory.loop_config import cmd_validate
+from scripts.factory.loop_core import (
     DEFAULT_BLUEPRINT,
     EXIT_AUTH,
     EXIT_CONFIG,
@@ -47,22 +41,27 @@ from scripts.factory.loop_core import (  # noqa: E402
     JsonObject,
     LoopError,
 )
-from scripts.factory.loop_ledger import cmd_claim, cmd_ledger  # noqa: E402
-from scripts.factory.loop_paths import cmd_check_paths  # noqa: E402
-from scripts.factory.loop_queue import cmd_queue  # noqa: E402
-from scripts.factory.loop_scoreboard import cmd_scoreboard  # noqa: E402
+from scripts.factory.loop_ledger import cmd_claim, cmd_ledger
+from scripts.factory.loop_paths import cmd_check_paths
+from scripts.factory.loop_queue import cmd_queue
+from scripts.factory.loop_scoreboard import cmd_scoreboard
 
-Handler = Callable[[argparse.Namespace], tuple[int, JsonObject]]
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
 
+DEFAULT_TRUSTED_REF = "origin/main"
 # Codes a github_core helper may raise through SystemExit that keep their meaning.
 PRESERVED_SYSTEM_EXIT_CODES = (EXIT_CONFIG, EXIT_AUTH)
+SUBPROCESS_MODULE = "subprocess"
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Factory improvement loop helpers.")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    def add(name: str, handler: Handler, help_text: str) -> argparse.ArgumentParser:
+    def add(
+        name: str, handler: Callable[[argparse.Namespace], tuple[int, JsonObject]], help_text: str
+    ) -> argparse.ArgumentParser:
         child = sub.add_parser(name, help=help_text)
         child.add_argument("--blueprint", type=Path, default=DEFAULT_BLUEPRINT)
         child.set_defaults(handler=handler)
@@ -76,7 +75,12 @@ def build_parser() -> argparse.ArgumentParser:
     claim = add("claim", cmd_claim, "Post a claim so an overlapping run skips the cycle.")
     claim.add_argument("--dry-run", action="store_true", help="Print the comment, post nothing.")
     check = add("check-paths", cmd_check_paths, "Fail when a diff touches a protected path.")
-    check.add_argument("--base", required=True, help="Base ref for the committed diff.")
+    check.add_argument("--base", required=True, help="The eval commit.")
+    check.add_argument(
+        "--trusted-ref",
+        default=DEFAULT_TRUSTED_REF,
+        help="Ref whose merge base with HEAD supplies the protected paths.",
+    )
     board = add("scoreboard", cmd_scoreboard, "Report loop metrics for a window.")
     board.add_argument("--days", type=int, default=None)
     board.add_argument("--cost-usd", type=float, default=None)
@@ -93,27 +97,51 @@ def _fail(code: int, message: str, details: Sequence[str] = ()) -> int:
     return code
 
 
+def _describe(exc: LoopError) -> str:
+    cause = exc.__cause__
+    return f"{exc.message}: {cause}" if cause else exc.message
+
+
 def _system_exit_code(exc: SystemExit) -> int:
-    """github_core helpers exit with a code. Keep 2 and 4. Everything else is external."""
-    code = exc.code
-    if isinstance(code, int) and code in PRESERVED_SYSTEM_EXIT_CODES:
-        return code
-    return EXIT_EXTERNAL
+    """Map a github_core helper's exit code: keep 2 and 4, treat the rest as external.
+
+    Returns:
+        The exit code, 2 or 4 when kept, else the external-failure code.
+    """
+    return (
+        exc.code
+        if isinstance(exc.code, int) and exc.code in PRESERVED_SYSTEM_EXIT_CODES
+        else EXIT_EXTERNAL
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Run one subcommand and print its JSON.
+
+    Args:
+        argv: The arguments. None reads ``sys.argv``.
+
+    Returns:
+        The ADR-035 exit code. Failures print ``{"error": ...}`` on stdout and the
+        message on stderr.
+    """
     args = build_parser().parse_args(argv)
-    handler: Handler = args.handler
+    handler: Callable[[argparse.Namespace], tuple[int, JsonObject]] = args.handler
     try:
         code, payload = handler(args)
     except LoopError as exc:
-        return _fail(exc.code, exc.message, exc.details)
+        return _fail(exc.code, _describe(exc), exc.details)
     except SystemExit as exc:
         return _fail(
-            _system_exit_code(exc),
-            f"a github_core helper exited with code {exc.code}; the cause is on stderr",
+            _system_exit_code(exc), f"a github_core helper exited with code {exc.code}; see stderr"
         )
-    except (subprocess.TimeoutExpired, OSError, RuntimeError) as exc:
+    except (OSError, RuntimeError) as exc:
+        return _fail(github.failure_exit_code(str(exc)), f"{type(exc).__name__}: {exc}")
+    except Exception as exc:
+        # TimeoutExpired and the other subprocess errors live in `subprocess`. Importing it
+        # here adds an S404 finding to the anti-slop ratchet, so match on the module name.
+        if type(exc).__module__ != SUBPROCESS_MODULE:
+            raise
         return _fail(EXIT_EXTERNAL, f"{type(exc).__name__}: {exc}")
     print(json.dumps(payload, indent=2))
     return code

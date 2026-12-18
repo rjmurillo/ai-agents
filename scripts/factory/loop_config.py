@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import argparse
 import re
-from collections.abc import Mapping
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, TypedDict, cast
 
 import yaml
 
@@ -14,229 +11,289 @@ from scripts.factory.loop_core import (
     EXIT_CONFIG,
     EXIT_LOGIC,
     EXIT_OK,
+    Json,
     JsonObject,
     LoopError,
-    clean_number,
-    is_int,
-    is_number,
+    schema_errors,
 )
 
-REQUIRED_TOP_LEVEL = ("name", "version", "config", "types", "stages")
+if TYPE_CHECKING:
+    import argparse
+    from collections.abc import Mapping
+    from pathlib import Path
+
 PRIMITIVES = ("str", "int", "float", "bool", "dict")
-COST_RANKING_KEYS = ("tokens_per_agent_minute", "minutes_per_retry", "minutes_per_blocked_hour")
-
-# Config keys the subcommands read, with the type expression each must match.
-CONFIG_SCHEMA: dict[str, str] = {
-    "cadence_minutes": "int",
-    "issue_label": "str",
-    "ledger_issue_title": "str",
-    "ledger_label": "str",
-    "cycle_marker": "str",
-    "attempt_marker": "str",
-    "min_failed_runs": "int",
-    "abort_after_cycles_without_pr": "int",
-    "cost_ranking": "dict",
-    "protected_paths": "list[str]",
-    "scoreboard_window_days": "int",
-    "scoreboard_metrics": "list[str]",
+PRIMITIVE_SCHEMAS: dict[str, JsonObject] = {
+    "str": {"type": "string"},
+    "int": {"type": "integer"},
+    "float": {"type": "number"},
+    "bool": {"type": "boolean"},
+    "dict": {"type": "object"},
 }
-POSITIVE_INT_KEYS = (
-    "cadence_minutes",
-    "min_failed_runs",
-    "abort_after_cycles_without_pr",
-    "scoreboard_window_days",
-)
-NON_EMPTY_STR_KEYS = (
-    "issue_label",
-    "ledger_issue_title",
-    "ledger_label",
-    "cycle_marker",
-    "attempt_marker",
-)
+STAGE_SECTIONS = ("inputs", "outputs")
 
 _LIST_RE = re.compile(r"list\[(.+)\]")
 _DICT_RE = re.compile(r"dict\[\s*str\s*,\s*(.+)\]")
 
+_TEXT: JsonObject = {"type": "string", "minLength": 1}
+_POSITIVE_INT: JsonObject = {"type": "integer", "minimum": 1}
+_POSITIVE_NUMBER: JsonObject = {"type": "number", "exclusiveMinimum": 0}
+_TEXT_LIST: JsonObject = {"type": "array", "items": {"type": "string"}}
+_TYPE_MAP: JsonObject = {"type": "object", "additionalProperties": {"type": "string"}}
 
-def type_expr_ok(expr: object, names: Mapping[str, Any]) -> bool:
-    """True when ``expr`` is a primitive, a blueprint type name, or list/dict of those."""
-    if not isinstance(expr, str):
-        return False
-    expr = expr.strip()
-    if expr in PRIMITIVES or expr in names:
-        return True
-    inner = _LIST_RE.fullmatch(expr) or _DICT_RE.fullmatch(expr)
-    return inner is not None and type_expr_ok(inner.group(1), names)
+CONFIG_SCHEMA: JsonObject = {
+    "type": "object",
+    "required": [
+        "cadence_minutes",
+        "issue_label",
+        "ledger_issue_title",
+        "ledger_label",
+        "cycle_marker",
+        "attempt_marker",
+        "min_failed_runs",
+        "abort_after_cycles_without_pr",
+        "cost_ranking",
+        "protected_paths",
+        "scoreboard_window_days",
+        "scoreboard_metrics",
+    ],
+    "properties": {
+        "cadence_minutes": _POSITIVE_INT,
+        "issue_label": _TEXT,
+        "ledger_issue_title": _TEXT,
+        "ledger_label": _TEXT,
+        "cycle_marker": _TEXT,
+        "attempt_marker": _TEXT,
+        "min_failed_runs": _POSITIVE_INT,
+        "abort_after_cycles_without_pr": _POSITIVE_INT,
+        "scoreboard_window_days": _POSITIVE_INT,
+        "protected_paths": _TEXT_LIST,
+        "scoreboard_metrics": _TEXT_LIST,
+        "cost_ranking": {
+            "type": "object",
+            "required": [
+                "tokens_per_agent_minute",
+                "minutes_per_retry",
+                "minutes_per_blocked_hour",
+            ],
+            "properties": {
+                "tokens_per_agent_minute": _POSITIVE_NUMBER,
+                "minutes_per_retry": _POSITIVE_NUMBER,
+                "minutes_per_blocked_hour": _POSITIVE_NUMBER,
+            },
+        },
+    },
+}
+
+STAGE_SCHEMA: JsonObject = {
+    "type": "object",
+    "required": ["id", "prompt", "inputs", "outputs", "next"],
+    "properties": {
+        "id": _TEXT,
+        "prompt": _TEXT,
+        "inputs": _TYPE_MAP,
+        "outputs": _TYPE_MAP,
+        "next": {"type": "string"},
+    },
+}
+
+BLUEPRINT_SCHEMA: JsonObject = {
+    "type": "object",
+    "required": ["name", "version", "config", "types", "stages"],
+    "properties": {
+        "name": {"type": "string"},
+        "version": {"type": "integer"},
+        "config": CONFIG_SCHEMA,
+        "types": {"type": "object", "additionalProperties": _TYPE_MAP},
+        "stages": {"type": "array", "minItems": 1, "items": STAGE_SCHEMA},
+    },
+}
 
 
-def _primitive_matches(value: object, name: str) -> bool:
-    if name == "str":
-        return isinstance(value, str)
-    if name == "int":
-        return is_int(value)
-    if name == "float":
-        return is_number(value)
-    if name == "bool":
-        return isinstance(value, bool)
-    return isinstance(value, dict)
+class CostRanking(TypedDict):
+    tokens_per_agent_minute: float
+    minutes_per_retry: float
+    minutes_per_blocked_hour: float
 
 
-def value_matches(value: object, expr: str, types: Mapping[str, Any]) -> bool:
-    """True when ``value`` matches the type expression, resolving blueprint type names."""
-    expr = expr.strip()
-    if expr in PRIMITIVES:
-        return _primitive_matches(value, expr)
-    list_match = _LIST_RE.fullmatch(expr)
-    if list_match:
-        return isinstance(value, list) and all(
-            value_matches(item, list_match.group(1), types) for item in value
-        )
-    dict_match = _DICT_RE.fullmatch(expr)
-    if dict_match:
-        return isinstance(value, dict) and all(
-            value_matches(item, dict_match.group(1), types) for item in value.values()
-        )
-    spec = types.get(expr)
-    if not isinstance(spec, dict):
-        return False
+class Config(TypedDict):
+    cadence_minutes: int
+    issue_label: str
+    ledger_issue_title: str
+    ledger_label: str
+    cycle_marker: str
+    attempt_marker: str
+    min_failed_runs: int
+    abort_after_cycles_without_pr: int
+    cost_ranking: CostRanking
+    protected_paths: list[str]
+    scoreboard_window_days: int
+    scoreboard_metrics: list[str]
+
+
+class Stage(TypedDict):
+    id: str
+    prompt: str
+    inputs: dict[str, str]
+    outputs: dict[str, str]
+    next: str
+
+
+class Blueprint(TypedDict):
+    name: str
+    version: int
+    config: Config
+    types: dict[str, dict[str, str]]
+    stages: list[Stage]
+
+
+def type_expr_ok(expr: str, names: set[str]) -> bool:
+    """Say whether ``expr`` is a primitive, a blueprint type name, or list/dict of those.
+
+    Returns:
+        True when the expression is well formed.
+    """
+    text = expr.strip()
+    inner = _LIST_RE.fullmatch(text) or _DICT_RE.fullmatch(text)
     return (
-        isinstance(value, dict)
-        and set(value) == set(spec)
-        and all(value_matches(value[key], str(sub), types) for key, sub in spec.items())
+        text in PRIMITIVES or text in names or (inner is not None and type_expr_ok(inner[1], names))
     )
 
 
-def _check_config(config: object) -> list[str]:
-    if not isinstance(config, dict):
-        return ["config must be a mapping"]
-    errors: list[str] = []
-    for key, expr in CONFIG_SCHEMA.items():
-        if key not in config:
-            errors.append(f"config.{key} is missing")
-        elif not value_matches(config[key], expr, {}):
-            errors.append(f"config.{key} must be {expr}")
-    errors.extend(_check_config_values(config))
-    return errors
+def schema_for(expr: str, types: Mapping[str, Mapping[str, str]]) -> JsonObject:
+    """Build the JSON Schema for a blueprint type expression.
+
+    Args:
+        expr: A primitive, a name from ``types``, ``list[X]``, or ``dict[str, X]``.
+        types: The blueprint ``types`` section.
+
+    Returns:
+        A JSON Schema. A named type is an object with exactly the declared fields.
+    """
+    text = expr.strip()
+    list_match = _LIST_RE.fullmatch(text)
+    dict_match = _DICT_RE.fullmatch(text)
+    if text in PRIMITIVE_SCHEMAS:
+        return dict(PRIMITIVE_SCHEMAS[text])
+    if list_match:
+        return {"type": "array", "items": schema_for(list_match[1], types)}
+    if dict_match:
+        return {"type": "object", "additionalProperties": schema_for(dict_match[1], types)}
+    fields = types[text]
+    return {
+        "type": "object",
+        "properties": {name: schema_for(sub, types) for name, sub in fields.items()},
+        "required": list(fields),
+        "additionalProperties": False,
+    }
 
 
-def _check_config_values(config: Mapping[str, Any]) -> list[str]:
-    errors: list[str] = []
-    for key in POSITIVE_INT_KEYS:
-        if is_int(config.get(key)) and config[key] < 1:
-            errors.append(f"config.{key} must be at least 1")
-    for key in NON_EMPTY_STR_KEYS:
-        if isinstance(config.get(key), str) and not config[key].strip():
-            errors.append(f"config.{key} must not be empty")
-    ranking = config.get("cost_ranking")
-    if isinstance(ranking, dict):
-        for key in COST_RANKING_KEYS:
-            number = clean_number(ranking.get(key))
-            if number is None or number <= 0:
-                errors.append(f"config.cost_ranking.{key} must be a positive number")
-    return errors
+def type_errors(value: Json, expr: str, types: Mapping[str, Mapping[str, str]]) -> list[str]:
+    """Return the violations of ``value`` against a blueprint type expression.
+
+    Returns:
+        Sorted ``path: message`` lines, empty when the value conforms.
+    """
+    return schema_errors(schema_for(expr, types), value)
 
 
-def _check_types(types: object) -> list[str]:
-    if not isinstance(types, dict):
-        return ["types must be a mapping"]
-    errors: list[str] = []
-    for name, fields in types.items():
-        if not isinstance(fields, dict):
-            errors.append(f"types.{name} must map field names to types")
-            continue
-        for field_name, expr in fields.items():
-            if not type_expr_ok(expr, types):
-                errors.append(f"types.{name}.{field_name} has unknown type {expr!r}")
-    return errors
+def _type_expression_errors(blueprint: Blueprint) -> list[str]:
+    names = set(blueprint["types"])
+    declared = [
+        (f"types.{type_name}.{field_name}", expr)
+        for type_name, fields in blueprint["types"].items()
+        for field_name, expr in fields.items()
+    ]
+    staged = [
+        (f"stage {stage['id']}: {section}.{name}", expr)
+        for stage in blueprint["stages"]
+        for section, fields in (("inputs", stage["inputs"]), ("outputs", stage["outputs"]))
+        for name, expr in fields.items()
+    ]
+    return [
+        f"{where} has unknown type {expr!r}"
+        for where, expr in [*declared, *staged]
+        if not type_expr_ok(expr, names)
+    ]
 
 
-def _check_stage_io(stage_id: str, stage: Mapping[str, Any], types: Mapping[str, Any]) -> list[str]:
-    errors: list[str] = []
-    for section in ("inputs", "outputs"):
-        block = stage.get(section)
-        if not isinstance(block, dict):
-            errors.append(f"stage {stage_id}: {section} must be a mapping")
-            continue
-        for name, expr in block.items():
-            if not type_expr_ok(expr, types):
-                errors.append(f"stage {stage_id}: {section}.{name} has unknown type {expr!r}")
-    return errors
+def _stage_errors(blueprint: Blueprint, base_dir: Path) -> list[str]:
+    stages = blueprint["stages"]
+    ids = [stage["id"] for stage in stages]
+    duplicated = [
+        f"stage id {name!r} is duplicated" for name in sorted(set(ids)) if ids.count(name) > 1
+    ]
+    missing = [
+        f"stage {stage['id']}: prompt file {stage['prompt']} does not exist"
+        for stage in stages
+        if not (base_dir / stage["prompt"]).is_file()
+    ]
+    return [*duplicated, *missing]
 
 
-def _check_stage(
-    stage: object, index: int, types: Mapping[str, Any], base_dir: Path, seen: set[str]
-) -> list[str]:
-    if not isinstance(stage, dict):
-        return [f"stages[{index}] must be a mapping"]
-    stage_id = stage.get("id")
-    label = stage_id if isinstance(stage_id, str) and stage_id else f"stages[{index}]"
-    errors: list[str] = []
-    if not isinstance(stage_id, str) or not stage_id:
-        errors.append(f"{label}: id must be a non-empty string")
-    elif stage_id in seen:
-        errors.append(f"stage id {stage_id!r} is duplicated")
-    else:
-        seen.add(stage_id)
-    prompt = stage.get("prompt")
-    if not isinstance(prompt, str) or not prompt:
-        errors.append(f"stage {label}: prompt must be a file path string")
-    elif not (base_dir / prompt).is_file():
-        errors.append(f"stage {label}: prompt file {prompt} does not exist")
-    if not isinstance(stage.get("next"), str):
-        errors.append(f"stage {label}: next must be a string")
-    return errors + _check_stage_io(label, stage, types)
+def blueprint_errors(data: Json, base_dir: Path) -> list[str]:
+    """Return every shape error in the blueprint.
+
+    Args:
+        data: The parsed blueprint.
+        base_dir: The directory that stage prompt paths are relative to.
+
+    Returns:
+        The errors. Empty means valid.
+    """
+    errors = schema_errors(BLUEPRINT_SCHEMA, data)
+    blueprint = cast("Blueprint", data)
+    return errors or [*_type_expression_errors(blueprint), *_stage_errors(blueprint, base_dir)]
 
 
-def _check_stages(stages: object, types: object, base_dir: Path) -> list[str]:
-    if not isinstance(stages, list) or not stages:
-        return ["stages must be a non-empty list"]
-    type_map: Mapping[str, Any] = types if isinstance(types, dict) else {}
-    seen: set[str] = set()
-    errors: list[str] = []
-    for index, stage in enumerate(stages):
-        errors.extend(_check_stage(stage, index, type_map, base_dir, seen))
-    return errors
+def read_blueprint_text(path: Path) -> str:
+    """Read the blueprint file.
 
+    Args:
+        path: The blueprint path.
 
-def validate_blueprint(blueprint: object, base_dir: Path) -> list[str]:
-    """Return every shape error in the blueprint. An empty list means valid."""
-    if not isinstance(blueprint, dict):
-        return ["blueprint must be a mapping"]
-    errors = [f"{key} is missing" for key in REQUIRED_TOP_LEVEL if key not in blueprint]
-    if "config" in blueprint:
-        errors.extend(_check_config(blueprint["config"]))
-    if "types" in blueprint:
-        errors.extend(_check_types(blueprint["types"]))
-    if "stages" in blueprint:
-        errors.extend(_check_stages(blueprint["stages"], blueprint.get("types"), base_dir))
-    return errors
+    Returns:
+        The file text.
 
-
-def read_yaml(path: Path) -> tuple[object, str | None]:
-    """Read the blueprint. Returns (data, yaml_error). An unreadable file raises exit 2."""
+    Raises:
+        LoopError: Exit 2 when the file cannot be read.
+    """
     try:
-        text = path.read_text(encoding="utf-8")
+        return path.read_text(encoding="utf-8")
     except OSError as exc:
-        raise LoopError(EXIT_CONFIG, f"cannot read blueprint {path}: {exc}") from exc
+        raise LoopError(EXIT_CONFIG, "cannot read the blueprint") from exc
+
+
+def load_blueprint(path: Path) -> Blueprint:
+    """Load a blueprint for a subcommand that reads config.
+
+    Args:
+        path: The blueprint path.
+
+    Returns:
+        The validated blueprint.
+
+    Raises:
+        LoopError: Exit 2 when the file is unreadable, not YAML, or invalid.
+    """
+    text = read_blueprint_text(path)
     try:
-        data: object = yaml.safe_load(text)
+        data: Json = yaml.safe_load(text)
     except yaml.YAMLError as exc:
-        return None, f"blueprint is not valid YAML: {exc}"
-    return data, None
-
-
-def load_blueprint(path: Path) -> JsonObject:
-    """Load a blueprint for a subcommand that reads config. Any shape error is exit 2."""
-    data, yaml_error = read_yaml(path)
-    errors = [yaml_error] if yaml_error else validate_blueprint(data, path.parent)
-    if errors or not isinstance(data, dict):
-        raise LoopError(EXIT_CONFIG, f"blueprint {path} is invalid", errors)
-    return data
+        raise LoopError(EXIT_CONFIG, "the blueprint is not valid YAML") from exc
+    errors = blueprint_errors(data, path.parent)
+    if errors:
+        raise LoopError(EXIT_CONFIG, "the blueprint is invalid", errors)
+    return cast("Blueprint", data)
 
 
 def cmd_validate(args: argparse.Namespace) -> tuple[int, JsonObject]:
-    data, yaml_error = read_yaml(args.blueprint)
-    errors = [yaml_error] if yaml_error else validate_blueprint(data, args.blueprint.parent)
+    text = read_blueprint_text(args.blueprint)
+    try:
+        data: Json = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        return EXIT_LOGIC, {"valid": False, "errors": [f"blueprint is not valid YAML: {exc}"]}
+    errors = blueprint_errors(data, args.blueprint.parent)
     if errors:
-        return EXIT_LOGIC, {"valid": False, "errors": errors}
+        return EXIT_LOGIC, {"valid": False, "errors": list(errors)}
     return EXIT_OK, {"valid": True}
