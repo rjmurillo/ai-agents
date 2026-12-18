@@ -103,17 +103,17 @@ class _Given(NamedTuple):
 def _blocks(ev: Evidence, given: _Given) -> dict[str, list[str]]:
     """Build every section of the report as lines, in the order of the one-text report.
 
-    The keys are `coverage`, `summary`, `verdict`, `splits` (with splits only), `method`,
+    The keys are `coverage`, `summary`, `verdict`, `splits` (with given.splits only), `method`,
     one `harness <name>` per harness, `routing`, `validity`, `discards`, `breakdown`
     (when the rows have token parts), and `limits`.
 
     Returns:
         The lines per section.
     """
-    rows, cfg, tasks, notes, splits = given
+    rows, cfg = given.rows, given.cfg
     stamp = wv_report_notes.stamp_of(cfg)
-    pairs = wv_report_cells.pair_evidence(cfg, ev.tracks, sorted(tasks["tracks"]))
-    note = {key: [notes.get(key, "").strip(), ""] for key in ("summary", "method", "limits")}
+    pairs = wv_report_cells.pair_evidence(cfg, ev.tracks, sorted(given.tasks["tracks"]))
+    note = {key: [given.notes.get(key, "").strip(), ""] for key in ("summary", "method", "limits")}
     blocks = {
         "coverage": ["## Coverage", "", *wv_report_notes.coverage_lines(ev.state, cfg, stamp), ""],
         "summary": note["summary"],
@@ -122,8 +122,8 @@ def _blocks(ev: Evidence, given: _Given) -> dict[str, list[str]]:
             *wv_report_sections.pair_lines(ev, pairs),
         ],
     }
-    if splits is not None:
-        blocks["splits"] = split_sections(rows, splits, ev)
+    if given.splits is not None:
+        blocks["splits"] = split_sections(rows, given.splits, ev)
     blocks["method"] = note["method"]
     blocks |= {
         HARNESS_KEY + harness: wv_report_sections.harness_parts(ev, cfg, harness, arms)

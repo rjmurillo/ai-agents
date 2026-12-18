@@ -78,11 +78,15 @@ def _masked_by(path: Path) -> str | None:
         The masked folder, or None when the bind leaves every mask in place.
     """
     real = path.resolve()
-    for masked in JAIL_HIDDEN:
-        folder = Path(masked).resolve()
-        if real.is_relative_to(folder) or folder.is_relative_to(real):
-            return masked
-    return None
+    return next(
+        (
+            masked
+            for masked in JAIL_HIDDEN
+            if real.is_relative_to(Path(masked).resolve())
+            or Path(masked).resolve().is_relative_to(real)
+        ),
+        None,
+    )
 
 
 def _bind_refusal(path: Path, home: Path) -> str | None:
@@ -95,9 +99,9 @@ def _bind_refusal(path: Path, home: Path) -> str | None:
     if home.is_relative_to(real):
         return f"a bind would show the hidden home {home}: {path}"
     masked = _masked_by(path)
-    if masked is not None:
-        return f"a bind would restore the masked folder {masked}: {path}"
-    return None
+    return (
+        f"a bind would restore the masked folder {masked}: {path}" if masked is not None else None
+    )
 
 
 def _dedicated_refusal(prefix: Path, home: Path, tool: str) -> str | None:
@@ -111,11 +115,9 @@ def _dedicated_refusal(prefix: Path, home: Path, tool: str) -> str | None:
         The reason, or None when the prefix is outside the home or dedicated.
     """
     real = prefix.resolve()
-    if not real.is_relative_to(home):
-        return None
-    if len(real.relative_to(home).parts) >= DEDICATED_DEPTH:
-        return None
-    return f"{tool} needs its install prefix {prefix}, which is a shared folder of the hidden home {home}"
+    shared = real.is_relative_to(home) and len(real.relative_to(home).parts) < DEDICATED_DEPTH
+    reason = f"{tool} needs its install prefix {prefix}, which is a shared folder of the hidden home {home}"
+    return reason if shared else None
 
 
 def _tool_binds(tool: str, home: Path) -> tuple[list[Path], list[str]]:
@@ -151,9 +153,8 @@ def _script_refusal(link: Path, real: Path, prefix: Path, tool: str) -> str | No
     """
     if link.parent.name != "bin":
         return f"{tool} at {link} is not in the bin folder of an install prefix"
-    if not real.is_relative_to(prefix.resolve()):
-        return f"{tool} at {link} resolves to {real}, outside its prefix {prefix}"
-    return None
+    outside = not real.is_relative_to(prefix.resolve())
+    return f"{tool} at {link} resolves to {real}, outside its prefix {prefix}" if outside else None
 
 
 def _interpreter_binds(python: str, home: Path) -> tuple[list[Path], list[str]]:
@@ -319,5 +320,5 @@ def jail(launch: Launch, root: Path, binds: list[Path], home: Path | None = None
         relay=plan.folder if plan else None,
         forge=launch.forge.folder if launch.forge else None,
     )
-    argv = launch.argv if plan is None else [*plan.prefix(), *launch.argv]
+    argv = [*plan.prefix(), *launch.argv] if plan is not None else launch.argv
     return launch._replace(argv=jail_command(argv, binds, space))

@@ -28,13 +28,14 @@ from evals.workflow_value import wv_attempts, wv_relay, wv_relay_launcher, wv_ru
 from evals.workflow_value import wv_fixture as fx
 from evals.workflow_value.forge import proc
 from evals.workflow_value.wv_run_launch import jailed_launch
-from evals.workflow_value.wv_types import HarnessError
+from evals.workflow_value.wv_types import HarnessError, Json
 from tests.evals.workflow_value_support import registered
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from types import TracebackType
 
     from evals.workflow_value.wv_types import Doc
 
@@ -223,7 +224,7 @@ class _Endpoint:
                 self.end_headers()
                 self.wfile.write(body)
 
-            def log_message(self, *_a: object) -> None:
+            def log_message(self, *_a: Json) -> None:
                 """Write no log line."""
 
         self.server = HTTPServer(("127.0.0.1", 0), Handler)
@@ -234,7 +235,12 @@ class _Endpoint:
         self.thread.start()
         return self
 
-    def __exit__(self, *_a: object) -> None:
+    def __exit__(
+        self,
+        _type: type[BaseException] | None,
+        _exc: BaseException | None,
+        _tb: TracebackType | None,
+    ) -> None:
         self.server.shutdown()
         self.server.server_close()
 
@@ -293,7 +299,7 @@ def test_the_launch_builder_deletes_the_relay_folder_when_the_launch_fails(
     box = fx.materialize(fx.load(fx.names()[0]), "plan", tmp_path / "sb")
     assets = arms.Assets("c0", tmp_path / "export", None, None, sys.executable, tmp_path / "vbin")
 
-    def refuse(*_a: object, **_k: object) -> None:
+    def refuse(*_a: Json, **_k: Json) -> None:
         msg = "no launch"
         raise HarnessError(msg)
 
@@ -355,7 +361,7 @@ def test_execute_holds_the_relay_open_during_the_run_and_deletes_it_after(
     plan = wv_relay.plan("http://127.0.0.1:1", sys.executable)
     seen: Doc = {}
 
-    def run(*_a: object, **_k: object) -> proc.CommandResult:
+    def run(*_a: Json, **_k: Json) -> proc.CommandResult:
         seen["during"] = (plan.folder / wv_relay.SOCKET_NAME).exists()
         return proc.CommandResult(["x"], 0, "", "")
 
@@ -371,7 +377,7 @@ def test_execute_deletes_the_relay_folder_when_the_run_raises(
 ) -> None:
     plan = wv_relay.plan("http://127.0.0.1:1", sys.executable)
 
-    def run(*_a: object, **_k: object) -> proc.CommandResult:
+    def run(*_a: Json, **_k: Json) -> proc.CommandResult:
         msg = "boom"
         raise OSError(msg)
 

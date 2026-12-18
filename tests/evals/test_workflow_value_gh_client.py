@@ -24,6 +24,8 @@ from tests.require_support import require_equal as verify_equal
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+    from evals.workflow_value.wv_types import Doc, Json
+
 
 @pytest.fixture
 def sock_path() -> Iterator[str]:
@@ -103,7 +105,7 @@ def test_call_refuses_a_reply_that_is_not_a_json_object(
     sock_path: str, raw: bytes, message: str
 ) -> None:
     thread = _serve(sock_path, raw)
-    with pytest.raises(gh_client.ClientError, match=message):
+    with pytest.raises((RuntimeError, TypeError), match=message):
         gh_client.call(sock_path, {"argv": []})
     thread.join(2)
 
@@ -113,7 +115,7 @@ def test_call_refuses_a_reply_over_the_size_limit(
 ) -> None:
     monkeypatch.setattr(gh_client, "MAX_REPLY", 10)
     thread = _serve(sock_path, b"x" * 100)
-    with pytest.raises(gh_client.ClientError, match="too large"):
+    with pytest.raises(RuntimeError, match="too large"):
         gh_client.call(sock_path, {"argv": []})
     thread.join(2)
 
@@ -123,7 +125,7 @@ def test_call_refuses_a_reply_that_comes_after_the_deadline(
 ) -> None:
     monkeypatch.setattr(gh_client, "REPLY_SECONDS", -1.0)
     thread = _serve(sock_path, b"{}")
-    with pytest.raises(gh_client.ClientError, match="did not answer in time"):
+    with pytest.raises(RuntimeError, match="did not answer in time"):
         gh_client.call(sock_path, {"argv": []})
     thread.join(2)
 
@@ -134,7 +136,7 @@ def test_run_deferred_returns_the_code_and_maps_a_missing_command_and_a_timeout(
     verify_equal(gh_client.run_deferred([sys.executable, "-c", "raise SystemExit(3)"]), 3)
     verify_equal(gh_client.run_deferred(["nosuch-command-wv"]), gh_client.SHELL_NOT_FOUND)
 
-    def slow(argv: list[str], **_k: object) -> None:
+    def slow(argv: list[str], **_k: Json) -> None:
         raise runner.RunTimeout(argv, 1)
 
     monkeypatch.setattr(runner, "run_attached", slow)
@@ -142,9 +144,9 @@ def test_run_deferred_returns_the_code_and_maps_a_missing_command_and_a_timeout(
 
 
 def _main(
-    monkeypatch: pytest.MonkeyPatch, reply: object, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, reply: Json, capsys: pytest.CaptureFixture[str]
 ) -> tuple[int, str, str]:
-    def fake(_path: str, _request: dict[str, object]) -> object:
+    def fake(_path: str, _request: Doc) -> Json:
         if isinstance(reply, Exception):
             raise reply
         return reply
@@ -165,7 +167,7 @@ def test_main_prints_the_reply_and_returns_its_code(
 def test_main_reports_a_client_error_with_code_1(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code, _out, err = _main(monkeypatch, gh_client.ClientError("no server"), capsys)
+    code, _out, err = _main(monkeypatch, RuntimeError("no server"), capsys)
     verify_equal((code, err), (gh_client.FAILED, "gh: no server\n"))
 
 

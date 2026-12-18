@@ -54,7 +54,7 @@ def gated_of(row: Doc) -> bool:
         True when every check passed and the run is clean.
     """
     stored = row.get("gated")
-    if isinstance(stored, bool):
+    if isinstance(stored, (bool,)):
         return stored
     checks = row.get("checks") or {}
     clean = not row.get("void") and not row.get("timed_out") and not row.get("isolation_hit")
@@ -79,7 +79,7 @@ def _provider_count(row: Doc) -> int | None:
         The count when it is an integer that is not a boolean, else None.
     """
     count = row.get("provider_tokens")
-    return count if isinstance(count, int) and not isinstance(count, bool) else None
+    return count if isinstance(count, int) and not isinstance(count, (bool,)) else None
 
 
 def run_writable_cost(row: Doc) -> bool:
@@ -105,7 +105,7 @@ def cost_tokens(row: Doc) -> int | None:
     if run_writable_cost(row):
         return None
     tokens = row.get("tokens")
-    return None if tokens is None else int(tokens)
+    return int(tokens) if tokens is not None else None
 
 
 def token_differences(rows: list[Doc]) -> tuple[int, int]:

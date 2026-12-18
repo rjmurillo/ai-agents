@@ -119,7 +119,7 @@ def test_move_ignores_a_source_that_is_not_a_reading_socket_and_an_empty_read() 
     peers = {near: other, other: near}
     reading = {near, other}
     move = wv_relay_launcher.move_chunk
-    move(object(), peers, reading, selector, 0.2)
+    move(-1, peers, reading, selector, 0.2)
     move(far, peers, reading, selector, 0.2)
     move(near, peers, reading, selector, 0.2)
     verify_equal(reading, {near, other})

@@ -55,7 +55,7 @@ def _task_name_errors(args: argparse.Namespace, tasks: Doc) -> list[str]:
         One line for each flag with an unknown name, in the form of `selector_errors`.
     """
     registered = {
-        "fixtures": sorted({*tasks["scored_fixtures"], *tasks.get("pilot_fixtures", [])}),
+        "fixtures": sorted({*tasks["scored_fixtures"], *(tasks.get("pilot_fixtures") or [])}),
         "tracks": sorted(tasks["tracks"]),
     }
     errors = []

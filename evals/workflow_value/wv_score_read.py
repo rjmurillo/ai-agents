@@ -159,7 +159,7 @@ def _require_acceptance(acceptance: str, *costs: TrackCost) -> None:
 
 
 def _as_float(ratio: _Ratio | None) -> float | None:
-    return None if ratio is None else ratio.shown
+    return ratio.shown if ratio is not None else None
 
 
 def read_pair(arm: TrackCost, base: TrackCost, band: Band, acceptance: str) -> Reading:
@@ -283,11 +283,16 @@ def withhold_verdicts(
     Returns:
         A copy of `readings` with the withheld verdicts replaced.
     """
-    allowed = {h: verdict_ok(c) for h, c in controls.items()}
+    allowed = {
+        (harness, track)
+        for harness, control in controls.items()
+        for track, ok in verdict_ok(control).items()
+        if ok
+    }
     out: dict[Key, Reading] = {}
     for key, reading in readings.items():
         harness, _, track = key
-        if track not in tracks or allowed.get(harness, {}).get(track, False):
+        if track not in tracks or (harness, track) in allowed:
             out[key] = reading
             continue
         control = controls.get(harness)

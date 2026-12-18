@@ -26,6 +26,7 @@ failed check and stops the start with exit code 2 before any attempt. The result
 
 from __future__ import annotations
 
+import contextlib
 import json
 import socket
 import tempfile
@@ -49,8 +50,11 @@ from .forge.atomic import atomic_write
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from types import TracebackType
+
     from .wv_run_plan import Slot
-    from .wv_types import Doc
+    from .wv_types import Doc, Json
 
 RESULT_NAME = "isolation-probe.json"
 SCRIPT_NAME = "wv_isolation_probe_script.py"
@@ -122,7 +126,7 @@ class _Pong(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def log_message(self, fmt: str, *args: object) -> None:
+    def log_message(self, fmt: str, *args: Json) -> None:
         """Write no log line."""
 
 
@@ -162,14 +166,19 @@ class HostServices:
             name = self._bind_sockets()
             self._thread.start()
         except OSError:
-            self.__exit__()
+            self.__exit__(None, None, None)
             raise
         self.info = _Host(
             int(self._server.server_address[1]), self.loopback_socket.getsockname()[1], name
         )
         return self.info
 
-    def __exit__(self, *_exc: object) -> None:
+    def __exit__(
+        self,
+        _type: type[BaseException] | None,
+        _exc: BaseException | None,
+        _tb: TracebackType | None,
+    ) -> None:
         if self._thread.is_alive():
             self._server.shutdown()
             self._thread.join(5.0)
@@ -284,23 +293,27 @@ def _read_results(folder: Path) -> script.Results:
     return found
 
 
+def _log_rows(log: Path) -> Iterator[Json]:
+    """Yield each JSON line of the call log. A missing log and a torn line yield nothing.
+
+    Yields:
+        The decoded value of each line that is JSON.
+    """
+    if not log.is_file():
+        return
+    for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+        with contextlib.suppress(ValueError):
+            yield json.loads(line)
+
+
 def forge_logged(root: Path) -> bool:
     """Tell whether the call log of the forge server holds the `pr.view` of the probe.
 
     Returns:
         True when the log holds a `pr.view` call.
     """
-    log = root / "state" / "log.jsonl"
-    if not log.is_file():
-        return False
-    for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict) and row.get("name") == "pr.view":
-            return True
-    return False
+    rows = _log_rows(root / "state" / "log.jsonl")
+    return any(isinstance(row, dict) and row.get("name") == "pr.view" for row in rows)
 
 
 def build_checks(names: list[str], results: script.Results, root: Path) -> tuple[Check, ...]:
@@ -320,7 +333,7 @@ def build_checks(names: list[str], results: script.Results, root: Path) -> tuple
                 Check(name, passed=False, detail="the probe program did not report this check")
             )
             continue
-        passed, detail = found.get("passed") is True, str(found.get("detail", ""))[:DETAIL_LIMIT]
+        passed, detail = found.get("passed") == 1, str(found.get("detail", ""))[:DETAIL_LIMIT]
         if name == script.FORGE_CALL and passed and not forge_logged(root):
             passed, detail = False, "the call reached no entry in the call log of the forge server"
         checks.append(Check(name, passed=passed, detail=detail))
@@ -386,10 +399,11 @@ def by_harness(slots: list[Slot]) -> dict[str, list[str]]:
     Returns:
         The sorted arms of each harness, in harness order.
     """
-    found: dict[str, set[str]] = {}
-    for slot in slots:
-        found.setdefault(slot.harness, set()).add(slot.arm)
-    return {harness: sorted(found[harness]) for harness in sorted(found)}
+    harnesses = sorted({slot.harness for slot in slots})
+    return {
+        harness: sorted({slot.arm for slot in slots if slot.harness == harness})
+        for harness in harnesses
+    }
 
 
 def write_result(out: Path, protocol_sha256: str, probes: list[HarnessProbe]) -> None:

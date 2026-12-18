@@ -166,7 +166,7 @@ def test_a_jail_that_cannot_reach_the_relay_fails_the_relay_check(
 def test_a_setup_error_is_a_failed_probe_with_the_error_text(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def boom(*_a: object, **_k: object) -> None:
+    def boom(*_a: Json, **_k: Json) -> None:
         msg = "no sandbox"
         raise HarnessError(msg)
 
@@ -181,7 +181,7 @@ def test_a_setup_error_is_a_failed_probe_with_the_error_text(
 def test_a_probe_program_that_ends_with_an_error_code_fails_the_probe(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def run(_launch: object, _cwd: Path, _t: float, folder: Path) -> tuple[int, bool, float]:
+    def run(_launch: Json, _cwd: Path, _t: float, folder: Path) -> tuple[int, bool, float]:
         (folder / "stream.jsonl").write_text("", encoding="utf-8")
         (folder / "stderr.txt").write_text("bwrap: no", encoding="utf-8")
         return 1, False, 0.1
@@ -194,10 +194,10 @@ def test_a_probe_program_that_ends_with_an_error_code_fails_the_probe(
 def test_a_probe_program_that_times_out_fails_the_probe(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def run(_launch: object, _cwd: Path, _t: float, folder: Path) -> tuple[None, bool, float]:
+    def run(_launch: Json, _cwd: Path, _t: float, folder: Path) -> wv_run_exec.Execution:
         (folder / "stream.jsonl").write_text("", encoding="utf-8")
         (folder / "stderr.txt").write_text("", encoding="utf-8")
-        return None, True, 180.0
+        return wv_run_exec.Execution(None, timed_out=True, seconds=180.0)
 
     monkeypatch.setattr(wv_run_exec, "execute", run)
     result = _probe(tmp_path)
@@ -208,7 +208,7 @@ def test_a_probe_program_that_times_out_fails_the_probe(
 def test_an_unreadable_probe_stream_fails_the_probe(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stream: str
 ) -> None:
-    def run(_launch: object, _cwd: Path, _t: float, folder: Path) -> tuple[int, bool, float]:
+    def run(_launch: Json, _cwd: Path, _t: float, folder: Path) -> tuple[int, bool, float]:
         (folder / "stream.jsonl").write_text(stream, encoding="utf-8")
         (folder / "stderr.txt").write_text("", encoding="utf-8")
         return 0, False, 0.1
@@ -273,12 +273,10 @@ def test_the_record_holds_each_check_the_hash_the_harness_and_the_time(tmp_path:
     wv_isolation_probe.write_result(tmp_path, "abc123", probes)
     record = json.loads((tmp_path / wv_isolation_probe.RESULT_NAME).read_text(encoding="utf-8"))
     verify_equal(record["protocol_sha256"], "abc123")
-    verify(record["utc"].endswith("Z") and record["passed"] is False)
+    verify(record["utc"].endswith("Z") and not record["passed"])
     verify_equal([p["harness"] for p in record["probes"]], ["claude", "codex"])
-    verify_equal(
-        record["probes"][1]["checks"][0],
-        {"name": "egress.relay", "passed": False, "detail": "dead"},
-    )
+    codex = record["probes"][1]
+    verify_equal(codex["checks"][0], {"name": "egress.relay", "passed": False, "detail": "dead"})
     verify_equal(record["probes"][0]["utc"], "2026-12-18T10:00:00Z")
 
 
@@ -296,7 +294,7 @@ def test_check_start_probes_each_harness_once_and_lists_every_failure(
 ) -> None:
     seen: list[str] = []
 
-    def probe(harness: str, _arms: list[str], _assets: object, _out: Path) -> Probe:
+    def probe(harness: str, _arms: list[str], _assets: Json, _out: Path) -> Probe:
         seen.append(harness)
         bad = (
             Check("egress.relay", passed=False, detail="dead"),
@@ -321,7 +319,7 @@ def test_check_start_reports_an_unwritable_record(
     ok = Probe("claude", "t", 0.1, (Check("x", passed=True, detail=""),))
     monkeypatch.setattr(wv_isolation_probe, "probe_harness", lambda *_a: ok)
 
-    def refuse(*_a: object) -> None:
+    def refuse(*_a: Json) -> None:
         msg = "disk full"
         raise OSError(msg)
 
@@ -337,12 +335,12 @@ def test_check_start_reports_an_unwritable_record(
 
 def _main(
     run_env: Json, monkeypatch: pytest.MonkeyPatch, errors: list[str]
-) -> tuple[int, list[tuple[object, ...]]]:
+) -> tuple[int, list[tuple[Json, ...]]]:
     protocol = support.write_protocol(run_env)
     support.patch_start(monkeypatch)
-    calls: list[tuple[object, ...]] = []
+    calls: list[tuple[Json, ...]] = []
 
-    def check(*args: object) -> list[str]:
+    def check(*args: Json) -> list[str]:
         calls.append(args)
         return errors
 

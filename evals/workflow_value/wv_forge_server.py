@@ -32,6 +32,8 @@ if TYPE_CHECKING:
     import socket
     from collections.abc import Generator
 
+    from .wv_types import Doc
+
 REPO = Path(__file__).resolve().parents[2]
 JAIL_DIR = wv_jail.FORGE_JAIL_DIR
 SOCKET_NAME = "forge.sock"
@@ -96,11 +98,22 @@ def _entry_argv(forge: ForgePlan, *extra: str) -> list[str]:
     return [forge.python, "-I", "-c", wv_forge_entry.ENTRY, str(REPO), *extra]
 
 
-def _error(text: str) -> dict[str, object]:
+def _error(text: str) -> Doc:
     return {"stdout": "", "stderr": f"gh stub: {text}\n", "code": FAILED}
 
 
-def run_call(forge: ForgePlan, request: str) -> dict[str, object]:
+def _failure_text(done: proc.CommandResult) -> str:
+    """Say why a finished entry process gave no reply.
+
+    Returns:
+        The time limit text for a timeout, else the tail of the standard error.
+    """
+    if proc.timed_out(done):
+        return f"the call did not finish in {CALL_SECONDS}s"
+    return f"the forge call failed: {done.stderr.strip()[-300:]}"
+
+
+def run_call(forge: ForgePlan, request: str) -> Doc:
     """Run one request in its own process and return the reply.
 
     Returns:
@@ -110,10 +123,8 @@ def run_call(forge: ForgePlan, request: str) -> dict[str, object]:
     done = proc.run(
         _entry_argv(forge), forge.folder, _env(forge), limit=CALL_SECONDS, stdin_text=request
     )
-    if proc.timed_out(done):
-        return _error(f"the call did not finish in {CALL_SECONDS}s")
-    if done.returncode != 0:
-        return _error(f"the forge call failed: {done.stderr.strip()[-300:]}")
+    if proc.timed_out(done) or done.returncode != 0:
+        return _error(_failure_text(done))
     try:
         reply = json.loads(done.stdout)
     except ValueError:
@@ -139,7 +150,7 @@ def _read_request(conn: socket.socket) -> str | None:
     return b"".join(parts).decode("utf-8", errors="replace")
 
 
-def _answer(forge: ForgePlan, text: str) -> dict[str, object]:
+def _answer(forge: ForgePlan, text: str) -> Doc:
     try:
         ping = json.loads(text).get("ping")
     except (ValueError, AttributeError):
@@ -158,12 +169,11 @@ def _answer(forge: ForgePlan, text: str) -> dict[str, object]:
 def _handle(conn: socket.socket, forge: ForgePlan, slots: threading.BoundedSemaphore) -> None:
     """Answer one connection, then close it. A failure of the socket drops the connection."""
     try:
-        conn.settimeout(IO_SECONDS)
-        text = _read_request(conn)
-        reply = _error("the request is too large") if text is None else _answer(forge, text)
-        conn.sendall(json.dumps(reply).encode("utf-8"))
-    except (OSError, ValueError):
-        pass
+        with contextlib.suppress(OSError, ValueError):
+            conn.settimeout(IO_SECONDS)
+            text = _read_request(conn)
+            reply = _answer(forge, text) if text is not None else _error("the request is too large")
+            conn.sendall(json.dumps(reply).encode("utf-8"))
     finally:
         conn.close()
         slots.release()
@@ -200,12 +210,12 @@ def check_ready(forge: ForgePlan) -> None:
     descriptor = os.open(forge.folder, os.O_RDONLY | os.O_DIRECTORY)
     try:
         reply = gh_client.call(f"/proc/self/fd/{descriptor}/{SOCKET_NAME}", {"ping": True})
-    except gh_client.ClientError as exc:
+    except (RuntimeError, TypeError) as exc:
         msg = f"the forge server does not answer: {exc}"
         raise HarnessError(msg) from exc
     finally:
         os.close(descriptor)
-    if reply.get("ok") is not True:
+    if not reply.get("ok"):
         msg = f"the forge server cannot serve a call: {reply}"
         raise HarnessError(msg)
 

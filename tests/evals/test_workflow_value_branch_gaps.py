@@ -31,7 +31,7 @@ from evals.workflow_value import (
     wv_run_launch,
 )
 from evals.workflow_value.forge import proc
-from evals.workflow_value.wv_types import HarnessError
+from evals.workflow_value.wv_types import Doc, HarnessError, Json
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -79,7 +79,7 @@ def test_a_codex_toolkit_arm_with_an_empty_plugin_cache_is_refused(
 
 
 def test_a_cli_version_that_cannot_start_reads_as_empty(monkeypatch: pytest.MonkeyPatch) -> None:
-    def refuse(*_a: object, **_k: object) -> None:
+    def refuse(*_a: Json, **_k: Json) -> None:
         raise FileNotFoundError
 
     monkeypatch.setattr(proc, "run", refuse)
@@ -89,7 +89,7 @@ def test_a_cli_version_that_cannot_start_reads_as_empty(monkeypatch: pytest.Monk
 # --------------------------------------------------------------- wv_capture
 
 
-def _stream(*events: dict[str, object]) -> str:
+def _stream(*events: Doc) -> str:
     return "\n".join(json.dumps(e) for e in events)
 
 
@@ -177,12 +177,12 @@ def test_a_launch_that_fails_discards_the_relay_and_the_forge_folders(
 ) -> None:
     (tmp_path / "bin").mkdir()
     sandbox = SimpleNamespace(root=tmp_path)
-    seen: dict[str, object] = {}
+    seen: Doc = {}
     monkeypatch.setattr(wv_arms, "jail_binds", lambda *_a: [])
     monkeypatch.setattr(wv_relay, "discard", lambda plan: seen.setdefault("relay", plan))
     monkeypatch.setattr(wv_forge_server, "discard", lambda plan: seen.setdefault("forge", plan))
 
-    def broken(*_a: object, **_k: object) -> None:
+    def broken(*_a: Json, **_k: Json) -> None:
         msg = "jail refused"
         raise HarnessError(msg)
 

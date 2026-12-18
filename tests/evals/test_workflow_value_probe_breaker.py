@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
     import pytest
 
-    from evals.workflow_value.wv_types import Doc
+    from evals.workflow_value.wv_types import Doc, Json
 
 LIMIT = 2
 JOBS = 6
@@ -44,7 +44,7 @@ def test_the_pool_skips_the_probes_of_a_harness_after_the_limit(
     _patch_setup(monkeypatch, tmp_path)
     started: list[str] = []
 
-    def fail(job: wv_probes.Probe, *_rest: object) -> Doc:
+    def fail(job: wv_probes.Probe, *_rest: Json) -> Doc:
         started.append(job.label)
         msg = "no model event"
         raise OSError(msg)
@@ -68,7 +68,7 @@ def test_a_scored_probe_resets_the_count(tmp_path: Path, monkeypatch: pytest.Mon
     _patch_setup(monkeypatch, tmp_path)
     started: list[str] = []
 
-    def alternate(job: wv_probes.Probe, *_rest: object) -> Doc:
+    def alternate(job: wv_probes.Probe, *_rest: Json) -> Doc:
         started.append(job.label)
         if len(started) % 2 == 0:
             msg = "no model event"
@@ -86,7 +86,7 @@ def test_a_limit_of_zero_never_stops_the_pool(
     _patch_setup(monkeypatch, tmp_path)
     started: list[str] = []
 
-    def fail(job: wv_probes.Probe, *_rest: object) -> Doc:
+    def fail(job: wv_probes.Probe, *_rest: Json) -> Doc:
         started.append(job.label)
         msg = "no model event"
         raise OSError(msg)

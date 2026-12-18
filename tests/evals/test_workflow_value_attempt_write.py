@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_budget
 from evals.workflow_value.forge.atomic import atomic_write
+from evals.workflow_value.wv_run_exec import Execution
 from tests.evals.test_workflow_value_attempt_stage import SLOT, _attempt, state
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -44,9 +45,9 @@ def test_a_failed_write_of_the_record_is_an_observer_fault_and_not_an_infra_atte
 
 
 def _timed_out_execute(monkeypatch: pytest.MonkeyPatch) -> None:
-    def execute(*args: Json) -> tuple[int | None, bool, float]:
+    def execute(*args: Json) -> Execution:
         (args[3] / "stream.jsonl").write_text("", encoding="utf-8")
-        return None, True, 1800.0
+        return Execution(None, timed_out=True, seconds=1800.0)
 
     monkeypatch.setattr("evals.workflow_value.wv_run.execute", execute)
 

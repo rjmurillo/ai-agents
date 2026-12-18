@@ -153,8 +153,10 @@ class Threads(Checks):
             "comments": conn(nodes),
             "resolvedBy": {"login": VIEWER} if done else None,
         }
-        for alias, which, count in COMMENT_PAGE.findall(query):
-            out[alias or "comments"] = conn(_page(nodes, which, int(count)), len(nodes))
+        out |= {
+            alias or "comments": conn(_page(nodes, which, int(count)), len(nodes))
+            for alias, which, count in COMMENT_PAGE.findall(query)
+        }
         return out
 
     def unresolved(self) -> list[Doc]:

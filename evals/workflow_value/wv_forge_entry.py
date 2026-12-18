@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
     from .forge.check_runner import Wrap
+    from .wv_types import Doc
 
 ENTRY = (
     "import sys; sys.path.insert(0, sys.argv[1]); "
@@ -88,7 +89,7 @@ def parse_request(text: str) -> tuple[list[str], dict[str, str]]:
     return [str(part) for part in data["argv"]], inputs
 
 
-def serve_call(text: str) -> dict[str, object]:
+def serve_call(text: str) -> Doc:
     """Run the stub for one request.
 
     Returns:

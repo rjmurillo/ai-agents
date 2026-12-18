@@ -26,6 +26,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from _typeshed import FileDescriptorLike
+
 CHUNK = 65536
 CONNECT_TIMEOUT = 5.0
 ACCEPT_POLL = 0.5
@@ -92,7 +94,7 @@ def _copy_until_done(
 
 
 def move_chunk(
-    source: object,
+    source: FileDescriptorLike,
     peers: dict[socket.socket, socket.socket],
     reading: set[socket.socket],
     selector: selectors.BaseSelector,
@@ -205,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
         The exit code of the command, `128 + n` for signal `n`, 127 when the command cannot
         start, 64 for a bad call, and 70 when the loopback port cannot be bound.
     """
-    words, command = _split(sys.argv[1:] if argv is None else argv)
+    words, command = _split(argv if argv is not None else sys.argv[1:])
     options = _options(words)
     if options is None or not command:
         print("usage: launcher.py --socket S --port P --idle N -- COMMAND...", file=sys.stderr)

@@ -19,12 +19,14 @@ from tests.require_support import require_equal as verify_equal
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from evals.workflow_value.wv_types import Json
+
 HARNESS = Path(runner.__file__).resolve().parents[1]
 SLEEPER = [sys.executable, "-c", "import time; print('partial', flush=True); time.sleep(30)"]
 
 
 def _late(
-    output: str | bytes | None, stderr: str | bytes | None, seen: list[tuple[object, ...]]
+    output: str | bytes | None, stderr: str | bytes | None, seen: list[tuple[Json, ...]]
 ) -> Callable[..., runner.CommandResult]:
     """Build a fake `run_command` that records its start and gives the backstop timeout.
 
@@ -110,7 +112,7 @@ def test_run_command_raises_the_exported_type_when_the_limit_passes() -> None:
 def test_proc_run_turns_the_backstop_limit_into_a_timed_out_result(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    seen: list[tuple[object, ...]] = []
+    seen: list[tuple[Json, ...]] = []
     monkeypatch.setattr(proc, "run_command", _late(b"part", b"warn", seen))
     done = proc.run(["true"], tmp_path, {"K": "v"}, limit=1, stdin_text="in")
     verify_equal(seen, [(tmp_path, {"K": "v"}, 71, "in")])
@@ -163,20 +165,23 @@ def test_the_freeze_manifest_covers_the_runner_and_stores_no_separate_runner_has
     verify("runner_sha256" not in wv_freeze.freeze_identity(protocol, repo))
 
 
-def _imports_tests(path: Path) -> bool:
-    tree = ast.parse(path.read_text(encoding="utf-8"))
+def _absolute_import_roots(tree: ast.AST) -> set[str]:
+    """Collect the first name of every absolute import in `tree`.
+
+    Returns:
+        The top-level module names, such as `tests` for `from tests.a import b`.
+    """
+    roots: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import) and any(
-            alias.name.split(".")[0] == "tests" for alias in node.names
-        ):
-            return True
-        if (
-            isinstance(node, ast.ImportFrom)
-            and node.level == 0
-            and (node.module or "").split(".")[0] == "tests"
-        ):
-            return True
-    return False
+        if isinstance(node, ast.Import):
+            roots |= {alias.name.split(".")[0] for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            roots.add((node.module or "").split(".")[0])
+    return roots
+
+
+def _imports_tests(path: Path) -> bool:
+    return "tests" in _absolute_import_roots(ast.parse(path.read_text(encoding="utf-8")))
 
 
 def test_the_import_finder_sees_each_form_of_a_tests_import(tmp_path: Path) -> None:

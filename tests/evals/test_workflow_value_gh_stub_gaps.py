@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from evals.workflow_value.forge.gh_stub_io import Console
+    from evals.workflow_value.wv_types import Json
     from tests.evals.workflow_value_gh_stub_support import Box
 
 stub, wvf, make_box, box = support.stub, support.wvf, support.make_box, support.box
@@ -170,7 +171,7 @@ def test_host_jq_returns_none_when_jq_is_missing_or_fails(
     verify_equal(gh_stub_io.host_jq(".", {}), None)
     monkeypatch.setattr(shutil, "which", lambda _n: "/usr/bin/jq")
 
-    def refuse(*_a: object, **_k: object) -> None:
+    def refuse(*_a: Json, **_k: Json) -> None:
         raise OSError
 
     monkeypatch.setattr(proc, "run", refuse)

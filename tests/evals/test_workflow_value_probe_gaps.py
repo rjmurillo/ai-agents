@@ -13,7 +13,7 @@ import pytest
 
 from evals.workflow_value import wv_capture, wv_fixture, wv_isolation_probe, wv_probes
 from evals.workflow_value import wv_isolation_probe_script as script
-from evals.workflow_value.wv_types import HarnessError
+from evals.workflow_value.wv_types import HarnessError, Json
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -77,12 +77,12 @@ class _RefusingSocket:
     """A socket stand-in whose bind fails, so the setup raises half way."""
 
     closed = False
-    refused: list[object]
+    refused: list[Json]
 
     def __init__(self) -> None:
         self.refused = []
 
-    def bind(self, addr: object) -> None:
+    def bind(self, addr: Json) -> None:
         self.refused.append(addr)
         msg = "bind refused"
         raise OSError(msg)

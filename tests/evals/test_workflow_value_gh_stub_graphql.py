@@ -197,7 +197,8 @@ def _window(box: Box, window: str) -> Json:
         'query { repository(owner: "acme-labs", name: "mini") { pullRequest(number: 7) {'
         f" reviewThreads(first: 50) {{ nodes {{ id {window} }} }} }} }} }}"
     )
-    nodes = box.graphql(query)["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]
+    pull = box.graphql(query)["data"]["repository"]["pullRequest"]
+    nodes = pull["reviewThreads"]["nodes"]
     return next(n for n in nodes if n["id"] == "PRRT_5101")
 
 

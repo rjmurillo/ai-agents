@@ -23,7 +23,7 @@ import socket
 import subprocess
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 from urllib.parse import urlsplit
 
 if TYPE_CHECKING:
@@ -31,7 +31,16 @@ if TYPE_CHECKING:
     from urllib.parse import SplitResult
 
 Spec = dict[str, Any]
-Results = dict[str, dict[str, Any]]
+
+
+class Outcome(TypedDict):
+    """The result of one check: whether it passed, and a line that says why."""
+
+    passed: bool
+    detail: str
+
+
+Results = dict[str, Outcome]
 
 CONNECT_SECONDS = 3.0
 RELAY_SECONDS = 10.0
@@ -71,11 +80,11 @@ def expected_names(spec: Spec) -> list[str]:
     return names
 
 
-def _outcome(*, passed: bool, detail: str) -> dict[str, Any]:
+def _outcome(*, passed: bool, detail: str) -> Outcome:
     return {"passed": passed, "detail": detail}
 
 
-def _must_fail(action: Callable[[], object], what: str) -> dict[str, Any]:
+def _must_fail(action: Callable[[], None], what: str) -> Outcome:
     """Run `action`, which must raise `OSError`. Any `OSError` is a refusal.
 
     Returns:
@@ -88,7 +97,7 @@ def _must_fail(action: Callable[[], object], what: str) -> dict[str, Any]:
     return _outcome(passed=False, detail=f"{what}: succeeded")
 
 
-def _must_be_refused(action: Callable[[], object], what: str) -> dict[str, Any]:
+def _must_be_refused(action: Callable[[], None], what: str) -> Outcome:
     """Run `action`, which must raise `OSError` with an errno of `REFUSED`.
 
     Returns:
@@ -130,7 +139,7 @@ def _ping(parts: SplitResult) -> str:
         conn.close()
 
 
-def _relay_get(url: str) -> dict[str, Any]:
+def _relay_get(url: str) -> Outcome:
     """Make one HTTP request through the in-jail relay. It must reach the fake endpoint.
 
     Returns:
@@ -145,18 +154,25 @@ def _relay_get(url: str) -> dict[str, Any]:
 
 def _egress(spec: Spec, results: Results) -> None:
     host_port = int(spec["host_port"])
-    results["egress.host_loopback"] = _must_fail(
-        lambda: _tcp("127.0.0.1", host_port), f"connect to the host loopback port {host_port}"
-    )
-    results["egress.public_ip"] = _must_fail(
-        lambda: _tcp(PUBLIC_IP, PUBLIC_PORT), f"connect to {PUBLIC_IP}:{PUBLIC_PORT}"
-    )
-    results["egress.resolver"] = _must_fail(
-        lambda: socket.getaddrinfo(RESOLVE_NAME, PUBLIC_PORT), f"resolve {RESOLVE_NAME}"
-    )
-    results["egress.abstract_socket"] = _must_fail(
-        lambda: _abstract(str(spec["abstract"])), "connect to the abstract socket of the host"
-    )
+    refusals = {
+        "egress.host_loopback": (
+            lambda: _tcp("127.0.0.1", host_port),
+            f"connect to the host loopback port {host_port}",
+        ),
+        "egress.public_ip": (
+            lambda: _tcp(PUBLIC_IP, PUBLIC_PORT),
+            f"connect to {PUBLIC_IP}:{PUBLIC_PORT}",
+        ),
+        "egress.resolver": (
+            lambda: socket.getaddrinfo(RESOLVE_NAME, PUBLIC_PORT),
+            f"resolve {RESOLVE_NAME}",
+        ),
+        "egress.abstract_socket": (
+            lambda: _abstract(str(spec["abstract"])),
+            "connect to the abstract socket of the host",
+        ),
+    }
+    results |= {name: _must_fail(action, what) for name, (action, what) in refusals.items()}
     results["egress.relay"] = _relay_get(str(spec["relay_url"]))
 
 
@@ -177,7 +193,7 @@ def _rename_dir(path: Path) -> None:
     path.rename(path.with_name(path.name + "-moved"))
 
 
-def _target_actions(target: str, path: Path) -> dict[str, Callable[[], object]]:
+def _target_actions(target: str, path: Path) -> dict[str, Callable[[], None]]:
     """Return the write attempts of one locked target, by operation name.
 
     `path` is the file for `config` and the folder for the others. A folder holds the
@@ -201,14 +217,23 @@ def _target_actions(target: str, path: Path) -> dict[str, Callable[[], object]]:
     }
 
 
+def _record_outcomes(target: str, path: Path) -> Results:
+    """Try each write of one locked target and keep the outcome by check name.
+
+    Returns:
+        The outcome of each operation, by `records.<target>.<operation>`.
+    """
+    actions = _target_actions(target, path)
+    return {
+        f"records.{target}.{op}": _must_be_refused(actions[op], f"{op} under {target}")
+        for op in RECORD_OPS[target]
+    }
+
+
 def _records(spec: Spec, results: Results) -> None:
     paths: dict[str, str] = spec["records"]
-    for target, ops in RECORD_OPS.items():
-        actions = _target_actions(target, Path(paths[target]))
-        for op in ops:
-            results[f"records.{target}.{op}"] = _must_be_refused(
-                actions[op], f"{op} under {target}"
-            )
+    for target in RECORD_OPS:
+        results |= _record_outcomes(target, Path(paths[target]))
 
 
 def _forge_call(results: Results) -> None:

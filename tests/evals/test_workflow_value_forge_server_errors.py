@@ -19,7 +19,7 @@ import pytest
 
 from evals.workflow_value import wv_forge_entry, wv_forge_server, wv_relay
 from evals.workflow_value.forge import gh_client, gh_stub, gh_stub_remote, gh_stub_store, proc
-from evals.workflow_value.wv_types import HarnessError
+from evals.workflow_value.wv_types import Doc, HarnessError, Json
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -98,9 +98,9 @@ def test_the_accept_loop_ends_when_the_listener_fails(tmp_path: Path) -> None:
 def test_check_ready_names_a_server_that_does_not_answer(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def refuse(*_a: object) -> dict[str, object]:
+    def refuse(*_a: Json) -> Doc:
         msg = "no socket"
-        raise gh_client.ClientError(msg)
+        raise RuntimeError(msg)
 
     monkeypatch.setattr(gh_client, "call", refuse)
     with pytest.raises(HarnessError, match="the forge server does not answer: no socket"):

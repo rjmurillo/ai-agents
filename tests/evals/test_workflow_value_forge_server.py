@@ -29,7 +29,7 @@ from evals.workflow_value import (
     wv_run_exec,
 )
 from evals.workflow_value.forge import gh_client, gh_stub_remote, gh_stub_store, proc
-from evals.workflow_value.wv_types import HarnessError
+from evals.workflow_value.wv_types import HarnessError, Json
 from tests.evals import workflow_value_forge_support as forge_support
 from tests.evals import workflow_value_gh_stub_support as support
 from tests.require_support import require as verify
@@ -162,7 +162,7 @@ def test_the_server_answers_a_ping_and_refuses_a_request_over_the_bound(box: Box
             conn.connect(path)
             conn.sendall(b"x" * (wv_forge_server.MAX_REQUEST + 10))
             conn.shutdown(socket.SHUT_WR)
-            reply = json.loads(conn.makefile().read())
+            reply = json.load(conn.makefile())
     verify_equal(reply["code"], 1)
     verify("too large" in reply["stderr"], reply)
     verify(not plan.folder.exists(), "the server left its folder")
@@ -175,7 +175,7 @@ def test_a_request_that_is_not_json_gets_an_error_reply(box: Box) -> None:
         conn.connect(str(plan.folder / wv_forge_server.SOCKET_NAME))
         conn.sendall(b"not json")
         conn.shutdown(socket.SHUT_WR)
-        reply = json.loads(conn.makefile().read())
+        reply = json.load(conn.makefile())
     verify_equal(reply["code"], 1)
     verify(box.log() == [], "a malformed request was logged as a call")
 
@@ -183,9 +183,9 @@ def test_a_request_that_is_not_json_gets_an_error_reply(box: Box) -> None:
 def test_the_client_refuses_an_oversized_request_and_reports_a_missing_server(
     tmp_path: Path,
 ) -> None:
-    with pytest.raises(gh_client.ClientError, match="over the limit"):
+    with pytest.raises(RuntimeError, match="over the limit"):
         gh_client.call(str(tmp_path / "none.sock"), {"argv": ["x" * gh_client.MAX_REQUEST]})
-    with pytest.raises(gh_client.ClientError, match="cannot reach"):
+    with pytest.raises(RuntimeError, match="cannot reach"):
         gh_client.call(str(tmp_path / "none.sock"), {"argv": []})
 
 
@@ -221,7 +221,7 @@ def test_a_bind_failure_of_the_server_is_an_oserror_and_deletes_the_folder(
 ) -> None:
     plan = wv_forge_server.plan(box.root, sys.executable, [])
 
-    def refuse(*_a: object, **_k: object) -> None:
+    def refuse(*_a: Json, **_k: Json) -> None:
         raise OSError(98, "in use")
 
     monkeypatch.setattr(wv_relay, "bind_unix", refuse)

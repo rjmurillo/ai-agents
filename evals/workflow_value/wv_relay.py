@@ -108,7 +108,8 @@ def endpoint_errors(environ: dict[str, str] | None = None) -> list[str]:
     Returns:
         One line when the endpoint is set and the relay cannot carry it, else no line.
     """
-    endpoint = (os.environ if environ is None else environ).get(ENDPOINT_ENV, "").rstrip("/")
+    env = environ if environ is not None else os.environ
+    endpoint = env.get(ENDPOINT_ENV, "").rstrip("/")
     if not endpoint:
         return []
     try:

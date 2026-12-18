@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 from . import runner
-from .gh_stub_args import Args
+from .gh_stub_args import Args, Doc
 
 SOCKET_ENV = "WV_FORGE_SOCKET"
 DEFAULT_SOCKET = "/tmp/wv-forge/forge.sock"  # the jail mounts a fresh tmpfs at /tmp
@@ -34,10 +34,6 @@ FAILED = 1
 SHELL_NOT_FOUND = 127
 
 
-class ClientError(Exception):
-    """The client could not complete a call. The message goes to standard error."""
-
-
 def candidates(argv: list[str]) -> list[str]:
     """Return the paths that the stub may read for `argv`, as the call wrote them.
 
@@ -50,15 +46,23 @@ def candidates(argv: list[str]) -> list[str]:
     """
     found: list[str] = []
     for name, value in Args(argv).opts:
-        if value is None:
-            continue
-        if name in {"--body-file", "--input", "--field"}:
-            found.append(value)
-        if name in {"--field", "--raw-field"}:
-            raw = value.partition("=")[2]
-            if raw.startswith("@"):
-                found.append(raw[1:])
+        if value is not None:
+            found += _paths_of(name, value)
     return list(dict.fromkeys(found))
+
+
+def _paths_of(name: str, value: str) -> list[str]:
+    """Return the paths that the option `name` with `value` may make the stub read.
+
+    Returns:
+        The paths, in the order the stub reads them.
+    """
+    paths = [value] if name in {"--body-file", "--input", "--field"} else []
+    if name in {"--field", "--raw-field"}:
+        raw = value.partition("=")[2]
+        if raw.startswith("@"):
+            paths.append(raw[1:])
+    return paths
 
 
 def read_file(path: str) -> str | None:
@@ -77,15 +81,19 @@ def gather(argv: list[str]) -> dict[str, str]:
     Returns:
         The texts by path.
     """
-    inputs: dict[str, str] = {}
-    for path in candidates(argv):
-        if path == STDIN_KEY:
-            inputs[path] = sys.stdin.read(MAX_FILE + 1)[:MAX_FILE]
-            continue
-        text = read_file(path)
-        if text is not None:
-            inputs[path] = text
-    return inputs
+    texts = {path: _text_of(path) for path in candidates(argv)}
+    return {path: text for path, text in texts.items() if text is not None}
+
+
+def _text_of(path: str) -> str | None:
+    """Read standard input for `-`, else the file at `path`.
+
+    Returns:
+        The text, or None when the file cannot be read.
+    """
+    if path == STDIN_KEY:
+        return sys.stdin.read(MAX_FILE + 1)[:MAX_FILE]
+    return read_file(path)
 
 
 def _receive(conn: socket.socket) -> bytes:
@@ -95,7 +103,7 @@ def _receive(conn: socket.socket) -> bytes:
         The bytes of the reply, read to the end of the stream.
 
     Raises:
-        ClientError: When the reply is late or too large.
+        RuntimeError: When the reply is late or too large.
     """
     deadline = time.monotonic() + REPLY_SECONDS
     parts: list[bytes] = []
@@ -104,7 +112,7 @@ def _receive(conn: socket.socket) -> bytes:
         left = deadline - time.monotonic()
         if left <= 0:
             msg = "the forge did not answer in time"
-            raise ClientError(msg)
+            raise RuntimeError(msg)
         conn.settimeout(left)
         chunk = conn.recv(CHUNK)
         if not chunk:
@@ -112,7 +120,7 @@ def _receive(conn: socket.socket) -> bytes:
         size += len(chunk)
         if size > MAX_REPLY:
             msg = "the forge reply is too large"
-            raise ClientError(msg)
+            raise RuntimeError(msg)
         parts.append(chunk)
 
 
@@ -130,33 +138,34 @@ def _exchange(path: str, payload: bytes) -> bytes:
         return _receive(conn)
 
 
-def call(path: str, request: dict[str, object]) -> dict[str, object]:
+def call(path: str, request: Doc) -> Doc:
     """Send one request to the server at `path` and return its reply.
 
     Returns:
         The reply, a JSON object.
 
     Raises:
-        ClientError: When the server is not reachable, the request is too large, or the reply
-            is late, too large, or not a JSON object.
+        RuntimeError: When the server is not reachable, the request is too large, or the reply
+            is late, too large, or not JSON.
+        TypeError: When the reply is JSON and not an object.
     """
     payload = json.dumps(request).encode("utf-8")
     if len(payload) > MAX_REQUEST:
         msg = f"the request is {len(payload)} bytes, over the limit of {MAX_REQUEST}"
-        raise ClientError(msg)
+        raise RuntimeError(msg)
     try:
         raw = _exchange(path, payload)
     except OSError as exc:
         msg = f"cannot reach the forge at {path}: {exc}"
-        raise ClientError(msg) from exc
+        raise RuntimeError(msg) from exc
     try:
         reply = json.loads(raw)
     except ValueError as exc:
         msg = "the forge reply is not JSON"
-        raise ClientError(msg) from exc
+        raise RuntimeError(msg) from exc
     if not isinstance(reply, dict):
         msg = "the forge reply is not a JSON object"
-        raise ClientError(msg)
+        raise TypeError(msg)
     return reply
 
 
@@ -181,11 +190,11 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         The exit code of the call.
     """
-    args = list(sys.argv[1:] if argv is None else argv)
+    args = list(argv) if argv is not None else sys.argv[1:]
     path = os.environ.get(SOCKET_ENV, DEFAULT_SOCKET)
     try:
         reply = call(path, {"argv": args, "inputs": gather(args)})
-    except ClientError as exc:
+    except (RuntimeError, TypeError) as exc:
         sys.stderr.write(f"gh: {exc}\n")
         return FAILED
     sys.stdout.write(str(reply.get("stdout", "")))

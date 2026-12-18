@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from evals.workflow_value import wv_report_cost, wv_report_gate, wv_report_tables, wv_score
 from evals.workflow_value.wv_score_gate import cost_tokens, run_writable_cost
 from tests.evals.workflow_value_gate_support import DRAFT, TASKS, _complete, _line, _render
@@ -10,8 +12,11 @@ from tests.evals.workflow_value_score_support import row
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
+if TYPE_CHECKING:
+    from evals.workflow_value.wv_types import Doc, Json
 
-def _codex(**over: object) -> dict[str, object]:
+
+def _codex(**over: Json) -> Doc:
     return {**row(harness="codex", tokens=500, provider_tokens=None), **over}
 
 

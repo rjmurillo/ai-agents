@@ -29,6 +29,8 @@ from .wv_sourcediff import source_changed
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from .wv_types import Doc
 
 HERE = Path(__file__).resolve().parent
@@ -99,15 +101,15 @@ def _chains(deliverable: str) -> list[tuple[tuple[str, ...], bool]]:
     return [*folders, (("work", *parts), False), *[(chain, False) for chain in FILE_CHAINS]]
 
 
-def _first_unsafe(root: Path, chain: tuple[str, ...], *, folder: bool) -> str | None:
-    """Walk one chain from `root` with `lstat` and name the first unsafe name on it.
+def _unsafe_names(root: Path, chain: tuple[str, ...], *, folder: bool) -> Iterator[str]:
+    """Walk one chain from `root` with `lstat` and yield the first unsafe name on it.
 
     A link is unsafe, even when it points inside the sandbox. The last name of a `folder`
     chain must be a folder: a regular `.git` file with `gitdir: <path>` redirects git.
     A name that does not exist ends the chain with no finding.
 
-    Returns:
-        The path relative to `root`, with a suffix for a non-folder, or None.
+    Yields:
+        The path relative to `root`, with a suffix for a non-folder. At most one.
     """
     here = root
     for index, name in enumerate(chain):
@@ -115,13 +117,23 @@ def _first_unsafe(root: Path, chain: tuple[str, ...], *, folder: bool) -> str | 
         try:
             mode = here.lstat().st_mode
         except OSError:
-            return None
+            return
         relative = here.relative_to(root).as_posix()
         if stat.S_ISLNK(mode):
-            return relative
+            yield relative
+            return
         if (folder or index < len(chain) - 1) and not stat.S_ISDIR(mode):
-            return f"{relative}{NOT_A_FOLDER}"
-    return None
+            yield f"{relative}{NOT_A_FOLDER}"
+            return
+
+
+def _first_unsafe(root: Path, chain: tuple[str, ...], *, folder: bool) -> str | None:
+    """Name the first unsafe name on one chain from `root` (see `_unsafe_names`).
+
+    Returns:
+        The path relative to `root`, with a suffix for a non-folder, or None.
+    """
+    return next(_unsafe_names(root, chain, folder=folder), None)
 
 
 def _links_below(root: Path, top: str) -> list[str]:
@@ -204,7 +216,8 @@ def _open_leaf(root: Path, parts: tuple[str, ...], descriptors: list[int]) -> in
     folder_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     descriptors.append(os.open(root, os.O_RDONLY | os.O_DIRECTORY))
     for name in parts[:-1]:
-        descriptors.append(os.open(name, folder_flags, dir_fd=descriptors[-1]))
+        opened = os.open(name, folder_flags, dir_fd=descriptors[-1])
+        descriptors.append(opened)
     leaf = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=descriptors[-1])
     descriptors.append(leaf)
     return leaf

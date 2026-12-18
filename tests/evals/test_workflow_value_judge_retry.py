@@ -26,17 +26,14 @@ from tests.require_support import require_equal as verify_equal
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from evals.workflow_value.wv_types import Doc
+    from evals.workflow_value.wv_types import Doc, Json
 
 
 def _script(monkeypatch: pytest.MonkeyPatch, results: list[tuple[int, str, str]]) -> None:
     """Fake proc.run: each call returns the next (returncode, stdout, stderr)."""
     calls: list[int] = []
 
-    def fake(
-        argv: list[str], _cwd: Path, _env: dict[str, str], *, limit: int, stdin_text: str = ""
-    ) -> CommandResult:
-        del limit, stdin_text
+    def fake(argv: list[str], _cwd: Path, _env: dict[str, str], **_options: Json) -> CommandResult:
         code, out, err = results[min(len(calls), len(results) - 1)]
         calls.append(code)
         return CommandResult(argv, code, stdout=out, stderr=err)
@@ -61,7 +58,7 @@ def test_every_failed_call_is_recorded_and_exhaustion_is_marked(
         causes,
         [(1, "not_json", 1, "boom 1"), (2, "timeout", tired, "slow"), (3, "call_error", 0, "bad")],
     )
-    verify(got["exhausted"] is True)
+    verify_equal(got["exhausted"], expected=True)
     verify_equal(got["fault"], "judge call failed: []")
     stored: Doc = json.loads((tmp_path / "judge.json").read_text(encoding="utf-8"))
     verify_equal(stored["failures"], got["failures"])
@@ -78,7 +75,7 @@ def test_success_after_a_failure_keeps_the_failure_and_is_not_exhausted(
     )
     verify_equal(got["attempts"], 2)
     verify_equal([f["cause"] for f in got["failures"]], ["not_json"])
-    verify(got["exhausted"] is False)
+    verify_equal(got["exhausted"], expected=False)
     verify(got["items"] is not None)
 
 

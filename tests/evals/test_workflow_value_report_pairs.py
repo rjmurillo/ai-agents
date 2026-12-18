@@ -22,7 +22,8 @@ from tests.require_support import require_equal as verify_equal
 
 ADVISORY = "Advisory: not part of the gated signal"
 HEADING = "## Verdict per registered pair"
-LEAN_LIMIT = CFG["pairs"]["claude"][2]["limit"]
+LEAN_PAIR = CFG["pairs"]["claude"][2]
+LEAN_LIMIT = LEAN_PAIR["limit"]
 TRACKS = sorted(TASKS["tracks"])
 
 

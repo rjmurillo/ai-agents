@@ -59,17 +59,17 @@ def advisory_cell(cells: Cells, key: wv_score.Key) -> str:
     Returns:
         The judged accepted count, verdict, and ratio, or `n/a` when the cell has no judged reading.
     """
-    return judged_text(cells.advisory.get(key), cells.judged_costs.get(key))
+    if key in cells.advisory and key in cells.judged_costs:
+        return judged_text(cells.advisory[key], cells.judged_costs[key])
+    return "n/a"
 
 
-def judged_text(reading: wv_score.Reading | None, cost: wv_score.TrackCost | None) -> str:
+def judged_text(reading: wv_score.Reading, cost: wv_score.TrackCost) -> str:
     """Show a judged reading with its judged accepted count.
 
     Returns:
-        The text, or `n/a` when the cell has no judged reading.
+        The text: the judged accepted count, the verdict, and the ratio.
     """
-    if reading is None or cost is None:
-        return "n/a"
     ratio = f"{reading.ratio:.3f}" if reading.ratio is not None else "no quotient"
     return f"judged accepted {cost.accepted}: {reading.verdict} ({ratio})"
 
@@ -123,9 +123,9 @@ def track_table(cells: Cells, harness: str, arms: list[str]) -> str:
 
 
 def _verdict_cell(cells: Cells, arm: str, key: wv_score.Key) -> str:
-    reading = cells.readings.get(key)
-    if reading is None:
+    if key not in cells.readings:
         return "not run"
+    reading = cells.readings[key]
     ratio = f"ratio {reading.ratio:.3f}" if reading.ratio is not None else "no quotient"
     text = f"{arm} {reading.verdict} ({ratio}){' ' + reading.note if reading.note else ''}"
     if cells.advisory:
@@ -156,6 +156,22 @@ def _pair_gated_cell(reading: wv_score.Reading | None) -> str:
     return f"{reading.verdict}{flag} ({ratio}){' ' + reading.note if reading.note else ''}"
 
 
+def _pair_judged_cell(
+    evidence: PairEvidence, cells: Cells, of: tuple[str, Pair], track: str
+) -> str:
+    """Show the judged reading of one track of a registered pair, with the count of its arm.
+
+    Returns:
+        The judged text, or `n/a` when the track has no judged reading or no judged cost.
+    """
+    harness, pair = of
+    reading_key = (harness, pair.arm, pair.reference, track)
+    cost_key = (harness, pair.arm, track)
+    if reading_key in evidence.advisory and cost_key in cells.judged_costs:
+        return judged_text(evidence.advisory[reading_key], cells.judged_costs[cost_key])
+    return "n/a"
+
+
 def pair_table(cells: Cells, evidence: PairEvidence, harness: str, pair: Pair) -> str:
     """One row per track: the gated verdict of a registered pair and the judged verdict beside it.
 
@@ -170,10 +186,7 @@ def pair_table(cells: Cells, evidence: PairEvidence, harness: str, pair: Pair) -
         [
             track,
             _pair_gated_cell(evidence.gated.get((*key, track))),
-            judged_text(
-                evidence.advisory.get((*key, track)),
-                cells.judged_costs.get((harness, pair.arm, track)),
-            ),
+            _pair_judged_cell(evidence, cells, (harness, pair), track),
         ]
         for track in tracks
     ]
