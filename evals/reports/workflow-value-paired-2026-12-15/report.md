@@ -124,6 +124,7 @@ Tracks: 0 of 15 verdicts changed (toolkit 10, lean 5). Task tags: 0 of 6 verdict
 - The run-1 report text in `run-1/` was built again from the run-1 rows with the report code at commit `a7d81466e9` (2026-12-15). The rows, the protocol of the freeze, and each number are the ones of run 1.
 - The judge token counts above come from the provider log, and the statement on the Claude Code update of the host comes from the run log of run 1. Neither source is in the repository.
 - Each run report has its own Limits section. A limit of one run is not repeated here.
+- One file of the manifest changed after run 2: `evals/workflow_value/wv_run_start.py` now refuses a plan with a rep count below 1 or with a slot named two times (2026-12-18). Run 1 used the file of freeze commit `110cf2e144` and run 2 used the file of freeze commit `761938d122` (2026-12-15). The default plan under the protocol of each run holds 1750 slots and names none two times, so the new check refuses no slot of either run (2026-12-18). `wv_freeze.py check` names the file, and a new scored run needs a new freeze (see the freeze section of `evals/workflow_value/README.md`).
 
 ## Corrections to the run reports
 

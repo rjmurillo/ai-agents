@@ -58,7 +58,7 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 |---|---|
 | `wv_run.py` | The `run` command: runs the slots, one record per attempt |
 | `wv_run_plan.py` | The slot record, the run config, and the plan builder |
-| `wv_run_start.py` | The start checks and the build of the arm assets |
+| `wv_run_start.py` | The plan checks, the start checks, and the build of the arm assets |
 | `wv_run_exec.py` | Starts the model process, checks the arm, and flags an isolation hit |
 | `wv_run_ident.py` | The sandbox folder name and the identity fields of an attempt |
 | `wv_attempts.py` | The void rule, the breaker, and the start checks |
