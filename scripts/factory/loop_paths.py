@@ -62,6 +62,9 @@ REMOTE_NAME = "origin"
 REMOTE_BRANCH = "refs/heads/main"
 STALE_MESSAGE = "local origin/main differs from the remote; run git fetch origin"
 SHA_RE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+CONTROL_CHARACTERS = "control character in path"
+CONTROL_LIMIT = 32
+DELETE_CHARACTER = 127
 CONFLICT_REASON = "the merge conflicts, so the branch must be rebuilt on the current trusted ref"
 
 PROTECTED_SCHEMA: JsonObject = {
@@ -109,7 +112,7 @@ def glob_to_regex(pattern: str) -> re.Pattern[str]:
         literal, expression = token or (pattern[i], re.escape(pattern[i]))
         out.append(expression)
         i += len(literal)
-    return re.compile("".join(out))
+    return re.compile("".join(out), re.DOTALL)
 
 
 def match_protected(path: str, patterns: Sequence[str]) -> str | None:
@@ -395,6 +398,15 @@ def load_protected_paths(ref: str, blueprint: Path, cwd: Path) -> list[str]:
     return cast("ProtectedBlueprint", data)["config"]["protected_paths"]
 
 
+def has_control_character(path: str) -> bool:
+    """Tell whether a path holds a control character (code below 32, or 127).
+
+    Returns:
+        True when the path holds one. Such a path is never a legitimate change.
+    """
+    return any(ord(char) < CONTROL_LIMIT or ord(char) == DELETE_CHARACTER for char in path)
+
+
 def find_offenders(paths: Sequence[str], patterns: Sequence[str], source: str) -> list[JsonObject]:
     """Return the paths that match a protected pattern.
 
@@ -404,9 +416,17 @@ def find_offenders(paths: Sequence[str], patterns: Sequence[str], source: str) -
         source: Which diff the paths came from.
 
     Returns:
-        One ``path``, ``pattern``, ``diff`` object per offender.
+        One ``path``, ``pattern``, ``diff`` object per offender. A path with a control
+        character is an offender whatever the globs say, with the pattern
+        ``CONTROL_CHARACTERS``: git quotes such names, and a glob must not decide them.
     """
-    hits = [(path, match_protected(path, patterns)) for path in paths]
+    hits = [
+        (
+            path,
+            CONTROL_CHARACTERS if has_control_character(path) else match_protected(path, patterns),
+        )
+        for path in paths
+    ]
     return [{"path": path, "pattern": pattern, "diff": source} for path, pattern in hits if pattern]
 
 

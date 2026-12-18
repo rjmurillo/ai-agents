@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, TypedDict, cast
 
 from scripts.factory import loop_github as github
 from scripts.factory.loop_config import load_blueprint
-from scripts.factory.loop_core import EXIT_LOGIC, EXIT_OK, JsonObject, LoopError
+from scripts.factory.loop_core import EXIT_OK, JsonObject
 
 if TYPE_CHECKING:
     import argparse
@@ -151,15 +151,9 @@ def mark_partial(metrics: dict[str, JsonObject]) -> dict[str, JsonObject]:
     }
 
 
-def _check_days(days: int) -> None:
-    if days < 1:
-        raise LoopError(EXIT_LOGIC, "--days must be at least 1")
-
-
 def cmd_scoreboard(args: argparse.Namespace) -> tuple[int, JsonObject]:
     config = load_blueprint(args.blueprint)["config"]
     days = args.days if args.days is not None else config["scoreboard_window_days"]
-    _check_days(days)
     end = today()
     start = end - timedelta(days=days)
     repo = github.current_repo()

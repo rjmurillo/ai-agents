@@ -58,19 +58,19 @@ PRESERVED_SYSTEM_EXIT_CODES = (EXIT_CONFIG, EXIT_AUTH)
 SUBPROCESS_MODULE = "subprocess"
 
 
-def non_negative_int(text: str) -> int:
-    """Parse a whole number that is zero or more, for argparse.
+def positive_int(text: str) -> int:
+    """Parse a whole number that is one or more, for argparse.
 
     Returns:
         The number.
 
     Raises:
-        argparse.ArgumentTypeError: When the value is negative. A non-number raises
+        argparse.ArgumentTypeError: When the value is below 1. A non-number raises
             ``ValueError``, which argparse reports the same way.
     """
     value = int(text)
-    if value < 0:
-        message = f"{text!r} must be zero or more"
+    if value < 1:
+        message = f"{text!r} must be one or more"
         raise argparse.ArgumentTypeError(message)
     return value
 
@@ -119,7 +119,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Ref whose committed blueprint supplies the protected paths and the eval merge base.",
     )
     board = add("scoreboard", cmd_scoreboard, "Report loop metrics for a window.")
-    board.add_argument("--days", type=non_negative_int, default=None)
+    board.add_argument("--days", type=positive_int, default=None)
     board.add_argument("--cost-usd", type=non_negative_float, default=None)
     board.add_argument("--agent-hours", type=non_negative_float, default=None)
     return parser

@@ -207,13 +207,23 @@ def test_ship_has_a_gate_exit_and_a_check_paths_exit_and_never_records_an_unmerg
     text = _prompt("ship")
     check_contains(text, "Gate exit: when a re-run eval fails the gate, close the PR")
     check_contains(text, "Check-paths exit: when `check-paths` exits non-zero in step 2, 4, or 5")
+    check_contains(text, "Exit 1 with a non-empty `offending` list, or a merge conflict")
+    check_contains(text, "Exit 1 with no offenders")
+    check_contains(text, "run `git fetch origin` and run `check-paths` again. Do not mark")
+    check_contains(text, "Exit 2 or 3")
+    check_contains(text, "up to 2 more times")
+    check_contains(text, "go to record with outcome `error`")
     check_contains(text, "do not merge")
     check_contains(text, "Never record outcome `pr` without a verified merge")
     check_contains(text, "go to record with outcome `no-pr` when no ready finding is left")
     stage = _next("ship")
     check_contains(stage, "Go to record with outcome pr only after a verified merge")
     check_contains(
-        stage, "If a re-run eval fails the gate, or check-paths exits non-zero, do not merge"
+        stage, "or check-paths exits 1 with offending paths or a merge conflict, do not merge"
+    )
+    check_contains(stage, "exits 1 with no offenders, run git fetch origin")
+    check_contains(
+        stage, "exits 2 or 3, run it again up to 2 times, then go to record with outcome error"
     )
     check_contains(stage, "go to record with outcome no-pr when no ready finding is left")
 

@@ -3,7 +3,7 @@
 Goal: write the cycle to the ledger, so any host can resume the loop.
 
 1. Build the cycle record: the cycle number, the start time, the issues worked,
-   the PR links, the outcome (`pr`, `no-pr`, or `aborted`), and the
+   the PR links, the outcome (`pr`, `no-pr`, `aborted`, or `error`), and the
    scoreboard. Add `shipped` when this cycle merged a fix: one object per fix with
    `issue`, `friction_key` (empty when the finding had none), `pr`, `pre_count`,
    and `merged_at`. Add `live_checked` when this cycle measured earlier fixes: one
@@ -16,6 +16,8 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    thread, and reports nothing. A cycle that only measured shipped fixes appends a
    `no-pr` record with an empty `worked` list and its `live_checked` list. The
    abort streak skips such a record. A claim is superseded by the next ledger
-   record, so a claimed cycle always ends in a record.
+   record, so a claimed cycle always ends in a record. Outcome `error` is for a
+   cycle that ship could not finish because `check-paths` kept failing with exit 2
+   or 3. It carries no PR links and the abort streak ignores it.
 5. When the ledger reports the abort streak reached, state that plainly in the
    T3 thread and stop the schedule.

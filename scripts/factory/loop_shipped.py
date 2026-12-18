@@ -69,14 +69,26 @@ def _ordered(records: Sequence[CycleRecord]) -> list[CycleRecord]:
     ]
 
 
+def _list_items(value: Json | list[JsonObject]) -> list[Json]:
+    """Return the value when it is a list, else nothing. A hand-edited record may hold anything.
+
+    Returns:
+        The list items, or an empty list.
+    """
+    return list(value) if isinstance(value, list) else []
+
+
 def shipped_entries(record: CycleRecord) -> list[ShippedEntry]:
     """Return the well-formed ``shipped`` entries of a record. Malformed ones are dropped.
 
     Returns:
         The entries in the record's order.
     """
-    items = record.get("shipped") or []
-    return [cast("ShippedEntry", item) for item in items if not schema_errors(SHIPPED_SCHEMA, item)]
+    return [
+        cast("ShippedEntry", item)
+        for item in _list_items(record.get("shipped"))
+        if not schema_errors(SHIPPED_SCHEMA, item)
+    ]
 
 
 def live_checked_entries(record: CycleRecord) -> list[LiveCheckedEntry]:
@@ -85,10 +97,9 @@ def live_checked_entries(record: CycleRecord) -> list[LiveCheckedEntry]:
     Returns:
         The entries in the record's order.
     """
-    items = record.get("live_checked") or []
     return [
         cast("LiveCheckedEntry", item)
-        for item in items
+        for item in _list_items(record.get("live_checked"))
         if not schema_errors(LIVE_CHECKED_SCHEMA, item)
     ]
 

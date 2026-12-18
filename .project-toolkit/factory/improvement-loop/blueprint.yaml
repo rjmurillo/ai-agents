@@ -265,10 +265,12 @@ stages:
     next: >-
       Go to record with outcome pr only after a verified merge. The cycle ends at
       ship, and a later cycle measures the fix in live-check. If a re-run eval fails
-      the gate, or check-paths exits non-zero, do not merge: close the PR, mark the
-      finding attempted, and take the next ready finding, or go to record with
-      outcome no-pr when no ready finding is left. Never record outcome pr without
-      a verified merge.
+      the gate, or check-paths exits 1 with offending paths or a merge conflict, do
+      not merge: close the PR, mark the finding attempted, and take the next ready
+      finding, or go to record with outcome no-pr when no ready finding is left. If
+      check-paths exits 1 with no offenders, run git fetch origin and run it again.
+      If it exits 2 or 3, run it again up to 2 times, then go to record with outcome
+      error and no attempt marker. Never record outcome pr without a verified merge.
 
   - id: record
     prompt: prompts/record.md

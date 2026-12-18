@@ -39,7 +39,8 @@ if TYPE_CHECKING:
     from scripts.factory.loop_core import Comment, CycleRecord, Issue
     from scripts.github_core.api import RepoInfo
 
-CYCLE_OUTCOMES = ("pr", "no-pr", "aborted")
+CYCLE_OUTCOMES = ("pr", "no-pr", "aborted", "error")
+ERROR_OUTCOME = "error"
 CLAIM_MARKER = "<!-- factory-loop:claim -->"
 CLAIM_WINDOW_FACTOR = 2
 NO_POSITION = -1
@@ -67,7 +68,10 @@ RECORD_RULES: JsonObject = {
             },
         },
         {
-            "if": {"properties": {"outcome": {"const": "no-pr"}}, "required": ["outcome"]},
+            "if": {
+                "properties": {"outcome": {"enum": ["no-pr", "error"]}},
+                "required": ["outcome"],
+            },
             "then": {"properties": {"prs": {"maxItems": 0}}},
         },
     ],
@@ -193,7 +197,8 @@ def summarize_ledger(records: Sequence[CycleRecord], abort_after: int) -> JsonOb
 
     Returns:
         ``last_cycle``, ``streak_without_pr``, and ``abort``. The walk goes newest first.
-        ``no-pr`` cycles count, except a live-check-only cycle, which is skipped; it stops
+        ``no-pr`` cycles count, except a live-check-only cycle, which is skipped; an
+        ``error`` cycle (the ship step hit a usage or git failure) is skipped too. It stops
         at the first ``pr`` or ``aborted``. ``abort`` is
         true when the streak reaches ``abort_after`` or the newest record is ``aborted``.
     """
@@ -203,7 +208,11 @@ def summarize_ledger(records: Sequence[CycleRecord], abort_after: int) -> JsonOb
             enumerate(records), key=lambda pair: (pair[1]["cycle"], pair[0]), reverse=True
         )
     ]
-    counted = [record for record in ordered if not is_live_check_only(record)]
+    counted = [
+        record
+        for record in ordered
+        if record["outcome"] != ERROR_OUTCOME and not is_live_check_only(record)
+    ]
     streak = len(list(itertools.takewhile(lambda record: record["outcome"] == "no-pr", counted)))
     newest_aborted = bool(ordered) and ordered[0]["outcome"] == "aborted"
     return {
@@ -263,8 +272,8 @@ def validate_cycle_record(record: Json, types: Mapping[str, Mapping[str, str]]) 
 
     Returns:
         The violations. Empty means valid. ``pr`` needs a non-empty ``prs``; ``no-pr``
-        needs an empty one; a ``shipped`` entry needs a ``merged_at`` with a timezone offset;
-        ``cycle`` is at least 1; ``outcome`` is one of ``CYCLE_OUTCOMES``.
+        and ``error`` need an empty one; a ``shipped`` entry needs a ``merged_at`` with a
+        timezone offset; ``cycle`` is at least 1; ``outcome`` is one of ``CYCLE_OUTCOMES``.
     """
     if "CycleRecord" not in types:
         return ["blueprint types.CycleRecord is missing"]
@@ -406,7 +415,7 @@ def _append_cycle(
 
 def cmd_ledger(args: argparse.Namespace) -> tuple[int, JsonObject]:
     if args.dry_run and not args.append:
-        raise LoopError(EXIT_LOGIC, "--dry-run needs --append")
+        raise LoopError(EXIT_CONFIG, "--dry-run needs --append")
     blueprint = load_blueprint(args.blueprint)
     config = blueprint["config"]
     if not args.append:

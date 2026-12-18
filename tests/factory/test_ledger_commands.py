@@ -146,7 +146,7 @@ def test_closed_ledger_exits_one(
 
 
 def test_dry_run_without_append_is_rejected() -> None:
-    check_equal(cli.main(["ledger", "--dry-run"]), EXIT_LOGIC, "exit code")
+    check_equal(cli.main(["ledger", "--dry-run"]), EXIT_CONFIG, "exit code")
 
 
 def test_refuses_wrong_cycle_number(

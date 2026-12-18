@@ -12,8 +12,8 @@ from scripts.factory import improvement_loop as cli
 from scripts.factory import loop_github as github
 from scripts.factory import loop_scoreboard
 from scripts.factory.loop_core import (
+    EXIT_CONFIG,
     EXIT_EXTERNAL,
-    EXIT_LOGIC,
     EXIT_OK,
     Json,
     JsonObject,
@@ -180,9 +180,11 @@ def test_incomplete_search_results_mark_the_board_truncated(
     check_flag(out["incomplete_results"], "incomplete_results", expected=True)
 
 
-def test_a_zero_day_window_exits_one(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_zero_day_window_is_a_usage_error(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch(monkeypatch, PRS, len(PRS))
-    check_equal(cli.main(["scoreboard", "--days", "0"]), EXIT_LOGIC, "exit code")
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main(["scoreboard", "--days", "0"])
+    check_equal(excinfo.value.code, EXIT_CONFIG, "exit code")
 
 
 def test_fetch_pages_until_short_page(monkeypatch: pytest.MonkeyPatch) -> None:

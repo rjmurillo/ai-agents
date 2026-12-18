@@ -150,6 +150,7 @@ def test_the_script_runs_without_the_repository_on_the_import_path(
     "argv",
     [
         ["--days", "-1"],
+        ["--days", "0"],
         ["--cost-usd", "-0.5"],
         ["--agent-hours", "-2"],
         ["--cost-usd", "nan"],
@@ -165,9 +166,9 @@ def test_bad_scoreboard_numbers_are_usage_errors(argv: list[str]) -> None:
 
 def test_zero_is_a_valid_scoreboard_number() -> None:
     args = cli.build_parser().parse_args(
-        ["scoreboard", "--days", "0", "--cost-usd", "0", "--agent-hours", "0.5"]
+        ["scoreboard", "--days", "1", "--cost-usd", "0", "--agent-hours", "0.5"]
     )
-    check_equal([args.days, args.cost_usd, args.agent_hours], [0, 0.0, 0.5], "parsed")
+    check_equal([args.days, args.cost_usd, args.agent_hours], [1, 0.0, 0.5], "parsed")
 
 
 @pytest.mark.parametrize(
