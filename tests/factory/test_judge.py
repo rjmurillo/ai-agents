@@ -133,7 +133,9 @@ def test_runner_minutes_count_as_wall_minutes() -> None:
 @pytest.mark.parametrize(
     ("evidence", "expected"),
     [
-        (["scored_sessions: 3 (w)", "failed_runs: 2 (w)", "sessions: 1 (w)"], 1),
+        (["scored_sessions: 3 (w)", "failed_runs: 2 (w)", "sessions: 1 (w)"], 2),
+        (["sessions: 3 (w)", "failed_runs: 40 (w)"], 40),
+        (["scored_sessions: 3 (w)", "sessions: 1 (w)"], 1),
         (["scored_sessions: 3 (w)", "failed_runs: 2 (w)"], 2),
         (["scored_sessions: 3 (w)"], 3),
     ],

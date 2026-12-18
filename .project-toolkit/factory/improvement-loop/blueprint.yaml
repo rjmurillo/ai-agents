@@ -51,14 +51,15 @@ config:
   # How the queue reads an issue the friction judge filed. The queue still reads a
   # fenced friction-finding block first and prose lines last.
   judge_format:
-    # Warp count: distinct runs that show the pattern. The first key present in
-    # the Evidence list wins.
+    # Warp count: distinct runs that show the pattern. The first key in this list
+    # that the Evidence section carries wins, so failed_runs beats sessions.
     failed_runs_keys:
-      - sessions
       - failed_runs
+      - sessions
       - scored_sessions
-    # The run total behind the failure rate. The first key present in the Evidence list
-    # wins. completed_runs is a read alias for bodies filed before schema v1.
+    # The run total behind the failure rate. The first key in this list that the
+    # Evidence section carries wins. completed_runs is a read alias for bodies filed
+    # before schema v1.
     total_runs_keys:
       - total_runs
       - completed_runs
