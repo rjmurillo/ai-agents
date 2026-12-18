@@ -88,12 +88,9 @@ The skill body MUST NOT hard-fail when the `.claude/` path is missing; it MUST a
 
 | Script | Purpose | Exit codes |
 |--------|---------|------------|
-| `scripts/validate_review_marker.py` | Validates the SHA-bound `Reviewed-By: /review@...` marker `/ship` requires and the review report its `Review-Artifact` digest covers. `--digest REPORT_FILE` prints that digest. | `0` valid, `1` missing, stale, bad axis list, or no valid review report, `2` config error |
-| `review_depth_tier.py` (same directory) | Review depth tier from the diff on stdin, as JSON. | `0` emitted, `2` no diff header |
-| `detect_infrastructure.py` (same directory) | Lists security-critical changed files. | `0` detection finished, `1` blocked under `--require-security-review`, `3` git unreadable under that flag |
-| `taste_lints.py`, `scan_principles.py`, `scan_principles_core.py` (same directory) | Local axes 4 and 3. Procedures: `resources/{taste-lints,golden-principles}.md`. | see them |
 | `claim_fresh_invocation.py` (same directory) | Round-5 claim; never `reset` it or invent `--key`. | `resources/round-cap.md` |
-| `select_axes.py` (same directory) | Selects the Stage-2 canonical axes and the local-only skill axes from verified changed paths and diff effects. Emits the selection, per-axis reasons, and skips as JSON. | `0` selection emitted, `2` config error (unknown pinned axis, or references directory missing or empty) |
+
+Read `resources/review-reference-notes.md` for the other scripts' purpose and exit codes, or what a clean golden-principles result covers (local axis 3).
 
 ## Process
 
@@ -126,7 +123,7 @@ Run axes sequentially. Each axis emits a verdict token (`PASS`, `WARN`, `CRITICA
 
 - local axis 1: Invoke `python3 <assess.py> --target . --changed-only --base "origin/$BASE_BRANCH" --format json` through `skill: "code-qualities-assessment"`. Review generated files through their sources. For rules, skills, agents, or abstractions, see `references/executable-nl-artifacts.md` in that skill.
 - local axis 2: `skill: "technical-writing"`, invoking `python3 <doc_accuracy.py> --target . --diff-base "origin/$BASE_BRANCH" --same-pr --format gate`. Also run it when the `test` skill's `doc_accuracy_trigger.py` says `activate`; see `resources/documentation-findings.md`.
-- local axis 3: follow `resources/golden-principles.md`, invoking `python3 <scan_principles.py> --diff-scope "origin/$BASE_BRANCH" --format json`. Scope: toolkit-artifact governance for GP-001, GP-003, GP-004, GP-005, GP-006 (script language, skill frontmatter, agent definitions, YAML logic, pinned Actions); GP-002 is hooks and review practice, GP-007 and GP-008 are taste-lints. A clean result on a non-toolkit repo means no rule applied, not that design was reviewed.
+- local axis 3: follow `resources/golden-principles.md`, invoking `python3 <scan_principles.py> --diff-scope "origin/$BASE_BRANCH" --format json`.
 - local axis 4: follow `resources/taste-lints.md`, invoking `python3 <taste_lints.py> --diff-scope "origin/$BASE_BRANCH" --format json`.
 
 6. **Extract verdict per axis**. Canonical axes end with a line matching `(?m)^\s*(?i:(?:Final\s+)?Verdict):\s*\[?(PASS|WARN|CRITICAL_FAIL|REJECTED|FAIL|NEEDS_REVIEW|NON_COMPLIANT|COMPLIANT|PARTIAL|UNKNOWN)(?![|A-Z_])\]?` (label case-insensitive; tokens case-sensitive uppercase; trailing lookahead rejects template-form lines like `VERDICT: [PASS|WARN|CRITICAL_FAIL]` and token-prefix collisions). Parse them with `extract_verdict` from the verdict library. Normalize local outputs with `adapt_local_axis_verdict`. Record UNKNOWN on missing or unclassified evidence.
