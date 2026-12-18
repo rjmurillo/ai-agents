@@ -14,6 +14,7 @@ import argparse
 import json
 import re
 import sys
+from datetime import datetime
 from fractions import Fraction
 from pathlib import Path
 from typing import NamedTuple
@@ -37,7 +38,7 @@ FIX_TARGETS = (
 NATIVE_STATE_ERROR = "use the native relationship (--blocked-by) or a label"
 
 _HEADER_CLASS = re.compile(r"^Friction class: `[^`\n]+`\. Source: `[^`\n]+`\.$", re.MULTILINE)
-_HEADER_WINDOW = re.compile(r"^Scan window: \S+ to \S+\.$", re.MULTILINE)
+_HEADER_WINDOW = re.compile(r"^Scan window: (\S+) to (\S+)\.$", re.MULTILINE)
 _SECTION_HEADING = re.compile(r"^## (.+?)\s*$")
 _NUMBER = r"\d[\d,]*(?:\.\d+)?"
 _COST_LINE = re.compile(rf"^- {_NUMBER} \w+ \((measured|estimated), \S.*\)$")
@@ -94,13 +95,29 @@ def _nonblank(lines: list[str]) -> list[str]:
     return [line.strip() for line in lines if line.strip()]
 
 
+def _is_iso_8601(value: str) -> bool:
+    # ``Z`` is spelled out because ``fromisoformat`` accepts it only from Python 3.11.
+    text = value[:-1] + "+00:00" if value.endswith("Z") else value
+    try:
+        datetime.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
+def _check_window(body: str) -> list[str]:
+    match = _HEADER_WINDOW.search(body)
+    if not match:
+        return ["missing line: Scan window: <ISO-8601> to <ISO-8601>."]
+    bad = [value for value in match.groups() if not _is_iso_8601(value)]
+    return [f"Scan window value is not an ISO-8601 timestamp: {value}" for value in bad]
+
+
 def _check_header(body: str) -> list[str]:
     errors = []
     if not _HEADER_CLASS.search(body):
         errors.append("missing line: Friction class: `<class>`. Source: `<source>`.")
-    if not _HEADER_WINDOW.search(body):
-        errors.append("missing line: Scan window: <ISO-8601> to <ISO-8601>.")
-    return errors
+    return [*errors, *_check_window(body)]
 
 
 def _asterisk_errors(lines: list[str]) -> list[str]:
@@ -304,6 +321,7 @@ def validate(body: str) -> Result:
     Returns:
         The verdict, every error found, the unmeasured flag, and the required labels.
     """
+    body = body.replace("\r\n", "\n").replace("\r", "\n")
     sections = _split_sections(body)
     cost_errors, unmeasured = _check_cost(sections)
     errors = [

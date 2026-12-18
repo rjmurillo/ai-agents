@@ -402,3 +402,46 @@ def test_an_asterisk_unmeasured_triple_is_refused_with_the_bullet_error() -> Non
 def test_an_asterisk_note_in_evidence_is_not_a_required_line() -> None:
     body = build(evidence=EVIDENCE + "* a note\n")
     expect(validate_issue.validate(body).valid, "an optional line was refused")
+
+
+def test_crlf_line_endings_validate_like_lf() -> None:
+    crlf = VALID_MEASURED.replace("\n", "\r\n")
+    expect_equal(validate_issue.validate(crlf).errors, [])
+    expect_equal(validate_issue.validate(VALID_UNMEASURED.replace("\n", "\r")).errors, [])
+
+
+def test_crlf_does_not_hide_a_real_defect() -> None:
+    crlf = build(fix_target="").replace("\n", "\r\n")
+    expect(_has_error(_errors(crlf), "missing section: ## Fix target"), "CRLF hid a defect")
+    blocker = build(extra="Blocked by #5\n").replace("\n", "\r\n")
+    expect(_has_error(_errors(blocker), "recorded as prose"), "CRLF hid a prose blocker")
+
+
+@pytest.mark.parametrize(
+    "window",
+    [
+        "2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z",
+        "2026-12-01T00:00:00+00:00 to 2026-12-08T00:00:00+00:00",
+        "2026-12-01T00:00:00.250Z to 2026-12-08T00:00:00Z",
+        "2026-12-01 to 2026-12-08",
+    ],
+)
+def test_iso_8601_scan_windows_are_accepted(window: str) -> None:
+    header = f"Friction class: `timeout`. Source: `ci-runs`.\nScan window: {window}.\n"
+    expect_equal(validate_issue.validate(build(header=header)).errors, [])
+
+
+@pytest.mark.parametrize(
+    ("window", "bad"),
+    [
+        ("yesterday to tomorrow", "yesterday"),
+        ("2026-12-01T00:00:00Z to tomorrow", "tomorrow"),
+        ("today to 2026-12-08T00:00:00Z", "today"),
+        ("2026-13-45T00:00:00Z to 2026-12-08T00:00:00Z", "2026-13-45T00:00:00Z"),
+        ("2026-12-01T25:00:00Z to 2026-12-08T00:00:00Z", "2026-12-01T25:00:00Z"),
+    ],
+)
+def test_scan_window_values_must_be_iso_8601(window: str, bad: str) -> None:
+    header = f"Friction class: `timeout`. Source: `ci-runs`.\nScan window: {window}.\n"
+    errors = _errors(build(header=header))
+    expect(_has_error(errors, rf"not an ISO-8601 timestamp: {re.escape(bad)}"), str(errors))
