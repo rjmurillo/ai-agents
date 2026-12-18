@@ -14,6 +14,7 @@ import os
 import shutil
 import socket
 import sys
+import threading
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -229,9 +230,20 @@ def test_a_bind_failure_of_the_server_is_an_oserror_and_deletes_the_folder(
     verify(not plan.folder.exists())
 
 
-def test_serve_with_no_plan_does_nothing() -> None:
+def test_serve_with_no_plan_does_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    bound: list[Path] = []
+
+    def record(folder: Path, _name: str, _backlog: int) -> socket.socket:
+        bound.append(folder)
+        msg = "serve(None) must not bind a socket"
+        raise OSError(msg)
+
+    monkeypatch.setattr(wv_relay, "bind_unix", record)
+    threads = threading.active_count()
+    entered: list[bool] = []
     with wv_forge_server.serve(None):
-        pass
+        entered.append(True)
+    verify_equal((entered, bound, threading.active_count()), ([True], [], threads))
 
 
 def test_discard_deletes_a_plan_that_never_served(box: Box) -> None:

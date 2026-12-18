@@ -14,7 +14,7 @@ import socket
 import sys
 import threading
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -22,6 +22,9 @@ from evals.workflow_value import wv_relay_launcher
 from evals.workflow_value.forge import proc
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 LIMIT = 60
 TIMEOUT = 5.0
@@ -309,13 +312,39 @@ def test_send_all_waits_for_the_socket_and_then_sends_every_byte(
     verify_equal((sock.calls, sock.sent), (2, b"payload"))
 
 
+def _counted_dial(dials: list[int]) -> Callable[[], socket.socket]:
+    def dial() -> socket.socket:
+        dials.append(1)
+        return _pair()[0]
+
+    return dial
+
+
+def _loop_in_thread(listener: socket.socket, dials: list[int], stop: threading.Event) -> bool:
+    """Run the accept loop in a thread. Returns True when it ended inside the time limit."""
+    args = (listener, _counted_dial(dials), TIMEOUT, stop)
+    thread = threading.Thread(target=wv_relay_launcher.accept_loop, args=args, daemon=True)
+    thread.start()
+    thread.join(TIMEOUT)
+    ended = not thread.is_alive()
+    stop.set()
+    return ended
+
+
 def test_the_accept_loop_returns_at_once_when_stop_is_already_set() -> None:
     stop = threading.Event()
     stop.set()
+    dials: list[int] = []
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
-        wv_relay_launcher.accept_loop(listener, lambda: _pair()[0], TIMEOUT, stop)
+        ended = _loop_in_thread(listener, dials, stop)
+        verify_equal(
+            (ended, dials, listener.gettimeout()), (True, [], wv_relay_launcher.ACCEPT_POLL)
+        )
 
 
 def test_the_accept_loop_returns_when_the_listener_cannot_accept() -> None:
+    # The socket is not bound and not listening, so accept raises OSError and the loop ends.
+    dials: list[int] = []
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
-        wv_relay_launcher.accept_loop(listener, lambda: _pair()[0], TIMEOUT, threading.Event())
+        ended = _loop_in_thread(listener, dials, threading.Event())
+    verify_equal((ended, dials), (True, []))

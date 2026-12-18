@@ -306,9 +306,20 @@ def test_the_launch_builder_deletes_the_relay_folder_when_the_launch_fails(
     verify_equal([p.name for p in tmp_path.glob("wv-relay-*")], [])
 
 
-def test_serve_with_no_plan_does_nothing() -> None:
+def test_serve_with_no_plan_does_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    bound: list[Path] = []
+
+    def record(folder: Path) -> socket.socket:
+        bound.append(folder)
+        msg = "serve(None) must not bind a socket"
+        raise OSError(msg)
+
+    monkeypatch.setattr(wv_relay, "_listen", record)
+    threads = threading.active_count()
+    entered: list[bool] = []
     with wv_relay.serve(None):
-        pass
+        entered.append(True)
+    verify_equal((entered, bound, threading.active_count()), ([True], [], threads))
 
 
 def test_serve_deletes_the_folder_when_the_socket_cannot_be_bound(
