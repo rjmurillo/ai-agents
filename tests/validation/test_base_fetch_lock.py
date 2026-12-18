@@ -1,7 +1,7 @@
 """One ``git fetch`` of the base ref at a time per checkout.
 
 ``pre_pr.py --jobs`` runs several gates at once, and seven of them refresh the
-base ref first (``checks_common.refresh_remote_base``). Two fetches that both
+base ref first (``checks_common._refresh_remote_base``). Two fetches that both
 move ``refs/remotes/origin/<branch>`` collide, and git fails the loser with
 ``cannot lock ref``, which fails that gate. ``base_fetch_lock`` makes the
 fetches take turns. ``test_pre_pr_jobs_fetch_turn.py`` checks that the fetch

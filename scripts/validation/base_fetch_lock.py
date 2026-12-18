@@ -35,8 +35,11 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from scripts.maintenance.repair_packed_refs import resolve_common_git_dir
+from scripts.validation.host_headroom import cache_home
+
 if TYPE_CHECKING:
-    from collections.abc import Generator, Mapping
+    from collections.abc import Generator
 
 try:
     import fcntl as _fcntl
@@ -59,25 +62,18 @@ def _ref_store(repo_root: Path) -> Path:
     """The git directory that holds ``refs/remotes`` for ``repo_root``.
 
     In a linked worktree ``.git`` is a file that names the worktree's own git
-    directory, and ``commondir`` there names the clone's. Read from the files:
-    a ``git`` call here would cost every fetch a process.
+    directory, and ``commondir`` there names the clone's. The resolver of
+    ``repair_packed_refs`` reads both from the files: a ``git`` call here would
+    cost every fetch a process.
 
     Returns:
-        The shared Git directory, or the checkout directory for a standalone repository.
+        The shared Git directory, or the ``.git`` path when no pointer can be read.
     """
-    dot_git = repo_root / ".git"
     try:
-        pointer = dot_git.read_text(encoding="utf-8").strip()
-    except OSError:
-        return dot_git.resolve()
-    if not pointer.startswith("gitdir:"):
-        return dot_git.resolve()
-    git_dir = (repo_root / pointer.removeprefix("gitdir:").strip()).resolve()
-    try:
-        common = (git_dir / "commondir").read_text(encoding="utf-8").strip()
-    except OSError:
-        return git_dir
-    return (git_dir / common).resolve()
+        return resolve_common_git_dir(repo_root)
+    except (OSError, ValueError):
+        # No ``.git`` that names a directory: the path still names one checkout.
+        return (repo_root / ".git").resolve()
 
 
 def lock_path(repo_root: Path, environ: dict[str, str] | None = None) -> Path:
@@ -86,15 +82,9 @@ def lock_path(repo_root: Path, environ: dict[str, str] | None = None) -> Path:
     Returns:
         A cache path derived from the shared ref store.
     """
-    source: Mapping[str, str] = os.environ
-    if environ is not None:
-        source = environ
-    if cache := source.get("XDG_CACHE_HOME"):
-        base = Path(cache)
-    else:
-        base = Path(source.get("HOME") or str(Path.home())) / ".cache"
     clone = hashlib.sha256(str(_ref_store(repo_root)).encode("utf-8")).hexdigest()[:16]
-    return base / "ai-agents" / "base-fetch-locks" / f"{clone}.lock"
+    home = cache_home(os.environ if environ is None else environ)
+    return home / "base-fetch-locks" / f"{clone}.lock"
 
 
 def _without_the_lock(reason: str) -> None:

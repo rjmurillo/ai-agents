@@ -1,6 +1,6 @@
 """``pre_pr.py --jobs``: each process of the run fetches the base ref in its turn.
 
-``checks_common.refresh_remote_base`` takes no lock on its own. A run with
+``checks_common._refresh_remote_base`` takes no lock on its own. A run with
 gate workers sets ``checks_common.fetch_lock`` in the caller and in each
 worker (``pre_pr_jobs.fetches_in_turn``), so the fetch uses the lock from
 ``base_fetch_lock``.
@@ -109,7 +109,7 @@ class TestTheFetchOfAProcessThatFetchesInTurn:
         # The fetch must still use the current subprocess function after lock setup.
         monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
 
-        expect_equal(checks_common.refresh_remote_base("origin/main", tmp_path), "")
+        expect_equal(checks_common._refresh_remote_base("origin/main", tmp_path), "")
         expect_equal(held_during_fetch, [True])
         expect(not _is_held(path), "not _is_held(path)")
 
@@ -123,7 +123,7 @@ class TestTheFetchOfAProcessThatFetchesInTurn:
         pre_pr_jobs.fetches_in_turn(tmp_path)
         monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
 
-        error = checks_common.refresh_remote_base("origin/main", tmp_path)
+        error = checks_common._refresh_remote_base("origin/main", tmp_path)
 
         expect_equal(error, "fatal: unable to access the remote")
         expect(
@@ -143,8 +143,8 @@ class TestTheFetchOfAProcessThatFetchesInTurn:
         monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
 
         expect(
-            checks_common.refresh_remote_base("main", tmp_path) is None,
-            'checks_common.refresh_remote_base("main", tmp_path) is None',
+            checks_common._refresh_remote_base("main", tmp_path) is None,
+            'checks_common._refresh_remote_base("main", tmp_path) is None',
         )
         expect(not cache.exists(), "not cache.exists()")
 
@@ -163,7 +163,7 @@ class TestTheFetchOfAProcessAlone:
 
         monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
 
-        expect_equal(checks_common.refresh_remote_base("origin/main", tmp_path), "")
+        expect_equal(checks_common._refresh_remote_base("origin/main", tmp_path), "")
         expect_equal(held_during_fetch, [False])
         expect(not cache.exists(), "not cache.exists()")
 
@@ -253,7 +253,7 @@ class TestWhichProcessesFetchInTurn:
             return 0, "", ""
 
         def refresh(root: Path, _who: str) -> None:
-            checks_common.refresh_remote_base("origin/main", root)
+            checks_common._refresh_remote_base("origin/main", root)
 
         @contextlib.contextmanager
         def opens_as_the_pool_does(

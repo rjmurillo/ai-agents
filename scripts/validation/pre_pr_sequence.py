@@ -200,6 +200,7 @@ from validate_python_syntax import validate_python_syntax
 from scripts.validation.evidence import (
     REASON_ALREADY_RUN,
     REASON_CI_OWNED,
+    REASON_QUICK_MODE,
     CheckOutcome,
     GateResult,
 )
@@ -929,7 +930,7 @@ def run_all_validations(
             gate.name,
             state,
             lambda g=gate: g.run(repo_root, args),
-            skip=bool(reason),
+            skip=reason == REASON_QUICK_MODE,
         )
 
 
@@ -941,10 +942,10 @@ def skip_reason(gate: _Gate, args: argparse.Namespace, *, fast_stage_ran: bool) 
     """Use one skip policy for scheduling and reporting.
 
     Returns:
-        A hook reason, the quick flag, or an empty string for an active gate.
+        The reason code of the skip, or an empty string for an active gate.
     """
     if fast_stage_ran and gate.already_run_by:
         return REASON_ALREADY_RUN
     if fast_stage_ran and gate.ci_owned_by:
         return REASON_CI_OWNED
-    return "--quick" if gate.skip_when_quick and args.quick else ""
+    return REASON_QUICK_MODE if gate.skip_when_quick and args.quick else ""

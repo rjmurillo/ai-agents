@@ -404,8 +404,8 @@ def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
     return stderr.strip() or f"git fetch exit {exit_code}"
 
 
-# Worker entry points for the same resolver and fetch path used by serial gates.
-refresh_remote_base = _refresh_remote_base
+# The resolver that ``pre_pr_jobs`` calls before the workers start: the same
+# function the serial gates use.
 resolve_branch_base_ref = _resolve_branch_base_ref
 
 
