@@ -117,9 +117,12 @@ def test_cli_attempted_label_with_no_blockers(capsys: pytest.CaptureFixture[str]
     expect_equal(json.loads(capsys.readouterr().out)["state"], "attempted")
 
 
-def test_cli_rejects_bad_issue_number() -> None:
-    expect_equal(read_state.main(["--issue", "0"], runner=FakeRunner()), 1)
-    expect_equal(read_state.main([], runner=FakeRunner()), 2)
+@pytest.mark.parametrize("argv", [["--issue", "0"], ["--issue", "-3"], ["--issue", "x"], []])
+def test_cli_rejects_bad_issue_number_as_a_usage_error(argv: list[str]) -> None:
+    # ADR-035: a bad argument is 2, the same code file_issue.py returns for it.
+    runner = FakeRunner()
+    expect_equal(read_state.main(argv, runner=runner), 2)
+    expect_equal(runner.calls, [])
 
 
 def test_cli_external_failure_exit_three() -> None:

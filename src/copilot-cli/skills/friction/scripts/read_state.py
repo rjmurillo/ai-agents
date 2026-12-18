@@ -27,6 +27,7 @@ try:
         Relation,
         Runner,
         default_runner,
+        issue_number_arg,
         parse_args,
         read_context,
         read_relationships,
@@ -104,7 +105,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Read a friction issue's state from labels and relationships."
     )
-    parser.add_argument("--issue", type=int, required=True, help="Issue number")
+    parser.add_argument("--issue", type=issue_number_arg, required=True, help="Issue number")
     parser.add_argument("--owner", default="", help="Repository owner")
     parser.add_argument("--repo", default="", help="Repository name")
     return parser
@@ -128,9 +129,6 @@ def main(argv: list[str] | None = None, runner: Runner = default_runner) -> int:
     args: argparse.Namespace | int = parse_args(build_parser(), argv)
     if isinstance(args, int):
         return args
-    if args.issue <= 0:
-        print("--issue must be a positive integer", file=sys.stderr)
-        return EXIT_INVALID
     return _read_and_print(runner, args)
 
 

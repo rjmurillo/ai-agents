@@ -9,6 +9,7 @@ Each github script answers with the skill envelope when called with
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import io
 import json
@@ -16,10 +17,7 @@ import runpy
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple, TypedDict, cast
-
-if TYPE_CHECKING:
-    import argparse
+from typing import NamedTuple, TypedDict, cast
 
 EXIT_OK = 0
 EXIT_CONFIG = 2
@@ -83,6 +81,25 @@ class CreateFailedError(GithubScriptError):
     def __init__(self, script: str, detail: str, code: int, existing: int | None) -> None:
         super().__init__(script, detail, code)
         self.existing = existing
+
+
+def issue_number_arg(text: str) -> int:
+    """Parse an issue number for argparse, so a bad one is a usage error (exit 2) before any call.
+
+    Returns:
+        The number, 1 or more.
+
+    Raises:
+        argparse.ArgumentTypeError: ``text`` is not a whole number of 1 or more.
+    """
+    try:
+        number = int(text)
+    except ValueError:
+        number = 0
+    if number < 1:
+        message = f"issue number must be a whole number of 1 or more, got {text!r}"
+        raise argparse.ArgumentTypeError(message)
+    return number
 
 
 def parse_args(parser: argparse.ArgumentParser, argv: list[str] | None) -> argparse.Namespace | int:
