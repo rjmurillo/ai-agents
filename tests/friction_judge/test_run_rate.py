@@ -292,3 +292,21 @@ def test_a_finding_without_a_total_is_refused_at_construction() -> None:
         hub_finding(counts={"failed_runs": 3})
     with pytest.raises(FindingCountsError, match="whole numbers"):
         hub_finding(counts={"failed_runs": 3, "total_runs": 2.5})
+
+
+@pytest.mark.parametrize(
+    "counts",
+    [
+        {"failed_runs": True, "total_runs": True},
+        {"failed_runs": 0, "total_runs": True},
+        {"failed_runs": True, "total_runs": 4},
+    ],
+)
+def test_a_boolean_run_counter_is_refused_at_construction(counts: dict[str, float]) -> None:
+    with pytest.raises(FindingCountsError, match="whole numbers"):
+        hub_finding(counts=counts)
+
+
+def test_integer_run_counters_of_zero_and_one_are_kept() -> None:
+    expect_equal(hub_finding(counts={"failed_runs": 0, "total_runs": 1}).counts["total_runs"], 1)
+    expect_equal(hub_finding(counts={"failed_runs": 1, "total_runs": 1}).counts["failed_runs"], 1)

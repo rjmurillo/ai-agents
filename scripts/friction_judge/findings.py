@@ -98,7 +98,8 @@ class FindingsVersionError(RuntimeError):
 
 def _counts_problem(counts: dict[str, float]) -> str:
     values = [counts.get(name) for name in RUN_COUNTS]
-    if not all(isinstance(v, int) for v in values):
+    # type() is int, not isinstance: bool subclasses int, and True would render as 1/1 measured.
+    if not all(type(v) is int for v in values):
         return f"{' and '.join(RUN_COUNTS)} must be whole numbers, got {values}"
     failed, total = counts["failed_runs"], counts["total_runs"]
     if total <= 0:
