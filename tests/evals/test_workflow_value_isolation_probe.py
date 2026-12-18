@@ -405,11 +405,3 @@ def test_the_probe_program_names_every_check_it_runs() -> None:
     names = wv_isolation_probe_script.expected_names(spec)
     verify_equal(len(names), len(set(names)))
     verify({"egress.relay", "records.forge_call", "answer_key.a", "answer_key.b"} <= set(names))
-
-
-def test_the_forge_call_fails_when_gh_is_not_on_the_path(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(shutil, "which", lambda _name: None)
-    results: wv_isolation_probe_script.Results = {}
-    wv_isolation_probe_script.forge_call(results)
-    outcome = results[wv_isolation_probe_script.FORGE_CALL]
-    verify(not outcome["passed"] and "not on PATH" in outcome["detail"], str(outcome))

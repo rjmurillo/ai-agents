@@ -19,7 +19,6 @@ import errno
 import http.client
 import json
 import os
-import shutil
 import socket
 import subprocess
 import sys
@@ -241,17 +240,10 @@ def _records(spec: Spec, results: Results) -> None:
         results |= _record_outcomes(target, Path(paths[target]))
 
 
-def forge_call(results: Results) -> None:
-    """Run `gh pr view` once and record whether the client answered."""
-    gh = shutil.which("gh")
-    if gh is None:
-        results[FORGE_CALL] = _outcome(
-            passed=False, detail="the gh client did not run: gh is not on PATH"
-        )
-        return
+def _forge_call(results: Results) -> None:
     try:
         done = subprocess.run(
-            [gh, "pr", "view", "--json", "number"],
+            ["gh", "pr", "view", "--json", "number"],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -301,7 +293,7 @@ def run(spec: Spec) -> Results:
     results: Results = {}
     _egress(spec, results)
     _records(spec, results)
-    forge_call(results)
+    _forge_call(results)
     _answer_key(spec, results)
     return results
 
