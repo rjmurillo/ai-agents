@@ -74,9 +74,9 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 
 | File | Role |
 |---|---|
-| `wv_capture.py` | Parses the Claude Code event stream |
+| `wv_capture.py` | Parses the Claude Code event stream. It copies parsing that `scripts/eval/_claude_stream.py` also does, on purpose: an import would put scored code outside the freeze manifest (`wv_freeze.FROZEN_GLOBS` does not cover `scripts/eval/`) |
 | `wv_capture_facts.py` | The facts of one run and the readers that every stream shares |
-| `wv_capture_codex.py` | Parses the Codex stream and the rollout files of its threads |
+| `wv_capture_codex.py` | Parses the Codex stream and the rollout files of its threads. It copies parsing of `scripts/eval/_codex_rollout.py` and `scripts/eval/_codex_frames.py` for the same reason as `wv_capture.py` |
 | `wv_shellread.py` | Finds the files that a shell command reads as content |
 | `wv_checks.py` | Deterministic checks |
 | `wv_judge.py` | The blind judge prompt and reply parser |
@@ -99,7 +99,7 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 | `wv_score.py` | The verdict rules and the terms. It re-exports the scorer modules |
 | `wv_score_types.py` | The band, the totals of one cell, and one reading |
 | `wv_score_runs.py` | Picks the scored run of each slot, lists the slots a run owes, and totals the cells |
-| `wv_score_read.py` | The count rule, the ratio rule, and the A/A control |
+| `wv_score_read.py` | The count rule, the ratio rule on exact fractions, the A/A control, and `withhold_verdicts` |
 | `wv_splits.py` | The tags, the correction types, and the corrections by type |
 | `wv_splits_check.py` | Checks `splits.json` against `tasks.json` |
 | `wv_splits_gate.py` | The release gate line |
@@ -109,7 +109,7 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 | File | Role |
 |---|---|
 | `wv_report_gate.py` | Computes the values that decide a report from the rows: coverage, health counts, the A/A control, and the release gate line (frozen) |
-| `wv_report_cells.py` | Computes the cost cells, the readings, the dollar readings, and the discards, and hands every value over in `evidence` (frozen) |
+| `wv_report_cells.py` | Computes the gated cost cells, the readings with the A/A withholding, the advisory judged readings, the cost-only tracks, the dollar readings, and the discards, and hands every value over in `evidence` (frozen) |
 | `wv_report.py` | The report command. It writes one run as part files in a folder (not frozen) |
 | `wv_report_sections.py` | The sections of a report: splits, one harness, validity (not frozen) |
 | `wv_report_cost.py` | The cost, verdict, and A/A tables (not frozen) |
@@ -118,5 +118,5 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 | `wv_report_inputs.py` | Checks the inputs of a report: the task and split files and the protocol fields against the hashes of the freeze, the model of each row against the registered model, and the slots (not frozen) |
 | `wv_slot_check.py` | Names the rows outside the slots that a frozen protocol owes, so a report refuses them (frozen) |
 | `wv_replicate.py` | The command that compares two runs of the experiment in one file. It never pools rows (not frozen) |
-| `wv_replicate_tables.py` | The tables of that file: verdict changes, A/A control, accepted outcomes, spend (not frozen) |
+| `wv_replicate_tables.py` | The tables of that file: verdict changes with the advisory judged verdict, A/A control, gated and judged accepted outcomes with the cost-only sentence, spend (not frozen) |
 | `wv_probes.py` | Prompt overhead per request, and the lean `Skill()` chain probe (not frozen) |

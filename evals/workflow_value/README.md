@@ -110,6 +110,8 @@ The judge sees the task, the deliverable, and the rubric. It never sees the arm,
 
 Cost is total tokens. Cost per accepted outcome on a track is the total cost of the arm on that track, over all its scored runs, divided by its accepted runs. This is a ratio of totals, not a mean of paired differences. The report shows the division. When an arm has zero accepted runs, the report says so and shows no quotient.
 
+Accepted counts are the gated acceptance of ADR-132 rule 2: every deterministic check passes and the run is not void, did not time out, and has no isolation hit. The gate line, every track verdict, and every tag verdict read it. The report prints the judged verdict beside each gated verdict with the label "Advisory: not part of the gated signal". When gated acceptance is 100 percent in every arm of a track, the report says that the gated verdict of that track compares cost only. A row with no stored `gated` field (runs 1 and 2) takes `wv_score_gate.gated_of`.
+
 The scored run of a slot is its last attempt. The attempts before it are void and stay out of every total. A slot whose last attempt is still void at the attempt limit stays in: it counts as not accepted and keeps its recorded tokens. A scored run with no usage record enters the cost two times, as zero and as the largest cost of a run in the same arm and track. The reading less favorable to the arm stands, and the report flags it. The report lists the discarded attempts and their tokens per harness, arm, and track.
 
 The report also shows the token parts per arm (input, cached input, output) and, for Claude Code, the dollar total of the CLI. The verdict uses total tokens, because no price table is registered. Where the dollar reading gives another verdict for a cell, the report names the cell.
@@ -123,19 +125,19 @@ The band has a low edge, a high edge, a floor of accepted outcomes (`min_accepte
 3. A cost of zero on either side (no usage record in the cell): `no reading`.
 4. Otherwise the ratio of the arm cost per accepted outcome to the base cost per accepted outcome decides:
 
-| Computed floating-point ratio | Verdict |
+| Exact ratio | Verdict |
 |---|---|
 | At or under the low edge of the band | toolkit wins |
 | At or over the high edge of the band | toolkit loses |
 | Between the edges | ties |
 
-The frozen scorer divides two floating-point costs. Rounding can move an exact boundary case. For 35 accepted outcomes against 21, equal totals of 50 tokens give `0.6` and a win. Equal totals of 50,000 give `0.6000000000000001` and a tie. The table applies to the computed value.
+The scorer compares the ratio as an exact fraction: arm tokens times base accepted, over arm accepted times base tokens, against the band edges written as decimals. A ratio on an edge reads the same whatever the size of the totals. For 35 accepted outcomes against 21, equal totals of 50 tokens and equal totals of 50,000 both give a win at the edge 0.6. The printed ratio stays the float quotient of the two costs per accepted outcome.
 
 A ratio decides alone only when both arms have the floor or more. The band was set from A/A resamples with the floor on both sides, so a ratio over a smaller count has no registered noise band. Under the count rule the counts must differ beyond noise first, and the verdict can only go against the arm with fewer accepted outcomes. So a toolkit arm that accepts 10 runs of 150 against 140 for base reads `loses` when its tokens per run are near those of base (ratio 14.0), and it does not read `no reading`. The count rule does not see cost per run: if that arm used under about one eighth of the base tokens per run, its ratio falls under the high edge and the cell reads `no reading`.
 
 The count rule is stricter than the band on purpose, so that it adds almost no reading to an A/A pair (limit 8 has the numbers). The price is a gap just under the floor. With equal tokens per run and 50 runs per arm, 20 accepted against 35 reads `loses` (ratio 1.75, both arms at the floor), 19 against 35 reads `no reading` (Fisher p 0.0024, not under 0.001), and 15 against 35 reads `loses` (p 0.00012). The gap is the same in both directions, so it favors no arm.
 
-The A/A control applies the same rule to the `aa` arm on one harness. The control holds when every registered track has an A/A reading and each reading is `ties` or `no reading`. A registered track with no A/A runs or no base runs breaks the control. The report names the `no reading` tracks. If the control does not hold, the scored runs are invalid and the band does not move.
+The A/A control applies the same rule to the `aa` arm on one harness. The control holds when every registered track has an A/A reading and each reading is `ties` or `no reading`. A registered track with no A/A runs or no base runs breaks the control. The report names the `no reading` tracks. A track whose A/A cell reads `no reading` gets no track verdict, and when the control does not hold no track of that harness gets one: the report prints `no reading` with the note "no verdict" in place of the verdict and keeps the ratio. `wv_score_read.withhold_verdicts` applies `verdict_ok` to the readings. If the control does not hold, the scored runs are invalid and the band does not move.
 
 The expected slots are every harness, arm of that harness, scored fixture, track, and rep in `protocol.json` and `tasks.json`. A slot is filled when its last attempt is scored, or when it used all its attempts (`wv_budget.slot_finished`, the same rule that stops the runner). A slot whose last attempt is void with attempts left is not filled. The run is complete when each expected slot is filled and no scored row has a judge fault. The report prints the count. When the run is not complete, the release gate line reads `no reading: the run is not complete`, and under a frozen protocol the report prints no verdict table.
 
