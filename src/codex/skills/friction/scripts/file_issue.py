@@ -25,7 +25,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from gh_runner import (
-    EXIT_CONFIG,
     GithubScriptError,
     Runner,
     call_json,
@@ -37,6 +36,7 @@ from gh_runner import (
 from validate_issue import validate
 
 EXIT_OK = 0
+EXIT_CONFIG = 2
 EXIT_INVALID = 1
 
 STEP0_Q3 = "Agents that hit this friction repeat the measured cost on every run until it is fixed."
