@@ -3,6 +3,8 @@
 The first group runs the server and the client with no jail. The last group starts a real
 bubblewrap jail and runs a probe script in it. It is skipped where `bwrap` cannot start one.
 No model and no provider.
+
+CI skips the real-jail tests: `.github/workflows/pytest.yml` installs no bubblewrap.
 """
 
 from __future__ import annotations

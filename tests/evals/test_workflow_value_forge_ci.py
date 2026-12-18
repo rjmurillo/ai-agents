@@ -1,4 +1,7 @@
-"""Tests for the check runner of the forge: the jail wrapper and the cache rule (CQ1, CR1)."""
+"""Tests for the check runner of the forge: the jail wrapper and the cache rule (CQ1, CR1).
+
+CI skips the real-jail test: `.github/workflows/pytest.yml` installs no bubblewrap.
+"""
 
 from __future__ import annotations
 

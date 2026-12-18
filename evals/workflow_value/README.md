@@ -58,6 +58,8 @@ Every real `wv_run run` start (not `--dry-run`) runs an isolation probe once for
 
 Each check fails closed. A check that did not report, a program that ended with a non-zero code or a timeout (180 seconds), and any setup error count as a failed probe. A failed probe prints one `error:` line for each failed check, in the form `isolation probe failed for harness <name>, check <check>: <detail>`, and the run exits 2 with no attempt started and no model process. `<out>/isolation-probe.json` records each check with its result and detail, the hash of the protocol file, the harness, and the UTC time of each probe. The probe runs at every start, not once for each freeze, and the file holds the latest start. Property 4 (the observer) is covered by the observer tests, not by this probe. One probe takes 1.3 to 2.3 seconds for one harness on the development host (Linux, bubblewrap, three runs measured on 2026-12-18).
 
+The tests that start a real jail (7 test modules in `tests/evals`, each names this in its docstring) run only where `bwrap` can start a jail. `.github/workflows/pytest.yml` installs no bubblewrap, so CI skips them. The isolation probe at every run start is the runtime gate: it runs the same checks against the jail of the host that starts the run, and a failed probe stops the start.
+
 ## Arms
 
 | Arm | Harness | What the run loads |

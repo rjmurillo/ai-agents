@@ -4,6 +4,8 @@ The jail tests start a real bubblewrap jail with the real forge server and relay
 fake endpoint on the host loopback, no model, and no provider. They skip without `bwrap`.
 Each negative control removes one protection from the real jail command and shows that the
 probe fails and names the check.
+
+CI skips the real-jail tests: `.github/workflows/pytest.yml` installs no bubblewrap.
 """
 
 from __future__ import annotations

@@ -3,6 +3,8 @@
 A bind must not restore a masked folder and must not show the shared content of the hidden
 home. The argv tests run everywhere. The last test starts a real bubblewrap jail and is
 skipped where `bwrap` cannot start one. `HOME` points into `tmp_path`.
+
+CI skips the real-jail tests: `.github/workflows/pytest.yml` installs no bubblewrap.
 """
 
 from __future__ import annotations

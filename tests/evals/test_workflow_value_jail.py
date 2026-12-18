@@ -2,6 +2,8 @@
 
 The argv tests run everywhere. The last test starts a real bubblewrap jail and
 is skipped where `bwrap` cannot start one.
+
+CI skips the real-jail tests: `.github/workflows/pytest.yml` installs no bubblewrap.
 """
 
 from __future__ import annotations

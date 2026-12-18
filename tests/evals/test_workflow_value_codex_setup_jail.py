@@ -2,6 +2,8 @@
 
 The first tests run everywhere. The last one starts a real bubblewrap jail with a stand-in
 step (no `codex`, no model, no provider) and is skipped where `bwrap` cannot start one.
+
+CI skips the real-jail tests: `.github/workflows/pytest.yml` installs no bubblewrap.
 """
 
 from __future__ import annotations

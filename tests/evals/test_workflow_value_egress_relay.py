@@ -3,6 +3,8 @@
 The unit tests run everywhere with socket pairs and loopback sockets. The last test starts a
 real bubblewrap jail with its own network namespace. It uses a fake endpoint on the host
 loopback, a stand-in command, and no model, no provider, and no network beyond loopback.
+
+CI skips the real-jail tests: `.github/workflows/pytest.yml` installs no bubblewrap.
 """
 
 from __future__ import annotations
