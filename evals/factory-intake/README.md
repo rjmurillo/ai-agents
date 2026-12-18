@@ -62,3 +62,20 @@ Commit 25c1898207, snapshot 2026-12-18:
   snapshot 2026-12-18).
 - comment_derived_states: 0 (commit 25c1898207, snapshot 2026-12-18), by construction: the
   queue reads no comments.
+
+## Live after remediation
+
+Commit 23d618f0cf, live queue read 2026-12-18T08:04:58Z, after 8198 got its blocked-by link to
+8209 and 8181, 8182, 8183 and 8187 got the `friction:attempted` label. This read is
+not frozen: the judge's backfill of 8200 to 8207 changes it later.
+
+- ready: 1 (commit 23d618f0cf, 2026-12-18T08:04:58Z). Issue 8186 by the rate path, 7 of 7.
+- attempted: 4 (commit 23d618f0cf, 2026-12-18T08:04:58Z). Issues 8181, 8182, 8183 and 8187, from
+  the `friction:attempted` label.
+- blocked: 1 (commit 23d618f0cf, 2026-12-18T08:04:58Z). Issue 8198, from its open blocked-by
+  dependency on 8209.
+- unmeasured: 1 (commit 23d618f0cf, 2026-12-18T08:04:58Z). Issue 8209.
+- below_threshold: 4 (commit 23d618f0cf, 2026-12-18T08:04:58Z). Issues 8189, 8193, 8194 and 8195.
+- needs_format: 9 (commit 23d618f0cf, 2026-12-18T08:04:58Z). Issues 8200 to 8207 and 8210, each
+  naming the two missing fields.
+- comment_derived_states: 0 (commit 23d618f0cf, 2026-12-18T08:04:58Z).
