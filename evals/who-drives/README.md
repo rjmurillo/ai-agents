@@ -212,7 +212,16 @@ this eval. If the CLI refuses the name, stop and pick a model on purpose. Do
 not let a fallback switch the model silently, because `score` refuses runs
 that mix models.
 
-Step 3. Run one task as a smoke run, then check the trace fields:
+Step 3. Check the active login before the smoke run. In the run environment,
+with the checkout as the working directory, run `claude auth status`. Also
+read the managed settings file on the run machine. If a managed `apiKeyHelper`
+or any method other than `claude.ai` (or the exported
+`CLAUDE_CODE_OAUTH_TOKEN`) is active, stop. Do not run the smoke. The runner
+refuses a run when `claude auth status` does not report `claude.ai`, but no
+live run tested how that status shows a managed `apiKeyHelper`, so this manual
+check comes first.
+
+Step 4. Run one task as a smoke run, then check the trace fields:
 
 ```bash
 unset ANTHROPIC_API_KEY
@@ -245,12 +254,8 @@ scored run:
 - That a helper call from `no_skill`, `map`, or `gps` is denied, and that an
   `agent_hybrid` helper call with another `--repo` or an import flag is
   denied. Look for the `permission_denials` entries in the trace files.
-- That the auth check matches the cells. In the run environment, with the
-  checkout as the working directory, run `claude auth status`. If a managed
-  `apiKeyHelper` or any method other than `claude.ai` (or the exported
-  `CLAUDE_CODE_OAUTH_TOKEN`) is active, stop. Do not run the smoke.
 
-Step 4. Run the scored matrix (4 tasks x 5 conditions x 3 reps = 60 cells),
+Step 5. Run the scored matrix (4 tasks x 5 conditions x 3 reps = 60 cells),
 then score it:
 
 ```bash
