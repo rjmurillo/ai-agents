@@ -29,6 +29,7 @@ import pytest
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import fetch_turn_helpers
 from tests.validation.fetch_turn_helpers import is_held as _is_held
+from tests.validation.fetch_turn_helpers import refresh_remote_base as _refresh_remote_base
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -40,7 +41,6 @@ if str(_VALIDATION_DIR) not in sys.path:
 import base_fetch_lock
 import checks_common
 import pre_pr_jobs
-from checks_common import _refresh_remote_base
 
 pytest.importorskip("fcntl", reason="the lock is an fcntl.flock")
 

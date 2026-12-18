@@ -6,6 +6,9 @@ a platform without that module.
 
 ``cache`` is an autouse fixture. A test file binds it to its own name, so
 pytest finds it there.
+
+``refresh_remote_base`` is the fetch that takes the lock. ``checks_common``
+keeps it private, and these tests call it directly.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -26,6 +30,13 @@ if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
 
 import checks_common
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+# Read by name, once, as ``tests/run_with_receipt_helpers.py`` reads a private
+# name of its module. The object is the one of the bare module (issue #2223).
+refresh_remote_base: Callable[[str, Path], str | None] = vars(checks_common)["_refresh_remote_base"]
 
 
 @pytest.fixture(autouse=True)

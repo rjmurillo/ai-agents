@@ -17,9 +17,11 @@ Coverage:
 
 from __future__ import annotations
 
-from scripts.validation import pre_pr_pool_children, pre_pr_pool_stop
-from scripts.validation.subprocess_runner import _TERM_GRACE
+from scripts.validation import pre_pr_pool_children, pre_pr_pool_stop, subprocess_runner
 from tests.lib.expectations import expect, expect_equal
+
+# The runner keeps its grace private. Read it by name, once.
+_TERM_GRACE: float = vars(subprocess_runner)["_TERM_GRACE"]
 
 
 def test_a_child_of_a_lost_worker_gets_the_grace_of_the_runner() -> None:
