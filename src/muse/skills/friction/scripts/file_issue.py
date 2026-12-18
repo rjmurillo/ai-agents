@@ -177,25 +177,39 @@ def _file_or_report(runner: Runner, args: argparse.Namespace, body: str, labels:
         return int(exc.code)
 
 
-def _lib_dir() -> Path:
-    # ADR-047: the host's plugin root variable first, then the plugin root this script ships
-    # in. The Copilot CLI sets only COPILOT_PLUGIN_ROOT, so read it before CLAUDE_PLUGIN_ROOT.
+def _lib_dir() -> Path | None:
+    """Find the plugin ``lib`` directory that holds ``github_core``.
+
+    ADR-047: the host's plugin root variable first, then the plugin root this script ships
+    in. The Copilot CLI sets only COPILOT_PLUGIN_ROOT, so it is read before
+    CLAUDE_PLUGIN_ROOT. Like the github skill's bootstrap, a variable root is used only when
+    its ``lib`` holds ``github_core``; another plugin's root falls back to this one.
+
+    Returns:
+        The first ``lib`` directory with ``github_core/validation.py``, or None.
+    """
     plugin_root = os.environ.get("COPILOT_PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")
-    return Path(plugin_root) / "lib" if plugin_root else PLUGIN_ROOT / "lib"
+    roots: list[Path] = [Path(plugin_root), PLUGIN_ROOT] if plugin_root else [PLUGIN_ROOT]
+    libs = (root / "lib" for root in roots)
+    return next((lib for lib in libs if (lib / "github_core" / "validation.py").is_file()), None)
 
 
-def _body_file_rules(lib_dir: Path) -> tuple[Callable[[str], bool], Callable[..., str]]:
+def _body_file_rules(lib_dir: Path) -> tuple[Callable[[str], bool], Callable[..., str]] | None:
     """Load the github skill's body-file containment helpers from ``lib_dir``.
 
     The import is scoped: ``sys.path`` is left as this function found it.
 
     Returns:
-        ``is_allowed_body_file_path`` and ``read_body_file_text`` from the shared validation module.
+        ``is_allowed_body_file_path`` and ``read_body_file_text`` from the shared validation
+        module, or None after printing why the module does not load.
     """
     saved = list(sys.path)
     sys.path.insert(0, str(lib_dir))
     try:
         validation = importlib.import_module("github_core.validation")
+    except ImportError as exc:
+        print(f"cannot load github_core.validation from {lib_dir}: {exc}", file=sys.stderr)
+        return None
     finally:
         sys.path[:] = saved
     return validation.is_allowed_body_file_path, validation.read_body_file_text
@@ -212,15 +226,17 @@ def _read_body(path: str) -> str | None:
         The body text, or None after printing why the file cannot be used.
     """
     lib_dir = _lib_dir()
-    if not lib_dir.is_dir():
+    if lib_dir is None:
         print(
-            f"lib directory not found: {lib_dir}. Set COPILOT_PLUGIN_ROOT or CLAUDE_PLUGIN_ROOT "
-            "to the plugin root, "
-            "or run from an ai-agents checkout.",
+            "lib/github_core not found under COPILOT_PLUGIN_ROOT, CLAUDE_PLUGIN_ROOT, or "
+            f"{PLUGIN_ROOT}. Set one of the variables to the ai-agents plugin root.",
             file=sys.stderr,
         )
         return None
-    is_allowed, read_text = _body_file_rules(lib_dir)
+    rules = _body_file_rules(lib_dir)
+    if rules is None:
+        return None
+    is_allowed, read_text = rules
     if not is_allowed(path):
         roots = "the repo root, a temp directory, or the git dir"
         print(f"body file must be under {roots}: {path}", file=sys.stderr)
