@@ -35,6 +35,35 @@ config:
     tokens_per_agent_minute: 50000
     minutes_per_retry: 2
     minutes_per_blocked_hour: 60
+  # How the queue reads an issue the friction judge filed. The queue still reads a
+  # fenced friction-finding block first and prose lines last.
+  judge_format:
+    # Warp count: distinct runs that show the pattern. The first key present in
+    # the Evidence list wins.
+    failed_runs_keys:
+      - sessions
+      - failed_runs
+      - scored_sessions
+    # Measured cost unit -> cost part (tokens, wall_minutes, retries, blocked_hours).
+    cost_units:
+      excess_tokens: tokens
+      tokens: tokens
+      runner_minutes_on_failed_runs: wall_minutes
+      failed_requests: retries
+      failed_tool_calls: retries
+      failed_tool_calls_events: retries
+      iteration_cycles_events: retries
+    # A unit that restates another unit on the same issue is not counted twice.
+    superseded_units:
+      tokens: excess_tokens
+    # Measured cost unit -> the loop metric the finding moves.
+    metrics:
+      failed_requests: failure_rate
+      failed_tool_calls: failure_rate
+      failed_tool_calls_events: failure_rate
+      runner_minutes_on_failed_runs: failure_rate
+      iteration_cycles_events: retry_count
+      excess_tokens: tokens_per_successful_outcome
   # Decision rule, from .project-toolkit/specs/SPEC-paired-ab-eval-gate.md.
   decision_rule:
     min_repetitions_per_arm: 3

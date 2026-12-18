@@ -6,7 +6,7 @@ import re
 from typing import TYPE_CHECKING, NamedTuple, TypedDict, cast
 
 from scripts.factory import loop_github as github
-from scripts.factory.loop_config import load_blueprint
+from scripts.factory.loop_config import COST_KEYS, load_blueprint
 from scripts.factory.loop_core import (
     EXIT_OK,
     Json,
@@ -14,15 +14,15 @@ from scripts.factory.loop_core import (
     load_json_strict,
     schema_errors,
 )
+from scripts.factory.loop_judge import JUDGE_SOURCE, is_judge_body, parse_judge_body
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Mapping, Sequence
 
-    from scripts.factory.loop_config import Config, CostRanking
+    from scripts.factory.loop_config import Config, CostRanking, JudgeFormat
     from scripts.factory.loop_core import Comment, Issue
 
-COST_KEYS = ("tokens", "wall_minutes", "retries", "blocked_hours")
 STATUSES = ("ready", "below_threshold", "unparsed", "attempted", "untrusted")
 MAX_COUNT = 10**9
 MAX_COST_VALUE = 10**12
@@ -157,17 +157,32 @@ def _parse_prose(body: str) -> ParsedFinding:
     return _finding("prose" if found else "none", problems, cast("FindingData", data))
 
 
-def parse_finding(body: str | None) -> ParsedFinding:
-    """Parse a friction finding. A valid fenced block wins; prose lines are the fallback.
+def _parse_judge(body: str, judge: JudgeFormat) -> ParsedFinding:
+    parsed = parse_judge_body(body, judge)
+    problems = [*parsed.problems, *schema_errors(FINDING_SCHEMA, parsed.data)]
+    if problems:
+        return blank_finding(JUDGE_SOURCE, problems)
+    finding = _finding(JUDGE_SOURCE, [], cast("FindingData", parsed.data))
+    return finding._replace(problems=parsed.notes)
+
+
+def parse_finding(body: str | None, judge: JudgeFormat) -> ParsedFinding:
+    """Parse a friction finding.
+
+    A valid fenced block wins. A body in the judge's format is read next. Prose lines
+    are the last fallback.
 
     Args:
         body: The issue body.
+        judge: ``config.judge_format``.
 
     Returns:
         The finding. A malformed value leaves it blank with the reasons in ``problems``.
+        A judge issue keeps notes about unknown cost units in ``problems`` and stays usable.
     """
     text = body or ""
-    return _parse_fenced(text) or _parse_prose(text)
+    fallback = _parse_judge(text, judge) if is_judge_body(text) else _parse_prose(text)
+    return _parse_fenced(text) or fallback
 
 
 def compute_cost_agent_minutes(cost: Mapping[str, float], ranking: CostRanking) -> float:
@@ -201,7 +216,8 @@ def classify_finding(finding: ParsedFinding, comment_bodies: Sequence[str], conf
     """
     if any(config["attempt_marker"] in body for body in comment_bodies):
         return "attempted"
-    if finding.problems or finding.failed_runs is None or not finding.cost:
+    fatal = finding.problems and finding.source != JUDGE_SOURCE
+    if fatal or finding.failed_runs is None or not finding.cost:
         return "unparsed"
     return "below_threshold" if finding.failed_runs < config["min_failed_runs"] else "ready"
 
@@ -218,7 +234,7 @@ def trusted_bodies(comments: Sequence[Comment]) -> list[str]:
 def _entry(issue: Issue, comments_by_issue: Mapping[int, Sequence[str]], config: Config) -> Entry:
     if not github.is_trusted(issue):
         return Entry(issue, blank_finding("none", []), 0.0, "untrusted")
-    finding = parse_finding(issue.get("body"))
+    finding = parse_finding(issue.get("body"), config["judge_format"])
     cost = compute_cost_agent_minutes(finding.cost, config["cost_ranking"])
     comments = comments_by_issue.get(issue.get("number", -1), ())
     return Entry(issue, finding, cost, classify_finding(finding, comments, config))

@@ -212,3 +212,22 @@ def test_type_expr_ok_rejects_unknown_names() -> None:
     names = {"M"}
     check_true("a known name is ok", holds=loop_config.type_expr_ok("list[M]", names))
     check_true("an unknown name is not", holds=not loop_config.type_expr_ok("Unknown", names))
+
+
+def test_judge_format_is_required(blueprint_dir: Path) -> None:
+    data = _load(blueprint_dir)
+    data["config"] = _without(_section(data, "config"), "judge_format")
+    check_contains(_errors(data, blueprint_dir), "'judge_format' is a required property")
+
+
+def test_judge_format_cost_unit_must_name_a_cost_part(blueprint_dir: Path) -> None:
+    data = _load(blueprint_dir)
+    units = _section(_section(_section(data, "config"), "judge_format"), "cost_units")
+    units["failed_requests"] = "dollars"
+    check_contains(_errors(data, blueprint_dir), "config.judge_format.cost_units.failed_requests")
+
+
+def test_judge_format_needs_a_run_count_key(blueprint_dir: Path) -> None:
+    data = _load(blueprint_dir)
+    _section(_section(data, "config"), "judge_format")["failed_runs_keys"] = []
+    check_contains(_errors(data, blueprint_dir), "config.judge_format.failed_runs_keys")

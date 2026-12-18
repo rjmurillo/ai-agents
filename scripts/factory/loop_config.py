@@ -30,6 +30,7 @@ PRIMITIVE_SCHEMAS: dict[str, JsonObject] = {
     "bool": {"type": "boolean"},
     "dict": {"type": "object"},
 }
+COST_KEYS = ("tokens", "wall_minutes", "retries", "blocked_hours")
 STAGE_SECTIONS = ("inputs", "outputs")
 
 _LIST_RE = re.compile(r"list\[(.+)\]")
@@ -40,6 +41,19 @@ _POSITIVE_INT: JsonObject = {"type": "integer", "minimum": 1}
 _POSITIVE_NUMBER: JsonObject = {"type": "number", "exclusiveMinimum": 0}
 _TEXT_LIST: JsonObject = {"type": "array", "items": {"type": "string"}}
 _TYPE_MAP: JsonObject = {"type": "object", "additionalProperties": {"type": "string"}}
+
+_TEXT_MAP: JsonObject = {"type": "object", "additionalProperties": {"type": "string"}}
+
+JUDGE_FORMAT_SCHEMA: JsonObject = {
+    "type": "object",
+    "required": ["failed_runs_keys", "cost_units", "superseded_units", "metrics"],
+    "properties": {
+        "failed_runs_keys": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "cost_units": {"type": "object", "additionalProperties": {"enum": list(COST_KEYS)}},
+        "superseded_units": _TEXT_MAP,
+        "metrics": _TEXT_MAP,
+    },
+}
 
 CONFIG_SCHEMA: JsonObject = {
     "type": "object",
@@ -53,6 +67,7 @@ CONFIG_SCHEMA: JsonObject = {
         "min_failed_runs",
         "abort_after_cycles_without_pr",
         "cost_ranking",
+        "judge_format",
         "protected_paths",
         "scoreboard_window_days",
         "scoreboard_metrics",
@@ -69,6 +84,7 @@ CONFIG_SCHEMA: JsonObject = {
         "scoreboard_window_days": _POSITIVE_INT,
         "protected_paths": _TEXT_LIST,
         "scoreboard_metrics": _TEXT_LIST,
+        "judge_format": JUDGE_FORMAT_SCHEMA,
         "cost_ranking": {
             "type": "object",
             "required": [
@@ -116,6 +132,13 @@ class CostRanking(TypedDict):
     minutes_per_blocked_hour: float
 
 
+class JudgeFormat(TypedDict):
+    failed_runs_keys: list[str]
+    cost_units: dict[str, str]
+    superseded_units: dict[str, str]
+    metrics: dict[str, str]
+
+
 class Config(TypedDict):
     cadence_minutes: int
     issue_label: str
@@ -126,6 +149,7 @@ class Config(TypedDict):
     min_failed_runs: int
     abort_after_cycles_without_pr: int
     cost_ranking: CostRanking
+    judge_format: JudgeFormat
     protected_paths: list[str]
     scoreboard_window_days: int
     scoreboard_metrics: list[str]

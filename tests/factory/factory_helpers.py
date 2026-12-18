@@ -37,6 +37,7 @@ CONFIG: Config = cast(
         "attempt_marker": "<!-- attempt -->",
         "min_failed_runs": 10,
         "abort_after_cycles_without_pr": 2,
+        "judge_format": REAL_CONFIG["judge_format"],
         "cost_ranking": {
             "tokens_per_agent_minute": 50000,
             "minutes_per_retry": 2,
@@ -61,6 +62,7 @@ CONFIG: Config = cast(
     },
 )
 
+JUDGE = CONFIG["judge_format"]
 GIT_IDENTITY = (
     "-c",
     "user.name=t",

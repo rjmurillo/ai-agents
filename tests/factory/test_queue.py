@@ -14,6 +14,7 @@ from scripts.factory.loop_core import EXIT_OK, Comment, Issue, Json, JsonObject
 from tests.factory.factory_helpers import (
     ATTEMPT_MARKER,
     CONFIG,
+    JUDGE,
     check_close,
     check_contains,
     check_equal,
@@ -45,7 +46,7 @@ def _problems(queue: JsonObject, group: str) -> str:
 
 
 def test_fenced_block() -> None:
-    finding = loop_queue.parse_finding(fenced())
+    finding = loop_queue.parse_finding(fenced(), JUDGE)
     check_equal(finding.source, "fenced", "source")
     check_equal(finding.friction_class, "flaky-ci", "friction_class")
     check_equal(finding.failed_runs, 12, "failed_runs")
@@ -61,12 +62,12 @@ def test_fenced_block() -> None:
 
 def test_fenced_wins_over_prose() -> None:
     body = fenced(failed_runs=11) + "\nFailed runs: 99\n"
-    check_equal(loop_queue.parse_finding(body).failed_runs, 11, "failed_runs")
+    check_equal(loop_queue.parse_finding(body, JUDGE).failed_runs, 11, "failed_runs")
 
 
 def test_broken_fenced_json_falls_back_to_prose() -> None:
     body = "```friction-finding\n{not json\n```\nFailed runs: 14\nRetries: 2"
-    finding = loop_queue.parse_finding(body)
+    finding = loop_queue.parse_finding(body, JUDGE)
     check_equal(finding.source, "prose", "source")
     check_equal(finding.failed_runs, 14, "failed_runs")
 
@@ -80,7 +81,7 @@ def test_prose_fallback() -> None:
         "Wall time minutes: 12.5\n"
         "Blocked hours: 1.5\n"
     )
-    finding = loop_queue.parse_finding(body)
+    finding = loop_queue.parse_finding(body, JUDGE)
     check_equal(finding.source, "prose", "source")
     check_equal(finding.friction_class, "slow-tests", "friction_class")
     check_equal(finding.failed_runs, 1250, "failed_runs")
@@ -92,14 +93,14 @@ def test_prose_fallback() -> None:
 
 
 def test_prose_is_case_insensitive_and_tolerates_bold() -> None:
-    finding = loop_queue.parse_finding("**FAILED RUNS**: 10\n**wall:** 3")
+    finding = loop_queue.parse_finding("**FAILED RUNS**: 10\n**wall:** 3", JUDGE)
     check_equal(finding.failed_runs, 10, "failed_runs")
     check_equal(finding.cost, {"wall_minutes": 3.0}, "cost")
 
 
 @pytest.mark.parametrize("body", [None, ""])
 def test_empty_body(body: str | None) -> None:
-    finding = loop_queue.parse_finding(body)
+    finding = loop_queue.parse_finding(body, JUDGE)
     check_equal(finding.failed_runs, None, "failed_runs")
     check_equal(finding.cost, {}, "cost")
     check_equal(finding.source, "none", "source")
@@ -133,7 +134,7 @@ def test_non_finite_json_is_rejected(raw: str) -> None:
     ],
 )
 def test_bad_values_leave_the_issue_unparsed(raw: str, fragment: str) -> None:
-    finding = loop_queue.parse_finding(_body(raw))
+    finding = loop_queue.parse_finding(_body(raw), JUDGE)
     check_contains("\n".join(finding.problems), fragment)
     queue = loop_queue.build_queue([issue(1, _body(raw))], NO_COMMENTS, CONFIG)
     check_equal(_counts(queue)["unparsed"], 1, "unparsed count")
@@ -195,32 +196,32 @@ def test_missing_cost_parts_are_zero() -> None:
 
 
 def test_unparsed_without_failed_runs() -> None:
-    finding = loop_queue.parse_finding("Tokens: 500000")
+    finding = loop_queue.parse_finding("Tokens: 500000", JUDGE)
     check_equal(loop_queue.classify_finding(finding, [], CONFIG), "unparsed", "status")
 
 
 def test_unparsed_without_cost_part() -> None:
-    finding = loop_queue.parse_finding("Failed runs: 50")
+    finding = loop_queue.parse_finding("Failed runs: 50", JUDGE)
     check_equal(loop_queue.classify_finding(finding, [], CONFIG), "unparsed", "status")
 
 
 def test_below_threshold_at_nine_ready_at_ten() -> None:
-    nine = loop_queue.parse_finding("Failed runs: 9\nRetries: 1")
-    ten = loop_queue.parse_finding("Failed runs: 10\nRetries: 1")
+    nine = loop_queue.parse_finding("Failed runs: 9\nRetries: 1", JUDGE)
+    ten = loop_queue.parse_finding("Failed runs: 10\nRetries: 1", JUDGE)
     check_equal(loop_queue.classify_finding(nine, [], CONFIG), "below_threshold", "nine")
     check_equal(loop_queue.classify_finding(ten, [], CONFIG), "ready", "ten")
 
 
 def test_attempt_marker_wins_over_ready_and_unparsed() -> None:
     marked = ["thanks", "x <!-- attempt --> y"]
-    ready = loop_queue.parse_finding("Failed runs: 50\nRetries: 1")
-    garbage = loop_queue.parse_finding("nothing useful")
+    ready = loop_queue.parse_finding("Failed runs: 50\nRetries: 1", JUDGE)
+    garbage = loop_queue.parse_finding("nothing useful", JUDGE)
     check_equal(loop_queue.classify_finding(ready, marked, CONFIG), "attempted", "ready")
     check_equal(loop_queue.classify_finding(garbage, marked, CONFIG), "attempted", "garbage")
 
 
 def test_other_comments_do_not_mark_attempted() -> None:
-    finding = loop_queue.parse_finding("Failed runs: 50\nRetries: 1")
+    finding = loop_queue.parse_finding("Failed runs: 50\nRetries: 1", JUDGE)
     check_equal(loop_queue.classify_finding(finding, ["plain", ""], CONFIG), "ready", "status")
 
 

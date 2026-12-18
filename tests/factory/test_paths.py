@@ -197,6 +197,7 @@ def test_require_descendant_accepts_a_descendant(tmp_path: Path) -> None:
     child = _commit(tmp_path, "work")
     loop_paths.require_descendant(fork, child, tmp_path)
     loop_paths.require_descendant(fork, fork, tmp_path)
+    check_equal(loop_paths.eval_commit_changes(fork, child, tmp_path), ["a.txt"], "range")
 
 
 def test_require_descendant_refuses_an_ancestor(tmp_path: Path) -> None:
