@@ -255,6 +255,14 @@ def _is_text_list(value: JsonValue) -> bool:
     return isinstance(value, list) and bool(value) and all(isinstance(v, str) for v in value)
 
 
+def _leaves_checkout(arg: str) -> bool:
+    # A tasks file runs helpers with the runner's read access, so every path
+    # argument must stay inside the checkout: no absolute, home, variable, or
+    # parent path, also after an `=`.
+    value = arg.split("=", 1)[-1]
+    return value.startswith(("/", "~", "$", "\\")) or ".." in Path(value).parts
+
+
 def _flag_is_forbidden(arg: str) -> bool:
     return any(arg == flag or arg.startswith(f"{flag}=") for flag in FORBIDDEN_HELPER_FLAGS)
 
@@ -271,6 +279,11 @@ def _helper_step_problems(step: JsonObject) -> list[str]:
     repos = [b for a, b in pairwise(arg_list) if a == "--repo"]
     if repos != ["."]:
         problems.append(f"helper step needs exactly one '--repo .', got {repos}")
+    problems += [
+        f"helper step argument {arg!r} reads outside the checkout"
+        for arg in arg_list
+        if _leaves_checkout(arg)
+    ]
     problems += [
         f"helper step passes forbidden flag {arg!r}"
         for arg in (args if isinstance(args, list) else [])

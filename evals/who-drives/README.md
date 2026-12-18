@@ -28,7 +28,9 @@ for `Edit`, `MultiEdit`, `Write`, `NotebookEdit`, and the helper write flags
 (`--prs-json`, `--dispositions-json`, `--sessions-json`, `--hosted-json`,
 `--sweep-json`, `--authored`), and every `--repo` form that leaves the
 checkout (an `=` value, an absolute, home, parent, or variable path, or a
-second `--repo`). These are wildcard deny rules, so the smoke run must check
+second `--repo`). A tasks file runs the pipeline helpers with the runner's own
+read access, so `run` refuses a pipeline step whose `--repo` is not `.`, that
+passes one of these flags, or that names any path outside the checkout. These are wildcard deny rules, so the smoke run must check
 that a helper call with another `--repo` is denied. Every call passes
 `--setting-sources ""`, `--strict-mcp-config`, and an empty `--mcp-config`, so
 no settings file, hook, permission rule, or MCP server from the run machine
