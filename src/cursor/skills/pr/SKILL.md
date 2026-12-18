@@ -109,8 +109,7 @@ Rules for the choice:
    the user asks to check one finding before acting on it.
 4. **Not this skill.** A merge-readiness quality gate on a diff: `review`.
    Conflicts alone: the `merge-resolver` agent. Your own branch history:
-   `git-advanced-workflows`. Commit the changes first. Use `ship` to open a new PR.
-   Use `validate-pr-description` for a title and body check alone.
+   `git-advanced-workflows`. Open a new PR from committed work: `ship`.
 
 ## Before any review-thread write
 
