@@ -44,6 +44,16 @@ def test_profile_overrides_windows_aliases_and_preserves_explicit_auth(tmp_path:
     expect_equal(source["Home"], "old")
 
 
+def test_disposable_profile_never_opens_a_browser(tmp_path: Path) -> None:
+    """A project MCP server opens its dashboard with $BROWSER (issue #8213).
+
+    A real browser starts outside the CLI's session, writes into the disposable
+    HOME after the CLI exits, and breaks the temporary directory's cleanup.
+    """
+    env = claude_env(tmp_path, {"BROWSER": "firefox", "PATH": "path"}, authenticate=False)
+    expect_equal(env["BROWSER"], "true")
+
+
 def test_absent_or_unrelated_mcp_config(tmp_path: Path) -> None:
     source = {"CLAUDE_CONFIG_DIR": str(tmp_path)}
     expect_equal(github_mcp_config(source, tmp_path), {})
