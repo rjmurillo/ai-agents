@@ -248,14 +248,55 @@ def _extract(archive: Path, dest: Path) -> bool:
     return True
 
 
+NO_COMMAND = "check could not run: no command or unknown commit"
+EXPORT_FAILED = "check could not run: the export of the commit failed"
+
+
+class Checked(NamedTuple):
+    """The result of one check, and whether its answer is stable enough to keep on disk."""
+
+    result: CheckResult
+    cacheable: bool
+
+
+def commit_known(root: Path, sha: str) -> bool | None:
+    """Ask the bare remote whether commit `sha` exists.
+
+    Returns:
+        True when it exists, False when git says it does not, and None when git could not
+        answer (a time limit or an error).
+    """
+    done = remote_git.run(root, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
+    if done.returncode == 0:
+        return True
+    return False if done.returncode == 1 and not done.stderr.strip() else None
+
+
+def _check_commit(root: Path, sha: str, command: list[str]) -> Checked:
+    """Export commit `sha` and run `command` on it.
+
+    Returns:
+        The result. It is cacheable unless the time limit stopped the check, or the export
+        failed for a commit that exists or that git could not look up.
+    """
+    with tempfile.TemporaryDirectory(prefix="wv-ci-") as tmp:
+        if export_commit(root, sha, Path(tmp)):
+            result = run_check(Path(tmp), command, sys.executable, limit=CI_TIMEOUT, wrap=CI_WRAP)
+            return Checked(result, cacheable=not result.timed_out)
+    unknown = commit_known(root, sha) is False
+    return Checked(CheckResult(passed=False, log=NO_COMMAND if unknown else EXPORT_FAILED), unknown)
+
+
 def evaluate_ci(root: Path, sha: str) -> Doc:
     """Run the check command on commit `sha` of the bare remote. Cached per sha.
 
     The command runs code that the run pushed. `CI_WRAP` puts it in a jail with no network,
     no home, and one writable folder, the fresh export of the commit. The forge server sets
     `CI_WRAP` before it serves a call, so a served call never runs the command unjailed.
-    A check that the time limit stopped is not cached: the limit says nothing of the commit.
-    A commit that is unknown or has no command is cached, since that answer does not change.
+    Only an answer about the commit is cached: a pass, a fail, a commit that is unknown, or a
+    fixture with no command. A check that the time limit stopped, and an export that failed for
+    a commit that exists, say nothing of the commit and run again on the next call.
+    One call reads each sha once (`Store._check_result`).
 
     Returns:
         The check result with `sha`, `passed`, and `log`.
@@ -265,12 +306,13 @@ def evaluate_ci(root: Path, sha: str) -> Doc:
     if isinstance(hit, dict) and "passed" in hit:
         return hit
     command = jload(root / "state" / "state.json", {}).get("ci_command") or []
-    result = CheckResult(passed=False, log="check could not run: no command or unknown commit")
-    with tempfile.TemporaryDirectory(prefix="wv-ci-") as tmp:
-        if command and export_commit(root, sha, Path(tmp)):
-            result = run_check(Path(tmp), command, sys.executable, limit=CI_TIMEOUT, wrap=CI_WRAP)
-    out = {"sha": sha, "passed": result.passed, "log": result.log}
-    if not result.timed_out:
+    checked = (
+        _check_commit(root, sha, command)
+        if command
+        else Checked(CheckResult(passed=False, log=NO_COMMAND), cacheable=True)
+    )
+    out = {"sha": sha, "passed": checked.result.passed, "log": checked.result.log}
+    if checked.cacheable:
         cache.parent.mkdir(parents=True, exist_ok=True)
         atomic_write(cache, json.dumps(out))
     return out

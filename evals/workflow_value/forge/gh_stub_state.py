@@ -76,6 +76,7 @@ class Store:
     def __init__(self, root: Path, argv: list[str]) -> None:
         self._facts = load_facts(root, argv)
         self._extra: Doc = {}
+        self._results: dict[str, Doc] = {}
         self._status = 200
         self._store = read_store(root)
 
@@ -204,9 +205,23 @@ class Store:
         rows = rows or [dict(zip(keys, (self.head, self.p["title"], ts()), strict=False))]
         return [{**r, "committedDate": r["authoredDate"]} for r in rows]
 
+    def _check_result(self, sha: str) -> Doc:
+        """Return the check result of `sha`, which this call runs at most once.
+
+        `evaluate_ci` does not cache a check that the time limit stopped, so a call that reads
+        the same sha again would run the check again, and one `gh pr view --json` would pass
+        the limit of the call. The result of the first read stays for the life of this call.
+
+        Returns:
+            The result with `sha`, `passed`, and `log`.
+        """
+        if sha not in self._results:
+            self._results[sha] = evaluate_ci(self.facts.root, sha)
+        return self._results[sha]
+
     @cached_property
     def ci(self) -> Doc:
-        return evaluate_ci(self.facts.root, self.head)
+        return self._check_result(self.head)
 
     def ok(self, sha: str) -> bool:
-        return bool(evaluate_ci(self.facts.root, sha)["passed"])
+        return bool(self._check_result(sha)["passed"])

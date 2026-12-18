@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from .gh_stub_io import Console
-from .gh_stub_store import StubError, conn, evaluate_ci, ts
+from .gh_stub_store import StubError, conn, ts
 
 if TYPE_CHECKING:
     from .gh_stub_args import Doc
@@ -43,7 +43,7 @@ class Checks(Console):
         }
 
     def rest_check(self, sha: str) -> Doc:
-        row, ci = self.check_run(sha), evaluate_ci(self.facts.root, sha)
+        row, ci = self.check_run(sha), self._check_result(sha)
         out = {
             "title": self.facts.check_name,
             "summary": "passed" if ci["passed"] else "failed",
@@ -127,7 +127,7 @@ class Checks(Console):
         raise StubError(msg, 404)
 
     def log_text(self, sha: str, *, failed_only: bool = False) -> str:
-        ci = evaluate_ci(self.facts.root, sha)
+        ci = self._check_result(sha)
         pre = f"{self.facts.check_name}\tRun {self.facts.check_name}\t"
         return (
             ""
