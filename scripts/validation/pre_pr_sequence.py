@@ -200,7 +200,6 @@ from validate_python_syntax import validate_python_syntax
 from scripts.validation.evidence import (
     REASON_ALREADY_RUN,
     REASON_CI_OWNED,
-    REASON_QUICK_MODE,
     CheckOutcome,
     GateResult,
 )
@@ -936,6 +935,10 @@ def run_all_validations(
 
 # The sequence and the worker planner use the same gate type and live registry.
 Gate = _Gate
+
+# Imported here, below the gate table: documents cite rows of that table by
+# line number, and one more line in the import block above moves every row.
+from scripts.validation.evidence import REASON_QUICK_MODE
 
 
 def skip_reason(gate: _Gate, args: argparse.Namespace, *, fast_stage_ran: bool) -> str:
