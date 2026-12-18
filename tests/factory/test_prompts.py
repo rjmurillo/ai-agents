@@ -92,6 +92,8 @@ def test_live_check_prompt_states_the_moved_rule() -> None:
         "leave it pending",
         "friction issue that names the merged PR and both counts",
         "NOT MEASURED or PARTIAL",
+        "An earlier cycle measured the entry and stopped before its record posted",
+        "Do not comment or close again in step 4",
     ):
         check_contains(text, phrase)
 

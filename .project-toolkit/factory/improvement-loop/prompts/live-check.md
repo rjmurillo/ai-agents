@@ -33,6 +33,11 @@ each entry. It posts and changes nothing. For an entry:
    - The entry has an empty `friction_key`, and the newest trusted comment or body
      edit on its issue dated after `merged_at` carries a failed-run count.
      `post_count` is that count.
+   - An earlier cycle measured the entry and stopped before its record posted: a
+     trusted comment dated after `merged_at` on the issue for the key names this
+     entry's PR, `pre_count`, and `post_count`, and a trusted account closed the
+     issue after that comment. `post_count` is the count in that comment. Do not
+     comment or close again in step 4.
    A manual close, a close before `merged_at`, and an open issue whose `Scan window`
    ends before `merged_at` do not count. The entry is waiting: leave it pending, do
    not wait for it, and do not list it in `live_checked`.
