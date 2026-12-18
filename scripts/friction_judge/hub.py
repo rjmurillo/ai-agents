@@ -329,8 +329,6 @@ def _failover_key(row: HubRow) -> str:
 
 
 def _failover_finding(key: str, members: list[HubRow], totals: Mapping[str, int]) -> Finding:
-    # The members share one key: provider names that differ only in case or punctuation.
-    # Their counts add. Sessions add as an upper bound, as in ``_error_finding``.
     lead = max(members, key=lambda row: int(row["n"]))
     provider = _clean(lead["provider"] or "none")
     retried = sum(int(row["n"]) for row in members)
@@ -367,7 +365,8 @@ def failover_findings(rows: list[HubRow], totals: Mapping[str, int]) -> list[Fin
     A provider with no known total is refused: ``Finding`` raises ``FindingCountsError``.
 
     Rows whose providers share a key (``Codex`` and ``codex``) merge into one finding,
-    and their counts add, so ``refuse_duplicate_keys`` never refuses the plan.
+    and their counts add (sessions as an upper bound), so ``refuse_duplicate_keys``
+    never refuses the plan.
 
     Returns:
         The findings, in the order of each key's first row.
@@ -445,8 +444,6 @@ def _spend_key(row: HubRow) -> str:
 def _spend_finding(
     key: str, members: list[HubRow], spend: SpendRows, sessions: ClientSessions
 ) -> Finding:
-    # The members share one key: client names that differ only in case or punctuation.
-    # Their session counts add.
     clients = list(dict.fromkeys(_client(r["ua"]) for r in members))
     client, median, floor = clients[0], int(spend.median), spend.floor
     excess = sum(int(r["t"]) - median for r in members)
