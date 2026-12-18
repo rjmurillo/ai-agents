@@ -1,6 +1,6 @@
 # Test Rationale and Maintenance
 
-Loaded when you change the `test` skill, or when a script purpose or exit code in SKILL.md is unclear. SKILL.md keeps every gate, verdict rule, and stop rule.
+Loaded when you change the `test` skill. SKILL.md keeps every gate, verdict rule, and stop rule.
 
 Migrated from `.claude/commands/test.md` under ADR-064, which makes skills the
 single user-invocable surface.
@@ -15,11 +15,10 @@ single user-invocable surface.
 
 ## Verification
 
-The last five checklist items. SKILL.md keeps the first two.
+The other four checklist items. SKILL.md keeps three.
 
 - [ ] Every finding cites `file:line`, and every security finding cites a CWE
 - [ ] A CRITICAL_FAIL in one gate did not stop the remaining gates
-- [ ] Each test failure was diagnosed by hypothesis before any code changed
 - [ ] Gate 5 ran both triggers; a skip quotes its reason, an activation carries the `dx-review` and `DOC ACCURACY` reports
 - [ ] Gate verdicts synthesized into one overall verdict via quality-grades
 

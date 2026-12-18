@@ -329,5 +329,6 @@ Writes: `test-gate-report`. Next: `/review`.
 
 - [ ] PR type classified before any gate ran, and the skipped gates named
 - [ ] Every applicable gate produced a `VERDICT:` line and a findings array
+- [ ] Each test failure was diagnosed by hypothesis before any code changed
 
-Rationale, two script rows, the rest of the Verification checklist, anti-patterns, extension points: [rationale-and-maintenance](references/rationale-and-maintenance.md). Read it when you change this skill.
+Rationale, script rows, the rest of the Verification checklist, anti-patterns, extension points: [rationale-and-maintenance](references/rationale-and-maintenance.md). Read it when you change this skill.
