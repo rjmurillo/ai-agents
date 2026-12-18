@@ -1,0 +1,286 @@
+"""Validate a friction issue body against schema v1.
+
+Importable: ``validate(body) -> Result``. CLI: ``--body-file PATH`` (``-`` reads
+stdin), prints one JSON object, exits 0 when valid, 1 when invalid, 2 on usage
+errors (ADR-035).
+
+The line shapes here are the contract that the friction judge and the factory
+improvement loop parse. Change them only together with those parsers.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from fractions import Fraction
+from pathlib import Path
+from typing import NamedTuple
+
+EXIT_OK = 0
+EXIT_INVALID = 1
+EXIT_USAGE = 2
+
+LABEL_FRICTION = "friction"
+LABEL_UNMEASURED = "friction:unmeasured"
+
+FIX_TARGETS = (
+    "skill files",
+    "AGENTS.md and rules",
+    "codebase",
+    "environment and runner config",
+    "model routing",
+    "factory definition",
+)
+
+NATIVE_STATE_ERROR = "use the native relationship (--blocked-by) or a label"
+
+_HEADER_CLASS = re.compile(r"^Friction class: `[^`\n]+`\. Source: `[^`\n]+`\.$", re.MULTILINE)
+_HEADER_WINDOW = re.compile(r"^Scan window: \S+ to \S+\.$", re.MULTILINE)
+_SECTION_HEADING = re.compile(r"^## (.+?)\s*$")
+_NUMBER = r"\d[\d,]*(?:\.\d+)?"
+_COST_LINE = re.compile(rf"^[-*] {_NUMBER} \w+ \((measured|estimated), \S.*\)$")
+_COST_PREFIX = re.compile(rf"^[-*] {_NUMBER} \w+ \(")
+_COST_UNMEASURED = re.compile(r"^[-*] cost: unmeasured$")
+_COST_REASON = re.compile(r"^[-*] Reason: \S.*$")
+_COST_CLOSING = re.compile(r"^[-*] Closing measurement: \S.*$")
+_COUNT_LINE = re.compile(r"^[-*] (failed_runs|total_runs|completed_runs|failure_rate): (.*?)\s*$")
+_RATE = re.compile(r"^(\d+)/(\d+) \((\d+(?:\.\d)?)%\)$")
+_UNMEASURED = "unmeasured"
+_BLOCKER_PROSE = re.compile(
+    r"^\s*[-*]?\s*(blocked by|depends on|blocking|blocks)\b[^\n]*#\d+", re.IGNORECASE
+)
+_HTML_STATE = re.compile(r"blocked|attempt|state", re.IGNORECASE)
+_IDENTITY_LINE = re.compile(r"^\s*<!--\s*friction-key:.*-->\s*$")
+_ROUND_HALF = Fraction(1, 2)
+_ROUND_TENTH = Fraction(1, 20)
+
+
+class Result(NamedTuple):
+    valid: bool
+    errors: list[str]
+    unmeasured: bool
+    labels: list[str]
+
+
+def _split_sections(body: str) -> dict[str, list[str]]:
+    """Map each ``## `` heading to its lines, up to the next ``## `` heading.
+
+    Returns:
+        Section title to the raw lines under it.
+    """
+    sections: dict[str, list[str]] = {}
+    current: list[str] | None = None
+    for line in body.splitlines():
+        heading = _SECTION_HEADING.match(line)
+        if heading:
+            current = sections.setdefault(heading.group(1), [])
+        elif current is not None:
+            current.append(line)
+    return sections
+
+
+def _nonblank(lines: list[str]) -> list[str]:
+    return [line.strip() for line in lines if line.strip()]
+
+
+def _check_header(body: str) -> list[str]:
+    errors = []
+    if not _HEADER_CLASS.search(body):
+        errors.append("missing line: Friction class: `<class>`. Source: `<source>`.")
+    if not _HEADER_WINDOW.search(body):
+        errors.append("missing line: Scan window: <ISO-8601> to <ISO-8601>.")
+    return errors
+
+
+def _check_unmeasured_cost(lines: list[str]) -> list[str]:
+    shapes = (_COST_UNMEASURED, _COST_REASON, _COST_CLOSING)
+    if any(_COST_LINE.match(line) for line in lines):
+        return ["Measured cost mixes number lines with 'cost: unmeasured'"]
+    if len(lines) != len(shapes) or not all(s.match(x) for s, x in zip(shapes, lines, strict=True)):
+        return [
+            (
+                "unmeasured cost must be exactly three lines: "
+                "'- cost: unmeasured', '- Reason: <why>', '- Closing measurement: <what>'"
+            )
+        ]
+    return []
+
+
+def _check_measured_cost(lines: list[str]) -> list[str]:
+    errors = []
+    found = 0
+    for line in lines:
+        if _COST_LINE.match(line):
+            found += 1
+        elif _COST_PREFIX.match(line):
+            errors.append(f"cost line must say measured or estimated first in parentheses: {line}")
+        elif line.startswith(("- ", "* ")):
+            errors.append(f"unrecognized cost line: {line}")
+    if not found and not errors:
+        errors.append("Measured cost has no '- <number> <unit> (measured|estimated, <basis>)' line")
+    return errors
+
+
+def _check_cost(sections: dict[str, list[str]]) -> tuple[list[str], bool]:
+    if "Measured cost" not in sections:
+        return ["missing section: ## Measured cost"], False
+    lines = _nonblank(sections["Measured cost"])
+    unmeasured = any(_COST_UNMEASURED.match(line) for line in lines)
+    if unmeasured:
+        return _check_unmeasured_cost(lines), True
+    return _check_measured_cost(lines), False
+
+
+def _parse_counts(lines: list[str]) -> tuple[dict[str, str], list[str]]:
+    """Split evidence lines into the count keys and the rest.
+
+    ``total_runs`` is the canonical key that new filings write. A
+    ``completed_runs`` line is a read alias for it, used only when the body has
+    no ``total_runs`` line.
+
+    Returns:
+        The count keys with their raw values, and the other evidence lines.
+    """
+    counts: dict[str, str] = {}
+    others: list[str] = []
+    for line in lines:
+        match = _COUNT_LINE.match(line)
+        if match:
+            counts.setdefault(match.group(1), match.group(2))
+        else:
+            others.append(line)
+    if "total_runs" not in counts and "completed_runs" in counts:
+        counts["total_runs"] = counts["completed_runs"]
+    counts.pop("completed_runs", None)
+    return counts, others
+
+
+def _rate_errors(failed: int, total: int, rate: str) -> list[str]:
+    match = _RATE.match(rate)
+    if not match:
+        return ["failure_rate must look like '<failed>/<total> (<pct>%)'"]
+    rate_failed, rate_total, pct_text = int(match.group(1)), int(match.group(2)), match.group(3)
+    if (rate_failed, rate_total) != (failed, total):
+        mismatch = f"failure_rate {rate_failed}/{rate_total} does not match "
+        return [mismatch + f"failed_runs {failed} and total_runs {total}"]
+    exact = Fraction(100 * failed, total)
+    pct = Fraction(pct_text)
+    limit = _ROUND_TENTH if "." in pct_text else _ROUND_HALF
+    if abs(pct - exact) > limit:
+        return [f"failure_rate pct {pct_text} is not round(100*{failed}/{total})"]
+    return []
+
+
+def _check_numeric_counts(counts: dict[str, str]) -> list[str]:
+    try:
+        failed, total = int(counts["failed_runs"]), int(counts["total_runs"])
+    except ValueError:
+        return ["failed_runs and total_runs must be integers, or all three lines unmeasured"]
+    if total <= 0:
+        return ["total_runs must be greater than 0"]
+    if failed > total:
+        return [f"failed_runs {failed} is greater than total_runs {total}"]
+    return _rate_errors(failed, total, counts["failure_rate"])
+
+
+def _check_counts(counts: dict[str, str], *, cost_unmeasured: bool) -> list[str]:
+    names = ("failed_runs", "total_runs", "failure_rate")
+    if any(name not in counts for name in names):
+        return [f"missing evidence line: - {n}: ..." for n in names if n not in counts]
+    flags = [counts[name] == _UNMEASURED for name in names]
+    if any(flags) and not all(flags):
+        return ["failed_runs, total_runs, failure_rate: all three unmeasured or none"]
+    if not all(flags):
+        return _check_numeric_counts(counts)
+    needs = "unmeasured counts need 'cost: unmeasured' in ## Measured cost"
+    return [] if cost_unmeasured else [needs]
+
+
+def _check_evidence(sections: dict[str, list[str]], *, cost_unmeasured: bool) -> list[str]:
+    if "Evidence" not in sections:
+        return ["missing section: ## Evidence"]
+    counts, others = _parse_counts(_nonblank(sections["Evidence"]))
+    errors = _check_counts(counts, cost_unmeasured=cost_unmeasured)
+    if not others:
+        errors.append("Evidence needs at least one more line: trace id, run URL, or link")
+    return errors
+
+
+def _check_root_cause(sections: dict[str, list[str]]) -> list[str]:
+    if "Suspected root cause" not in sections:
+        return ["missing section: ## Suspected root cause"]
+    if not _nonblank(sections["Suspected root cause"]):
+        return ["## Suspected root cause is empty"]
+    return []
+
+
+def _check_fix_target(sections: dict[str, list[str]]) -> list[str]:
+    if "Fix target" not in sections:
+        return ["missing section: ## Fix target"]
+    lines = _nonblank(sections["Fix target"])
+    first = lines[0] if lines else ""
+    for target in FIX_TARGETS:
+        if first.startswith(f"{target}: ") and first[len(target) + 2 :].strip():
+            return []
+    return [f"Fix target must be '<target>: <detail>' with target one of: {', '.join(FIX_TARGETS)}"]
+
+
+def _check_native_state(body: str) -> list[str]:
+    errors = []
+    for line in body.splitlines():
+        if _IDENTITY_LINE.match(line):
+            continue
+        if _BLOCKER_PROSE.match(line):
+            errors.append(
+                f"blocker or dependency recorded as prose ({NATIVE_STATE_ERROR}): {line.strip()}"
+            )
+        elif "<!--" in line and _HTML_STATE.search(line):
+            errors.append(f"HTML comment holds a state word ({NATIVE_STATE_ERROR}): {line.strip()}")
+    return errors
+
+
+def validate(body: str) -> Result:
+    """Check ``body`` against schema v1 and the native-state rule.
+
+    Returns:
+        The verdict, every error found, the unmeasured flag, and the required labels.
+    """
+    sections = _split_sections(body)
+    cost_errors, unmeasured = _check_cost(sections)
+    errors = [
+        *_check_header(body),
+        *cost_errors,
+        *_check_evidence(sections, cost_unmeasured=unmeasured),
+        *_check_root_cause(sections),
+        *_check_fix_target(sections),
+        *_check_native_state(body),
+    ]
+    labels = [LABEL_FRICTION, *([LABEL_UNMEASURED] if unmeasured else [])]
+    return Result(not errors, errors, unmeasured, labels)
+
+
+def _read_body(path: str) -> str:
+    return sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Validate a friction issue body (schema v1).")
+    parser.add_argument("--body-file", required=True, help="Body path, or - for stdin")
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exc:
+        return EXIT_USAGE if exc.code else EXIT_OK
+    try:
+        body = _read_body(args.body_file)
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"cannot read body: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    result = validate(body)
+    print(json.dumps(result._asdict()))
+    return EXIT_OK if result.valid else EXIT_INVALID
+
+
+if __name__ == "__main__":
+    sys.exit(main())

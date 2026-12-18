@@ -1,0 +1,158 @@
+"""The filing gate for a friction issue.
+
+Order: validate the body (exit 1, create nothing, when invalid), create the
+issue through the github skill's ``new_issue.py`` with the given labels plus
+the labels the validator requires, set each native relationship, then read the
+relationships back and exit 1 when a requested one is missing.
+
+Blockers and parents go in native relationships, never in the body or a comment.
+Exit codes (ADR-035): 0 ok, 1 invalid or relation missing, 2 config, 3 external.
+
+Assumption: ``new_issue.py`` requires ``--source`` and, for ``--source agent``,
+Step 0 evidence. Its own ``--blocked-by`` is Step 0 prose, so this gate never
+forwards its numeric ``--blocked-by``. When the body has no ``## Step 0``
+section, the gate passes the fixed answers below.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gh_runner import (
+    EXIT_CONFIG,
+    GithubScriptError,
+    Runner,
+    call_json,
+    create_issue,
+    default_runner,
+    parse_args,
+    read_relationships,
+)
+from validate_issue import validate
+
+EXIT_OK = 0
+EXIT_INVALID = 1
+
+STEP0_Q3 = "Agents that hit this friction repeat the measured cost on every run until it is fixed."
+STEP0_Q5 = "The Measured cost and Evidence sections of this issue."
+_STEP0_HEADING = re.compile(r"^[ \t]{0,3}##[ \t]+Step 0(?![.\w])", re.MULTILINE | re.IGNORECASE)
+
+
+def _scope(args: argparse.Namespace) -> list[str]:
+    owner = ["--owner", args.owner] if args.owner else []
+    return [*owner, *(["--repo", args.repo] if args.repo else [])]
+
+
+def _create_args(args: argparse.Namespace, body: str, labels: list[str]) -> list[str]:
+    command = ["--title", args.title, "--body-file", args.body_file, "--source", args.source]
+    command += ["--labels", ",".join(labels)]
+    if not _STEP0_HEADING.search(body):
+        command += ["--blocked-by", STEP0_Q3, "--signal", STEP0_Q5]
+    return command + _scope(args)
+
+
+def _link(runner: Runner, args: argparse.Namespace, number: int) -> None:
+    """Set each requested native relationship on the new issue."""
+    wanted = [("blocked-by", n) for n in args.blocked_by]
+    wanted += [("parent", args.parent)] if args.parent else []
+    for relation, target in wanted:
+        link = ["--issue", str(number), "--relation", relation, "--target", str(target)]
+        call_json(runner, "set_issue_relationship.py", [*link, *_scope(args)])
+
+
+def missing_relations(runner: Runner, args: argparse.Namespace, number: int) -> list[str]:
+    """Read the relationships back and name each requested one that is absent.
+
+    Returns:
+        One label per missing relation, such as ``blocked-by #5`` or ``parent #9``.
+    """
+    found = read_relationships(runner, ["--issue", str(number), *_scope(args)])
+    blockers = {relation.number for relation in found.blocked_by}
+    missing = [f"blocked-by #{n}" for n in args.blocked_by if n not in blockers]
+    wrong_parent = args.parent and found.parent != args.parent
+    return missing + ([f"parent #{args.parent}"] if wrong_parent else [])
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="File a friction issue through the schema v1 gate."
+    )
+    parser.add_argument("--title", required=True)
+    parser.add_argument("--body-file", required=True)
+    parser.add_argument("--label", action="append", default=[], help="Extra label, repeatable")
+    parser.add_argument(
+        "--blocked-by", action="append", type=int, default=[], help="Issue number, repeatable"
+    )
+    parser.add_argument("--parent", type=int, default=0, help="Parent issue number")
+    parser.add_argument("--source", choices=("agent", "human"), default="agent")
+    parser.add_argument("--owner", default="")
+    parser.add_argument("--repo", default="")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Validate and print the plan; create nothing"
+    )
+    return parser
+
+
+def _file(runner: Runner, args: argparse.Namespace, body: str, labels: list[str]) -> int:
+    number = create_issue(runner, _create_args(args, body, labels))
+    try:
+        _link(runner, args, number)
+        missing = missing_relations(runner, args, number)
+    except GithubScriptError as exc:
+        print(json.dumps({"created": number, "error": str(exc)}))
+        return int(exc.code)
+    if missing:
+        error = "relationship missing after read-back"
+        print(json.dumps({"created": number, "error": error, "missing": missing}))
+        return EXIT_INVALID
+    parent = args.parent or None
+    print(
+        json.dumps(
+            {"created": number, "labels": labels, "blocked_by": args.blocked_by, "parent": parent}
+        )
+    )
+    return EXIT_OK
+
+
+def _file_or_report(runner: Runner, args: argparse.Namespace, body: str, labels: list[str]) -> int:
+    try:
+        return _file(runner, args, body, labels)
+    except GithubScriptError as exc:
+        print(str(exc), file=sys.stderr)
+        return int(exc.code)
+
+
+def _read_body(path: str) -> str | None:
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"cannot read body: {exc}", file=sys.stderr)
+        return None
+
+
+def main(argv: list[str] | None = None, runner: Runner = default_runner) -> int:
+    args: argparse.Namespace | int = parse_args(build_parser(), argv)
+    if isinstance(args, int):
+        return args
+    body = _read_body(args.body_file)
+    if body is None:
+        return EXIT_CONFIG
+    result = validate(body)
+    if not result.valid:
+        print(json.dumps({"created": None, "valid": False, "errors": result.errors}))
+        return EXIT_INVALID
+    labels = list(dict.fromkeys(label for label in [*args.label, *result.labels] if label))
+    if args.dry_run:
+        print(json.dumps({"created": None, "valid": True, "dry_run": True, "labels": labels}))
+        return EXIT_OK
+    return _file_or_report(runner, args, body, labels)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
