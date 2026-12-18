@@ -4,7 +4,7 @@
 # them out would separate each claim from its proof.
 id: ADR-072
 status: accepted
-date: 2026-12-17
+date: 2026-12-18
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -115,7 +115,7 @@ enough apart to be explicable by distance.
 ## Date
 
 2026-06-09. On 2026-12-17, corrected the ADR-064 references and aligned
-the dependency and Codex summaries with Decisions 3 and 5.
+the dependency and Codex summaries with Decisions 3 and 5. On 2026-12-18, moved one commit date onto the line of its commit hash.
 
 ## Distribution context
 
@@ -372,8 +372,8 @@ One such ending is `src/claude/.claude-plugin/plugin.json`.
   was mainly about remain unwritten. Retarget "commands" to "user-invocable
   skills" and the rest of this record stands.
 
-  **Cursor and Codex had different starting points.** At `c04f8a1ee6`
-  (2026-09-11), the repository had no tracked files under `.cursor/` or
+  **Cursor and Codex had different starting points.**
+  At `c04f8a1ee6` (2026-09-11), the repository had no tracked files under `.cursor/` or
   ending in `.mdc`. It had eleven tracked `AGENTS.md` guides. All eleven
   were outside `.claude/skills/`, the skill source directory in
   `templates/platforms/copilot-cli.yaml`.

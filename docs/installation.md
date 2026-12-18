@@ -284,8 +284,8 @@ What changes:
   `review`, `technical-writing`, `orphan-ref-validator`), the `spec` steps that start
   `adr-generator` and then `adr-review`, the `review` local axes, and the
   `architect` agent step that starts `adr-review`.
-- The list comes from `grep -rl 'Skill(skill=' src/claude`. At `9855c58d7d`
-  (2026-12-15) it finds 11 files. 9 of them hold a call step and 2 hold the
+- The list comes from `grep -rl 'Skill(skill=' src/claude`.
+  At `9855c58d7d` (2026-12-15) it finds 11 files. 9 of them hold a call step and 2 hold the
   string only in a comment. The call steps name 25 skills.
 - The refusal tells the model not to do the work another way. No run measured
   what the model does after a refusal. The text for `security-scan` on
