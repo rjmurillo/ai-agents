@@ -31,6 +31,7 @@ ADR-057's prompt-change scenarios answer a different question than the agent-vs-
 | `evals/skill-cases/<skill>/cases.json` | Draft test cases (prompt plus expected output, no grader) for `skillopt`, `skillify`, `skillforge`. Graders wait for an observed run | `src/claude/skills/skill-bootstrap/scripts/bootstrap_eval.py check` |
 | `evals/ci-cost-guidance/` | Base and after probes for CI cost guidance in the devops agent and the review devops axis (2026-12-04) | `claudex -p` probes (command in its README), `scripts/eval/eval-prompt-change.py` |
 | `evals/longitudinal-pilot/fixtures/` | Frozen five-task sequence, vendor-only vs vendor plus validated local context, with a stale-fact trap (#6993); live runs need an explicit `--ceiling-usd` | `scripts/eval/eval_longitudinal_pilot.py` |
+| `evals/who-drives/` | Five-condition "Who drives?" tasks (`no_skill`, `map`, `gps`, `agent_hybrid`, `pipeline_hybrid`; gold at `base_commit` `9b0da792a1`, 2026-12-17). Live runs need an explicit `--ceiling-usd` and refuse a set `ANTHROPIC_API_KEY` | `scripts/eval/eval_who_drives.py` |
 | `evals/agent-slimming-spike/reports/` | Legacy agent-slimming experiment outputs from 2026-04 | `scripts/eval/eval-agents.py`, `scripts/eval/eval-knowledge-integration.py` |
 
 A fixture in `evals/security-spike/fixtures/` MUST NOT duplicate a case in `evals/agents/security/` (source: `evals/_archive/agent-scenarios-v1/security-scenarios.json`) verbatim. Where prior public material is reused, it is paraphrased substantially and tagged `provenance: paraphrased-from-public` (REQ-004 AC-4).
