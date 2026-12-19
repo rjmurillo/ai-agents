@@ -67,6 +67,7 @@ def _stderr_tail(path: Path, label: str = "") -> None:
     except FileNotFoundError:
         return  # A queued gate may never have started.
     except OSError as error:
+        logger.debug("Cannot read interrupted worker stderr", exc_info=True)
         note(f"Cannot read interrupted worker stderr ({type(error).__name__}).")
         return
     if label and tail:
@@ -125,6 +126,7 @@ class PooledGate:
         try:
             run = self._deadline.read(self._future, self._name)
         except Exception as lost:
+            logger.debug("No worker result for %s", self._name, exc_info=True)
             # A stalled gate must fail, never start again in the caller.
             if self._deadline.expired:
                 if self._stderr is not None:
@@ -132,7 +134,6 @@ class PooledGate:
                         self._stderr, f"{self._name}: standard error of the stalled worker follows."
                     )
                 raise
-            logger.debug("Lost worker result for %s", self._name, exc_info=True)
             # A gate's own raise arrives as data in ``run.error``. A raise here
             # is the transport: the worker died, the pool was stopped, or a
             # result would not cross the process boundary. The gate has no

@@ -48,10 +48,12 @@ in sequence order. If a worker dies or cannot send the result,
 the main process runs that gate and prints a note. When the pool refuses
 a gate, it stops taking work. The main process runs the remaining gates.
 The summary JSON names each gate that ran in the main process for one of
-these reasons (`worker_pool`). `PRE_PR_POOL_DEBUG=1` also prints the
-traceback of each error that a pool module catches, on stderr. That
-includes a gate that raises in a worker, so its stderr then differs from
-a serial run.
+these reasons (`worker_pool`). `PRE_PR_POOL_DEBUG=1` also prints, on
+stderr, the traceback of an error for which `pre_pr_pool`,
+`pre_pr_pooled_gate` or `pre_pr_pool_worker` prints a note. It prints one
+too for a gate that raises in a worker, so that gate's stderr then differs
+from a serial run. The code that records and stops a worker's child
+processes prints no traceback.
 A worker captures both output streams, including writes by child
 processes. The caller replays the streams in gate order. Workers keep
 stderr in a file per submission. If a result times out, the caller prints

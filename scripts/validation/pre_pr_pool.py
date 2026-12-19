@@ -119,6 +119,7 @@ class GatePool:
                 target=self._drain, args=(done,), name="pre-pr-drain", daemon=True
             ).start()
         except (RuntimeError, OSError) as error:
+            logger.debug("Cannot start the shutdown thread", exc_info=True)
             self._executor.terminate_workers()
             note(f"--jobs: cannot start shutdown thread ({type(error).__name__}). Stopped workers.")
             return
@@ -261,6 +262,7 @@ def open_gate_pool(
                 initargs=(*_computed(worker_state), Path(directory)),
             )
         except (ValueError, OSError, NotImplementedError) as refused:
+            logger.debug("No worker pool on this platform", exc_info=True)
             note(
                 f"--jobs: no worker pool on this platform ({type(refused).__name__}: {refused}); "
                 "running the gates one at a time."

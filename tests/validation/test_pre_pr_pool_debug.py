@@ -1,8 +1,9 @@
 """``PRE_PR_POOL_DEBUG=1`` prints the pool's debug records; without it they stay silent.
 
-A pool module that turns an error into a fallback prints a one-line note and
-logs a debug record with the traceback (``pre_pr_pool_debug``). Before the
-switch existed nothing printed those records.
+Where ``pre_pr_pool``, ``pre_pr_pooled_gate`` or ``pre_pr_pool_worker`` catches
+an error and prints a note for it, it also logs a debug record with the
+traceback (``pre_pr_pool_debug``). Before the switch existed nothing printed
+those records.
 
 Coverage:
 
@@ -11,12 +12,14 @@ Coverage:
 - negative: with the variable unset, and with a value other than 1, the note
   is all that the run prints.
 - edge: a second call adds no second handler; the pool modules log to the one
-  logger that the switch covers.
+  logger that the switch covers; each handler that prints a note logs a record.
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
+import inspect
 import logging
 import os
 from typing import TYPE_CHECKING
@@ -101,6 +104,23 @@ def test_the_note_is_all_that_prints_without_the_switch(
     expect_equal(pre_pr_pool_debug.logger.handlers, [])
 
 
+@_POSIX
+def test_a_platform_that_refuses_a_pool_prints_its_traceback_with_the_switch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv(pre_pr_pool_debug.DEBUG_ENV, "1")
+    refuses = Mock(side_effect=NotImplementedError("too few semaphores"))
+    monkeypatch.setattr(pre_pr_pool, "ProcessPoolExecutor", refuses)
+
+    with pre_pr_pool.open_gate_pool(gates.REGISTRY, tmp_path, _ARGS, 2) as opened:
+        expect(opened is None, "Expected a serial run")
+
+    errors = capsys.readouterr().err
+    expect("NOTE: --jobs: no worker pool on this platform" in errors, f"No note in {errors!r}")
+    record = "DEBUG pre_pr_pool: No worker pool on this platform\nTraceback (most recent call"
+    expect(record in errors, f"No debug record with a traceback in {errors!r}")
+
+
 def test_a_worker_start_adds_the_handler_once(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(pre_pr_pool_debug.DEBUG_ENV, "1")
     # ``start_worker`` sets this variable; the fixture puts the old value back.
@@ -119,3 +139,16 @@ def test_the_pool_modules_log_to_the_logger_that_the_switch_covers() -> None:
             module.logger is pre_pr_pool_debug.logger,
             f"{module.__name__} logs to a logger that the switch does not cover",
         )
+
+
+def test_each_handler_that_prints_a_note_logs_a_debug_record() -> None:
+    for module in (pre_pr_pool, pre_pr_pool_worker, pre_pr_pooled_gate):
+        tree = ast.parse(inspect.getsource(module))
+        for handler in (node for node in ast.walk(tree) if isinstance(node, ast.ExceptHandler)):
+            calls = {
+                ast.unparse(node.func) for node in ast.walk(handler) if isinstance(node, ast.Call)
+            }
+            expect(
+                "note" not in calls or "logger.debug" in calls,
+                f"{module.__name__}:{handler.lineno} prints a note and logs no debug record",
+            )

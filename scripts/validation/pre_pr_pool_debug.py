@@ -1,17 +1,22 @@
 """``PRE_PR_POOL_DEBUG=1``: print the debug records of the gate pool on standard error.
 
-Where a pool module catches an error, it logs a debug record that holds the
-traceback. Most of those places turn the error into a fallback and print a
-one-line note. Two do not: a failed shutdown of the workers, and a gate that
-raises in a worker, whose error goes back to the caller as the gate's result.
+``pre_pr_pool``, ``pre_pr_pooled_gate`` and ``pre_pr_pool_worker`` log a debug
+record that holds the traceback where they catch an error and print a note
+for it. ``tests/validation/test_pre_pr_pool_debug.py`` fails for a handler in
+those modules that prints a note and logs no record. Some places log a record
+and print no note, for example a gate that raises in a worker, whose error
+goes back to the caller as the gate's result. The other pool modules log no
+record: the code that records and stops child processes passes over an OS
+error and goes on.
+
 Nothing shows a debug record by default. With the variable set to 1, the
 caller and each worker print the records too. A worker holds its gate's
 standard error, so its records arrive with that gate's output: a gate that
 raises in a worker then has a traceback in its standard error that the same
 gate does not have in a serial run.
 
-The pool modules get the one logger named here, so the one switch covers each
-record.
+The three modules get the one logger named here, so the one switch covers
+each record.
 """
 
 from __future__ import annotations
