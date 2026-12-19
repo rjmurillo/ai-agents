@@ -1,0 +1,82 @@
+"""Prepare bounded fleet-gateway hub queries from the private T3 capture."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Any
+
+from scripts.factory.router_capture import ROUTES
+from scripts.factory.router_report import LIVE_SINCE, hub_window
+
+# Return only window IDs and aggregate metrics. Keep native IDs in parameters.
+QUERY = """
+WITH windows AS (
+    SELECT tupleElement(w, 1) AS window_id,
+           tupleElement(w, 2) AS native,
+           tupleElement(w, 3) AS proxy_provider,
+           parseDateTime64BestEffort(tupleElement(w, 4), 6, 'UTC') AS start_at,
+           parseDateTime64BestEffort(tupleElement(w, 5), 6, 'UTC') AS finish_at
+    FROM (
+        SELECT arrayJoin(arrayZip(
+            {ids:Array(UInt32)}, {sessions:Array(String)}, {providers:Array(String)},
+            {starts:Array(String)}, {ends:Array(String)}
+        )) AS w
+    )
+)
+SELECT window_id, count() AS requests, uniqExact(file) AS files,
+       sum(input_tokens), sum(output_tokens), sum(cache_read_tokens),
+       sum(cache_write_tokens), sum(reasoning_tokens), countIf(is_error != 0),
+       groupUniqArray(32)(model), groupUniqArray(24)(effort)
+FROM hub.requests h INNER JOIN windows w
+  ON h.session_id = w.native AND h.provider = w.proxy_provider
+WHERE h.session_id IN {sessions:Array(String)} AND account != ''
+  AND ts >= {lo:DateTime64(6)} AND ts < {hi:DateTime64(6)}
+  AND ts >= start_at AND ts < finish_at
+GROUP BY window_id ORDER BY window_id LIMIT 250
+"""
+
+BATCH_SIZE = 160
+
+
+def hub_queries(capture: dict[str, Any]) -> list[dict[str, Any]]:
+    """Produce query parameters without a join by model or time alone."""
+    windows = [
+        (index, attempt)
+        for index, attempt in enumerate(capture["attempts"])
+        if hub_window(attempt, capture["before"])
+    ]
+    batches = []
+    for offset in range(0, len(windows), BATCH_SIZE):
+        batch = windows[offset : offset + BATCH_SIZE]
+        starts = [attempt["started"] for _, attempt in batch]
+        ends = [attempt["ended"] for _, attempt in batch]
+        batches.append(
+            {
+                "query": QUERY,
+                "params": {
+                    "ids": [index for index, _ in batch],
+                    "sessions": [attempt["session"] for _, attempt in batch],
+                    "providers": [ROUTES[attempt["provider"]] for _, attempt in batch],
+                    "starts": starts,
+                    "ends": ends,
+                    "lo": max(min(starts), LIVE_SINCE).replace("T", " ").removesuffix("Z"),
+                    "hi": max(ends).replace("T", " ").removesuffix("Z"),
+                },
+            }
+        )
+    return batches
+
+
+def main() -> None:
+    """Print one gateway call per line for the private export."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("capture", type=Path)
+    args = parser.parse_args()
+    for call in hub_queries(json.loads(args.capture.read_text(encoding="utf-8"))):
+        print(json.dumps(call))
+
+
+if __name__ == "__main__":
+    main()

@@ -15,7 +15,11 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    has no open blocker (exit 1). Take that finding out of `blocked`: it returns to normal
    handling. When the read fails (exit 3 or 4), retry the append as for any other
    external failure. Never drop a finding from `blocked` for that.
-2. Run the scoreboard here when live-check did not run this cycle (an aborted
+2. In T3, take the current cycle run's ID from
+   `t3_thread_read` (`thread.activeRunId` for this thread) and set `t3_run_id`
+   on the record. This ID joins the outcome to the run's recorded model and
+   effort. Omit the field when the runtime supplies no current run ID.
+   Run the scoreboard here when live-check did not run this cycle (an aborted
    cycle), so every record carries one.
 3. Run `uv run python scripts/factory/improvement_loop.py ledger --append <record.json>
    --claim-at <started_at>`, with the `started_at` that `claim` printed. An aborted
