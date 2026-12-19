@@ -14,6 +14,17 @@ if TYPE_CHECKING:
 UNCONFIRMED = "served model not confirmed by the provider log"
 
 
+def needs_provider_confirmation(run: Doc, served: Json) -> bool:
+    """Tell whether a still-eligible Codex attempt lacks matching provider model evidence."""
+    if run.get("harness") != "codex" or run.get("void") or run.get("timed_out"):
+        return False
+    return (
+        not isinstance(served, list)
+        or not served
+        or any(model != run.get("requested_model") for model in served)
+    )
+
+
 class Served(NamedTuple):
     """What the provider log holds for one session. `tokens` is None when it has no total."""
 
@@ -56,7 +67,7 @@ def _void_reason(record: Doc, served: Served) -> str | None:
     """
     facts = record["facts"]
     seen = list(dict.fromkeys([*(facts.get("served_models") or []), *served.models]))
-    unconfirmed = record.get("harness") == "codex" and not served.models
+    unconfirmed = record.get("harness") == "codex" and not seen
     causes = [
         (set(seen) - {record["requested_model"]}, f"foreign model: {seen}"),
         (
@@ -71,14 +82,15 @@ def _void_reason(record: Doc, served: Served) -> str | None:
     return next((reason for hit, reason in causes if hit), None)
 
 
-def confirm_models(runs: Path, served: Doc) -> list[str]:
+def confirm_models(runs: Path, served: Doc, *, finalize_missing: bool = False) -> list[str]:
     """Join attempts to the provider log by session id. Return the run ids that became void.
 
     An attempt is void when the stream or the log shows a model other than the
     requested one (compared as sets), or when it ended in an error and the log
     shows failed requests for the session. A Codex attempt is also void when the
-    log has no row for it: the Codex stream names no model, so the log is its
-    only proof. A timed out Codex attempt with no row stays as it is, because
+    log has no row for it and the operator explicitly finalizes the export. A late
+    row otherwise leaves the attempt waiting for confirmation and does not use a retry.
+    A timed out Codex attempt with no row stays as it is, because
     it is already not accepted. The log's token total, failed request count,
     and efforts are stored as `provider_tokens`, `provider_errors`, and
     `provider_efforts`. A record with no `facts` (a setup failure) is left alone.
@@ -90,17 +102,21 @@ def confirm_models(runs: Path, served: Doc) -> list[str]:
     changed = []
     for folder, record in load_records(runs):
         previous = record.get("void")
-        if (previous and previous != UNCONFIRMED) or "facts" not in record:
+        if "facts" not in record:
             continue
+        terminal = previous and previous != UNCONFIRMED
         entry = served_of(served.get(record["facts"].get("session") or ""))
-        if previous and not entry.models:
+        if previous and not entry.models and entry.tokens is None:
             continue
-        record["provider_tokens"] = entry.tokens
+        if entry.tokens is not None or "provider_tokens" not in record:
+            record["provider_tokens"] = entry.tokens
         record["provider_errors"] = entry.errors
         record["provider_efforts"] = entry.efforts
-        if record.get("harness") == "codex":
+        reason = previous if terminal else _void_reason(record, entry)
+        if reason == UNCONFIRMED and not finalize_missing:
+            continue
+        if not terminal and entry.models and record.get("harness") == "codex":
             record["facts"]["served_models"] = entry.models
-        reason = _void_reason(record, entry)
         record["void"] = reason
         if reason and reason != previous:
             changed.append(record["run_id"])

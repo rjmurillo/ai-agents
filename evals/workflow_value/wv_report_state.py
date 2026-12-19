@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, NamedTuple
 
 from . import wv_judge, wv_score, wv_score_gate
+from .wv_pipeline_models import needs_provider_confirmation
 
 if TYPE_CHECKING:
     from .wv_types import Doc
@@ -75,21 +76,12 @@ def run_state(rows: list[Doc], cfg: Doc, tasks: Doc) -> RunState:
     faults = sum(1 for run in scored if is_judge_fault(run))
     writable = tuple(str(run["run_id"]) for run in scored if wv_score_gate.run_writable_cost(run))
     unconfirmed = tuple(
-        str(run["run_id"]) for run in scored if is_frozen(cfg) and _needs_provider_confirmation(run)
+        str(run["run_id"])
+        for run in scored
+        if is_frozen(cfg) and needs_provider_confirmation(run, run.get("served_models"))
     )
     return RunState(
         len(expected), missing, faults, _void_filled(rows, expected, missing), writable, unconfirmed
-    )
-
-
-def _needs_provider_confirmation(run: Doc) -> bool:
-    if run["harness"] != "codex" or run.get("void") or run.get("timed_out"):
-        return False
-    served = run.get("served_models")
-    return (
-        not isinstance(served, list)
-        or not served
-        or any(model != run.get("requested_model") for model in served)
     )
 
 

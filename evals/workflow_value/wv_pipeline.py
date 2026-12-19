@@ -3,16 +3,12 @@
 Subcommands, each over one run folder written by `wv_run.py`:
 
   confirm-models  Join runs to a provider-log export by session id. A run that
-                  another model served, a run that ended in an error while the
-                  log shows failed requests, or a Codex run with no log row,
-                  becomes void in its `record.json`, so `wv_run.py run` reruns
-                  it. The log's token total, failed request count, and efforts
-                  are stored beside the CLI's own count. The export is a JSON
-                  object: session id to the list of model ids that served it,
-                  or to an object `{"models": [...], "tokens": N, "errors": N,
-                  "efforts": [...]}` (the last three keys are optional).
-  judge           Call the blind judge once for each scored attempt that has a
-                  deliverable and no `judge.json` yet, or a stored judge fault.
+                  another model served or a run error corroborated by failed
+                  requests voids the attempt. Missing Codex evidence stays pending
+                  unless the operator passes `--finalize-missing`. The export maps
+                  session IDs to models and optional tokens, errors, and efforts.
+  judge           Judge eligible deliverables with no result or a stored fault.
+                  Frozen Codex attempts wait for provider confirmation.
   rows            Write `runs.jsonl`: one compact row per attempt, with the
                   acceptance result. A scored attempt with no `judge.json`
                   gets the fault `not judged: no judge.json`, and the command
@@ -59,6 +55,7 @@ from . import (
     wv_arms,
     wv_calibrate,
     wv_fixture,
+    wv_freeze,
     wv_judge,
     wv_pipeline_models,
     wv_pipeline_rows,
@@ -203,14 +200,18 @@ def judge_one(
 
 
 def run_judge(runs: Path, tasks: Doc, cfg: Doc, workers: int) -> int:
-    """Judge every attempt that has no result yet or a stored fault.
+    """Judge eligible attempts with no result or a stored fault.
 
     Returns:
-        The count of scored attempts whose `judge.json` is missing or holds a fault
-        after this pass, new or stored.
+        The count of scored attempts that still lack a successful result.
     """
     todo = []
     for folder, record in load_records(runs):
+        models = (record.get("facts") or {}).get("served_models")
+        if cfg.get("status") == "frozen" and wv_pipeline_models.needs_provider_confirmation(
+            record, models
+        ):
+            continue
         stored = stored_judge(folder)
         if not record.get("void") and (stored is None or has_fault(stored)):
             todo.append((folder, record))
@@ -257,6 +258,7 @@ def main(argv: list[str] | None = None) -> int:
         cmd.add_argument("--runs", type=Path, required=True)
         cmd.add_argument("--protocol", type=Path, default=HERE / "protocol.json")
     sub.choices["confirm-models"].add_argument("--served", type=Path, required=True)
+    sub.choices["confirm-models"].add_argument("--finalize-missing", action="store_true")
     sub.choices["judge"].add_argument("--workers", type=int, default=4)
     sub.choices["calibrate"].add_argument("--workers", type=int, default=4)
     sub.choices["rows"].add_argument("--out", type=Path, required=True)
@@ -264,16 +266,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "spread":
         return spread_main(args)
     tasks = json.loads((HERE / "tasks.json").read_text(encoding="utf-8"))
-    cfg = json.loads(args.protocol.read_text(encoding="utf-8"))
+    cfg, protocol_sha256 = wv_freeze.read_protocol(args.protocol)
     if args.cmd != "calibrate":
         records = [record for _, record in load_records(args.runs)]
-        problems = row_protocol_problems("attempts", records, args.protocol, cfg)
+        problems = row_protocol_problems("attempts", records, protocol_sha256, cfg)
         if problems:
             print(f"error: {problems[0]}", file=sys.stderr)
             return 2
     if args.cmd == "confirm-models":
         served = json.loads(args.served.read_text(encoding="utf-8"))
-        changed = confirm_models(args.runs, served)
+        changed = confirm_models(args.runs, served, finalize_missing=args.finalize_missing)
         print(f"{len(changed)} attempts became void")
         return 1 if changed else 0
     if args.cmd in {"judge", "calibrate"}:

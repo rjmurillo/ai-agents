@@ -64,7 +64,7 @@ def test_start_refuses_an_out_path_that_matches_the_isolation_regex(run_env: Jso
 
 def test_start_prints_each_freeze_problem(run_env: Json, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(wv_attempts, "check_versions", lambda _cfg, _harnesses: [])
-    monkeypatch.setattr(wv_freeze, "stamp", lambda *_a: ["a: changed", "b: missing"])
+    monkeypatch.setattr(wv_freeze, "stamp", lambda *_a, **_kw: ["a: changed", "b: missing"])
     verify_equal(
         wv_attempts.start_errors(_paths(run_env), CFG, ["claude"]), ["a: changed", "b: missing"]
     )

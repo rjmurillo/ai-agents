@@ -60,14 +60,14 @@ def test_confirm_models_exits_1_when_any_attempt_became_void(
 ) -> None:
     seen: list[Json] = []
 
-    def confirm(runs: Path, served: Json) -> list[str]:
-        seen.append((runs, served))
+    def confirm(runs: Path, served: Json, *, finalize_missing: bool) -> list[str]:
+        seen.append((runs, served, finalize_missing))
         return changed
 
     monkeypatch.setattr(wv_pipeline, "confirm_models", confirm)
     argv = ["confirm-models", "--runs", str(tmp_path), "--served", str(_served(tmp_path))]
     verify_equal(wv_pipeline.main(argv), code)
-    verify_equal(seen, [(tmp_path, {"s1": ["m1"]})])
+    verify_equal(seen, [(tmp_path, {"s1": ["m1"]}, False)])
     verify_equal(capsys.readouterr().out, f"{len(changed)} attempts became void\n")
 
 

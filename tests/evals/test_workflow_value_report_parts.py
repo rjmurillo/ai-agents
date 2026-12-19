@@ -232,8 +232,7 @@ def test_an_interrupted_replacement_withholds_the_index_and_recovers_stale_parts
 ) -> None:
     report = tmp_path / "report.md"
     retired = tmp_path / "retired.md"
-    report.write_text("# Old\n\n## Parts\n\n- [retired.md](retired.md): part\n", encoding="utf-8")
-    retired.write_text("old verdict", encoding="utf-8")
+    wv_report_publish.publish(tmp_path, {"report.md": "# Old\n", "retired.md": "old verdict"})
     unlink = Path.unlink
 
     def interrupt(path: Path, *, missing_ok: bool = False) -> None:
@@ -242,12 +241,20 @@ def test_an_interrupted_replacement_withholds_the_index_and_recovers_stale_parts
             raise OSError(msg)
         unlink(path, missing_ok=missing_ok)
 
-    cfg: Doc = {"harnesses": {"codex": {}}}
     with monkeypatch.context() as patch:
         patch.setattr(Path, "unlink", interrupt)
         with pytest.raises(OSError, match="interrupted removal"):
-            wv_report_publish.publish(tmp_path, cfg, {"report.md": "withheld"})
+            wv_report_publish.publish(tmp_path, {"report.md": "withheld"})
     verify(not report.exists())
-    wv_report_publish.publish(tmp_path, cfg, {"report.md": "withheld"})
+    wv_report_publish.publish(tmp_path, {"report.md": "withheld"})
     verify_equal(list(tmp_path.iterdir()), [report])
-    verify_equal(report.read_text(encoding="utf-8"), "withheld")
+    verify_equal(report.read_text(encoding="utf-8").splitlines()[-1], "withheld")
+
+
+def test_report_prose_does_not_mark_other_files_for_removal(tmp_path: Path) -> None:
+    other = tmp_path / "registration.md"
+    other.write_text("keep", encoding="utf-8")
+    old = {"report.md": "# Old\n\n## Parts\n\n- [registration.md](registration.md): prose\n"}
+    wv_report_publish.publish(tmp_path, old)
+    wv_report_publish.publish(tmp_path, {"report.md": "# New\n"})
+    verify_equal(other.read_text(encoding="utf-8"), "keep")

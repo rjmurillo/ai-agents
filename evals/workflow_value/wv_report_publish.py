@@ -2,42 +2,78 @@
 
 from __future__ import annotations
 
+import fcntl
+import json
+import os
 import re
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .forge.atomic import atomic_write
+
 if TYPE_CHECKING:
-    from .wv_types import Doc
+    from collections.abc import Iterable
 
 SPLITS_FILE, RECORD_FILE, REPORT_FILE = "splits.md", "record.md", "report.md"
-PART_LINK = re.compile(r"- \[(?P<name>[\w.-]+\.md)\]\((?P=name)\): ")
+PART_NAME = re.compile(r"[\w-]+\.md")
+INVENTORY_PREFIX = "<!-- wv-report-parts "
+INVENTORY_SUFFIX = " -->"
+LEGACY_PARTS = frozenset({SPLITS_FILE, RECORD_FILE, "claude.md", "codex.md"})
+
+
+def _part_names(names: Iterable[str]) -> set[str]:
+    parts = set(names) - {REPORT_FILE}
+    if any(not PART_NAME.fullmatch(name) for name in parts):
+        msg = "report part names must be Markdown basenames"
+        raise ValueError(msg)
+    return parts
 
 
 def _previous_parts(index: Path) -> set[str]:
     if not index.is_file():
         return set()
-    section = index.read_text(encoding="utf-8").partition("\n## Parts\n")[2].strip()
-    links = section.split("\n\n", 1)[0]
-    return {match["name"] for line in links.splitlines() if (match := PART_LINK.match(line))}
+    with index.open(encoding="utf-8") as stream:
+        line = stream.readline().rstrip("\n")
+    if line.startswith(INVENTORY_PREFIX) and line.endswith(INVENTORY_SUFFIX):
+        return _part_names(json.loads(line[len(INVENTORY_PREFIX) : -len(INVENTORY_SUFFIX)]))
+    return set(LEGACY_PARTS)
 
 
-def publish(out: Path, cfg: Doc, files: dict[str, str]) -> None:
-    """Stage the parts, then publish the index once its parts and removals are in place."""
+def publish(out: Path, files: dict[str, str], csv: tuple[Path, str] | None = None) -> None:
+    """Serialize writers and publish the index once its parts and removals are in place."""
     out.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(out, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        _publish(out, files, csv)
+    finally:
+        os.close(descriptor)
+
+
+def _publish(out: Path, files: dict[str, str], csv: tuple[Path, str] | None) -> None:
     index = out / REPORT_FILE
-    previous = out / ".report.md.previous"
-    owned = {SPLITS_FILE, RECORD_FILE, *(f"{key}.md" for key in cfg["harnesses"])}
-    owned |= _previous_parts(index) | _previous_parts(previous)
+    pending = out / ".report-parts.pending"
+    parts = _part_names(files)
+    owned = _previous_parts(index)
+    if pending.is_file():
+        owned |= _part_names(json.loads(pending.read_text(encoding="utf-8")))
+    inventory = json.dumps(sorted(parts))
     with tempfile.TemporaryDirectory(prefix=".report-", dir=out) as staging:
         staged = Path(staging)
-        for name, body in files.items():
-            (staged / name).write_text(body, encoding="utf-8")
-        if index.is_file():
-            index.replace(previous)
-        for name in sorted(owned - files.keys()):
+        for name in parts:
+            (staged / name).write_text(files[name], encoding="utf-8")
+        body = f"{INVENTORY_PREFIX}{inventory}{INVENTORY_SUFFIX}\n{files[REPORT_FILE]}"
+        (staged / REPORT_FILE).write_text(body, encoding="utf-8")
+        atomic_write(pending, json.dumps(sorted(owned | parts)))
+        index.unlink(missing_ok=True)
+        if csv is not None:
+            path, text = csv
+            path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write(path, text)
+        for name in sorted(owned - parts):
             (out / name).unlink(missing_ok=True)
-        for name in files.keys() - {REPORT_FILE}:
+        for name in parts:
             (staged / name).replace(out / name)
         (staged / REPORT_FILE).replace(index)
-        previous.unlink(missing_ok=True)
+        pending.unlink()

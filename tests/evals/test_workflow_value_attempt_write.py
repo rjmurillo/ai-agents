@@ -3,21 +3,23 @@
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 import pytest
 
-from evals.workflow_value import wv_attempts, wv_budget, wv_run, wv_run_exec
+from evals.workflow_value import wv_attempts, wv_budget, wv_forge_server, wv_run, wv_run_exec
 from evals.workflow_value.forge import proc
 from evals.workflow_value.forge.atomic import atomic_write
 from evals.workflow_value.forge.proc import CommandResult
-from evals.workflow_value.wv_run_exec import Execution
+from evals.workflow_value.wv_run_exec import LAUNCH_PENDING, Execution
 from evals.workflow_value.wv_types import HarnessError
 from tests.evals.test_workflow_value_attempt_stage import SLOT, _attempt, state
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
     from evals.workflow_value.wv_types import Json
@@ -50,6 +52,7 @@ def test_a_failed_write_of_the_record_is_an_observer_fault_and_not_an_infra_atte
 
 def _timed_out_execute(monkeypatch: pytest.MonkeyPatch) -> None:
     def execute(*args: Json) -> Execution:
+        (args[3] / LAUNCH_PENDING).touch()
         (args[3] / "stream.jsonl").write_text("", encoding="utf-8")
         return Execution(None, timed_out=True, seconds=1800.0)
 
@@ -127,18 +130,28 @@ def test_a_failed_write_of_a_setup_failure_record_is_charged_to_no_infra_budget(
     verify_equal(wv_budget.is_infra(record["void"]), expected=False)
 
 
-def test_capture_write_failure_keeps_the_completed_process_exit(
-    state: Json, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("failure", ["capture", "teardown"])
+def test_failure_after_completion_preserves_the_process_state(
+    state: Json, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
     folder = state["out"] / f"{SLOT.name()}-a1"
 
     def completed(*_args: Json, **_kwargs: Json) -> CommandResult:
-        (folder / "stderr.txt").mkdir()
+        if failure == "capture":
+            (folder / "stderr.txt").mkdir()
         return CommandResult(["x"], 7, "", "")
+
+    @contextmanager
+    def teardown(_forge: Json) -> Iterator[None]:
+        yield
+        msg = "forge cleanup failed"
+        raise OSError(msg)
 
     def execute(*args: Json) -> Execution:
         with monkeypatch.context() as patch:
             patch.setattr(proc, "run", completed)
+            if failure == "teardown":
+                patch.setattr(wv_forge_server, "serve", teardown)
             return wv_run_exec.execute(*args)
 
     monkeypatch.setattr(wv_run, "execute", execute)
@@ -146,6 +159,7 @@ def test_capture_write_failure_keeps_the_completed_process_exit(
     verify(record["void"].startswith(wv_attempts.RAISED_AFTER_RUN))
     verify_equal(wv_budget.is_infra(record["void"]), expected=False)
     verify_equal((record["exit_code"], record["timed_out"]), (7, False))
+    verify_equal(record["facts"]["model_events"], 1)
     saved = json.loads((folder / "record.json").read_text("utf-8"))
     verify_equal(saved, record)
 

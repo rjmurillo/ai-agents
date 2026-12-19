@@ -55,6 +55,7 @@ class StartPaths(NamedTuple):
     out: Path
     cache: Path
     protocol: Path
+    protocol_sha256: str | None = None
 
 
 def utc_now() -> str:
@@ -269,4 +270,6 @@ def start_errors(paths: StartPaths, cfg: Doc, harnesses: list[str]) -> list[str]
         return [f"the run folder {paths.out} matches the isolation pattern; pick another folder"]
     if endpoint := wv_relay.endpoint_errors():
         return endpoint
-    return check_versions(cfg, harnesses) or wv_freeze.stamp(paths.out, paths.protocol, paths.repo)
+    return check_versions(cfg, harnesses) or wv_freeze.stamp(
+        paths.out, paths.protocol, paths.repo, expected_sha=paths.protocol_sha256
+    )

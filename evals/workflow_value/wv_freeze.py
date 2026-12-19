@@ -78,7 +78,17 @@ def sha256_file(path: Path) -> str:
     Returns:
         The hex digest.
     """
-    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    return _sha256_bytes(path.read_bytes())
+
+
+def _sha256_bytes(raw: bytes) -> str:
+    return hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()
+
+
+def read_protocol(path: Path) -> tuple[Doc, str]:
+    """Parse and hash the same snapshot of a protocol file."""
+    raw = path.read_bytes()
+    return json.loads(raw.decode("utf-8")), _sha256_bytes(raw)
 
 
 def manifest(repo: Path) -> dict[str, str]:
@@ -164,9 +174,13 @@ def _builder_problems(frozen: Doc, repo: Path) -> list[str]:
 
 
 def freeze_identity(protocol: Path, repo: Path) -> Doc:
-    cfg = json.loads(protocol.read_text(encoding="utf-8"))
+    cfg, sha = read_protocol(protocol)
+    return _identity(cfg, sha, repo)
+
+
+def _identity(cfg: Doc, sha: str, repo: Path) -> Doc:
     return {
-        "protocol_sha256": sha256_file(protocol),
+        "protocol_sha256": sha,
         "manifest_digest": digest(manifest(repo)),
         "lean_builder_sha256": sha256_file(repo / LEAN_BUILDER),
         "arm_commit": cfg.get("arm_commit"),
@@ -174,24 +188,22 @@ def freeze_identity(protocol: Path, repo: Path) -> Doc:
     }
 
 
-def stamp(out: Path, protocol: Path, repo: Path) -> list[str]:
+def stamp(out: Path, protocol: Path, repo: Path, *, expected_sha: str | None = None) -> list[str]:
     """Bind the run folder `out` to one protocol and one set of frozen files.
 
-    The first call writes `experiment.json`. Each later call compares the
-    protocol hash, the manifest digest, and the hash of the lean builder with
-    it, so a resumed run cannot mix attempts of two protocols. The manifest
-    covers the command runner. The lean builder must equal its stored hash too,
-    which `problems` checks. A missing lean builder is a problem line, whatever
-    the status. Each call with no problem appends one line to `invocations.jsonl`.
+    The first call claims `experiment.json`. Later starts must match the recorded
+    protocol, manifest, and lean builder. Successful starts append to `invocations.jsonl`.
 
     Returns:
         One line per problem. An empty list means the run can start.
     """
-    cfg = json.loads(protocol.read_text(encoding="utf-8"))
+    cfg, sha = read_protocol(protocol)
+    if expected_sha is not None and sha != expected_sha:
+        return ["the protocol changed after the slot plan was built"]
     found = problems(cfg, repo)
     if not (repo / LEAN_BUILDER).is_file():
         return [*dict.fromkeys([*found, f"{LEAN_BUILDER}: missing"])]
-    now = freeze_identity(protocol, repo)
+    now = _identity(cfg, sha, repo)
     record = out / EXPERIMENT
     if record.is_file():
         found += _mismatches(json.loads(record.read_text(encoding="utf-8")), now)

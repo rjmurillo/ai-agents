@@ -105,6 +105,7 @@ def test_a_raise_after_the_model_ran_is_an_observer_fault_and_not_an_infra_attem
     record = _attempt(state)
     verify(record["void"].startswith("observer fault: the harness raised after the run: Value"))
     verify_equal(wv_budget.is_infra(record["void"]), expected=False)
+    verify_equal(record.get("facts", {}).get("model_events"), 1 if where == "observe" else None)
     saved = json.loads((state["out"] / f"{SLOT.name()}-a1" / "record.json").read_text("utf-8"))
     verify_equal(saved, record)
     verify(wv_budget.slot_finished([record] * 3, CFG))
@@ -135,7 +136,7 @@ def test_a_failed_version_check_does_not_stamp_the_run_folder(
     monkeypatch.setattr(wv_arms, "check_hidden", lambda _paths: None)
     monkeypatch.setattr(wv_attempts, "check_versions", lambda _cfg, _h: ["claude is 9.9.9"])
 
-    def stamp(*_args: Json) -> list[str]:
+    def stamp(*_args: Json, **_kwargs: Json) -> list[str]:
         calls.append("stamp")
         return []
 

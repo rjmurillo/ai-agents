@@ -30,11 +30,11 @@ SHORT = 12
 
 
 class InputPaths(NamedTuple):
-    """The task, splits, and protocol sources used to read one set of rows."""
+    """The task and splits files and the hash of the protocol snapshot."""
 
     tasks: Path
     splits: Path | None
-    protocol: Path
+    protocol_sha256: str
 
 
 def freeze_problems(label: str, cfg: Doc, tasks_path: Path, splits_path: Path | None) -> list[str]:
@@ -118,7 +118,7 @@ def input_problems(
     """
     return (
         freeze_problems(label, cfg, paths.tasks, paths.splits)
-        or row_protocol_problems(label, rows, paths.protocol, cfg)
+        or row_protocol_problems(label, rows, paths.protocol_sha256, cfg)
         or model_problems(label, rows, cfg)
         or slot_problems(label, rows, cfg, tasks)
     )

@@ -126,11 +126,11 @@ def _load_run(spec: str, args: argparse.Namespace, tasks: Doc, splits: Doc) -> R
     """
     label, rows_path, protocol_path, freeze = split_spec(spec, RUN_FIELDS, "--run")
     rows = load_rows(Path(rows_path))
-    cfg = json.loads(Path(protocol_path).read_text(encoding="utf-8"))
+    cfg, protocol_sha256 = wv_freeze.read_protocol(Path(protocol_path))
     if not is_frozen(cfg):
         msg = f"run {label!r}: the protocol is not frozen, so the run is a pilot"
         raise ValueError(msg)
-    inputs = InputPaths(args.tasks, args.splits, Path(protocol_path))
+    inputs = InputPaths(args.tasks, args.splits, protocol_sha256)
     problems = input_problems(label, rows, cfg, tasks, inputs)
     if problems:
         raise ValueError("\nerror: ".join(problems))

@@ -48,12 +48,11 @@ def load_records(runs: Path) -> list[tuple[Path, Doc]]:
     return found
 
 
-def row_protocol_problems(label: str, rows: list[Doc], protocol: Path, cfg: Doc) -> list[str]:
+def row_protocol_problems(label: str, rows: list[Doc], expected: str, cfg: Doc) -> list[str]:
     """Check one protocol identity across the rows, including the older report format."""
     required = wv_freeze.ROW_PROTOCOL_BINDING in (cfg.get("frozen") or {})
     if not required and not any(row.get("protocol_sha256") for row in rows):
         return []
-    expected = wv_freeze.sha256_file(protocol)
     wrong = [str(row["run_id"]) for row in rows if row.get("protocol_sha256") != expected]
     names = ", ".join(wrong[:5])
     detail = f"{label}: {len(wrong)} rows lack the selected protocol hash. First run IDs: {names}"

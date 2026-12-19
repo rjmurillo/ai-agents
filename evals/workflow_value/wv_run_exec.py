@@ -9,17 +9,21 @@ from __future__ import annotations
 
 import re
 import time
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, NamedTuple
 
 from . import wv_arms, wv_capture, wv_forge_server, wv_relay
 from .forge import proc
+from .wv_types import HarnessError
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
     from pathlib import Path
 
     from .wv_run_plan import Slot
     from .wv_types import Doc
+
+LAUNCH_PENDING = "launch.pending"
 
 
 class Execution(NamedTuple):
@@ -30,12 +34,23 @@ class Execution(NamedTuple):
     seconds: float
 
 
-class CaptureWriteError(OSError):
-    """Saving output failed after the model process finished."""
+class CompletedRunError(OSError):
+    """Output capture or cleanup failed after the model process finished."""
 
-    def __init__(self, execution: Execution, error: OSError) -> None:
+    def __init__(self, execution: Execution, error: OSError | HarnessError) -> None:
         super().__init__(str(error))
         self.execution = execution
+
+
+@contextmanager
+def _services(launch: wv_arms.Launch) -> Iterator[None]:
+    try:
+        with wv_relay.serve(launch.relay), wv_forge_server.serve(launch.forge):
+            yield
+    finally:
+        # Covers a relay that fails to start before the forge opens.
+        if launch.forge is not None:
+            wv_forge_server.discard(launch.forge)
 
 
 def execute(launch: wv_arms.Launch, cwd: Path, timeout: float, folder: Path) -> Execution:
@@ -49,27 +64,31 @@ def execute(launch: wv_arms.Launch, cwd: Path, timeout: float, folder: Path) -> 
         The exit code (None on timeout), whether it timed out, and the wall seconds.
 
     Raises:
-        CaptureWriteError: The model process ended, but a capture file could not be written.
+        HarnessError: A required service failed before the process completed.
+        OSError: The launch or its setup failed before the process completed.
+        CompletedRunError: The model process ended before capture or cleanup failed.
     """
     started = time.monotonic()
+    done = None
+    error = None
     try:
-        with wv_relay.serve(launch.relay), wv_forge_server.serve(launch.forge):
+        with _services(launch):
+            (folder / LAUNCH_PENDING).touch()
             done = proc.run(
                 launch.argv, cwd, launch.env, limit=int(timeout), stdin_text=launch.stdin or ""
             )
-    finally:
-        # Idempotent. It covers a relay that fails to start before the forge server opens.
-        if launch.forge is not None:
-            wv_forge_server.discard(launch.forge)
+            (folder / "stream.jsonl").write_text(done.stdout, encoding="utf-8")
+            (folder / "stderr.txt").write_text(done.stderr, encoding="utf-8")
+    except (OSError, HarnessError) as exc:
+        if done is None:
+            raise
+        error = exc
     seconds = round(time.monotonic() - started, 1)
     # The limit stopped the run only when its exit code and the clock both say so.
     timed_out = proc.timed_out(done) and seconds >= int(timeout)
     execution = Execution(None if timed_out else done.returncode, timed_out, seconds)
-    try:
-        (folder / "stream.jsonl").write_text(done.stdout, encoding="utf-8")
-        (folder / "stderr.txt").write_text(done.stderr, encoding="utf-8")
-    except OSError as exc:
-        raise CaptureWriteError(execution, exc) from exc
+    if error is not None:
+        raise CompletedRunError(execution, error) from error
     return execution
 
 

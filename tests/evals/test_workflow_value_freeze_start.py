@@ -7,6 +7,7 @@ start path of `wv_run.main`, with the version and hidden-home checks patched.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_arms, wv_attempts, wv_freeze, wv_run, wv_run_start
@@ -23,8 +24,6 @@ from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     import pytest
 
     from evals.workflow_value.wv_types import Doc, Json
@@ -76,6 +75,27 @@ def test_a_missing_bash_runner_file_is_no_start_problem(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     verify(not (repo / "tests" / "bash_runner.py").exists())
     verify_equal(wv_freeze.stamp(tmp_path / "runs", _protocol(repo), repo), [])
+
+
+def test_start_refuses_a_protocol_replaced_after_planning(
+    run_env: Json, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo(run_env["out"].parent)
+    built: list[str] = []
+    argv = _start(run_env, monkeypatch, repo, built)
+    protocol = Path(argv[argv.index("--protocol") + 1])
+
+    def change(*_args: Json) -> list[str]:
+        cfg = _load_json(protocol)
+        cfg["timeout_s"] = 60
+        protocol.write_text(json.dumps(cfg), encoding="utf-8")
+        return []
+
+    monkeypatch.setattr(wv_attempts, "check_versions", change)
+    verify_equal(wv_run.main(argv), 2)
+    verify("protocol changed after the slot plan was built" in capsys.readouterr().err)
+    verify_equal(built, [])
+    verify(not (run_env["out"] / wv_freeze.EXPERIMENT).exists())
 
 
 def test_a_frozen_protocol_reports_a_missing_builder_once(tmp_path: Path) -> None:

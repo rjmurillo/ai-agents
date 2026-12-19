@@ -140,7 +140,9 @@ def start(
     Returns:
         The assets, or None when a check failed.
     """
-    paths = wv_attempts.StartPaths(REPO, args.out, args.cache, args.protocol)
+    paths = wv_attempts.StartPaths(
+        REPO, args.out, args.cache, args.protocol, getattr(args, "protocol_sha256", None)
+    )
     harnesses = sorted({s.harness for s in slots})
     errors = plan_errors(args, slots, tasks) or wv_attempts.start_errors(paths, cfg, harnesses)
     assets = None

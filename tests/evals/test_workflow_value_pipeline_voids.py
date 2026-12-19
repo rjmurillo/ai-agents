@@ -28,7 +28,9 @@ from tests.evals.workflow_value_pipeline_support import CODEX, GOOD, MODEL, TRAC
 def _confirm(tmp_path: Path, record: Doc, entry: Json) -> tuple[list[str], Doc]:
     runs = tmp_path / "runs"
     _put(runs, "r", record)
-    changed = pipe.confirm_models(runs, {"s-r": entry} if entry is not None else {})
+    changed = pipe.confirm_models(
+        runs, {"s-r": entry} if entry is not None else {}, finalize_missing=True
+    )
     return changed, json.loads((runs / "r" / "record.json").read_text(encoding="utf-8"))
 
 
@@ -74,13 +76,18 @@ def test_an_error_alone_or_failed_requests_alone_is_scored(
     verify_equal((got["provider_errors"], got["provider_efforts"]), (errors or 0, []))
 
 
+def _unconfirmed_codex(**over: Json) -> Doc:
+    record = _scored("r", harness="codex", requested_model=CODEX, **over)
+    record["facts"]["served_models"] = []
+    return record
+
+
 def test_a_codex_attempt_with_no_row_is_void_unless_it_timed_out(tmp_path: Path) -> None:
-    codex = {"harness": "codex", "requested_model": CODEX}
-    changed, got = _confirm(tmp_path / "a", _scored("r", **codex), None)
+    changed, got = _confirm(tmp_path / "a", _unconfirmed_codex(), None)
     verify_equal((changed, got["void"]), (["r"], "served model not confirmed by the provider log"))
-    changed, got = _confirm(tmp_path / "b", _scored("r", timed_out=True, **codex), None)
+    changed, got = _confirm(tmp_path / "b", _unconfirmed_codex(timed_out=True), None)
     verify_equal((changed, got["void"]), ([], None))
-    changed, got = _confirm(tmp_path / "c", _scored("r", **codex), {"models": [CODEX]})
+    changed, got = _confirm(tmp_path / "c", _unconfirmed_codex(), {"models": [CODEX]})
     verify_equal((changed, got["facts"]["served_models"]), ([], [CODEX]))
 
 
@@ -96,9 +103,12 @@ def test_a_record_with_no_facts_passes_through_untouched(tmp_path: Path) -> None
 
 
 def test_a_later_provider_export_can_confirm_a_previously_missing_model(tmp_path: Path) -> None:
-    record = _scored("r", harness="codex", requested_model=CODEX)
+    record = _unconfirmed_codex()
     folder = _put(tmp_path, "r", record)
-    verify_equal(pipe.confirm_models(tmp_path, {}), ["r"])
+    before = (folder / "record.json").read_bytes()
+    verify_equal(pipe.confirm_models(tmp_path, {}), [])
+    verify_equal((folder / "record.json").read_bytes(), before)
+    verify_equal(pipe.confirm_models(tmp_path, {}, finalize_missing=True), ["r"])
     verify_equal(pipe.confirm_models(tmp_path, {}), [])
     verify_equal(pipe.confirm_models(tmp_path, {"s-r": {"models": [CODEX], "tokens": 42}}), [])
     saved = json.loads((folder / "record.json").read_text(encoding="utf-8"))
@@ -106,6 +116,35 @@ def test_a_later_provider_export_can_confirm_a_previously_missing_model(tmp_path
         (saved["void"], saved["facts"]["served_models"], saved["provider_tokens"]),
         (None, [CODEX], 42),
     )
+
+
+def test_provider_usage_is_retained_without_reversing_an_observer_fault(tmp_path: Path) -> None:
+    fault = "observer fault: stderr write failed"
+    record = _scored("r", harness="codex", requested_model=CODEX, void=fault)
+    changed, saved = _confirm(tmp_path, record, {"models": [CODEX], "tokens": 42})
+    verify_equal(changed, [])
+    verify_equal((saved["void"], saved["provider_tokens"]), (fault, 42))
+
+
+@pytest.mark.parametrize("harness", ["claude", "codex"])
+def test_a_partial_export_keeps_previous_provider_usage(tmp_path: Path, harness: str) -> None:
+    model = CODEX if harness == "codex" else MODEL
+    record = _scored("r", harness=harness, requested_model=model, provider_tokens=42)
+    record["facts"]["served_models"] = [model]
+    changed, saved = _confirm(tmp_path, record, None)
+    verify_equal((changed, saved["void"], saved["provider_tokens"]), ([], None, 42))
+
+
+def test_judge_waits_for_a_frozen_codex_attempts_provider_evidence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unexpected(*_args: Json) -> Doc:
+        pytest.fail("an unconfirmed attempt must not call the judge")
+
+    folder = _put(tmp_path, "r", _unconfirmed_codex())
+    monkeypatch.setattr(pipe, "judge_one", unexpected)
+    verify_equal(pipe.run_judge(tmp_path, TRACKS, {"status": "frozen"}, 1), 1)
+    verify(not (folder / "judge.json").exists())
 
 
 def test_build_row_and_write_rows_turn_a_setup_failure_into_a_void_row(tmp_path: Path) -> None:

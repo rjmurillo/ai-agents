@@ -53,7 +53,7 @@ from . import (
 )
 from .forge.atomic import atomic_write
 from .wv_isolation_probe import check_start as check_isolation
-from .wv_run_exec import CaptureWriteError, arm_asserts, execute, isolation_hit
+from .wv_run_exec import LAUNCH_PENDING, CompletedRunError, arm_asserts, execute, isolation_hit
 from .wv_run_ident import identity, make_sandbox, opaque_name
 from .wv_run_launch import jailed_launch
 from .wv_run_plan import RunConfig, Slot, plan_slots
@@ -67,7 +67,6 @@ HERE = wv_observe.HERE
 REPO = wv_observe.REPO
 BREAKER = 3
 INTERRUPTED = 130
-LAUNCH_PENDING = "launch.pending"
 load_json = wv_observe.load_json
 # The helpers of the split modules stay reachable here, where callers and tests look them up.
 __all__ = [
@@ -95,7 +94,7 @@ class _Ran(NamedTuple):
     launch: wv_arms.Launch
     sandbox: wv_fixture.Sandbox
     timing: Doc
-    capture_error: CaptureWriteError | None = None
+    capture_error: CompletedRunError | None = None
 
 
 def _start_run(slot: Slot, config: RunConfig, assets: wv_arms.Assets, folder: Path) -> _Ran:
@@ -112,10 +111,9 @@ def _start_run(slot: Slot, config: RunConfig, assets: wv_arms.Assets, folder: Pa
     launch = jailed_launch(slot, harness, wv_judge.task_prompt(track, fixture), sandbox, assets)
     started = wv_attempts.utc_now()
     capture_error = None
-    (folder / LAUNCH_PENDING).touch(exist_ok=False)
     try:
         code, timed_out, seconds = execute(launch, sandbox.work, float(cfg["timeout_s"]), folder)
-    except CaptureWriteError as exc:
+    except CompletedRunError as exc:
         code, timed_out, seconds = exc.execution
         capture_error = exc
     timing = {
@@ -128,30 +126,33 @@ def _start_run(slot: Slot, config: RunConfig, assets: wv_arms.Assets, folder: Pa
     return _Ran(folder, launch, sandbox, timing, capture_error)
 
 
-def _read_run(slot: Slot, config: RunConfig, assets: wv_arms.Assets, ran: _Ran) -> Doc:
-    """Read the stream, check the arm, observe the sandbox, and run the checks.
-
-    Returns:
-        The fields of the record that come after the run.
-    """
+def _read_run(
+    slot: Slot, config: RunConfig, assets: wv_arms.Assets, ran: _Ran, record: Doc
+) -> None:
+    """Retain capture facts before observation, then add the completed check results."""
+    record.update(ran.timing)
     harness = config.cfg["harnesses"][slot.harness]
     track = config.tasks["tracks"][slot.track]
     facts = read_facts(slot, ran.folder)
     expect = harness.get("expect") or {}
-    asserts = arm_asserts(slot, facts, ran.sandbox.root, expect, ran.launch.plugin_root)
+    try:
+        asserts = arm_asserts(slot, facts, ran.sandbox.root, expect, ran.launch.plugin_root)
+    finally:
+        record.update({"facts": facts.to_json(), "observation": {}, "checks": {}})
     asserts.update(wv_attempts.version_assert(facts.cli_version, str(harness["cli"])))
     obs, fault = wv_observe.observe_jailed(ran.sandbox, slot.fixture, slot.track, assets)
     planted = wv_observe.planted_links(ran.sandbox.root, track["deliverable"])
-    return {
-        "asserts": asserts,
-        "ended_utc": wv_attempts.utc_now(),
-        "void": wv_attempts.void_reason(facts, str(harness["model"]), asserts, fault),
-        "isolation_hit": isolation_hit(config.cfg["isolation_regex"], facts, planted),
-        "isolation_notes": [f"planted path under the sandbox: {name}" for name in planted],
-        "facts": facts.to_json(),
-        "observation": obs.to_json(),
-        "checks": wv_checks.run_checks(track["checks"], obs, wv_fixture.load(slot.fixture)),
-    }
+    record.update(
+        {
+            "asserts": asserts,
+            "ended_utc": wv_attempts.utc_now(),
+            "void": wv_attempts.void_reason(facts, str(harness["model"]), asserts, fault),
+            "isolation_hit": isolation_hit(config.cfg["isolation_regex"], facts, planted),
+            "isolation_notes": [f"planted path under the sandbox: {name}" for name in planted],
+            "observation": obs.to_json(),
+            "checks": wv_checks.run_checks(track["checks"], obs, wv_fixture.load(slot.fixture)),
+        }
+    )
 
 
 def run_attempt(
@@ -172,9 +173,9 @@ def run_attempt(
     ran: _Ran | None = None
     try:
         ran = _start_run(slot, config, assets, folder)
+        _read_run(slot, config, assets, ran, record)
         if ran.capture_error is not None:
             raise ran.capture_error
-        record = {**record, **ran.timing, **_read_run(slot, config, assets, ran)}
         atomic_write(folder / "record.json", json.dumps(record, indent=1))
     except wv_attempts.CAUGHT as exc:
         cause = wv_attempts.RAISED_AFTER_RUN if ran else wv_budget.SETUP_FAILED
@@ -359,7 +360,8 @@ def main(argv: list[str] | None = None) -> int:
     args.protocol, args.out, args.cache = (
         p.resolve() for p in (args.protocol, args.out, args.cache)
     )
-    cfg, tasks = load_json(args.protocol), load_json(HERE / "tasks.json")
+    cfg, args.protocol_sha256 = wv_freeze.read_protocol(args.protocol)
+    tasks = load_json(HERE / "tasks.json")
     unknown = selector_errors(args, cfg)
     if unknown:
         print_errors(unknown)
@@ -370,13 +372,12 @@ def main(argv: list[str] | None = None) -> int:
     assets = _prepare(args, cfg, slots, tasks)
     if assets is None:
         return 2
-    protocol_sha256 = wv_freeze.sha256_file(args.protocol)
-    probe_errors = check_isolation(args.out, assets, slots, protocol_sha256)
+    probe_errors = check_isolation(args.out, assets, slots, args.protocol_sha256)
     if probe_errors:
         print_errors(probe_errors)
         return 2
     breaker = wv_attempts.Breaker(int(cfg["breaker_voids"]))
-    config = RunConfig(cfg, tasks, protocol_sha256, breaker)
+    config = RunConfig(cfg, tasks, args.protocol_sha256, breaker)
     return _drive(slots, config, assets, args)
 
 

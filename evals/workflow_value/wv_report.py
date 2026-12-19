@@ -43,6 +43,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 from . import (
+    wv_freeze,
     wv_report_cells,
     wv_report_gate,
     wv_report_notes,
@@ -50,7 +51,6 @@ from . import (
     wv_splits,
     wv_splits_check,
 )
-from .forge.atomic import atomic_write
 from .wv_report_inputs import InputPaths, input_problems
 from .wv_report_publish import RECORD_FILE, REPORT_FILE, SPLITS_FILE, publish
 from .wv_report_sections import head, split_sections
@@ -243,7 +243,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--date", help="report date, YYYY-MM-DD (frozen runs)")
     args = parser.parse_args(argv)
     rows = load_rows(args.rows)
-    cfg = json.loads(args.protocol.read_text(encoding="utf-8"))
+    cfg, protocol_sha256 = wv_freeze.read_protocol(args.protocol)
     try:
         stamp = wv_report_notes.make_stamp(cfg, args.freeze_commit, args.date)
     except ValueError as err:
@@ -257,7 +257,7 @@ def main(argv: list[str] | None = None) -> int:
         notes = {p.stem: p.read_text(encoding="utf-8") for p in sorted(args.notes.glob("*.md"))}
     tasks = json.loads(args.tasks.read_text(encoding="utf-8"))
     used_splits = None if args.no_splits else args.splits
-    inputs = InputPaths(args.tasks, used_splits, args.protocol)
+    inputs = InputPaths(args.tasks, used_splits, protocol_sha256)
     found = input_problems("this report", rows, cfg, tasks, inputs)
     if found:
         print("\n".join(f"error: {line}" for line in found), file=sys.stderr)
@@ -270,10 +270,8 @@ def main(argv: list[str] | None = None) -> int:
             print("\n".join(["splits.json does not fit:", *problems]), file=sys.stderr)
             return 2
     files = render_parts(rows, wv_report_notes.with_stamp(cfg, stamp), tasks, notes, splits)
-    if args.csv:
-        args.csv.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write(args.csv, csv_text(rows))
-    publish(args.out, cfg, files)
+    csv = (args.csv, csv_text(rows)) if args.csv else None
+    publish(args.out, files, csv)
     print(f"wrote {len(files)} files to {args.out} from {len(rows)} rows")
     return 0
 
