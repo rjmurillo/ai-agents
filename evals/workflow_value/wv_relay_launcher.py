@@ -14,6 +14,7 @@ most `MAX_CONNECTIONS` connections run at once.
 
 from __future__ import annotations
 
+import contextlib
 import select
 import selectors
 import signal
@@ -63,16 +64,8 @@ def bridge(left: socket.socket, right: socket.socket, idle_s: float) -> None:
     both sides ended, when an operation fails, or when no byte moves for `idle_s` seconds.
     """
     peers = {left: right, right: left}
-    reading = set(peers)
-    selector = selectors.DefaultSelector()
-    try:
-        _copy_until_done(selector, peers, reading, idle_s)
-    except OSError:
-        return
-    finally:
-        selector.close()
-        left.close()
-        right.close()
+    with left, right, selectors.DefaultSelector() as selector, contextlib.suppress(OSError):
+        _copy_until_done(selector, peers, set(peers), idle_s)
 
 
 def _copy_until_done(
@@ -126,12 +119,9 @@ def _pump(
 ) -> None:
     """Dial the far end for one accepted connection and bridge the two."""
     try:
-        try:
-            peer = dial()
-        except OSError:
-            conn.close()
-            return
-        bridge(conn, peer, idle_s)
+        bridge(conn, dial(), idle_s)
+    except OSError:
+        conn.close()
     finally:
         slots.release()
 
@@ -176,11 +166,7 @@ def dial_unix(path: str) -> Callable[[], socket.socket]:
 
 
 def _split(argv: list[str]) -> tuple[list[str], list[str]]:
-    """Split `argv` at the first `--`. The second list is the command to run.
-
-    Returns:
-        The words before `--`, and the words after it. The second list is empty when `--` is missing.
-    """
+    """Split `argv` at the first `--`: the words before it, and the command after it (empty if none)."""
     if "--" not in argv:
         return argv, []
     index = argv.index("--")
@@ -188,16 +174,29 @@ def _split(argv: list[str]) -> tuple[list[str], list[str]]:
 
 
 def _options(words: list[str]) -> tuple[str, int, float] | None:
-    """Read `--socket S --port P --idle N`. Return None when a word is missing or bad.
-
-    Returns:
-        The socket path, the port, and the idle seconds. None when a word is missing or bad.
-    """
+    """Read `--socket S --port P --idle N`: the socket path, port, and idle seconds, or None if bad."""
     values = dict(zip(words[::2], words[1::2], strict=False))
     try:
         return values["--socket"], int(values["--port"]), float(values["--idle"])
     except (KeyError, ValueError):
         return None
+
+
+def _run_child(command: list[str]) -> int:
+    """Run `command` as a child, forward SIGTERM and SIGINT to it, and return its exit code."""
+    try:
+        child = subprocess.Popen(command)
+    except OSError as exc:
+        print(f"error: cannot start {command[0]}: {exc}", file=sys.stderr)
+        return EXIT_NOT_STARTED
+    numbers = (signal.SIGTERM, signal.SIGINT)
+    previous = [signal.signal(number, lambda _n, _f: child.terminate()) for number in numbers]
+    try:
+        code = child.wait()
+    finally:
+        for number, handler in zip(numbers, previous, strict=True):
+            signal.signal(number, handler)
+    return code if code >= 0 else SIGNAL_BASE - code
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -213,35 +212,21 @@ def main(argv: list[str] | None = None) -> int:
         print("usage: launcher.py --socket S --port P --idle N -- COMMAND...", file=sys.stderr)
         return EXIT_USAGE
     path, port, idle_s = options
-    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    try:
-        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        listener.bind((LOOPBACK, port))
-        listener.listen(MAX_CONNECTIONS)
-    except OSError as exc:
-        print(f"error: cannot listen on {LOOPBACK}:{port}: {exc}", file=sys.stderr)
-        listener.close()
-        return EXIT_NO_LISTENER
-    stop = threading.Event()
-    args = (listener, dial_unix(path), idle_s, stop)
-    threading.Thread(target=accept_loop, args=args, daemon=True).start()
-    try:
-        child = subprocess.Popen(command)
-    except OSError as exc:
-        print(f"error: cannot start {command[0]}: {exc}", file=sys.stderr)
-        stop.set()
-        listener.close()
-        return EXIT_NOT_STARTED
-    numbers = (signal.SIGTERM, signal.SIGINT)
-    previous = [signal.signal(number, lambda _n, _f: child.terminate()) for number in numbers]
-    try:
-        code = child.wait()
-    finally:
-        for number, handler in zip(numbers, previous, strict=True):
-            signal.signal(number, handler)
-        stop.set()
-        listener.close()
-    return code if code >= 0 else SIGNAL_BASE - code
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        try:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind((LOOPBACK, port))
+            listener.listen(MAX_CONNECTIONS)
+        except OSError as exc:
+            print(f"error: cannot listen on {LOOPBACK}:{port}: {exc}", file=sys.stderr)
+            return EXIT_NO_LISTENER
+        stop = threading.Event()
+        args = (listener, dial_unix(path), idle_s, stop)
+        threading.Thread(target=accept_loop, args=args, daemon=True).start()
+        try:
+            return _run_child(command)
+        finally:
+            stop.set()
 
 
 if __name__ == "__main__":
