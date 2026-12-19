@@ -152,10 +152,28 @@ How the ledger meets the contract:
 
 Read and write commands:
 
-```bash
-# Leave this command running in an interactive terminal for the entire cycle.
-flock -n -E 75 /tmp/ai-agents-factory-dispatcher-8236.lock sh -c 'printf "%s\n" locked; read -r line'
+Run this command in an interactive terminal for the entire cycle. A busy lock
+exits with code 75. The process holds the lock until it receives a newline.
 
+```bash
+python3 -u -c '
+import fcntl
+import os
+import sys
+
+path = f"/tmp/ai-agents-factory-dispatcher-8236-{os.getuid()}.lock"
+with os.fdopen(os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600), "r+") as lock:
+    try:
+        fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise SystemExit(75)
+    os.utime(lock.fileno(), None)
+    print("locked")
+    sys.stdin.readline()
+'
+```
+
+```bash
 # Read: author, last editor, updatedAt, and body of the state comment.
 gh api graphql -f query='query { node(id: "IC_kwDOQoWRls8AAAAB1HAC5g") {
   ... on IssueComment { author { login } editor { login } updatedAt body } } }' \
@@ -181,6 +199,9 @@ Record shape (`factory-dispatcher-state/v1`):
   "last_cycle": {"run": null, "started_at": null, "finished_at": null, "milestone": null},
   "cutover": null,
   "pending_launch": null,
+  "quota_outage": null,
+  "dispatch_cycles": [],
+  "quota_reports": [],
   "active_workers": [],
   "observed_workers": [],
   "finished": [],
@@ -192,6 +213,8 @@ Record shape (`factory-dispatcher-state/v1`):
 
 - `mode` is `observe-only` or `live`.
 - Older records with no `pending_launch` have no outstanding reservation.
+- Older records with no `quota_outage`, `dispatch_cycles`, or `quota_reports`
+  start with no outage, dispatch history, or pending report.
 - `written_at` is the runner's own write time. The lost-update check uses the
   confirmed comment body and `updatedAt` from GitHub.
 - `observed_workers` lists live T3 threads whose title starts with
@@ -278,6 +301,38 @@ cannot prove who sent a message, and the mode lives only in the state record.
 The next T3 cycle reads `mode: live` and runs the full body, including
 launches and the reporting rule.
 
+## Quota outage state
+
+Follow the quota outage rule in [dispatcher.md](dispatcher.md) during live
+cycles. Keep the last two cycles' launch and nudge run IDs and outcomes in
+`dispatch_cycles`. Check T3 run status and activity before classifying a
+failure. Require at least one launch or nudge in each cycle. An empty cycle
+or a run with an unknown outcome supplies no outage evidence. Check the
+failure type before applying the normal stall rule. Workers with a
+never-started nudge keep their slots and may supply another nudge result in
+the next cycle while the runner tests for an outage.
+
+When the rule triggers, persist `quota_outage` with the entry time, parked
+worker IDs, and canary run ID when available. Keep parked workers in
+`active_workers`. Choose the first parked worker in the ledger's existing
+order and record each cycle's canary request and returned run ID. Every
+outage cycle checks prior canary runs for a non-null `startedAt` before
+handling workers. Send at most one canary when none has started. A failed
+canary leaves the workers parked. A started canary ends the outage. Persist a
+stable `t3_thread_send` request ID before each recovery nudge. Reuse it if a
+reply or write is lost, and record the confirmed run ID before advancing to
+the next worker. Use the same rule for the per-cycle canary request. After all
+recovery nudges are confirmed, clear the outage and old failure evidence
+before normal dispatch. Observe-only cycles never enter outage mode or send
+canaries.
+
+Persist each entry or recovery event in `quota_reports` with a unique
+transition ID and evidence link before reporting it. Include the ID in the
+final report line. Before a later cycle repeats a pending report, check the
+dispatcher task thread for a completed final message with that ID. Remove
+confirmed reports from the outbox. If the message history cannot be verified,
+keep the report pending until a later cycle can confirm it.
+
 ## Reporting rule
 
 Report only these events, one line each (repo, issue title, outcome, PR or
@@ -287,5 +342,7 @@ evidence link):
 - An attempt was abandoned.
 - A worker is blocked with no self-unblock left, and the decision is
   irreversible (Richard's lights-out test). Expect this to be rare.
+- The provider enters or leaves quota outage mode. Report once per transition,
+  with the T3 evidence link and transition ID.
 
 Stay silent otherwise. Observe-only cycles report nothing.
