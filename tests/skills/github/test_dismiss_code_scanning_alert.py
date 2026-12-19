@@ -237,4 +237,18 @@ def test_detached_script_refuses_unconfigured_adjacent_helper(tmp_path):
     (tmp_path / "skill_bootstrap.py").touch()
     result = run_bootstrap_script(detached, {}, ["--help"], interpreter_flags=("-I",))
     check_equal(result.returncode, 2)
-    check_equal("GitHub skill bootstrap not found" in result.stderr, expected=True)
+    check_equal("GitHub skill plugin library not found" in result.stderr, expected=True)
+
+
+def test_installed_script_falls_back_from_incomplete_configured_root(tmp_path):
+    partial_library = tmp_path / "lib" / "github_core"
+    partial_library.mkdir(parents=True)
+    (partial_library / "__init__.py").touch()
+    result = run_bootstrap_script(
+        SCRIPT,
+        {"CLAUDE_PLUGIN_ROOT": str(tmp_path)},
+        ["--help"],
+        interpreter_flags=("-I",),
+    )
+    check_equal((result.returncode, result.stderr), (0, ""))
+    check_equal("--apply" in result.stdout, expected=True)
