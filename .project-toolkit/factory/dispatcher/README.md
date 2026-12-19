@@ -339,12 +339,14 @@ Cutover steps:
    `7859077862` as `rjmurillo` with the validated, fenced JSON document.
 
    - Populate `active_workers` with the issue number, thread ID, launch time,
-     and PR number if known. Import `nudged_at` only alongside a
-     `stall_nudge.run_id` for the same nudge, verified in T3 as started or
-     having produced output. Use that run ID to reconcile the nudge after
-     cutover. If the nudge cannot be matched to a run, omit the timestamp.
-     Import an outstanding send without a run ID only if the exact request
-     arguments and `clientRequestId` are available for recovery.
+     and PR number if known. Import the `stall_nudge` record separately from
+     the spent timestamp. Preserve every recorded nudge run ID, including
+     queued runs and runs whose status is unknown, with any available request
+     arguments. The first live cycle reconciles that run before sending a
+     new nudge. Import `nudged_at` only when the same run is verified to have
+     started or produced output. If a send has no run ID, import its pending
+     request only when the exact arguments and `clientRequestId` are available
+     for recovery. An unmatched timestamp on its own is omitted.
    - Populate `finished` with issue numbers, outcomes, evidence links, and
      `abandoned_at` when known. Keep abandons with unknown time so the T3
      runner can continue to skip those issues. Archive retained history under
