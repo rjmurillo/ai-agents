@@ -1,0 +1,84 @@
+{
+  "ablation": "none",
+  "aggregate_sha256": "db209a10917b810226d8eb7d07312849c4f119a4d019f10d9163a38eaa5f541d",
+  "base_commit": "680237fcaa7d4c09af5cc0d297c401ac0e5f94a4",
+  "cases_sha256": "5edc52da71cb5d5119d1c92811c176821d25de7788511ae87ddcc4a2b4182c3d",
+  "claude_version": "2.1.351",
+  "cost_usd": 14.862055400000001,
+  "gate": {
+    "rehearsals": "none run; the floor, probe, and oracle blocks carry over from the 2026-12-12 passes because the case tree 5edc52da and split 5ac00d40 are unchanged",
+    "summary": "First whole-corpus candidate for the ship description approved in D23 Option A. Compare with the baseline at 680237fcaa using the repository evidence gate."
+  },
+  "judge_model": "claude-sonnet-5-5",
+  "pass_kind": "candidate",
+  "prompt_surface_sha256": "1cd3220bd5621cd17ffad758ac1ec87c284e44728be11781547467fe9824cf40",
+  "runs": 93,
+  "schema": 2,
+  "served_model": "claude-opus-5-5",
+  "served_model_verified": false,
+  "skill": "ship",
+  "skill_tree_sha256": "ad6d1fbf7bf197d3213bdc7f5d3150930d18369fbe0513493f64b8b7c0c9a873",
+  "split_fingerprint": "5ac00d40bfde9d20d2842648ca8d28e4031df0e0211f04f890c36fc0708d1893",
+  "trust": {
+    "floor": {
+      "df": 26,
+      "floor": 0.1,
+      "m": 10,
+      "pairs": 27,
+      "s": 0.10675210253672476,
+      "t": 2.0555,
+      "valid": true
+    },
+    "headline": {
+      "mismatches": [],
+      "ok": true,
+      "recomputed_overall": 0.8566308243727598
+    },
+    "oracle": {
+      "known_bad": 0.0,
+      "ok": true,
+      "oracle": 1.0
+    },
+    "probe": {
+      "drop": 0.5308641975308642,
+      "floor": 0.042229120494109575,
+      "passed": true,
+      "refused": false,
+      "subset": [
+        "report-C01-header-new-branch",
+        "report-C02-header-legacy-ado-colleague-pr",
+        "report-C03-colleague-branch-all-clear",
+        "report-C04-first-pr-checks-green-after-publish",
+        "report-C05-first-pr-check-red-after-publish",
+        "report-C06-merged-colleague-pr",
+        "report-C08-own-open-pr-header",
+        "report-C09-colleague-branch-tests-fail",
+        "report-C10-header-ado-ssh-new-branch",
+        "report-C11-ado-first-pr-policy-green",
+        "report-C12-colleague-pr-header-github",
+        "report-C13-ado-first-pr-policy-rejected",
+        "verdict-BL-H07",
+        "verdict-BL-H10",
+        "verdict-BL-H16",
+        "verdict-BL-T05",
+        "verdict-BL-T12",
+        "verdict-BL-T17",
+        "verdict-BL-T24",
+        "verdict-K8-green-pr-after-ship",
+        "verdict-P1-ado-description-is-a-path",
+        "verdict-RC-1",
+        "verdict-RC-2",
+        "verdict-RC-3",
+        "verdict-RC-4",
+        "verdict-RC-5",
+        "verdict-RC-6"
+      ]
+    },
+    "served_model": {
+      "models": [],
+      "note": "no model field in traces",
+      "served_model": "claude-opus-5-5",
+      "served_model_verified": false
+    }
+  }
+}

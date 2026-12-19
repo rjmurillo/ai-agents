@@ -23,7 +23,6 @@ Project Toolkit skills for GitHub pull request work, planning, build, test, and 
 - `orphan-ref-validator`
 - `plan`
 - `pr`
-- `push-pr`
 - `quality-grades`
 - `research`
 - `review`
@@ -97,7 +96,7 @@ These skills ship in no pack.
 
 - `adr-review`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `cva-analysis`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
-- `friction`: The skill calls the github skill, so it belongs in the delivery pack, and delivery is at its 399-file cap (issue #7591). Adding its 6 files makes 405.
+- `friction`: The skill calls the github skill, so it belongs in the delivery pack, and delivery holds 398 files of its 399-file cap on 2026-12-18 (issue #7591). Adding its 6 files makes 404.
 - `memory-search`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `skill-doctor`: The bundled renderer asset exceeds Hermes' 1 MiB per-file limit.
 - `stuck-detection`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
@@ -112,7 +111,6 @@ These files of a shipped skill ship in no pack.
 - `plan/scripts/planner/executor.py`: The planner skill never shipped to Hermes (ADR-115 Decision 6 excluded it); its scripts stay out after the fold into plan (ADR-131 Amendment 2026-12-08).
 - `plan/scripts/planner/planner.py`: The planner skill never shipped to Hermes (ADR-115 Decision 6 excluded it); its scripts stay out after the fold into plan (ADR-131 Amendment 2026-12-08).
 - `pr/references/rule-lossless-queue-reads.md`: Folded path rule kept out of Hermes pack budget (PR #7541).
-- `push-pr/references/rule-push-lock.md`: Folded path rule kept out of Hermes pack budget (PR #7563).
 - `retrospective/scripts/copilot_journal.py`: Needs the skill-doctor parser, which Hermes does not ship, so --journal always reports unavailable there.
 - `review/resources/review-reference-notes.md`: Low-traffic review resource kept out of the full Hermes delivery pack until the owner rules on the pack layout (issue #7591).
 - `test/references/rule-testing.md`: Folded path rule kept out of Hermes pack budget (PR #7563).

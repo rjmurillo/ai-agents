@@ -10,7 +10,7 @@ Runs four pre-flight checks, pushes the reviewed branch, and creates or reuses a
 
 ## When not to use it
 
-- You want to open a PR without the gates: use [`push-pr`](push-pr.md).
+- You have uncommitted changes. Commit them before you run `ship`.
 - You want the review axes themselves to run: use [`review`](review.md).
 
 ## Quick start
@@ -60,7 +60,7 @@ Hand-off (ADR-123): Writes `pull-request`. It is the last lifecycle step. `metad
 3. **Reviewed on this SHA.** The marker must bind the reviewed head. Commit a dirty tree and run `/review` again. Report only the declared axes; an omitted axis is `NOT RUN`, written literally. `/review` is risk-selected, so a marker that declares a subset passes unless a required axis is missing. When the check fails, the report names the validator's cause: no marker, a stale marker, or a required axis the marker does not declare. Use `--require-axis <axis>` when policy requires one. In contributor mode, run the review axes without committing a marker and attest to the axes, verdict, and HEAD.
 4. **Tests passing.** All tests green, with no unjustified skips.
 
-**After the checks.** `ship_pr.py prepare` seeds the PR body. The model writes the title and body from the diff and checks only met acceptance criteria. `ship_pr.py check` validates the body and paths against the trusted base validator. The model passes the title and every other value it substitutes to the shell in single quotes, so the shell expands nothing in them. When that validator cannot run, compare the paths to the diff by hand. A body path that is not in the diff comes out of the body before publish, and `--paths-checked-by-hand` is passed only when every body path is in the diff; the report names that by-hand check under `WARNINGS:`. The model reruns `check` at most 3 times, then reports `RESULT: BLOCKED`. A STOP ends that call: the model does only what the STOP's section says and reruns a stopped call at most once, and a second STOP ends the run as `RESULT: BLOCKED`. Security and tests count as clear only when both ran on HEAD and the model read their output. `ship_pr.py publish` rechecks the gates, pushes, and creates or reuses a PR. It does not commit. The model then runs `ship_preflight.py --check pipeline --pr <number>` against the PR. The report names the result and keeps a PR open when checks fail. A deferred check must settle before reporting `SHIPPED`. The skill ends at the PR and pipeline verdict; it never merges. The separate [`push-pr`](push-pr.md) skill remains available for push-only requests.
+**After the checks.** `ship_pr.py prepare` seeds the PR body. The model writes the title and body from the diff and checks only met acceptance criteria. `ship_pr.py check` validates the body and paths against the trusted base validator. The model passes the title and every other value it substitutes to the shell in single quotes, so the shell expands nothing in them. When that validator cannot run, compare the paths to the diff by hand. A body path that is not in the diff comes out of the body before publish, and `--paths-checked-by-hand` is passed only when every body path is in the diff; the report names that by-hand check under `WARNINGS:`. The model reruns `check` at most 3 times, then reports `RESULT: BLOCKED`. A STOP ends that call: the model does only what the STOP's section says and reruns a stopped call at most once, and a second STOP ends the run as `RESULT: BLOCKED`. Security and tests count as clear only when both ran on HEAD and the model read their output. `ship_pr.py publish` rechecks the gates, pushes, and creates or reuses a PR. It does not commit. The model then runs `ship_preflight.py --check pipeline --pr <number>` against the PR. The report names the result and keeps a PR open when checks fail. A deferred check must settle before reporting `SHIPPED`. The skill ends at the PR and pipeline verdict; it never merges.
 
 **References.** `stops.md` explains each STOP and its recovery. `required-checks.md` describes required GitHub checks. `review-marker-resolution.md` describes the validator and its exit codes.
 
@@ -79,7 +79,6 @@ Hand-off (ADR-123): Writes `pull-request`. It is the last lifecycle step. `metad
 ## Related
 
 - [`review`](review.md): writes the marker that check 3 validates.
-- [`push-pr`](push-pr.md): opens the PR without gates.
 - [`validate-pr-description`](validate-pr-description.md): checks PR metadata.
 - [`pipeline-validator`](pipeline-validator.md): Azure DevOps only. `/ship` does not call it.
 - Source: [`SKILL.md`](../../src/claude/skills/ship/SKILL.md)
