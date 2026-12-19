@@ -15,17 +15,16 @@ import sys
 from pathlib import Path
 
 _SCRIPT = Path(__file__).resolve()
+_BOOTSTRAP_DIR = _SCRIPT.parent
 _PLUGIN_ROOT = os.environ.get("COPILOT_PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")
-if _PLUGIN_ROOT:
-    _BUNDLED_SCRIPTS = Path(_PLUGIN_ROOT) / "skills" / "github" / "scripts"
-    if (_BUNDLED_SCRIPTS / "skill_bootstrap.py").is_file():
-        sys.path.append(str(_BUNDLED_SCRIPTS))
-
-try:
-    from skill_bootstrap import ensure_plugin_paths
-except ModuleNotFoundError:
+if _PLUGIN_ROOT and not (_BOOTSTRAP_DIR / "skill_bootstrap.py").is_file():
+    _BOOTSTRAP_DIR = Path(_PLUGIN_ROOT) / "skills" / "github" / "scripts"
+if not (_BOOTSTRAP_DIR / "skill_bootstrap.py").is_file():
     print("GitHub skill bootstrap not found", file=sys.stderr)
     sys.exit(2)
+sys.path.insert(0, str(_BOOTSTRAP_DIR))
+
+from skill_bootstrap import ensure_plugin_paths
 
 ensure_plugin_paths(str(_SCRIPT), discovery="ancestors")
 

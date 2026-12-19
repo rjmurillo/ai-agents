@@ -27,10 +27,12 @@ _SCRIPTS_DIR = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "git
 _SAMPLE_SCRIPT = _SCRIPTS_DIR / "pr" / "test_pr_merge_ready.py"
 
 
-def _run_script(
+def run_bootstrap_script(
     script: Path,
     env_overrides: dict[str, str],
     extra_args: list[str] | None = None,
+    *,
+    interpreter_flags: tuple[str, ...] = (),
 ) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, **env_overrides}
     # Remove vars we are overriding to avoid leaking real values.
@@ -42,7 +44,7 @@ def _run_script(
             env.pop(key, None)
         else:
             env[key] = val
-    cmd = [sys.executable, str(script)] + (extra_args or [])
+    cmd = [sys.executable, *interpreter_flags, str(script), *(extra_args or [])]
     return subprocess.run(
         cmd,
         capture_output=True,
@@ -65,7 +67,7 @@ class TestBootstrapFallback:
         """
         fake_plugin = tmp_path / "unrelated-extension"
         fake_plugin.mkdir()
-        result = _run_script(
+        result = run_bootstrap_script(
             _SAMPLE_SCRIPT,
             env_overrides={"CLAUDE_PLUGIN_ROOT": str(fake_plugin)},
         )
@@ -79,7 +81,7 @@ class TestBootstrapFallback:
         """Same scenario via COPILOT_PLUGIN_ROOT (takes priority over CLAUDE)."""
         fake_plugin = tmp_path / "context-mode"
         fake_plugin.mkdir()
-        result = _run_script(
+        result = run_bootstrap_script(
             _SAMPLE_SCRIPT,
             env_overrides={"COPILOT_PLUGIN_ROOT": str(fake_plugin)},
         )
@@ -95,7 +97,7 @@ class TestBootstrapFallback:
         if not (valid_plugin / "lib" / "github_core").is_dir():
             pytest.skip("Repo .claude/lib/github_core not present")
 
-        result = _run_script(
+        result = run_bootstrap_script(
             _SAMPLE_SCRIPT,
             env_overrides={"CLAUDE_PLUGIN_ROOT": str(valid_plugin)},
         )

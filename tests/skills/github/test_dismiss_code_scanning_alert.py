@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from test_bootstrap_fallback import run_bootstrap_script
 from test_helpers import make_completed_process
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -206,30 +207,24 @@ def test_help_resolves_the_checkout_skill_alias():
     skill = ROOT / ".agents/skills/github"
     if not skill.is_symlink():
         pytest.skip("The checkout does not materialize skill symlinks")
-    script = str(skill / "scripts/dismiss_code_scanning_alert.py")
-    with (
-        patch.dict("os.environ", clear=True),
-        patch.object(sys, "argv", [script, "--help"]),
-        redirect_stdout(StringIO()) as stdout,
-        pytest.raises(SystemExit) as result,
-    ):
-        runpy.run_path(script, run_name="__main__")
-    check_equal(result.value.code, 0)
-    check_equal("--apply" in stdout.getvalue(), expected=True)
+    script = skill / "scripts/dismiss_code_scanning_alert.py"
+    result = run_bootstrap_script(script, {}, ["--help"], interpreter_flags=("-I",))
+    check_equal((result.returncode, result.stderr), (0, ""))
+    check_equal("--apply" in result.stdout, expected=True)
 
 
-@pytest.mark.parametrize("variable", ["COPILOT_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT"])
-def test_copied_script_uses_configured_plugin_root(tmp_path, variable):
+@pytest.mark.parametrize(
+    "roots",
+    [
+        {"CLAUDE_PLUGIN_ROOT": "src/claude"},
+        {"COPILOT_PLUGIN_ROOT": "src/copilot-cli"},
+        {"COPILOT_PLUGIN_ROOT": "src/copilot-cli", "CLAUDE_PLUGIN_ROOT": "missing-plugin"},
+    ],
+)
+def test_copied_script_uses_configured_plugin_root(tmp_path, roots):
     detached = tmp_path / SCRIPT.name
     shutil.copyfile(SCRIPT, detached)
-    plugin = ROOT / "src/claude"
-    with (
-        patch.dict("os.environ", {variable: str(plugin)}, clear=True),
-        patch.object(sys, "path", list(sys.path)),
-        patch.object(sys, "argv", [str(detached), "--help"]),
-        redirect_stdout(StringIO()) as stdout,
-        pytest.raises(SystemExit) as result,
-    ):
-        runpy.run_path(str(detached), run_name="__main__")
-    check_equal(result.value.code, 0)
-    check_equal("--apply" in stdout.getvalue(), expected=True)
+    environment = {variable: str(ROOT / root) for variable, root in roots.items()}
+    result = run_bootstrap_script(detached, environment, ["--help"], interpreter_flags=("-I",))
+    check_equal((result.returncode, result.stderr), (0, ""))
+    check_equal("--apply" in result.stdout, expected=True)
