@@ -271,3 +271,27 @@ Limits: one live null pair cannot confirm a 2% false-accept rate; that rate
 rests on the binomial model and the permutation, plus no sign of a batch
 effect. The case bootstrap shows how wide the case-sampling interval is with
 11 cases.
+
+## Second and final draft, protocol fixed on 2026-12-19
+
+Keep the frozen split and the aggregate gate above. The author gets only
+the training examples through the original author prompt, in an empty
+working directory with tools disabled. Append this instruction to the
+system prompt for the second draft.
+
+> Write a compact review procedure under 400 words. For each common failure,
+> give a concrete input or event sequence to trace through a diff, and a
+> tie-breaker for overlapping defect classes. Prioritize reproducible failures.
+> Do not pad findings or report one defect under multiple labels.
+
+Use fresh, interleaved baseline, identical null and candidate calls on
+the same 11 held-out cases, seven trials per arm. Reusing the first baseline
+would fix the verdict in advance. Run one trial per training case for the
+baseline and candidate for the overfit check. Request claude-sonnet-5-5
+through claude-cli for all calls. Do not pool the earlier run or repeat
+the experiment to obtain a favorable draw.
+
+Apply the registered gate to strict catches and report same-file hits
+against their own noise floor. A file hit alone cannot establish a correct
+diagnosis. Check for stable flips, loss of quality, and a false verdict on
+the null before claiming transfer. Report the result even if inconclusive.
