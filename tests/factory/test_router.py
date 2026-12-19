@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import json
+import sqlite3
+from contextlib import closing
+
 import pytest
 
 from scripts.factory.loop_config import load_blueprint
 from scripts.factory.loop_core import DEFAULT_BLUEPRINT
 from scripts.factory.loop_ledger import parse_record, render_cycle_comment, validate_cycle_record
-from scripts.factory.router_capture import route, task_class
+from scripts.factory.router_capture import head_receipts, route, task_class
 from scripts.factory.router_hub import hub_queries
 from scripts.factory.router_report import dataset, terminal_prs
 from tests.factory.factory_helpers import record
@@ -102,6 +106,34 @@ def test_pr_link_cannot_attribute_a_different_head():
 def test_overlapping_run_before_link_leaves_the_outcome_unattributed():
     second = _run(run_id="second", started_at=START, completed_at=CLOSED, links=[])
     assert terminal_prs([_run(), second], {123: _github()}, BEFORE) == {}
+
+
+def test_merge_receipts_require_the_immediate_matching_pr_result():
+    with closing(sqlite3.connect(":memory:")) as database:
+        database.execute(
+            "CREATE TABLE orchestration_v2_projection_turn_items "
+            "(run_id, updated_at, status, type, payload_json)"
+        )
+        for supplied_args, merged_number in [
+            ({"number": 123}, 123),
+            ({"number": 124, "auto": True}, 124),
+            ({"number": 125, "stack": True}, 125),
+            ({"number": 126}, 127),
+        ]:
+            payload = {
+                "toolName": "t3-code.pull_request_merge",
+                "input": {"expectedHeadSha": HEAD, **supplied_args},
+                "output": {
+                    "state": "merged",
+                    "number": merged_number,
+                    "repository": "rjmurillo/ai-agents",
+                },
+            }
+            database.execute(
+                "INSERT INTO orchestration_v2_projection_turn_items VALUES (?, ?, ?, ?, ?)",
+                (RUN_ID, LINKED, "completed", "dynamic_tool", json.dumps(payload)),
+            )
+        assert head_receipts(database, _run(), BEFORE) == {"merges": {"123": HEAD}, "commits": []}
 
 
 def test_billing_cancellation_is_a_provider_failure():

@@ -134,6 +134,9 @@ def head_receipts(
                 isinstance(sha, str)
                 and FULL_SHA.fullmatch(sha)
                 and isinstance(number, int)
+                and args.get("number", number) == number
+                and not args.get("auto")
+                and not args.get("stack")
                 and result.get("state") == "merged"
                 and result.get("repository") == "rjmurillo/ai-agents"
             ):
