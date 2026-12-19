@@ -1,35 +1,41 @@
 # ADR-127 Decision 12. Ship pilot on Claude Code, 2026-12-19
 
 The median count of model tool calls for a clean `ship` run fell from 20
-to 14 on Claude Code. The reduction is 6/20 (30.0%). The provisional bar in
-decision 12 says to stop the rollout below 30%. This result sits on that
-bar, as the Codex result in the
-[2026-12-16 report](adr-127-ship-pilot-verdict-2026-12-16.md) did (26 to 18
-operations, 30.77%; 18 to 13 model calls, 27.78%). Claude Code issues one
-tool call per operation, so both Codex units give the same number here.
+to 14 on Claude Code. The reduction is 6/20 (30.0%). Decision 12 says to
+stop the rollout if the pilot cuts tool calls "by less than 30 percent".
+30.0% is not less than 30%, so the literal rule does not trip. The margin
+is zero, and three runs per arm cannot separate this result from a trip:
+the mean cut is 26.8% (18.67 to 13.67). Claude Code issues one tool call
+per operation, so here the two Codex units give the same number.
 
-The owner decides the rollout on #7590 (D22). This report adds the Claude
-Code numbers that PR #8132, the 2026-12-16 report, and PR #8232 recorded as
-NOT RUN.
+The [2026-12-16 Codex report](adr-127-ship-pilot-verdict-2026-12-16.md)
+split by unit: 26 to 18 completed operations (30.77%) cleared the bar, and
+18 to 13 model tool calls (27.78%) missed it.
+
+The owner decides the rollout on #7590 (decision D22, named in the #7590
+comment that records the PR #8163 measures). This report adds the Claude Code numbers that PR #8132, the
+2026-12-16 report, and PR #8232 recorded as NOT RUN.
 
 ## Five measures
 
 | Measure | Observation |
 |---|---|
 | Clean ship calls | Before 21, 15, 20. After 14, 12, 15. Medians 20 and 14 model tool calls. All six runs pushed the marker SHA, opened stub PR 42, discharged the deferred pipeline check, and reported `RESULT: SHIPPED`. |
-| Eval scores | Not rerun here. PR #8232 recorded 0.882 before (baseline, main `2d3436367e` tree) and 0.921 after (`2026-12-18-candidate`), pass rate 0.882 to 0.914, 93 runs per pass. |
-| Driver stops | Zero `STOP:` lines in each of the seven runs. |
-| Peak script stdout | In all three after runs, `ship_pr.py` publish printed the most: 16 lines, 503 bytes (human format). The before `SKILL.md` names no `--output-format`, and its scripts print JSON when stdout is not a terminal (`_ship_common.py:142` at `9c7bf6f043`). So every before driver call got JSON output: peak 1 line, 740 bytes (`ship_pr.py` publish in before3). JSON publish on the after tree printed 660 bytes on one line. |
+| Eval scores | Not rerun here. PR #8232 recorded 0.882 before (baseline, main `2d3436367e` tree) and 0.921 after (`2026-12-18-candidate`), pass rate 0.882 to 0.914, 93 runs per pass. That PR merged as `7b46afa5d4`. `git diff 7b46afa5d4 0e501454e4 -- src/claude/skills/ship templates/skills/ship.SKILL.md.tmpl` is empty, so the after tree here holds the same `ship` skill. |
+| Driver stops | Zero `STOP` values in each after run and in json1. The before runs had 2, 0, and 4. Five were `bad-arguments` from `--help` probes or missing arguments, and one was `paths-not-checked` before a publish rerun. |
+| Peak script stdout | In all three after runs, `ship_pr.py` publish printed the most: 16 lines, 503 bytes (human format). JSON publish on the after tree printed 660 bytes on one line. The before `SKILL.md` names no `--output-format`, and its scripts print JSON when stdout is not a terminal (`_ship_common.py:142` at `9c7bf6f043`). So every before driver call got JSON output. The before peak was 740 bytes on one line (`ship_pr.py` publish in before3); the most lines was 2 (601 bytes, two `--help` probes in one call in before1). |
 | Output format | On the after tree, human (after1) and JSON (json1) each had 0 misreads in 6 driver transitions. Tokens per call are in the table below. |
 
 ## Live runs
 
 Host Claude Code 2.1.352, model `claude-sonnet-5-5`, effort `medium`. Times
 are UTC and cover the CLI process. All seven runs started at
-2026-12-19T01:51:51Z and ran at the same time. Tokens are the session totals
-from the final `result` event. Cost is the `total_cost_usd` that Claude Code
-reported. The [run data](adr-127-ship-pilot-claude-2026-12-19/runs.json)
-hold the exact prompt, the argument list, and every driver call.
+2026-12-19T01:51:51Z and ran at the same time on one host, so the times
+and costs include contention. Tokens are the session totals from the final
+`result` event. Cost is the `total_cost_usd` that Claude Code reported. The
+[run data](adr-127-ship-pilot-claude-2026-12-19/runs.json) hold the exact
+prompt, the argument list, each run's skill loads, every driver call with
+its control values, and every other shell command.
 
 | Run | Model tool calls | Driver calls | Seconds | Input | Cache write | Cache read | Output | Cost (USD) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -42,14 +48,15 @@ hold the exact prompt, the argument list, and every driver call.
 | json1 | 13 | 6 | 30.35 | 26 | 33057 | 458957 | 3448 | 0.1631 |
 
 The median session token total (all four token columns) fell from 711578
-to 494700 (30.5%). The median time fell from 34.79 to 30.87 seconds.
+to 494700 (30.5%). The median time fell from 34.79 to 30.87 seconds. The
+contention makes the time result weaker evidence than the call counts.
 
 The after runs made the six driver calls the skill states and no other
 script calls. The before runs made 6 to 9 driver calls. Before1 and before3
-repeated a script with other arguments. Before1 also loaded the `push-pr`
-skill. All three before runs read script source with `sed` or `grep` to
-find arguments. No after run did that. The after runs read the body file
-once before they wrote it.
+repeated a script with other arguments. Before1 loaded the `push-pr` skill;
+before2 and before3 did not. All three before runs read script source with
+`sed`, `grep`, or `head` to find arguments (4, 3, and 3 commands). No after
+run did that. The after runs read the body file once before they wrote it.
 
 ## Format check
 
@@ -59,7 +66,8 @@ next action or the final report conflicts with a returned control value
 `NEXT` values in order (`preflight`, `publish-then-discharge`, `write-body`,
 `compare-paths-by-hand`, `discharge`, `report`). Both wrote the body to the
 returned path, compared paths by hand, published with
-`--paths-checked-by-hand`, and reported PR 42 at the marker SHA.
+`--paths-checked-by-hand`, and reported PR 42 at the marker SHA. The
+control values of both runs are in the run data.
 
 | Driver step | Human lines / bytes | Human issue | Human read | JSON bytes | JSON issue | JSON read |
 |---|---|---:|---:|---:|---:|---:|
@@ -99,8 +107,8 @@ a new clone, and a new bare remote, under a run root in `/tmp`. This kept
 user and project instructions, hooks, other plugins, and MCP servers out of
 the session. In every run the `init` event listed the arm's
 `project-toolkit` plugin, the seven built-in `cc-plugin-*` plugins of this
-Claude Code version, and no MCP server. Auth came from the environment only. The
-prompt is the 2026-12-16 prompt with the Codex skill mention
+Claude Code version, and no MCP server. Auth came from the environment
+only. The prompt is the 2026-12-16 prompt with the Codex skill mention
 (`$project-toolkit:ship`) replaced by "the project-toolkit:ship skill".
 
 ```sh
@@ -109,6 +117,10 @@ claude -p --output-format stream-json --verbose --model claude-sonnet-5-5 \
   --plugin-dir "$arm/src/claude" --max-budget-usd 8 "$prompt"
 ```
 
+Do not use `--dangerously-skip-permissions` outside an isolated fixture
+like this one: a throwaway clone, a stub forge, file-only Git transport,
+and no credentials but the model provider's.
+
 The run root used mode 0700 and the runner set umask 077. The first two
 smoke runs used the host umask (002). `ship_pr.py` refused the body file
 both times with `body file directory is not private to the caller`, and the
@@ -116,13 +128,19 @@ model reported `RESULT: BLOCKED` after one rerun. That refusal is the
 driver's intended check, not a fixture defect. The third smoke run, with
 umask 077, shipped. The smoke runs are not in the medians.
 
-The counting rule was written before the batch. Count each `tool_use` block
-in an `assistant` event with no `parent_tool_use_id`. No run started a
-subagent. A driver call is a Bash command that executes a
-`skills/ship/scripts/ship_*.py` script. The first rule also matched `sed`
-and `grep` reads of script source. The analysis narrowed it, as the
-2026-12-16 report excluded reads of source files. The tool call counts and
-medians did not change.
+The counting rule was written after the three smoke runs and 2 seconds
+before the batch started. Count each `tool_use` block in an `assistant`
+event with no `parent_tool_use_id`. No run started a subagent. Review of
+this report found two gaps in the first rule, and the analysis changed it
+twice. Neither change moved a tool call count or a median:
+
+- A driver call first meant any Bash command that named a
+  `skills/ship/scripts/ship_*.py` path. That matched `sed` and `grep` reads
+  of script source. It now means a command that executes the script, as
+  the 2026-12-16 report excluded reads of source files.
+- A stop first meant a text line that starts with `STOP:`. That missed the
+  `STOP` field in JSON output, which only the before runs printed. It now
+  counts both. The before counts went from 0, 0, 0 to 2, 0, 4.
 
 Total spend for the ten runs was $1.74: $1.21 for the seven measured runs
 and $0.53 for three smoke runs.
@@ -131,8 +149,14 @@ and $0.53 for three smoke runs.
 
 - Three runs per arm on one fixture. The before runs ranged from 15 to 21
   calls. Before2 (15) equals the highest after run (after3, 15).
+- The before arm printed JSON and the after arm printed human output, so
+  the before and after counts mix the skill rewrite with the format change.
+  json1 (13 calls) used JSON on the after tree and fell inside the after
+  range, but it is one run.
 - One model and one effort level. Copilot CLI was NOT RUN; the routing
   harness and this runner drive Claude Code only.
+- The raw `events.jsonl` files are not committed. The run data hold their
+  SHA-256 digests and every field this report uses.
 - The second stop rule in decision 12 (two of the first five gated changes
   inconclusive) needs other skills' rewrites. Repeated runs on one fixture
   do not test it.
