@@ -153,7 +153,7 @@ def test_cli_unreadable_body_is_config_error(tmp_path: Path):
 def test_pr_template_acceptance_section_parses() -> None:
     """The shipped PR template must stay parseable by this module.
 
-    push-pr.md requires an ``## Acceptance criteria`` section that the
+    The PR template needs an ``## Acceptance criteria`` section that the
     Validate Spec Coverage job reads through parse_criteria. The template
     gained that section in PR 5095 after drifting apart from the validator
     (issue 5068); this test pins the contract so a template edit that

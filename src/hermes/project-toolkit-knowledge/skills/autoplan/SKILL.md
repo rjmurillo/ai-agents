@@ -146,7 +146,7 @@ evidence (failing tests, widening diff), not on speculation.
 | PR, issue, label, milestone ops | Skill: github |
 | Respond to PR review threads | Skill: pr |
 | Merge conflicts | Agent: merge-resolver |
-| Push, ship, "open a PR" | /ship (or /push-pr for push-only) |
+| Push, ship, "open a PR" | /ship |
 | "what do we know about X", "recall prior context" | Skill: memory-search when installed, otherwise the `memory` skill's recall procedure |
 | "remember this", "retain a decision" | Skill: memory |
 | Research an unfamiliar topic | Skill: research (it gathers context first; its claim gate composes ai-agents-external-claims before any durable write) |

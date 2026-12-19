@@ -7,6 +7,10 @@ from unittest.mock import patch
 import pytest
 from github_core.api import RepoInfo
 
+from tests.lib.expectations import expect, expect_equal
+
+INVALID_PARAMS_EXIT = 2
+
 
 def _mock_repo():
     return RepoInfo(owner="o", repo="r")
@@ -62,6 +66,33 @@ def _run(mod, argv, payload=None, err=""):
         return mod.main(argv)
 
 
+def _api_command(mod, argv):
+    # The gh command line that main sends for argv, with an empty run list back.
+    captured = []
+
+    def fake_run(cmd, **_kwargs):
+        captured.append(" ".join(cmd))
+        payload = {"total_count": 0, "workflow_runs": []}
+        return type("R", (), {"returncode": 0, "stdout": json.dumps(payload), "stderr": ""})()
+
+    with (
+        patch.object(mod, "assert_gh_authenticated"),
+        patch.object(mod, "resolve_repo_params", return_value=_mock_repo()),
+        patch("subprocess.run", side_effect=fake_run),
+    ):
+        mod.main(argv)
+    return captured[0]
+
+
+def test_zero_page_rejected(mod):
+    expect_equal(_run(mod, ["--page", "0"]), INVALID_PARAMS_EXIT)
+
+
+def test_page_is_sent_to_the_api(mod):
+    command = _api_command(mod, ["--limit", "100", "--page", "3"])
+    expect("per_page=100&page=3" in command, f"the page is not in the API call: {command}")
+
+
 class TestNormalizeRun:
     def test_shape(self, mod):
         out = mod.normalize_run(_run_payload(1)["workflow_runs"][0])
@@ -100,20 +131,7 @@ class TestMain:
 
 class TestEncodingAndPrFilter:
     def test_branch_filter_is_url_encoded(self, mod):
-        captured = []
-
-        def fake_run(cmd, **kwargs):
-            captured.append(" ".join(cmd))
-            payload = {"total_count": 0, "workflow_runs": []}
-            return type("R", (), {"returncode": 0, "stdout": json.dumps(payload), "stderr": ""})()
-
-        with (
-            patch.object(mod, "assert_gh_authenticated"),
-            patch.object(mod, "resolve_repo_params", return_value=_mock_repo()),
-            patch("subprocess.run", side_effect=fake_run),
-        ):
-            mod.main(["--branch", "feature/x&y"])
-        assert "branch=feature%2Fx%26y" in captured[0]
+        assert "branch=feature%2Fx%26y" in _api_command(mod, ["--branch", "feature/x&y"])
 
     def test_pr_filter_scans_beyond_limit(self, mod, capsys):
         # 20 non-matching runs fill the default page; the matching run is 21st.

@@ -1,0 +1,278 @@
+# Friction judge
+
+The friction judge scans the factory's run records for friction and files each
+finding as a GitHub issue with the `friction` label. It runs one cycle at a time
+on a schedule. Code: `scripts/friction_judge/`. Configuration: `config.json`
+in this directory. Scorer rubrics: `scorers/`.
+
+## What it reads
+
+| Source | Friction it finds | Class |
+|---|---|---|
+| Model hub request log (ClickHouse) | Error clusters (quota, auth, upstream status), failovers, token-spend outliers | `model-provider` |
+| GitHub Actions on `main` | Workflows whose failed (`failure` or `timed_out`) runs are 25 percent or more of default-branch runs | `agent-tool` |
+| Agent session transcripts | Tool failures that recur across 3 or more sessions; permission denials | `agent-tool`, `agent-requirements` |
+| Scorer verdicts on sampled sessions | Rework, iteration cycles, stage overhead, human steering, re-reads, failed tool calls, flailing | `agent-prior-run`, `agent-tool`, `agent-requirements`, `model-provider` |
+
+Four rules keep the window honest:
+- The Actions collector reads run history newest first, 100 runs a page, and
+  stops once a page reaches back more than one day before the window start or
+  after 10 pages. A run belongs to the window by its completion time
+  (`updated_at`), so a run that finishes after the window end counts in the
+  next cycle, once. Failing workflows are found from `failure` and `timed_out`
+  runs together. A run created more than one day before the window start (for
+  example, one that waits days for an environment approval) is not read. A
+  missed failure lowers a failure rate, and a missed success raises it. So the
+  collector does not rate a workflow whose history is incomplete: the 10-page
+  cap stopped the read, or a read run stayed open more than one day. The
+  source state then reads `ok (incomplete history: ...)` and names each one.
+- The transcript collector pairs each tool call with its result over the whole
+  file, then windows by the result record. A call made before the window start
+  still counts when its failing result lands inside the window.
+
+- The transcript collector and the scorer sample skip eval sessions: a git
+  branch that starts with one of `exclude_branch_prefixes`, or a working
+  directory that matches one of `exclude_cwd_patterns`. An eval replay that
+  stops fail-closed is the designed result, not friction.
+- Token counts are fresh tokens: input, output, and cache write. Cache reads do
+  not count, because a long session re-reads its cached context on every
+  request. The spend floor and the scan cost use the same measure.
+
+The deterministic collectors run first. The scorer rubric then judges a small
+sample of sessions, spend outliers first, the way a Warp scorer judges a
+completed run: labels map to 0 to 1 scores, `passing_score` sets the
+threshold, `sampling_rate` and `max_sessions` bound the cost, `model` names the
+judge model, and `self_improvement` stays `false` (the judge proposes no rubric
+edits). The ingest step reads the label table from the rubric front matter and
+refuses a verdict whose label is not in the table or whose `score` differs from
+its label's score. The label's score decides pass or fail. A verdict below the
+passing score becomes a finding that carries the score and the reason.
+
+## Issue format
+
+Every issue the judge files follows friction schema v1. The `friction` skill
+(`src/claude/skills/friction/SKILL.md`) is the canonical schema, and its
+`validate_issue.py` is the canonical check. This section lists only what the
+judge adds. Do not copy the schema here.
+
+- **Cost lines.** Each line in `## Measured cost` reads
+  `- <value> <unit> (measured, <first_seen> to <last_seen>)`, and the tokens
+  line has the same form. The unit names are unchanged.
+- **Run rate.** `## Evidence` starts with `failed_runs`, `total_runs`, and
+  `failure_rate: N/M (P%)`, where P is `round(100*N/M)` with halves rounded up.
+  The other counts follow, then `Record ids`. A daily workflow that fails 7 of
+  7 runs reads `7/7 (100%)`. Each source defines the two counts:
+
+  | Source | `failed_runs` | `total_runs` |
+  |---|---|---|
+  | Actions | the failed runs of the workflow | the completed runs of that workflow in the window |
+  | Hub error cluster | the failed requests in the cluster | all hub requests in the window to the same provider (all requests when no provider accepted them) |
+  | Hub failover | the retried requests | the requests in the window to that provider |
+  | Hub spend anomaly | the anomalous sessions | the sessions in the window for that client |
+  | Transcripts | the sessions that show the failure | the sessions the scan read in the window |
+  | Scorer | the sessions that show the pattern | the distinct sessions that scorer judged this cycle |
+
+  The hub reader runs two extra queries per scan: the request count per
+  provider in the window, and the session count per client when spend
+  outliers exist. It reads them after the error, failover, and spend queries,
+  because ingestion only adds rows, so a later total is never below an earlier
+  count. They use the same timeout and the same redaction as the other hub
+  queries. A failed hub query makes the whole hub source unavailable for that
+  cycle, and the next cycle reads the window again. When a total is 0 or unknown, the judge does not
+  invent one. The finding is refused at collect time, `scan` exits 1, and the
+  error names the finding key.
+- **Fix target.** `## Fix target` follows `## Suspected root cause`, as
+  `<target>: <detail>`. The map lives in `scripts/friction_judge/fix_target.py`:
+
+  | Finding | Target | Detail |
+  |---|---|---|
+  | Hub error cluster | `environment and runner config` | provider and status |
+  | Hub failover, hub spend anomaly | `model routing` | provider, or client |
+  | Actions | `codebase` | workflow path |
+  | Transcripts, `agent-requirements` | `AGENTS.md and rules` | tool name |
+  | Transcripts, `agent-tool` | `codebase` | tool name |
+  | Scorer, `agent-prior-run` | `skill files` | stage |
+  | Scorer, `agent-requirements` | `AGENTS.md and rules` | stage |
+  | Scorer, `agent-tool` | `codebase` | stage |
+  | Scorer, `model-provider` | `model routing` | stage |
+- **No state in the body.** The body carries no blocker and no state word, in
+  prose or in an HTML comment. The one comment is the identity line
+  `<!-- friction-key: ... -->`. An HTML comment opener in finding text (for
+  example, a hub error page) is written as `&lt;!--`.
+- **Scorer text is quoted.** A scorer finding's root cause is a model's text, so
+  the body renders it as a Markdown blockquote (`> ` before every line). A line
+  of it that starts with `Blocked by #12` then does not read as a recorded
+  blocker, and one such line cannot stall the filing gate. The verdict fields
+  stay on one line each. The validator is unchanged.
+
+## Filing gate
+
+`file` renders every body that it would create, then runs the friction skill's
+`validate` on each one before the first create. It runs the same check on a dry
+run. When any body fails, the judge creates nothing, writes an incomplete
+`filing.json`, and exits 1. The error lists each finding key with its errors.
+A finding that is a duplicate or a held possible duplicate has no body to
+check. Each issue gets the labels that the validator returns: `friction`, and
+`friction:unmeasured` when its cost is unmeasured.
+
+The abort issue follows the same schema in its unmeasured form: `cost:
+unmeasured` with a Reason and a Closing measurement, and `unmeasured` run
+counts. It carries `friction` and `friction:unmeasured`. The judge finds an
+open abort issue by the `friction` label and the `judge:abort` key, as before.
+The improvement loop skips the issue because its cost is unmeasured, so the loop
+does not try to fix a stopped judge. Its fix target is `factory definition` when
+the scan cost exceeded the friction it found, and `environment and runner config`
+when a source was unreachable. Recovery is unchanged.
+
+`findings.json` carries `schema_version` 2: each finding stores `fix_detail`,
+and its `counts` always hold `failed_runs` and `total_runs`. `ingest`, `file`,
+and `record` refuse a file with another version (exit 2). Run `scan` again in a
+new run directory.
+
+## State
+
+The judge keeps no state on the host that runs it.
+
+- Configuration and rubrics: this directory.
+- Findings: open issues labeled `friction`. Each body carries a
+  `<!-- friction-key: ... -->` marker; the judge never files a second issue
+  for an open key. The filer creates a missing label. Every title, body, and
+  comment loses user home directories (`/home/<user>`, `C:\Users\<user>`, and
+  the whole `-home-...` project folder name) before it reaches GitHub. Home directories also leave hub error classes, providers,
+  client names, and scorer incidents before they become part of a finding key.
+- Cycle records: comments on the open issue titled `Friction judge ledger`
+  (label `friction-judge`). Each record holds the window, source states, new and
+  duplicate issues, the scan cost in tokens, the token-measured friction, and
+  the cadence decision. Nobody needs to read it; the judge reads it. The judge
+  reads only comments by the ledger issue's author, so a forged comment cannot
+  stop the loop or change its cadence. A duplicate the runner names for an issue
+  without a key marker stays in the ledger, and later cycles skip that finding
+  while the issue stays open.
+- Ledger writer: keep the runner on one GitHub account. After an account
+  change, the new account's records are not the ledger author's, so the judge
+  ignores them. Close the ledger when the account changes; the next cycle opens
+  a new ledger under the new account.
+
+## What leaves the host
+
+This repository is public. Issues and ledger comments carry finding keys,
+record ids (session, run, and request ids), counts, timestamps, status codes,
+and the first line of a recurring tool error. The scorer agent reads a
+condensed session (prompts, tool calls, and errors, each cut short) and returns
+a reason that names the waste. Before text reaches GitHub, the judge removes
+home directories and the secret shapes that `scripts/failure_classifier`
+redacts (private keys, authorization headers, API tokens, JWTs, and passwords
+in URLs or command flags). Those filters match known
+shapes only. Confidential text in another shape, for example an internal host
+name in an error line, can reach a public issue. The duplicate search also
+sends a finding's search terms to GitHub search before it files, including in
+a dry run. Run the judge only on factory sessions whose content may be public.
+
+The sources need these environment variables on the host: `HUB_CLICKHOUSE_URL`
+and `HUB_CLICKHOUSE_READER_PASSWORD` (or `HUB_CLICKHOUSE_READER_PASSWORD_FILE`)
+for the hub, `CLAUDE_CONFIG_DIR` for transcripts, and an authenticated GitHub
+CLI for Actions and issues. A missing variable marks that source unavailable;
+it does not fail the cycle.
+
+## Loop rules
+
+- **Cadence.** `cadence.initial_minutes` is the starting interval. Two
+  consecutive cycles that file no new issue multiply the interval by
+  `backoff_factor`, up to `max_minutes`. A cycle that files a new issue
+  restores the initial interval. The judge never files a finding to keep the
+  loop busy.
+- **Abort.** A cycle aborts when the transcripts and the hub are both
+  unavailable (no route to thread records), when Actions and the hub are both
+  unavailable (no route to run records), or when the scan cost more tokens
+  than the token-measured friction of the prior cycle. When the prior cycle
+  measured no friction in tokens, the comparison has no baseline and the
+  record says `not_comparable`. On abort the judge files one issue with the
+  evidence, the runner disables the schedule, and `scan` refuses to run while
+  the last record on the open ledger is an abort. `record` posts the abort
+  record before it files the abort issue, so a GitHub failure between the two
+  leaves the judge stopped; a retry of `record` files the missing issue.
+- **Recovery after an abort.** Fix the cause, close the abort issue, close the
+  ledger issue, and enable the schedule again. The judge reads only an open
+  ledger, so the next cycle opens a new one and starts a new history: its
+  window is `window.first_cycle_hours` and its cadence is the initial value.
+  The abort issue and the `scan` refusal both name the ledger issue to close.
+- **Scan cost on a host without transcripts.** `record` measures the scan cost
+  from this run's own transcript. With no transcript on the host, the record
+  stores `scan_tokens: null` and `token_check: scan_cost_unmeasured`, and the
+  token rule cannot abort that cycle. Pass `--scan-transcript PATH` when the
+  transcript lives elsewhere. Without it, `record` charges the one transcript
+  for the working directory written since `--scan-started`. When two or more
+  were written, another session shares the checkout, so the cost is recorded
+  as unmeasured instead of charging that session's usage. A transcript with
+  no usage row after `--scan-started` also counts as unmeasured, not as zero.
+- **Source outage.** A source that was unavailable in the latest cycles reads
+  again from the start of the first cycle it missed, within `window.max_hours`.
+  A short outage leaves no gap in that source.
+- **Retry.** Re-run `file` after a GitHub failure: it keeps the issues it
+  created, labels any it created without a label, and files no issue twice.
+  Re-run `record` after a GitHub failure: when the ledger already holds this
+  run's record, it returns that decision and posts no second record.
+  `record` writes only to the ledger that `scan` saw, or to a ledger this run
+  created that is still open. When the open ledger changed in between (an
+  abort recovery closed it), `record` exits 1 and writes nothing; start a new
+  run.
+- **Ledger size.** The judge reads every ledger comment through
+  `get_issue_comments.py`: 100 comments a page, 3 seconds between pages, all
+  inside a 300-second subprocess timeout. The ledger stays readable to about
+  75 pages, about 7,500 records: about five years at the 360-minute cadence.
+  Other people's comments on the ledger count toward that size. A refused
+  read backs off 300 seconds, which is longer than the timeout, so it fails
+  closed with exit 3 and the `record` retry rule under One cycle applies. Before the ledger nears
+  that size, close it; the next cycle opens a new one at the initial cadence.
+
+## One cycle
+
+The scheduled runner works in a checkout of `origin/main` and runs:
+
+```bash
+RUN=$(mktemp -d)
+STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+uv run --frozen python -m scripts.friction_judge scan --run-dir "$RUN"
+```
+
+For each row in `$RUN/samples.json`, the runner starts one judge agent on the
+row's `model`, gives it only the rubric file and the condensed session file,
+and collects the verdict objects into `$RUN/verdicts.json` (a JSON list). Then:
+
+```bash
+uv run --frozen python -m scripts.friction_judge ingest --run-dir "$RUN" --verdicts "$RUN/verdicts.json"
+uv run --frozen python -m scripts.friction_judge file --run-dir "$RUN" --dry-run
+```
+
+The dry run lists `possible_duplicates`: findings whose search terms hit open
+issues that carry no `friction-key` marker. The runner reads each hit and
+passes `--duplicate KEY=ISSUE` for a true duplicate or `--file-anyway KEY` for
+a different problem. A held finding is not filed. Then:
+
+```bash
+uv run --frozen python -m scripts.friction_judge file --run-dir "$RUN" [--duplicate KEY=N ...] [--file-anyway KEY ...]
+uv run --frozen python -m scripts.friction_judge record --run-dir "$RUN" --scan-started "$STARTED"
+```
+
+`record` refuses a `filing.json` that a dry run wrote, or one with an issue
+still unlabeled (exit 1), so a cycle never records findings it did not file.
+When `record` exits 3 (GitHub failed), the runner runs the same `record`
+command again in the same run directory, up to three times. If it still
+exits 3, the runner disables the schedule and stops: a failed ledger write may
+hold an abort, so the loop fails closed until someone checks the ledger.
+`record` prints the decision. On `lower_cadence` or `reset_cadence`, the runner
+updates the schedule interval to `decision.cadence_minutes`. On `abort`, it
+disables the schedule.
+
+## Runtime
+
+Phase 1 runs as a T3 Code scheduled task on the development workstation. The
+durable host is an open decision (a container next to the hub, a local AI
+workstation, or a small cloud VM). The judge needs only the environment
+variables above and network access to the hub and GitHub, so a move changes
+where the schedule lives, not the judge. One limit: session transcripts are
+files on the machine where the agents run. A host without them reports
+`transcripts` unavailable and loses the transcript collector and the scorer
+sample, but the hub and Actions still give it a route to thread and run
+records, so the cycle does not abort. Its scan cost is unmeasured, as the loop
+rules above describe.

@@ -54,6 +54,8 @@ from typing import TypeVar
 
 import pytest
 
+from tests.e2e import claude_probe, smoke_skip_policy
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # tests/e2e is not on sys.path under --import-mode=importlib (no __init__.py), so
 # add it for the sibling copilot_hook_probe import.
@@ -62,7 +64,6 @@ sys.path.insert(0, str(REPO_ROOT / "build" / "scripts"))
 
 import copilot_hook_probe  # noqa: E402
 import generate_hooks  # noqa: E402
-import smoke_skip_policy  # noqa: E402
 
 from scripts.cli_exec import resolve_executable  # noqa: E402
 
@@ -329,7 +330,7 @@ def test_claude_plugin_dir_hook_resolves(tmp_path: Path) -> None:
             encoding="utf-8",
             timeout=240,
             check=False,
-            env=_clean_env(),
+            env=claude_probe.claude_env(tmp_path / "home", _clean_env()),
         )
     except subprocess.TimeoutExpired:
         smoke_skip_policy.skip_or_fail_unmarked("claude run exceeded 240s (CLI/infra latency)")

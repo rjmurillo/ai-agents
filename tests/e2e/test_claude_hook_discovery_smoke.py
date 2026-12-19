@@ -86,6 +86,7 @@ def isolated_env(home: Path) -> dict[str, str]:
     """
     env = {
         "HOME": str(home),
+        "CLAUDE_CONFIG_DIR": str(home / ".claude"),
         "USERPROFILE": str(home),
         "APPDATA": str(home / "AppData" / "Roaming"),
         "LOCALAPPDATA": str(home / "AppData" / "Local"),

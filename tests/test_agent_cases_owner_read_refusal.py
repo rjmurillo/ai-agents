@@ -1,41 +1,21 @@
-"""`evals/agents/run.py` refuses a paid pass for a stale, dirty, or ignored guarded tree."""
+"""`evals/agents/run.py` refuses a paid pass for a dirty, stray, or ignored guarded tree."""
 
 from __future__ import annotations
 
 import importlib
 import json
 import sys
+from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from tests import test_agent_cases_owner_read as owner_read
-from tests.test_agent_cases_owner_read import (
-    CASE,
-    _expect_refused,
-    _load,
-    _record,
-    _refusal,
-    guard,
-    run,
-)
-from tests.validation.skill_rewrite_helpers import commit, git, write
+from tests.test_agent_cases_owner_read import _expect_refused, _load, _refusal, guard, run
+from tests.validation.skill_rewrite_helpers import VERDICT_PROMPT, commit, git, write
 
 repo = owner_read.repo
-
-
-def test_a_changed_case_since_the_read_is_refused_with_both_hashes(repo: Path) -> None:
-    recorded = guard.read_hash(repo)[0]
-    write(repo, f"{CASE}/prompt.md", "changed")
-    commit(repo, "edit")
-    _expect_refused(_refusal(repo), "owner has not read this change", recorded)
-
-
-def test_a_changed_case_of_another_agent_is_refused_too(repo: Path) -> None:
-    write(repo, "evals/agents/critic/verdict-S1/prompt.md", "changed")
-    commit(repo, "edit")
-    _expect_refused(_refusal(repo), "owner has not read this change")
 
 
 @pytest.mark.parametrize(
@@ -75,10 +55,10 @@ def test_the_pass_ledger_is_not_an_uncommitted_change(repo: Path) -> None:
         pytest.fail(f"an appended ledger refused the next pass: {_refusal(repo)}")
 
 
-def test_a_tracked_file_outside_the_bound_paths_is_refused(repo: Path) -> None:
+def test_a_tracked_file_outside_the_case_layout_is_refused(repo: Path) -> None:
     write(repo, "evals/agents/qa/notes.md", "reaches the session through copytree")
     commit(repo, "stray")
-    _expect_refused(_refusal(repo), "evals/agents/qa/notes.md", "skips")
+    _expect_refused(_refusal(repo), "evals/agents/qa/notes.md", "outside the case layout")
 
 
 def test_a_stray_file_of_another_agent_does_not_refuse_this_agent(repo: Path) -> None:
@@ -99,8 +79,6 @@ def test_split_json_is_the_one_tracked_file_that_is_allowed(repo: Path) -> None:
 def test_a_gitignored_file_in_the_selected_directory_is_refused(repo: Path, *, trust: bool) -> None:
     write(repo, ".gitignore", ".DS_Store\n")
     commit(repo, "ignore")
-    if trust:
-        _record(repo, trust=True)
     tree = "_trust" if trust else "qa"
     path = f"evals/agents/{tree}/.DS_Store"
     write(repo, path, "junk")
@@ -120,15 +98,13 @@ def test_a_gitignored_file_of_another_agent_does_not_refuse_this_agent(repo: Pat
 def test_plugin_exclusions_match_the_stager() -> None:
     adapter = importlib.import_module("_skillopt_plugin_eval")
     if frozenset(adapter.SCRATCH_IGNORE) != guard.PLUGIN_COPY_IGNORES:
-        pytest.fail("owner-read plugin exclusions differ from the stager")
+        pytest.fail("guard plugin exclusions differ from the stager")
 
 
 @pytest.mark.parametrize("trust", [False, True])
 def test_an_ignored_plugin_file_that_staging_copies_is_refused(repo: Path, *, trust: bool) -> None:
     write(repo, ".gitignore", ".DS_Store\n")
     commit(repo, "ignore")
-    if trust:
-        _record(repo, trust=True)
     path = "src/claude/agents/.DS_Store"
     write(repo, path, "junk")
     _expect_refused(_refusal(repo, None if trust else "qa", trust=trust), path, "gitignored")
@@ -140,16 +116,6 @@ def test_an_ignored_file_outside_the_agent_directory_does_not_refuse(repo: Path)
     write(repo, "src/claude/agents/__pycache__/x.pyc", "junk")
     if _refusal(repo):
         pytest.fail(f"an ignored cache outside the agent directory refused: {_refusal(repo)}")
-
-
-def test_a_trust_pass_with_a_stale_agent_read_is_refused_and_names_it(repo: Path) -> None:
-    _record(repo, trust=True)
-    write(repo, f"{CASE}/prompt.md", "changed after the read")
-    commit(repo, "edit a case")
-    reason = _refusal(repo, None, trust=True)
-    _expect_refused(reason, "evals/agents/<agent>/verdict-*/", "owner has not read")
-    if "evals/agents/_trust/ at HEAD" in reason:
-        pytest.fail(f"the trust hash still matched, so the stale one is the agent read: {reason}")
 
 
 def test_the_guard_refuses_without_yaml_instead_of_raising(
@@ -169,19 +135,6 @@ def test_the_guard_refuses_without_yaml_instead_of_raising(
         pytest.fail(f"exit {code}")
 
 
-def test_a_missing_owner_read_is_refused(repo: Path) -> None:
-    git(repo, "rm", "-q", "evals/agents/owner-read.json")
-    commit(repo, "drop")
-    _expect_refused(_refusal(repo), "owner-read.json", "no owner read covers")
-
-
-@pytest.mark.parametrize("text", ["not json", "[]", "{}", '{"hash": 5}'])
-def test_an_unusable_owner_read_is_refused(repo: Path, text: str) -> None:
-    write(repo, "evals/agents/owner-read.json", text)
-    commit(repo, "bad")
-    _expect_refused(_refusal(repo), "owner-read.json")
-
-
 @pytest.mark.parametrize("name", ["../x", "a/b", "", "-q"])
 def test_a_bad_agent_name_is_refused(repo: Path, name: str) -> None:
     _expect_refused(_refusal(repo, name), "bad agent name")
@@ -192,36 +145,10 @@ def test_a_directory_that_is_not_a_repository_is_refused_not_raised(tmp_path: Pa
 
 
 def test_every_reason_is_reported_at_once(repo: Path) -> None:
-    write(repo, f"{CASE}/prompt.md", "changed")
-    commit(repo, "edit")
+    write(repo, "evals/agents/qa/notes.md", "stray committed")
+    commit(repo, "stray")
     write(repo, "src/claude/agents/qa.md", "uncommitted")
-    _expect_refused(_refusal(repo), "uncommitted or untracked", "owner has not read")
-
-
-def test_a_trust_pass_without_a_trust_hash_names_the_missing_read(repo: Path) -> None:
-    _expect_refused(
-        _refusal(repo, None, trust=True),
-        "evals/agents/_trust/",
-        "records no `trust` hash",
-    )
-
-
-def test_a_trust_pass_with_a_matching_trust_hash_is_not_refused(repo: Path) -> None:
-    _record(repo, trust=True)
-    if _refusal(repo, None, trust=True):
-        pytest.fail(f"refused a matching trust read: {_refusal(repo, None, trust=True)}")
-
-
-def test_a_trust_edit_after_the_trust_read_is_refused(repo: Path) -> None:
-    _record(repo, trust=True)
-    write(repo, "evals/agents/_trust/agents/zz-probe.md", "changed probe")
-    commit(repo, "trust edit")
-    _expect_refused(_refusal(repo, None, trust=True), "evals/agents/_trust/", "owner has not")
-
-
-def test_an_agent_pass_does_not_need_a_trust_read(repo: Path) -> None:
-    if _refusal(repo, "qa"):
-        pytest.fail("an agent pass asked for a trust read")
+    _expect_refused(_refusal(repo), "uncommitted or untracked", "outside the case layout")
 
 
 def _argv(tmp_path: Path, *head: str, dry: bool) -> list[str]:
@@ -229,41 +156,109 @@ def _argv(tmp_path: Path, *head: str, dry: bool) -> list[str]:
     return [*head, "--out", str(tmp_path / "work"), *rest, *(["--dry-run"] if dry else [])]
 
 
-def test_a_paid_pass_with_a_stale_read_exits_2_and_never_loads_the_runner(
+def _paid_refusal(
     repo: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-) -> None:
-    write(repo, f"{CASE}/prompt.md", "changed")
-    commit(repo, "edit")
+    *head: str,
+) -> tuple[int, str]:
+    """Run a paid pass the guard refuses, with no runner load and no staged root.
+
+    Returns:
+        The exit code and the standard error text.
+    """
     monkeypatch.setattr(run, "REPO", repo)
     monkeypatch.setattr(run, "_skills_run", lambda: pytest.fail("the runner was loaded"))
-    code = run.main(_argv(tmp_path, "--agent", "qa", dry=False))
+    code = run.main(_argv(tmp_path, *head, dry=False))
     err = capsys.readouterr().err
-    if code != run.EXIT_CONFIG or "a paid pass is refused" not in err:
-        pytest.fail(f"exit {code}, stderr {err!r}")
     if (tmp_path / "work/root").exists():
         pytest.fail("a refused pass built a root")
+    return code, err
 
 
-def test_a_trust_pass_with_no_trust_read_exits_2(
+def test_a_paid_pass_with_a_dirty_tree_exits_2_and_never_loads_the_runner(
     repo: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr(run, "REPO", repo)
-    monkeypatch.setattr(run, "_skills_run", lambda: pytest.fail("the runner was loaded"))
-    code = run.main(_argv(tmp_path, "--trust", dry=False))
-    if code != run.EXIT_CONFIG or "records no `trust` hash" not in capsys.readouterr().err:
-        pytest.fail(f"exit {code}")
+    write(repo, "src/claude/agents/qa.md", "uncommitted")
+    code, err = _paid_refusal(repo, tmp_path, monkeypatch, capsys, "--agent", "qa")
+    if code != run.EXIT_CONFIG or "a paid pass is refused" not in err:
+        pytest.fail(f"exit {code}, stderr {err!r}")
 
 
-def test_a_dry_run_is_never_refused_for_a_missing_read_or_a_dirty_tree(
+@pytest.mark.parametrize(
+    "mutation",
+    tuple(
+        product(
+            [(), ("--probe",)],
+            [
+                ('"Grep"]', '"Grep", "Bash"]', "allowed_tools"),
+                ('["Skill", "Read", "Glob", "Grep"]', '"Read"', "allowed_tools"),
+                ('["Skill", "Read", "Glob", "Grep"]', "[]", "allowed_tools"),
+                ('allowed_tools: ["Skill", "Read", "Glob", "Grep"]\n', "", "allowed_tools"),
+                ("artifact_publish: false", "artifact_publish: true", "artifact_publish"),
+                (
+                    "artifact_publish: false",
+                    'artifact_publish: false\nscaffold_script: "run"',
+                    "scaffold_script",
+                ),
+                (
+                    "artifact_publish: false",
+                    "artifact_publish: true\nartifact_publish: false",
+                    "repeats",
+                ),
+            ],
+        )
+    ),
+)
+def test_paid_verdict_pass_refuses_committed_prompt_with_changed_grants(
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mutation: tuple[tuple[str, ...], tuple[str, str, str]],
+) -> None:
+    probe, (original, changed, finding) = mutation
+    rel = f"{owner_read.CASE}/prompt.md"
+    write(repo, rel, VERDICT_PROMPT.replace(original, changed))
+    commit(repo, "change verdict prompt grant")
+
+    code, err = _paid_refusal(repo, tmp_path, monkeypatch, capsys, "--agent", "qa", *probe)
+
+    if code != run.EXIT_CONFIG:
+        pytest.fail(f"exit {code}, stderr {err!r}")
+    _expect_refused(err, rel, finding)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("evals/agents/_trust/agents/zz-probe.md", False, "uncommitted or untracked"),
+        ("evals/agents/_trust/notes.md", True, "outside the trust layout"),
+    ],
+)
+def test_a_refused_trust_pass_exits_2(
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str, bool, str],
+) -> None:
+    rel, committed, needle = case
+    write(repo, rel, "stray")
+    if committed:
+        commit(repo, "stray trust file")
+    code, err = _paid_refusal(repo, tmp_path, monkeypatch, capsys, "--trust")
+    if code != run.EXIT_CONFIG or needle not in err:
+        pytest.fail(f"exit {code}, stderr {err!r}")
+
+
+def test_a_dry_run_is_never_refused_for_a_dirty_tree(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    write(repo, "evals/agents/owner-read.json", "not json")
     write(repo, "src/claude/agents/qa.md", "uncommitted")
     monkeypatch.setattr(run, "REPO", repo)
     code = run.main(_argv(tmp_path, "--agent", "qa", dry=True))

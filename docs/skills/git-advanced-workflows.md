@@ -10,7 +10,7 @@ Guides you through rebasing, cherry-picking, bisecting, worktrees, and reflog re
 ## When not to use it
 
 - You have merge conflicts against a base branch to resolve: use [`merge-resolver`](merge-resolver.md) instead. It points back here for rebase, cherry-pick, bisect, or worktree work.
-- You want to commit, push, and open a PR: use [`push-pr`](push-pr.md) instead.
+- You want to publish a PR. Commit the changes, then use [`ship`](ship.md).
 
 ## Quick start
 
@@ -77,7 +77,7 @@ The skill has no scripts of its own. The worktree triage procedure lives in [`wo
 ## Related
 
 - [`merge-resolver`](merge-resolver.md): resolves merge conflicts, and points here for rebase and worktree work.
-- [`push-pr`](push-pr.md): commits, pushes, and opens a PR.
+- [`ship`](ship.md) checks the branch, pushes it and opens a PR.
 - [`github`](github.md): GitHub PR and issue operations.
 - Source: [`SKILL.md`](../../src/claude/skills/git-advanced-workflows/SKILL.md)
 - Reference: [`worktree-triage.md`](../../src/claude/skills/git-advanced-workflows/references/worktree-triage.md)
