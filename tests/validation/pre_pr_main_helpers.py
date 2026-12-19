@@ -129,7 +129,7 @@ def sequence_with_failing_python_syntax() -> tuple[Any, ...]:
     )
 
 
-def healthy_git_run(*args: Any, **_kwargs: Any) -> Any:
+def healthy_git_run(*args: Any, **kwargs: Any) -> Any:
     """Model a working toolchain: every tool exits 0, git answers plausibly.
 
     A blanket ``stdout = ""`` makes ``git symbolic-ref --short
@@ -145,7 +145,9 @@ def healthy_git_run(*args: Any, **_kwargs: Any) -> Any:
         stdout = "0" * 40
     else:
         stdout = ""
-    return SimpleNamespace(returncode=0, stdout=stdout, stderr="")
+    if any(kwargs.get(key) for key in ("text", "encoding", "errors", "universal_newlines")):
+        return SimpleNamespace(returncode=0, stdout=stdout, stderr="")
+    return SimpleNamespace(returncode=0, stdout=stdout.encode(), stderr=b"")
 
 
 _NO_PROCESS = "RunBackedPopen starts no process: nothing may signal it"
