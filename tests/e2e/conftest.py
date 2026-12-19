@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
 import pytest
+
+from scripts.validation.lefthook_failure_report import (
+    CLAUDE_AUTH_NOTICE_FILE_ENV,
+    CLAUDE_AUTH_SKIP_PREFIX,
+)
 
 # Allow the smoke scripts to import sibling modules under --import-mode=importlib.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -36,3 +42,15 @@ def pytest_configure(config: pytest.Config) -> None:
 def pytest_unconfigure(config: pytest.Config) -> None:
     """Put the real ``subprocess.Popen``, ``os`` spawns, and ``PATH`` back at session end."""
     local_smoke_guard.uninstall()
+
+
+def pytest_runtest_logreport(report: pytest.TestReport) -> None:
+    """Let the local hook report a skipped probe without exposing its output."""
+    marker = os.environ.get(CLAUDE_AUTH_NOTICE_FILE_ENV)
+    if not marker or not report.skipped or not isinstance(report.longrepr, tuple):
+        return
+    if report.longrepr[2].startswith(f"Skipped: {CLAUDE_AUTH_SKIP_PREFIX}"):
+        try:
+            Path(marker).touch()
+        except OSError as error:
+            print(f"Claude smoke: cannot report the authentication skip: {error}", file=sys.stderr)
