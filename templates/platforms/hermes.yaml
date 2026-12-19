@@ -39,14 +39,13 @@ artifacts:
     # takes every skill its path references connect (the quality pack split
     # delivery when delivery reached 404 files, and the authoring pack moved
     # six skill-authoring skills out of knowledge).
-    # The 2026-11-25 move of pipeline-validator and windows-image-updater from
-    # delivery to azure-devops is proposed. It awaits the owner ruling on issue
-    # #7591 and is not yet recorded in ADR-115.
+    # ADR-115 Decision 6 keeps the separate azure-devops pack from PR #7628
+    # and moves benchmark-models from delivery to quality (#7591).
     packs:
       delivery:
         description: "Project Toolkit skills for GitHub pull request work, planning, build, test, and review gates."
         skills:
-          [agent-harness-reference, ai-agents-external-claims, analyze, benchmark-models,
+          [agent-harness-reference, ai-agents-external-claims, analyze,
            build, code-qualities-assessment,
            dx-review, git-advanced-workflows,
            github, merge-resolver,
@@ -57,7 +56,7 @@ artifacts:
       quality:
         description: "Project Toolkit skills for security and reliability engineering, code and documentation standards, metrics, and independent model review."
         skills:
-          [chaos-experiment, codeql-scan, destructive-change-safety, llm-council,
+          [benchmark-models, chaos-experiment, codeql-scan, destructive-change-safety, llm-council,
            observability, security-review,
            slo-designer, sol-loop, technical-writing, threat-modeling]
       knowledge:
@@ -87,11 +86,7 @@ artifacts:
       cva-analysis: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       memory-search: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       stuck-detection: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
-      friction: "The skill calls the github skill, so it belongs in the delivery pack, and delivery holds 398 files of its 399-file cap on 2026-12-18 (issue #7591). Adding its 6 files makes 404."
-      # 2026-12-15: security-scan, review, and ship left this list and ship in
-      # delivery, which then held 399 files. Retiring push-pr (#7587) left 398,
-      # one below the budget. A second new delivery file fails the build until
-      # the owner rules on it (issue #7591).
+      friction: "The skill calls the github skill, so it belongs in delivery. Its 6 files would bring delivery to 402 against the 399-file budget (ADR-115 Decision 6, #7591)."
     # A file of a packed skill that no pack carries. The key is
     # `<skill>/<path inside the skill>`. A key that matches no file fails the build.
     excludedFiles:
