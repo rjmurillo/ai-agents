@@ -44,10 +44,16 @@ def _failure(
 def _api_error(error: str, operation: str, output_format: str) -> int:
     status = re.search(r"\bHTTP (\d{3})\b", error)
     http_code = status.group(1) if status else ""
+    lowered = error.lower()
     code, error_type = 3, "ApiError"
     if is_rate_limit_refusal(error):
         error_type = "RateLimitError"
-    elif http_code == "401" or is_auth_failure_text(error):
+    elif (
+        http_code == "401"
+        or is_auth_failure_text(error)
+        or "set the gh_token environment variable" in lowered
+        or (http_code == "403" and "resource not accessible by personal access token" in lowered)
+    ):
         code, error_type = 4, "AuthError"
     elif http_code == "404":
         error_type = "NotFound"

@@ -61,7 +61,8 @@ class DismissalCli:
                 check_equal(command.count("PATCH"), 0)
                 self.calls.append("GET")
                 payload, error = alert, get_error
-            return make_completed_process(json.dumps(payload), error, int(bool(error)))
+            stdout = payload if isinstance(payload, str) else json.dumps(payload)
+            return make_completed_process(stdout, error, int(bool(error)))
 
         argv = [
             str(SCRIPT),
@@ -160,11 +161,30 @@ class TestDismissalErrors(DismissalCli):
         check_equal(self.calls, ["GET"])
         check_equal(json.loads(self.output)["Error"]["Type"], "AuthError")
 
+    @pytest.mark.parametrize("context", ["in a GitHub Actions workflow", "in automation"])
+    def test_signed_out_ci_requires_authentication(self, context):
+        error = f"gh: To use GitHub CLI {context}, set the GH_TOKEN environment variable."
+        check_equal(self.run_cli(*arguments("--apply"), get_error=error), 4)
+        check_equal(self.calls, ["GET"])
+        check_equal(json.loads(self.output)["Error"]["Type"], "AuthError")
+
     def test_archived_repository_is_an_api_failure(self):
         error = "gh: Repository is archived (HTTP 403)"
         check_equal(self.run_cli(*arguments("--apply"), patch_error=error), 3)
         check_equal(self.calls, ["GET", "PATCH"])
         check_equal(json.loads(self.output)["Error"]["Type"], "ApiError")
+
+    def test_personal_access_token_permission_refusal(self):
+        error = "gh: Resource not accessible by personal access token (HTTP 403)"
+        check_equal(self.run_cli(*arguments("--apply"), patch_error=error), 4)
+        check_equal(self.calls, ["GET", "PATCH"])
+        check_equal(json.loads(self.output)["Error"]["Type"], "AuthError")
+
+    def test_invalid_patch_json_requires_a_fresh_preview(self):
+        check_equal(self.run_cli(*arguments("--apply"), patch_response="bad JSON"), 3)
+        error = json.loads(self.output)["Error"]
+        check_equal(error["Type"], "VerificationFailed")
+        check_equal("Read the alert before retrying." in error["Message"], expected=True)
 
     def test_patch_launch_failure_identifies_the_unsent_request(self):
         check_equal(self.run_cli(*arguments("--apply"), patch_launch_error=FileNotFoundError()), 3)
