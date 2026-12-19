@@ -1,9 +1,8 @@
 """The one `Popen` call site of the forge package and the command runner of the tests.
 
 Tests and the workflow-value harness start their commands through `run_command`
-or `run_attached`. `tests/bash_runner.py` re-exports them, so a test imports them from
-there. This module imports nothing from `tests`, so a sandbox copy of the forge package
-works alone.
+or `run_attached`, and tests import them from here. This module imports nothing from
+`tests`, so a sandbox copy of the forge package works alone.
 
 Two modules call `subprocess` directly, because they run inside a jail and cannot import
 this one: `wv_isolation_probe_script.py` and `wv_relay_launcher.py`.

@@ -17,8 +17,8 @@ from pathlib import Path
 import pytest
 
 from evals.workflow_value import wv_fixture as fx
+from evals.workflow_value.forge.runner import run_command
 from evals.workflow_value.wv_types import HarnessError
-from tests.bash_runner import run_command
 from tests.evals import workflow_value_fixture_support as support
 from tests.evals.workflow_value_fixture_support import GOOD_TWO, REVIEW_TWO, _git, _mini
 from tests.require_support import require as verify

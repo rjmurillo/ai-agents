@@ -18,7 +18,7 @@ import pytest
 
 from evals.workflow_value import wv_fixture
 from evals.workflow_value.forge import gh_stub
-from tests.bash_runner import run_command
+from evals.workflow_value.forge.runner import run_command
 from tests.require_support import require as verify
 
 if TYPE_CHECKING:

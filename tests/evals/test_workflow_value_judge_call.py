@@ -14,7 +14,7 @@ import pytest
 
 from evals.workflow_value import wv_pipeline as pipe
 from evals.workflow_value.forge import proc
-from tests.bash_runner import CommandResult
+from evals.workflow_value.forge.runner import CommandResult
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 

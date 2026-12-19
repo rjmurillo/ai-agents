@@ -11,12 +11,12 @@ from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_forge_server
 from evals.workflow_value.forge import gh_client
-from tests.bash_runner import run_command
+from evals.workflow_value.forge.runner import run_command
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
-    from tests.bash_runner import CommandResult
+    from evals.workflow_value.forge.runner import CommandResult
 
 
 WAIT = 10.0

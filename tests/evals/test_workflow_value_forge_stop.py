@@ -29,7 +29,7 @@ from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
-    from tests.bash_runner import CommandResult
+    from evals.workflow_value.forge.runner import CommandResult
     from tests.evals.workflow_value_gh_stub_support import Box
 
 stub, wvf, make_box, box = support.stub, support.wvf, support.make_box, support.box

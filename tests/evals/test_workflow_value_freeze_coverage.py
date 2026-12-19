@@ -9,7 +9,7 @@ import os
 from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_freeze
-from tests.bash_runner import run_command
+from evals.workflow_value.forge.runner import run_command
 from tests.evals.workflow_value_freeze_support import PACKAGE, _repo
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal

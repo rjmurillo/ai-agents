@@ -16,7 +16,7 @@ import pytest
 
 from evals.workflow_value import wv_checks
 from evals.workflow_value.forge import gh_stub, gh_stub_io, proc
-from tests.bash_runner import CommandResult
+from evals.workflow_value.forge.runner import CommandResult
 from tests.evals import workflow_value_gh_stub_support as support
 from tests.evals.workflow_value_support import link_or_skip
 from tests.require_support import require as verify

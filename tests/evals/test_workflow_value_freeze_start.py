@@ -72,7 +72,7 @@ def test_a_missing_lean_builder_gives_a_problem_line_and_exit_2_not_a_traceback(
 
 
 def test_a_missing_bash_runner_file_is_no_start_problem(tmp_path: Path) -> None:
-    """The runner is a harness file now. `tests/bash_runner.py` is a re-export only."""
+    """The runner is a harness file, so the freeze needs no file under `tests`."""
     repo = _repo(tmp_path)
     verify(not (repo / "tests" / "bash_runner.py").exists())
     verify_equal(wv_freeze.stamp(tmp_path / "runs", _protocol(repo), repo), [])

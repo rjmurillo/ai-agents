@@ -19,7 +19,7 @@ import pytest
 
 from evals.workflow_value import wv_arms
 from evals.workflow_value.forge import gh_stub_store
-from tests.bash_runner import run_command
+from evals.workflow_value.forge.runner import run_command
 from tests.evals import workflow_value_forge_support as forge_support
 from tests.evals import workflow_value_gh_stub_support as support
 from tests.require_support import require as verify

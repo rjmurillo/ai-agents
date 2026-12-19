@@ -24,7 +24,7 @@ from evals.workflow_value import (
     wv_run_exec,
 )
 from evals.workflow_value.forge import gh_stub_store
-from tests.bash_runner import CommandResult
+from evals.workflow_value.forge.runner import CommandResult
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 

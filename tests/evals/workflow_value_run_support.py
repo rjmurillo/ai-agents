@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from evals.workflow_value import wv_arms as arms
-from tests.bash_runner import run_command
+from evals.workflow_value.forge.runner import run_command
 from tests.require_support import require as verify
 
 if TYPE_CHECKING:

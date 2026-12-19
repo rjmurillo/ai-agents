@@ -32,7 +32,7 @@ from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
-    from tests.bash_runner import CommandResult
+    from evals.workflow_value.forge.runner import CommandResult
 
 PIDS = ("setsid", "timeout", "orphan")
 # A call that starts three descendants outside its own process group, then waits:

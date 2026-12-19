@@ -13,7 +13,7 @@ import pytest
 from evals.workflow_value import wv_judge
 from evals.workflow_value import wv_pipeline as pipe
 from evals.workflow_value.forge import proc
-from tests.bash_runner import CommandResult
+from evals.workflow_value.forge.runner import CommandResult
 from tests.evals.test_workflow_value_judge_call import (
     JUDGE_CFG,
     JUDGE_RECORD,

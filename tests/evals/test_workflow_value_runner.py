@@ -12,7 +12,6 @@ import pytest
 
 from evals.workflow_value import wv_arms, wv_attempts, wv_freeze, wv_run_exec
 from evals.workflow_value.forge import proc, runner
-from tests import bash_runner
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -46,12 +45,6 @@ def _late(
         raise runner.RunTimeout(args, timeout or 0, output=output, stderr=stderr)
 
     return late
-
-
-def test_bash_runner_re_exports_the_harness_runner() -> None:
-    verify(bash_runner.run_command is runner.run_command)
-    verify(bash_runner.run_attached is runner.run_attached)
-    verify(bash_runner.CommandResult is runner.CommandResult)
 
 
 def test_run_command_captures_text_output() -> None:
