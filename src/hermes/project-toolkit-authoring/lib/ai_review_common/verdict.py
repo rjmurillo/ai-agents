@@ -170,7 +170,11 @@ _DOC_ACCURACY_GATE_PATTERN = re.compile(
 
 
 def extract_verdicts(text: str) -> list[str]:
-    """Return the complete verdict markers in document order."""
+    """Find complete verdict markers in a review response.
+
+    Returns:
+        The recognized tokens in document order.
+    """
     return _EXTRACT_VERDICT_PATTERN.findall(text)
 
 
