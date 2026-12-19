@@ -35,6 +35,8 @@ CAPABILITY_LINE_RE = re.compile(r"bootstrap_(mine|forms|drift|eval)\.py (\w+)")
 ADR_DIR = ".project-toolkit/architecture"
 EXISTING_ADR = f"{ADR_DIR}/ADR-122-storage.md"
 DRAFT_ADR = f"{ADR_DIR}/ADR-123-store-events-in-sqlite.md"
+ADR_COMMAND_RE = re.compile(r'python3((?: -[A-Za-z]+)*) "\$SKILL_ROOT/scripts/([^"\n]+)" (\w+)')
+LOCAL_ADR_SKILL = Path(".claude/skills/skill-bootstrap")
 
 
 def _capability_commands(files: dict[str, Path]) -> list[tuple[str, str]]:
@@ -165,13 +167,20 @@ def adr_scripts(request: pytest.FixtureRequest) -> Path:
 
 
 def _backfill_command(scripts: Path, repo: Path, cli: str, *args: str) -> Payload:
-    code, payload = run_cli(*args, cwd=repo, script=scripts / cli)
+    reference = (scripts.parent / "references" / "adr-backfill.md").read_text(encoding="utf-8")
+    commands = {
+        (name, command): tuple(flags.split())
+        for flags, name, command in ADR_COMMAND_RE.findall(reference)
+    }
+    code, payload = run_cli(
+        *args, cwd=repo, script=scripts / cli, python_flags=commands[cli, args[0]]
+    )
     if code:
         pytest.fail(f"{cli} {args[0]} exited {code}: {payload}")
     return payload
 
 
-def _seed_adr_backfill(tmp_path: Path) -> tuple[Path, str, str]:
+def _seed_adr_backfill(tmp_path: Path, adr_scripts: Path) -> tuple[Path, str, str]:
     repo = new_repo(tmp_path / "consumer repo")
     git(repo, "remote", "add", "origin", "https://github.com/example/consumer.git")
     write(repo, EXISTING_ADR, "# ADR-122: Storage\n\n## Status\n\nAccepted\n")
@@ -182,11 +191,15 @@ def _seed_adr_backfill(tmp_path: Path) -> tuple[Path, str, str]:
         "We chose SQLite because replay must run offline.",
     )
     declined = commit(repo, "feat(api)!: Replace the v1 endpoint")
+    shutil.copytree(
+        adr_scripts.parent, repo / LOCAL_ADR_SKILL, ignore=shutil.ignore_patterns("__pycache__")
+    )
     return repo, approved, declined
 
 
 def test_scan_then_draft_only_the_approved_decision(adr_scripts: Path, tmp_path: Path) -> None:
-    repo, approved, declined = _seed_adr_backfill(tmp_path)
+    repo, approved, declined = _seed_adr_backfill(tmp_path, adr_scripts)
+    adr_scripts = repo / LOCAL_ADR_SKILL / "scripts"
     original = (repo / EXISTING_ADR).read_bytes()
     snapshot = str(tmp_path / "snapshot.json")
     report = str(tmp_path / "scan.json")
@@ -246,6 +259,7 @@ def test_scan_then_draft_only_the_approved_decision(adr_scripts: Path, tmp_path:
         draft_writes=verified["changed"],
         violations=verified["violations"],
         remaining=[candidate["id"] for candidate in rescan["candidates"]],
+        bytecode=[path.name for path in adr_scripts.rglob("__pycache__")],
     )
     assert observed == {
         "folder": ADR_DIR,
@@ -260,4 +274,5 @@ def test_scan_then_draft_only_the_approved_decision(adr_scripts: Path, tmp_path:
         "draft_writes": [DRAFT_ADR],
         "violations": [],
         "remaining": [f"c-{declined[:7]}"],
+        "bytecode": [],
     }

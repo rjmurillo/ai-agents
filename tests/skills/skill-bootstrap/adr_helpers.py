@@ -81,11 +81,15 @@ def commit(
 
 
 def run_cli(
-    *args: str, cwd: Path | None = None, env: dict[str, str] | None = None, script: Path = CLI
+    *args: str,
+    cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+    script: Path = CLI,
+    python_flags: tuple[str, ...] = ("-B",),
 ) -> tuple[int, dict[str, Any]]:
     """Run ``bootstrap_adr.py`` as a subprocess; return the exit code and the JSON it printed."""
     proc = subprocess.run(
-        [sys.executable, "-B", str(script), *args],
+        [sys.executable, *python_flags, str(script), *args],
         capture_output=True,
         encoding="utf-8",
         errors="replace",
