@@ -12,21 +12,37 @@ import argparse
 import os
 import re
 import sys
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
 _SCRIPT = Path(__file__).resolve()
-_BOOTSTRAP_DIR = _SCRIPT.parent
-_PLUGIN_ROOT = os.environ.get("COPILOT_PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")
-if _PLUGIN_ROOT and not (_BOOTSTRAP_DIR / "skill_bootstrap.py").is_file():
-    _BOOTSTRAP_DIR = Path(_PLUGIN_ROOT) / "skills" / "github" / "scripts"
-if not (_BOOTSTRAP_DIR / "skill_bootstrap.py").is_file():
+
+
+def _bootstrap_file() -> Path:
+    configured_root = os.environ.get("COPILOT_PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")
+    roots = [Path(configured_root).resolve()] if configured_root else []
+    if _SCRIPT.parent.parts[-3:] == ("skills", "github", "scripts"):
+        roots.append(_SCRIPT.parents[3])
+    for root in roots:
+        helper = root / "skills" / "github" / "scripts" / "skill_bootstrap.py"
+        if helper.is_file() and (root / "lib" / "github_core").is_dir():
+            return helper
     print("GitHub skill bootstrap not found", file=sys.stderr)
     sys.exit(2)
-sys.path.insert(0, str(_BOOTSTRAP_DIR))
 
-from skill_bootstrap import ensure_plugin_paths
 
-ensure_plugin_paths(str(_SCRIPT), discovery="ancestors")
+def _configure_plugin_lib() -> None:
+    helper = _bootstrap_file()
+    spec = spec_from_file_location("skill_bootstrap", helper)
+    if spec is None or spec.loader is None:
+        print("GitHub skill bootstrap not found", file=sys.stderr)
+        sys.exit(2)
+    bootstrap = module_from_spec(spec)
+    spec.loader.exec_module(bootstrap)
+    bootstrap.ensure_plugin_paths(str(helper), discovery="ancestors")
+
+
+_configure_plugin_lib()
 
 from github_core.api import (
     gh_api_get,

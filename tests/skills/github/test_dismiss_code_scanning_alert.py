@@ -224,7 +224,17 @@ def test_help_resolves_the_checkout_skill_alias():
 def test_copied_script_uses_configured_plugin_root(tmp_path, roots):
     detached = tmp_path / SCRIPT.name
     shutil.copyfile(SCRIPT, detached)
+    (tmp_path / "skill_bootstrap.py").touch()
     environment = {variable: str(ROOT / root) for variable, root in roots.items()}
     result = run_bootstrap_script(detached, environment, ["--help"], interpreter_flags=("-I",))
     check_equal((result.returncode, result.stderr), (0, ""))
     check_equal("--apply" in result.stdout, expected=True)
+
+
+def test_detached_script_refuses_unconfigured_adjacent_helper(tmp_path):
+    detached = tmp_path / SCRIPT.name
+    shutil.copyfile(SCRIPT, detached)
+    (tmp_path / "skill_bootstrap.py").touch()
+    result = run_bootstrap_script(detached, {}, ["--help"], interpreter_flags=("-I",))
+    check_equal(result.returncode, 2)
+    check_equal("GitHub skill bootstrap not found" in result.stderr, expected=True)
