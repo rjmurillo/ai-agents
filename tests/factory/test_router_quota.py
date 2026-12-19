@@ -4,6 +4,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from scripts.factory.router_agy_meter import AgyBinding
+from scripts.factory.router_agy_meter import normalize as normalize_agy
+from scripts.factory.router_codex_meter import CodexBinding, normalize
 from scripts.factory.router_quota import (
     COUNTERS,
     BurnResult,
@@ -17,7 +20,7 @@ from scripts.factory.router_quota import (
     measure_query,
     recommend,
 )
-from tests.factory.factory_helpers import check_equal
+from tests.factory.factory_helpers import check_equal, check_flag
 
 NOW = datetime(2026, 12, 19, 19, 0, tzinfo=UTC)
 RESET = NOW + timedelta(hours=4)
@@ -61,6 +64,7 @@ def test_hub_query_and_rates() -> None:
         (40, 40, RESET, 0, Forecast("unknown", 60, 0)),
         (40, 30, NOW + 30 * MINUTE, 0, Forecast("ready", 60, 60)),
         (90, 80, RESET, 30, Forecast("unknown")),
+        (40, 30, RESET, 14, Forecast("unknown", 60)),
         (100, 90, RESET, 0, Forecast("blocked", 0)),
         (96, 90, RESET, 0, Forecast("at_risk", 4)),
         (90, 80, NOW, 0, Forecast("unknown")),
@@ -93,7 +97,6 @@ def _samples(previous: float, latest: float) -> list[Snapshot]:
 
 def test_recommend_uses_every_meter_on_an_approved_route() -> None:
     policy: QuotaPolicy = {
-        "as_of": NOW.isoformat(),
         "max_age_minutes": 15,
         "horizon_minutes": 20,
         "reserve_percent": 5,
@@ -112,9 +115,135 @@ def test_recommend_uses_every_meter_on_an_approved_route() -> None:
             },
         ],
     }
-    check_equal(recommend(policy)["route_id"], "fallback")
+    check_equal(recommend(policy, as_of=NOW)["route_id"], "fallback")
+    check_equal(recommend(policy, as_of=RESET)["route_id"], None)
     policy["routes"][1]["metering_complete"] = False
-    check_equal(recommend(policy)["route_id"], None)
+    check_equal(recommend(policy, as_of=NOW)["route_id"], None)
     policy["routes"][1]["metering_complete"] = True
     policy["routes"][1]["ordinary_usage_allowed"] = False
-    check_equal(recommend(policy)["route_id"], None)
+    check_equal(recommend(policy, as_of=NOW)["route_id"], None)
+
+
+@pytest.fixture
+def codex_binding() -> CodexBinding:
+    return {
+        "account_id": "private-a",
+        "route_id": "test-route",
+        "limits": {"codex": ["primary", "spend"]},
+        "samples": [
+            {
+                "observed_at": NOW.isoformat(),
+                "result": {
+                    "accountId": "private-a",
+                    "ordinaryUsageAllowed": True,
+                    "rateLimitsByLimitId": {
+                        "codex": {
+                            "primary": {"usedPercent": 39, "resetsAt": int(RESET.timestamp())},
+                            "individualLimit": {
+                                "limit": "10",
+                                "remainingPercent": 80,
+                                "resetsAt": int(RESET.timestamp()),
+                            },
+                        },
+                    },
+                },
+            }
+        ],
+    }
+
+
+def test_codex_normalizes_every_bound_window(codex_binding: CodexBinding) -> None:
+    result = normalize(codex_binding)
+    check_flag(result["metering_complete"], "configured windows", expected=True)
+    windows = result["windows"]
+    primary, *_ = windows["codex/primary"]
+    spend, *_ = windows["codex/spend"]
+    check_equal(primary["used_percent"], 39)
+    check_equal(spend["used_percent"], 20)
+    check_equal(spend["resets_at"], RESET.isoformat())
+
+
+def test_codex_rejects_a_different_account(codex_binding: CodexBinding) -> None:
+    codex_binding["account_id"] = "private-b"
+    with pytest.raises(ValueError, match="bound account identity"):
+        normalize(codex_binding)
+
+
+def test_codex_reports_an_unbound_spend_window(codex_binding: CodexBinding) -> None:
+    codex_binding["limits"]["codex"] = ["primary"]
+    check_flag(normalize(codex_binding)["metering_complete"], "incomplete windows", expected=False)
+
+
+def test_codex_requires_explicit_scope(codex_binding: CodexBinding) -> None:
+    first, *_ = codex_binding["samples"]
+    result = first["result"]
+    buckets = result.get("rateLimitsByLimitId") or {}
+    result["rateLimitsByLimitId"] = {
+        **buckets,
+        "other": {"rateLimitReachedType": "rate_limit_reached"},
+    }
+    check_flag(normalize(codex_binding)["metering_complete"], "unmapped bucket", expected=False)
+    codex_binding["unrelated_limit_ids"] = ["other"]
+    check_flag(normalize(codex_binding)["metering_complete"], "unrelated bucket", expected=True)
+    codex_binding["limits"]["other"] = []
+    check_flag(
+        normalize(codex_binding)["metering_complete"], "empty bucket binding", expected=False
+    )
+
+
+def test_codex_requires_explicit_recovery(codex_binding: CodexBinding) -> None:
+    first, *_ = codex_binding["samples"]
+    prior = first["result"]
+    prior["ordinaryUsageAllowed"] = False
+    later = prior.copy()
+    later["ordinaryUsageAllowed"] = None
+    codex_binding["samples"].append(
+        {
+            "observed_at": (NOW + MINUTE).isoformat(),
+            "result": later,
+        }
+    )
+    check_flag(normalize(codex_binding)["ordinary_usage_allowed"], "no recovery", expected=False)
+    later["ordinaryUsageAllowed"] = True
+    check_flag(normalize(codex_binding)["ordinary_usage_allowed"], "recovered", expected=True)
+
+
+@pytest.mark.parametrize("account_binding_verified", [True, False])
+def test_agy_requires_a_verified_account_and_active_reset(
+    *, account_binding_verified: bool
+) -> None:
+    binding: AgyBinding = {
+        "route_id": "neon",
+        "account_binding_verified": account_binding_verified,
+        "bucket_ids": ["gemini-weekly"],
+        "samples": [
+            {
+                "observed_at": NOW.isoformat(),
+                "status": "SUCCESS",
+                "command": {
+                    "name": "usage",
+                    "data": {
+                        "groups": [
+                            {
+                                "buckets": [
+                                    {
+                                        "id": "gemini-weekly",
+                                        "remaining_fraction": 0.75,
+                                        "reset_time": RESET.isoformat(),
+                                    },
+                                    {"id": "3p-weekly", "remaining_fraction": 1},
+                                ]
+                            }
+                        ]
+                    },
+                },
+            }
+        ],
+    }
+    route = normalize_agy(binding)
+    check_flag(route["metering_complete"], "account binding", expected=account_binding_verified)
+    windows = route["windows"]
+    sample, *_ = windows["gemini-weekly"]
+    check_equal(sample["used_percent"], 25)
+    binding["bucket_ids"] = ["3p-weekly"]
+    check_flag(normalize_agy(binding)["metering_complete"], "reset missing", expected=False)

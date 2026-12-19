@@ -200,7 +200,8 @@ def forecast(
     remaining = FULL_PERCENT - latest.used_percent
     if remaining <= reserve_percent:
         return Forecast("blocked" if remaining == 0 else "at_risk", remaining)
-    rate = _consumption_rate(previous, latest, fresh_for)
+    fresh_previous = previous if previous and as_of - previous.observed_at <= fresh_for else None
+    rate = _consumption_rate(fresh_previous, latest, fresh_for)
     if not rate:
         return Forecast("unknown", remaining, rate)
     # Check the duration against the current reset before constructing a date.
@@ -248,7 +249,6 @@ class QuotaRoute(TypedDict):
 class QuotaPolicy(TypedDict):
     """June's approved candidate order and safety margins for one task and harness."""
 
-    as_of: str
     max_age_minutes: float
     horizon_minutes: float
     reserve_percent: float
@@ -289,7 +289,7 @@ class Recommendation(TypedDict):
     assessments: dict[str, RouteAssessment]
 
 
-def recommend(policy: QuotaPolicy) -> Recommendation:
+def recommend(policy: QuotaPolicy, *, as_of: datetime) -> Recommendation:
     """Apply an approved policy to provider samples.
 
     Returns:
@@ -298,7 +298,6 @@ def recommend(policy: QuotaPolicy) -> Recommendation:
     Raises:
         ValueError: Policy margins are invalid or route IDs repeat.
     """
-    as_of = timestamp(policy["as_of"])
     fresh_for = timedelta(minutes=policy["max_age_minutes"])
     horizon = timedelta(minutes=policy["horizon_minutes"])
     reserve = policy["reserve_percent"]
@@ -350,11 +349,14 @@ def main() -> None:
     """Prepare a private Hub query or convert its reply to observed burn."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--minutes", type=int, default=60)
+    parser.add_argument("--replay-at", type=timestamp, help="explicit clock for a policy replay")
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--as-of", type=timestamp, help="UTC window end for a gateway query")
     modes.add_argument("--result", type=Path, help="private gateway result JSON")
     modes.add_argument("--policy", type=Path, help="private policy and provider quota samples")
     args = parser.parse_args()
+    if args.replay_at and args.policy is None:
+        parser.error("--replay-at requires --policy")
     if not 0 < args.minutes <= MAX_MINUTES:
         parser.error(f"--minutes must be between 1 and {MAX_MINUTES}")
     window = timedelta(minutes=args.minutes)
@@ -363,7 +365,8 @@ def main() -> None:
     elif args.result is not None:
         output = json.dumps(burn_rates(json.loads(args.result.read_text(encoding="utf-8")), window))
     else:
-        output = json.dumps(recommend(json.loads(args.policy.read_text(encoding="utf-8"))))
+        policy = json.loads(args.policy.read_text(encoding="utf-8"))
+        output = json.dumps(recommend(policy, as_of=args.replay_at or datetime.now(UTC)))
     print(output)
 
 

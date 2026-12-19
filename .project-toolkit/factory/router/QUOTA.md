@@ -12,8 +12,9 @@ historical model may be outside its target tier.
 Consumers can read the same table in T3, Copilot, Devin, Factory, agy, Hermes
 and Pi. For each task class, look up the harness in `harness_model_ids`.
 Use only its own entry. T3 also takes the route's `provider_instance_id`
-and `effort`. A missing mapping means that harness has no verified launch
-identifier for this route. June owns any alternate mapping.
+and `effort`. Devin and agy catalog IDs can encode effort. A missing mapping
+means no identifier was verified for that route and harness. June owns any
+alternate mapping.
 The Factory and Copilot proxy observations in the table give June identifiers
 to test at the observed medium effort. They establish transport compatibility
 for those requests. A harness launch binding still needs a receipt.
@@ -56,6 +57,13 @@ HTTP 2xx responses and 1 observed 402/429 (n=34). Antigravity's
 observed 402/429s (n=373). Both observations use one account per route.
 The repository has no task-level quality receipts for either cohort.
 
+Two native Antigravity samples from one local signed-in account reported
+33.66% Gemini weekly headroom (n=2 samples) and 100% five-hour headroom
+(n=2). The weekly meter was flat and the reset time changed on the five-hour
+meter, so the pair supported zero exhaustion forecasts. The third-party
+meter supplied no reset time (n=2 samples). The local account has no verified
+binding to a Hub account.
+
 ## Dispatcher input
 
 1. Run `python -m scripts.factory.router_quota --as-of <UTC timestamp> --minutes 60`.
@@ -69,13 +77,31 @@ The repository has no task-level quality receipts for either cohort.
 2. Sample the effective quota meters for each approved account and model.
    Codex CLI 0.179.0 exposes `account/rateLimits/read` in its app server.
    Use the configured provider account's read-only session. Verify the
-   account binding independently of the Hub username. Preserve every
+   account binding independently of the Hub username. Verify that the
+   selected provider instance or credential route actually uses that
+   account. For a pooled instance, cover every account the launch can use
+   before declaring the pool ready. Preserve every
    applicable limit ID and its primary and secondary windows separately.
    A shared meter must be attached to every candidate that consumes it.
    Preserve provider-reported denial of ordinary usage. Mark the route's
    metering incomplete when any effective limit or its scope is unknown.
-3. Create a private JSON input with `as_of` (ISO timestamp),
-   `max_age_minutes`, `horizon_minutes`, `reserve_percent`, and ordered
+   For Codex, run
+   `python -m scripts.factory.router_codex_meter <private binding JSON>`.
+   The binding has `route_id`, the authenticated provider `account_id`,
+   `limits` mapping IDs to applicable `primary`, `secondary`, or `spend`
+   windows, and `samples` containing `observed_at` and the app-server
+   `result`. The normalizer checks the account on each response, converts
+   reset times, and produces a route entry for the policy. June can put IDs
+   proven to meter unrelated work in `unrelated_limit_ids`. An unclassified
+   bucket makes coverage incomplete.
+   For Antigravity, the command is `agy usage --json`. Run
+   `python -m scripts.factory.router_agy_meter <private binding JSON>`
+   with `route_id`, June's `account_binding_verified` decision,
+   approved `bucket_ids`, and the CLI responses in `samples`. Add
+   `observed_at` to each sample. The Gemini and third-party groups
+   have separate meter IDs. A missing reset leaves that window unavailable.
+3. Create a private JSON input with `max_age_minutes`, `horizon_minutes`,
+   `reserve_percent`, and ordered
    `routes` approved for the task class and harness. Each route has an opaque
    `route_id`, boolean `metering_complete`, `ordinary_usage_allowed` (true,
    false or null), and `windows` keyed by meter and window name. Each window's
@@ -83,6 +109,9 @@ The repository has no task-level quality receipts for either cohort.
    `used_percent` from the provider. Keep the two freshest observations in
    the current reset window. Convert the provider's reset epoch to UTC.
 4. Run `python -m scripts.factory.router_quota --policy <private policy JSON>`.
+   The live calculation uses the current UTC time. Pass `--replay-at` with
+   an explicit timestamp and a historical policy cut at that same time to
+   replay provider permissions and samples.
    The forecast calculates remaining percentage and the recent change in
    used percentage per hour. It considers exhaustion within the current
    reset window. It marks stale, flat, decreasing, and cross-reset samples

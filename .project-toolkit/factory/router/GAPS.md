@@ -15,7 +15,7 @@ join lacks evidence. Zero in an aggregate means the query counted zero.
 | Dollar cost for every route | **H3** found token/cache buckets, provider and model, with no USD or price basis in any hub request/usage view. Every route has zero priced outcomes. | Export actual metered charges with currency and billing basis where available. If using estimates, version the effective rate card by provider, served model, time, cache bucket and billing plan. Keep list-price estimates distinct from subscription charges. |
 | Population coverage | **T1** is one ai-agents project on one T3 environment. **H2** is fleet-wide. Project or environment ownership cannot be inferred from traffic volume. | Repeat local capture per dispatch environment and retain an environment key alongside the app run and provider session receipts. |
 | Provider quota headroom | **H6** observed 1,291 Sol high requests in the final hour before the wave. **Q1** confirmed the Codex meter schema. The local read returned a sign-in error, so the replay has zero observed quota windows. | Bind Hub accounts to authenticated provider meters. Sample each applicable window with a reset time and its used percentage. Use the shipped forecast and keep unstated windows unknown. |
-| Harness model IDs | **T1** supplies the six existing T3 selections. **H7** found 9 requests for provisional model IDs from explicit Factory and Copilot clients at medium effort, with no proof of their high-effort launch bindings. The other four clients had no matching explicit client and model receipt. | Record a model lookup or successful launch for each harness and account binding, including the accepted effort. Add the identifier to the table after verification. |
+| Harness model IDs | **T1** supplies the six existing T3 selections. **H7** found 9 requests for provisional model IDs from explicit Factory and Copilot clients at medium effort. **H10** verified 7 more task-class model identifiers across Devin, Factory and agy. Model catalogs do not establish the account binding or available headroom for a launch. | Capture the remaining catalog or launch receipts and verify native effort options and account bindings before activation. |
 
 ## Queries run
 
@@ -52,12 +52,21 @@ join lacks evidence. Zero in an aggregate means the query counted zero.
   model, upstream status and client status from December 19 18:45 to
   22:45 UTC, then selected the three Codex error timestamps. The two
   Sol errors preceded its last request over 17 minutes later.
+- **H10, native model catalogs.** `devin models --process-model in-process
+  list` returned Opus and Fable IDs with a high-effort suffix.
+  `agy models` returned `claude-opus-5-5-high`. `droid exec --help`
+  advertised `claude-opus-5-5` as its model ID default. Each ID
+  was confirmed for the model named in the task table.
 - **Q1, provider meter contract.** Codex CLI 0.179.0
   `app-server generate-json-schema` exposed `account/rateLimits/read`,
   including `rateLimitsByLimitId`, `usedPercent` and `resetsAt`.
   A local `account/read` had no signed-in account and the meter read
   returned JSON-RPC `-32600` requiring sign-in. No exact account-level
   quota remaining amount or reset was recovered.
+- **Q2, Antigravity meter.** `agy usage --json` returned active Gemini
+  windows with `remaining_fraction` and `reset_time`. The additional
+  third-party windows lacked reset times. The response contains no
+  account identifier to join directly to the Hub results.
 
 - **T1, T3 app runs and June coverage.** The exporter query `RUNS` in
   [router_capture.py](../../../scripts/factory/router_capture.py) reads
