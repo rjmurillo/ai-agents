@@ -34,6 +34,7 @@ uv run --frozen python .agents/skills/skillopt/scripts/skillopt.py pin \
   --eval "$review_eval_run/eval.json" \
   --surface verifier=evals/review_code_quality/grade.py \
   --surface verdict_parser=scripts/ai_review_common/verdict.py \
+  --surface markdown_parser=scripts/utils/markdown_parser.py \
   --model "$review_eval_model" --out "$review_eval_run/pins.json"
 git show a3c990137c3c7698566f7431993d572e93036b50:src/claude/skills/review/references/code-quality.md \
   > "$review_eval_run/base.md"
