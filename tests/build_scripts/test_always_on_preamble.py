@@ -46,7 +46,6 @@ DEFERRED = frozenset(
         "build",
         "chestertons-fence",
         "orphan-ref-validator",
-        "push-pr",
         "review",
         "security-review",
         "skill-bootstrap",

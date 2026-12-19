@@ -114,7 +114,7 @@ These bind today.
 | [ADR-045](ADR-045-framework-extraction-via-plugin-marketplace.md) | Framework Extraction via Plugin Marketplace | 2026-02-07 | Extract the reusable multi-agent framework from `rjmurillo/ai-agents` into a new repository `rjmurillo/awesome-ai`, published as a Claude Code plugin marketplace with 4 plugins. |
 | [ADR-046](ADR-046-planning-agent-rename.md) | Planning Agent Rename for Role Clarity | 2026-02-08 | Rename all three planning agents to reflect their distinct roles: |
 | [ADR-047](ADR-047-plugin-mode-hook-behavior.md) | Plugin-Mode Hook Behavior | 2026-11-24 | All hooks and skills run in plugin mode. |
-| [ADR-049](ADR-049-pre-pr-validation-gates.md) | Pre-PR Validation Gates | 2026-02-24 | All PRs MUST pass a local validation gate before creation. |
+| [ADR-049](ADR-049-pre-pr-validation-gates.md) | Pre-PR Validation Gates | 2026-12-18 | All PRs MUST pass a local validation gate before creation. |
 | [ADR-051](ADR-051-synthesis-panel-frontmatter-standard.md) | Synthesis Panel Frontmatter Standard | 2026-03-07 | All DESIGN-REVIEW documents MUST include YAML frontmatter with structured metadata. |
 | [ADR-053](ADR-053-adr-exception-criteria.md) | ADR Exception Criteria (Chesterton's Fence) | 2026-03-07 | ADR exceptions MUST include a Chesterton's Fence analysis before approval. |
 | [ADR-054](ADR-054-local-security-scanning.md) | Local Security Scanning | 2026-07-20 | Add a Lefthook pre-push job that scans changed code files. |
@@ -160,7 +160,7 @@ These bind today.
 | [ADR-104](ADR-104-gate-tier-placement-and-budgets.md) | Gate Tier Placement | 2026-11-27 | Three tiers, each with a stated job. |
 | [ADR-105](ADR-105-terminal-state-completion-contract.md) | Terminal-State Completion Contract | 2026-11-26 | Put the whole completion contract on the always-on rule path, and keep exactly one operational procedure delegated to the skill that already owned it. |
 | [ADR-106](ADR-106-serena-only-memory-architecture.md) | Serena-Only Memory Architecture | 2026-09-08 | The memory-first principle survives unchanged. |
-| [ADR-107](ADR-107-canonical-skill-contracts-and-harness-projections.md) | Canonical Skill Contracts and Generated Harness Projections | 2026-09-09 | Issue #5603 requires this record to distinguish semantic contract, harness projection, capability profile, advisory model tactic, host authorization, and generated or vendor output. |
+| [ADR-107](ADR-107-canonical-skill-contracts-and-harness-projections.md) | Canonical Skill Contracts and Generated Harness Projections | 2026-12-18 | Issue #5603 requires this record to distinguish semantic contract, harness projection, capability profile, advisory model tactic, host authorization, and generated or vendor output. |
 | [ADR-108](ADR-108-template-owned-skill-files.md) | Template-Owned Skill Files Under `.claude/skills/` | 2026-09-11 | Adopt one new artifact class and amend the three texts that forbid it: REQ-003-010, REQ-003 decision D4, and ADR-107 property 1. |
 | [ADR-109](ADR-109-template-first-plugin-distribution.md) | Template-First Plugin Distribution | 2026-11-27 | Adopt template-first distribution for every artifact class the plugins ship, with one stated exception for imported Python library code, and supersede ADR-052 with an inverted direction. |
 | [ADR-110](ADR-110-capability-ownership-dag.md) | Capability Ownership and the Artifact Dependency DAG | 2026-11-25 | Behavior-driving artifacts compose a capability DAG, and each capability has one canonical owner that declares itself in its own frontmatter. |
@@ -180,7 +180,7 @@ These bind today.
 | [ADR-126](ADR-126-repository-resolved-memory-store.md) | Repository-Resolved Memory Store | 2026-11-25 | Each repository has exactly one memory store, resolved by folder. |
 | [ADR-127](ADR-127-workflow-skills-are-script-drivers.md) | Workflow Skills Are Script Drivers, and Evals Gate Skill Rewrites | 2026-12-12 | A skill declares `metadata.shape` as `driver` or `reference`. |
 | [ADR-129](ADR-129-always-on-core-rule-admitted-by-eval.md) | An Always-On Core Rule, Admitted by Eval | 2026-11-26 | `core` is a new rule that loads on every path, with `priority: critical`. |
-| [ADR-131](ADR-131-skill-catalog-listing-budgets-and-dispositions.md) | Skill catalog listing budgets and disposition rules | 2026-12-15 | The catalog MUST fit the measured and gated Claude Code listing budget on `src/claude/skills`. |
+| [ADR-131](ADR-131-skill-catalog-listing-budgets-and-dispositions.md) | Skill catalog listing budgets and disposition rules | 2026-12-18 | The catalog MUST fit the measured and gated Claude Code listing budget on `src/claude/skills`. |
 
 ## Proposed
 

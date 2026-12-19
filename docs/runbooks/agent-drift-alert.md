@@ -64,7 +64,7 @@ The default similarity threshold is 80 percent; change it with
    commit, it reports the changed outputs as stale.
 
 3. Rerun the audit until it exits 0.
-4. Open the PR with the `push-pr` skill. Close the alert issue with a link to
+4. Open the PR with the `ship` skill. Close the alert issue with a link to
    the merged PR.
 
 If the difference is intended, accept it in code, not only in the issue.

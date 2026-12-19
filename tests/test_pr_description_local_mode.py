@@ -239,15 +239,9 @@ def _frontmatter(text: str) -> str:
     return frontmatter
 
 
-@pytest.mark.parametrize(
-    "template",
-    [
-        "templates/skills/push-pr.SKILL.md.tmpl",
-        "templates/skills/validate-pr-description.SKILL.md.tmpl",
-    ],
-)
-def test_skill_that_runs_local_mode_grants_the_command(template: str) -> None:
-    """A skill that tells the agent to run local mode must grant that command."""
+def test_skill_that_runs_local_mode_grants_the_command() -> None:
+    """The description validator must grant the local command it documents."""
+    template = "templates/skills/validate-pr-description.SKILL.md.tmpl"
     text = (REPO_ROOT / template).read_text(encoding="utf-8")
     assert LOCAL_MODE_COMMAND in text
     assert LOCAL_MODE_GRANT in _frontmatter(text)

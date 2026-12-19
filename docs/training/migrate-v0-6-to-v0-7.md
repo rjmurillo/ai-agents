@@ -83,7 +83,7 @@ If `Version` is an older SHA, `main` has moved since your update. Run the two up
 | `plan` | `plan` (unchanged) |
 | `pr-autofix` | `pr` (`pr-autofix` has since folded into it through `pr-babysit`: a prompt that says `pr-autofix` or `monitor open prs` matches this skill by its description). The `/project-toolkit:pr-autofix` slash form is gone: call `/project-toolkit:pr pr-autofix`. `pr` declares no tool grant, so session permissions decide each tool <!-- orphan-ref-ignore --> |
 | `pr-review` | `pr` (`pr-review` folded into `pr-comment-responder`, which then folded into `pr`, and the `/pr-review` slash command is gone: a prompt that says `/pr-review 1234` matches this skill by its description) |
-| `push-pr` | `push-pr` (unchanged) |
+| `push-pr` | `ship` for PR publication. Commit your changes first. |
 | `research` | `research` (unchanged) |
 | `retro` | `retro` (unchanged) |
 | `ship` | `ship` (unchanged) |
