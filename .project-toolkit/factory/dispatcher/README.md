@@ -101,10 +101,10 @@ How the ledger meets the contract:
   validating the ledger, check any different recorded owner in T3, even if
   `finished_at` is set. Take ownership only after T3 confirms that owner's
   run is terminal. A missing or inconclusive owner run prevents takeover.
-  This gate still applies if the lock process exits. Claim ownership before
-  dispatch in one confirmed write that replaces `last_cycle` with the owner
-  IDs, a new cycle ID in `run`, the current `started_at`, and null
-  `finished_at` and `milestone`.
+  This gate still applies if the lock process exits. At the start of every
+  cycle, including observe-only, claim ownership in one confirmed write that
+  replaces `last_cycle` with the owner IDs, a new cycle ID in `run`, the
+  current `started_at`, and null `finished_at` and `milestone`.
   Before calling T3 to launch or send, confirm the ledger still names this
   run, then ask the lock process for a fresh reply. If an already-submitted
   launch loses its reply, the successor recovers the persisted request ID.
@@ -290,9 +290,11 @@ stop a double dispatch:
 
 1. **Observe-only until cutover.** Every T3 cycle takes the lock and validates
    the state. If it cannot read, parse, or trust the record, it ends without
-   writing state. With a valid `observe-only` record it runs body steps 1 to 4
-   read-only, records its picks in `would_launch`, and calls no `t3_thread_launch` or
-   `t3_thread_send`. Its only write is the state comment on #8236. It changes
+   writing state. With a valid `observe-only` record, claim the cycle as
+   described above, run body steps 1 to 4 read-only, and record its picks in
+   `would_launch` with the cycle's original `started_at` and final `finished_at`.
+   Call no `t3_thread_launch` or `t3_thread_send`. Write only to the state
+   comment on #8236. The cycle changes
    no other issue, PR, or thread, and it reports nothing. A scheduled cycle
    never sets `mode` to `live` itself.
 2. **June's job keeps running.** Nobody disables or changes June's local job
