@@ -1,16 +1,23 @@
 ---
 id: ADR-121
-status: proposed
-date: 2026-11-14
+status: accepted
+date: 2026-12-19
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
 explainer: null
-implemented: false
+implemented: true
 review-by: 2027-02-11
 ---
 
 # ADR-121: One Resolver Launches Every Shipped Plugin-Root Shell Command
+
+## Status
+
+Accepted. PRs #7373 and #7374 migrated the seven remaining skills. On
+2026-12-19, the `templates/skills` inventory and validator allowance both
+counted zero legacy invocations and zero assignments. See the
+[Copilot CLI and Codex probes](../analysis/ADR-121-probes-and-exceptions-2026-11-25.md#2026-12-19-host-probes).
 
 ## Context
 
@@ -53,12 +60,9 @@ extra probes for rows 4, 5, and 7. The author re-ran rows 3 to 7.
 | 6 | Are `${CLAUDE_PLUGIN_ROOT:-.claude}` and the shipped nested form rewritten anywhere? | No. The shell sees them literally. |
 | 7 | Is `${CLAUDE_SKILL_DIR}` rewritten? | Yes in `SKILL.md` text. No in agent bodies and `references/`. |
 
-Rules files and YAML were not probed. Copilot CLI 1.0.109 is UNAVAILABLE: the
-probe stopped on a monthly quota error. Codex 0.167.0 is NOT RUN. The official
-Copilot changelog says plugin hooks receive `PLUGIN_ROOT`, `COPILOT_PLUGIN_ROOT`,
-and `CLAUDE_PLUGIN_ROOT`. It does not say a model-issued shell command receives
-them (`official-hook-contracts.md`, "Plugin-root variables"). This ADR claims
-nothing about those hosts.
+The November probes excluded rules and YAML. Copilot CLI 1.0.109 hit its
+monthly quota, and Codex 0.167.0 did not run. The Copilot changelog's plugin-root
+variables apply to hooks (`official-hook-contracts.md`, "Plugin-root variables").
 
 Three facts follow.
 
@@ -100,19 +104,19 @@ Three facts follow.
    - **Class P** is the Copilot `pwsh` recipe in `build/scripts/copilot_launcher.py`.
      It also takes the first set variable. A follow-up moves it onto the same
      resolver. It is out of scope here.
-2. **One resolver file.** `lib/ptk_run.py` ships in every plugin tree that
-   receives locator text. It is a real file with byte copies. The multi-tree
+2. **One resolver file.** Every plugin tree that receives locator text ships
+   the same resolver bytes from `src/claude/lib/ptk_run.py`. The multi-tree
    mechanism is `PLUGIN_LIB_FILES` in `lib_hand_files.py`; a parity row pins the
    Copilot hand copy. A tree with no `lib/` keeps the legacy form until it ships
    the resolver. The validator tracks that per tree.
 3. **The locator keys on the resolver, not the target.** It tries candidate roots
-   in order and runs the first root that holds `lib/ptk_run.py`:
+   in order and runs the first root with `ptk_run.py` in its `lib` directory:
 
    ```sh
    ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/NAME/scripts/FILE.py ARGS; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
    ```
 
-   Lengths below use `skills/NAME/scripts/FILE.py` and no arguments. The subshell
+   Lengths below use the placeholder target shown above and no arguments. The subshell
    keeps `exit 2` from ending a persistent shell. The text holds no
    `|`, so it survives a Markdown table cell. It names both variables, which the
    validator's single-root rule requires. A foreign root lacks the resolver and is
@@ -136,7 +140,7 @@ Three facts follow.
    joined path must be a regular file. The check is lexical. It does not resolve
    symlinks, because ADR-119 links `.claude/skills/*` into `src/claude`, and
    whoever controls a root controls everything under it. That pattern admits the
-   shipped targets that sit outside `scripts/`, such as `skills/metrics/collect_metrics.py`.
+   targets outside a skill's `scripts/` directory.
 7. **Run semantics.** On POSIX the resolver calls `os.execv`, so the exit code and
    `sys.path[0]` match a direct `python3 <file>`. Off POSIX it calls
    `subprocess.run` and exits with the child's code, because `os.execv` returns
@@ -157,7 +161,7 @@ Three facts follow.
    copies. A `--fix` mode rewrites sites. The validator derives the expected shape
    from the recipe, so one recipe change updates every site.
 10. **The resolver is not an authentication boundary.** Any root that holds
-    `lib/ptk_run.py` passes, including a second install of this plugin. The
+    the resolver passes, including a second install of this plugin. The
     `.claude` candidate runs repo-controlled code, as the legacy form does today.
     A hostile repo that ships `.claude/lib/ptk_run.py` is no worse than one that
     ships `.claude/skills/...`. The gate keeps its own authority:
@@ -223,9 +227,8 @@ calls it.
 
 ## Status at 2026-11-12
 
-The record stays `proposed` and `implemented: false`, because a `proposed` record
-cannot carry `implemented: true` (`check_adr_lifecycle.py`). Steps 1 to 3 have
-merged. Steps 4 and 5 are partial. 22 skill sites outside Class G remain.
+At this checkpoint, steps 1 to 3 had merged and steps 4 and 5 were partial.
+The record was proposed, with 22 skill sites outside Class G still open.
 
 | Step | Pull request | Result |
 |---|---|---|
@@ -453,14 +456,11 @@ this amendment.
   second `python3`, about 12 ms on the author's host. A model must copy a
   260-character command exactly. The validator checks committed bytes, not what a
   model types. A bad copy fails loud.
-- **Version skew.** A root whose resolver exists but whose target does not exits 2.
-- **Review date.** Review this record by 2027-02-11, or when a Copilot CLI or
-  Codex probe returns.
-- **Riskiest assumption.** Hosts other than Claude Code may export no variable to
-  a model-issued shell and may not rewrite the token. The locator then falls to
-  `.claude`, which is today's behavior and fixes nothing for an installed consumer
-  on that host. The first Copilot or Codex probe result may change step 4 for that
-  host.
+- **Version skew.** A resolver predating decision 11 exits 2 for a missing target.
+- **Revisit date.** Recheck host behavior by 2027-02-11.
+- **Host limit.** The 2026-12-19 Copilot plugin and Codex workspace skill probes
+  found no token rewriting or shell root variable. The locator ran through
+  the workspace `.claude` fallback and exited 2 when that fallback was absent.
 
 ## Enforcement and tests
 
