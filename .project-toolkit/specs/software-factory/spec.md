@@ -5,45 +5,13 @@ Scope: what the ai-agents factory produces, how consumers pin and register a rel
 Repository state cited here is from commit `d5539c80a3` (2026-12-19) unless a line says otherwise.
 Related: [SPEC-paired-ab-eval-gate](../SPEC-paired-ab-eval-gate.md), [PRD-toolkit-net-improvement-over-base-model](../PRD-toolkit-net-improvement-over-base-model.md), [SPEC-plugin-eval-migration](../SPEC-plugin-eval-migration.md), [ADR-112](../../architecture/ADR-112-risk-tiered-action-boundaries.md), [ADR-127](../../architecture/ADR-127-workflow-skills-are-script-drivers.md), [ADR-111](../../architecture/ADR-111-skill-model-pins-project-per-harness.md), [ADR-092](../../architecture/ADR-092-omit-plugin-manifest-version.md).
 
-## Direction of record
+## Purpose and current state
 
-The owner gave this direction in a voice call on 2026-12-10 and in a written steering note the same day. No verbatim transcript is in the repository. The text below paraphrases the brief, so it is not a quotation.
+The owner's 2026-12-10 brief calls for a factory that builds the project toolkit and helps other repositories operate their own factories. Instance one is a private enterprise pilot. Its data stays local. The factory must detect friction on its own, improve against frozen tests and place work using measured outcomes on the operator's corpus.
 
-1. ai-agents is a software factory. It builds components (skills, agents, MCP servers, evals) that ship to other repositories so that they can run their own factories.
-2. The factory must improve itself from friction it finds on its own, not from issues the owner points out.
-3. The factory needs a model router trained on the owner's own run corpus, not on public benchmarks. On failure, fallback switches providers, never models. The router is a selection layer, not a failure fallback.
-4. Cheaper routing that loses pass rate is a regression, not a saving.
+The [factory schedule](../../factory/threads.md) connects the [friction judge](../../operations/friction-judge/README.md), [improvement loop](../../factory/improvement-loop/blueprint.yaml) and [director](../../factory/director.md). The judge scans the hub, Actions and transcripts every six hours. Every four hours the loop selects findings, evaluates changes and records results. The director handles dispatch separately.
 
-An enterprise pilot repository factory is instance one and the reference test case. Its details stay outside this repository. This spec generalizes from that pilot and does not copy it.
-
-## Step 0 First Principles
-
-### Q1 Demand Reality
-
-The owner requested it on 2026-12-10. The instance-one pilot needs a versioned toolkit release with evidence, and it assumes recorded, replayable sessions that no component provides today. The owner's fleet consumes the toolkit in every session through the plugin marketplaces.
-
-### Q2 Status Quo
-
-The [factory schedule](../../factory/threads.md) already connects a friction judge, an improvement loop and a director. The [judge](../../operations/friction-judge/README.md) scans the hub, Actions and transcripts every six hours and files issues. Every four hours the [loop](../../factory/improvement-loop/blueprint.yaml) selects eligible findings, evaluates changes and records results. The [director](../../factory/director.md) handles dispatch separately. These are checked-in definitions. The remaining work is to join this evidence across harnesses, replay whole tasks and evaluate placement by outcome.
-
-### Q3 Who needs this
-
-An operator can see model usage but cannot infer what a cheaper model would have achieved on the same work. Section 9.1 measures the exposure. Section 9.5 defines the comparison needed before changing a route.
-
-### Q4 Narrowest Wedge
-
-The narrowest useful wedge is one ClickHouse table of runs joined to outcomes and cost, fed by one transcript adapter. That gives the first cost-per-accepted-outcome number by task class. Every later component consumes it.
-
-### Q5 Observation
-
-- The paired gate failed twice on cost with no pass-rate gain. The PRD headline is 34 of 40 against 34 of 40 at 2.02 times the median tokens. H1 is 34 of 40 against 35 of 40 at 1.49 times.
-- The completed H2 comparison resolved 39 of 40 in each arm at R = 0.9868. Section 7.4 separates the earlier 28-task observation.
-- The linked toolkit PRD reports zero skill starts in its 330 toolkit runs.
-- The friction judge already scores sampled sessions. The new recorder supplies full event histories to those scorers.
-
-### Q6 Future-fit
-
-At 10 times the run volume, hand review of sessions stops working. The recorded corpus becomes more valuable. The design holds if storage is partitioned by time and payload text stays out of the hot tables.
+An operator can see token usage but cannot infer how another model would have handled the same task. Start with one transcript adapter and join runs to cost and outcomes. Then replay the same work to test changes before rollout. Section 7.4 shows why cost parity alone is insufficient.
 
 ## 1. Words used in this spec
 
@@ -74,23 +42,11 @@ At 10 times the run volume, hand review of sessions stops working. The recorded 
 
 ADR-092 bans a `version` field in plugin manifests and marketplace entries. A consumer pins a release by the git commit SHA of the marketplace source, or by the npm package version. The factory adds one file per release: the release manifest.
 
-The release manifest holds:
-
-1. The commit SHA and an ISO date.
-2. One row per component: name, kind, and content digest (SHA-256 of the component tree, the same method as `skill_tree_sha256` in the schema-2 receipt).
-3. The harness versions the release was evaluated on (the capability-matrix pin pattern from `scripts/eval/eval_routing_benchmark.py`).
-4. A pointer to the evidence for each component (section 2.3).
-
-A consumer that pins a SHA gets exactly the digests in that manifest. A withdrawn component is listed as withdrawn in a later manifest. It does not disappear from history.
+Each dated release manifest identifies the commit SHA, evaluated harness versions and a row per component. Hash each component tree with SHA-256, following the `skill_tree_sha256` receipt pattern. Pin harness versions as in `scripts/eval/eval_routing_benchmark.py`. Verify installed digests against the pin. Mark withdrawals in later manifests and preserve history.
 
 ### 2.3 Evidence each release carries
 
-Each component row links to:
-
-- Its latest eval receipt and aggregate, using schema 2 for applicable skill and agent rewrites. Other kinds link their versioned test or compatibility report. Missing required evidence blocks publication.
-- Effectiveness numbers from real runs, with the denominator, the window and the cost unit (section 7). A component with no measured runs says "not measured". It never shows a blank or a zero.
-- The judge identities used for any judged number (section 5.2).
-- Known regressions and open findings above the severity floor, as counts and finding IDs. No transcript text.
+Each component row links its versioned test or compatibility report. For applicable skill and agent rewrites include the schema-2 receipt and bound aggregate. Missing required evidence blocks publication. Report real-run effectiveness, denominator, window, cost unit, judge identities, regressions and open findings above the severity floor. Show counts and public IDs only. Label missing measurements "not measured".
 
 ### 2.4 How a consumer factory registers a release
 
@@ -124,6 +80,8 @@ Observers, judges, labelers, measurement and the router all read recorded runs. 
 | Outcome | run ID, verifier results, PR and merge state, revert within window, human interventions, final status |
 
 Propagate the applicable correlation IDs through the record graph: session, run, attempt, agent, skill, model, tool, MCP server and external operation IDs. The primary join to the request log (section 4.1) is `session_id` plus a time window. The documented hub columns hold `file`, `session_id` and `ts`, and no request ID that transcripts also carry. A shared request ID would remove ambiguity (section 14).
+
+Require contemporaneous evidence for the installed commit and component digests. Mark missing historical snapshots unknown and exclude them from version comparisons, replay and training. Never backfill a historical version from the current installation.
 
 The base is the observability skill's event schema, `src/claude/skills/observability/schema.json`. It requires `timestamp`, `event_type` and `session_id`, and its event types are `tool_call`, `decision`, `metric`, `error`, `session_start` and `session_end`. The factory schema extends it with run, attempt, outcome and config snapshot records and with the event types above. A valid observability line stays valid factory input.
 
@@ -194,16 +152,7 @@ Match each unique `hub.requests_meta.file` to one attempt by session ID and time
 
 ### 4.3 Query surfaces for improvement work
 
-Improvement agents query named views, not raw tables:
-
-- `v_cost_per_accepted` by task class, model, effort and week.
-- `v_friction_by_component`.
-- `v_open_findings`.
-- `v_judge_agreement`.
-- `v_route_outcomes`.
-- `v_component_effectiveness`.
-
-Every agent query has a `LIMIT` or an aggregate. Agents read payload text only by one named ID, through the operator-private path.
+Read `v_cost_per_accepted` by class, model, effort and week. Trace anomalies through `v_friction_by_component`, `v_open_findings`, `v_judge_agreement`, `v_route_outcomes` and `v_component_effectiveness`. Require a limit or aggregate on every agent query. Retrieve private content only by an authorized single ID.
 
 ### 4.4 Splunk
 
@@ -215,27 +164,11 @@ The brief names Splunk as a store in the owner's environment. `git grep -il splu
 
 Extend the scheduled friction judge in `scripts/friction_judge/`. Keep its transcript and T3 thread correlations, rubric scorers, eval exclusions and deduplication. Import existing thread-watch reports as evidence when present. Observers write findings automatically. Match a report and a scan by friction key and run before counting a recurrence. Only approved public inputs may reach the existing issue filer. Private installations keep findings in their own queue.
 
-**Deterministic detectors first.** They reuse the existing signals:
+**Detectors.** Reuse `FRICTION_WEIGHTS` in `scripts/failure_classifier/classifier.py` for tool errors, permission denials, failed retries, edit churn, stop feedback and error streaks. Keep `friction.py` summaries and `friction_report.py` workaround candidates. Add stalls (no progress while active past a threshold), retry loops (same failing command at least three times) and repeated calls after an authoritative refusal.
 
-- The `FRICTION_WEIGHTS` in `scripts/failure_classifier/friction.py`: `tool_error`, `permission_denial`, `failed_retry`, `edit_churn`, `stop_feedback`, `error_streak`.
-- The workaround candidates from `friction_report.py`.
+**Model observers.** Check redundant tests, scope creep, unsupported completion claims and missed skill activation.
 
-They add three detectors:
-
-- **Stall:** no progress event for a set time while the run is active.
-- **Retry loop:** the same failing command three or more times.
-- **Refusal:** an authoritative refusal followed by a repeat call.
-
-**Model observers second.** They cover defect classes that scripts cannot see: redundant tests, scope creep past the request, unverified completion claims, and a skill that should have started but did not.
-
-**Finding record.** Each finding holds:
-
-- Finding ID, run and attempt.
-- The event ID range that is the evidence (pointers, not text).
-- Class from a versioned taxonomy, and severity.
-- The suspected component and its digest.
-- Detector ID and version, and confidence.
-- A dedupe key.
+**Finding record.** Store finding, run and attempt IDs, evidence event range, taxonomy version, class, severity, suspected component digest, detector ID and version, confidence and deduplication key.
 
 **Recurring clusters.** Group by friction key and component digest over a fixed window. Count independent failed runs once. Reuse the blueprint's eligibility rule of at least 10 failed runs, or at least 5 total runs with a failure rate of at least 50%. Keep the existing trust, measurement, dependency and attempted-state checks. GitHub labels and native dependencies remain authoritative for public issues. ClickHouse stores the evidence.
 
@@ -248,7 +181,7 @@ A judge grades a run output against one named criterion.
 - **Judge identity.** The identity is the digest of: the rubric file, the concrete model ID (resolved, never an alias), the prompt template, the effort, and the reducer (for example, median of 3).
 - **Identity change.** Any change to these inputs makes a new judge identity. A new identity needs fresh calibration.
 - **Verdict record.** Each verdict holds: verdict ID, subject (run, attempt or artifact), criterion ID and version, judge identity, label or score, rationale pointer, cost and time.
-- **Today.** The checkout contains 698 files matching `evals/skills/*/graders/judge.md` (2026-12-19). The plugin-eval receipt records `judge_model` per pass, and `scripts/eval/eval-rule-activation.py` records `judge_model` per payload. No per-verdict judge version field exists in the host schema. This spec adds it.
+- **Today.** The checkout contains 698 files matching `evals/skills/*/*/graders/judge.md` (2026-12-19). The plugin-eval receipt records `judge_model` per pass, and `scripts/eval/eval-rule-activation.py` records `judge_model` per payload. No per-verdict judge version field exists in the host schema. This spec adds it.
 - **Calibration.** Each criterion has a human-labeled calibration set. Record agreement with its denominator. A judge below the agreement floor is diagnostic only.
 - **Independence.** The change a judge grades cannot edit that judge. The ADR-127 gate already blocks edits to `JUDGE_PATHS` in the same branch. Where the inventory allows, the judge model comes from a different family than the proposer model.
 - **Cost.** Judges cost money. Each judge has a sampling policy and a daily budget line in the spend ledger (`evals/skills/ledger.jsonl` pattern).
@@ -269,11 +202,7 @@ Labelers turn findings, verdicts and verifier results into eval-ready data.
 
 ### 7.1 Units
 
-The primary number is **cost per accepted outcome, by task class**. Every cost number shows three units:
-
-- **Tokens:** total prompt plus output tokens.
-- **API-equivalent dollars:** from a versioned price table.
-- **Pool burn:** the share of a subscription quota window that the work used.
+Report **cost per accepted outcome by task class** in tokens (full prompt plus output), API-equivalent dollars (versioned price table) and pool burn (fraction of the subscription quota window).
 
 For a fixed cohort, divide total cost of all tasks, including failed attempts, retries, escalations and fallback, by distinct accepted tasks. Attribute the whole task to its starting policy for comparison. Break down attempts separately by served model. Zero acceptances means no finite cost per acceptance. Record missing prices or quota data as unknown. Never infer a saving from incomplete attribution.
 
@@ -281,17 +210,7 @@ Report passes over all eligible tasks, counting failures and timeouts. Report un
 
 ### 7.2 Decision rule
 
-Reuse the thresholds in `SPEC-paired-ab-eval-gate.md`. They are provisional defaults, and the owner sets them.
-
-- R is median tokens per task, candidate over baseline.
-- Comparable cost is R at or below 1.25.
-- Materially lower cost is R at or below 0.80.
-- A pass needs a higher pass rate at comparable cost, or an equal pass rate at materially lower cost.
-- Parity at about 2 times the cost is a fail.
-
-This rule governs component changes: skills, agents, rules and hooks. Those changes usually add cost. A router policy version is cheaper by design, so section 9.5 sets its rule. The owner can merge the two rules under D1.
-
-A difference must clear the noise floor before anyone reads it. Use the A/A control and `noise_floor` in `src/claude/skills/skillopt/scripts/_skillopt_trust.py`.
+Use the provisional thresholds from `SPEC-paired-ab-eval-gate.md`. R divides candidate median tokens per task by baseline median tokens per task. A component passes only with higher pass rate at R ≤ 1.25 or equal pass rate at R ≤ 0.80. Confirm the gain exceeds the A/A noise floor using `noise_floor` in `src/claude/skills/skillopt/scripts/_skillopt_trust.py`. Section 9.5 sets the separate router rule.
 
 ### 7.3 Per component and per model
 
@@ -324,17 +243,9 @@ The loop logs a rejected proposal with its scores. A rejected edit is a valid re
 
 ### 8.2 What the loop may edit
 
-**Editable:** skill files (`SKILL.md`, `references/`), agent prompt templates (`templates/agents/`), rule text (`templates/rules/`), and the router policy file (section 9).
+Consider skill text, agent prompts, rule templates and shadow routing policy only within the trusted blueprint's allowed paths. Protect evals, judges, verifiers, gates, budgets, spend records, permissions, workflows, ADRs and fallback configuration. Resolve paths and apply the stricter restriction. Run the existing `check-paths` gate against the trusted blueprint on main.
 
-**Protected:**
-
-- Evals, graders, judges, held-out sets, verifiers and gate scripts.
-- Budgets and the spend ledger.
-- Permission policy and `settings.json`.
-- CI workflows and ADRs.
-- The fallback configuration.
-
-These proposed edits must also pass the existing `check-paths` gate against the trusted blueprint on main. Apply the stricter restriction to resolved paths. Stage policy candidates outside protected paths. The existing director exception grants no new permissions.
+**Check eligibility before writing a candidate.** The blueprint protects `evals/**` after the baseline commit. ADR-127 gated rewrites require head-specific receipts under `evals/skill-rewrites/` (`scripts/validation/check_skill_rewrite_evidence.py`). Route any change requiring a protected receipt to a separate owner-authorized rewrite process. Never bypass either check. The baseline stage may add cases in its own prior eval commit. The candidate cannot modify them.
 
 ### 8.3 Cadence and budget
 
@@ -400,17 +311,11 @@ The inventory refreshes from harness provider settings, proxy account usage and 
 | Effort | Change effort without changing the model | Same as escalate, plus phase boundaries |
 | Family | Choose model family per task class | Measured cost per accepted outcome by class |
 
-Each decision writes a `routing_decisions` row:
-
-- Decision ID, run and attempt.
-- Decision point, chosen arm, and the candidates with their scores.
-- Policy version and inventory snapshot.
-- The trigger evidence IDs.
-- Whether the decision was applied or shadow.
+Write one `routing_decisions` row per decision with decision ID, run, attempt, point, chosen arm, candidates, scores, policy version, inventory snapshot, trigger evidence IDs and applied or shadow status.
 
 **Policy v1.** Fit one row per class and eligible arm on prior local runs. At task start, use only evidence available at that time. Keep later file changes and results out of the features. Reserve newer tasks for evaluation and keep related sessions in one split. Compare the incumbent with the cheapest qualifying challenger on paired replays. An unobserved alternative has no measured score.
 
-**Promotion rule.** Predeclare a cost unit and noise floor. Require zero observed pass-rate loss, a nonnegative lower confidence bound on the paired pass-rate difference, and lower cost per acceptance beyond noise. Section 7.2 governs other components. Shadow mode logs choices and validates availability. It cannot measure the outcome of an unexecuted choice. After replay and shadow checks, use an authorized randomized canary against the incumbent within the class. Apply the same quality and cost requirements before expanding.
+**Promotion rule.** Predeclare a cost unit and noise floor. Require zero observed pass-rate loss, a nonnegative lower confidence bound on the paired pass-rate difference, and lower cost per acceptance beyond noise. Section 7.2 governs other components. Shadow mode logs choices and validates availability. It cannot measure the outcome of an unexecuted choice. After replay and shadow checks, use an authorized randomized canary against the incumbent within the class. For the canary use a prespecified independent-arm confidence interval for the pass-rate difference. Require its lower bound to be nonnegative, no observed loss and savings beyond noise before expanding.
 
 **Exploration.** A budgeted share of eligible tasks goes to a challenger arm. That applies only to reversible task classes. A learned classifier replaces the table only when the table stops improving the number. No abstraction comes before a present use case.
 
@@ -420,13 +325,7 @@ Each decision writes a `routing_decisions` row:
 
 **Compatibility.** A provider retry must preserve the concrete model. A provider change alone does not prove this. Check both IDs. If no compatible provider exists, surface the failure. Flag a model mismatch as an incompatible fallback and exclude it from arm training. The external proxy configuration stays untouched.
 
-**What the router must not do:**
-
-- Write the fallback configuration.
-- Run on a 429 or quota error.
-- Treat a fallback event as a routing decision.
-
-The recorder writes fallback as its own event type. Mark the attempt as fallback and include its cost once in the task total.
+Never invoke the router for a 429 or quota error. Record fallback as a separate event without another routing decision. Count its cost once in the task total.
 
 ### 9.7 Handoff contract
 
@@ -451,12 +350,7 @@ A mid-flight model change must carry enough state for the receiving model to con
 
 ### 9.8 How the loop grades the router
 
-The router is a component like any other.
-
-- **Primary number:** cost per accepted outcome by task class, before and after each policy version, in all three cost units.
-- **Regression rule:** any observed pass-rate loss is a regression even if cost falls. Halt the canary, restore the incumbent under the approved rollback plan and propose a policy revert.
-- **Inconclusive results:** the incumbent stays.
-- **Shadow accuracy:** each shadow decision records its predicted outcome and cost. Check prediction accuracy only for the arm actually run. Mark other outcomes unobserved.
+Compare cost per acceptance in all three units by task class before and after each policy version. Keep the incumbent on inconclusive results. On any observed pass-rate loss, halt the canary, restore the incumbent under the approved rollback plan and propose a revert. Log predicted cost and outcome in shadow. Check accuracy only for executed arms. Mark other outcomes unobserved.
 
 ## 10. Autonomy boundaries
 
@@ -476,7 +370,7 @@ Action tiers come from ADR-112. An action whose tier is unclear takes the higher
 | Create the `factory` database or the ingest identity | Agents are read-only on ClickHouse today |
 | Put the router live on any class (canary or live) | Changes production placement. Also needs the ADR from section 9.2. |
 | Any outbound step: a release tag, npm publish, a consumer-facing manifest, a post outside the repository | Outbound |
-| Any edit to a protected path (section 8.2), the fallback configuration, or an ADR | Gate integrity |
+| Any protected edit outside the existing baseline eval stage (8.2), fallback configuration, or ADR | Gate integrity |
 | Force-push, hook bypass, recursive delete, admin merge | Consequential tier: human only |
 
 **Stop conditions.**
@@ -486,7 +380,7 @@ Action tiers come from ADR-112. An action whose tier is unclear takes the higher
 3. The loop stops and reports when any one of these happens:
    - The blueprint aborts after two consecutive counted cycles without a qualifying PR. Idle and live-check-only cycles do not count.
    - Spend reaches the batch ceiling.
-   - Any write touches a protected path.
+   - A candidate touches a protected path.
    - Judge agreement on any gating criterion falls below its floor.
 4. Only an authorized operator can resume after an abort by appending a resumed ledger record. The loop cannot restart itself.
 
@@ -504,7 +398,7 @@ These views come from Warp's 2026-08-27 article and Zach Lloyd's AI Engineer tal
 | Router | Model mix by task class, by run and by token. Escalations. Pool burn against reset time. Shadow decision accuracy. | `routing_decisions`, `hub.usage_by_account` |
 | Judge health | Agreement with human labels per judge identity, and drift after a model change | `verdicts`, `labels` |
 
-Any SQL dashboard tool over ClickHouse can build these. This spec does not choose one.
+Extend the loop scoreboard with these ClickHouse views. Show missing inputs as unmeasured. A Splunk deployment can project the same event IDs and metrics through its collector once available.
 
 ## 12. Acceptance tests
 
@@ -544,22 +438,13 @@ Any SQL dashboard tool over ClickHouse can build these. This spec does not choos
 
 ## 14. Remaining dependencies and evidence gaps
 
-1. The ClickHouse `factory` database and an ingest identity. Agents hold read-only access today.
-2. Recorder adapters that write the section 3.2 records. Parsers exist. A writer does not.
-3. A config snapshot per run. No live-session record in this repository carries the toolkit SHA or component digests. Searched: `git grep -l skill_tree_sha256 -- scripts src/claude` finds only eval receipt and rewrite-gate code.
-4. Outcome joins: verifier receipts, merge state and revert detection per run.
-5. A replay runner for recorded sessions. Today's replays cover PR diffs and corpora, not sessions.
-6. A task classifier and taxonomy.
-7. Per-verdict judge identity in the grader schema, and a calibration store.
-8. A private dataset store for cases built from sessions.
-9. The router inventory file, the decision script and the envelope schema.
-10. T3 Code hooks for run-start selection and structured handoff. These are outside this repository.
-11. A release manifest generator.
-12. Dashboards over the `factory` views.
-13. A conformance check for the external fallback chain against section 9.6.
-14. Ongoing read access from scheduled collectors. The read-only gateway worked for the section 9.1 snapshot.
-15. A request ID that both harness transcripts and the proxy log carry. Without it, joins use `session_id` plus a time window.
-16. Private pilot recordings and a reviewed consumer catalog with an admission check.
+| Area | Still needed |
+|---|---|
+| Data | ClickHouse database, ingest identity, scheduled read access, private payload and dataset stores, stable cross-source request ID |
+| Recording | Adapter writers, configuration snapshots with component digests, outcome joins, private pilot recordings |
+| Evaluation | Whole-session replay, task taxonomy and classifier, per-verdict identity and calibration store, label and split pipeline |
+| Routing | Inventory, measured policy and receipts, decision script, envelope schema, T3 hooks and fallback conformance check |
+| Delivery | Dashboard views, manifest generator, consumer catalog and admission check |
 
 ## 15. Decisions the owner holds
 

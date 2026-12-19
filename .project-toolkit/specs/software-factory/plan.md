@@ -41,8 +41,8 @@ Reuse: the hub-logs query conventions (always `LIMIT` or an aggregate, never sel
 ## M2. Harvest and recorder adapters
 
 1. **Agent (M).** Write one adapter per source. Wrap the existing parsers: `scripts/eval/_claude_stream.py`, `scripts/eval/_codex_rollout.py`, `scripts/eval/_copilot_cli_transcript.py`, and the read-only T3 reader in `src/claude/skills/skill-doctor/scripts/session_corpus_sources.py`. Each adapter emits schema records and never changes the source. **Done when** each adapter passes on a fixture from its harness.
-2. **Agent (M).** Add redaction at the capture boundary (the `spec` skill's `redact_secrets.py`). Route payload text to operator-private storage. Put pointers in `events`. **Done when** AC02 passes: a synthetic secret fixture is absent from every table and view.
-3. **Agent (M).** Add the config snapshot. Read the toolkit commit SHA and component digests from the installed plugin, and model and effort from the harness record. **Done when** every ingested run has a snapshot ID, or is flagged "no snapshot" with a count.
+2. **Agent (M).** Add redaction at the capture boundary (the `spec` skill's `redact_secrets.py`). Route payload text to operator-private storage. Put pointers in `events`. **Done when** AC02 passes: a synthetic secret fixture is absent from every table, view and replay case.
+3. **Agent (M).** Add the config snapshot. Record the installed toolkit SHA and component digests at run time, plus the served model and effort. Require contemporaneous evidence for backfills. Exclude unknown snapshots from version comparisons, training and replay. **Done when** every ingested run has a snapshot ID, or is flagged "no snapshot" with a count.
 4. **Agent (M).** Backfill history. Start from `skillopt/scripts/mine_sessions.py` and `skill-doctor/scripts/collect_sessions.py` for source discovery. Deduplicate by source and event ID. Keep distinct calls in a session and reconcile overlapping T3 and harness records. **Done when** a census reports runs per source and month, and a second backfill adds zero rows.
 5. **Agent (S).** Join attempts to `hub.requests_meta` on `session_id` plus a time window. **Done when** AC01 passes and unmatched and ambiguous shares are reported per source. A fixture with overlapping attempts must never double-charge a request.
 6. **Instance one (M).** Point the recorder at the pilot's own private store, under the pilot's redaction profile. **Done when** the pilot's runs land in its store and none land in the owner's `factory` database.
@@ -57,7 +57,7 @@ This milestone produces the baseline that M7 and M8 compare against.
 
 ## M4. Observers and the first views
 
-1. **Agent (M).** Extend the scheduled friction judge and ingest existing T3 friction reports by key. Map the deterministic signals from `scripts/failure_classifier/friction.py` and `friction_report.py` into observer jobs that write `findings`. Add the stall, retry-loop and refusal-repeat detectors. **Done when** AC04 passes.
+1. **Agent (M).** Extend the scheduled friction judge and ingest existing T3 friction reports by key. Map the deterministic signals from `scripts/failure_classifier/classifier.py`, `friction.py` and `friction_report.py` into observer jobs that write `findings`. Add the stall, retry-loop and refusal-repeat detectors. **Done when** AC04 passes.
 2. **Agent (M).** Measure each detector's precision on a human-labeled sample. Start from the REQ-048 labels in `.project-toolkit/analysis/req-048-friction-v2-labels.csv`. **Done when** each detector has a recorded precision, and detectors below the floor run in shadow.
 3. **Agent (M).** Build the run explorer and improvement queue views over `factory`. **Done when** the owner can open one finding and reach its run and events. The private payload path must stay behind the operator-private access.
 4. **Agent (S).** Attach observers to the existing judge schedule. Keep private findings out of public filing. Their spend counts against the D5 budget line. **Done when** observers run unattended for one week and write findings without a human request.
@@ -78,8 +78,8 @@ This milestone produces the baseline that M7 and M8 compare against.
 ## M7. Connect replay to the improvement loop
 
 1. **Agent (M).** Wire proposal creation from eligible clusters to the SkillOpt evidence path: `_skillopt_evidence_cli.py` (`weakness-check`, `manifesto-check`, `pin`, `pin-check`) and `skillopt.py` (`pair-gate`, `buffer-check`, `buffer-add`). **Done when** one proposal carries its target file, predicted fix, predicted regression and evidence IDs.
-2. **Agent (M).** Apply the existing blueprint path gate and the narrower scope in spec section 8.2. Protected paths reject before any run. **Done when** AC08 passes.
-3. **Agent (L).** Run one full cycle: freeze the eval, write the candidate, run the paired comparison, apply the gate, write the receipt. Follow the authorized ship stage. Without coverage under D4, stop at the local receipt and commit. **Done when** the cycle shows one accepted or rejected change with before and after numbers, and AC07 passes on a deliberately bad candidate.
+2. **Agent (M).** Apply the existing blueprint path gate and the narrower scope in spec section 8.2. Before candidate work, divert rewrites that require protected receipts to the separate authorized process. **Done when** AC08 passes.
+3. **Agent (L).** Run one full cycle on an eligible instruction change that requires no protected receipt. Freeze the eval, write the candidate, run the paired comparison, apply the gate, write the receipt. Follow the authorized ship stage. Without coverage under D4, stop at the local receipt and commit. **Done when** the cycle shows one accepted or rejected change with before and after numbers, and AC07 passes on a deliberately bad candidate.
 4. **Agent (M).** Join the existing live check to the recorded cluster and attach a revert proposal on failure. **Done when** a merged change has a live-window result recorded against its cluster.
 5. **Agent (S).** Exercise the existing abort and operator resume paths. Add spend and calibration stops from section 10. **Done when** a simulated protected-path write and a simulated ceiling hit each stop the loop and produce a report.
 
@@ -91,7 +91,7 @@ This milestone produces the baseline that M7 and M8 compare against.
 4. **Owner (S).** Decide D3 (the ADR or amendment on measured routing policy). **Done when** the decision is recorded. Without it, the router stays in shadow.
 5. **T3 Code maintainer (L).** Add the run-start selection hook and the escalation action that carries the envelope. This work is outside this repository. **Done when** a T3 run can read a decision before start, and an escalation creates a provider handoff with a valid envelope (AC12).
 6. **Agent (M).** Run shadow mode for one week. **Done when** AC10 and AC11 pass: every eligible run has a decision row, and a 429 produces a fallback event without a second decision. A retry that changes model fails the compatibility fixture.
-7. **Owner, then agent (M).** After D3, budget approval, successful paired replay and shadow validation, randomize one reversible class between incumbent and challenger. The loop grades it. **Done when** the router view shows before and after cost per accepted outcome for that class, and AC13 passes on a simulated regressing policy. Keep the incumbent when evidence is incomplete.
+7. **Owner, then agent (M).** After D3, budget approval, successful paired replay and shadow validation, randomize one reversible class between incumbent and challenger. Use an independent-arm interval for the canary and a paired interval for replay. **Done when** the router view shows before and after cost per accepted outcome for that class, and AC13 passes on a simulated regressing policy. Keep the incumbent when evidence is incomplete.
 
 ## M9. Release evidence and consumer registration
 
@@ -109,7 +109,7 @@ This milestone produces the baseline that M7 and M8 compare against.
 | Dispatch and quota decisions | [Director](../../factory/director.md) and [standing rulings](../../factory/threads.md) |
 | Paired work without a live forge | [Workflow value harness](../../../evals/workflow_value/README.md) |
 | Transcript parsing | `scripts/eval/_claude_stream.py`, `_codex_rollout.py`, `_copilot_cli_transcript.py`, `skill-doctor/scripts/session_corpus_sources.py` |
-| Friction signals | `scripts/failure_classifier/friction.py`, `avoiding-manufactured-work/scripts/friction_report.py`, `scripts/metrics/friction_calibration.py` |
+| Friction signals | `scripts/failure_classifier/classifier.py`, `friction.py`, `avoiding-manufactured-work/scripts/friction_report.py`, `scripts/metrics/friction_calibration.py` |
 | Labeled friction data | `.project-toolkit/analysis/req-048-friction-v2-labels.csv` |
 | Eval cases and runner | `evals/skills/<skill>/<case-id>/`, `evals/skills/run.py`, `evals/agents/run.py` |
 | Gating and evidence | SkillOpt (`src/claude/skills/skillopt/scripts/`), `scripts/validation/check_skill_rewrite_evidence.py`, schema-2 receipts |
