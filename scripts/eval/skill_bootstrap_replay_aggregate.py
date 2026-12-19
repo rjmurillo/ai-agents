@@ -38,6 +38,7 @@ for _path in (
         sys.path.insert(0, str(_path))
 
 import replay_score  # noqa: E402
+import replay_split  # noqa: E402
 from _skillopt_trust import noise_floor  # noqa: E402
 
 Rates = dict[str, float]
@@ -47,24 +48,35 @@ TRIALS = 7
 STABLE_FRACTION_NUM = 2  # ceil(m / 2) stable cases, as in compare_noise_aware
 FLIP_CEILING = 0.5
 LIFTS = (0.0, 0.10, 0.15, 0.20)
+ARMS = ("baseline", "null_control", "with_skill")
+Graded = dict[tuple[str, str], dict[int, bool]]
 
 
-def grade_rows(
-    rows: list[dict[str, Any]], cases: dict[str, Any], sel: list[str]
-) -> dict[tuple[str, str], dict[int, bool]]:
-    """Caught flag per (case, condition) and trial, sel cases only, error rows skipped."""
-    out: dict[tuple[str, str], dict[int, bool]] = {}
+def trial_flags(rows: list[dict[str, Any]], sel: list[str], metric: str) -> Graded:
+    """Require the registered trial window for every case and arm before scoring."""
+    flags: Graded = {(case, arm): {} for case in sel for arm in ARMS}
     for row in rows:
-        if row["case_id"] not in sel or "error" in row:
-            continue
-        expected = cases[row["case_id"]]["expected_finding"]
-        caught = bool(replay_score.grade(row["output"], expected)["caught"])
-        out.setdefault((row["case_id"], row["condition"]), {})[int(row["trial"])] = caught
-    return out
+        key = row["case_id"], row["condition"]
+        if key in flags and row["grade"] is not None and row["trial"] in range(TRIALS):
+            flags[key][row["trial"]] = row["grade"][metric]
+    for key, trials in flags.items():
+        if len(trials) != TRIALS:
+            raise ValueError(f"{key}: expected {TRIALS} valid trials, got {len(trials)}")
+    return flags
+
+
+def file_hits(rows: list[dict[str, Any]], sel: list[str]) -> dict[str, Any]:
+    """Score file matches separately so a wrong class cannot improve the strict verdict."""
+    flags = trial_flags(rows, sel, "file_hit")
+    arms = {arm: rates(flags, sel, arm, range(TRIALS)) for arm in ARMS}
+    return {
+        "mean_rate": {arm: _mean(values) for arm, values in arms.items()},
+        "with_skill": gate(arms["baseline"], arms["null_control"], arms["with_skill"], sel),
+    }
 
 
 def rates(
-    graded: dict[tuple[str, str], dict[int, bool]],
+    graded: Graded,
     sel: list[str],
     condition: str,
     trials: range,
@@ -194,13 +206,12 @@ def _mean(r: Rates) -> float | None:
 def analyse(
     frozen: dict[str, Any], rows: list[dict[str, Any]], seed: int, iterations: int
 ) -> dict[str, Any]:
-    cases = {c["id"]: c for c in frozen["cases"]}
     sel = list(frozen["splits"]["sel"])
-    graded = grade_rows(rows, cases, sel)
+    if iterations < 1 or len(sel) < 2 or len(set(sel)) != len(sel):
+        raise ValueError("need positive iterations and at least two distinct held-out cases")
+    graded = trial_flags(rows, sel, "caught")
     window = range(TRIALS)
-    base, null, cand = (
-        rates(graded, sel, arm, window) for arm in ("baseline", "null_control", "with_skill")
-    )
+    base, null, cand = (rates(graded, sel, arm, window) for arm in ARMS)
     pool: Pool = {
         c: [
             v
@@ -217,12 +228,12 @@ def analyse(
             "trials_0_1": _mean(rates(graded, sel, arm, range(2))),
             "trials_2_6": _mean(rates(graded, sel, arm, range(2, TRIALS))),
         }
-        for arm in ("baseline", "null_control", "with_skill")
+        for arm in ARMS
     }
     return {
         "trials_per_arm": {
             arm: sum(len([t for t in graded.get((c, arm), {}) if t in window]) for c in sel)
-            for arm in ("baseline", "null_control", "with_skill")
+            for arm in ARMS
         },
         "mean_rate": {
             "baseline": _mean(base),
@@ -235,6 +246,7 @@ def analyse(
         },
         "null_as_candidate": gate(base, null, null, sel),
         "with_skill": gate(base, null, cand, sel),
+        "file_hit": file_hits(rows, sel),
         "with_skill_bootstrap95": bootstrap(base, cand, sel, iterations, rng),
         "permutation": permutation(pool, sel, iterations, rng),
         "pooled_no_skill_rate": _mean(pooled),
@@ -254,17 +266,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--iterations", type=int, default=10000)
     args = parser.parse_args(argv)
     try:
-        frozen = json.loads(Path(args.frozen).read_text(encoding="utf-8"))
-        rows = [
-            json.loads(line)
-            for line in Path(args.results).read_text(encoding="utf-8").splitlines()
-            if line.strip()
-        ]
+        raw = json.loads(Path(args.frozen).read_text(encoding="utf-8"))
+        frozen = replay_split.load_frozen(raw, args.frozen)
+        # The split fingerprint covers the seed and IDs. Case labels carry the assignment.
+        labelled = {c["id"] for c in frozen["cases"] if c["split"] == "sel"}
+        if labelled != set(frozen["splits"]["sel"]):
+            raise ValueError("held-out IDs disagree with frozen case labels")
+        cases = {c["id"]: c for c in frozen["cases"]}
+        rows = replay_score.load_results(args.results, cases)
         report = analyse(frozen, rows, args.seed, args.iterations)
-    except (OSError, ValueError, KeyError) as exc:
+        Path(args.out).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    except (OSError, ValueError, KeyError, TypeError, replay_score.ConfigError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    Path(args.out).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(
         json.dumps(
             {k: report[k] for k in ("mean_rate", "null_as_candidate", "with_skill")}, indent=2

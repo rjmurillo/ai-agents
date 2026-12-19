@@ -13,10 +13,12 @@ from pathlib import Path
 
 import pytest
 
-EVAL_DIR = Path(__file__).resolve().parents[2] / "scripts" / "eval"
-if str(EVAL_DIR) not in sys.path:
-    sys.path.insert(0, str(EVAL_DIR))
+ROOT = Path(__file__).resolve().parents[2]
+for directory in (ROOT / "scripts/eval", ROOT / "src/claude/skills/skill-bootstrap/scripts"):
+    if str(directory) not in sys.path:
+        sys.path.insert(0, str(directory))
 
+import replay_split  # noqa: E402
 import skill_bootstrap_replay_aggregate as agg  # noqa: E402
 
 SEL = [f"C{i}" for i in range(6)]
@@ -98,6 +100,7 @@ def _write(tmp_path: Path) -> tuple[Path, Path]:
     cases = [
         {
             "id": c,
+            "split": "sel",
             "expected_finding": {
                 "defect_files": [f"src/{c}.py"],
                 "defect_class": "logic-error",
@@ -107,9 +110,16 @@ def _write(tmp_path: Path) -> tuple[Path, Path]:
         for c in SEL
     ]
     frozen = tmp_path / "frozen.json"
-    frozen.write_text(
-        json.dumps({"cases": cases, "splits": {"sel": SEL, "train": []}}), encoding="utf-8"
-    )
+    record = {
+        "schema": replay_split.FROZEN_SCHEMA,
+        "cases": cases,
+        "cases_sha256": replay_split.cases_digest(cases),
+        "splits": {"sel": SEL, "train": []},
+        "split_seed": "fixture",
+        "sel_ratio": "1/3",
+        "split_fingerprint": replay_split.split_fingerprint(SEL, seed="fixture", sel_ratio="1/3"),
+    }
+    frozen.write_text(json.dumps(record), encoding="utf-8")
     rows = []
     for c in SEL:
         hit = f"FINDING: src/{c}.py:1 | logic-error | the defect"
@@ -164,3 +174,87 @@ def test_main_exits_2_on_a_missing_file(tmp_path: Path) -> None:
         ]
     )
     assert code == 2
+
+
+@pytest.mark.parametrize("fault", ["missing", "error", "duplicate", "invalid-trial"])
+def test_incomplete_or_ambiguous_arm_cannot_pass(tmp_path: Path, fault: str) -> None:
+    frozen, results = _write(tmp_path)
+    lines = results.read_text(encoding="utf-8").splitlines()
+    if fault == "missing":
+        lines.pop(0)
+    elif fault == "duplicate":
+        lines.append(lines[0])
+    else:
+        row = json.loads(lines[0])
+        if fault == "error":
+            row["error"] = "timeout"
+        else:
+            row["trial"] = False
+        lines[0] = json.dumps(row)
+    results.write_text("\n".join(lines), encoding="utf-8")
+    out = tmp_path / "report.json"
+    assert (
+        agg.main(
+            [
+                "--frozen",
+                str(frozen),
+                "--results",
+                str(results),
+                "--out",
+                str(out),
+                "--iterations",
+                "50",
+            ]
+        )
+        == 2
+    )
+    assert not out.exists()
+
+
+def test_file_match_alone_does_not_increase_strict_catches(tmp_path: Path) -> None:
+    frozen, results = _write(tmp_path)
+    lines = results.read_text(encoding="utf-8").splitlines()
+    for i, line in enumerate(lines):
+        row = json.loads(line)
+        if row["condition"] == "with_skill" and row["case_id"] not in ("C0", "C1"):
+            lines[i] = line.replace("logic-error", "edge-case")
+    results.write_text("\n".join(lines), encoding="utf-8")
+    out = tmp_path / "report.json"
+    assert (
+        agg.main(
+            [
+                "--frozen",
+                str(frozen),
+                "--results",
+                str(results),
+                "--out",
+                str(out),
+                "--iterations",
+                "50",
+            ]
+        )
+        == 0
+    )
+    report = json.loads(out.read_text(encoding="utf-8"))
+    assert report["with_skill"]["verdict"] == "no_transfer"
+    assert report["file_hit"]["with_skill"]["delta"] == pytest.approx(0.6667)
+    assert report["file_hit"]["with_skill"]["floor"] == pytest.approx(0.1667)
+
+
+@pytest.mark.parametrize("fault", ["exposed", "reassigned", "duplicate", "edited"])
+def test_rejects_compromised_holdout(tmp_path: Path, fault: str) -> None:
+    frozen, results = _write(tmp_path)
+    record = json.loads(frozen.read_text(encoding="utf-8"))
+    if fault == "exposed":
+        record["exposed"] = ["C0"]
+    elif fault == "reassigned":
+        record["splits"]["train"].append(record["splits"]["sel"].pop())
+    elif fault == "duplicate":
+        record["splits"]["sel"].append("C0")
+    else:
+        record["cases"][0]["expected_finding"]["defect_class"] = "edge-case"
+    frozen.write_text(json.dumps(record), encoding="utf-8")
+    out = tmp_path / "report.json"
+    args = ["--frozen", str(frozen), "--results", str(results), "--out", str(out)]
+    assert agg.main([*args, "--iterations", "50"]) == 2
+    assert not out.exists()
