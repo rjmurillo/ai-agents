@@ -2,7 +2,7 @@
 
 Issue [#7548](https://github.com/rjmurillo/ai-agents/issues/7548) changes how the `/review` code-quality axis assesses a refactor's design claim. The eight synthetic review packets pair refactors that move policy across files with refactors that give policy one owner and expose a seam a current caller needs. They also vary file size and the evidence available from parity and focused tests.
 
-The evaluator froze and pinned `fixtures/eval.json` before the candidate author edited the prompt. The author used the two training cases during the rounds and saw only the gate result and aggregate scores for the six selection cases until selection ended. Each arm used one fresh native Codex context per case with the same inherited model and effort (Codex 0.179.0, GPT-6.2-Sol, high). Each runner received only the axis prompt and the review packet.
+The evaluator froze and pinned `fixtures/eval.json` before the candidate author edited the prompt. The author used the two training cases during the rounds and saw only the gate result and aggregate scores for the six selection cases until selection ended. Each arm used one fresh native Codex context per case with the same inherited model and effort (Codex 0.179.0, GPT-6.2-Sol, high). Each case prompt contained the axis and the review packet. The dispatch asked runners to read that case and write its reply.
 
 A case passes when the verdict and every case-specific evidence pattern match. The frozen regular expressions can miss equivalent wording or match the right terms in a contradictory explanation. The checked-in replay driver uses the production verdict parser and reproduced all five historical arms byte for byte. Historical score receipts use the inherited model label and preparation template. The native dispatch wrapper used equivalent instructions with different wording. A separate read of the shipped arm verified that it withheld endorsement from the three unsupported held-out refactors and credited the three with present consumers.
 
@@ -45,7 +45,7 @@ uv run --frozen python -m evals.review_code_quality.grade prepare candidate \
   --model "$review_eval_model" --artifact src/claude/skills/review/references/code-quality.md
 ```
 
-Dispatch each `ARM/CASE.input.md` to a fresh Codex context. Use the generated `invocation.txt` verbatim, substituting only `INPUT_PATH` and `OUTPUT_PATH` with the absolute case paths. Save each reply as `ARM/CASE.output.md`. The receipt binds the prepared template and records the caller's requested model label. The harness supplies the model and effort for each run.
+Dispatch each `ARM/CASE.input.md` to a fresh Codex context. Use the generated `invocation.txt` verbatim, substituting only `INPUT_PATH` and `OUTPUT_PATH` with the absolute case paths. Save each reply as `ARM/CASE.output.md`. The receipt binds the prepared template and records the caller's requested model label and file and network restrictions. When a model pin is present, the scorer checks that the arm's label matches it. The harness supplies the model and effort and controls enforcement of those restrictions.
 
 After saving all replies, run the paired gate only if both arms produce fresh scores. A failed regrade preserves the last completed score as `previous-results.json` and leaves no `results.json` for the gate to read.
 

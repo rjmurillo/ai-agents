@@ -169,6 +169,11 @@ _DOC_ACCURACY_GATE_PATTERN = re.compile(
 )
 
 
+def extract_verdicts(text: str) -> list[str]:
+    """Return the complete verdict markers in document order."""
+    return _EXTRACT_VERDICT_PATTERN.findall(text)
+
+
 def extract_verdict(text: str) -> str:
     """Scan text for a verdict marker and return the LAST matched token.
 
@@ -187,7 +192,7 @@ def extract_verdict(text: str) -> str:
     """
     if not text or not text.strip():
         return "UNKNOWN"
-    matches = _EXTRACT_VERDICT_PATTERN.findall(text)
+    matches = extract_verdicts(text)
     return matches[-1] if matches else "UNKNOWN"
 
 

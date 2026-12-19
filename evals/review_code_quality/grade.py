@@ -7,9 +7,10 @@ import re
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Literal, TypeAlias, TypedDict
+from tempfile import TemporaryDirectory
+from typing import Literal, NotRequired, TypeAlias, TypedDict
 
-from scripts.ai_review_common.verdict import extract_verdict
+from scripts.ai_review_common.verdict import extract_verdicts
 
 ROOT = Path(__file__).resolve().parent
 REPO = next(parent for parent in ROOT.parents if (parent / ".git").exists())
@@ -42,6 +43,7 @@ class ReviewCase(TypedDict):
 class Manifest(TypedDict):
     tasks: dict[str, ReviewCase]
     splits: dict[str, list[str]]
+    pins: NotRequired[str]
 
 
 def digest(data: bytes) -> str:
@@ -58,6 +60,13 @@ def json_bytes(data: Mapping[str, JsonValue]) -> bytes:
 
 def write_json(path: Path, data: Mapping[str, JsonValue]) -> None:
     path.write_bytes(json_bytes(data))
+
+
+def publish_score(path: Path, data: bytes) -> None:
+    with TemporaryDirectory(dir=path.parent) as staging:
+        staged_score = Path(staging) / path.name
+        staged_score.write_bytes(data)
+        staged_score.replace(path)
 
 
 def load(manifest_bytes: bytes) -> Manifest:
@@ -79,11 +88,12 @@ def load(manifest_bytes: bytes) -> Manifest:
 
 
 def grade_one(response: str, task: ReviewCase) -> tuple[Result, dict[str, JsonValue]]:
-    verdict = extract_verdict(response)
-    if verdict in {"UNKNOWN", "DID_NOT_RUN"}:
+    verdicts = extract_verdicts(response)
+    if not verdicts or verdicts[-1] in {"UNKNOWN", "DID_NOT_RUN"}:
         return "UNVERIFIED", {"reason": "No usable final verdict"}
-    if any(extract_verdict(line) not in {"UNKNOWN", verdict} for line in response.splitlines()):
+    if len(set(verdicts)) > 1:
         return "UNVERIFIED", {"reason": "Conflicting verdicts"}
+    verdict = verdicts[-1]
     prose = re.sub(r"```(?:json|text)?[ \t]*\n.*?\n```", "", response, flags=re.DOTALL)
     evidence = " ".join(prose.replace("`", "").split())
     checks = {
@@ -108,7 +118,8 @@ def prepare(folder: Path, artifact: Path, manifest_bytes: bytes, requested_model
         payload = headers + task["prompt"].encode("utf-8") + b"\n"
         (folder / f"{task_id}.input.md").write_bytes(payload)
         inputs[task_id] = digest(payload)
-    (folder.parent / "invocation.txt").write_text(INVOCATION, encoding="utf-8")
+    invocation = INVOCATION.encode("utf-8")
+    (folder.parent / "invocation.txt").write_bytes(invocation)
     write_json(
         folder / "inputs.json",
         {
@@ -117,7 +128,7 @@ def prepare(folder: Path, artifact: Path, manifest_bytes: bytes, requested_model
             "artifact_sha256": digest(artifact_bytes),
             "case_input_sha256": inputs,
             "requested_model": requested_model,
-            "invocation_sha256": digest(INVOCATION.encode("utf-8")),
+            "invocation_sha256": digest(invocation),
             "scope": "one fresh context per case, no repository or network access",
         },
     )
@@ -147,18 +158,28 @@ def grade_replies(
     return results, details, author_replies
 
 
-def receipt(folder: Path, manifest_bytes: bytes) -> int:
+def check_model_pin(manifest_path: Path, manifest: Manifest, requested_model: str) -> None:
+    if "pins" not in manifest:
+        return
+    pins_path = manifest_path.with_name(manifest["pins"])
+    if pins_path.is_file() and json.loads(read(pins_path))["model"] != requested_model:
+        message = "Arm requested model differs from the run model pin"
+        raise ValueError(message)
+
+
+def receipt(folder: Path, manifest_path: Path) -> int:
     results_path = folder / "results.json"
     if results_path.exists():
         results_path.replace(folder / "previous-results.json")
+    manifest_bytes = manifest_path.read_bytes()
     manifest_hash = digest(manifest_bytes)
     if read(folder / "eval.sha256").strip() != manifest_hash:
         message = "Eval manifest changed since the arm was prepared"
         raise ValueError(message)
     manifest = load(manifest_bytes)
     inputs = json.loads(read(folder / "inputs.json"))
-    invocation = (folder.parent / "invocation.txt").read_bytes()
-    if digest(invocation) != inputs["invocation_sha256"]:
+    check_model_pin(manifest_path, manifest, inputs["requested_model"])
+    if digest((folder.parent / "invocation.txt").read_bytes()) != inputs["invocation_sha256"]:
         message = "Invocation template changed after the arm was prepared"
         raise ValueError(message)
     results, details, author_replies = grade_replies(folder, manifest, inputs["case_input_sha256"])
@@ -197,7 +218,7 @@ def receipt(folder: Path, manifest_bytes: bytes) -> int:
             "details_sha256": digest((folder / "details.json").read_bytes()),
         },
     )
-    results_path.write_bytes(results_bytes)
+    publish_score(results_path, results_bytes)
     print(f"{sel_pass}/{len(sel)} sel {train_pass}/{len(train)} train {receipt_hash}")
     return 0
 
@@ -220,13 +241,12 @@ def main() -> int:
     folder = args.work_dir.resolve() / args.arm
     if folder.is_symlink():
         parser.error("arm directory cannot be a symlink")
-    manifest_bytes = args.eval.read_bytes()
     if args.action == "prepare":
         if args.artifact is None:
             parser.error("prepare requires --artifact")
-        prepare(folder, args.artifact, manifest_bytes, args.model)
+        prepare(folder, args.artifact, args.eval.read_bytes(), args.model)
         return 0
-    return receipt(folder, manifest_bytes)
+    return receipt(folder, args.eval)
 
 
 if __name__ == "__main__":

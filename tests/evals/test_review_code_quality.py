@@ -19,6 +19,7 @@ class ReplayRun:
             json.dumps(
                 {
                     "splits": {"train": ["case"], "sel": []},
+                    "pins": "pins.json",
                     "tasks": {
                         "case": {
                             "prompt": "CONTEXT_MODE: full\nReview the policy extraction.",
@@ -65,15 +66,24 @@ def test_replay_links_production_verdict_and_reply_evidence(
     results = (folder / "results.json").read_bytes()
     details = (folder / "details.json").read_bytes()
     receipt = (folder / "receipt.json").read_bytes()
+    receipt_data = json.loads(receipt)
     observed = {
         "results": json.loads(results),
-        "model": json.loads(receipt)["requested_model"],
+        "model": receipt_data["requested_model"],
+        "results_sha256": receipt_data["results_sha256"],
+        "artifact_sha256": receipt_data["artifact_sha256"],
+        "input_sha256": receipt_data["case_input_sha256"]["case"],
+        "invocation_sha256": receipt_data["invocation_sha256"],
         "reply_sha256": json.loads(details)["case"]["output_sha256"],
         "evidence": json.loads((folder / "evidence.json").read_bytes()),
     }
     expected = {
         "results": {"case": True},
         "model": "test-model:high",
+        "results_sha256": hashlib.sha256(results).hexdigest(),
+        "artifact_sha256": hashlib.sha256((tmp_path / "axis.md").read_bytes()).hexdigest(),
+        "input_sha256": hashlib.sha256((folder / "case.input.md").read_bytes()).hexdigest(),
+        "invocation_sha256": hashlib.sha256((tmp_path / "invocation.txt").read_bytes()).hexdigest(),
         "reply_sha256": hashlib.sha256(reply).hexdigest(),
         "evidence": {
             "score_receipt_sha256": hashlib.sha256(receipt).hexdigest(),
@@ -99,6 +109,8 @@ def test_replay_rejects_unverified_replies(tmp_path: Path, monkeypatch: pytest.M
         ("missing", None),
         ("lowercase", "Checkout owns the fee policy.\nVerdict: pass\n"),
         ("conflicting", "Checkout owns the fee policy.\nVerdict: WARN\nVerdict: PASS\n"),
+        ("unknown", "Checkout owns the fee policy.\nVerdict: UNKNOWN\nVerdict: PASS\n"),
+        ("multiline", "Checkout owns the fee policy.\nVerdict:\nWARN\nVerdict: PASS\n"),
     ):
         replay.run("prepare", arm)
         folder = tmp_path / arm
@@ -140,3 +152,62 @@ def test_prepare_leaves_existing_arm_intact(
         replay.run("prepare")
     if path.read_bytes() != original:
         pytest.fail("Reusing an arm changed its first preparation")
+
+
+def test_missing_manifest_invalidates_active_score(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    replay = ReplayRun(tmp_path, monkeypatch)
+    replay.run("prepare")
+    folder = tmp_path / "arm"
+    (folder / "case.output.md").write_text(
+        "Checkout owns the fee policy.\nVerdict: PASS\n", encoding="utf-8"
+    )
+    replay.run("receipt")
+    current = folder / "results.json"
+    prior = current.read_bytes()
+    (tmp_path / "eval.json").rename(tmp_path / "saved-eval.json")
+    with pytest.raises(FileNotFoundError):
+        replay.run("receipt")
+    if current.exists() or (folder / "previous-results.json").read_bytes() != prior:
+        pytest.fail("Missing manifest left an active score or lost its prior score")
+
+
+def test_replay_rejects_mismatched_model_pin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    replay = ReplayRun(tmp_path, monkeypatch)
+    replay.run("prepare")
+    (tmp_path / "pins.json").write_text('{"model": "other-model:high"}', encoding="utf-8")
+    with pytest.raises(ValueError, match="requested model differs"):
+        replay.run("receipt")
+    if (tmp_path / "arm/results.json").exists():
+        pytest.fail("A mismatched model pin produced a score")
+
+
+def test_failed_score_publication_preserves_prior_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    replay = ReplayRun(tmp_path, monkeypatch)
+    replay.run("prepare")
+    folder = tmp_path / "arm"
+    (folder / "case.output.md").write_text(
+        "Checkout owns the fee policy.\nVerdict: PASS\n", encoding="utf-8"
+    )
+    replay.run("receipt")
+    current = folder / "results.json"
+    prior = current.read_bytes()
+    write_bytes = Path.write_bytes
+
+    def fail_score_write(path: Path, data: bytes) -> int:
+        if path.name == "results.json":
+            write_bytes(path, data[:8])
+            message = "Incomplete test write"
+            raise OSError(message)
+        return write_bytes(path, data)
+
+    monkeypatch.setattr(Path, "write_bytes", fail_score_write)
+    with pytest.raises(OSError, match="Incomplete test write"):
+        replay.run("receipt")
+    if current.exists() or (folder / "previous-results.json").read_bytes() != prior:
+        pytest.fail("A partial score write left an active score or lost its prior bytes")
