@@ -17,6 +17,8 @@ from typing import Literal, NoReturn
 
 import pytest
 
+from scripts.validation.lefthook_failure_report import CLAUDE_AUTH_SKIP_PREFIX
+
 # tests/e2e is not on sys.path under --import-mode=importlib (no __init__.py).
 _original_sys_path = sys.path.copy()
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -48,7 +50,6 @@ PLUGIN_ROOT_ENV_KEYS = frozenset(
 # cannot tell a usage limit from a rate limit, so it counts as quota. Any other
 # skip still fails the gate.
 QUOTA_SKIP_MARKER = "QUOTA_SKIP:"
-CLAUDE_AUTH_SKIP_PREFIX = "Claude OAuth session expired or could not authenticate for "
 
 
 def running_in_ci() -> bool:

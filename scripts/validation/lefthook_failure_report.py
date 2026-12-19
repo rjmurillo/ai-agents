@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 
 OUTPUT_ENV = "LEFTHOOK_OUTPUT"
 CLAUDE_AUTH_NOTICE_FILE_ENV = "AI_AGENTS_CLAUDE_AUTH_NOTICE_FILE"
+CLAUDE_AUTH_SKIP_PREFIX = "Claude OAuth session expired or could not authenticate for "
 CLAUDE_SMOKE_SKIP_NOTICE = (
     "Claude smoke: skipped probes because Claude could not authenticate. "
     "Sign in to Claude to run those probes locally."

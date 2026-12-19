@@ -8,13 +8,15 @@ from pathlib import Path
 
 import pytest
 
-from scripts.validation.lefthook_failure_report import CLAUDE_AUTH_NOTICE_FILE_ENV
+from scripts.validation.lefthook_failure_report import (
+    CLAUDE_AUTH_NOTICE_FILE_ENV,
+    CLAUDE_AUTH_SKIP_PREFIX,
+)
 
 # Allow the smoke scripts to import sibling modules under --import-mode=importlib.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import local_smoke_guard
-from smoke_skip_policy import CLAUDE_AUTH_SKIP_PREFIX
 
 
 @pytest.fixture(autouse=True)
