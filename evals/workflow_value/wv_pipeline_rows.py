@@ -52,6 +52,7 @@ def build_row(folder: Path, record: Doc, tasks: Doc) -> Doc:
         "track": record["track"],
         "rep": record["rep"],
         "attempt": record["attempt"],
+        "protocol_sha256": record.get("protocol_sha256"),
         "void": _without_home(record.get("void")),
         "timed_out": record.get("timed_out", False),
         "isolation_hit": record.get("isolation_hit", False),

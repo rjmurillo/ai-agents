@@ -50,7 +50,9 @@ from . import (
     wv_splits,
     wv_splits_check,
 )
-from .wv_report_inputs import input_problems
+from .forge.atomic import atomic_write
+from .wv_report_inputs import InputPaths, input_problems
+from .wv_report_publish import RECORD_FILE, REPORT_FILE, SPLITS_FILE, publish
 from .wv_report_sections import head, split_sections
 from .wv_report_tables import csv_text, parts_table, routing_table
 
@@ -64,7 +66,6 @@ PARTS_NOTE = (
     "Sum of each token part over the scored runs, as the harness recorded it. "
     "The verdicts stay on total tokens."
 )
-SPLITS_FILE, RECORD_FILE, REPORT_FILE = "splits.md", "record.md", "report.md"
 PART_ABOUT = {
     SPLITS_FILE: "verdict per task tag and corrections by type.",
     RECORD_FILE: (
@@ -228,17 +229,6 @@ def render_parts(
     return _part_files(_blocks(ev, _Given(rows, cfg, tasks, notes, splits)), cfg, stamp, notes)
 
 
-def _drop_stale_parts(out: Path, cfg: Doc, files: dict[str, str]) -> None:
-    """Remove the report files of an earlier run that this run did not write.
-
-    The report owns `report.md`, `splits.md`, `record.md`, and one file per harness.
-    Every other file in `out` stays.
-    """
-    owned = {REPORT_FILE, SPLITS_FILE, RECORD_FILE, *(f"{key}.md" for key in cfg["harnesses"])}
-    for name in sorted(owned - files.keys()):
-        (out / name).unlink(missing_ok=True)
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--rows", type=Path, required=True)
@@ -267,7 +257,8 @@ def main(argv: list[str] | None = None) -> int:
         notes = {p.stem: p.read_text(encoding="utf-8") for p in sorted(args.notes.glob("*.md"))}
     tasks = json.loads(args.tasks.read_text(encoding="utf-8"))
     used_splits = None if args.no_splits else args.splits
-    found = input_problems("this report", rows, cfg, tasks, (args.tasks, used_splits))
+    inputs = InputPaths(args.tasks, used_splits, args.protocol)
+    found = input_problems("this report", rows, cfg, tasks, inputs)
     if found:
         print("\n".join(f"error: {line}" for line in found), file=sys.stderr)
         return 2
@@ -279,12 +270,10 @@ def main(argv: list[str] | None = None) -> int:
             print("\n".join(["splits.json does not fit:", *problems]), file=sys.stderr)
             return 2
     files = render_parts(rows, wv_report_notes.with_stamp(cfg, stamp), tasks, notes, splits)
-    args.out.mkdir(parents=True, exist_ok=True)
-    for name, text in files.items():
-        (args.out / name).write_text(text, encoding="utf-8")
-    _drop_stale_parts(args.out, cfg, files)
     if args.csv:
-        args.csv.write_text(csv_text(rows), encoding="utf-8")
+        args.csv.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(args.csv, csv_text(rows))
+    publish(args.out, cfg, files)
     print(f"wrote {len(files)} files to {args.out} from {len(rows)} rows")
     return 0
 

@@ -117,6 +117,13 @@ def coverage_lines(state: RunState, cfg: Doc, stamp: Stamp) -> list[str]:
         lines += [f"- {h} / {a} / {f} / {t} / rep {r}" for h, a, f, t, r in shown]
     if state.judge_faults:
         lines += ["", f"Scored rows with a judge fault: {state.judge_faults}. {where}"]
+    if state.unconfirmed_codex:
+        names = ", ".join(state.unconfirmed_codex[:MISSING_SHOWN])
+        detail = (
+            f"Codex rows without matching provider model evidence: {len(state.unconfirmed_codex)}. "
+            f"First run IDs: {names}. {where}"
+        )
+        lines += ["", detail]
     if state.run_writable_cost:
         names = ", ".join(state.run_writable_cost[:MISSING_SHOWN])
         lines += [

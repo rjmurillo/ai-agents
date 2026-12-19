@@ -66,7 +66,7 @@ from . import (
 )
 from .forge import proc
 from .wv_pipeline_spread import spread_main
-from .wv_records import has_fault, load_records, stored_judge, write_json
+from .wv_records import has_fault, load_records, row_protocol_problems, stored_judge, write_json
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
@@ -265,6 +265,12 @@ def main(argv: list[str] | None = None) -> int:
         return spread_main(args)
     tasks = json.loads((HERE / "tasks.json").read_text(encoding="utf-8"))
     cfg = json.loads(args.protocol.read_text(encoding="utf-8"))
+    if args.cmd != "calibrate":
+        records = [record for _, record in load_records(args.runs)]
+        problems = row_protocol_problems("attempts", records, args.protocol, cfg)
+        if problems:
+            print(f"error: {problems[0]}", file=sys.stderr)
+            return 2
     if args.cmd == "confirm-models":
         served = json.loads(args.served.read_text(encoding="utf-8"))
         changed = confirm_models(args.runs, served)
@@ -277,12 +283,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: {exc}", file=sys.stderr)
             return 2
     if args.cmd == "judge":
-        return 1 if run_judge(args.runs, tasks, cfg, args.workers) else 0
-    if args.cmd == "calibrate":
+        result = int(bool(run_judge(args.runs, tasks, cfg, args.workers)))
+    elif args.cmd == "calibrate":
         wrong = calibrate(args.runs, tasks, cfg, args.workers)
         print("\n".join(wrong))
-        return 1 if wrong else 0
-    return rows_command(args.runs, tasks, args.out)
+        result = int(bool(wrong))
+    else:
+        result = rows_command(args.runs, tasks, args.out)
+    return result
 
 
 if __name__ == "__main__":

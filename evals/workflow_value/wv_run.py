@@ -33,6 +33,7 @@ when they end. This is on purpose: a cut-off attempt spends tokens that no recor
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -52,11 +53,12 @@ from . import (
 )
 from .forge.atomic import atomic_write
 from .wv_isolation_probe import check_start as check_isolation
-from .wv_run_exec import arm_asserts, execute, isolation_hit
+from .wv_run_exec import CaptureWriteError, arm_asserts, execute, isolation_hit
 from .wv_run_ident import identity, make_sandbox, opaque_name
 from .wv_run_launch import jailed_launch
 from .wv_run_plan import RunConfig, Slot, plan_slots
 from .wv_run_start import dry_run, plan_errors, print_errors, selector_errors, start
+from .wv_types import HarnessError
 
 if TYPE_CHECKING:
     from .wv_types import Doc
@@ -65,6 +67,7 @@ HERE = wv_observe.HERE
 REPO = wv_observe.REPO
 BREAKER = 3
 INTERRUPTED = 130
+LAUNCH_PENDING = "launch.pending"
 load_json = wv_observe.load_json
 # The helpers of the split modules stay reachable here, where callers and tests look them up.
 __all__ = [
@@ -76,12 +79,6 @@ __all__ = [
     "opaque_name",
     "plan_slots",
 ]
-
-
-def _jailed_launch(
-    slot: Slot, harness: Doc, prompt: str, sandbox: wv_fixture.Sandbox, assets: wv_arms.Assets
-) -> wv_arms.Launch:
-    return jailed_launch(slot, harness, prompt, sandbox, assets)
 
 
 def read_facts(slot: Slot, folder: Path) -> wv_capture.RunFacts:
@@ -98,6 +95,7 @@ class _Ran(NamedTuple):
     launch: wv_arms.Launch
     sandbox: wv_fixture.Sandbox
     timing: Doc
+    capture_error: CaptureWriteError | None = None
 
 
 def _start_run(slot: Slot, config: RunConfig, assets: wv_arms.Assets, folder: Path) -> _Ran:
@@ -111,9 +109,15 @@ def _start_run(slot: Slot, config: RunConfig, assets: wv_arms.Assets, folder: Pa
     track = config.tasks["tracks"][slot.track]
     harness = cfg["harnesses"][slot.harness]
     sandbox = make_sandbox(folder, folder.parent, fixture, track["variant"])
-    launch = _jailed_launch(slot, harness, wv_judge.task_prompt(track, fixture), sandbox, assets)
+    launch = jailed_launch(slot, harness, wv_judge.task_prompt(track, fixture), sandbox, assets)
     started = wv_attempts.utc_now()
-    code, timed_out, seconds = execute(launch, sandbox.work, float(cfg["timeout_s"]), folder)
+    capture_error = None
+    (folder / LAUNCH_PENDING).touch(exist_ok=False)
+    try:
+        code, timed_out, seconds = execute(launch, sandbox.work, float(cfg["timeout_s"]), folder)
+    except CaptureWriteError as exc:
+        code, timed_out, seconds = exc.execution
+        capture_error = exc
     timing = {
         "started_utc": started,
         "elapsed_s": seconds,
@@ -121,7 +125,7 @@ def _start_run(slot: Slot, config: RunConfig, assets: wv_arms.Assets, folder: Pa
         "exit_code": code,
         "sandbox": sandbox.root.name,
     }
-    return _Ran(folder, launch, sandbox, timing)
+    return _Ran(folder, launch, sandbox, timing, capture_error)
 
 
 def _read_run(slot: Slot, config: RunConfig, assets: wv_arms.Assets, ran: _Ran) -> Doc:
@@ -156,24 +160,25 @@ def run_attempt(
     """Run one attempt of a slot and write its `record.json` atomically.
 
     A failure before the model process ends writes a record with a `setup failed` void
-    text. A failure after it writes a record with an `observer fault` void text. Both have
-    no facts.
+    text. A failure after it writes a record with an `observer fault` void text and keeps the
+    timing and any facts already read.
 
     Returns:
         The record.
     """
-    base = identity(slot, attempt, config)
-    folder = out / str(base["run_id"])
-    cause = wv_budget.SETUP_FAILED
+    record = identity(slot, attempt, config)
+    folder = out / str(record["run_id"])
+    folder.mkdir(parents=True)
     ran: _Ran | None = None
     try:
-        folder.mkdir(parents=True)
         ran = _start_run(slot, config, assets, folder)
-        cause = wv_attempts.RAISED_AFTER_RUN
-        record = {**base, **ran.timing, **_read_run(slot, config, assets, ran)}
+        if ran.capture_error is not None:
+            raise ran.capture_error
+        record = {**record, **ran.timing, **_read_run(slot, config, assets, ran)}
         atomic_write(folder / "record.json", json.dumps(record, indent=1))
     except wv_attempts.CAUGHT as exc:
-        return _record_failure(folder, base, exc, cause, ran.timing if ran else None)
+        cause = wv_attempts.RAISED_AFTER_RUN if ran else wv_budget.SETUP_FAILED
+        return _record_failure(folder, record, exc, cause, ran.timing if ran else None)
     return record
 
 
@@ -191,7 +196,8 @@ def _record_failure(folder: Path, base: Doc, exc: Exception, cause: str, timing:
     try:
         return wv_attempts.failure(folder, base, exc, cause, timing)
     except wv_attempts.CAUGHT as write_exc:
-        return wv_attempts.failure_record(base, write_exc, wv_attempts.RAISED_AFTER_RUN, timing)
+        fault = wv_attempts.failure_record(base, write_exc, wv_attempts.RAISED_AFTER_RUN, timing)
+        return {**fault, "record_write_failed": True}
 
 
 def attempts_of(slot: Slot, out: Path) -> list[Doc]:
@@ -199,8 +205,18 @@ def attempts_of(slot: Slot, out: Path) -> list[Doc]:
 
     Returns:
         The records that exist, oldest first.
+
+    Raises:
+        HarnessError: A model launch may have spent tokens and has no finalized record.
     """
-    found = [load_json(path) for path in sorted(out.glob(f"{slot.name()}-a*/record.json"))]
+    found = []
+    for folder in sorted(out.glob(f"{slot.name()}-a*")):
+        path = folder / "record.json"
+        if path.is_file():
+            found.append(load_json(path))
+        elif (folder / LAUNCH_PENDING).exists():
+            msg = f"{folder.name}: launch has no record.json; recover the attempt before resuming"
+            raise HarnessError(msg)
     return sorted(found, key=lambda r: int(r["attempt"]))
 
 
@@ -213,9 +229,18 @@ def _report(record: Doc) -> None:
 def run_slot(slot: Slot, config: RunConfig, assets: wv_arms.Assets, out: Path) -> Doc | None:
     """Run a slot until its budget ends: see `wv_budget.slot_finished`.
 
+    Hold the lock through the retry loop so another invocation reads the final budget before
+    it schedules another attempt. Keep the lock file so waiters always share one inode.
+
     Returns:
         The last record, or None when no attempt ran.
     """
+    with (out / f".{slot.name()}.lock").open("a", encoding="utf-8") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        return _run_slot(slot, config, assets, out)
+
+
+def _run_slot(slot: Slot, config: RunConfig, assets: wv_arms.Assets, out: Path) -> Doc | None:
     done = attempts_of(slot, out)
     breaker = config.breaker
     while not wv_budget.slot_finished(done, config.cfg):
@@ -226,11 +251,16 @@ def run_slot(slot: Slot, config: RunConfig, assets: wv_arms.Assets, out: Path) -
             record = run_attempt(slot, attempt, config, assets, out)
         except wv_attempts.CAUGHT as exc:
             base = identity(slot, attempt, config)
-            record = wv_attempts.failure(out / str(base["run_id"]), base, exc)
+            folder = out / str(base["run_id"])
+            folder.mkdir(parents=True)
+            record = _record_failure(folder, base, exc, wv_budget.SETUP_FAILED, None)
         _report(record)
         done.append(record)
         if breaker is not None:
             breaker.note(slot.harness, record["void"])
+        if record.get("record_write_failed"):
+            msg = f"{record['run_id']}: could not finalize record.json: {record['void']}"
+            raise HarnessError(msg)
     return done[-1] if done else None
 
 
@@ -272,6 +302,11 @@ def _drive(
         done = sum(1 for f in futures if f.done() and not f.cancelled())
         print(f"interrupted: {done} of {len(slots)} slots done", file=sys.stderr)
         return INTERRUPTED
+    except HarnessError as exc:
+        for pool in pools.values():
+            pool.shutdown(cancel_futures=True)
+        print_errors([str(exc)])
+        return 2
     for pool in pools.values():
         pool.shutdown()
     still_void = [

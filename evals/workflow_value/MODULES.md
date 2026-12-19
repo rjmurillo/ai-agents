@@ -48,7 +48,7 @@ Every Python file and `AUTHORING.md` of `evals/workflow_value/`, grouped by job.
 | `forge/__init__.py` | Marks `forge` as a package, so a sandbox copy of it imports on its own |
 | `forge/atomic.py` | The one atomic file write (temp file, then rename), used by the harness and the forge |
 | `forge/archive.py` | Tar extraction with a path check on every member |
-| `forge/runner.py` | The one `Popen` call site of the forge package and the command runner of the tests: `run_command` and `run_attached`. `tests/bash_runner.py` re-exports them. Two in-jail modules call `subprocess` directly, because they cannot import it: `wv_isolation_probe_script.py`, `wv_relay_launcher.py` |
+| `forge/runner.py` | The one `Popen` call site of the forge package and the command runner the tests import directly: `run_command` and `run_attached`. Two in-jail modules call `subprocess` directly, because they cannot import it: `wv_isolation_probe_script.py`, `wv_relay_launcher.py` |
 | `forge/proc.py` | Starts each command of the harness and the forge under coreutils `timeout`, through `forge/runner.py` |
 | `forge/supervise.py` | Runs one served call as a child subreaper: when the call ends or gets `SIGTERM`, it kills and reaps every process of the call, also one that left the process group |
 
@@ -127,9 +127,11 @@ Every Python file and `AUTHORING.md` of `evals/workflow_value/`, grouped by job.
 
 | File | Role |
 |---|---|
-| `wv_report_gate.py` | Computes the values that decide a report from the rows: coverage, health counts, the A/A control, and the release gate line (frozen) |
+| `wv_report_gate.py` | Computes run health, the A/A control, and the release gate line (frozen) |
+| `wv_report_state.py` | Selects the scored attempts and checks slots, judge results, and required provider evidence for completeness (frozen) |
 | `wv_report_cells.py` | Computes the gated cost cells, the readings with the A/A withholding, the advisory judged readings, the cost-only tracks, the dollar readings, the registered pair readings (`pair_evidence`), and the discards, and hands every value over in `evidence` (frozen) |
 | `wv_report.py` | The report command. It writes one run as part files in a folder (not frozen) |
+| `wv_report_publish.py` | Stages report files, replaces their parts, and publishes the index (not frozen) |
 | `wv_report_sections.py` | The sections of a report: verdicts, registered pairs, splits, one harness, validity (not frozen) |
 | `wv_report_cost.py` | The cost, verdict, registered pair, and A/A tables (not frozen) |
 | `wv_report_tables.py` | The task, routing, validity, and token tables and the per-task CSV (not frozen) |

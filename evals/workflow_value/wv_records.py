@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+from . import wv_freeze
 from .forge.atomic import atomic_write
 from .wv_judge import NO_DELIVERABLE
 from .wv_types import HarnessError
@@ -45,6 +46,18 @@ def load_records(runs: Path) -> list[tuple[Path, Doc]]:
         if isinstance(data, dict):
             found.append((path.parent, data))
     return found
+
+
+def row_protocol_problems(label: str, rows: list[Doc], protocol: Path, cfg: Doc) -> list[str]:
+    """Check one protocol identity across the rows, including the older report format."""
+    required = wv_freeze.ROW_PROTOCOL_BINDING in (cfg.get("frozen") or {})
+    if not required and not any(row.get("protocol_sha256") for row in rows):
+        return []
+    expected = wv_freeze.sha256_file(protocol)
+    wrong = [str(row["run_id"]) for row in rows if row.get("protocol_sha256") != expected]
+    names = ", ".join(wrong[:5])
+    detail = f"{label}: {len(wrong)} rows lack the selected protocol hash. First run IDs: {names}"
+    return [detail] if wrong else []
 
 
 def stored_judge(folder: Path) -> Doc | None:

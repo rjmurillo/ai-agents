@@ -5,17 +5,20 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from evals.workflow_value import wv_budget
+import pytest
+
+from evals.workflow_value import wv_attempts, wv_budget, wv_run, wv_run_exec
+from evals.workflow_value.forge import proc
 from evals.workflow_value.forge.atomic import atomic_write
+from evals.workflow_value.forge.proc import CommandResult
 from evals.workflow_value.wv_run_exec import Execution
+from evals.workflow_value.wv_types import HarnessError
 from tests.evals.test_workflow_value_attempt_stage import SLOT, _attempt, state
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
     from evals.workflow_value.wv_types import Json
 
@@ -40,6 +43,7 @@ def test_a_failed_write_of_the_record_is_an_observer_fault_and_not_an_infra_atte
     record = _attempt(state)
     verify(record["void"].startswith("observer fault: the harness raised after the run: OSError"))
     verify_equal(wv_budget.is_infra(record["void"]), expected=False)
+    verify_equal(record["facts"]["model_events"], 1)
     saved = json.loads((state["out"] / f"{SLOT.name()}-a1" / "record.json").read_text("utf-8"))
     verify_equal(saved, record)
 
@@ -80,7 +84,7 @@ def test_a_setup_failure_has_no_timing_fields(state: Json, monkeypatch: pytest.M
         msg = "no sandbox"
         raise OSError(msg)
 
-    monkeypatch.setattr("evals.workflow_value.wv_run._jailed_launch", refuse)
+    monkeypatch.setattr(wv_run, "jailed_launch", refuse)
     record = _attempt(state)
     verify(record["void"].startswith("setup failed: OSError"))
     verify("timed_out" not in record and "elapsed_s" not in record, str(sorted(record)))
@@ -101,6 +105,8 @@ def test_a_failed_write_of_the_failure_record_is_a_post_run_fault_not_a_setup_fa
     verify_equal(wv_budget.is_infra(record["void"]), expected=False)
     verify_equal((record["timed_out"], record["elapsed_s"]), (True, 1800.0))
     verify(not (state["out"] / f"{SLOT.name()}-a1" / "record.json").exists())
+    with pytest.raises(HarnessError, match=r"launch has no record\.json"):
+        wv_run.attempts_of(SLOT, state["out"])
 
 
 def test_a_failed_write_of_a_setup_failure_record_is_charged_to_no_infra_budget(
@@ -115,7 +121,38 @@ def test_a_failed_write_of_a_setup_failure_record_is_charged_to_no_infra_budget(
         raise OSError(msg)
 
     monkeypatch.setattr("evals.workflow_value.wv_attempts.atomic_write", always_fail)
-    monkeypatch.setattr("evals.workflow_value.wv_run._jailed_launch", refuse)
+    monkeypatch.setattr(wv_run, "jailed_launch", refuse)
     record = _attempt(state)
     verify(record["void"].startswith("observer fault: the harness raised after the run"))
     verify_equal(wv_budget.is_infra(record["void"]), expected=False)
+
+
+def test_capture_write_failure_keeps_the_completed_process_exit(
+    state: Json, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = state["out"] / f"{SLOT.name()}-a1"
+
+    def completed(*_args: Json, **_kwargs: Json) -> CommandResult:
+        (folder / "stderr.txt").mkdir()
+        return CommandResult(["x"], 7, "", "")
+
+    def execute(*args: Json) -> Execution:
+        with monkeypatch.context() as patch:
+            patch.setattr(proc, "run", completed)
+            return wv_run_exec.execute(*args)
+
+    monkeypatch.setattr(wv_run, "execute", execute)
+    record = _attempt(state)
+    verify(record["void"].startswith(wv_attempts.RAISED_AFTER_RUN))
+    verify_equal(wv_budget.is_infra(record["void"]), expected=False)
+    verify_equal((record["exit_code"], record["timed_out"]), (7, False))
+    saved = json.loads((folder / "record.json").read_text("utf-8"))
+    verify_equal(saved, record)
+
+
+def test_an_existing_attempt_can_never_be_replaced(state: Json) -> None:
+    original = _attempt(state)
+    with pytest.raises(FileExistsError):
+        _attempt(state)
+    saved = json.loads((state["out"] / f"{SLOT.name()}-a1" / "record.json").read_text("utf-8"))
+    verify_equal(saved, original)

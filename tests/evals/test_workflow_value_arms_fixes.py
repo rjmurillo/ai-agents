@@ -234,6 +234,17 @@ def test_a_whole_cache_is_accepted_without_a_rebuild(
     verify(not any("build_lean_plugin.py" in " ".join(argv) for argv in second.calls))
 
 
+def test_the_cached_interpreter_version_check_gets_only_its_setup_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "test-only")
+    setup = FakeSetup(version=PIN_VERSION, after_install=PIN_VERSION)
+    _build(tmp_path, setup, monkeypatch)
+    probes = [env for argv, env, _ in setup.records if argv[-1] == wv_assets.VERSION_SNIPPET]
+    verify(bool(probes), "asset setup must check the cached interpreter")
+    verify(all(env and set(env) == {"PATH", "LANG"} for env in probes))
+
+
 def test_another_pytest_version_in_the_venv_is_replaced_by_the_pin(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -12,9 +12,10 @@ in order and stops at the first that finds a problem.
 from __future__ import annotations
 
 from collections import Counter
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from . import wv_freeze
+from .wv_records import row_protocol_problems
 from .wv_report_gate import is_frozen
 from .wv_slot_check import slot_problems
 
@@ -26,6 +27,14 @@ if TYPE_CHECKING:
 TASKS_KEY = f"{wv_freeze.PACKAGE}/tasks.json"
 SPLITS_KEY = f"{wv_freeze.PACKAGE}/splits.json"
 SHORT = 12
+
+
+class InputPaths(NamedTuple):
+    """The task, splits, and protocol sources used to read one set of rows."""
+
+    tasks: Path
+    splits: Path | None
+    protocol: Path
 
 
 def freeze_problems(label: str, cfg: Doc, tasks_path: Path, splits_path: Path | None) -> list[str]:
@@ -94,17 +103,22 @@ def model_problems(label: str, rows: list[Doc], cfg: Doc) -> list[str]:
 
 
 def input_problems(
-    label: str, rows: list[Doc], cfg: Doc, tasks: Doc, paths: tuple[Path, Path | None]
+    label: str,
+    rows: list[Doc],
+    cfg: Doc,
+    tasks: Doc,
+    paths: InputPaths,
 ) -> list[str]:
-    """Run the three input checks in order and stop at the first that finds a problem.
+    """Run the input checks in order and stop at the first that finds a problem.
 
-    `paths` holds the tasks file and the splits file, or None for no splits.
+    `paths.splits` is None when the report reads no splits file.
 
     Returns:
-        The lines of `freeze_problems`, else of `model_problems`, else of `slot_problems`.
+        The lines of the first failed check, or an empty list.
     """
     return (
-        freeze_problems(label, cfg, *paths)
+        freeze_problems(label, cfg, paths.tasks, paths.splits)
+        or row_protocol_problems(label, rows, paths.protocol, cfg)
         or model_problems(label, rows, cfg)
         or slot_problems(label, rows, cfg, tasks)
     )

@@ -149,7 +149,7 @@ def _end_group(children: list[subprocess.Popen[str]]) -> None:
 
 
 def _spawn(args: list[str], start: Start, *, capture: bool) -> subprocess.Popen[str]:
-    """Start `args` once. This is the only `subprocess.Popen` call of the repository.
+    """Start `args` once, registering it first when the caller tracks live processes.
 
     Returns:
         The running process. Its input is a pipe when `start.stdin_text` is set, and its output

@@ -30,6 +30,14 @@ class Execution(NamedTuple):
     seconds: float
 
 
+class CaptureWriteError(OSError):
+    """Saving output failed after the model process finished."""
+
+    def __init__(self, execution: Execution, error: OSError) -> None:
+        super().__init__(str(error))
+        self.execution = execution
+
+
 def execute(launch: wv_arms.Launch, cwd: Path, timeout: float, folder: Path) -> Execution:
     """Run one launch and save its stream and stderr in `folder`.
 
@@ -39,6 +47,9 @@ def execute(launch: wv_arms.Launch, cwd: Path, timeout: float, folder: Path) -> 
 
     Returns:
         The exit code (None on timeout), whether it timed out, and the wall seconds.
+
+    Raises:
+        CaptureWriteError: The model process ended, but a capture file could not be written.
     """
     started = time.monotonic()
     try:
@@ -51,11 +62,15 @@ def execute(launch: wv_arms.Launch, cwd: Path, timeout: float, folder: Path) -> 
         if launch.forge is not None:
             wv_forge_server.discard(launch.forge)
     seconds = round(time.monotonic() - started, 1)
-    (folder / "stream.jsonl").write_text(done.stdout, encoding="utf-8")
-    (folder / "stderr.txt").write_text(done.stderr, encoding="utf-8")
     # The limit stopped the run only when its exit code and the clock both say so.
     timed_out = proc.timed_out(done) and seconds >= int(timeout)
-    return Execution(None if timed_out else done.returncode, timed_out, seconds)
+    execution = Execution(None if timed_out else done.returncode, timed_out, seconds)
+    try:
+        (folder / "stream.jsonl").write_text(done.stdout, encoding="utf-8")
+        (folder / "stderr.txt").write_text(done.stderr, encoding="utf-8")
+    except OSError as exc:
+        raise CaptureWriteError(execution, exc) from exc
+    return execution
 
 
 def arm_asserts(

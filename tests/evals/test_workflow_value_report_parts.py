@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-from evals.workflow_value import wv_report, wv_report_notes
+import pytest
+
+from evals.workflow_value import wv_freeze, wv_report, wv_report_notes, wv_report_publish
 from tests.evals.workflow_value_replicate_support import (
     DATE,
     FREEZE,
@@ -18,8 +21,6 @@ from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from evals.workflow_value.wv_types import Doc
 
 MAX_LINES = 300
@@ -161,6 +162,20 @@ def test_a_withheld_report_is_the_one_file_report_md() -> None:
     verify(wv_report_notes.NOT_COMPLETE in parts["report.md"])
 
 
+def test_a_frozen_report_waits_for_the_selected_codex_attempts_provider_model() -> None:
+    rows, cfg = _inputs()
+    row = next(
+        row for row in rows if row["harness"] == "codex" and row.get("gated", row["accepted"])
+    )
+    row["served_models"] = []
+    parts = wv_report.render_parts(
+        rows, cfg, registered("tasks.json"), NOTES, registered("splits.json")
+    )
+    verify_equal(list(parts), ["report.md"])
+    verify(row["run_id"] in parts["report.md"])
+    verify("without matching provider model evidence" in parts["report.md"])
+
+
 def test_main_writes_the_files_into_a_new_folder_and_refuses_a_file(tmp_path: Path) -> None:
     protocol = tmp_path / "protocol.json"
     protocol.write_text(json.dumps(frozen_protocol()), encoding="utf-8")
@@ -187,3 +202,51 @@ def test_main_removes_stale_report_parts_and_keeps_other_files(tmp_path: Path) -
     verify_equal(wv_report.main(["--rows", str(partial), *argv, "--out", str(out)]), 0)
     verify_equal(sorted(p.name for p in out.iterdir()), ["registration.md", "report.md"])
     verify_equal((out / "registration.md").read_text(encoding="utf-8"), "keep")
+
+
+@pytest.mark.parametrize(("binding", "exit_code"), [("missing", 2), ("different", 2), ("match", 0)])
+def test_a_new_freeze_requires_rows_bound_to_its_protocol(
+    tmp_path: Path, binding: str, exit_code: int
+) -> None:
+    protocol = tmp_path / "protocol.json"
+    cfg = frozen_protocol()
+    cfg["frozen"][wv_freeze.ROW_PROTOCOL_BINDING] = True
+    protocol.write_text(json.dumps(cfg), encoding="utf-8")
+    argv = ["--protocol", str(protocol), "--freeze-commit", FREEZE, "--date", DATE]
+    out = tmp_path / "report"
+    rows_path = RUN1_ROWS
+    if binding != "missing":
+        rows = wv_report.load_rows(RUN1_ROWS)
+        source = wv_freeze.sha256_file(protocol) if binding == "match" else "0" * 64
+        for row in rows:
+            row["protocol_sha256"] = source
+        rows_path = tmp_path / "rows.jsonl"
+        rows_path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    verify_equal(wv_report.main(["--rows", str(rows_path), *argv, "--out", str(out)]), exit_code)
+    verify_equal(out.exists(), exit_code == 0)
+
+
+def test_an_interrupted_replacement_withholds_the_index_and_recovers_stale_parts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report = tmp_path / "report.md"
+    retired = tmp_path / "retired.md"
+    report.write_text("# Old\n\n## Parts\n\n- [retired.md](retired.md): part\n", encoding="utf-8")
+    retired.write_text("old verdict", encoding="utf-8")
+    unlink = Path.unlink
+
+    def interrupt(path: Path, *, missing_ok: bool = False) -> None:
+        if path == retired:
+            msg = "interrupted removal"
+            raise OSError(msg)
+        unlink(path, missing_ok=missing_ok)
+
+    cfg: Doc = {"harnesses": {"codex": {}}}
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", interrupt)
+        with pytest.raises(OSError, match="interrupted removal"):
+            wv_report_publish.publish(tmp_path, cfg, {"report.md": "withheld"})
+    verify(not report.exists())
+    wv_report_publish.publish(tmp_path, cfg, {"report.md": "withheld"})
+    verify_equal(list(tmp_path.iterdir()), [report])
+    verify_equal(report.read_text(encoding="utf-8"), "withheld")

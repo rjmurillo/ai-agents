@@ -39,9 +39,10 @@ def report_row(slot: wv_score.Slot, **over: Json) -> Doc:
     Returns:
         The row, in the shape that `wv_pipeline rows` writes.
     """
+    requested_model = registered("protocol.json")["harnesses"][slot[0]]["model"]
     run: Doc = {
         "harness": slot[0],
-        "requested_model": registered("protocol.json")["harnesses"][slot[0]]["model"],
+        "requested_model": requested_model,
         "arm": slot[1],
         "fixture": slot[2],
         "track": slot[3],
@@ -59,7 +60,7 @@ def report_row(slot: wv_score.Slot, **over: Json) -> Doc:
         "references": [],
         "elapsed_s": 1.0,
         "cost_usd": None,
-        "served_models": [],
+        "served_models": [requested_model] if slot[0] == "codex" else [],
         "timed_out": False,
         "isolation_hit": False,
         "judge_fault": None,

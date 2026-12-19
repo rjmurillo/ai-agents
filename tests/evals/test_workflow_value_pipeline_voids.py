@@ -95,6 +95,19 @@ def test_a_record_with_no_facts_passes_through_untouched(tmp_path: Path) -> None
     verify_equal([(folder / "record.json").read_bytes() for folder in folders], before)
 
 
+def test_a_later_provider_export_can_confirm_a_previously_missing_model(tmp_path: Path) -> None:
+    record = _scored("r", harness="codex", requested_model=CODEX)
+    folder = _put(tmp_path, "r", record)
+    verify_equal(pipe.confirm_models(tmp_path, {}), ["r"])
+    verify_equal(pipe.confirm_models(tmp_path, {}), [])
+    verify_equal(pipe.confirm_models(tmp_path, {"s-r": {"models": [CODEX], "tokens": 42}}), [])
+    saved = json.loads((folder / "record.json").read_text(encoding="utf-8"))
+    verify_equal(
+        (saved["void"], saved["facts"]["served_models"], saved["provider_tokens"]),
+        (None, [CODEX], 42),
+    )
+
+
 def test_build_row_and_write_rows_turn_a_setup_failure_into_a_void_row(tmp_path: Path) -> None:
     runs = tmp_path / "runs"
     failed = {"run_id": "f", "harness": "codex", "arm": "toolkit", "fixture": "f", "track": "t",
@@ -113,9 +126,10 @@ def test_build_row_and_write_rows_turn_a_setup_failure_into_a_void_row(tmp_path:
 
 
 def test_a_row_carries_the_provider_and_stream_counts(tmp_path: Path) -> None:
-    record = _scored("r", provider_errors=2, provider_efforts=["high"])
+    record = _scored("r", provider_errors=2, provider_efforts=["high"], protocol_sha256="digest")
     record["facts"].update({"model_events": 5, "skipped_lines": 1})
     row = pipe.build_row(_put(tmp_path, "r", record, GOOD), record, TRACKS)
+    verify_equal(row["protocol_sha256"], "digest")
     verify_equal(
         (
             row["provider_errors"],

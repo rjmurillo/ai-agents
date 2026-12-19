@@ -281,9 +281,19 @@ def _get_over_unix(folder: Path, path: str) -> bytes:
     return bytes(got)
 
 
-def test_the_host_relay_carries_one_request_to_its_one_destination() -> None:
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost"])
+def test_the_host_relay_carries_one_request_to_its_one_destination(
+    host: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    create_connection = socket.create_connection
+
+    def numeric_address(address: tuple[str, int], *, timeout: float) -> socket.socket:
+        verify(address[0] in {"127.0.0.1", "::1"}, f"unexpected provider address: {address[0]}")
+        return create_connection(address, timeout=timeout)
+
+    monkeypatch.setattr(socket, "create_connection", numeric_address)
     with _Endpoint() as endpoint:
-        plan = wv_relay.plan(f"http://127.0.0.1:{endpoint.port}/api", sys.executable)
+        plan = wv_relay.plan(f"http://{host}:{endpoint.port}/api", sys.executable)
         with wv_relay.serve(plan):
             reply = _get_over_unix(plan.folder, "/api/ping")
         verify(reply.startswith((b"HTTP/1.0 200", b"HTTP/1.1 200")), str(reply))

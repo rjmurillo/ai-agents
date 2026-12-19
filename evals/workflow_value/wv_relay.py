@@ -79,7 +79,7 @@ class RelayPlan(NamedTuple):
 def is_loopback(host: str) -> bool:
     """Tell whether a host name is `localhost` or a loopback IP literal.
 
-    A name other than `localhost` is not resolved: a resolver answer can change.
+    No name is resolved. The relay dials numeric loopback addresses for `localhost`.
 
     Returns:
         True for `localhost`, an address in 127.0.0.0/8, and `::1`.
@@ -202,6 +202,11 @@ def listen_in(folder: Path) -> socket.socket:
 
 
 def _dial(host: str, port: int) -> socket.socket:
+    if host == "localhost":
+        try:
+            return socket.create_connection(("127.0.0.1", port), timeout=launcher.CONNECT_TIMEOUT)
+        except OSError:
+            host = "::1"
     return socket.create_connection((host, port), timeout=launcher.CONNECT_TIMEOUT)
 
 

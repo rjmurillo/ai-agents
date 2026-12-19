@@ -11,6 +11,8 @@ if TYPE_CHECKING:
 
     from .wv_types import Doc, Json
 
+UNCONFIRMED = "served model not confirmed by the provider log"
+
 
 class Served(NamedTuple):
     """What the provider log holds for one session. `tokens` is None when it has no total."""
@@ -63,7 +65,7 @@ def _void_reason(record: Doc, served: Served) -> str | None:
         ),
         (
             unconfirmed and not record.get("timed_out"),
-            "served model not confirmed by the provider log",
+            UNCONFIRMED,
         ),
     ]
     return next((reason for hit, reason in causes if hit), None)
@@ -80,23 +82,27 @@ def confirm_models(runs: Path, served: Doc) -> list[str]:
     it is already not accepted. The log's token total, failed request count,
     and efforts are stored as `provider_tokens`, `provider_errors`, and
     `provider_efforts`. A record with no `facts` (a setup failure) is left alone.
+    An attempt voided solely for missing evidence can be reconsidered when that evidence arrives.
 
     Returns:
         The run ids that became void in this call.
     """
     changed = []
     for folder, record in load_records(runs):
-        if record.get("void") or "facts" not in record:
+        previous = record.get("void")
+        if (previous and previous != UNCONFIRMED) or "facts" not in record:
             continue
         entry = served_of(served.get(record["facts"].get("session") or ""))
+        if previous and not entry.models:
+            continue
         record["provider_tokens"] = entry.tokens
         record["provider_errors"] = entry.errors
         record["provider_efforts"] = entry.efforts
         if record.get("harness") == "codex":
             record["facts"]["served_models"] = entry.models
         reason = _void_reason(record, entry)
-        if reason:
-            record["void"] = reason
+        record["void"] = reason
+        if reason and reason != previous:
             changed.append(record["run_id"])
         write_json(folder / "record.json", record)
     return changed

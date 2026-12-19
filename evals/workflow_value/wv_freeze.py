@@ -54,6 +54,7 @@ FROZEN_GLOBS = (
 )
 UNFROZEN = (
     f"{PACKAGE}/wv_report.py",
+    f"{PACKAGE}/wv_report_publish.py",
     f"{PACKAGE}/wv_report_sections.py",
     f"{PACKAGE}/wv_replicate.py",
     f"{PACKAGE}/wv_replicate_tables.py",
@@ -67,6 +68,7 @@ UNFROZEN = (
 # records its hash, and `problems` reports a script that differs.
 LEAN_BUILDER = "scripts/build_lean_plugin.py"
 EXPERIMENT = "experiment.json"
+ROW_PROTOCOL_BINDING = "row_protocol_sha256"
 INVOCATIONS = "invocations.jsonl"
 
 
@@ -252,6 +254,7 @@ def write(protocol: Path, repo: Path) -> Doc:
         "digest": digest(files),
         "files": files,
         "lean_builder_sha256": sha256_file(repo / LEAN_BUILDER),
+        ROW_PROTOCOL_BINDING: True,
     }
     atomic_write(protocol, json.dumps(cfg, indent=2) + "\n")
     return dict(cfg)

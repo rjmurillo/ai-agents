@@ -128,7 +128,8 @@ def _lean(repo: Path, export: Path, home: Path) -> str:
 
 def _pytest_version(python: Path) -> str | None:
     try:
-        return run_setup([str(python), "-I", "-c", VERSION_SNIPPET]).strip()
+        env = {"PATH": os.defpath, "LANG": "C.UTF-8"}
+        return run_setup([str(python), "-I", "-c", VERSION_SNIPPET], env=env).strip()
     except HarnessError:
         return None
 

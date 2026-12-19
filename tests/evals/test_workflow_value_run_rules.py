@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from typing import TYPE_CHECKING
 
 import pytest
@@ -71,6 +73,42 @@ def test_resume_skips_a_crashed_folder_and_never_reuses_it(
     monkeypatch.setattr(wv_run, "run_attempt", fake)
     wv_run.run_slot(SLOT, _config(), _assets(out.parent), out)
     verify_equal(seen, [3])
+
+
+def test_overlapping_invocations_share_the_finished_slot(
+    run_env: Json, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = run_env["out"]
+    first_started, second_started, finish = Event(), Event(), Event()
+    run_attempt = wv_run.run_attempt
+    seen: list[int] = []
+
+    def attempt(
+        slot: wv_run.Slot, number: int, config: wv_run.RunConfig, assets: Json, out: Path
+    ) -> Doc:
+        seen.append(number)
+        first_started.set()
+        verify(finish.wait(5), "test did not release the first attempt")
+        return run_attempt(slot, number, config, assets, out)
+
+    monkeypatch.setattr(wv_run, "run_attempt", attempt)
+
+    def run(started: Event) -> Doc | None:
+        started.set()
+        return wv_run.run_slot(SLOT, _config(), _assets(out.parent), out)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(run, Event())
+        try:
+            verify(first_started.wait(5), "first attempt did not start")
+            second = pool.submit(run, second_started)
+            verify(second_started.wait(5), "second invocation did not start")
+            with pytest.raises(TimeoutError):
+                second.result(timeout=0.1)
+        finally:
+            finish.set()
+        verify_equal(first.result(timeout=5), second.result(timeout=5))
+    verify_equal(seen, [1])
 
 
 SETUP_FIELDS = {
