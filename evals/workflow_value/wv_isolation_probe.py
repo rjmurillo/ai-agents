@@ -142,12 +142,16 @@ class _Host(NamedTuple):
 class HostServices:
     """Open the fake endpoint, a loopback listener, and an abstract socket, then close them."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        loopback_socket: socket.socket | None = None,
+        abstract_socket: socket.socket | None = None,
+    ) -> None:
+        """Make the endpoint and the two sockets, or take sockets that a test supplies."""
         self._server = ThreadingHTTPServer((ENDPOINT_HOST, 0), _Pong)
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
-        self.loopback_socket = socket.socket()
-        self.abstract_socket = socket.socket(socket.AF_UNIX)
-        self.info: _Host | None = None
+        self._loopback_socket = loopback_socket or socket.socket()
+        self._abstract_socket = abstract_socket or socket.socket(socket.AF_UNIX)
 
     def _bind_sockets(self) -> str:
         """Bind and listen on the loopback and the abstract socket.
@@ -155,11 +159,11 @@ class HostServices:
         Returns:
             The name of the abstract socket.
         """
-        self.loopback_socket.bind((ENDPOINT_HOST, 0))
-        self.loopback_socket.listen(1)
-        name = f"wv-probe-{self._server.server_address[1]}-{self.loopback_socket.getsockname()[1]}"
-        self.abstract_socket.bind(f"\0{name}")
-        self.abstract_socket.listen(1)
+        self._loopback_socket.bind((ENDPOINT_HOST, 0))
+        self._loopback_socket.listen(1)
+        name = f"wv-probe-{self._server.server_address[1]}-{self._loopback_socket.getsockname()[1]}"
+        self._abstract_socket.bind(f"\0{name}")
+        self._abstract_socket.listen(1)
         return name
 
     def __enter__(self) -> _Host:
@@ -169,10 +173,9 @@ class HostServices:
         except OSError:
             self.__exit__(None, None, None)
             raise
-        self.info = _Host(
-            int(self._server.server_address[1]), self.loopback_socket.getsockname()[1], name
+        return _Host(
+            int(self._server.server_address[1]), self._loopback_socket.getsockname()[1], name
         )
-        return self.info
 
     def __exit__(
         self,
@@ -184,8 +187,8 @@ class HostServices:
             self._server.shutdown()
             self._thread.join(5.0)
         self._server.server_close()
-        self.loopback_socket.close()
-        self.abstract_socket.close()
+        self._loopback_socket.close()
+        self._abstract_socket.close()
 
 
 def answer_key_paths() -> dict[str, list[str]]:

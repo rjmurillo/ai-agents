@@ -6,8 +6,9 @@ No jail, no model, no network.
 from __future__ import annotations
 
 import json
+import socket
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
 import pytest
 
@@ -16,9 +17,6 @@ from evals.workflow_value import wv_isolation_probe_script as script
 from evals.workflow_value.wv_types import HarnessError, Json
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
-
-if TYPE_CHECKING:
-    import socket
 
 
 def test_the_answer_key_refuses_a_fixture_with_no_file(
@@ -92,12 +90,12 @@ class _RefusingSocket:
 
 
 def test_the_host_services_close_what_they_opened_when_a_bind_fails() -> None:
-    services = wv_isolation_probe.HostServices()
+    loopback = socket.socket()
     refusing = _RefusingSocket()
-    services.abstract_socket = cast("socket.socket", refusing)
+    services = wv_isolation_probe.HostServices(loopback, cast("socket.socket", refusing))
     with pytest.raises(OSError, match="bind refused"), services:
         pass
-    verify_equal(services.loopback_socket.fileno(), -1)
+    verify_equal(loopback.fileno(), -1)
     verify(refusing.closed and len(refusing.refused) == 1, "the refused socket was not closed")
 
 

@@ -68,10 +68,30 @@ class Tally:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self.served = 0
-        self.refused = 0
-        self.failed = 0
-        self.killed = 0
+        self._served = 0
+        self._refused = 0
+        self._failed = 0
+        self._killed = 0
+
+    @property
+    def served(self) -> int:
+        """The calls the stub answered."""
+        return self._served
+
+    @property
+    def refused(self) -> int:
+        """The calls the stub refused."""
+        return self._refused
+
+    @property
+    def failed(self) -> int:
+        """The calls that failed in the server."""
+        return self._failed
+
+    @property
+    def killed(self) -> int:
+        """The calls still running at stop, which `serve` killed."""
+        return self._killed
 
     def record(self, reply: Doc) -> None:
         """Count one reply: refused by the stub, failed in the server, or served.
@@ -82,16 +102,16 @@ class Tally:
             return
         with self._lock:
             if reply.get(SERVER_ERROR):
-                self.failed += 1
+                self._failed += 1
             elif reply.get("code") == gh_stub_store.REFUSED_CODE:
-                self.refused += 1
+                self._refused += 1
             else:
-                self.served += 1
+                self._served += 1
 
     def record_killed(self, count: int) -> None:
         """Count the calls that `serve` killed because they were still running at stop."""
         with self._lock:
-            self.killed += count
+            self._killed += count
 
     def line(self) -> str | None:
         """Describe the calls that did not go well.
@@ -100,12 +120,12 @@ class Tally:
             One line, or None when no call was refused, failed, or killed.
         """
         with self._lock:
-            if not (self.refused or self.failed or self.killed):
+            if not (self._refused or self._failed or self._killed):
                 return None
-            total = self.served + self.refused + self.failed
+            total = self._served + self._refused + self._failed
             return (
-                f"forge server: {total} calls, {self.refused} refused, {self.failed} failed, "
-                f"{self.killed} still running at stop and killed"
+                f"forge server: {total} calls, {self._refused} refused, {self._failed} failed, "
+                f"{self._killed} still running at stop and killed"
             )
 
 

@@ -14,6 +14,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -34,17 +35,28 @@ TRUE = Path(os.sep, "usr", "bin", "true")
 REAL_BWRAP = shutil.which("bwrap")
 
 
-class Layout:
+class Layout(NamedTuple):
     """A fake home under `tmp_path`, a venv outside it, and a safe interpreter."""
 
-    def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.base = tmp_path
-        self.home = tmp_path / "home"
-        self.home.mkdir()
-        monkeypatch.setenv("HOME", str(self.home))
-        self.masked = unmask_tmp(monkeypatch, tmp_path)
-        self.monkeypatch = monkeypatch
-        self.python = elf(self.home / ".local" / "share" / "py" / "bin" / "python3")
+    base: Path
+    home: Path
+    masked: Path
+    monkeypatch: pytest.MonkeyPatch
+    python: Path
+
+    @classmethod
+    def build(cls, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Layout:
+        """Make the fake home, point `HOME` at it, and unmask the temp folder.
+
+        Returns:
+            The layout under `tmp_path`.
+        """
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        masked = unmask_tmp(monkeypatch, tmp_path)
+        python = elf(home / ".local" / "share" / "py" / "bin" / "python3")
+        return cls(tmp_path, home, masked, monkeypatch, python)
 
     def assets(self) -> arms.Assets:
         """Build assets whose venv is `base/venv` and whose interpreter is `self.python`.
@@ -90,7 +102,7 @@ def script(path: Path) -> Path:
 def test_a_flat_local_bin_node_binds_the_file_and_not_the_shared_folders(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    lay = Layout(tmp_path, monkeypatch)
+    lay = Layout.build(tmp_path, monkeypatch)
     node = elf(lay.home / ".local" / "bin" / "node")
     lay.on_path(node=node)
     binds = arms.jail_binds(lay.assets(), "base")
@@ -102,7 +114,7 @@ def test_a_flat_local_bin_node_binds_the_file_and_not_the_shared_folders(
 def test_a_flat_claude_link_binds_the_link_and_its_target_file_only(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    lay = Layout(tmp_path, monkeypatch)
+    lay = Layout.build(tmp_path, monkeypatch)
     target = elf(lay.home / ".local" / "share" / "claude" / "versions" / "2.1.0")
     link = lay.home / ".local" / "bin" / "claude"
     link.parent.mkdir(parents=True)
@@ -116,7 +128,7 @@ def test_a_flat_claude_link_binds_the_link_and_its_target_file_only(
 def test_a_flat_local_bin_script_cli_is_refused_with_its_shared_prefix_named(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    lay = Layout(tmp_path, monkeypatch)
+    lay = Layout.build(tmp_path, monkeypatch)
     real = script(lay.home / ".local" / "lib" / "node_modules" / "codex" / "bin" / "codex.js")
     link = lay.home / ".local" / "bin" / "codex"
     link.parent.mkdir(parents=True)
@@ -129,8 +141,8 @@ def test_a_flat_local_bin_script_cli_is_refused_with_its_shared_prefix_named(
 def test_a_flat_local_bin_interpreter_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    lay = Layout(tmp_path, monkeypatch)
-    lay.python = elf(lay.home / ".local" / "bin" / "python3")
+    lay = Layout.build(tmp_path, monkeypatch)
+    lay = lay._replace(python=elf(lay.home / ".local" / "bin" / "python3"))
     lay.on_path()
     with pytest.raises(HarnessError, match="check interpreter needs its install prefix"):
         arms.jail_binds(lay.assets(), "base")
@@ -139,7 +151,7 @@ def test_a_flat_local_bin_interpreter_is_refused(
 def test_a_node_under_a_masked_folder_is_refused_and_the_mask_named(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    lay = Layout(tmp_path, monkeypatch)
+    lay = Layout.build(tmp_path, monkeypatch)
     node = elf(lay.masked / "bin" / "node")
     lay.on_path(node=node)
     with pytest.raises(HarnessError, match="restore the masked folder") as raised:
@@ -170,7 +182,7 @@ def test_a_node_at_the_real_tmp_mask_is_refused_with_the_default_masks(
 def test_a_bind_above_a_masked_folder_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    lay = Layout(tmp_path, monkeypatch)
+    lay = Layout.build(tmp_path, monkeypatch)
     nested = tmp_path / "up" / "masked"
     monkeypatch.setattr(wv_jail, "JAIL_HIDDEN", (str(nested),))
     nested.mkdir(parents=True)
@@ -184,7 +196,7 @@ def test_a_bind_above_a_masked_folder_is_refused(
 def test_a_dedicated_nvm_prefix_still_binds_whole_for_a_script_cli(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    lay = Layout(tmp_path, monkeypatch)
+    lay = Layout.build(tmp_path, monkeypatch)
     prefix = lay.home / ".nvm" / "versions" / "node" / "v1"
     real = script(prefix / "lib" / "node_modules" / "codex" / "bin" / "codex.js")
     link = prefix / "bin" / "codex"
@@ -200,7 +212,7 @@ def test_a_dedicated_nvm_prefix_still_binds_whole_for_a_script_cli(
 def test_a_script_cli_that_resolves_outside_its_prefix_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    lay = Layout(tmp_path, monkeypatch)
+    lay = Layout.build(tmp_path, monkeypatch)
     prefix = lay.home / ".nvm" / "versions" / "node" / "v1"
     real = script(lay.home / "elsewhere" / "pkg" / "bin" / "codex.js")
     link = prefix / "bin" / "codex"
@@ -220,7 +232,7 @@ def test_a_missing_file_and_a_folder_are_not_elf(tmp_path: Path) -> None:
 def test_a_script_cli_outside_a_bin_folder_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    lay = Layout(tmp_path, monkeypatch)
+    lay = Layout.build(tmp_path, monkeypatch)
     odd = script(lay.home / "opt" / "tools" / "x" / "scripts" / "codex")
     lay.on_path(codex=odd)
     with pytest.raises(HarnessError, match="not in the bin folder"):
@@ -230,10 +242,10 @@ def test_a_script_cli_outside_a_bin_folder_is_refused(
 def test_bind_errors_names_each_refused_arm_and_is_empty_for_a_safe_layout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    lay = Layout(tmp_path, monkeypatch)
+    lay = Layout.build(tmp_path, monkeypatch)
     lay.on_path()
     verify_equal(wv_attempts.bind_errors(lay.assets(), ["base", "toolkit", "base"]), [])
-    lay.python = elf(lay.home / ".local" / "bin" / "python3")
+    lay = lay._replace(python=elf(lay.home / ".local" / "bin" / "python3"))
     lines = wv_attempts.bind_errors(lay.assets(), ["toolkit", "base", "base"])
     verify_equal(len(lines), 2)
     verify(lines[0].startswith("arm base: ") and lines[1].startswith("arm toolkit: "), str(lines))
@@ -254,7 +266,7 @@ def _bwrap_works() -> bool:
 def test_a_real_jail_runs_a_flat_local_bin_tool_and_shows_nothing_else_of_the_folder(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    lay = Layout(tmp_path, monkeypatch)
+    lay = Layout.build(tmp_path, monkeypatch)
     tool = lay.home / ".local" / "bin" / "mytool"
     tool.parent.mkdir(parents=True)
     shutil.copy2(TRUE, tool)
