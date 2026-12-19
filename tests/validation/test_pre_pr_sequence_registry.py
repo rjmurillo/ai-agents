@@ -87,6 +87,7 @@ EXPECTED_ORDER: tuple[str, ...] = (
     "Stale Script References",
     "Agent and Skill Reference Pages (docs/skills, docs/agents)",
     "Skill Page Freshness (advisory)",
+    "Skill Reference Review Dates (advisory)",
     "Agent and Skill Doc Review",
     "Citation Freshness (added lines)",
     "Citation Freshness (reverse pass)",
@@ -197,8 +198,7 @@ QUICK_SKIPPED: frozenset[str] = frozenset(
         "Agent Drift Detection",
     }
 )
-# Heavy whole-tree gates a CI job owns (owner ruling 2026-11-27): skipped, with a
-# visible [SKIP], when pre_pr runs inside the pre-push hook.
+# Show a SKIP for CI-owned whole-tree gates in the pre-push hook (owner ruling 2026-11-27).
 CI_OWNED_GATES = frozenset({"Count Ratchets", "Generated Artifact Staleness"})
 FAST_STAGE_DUPLICATES = frozenset(
     {

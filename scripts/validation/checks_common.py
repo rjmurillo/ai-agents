@@ -498,3 +498,6 @@ def _run_build_script_gate(
         for line in output.strip().splitlines()[:80]:
             print(line)
     return exit_code == 0
+
+
+resolve_default_base_ref = _resolve_default_base_ref

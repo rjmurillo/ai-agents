@@ -77,6 +77,7 @@ from check_serena_memory_worktree_scope import (
 )
 from check_skill_adr_bindings import validate_skill_adr_bindings
 from check_skill_output_envelopes import validate_skill_output_envelopes
+from check_skill_reference_review import validate_skill_reference_review
 from check_skill_shell_placeholders import validate_skill_shell_placeholders
 from check_skill_tree_layout import validate_skill_tree_layout
 from check_skill_trigger_resolution import validate_skill_trigger_resolution
@@ -193,10 +194,9 @@ from validate_no_orphaned_build_deferrals import (
 )
 from validate_python_syntax import validate_python_syntax
 
-# The typed evidence contract (issue #5635). PACKAGE path, matching
-# ``pre_pr.py``: a flat ``import evidence`` and a package
-# ``import scripts.validation.evidence`` yield two distinct ``EvidenceState``
-# enums, so the sequence and the runner must resolve the same one.
+# Use the package import for the typed evidence contract (issue #5635).
+# A flat ``import evidence`` would give the sequence and the runner
+# distinct ``EvidenceState`` enums.
 from scripts.validation.evidence import (
     REASON_ALREADY_RUN,
     REASON_CI_OWNED,
@@ -470,9 +470,9 @@ _SEQUENCE: tuple[_Gate, ...] = (
         "Agent and Skill Reference Pages (docs/skills, docs/agents)",
         _root_only(validate_agent_skill_docs),
     ),
-    # Advisory: a skill's facts changed since the base ref and its page did not
-    # (rule agent-skill-docs MUST 2). pre_pr_policy licenses the FAIL.
+    # Advisory for changed skill facts with no page edit (agent-skill-docs MUST 2).
     _Gate("Skill Page Freshness (advisory)", _root_only(validate_skill_page_freshness)),
+    _Gate("Skill Reference Review Dates (advisory)", _root_only(validate_skill_reference_review)),
     # A changed skill or agent source (SKILL.md, skill template, agent template, or rendered
     # agent) needs its page edited or named in a Docs-Reviewed: trailer (rule agent-skill-docs
     # MUST 2). PR #7572 left docs/skills/ship.md stale, and the fact check above did not flag it.

@@ -820,10 +820,10 @@ def _advisory_exceptions() -> tuple[PolicyException, ...]:
             validator=validator,
             states=frozenset({state}),
             reasons=frozenset({reason}),
-            justification=justification,
+            justification=why,
             reference=_ADVISORY_REFERENCE,
         )
-        for validator, state, reason, justification in _ADVISORY_LICENCES
+        for validator, state, reason, why in (*_ADVISORY_LICENCES, *_REFERENCE_LICENCES)
     )
 
 
@@ -896,12 +896,28 @@ def default_pre_pr_policy() -> GatePolicy:
     )
 
 
+_REFERENCE_LICENCES = (
+    (
+        "validate_skill_reference_review",
+        EvidenceState.FAIL,
+        REASON_ADVISORY_FINDINGS,
+        "An overdue reference prompts a content review when the branch changes it (issue #7825).",
+    ),
+    (
+        "validate_skill_reference_review",
+        EvidenceState.BLOCKED,
+        REASON_LISTING_FAILED,
+        "Git could not list or read changed references, so this advisory scan could not finish.",
+    ),
+)
+
+
 def pre_pr_policy() -> GatePolicy:
     """Return the policy ``pre_pr.py`` runs under: the base policy plus advisory licences.
 
     :func:`default_pre_pr_policy` is unchanged and still carries exactly three
     exceptions, none of which licenses ``FAIL`` or ``UNKNOWN``. This adds one
-    bounded :class:`PolicyException` per row of ``_ADVISORY_LICENCES`` so an
+    bounded :class:`PolicyException` per advisory licence so an
     advisory gate can report a finding or a missing observation through the
     typed states and still not block (issue #5636).
 
