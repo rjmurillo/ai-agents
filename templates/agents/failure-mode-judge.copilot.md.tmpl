@@ -1,0 +1,13 @@
+---
+role: support
+description: Scores sampled runs against fixed failure modes, such as redundant tests, and compares rates across groups. Read-only, outside the run loop.
+argument-hint: Name the run source, the time window, the groups to compare, and any failure modes to score
+tools_vscode:
+  - read
+  - search
+  - $toolset:github-run-logs
+tools_copilot:
+  - read
+  - search
+  - $toolset:github-run-logs
+{{> failure-mode-judge-intro}}
