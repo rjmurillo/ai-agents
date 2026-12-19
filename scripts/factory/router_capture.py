@@ -21,6 +21,7 @@ if TYPE_CHECKING:
         HeadReceipts,
         PullLink,
         Run,
+        RunTiming,
         SourceLink,
     )
 
@@ -53,6 +54,18 @@ WHERE t.project_id = :project AND t.deleted_at IS NULL
 ORDER BY r.requested_at, r.run_id
 """
 
+EARLIER_RUNS = """
+SELECT r.run_id, r.thread_id, r.completed_at,
+       json_extract(r.payload_json, '$.startedAt') AS started_at
+FROM orchestration_v2_projection_runs r
+JOIN orchestration_v2_projection_threads t USING (thread_id)
+WHERE t.project_id = :project AND t.deleted_at IS NULL
+  AND r.requested_at < :since
+  AND (r.completed_at IS NULL OR r.completed_at > :since)
+  AND json_extract(r.payload_json, '$.startedAt') < :before
+ORDER BY r.requested_at, r.run_id
+"""
+
 ATTEMPTS = """
 SELECT a.run_id, a.attempt_id, a.provider,
        json_extract(a.payload_json, '$.nativeThreadId') AS session,
@@ -64,17 +77,11 @@ FROM orchestration_v2_projection_run_attempts a
 HEAD_EVIDENCE = """
 SELECT payload_json
 FROM orchestration_v2_projection_turn_items
-WHERE run_id = ? AND updated_at < ? AND status = 'completed'
-  AND (
-    (type = 'dynamic_tool' AND json_extract(payload_json, '$.toolName') IN
-      ('t3-code.pull_request_merge', 'mcp__t3-code__pull_request_merge'))
-    OR (type = 'command_execution' AND json_extract(payload_json, '$.exitCode') = 0
-      AND (instr(json_extract(payload_json, '$.input'), 'git commit') > 0
-           OR instr(json_extract(payload_json, '$.input'), 'rev-parse') > 0))
-  )
+WHERE run_id = ? AND updated_at < ? AND status = 'completed' AND type = 'dynamic_tool'
+  AND json_extract(payload_json, '$.toolName') IN
+      ('t3-code.pull_request_merge', 'mcp__t3-code__pull_request_merge')
 """
 
-COMMIT_RESULT = re.compile(r"^\[(?P<branch>[^\n\]]+) (?P<sha>[0-9a-f]{7,40})\] ", re.MULTILINE)
 FULL_SHA = re.compile(r"[0-9a-f]{40}")
 
 ROUTES = {
@@ -145,30 +152,11 @@ def merge_receipt(args: JsonObject, result: JsonObject) -> tuple[int, str] | Non
     return number, cast("str", sha)
 
 
-def commit_receipts(command: str, output: str, branch: str | None) -> tuple[set[str], set[str]]:
-    """Extract commit summaries and explicit HEAD readbacks from a successful command.
-
-    Returns:
-        Commit SHA prefixes on the run's branch, and full SHA readbacks.
-    """
-    prefixes = (
-        {match["sha"] for match in COMMIT_RESULT.finditer(output) if match["branch"] == branch}
-        if "git commit" in command
-        else set()
-    )
-    checked = (
-        {line for line in output.splitlines() if FULL_SHA.fullmatch(line)}
-        if re.search(r"\brev-parse\s+(?:--verify\s+)?HEAD\b", command)
-        else set()
-    )
-    return prefixes, checked
-
-
 def head_receipts(connection: sqlite3.Connection, run: Run, before: str) -> HeadReceipts:
-    """Reduce recorded tool actions to commit identifiers.
+    """Reduce recorded forge merge actions to PR numbers and checked heads.
 
     Returns:
-        Exact merge actions and locally created heads, with tool text omitted.
+        Exact merge actions, with tool text omitted.
     """
     start, end = run["started_at"], run["completed_at"]
     if not (
@@ -180,8 +168,6 @@ def head_receipts(connection: sqlite3.Connection, run: Run, before: str) -> Head
         )
     ):
         return {}
-    prefixes: set[str] = set()
-    checked: set[str] = set()
     merges = {}
     for (payload_json,) in connection.execute(HEAD_EVIDENCE, (run["run_id"], before)):
         item = cast("JsonObject", json.loads(payload_json))
@@ -191,17 +177,7 @@ def head_receipts(connection: sqlite3.Connection, run: Run, before: str) -> Head
             if receipt is not None:
                 number, sha = receipt
                 merges[str(number)] = sha
-        if not isinstance(args, str) or not isinstance(result, str):
-            continue
-        command_prefixes, command_heads = commit_receipts(args, result, run["branch"])
-        prefixes.update(command_prefixes)
-        checked.update(command_heads)
-    return {
-        "merges": merges,
-        "commits": sorted(
-            sha for sha in checked if any(sha.startswith(prefix) for prefix in prefixes)
-        ),
-    }
+    return {"merges": merges}
 
 
 def pull_links(payload: str | None, before: str) -> list[PullLink]:
@@ -267,12 +243,16 @@ def capture(database: Path, project: str, since: str, before: str) -> Capture:
             run["head_receipts"] = head_receipts(connection, run, before)
             runs.append(run)
         attempts = attempt_windows(connection, {run["run_id"] for run in runs}, before)
+        earlier_runs = [
+            cast("RunTiming", dict(row)) for row in connection.execute(EARLIER_RUNS, args)
+        ]
     return {
         "since": since,
         "before": before,
         "project_id": project,
         "runs": runs,
         "attempts": attempts,
+        "earlier_runs": earlier_runs,
     }
 
 

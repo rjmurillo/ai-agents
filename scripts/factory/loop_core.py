@@ -63,7 +63,7 @@ class CycleRecord(_CycleRecordRequired, total=False):
 
     ``shipped`` and ``live_checked`` are optional lists of objects, read by ``loop_shipped``.
     ``blocked`` lists the issues a cycle linked to a prerequisite instead of working them.
-    ``t3_run_id`` links the cycle outcome to its T3 run and recorded model selection.
+    ``t3_run_id`` records the cycle author's assertion of the corresponding T3 run.
     """
 
     shipped: list[JsonObject]

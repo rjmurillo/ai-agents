@@ -2,8 +2,8 @@
 
 The snapshot contains **5,379 T3 runs across 325 threads** in the ai-agents
 project on this environment. **3,648/5,379** runs match live hub usage
-(**142,889 requests**). **3/5,379** runs have attributable terminal PR evidence
-(3 merged, 0 closed unmerged). **0/5,379** have a dollar cost in the hub schema.
+(**142,889 requests**). **1/5,379** runs have attributable terminal PR evidence
+(1 merged, 0 closed unmerged). **0/5,379** have a dollar cost in the hub schema.
 The six routes are provisional. The available cases cannot establish a
 quality or cost ranking.
 
@@ -22,15 +22,15 @@ quality or cost ranking.
   explicit links to distinct PRs (**184** merged, **10** closed unmerged,
   **7** open). A PR contributes to the run-level outcome when an agent or
   created link falls inside the run window, the thread branch matches the PR
-  head branch, T3 records the PR closed or merged before the cutoff, no
+  head branch, T3 records the PR merged before the cutoff, no
   competing run ran on that thread between the run start and PR close, and
-  the attribution is unique. The run must also have a structured merge
-  response at the exact GitHub head or a local commit on the branch plus a
-  full HEAD readback that matches the GitHub head. GitHub supplies the
-  terminal state, head SHA and checks. The result measures delivery at that
-  head. It cannot apportion credit across contributors. `thread_pr_numbers`
-  retains thread links as context. `pr` carries the exact-head evidence for
-  attributed links.
+  the attribution is unique. The run must also have a structured immediate
+  merge response tied to the exact GitHub head. The exporter includes timings
+  from earlier-requested runs when deciding competition at the window boundary.
+  GitHub supplies the terminal state, head SHA and checks. The result measures
+  delivery at that head and gives no breakdown of credit across contributors.
+  `thread_pr_numbers` retains thread links as context. `pr` carries the exact-head
+  evidence for attributed links.
 - **Hub.** A request contributes when its native session ID and proxy provider
   match a single nonoverlapping T3 attempt window, with a start inclusive and
   an end exclusive. The query uses live requests with a nonempty account marker.
@@ -90,7 +90,7 @@ estimate. A 100% value with a small denominator is descriptive only.
 | M19 | codex | gpt-6.2-sol | high | 95 | 53/95 | 100% (1/1) | 222,036,396 (n=1; 1 merged) | N/A (n=0) |
 | M20 | codex | gpt-6.2-sol | medium | 102 | 98/102 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M21 | codex | gpt-6.2-sol | unknown | 39 | 18/39 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
-| M22 | codex | gpt-6.3-astra | high | 88 | 77/88 | 100% (2/2) | 16,591,610 (n=2; 2 merged) | N/A (n=0) |
+| M22 | codex | gpt-6.3-astra | high | 88 | 77/88 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M23 | codex | gpt-6.3-astra | unknown | 8 | 3/8 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M24 | grok | grok-4.7 | high | 40 | 0/40 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M25 | grok | grok-4.7 | unknown | 44 | 0/44 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
@@ -134,7 +134,7 @@ orchestrator output needs its own recorded task outcome.
 | C26 | other | M19 | 82 | 46/82 | 100% (1/1) | 222,036,396 (n=1; 1 merged) | N/A (n=0) |
 | C27 | other | M20 | 101 | 97/101 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C28 | other | M21 | 39 | 18/39 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
-| C29 | other | M22 | 51 | 48/51 | 100% (2/2) | 16,591,610 (n=2; 2 merged) | N/A (n=0) |
+| C29 | other | M22 | 51 | 48/51 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C30 | other | M23 | 8 | 3/8 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C31 | other | M24 | 40 | 0/40 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C32 | other | M25 | 44 | 0/44 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
@@ -153,10 +153,10 @@ orchestrator output needs its own recorded task outcome.
 | loop | Most observed loop route (PR n=0, observed n=116). | C02, M07 |
 | orchestrator | Most observed orchestrator route (PR n=0, observed n=53). | C05, M04 |
 | verify | Only observed verify route (PR n=0, observed n=8). | C36, M22 |
-| other | Most attributable merges in this class. Small sample (PR n=2, observed n=51). | C29, M22 |
+| other | Only observed route in this class with a structured merge receipt (PR n=1, observed n=82). | C26, M19 |
 
-There is no controlled effort comparison for any class. The two outcomes for
-the nominated `other` route are merges. Different task assignments, censoring,
+The only qualifying PR outcome for the nominated `other` route is a merge.
+Different task assignments, censoring,
 provider failures and missing dollar spend prevent a fleet-wide power or cost
 claim. Keep these routes advisory while the missing receipts accumulate.
 See [the query and instrumentation gaps](GAPS.md).

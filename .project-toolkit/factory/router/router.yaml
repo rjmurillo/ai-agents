@@ -52,8 +52,8 @@ routes:
     status: provisional
     provider: codex
     provider_instance_id: codex
-    model: gpt-6.3-astra
+    model: gpt-6.2-sol
     effort: high
-    observed_runs: 51
-    attributable_pr_outcomes: 2
-    evidence_rows: [C29, M22]
+    observed_runs: 82
+    attributable_pr_outcomes: 1
+    evidence_rows: [C26, M19]

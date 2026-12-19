@@ -139,7 +139,7 @@ def build_parser() -> argparse.ArgumentParser:
     ledger_mode = ledger.add_mutually_exclusive_group()
     ledger_mode.add_argument("--append", metavar="FILE", help="CycleRecord JSON file to post.")
     ledger_mode.add_argument(
-        "--router-receipts", action="store_true", help="Export trusted T3-linked cycle outcomes."
+        "--router-receipts", action="store_true", help="Export cycle outcomes with asserted T3 IDs."
     )
     ledger.add_argument(
         "--claim-at",

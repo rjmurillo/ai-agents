@@ -39,7 +39,7 @@ SELECT window_id, count() AS requests, uniqExact(file) AS files,
 FROM hub.requests h INNER JOIN windows w
   ON h.session_id = w.native AND h.provider = w.proxy_provider
 WHERE h.session_id IN {sessions:Array(String)} AND account != ''
-  AND ts >= {lo:DateTime64(6)} AND ts < {hi:DateTime64(6)}
+  AND ts >= {lo:DateTime64(6, 'UTC')} AND ts < {hi:DateTime64(6, 'UTC')}
   AND ts >= start_at AND ts < finish_at
 GROUP BY window_id ORDER BY window_id LIMIT 250
 """

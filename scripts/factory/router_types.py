@@ -27,19 +27,21 @@ class SourceLink(PullLink):
 
 class HeadReceipts(TypedDict, total=False):
     merges: dict[str, str]
-    commits: list[str]
 
 
-class Run(TypedDict):
+class RunTiming(TypedDict):
     run_id: str
     thread_id: str
+    started_at: str | None
+    completed_at: str | None
+
+
+class Run(RunTiming):
     ordinal: int
     provider: str
     provider_instance_id: str
     status: str | None
     requested_at: str
-    started_at: str | None
-    completed_at: str | None
     delivery: bool
     branch: str | None
     links: list[PullLink]
@@ -66,6 +68,7 @@ class Capture(TypedDict):
     project_id: str
     runs: list[Run]
     attempts: list[Attempt]
+    earlier_runs: list[RunTiming]
 
 
 class PullRequest(TypedDict):

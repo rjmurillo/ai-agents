@@ -17,6 +17,7 @@ if TYPE_CHECKING:
         PullLink,
         PullRequest,
         Run,
+        RunTiming,
     )
 
 import pytest
@@ -24,7 +25,13 @@ import pytest
 from scripts.factory.loop_config import load_blueprint
 from scripts.factory.loop_core import DEFAULT_BLUEPRINT, Json
 from scripts.factory.loop_ledger import parse_record, render_cycle_comment, validate_cycle_record
-from scripts.factory.router_capture import head_receipts, pull_links, route, task_class
+from scripts.factory.router_capture import (
+    EARLIER_RUNS,
+    head_receipts,
+    pull_links,
+    route,
+    task_class,
+)
 from scripts.factory.router_hub import hub_queries
 from scripts.factory.router_report import dataset, terminal_prs
 from tests.factory.factory_helpers import check_equal, check_true, record
@@ -66,7 +73,7 @@ def _run(**overrides: Unpack[_RunOverrides]) -> Run:
         "branch": "fix/example",
         "failure": None,
         "delivery": False,
-        "head_receipts": {"commits": [HEAD]},
+        "head_receipts": {"merges": {"123": HEAD}},
         "links": [
             {
                 "number": 123,
@@ -115,6 +122,7 @@ def _capture(runs: list[Run], attempts: list[Attempt]) -> Capture:
         "project_id": "example",
         "runs": runs,
         "attempts": attempts,
+        "earlier_runs": [],
     }
 
 
@@ -139,13 +147,46 @@ def test_later_run_before_merge_leaves_the_outcome_unattributed() -> None:
 
 def test_pr_link_cannot_attribute_a_different_head() -> None:
     check_equal(
-        terminal_prs([_run(head_receipts={"commits": ["b" * 40]})], {123: _github()}, BEFORE), {}
+        terminal_prs([_run(head_receipts={"merges": {"123": "b" * 40}})], {123: _github()}, BEFORE),
+        {},
     )
 
 
 def test_overlapping_run_before_link_leaves_the_outcome_unattributed() -> None:
     second = _run(run_id="second", started_at=START, completed_at=CLOSED, links=[])
     check_equal(terminal_prs([_run(), second], {123: _github()}, BEFORE), {})
+
+
+def test_pre_window_run_only_participates_in_competition() -> None:
+    capture = _capture([_run()], [])
+    with closing(sqlite3.connect(":memory:")) as database:
+        database.row_factory = sqlite3.Row
+        database.execute(
+            "CREATE TABLE orchestration_v2_projection_threads (thread_id, project_id, deleted_at)"
+        )
+        database.execute(
+            "CREATE TABLE orchestration_v2_projection_runs "
+            "(run_id, thread_id, requested_at, completed_at, payload_json)"
+        )
+        database.execute(
+            "INSERT INTO orchestration_v2_projection_threads VALUES ('example', 'example', NULL)"
+        )
+        earlier = "2026-12-18T05:59:00.000Z"
+        before_runs = [
+            ("earlier-run", "example", earlier, CLOSED, json.dumps({"startedAt": earlier})),
+            ("already-ended", "example", earlier, START, json.dumps({"startedAt": earlier})),
+        ]
+        database.executemany(
+            "INSERT INTO orchestration_v2_projection_runs VALUES (?, ?, ?, ?, ?)", before_runs
+        )
+        rows = database.execute(
+            EARLIER_RUNS, {"project": "example", "since": START, "before": BEFORE}
+        )
+        capture["earlier_runs"] = [cast("RunTiming", dict(row)) for row in rows]
+    check_equal([run["run_id"] for run in capture["earlier_runs"]], ["earlier-run"])
+    [row] = dataset(capture, [_github()], [])
+    check_equal(row["run_id"], RUN_ID)
+    check_equal(row["outcome"], None)
 
 
 def test_merge_receipts_require_the_immediate_matching_pr_result() -> None:
@@ -173,9 +214,17 @@ def test_merge_receipts_require_the_immediate_matching_pr_result() -> None:
                 "INSERT INTO orchestration_v2_projection_turn_items VALUES (?, ?, ?, ?, ?)",
                 (RUN_ID, LINKED, "completed", "dynamic_tool", json.dumps(payload)),
             )
-        check_equal(
-            head_receipts(database, _run(), BEFORE), {"merges": {"123": HEAD}, "commits": []}
+        database.execute(
+            "INSERT INTO orchestration_v2_projection_turn_items VALUES (?, ?, ?, ?, ?)",
+            (
+                RUN_ID,
+                LINKED,
+                "completed",
+                "command_execution",
+                json.dumps({"input": "git -C repo commit && git rev-parse HEAD", "output": HEAD}),
+            ),
         )
+        check_equal(head_receipts(database, _run(), BEFORE), {"merges": {"123": HEAD}})
 
 
 def test_billing_cancellation_is_a_provider_failure() -> None:
@@ -237,6 +286,8 @@ def test_hub_params_keep_session_and_window_aligned() -> None:
     check_equal(params["starts"], [START, early])
     check_equal(params["ids"], [0, 1])
     check_equal(params["lo"], "2026-12-17 06:00:00.000")
+    check_true("UTC low bound", holds="{lo:DateTime64(6, 'UTC')}" in call["query"])
+    check_true("UTC high bound", holds="{hi:DateTime64(6, 'UTC')}" in call["query"])
 
 
 def test_model_effort_and_roles_use_explicit_settings() -> None:

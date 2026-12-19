@@ -65,11 +65,7 @@ PUBLIC_RUN_ID: JsonObject = {
 RECORD_HEAD_SCHEMA: JsonObject = {
     "type": "object",
     "required": ["cycle", "outcome"],
-    "properties": {
-        "cycle": {"type": "integer"},
-        "outcome": {"enum": list(CYCLE_OUTCOMES)},
-        "t3_run_id": PUBLIC_RUN_ID,
-    },
+    "properties": {"cycle": {"type": "integer"}, "outcome": {"enum": list(CYCLE_OUTCOMES)}},
 }
 CLAIM_SCHEMA: JsonObject = {
     "type": "object",
@@ -150,6 +146,7 @@ def parse_record(body: str, marker: str) -> CycleRecord | None:
     """Read the CycleRecord json block that follows ``marker``, or None when unreadable.
 
     A ``resumed`` record with a non-empty list is unreadable: a resume attests no work.
+    Discard an invalid optional run reference while preserving the cycle record.
 
     Returns:
         The parsed record, or None.
@@ -157,6 +154,12 @@ def parse_record(body: str, marker: str) -> CycleRecord | None:
     data = _load_block(body, marker)
     if schema_errors(RECORD_HEAD_SCHEMA, data) or schema_errors(RESUMED_RULE, data):
         return None
+    if (
+        isinstance(data, dict)
+        and "t3_run_id" in data
+        and schema_errors(PUBLIC_RUN_ID, data["t3_run_id"])
+    ):
+        data.pop("t3_run_id")
     return cast("CycleRecord", data)
 
 
@@ -476,7 +479,7 @@ def cmd_ledger(args: argparse.Namespace) -> tuple[int, JsonObject]:
         if args.router_receipts:
             receipts: list[Json] = [
                 {
-                    "run_id": record["t3_run_id"],
+                    "asserted_run_id": record["t3_run_id"],
                     "cycle": record["cycle"],
                     "outcome": record["outcome"],
                 }

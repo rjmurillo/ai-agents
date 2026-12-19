@@ -111,9 +111,11 @@ def test_exports_outcomes_for_trusted_public_router_run_ids(
     check_equal(code, EXIT_OK, "exit code")
     check_equal(
         out,
-        {"receipts": [{"run_id": tracked["t3_run_id"], "cycle": 1, "outcome": "no-pr"}]},
+        {"receipts": [{"asserted_run_id": tracked["t3_run_id"], "cycle": 1, "outcome": "no-pr"}]},
         "trusted receipts",
     )
+    _, state = _run(capsys, "ledger")
+    check_equal(state["last_cycle"], 2, "cycle with an invalid optional run reference")
 
 
 def test_reports_an_active_claim(

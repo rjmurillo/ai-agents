@@ -27,6 +27,7 @@ if TYPE_CHECKING:
         PullLink,
         PullRequest,
         Run,
+        RunTiming,
     )
 
 from scripts.factory.router_capture import ROUTES
@@ -61,21 +62,6 @@ def hub_window(attempt: Attempt, before: str) -> bool:
     )
 
 
-def pr_head_evidence(run: Run, link: PullLink, pr: PullRequest) -> str | None:
-    """Match the terminal forge head against the run's tool receipts.
-
-    Returns:
-        The qualifying proof type, or None for an unbound head.
-    """
-    receipts = run["head_receipts"]
-    head = pr["head_sha"]
-    merges = receipts.get("merges")
-    if merges and pr["state"] == "merged" and head == merges.get(str(link["number"])):
-        return "exact_merge"
-    commits = receipts.get("commits")
-    return "local_commit" if commits and head in commits else None
-
-
 def pr_candidate(
     run: Run, link: PullLink, pr: PullRequest, before: str
 ) -> tuple[Run, str, AttributedPR] | None:
@@ -86,18 +72,18 @@ def pr_candidate(
     """
     start, end = run["started_at"], run["completed_at"]
     head = pr["head_sha"]
-    if not (start and end and head) or run["delivery"] or pr["state"] not in {"merged", "closed"}:
+    if not (start and end and head) or run["delivery"] or pr["state"] != "merged":
         return None
     snapshot = link["snapshot"]
-    close = snapshot["mergedAt"] if pr["state"] == "merged" else snapshot["closedAt"]
+    close = snapshot["mergedAt"]
     owns_link = link["source"] in {"agent", "created"} and run["branch"] == pr["head_branch"]
     if not close or not owns_link:
         return None
     linked_at = link["linkedAt"]
     if not start <= linked_at < end or not linked_at <= close < before:
         return None
-    proof = pr_head_evidence(run, link, pr)
-    if not proof:
+    merges = run["head_receipts"].get("merges")
+    if not merges or merges.get(str(link["number"])) != head:
         return None
     return (
         run,
@@ -107,12 +93,12 @@ def pr_candidate(
             "state": pr["state"],
             "head_sha": head,
             "checks": pr["checks"],
-            "head_evidence": proof,
+            "head_evidence": "exact_merge",
         },
     )
 
 
-def competing_run(run: Run, others: list[Run], close: str, before: str) -> bool:
+def competing_run(run: Run, others: list[RunTiming], close: str, before: str) -> bool:
     """Check for competing same-thread work during the PR's lifetime.
 
     Returns:
@@ -129,14 +115,19 @@ def competing_run(run: Run, others: list[Run], close: str, before: str) -> bool:
 
 
 def terminal_prs(
-    runs: list[Run], pull_requests: dict[int, PullRequest], before: str
+    runs: list[Run],
+    pull_requests: dict[int, PullRequest],
+    before: str,
+    *,
+    earlier_runs: Sequence[RunTiming] = (),
 ) -> dict[str, AttributedPR]:
     """Bind each unique, unambiguous terminal PR to its run.
 
     Returns:
         Exact-head PR evidence keyed by T3 run ID.
     """
-    ordered = sorted(runs, key=itemgetter("thread_id"))
+    timings: list[RunTiming] = [*earlier_runs, *runs]
+    ordered = sorted(timings, key=itemgetter("thread_id"))
     by_thread = {thread: list(group) for thread, group in groupby(ordered, itemgetter("thread_id"))}
     candidates = [
         (link["number"], candidate)
@@ -210,7 +201,7 @@ def outcome(run: Run, pr: AttributedPR | None) -> tuple[str, str] | None:
         return "cancelled", "t3_cancelled"
     if not pr or run["status"] != "completed":
         return None
-    return ("merged" if pr["state"] == "merged" else "abandoned"), "github_pr"
+    return "merged", "github_pr"
 
 
 def public_id(value: str, *, imported: bool) -> str:
@@ -259,7 +250,9 @@ def dataset(
     before = extracted["before"]
     attempts = extracted["attempts"]
     hub = hub_by_index(attempts, usage, before)
-    prs = terminal_prs(runs, {pr["number"]: pr for pr in github}, before)
+    prs = terminal_prs(
+        runs, {pr["number"]: pr for pr in github}, before, earlier_runs=extracted["earlier_runs"]
+    )
     ordered_attempts = sorted(enumerate(attempts), key=lambda pair: pair[1]["run_id"])
     indexes = {
         run_id: [index for index, _ in group]

@@ -7,8 +7,8 @@ join lacks evidence. Zero in an aggregate means the query counted zero.
 | --- | --- | --- |
 | June dispatcher attempt identities | **T1**, T3 run projection filtered to June, returned zero runs. **H1**, the June hub population, returned 308 Codex and 14,484 Copilot rows with zero live account markers. The supplied 7 merges and 21 credit-wave stalls have no join keys here. | In the dispatcher write one terminal receipt per attempt, including T3 thread and run IDs, issue, selected provider instance, model and effort, start/end, outcome, reason, and PR/head if any. Record credit-wave stops as provider failures. |
 | Historical threads without app runs | **T1** found 5,379 runs in 325 threads. The T3 project has thousands of imported thread shells; the June shell query found one thread and zero app runs. | On historical import retain a run only when its native evidence identifies it. Keep the earlier dispatcher tally as aggregate evidence. |
-| Worker and PR outcome attribution | **T2**, T3 explicit PR links, and **G1**, GitHub reads, returned 201 distinct links and 3 attributable terminal run outcomes. Seven PRs on worker threads were merged with zero attributable worker runs. Six plausible link-time joins lacked qualifying exact-head receipts. Multi-run and shared PR links alone carry no producing run or SHA. | Record `(run_id, pr_url, delivered_head_sha)` when the worker delivers a head. Record the merge receipt against that same SHA. For a later fix, write a new receipt. |
-| Non-PR outcomes, classes and stalls | **T1** and **T3** found 4,163 null outcomes, 4,943 `other` runs and no independently evidenced stalled runs. T3 completion, interruption and cancellation are transport states. | Set an explicit task class at dispatch and write a class-specific outcome. Use an accepted verdict for judge, an accepted artifact or cycle receipt for loop and orchestrator, and the executed check plus pass/fail for verify. Record a stall with its deadline and cause. The loop ledger now accepts `t3_run_id` to join its recorded cycle outcome. |
+| Worker and PR outcome attribution | **T2**, T3 explicit PR links, and **G1**, GitHub reads, returned 201 distinct links and 1 attributable terminal run outcome. Seven PRs on worker threads were merged with zero attributable worker runs. Eight plausible link-time joins lacked a structured exact-head merge receipt. Two of those eight had shell command output that could not bind the checkout to the PR head. Multi-run and shared PR links alone carry no producing run or SHA. | Record `(run_id, pr_url, delivered_head_sha)` when the worker delivers a head. Record the merge receipt against that same SHA. For a later fix, write a new receipt. |
+| Non-PR outcomes, classes and stalls | **T1** and **T3** found 4,165 null outcomes, 4,943 `other` runs and no independently evidenced stalled runs. T3 completion, interruption and cancellation are transport states. | Set an explicit task class at dispatch and write a class-specific outcome. Use an accepted verdict for judge, an accepted artifact or cycle receipt for loop and orchestrator, and the executed check plus pass/fail for verify. Record a stall with its deadline and cause. The loop ledger now accepts `t3_run_id` as a caller-supplied reference for verifying the cycle outcome. |
 | Effort defaults and substitutions | **T1** showed 1,106 missing selected efforts. **H4** found 516 covered runs whose observed hub model labels differ from the selection or include multiple labels. The model-by-effort table shows the missing slices. | Persist resolved provider/model/effort when launching and again after failover. Retain both requested and served identities. Record the explicit effort even for defaults. Keep default and experimental assignments comparable within a task class. |
 | Missing native-window usage | **H2** found zero T3-shaped hub session IDs. **H4** matched 3,648 run windows by native session and time, with 1,484 runs having eligible windows but no live request and 247 having no eligible window. **T4** found no supported local run bridge for Grok and Muse. The query also requires a closed, nonoverlapping attempt and a supported provider mapping. | Use the shipped collector on the T3 host to capture new runs and native attempt windows. At the proxy boundary pass a controlled opaque run/attempt tag and persist it in request and error metadata, if proxy header propagation is supported. The deployed read schema exposes no such column. Verify ingestion against a tagged fixture before using it as a join key. |
 | Billing and other provider failures | **T3** found four terminal billing failures and 1,064 other terminal provider/transport/usage-limit failures. **H5** exposes HTTP categories, with no structured billing marker in the view. HTTP 400 alone cannot identify a credit wave. | Persist a closed error reason (billing, quota, provider, transport, harness, task) on the attempt, from a provider classification, and carry that reason to proxy error metadata. Never persist a response body in the router. |
@@ -28,9 +28,10 @@ join lacks evidence. Zero in an aggregate means the query counted zero.
   and select distinct `$.number` for host `github.com`, repository
   `rjmurillo/ai-agents`, and link time before the cutoff. The projection
   includes link time, source and cached terminal timestamps. `HEAD_EVIDENCE`
-  captures only the identifiers from structured exact merge results or
-  successful local commit summaries paired with a full HEAD readback. It
-  discards the rest of the tool output.
+  captures the PR number and SHA from structured immediate merge results.
+  `EARLIER_RUNS` retains timings for earlier-requested runs potentially active
+  across the lower bound. It returned zero rows for this snapshot. PRs closed
+  unmerged stay contextual until a worker receipt supplies a run and head.
 - **T3, terminal error evidence.** `RUNS` selects the last T3 turn item of
   type `error` in each relevant run and retains a closed reason derived from
   `failure.class`, `failure.code`, or a credit-balance match. It emits no
@@ -60,6 +61,8 @@ join lacks evidence. Zero in an aggregate means the query counted zero.
   eligible T4 windows. All 33 batches returned successfully. The query
   matches native session ID, provider and attempt interval. It groups by
   window and returns only token buckets, request/file counts and hub labels.
+  `SELECT timezone()` returned UTC. The exporter now explicitly uses UTC for
+  both the outer batch bounds and the individual attempt windows.
 - **H5, hub errors by status.** `hub.errors` filtered to the live window,
   grouped by `provider, status, client_status`, ordered by `count()`
   descending with a 40-row limit.
@@ -98,9 +101,11 @@ runs settle. Use the run ID as the key if combining independent time ranges.
 
 For loop outcomes, run
 `uv run python scripts/factory/improvement_loop.py ledger --router-receipts`
-and join each trusted receipt's `run_id` to the dataset. Use `cycle` to identify
-the cycle. Its recorded `outcome` is a loop-specific signal and has a different
-denominator from the PR success table. Keep these receipts with the refresh that
-read them and record the ledger read time separately. Earlier snapshots retain
-their original ledger export. The merge does not activate the advisory
-routes or install a new T3 schedule.
+to read cycle outcomes and their `asserted_run_id` references. The ledger
+authenticates the cycle writer and checks the ID format. Verify from an
+independent T3 record that the asserted run produced the named `cycle` before
+joining it to the dataset. Multiple cycles can name the same run, so investigate
+conflicts before scoring. Its recorded `outcome` is a loop-specific signal and
+has a different denominator from the PR success table. Keep these receipts with
+the refresh that read them and record the ledger read time separately. Earlier
+snapshots retain their original ledger export. The routes remain advisory.
