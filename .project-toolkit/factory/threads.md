@@ -24,6 +24,10 @@ All threads run in the `richard-work` environment
 
 Thread ids and task ids above were read from T3 on 2026-12-19.
 
+The friction judge's scheduled task prompt also supplies the priority
+thresholds that map measured cost to `priority:P0` through `priority:P3`.
+They are stored in the `Friction judge cycle` task prompt as of 2026-12-19.
+
 ## Standing rulings
 
 Each ruling binds every factory thread and every worker those threads start.

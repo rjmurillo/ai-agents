@@ -56,12 +56,12 @@ Runners keep state in different places. Each place meets the state contract.
 | Runner | State location |
 |---|---|
 | June's local job | `~/workspace/goals/hermes-orchestrator-experiment/hidden_files/factory-dispatcher-state.json` on June's VM. Temp file plus atomic rename. |
-| T3 scheduled task | One comment on GitHub issue [#8236](https://github.com/rjmurillo/ai-agents/issues/8236), "Factory dispatcher: state ledger". Comment id `7859077862`. |
+| T3 scheduled task | State comment `7859077862` and append-only history comments on GitHub issue [#8236](https://github.com/rjmurillo/ai-agents/issues/8236), "Factory dispatcher: state ledger". |
 
 ### Why the T3 task keeps state on GitHub, not in a file
 
-Decision (2026-12-19): the T3 task keeps its state record in one GitHub issue
-comment. Reasons:
+Decision (2026-12-19): the T3 task keeps its current state in one GitHub issue
+comment and archives finished attempts on the same issue. Reasons:
 
 - **The run checkout is not a store.** Each run starts a fresh session, and the
   task does not own the checkout it runs in. Nothing in the scheduled task
@@ -82,46 +82,70 @@ How the ledger meets the contract:
 - **One record, replaced whole.** The state is one JSON document in a fenced
   `json` block inside comment `7859077862`. A write is one `PATCH` of the
   comment body. GitHub stores the whole new body or keeps the old one, which is
-  the atomic-rename property. GitHub keeps the edit history, so every earlier
-  state stays visible.
-- **Trust check first.** The runner reads the comment and checks the writer
-  before anything else. It trusts the record only when the comment's `author`
-  and `editor` are both `rjmurillo`, the ledger issue author. A record that
-  fails this check, or that does not parse, is untrusted. The cycle is then
-  observe-only, and every write in that cycle sets `mode` to `observe-only`,
-  whatever the untrusted record said. The runner's own write resets `editor`
-  to `rjmurillo`, so an untrusted `live` must never survive into it. The issue
-  is locked, so only collaborators can comment or edit.
-- **One cycle at a time (lease).** After the trust check, the runner checks
-  `last_cycle`. When `started_at` is set, `finished_at` is null, and
-  `started_at` is less than 120 minutes old, another cycle is running: the run
-  changes nothing and ends with no message. Otherwise the runner writes the
-  lease (`last_cycle.started_at` set to now, `finished_at` null, `run` set to a
-  new random id) before it does anything else. It reads the comment again, and
-  continues only when `run` holds its own id. Before each `t3_thread_launch` it
-  reads the comment again and stops the cycle if `run` is not its own id. A
-  lease older than 120 minutes is stale, and the next cycle takes it over. The
-  last write of a cycle sets `finished_at`.
-- **Write after each launch.** In live mode the runner writes the state right
-  after each `t3_thread_launch` and each `t3_thread_send` nudge, not only at
-  body step 6. A run that fails later still leaves a record of every worker it
-  launched or nudged. The body's skip rule for issues owned by another live T3
-  thread is the second guard against a relaunch.
-- **Lost-update check.** The runner notes the comment's `updatedAt` when it
-  reads the state. Before each write, it reads `updatedAt` again. If the value
-  changed and the cycle launched nothing, it discards its write and ends; the
-  next cycle starts from the new record. If the cycle launched a worker, it
-  adds those workers to the newer record and writes that.
+  the atomic-rename property. GitHub keeps the edit history. Archive comments
+  extend the finished history without enlarging the current state indefinitely.
+- **Exclusive cycle lock.** The task runs only on the `richard-work` host.
+  Before reading or writing state, open an interactive terminal on that host
+  and run the command below. Continue only after it prints `locked`. Keep the
+  terminal open across state reads, launches, nudges, and writes. If the lock
+  is busy, unavailable, or lost, stop the cycle silently. Release it after the
+  final write by sending a newline. Process exit also releases it. Leave the
+  lock file in place so every cycle locks the same file. Set
+  `last_cycle.started_at` and a new run ID at the start, and set
+  `last_cycle.finished_at` on the final write. These fields let June verify
+  the cycle.
+- **Trust check before writes.** After acquiring the lock, read the current
+  comment. Require `rjmurillo` as author and last editor, then parse and
+  validate the state record. On a failed read, failed trust check, or invalid
+  record, end silently without writing the ledger, launching, or nudging.
+  A retry must read the existing history. The cycle never replaces unreadable
+  state with an empty record. The issue is locked, so only collaborators can
+  comment or edit.
+- **Write launch intent first.** In live mode, reserve one pick at a time.
+  Persist `pending_launch` with the issue number, reservation time and exact
+  T3 launch arguments, including a new `clientRequestId`. Confirm this write
+  before launching. After T3 returns, move the reservation into `active_workers`
+  with the returned thread ID in one state write. Record each nudge when it
+  happens. If state cannot be written, stop launching and leave the last
+  persisted reservation for recovery.
+- **Recover an interrupted launch.** Before selecting new picks in live mode,
+  reconcile a persisted `pending_launch`. Reissue the same launch arguments
+  with the saved `clientRequestId`, as T3 specifies for a lost reply. Read the
+  returned thread and check its outcome even if it already ended. If the
+  result is still unknown, preserve the reservation, count it against the
+  worker cap and end the cycle. Never mint a second request ID to recover a
+  reservation. Count each recovery call against the cycle's launch cap.
+- **Lost-update check.** Keep the last confirmed comment body and `updatedAt`.
+  Before each write, read the comment again and stop if either differs from
+  that baseline. After each successful PATCH, read the comment back. Confirm
+  the body matches the intended write and refresh both baseline values before
+  continuing. The next cycle resumes from the confirmed record and recovers
+  any pending launch. The host lock serializes runner writes. The cutover
+  procedure stops runner writes before June edits the record.
 - **Size bound.** GitHub caps a comment body at 65,536 characters. `skipped`
   holds only the latest cycle's skips; each cycle replaces it. `failures` keeps
   the 20 newest entries. `finished` keeps every `abandoned` entry and any
   `merged` entry whose issue is open or whose closure cannot be confirmed.
   It keeps `merged` entries for confirmed closed issues for 14 days. If the
   new body is still over 60,000 characters, the runner drops `merged` entries
-  for confirmed closed issues oldest first. If it still exceeds that bound,
-  the cycle launches nothing further and ends silently. A write that GitHub
-  refuses is a `gh` failure under body step 7: the run records nothing more,
-  launches nothing more, and ends with no message.
+  for confirmed closed issues oldest first. In live mode, when the current
+  state exceeds 50,000 characters, move retained finished entries to archive
+  comments of at most 30,000 characters each until the state fits. Post the
+  archive and confirm it by reading it back before pruning those entries from
+  the current comment. Keep the latest `skipped` list in current state. If the
+  current write would exceed 60,000 characters after compaction, or a required
+  GitHub read or write fails, launch nothing further and end silently.
+- **Finished history.** Archive comments contain only finished entries in a
+  fenced JSON array under the heading `Factory dispatcher finished history`.
+  The runner reads all pages of these comments on #8236 before computing queue
+  skips. Require `rjmurillo` as author and an unedited, valid body on every
+  archive comment. If any required history cannot be read or trusted, end
+  the cycle without launches or ledger writes. Combine archived and current
+  results. Repeated copies after an interrupted move count as one
+  entry. For eligibility, any verified merge counts, and the latest abandoned
+  attempt determines the abandon skip. An abandoned entry with unknown time
+  keeps the issue skipped if the runner cannot determine that a later attempt
+  superseded it.
 - **Out of every queue.** The issue is closed as not planned. All factory
   queues read open issues only, so no runner picks the ledger up as work.
   Comments and edits on a closed issue still work.
@@ -129,6 +153,9 @@ How the ledger meets the contract:
 Read and write commands:
 
 ```bash
+# Leave this command running in an interactive terminal for the entire cycle.
+flock -n -E 75 /tmp/ai-agents-factory-dispatcher-8236.lock sh -c 'printf "%s\n" locked; read -r line'
+
 # Read: author, last editor, updatedAt, and body of the state comment.
 gh api graphql -f query='query { node(id: "IC_kwDOQoWRls8AAAAB1HAC5g") {
   ... on IssueComment { author { login } editor { login } updatedAt body } } }' \
@@ -153,6 +180,7 @@ Record shape (`factory-dispatcher-state/v1`):
   "written_at": "2026-12-19T02:15:00Z",
   "last_cycle": {"run": null, "started_at": null, "finished_at": null, "milestone": null},
   "cutover": null,
+  "pending_launch": null,
   "active_workers": [],
   "observed_workers": [],
   "finished": [],
@@ -163,8 +191,9 @@ Record shape (`factory-dispatcher-state/v1`):
 ```
 
 - `mode` is `observe-only` or `live`.
+- Older records with no `pending_launch` have no outstanding reservation.
 - `written_at` is the runner's own write time. The lost-update check uses the
-  comment's `updatedAt` from GitHub, not this field.
+  confirmed comment body and `updatedAt` from GitHub.
 - `observed_workers` lists live T3 threads whose title starts with
   `Factory: issue ` that this runner did not launch (June's workers before
   cutover). An observe-only cycle counts them against the 6-worker cap and
@@ -185,7 +214,7 @@ It replaces the body's per-runner bindings with these:
 | T3 relay client `client.py call-tool --name <tool>` | The native T3 tools in the run's session: `t3_thread_read`, `t3_thread_send`, `t3_thread_launch`, `t3_thread_list` |
 | `gh` CLI working as rjmurillo | Same: `gh` on the workstation, logged in as `rjmurillo` |
 | `gh issue list ... --milestone <m> --state open` (body step 3) | The same command with `--limit 1000`. Without it `gh` returns only 30 issues, and Future held 188 open issues on 2026-12-19, so the oldest issues in a tier would never be seen. If the command returns 1000 rows, the list may be cut: record a `gh` failure and launch nothing that cycle. |
-| Queue skips (body step 3) | Also skip any issue whose number has a `merged` entry in `finished`, including merges that step 2 recorded in the current cycle. Record the skip with reason `already merged` and its PR link. A PR can merge while the issue stays open. |
+| Queue skips (body step 3) | Read current and archived finished entries for the merge and abandon skips. Also skip any issue whose number has a verified `merged` entry, including merges that step 2 recorded in the current cycle. Record the skip with reason `already merged` and its PR link. A PR can merge while the issue stays open. |
 | State file on June's VM | The state comment on issue #8236 (section State) |
 | "Report to the main chat" | The final message of the scheduled run, in the task's own thread. No report means the run ends with no message. |
 | ai-agents project id | `7060a95c-73e3-4abb-864a-2a55212cf633` |
@@ -212,10 +241,10 @@ directory merges to `origin/main`, so no run reads a missing file.
 June's local job and the T3 task run side by side until cutover. Two rules
 stop a double dispatch:
 
-1. **Observe-only until cutover.** Every T3 cycle reads the state `mode` first.
-   Any value other than `live`, or a record it cannot read, parse, or trust, makes the
-   cycle observe-only: it runs body steps 1 to 4 read-only, writes the picks it
-   would launch to `would_launch`, and calls no `t3_thread_launch` or
+1. **Observe-only until cutover.** Every T3 cycle takes the lock and validates
+   the state. If it cannot read, parse, or trust the record, it ends without
+   writing state. With a valid `observe-only` record it runs body steps 1 to 4
+   read-only, records its picks in `would_launch`, and calls no `t3_thread_launch` or
    `t3_thread_send`. Its only write is the state comment on #8236. It changes
    no other issue, PR, or thread, and it reports nothing. A scheduled cycle
    never sets `mode` to `live` itself.
@@ -229,7 +258,9 @@ Cutover steps:
    `observed_workers`, and a `would_launch` list that follows the queue order,
    skips, and caps above with her workers counted. Her own job launches first,
    so `would_launch` names the next picks, not hers.
-2. June disables her local job.
+2. June pauses the T3 task and waits for its bound thread to have no active or
+   queued run. Keep the T3 task paused and leave manual runs idle until step 4.
+   Then June disables her local job and waits for any local cycle to finish.
 3. June carries over what only her state file knows. She replaces the state
    comment (same account, same comment) with her active workers, her finished
    attempts (each abandon with its `abandoned_at`), and her skips. She sets
@@ -237,6 +268,8 @@ Cutover steps:
    to an empty list. Without the abandoned entries, the T3 task would launch an
    abandoned issue again. An abandon with no time in her file goes in without
    `abandoned_at`; the T3 task then keeps that issue skipped.
+4. June reads back the state comment to confirm `mode: live` and the imported
+   state, then re-enables the T3 task.
 
 The state comment edit in step 3 is the cutover message. A chat message to the
 task thread does not change the mode: each run starts a fresh session that
