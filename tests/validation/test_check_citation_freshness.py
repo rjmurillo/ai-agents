@@ -46,7 +46,8 @@ def test_generated_project_toolkit_artifacts_are_exempt(path: str) -> None:
 def test_rewrite_aggregate_is_a_point_in_time_record(tree: str) -> None:
     """Both receipt formats bind the raw host result, including model replies."""
     path = f"evals/{tree}/review/2026-12-19-baseline-1/aggregate-result.json"
-    assert _is_exempt_citing_file(path)
+    if not _is_exempt_citing_file(path):
+        pytest.fail(f"{path} should be exempt")
 
 
 @pytest.mark.parametrize("tree", ["agent-rewrites", "skill-rewrites"])
@@ -61,7 +62,9 @@ def test_rewrite_aggregate_is_a_point_in_time_record(tree: str) -> None:
 )
 def test_other_rewrite_files_stay_policed(tree: str, relative: str) -> None:
     """Only the aggregate at the pass level carries the recorded replies."""
-    assert not _is_exempt_citing_file(f"evals/{tree}/{relative}")
+    path = f"evals/{tree}/{relative}"
+    if _is_exempt_citing_file(path):
+        pytest.fail(f"{path} should stay policed")
 
 
 @pytest.mark.parametrize(
