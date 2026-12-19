@@ -1,7 +1,7 @@
 ---
 id: ADR-121
 status: accepted
-date: 2026-11-14
+date: 2026-12-19
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null

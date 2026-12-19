@@ -31,3 +31,9 @@
 - The analyst confirmed the Copilot build uses the parity-checked hand copy.
   Decision 2 distinguishes the shared bytes from how Copilot ships them.
 - The ADR keeps 2027-02-11 as the revisit date for host behavior.
+
+## Post-Review Correction
+
+Bugbot flagged the frontmatter date after the Decision text was updated.
+The date now records the 2026-12-19 closeout under ADR-073's last-updated
+convention. The earlier amendment dates remain in the record's headings.
