@@ -245,9 +245,10 @@ parent state, the counts per state, the declared policy, one row per gate with
 its state, reason code, scope, revision, and counts, and the subset that
 blocked. A run with only licensed `FAIL` rows has the parent state `ADVISORY`
 and exits 0. Those rows keep `FAIL`, and `advisory_count` counts them.
-`worker_pool` holds the worker count (`workers`, 0 for a serial run), the
-count of gates offered to the pool (`gates_offered`), and the names of the
-offered gates that ran in the caller instead (`gates_run_in_caller`).
+`worker_pool` holds the worker count (`workers`; 0 for a serial run, and 0
+when every offered gate ran in the caller), the count of gates offered to
+the pool (`gates_offered`), and the names of the offered gates that ran in
+the caller instead (`gates_run_in_caller`).
 
 ```bash
 uv run --frozen python scripts/validation/pre_pr.py --summary-json /tmp/pre-pr.json

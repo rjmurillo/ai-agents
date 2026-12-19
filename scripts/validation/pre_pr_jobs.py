@@ -107,7 +107,7 @@ class PoolUse:
     """
 
     def __init__(self) -> None:
-        #: Worker processes of the pool; 0 when every gate ran in this process.
+        #: The worker limit of the pool that opened; 0 when none did.
         self.workers = 0
         #: By gate name, what the pool returned for each gate offered to it.
         self.offered: _Started = {}
@@ -116,9 +116,10 @@ class PoolUse:
         """Return the ``worker_pool`` object of the summary JSON.
 
         Returns:
-            The worker count, the count of gates offered to the pool, and the
-            names of the offered gates that this process runs: the pool
-            refused the gate, or its worker had no result.
+            The worker count, 0 when every offered gate runs in this process;
+            the count of gates offered to the pool; and the names of the
+            offered gates that this process runs: the pool refused the gate,
+            or its worker had no result.
         """
         in_caller = [
             name
@@ -126,7 +127,7 @@ class PoolUse:
             if not isinstance(gate, PooledGate) or gate.ran_in_caller
         ]
         return {
-            "workers": self.workers,
+            "workers": self.workers if len(in_caller) < len(self.offered) else 0,
             "gates_offered": len(self.offered),
             "gates_run_in_caller": in_caller,
         }

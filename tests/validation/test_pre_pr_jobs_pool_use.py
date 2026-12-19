@@ -11,7 +11,8 @@ Coverage:
   whose worker had a result is counted and not named.
 - negative: a gate whose worker had no result, and a gate the pool refused,
   are named in ``gates_run_in_caller``.
-- edge: a serial run writes 0 workers and no gates; the key is absent when the
+- edge: a serial run writes 0 workers and no gates; a pool that refuses its
+  first gate writes 0 workers and names every gate; the key is absent when the
   caller of ``write_summary_json`` gives no pool use.
 """
 
@@ -19,16 +20,21 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 from concurrent.futures import Future
 from concurrent.futures.process import BrokenProcessPool
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
-from scripts.validation import pre_pr, pre_pr_report
+import pytest
+
+from scripts.validation import pre_pr, pre_pr_pool, pre_pr_report
 from scripts.validation.evidence import CheckOutcome, aggregate, pre_pr_policy
 from scripts.validation.pre_pr_pool_worker import GateRun
 from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
-from tests.validation.pre_pr_jobs_drive import REPO_ROOT, pre_pr_jobs
+from tests.validation import pre_pr_jobs_drive
+from tests.validation.pre_pr_jobs_drive import REPO_ROOT, pre_pr_jobs, pre_pr_sequence
 from tests.validation.pre_pr_pool_helpers import INLINE_VALUE, inline
 
 if TYPE_CHECKING:
@@ -36,12 +42,12 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator
     from pathlib import Path
 
-    import pytest
-
     from scripts.validation.evidence import GateResult
+    from scripts.validation.pre_pr_pool_worker import Registry
     from scripts.validation.pre_pr_state import ValidationState
 
 _SERIAL = {"workers": 0, "gates_offered": 0, "gates_run_in_caller": []}
+no_rewriters = pre_pr_jobs_drive.no_rewriters
 
 
 def _offered() -> dict[str, Callable[[], GateResult]]:
@@ -89,6 +95,41 @@ def test_a_serial_run_has_no_workers_and_no_offered_gate() -> None:
         expect_equal(started, {})
 
     expect_equal(use.summary(), _SERIAL)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="worker startup requires POSIX")
+@pytest.mark.usefixtures("no_rewriters")
+def test_a_pool_that_refuses_its_first_gate_has_no_workers_and_names_every_gate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    executor = Mock()
+    executor.submit.side_effect = RuntimeError("cannot start a worker")
+
+    @contextlib.contextmanager
+    def opened(
+        registry: Registry,
+        root: Path,
+        args: argparse.Namespace,
+        _jobs: int,
+        _state: Callable[[], pre_pr_pool.WorkerState],
+    ) -> Generator[pre_pr_pool.GatePool, None, None]:
+        yield pre_pr_pool.GatePool(executor, registry, root, args, tmp_path)
+
+    monkeypatch.setattr(pre_pr_jobs, "open_gate_pool", opened)
+    monkeypatch.setattr(os, "process_cpu_count", lambda: 8)
+    monkeypatch.setenv("SKIP_AUTOFIX", "1")
+    monkeypatch.delenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, raising=False)
+    use = pre_pr_jobs.PoolUse()
+    two_jobs = pre_pr.build_parser().parse_args(["--jobs", "2"])
+
+    with pre_pr_jobs.started_gates(REPO_ROOT, two_jobs, use=use) as started:
+        offered = list(started)
+
+    executor.submit.assert_called_once()
+    expect(len(offered) > 1, f"Expected several offered gates, got {offered}")
+    expect_equal(
+        use.summary(), {"workers": 0, "gates_offered": len(offered), "gates_run_in_caller": offered}
+    )
 
 
 def _main_with(
