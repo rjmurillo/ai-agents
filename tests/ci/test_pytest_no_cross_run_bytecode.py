@@ -18,12 +18,15 @@ tests in ``tests/test_mutation_harness.py``.
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 import yaml
 
 from tests.ci.pytest_split_workflow_helpers import WORKFLOW, workflow_jobs
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _CACHE_ACTIONS = (
     "actions/cache@",
@@ -203,6 +206,6 @@ def test_a_step_that_moves_no_data_between_runs_has_no_path_violation() -> None:
     assert _path_violations({"run": "echo hi"}) == []
 
 
-def test_the_prefix_detector_matches_an_env_mapping() -> None:
-    assert _prefix_in_env({"PYTHONPYCACHEPREFIX": "/tmp/x"})
+def test_the_prefix_detector_matches_an_env_mapping(tmp_path: Path) -> None:
+    assert _prefix_in_env({"PYTHONPYCACHEPREFIX": str(tmp_path / "x")})
     assert not _prefix_in_env({"NODE_OPTIONS": "--max-old-space-size=4096"})
