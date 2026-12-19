@@ -27,10 +27,10 @@ class TestIsGuardedPath:
             ".github/workflows/",
             "./.github/Workflows/Pytest.YML",
             ".github/actions/setup/action.yml",
-            "src/claude/skills/codeql-scan/scripts/invoke_codeql_scan.py",
-            ".claude/skills/codeql-scan/scripts/CLAUDE.md",
-            "skills/codeql-scan/scripts/invoke_codeql_scan.py",
-            "src/hermes/project-toolkit-delivery/skills/codeql-scan/scripts/x.py",
+            "src/claude/skills/security-review/scripts/codeql/invoke_codeql_scan.py",
+            ".claude/skills/security-review/scripts/codeql/CLAUDE.md",
+            "skills/security-review/scripts/codeql/invoke_codeql_scan.py",
+            "src/hermes/project-toolkit-delivery/skills/security-review/scripts/codeql/x.py",
             ".CodeQL/scripts/x.py",
             ".GitHub/Workflows/CodeQL-Analysis.yml",
             ".github\\codeql\\codeql-config.yml",
@@ -44,9 +44,9 @@ class TestIsGuardedPath:
             ".github/codeql/",
             ".github/actions",
             "./.github/Actions/",
-            "src/claude/skills/codeql-scan/scripts",
-            "src/claude/skills/codeql-scan/scripts/",
-            "skills/codeql-scan/scripts",
+            "src/claude/skills/security-review/scripts/codeql",
+            "src/claude/skills/security-review/scripts/codeql/",
+            "skills/security-review/scripts/codeql",
         ],
     )
     def test_guards_every_path_the_rules_file_lists(self, path):
@@ -64,10 +64,12 @@ class TestIsGuardedPath:
             ".github/workflow/a.yml",
             "docs/.github/workflows-notes.md",
             ".github/actionsx/a.yml",
-            "src/claude/skills/codeql-scan/SKILL.md",
-            "src/claude/skills/codeql-scan/references/a.md",
+            "src/claude/skills/security-review/SKILL.md",
+            "src/claude/skills/security-review/references/a.md",
+            "src/claude/skills/security-review/scripts/validate_threat_model.py",
             "src/claude/skills/other/scripts/codeql.py",
-            "docs/codeql-scan/scripts/a.md",
+            "src/claude/skills/codeql-scan/scripts/invoke_codeql_scan.py",
+            "docs/security-review/scripts/codeql/a.md",
             ".github/codeqlx",
             ".github/actionsx",
             "x/.codeql",
@@ -347,7 +349,7 @@ class TestSymlinks:
     def test_the_guarded_list_lives_in_named_constants(self):
         assert ".codeql" in guard.GUARDED_DIRS
         assert ".github/workflows" in guard.GUARDED_DIRS
-        assert guard.GUARDED_SCRIPT_DIR == "skills/codeql-scan/scripts"
+        assert guard.GUARDED_SCRIPT_DIR == "skills/security-review/scripts/codeql"
 
 
 BAD_NAME = os.fsdecode(b"bad-\xff-name.py")

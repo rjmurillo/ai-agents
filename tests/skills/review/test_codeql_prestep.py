@@ -75,7 +75,7 @@ class TestScannerInputGuard:
             ".github/workflows/pytest.yml",
             ".github/workflows/other.yaml",
             ".github/actions/setup/action.yml",
-            "src/claude/skills/codeql-scan/scripts/invoke_codeql_scan.py",
+            "src/claude/skills/security-review/scripts/codeql/invoke_codeql_scan.py",
         ],
     )
     def test_a_guarded_change_skips_and_reads_nothing_from_tier1(self, repo, monkeypatch, path):

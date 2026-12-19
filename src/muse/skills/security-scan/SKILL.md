@@ -65,13 +65,13 @@ Use the security-detection procedure of **review** (`resources/security-detectio
 - Determining if a file needs security review (path-based routing)
 - Triggering security agent involvement based on file types
 
-Use **codeql-scan** instead when:
+Use the CodeQL scan of **security-review** instead when:
 
 - Running comprehensive SAST analysis (30-60s full scan)
 - Need deep data flow analysis beyond pattern matching
 - CI pipeline integration requiring SARIF output
 
-Use **threat-modeling** instead when:
+Use the threat model of **security-review** instead when:
 
 - Performing design-level security analysis
 - Creating STRIDE threat matrices
@@ -222,7 +222,7 @@ Recommended workflow order:
 
 1. review (security-detection procedure): Identify if security-relevant files changed
 2. security-scan: Scan code content for CWE patterns (THIS SKILL)
-3. codeql-scan: Full SAST analysis (if security-scan finds issues or high-risk files)
+3. security-review CodeQL scan: Full SAST analysis (if security-scan finds issues or high-risk files)
 4. security agent: Deep review of flagged vulnerabilities
 
 ---
@@ -270,7 +270,7 @@ Recommended workflow order:
 | Ignoring MEDIUM severity | Can escalate to exploitable | Review all findings, document accepted risks |
 | Only scanning changed files | Misses vulnerabilities in dependencies | Periodic full directory scans |
 | Suppressing without documentation | Loses context for future audits | Document suppressions in code comments |
-| Using this instead of codeql-scan for SAST | Pattern matching misses data flow issues | Use both: this for quick feedback, CodeQL for deep analysis |
+| Using this instead of a CodeQL scan for SAST | Pattern matching misses data flow issues | Use both: this for quick feedback, CodeQL for deep analysis |
 
 ---
 
@@ -304,8 +304,7 @@ After running security scan:
 | Skill | Relationship |
 |-------|--------------|
 | `review` (security-detection procedure) | Detects which files need review (path-based routing) |
-| `codeql-scan` | Full SAST analysis (heavyweight, CI-focused) |
-| `threat-modeling` | Design-level STRIDE analysis |
+| `security-review` | CodeQL scan: full SAST analysis (heavyweight, CI-focused). Threat model: design-level STRIDE analysis |
 | `analyze` | General code analysis with security focus option |
 
 ---
@@ -328,7 +327,7 @@ Load a file only when its condition holds. The scanner runs without any of them.
 
 `references/threat-model-template.md` is the short template the `security` agent uses
 for its `TM-NNN` reports; the scanner does not read it. For a full STRIDE workflow use
-the template the `threat-modeling` skill ships under `templates/`.
+the template the `security-review` skill ships under `templates/`.
 
 ---
 

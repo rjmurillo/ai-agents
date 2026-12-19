@@ -1,0 +1,32 @@
+[
+ {
+  "id": "held2:threat-1",
+  "skill": "security-review",
+  "kind": "held-out",
+  "query": "Before we build the partner API gateway, list the ways an attacker could abuse it and which mitigations to do first."
+ },
+ {
+  "id": "held2:threat-2",
+  "skill": "security-review",
+  "kind": "held-out",
+  "query": "Map spoofing, tampering, and elevation-of-privilege risks across the components of our CI runner fleet and rate each one."
+ },
+ {
+  "id": "held2:codeql-1",
+  "skill": "security-review",
+  "kind": "held-out",
+  "query": "Set up a static analysis pass over our Python package that writes SARIF so we can upload it to code scanning."
+ },
+ {
+  "id": "held2:codeql-2",
+  "skill": "security-review",
+  "kind": "held-out",
+  "query": "Run the CodeQL query suites against the workflow YAML files and tell me which alerts are new."
+ },
+ {
+  "id": "held2:ctrl-scan-1",
+  "skill": "security-scan",
+  "kind": "held-out",
+  "query": "Check the bash scripts in tools/ for places where untrusted input reaches eval or backticks."
+ }
+]

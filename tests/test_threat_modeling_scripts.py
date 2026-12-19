@@ -16,7 +16,7 @@ import pytest
 
 # Import the modules under test
 sys.path.insert(
-    0, str(Path(__file__).parents[1] / ".claude" / "skills" / "threat-modeling" / "scripts")
+    0, str(Path(__file__).parents[1] / ".claude" / "skills" / "security-review" / "scripts")
 )
 
 from generate_mitigation_roadmap import (
@@ -194,7 +194,7 @@ class TestGenerateThreatMatrixCLI:
             Path(__file__).parents[1]
             / ".claude"
             / "skills"
-            / "threat-modeling"
+            / "security-review"
             / "scripts"
             / "generate_threat_matrix.py"
         )
@@ -671,7 +671,7 @@ class TestGenerateMitigationRoadmapCLI:
             Path(__file__).parents[1]
             / ".claude"
             / "skills"
-            / "threat-modeling"
+            / "security-review"
             / "scripts"
             / "generate_mitigation_roadmap.py"
         )
@@ -1020,7 +1020,7 @@ class TestValidateThreatModelCLI:
             Path(__file__).parents[1]
             / ".claude"
             / "skills"
-            / "threat-modeling"
+            / "security-review"
             / "scripts"
             / "validate_threat_model.py"
         )

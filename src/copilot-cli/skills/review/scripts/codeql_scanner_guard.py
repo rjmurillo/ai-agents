@@ -18,7 +18,7 @@ Guarded paths (the rules file's list; ``GUARDED_*`` below is the single copy):
 * every file under ``.github/workflows/``, ``.yml`` and ``.yaml`` alike (any workflow can
   upload SARIF; debate log 4)
 * ``.github/actions/**`` (composite actions the workflow calls)
-* the ``codeql-scan`` skill scripts, in any tree that carries them
+* the CodeQL scan scripts of the ``security-review`` skill, in any tree that carries them
   (``.claude/skills/``, ``src/*/skills/``, a vendored ``skills/``)
 
 A changed symlink is guarded when its name is guarded or its resolved target is. A
@@ -44,17 +44,17 @@ GIT_TIMEOUT_SECONDS = 20
 
 #: The guarded paths, in one place. Directories match the directory entry itself and
 #: everything under it. ``GUARDED_SCRIPT_DIR`` matches under any parent (every tree that
-#: carries the ``codeql-scan`` skill). Change the guard here, nowhere else.
+#: carries the ``security-review`` skill). Change the guard here, nowhere else.
 #: ``GUARDED_SCRIPT_DIR`` is joined from parts because it is a path in the diff under
 #: review, not a file this skill reads. As one literal it reads as a path into another
 #: skill, and the Hermes pack check then refuses to ship ``review`` in a pack that does
-#: not hold ``codeql-scan`` (ADR-115 Decision 6).
+#: not hold ``security-review`` (ADR-115 Decision 6).
 GUARDED_DIRS = (".codeql", ".github/codeql", ".github/workflows", ".github/actions")
-GUARDED_SCRIPT_DIR = posixpath.join("skills", "codeql-scan", "scripts")
+GUARDED_SCRIPT_DIR = posixpath.join("skills", "security-review", "scripts", "codeql")
 SYMLINK_MODE = "120000"
 
-#: CodeQL language names the ``codeql-scan`` wrapper accepts (``--languages`` choices
-#: in ``codeql-scan/scripts/invoke_codeql_scan.py``) mapped from diff file types.
+#: CodeQL language names the CodeQL scan wrapper accepts (``--languages`` choices
+#: in ``security-review/scripts/codeql/invoke_codeql_scan.py``) mapped from diff file types.
 _PYTHON_SUFFIXES = (".py",)
 _ACTIONS_DIR = ".github/workflows/"
 _ACTIONS_SUFFIXES = (".yml", ".yaml")

@@ -96,7 +96,7 @@ silence a reference you should have fixed.
 The two `templates/` patterns are deliberately narrow. Do not widen them to a bare `templates/`. The directory name is overloaded three ways, and only the first is a defect:
 
 - `templates/agents/` (partials included), `templates/platforms/`. Upstream-only. Never present inside a plugin root.
-- A bundled `templates/` directory inside a skill, for example `.claude/skills/threat-modeling/templates/threat-model-template.md`. Ships with the plugin and resolves fine.
+- A bundled `templates/` directory inside a skill, for example `.claude/skills/security-review/templates/threat-model-template.md`. Ships with the plugin and resolves fine.
 - A framework convention in prose, for example Flask's `templates/` named in a project-detection table. Not a path anyone resolves.
 
 `assets/templates/` under a skill compounds it: a pattern matching the bare substring would flag shipped files such as `.claude/skills/technical-writing/assets/templates/API.template.md`.

@@ -1,0 +1,32 @@
+[
+ {
+  "id": "held4:threat-1",
+  "skill": "security-review",
+  "kind": "held-out",
+  "query": "Our billing service is getting a public webhook endpoint. Enumerate the threats per component and propose a control for each."
+ },
+ {
+  "id": "held4:threat-2",
+  "skill": "security-review",
+  "kind": "held-out",
+  "query": "Do a threat analysis of the plugin marketplace sync job: who could tamper with packages, and what should we harden first?"
+ },
+ {
+  "id": "held4:codeql-1",
+  "skill": "security-review",
+  "kind": "held-out",
+  "query": "Kick off a CodeQL scan of the repo's Python and Actions code and summarize the SARIF findings by severity."
+ },
+ {
+  "id": "held4:codeql-2",
+  "skill": "security-review",
+  "kind": "held-out",
+  "query": "Analyze the codebase with CodeQL using the cached database and list any high severity alerts."
+ },
+ {
+  "id": "held4:ctrl-scan-1",
+  "skill": "security-scan",
+  "kind": "held-out",
+  "query": "Find subprocess calls with shell=True in our Python tools that take user-supplied arguments."
+ }
+]

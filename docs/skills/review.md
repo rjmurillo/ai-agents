@@ -462,7 +462,7 @@ Cost: `pr-quality` ran under a read-only `allowed-tools` list of five git comman
 | Codex | Yes |
 | Cursor | Yes |
 | Muse | Yes |
-| Hermes | Yes, in the delivery pack since 2026-12-15. Six axis prompts name reading lists in `decision-critic`, `chestertons-fence`, and `observability`; the reviewer skips a list when the knowledge or quality pack that holds it is not installed. The guarded local CodeQL scan reports `SKIPPED` on Hermes, also when the quality pack is installed: `codeql-scan` ships in the quality pack, and `review` looks for it in its own pack only. |
+| Hermes | Yes, in the delivery pack since 2026-12-15. Six axis prompts name reading lists in `decision-critic`, `chestertons-fence`, and `observability`; the reviewer skips a list when the knowledge or quality pack that holds it is not installed. The guarded local CodeQL scan reports `SKIPPED` even with the quality pack installed. The wrapper ships with `security-review` in quality, and `review` looks for it only in delivery. |
 
 ## Related
 

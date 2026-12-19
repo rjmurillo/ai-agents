@@ -209,16 +209,16 @@ Absence of the file does not block `/spec`; the tally is review-only data for th
    - `.project-toolkit/specs/tasks/TASK-NNN-{slug}.md`
    The full PRD must be passed as input so the procedure does not re-ask questions the interview already answered. Acceptance criteria use EARS syntax (`WHEN ... THE SYSTEM SHALL ... SO THAT ...`). The procedure validates every emitted file with `validate_spec_frontmatter.py` and does not report completion until it exits 0; this closes the frontmatter enum drift the validator was added to catch.
 
-   #### Step 6 Security section (threat-modeling)
+   #### Step 6 Security section (threat model)
 
-   Do not hand-wave the PRD's Security section. Invoke `skill: "threat-modeling"` and map its structured output into the section. The skill runs the OWASP Four-Question Framework by default (STRIDE is an acceptable substitute when the team prefers it). It produces:
+   Do not hand-wave the PRD's Security section. Invoke `skill: "security-review"` for its threat model and map its structured output into the section. The skill runs the OWASP Four-Question Framework by default (STRIDE is an acceptable substitute when the team prefers it). It produces:
 
    - Identified threats (each named, not "consider security implications").
    - Trust boundaries (each named).
    - Abuse cases (each named).
    - Recommended mitigations, each mapped to an acceptance criterion.
 
-   That structured output replaces the Security subsection prose. **Tier-gating**: threat modeling is mandatory at Tier 3+ (where an ADR or design doc is also produced). Tier 1-2 specs may skip it with an explicit "no security surface" justification recorded in the Security section; most Tier 1-2 specs are CRUD or pure UI, and over-applying threat modeling there produces noise. **Halt condition**: `threat-modeling` returns "no threats identified" for a spec that touches shared infrastructure; flag for analyst review (suspicious; most specs touching shared infra have at least one threat).
+   That structured output replaces the Security subsection prose. **Tier-gating**: threat modeling is mandatory at Tier 3+ (where an ADR or design doc is also produced). Tier 1-2 specs may skip it with an explicit "no security surface" justification recorded in the Security section; most Tier 1-2 specs are CRUD or pure UI, and over-applying threat modeling there produces noise. **Halt condition**: the `security-review` threat model returns "no threats identified" for a spec that touches shared infrastructure; flag for analyst review (suspicious; most specs touching shared infra have at least one threat).
 
    #### Step 6 Observability section (slo-designer)
 

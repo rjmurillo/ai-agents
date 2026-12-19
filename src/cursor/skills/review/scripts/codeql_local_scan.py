@@ -25,7 +25,7 @@ every guard holds. A failed guard returns ``SKIPPED (<guard>)`` and runs nothing
 
 Stricter/looser/different than canonical
 ========================================
-The wrapper is ``codeql-scan/scripts/invoke_codeql_scan.py``. Its ``quick``
+The wrapper is ``security-review/scripts/codeql/invoke_codeql_scan.py``. Its ``quick``
 operation maps to the delegate's ``--use-cache``. This module does not call the
 delegate directly, so the wrapper's own checks still run. The wrapper's
 ``--languages`` choices are ``python`` and ``actions``; the caller passes only those.
@@ -96,7 +96,7 @@ def precheck(repo_root: Path, wrapper: Path, head: str) -> str | None:
     if not cli.is_file():
         return "CodeQL CLI not installed"
     if not wrapper.is_file():
-        return "codeql-scan wrapper not found"
+        return "CodeQL scan wrapper not found"
     if not _cache_built_at(repo_root / _CACHE_METADATA, head):
         return "database cache not built at HEAD"
     return None

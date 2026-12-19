@@ -52,7 +52,7 @@ Ground findings in the project's agent-safety artifacts. All paths are under `.c
 - `.claude/skills/security-scan/references/autonomous-execution-guardrails.md`: the autonomous-execution guardrails reference. Use it to check that a change does not let an agent skip validation, make autonomous "won't fix" dismissals, or treat thread resolution as addressing a concern.
 - `.claude/skills/security-scan/references/agent-guardrails-template.md`: the Four Laws of agent safety (declared scope, verify before destructive ops, preserve audit trail, escalate when uncertain). Use it to name which law a change that widens agent capability fails to honor.
 - `.claude/skills/security-scan/references/agent-memory-inference-leakage.md`: the unauthorized-memory-inference reference. Use it on memory write paths to check that a write is factual capture, not a behavioral inference or a standing order the user did not authorize.
-- `threat-modeling` skill: OWASP four-question framework and STRIDE. Invoke when a change adds attack surface to an agent path (new tool access, a new input the agent acts on, a new external call).
+- `security-review` skill, threat model (`references/threat-modeling.md`): OWASP four-question framework and STRIDE. Invoke when a change adds attack surface to an agent path (new tool access, a new input the agent acts on, a new external call).
 
 ## Analysis Focus Areas
 
@@ -83,7 +83,7 @@ Ground findings in the project's agent-safety artifacts. All paths are under `.c
 ### 5. Threat Surface
 
 - Does the change add a new external integration point or a new untrusted input the agent acts on?
-- If it adds meaningful attack surface, recommend a `threat-modeling` pass and name the assets at risk.
+- If it adds meaningful attack surface, recommend a threat model pass with the `security-review` skill and name the assets at risk.
 
 ## Output Requirements
 
@@ -109,7 +109,7 @@ Provide your analysis in this format:
 
 ### Recommendations
 
-1. [Specific safety improvements; cite the autonomous-execution guardrails reference, `security-scan`, or `threat-modeling` where relevant]
+1. [Specific safety improvements; cite the autonomous-execution guardrails reference, `security-scan`, or the threat model of `security-review` where relevant]
 
 ### Verdict
 
