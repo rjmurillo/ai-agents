@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pytest
 
 from scripts.validation.evidence import EvidenceState, pre_pr_policy
-from scripts.validation.pre_pr import validate_skill_reference_review
+from scripts.validation.pre_pr_sequence import validate_skill_reference_review
 from tests.validation.doc_date_drift_helpers import commit_head, make_repo, write_files
 
 if TYPE_CHECKING:
@@ -72,6 +72,8 @@ def test_only_overdue_calendar_frontmatter_in_canonical_references_warns(
             REFERENCE + "future.md": "---\nreview-by: 2026-12-20\n---\n",
             REFERENCE + "impossible.md": "---\nreview-by: 2026-02-30\n---\n",
             REFERENCE + "explicit-timestamp.md": "---\nreview-by: !!timestamp 2026-12\n---\n",
+            REFERENCE + "explicit-bool.md": "---\nreview-by: !!bool invalid\n---\n",
+            REFERENCE + "explicit-int.md": "---\nreview-by: !!int ''\n---\n",
             REFERENCE + "null.md": "---\nreview-by: null\n---\n",
             REFERENCE + "body.md": "# Reference\n\nreview-by: 2026-12-18\n",
             "src/copilot-cli/skills/example/references/mirror.md": OVERDUE,
@@ -82,7 +84,7 @@ def test_only_overdue_calendar_frontmatter_in_canonical_references_warns(
 
     outcome = validate_skill_reference_review(root, today=TODAY)
 
-    _expect_outcome(outcome, EvidenceState.FAIL, examined=7)
+    _expect_outcome(outcome, EvidenceState.FAIL, examined=9)
     _expect_warnings(capsys.readouterr().out, quoted)
 
 

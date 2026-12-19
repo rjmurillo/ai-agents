@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import yaml
 from checks_common import resolve_default_base_ref
 
-from scripts.hook_utilities.frontmatter_block import parse_frontmatter
+from scripts.hook_utilities.frontmatter_block import split_frontmatter
 from scripts.validation.evidence import (
     REASON_ADVISORY_FINDINGS,
     REASON_BASE_REF_UNRESOLVED,
@@ -25,18 +25,39 @@ _VALIDATOR = "validate_skill_reference_review"
 _SCOPE = "changed canonical skill references"
 _REFERENCES = ":(glob)src/claude/skills/*/references/**/*.md"
 _CALENDAR_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_DATE_TAGS = {"tag:yaml.org,2002:str", "tag:yaml.org,2002:timestamp"}
+
+
+def _review_date_scalar(content: str) -> str:
+    frontmatter = split_frontmatter(content)
+    if not frontmatter.found:
+        return ""
+    # Read YAML nodes so malformed typed scalars cannot raise during construction.
+    try:
+        metadata = yaml.compose(frontmatter.raw, Loader=yaml.SafeLoader)
+    except (yaml.YAMLError, RecursionError):
+        return ""
+    entries = metadata.value if isinstance(metadata, yaml.MappingNode) else ()
+    values = [
+        value
+        for key, value in entries
+        if isinstance(key, yaml.ScalarNode) and key.value == "review-by"
+    ]
+    match values:
+        case [yaml.ScalarNode(tag=tag, value=str(value))] if tag in _DATE_TAGS:
+            return value
+        case _:
+            return ""
 
 
 def _review_date(content: str) -> date | None:
-    try:
-        metadata = parse_frontmatter(content, yaml).metadata
-        value = metadata.get("review-by") if metadata else None
-        if isinstance(value, str) and _CALENDAR_DATE.fullmatch(value):
-            value = date.fromisoformat(value)
-    except (AttributeError, ValueError):
-        # PyYAML can raise AttributeError for a malformed explicit timestamp tag.
+    value = _review_date_scalar(content)
+    if not _CALENDAR_DATE.fullmatch(value):
         return None
-    return value if isinstance(value, date) and not isinstance(value, datetime) else None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
 
 
 def validate_skill_reference_review(repo_root: Path, *, today: date | None = None) -> CheckOutcome:

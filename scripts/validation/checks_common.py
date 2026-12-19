@@ -446,11 +446,7 @@ def _run_build_script_gate(
     script_name: str,
     gate_label: str,
 ) -> bool:
-    """Run a build script gate with standard error handling.
-
-    Shared helper for gates that wrap a ``build/scripts/`` Python validator
-    with the same pattern: check existence, resolve base ref, invoke with
-    ``--base``, print output, and return success/failure.
+    """Run a Python build validator with the resolved ``--base`` and print its output.
 
     Args:
         repo_root: Repository root path.
