@@ -37,6 +37,7 @@ from check_promotion_exceptions import validate_promotion_exceptions
 from check_push_lock_paths import validate_push_lock_paths
 from check_required_context_conditions import validate_required_context_conditions
 from check_serena_memory_worktree_scope import validate_serena_memory_worktree_scope
+from check_skill_reference_review import validate_skill_reference_review
 from check_skill_shell_placeholders import validate_skill_shell_placeholders
 from check_skill_tree_layout import validate_skill_tree_layout
 from check_skill_trigger_resolution import validate_skill_trigger_resolution
@@ -138,6 +139,7 @@ __all__ = [
     "validate_agent_skill_docs",
     "validate_agent_skill_doc_review",
     "validate_skill_page_freshness",
+    "validate_skill_reference_review",
     "validate_template_repo_refs",
     "validate_tmp_worktrees",
     "validate_traceability",
