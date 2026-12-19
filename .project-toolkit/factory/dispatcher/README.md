@@ -31,13 +31,17 @@ label, which the friction judge sets from measured cost.
 The state record holds four things:
 
 1. Active workers: issue number, thread id, launch time, and PR number when
-   known.
-2. Finished attempts: issue number, outcome (`merged` or `abandoned`), and
-   evidence links. An abandoned entry also stores `abandoned_at` (UTC). The
-   skip rule "body has not changed since the abandon" reads the issue's
-   `lastEditedAt` (GitHub GraphQL, the last edit of the issue body). The body
-   changed when `lastEditedAt` is later than `abandoned_at`. A null
-   `lastEditedAt` means the body was never edited.
+   known. A worker entry also stores `nudged_at` once body step 2 nudges it,
+   so the next cycle knows the one nudge is spent.
+2. Finished attempts: issue number, outcome (`merged`, `abandoned`, or
+   `stalled`), and evidence links. An abandoned entry also stores
+   `abandoned_at` (UTC). The skip rule "body has not changed since the abandon"
+   reads the issue's `lastEditedAt` (GitHub GraphQL, the last edit of the issue
+   body). The body changed when `lastEditedAt` is later than `abandoned_at`. A
+   null `lastEditedAt` means the body was never edited. An abandoned entry
+   with no `abandoned_at` stays skipped, with the reason "abandon time
+   unknown", because the runner cannot prove the body changed. A `stalled`
+   entry frees the slot; the body does not skip a stalled issue.
 3. Skipped issues, each with its reason.
 4. Failures: the source (`gh` or `t3`), the time, and the error line.
 
@@ -80,27 +84,34 @@ How the ledger meets the contract:
   comment body. GitHub stores the whole new body or keeps the old one, which is
   the atomic-rename property. GitHub keeps the edit history, so every earlier
   state stays visible.
-- **One cycle at a time (lease).** Right after it reads the state, the runner
-  checks `last_cycle`. When `started_at` is set, `finished_at` is null, and
-  `started_at` is less than 25 minutes old, another cycle is running: the run
+- **Trust check first.** The runner reads the comment and checks the writer
+  before anything else. It trusts the record only when the comment's `author`
+  and `editor` are both `rjmurillo`, the ledger issue author. A record that
+  fails this check, or that does not parse, is untrusted. The cycle is then
+  observe-only, and every write in that cycle sets `mode` to `observe-only`,
+  whatever the untrusted record said. The runner's own write resets `editor`
+  to `rjmurillo`, so an untrusted `live` must never survive into it. The issue
+  is locked, so only collaborators can comment or edit.
+- **One cycle at a time (lease).** After the trust check, the runner checks
+  `last_cycle`. When `started_at` is set, `finished_at` is null, and
+  `started_at` is less than 120 minutes old, another cycle is running: the run
   changes nothing and ends with no message. Otherwise the runner writes the
   lease (`last_cycle.started_at` set to now, `finished_at` null, `run` set to a
   new random id) before it does anything else. It reads the comment again, and
-  continues only when `run` holds its own id. A lease older than 25 minutes is
-  stale, and the next cycle takes it over.
+  continues only when `run` holds its own id. Before each `t3_thread_launch` it
+  reads the comment again and stops the cycle if `run` is not its own id. A
+  lease older than 120 minutes is stale, and the next cycle takes it over. The
+  last write of a cycle sets `finished_at`.
 - **Write after each launch.** In live mode the runner writes the state right
-  after each `t3_thread_launch`, not only at body step 6. A run that fails
-  later still leaves a record of every worker it launched. The body's skip rule for issues owned by
-  another live T3 thread is the second guard against a relaunch.
+  after each `t3_thread_launch` and each `t3_thread_send` nudge, not only at
+  body step 6. A run that fails later still leaves a record of every worker it
+  launched or nudged. The body's skip rule for issues owned by another live T3
+  thread is the second guard against a relaunch.
 - **Lost-update check.** The runner notes the comment's `updatedAt` when it
   reads the state. Before each write, it reads `updatedAt` again. If the value
   changed and the cycle launched nothing, it discards its write and ends; the
   next cycle starts from the new record. If the cycle launched a worker, it
   adds those workers to the newer record and writes that.
-- **Trusted writer only.** The runner uses the record only when the comment's
-  `author` and `editor` are both `rjmurillo`, the ledger issue author. Any other
-  author or editor makes the record unreadable, which forces observe-only. The
-  issue is locked, so only collaborators can comment.
 - **Size bound.** GitHub caps a comment body at 65,536 characters. `skipped`
   holds only the latest cycle's skips; each cycle replaces it. `failures` keeps
   the 20 newest entries. `finished` keeps every `abandoned` entry and the
@@ -153,17 +164,18 @@ Record shape (`factory-dispatcher-state/v1`):
   comment's `updatedAt` from GitHub, not this field.
 - `observed_workers` lists live T3 threads whose title starts with
   `Factory: issue ` that this runner did not launch (June's workers before
-  cutover). An observe-only cycle counts them against the 6-worker cap, so its
-  `would_launch` matches what a live cycle would launch.
+  cutover). An observe-only cycle counts them against the 6-worker cap and
+  skips their issues, so its `would_launch` is what a live cycle would launch
+  next.
 - `would_launch` lists the picks an observe-only cycle would launch, with issue
   number, title, milestone, and priority tier.
 - `cutover` records who lifted observe-only and when.
 
 ## T3 runner bindings
 
-The T3 scheduled task reads `dispatcher.md` from `origin/main` with
-`git show origin/main:.project-toolkit/factory/dispatcher/dispatcher.md` at the
-start of every cycle. It replaces the body's per-runner bindings with these:
+The T3 scheduled task reads `dispatcher.md` and this whole README from
+`origin/main` with `git show origin/main:<path>` at the start of every cycle.
+It replaces the body's per-runner bindings with these:
 
 | Body names | T3 task uses |
 |---|---|
@@ -196,7 +208,7 @@ June's local job and the T3 task run side by side until cutover. Two rules
 stop a double dispatch:
 
 1. **Observe-only until cutover.** Every T3 cycle reads the state `mode` first.
-   Any value other than `live`, or a record it cannot read or parse, makes the
+   Any value other than `live`, or a record it cannot read, parse, or trust, makes the
    cycle observe-only: it runs body steps 1 to 4 read-only, writes the picks it
    would launch to `would_launch`, and calls no `t3_thread_launch` or
    `t3_thread_send`. Its only write is the state comment on #8236. It changes
@@ -209,18 +221,21 @@ Cutover steps:
 
 1. June reads the state comment on #8236. A clean cycle has `last_cycle` with
    both times set, no new entry in `failures`, her live workers in
-   `observed_workers`, and a `would_launch` list that matches what her own job
-   picks for the same queue under the order and caps above.
+   `observed_workers`, and a `would_launch` list that follows the queue order,
+   skips, and caps above with her workers counted. Her own job launches first,
+   so `would_launch` names the next picks, not hers.
 2. June disables her local job.
 3. June carries over what only her state file knows. She replaces the state
    comment (same account, same comment) with her active workers, her finished
    attempts (each abandon with its `abandoned_at`), and her skips. She sets
    `mode` to `live`, `cutover` to her name and the time, and `observed_workers`
    to an empty list. Without the abandoned entries, the T3 task would launch an
-   abandoned issue again.
-4. If June sends the cutover as a message to the task thread instead, the turn
-   that receives it does step 3 for her from the state file content she
-   includes, then replies with the new record.
+   abandoned issue again. An abandon with no time in her file goes in without
+   `abandoned_at`; the T3 task then keeps that issue skipped.
+
+The state comment edit in step 3 is the cutover message. A chat message to the
+task thread does not change the mode: each run starts a fresh session that
+cannot prove who sent a message, and the mode lives only in the state record.
 
 The next T3 cycle reads `mode: live` and runs the full body, including
 launches and the reporting rule.
