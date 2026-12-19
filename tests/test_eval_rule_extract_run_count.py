@@ -1,5 +1,6 @@
 """Black-box eval for the rule extraction run floor (issue #7683)."""
 
+import errno
 import json
 import sys
 from pathlib import Path
@@ -10,6 +11,8 @@ from scripts.run_with_receipt_child import run_child
 
 _OPTIMIZER = Path(__file__).resolve().parents[1] / "scripts/eval/optimize-artifact.py"
 _EXIT_CONFIG = 2
+_LINK_UNAVAILABLE_ERRNOS = {errno.ENOSYS, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EXDEV}
+_LINK_UNAVAILABLE_WINERRORS = {1, 50, 1314}  # Invalid function, unsupported, privilege not held.
 
 
 @pytest.fixture
@@ -111,6 +114,13 @@ def test_extract_refuses_an_alias_of_the_same_report(reports, tmp_path, link_met
     try:
         getattr(alias, link_method)(reports["bare"])
     except (NotImplementedError, PermissionError) as exc:
+        pytest.skip(f"{link_method} unavailable: {exc}")
+    except OSError as exc:
+        if (
+            exc.errno not in _LINK_UNAVAILABLE_ERRNOS
+            and getattr(exc, "winerror", None) not in _LINK_UNAVAILABLE_WINERRORS
+        ):
+            raise
         pytest.skip(f"{link_method} unavailable: {exc}")
 
     code, stdout = _extract([reports["bare"], alias])
