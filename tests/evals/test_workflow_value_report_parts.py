@@ -248,7 +248,7 @@ def test_an_interrupted_replacement_withholds_the_index_and_recovers_stale_parts
     verify(not report.exists())
     wv_report_publish.publish(tmp_path, {"report.md": "withheld"})
     verify_equal(list(tmp_path.iterdir()), [report])
-    verify_equal(report.read_text(encoding="utf-8").splitlines()[-1], "withheld")
+    verify_equal(report.read_text(encoding="utf-8").splitlines()[0], "withheld")
 
 
 def test_report_prose_does_not_mark_other_files_for_removal(tmp_path: Path) -> None:

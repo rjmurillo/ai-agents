@@ -17,7 +17,7 @@ from .forge import proc
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Generator, Sequence
     from pathlib import Path
 
     from .wv_run_plan import Slot
@@ -43,7 +43,7 @@ class CompletedRunError(OSError):
 
 
 @contextmanager
-def _services(launch: wv_arms.Launch) -> Iterator[None]:
+def _services(launch: wv_arms.Launch) -> Generator[None]:
     try:
         with wv_relay.serve(launch.relay), wv_forge_server.serve(launch.forge):
             yield

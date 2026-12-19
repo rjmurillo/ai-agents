@@ -49,7 +49,11 @@ def load_records(runs: Path) -> list[tuple[Path, Doc]]:
 
 
 def row_protocol_problems(label: str, rows: list[Doc], expected: str, cfg: Doc) -> list[str]:
-    """Check one protocol identity across the rows, including the older report format."""
+    """Check one protocol identity across the rows, including older report formats.
+
+    Returns:
+        A diagnostic for missing or mismatched hashes, or an empty list.
+    """
     required = wv_freeze.ROW_PROTOCOL_BINDING in (cfg.get("frozen") or {})
     if not required and not any(row.get("protocol_sha256") for row in rows):
         return []

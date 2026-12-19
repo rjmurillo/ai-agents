@@ -209,6 +209,7 @@ def test_build_row_keeps_an_empty_void_and_fault_as_they_are(tmp_path: Path) -> 
 
 
 def _scored(**over: Json) -> Doc:
+    served = [] if over.get("harness") == "codex" else [MODEL]
     base: Doc = {
         "run_id": "r",
         "harness": "claude",
@@ -220,7 +221,7 @@ def _scored(**over: Json) -> Doc:
         "void": None,
         "requested_model": MODEL,
         "checks": {"c": True},
-        "facts": {"session": "s-r", "served_models": [MODEL], "error": None},
+        "facts": {"session": "s-r", "served_models": served, "error": None},
         "observation": {"deliverable": "text"},
     }
     return {**base, **over}
@@ -232,7 +233,7 @@ def _confirm(tmp_path: Path, record: Doc, entry: Json) -> tuple[list[str], Doc]:
     path = folder / "record.json"
     path.write_text(json.dumps(record), encoding="utf-8")
     served: Doc = {"s-r": entry} if entry is not None else {}
-    changed = pipe.confirm_models(tmp_path / "runs", served)
+    changed = pipe.confirm_models(tmp_path / "runs", served, finalize_missing=True)
     return changed, json.loads(path.read_text(encoding="utf-8"))
 
 

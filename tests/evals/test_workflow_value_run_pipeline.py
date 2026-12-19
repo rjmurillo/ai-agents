@@ -54,7 +54,7 @@ def test_confirm_models_voids_foreign_and_unconfirmed_records(tmp_path: Path) ->
         "th-f": [CODEX, "gpt-5"],
     }
     served |= {"th-g": {"models": [MODEL], "tokens": 77}, "th-h": [MODEL, "gpt-5"]}
-    verify_equal(pipe.confirm_models(runs, served), ["b", "c", "f", "h"])
+    verify_equal(pipe.confirm_models(runs, served, finalize_missing=True), ["b", "c", "f", "h"])
     got = {
         p.name: json.loads((p / "record.json").read_text(encoding="utf-8")) for p in runs.iterdir()
     }

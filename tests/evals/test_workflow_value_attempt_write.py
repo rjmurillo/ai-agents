@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from contextlib import contextmanager
+from contextlib import ExitStack
 from typing import TYPE_CHECKING
 
 import pytest
@@ -19,7 +19,6 @@ from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
     from pathlib import Path
 
     from evals.workflow_value.wv_types import Json
@@ -141,11 +140,14 @@ def test_failure_after_completion_preserves_the_process_state(
             (folder / "stderr.txt").mkdir()
         return CommandResult(["x"], 7, "", "")
 
-    @contextmanager
-    def teardown(_forge: Json) -> Iterator[None]:
-        yield
+    def fail_cleanup() -> None:
         msg = "forge cleanup failed"
         raise OSError(msg)
+
+    def teardown(_forge: Json) -> ExitStack:
+        cleanup = ExitStack()
+        cleanup.callback(fail_cleanup)
+        return cleanup
 
     def execute(*args: Json) -> Execution:
         with monkeypatch.context() as patch:

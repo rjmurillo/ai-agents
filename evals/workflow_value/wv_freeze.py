@@ -4,8 +4,7 @@ A scored run depends on the task set and rubric (`tasks.json`), the registered
 splits (`splits.json`), the fixtures, and the code that builds the arms, runs,
 observes, checks, judges, and scores. `manifest` hashes each of those files.
 The freeze commit writes that manifest into `protocol.json` under `frozen`.
-From then on `problems` names each file that differs from it, the runner
-refuses to start when one does, and a test checks it at every commit.
+The runner and a test reject files that differ from the frozen manifest.
 
 Outside the freeze, on purpose: the files in `UNFROZEN` only render scored
 rows or produce no scored row. The command runner is `forge/runner.py`, a
@@ -13,9 +12,7 @@ file of the manifest, so the manifest covers the code of every process start.
 The lean arm is built by `scripts/build_lean_plugin.py`, which the manifest does
 not cover. The freeze records its hash under `frozen.lean_builder_sha256`, and
 `problems` names a builder that differs from it.
-`protocol.json` cannot hold the hash of its own bytes, so `frozen.protocol`
-holds the hash of its fields without the `frozen` block, and each run folder
-records the file hash it ran under.
+`frozen.protocol` hashes the fields outside `frozen`. Each run records the protocol file hash.
 
 Usage:
   python -m evals.workflow_value.wv_freeze show
@@ -86,7 +83,11 @@ def _sha256_bytes(raw: bytes) -> str:
 
 
 def read_protocol(path: Path) -> tuple[Doc, str]:
-    """Parse and hash the same snapshot of a protocol file."""
+    """Parse and hash the same snapshot of a protocol file.
+
+    Returns:
+        The parsed configuration and the normalized file digest.
+    """
     raw = path.read_bytes()
     return json.loads(raw.decode("utf-8")), _sha256_bytes(raw)
 

@@ -15,7 +15,11 @@ UNCONFIRMED = "served model not confirmed by the provider log"
 
 
 def needs_provider_confirmation(run: Doc, served: Json) -> bool:
-    """Tell whether a still-eligible Codex attempt lacks matching provider model evidence."""
+    """Check the provider evidence of a Codex attempt.
+
+    Returns:
+        True when the attempt is eligible but lacks matching model evidence.
+    """
     if run.get("harness") != "codex" or run.get("void") or run.get("timed_out"):
         return False
     return (
@@ -106,7 +110,7 @@ def confirm_models(runs: Path, served: Doc, *, finalize_missing: bool = False) -
             continue
         terminal = previous and previous != UNCONFIRMED
         entry = served_of(served.get(record["facts"].get("session") or ""))
-        if previous and not entry.models and entry.tokens is None:
+        if entry.tokens is None and (terminal or (previous and not entry.models)):
             continue
         if entry.tokens is not None or "provider_tokens" not in record:
             record["provider_tokens"] = entry.tokens

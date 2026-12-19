@@ -34,6 +34,7 @@ def _previous_parts(index: Path) -> set[str]:
     if not index.is_file():
         return set()
     with index.open(encoding="utf-8") as stream:
+        stream.readline()
         line = stream.readline().rstrip("\n")
     if line.startswith(INVENTORY_PREFIX) and line.endswith(INVENTORY_SUFFIX):
         return _part_names(json.loads(line[len(INVENTORY_PREFIX) : -len(INVENTORY_SUFFIX)]))
@@ -63,7 +64,8 @@ def _publish(out: Path, files: dict[str, str], csv: tuple[Path, str] | None) -> 
         staged = Path(staging)
         for name in parts:
             (staged / name).write_text(files[name], encoding="utf-8")
-        body = f"{INVENTORY_PREFIX}{inventory}{INVENTORY_SUFFIX}\n{files[REPORT_FILE]}"
+        title, _, rest = files[REPORT_FILE].partition("\n")
+        body = f"{title}\n{INVENTORY_PREFIX}{inventory}{INVENTORY_SUFFIX}\n{rest}"
         (staged / REPORT_FILE).write_text(body, encoding="utf-8")
         atomic_write(pending, json.dumps(sorted(owned | parts)))
         index.unlink(missing_ok=True)
