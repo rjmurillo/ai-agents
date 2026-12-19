@@ -15,7 +15,9 @@ from typing import TypeGuard
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "lib"))
 
 from github_core.api import (
+    GhAuthStatus,
     assert_gh_authenticated,
+    classify_gh_failure_text,
     is_auth_failure_text,
     is_rate_limit_refusal,
     resolve_repo_params,
@@ -80,6 +82,34 @@ def dismiss_alert(endpoint: str, number: int, payload: dict[str, str], *, dry_ru
     return "dismissed"
 
 
+def report_request_failure(detail: str, output_format: str) -> int:
+    """Report the failure on the repository request after credential preflight.
+
+    Returns:
+        The command's exit status for the observed failure.
+    """
+    if classify_gh_failure_text(detail) is GhAuthStatus.TRANSPORT_BLOCKED:
+        write_skill_error(
+            "This session refuses GitHub repository requests through gh. Run the dismissal in a session with repository access.",
+            2,
+            error_type="ApiError",
+            output_format=output_format,
+        )
+        return 2
+
+    auth_failure = not is_rate_limit_refusal(detail) and (
+        is_auth_failure_text(detail) or "HTTP 401" in detail or "HTTP 403" in detail
+    )
+    code = 4 if auth_failure else 3
+    write_skill_error(
+        f"Code-scanning request failed. {sanitize_failure_detail(detail)}",
+        code,
+        error_type="AuthError" if auth_failure else "ApiError",
+        output_format=output_format,
+    )
+    return code
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     number = args.alert_number
@@ -106,18 +136,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         outcome = dismiss_alert(endpoint, number, payload, dry_run=args.dry_run)
     except (OSError, RuntimeError, GhCliTimeoutError, ValueError) as exc:
-        detail = str(exc)
-        auth_failure = not is_rate_limit_refusal(detail) and (
-            is_auth_failure_text(detail) or "HTTP 401" in detail or "HTTP 403" in detail
-        )
-        code = 4 if auth_failure else 3
-        write_skill_error(
-            f"Code-scanning request failed. {sanitize_failure_detail(detail)}",
-            code,
-            error_type="AuthError" if auth_failure else "ApiError",
-            output_format=output_format,
-        )
-        return code
+        return report_request_failure(str(exc), output_format)
 
     if outcome == "state_conflict":
         write_skill_error(INVALID_STATE, 1, error_type="InvalidParams", output_format=output_format)

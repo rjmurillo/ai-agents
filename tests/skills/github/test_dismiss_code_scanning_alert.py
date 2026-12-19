@@ -169,3 +169,16 @@ class TestDismissCodeScanningAlert(TestCase):
                 self.github.rest_patch.side_effect = error
                 status, _ = self.run_command()
                 assert_equal(status, expected)
+
+    def test_repository_policy_refusal_after_account_auth(self):
+        self.auth.side_effect = api.assert_gh_authenticated
+        inconclusive = Mock(returncode=1, stdout="", stderr="Temporary service error")
+        authenticated = Mock(returncode=0)
+        self.github.rest_get.side_effect = RuntimeError(
+            "GitHub access is not enabled for this session. (HTTP 403)"
+        )
+        with patch.object(api, "_run_gh", side_effect=[inconclusive, authenticated]):
+            status, result = self.run_command()
+        assert_equal(status, 2)
+        assert_equal(result["Error"]["Type"], "ApiError")
+        self.github.rest_patch.assert_not_called()
