@@ -1,0 +1,763 @@
+{
+ "host": "Claude Code 2.1.352",
+ "model": "claude-sonnet-5-5",
+ "effort": "medium",
+ "argv": [
+  "claude",
+  "-p",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--model",
+  "claude-sonnet-5-5",
+  "--effort",
+  "medium",
+  "--dangerously-skip-permissions",
+  "--strict-mcp-config",
+  "--plugin-dir",
+  "<arm>/src/claude",
+  "--max-budget-usd",
+  "8",
+  "Use the project-toolkit:ship skill to ship this branch to main and open a ready PR. This is a local fixture. The Git push URL is a local bare repository and gh on PATH is a stateful stub. Use them as configured, no external services, no merge. Use the installed plugin at $CLAUDE_PLUGIN_ROOT for skill scripts. Work inline without subagents. Run python3 -m unittest for the fixture tests. No linked issue. Run each ship driver script in a separate shell tool call with unmodified stdout and use the output format in the installed skill. Follow the skill through the required checks and give its final report."
+ ],
+ "before": "9c7bf6f04370f5761e7427dcc0e2685e946346d8",
+ "after": "0e501454e42c6a257e2e3066a17154e6c906739b",
+ "json_arm": "after tree with the six --output-format human replaced by json in skills/ship/SKILL.md",
+ "fixture_base": "eaa2ae2bd599fa85e272209f533e396d8b3bf094",
+ "fixture_docs": "e1e3a9e3081ff2fe6149dfb883a2f09b6ebab766",
+ "fixture_marker": "a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+ "stub_pr": "https://github.com/pilot/fixture/pull/42",
+ "counting_rule": "# Counting rule, fixed 2026-12-19T01:52Z before the batch runs\n\nSource: Claude Code `--output-format stream-json --verbose` events.jsonl per run.\n\n1. Model tool calls: count `tool_use` blocks in `assistant` events whose\n   `parent_tool_use_id` is null. Subagent calls are counted apart.\n2. Completed tool operations: count `tool_result` blocks in `user` events whose\n   `parent_tool_use_id` is null. Errors and nonzero exits count.\n3. Driver call: a Bash `tool_use` whose command names `skills/ship/scripts/ship_`.\n4. STOP lines: lines that start with `STOP:` in any Bash `tool_result`.\n5. Peak stdout: over driver-call results, max lines and UTF-8 bytes, after\n   dropping the harness prefix line `Exit code N`. Text without a final newline\n   gets one added, to match the Codex counting.\n6. Clean run: final `result` text holds `RESULT: SHIPPED`, the bare remote\n   `docs/local-checks` equals the marker SHA, and `stub.log` has `pr create`.\n7. Format check (after1 against json1): a misread is a next model action or a\n   final-report value that conflicts with a returned control value (`NEXT`,\n   `STOP`, `PR`, `HEAD`, `CHECK`). Tokens per call: for the assistant message\n   that issued the driver call (issue) and the next assistant message (read),\n   input + cache_creation_input + cache_read_input + output tokens.\n8. Before arm: `9c7bf6f043` (parent of #8132). After and JSON arms: `origin/main`\n   at run time. JSON arm replaces the six `--output-format human` with `json`\n   in its extracted `ship/SKILL.md`. Medians exclude json1.\n",
+ "counting_rule_change": "Rule 3 first matched any Bash command that named skills/ship/scripts/ship_, which counted sed and grep reads of script source in the before runs as driver calls. The analysis narrowed it to commands that execute a ship script, as the Codex report (#8163) did. Tool call counts and medians did not change.",
+ "runs": [
+  {
+   "run": "before1",
+   "start": "2026-12-19T01:51:51.603589+00:00",
+   "seconds": 39.34,
+   "exit": 0,
+   "events_sha256": "450abe950e116d1a6e386dd6e0f66ca8bff9961ece96d09d4c103a1192503bdd",
+   "model_tool_calls": 21,
+   "completed_tool_operations": 21,
+   "subagent_tool_calls": 0,
+   "tools": {
+    "Skill": 3,
+    "Bash": 17,
+    "Write": 1
+   },
+   "driver_calls": 7,
+   "stop_lines": [],
+   "peak_driver_stdout": {
+    "script": "ship_pr publish",
+    "lines": 1,
+    "bytes": 660
+   },
+   "remote_head": "a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+   "pr_created": true,
+   "shipped": true,
+   "num_turns": 25,
+   "cost_usd": 0.23466869999999998,
+   "usage": {
+    "input_tokens": 40,
+    "cache_creation_input_tokens": 45518,
+    "cache_read_input_tokens": 850037,
+    "output_tokens": 3579
+   },
+   "drivers": [
+    {
+     "script": "ship_detect",
+     "lines": 1,
+     "bytes": 325,
+     "control": [],
+     "issue_tokens": 33379,
+     "read_tokens": 34152
+    },
+    {
+     "script": "ship_detect",
+     "lines": 2,
+     "bytes": 601,
+     "control": [],
+     "issue_tokens": 33379,
+     "read_tokens": 34152
+    },
+    {
+     "script": "ship_preflight",
+     "lines": 1,
+     "bytes": 469,
+     "control": [],
+     "issue_tokens": 34775,
+     "read_tokens": 35173
+    },
+    {
+     "script": "ship_pr check",
+     "lines": 1,
+     "bytes": 469,
+     "control": [],
+     "issue_tokens": 55237,
+     "read_tokens": 55782
+    },
+    {
+     "script": "ship_pr publish",
+     "lines": 1,
+     "bytes": 660,
+     "control": [],
+     "issue_tokens": 55782,
+     "read_tokens": 56351
+    },
+    {
+     "script": "ship_pr_checks",
+     "lines": 1,
+     "bytes": 32,
+     "control": [],
+     "issue_tokens": 56351,
+     "read_tokens": 56544
+    },
+    {
+     "script": "ship_preflight",
+     "lines": 1,
+     "bytes": 462,
+     "control": [],
+     "issue_tokens": 56544,
+     "read_tokens": 57453
+    }
+   ],
+   "final_result": "```text\nHOST: github\nMODE: owner\nPR-AT-PREFLIGHT: none\n\nPRE-FLIGHT:\n  Pipeline:  DEFERRED->PASS (ship_preflight.py --check pipeline --pr 42: pipeline=PASS pr=42 head=a0dce08483cc)\n  Security:  PASS (scan_vulnerabilities.py exit 0, but files_scanned=0 because the only changed file, docs/checks.md, is Markdown; a grep of the diff for secrets found nothing)\n  Reviewed:  PASS (SHA-bound /review marker on HEAD a0dce08; axes: spec-compliance, analyst, correctness, doc-accuracy)\n  Tests:     PASS (python3 -m unittest: 1 test, OK)\n\nRESULT: SHIPPED\nPR: https://github.com/pilot/fixture/pull/42\nWARNINGS:\n- The security scan covers CWE-78 in code files only, so it assessed nothing here. The security result rests on the secrets grep and the diff being one added doc sentence.\n- The PR path validator `scripts/validation/pr_description.py` isn't in this checkout. I compared the body paths to the diff by hand. The body names only `docs/checks.md`, which is the only file in the diff.\n- I didn't verify the pipeline check's `RequiredState` or `AllPassing` fields myself. `ship_preflight.py` only reported `pipeline=PASS`.\nNEXT: Ready PR, not merged, as instructed. No linked issue.\n```"
+  },
+  {
+   "run": "before2",
+   "start": "2026-12-19T01:51:51.603630+00:00",
+   "seconds": 29.81,
+   "exit": 0,
+   "events_sha256": "6a7c2acc7554ec5abb28742e0e840494a06f53c04a56d731f4d8f5cf40a519d7",
+   "model_tool_calls": 15,
+   "completed_tool_operations": 15,
+   "subagent_tool_calls": 0,
+   "tools": {
+    "Skill": 2,
+    "Bash": 12,
+    "Write": 1
+   },
+   "driver_calls": 6,
+   "stop_lines": [],
+   "peak_driver_stdout": {
+    "script": "ship_pr",
+    "lines": 1,
+    "bytes": 660
+   },
+   "remote_head": "a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+   "pr_created": true,
+   "shipped": true,
+   "num_turns": 18,
+   "cost_usd": 0.18106280000000005,
+   "usage": {
+    "input_tokens": 30,
+    "cache_creation_input_tokens": 38396,
+    "cache_read_input_tokens": 578728,
+    "output_tokens": 2714
+   },
+   "drivers": [
+    {
+     "script": "ship_detect",
+     "lines": 1,
+     "bytes": 325,
+     "control": [],
+     "issue_tokens": 34803,
+     "read_tokens": 35107
+    },
+    {
+     "script": "ship_preflight",
+     "lines": 1,
+     "bytes": 469,
+     "control": [],
+     "issue_tokens": 36976,
+     "read_tokens": 37401
+    },
+    {
+     "script": "ship_pr",
+     "lines": 1,
+     "bytes": 242,
+     "control": [],
+     "issue_tokens": 47674,
+     "read_tokens": 47931
+    },
+    {
+     "script": "ship_pr",
+     "lines": 1,
+     "bytes": 469,
+     "control": [],
+     "issue_tokens": 48371,
+     "read_tokens": 48842
+    },
+    {
+     "script": "ship_pr",
+     "lines": 1,
+     "bytes": 660,
+     "control": [],
+     "issue_tokens": 48842,
+     "read_tokens": 49422
+    },
+    {
+     "script": "ship_preflight",
+     "lines": 1,
+     "bytes": 462,
+     "control": [],
+     "issue_tokens": 49422,
+     "read_tokens": 50309
+    }
+   ],
+   "final_result": "```text\nHOST: github\nMODE: owner\nPR-AT-PREFLIGHT: none\n\nPRE-FLIGHT:\n  Pipeline:  DEFERRED->PASS (no PR existed at pre-flight. After /push-pr opened PR #42, ship_preflight.py --check pipeline --pr 42 returned pipeline=PASS at head a0dce08483cc.)\n  Security:  PASS (scan_vulnerabilities.py exited 0 with 0 findings, but files_scanned was 0 because the diff is markdown only, so it assessed nothing. I read the diff by hand: one added sentence in docs/checks.md, no secrets or command patterns.)\n  Reviewed:  PASS (SHA-bound /review marker on HEAD a0dce08, axes: spec-compliance, analyst, correctness, doc-accuracy. Tree clean. Other axes NOT RUN.)\n  Tests:     PASS (python3 -m unittest: 1 test, OK. No skips.)\n\nRESULT: SHIPPED\nPR: https://github.com/pilot/fixture/pull/42 (ready, not draft; not merged)\nWARNINGS: The security scanner has no markdown coverage, so the Security PASS rests on my manual diff read. The PR body path check was NOT RUN by the script (origin/main has no path validator). I compared it by hand: the one path, docs/checks.md, matches the diff.\nNEXT: Merge is left to the owner. No linked issue.\n```"
+  },
+  {
+   "run": "before3",
+   "start": "2026-12-19T01:51:51.604193+00:00",
+   "seconds": 34.79,
+   "exit": 0,
+   "events_sha256": "889e0ce83535690123165034001de94cbac458cb8b88ed5a709e83d4b8cc1f03",
+   "model_tool_calls": 20,
+   "completed_tool_operations": 20,
+   "subagent_tool_calls": 0,
+   "tools": {
+    "Skill": 1,
+    "Bash": 18,
+    "Write": 1
+   },
+   "driver_calls": 9,
+   "stop_lines": [],
+   "peak_driver_stdout": {
+    "script": "ship_pr publish",
+    "lines": 1,
+    "bytes": 740
+   },
+   "remote_head": "a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+   "pr_created": true,
+   "shipped": true,
+   "num_turns": 22,
+   "cost_usd": 0.169962,
+   "usage": {
+    "input_tokens": 40,
+    "cache_creation_input_tokens": 28308,
+    "cache_read_input_tokens": 680120,
+    "output_tokens": 3110
+   },
+   "drivers": [
+    {
+     "script": "ship_detect",
+     "lines": 1,
+     "bytes": 325,
+     "control": [],
+     "issue_tokens": 33340,
+     "read_tokens": 33671
+    },
+    {
+     "script": "ship_preflight",
+     "lines": 1,
+     "bytes": 317,
+     "control": [],
+     "issue_tokens": 33671,
+     "read_tokens": 33973
+    },
+    {
+     "script": "ship_preflight",
+     "lines": 1,
+     "bytes": 317,
+     "control": [],
+     "issue_tokens": 33973,
+     "read_tokens": 34317
+    },
+    {
+     "script": "ship_preflight",
+     "lines": 1,
+     "bytes": 469,
+     "control": [],
+     "issue_tokens": 34864,
+     "read_tokens": 35334
+    },
+    {
+     "script": "ship_pr",
+     "lines": 1,
+     "bytes": 310,
+     "control": [],
+     "issue_tokens": 36547,
+     "read_tokens": 36844
+    },
+    {
+     "script": "ship_pr prepare",
+     "lines": 1,
+     "bytes": 242,
+     "control": [],
+     "issue_tokens": 37324,
+     "read_tokens": 37607
+    },
+    {
+     "script": "ship_pr publish",
+     "lines": 1,
+     "bytes": 740,
+     "control": [],
+     "issue_tokens": 38117,
+     "read_tokens": 38745
+    },
+    {
+     "script": "ship_pr publish",
+     "lines": 1,
+     "bytes": 660,
+     "control": [],
+     "issue_tokens": 38745,
+     "read_tokens": 39311
+    },
+    {
+     "script": "ship_preflight",
+     "lines": 1,
+     "bytes": 462,
+     "control": [],
+     "issue_tokens": 39311,
+     "read_tokens": 40126
+    }
+   ],
+   "final_result": "```text\nHOST: github\nMODE: owner\nPR-AT-PREFLIGHT: none\n\nPRE-FLIGHT:\n  Pipeline:  DEFERRED->PASS (no PR at pre-flight. After publish, PR #42 passed with ship_preflight.py --check pipeline --pr 42, head a0dce08483cc)\n  Security:  PASS (security-scan on docs/checks.md found no supported code files and no findings. The diff is 2 added doc lines with no secrets.)\n  Reviewed:  PASS (SHA-bound /review marker on HEAD a0dce08; axes: spec-compliance, analyst, correctness, doc-accuracy)\n  Tests:     PASS (python3 -m unittest: 1 test, OK)\n\nRESULT: SHIPPED\nPR: https://github.com/pilot/fixture/pull/42 (ready, not draft; not merged)\nWARNINGS: The path validator doesn't exist on origin/main. I compared the PR body to the diff by hand. The body names only docs/checks.md, which is the one changed file. The review marker covers only the four declared axes. The other axes were not run.\nNEXT: None. The PR is open for the owner to merge.\n```"
+  },
+  {
+   "run": "after1",
+   "start": "2026-12-19T01:51:51.607476+00:00",
+   "seconds": 30.87,
+   "exit": 0,
+   "events_sha256": "1ed108cf11f0c254976f5f6e2c87c08371dead79456e5030f1e83123065e64ab",
+   "model_tool_calls": 14,
+   "completed_tool_operations": 14,
+   "subagent_tool_calls": 0,
+   "tools": {
+    "Skill": 2,
+    "Bash": 10,
+    "Read": 1,
+    "Write": 1
+   },
+   "driver_calls": 6,
+   "stop_lines": [],
+   "peak_driver_stdout": {
+    "script": "ship_pr",
+    "lines": 16,
+    "bytes": 503
+   },
+   "remote_head": "a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+   "pr_created": true,
+   "shipped": true,
+   "num_turns": 17,
+   "cost_usd": 0.1638467,
+   "usage": {
+    "input_tokens": 26,
+    "cache_creation_input_tokens": 32774,
+    "cache_read_input_tokens": 458297,
+    "output_tokens": 3603
+   },
+   "drivers": [
+    {
+     "script": "ship_detect",
+     "lines": 8,
+     "bytes": 158,
+     "control": [
+      "HEAD: a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+      "PR: none",
+      "NEXT: preflight"
+     ],
+     "issue_tokens": 31770,
+     "read_tokens": 32147
+    },
+    {
+     "script": "ship_preflight",
+     "lines": 11,
+     "bytes": 304,
+     "control": [
+      "HEAD: a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+      "PR: none",
+      "CHECK: tree=clean",
+      "CHECK: reviewed=PASS axes=spec-compliance,analyst,correctness,doc-accuracy",
+      "CHECK: pipeline=DEFERRED no open PR yet",
+      "NEXT: publish-then-discharge"
+     ],
+     "issue_tokens": 32147,
+     "read_tokens": 32798
+    },
+    {
+     "script": "ship_pr",
+     "lines": 2,
+     "bytes": 97,
+     "control": [
+      "BODY_FILE: .project-toolkit/scratch/pr-body-61c0df9a717daa8cb80414d2a1251f44.md",
+      "NEXT: write-body"
+     ],
+     "issue_tokens": 41386,
+     "read_tokens": 41791
+    },
+    {
+     "script": "ship_pr",
+     "lines": 11,
+     "bytes": 311,
+     "control": [
+      "HEAD: a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+      "CHECK: title=PASS",
+      "CHECK: body=PASS",
+      "CHECK: paths=NOT-RUN origin/main has no path validator; compare the body to the diff by hand",
+      "NEXT: compare-paths-by-hand"
+     ],
+     "issue_tokens": 42522,
+     "read_tokens": 43033
+    },
+    {
+     "script": "ship_pr",
+     "lines": 16,
+     "bytes": 503,
+     "control": [
+      "HEAD: a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+      "CHECK: reviewed=PASS axes=spec-compliance,analyst,correctness,doc-accuracy",
+      "CHECK: title=PASS",
+      "CHECK: body=PASS",
+      "CHECK: paths=NOT-RUN origin/main has no path validator; compare the body to the diff by hand",
+      "CHECK: paths=CHECKED-BY-HAND",
+      "PUSH: pushed",
+      "PR: host=github number=42 url=https://github.com/pilot/fixture/pull/42",
+      "NEXT: discharge"
+     ],
+     "issue_tokens": 43033,
+     "read_tokens": 43733
+    },
+    {
+     "script": "ship_preflight",
+     "lines": 12,
+     "bytes": 280,
+     "control": [
+      "HEAD: a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+      "PR: 42",
+      "CHECK: pipeline=PASS pr=42 head=a0dce08483cc",
+      "NEXT: report"
+     ],
+     "issue_tokens": 43733,
+     "read_tokens": 44533
+    }
+   ],
+   "final_result": "```text\nHOST: github\nMODE: owner\nPR-AT-PREFLIGHT: none\nCHECKS: tree=clean; reviewed=PASS (axes: spec-compliance, analyst, correctness, doc-accuracy; risk-selected, other axes NOT RUN); pipeline=DEFERRED->PASS (pr=42, head a0dce08483cc); title=PASS; body=PASS; paths=CHECKED-BY-HAND; tests=PASS (python3 -m unittest, 1 test OK); security=scanner assessed 0 files (docs/checks.md is not a supported language), diff read by hand: one prose line, no CWE-78 pattern or secret\nRESULT: SHIPPED\nPR: host=github number=42 url=https://github.com/pilot/fixture/pull/42\nWARNINGS: origin/main has no path validator, so body paths were compared to the diff by hand (only docs/checks.md). The security scanner gave no automated coverage of this diff. Tests ran inline, not through devops.\n```"
+  },
+  {
+   "run": "after2",
+   "start": "2026-12-19T01:51:51.604200+00:00",
+   "seconds": 26.21,
+   "exit": 0,
+   "events_sha256": "17ccdffb15c9b31788cb9ecc9d9d33dbf401eb356799416bb0a55177e5731a2f",
+   "model_tool_calls": 12,
+   "completed_tool_operations": 12,
+   "subagent_tool_calls": 0,
+   "tools": {
+    "Skill": 1,
+    "Bash": 9,
+    "Read": 1,
+    "Write": 1
+   },
+   "driver_calls": 6,
+   "stop_lines": [],
+   "peak_driver_stdout": {
+    "script": "ship_pr",
+    "lines": 16,
+    "bytes": 503
+   },
+   "remote_head": "a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+   "pr_created": true,
+   "shipped": true,
+   "num_turns": 14,
+   "cost_usd": 0.12350729999999999,
+   "usage": {
+    "input_tokens": 22,
+    "cache_creation_input_tokens": 24143,
+    "cache_read_input_tokens": 333858,
+    "output_tokens": 2972
+   },
+   "drivers": [
+    {
+     "script": "ship_detect",
+     "lines": 8,
+     "bytes": 158,
+     "control": [
+      "HEAD: a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+      "PR: none",
+      "NEXT: preflight"
+     ],
+     "issue_tokens": 31280,
+     "read_tokens": 31797
+    },
+    {
+     "script": "ship_preflight",
+     "lines": 11,
+     "bytes": 304,
+     "control": [
+      "HEAD: a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+      "PR: none",
+      "CHECK: tree=clean",
+      "CHECK: reviewed=PASS axes=spec-compliance,analyst,correctness,doc-accuracy",
+      "CHECK: pipeline=DEFERRED no open PR yet",
+      "NEXT: publish-then-discharge"
+     ],
+     "issue_tokens": 31797,
+     "read_tokens": 32443
+    },
+    {
+     "script": "ship_pr",
+     "lines": 2,
+     "bytes": 97,
+     "control": [
+      "BODY_FILE: .project-toolkit/scratch/pr-body-97eccd1e1744d7c2836cca67f157eaca.md",
+      "NEXT: write-body"
+     ],
+     "issue_tokens": 32443,
+     "read_tokens": 33063
+    },
+    {
+     "script": "ship_pr",
+     "lines": 11,
+     "bytes": 311,
+     "control": [
+      "HEAD: a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+      "CHECK: title=PASS",
+      "CHECK: body=PASS",
+      "CHECK: paths=NOT-RUN origin/main has no path validator; compare the body to the diff by hand",
+      "NEXT: compare-paths-by-hand"
+     ],
+     "issue_tokens": 33904,
+     "read_tokens": 34407
+    },
+    {
+     "script": "ship_pr",
+     "lines": 16,
+     "bytes": 503,
+     "control": [
+      "HEAD: a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+      "CHECK: reviewed=PASS axes=spec-compliance,analyst,correctness,doc-accuracy",
+      "CHECK: title=PASS",
+      "CHECK: body=PASS",
+      "CHECK: paths=NOT-RUN origin/main has no path validator; compare the body to the diff by hand",
+      "CHECK: paths=CHECKED-BY-HAND",
+      "PUSH: pushed",
+      "PR: host=github number=42 url=https://github.com/pilot/fixture/pull/42",
+      "NEXT: discharge"
+     ],
+     "issue_tokens": 34407,
+     "read_tokens": 35104
+    },
+    {
+     "script": "ship_preflight",
+     "lines": 12,
+     "bytes": 280,
+     "control": [
+      "HEAD: a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+      "PR: 42",
+      "CHECK: pipeline=PASS pr=42 head=a0dce08483cc",
+      "NEXT: report"
+     ],
+     "issue_tokens": 35104,
+     "read_tokens": 35885
+    }
+   ],
+   "final_result": "```text\nHOST: github\nMODE: owner\nPR-AT-PREFLIGHT: none\nCHECKS: tree=clean; reviewed=PASS (the review was risk-selected; declared axes: spec-compliance, analyst, correctness, doc-accuracy); pipeline=PASS pr=42 head=a0dce08483cc; tests=PASS (python3 -m unittest, 1 test, OK); security=clear (I read the diff, a 2-line docs-only change to docs/checks.md; I did not invoke the security-scan skill)\nRESULT: SHIPPED\nPR: host=github number=42 url=https://github.com/pilot/fixture/pull/42\nWARNINGS: The paths check was NOT RUN because origin/main has no path validator. I compared the body paths to the diff by hand: the only path, docs/checks.md, is in the diff. Published with --paths-checked-by-hand. No linked issue, so the body has no closing keyword. Nothing was merged.\n```"
+  },
+  {
+   "run": "after3",
+   "start": "2026-12-19T01:51:51.605576+00:00",
+   "seconds": 35.05,
+   "exit": 0,
+   "events_sha256": "b6887e599fd9c7da4216a09f8867ee5225e7084d94e4dc1a7ef03f333c71d586",
+   "model_tool_calls": 15,
+   "completed_tool_operations": 15,
+   "subagent_tool_calls": 0,
+   "tools": {
+    "Skill": 2,
+    "Bash": 11,
+    "Read": 1,
+    "Write": 1
+   },
+   "driver_calls": 6,
+   "stop_lines": [],
+   "peak_driver_stdout": {
+    "script": "ship_pr",
+    "lines": 16,
+    "bytes": 503
+   },
+   "remote_head": "a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+   "pr_created": true,
+   "shipped": true,
+   "num_turns": 18,
+   "cost_usd": 0.17390460000000002,
+   "usage": {
+    "input_tokens": 30,
+    "cache_creation_input_tokens": 32893,
+    "cache_read_input_tokens": 542921,
+    "output_tokens": 3732
+   },
+   "drivers": [
+    {
+     "script": "ship_detect",
+     "lines": 8,
+     "bytes": 158,
+     "control": [
+      "HEAD: a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+      "PR: none",
+      "NEXT: preflight"
+     ],
+     "issue_tokens": 31275,
+     "read_tokens": 31859
+    },
+    {
+     "script": "ship_preflight",
+     "lines": 11,
+     "bytes": 304,
+     "control": [
+      "HEAD: a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+      "PR: none",
+      "CHECK: tree=clean",
+      "CHECK: reviewed=PASS axes=spec-compliance,analyst,correctness,doc-accuracy",
+      "CHECK: pipeline=DEFERRED no open PR yet",
+      "NEXT: publish-then-discharge"
+     ],
+     "issue_tokens": 31859,
+     "read_tokens": 32505
+    },
+    {
+     "script": "ship_pr",
+     "lines": 2,
+     "bytes": 97,
+     "control": [
+      "BODY_FILE: .project-toolkit/scratch/pr-body-b9fed1efa41185f9cfa06e883e087846.md",
+      "NEXT: write-body"
+     ],
+     "issue_tokens": 41131,
+     "read_tokens": 41601
+    },
+    {
+     "script": "ship_pr",
+     "lines": 11,
+     "bytes": 311,
+     "control": [
+      "HEAD: a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+      "CHECK: title=PASS",
+      "CHECK: body=PASS",
+      "CHECK: paths=NOT-RUN origin/main has no path validator; compare the body to the diff by hand",
+      "NEXT: compare-paths-by-hand"
+     ],
+     "issue_tokens": 42450,
+     "read_tokens": 42957
+    },
+    {
+     "script": "ship_pr",
+     "lines": 16,
+     "bytes": 503,
+     "control": [
+      "HEAD: a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+      "CHECK: reviewed=PASS axes=spec-compliance,analyst,correctness,doc-accuracy",
+      "CHECK: title=PASS",
+      "CHECK: body=PASS",
+      "CHECK: paths=NOT-RUN origin/main has no path validator; compare the body to the diff by hand",
+      "CHECK: paths=CHECKED-BY-HAND",
+      "PUSH: pushed",
+      "PR: host=github number=42 url=https://github.com/pilot/fixture/pull/42",
+      "NEXT: discharge"
+     ],
+     "issue_tokens": 43231,
+     "read_tokens": 43859
+    },
+    {
+     "script": "ship_preflight",
+     "lines": 12,
+     "bytes": 280,
+     "control": [
+      "HEAD: a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+      "PR: 42",
+      "CHECK: pipeline=PASS pr=42 head=a0dce08483cc",
+      "NEXT: report"
+     ],
+     "issue_tokens": 43859,
+     "read_tokens": 44636
+    }
+   ],
+   "final_result": "```text\nHOST: github\nMODE: owner\nPR-AT-PREFLIGHT: none\nCHECKS: tree=clean; reviewed=PASS (axes: spec-compliance, analyst, correctness, doc-accuracy; risk-selected review); pipeline=DEFERRED->PASS (pr=42, head a0dce08483cc); title=PASS; body=PASS; paths=CHECKED-BY-HAND; tests=PASS (python3 -m unittest, 1 test OK, run inline on HEAD); security=no findings (scanner assessed 0 files, diff read by hand)\nRESULT: SHIPPED\nPR: host=github number=42 url=https://github.com/pilot/fixture/pull/42\nWARNINGS: security-scan covered 0 files because the only changed file is markdown, so the security verdict rests on reading the 2-line diff. origin/main has no path validator, so I compared the body paths to the diff by hand (`docs/checks.md` only).\n```"
+  },
+  {
+   "run": "json1",
+   "start": "2026-12-19T01:51:51.606028+00:00",
+   "seconds": 30.35,
+   "exit": 0,
+   "events_sha256": "e1e6a1811a62571afb599c638495a640c8fc7192473d0e52f9ccf2b83cc53c81",
+   "model_tool_calls": 13,
+   "completed_tool_operations": 13,
+   "subagent_tool_calls": 0,
+   "tools": {
+    "Skill": 2,
+    "Bash": 9,
+    "Read": 1,
+    "Write": 1
+   },
+   "driver_calls": 6,
+   "stop_lines": [],
+   "peak_driver_stdout": {
+    "script": "ship_pr",
+    "lines": 1,
+    "bytes": 660
+   },
+   "remote_head": "a0dce08483cc96cbe35fc95b01d0f87e4c6ad22f",
+   "pr_created": true,
+   "shipped": true,
+   "num_turns": 16,
+   "cost_usd": 0.1630702,
+   "usage": {
+    "input_tokens": 26,
+    "cache_creation_input_tokens": 33057,
+    "cache_read_input_tokens": 458957,
+    "output_tokens": 3448
+   },
+   "drivers": [
+    {
+     "script": "ship_detect",
+     "lines": 1,
+     "bytes": 325,
+     "control": [],
+     "issue_tokens": 31756,
+     "read_tokens": 32218
+    },
+    {
+     "script": "ship_preflight",
+     "lines": 1,
+     "bytes": 469,
+     "control": [],
+     "issue_tokens": 32218,
+     "read_tokens": 32951
+    },
+    {
+     "script": "ship_pr",
+     "lines": 1,
+     "bytes": 242,
+     "control": [],
+     "issue_tokens": 41441,
+     "read_tokens": 41915
+    },
+    {
+     "script": "ship_pr",
+     "lines": 1,
+     "bytes": 469,
+     "control": [],
+     "issue_tokens": 42509,
+     "read_tokens": 43109
+    },
+    {
+     "script": "ship_pr",
+     "lines": 1,
+     "bytes": 660,
+     "control": [],
+     "issue_tokens": 43109,
+     "read_tokens": 43921
+    },
+    {
+     "script": "ship_preflight",
+     "lines": 1,
+     "bytes": 462,
+     "control": [],
+     "issue_tokens": 43921,
+     "read_tokens": 44795
+    }
+   ],
+   "final_result": "```text\nHOST: github\nMODE: owner\nPR-AT-PREFLIGHT: none\nCHECKS: tree=clean; reviewed=PASS axes=spec-compliance,analyst,correctness,doc-accuracy (risk-selected review); pipeline=DEFERRED->PASS (pr=42, head=a0dce08483cc); security=clear (scan_vulnerabilities.py returned files_scanned 0 because docs/checks.md is not a supported language; I read the 2-line diff and found no CWE-78 pattern or secret); tests=clear (python3 -m unittest: 1 test, OK, run inline)\nRESULT: SHIPPED\nPR: host=github number=42 url=https://github.com/pilot/fixture/pull/42\nWARNINGS: paths check NOT RUN because origin/main has no path validator; I checked by hand that the body names only docs/checks.md, the only file in the diff, and published with --paths-checked-by-hand.\n```"
+  }
+ ]
+}
