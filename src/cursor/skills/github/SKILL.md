@@ -146,7 +146,7 @@ Need GitHub data?
 ├─ One workflow run: jobs, failed steps, environment-approval wait → actions/get_workflow_run.py
 ├─ Actionable backlog → get_actionable_items.py
 └─ Need to take action?
-   ├─ Preview a maintainer-approved code-scanning false positive → repo/dismiss_code_scanning_alert.py
+   ├─ Preview a maintainer-approved code-scanning false positive → dismiss_code_scanning_alert.py
    ├─ Create issue → new_issue.py
    ├─ Create PR → new_pr.py
    ├─ Comment on a diff line → new_pr_review_comment.py
@@ -279,8 +279,13 @@ PR scripts and `github_core` import with the SDK blocked.
 | Script | Purpose | Key Parameters |
 |--------|---------|----------------|
 | `get_branch_protection.py` | Branch protection plus ruleset rules: required check contexts, required approvals, signature/admin rules. Read-only | `--branch`, `--output-format {json,human,auto}` |
-| `dismiss_code_scanning_alert.py` | Preview a single false-positive dismissal. A maintainer decides whether to dismiss and passes `--apply` to write. See `references/script-catalog.md` | `--owner`, `--repo`, `--alert`, `--rule-id`, `--message`, `--apply` |
 | `manage_squash_merge_message.py` | Read or update `squash_merge_commit_message` behind an expected-value guard (full text: `references/script-catalog.md`) | `--set`, `--expected-current`, `--dry-run`, `--output-format {json,human,auto}` |
+
+### Code scanning (`scripts/`)
+
+| Script | Purpose | Key Parameters |
+|--------|---------|----------------|
+| `dismiss_code_scanning_alert.py` | Preview a single false-positive dismissal. A maintainer decides whether to dismiss and passes `--apply` to write. See `references/script-catalog.md` | `--owner`, `--repo`, `--alert`, `--rule-id`, `--message`, `--apply` |
 
 ### Actions Runs
 

@@ -2,6 +2,7 @@
 
 import json
 import runpy
+import shutil
 import sys
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
@@ -12,7 +13,7 @@ import pytest
 from test_helpers import make_completed_process
 
 ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = ROOT / "src/claude/skills/github/scripts/repo/dismiss_code_scanning_alert.py"
+SCRIPT = ROOT / "src/claude/skills/github/scripts/dismiss_code_scanning_alert.py"
 ENDPOINT = "repos/example/widget/code-scanning/alerts/614"
 RULE = "py/clear-text-logging-sensitive-data"
 REASON = "The value is a public build ID."
@@ -205,7 +206,7 @@ def test_help_resolves_the_checkout_skill_alias():
     skill = ROOT / ".agents/skills/github"
     if not skill.is_symlink():
         pytest.skip("The checkout does not materialize skill symlinks")
-    script = str(skill / "scripts/repo/dismiss_code_scanning_alert.py")
+    script = str(skill / "scripts/dismiss_code_scanning_alert.py")
     with (
         patch.dict("os.environ", clear=True),
         patch.object(sys, "argv", [script, "--help"]),
@@ -213,5 +214,22 @@ def test_help_resolves_the_checkout_skill_alias():
         pytest.raises(SystemExit) as result,
     ):
         runpy.run_path(script, run_name="__main__")
+    check_equal(result.value.code, 0)
+    check_equal("--apply" in stdout.getvalue(), expected=True)
+
+
+@pytest.mark.parametrize("variable", ["COPILOT_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT"])
+def test_copied_script_uses_configured_plugin_root(tmp_path, variable):
+    detached = tmp_path / SCRIPT.name
+    shutil.copyfile(SCRIPT, detached)
+    plugin = ROOT / "src/claude"
+    with (
+        patch.dict("os.environ", {variable: str(plugin)}, clear=True),
+        patch.object(sys, "path", list(sys.path)),
+        patch.object(sys, "argv", [str(detached), "--help"]),
+        redirect_stdout(StringIO()) as stdout,
+        pytest.raises(SystemExit) as result,
+    ):
+        runpy.run_path(str(detached), run_name="__main__")
     check_equal(result.value.code, 0)
     check_equal("--apply" in stdout.getvalue(), expected=True)

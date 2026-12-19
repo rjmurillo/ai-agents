@@ -30,7 +30,7 @@ of the skill's script directory, the last four in `issue`. Run every script with
 
 ### `dismiss_code_scanning_alert.py`
 
-Run `repo/dismiss_code_scanning_alert.py` with the repository owner and name,
+Run `dismiss_code_scanning_alert.py` with the repository owner and name,
 alert number, expected rule ID, and a message of up to 280 characters explaining
 the false positive. The script previews by default. The maintainer who reviewed
 the evidence decides whether to apply the dismissal with `--apply`. A matching

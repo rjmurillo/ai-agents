@@ -9,16 +9,25 @@ unconfirmed API operation, and 4 on an authorization refusal.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
 
 _SCRIPT = Path(__file__).resolve()
-_LIB = _SCRIPT.parents[4] / "lib"
-if not (_LIB / "github_core").is_dir():
-    print(f"Plugin library not found: {_LIB}", file=sys.stderr)
+_PLUGIN_ROOT = os.environ.get("COPILOT_PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")
+if _PLUGIN_ROOT:
+    _BUNDLED_SCRIPTS = Path(_PLUGIN_ROOT) / "skills" / "github" / "scripts"
+    if (_BUNDLED_SCRIPTS / "skill_bootstrap.py").is_file():
+        sys.path.append(str(_BUNDLED_SCRIPTS))
+
+try:
+    from skill_bootstrap import ensure_plugin_paths
+except ModuleNotFoundError:
+    print("GitHub skill bootstrap not found", file=sys.stderr)
     sys.exit(2)
-sys.path.insert(0, str(_LIB))
+
+ensure_plugin_paths(str(_SCRIPT), discovery="ancestors")
 
 from github_core.api import (
     gh_api_get,
