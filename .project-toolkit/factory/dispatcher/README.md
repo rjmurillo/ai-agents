@@ -181,6 +181,7 @@ It replaces the body's per-runner bindings with these:
 |---|---|
 | T3 relay client `client.py call-tool --name <tool>` | The native T3 tools in the run's session: `t3_thread_read`, `t3_thread_send`, `t3_thread_launch`, `t3_thread_list` |
 | `gh` CLI working as rjmurillo | Same: `gh` on the workstation, logged in as `rjmurillo` |
+| `gh issue list ... --milestone <m> --state open` (body step 3) | The same command with `--limit 1000`. Without it `gh` returns only 30 issues, and Future held 188 open issues on 2026-12-19, so the oldest issues in a tier would never be seen. If the command returns 1000 rows, the list may be cut: record a `gh` failure and launch nothing that cycle. |
 | State file on June's VM | The state comment on issue #8236 (section State) |
 | "Report to the main chat" | The final message of the scheduled run, in the task's own thread. No report means the run ends with no message. |
 | ai-agents project id | `7060a95c-73e3-4abb-864a-2a55212cf633` |
