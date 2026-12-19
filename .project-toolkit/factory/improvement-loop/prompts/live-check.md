@@ -13,6 +13,16 @@ input.
 Intake runs this part before it claims a cycle, and this stage runs it again for
 each entry. It posts and changes nothing. For an entry:
 
+For a `director:` key, use only a trusted director rescan receipt on the
+original issue. Require the same key, a window starting at or after
+`merged_at`, and the same director mode and action as the baseline. Require
+at least the baseline number of opportunities for that action, a recorded
+`failed_runs` count for those runs, and links to T3 evidence. An observe-only
+receipt cannot measure a live-dispatch finding. The recorded `failed_runs`
+is `post_count`, including
+when it is explicitly zero. If evidence is incomplete, leave the entry
+pending. Apply the rules below to other keys.
+
 1. Look up the issues that carry the entry's `friction_key` marker
    (`<!-- friction-key: ... -->`) yourself, open and closed, with the `github`
    skill. Do not rely on the `queue` `shipped` list: an issue is `shipped` when its
