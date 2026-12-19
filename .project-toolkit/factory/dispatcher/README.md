@@ -122,19 +122,24 @@ How the ledger meets the contract:
   with the returned thread ID in one state write. Record each nudge when it
   happens. If state cannot be written, stop launching and leave the last
   persisted reservation for recovery.
-- **Recover an interrupted launch.** Before selecting new picks in live mode,
-  reconcile a persisted `pending_launch`. Reissue the same launch arguments
-  with the saved `clientRequestId`, as T3 specifies for a lost reply. Read the
-  returned thread and check its outcome even if it already ended. If the
-  result is still unknown, preserve the reservation, count it against the
-  worker cap and end the cycle. Never mint a second request ID to recover a
-  reservation. Count each recovery call against the cycle's launch cap.
+- **Recover an interrupted launch.** Evaluate the quota outage gate before
+  processing `pending_launch`. While outage or parked-worker recovery is in
+  progress, preserve the reservation and count it against the worker cap.
+  Do not replay `t3_thread_launch` in that state. Once the runner returns to
+  normal live dispatch, reconcile the reservation before selecting new picks.
+  Reissue the same launch arguments with the saved `clientRequestId`, as T3
+  specifies for a lost reply. Read the returned thread and check its outcome
+  even if it already ended. If the result is still unknown, preserve the
+  reservation, count it against the worker cap and end the cycle. Never mint
+  a second request ID to recover a reservation. Count each recovery call
+  against the cycle's launch cap.
 - **Lost-update check.** Keep the last confirmed comment body and `updatedAt`.
   Before each write, read the comment again and stop if either differs from
   that baseline. After each successful PATCH, read the comment back. Confirm
   the body matches the intended write and refresh both baseline values before
-  continuing. The next cycle resumes from the confirmed record and recovers
-  any pending launch. The host lock serializes runner writes. The cutover
+  continuing. The next cycle resumes from the confirmed record and applies
+  the outage gate before recovering a pending launch. The host lock
+  serializes runner writes. The cutover
   procedure stops runner writes before June edits the record.
 - **Size bound.** GitHub caps a comment body at 65,536 characters. `skipped`
   holds only the latest cycle's skips; each cycle replaces it. `failures` keeps
@@ -310,15 +315,28 @@ Cutover steps:
 2. June pauses the T3 task and waits for its bound thread to have no active or
    queued run. Keep the T3 task paused and leave manual runs idle until step 4.
    Then June disables her local job and waits for any local cycle to finish.
-3. June carries over what only her state file knows. She replaces the state
-   comment (same account, same comment) with her active workers, her finished
-   attempts (each abandon with its `abandoned_at`), and her skips. She sets
-   `mode` to `live`, `cutover` to her name and the time, and `observed_workers`
-   to an empty list. Without the abandoned entries, the T3 task would launch an
-   abandoned issue again. An abandon with no time in her file goes in without
-   `abandoned_at`; the T3 task then keeps that issue skipped.
-4. June reads back the state comment to confirm `mode: live` and the imported
-   state, then re-enables the T3 task.
+3. June reads the current trusted T3 record and uses its complete
+   `factory-dispatcher-state/v1` document as the template. Keep the schema,
+   cycle count, last clean cycle, and fields the import does not touch.
+   Translate the local records into the T3 fields, then replace comment
+   `7859077862` as `rjmurillo` with the validated, fenced JSON document.
+
+   - Populate `active_workers` with the issue number, thread ID, launch time,
+     PR number if known, and any recorded nudge time for each worker.
+   - Populate `finished` with issue numbers, outcomes, evidence links, and
+     `abandoned_at` when known. Keep abandons with unknown time so the T3
+     runner can continue to skip those issues. Archive retained history under
+     the state size bound above if it does not fit in the current comment.
+   - Populate `skipped` with issue numbers and reasons. If the local runner
+     is in a quota outage, carry over its outage state, parked worker IDs,
+     and any known canary run ID using the quota outage fields below.
+   - Set `mode` to `live`, put June's name and time in `cutover`, and clear
+     `observed_workers` and `would_launch`. Validate the whole record against
+     the state contract before posting it.
+4. June reads back the exact comment as the T3 runner does and verifies its
+   author, editor, schema, live mode, and imported worker and attempt counts.
+   Keep the task paused if validation fails. Re-enable it after validation
+   passes.
 
 The state comment edit in step 3 is the cutover message. A chat message to the
 task thread does not change the mode: each run starts a fresh session that
@@ -354,6 +372,12 @@ recovery nudges are confirmed, clear the outage and old failure evidence
 before normal dispatch. Skip ordinary stall nudges for workers resumed in
 this cycle. Observe-only cycles never enter outage mode or send
 canaries.
+
+While `quota_outage` is set, keep any `pending_launch` untouched. It still
+uses a worker slot and its issue is ineligible for new picks. The canary and
+recovery nudges are the only T3 worker mutations in this mode. Replay the
+pending launch only after the outage has cleared and worker recovery has
+finished.
 
 In the same state PATCH that records an outage entry or recovery, add its
 report to `quota_reports` with a unique transition ID and evidence link.
