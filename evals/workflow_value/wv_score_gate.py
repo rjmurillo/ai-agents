@@ -19,6 +19,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from .wv_types import json_count
+
 if TYPE_CHECKING:
     from .wv_types import Doc
 
@@ -78,8 +80,7 @@ def _provider_count(row: Doc) -> int | None:
     Returns:
         The count when it is an integer that is not a boolean, else None.
     """
-    count = row.get("provider_tokens")
-    return count if isinstance(count, int) and not isinstance(count, bool) else None
+    return json_count(row.get("provider_tokens"))
 
 
 def run_writable_cost(row: Doc) -> bool:

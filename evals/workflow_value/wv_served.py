@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .wv_records import load_records, write_json
-from .wv_types import HarnessError
+from .wv_types import HarnessError, json_count
 
 if TYPE_CHECKING:
     from .wv_types import Doc, Json
@@ -37,7 +37,8 @@ COUNTS = ("tokens", "errors")
 
 
 def _is_count(value: Json) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+    count = json_count(value)
+    return count is not None and count >= 0
 
 
 def _entry(row: Json, where: str) -> tuple[str, Doc]:

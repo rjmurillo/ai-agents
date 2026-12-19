@@ -11,6 +11,18 @@ Json = Any
 Doc = dict[str, Json]
 
 
+def json_count(value: Json) -> int | None:
+    """Return `value` when it is a JSON integer, else None.
+
+    A JSON `true` or `false` decodes to a Python bool, and a bool is an int in Python, so a bare
+    `isinstance(value, int)` accepts it. A count is a number, never a flag.
+
+    Returns:
+        The integer, or None for a bool, a float, text, null, or any other type.
+    """
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
 class HarnessError(RuntimeError):
     """A setup, fixture, or arm step of the harness failed."""
 
