@@ -18,13 +18,15 @@ tests in ``tests/test_mutation_harness.py``.
 from __future__ import annotations
 
 import json
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 import yaml
 
 from tests.ci.pytest_split_workflow_helpers import WORKFLOW, workflow_jobs
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _CACHE_ACTIONS = (
     "actions/cache@",
