@@ -7,7 +7,7 @@ metadata:
   routing:
     role: lifecycle
     invoker: ship
-    trigger: ship runs validate-pr-description to validate PR metadata before push-pr
+    trigger: ship runs validate-pr-description to validate PR metadata before publication
     user-facing: true
 ---
 

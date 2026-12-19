@@ -245,7 +245,7 @@ def test_cli_floor_and_taxonomy_agent_flags(
 
 
 def test_the_skill_run_stores_no_class(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Only the agent runner, behind the owner-read guard, records classes."""
+    """Only the agent runner, behind `owner_read_refusal`, records classes."""
     trace = write_trace(tmp_path / "t.jsonl", model=None, tools=1, text="Done.")
     outcome = SimpleNamespace(
         result=result([case("c", [run({"g1": True}, trace=trace)])]), partial=False

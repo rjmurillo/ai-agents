@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypedDict
 
-from skill_rewrite_agent_stats import agent_counts
+from skill_rewrite_agent_stats import agent_counts, strict_skill_findings
 
 if TYPE_CHECKING:
     from skill_rewrite_cases import CaseTree
@@ -108,6 +108,19 @@ def _partial(agg: Record) -> bool | None:
     return any(flags) if flags else None
 
 
+def _undeclared_with_only(tree: CaseTree, cid: str, expected: set[str]) -> list[str]:
+    """The strict finding for a required grader a run reports with-only.
+
+    Only a grader the case declares ``arm: "with-only"`` may leave the expected set.
+
+    Returns:
+        One finding naming the dropped graders, or nothing.
+    """
+    declared = {g.name for g in tree.graders.get(cid, ()) if g.arm == "with-only"}
+    dropped = sorted(set(tree.expected_graders(cid)) - expected - declared)
+    return [f"case {cid} reports required grader(s) {dropped} as with-only"] if dropped else []
+
+
 def _case_id(skill: str, name: object) -> str:
     return str(name).removeprefix(f"{skill}.")
 
@@ -130,6 +143,9 @@ def aggregate_stats(
 
     Agent stats come from ``skill_rewrite_agent_stats`` (ADR-057 Amendment 2026-12-02):
     declared graders and stored classes. A refusal or unknown run is an inconclusive finding.
+    Skill aggregates store no run class, so skill stats always use the skill classifier.
+    Under ``strict_scoring`` a skill case needs explicit scoring on every run, and the
+    caller blocks each skill run that is not genuine.
     """
     if not isinstance(agg, dict) or not isinstance(agg.get("cases"), list):
         return {}, ["aggregate is not a host result with a cases list"]
@@ -156,8 +172,14 @@ def aggregate_stats(
     stats = {}
     for c in tree.gated:
         runs, timeout = by_id.get(c, ([], None))
-        if not (agent or strict_scoring):
-            stats[c] = case_stats(runs, _expected(tree, c, runs), timeout)
+        if not agent:
+            # Skill aggregates store no run class, so skills keep the skill classifier. The
+            # strict check reads the same grader set, so an activation grader stays out of it.
+            expected = _expected(tree, c, runs)
+            stats[c] = case_stats(runs, expected, timeout)
+            if strict_scoring:
+                problems += _undeclared_with_only(tree, c, expected)
+                problems += strict_skill_findings(c, runs, expected)
             continue
         counts, found = agent_counts(
             c, runs, set(tree.expected_graders(c)), timeout, strict_scoring=strict_scoring
@@ -233,11 +255,13 @@ def _mean_rate(stats: dict[str, CaseStats]) -> float:
 def compare_noise_aware(
     before: dict[str, CaseStats], after: dict[str, CaseStats], required: int, floor: float
 ) -> NoiseAwareResult:
-    """The agent regression gate of ADR-057 Amendment 2026-12-08, for the non-security tier.
+    """The regression gate for the non-security tier of agents and skills.
 
-    `compare` blocks a pair of passes of an unchanged agent on run noise alone. This gate keeps
-    the structural rules and the stable-case flip block, replaces the exact score test with the
-    measured noise floor, and reports, without blocking, the rules that sample noise trips.
+    ADR-057 Amendment 2026-12-08 sets it for agents; Amendment 2026-12-12 extends it to skills.
+    `compare` blocks a pair of passes of an unchanged agent or skill on run noise alone.
+    This gate keeps the structural rules and the stable-case flip block, replaces the exact
+    score test with the measured noise floor, and reports, without blocking, the rules that
+    sample noise trips.
 
     Returns:
         The verdict, its blocking reasons, the flipped cases, and the report-only notes.

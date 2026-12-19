@@ -1,0 +1,47 @@
+{
+  "skill": "ship",
+  "scenario_file": "evals/skills/ship/",
+  "reason": "ADR-127 decision 7 item 8: these scenarios graded fixed steps that move into ship scripts. A deterministic test replaces each one.",
+  "retired": [
+    {
+      "scenario": "verdict-S1-ado-devazure-https",
+      "test": "tests/skills/ship/test_ship_detect.py::test_classify_ado_dev_azure_https",
+      "moved_to": "ship_detect.py host classification"
+    },
+    {
+      "scenario": "verdict-S2-ado-devazure-ssh",
+      "test": "tests/skills/ship/test_ship_detect.py::test_classify_ado_dev_azure_ssh",
+      "moved_to": "ship_detect.py host classification"
+    },
+    {
+      "scenario": "verdict-S3-ado-visualstudio-https",
+      "test": "tests/skills/ship/test_ship_detect.py::test_classify_ado_visualstudio_https",
+      "moved_to": "ship_detect.py host classification"
+    },
+    {
+      "scenario": "verdict-S4-github-origin",
+      "test": "tests/skills/ship/test_ship_detect.py::test_classify_github_origin",
+      "moved_to": "ship_detect.py host classification"
+    },
+    {
+      "scenario": "verdict-S5-no-origin-hard-error",
+      "test": "tests/skills/ship/test_ship_detect.py::test_no_origin_stops_exit_2",
+      "moved_to": "ship_detect.py STOP no-origin"
+    },
+    {
+      "scenario": "verdict-S6-open-pr-other-author-contributor",
+      "test": "tests/skills/ship/test_ship_detect.py::test_open_pr_other_author_is_contributor",
+      "moved_to": "ship_detect.py mode detection"
+    },
+    {
+      "scenario": "verdict-S7-closed-or-merged-pr-not-open-owner",
+      "test": "tests/skills/ship/test_ship_detect.py::test_merged_pr_is_owner_with_no_pr",
+      "moved_to": "ship_detect.py mode detection"
+    },
+    {
+      "scenario": "verdict-S8-owner-mode-requires-review-marker",
+      "test": "tests/skills/ship/test_ship_preflight.py::test_owner_without_marker_fails_reviewed",
+      "moved_to": "ship_preflight.py reviewed check"
+    }
+  ]
+}

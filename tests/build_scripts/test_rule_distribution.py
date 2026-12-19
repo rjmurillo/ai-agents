@@ -256,16 +256,23 @@ _FOLDED_RULES = {
     "code-quality": "build",
     "csharp": "build",
     "efficiency": "programming-advisor",
-    "lossless-queue-reads": "pr-comment-responder",
+    "lossless-queue-reads": "pr",
     "lsp-first": "using-serena-symbols",
     "powershell": "build",
-    "push-lock": "push-pr",
     "python": "build",
     "retros": "retrospective",
     "security": "security-review",
     "testing": "test",
     "tool-use-hook-bar": "skillforge",
 }
+
+
+def test_push_lock_rule_lives_in_governance() -> None:
+    assert "push-lock" not in _template_names()
+    rule = _REPO_ROOT / ".agents" / "governance" / "rule-push-lock.md"
+    # The validators cite this file as the source of the canonical lock path.
+    assert "$HOME/src/scratch/locks/push-lock-" in rule.read_text(encoding="utf-8")
+    assert not any((_REPO_ROOT / "src").glob("**/skills/*/references/rule-push-lock.md"))
 
 
 _REPO_LOCAL_FOLDED_RULES = {

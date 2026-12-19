@@ -28,8 +28,15 @@ class CaseTreeError(ValueError):
     """A case file is missing frontmatter or holds a value that is not JSON."""
 
 
-def parse_frontmatter(text: str, where: str) -> tuple[dict[str, object], str]:
-    """Split `---` frontmatter of `key: <json>` lines from the body."""
+def frontmatter_lines(text: str, where: str) -> tuple[list[str], list[str]]:
+    """Split a case file at its `---` fences into the frontmatter lines and the body lines.
+
+    Returns:
+        The lines between the fences, then the lines after the closing fence.
+
+    Raises:
+        CaseTreeError: The file has no opening fence, or the frontmatter is not closed.
+    """
     lines = text.split("\n")
     if not lines or lines[0] != "---":
         raise CaseTreeError(f"{where}: no frontmatter")
@@ -37,8 +44,14 @@ def parse_frontmatter(text: str, where: str) -> tuple[dict[str, object], str]:
         end = lines.index("---", 1)
     except ValueError as exc:
         raise CaseTreeError(f"{where}: frontmatter is not closed") from exc
+    return lines[1:end], lines[end + 1 :]
+
+
+def parse_frontmatter(text: str, where: str) -> tuple[dict[str, object], str]:
+    """Split `---` frontmatter of `key: <json>` lines from the body."""
+    head, rest = frontmatter_lines(text, where)
     meta: dict[str, object] = {}
-    for line in lines[1:end]:
+    for line in head:
         key, sep, raw = line.partition(": ")
         if not sep:
             raise CaseTreeError(f"{where}: bad frontmatter line {line!r}")
@@ -46,7 +59,7 @@ def parse_frontmatter(text: str, where: str) -> tuple[dict[str, object], str]:
             meta[key] = json.loads(raw)
         except json.JSONDecodeError as exc:
             raise CaseTreeError(f"{where}: {key} is not JSON: {exc}") from exc
-    return meta, "\n".join(lines[end + 1 :])
+    return meta, "\n".join(rest)
 
 
 def _tag_values(tags: list[str], prefix: str) -> list[str]:
@@ -100,6 +113,10 @@ class SkillCase:
     @property
     def is_verdict(self) -> bool:
         return "corpus:verdict" in self.tags
+
+    @property
+    def is_report(self) -> bool:
+        return "corpus:report" in self.tags
 
     @property
     def routes(self) -> list[str]:
@@ -187,11 +204,15 @@ def case_dirs(skill: str, root: Path = CASES_ROOT) -> list[Path]:
 def load_cases(
     skill: str, root: Path = CASES_ROOT, *, verdict: bool | None = None
 ) -> list[SkillCase]:
-    """Cases of *skill*. `verdict` True keeps the verdict corpus, False the D2 corpus."""
+    """Cases of *skill*. `verdict` True keeps the verdict corpus, False the D2 corpus.
+
+    A `corpus:report` case grades the text of the answer. It is in neither of those two corpora,
+    so only `verdict=None` returns it.
+    """
     cases = [load_case(d) for d in case_dirs(skill, root)]
     if verdict is None:
         return cases
-    return [c for c in cases if c.is_verdict is verdict]
+    return [c for c in cases if c.is_verdict is verdict and not c.is_report]
 
 
 def case_by_id(skill: str, case_id: str, root: Path = CASES_ROOT) -> SkillCase:

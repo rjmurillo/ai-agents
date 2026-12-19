@@ -6,13 +6,12 @@
 # 80 on purpose: a red run here gives 5 points of warning before a listing
 # would be blocked.
 #
-# The action pin may run ahead of that catalog's validate-contribution.yml.
-# Last checked 2026-11-09: the catalog pins c96833de (v1.2.806, scanner 3.57.0)
-# and this workflow pins v1.2.815 (scanner 3.58.0), by owner decision on #6982.
-# While the pins differ, the score here comes from a newer scanner than the
-# catalog's and can differ from it. fail_on_severity is none, as in the catalog:
-# severities are advisory, the score is the gate. The action verifies the
-# scanner wheel's SHA-256 and PyPI provenance before installing it.
+# Last checked 2026-12-19: this workflow and the catalog's
+# validate-contribution.yml both pin 66a786b6 (v1.2.824, scanner 3.62.0).
+# Scores can differ when the action pins diverge. Both workflows use
+# fail_on_severity: none, so only the score can fail the scan on its findings.
+# The action verifies the scanner wheel's SHA-256 and PyPI provenance before
+# installing it.
 # Repository-owned scanner config is not trusted (trust_repository_policy
 # defaults to false).
 #
@@ -22,7 +21,7 @@
 # literals. It cannot read upstream, so checking scanner-version.txt and
 # scanner-sha256.txt at the new commit is a manual step.
 #
-# Margin: the local twin scored 82 under scanner 3.58.0 on 2026-11-09. Refresh
+# Margin: the local twin scored 80 under scanner 3.62.0 on 2026-12-19. Refresh
 # this line on each bump. The twin prints the current score and every check
 # that lost points, on a pass too.
 #
@@ -63,14 +62,21 @@ jobs:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          # Observed on the successful main-branch audit run:
+          # https://app.stepsecurity.io/github/rjmurillo/ai-agents/actions/runs/50466847285
+          allowed-endpoints: >-
+            files.pythonhosted.org:443
+            github.com:443
+            pypi.org:443
+            tuf-repo-cdn.sigstore.dev:443
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Run HOL AI Plugin Scanner
-        uses: hashgraph-online/ai-plugin-scanner-action@9a6d9e4f69118302d3d0b3013ec7a78c1ed52ea9 # v1.2.820
+        uses: hashgraph-online/ai-plugin-scanner-action@66a786b6ae4d10838e8e019102e2313e59909e28 # v1.2.824
         with:
           plugin_dir: "."
           mode: scan

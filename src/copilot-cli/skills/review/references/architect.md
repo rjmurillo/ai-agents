@@ -42,16 +42,16 @@ keeps that change from passing on absent evidence. See
 
 ## Reference Material
 
-Ground architectural findings in the project's design artifacts. All paths are under `.claude/` and ship with vendored installs:
+Ground architectural findings in the project's design artifacts. All paths are under `.claude/` and ship with vendored installs. A file named with its skill is in that skill; skip it when that skill is not installed:
 
 - `chestertons-fence` skill: invoke when the diff deletes or moves load-bearing code, a constraint, or an existing pattern. It checks that the change understands why the structure existed before removing it.
 - `decision-critic` skill: invoke when an ADR or a DESIGN-REVIEW is staged. It stress-tests the reasoning, surfaces hidden assumptions, and generates adversarial perspectives.
 - `cva-analysis` skill: invoke when the change introduces a new abstraction. It runs Commonality/Variability Analysis so the abstraction emerges from real requirements instead of being chosen up front.
 - `domain-design` skill: invoke when the change adds or reshapes an API contract, schema, or module boundary. It checks that the shape follows business behavior and not the source payload, ORM, or transport.
-- Conway's Law (`.claude/skills/decision-critic/references/mental-models-conways-law.md`): apply when the diff crosses a module boundary. Check that the proposed boundary follows the domain, not the org chart, and that the teams behind components that must integrate actually communicate.
+- Conway's Law (the `decision-critic` skill's `references/mental-models-conways-law.md`): apply when the diff crosses a module boundary. Check that the proposed boundary follows the domain, not the org chart, and that the teams behind components that must integrate actually communicate.
 - `skillforge` multi-lens framework (the bundled `multi-lens-framework.md` reference): apply to cross-cutting decisions that span more than one module or context.
 - `software-engineering-library` references for clean architecture, domain-driven design, and enterprise patterns: cite the specific reference a finding maps to for bounded-context, anemic-domain, dependency-direction, and persistence-boundary concerns.
-- `.claude/skills/observability/references/distributed-systems-fallacies.md`: the 8 Fallacies of Distributed Computing. Use it when the change adds or restructures a call across a process boundary (HTTP, MCP, child process, queue, orchestration step). Check that the design does not assume the network is reliable, zero-latency, secure, or topologically fixed.
+- The `observability` skill's `references/distributed-systems-fallacies.md`: the 8 Fallacies of Distributed Computing. Use it when the change adds or restructures a call across a process boundary (HTTP, MCP, child process, queue, orchestration step). Check that the design does not assume the network is reliable, zero-latency, secure, or topologically fixed.
 
 ## Analysis Focus Areas
 

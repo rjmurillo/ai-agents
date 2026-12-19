@@ -40,6 +40,9 @@ __all__ = [
     "commit",
     "commit_evidence",
     "driver_change",
+    "expect_clean",
+    "expect_findings",
+    "extra_pass",
     "git",
     "on_main",
     "receipt_mod",
@@ -108,6 +111,17 @@ def run_python(code: str, cwd: Path) -> str:
 def skill_md(shape: str | None = None, body: str = "Body.", tools: str = "Read") -> str:
     meta = f"metadata:\n  shape: {shape}\n" if shape else ""
     return f"---\nname: demo\nallowed-tools: {tools}\n{meta}---\n\n# Demo\n\n{body}\n"
+
+
+TRUST_PROMPT = (
+    '---\nname: "trust.oracle"\ndescription: "Harness trust control."\ntags: ["trust"]\n'
+    'model: "haiku"\nmax_turns: 2\nallowed_tools: []\nartifact_publish: false\n---\n'
+    "Write one short hello sentence.\n"
+)
+TRUST_PROBE = "---\nname: zz-probe\ndescription: Harness trust probe.\n---\nYou are a probe.\n"
+VERDICT_PROMPT = TRUST_PROMPT.replace(
+    "allowed_tools: []", 'allowed_tools: ["Skill", "Read", "Glob", "Grep"]'
+)
 
 
 def write(root: Path, rel: str, text: str | bytes) -> None:
@@ -294,3 +308,31 @@ def run_gated(
     if evidence:
         commit_evidence(root)
     return run(root, capsys)
+
+
+def extra_pass(
+    root: Path,
+    name: str,
+    after: dict[str, str] | None = None,
+    kind: str = "candidate",
+    agg_over: dict[str, Any] | None = None,
+    **over: Any,
+) -> None:
+    git_ = skills_mod.Git(root)
+    agg = aggregate(after, 8, **(agg_over or {}))
+    write_pass(root, name, agg, pass_receipt(root, git_, "HEAD", agg, kind, **over))
+    commit(root, f"add {name}")
+
+
+def expect_findings(code: int, out: str, *needles: str, absent: tuple[str, ...] = ()) -> None:
+    """The gate exited 1, printed every needle, and printed none of *absent*."""
+    missing = [n for n in needles if n not in out]
+    present = [a for a in absent if a in out]
+    if code != 1 or missing or present:
+        pytest.fail(f"exit {code}, missing {missing}, unexpected {present}:\n{out}")
+
+
+def expect_clean(code: int, out: str) -> None:
+    """The gate exited 0."""
+    if code != 0:
+        pytest.fail(out)

@@ -8,7 +8,7 @@ Acceptance criteria covered:
 - AC1: each reference cites its original wiki path in frontmatter (`source:`)
   and inlines the concept body (no external links to project-only paths).
 - AC2: each canonical axis file cites the new reference via a vendor-safe
-  `.claude/` path.
+  `.claude/` path, or by the name of its skill and the file in that skill.
 - AC3: no `.agents/`, `.serena/`, `.github/`, or `/Documents/` path appears in
   the body or links of any imported reference.
 - AC4: each reference has a "Why this lens applies in PR review" section.
@@ -72,6 +72,19 @@ AXIS_CITATIONS: dict[str, tuple[str, ...]] = {
 }
 
 LENS_HEADING = "## Why This Lens Applies In PR Review"
+
+
+def _citation_forms(reference_path: str) -> tuple[str, str]:
+    """Return the two forms an axis file can use to cite a reference.
+
+    The first form is the vendor-safe ``.claude/`` path. The second form names
+    the skill and the file in it. An axis file uses the second form when the
+    skill of the reference ships in a different Hermes pack than ``review``
+    (ADR-115), because a pack does not link to a file of another pack by path.
+    """
+    skill, _, file_name = reference_path.removeprefix(".claude/skills/").partition("/")
+    return reference_path, f"`{skill}` skill's `{file_name}`"
+
 
 REQUIRED_REFERENCE_SECTIONS: dict[str, tuple[str, ...]] = {
     ".claude/skills/decision-critic/references/decision-pre-committed-metrics.md": (
@@ -182,10 +195,11 @@ def test_no_wiki_filesystem_link_in_references() -> None:
 
 @pytest.mark.parametrize(("axis_path", "expected_citations"), sorted(AXIS_CITATIONS.items()))
 def test_axis_cites_new_reference(axis_path: str, expected_citations: tuple[str, ...]) -> None:
-    """AC2: the axis file cites each new reference via its vendor-safe path."""
+    """AC2: the axis file cites each new reference in one of the two forms."""
     text = _read(axis_path)
     for citation in expected_citations:
-        assert citation in text, f"{axis_path} must cite `{citation}`"
+        cited = any(form in text for form in _citation_forms(citation))
+        assert cited, f"{axis_path} must cite `{citation}`"
 
 
 def test_distributed_fallacies_cited_by_two_axes() -> None:

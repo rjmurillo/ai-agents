@@ -37,9 +37,9 @@ _SPEC_GENERATOR_SEGMENTS = (
 
 _PROSE_AGENTS = ("analyst", "retrospective")
 
-# pr-comment-responder moved from an agent to a skill, so its self-check pointer
-# lives in the skill template rather than a templates/agents shared body.
-_PROSE_SKILL_TEMPLATE_SEGMENTS = ("templates", "skills", "pr-comment-responder.SKILL.md.tmpl")
+# The pr skill (formerly the pr-comment-responder agent) keeps its self-check
+# pointer in the skill template rather than a templates/agents shared body.
+_PROSE_SKILL_TEMPLATE_SEGMENTS = ("templates", "skills", "pr.SKILL.md.tmpl")
 
 
 def _find_repo_root(start: Path) -> Path | None:

@@ -331,7 +331,7 @@ Other docs cover the same ground. We link them and do not repeat them:
     | `/build` | No, for a code change. | Its four exit gates are hard preconditions for done. |
     | `/test` | Not the phase. Some gates skip themselves. | A DOCS diff runs Gate 5 only. A code diff runs all six gates. |
     | `/review` | No, before `/ship` on your own branch. | The `/ship` reviewed check needs the marker. |
-    | `/ship` | Only if you open the pull request with `push-pr`. | `push-pr` skips the pre-flight checks. Use it only when you do not want that evidence. |
+    | `/ship` | No, when you publish a PR. | The driver checks the branch before it pushes and opens the PR. |
 
 12. **/ship: open the pull request.**
 

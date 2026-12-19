@@ -40,7 +40,7 @@ git switch -c fix/revert-<short sha> origin/main
 git revert <sha>
 ```
 
-Open the PR with the `push-pr` skill. Merge it once checks pass and the owner
+Open the PR with the `ship` skill. Merge it once checks pass and the owner
 has reviewed it. Then users update:
 
 - Claude Code: `claude plugin update project-toolkit@ai-agents`, or

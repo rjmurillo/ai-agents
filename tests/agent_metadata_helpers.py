@@ -91,6 +91,7 @@ _NON_AGENT_ROLE_DIRS = frozenset(
         "src/cursor/skills/review/references",
         "src/codex/skills/review/references",
         "src/muse/skills/review/references",
+        "src/hermes/project-toolkit-delivery/skills/review/references",
     }
 )
 

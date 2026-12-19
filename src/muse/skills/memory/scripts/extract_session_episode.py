@@ -1944,7 +1944,9 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "With --validate, repair backwards commit order in place by "
             "restamping commit events from git and rebuilding the chain. "
-            "Refuses any file whose rebuild would drop edges"
+            "Refuses a rebuild that drops protected edges. Backwards commit edges "
+            "must survive in the direction git proves, and links from synthetic "
+            "midnight events are exempt."
         ),
     )
     parser.add_argument(
@@ -2586,25 +2588,34 @@ def _edge_count(events: list) -> int:
     return sum(len(_as_list(_as_dict(evt).get("leads_to"))) for evt in events)
 
 
-def _real_edge_count(events: list) -> int:
-    """Edge count excluding false edges from synthetic-midnight incomparable events.
-
-    Edges originating from milestone/handoff/tool_call events at midnight are
-    false causal claims (issue #4847).  The repair guard must not protect them.
-    """
-    count = 0
-    for evt in events:
-        entry = _as_dict(evt)
-        if entry.get("type") in _MIDNIGHT_INCOMPARABLE_TYPES:
-            ts_str = entry.get("timestamp", "")
-            try:
-                ts = datetime.fromisoformat(ts_str)
-            except (ValueError, TypeError):
-                ts = None
-            if ts is not None and _is_synthetic_midnight(ts):
+def _protected_repair_edges(events: list, dates: dict[str, datetime]) -> set[tuple[str, str]]:
+    """Return the edge identities that must survive a commit-order repair."""
+    by_id = {event["id"]: event for event in events}
+    synthetic_sources = set()
+    for event in events:
+        if event["type"] not in _MIDNIGHT_INCOMPARABLE_TYPES:
+            continue
+        try:
+            timestamp = datetime.fromisoformat(event["timestamp"])
+        except ValueError:
+            continue
+        if _is_synthetic_midnight(timestamp):
+            synthetic_sources.add(event["id"])
+    protected = set()
+    for event in events:
+        for source, target in _event_causal_edges(event):
+            if source in synthetic_sources:
                 continue
-        count += len(_as_list(entry.get("leads_to")))
-    return count
+            # A backwards commit edge must survive in the direction git proves.
+            if (
+                source in dates
+                and target in dates
+                and _event_order_relation(by_id[source], by_id[target], dates) == 1
+            ):
+                protected.add((target, source))
+            else:
+                protected.add((source, target))
+    return protected
 
 
 def repair_commit_order(events: list) -> str | None:
@@ -2620,26 +2631,38 @@ def repair_commit_order(events: list) -> str | None:
     events with no edge at all, up from 4. An edgeless graph carries no
     backwards edge, so the check this repair exists to satisfy cannot see that
     damage. Restamping first restores the evidence the ordering rule needs, and
-    the edge-count guard below refuses any repair that still loses edges.
+    the guard refuses a repair that loses any protected edge.
     """
     dates = _commit_event_dates(events)
     if not dates:
         return "no commit event resolves to a git commit in this checkout"
-    before = copy.deepcopy(events)
-    for evt in events:
+    repaired = copy.deepcopy(events)
+    for evt in repaired:
         entry = evt if isinstance(evt, dict) else None
         if entry is not None and entry.get("id") in dates:
             entry["timestamp"] = dates[entry["id"]].isoformat()
     try:
-        _renumber_events(events)
-        _link_sequential_events(events)
+        _link_sequential_events(repaired)
     except EpisodeValidationError as exc:
-        events[:] = before
         return f"relink failed: {exc}"
-    lost = _real_edge_count(before) - _real_edge_count(events)
-    if lost > 0:
-        events[:] = before
-        return f"refused: relink would drop {lost} of {_real_edge_count(before)} edges"
+    protected = _protected_repair_edges(events, dates)
+    rebuilt = {edge for event in repaired for edge in _event_causal_edges(event)}
+    lost = protected - rebuilt
+    if lost:
+        return f"refused: relink would drop {len(lost)} of {len(protected)} edges"
+
+    # Keep the original labels for comparison, then update both edge fields.
+    old_ids = [event["id"] for event in repaired]
+    _renumber_events(repaired)
+    new_ids = {old_id: event["id"] for old_id, event in zip(old_ids, repaired, strict=True)}
+    for event in repaired:
+        event.update(
+            {
+                field: sorted(new_ids[ref] for ref in event[field])
+                for field in ("leads_to", "caused_by")
+            }
+        )
+    events[:] = repaired
     return None
 
 

@@ -50,6 +50,7 @@ from skill_rewrite_case_stats import (
 )
 from skill_rewrite_cases import CaseTree
 from skill_rewrite_history import Pass, order_findings, pass_key
+from skill_rewrite_owner_decision import Entry, decision_findings
 from skill_rewrite_passes import comparable_findings, log_coverage
 
 _SKILLOPT_SCRIPTS = Path(__file__).resolve().parents[2] / "src/claude/skills/skillopt/scripts"
@@ -63,7 +64,7 @@ MIN_GATED = 8
 MIN_CARRIED = 6
 DEFAULT_RUNS = 3
 SECURITY_RUNS = 5
-# Ceiling on the attested noise floor of an agent receipt (ADR-057 Amendment 2026-12-08 item 4).
+# Ceiling on the attested floor of an agent or skill receipt (ADR-057 Amendments 12-08, 12-12).
 # The measured orchestrator floors were 0.0286 and 0.0438; a larger floor disables the drop test.
 FLOOR_MAX = 0.1
 TRUST_PASS_KEYS = (("floor", "valid"), ("probe", "passed"), ("oracle", "ok"))
@@ -180,7 +181,9 @@ def _noise_aware(
     deciding: Pass,
     report: Callable[[str], None] | None,
 ) -> list[str]:
-    """The ADR-057 Amendment 2026-12-08 agent gate, with the floor from the deciding receipt.
+    """The noise-aware gate for non-security trees, with the floor from the deciding receipt.
+
+    ADR-057 Amendment 2026-12-08 sets it for agents; Amendment 2026-12-12 extends it to skills.
 
     Returns:
         The blocking reasons; a floor that is not a number in (0, FLOOR_MAX] blocks the pass.
@@ -199,7 +202,7 @@ def _noise_aware(
 
 
 def _scoring(expected: Expected) -> dict[str, bool]:
-    security = expected.agent and expected.tree.tier == "security"
+    security = expected.tree.tier == "security"
     return {"strict_scoring": security, "agent": expected.agent}
 
 
@@ -237,12 +240,14 @@ def verify_passes(
     ancestor: Callable[[str], bool | None],
     *,
     report: Callable[[str], None] | None = None,
+    owner_decisions: list[Entry] | None = None,
 ) -> list[str]:
     """Findings for new passes; merge-base passes are append-only history.
 
     ADR-127 decision 9 limits first passes to three. The aggregate hash binds
     the recorded start time. The first whole-corpus candidate for the head tree
-    decides, through the adapter's ``verdict_pass``.
+    decides, through the adapter's ``verdict_pass``. ``owner_decisions`` holds the
+    owner-decision entries this change adds (``skill_rewrite_owner_decision.py``).
     """
     passes = [p for p in passes if p.new]
     if not passes:
@@ -273,12 +278,20 @@ def verify_passes(
         for p in passes
     ]
     verdict = verdict_pass(history)
-    if verdict["owner_decides"]:
-        problems.append("three skill trees have a first whole-corpus pass: the owner decides")
     deciding = next(
         (e for e in verdict["verdicts"] if e["skill_tree_sha256"] == expected.tree_key),
         None,
     )
+    judgment = decision_findings(
+        owner_decisions or [],
+        first_passes=len(verdict["verdicts"]),
+        tree_key=expected.tree_key,
+        deciding_pass=deciding["pass"].name if deciding else None,
+        deciding_aggregate=deciding["aggregate_sha256"] if deciding else None,
+    )
+    problems += judgment.findings
+    if verdict["owner_decides"] and not judgment.approved:
+        problems.append("three skill trees have a first whole-corpus pass: the owner decides")
     baseline = next(
         (
             e
@@ -318,11 +331,10 @@ def verify_passes(
         ]
     required = SECURITY_RUNS if security else DEFAULT_RUNS
     problems += floor_findings(before, required)
-    noise_aware = expected.agent and not security
     problems += (
-        _noise_aware(before, after, required, d, report)
-        if noise_aware
-        else compare(before, after, required, security)["reasons"]
+        compare(before, after, required, security)["reasons"]
+        if security
+        else _noise_aware(before, after, required, d, report)
     )
     if expected.agent and report:
         log_coverage(

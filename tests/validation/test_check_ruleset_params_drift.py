@@ -243,7 +243,7 @@ class TestMainLive:
             "dismiss_stale_reviews_on_push": True,
             "do_not_enforce_on_create": False,
             "require_code_owner_review": False,
-            "require_extra_approval_for_unattributed_changes": True,
+            "require_extra_approval_for_unattributed_changes": False,
             "require_last_push_approval": False,
             "required_approving_review_count": 0,
             "required_review_thread_resolution": True,

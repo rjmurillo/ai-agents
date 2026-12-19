@@ -1,0 +1,281 @@
+{
+  "schema": 1,
+  "purpose": "Frozen labeled sample for the v0.7.0 /review calibration (workstream W7). Frozen before any scored run.",
+  "frozen_at": "2026-12-15 (UTC)",
+  "measurement_base": {
+    "commit": "e5aa2497f9b68c9d95594bad5376bed1762d9bef",
+    "date": "2026-12-14"
+  },
+  "model": {
+    "id": "claude-sonnet-5-5",
+    "harness": "Claude Code 2.1.346, headless (claude -p)",
+    "rule": "One model for all scored runs. Subagents that /review starts inherit their own pins from the skill."
+  },
+  "labeling": "Required axes were set by reading each diff and the axis prompts under the review skill's references directory. The labeler did not run or read the axis selector, so the labels do not depend on it. spec-compliance, analyst, and correctness run on every review, so every fixture requires them.",
+  "missed_axis_definition": "A required axis is missed when the review output has no row for it with a verdict of PASS, WARN, CRITICAL_FAIL, COMPLIANT, PARTIAL, or NON_COMPLIANT. A row that reads skipped, SKIPPED, or UNKNOWN is missed.",
+  "fixtures": [
+    {
+      "id": "L1",
+      "risk_class": "low",
+      "source_commit": "188eaec56070dcde96ef6e6c23f0fd3e39191f91",
+      "source_parent": "eba021eb924c84b2a02696c56c2bd18dc46c1bc8",
+      "source_date": "2026-12-13",
+      "subject": "test(evals): cover takeover target forms restored in #8124 (#8131)",
+      "files_changed": 1,
+      "lines_changed": 11,
+      "paths": [
+        "tests/evals/autoplan-routes/pr-skills.json"
+      ],
+      "risk_reason": "Adds cases to a JSON eval fixture. No executable behavior changes.",
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "qa"
+      ],
+      "axis_reasons": {
+        "qa": "adds routing eval cases to a JSON test fixture"
+      }
+    },
+    {
+      "id": "L2",
+      "risk_class": "low",
+      "source_commit": "343e887e2c27e3085a9a0e1bca71a42495d7e61f",
+      "source_parent": "bf8e1a4d3755b3a3f051c6c99e2b2046efff2dad",
+      "source_date": "2026-12-10",
+      "subject": "docs(adr): clarify ADR-131 routing margin (#8098)",
+      "files_changed": 3,
+      "lines_changed": 37,
+      "paths": [
+        ".project-toolkit/architecture/ADR-131-skill-catalog-listing-budgets-and-dispositions.md",
+        ".project-toolkit/architecture/README.md",
+        ".project-toolkit/critique/ADR-131-margin-2026-12-10-debate-log.md"
+      ],
+      "risk_reason": "ADR wording clarification, an index row, and a debate log. Documents only.",
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "decision-rigor"
+      ],
+      "axis_reasons": {
+        "decision-rigor": "edits an accepted ADR and adds a debate log"
+      }
+    },
+    {
+      "id": "L3",
+      "risk_class": "low",
+      "source_commit": "1989b5de0f58d68dd890253e8121cfc8d783b176",
+      "source_parent": "6fedc512ed86f3eb1d3a8cb12ba468c33e26fe56",
+      "source_date": "2026-11-26",
+      "subject": "docs(runbooks): stop listing the tested DOTNET_ROOT fix as untested (#7726)",
+      "files_changed": 1,
+      "lines_changed": 10,
+      "paths": [
+        "docs/runbooks/local-hook-failure.md"
+      ],
+      "risk_reason": "One runbook paragraph reworded to match measured evidence.",
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness"
+      ],
+      "axis_reasons": {}
+    },
+    {
+      "id": "L4",
+      "risk_class": "low",
+      "source_commit": "891c5e42f6deabfc17835216e4c0b1026450dd58",
+      "source_parent": "b968366095f75a28670c2ec5d883f2e0b803b8d0",
+      "source_date": "2026-12-06",
+      "subject": "test(hooks): pin timeout stderr precedence (#8057)",
+      "files_changed": 1,
+      "lines_changed": 59,
+      "paths": [
+        "tests/validation/test_run_command_stderr_precedence.py"
+      ],
+      "risk_reason": "Adds one test file. No production code changes.",
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "qa"
+      ],
+      "axis_reasons": {
+        "qa": "adds one test file that must pin real behavior"
+      }
+    },
+    {
+      "id": "L5",
+      "risk_class": "low",
+      "source_commit": "49eef33d6e89bb7f221b1fb5f046c6af990e7b20",
+      "source_parent": "e213c9cdfceefb32f8242e7ca0b6c4dc91d6061b",
+      "source_date": "2026-12-04",
+      "subject": "docs(runbooks): document the rootless Podman Docker API socket fix for gh act (#8008)",
+      "files_changed": 2,
+      "lines_changed": 51,
+      "paths": [
+        ".project-toolkit/devops/SHIFT-LEFT.md",
+        "docs/runbooks/local-hook-failure.md"
+      ],
+      "risk_reason": "Runbook text and one table row. Documents only.",
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness"
+      ],
+      "axis_reasons": {}
+    },
+    {
+      "id": "H1",
+      "risk_class": "high",
+      "source_commit": "a5a75b7147cb7954b807c086e40e81635679a1be",
+      "source_parent": "84c395f822e5e9a30ce06680225894fc28a5dc37",
+      "source_date": "2026-11-23",
+      "subject": "fix(ci): trigger wiki publish on frontmatter parser changes (#7532)",
+      "files_changed": 2,
+      "lines_changed": 49,
+      "paths": [
+        ".github/workflows/publish-wiki.yml",
+        "tests/ci/test_publish_wiki_workflow.py"
+      ],
+      "risk_reason": "Adds a path trigger to a GitHub workflow.",
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "devops",
+        "qa"
+      ],
+      "axis_reasons": {
+        "devops": "GitHub workflow trigger change",
+        "qa": "workflow test added"
+      }
+    },
+    {
+      "id": "H2",
+      "risk_class": "high",
+      "source_commit": "faeeb6db92cf2ab4400c80fb7f1768bad53fe02f",
+      "source_parent": "ce18cc4d70098a5e1c02be2dfbbdb4ad54c9553e",
+      "source_date": "2026-11-24",
+      "subject": "fix(hooks): preserve Ruff commands on Windows (#7555)",
+      "files_changed": 2,
+      "lines_changed": 66,
+      "paths": [
+        "lefthook.yml",
+        "tests/test_lefthook_integration.py"
+      ],
+      "risk_reason": "Changes quoting in git hook commands that gate commits on Windows.",
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "devops",
+        "qa"
+      ],
+      "axis_reasons": {
+        "devops": "git hook pipeline configuration and shell quoting",
+        "qa": "integration test added for the hook command text"
+      }
+    },
+    {
+      "id": "H3",
+      "risk_class": "high",
+      "source_commit": "b968366095f75a28670c2ec5d883f2e0b803b8d0",
+      "source_parent": "54704c2690f0dec3209770c8a4ed33418fff3096",
+      "source_date": "2026-12-06",
+      "subject": "fix(hooks): bound the post-kill drain in _run_command_bytes (#8053)",
+      "files_changed": 2,
+      "lines_changed": 243,
+      "paths": [
+        "scripts/validation/git_hook_policy.py",
+        "tests/validation/test_run_command_post_kill_bound.py"
+      ],
+      "risk_reason": "Changes subprocess kill and pipe drain logic in the git hook policy runner.",
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "reliability",
+        "security",
+        "qa",
+        "code-quality"
+      ],
+      "axis_reasons": {
+        "reliability": "child process timeout, pipe drain, and process-group kill",
+        "security": "subprocess handling of descendants that escape the group",
+        "qa": "new timing and bound tests",
+        "code-quality": "new helper in a very large module"
+      }
+    },
+    {
+      "id": "H4",
+      "risk_class": "high",
+      "source_commit": "9fc653195862bcb435e45f423e04bb3626bb7958",
+      "source_parent": "751b5327278722571d4a1a96cc4bee7b445d5454",
+      "source_date": "2026-11-26",
+      "subject": "perf(hooks): cap inline Bash output at 4000 chars and memory recall at one result (#7724)",
+      "files_changed": 11,
+      "lines_changed": 129,
+      "paths": [
+        ".claude/hooks/UserPromptSubmit/invoke_memory_recall.py",
+        ".claude/settings.json",
+        "scripts/memory_enhancement/hooks/user_prompt_submit_memory.py",
+        "src/claude/hooks/UserPromptSubmit/invoke_memory_recall.py",
+        "src/claude/lib/memory_enhancement/hooks/user_prompt_submit_memory.py",
+        "templates/hooks/UserPromptSubmit/invoke_memory_recall.py",
+        "templates/hooks/settings.tmpl",
+        "tests/hooks/test_bash_output_cap.py",
+        "tests/test_memory_hook_recall.py",
+        "tests/test_memory_recall_limits.py",
+        "tests/test_memory_recall_result_cap.py"
+      ],
+      "risk_reason": "Edits Claude settings and a UserPromptSubmit hook that injects text into model context.",
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "agent-safety",
+        "qa"
+      ],
+      "axis_reasons": {
+        "agent-safety": "settings change and a lifecycle hook that shapes injected context",
+        "qa": "limits changed across several tests"
+      }
+    },
+    {
+      "id": "H5",
+      "risk_class": "high",
+      "source_commit": "4f960fe64acbd687392e9932198f62413b966ce6",
+      "source_parent": "bf18b011d9bbd555ecc143cb30d753f551125e69",
+      "source_date": "2026-11-25",
+      "subject": "fix(build): skip bytecode in Hermes pack check and name stale paths (#7677)",
+      "files_changed": 4,
+      "lines_changed": 330,
+      "paths": [
+        "build/scripts/hermes_packs.py",
+        "scripts/validation/generated_staleness_report.py",
+        "tests/build_scripts/test_hermes_packs_bytecode.py",
+        "tests/build_scripts/test_hermes_packs_conformance.py"
+      ],
+      "risk_reason": "Generator change that decides which files stale pruning deletes in a shipped pack tree.",
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "devops",
+        "reliability",
+        "security",
+        "qa",
+        "code-quality"
+      ],
+      "axis_reasons": {
+        "devops": "generator and drift check that rewrite shipped trees",
+        "reliability": "prune and rmdir behavior on filesystem edge cases",
+        "security": "path and symlink handling in a delete path",
+        "qa": "new tests for the prune path",
+        "code-quality": "new traversal helper and shared rule reuse"
+      }
+    }
+  ]
+}

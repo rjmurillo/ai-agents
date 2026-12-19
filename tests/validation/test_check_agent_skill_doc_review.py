@@ -34,7 +34,7 @@ from tests.validation.test_check_agent_skill_docs import (
 )
 
 _BODY_OLD = "Plain wording."
-_BODY_NEW = "The skill now opens the PR through push-pr."
+_BODY_NEW = "The skill now opens the PR through ship_pr.py."
 
 
 def _with_agent(tmp_path: Path) -> tuple[Path, Path, Path]:

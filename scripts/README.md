@@ -70,7 +70,7 @@ python3 scripts/validation/pr_description.py --pr-number 226 --ci
 uv run --frozen python -I scripts/validation/pr_description.py --body-file path/to/body.md --base origin/main
 ```
 
-**Called By**: CI workflow (`.github/workflows/pr-validation.yml`), `/push-pr` and `/validate-pr-description` (local mode)
+**Called By**: CI workflow (`.github/workflows/pr-validation.yml`), `/ship` and `/validate-pr-description` (local mode)
 
 #### detect_skill_violation.py
 

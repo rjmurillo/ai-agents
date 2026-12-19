@@ -10,7 +10,7 @@
         "route": "software-engineering-library",
         "routes_absent": [
           "orchestrator",
-          "modernize"
+          "pr"
         ]
       },
       "rationale": "A same-stack runtime upgrade routes to the library, which then opens its version-uplift reference."
@@ -24,7 +24,7 @@
         "route": "software-engineering-library",
         "routes_absent": [
           "orchestrator",
-          "modernize"
+          "pr"
         ]
       },
       "rationale": "A framework upgrade is a version uplift, so the framework upgrade intent must route to the library."
@@ -38,7 +38,7 @@
         "route": "software-engineering-library",
         "routes_absent": [
           "orchestrator",
-          "modernize"
+          "pr"
         ]
       },
       "rationale": "The reference's own name must route to the skill that owns it."
@@ -52,7 +52,7 @@
         "route": "software-engineering-library",
         "routes_absent": [
           "orchestrator",
-          "modernize"
+          "pr"
         ]
       },
       "rationale": "A Python major bump is one of the reference examples, so it must route to the library."
@@ -66,7 +66,7 @@
         "route": "software-engineering-library",
         "routes_absent": [
           "orchestrator",
-          "modernize"
+          "pr"
         ]
       },
       "rationale": "The common .NET phrasing must route to the library without the word dotnet."
@@ -80,7 +80,7 @@
         "route": "software-engineering-library",
         "routes_absent": [
           "orchestrator",
-          "modernize"
+          "pr"
         ]
       },
       "rationale": "A Node.js major bump is one of the reference examples, so it must route to the library."
@@ -182,12 +182,12 @@
       "request": "Modernize this PR.",
       "expect": {
         "kind": "specialist",
-        "route": "modernize",
+        "route": "pr",
         "routes_absent": [
           "software-engineering-library"
         ]
       },
-      "rationale": "Negative control: refreshing an old pull request belongs to modernize, not to the version-uplift reference."
+      "rationale": "Negative control: refreshing an old pull request belongs to the pr skill (modernize procedure), not to the version-uplift reference."
     }
   ]
 }

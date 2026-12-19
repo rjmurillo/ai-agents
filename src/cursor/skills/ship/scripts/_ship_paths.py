@@ -10,6 +10,7 @@ re-exports its names.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import uuid
 from pathlib import Path
@@ -17,33 +18,55 @@ from pathlib import Path
 SCRATCH_REL = Path(".project-toolkit") / "scratch"
 
 
-def scratch_dir(root: Path, create: bool = False) -> Path | None:
+def scratch_dir(root: Path, *, create: bool = False) -> Path | None:
     """Return the real scratch directory under ``root``, or None when it is unsafe.
 
     Each component (``.project-toolkit`` and ``scratch``) must be a real
     directory, not a symlink, and the result must resolve under the real
     repository root. A symlinked component could point the confinement anchor
     anywhere on disk, so it is refused rather than followed.
+
+    Returns:
+        The resolved scratch directory, or None when it is unsafe.
     """
     try:
         real_root = root.resolve(strict=True)
-        current = real_root
-        for part in SCRATCH_REL.parts:
-            current /= part
-            if current.is_symlink():
-                return None
-            if create and not current.exists():
-                current.mkdir(mode=0o700)
-            if not current.is_dir():
-                return None
+        current = _scratch_components(real_root, create=create)
+        if current is None:
+            return None
         resolved = current.resolve(strict=True)
     except (OSError, RuntimeError):
         return None
     return resolved if resolved == real_root / SCRATCH_REL else None
 
 
+def _scratch_components(real_root: Path, *, create: bool) -> Path | None:
+    """Walk the scratch path below ``real_root``, one component at a time.
+
+    Each component must be a real directory. With ``create`` set, a missing one is made.
+    A filesystem error propagates to the caller.
+
+    Returns:
+        The scratch path, or None when a component is a symlink or not a directory.
+    """
+    current = real_root
+    for part in SCRATCH_REL.parts:
+        current /= part
+        if current.is_symlink():
+            return None
+        if create and not current.exists():
+            current.mkdir(mode=0o700)
+        if not current.is_dir():
+            return None
+    return current
+
+
 def _create_private(path: Path, text: str) -> bool:
-    """Create ``path`` as a new owner-only file holding ``text``; False on any failure."""
+    """Create ``path`` as a new owner-only file holding ``text``; False on any failure.
+
+    Returns:
+        True when the file was created and written.
+    """
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
     try:
         with os.fdopen(os.open(path, flags, 0o600), "w", encoding="utf-8") as handle:
@@ -54,7 +77,11 @@ def _create_private(path: Path, text: str) -> bool:
 
 
 def write_private(root: Path, prefix: str, suffix: str, text: str) -> Path | None:
-    """Write ``text`` to a new owner-only file in the scratch directory."""
+    """Write ``text`` to a new owner-only file in the scratch directory.
+
+    Returns:
+        The path of the new file, or None when it could not be written.
+    """
     directory = scratch_dir(root, create=True)
     if directory is None:
         return None
@@ -70,16 +97,17 @@ def stored_int(root: Path, name: str, initial: int, *, store: bool = True) -> in
     With ``store`` true, it replaces that file, or creates a missing one,
     holding ``initial``, so later calls read the same value. It returns None
     when the value could not be stored, so a caller can fail closed.
+
+    Returns:
+        The stored or initial integer, or None when it could not be stored.
     """
     directory = scratch_dir(root, create=store)
     if directory is None:
         return None if store else initial
     path = directory / name
     if not path.is_symlink() and path.is_file():
-        try:
+        with contextlib.suppress(OSError, ValueError):
             return int(path.read_text(encoding="utf-8").strip())
-        except (OSError, ValueError):
-            pass
     if not store:
         return initial
     try:
@@ -91,7 +119,11 @@ def stored_int(root: Path, name: str, initial: int, *, store: bool = True) -> in
 
 
 def confine_body_file(raw: str, root: Path) -> Path | None:
-    """Return the resolved body file when it is a regular file in the scratch dir."""
+    """Return the resolved body file when it is a regular file in the scratch dir.
+
+    Returns:
+        The resolved path, or None when ``raw`` is not a regular file in the scratch directory.
+    """
     if not raw or raw.startswith(("-", "@")) or (scratch := scratch_dir(root)) is None:
         return None
     try:

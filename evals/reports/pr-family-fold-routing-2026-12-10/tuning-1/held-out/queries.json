@@ -1,0 +1,146 @@
+[
+ {
+  "id": "h1:pr-comment-responder-1",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Reviewers left eleven comments on 4821 overnight. Go through each thread, fix what is valid, reply to the rest, and say whether it can merge now.",
+  "before_skill": "pr-comment-responder"
+ },
+ {
+  "id": "h1:pr-comment-responder-2",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Sam's feedback on my auth change is all inline in the diff. Work the open threads for me.",
+  "before_skill": "pr-comment-responder"
+ },
+ {
+  "id": "h1:pr-comment-responder-3",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Can you handle the nits Priya raised on #3390 and politely push back on the rename suggestion?",
+  "before_skill": "pr-comment-responder"
+ },
+ {
+  "id": "h1:pr-babysit-1",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Keep an eye on #5120 until checks go green, rerun the flaky jobs, and merge when it is clear.",
+  "before_skill": "pr-babysit"
+ },
+ {
+  "id": "h1:pr-babysit-2",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Around twenty PRs are piling up in the repo. Sort them into ready, stuck, and risky, then merge the safe ones.",
+  "before_skill": "pr-babysit"
+ },
+ {
+  "id": "h1:pr-babysit-3",
+  "skill": "pr",
+  "kind": "close",
+  "query": "I'm heading to lunch, so stay on my PR and watch CI for me.",
+  "before_skill": "pr-babysit"
+ },
+ {
+  "id": "h1:maintainer-review-1",
+  "skill": "pr",
+  "kind": "close",
+  "query": "As owner of this repo, do I merge, ask for changes, or close the outside PR #771? Draft the comment only, do not post it.",
+  "before_skill": "maintainer-review"
+ },
+ {
+  "id": "h1:maintainer-review-2",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Two PRs fix the same bug and one is older. Which one should win? Write the note to the author of the loser.",
+  "before_skill": "maintainer-review"
+ },
+ {
+  "id": "h1:maintainer-review-3",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Is this feature request in the issue tracker worth keeping open? Draft a reply if we should close it.",
+  "before_skill": "maintainer-review"
+ },
+ {
+  "id": "h1:reviewer-findings-1",
+  "skill": "pr",
+  "kind": "close",
+  "query": "A reviewer says my retry loop leaks a connection and tells me to wrap it in a context manager. Before I change anything, is that actually true?",
+  "before_skill": "reviewer-findings"
+ },
+ {
+  "id": "h1:reviewer-findings-2",
+  "skill": "pr",
+  "kind": "close",
+  "query": "The bot flagged an SQL injection at db/query.py line 88. I think it is a false positive, so check it.",
+  "before_skill": "reviewer-findings"
+ },
+ {
+  "id": "h1:reviewer-findings-3",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Lint feedback claims the helper in utils is dead code and should be deleted. Prove it or tell me it is wrong.",
+  "before_skill": "reviewer-findings"
+ },
+ {
+  "id": "h1:takeover-1",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Dana left the company and her feature/export-csv branch is half done. Finish it and keep her as author.",
+  "before_skill": "takeover"
+ },
+ {
+  "id": "h1:takeover-2",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Pick up where the other agent thread stopped on the logging refactor and carry it to a mergeable PR, crediting the original work.",
+  "before_skill": "takeover"
+ },
+ {
+  "id": "h1:takeover-3",
+  "skill": "pr",
+  "kind": "close",
+  "query": "An outside contributor abandoned PR 2044 after review feedback. I want it landed with their name on the commits.",
+  "before_skill": "takeover"
+ },
+ {
+  "id": "h1:modernize-1",
+  "skill": "pr",
+  "kind": "close",
+  "query": "PR 1650 has sat for five months. Before you rebase it, tell me whether the change even still makes sense on current main.",
+  "before_skill": "modernize"
+ },
+ {
+  "id": "h1:modernize-2",
+  "skill": "pr",
+  "kind": "close",
+  "query": "My old branch from last spring touches the config loader, which has been rewritten since. Bring it up to date or tell me to drop it.",
+  "before_skill": "modernize"
+ },
+ {
+  "id": "h1:modernize-3",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Stale PR, and main moved a lot. Decide if it gets rebased, redone, or closed.",
+  "before_skill": "modernize"
+ },
+ {
+  "id": "h1:github-1",
+  "skill": "github",
+  "kind": "close",
+  "query": "Fetch https://github.com/acme/widgets/pull/932 and summarize what changed."
+ },
+ {
+  "id": "h1:review-1",
+  "skill": "review",
+  "kind": "close",
+  "query": "Is this branch ready to merge? Check it against the spec and flag anything that touches security paths."
+ },
+ {
+  "id": "h1:merge-resolver-1",
+  "skill": "merge-resolver",
+  "kind": "close",
+  "query": "My PR shows conflicts with main in settings.py and the lockfile. Sort out those conflicted files."
+ }
+]

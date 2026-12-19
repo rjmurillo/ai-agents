@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 from tests.skills.ship.conftest import git
 from tests.skills.ship.ship_helpers import invoke, values
 
@@ -104,10 +106,14 @@ def test_marker_pass_reports_declared_axes(github, fakes, scripts, capsys):
     assert lines[-1] == "NEXT: write-body"
 
 
-def test_marker_pass_without_axes_reports_unknown(github, fakes, scripts, capsys):
+def test_marker_pass_without_axes_stops_exit_2(github, fakes, scripts, capsys):
+    """Exit 0 with no axis list is unknown coverage, so it stops and prints no PASS."""
     fakes.rule("validate_review_marker", [], {"stdout": "[PASS] ok\n"})
     code, lines = _preflight(scripts, capsys, "--check", "reviewed")
-    assert values(lines, "CHECK") == ["reviewed=PASS axes=unknown"]
+    verify_equal(code, 2)
+    verify_equal(values(lines, "CHECK"), [])
+    detail = "validator exit 0 named no reviewed axes; review coverage is unknown"
+    verify_equal(lines[-1], f"STOP: validator-config {detail}")
 
 
 def test_marker_fail_without_stderr_has_a_default_detail(github, fakes, scripts, capsys):
@@ -316,6 +322,14 @@ def test_ado_approved_build_on_merge_commit_passes(make_repo, fakes, scripts, ca
     assert values(lines, "CHECK") == [f"pipeline=PASS pr=77 builds=1 merge={MERGE}"]
     builds = [call for call in fakes.calls("az") if call[1:4] == ["pipelines", "build", "show"]]
     assert len(builds) == 1
+    policy = next(
+        call for call in fakes.calls("az") if call[1:5] == ["repos", "pr", "policy", "list"]
+    )
+    verify_equal(policy[5:7], ["--id", "77"])
+    verify("--project" not in policy and "--repository" not in policy)
+    query = policy[policy.index("--query") + 1]
+    verify("configuration.isBlocking && configuration.isEnabled" in query)
+    verify("configuration.type.displayName=='Build'" in query)
 
 
 @pytest.mark.parametrize(

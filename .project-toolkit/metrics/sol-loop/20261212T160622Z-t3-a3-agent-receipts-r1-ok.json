@@ -1,0 +1,51 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/a3-agent-receipts",
+  "completes": "20261212T160415Z-t3-a3-agent-receipts-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 2,
+    "overlap": 0,
+    "raw": 2,
+    "sol_only": 2
+  },
+  "critic_sha256": "440a90d63102797636add561e5770b24eb49a9ce3c64455b2559f680631af891",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "and .project-toolkit/scratch/a3/body-new.md:89 apply the 0.1 floor cap to every agent",
+      "evidence": "b668727f58: record scopes FLOOR_MAX to non-security agents (skill_rewrite_receipt.py:192, :332); body updated same scope",
+      "file": ".serena/memories/decision-five-agent-prompts-show-no-measurable-mechanism-effect.md",
+      "fix": "Scope the cap and the 10-case minimum it implies to non-security agents. Keep security's failed probe result.",
+      "id": "S1",
+      "line": 20,
+      "outcome": "fixed",
+      "repro": "`evals/agents/security/split.json` declares `tier: security`. At `scripts/validation/skill_rewrite_receipt.py:332`, that tier bypasses `_noise_aware`, the only path that checks `FLOOR_MAX`",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "says the trace-scan condition applied to every pass, but the body documents an unscanned pass at line 80 and omits the same evidence gap for the initial smoke trust pass",
+      "evidence": "PR body safety section discloses unscanned trust passes ledger lines 1 and 22, reruns 4 and 23 scanned clean",
+      "file": ".project-toolkit/scratch/a3/body-new.md",
+      "fix": "State which trust passes had scan evidence and disclose both first passes in the safety section.",
+      "id": "S2",
+      "line": 38,
+      "outcome": "fixed",
+      "repro": "`sed -n '1p;4p;22p;23p' evals/agents/ledger.jsonl` shows that the first trust pass in each pair omitted `--keep-temp`. Line 4 identifies the December 6 follow-up as the pass with kept traces",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "9b6b67391eec2b1f9dd19cd97b2f0b6ac12cb2e1",
+  "key": "t3/a3-agent-receipts",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "8009",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-12T16:06:22Z",
+  "verdict": "CHANGES"
+}

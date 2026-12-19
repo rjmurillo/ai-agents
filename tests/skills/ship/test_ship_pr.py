@@ -46,6 +46,18 @@ class TestBranch:
 
 
 class TestPrepare:
+    def test_body_paths_are_unique_per_run(self, scripts, tmp_path):
+        common = scripts[0]
+        first = common.write_private(tmp_path, "pr-body", ".md", "first")
+        second = common.write_private(tmp_path, "pr-body", ".md", "second")
+        assert first is not None
+        assert second is not None
+        assert first != second
+        for path, content in ((first, "first"), (second, "second")):
+            assert path.parent == tmp_path.resolve() / ".project-toolkit" / "scratch"
+            assert path.match("pr-body-*.md")
+            assert path.read_text(encoding="utf-8") == content
+
     def test_prints_the_allocated_body_file(self, make_repo, fakes, scripts, capsys):
         make_repo(GITHUB)
         fakes.rule(

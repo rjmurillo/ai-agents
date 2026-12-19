@@ -25,6 +25,50 @@ We ran the commands on 2026-11-11 with main at `d34536c95c`. Counts come from th
 
 Devin and Grok Bot have no section. This repository has no Devin tree, and Grok Bot is unsupported ([ADR-115](../../.project-toolkit/architecture/ADR-115-native-plugin-support-per-host.md) Decision 8).
 
+## Host tiers
+
+A tier says how much proof CI gives for a host. The `Plugin CLI Smoke` workflow (`.github/workflows/plugin-cli-smoke.yml`) runs the CI jobs in this table on a pull request that can change how a plugin loads. No job signs in, reads a secret, or calls a model.
+
+- **Verified**: a CI job loads the plugin on that host, and `scripts/validation/assert_smoke_ran.py` proves that the job ran its tests and did not skip them.
+- **Reduced surface**: a verified host that ships fewer skills or agents than Claude Code. The table gives the measured number.
+- **Experimental**: the host has an install route and no CI job. Its section says what we ran by hand, and its "Not run" notes say what we did not check.
+
+| Host | Tier | CI job | Skills | Agents | Measured |
+|------|------|--------|--------|--------|----------|
+| Claude Code | Verified | `smoke-claude-plugin`, `smoke-claude-hooks` | 65 | 20 | 2026-12-14, `71bb4772db` |
+| GitHub Copilot CLI | Reduced surface | `smoke-copilot` | 64 of 65, no `merge-resolver` | 20 | 2026-12-14, `71bb4772db` |
+| Codex | Reduced surface | `smoke-codex` | 65 | 15 of 20, from a script | 2026-12-14, `71bb4772db` |
+| Grok Build | Verified | `smoke-grok` | 65, the Claude Code tree | 20, the Claude Code tree | 2026-12-14, `71bb4772db` |
+| Pi | Reduced surface | `smoke-pi` | 65 | None | 2026-12-14, `71bb4772db` |
+| Hermes | Reduced surface | `smoke-hermes` | 60 of 65, in five packs | None | 2026-12-15 |
+| VS Code and Visual Studio | Experimental | None | None | 20 | 2026-12-14, `71bb4772db` |
+| Cursor | Experimental | None | 65 | 19 of 20 | 2026-12-14, `71bb4772db` |
+| Muse personal agent | Experimental | None | 65 | None | 2026-12-14, `71bb4772db` |
+| Muse Code | Experimental | None | 65 | 15 of 20 | 2026-12-14, `71bb4772db` |
+
+The Hermes packs leave out these skills: `adr-review`, `cva-analysis`, `memory-search`, `skill-doctor`, and `stuck-detection`. The delivery pack holds `review`, `security-scan`, and `ship` since 2026-12-15. Without the knowledge and quality packs, `review` skips the reading lists that those packs hold. Its guarded local CodeQL scan reports `SKIPPED` on Hermes, also when the quality pack is installed, because `review` looks for `codeql-scan` in its own pack only.
+
+Skills and Agents give the number of items in the host tree at the measured commit. A verified tier covers what its job loads, and no more:
+
+| CI job | What the job checks |
+|--------|---------------------|
+| `smoke-claude-plugin` | `claude plugin details` lists every skill and agent in `src/claude`. A copy of the tree with one skill and one agent removed loses them from the list. |
+| `smoke-claude-hooks` | `claude plugin details` lists the hooks in `src/claude/hooks/hooks.json`. |
+| `smoke-copilot` | `copilot --plugin-dir src/copilot-cli skill list --json` exits 0 and lists the seven lifecycle skills (`spec`, `plan`, `build`, `test`, `review`, `ship`, `sync`) from the plugin. It does not check the other skills or the agents. |
+| `smoke-codex` | `codex plugin add` installs the plugin, and `codex debug prompt-input` lists the seven lifecycle skills. After `install_agents.py` runs, it lists every shipped agent. It runs on Ubuntu, macOS, and Windows. |
+| `smoke-grok` | `grok plugin install` and `grok plugin validate` accept the plugin, and an installed skill script finds `lib/`. It does not compare the skill and agent lists with the tree. |
+| `smoke-pi` | Pi loads every skill in the package, and a skill script finds `lib/`. |
+| `smoke-hermes` | The `plugin_guard` scanner at the pinned Hermes commit rates no pack dangerous. Each pack installs, and Hermes lists its skills. |
+
+All jobs but `smoke-codex` run on Ubuntu only. No job runs a model turn, so no tier is proof that a host model selects or runs a skill. `scripts/validation/check_host_tier_matrix.py` fails when this table, the same table in the [README](../../README.md#host-tiers), and the workflow job list disagree.
+
+A green `CLI Smoke Result` check does not prove that a job ran. The `Smoke path filter` job skips every job in the table when a pull request changes no path that can change how a plugin loads. `CLI Smoke Result` then passes, and its log says `No smoke path changed; CLI smoke legs skipped.` So a defect in what a job loads can stay hidden on `main` until a pull request changes one of those paths. To tell the two results apart, read the check of the job on the pull request:
+
+- **The job ran and passed**: its check shows success, and its log has a line that starts with `smoke gate OK:`.
+- **The job did not run**: its check shows skipped.
+
+The table in Goal records the runs by hand on 2026-11-11. Where the two tables differ, this table is the current claim. The host trees hold fewer skills and agents now than on 2026-11-11, so the numbers in Goal are higher. The Hermes install check uses the pack counts from 2026-12-16.
+
 ## Before you start
 
 - `git`, and network access to github.com.
@@ -297,13 +341,13 @@ Hermes caps a plugin at 400 files. The toolkit does not fit in one plugin, so it
 
 | Pack | Skills | Holds |
 |------|--------|-------|
-| `project-toolkit-delivery` | 27 | Pull request work, planning, build, test, review gates |
-| `project-toolkit-knowledge` | 21 | Memory, context, decisions, requirements, strategy, documentation |
-| `project-toolkit-quality` | 11 | Security and reliability engineering, code and documentation standards, metrics, model review |
-| `project-toolkit-authoring` | 6 | Creating, measuring, and tuning skills, context placement, agent prose |
+| `project-toolkit-delivery` | 21 | Pull request work, planning, build, test, review gates |
+| `project-toolkit-knowledge` | 20 | Memory, context, decisions, requirements, strategy, documentation |
+| `project-toolkit-quality` | 11 | Security and reliability engineering, code and documentation standards, metrics, model review and benchmarking |
+| `project-toolkit-authoring` | 5 | Creating, measuring, and tuning skills, context placement, agent prose |
 | `project-toolkit-azure-devops` | 2 | Azure DevOps pipeline validation and OneBranch pipeline image updates |
 
-That is 67 skills. Another 11 skills ship in no pack. `skill-doctor` has a file over the 1 MiB limit. Six are listed as rated dangerous by Hermes, and four more refer to an excluded skill. [src/hermes/README.md](../../src/hermes/README.md) lists each one with its reason. No skill links to a script or reference file in another pack by path. Two `skillforge` scripts look in the other packs at run time when they are installed, and some skills name a skill or script from another pack in their text (for example, `retrospective` in knowledge names `distill_artifact.py` from `context-optimizer` in authoring, and `autoplan` in knowledge names a `github` script in delivery). Install all five packs for the full toolkit. No sign-in is needed.
+The five packs contain 59 skills (2026-12-19). [src/hermes/README.md](../../src/hermes/README.md) lists the excluded skills and the reasons. No skill links to a script or reference file in another pack by path. Two `skillforge` scripts look in the other packs at run time when they are installed, and some skills name a skill or script from another pack in their text (for example, `retrospective` in knowledge names `distill_artifact.py` from `context-optimizer` in authoring, and `autoplan` in knowledge names a `github` script in delivery). Install all five packs for the full toolkit. No sign-in is needed.
 
 Hermes scans each pack before it installs it. At the pinned hermes-agent commit (`63d0b94120`) it rated `project-toolkit-quality`, `project-toolkit-knowledge`, and `project-toolkit-azure-devops` `SAFE`, and authoring and delivery `CAUTION`. A `CAUTION` pack needs `--force`.
 
@@ -321,7 +365,7 @@ Hermes scans each pack before it installs it. At the pinned hermes-agent commit 
    hermes plugins install rjmurillo/ai-agents/src/hermes/project-toolkit-delivery
    ```
 
-   In our non-interactive runs at the pinned commit (`63d0b94120`), quality and knowledge installed. Authoring printed `Decision: BLOCKED` with 99 findings and delivery with 278, each followed by `Use --force to override.` We did not test an interactive terminal. The authoring pack has 1 `HIGH` finding in `skillforge` (counted 2026-11-24: an example `os.environ` filter in `src/claude/skills/skillforge/references/script-design-rules.md`). The delivery pack has 10 `HIGH` findings in `build`, `plan`, `github`, `pr-review`, and `push-pr`. We reviewed each one, and none is code that runs on install. In authoring it is reference prose that drops CI variables from a child process environment. In delivery they are prose, a regular expression, and read-only `git` context lines. The `git` lines in `pr-review` and `push-pr` (``!`git status` ``, ``!`git diff HEAD` ``, and two more) run only if you turn on `skills.inline_shell`, which is off by default. Then Hermes runs each through `bash` when the skill loads, with the installed skill folder as the working directory, and puts the output into the model's context. The rest are `LOW` or `MEDIUM` and point at reference prose and ordinary calls such as `subprocess.run`.
+   In a non-interactive run, a pack that rates `CAUTION` prints its findings and asks you to rerun with `--force`. On 2026-12-19, the pinned guard (`63d0b94120`) reported 2 high findings in authoring and 8 in delivery. Use the findings from your own install to decide whether to proceed.
 
 3. If you accept the findings, install over the block and enable each pack:
 
@@ -338,23 +382,18 @@ Hermes scans each pack before it installs it. At the pinned hermes-agent commit 
    hermes plugins install rjmurillo/ai-agents/src/hermes/project-toolkit-azure-devops --enable
    ```
 
-   On 2026-11-25 the repository smoke installed it at the pinned commit (`63d0b94120`) without `--force`, so Hermes rated it `SAFE`. Treat that rating as weak evidence: in the same run the guard's negative control, a known-dangerous skill, was also rated `SAFE` (`test_guard_negative_control_flags_a_dangerous_skill` failed, and it failed the same way on 2026-11-25 on a branch without this pack). Read the skill files before you install.
-
 Update: see "Check Hermes" below. `hermes plugins check-updates` cannot tell for these packs. Reinstall each pack over itself. Run the install without `--force` first. For a `CAUTION` pack, Hermes prints its findings and `Decision: BLOCKED`. For a `SAFE` pack, it stops with `Plugin ... already exists`. Then run it again with `--force` and `--enable`. Hermes needs `--force` to replace any installed pack, even a `SAFE` one. For a `CAUTION` pack, do this only if you accept the findings, because `--force` also accepts every `CAUTION` finding, including a new one. We ran this at the pinned commit on 2026-11-19, from a local copy with `--no-enable` in place of `--enable`. Hermes printed `Replacement installed; plugin selection was not changed`.
 
-Moving from two or three packs: 19 skills moved into two new packs (`project-toolkit-quality` and `project-toolkit-authoring`). No command moves them for you.
-
-- From delivery to quality, 12 skills: `chaos-experiment`, `codeql-scan`, `destructive-change-safety`, `fix-markdown-fences`, `llm-council`, `metrics`, `observability`, `security-review`, `slo-designer`, `sol-loop`, `technical-writing`, and `threat-modeling`.
-- From knowledge to authoring, 6 skills: `context-optimizer`, `prose-self-check`, `skill-bootstrap`, `skillforge`, `skillify`, and `skillopt`.
+If you installed two or three packs, install the new packs to keep the skills that moved. The [pack list](../../src/hermes/README.md) shows which skills each pack contains.
 
 What to do depends on what you installed:
 
 - Both delivery and knowledge: reinstall delivery and knowledge over the old copies the way the Update step says, with `--force` after you read the findings. Then install quality and authoring with steps 1 to 3. The new delivery and knowledge packs no longer carry the moved skills, so skipping a new pack loses them. Count your skills afterwards (see "Check Hermes").
-- Only delivery: reinstall it the way the Update step says. Its remaining 29 skills keep working. Every skill that `/test` calls and Hermes ships stays in delivery; `security-scan` ships in no pack, as before. To keep the 12 moved skills, install the quality pack.
-- Only knowledge: reinstall it the way the Update step says. Replacing your old copy needs `--force`, though a fresh knowledge install no longer does. Its remaining 28 skills keep working. To keep the 6 moved skills, install the authoring pack. Without it, `retrospective` tells the agent to run `distill_artifact.py`, which you do not have.
+- Only delivery: reinstall it the way the Update step says. Install or update quality afterwards to keep `benchmark-models`.
+- Only knowledge: reinstall it the way the Update step says. Replacing your old copy needs `--force`, though a fresh knowledge install no longer does. Knowledge contains 20 skills (2026-12-16). Install the authoring pack to keep the skills that moved there. Without it, `retrospective` tells the agent to run `distill_artifact.py`, which you do not have.
 - Only quality: reinstall it the way the Update step says. `style-enforcement` is no longer in quality. It is now part of the `test` skill, which ships in delivery, so a quality-only install has no style check. Install the delivery pack to get it. A pre-commit hook that still calls `skills/style-enforcement/scripts/check_style.py` through `ptk_run.py` exits `2`. Change its path to `skills/test/scripts/check_style.py`.
 - Azure DevOps skills: `pipeline-validator` and `windows-image-updater` moved from delivery to their own pack, `project-toolkit-azure-devops`. To keep them, reinstall delivery the way the Update step says, then install the Azure DevOps pack (step 4). With an old delivery pack still installed, expect Hermes to list both skills twice. We did not measure the duplicate count for this move.
-- Order matters: reinstall delivery and knowledge before you install quality and authoring. With an old pack still installed, Hermes lists moved skills twice, once from each pack, until you reinstall the old pack. We measured this on 2026-11-24 against hermes-agent `63d0b94120` for the knowledge-to-authoring move: 95 skills listed with six duplicates, and 89 with none after reinstalling knowledge.
+- Order matters even if both packs are already installed. Update delivery before installing or updating quality, and update knowledge before installing or updating authoring. Hermes can list moved skills twice while an old source pack is installed. In the knowledge-to-authoring move on 2026-11-24, pinned Hermes `63d0b94120` listed 95 skills with six duplicates, then 89 with none after reinstalling knowledge.
 
 Uninstall:
 
@@ -409,7 +448,7 @@ The copy loop leaves old skill folders in place. See [Removed skills](#removed-s
 ```bash
 retired=~/workspace/retired-skills
 mkdir -p "$retired"
-for name in analysis-provenance memory-consolidate memory-enhancement curating-memories memory-documentary pr-quality security-detection taste-lints golden-principles style-enforcement validation-authority pr-review pr-autofix world-model-diagnostic metrics github-url-intercept reflect checkpoint context-gather context-hub-setup memory-gate memory-maintenance memory-reflexion planner requirements-interview execution-plans doc-accuracy codebase-documenter api-doc-authoring prose-self-check fix-markdown-fences negotiation; do
+for name in analysis-provenance memory-consolidate memory-enhancement curating-memories memory-documentary pr-quality security-detection taste-lints golden-principles style-enforcement validation-authority pr-review pr-autofix pr-comment-responder pr-babysit maintainer-review reviewer-findings takeover modernize push-pr world-model-diagnostic metrics github-url-intercept reflect checkpoint context-gather context-hub-setup memory-gate memory-maintenance memory-reflexion planner requirements-interview execution-plans doc-accuracy codebase-documenter api-doc-authoring prose-self-check fix-markdown-fences negotiation; do
   if [ -e ~/workspace/custom-skills/"$name" ]; then
     mv ~/workspace/custom-skills/"$name" "$retired"/"$name"
   fi
@@ -440,7 +479,7 @@ Do not copy these skills into the `skills` folder under `~/.agents`, or under a 
    else
      echo "backup failed, kept $root/lib" >&2
    fi
-   for name in analysis-provenance memory-consolidate memory-enhancement curating-memories memory-documentary pr-quality security-detection taste-lints golden-principles style-enforcement validation-authority pr-review pr-autofix world-model-diagnostic metrics github-url-intercept reflect checkpoint context-gather context-hub-setup memory-gate memory-maintenance memory-reflexion planner requirements-interview execution-plans doc-accuracy codebase-documenter api-doc-authoring prose-self-check fix-markdown-fences negotiation; do
+   for name in analysis-provenance memory-consolidate memory-enhancement curating-memories memory-documentary pr-quality security-detection taste-lints golden-principles style-enforcement validation-authority pr-review pr-autofix pr-comment-responder pr-babysit maintainer-review reviewer-findings takeover modernize push-pr world-model-diagnostic metrics github-url-intercept reflect checkpoint context-gather context-hub-setup memory-gate memory-maintenance memory-reflexion planner requirements-interview execution-plans doc-accuracy codebase-documenter api-doc-authoring prose-self-check fix-markdown-fences negotiation; do
      if [ -e "$root/skills/$name" ] || [ -L "$root/skills/$name" ]; then
        mkdir -p "$backup/skills" && mv "$root/skills/$name" "$backup/skills/$name" \
          || echo "backup failed, kept $root/skills/$name" >&2
@@ -490,8 +529,9 @@ After you update, use these replacements for skills removed from the toolkit. Se
 - Use `memory` in place of `memory-consolidate`, `memory-enhancement`, `curating-memories`, and `memory-documentary`.
 - Use `review` in place of `pr-quality`, `security-detection`, `taste-lints`, and `golden-principles`.
 - Use `test` in place of `style-enforcement` and `validation-authority`.
-- Use `pr-comment-responder` in place of `pr-review`. The skill includes `pr-review-config.yaml`.
-- Use `pr-babysit` in place of `pr-autofix`.
+- Use `ship` in place of `push-pr` to publish a PR. Commit your changes first.
+- Use `pr` in place of `pr-review` and `pr-autofix`. The skill includes `pr-review-config.yaml`.
+- Use `pr` in place of `pr-comment-responder`, `pr-babysit`, `maintainer-review`, `reviewer-findings`, `takeover`, and `modernize`.
 - Use `work-operating-model` in place of `world-model-diagnostic`. The procedure is in `references/world-model-diagnostic.md` within the skill.
 - Use `observability` in place of `metrics`. The skill includes `references/metrics.md` and the scripts in `scripts/`.
 - Use `github` in place of `github-url-intercept`. The skill includes `references/url-intercept.md` and the scripts in `scripts/url/`.
@@ -828,7 +868,7 @@ ls -d "${HERMES_HOME:-$HOME/.hermes}"/plugins/project-toolkit-authoring/skills/*
 ls -d "${HERMES_HOME:-$HOME/.hermes}"/plugins/project-toolkit-azure-devops/skills/*/ | wc -l
 ```
 
-Expect `29`, `28`, `12`, `6`, and `2` (77 skills total). Hermes gets skills only.
+Expect `21`, `20`, `11`, `5`, and `2` (59 skills total on 2026-12-19). Hermes gets skills only.
 
 Not run: a Hermes model turn that uses a skill. `hermes skills list` showed no plugin skills in our run, so do not use it as your check.
 

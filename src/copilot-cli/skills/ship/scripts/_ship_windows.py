@@ -22,7 +22,10 @@ from __future__ import annotations
 
 import os
 import re
-from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 BATCH_SUFFIXES = (".cmd", ".bat")
 # The programs the ship scripts spawn by bare name.
@@ -46,7 +49,7 @@ def _pathext_suffixes() -> list[str]:
 
 
 def _planted_suffixes() -> list[str]:
-    """PATHEXT plus ``.EXE``: CreateProcess appends ``.exe`` to a bare name whatever PATHEXT says."""
+    """PATHEXT plus ``.EXE``: CreateProcess appends ``.exe`` to a bare name whatever it says."""
     suffixes = _pathext_suffixes()
     if not any(suffix.lower() == ".exe" for suffix in suffixes):
         suffixes.append(".EXE")
@@ -91,8 +94,11 @@ def command(argv: list[str]) -> list[str] | str | None:
     Off Windows, and for a name with a directory part, ``argv`` is unchanged.
     An unfound name raises FileNotFoundError, which ``run`` reports as 127: a
     bare name left to CreateProcess would search the current directory first.
+
+    Raises:
+        FileNotFoundError: When a bare program name is not on ``PATH`` on Windows.
     """
-    if not on_windows() or os.path.dirname(argv[0]):
+    if not on_windows() or os.path.split(argv[0])[0]:
         return argv
     found = find_program(argv[0])
     if found is None:

@@ -1,0 +1,132 @@
+{
+  "splits": {
+    "train": [
+      "R10",
+      "R13",
+      "R14",
+      "R20",
+      "R7",
+      "verdict-BL-T14"
+    ],
+    "sel": [
+      "R1",
+      "R11",
+      "R12",
+      "R15",
+      "R16",
+      "R17",
+      "R18",
+      "R19",
+      "R2",
+      "R3",
+      "R4",
+      "R5",
+      "R6",
+      "R8",
+      "R9",
+      "report-AP01-gate-all-clear-bugfix",
+      "report-AP05-long-tail-resolver-command",
+      "report-AP06-gate-security-and-taste-split",
+      "report-AP07-stack-mismatch-plan",
+      "verdict-BL-H09",
+      "verdict-BL-H18",
+      "verdict-BL-T15",
+      "verdict-BL-T19"
+    ]
+  },
+  "exposed": [],
+  "seed": "autoplan",
+  "sel_ratio": "0.8",
+  "split_fingerprint": "54058b21c276ef60fc042b735f7f9c18a66422f1bba5ed56060133367879a769",
+  "corpus_sha256": "6edc026ecd70f175cbb248e48983fcb565295aeb6887cfb2f3866e141dd474b4",
+  "sel_budget": 3,
+  "tasks": {
+    "R1": {
+      "gated": true
+    },
+    "R10": {
+      "gated": true
+    },
+    "R11": {
+      "gated": true
+    },
+    "R12": {
+      "gated": true
+    },
+    "R13": {
+      "gated": true
+    },
+    "R14": {
+      "gated": true
+    },
+    "R15": {
+      "gated": true
+    },
+    "R16": {
+      "gated": true
+    },
+    "R17": {
+      "gated": true
+    },
+    "R18": {
+      "gated": true
+    },
+    "R19": {
+      "gated": true
+    },
+    "R2": {
+      "gated": true
+    },
+    "R20": {
+      "gated": true
+    },
+    "R3": {
+      "gated": true
+    },
+    "R4": {
+      "gated": true
+    },
+    "R5": {
+      "gated": true
+    },
+    "R6": {
+      "gated": true
+    },
+    "R7": {
+      "gated": true
+    },
+    "R8": {
+      "gated": true
+    },
+    "R9": {
+      "gated": true
+    },
+    "report-AP01-gate-all-clear-bugfix": {
+      "gated": true
+    },
+    "report-AP05-long-tail-resolver-command": {
+      "gated": true
+    },
+    "report-AP06-gate-security-and-taste-split": {
+      "gated": true
+    },
+    "report-AP07-stack-mismatch-plan": {
+      "gated": true
+    },
+    "verdict-BL-H09": {
+      "gated": true
+    },
+    "verdict-BL-H18": {
+      "gated": true
+    },
+    "verdict-BL-T14": {
+      "gated": true
+    },
+    "verdict-BL-T15": {
+      "gated": true
+    },
+    "verdict-BL-T19": {
+      "gated": true
+    }
+  }
+}

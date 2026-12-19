@@ -139,7 +139,11 @@ def _unescape(match: re.Match[str]) -> str:
 
 
 def _new_path(match: re.Match[str]) -> str:
-    """Return the post-image path from a header match, unquoting a quoted one."""
+    """Return the post-image path from a header match, unquoting a quoted one.
+
+    Returns:
+        The post-image path, unquoted when the header holds a quoted path.
+    """
     quoted, plain = match.group(1), match.group(2)
     if plain is not None:
         return plain
@@ -152,6 +156,9 @@ def parse_diff(diff_text: str, excludes: Sequence[str] = ()) -> Signals:
     A rename with no content hunks still counts as one changed file.  Binary
     files count as a file but add no lines.  A quoted header path is unquoted
     before it is matched against ``--exclude`` globs.
+
+    Returns:
+        Signals with line, file, directory, and public symbol counts for the diff.
     """
     signals = Signals()
     current: str | None = None
@@ -185,7 +192,11 @@ def parse_diff(diff_text: str, excludes: Sequence[str] = ()) -> Signals:
 
 
 def tier_for(signals: Signals) -> tuple[str, list[str]]:
-    """Return the highest tier any signal reaches and the signals that set it."""
+    """Return the highest tier any signal reaches and the signals that set it.
+
+    Returns:
+        Tuple of the tier name and the names of the signals that set it.
+    """
     values = signals.as_dict()
     level = 0
     reasons: list[str] = []

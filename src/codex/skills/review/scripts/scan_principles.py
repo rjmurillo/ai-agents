@@ -15,34 +15,14 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 from pathlib import Path
 
-# ADR-047: this file's own plugin lib wins. The environment root is the
-# fallback for a copy outside its plugin.
-_LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
-_PLUGIN_ROOT = os.environ.get("COPILOT_PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")
-if _PLUGIN_ROOT and not os.path.isfile(_LIB_DIR / "hook_utilities" / "scan_rules.py"):
-    _LIB_DIR = Path(_PLUGIN_ROOT) / "lib"
-if not os.path.isdir(_LIB_DIR):
-    raise RuntimeError(
-        f"Plugin lib not found at {_LIB_DIR}. Set COPILOT_PLUGIN_ROOT or CLAUDE_PLUGIN_ROOT."
-    )
-if str(_LIB_DIR) not in sys.path:
-    sys.path.insert(0, str(_LIB_DIR))
+# Import the sibling module for direct execution and importlib callers.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from hook_utilities.scan_rules import parse_scan_rules  # noqa: E402
-
-# Allow sibling-module import of scan_principles_core when this script is run
-# directly or loaded via importlib (tests). The scripts directory is not a
-# package, so sys.path must include it for a bare ``import`` to resolve.
-_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
-if _SCRIPTS_DIR not in sys.path:
-    sys.path.insert(0, _SCRIPTS_DIR)
-
-from scan_principles_core import (  # noqa: E402
+from scan_principles_core import (
     _AGENTS_PATH_PARTS,
     _SKILLS_PATH_PARTS,
     _WORKFLOWS_PATH_PARTS,
@@ -58,18 +38,19 @@ from scan_principles_core import (  # noqa: E402
     FrontmatterStatus,
     ScanResult,
     Violation,
-    _check_skill_model_adr080,
-    _git_root,
     _has_path_parts,
     as_advisory,
     base_adopts_principles,
     check_agent_definition,
     check_script_language,
+    check_skill_model_adr080,
     get_diff_files,
     get_diff_line_numbers,
     get_repo_files,
+    git_root,
     has_suppression,
     is_safe_path,
+    parse_scan_rules,
     read_file_lines,
     repo_adopts_principles,
     split_frontmatter,
@@ -90,28 +71,21 @@ def check_skill_frontmatter(filepath: str, lines: list[str]) -> list[Violation]:
         return []
 
     split = split_frontmatter("".join(lines))
-    if split.status is FrontmatterStatus.ABSENT:
-        return [
-            Violation(
-                rule="skill-frontmatter",
-                principle="GP-003",
-                severity="error",
-                file=filepath,
-                line=1,
-                message="SKILL.md missing YAML frontmatter",
-                remediation=(
-                    "AGENT_REMEDIATION: Add YAML frontmatter block at line 1.\n"
-                    "  ---\n"
-                    "  name: skill-name\n"
-                    "  version: 1.0.0\n"
-                    "  description: What it does and when to use it\n"
-                    "  license: MIT\n"
-                    "  ---"
-                ),
-            )
-        ]
-
     if not split.found:
+        if split.status is FrontmatterStatus.ABSENT:
+            message = "SKILL.md missing YAML frontmatter"
+            remediation = (
+                "AGENT_REMEDIATION: Add YAML frontmatter block at line 1.\n"
+                "  ---\n"
+                "  name: skill-name\n"
+                "  version: 1.0.0\n"
+                "  description: What it does and when to use it\n"
+                "  license: MIT\n"
+                "  ---"
+            )
+        else:
+            message = "SKILL.md has unclosed frontmatter block"
+            remediation = "AGENT_REMEDIATION: Close the frontmatter block with --- on its own line."
         return [
             Violation(
                 rule="skill-frontmatter",
@@ -119,10 +93,8 @@ def check_skill_frontmatter(filepath: str, lines: list[str]) -> list[Violation]:
                 severity="error",
                 file=filepath,
                 line=1,
-                message="SKILL.md has unclosed frontmatter block",
-                remediation=(
-                    "AGENT_REMEDIATION: Close the frontmatter block with --- on its own line."
-                ),
+                message=message,
+                remediation=remediation,
             )
         ]
 
@@ -145,11 +117,10 @@ def check_skill_frontmatter(filepath: str, lines: list[str]) -> list[Violation]:
         ]
 
     # ADR-080: validate model field when present.
-    adr080_violations = _check_skill_model_adr080(filepath, frontmatter)
-    if adr080_violations:
-        return adr080_violations
+    return check_skill_model_adr080(filepath, frontmatter)
 
-    return []
+
+_MAX_RUN_BLOCK_LINES = 5
 
 
 def _find_long_run_blocks(lines: list[str]) -> list[tuple[int, int]]:
@@ -160,7 +131,7 @@ def _find_long_run_blocks(lines: list[str]) -> list[tuple[int, int]]:
     for i, line in enumerate(lines, 1):
         stripped = line.rstrip()
         if re.match(r"^\s+run:\s*\|", stripped):
-            if in_block and count > 5:
+            if in_block and count > _MAX_RUN_BLOCK_LINES:
                 blocks.append((start, count))
             in_block, start, count = True, i, 0
             block_indent = len(line) - len(line.lstrip())
@@ -169,10 +140,10 @@ def _find_long_run_blocks(lines: list[str]) -> list[tuple[int, int]]:
             if stripped and indent > block_indent:
                 count += 1
             elif stripped:
-                if count > 5:
+                if count > _MAX_RUN_BLOCK_LINES:
                     blocks.append((start, count))
                 in_block = False
-    if in_block and count > 5:
+    if in_block and count > _MAX_RUN_BLOCK_LINES:
         blocks.append((start, count))
     return blocks
 
@@ -181,7 +152,7 @@ def check_yaml_logic(filepath: str, lines: list[str]) -> list[Violation]:
     """GP-005: No inline logic in workflow YAML."""
     if not _has_path_parts(filepath, _WORKFLOWS_PATH_PARTS):
         return []
-    if Path(filepath).suffix not in (".yml", ".yaml"):
+    if Path(filepath).suffix not in {".yml", ".yaml"}:
         return []
     if has_suppression(lines, "yaml-logic"):
         return []
@@ -213,7 +184,7 @@ def check_actions_pinned(filepath: str, lines: list[str]) -> list[Violation]:
     if not _has_path_parts(filepath, _WORKFLOWS_PATH_PARTS):
         return []
     suffix = Path(filepath).suffix
-    if suffix not in (".yml", ".yaml"):
+    if suffix not in {".yml", ".yaml"}:
         return []
     if has_suppression(lines, "actions-pinned"):
         return []
@@ -280,21 +251,23 @@ def _is_applicable(filepath: str) -> bool:
     suffix = Path(filepath).suffix
     name = Path(filepath).name
 
-    if suffix in (".sh", ".bash"):
-        return True
-    if name == "SKILL.md" and _has_path_parts(filepath, _SKILLS_PATH_PARTS):
-        return True
-    if suffix == ".md" and _has_path_parts(filepath, _AGENTS_PATH_PARTS) and name != "CLAUDE.md":
-        return True
-    if suffix in (".yml", ".yaml") and _has_path_parts(filepath, _WORKFLOWS_PATH_PARTS):
-        return True
-    return False
+    return (
+        suffix in {".sh", ".bash"}
+        or (name == "SKILL.md" and _has_path_parts(filepath, _SKILLS_PATH_PARTS))
+        or (
+            suffix == ".md"
+            and _has_path_parts(filepath, _AGENTS_PATH_PARTS)
+            and name != "CLAUDE.md"
+        )
+        or (suffix in {".yml", ".yaml"} and _has_path_parts(filepath, _WORKFLOWS_PATH_PARTS))
+    )
 
 
 def run_scan(
     files: list[str],
     rules: tuple[str, ...],
     diff_lines: dict[str, set[int]] | None = None,
+    *,
     principles_adopted: bool = True,
 ) -> ScanResult:
     """Run golden principle scan on the given files.
@@ -306,9 +279,7 @@ def run_scan(
     result = ScanResult(principles_adopted=principles_adopted)
 
     for filepath in files:
-        if not is_safe_path(filepath):
-            continue
-        if not Path(filepath).is_file():
+        if not is_safe_path(filepath) or not Path(filepath).is_file():
             continue
 
         result.files_scanned += 1
@@ -384,10 +355,7 @@ def parse_rules(rules_str: str) -> tuple[str, ...]:
 def _find_repo_root(start: Path | None = None) -> str | None:
     """Walk up from start (default: cwd) to find .git directory."""
     current = (start or Path.cwd()).resolve()
-    for parent in [current, *current.parents]:
-        if (parent / ".git").exists():
-            return str(parent)
-    return None
+    return next((str(p) for p in [current, *current.parents] if (p / ".git").exists()), None)
 
 
 def _collect_local_scope(directory: str | None, paths: list[str]) -> tuple[list[str], bool]:
@@ -463,7 +431,7 @@ def main() -> int:
         try:
             files = get_diff_files(args.diff_scope)
             diff_lines = get_diff_line_numbers(args.diff_scope)
-            adopted = repo_adopts_principles(_git_root()) or base_adopts_principles(args.diff_scope)
+            adopted = repo_adopts_principles(git_root()) or base_adopts_principles(args.diff_scope)
         except (ValueError, RuntimeError) as exc:
             print(f"golden-principles: {exc}", file=sys.stderr)
             return EXIT_ERROR
@@ -474,14 +442,14 @@ def main() -> int:
         print("golden-principles: no files to scan.")
         return EXIT_SUCCESS
 
-    result = run_scan(files, rules, diff_lines, adopted)
+    result = run_scan(files, rules, diff_lines, principles_adopted=adopted)
 
     output = format_json(result) if args.format == "json" else format_text(result)
 
     if args.output:
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         with open(args.output, "w", encoding="utf-8") as f:
-            f.write(output)
+            print(output, end="", file=f)
         print(f"golden-principles: results written to {args.output}")
     else:
         print(output)

@@ -192,6 +192,64 @@ Content kept on purpose, not removed.
 - ADRs, incident records, and tests that still protect retained behavior were not deleted,
   per the epic's non-goals.
 
+## Review calibration
+
+Measured on 2026-12-15 (UTC) against the review skill at `e5aa2497f9` (2026-12-14). The
+labeled sample was frozen before the scored runs, in commit `d259ba8413` (2026-12-15, UTC).
+That commit stays on the pull request after a squash merge, so the durable anchor is the
+SHA-256 digest of `review-calibration-v0.7.0/labels.json`:
+`53c3821bdd2a8cc335d64d2a2bacfd6caf9050eb585b0df9cdd47c14e67e312f`.
+Ten merged changes from this repository went through `/review` in local clones with a stubbed forge:
+Claude Code 2.1.346, headless, model `claude-sonnet-5-5`, one run per change.
+
+| Risk class | Runs | Median review time | Range | Runs that ran the axis pipeline | Required axis slots | Missed |
+|---|---|---|---|---|---|---|
+| Low | 5 | 52.5 s | 22.5 to 198.7 s | 3 | 18 | 10 |
+| High | 5 | 36.8 s | 28.6 to 129.5 s | 1 | 30 | 25 |
+
+| Cause of a missed required axis | Slots |
+|---|---|
+| The run reviewed the diff in its own session and ran no axis | 30 |
+| `spec-compliance` ran and returned `UNKNOWN`, with no spec reachable | 3 |
+| The label requires the axis and the run did not select it | 2 |
+
+- 4 of the 5 high-risk runs skipped the axis pipeline, and those were the short runs. Runs
+  that ran the pipeline took a median of 105.1 s and missed 5 of 18 slots. Runs that did not
+  took a median of 32.1 s and missed 30 of 30. Why a run skipped the pipeline was not measured.
+- No run wrote a review marker, and the marker validator exits 1 on all 10 clones. A change
+  that missed an axis could not pass `/ship`.
+- Limits: one model, one run per change, no forge, no linked spec, five runs at a time, and
+  a sample that I picked by hand, with no random draw.
+- Labels, per-run records, and the method are in `review-calibration-v0.7.0/` and
+  `failclosed-verification-v0.7.0/review-calibration.md`.
+
+## Default install: prompt overhead per request
+
+Owner decision D5 on 2026-12-15 keeps the full `project-toolkit` plugin as the default
+install (ADR-064, amendment 2026-12-15). This section records what that install adds to
+each Claude Code request.
+
+| Configuration | Prompt tokens per request | Added by the plugin |
+|---|---|---|
+| No plugin | 16,979 | 0 |
+| Default install, full plugin, 65 skills and 20 agents listed at `9855c58d7d` (2026-12-15) | 23,368 | +6,389 |
+| Opt-in lean profile, for comparison | 19,416 | +2,437 |
+
+- Commit and date: plugin tree `src/claude` at `9855c58d7d` (2026-12-15), read from `git archive`. Runs of 2026-12-15.
+- Host and model: Claude Code 2.1.346, `claude-sonnet-5-5`, effort `high`. Every run served that model.
+- Method: one request per run with the prompt "Reply with the single word OK." and
+  `--max-turns 1`. Each run had a new home folder, a new `CLAUDE_CONFIG_DIR`, no MCP
+  servers, and a bubblewrap jail. The plugin loaded through `--plugin-dir`.
+- Measure: input tokens plus cache-read tokens plus cache-creation tokens, summed over
+  `modelUsage` of the result event. Each number is the median of 3 runs. The 3 runs of
+  each configuration differ by at most 2 tokens.
+- The same method on 2026-12-15 at `e5aa2497f9` (2026-12-14) gave +6,388 for the full plugin, and
+  W2 run 1 and run 2 each report +6,398 (PR 8146 at head `ba2e25bb6e`, 2026-12-15; open and not merged on 2026-12-18, so not on `main`).
+- Not measured: Copilot CLI and Codex. No Copilot session ran, by owner ruling.
+- Open after this measure: the ADR-064 amendment of 2026-12-15 keeps this overhead for v0.7.0. It sets no rule for a tie in W2 run 2, and the run 2 on the PR 8146 branch (head `ba2e25bb6e`, 2026-12-15, not merged) reads a tie. Its condition to reopen the hybrid has no owner, threshold, or date.
+- Chain step of `review`: not exercised. `review` made 0 `Skill` calls in 4 runs on the default install at `9855c58d7d` (2026-12-15). Stage 1 stopped 2 of those runs, and the other 2 started the gate scripts through `Bash`. The chain probes accepted each `Skill` call of `build`, `test`, and `ship` (1 run each at `9855c58d7d`, 2026-12-15). The `review` step stays an open gap of this workstream.
+- Rows and method detail: `evals/reports/packaging-options-2026-12-15/report.md`.
+
 ## Not done, not run
 
 - No git tag and no GitHub release exist for v0.7.0. Creating them is a separate owner call

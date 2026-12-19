@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "Toolkit session scaffold incomplete: AGENT-INSTRUCTIONS\\.md missing"
+pattern: "Cannot determine \\.agents scaffold ownership"
 flags: "i"
 target: "last_message"
 match: "contains"

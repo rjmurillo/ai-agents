@@ -1,0 +1,104 @@
+{
+  "splits": {
+    "train": [
+      "S6",
+      "report-SF02-hook-example-check",
+      "verdict-DC-4",
+      "verdict-DC-8"
+    ],
+    "sel": [
+      "S1",
+      "S2",
+      "S3",
+      "S4",
+      "S5",
+      "S7",
+      "S8",
+      "report-SF01-modularity-audit-exit-two",
+      "report-SF03-deeper-structural-check",
+      "report-SF07-external-catalog-unpinned",
+      "report-SF08-conformance-in-this-repo",
+      "report-SF09-external-skill-vendor-bound",
+      "verdict-DC-1",
+      "verdict-DC-2",
+      "verdict-DC-3",
+      "verdict-DC-5",
+      "verdict-DC-6",
+      "verdict-DC-7"
+    ]
+  },
+  "exposed": [],
+  "seed": "skillforge",
+  "sel_ratio": "0.8",
+  "split_fingerprint": "408bdce36d34c332fb2e6d5ffc6e7b68bc0ba08abd6ca3c7773ac89790f8f583",
+  "corpus_sha256": "f2fedca4e446df4f9d0b21ce64da9af641e18d08eb1b0b161792d160207bfae0",
+  "sel_budget": 3,
+  "tasks": {
+    "S1": {
+      "gated": true
+    },
+    "S2": {
+      "gated": true
+    },
+    "S3": {
+      "gated": true
+    },
+    "S4": {
+      "gated": true
+    },
+    "S5": {
+      "gated": true
+    },
+    "S6": {
+      "gated": true
+    },
+    "S7": {
+      "gated": true
+    },
+    "S8": {
+      "gated": true
+    },
+    "report-SF01-modularity-audit-exit-two": {
+      "gated": true
+    },
+    "report-SF02-hook-example-check": {
+      "gated": true
+    },
+    "report-SF03-deeper-structural-check": {
+      "gated": true
+    },
+    "report-SF07-external-catalog-unpinned": {
+      "gated": true
+    },
+    "report-SF08-conformance-in-this-repo": {
+      "gated": true
+    },
+    "report-SF09-external-skill-vendor-bound": {
+      "gated": true
+    },
+    "verdict-DC-1": {
+      "gated": true
+    },
+    "verdict-DC-2": {
+      "gated": true
+    },
+    "verdict-DC-3": {
+      "gated": true
+    },
+    "verdict-DC-4": {
+      "gated": true
+    },
+    "verdict-DC-5": {
+      "gated": true
+    },
+    "verdict-DC-6": {
+      "gated": true
+    },
+    "verdict-DC-7": {
+      "gated": true
+    },
+    "verdict-DC-8": {
+      "gated": true
+    }
+  }
+}

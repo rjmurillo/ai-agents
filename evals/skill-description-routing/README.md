@@ -32,7 +32,7 @@ The record keeps the first skill the model invoked. Each run gets one outcome:
 | `paraphrase` | 120 | Written by the same agent as a reworded request |
 | `boundary` | 2 | Added for issue #7943. Each probes one routing boundary that the other kinds do not test |
 
-The 2026-11-26 report scored 340 queries. The two `negotiation` queries (`close`, `paraphrase`) were removed when the skill left the toolkit. `score.py` reads `queries.json`, so rescoring the committed results against it (2026-12-03, `c81c7c340` plus the two `boundary` rows) scores 329 pairs per model and reports 11 rows as `missing`. Later skill folds renamed 9 query ids, and the 2 `boundary` rows postdate the results.
+The 2026-11-26 report scored 340 queries. The two `negotiation` queries (`close`, `paraphrase`) were removed when the skill left the toolkit. `score.py` reads `queries.json`, so rescoring the committed results against it (2026-12-03, `c81c7c340` plus the two `boundary` rows) scored 329 pairs per model and reported 11 rows as `missing`: 9 query ids that skill folds had renamed, and the 2 `boundary` rows, which postdate the results. Later folds renamed more ids, and on main at `2d3436367e` (2026-12-18) the same rescore reports 90 rows as `missing`. The `push-pr` retirement (#7587) renames 3 more to `ship:push-pr-*` and sends them to `ship`. On this branch (2026-12-18) the rescore matches 254 of 347 queries per model and reports 93 rows as `missing`.
 
 The query author never saw the candidate text. That keeps the queries from favoring the `after` arm.
 The `boundary` rows are the exception: their author also wrote the description change they test, so they can favor the `after` arm.
@@ -41,7 +41,7 @@ The `verbatim` kind favors the `before` arm by design, since it quotes that arm.
 
 | Boundary row | Expected skill | What it checks |
 |---|---|---|
-| `github:verdict-only` | `github` | A merge verdict with no thread work stays out of `pr-comment-responder`, which works threads and can push fixes |
+| `github:verdict-only` | `github` | A merge verdict with no thread work stays out of `pr`, which works threads and can push fixes |
 | `retrospective:systemic-correction` | `retrospective` | A correction that shows a repeated, systemic failure goes to a retro, not to `reflect` |
 
 ## Files

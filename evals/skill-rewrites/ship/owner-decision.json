@@ -1,0 +1,20 @@
+{
+  "decisions": [
+    {
+      "tree_key": "ea362f3d9c9569862d09e1eb1ffea44ba18eae80ad19e0a13736a31f51b81b51",
+      "date": "2026-12-12",
+      "decision_id": "D19",
+      "reason": "Approve the ship driver tree of candidate pass 3 after the third first pass under the noise-aware gate (Option A). The ruling cited 26 of 27; review on 2026-12-13 corrected it: 25 of 27 gated cases pass every run, P1 0 to 3 of 3, RC-2 1 to 3 of 3, RC-3 and RC-4 2 of 3 as on the baseline, and ungated S2 falls from 3 of 3 to 0 of 3.",
+      "pass": "2026-12-12-candidate-3",
+      "aggregate_sha256": "4282ac1907bb048dfa5446644ef2a86f34dd096400073cc182249ff560e44f38"
+    },
+    {
+      "tree_key": "ac6cf99693bc43364f40f93170cbb2a46470cb77a7111e9fa6444a3f8673aa32",
+      "date": "2026-12-18",
+      "decision_id": "D24",
+      "reason": "Approve the ship tree of the 2026-12-18 candidate pass: overallScore 0.921 against baseline 0.882 on main 2d3436367e, pass rate 0.914 against 0.882. Owner decision given by Richard Murillo on 2026-12-18 and recorded at his direction. SPEC option A confirmed: push-pr is deleted outright.",
+      "pass": "2026-12-18-candidate",
+      "aggregate_sha256": "98343413ed31e416d31f83848dccf48a9f73c2714f2a77d993aa601557eb6ff6"
+    }
+  ]
+}

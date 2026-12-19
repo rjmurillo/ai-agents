@@ -198,7 +198,7 @@ def freeze_findings(ctx: Context, name: str) -> list[str]:
         edits_cases = any(_is_case_input(f, name, root) for f in files)
         differs = case_inputs(ctx.git, commit, name, root) != head_inputs
         if commit not in surface:
-            after_surface = any(ctx.git.is_ancestor(s, commit) is True for s in surface)
+            after_surface = any(ctx.git.is_ancestor(s, commit) for s in surface)
             if after_surface and (edits_cases or differs):
                 problems.append(
                     f"{where} changes at {commit[:10]}, after a commit that touches the skill; "
@@ -284,9 +284,7 @@ def load_cases(ctx: Context, name: str) -> tuple[CaseTree | None, list[str]]:
     problems = list(head.problems) + freeze_findings(ctx, name)
     base = read_tree(ctx.git, ctx.merge_base, name, root)
     problems += retired_findings(ctx, name, changed_case_ids(base, head))
-    if ctx.subject.kind != "agent":
-        return head, problems
-    # Agent trees only (ADR-057 Amendment 2026-12-08); skill trees keep their behavior.
+    # Agent trees (ADR-057 Amendment 2026-12-08) and skill trees (Amendment 2026-12-12).
     if head.tier is not None and head.tier != "security":
         problems.append(
             f'{root}/{name}/{SPLIT_FILE} tier must be "security" or absent: {head.tier!r}'

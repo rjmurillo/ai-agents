@@ -38,6 +38,8 @@ def _agent(frontmatter: str, body: str = "\n# Agent\n\nDoes things.\n") -> str:
         "mcp__github__pull_request_read",
         "mcp__github__list_commits",
         "mcp__github__get_workflow_run",
+        "mcp__github__actions_list",
+        "mcp__github__actions_get",
         "mcp__serena__read_memory",
         "mcp__serena__initial_instructions",
         "mcp__context7__resolve_library_id",
@@ -58,6 +60,9 @@ def test_read_only_tools_are_recognised(tool: str) -> None:
         "mcp__serena__edit_memory",
         "mcp__serena__replace_content",
         "mcp__github__issue_write",
+        "mcp__github__actions_run_trigger",
+        "mcp__other__actions_list",
+        "mcp__other__actions_get",
         "mcp__github__create_pull_request",
         "mcp__github__merge_pull_request",
         "mcp__serena__find_and_replace",
@@ -474,7 +479,7 @@ def test_committed_readonly_agents_are_exactly_the_read_only_ones() -> None:
         for p in (REPO_ROOT / "src" / "cursor" / "agents").glob("*.md")
         if "readonly: true" in p.read_text(encoding="utf-8").split("---")[1]
     }
-    assert readonly == {"analyst", "code-reviewer", "comment-analyzer"}
+    assert readonly == {"analyst", "code-reviewer", "comment-analyzer", "failure-analyst"}
 
 
 @pytest.mark.parametrize("agent", ["analyst", "code-reviewer", "comment-analyzer"])

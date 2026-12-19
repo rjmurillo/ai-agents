@@ -14,7 +14,7 @@ Reviews your branch or pull request before merge. It runs a spec-compliance gate
 - You want one quality check on its own: use [`code-qualities-assessment`](code-qualities-assessment.md) or the [`technical-writing`](technical-writing.md) skill's doc accuracy procedure directly. For a full review, let `review` select them.
 - You want to prove the change works: use [`test`](test.md).
 - You want to run pre-flight checks and open the PR: use [`ship`](ship.md).
-- You want to answer reviewer comments on a PR: use [`pr-comment-responder`](pr-comment-responder.md).
+- You want to answer reviewer comments on a PR: use [pr](pr.md).
 
 ## Quick start
 
@@ -87,7 +87,7 @@ uv run python .claude/skills/review/scripts/claim_fresh_invocation.py --help
 | Script | Purpose | Exit codes |
 | --- | --- | --- |
 | `select_axes.py` | Picks axes. Flags: `--changed-path`, `--effect`, `--pin`, `--deep`, `--references-dir`. Prints JSON. | `0` selection printed, `2` unknown pinned axis or no references directory |
-| `validate_review_marker.py` | Checks the SHA-bound marker. Flags: `--ref`, `--base-ref`, `--require-axis`, `--digest REPORT_FILE`, `--repo-root`, `--references-dir`. | `0` valid, `1` missing, stale, or bad, `2` config error |
+| `validate_review_marker.py` | Checks the SHA-bound marker. Flags: `--ref`, `--base-ref`, `--require-axis`, `--digest REPORT_FILE`, `--repo-root`, `--references-dir`. `--isolation STREAM_JSONL` (with `--out`, `--allowed-tools`) reads a path 2 `claude -p` reviewer's stream-json output, writes its answer, and reports open channels for outside context: hooks, MCP servers, tools outside Read, Grep, Glob, auto-memory, skills. | `0` valid, `1` missing, stale, or bad, `2` config error. `--isolation`: `0` isolated, `1` a channel was open (no marker), `2` no `init` or `result` event, an `init` without its tool, MCP, or skill list, or `--out` unwritable (axis `UNKNOWN`) |
 | `review_depth_tier.py` | Reads a diff on stdin and prints a depth tier as JSON. Flag: `--exclude GLOB`. | `0` tier printed, `2` no diff headers |
 | `validate_findings_scope.py` | Marks findings outside the PR diff. Flags: `--worktree`, `--base-branch` (`main` or `origin/main`), `--text`, `--emit-adjusted-text`, `--frozen`. | `0` all in scope, or diff empty or unavailable, `1` some out of scope, `2` no input, or `--base-branch` names no commit (scope check did not run) |
 | `detect_infrastructure.py` | Lists security-critical and high-risk changed files. See [Security-critical file detection](#security-critical-file-detection). | `0` finished, `1` blocked under `--require-security-review`, `3` git unreadable under that flag |
@@ -101,6 +101,7 @@ The skill also ships `codeql_local_scan.py`, `codeql_prestep.py`, and `codeql_sc
 
 - If a host has no agent for an axis, `review` falls back to a general-purpose agent. The axis prompt drives the review.
 - With no subagent tool, each axis runs in a fresh `claude -p` process, or else in your session. A review run only in your session never writes the marker.
+- The `claude -p` reviewer runs with `--safe-mode`, no settings sources, hooks off, no MCP servers, no skills, and only Read, Grep, and Glob, so no memory hook or plugin can add context from another session. `validate_review_marker.py --isolation` must exit `0` for every such axis before a marker is written.
 - Every axis input starts with `CONTEXT_MODE: full`, `summary`, or `partial`. An axis cannot return `PASS` on evidence it never saw.
 - When the `devops` axis runs on a diff that changes CI itself (a workflow, a composite action, a script a workflow runs, or a file a job loads as input), it does not accept a green run as proof. It checks for coverage loss, events the pull request run never exercised, and other workflows that consume the change. It returns `WARN` when a gate is dropped without evidence of equivalent coverage, or when evidence cannot answer a check about changed behavior. A version bump of a pinned action with no other edit, or a comment-only edit, gets a note, not a `WARN`. A Markdown or data file that a job loads as input to its logic counts as a CI input. A file that a workflow only lints, link-checks, or path-filters does not. By path, `review` selects `devops` for CI files such as those under `.github/workflows/` and `.github/actions/`. A script-only change reaches it through a diff effect, a pin, or a deep review. The method is in [`ci-change-validation.md`](../../src/claude/skills/review/resources/ci-change-validation.md).
 
@@ -174,7 +175,7 @@ Merge rules (canonical source: `merge_verdicts` in [`.claude/lib/ai_review_commo
 | All `PASS` or `COMPLIANT` | `PASS` |
 | No input | `UNKNOWN` |
 
-[`pr-comment-responder`](pr-comment-responder.md) points local quality gates here before a push. `review` stays the pre-merge gate and writes the marker that [`ship`](ship.md) validates.
+[pr](pr.md) points local quality gates here before a push. `review` stays the pre-merge gate and writes the marker that [`ship`](ship.md) validates.
 
 To add a seventh axis, add its criteria file to the `review` skill's references. Then, in `src/claude/skills/review/resources/pr-quality.md`, add one row to the Axes table and one to the summary table, and run `uv run python build/scripts/build_all.py`.
 
@@ -461,13 +462,13 @@ Cost: `pr-quality` ran under a read-only `allowed-tools` list of five git comman
 | Codex | Yes |
 | Cursor | Yes |
 | Muse | Yes |
-| Hermes | No. `review` is not in the Hermes pack, so the pre-push gate, taste lints and golden principles do not run there. `build` exit gate 2 reports `taste lints NOT RUN`. |
+| Hermes | Yes, in the delivery pack since 2026-12-15. Six axis prompts name reading lists in `decision-critic`, `chestertons-fence`, and `observability`; the reviewer skips a list when the knowledge or quality pack that holds it is not installed. The guarded local CodeQL scan reports `SKIPPED` on Hermes, also when the quality pack is installed: `codeql-scan` ships in the quality pack, and `review` looks for it in its own pack only. |
 
 ## Related
 
 - [`test`](test.md): run it before `review`.
 - [`ship`](ship.md): runs pre-flight checks and requires the review marker.
-- [`pr-comment-responder`](pr-comment-responder.md): answers review comments and gives a completion-gate verdict.
+- [pr](pr.md): answers review comments and gives a completion-gate verdict.
 - [`analyst`](../agents/analyst.md): the axis that always runs.
 - Source: [`SKILL.md`](../../src/claude/skills/review/SKILL.md)
 - Axis prompts: [`spec-compliance.md`](../../src/claude/skills/review/references/spec-compliance.md)
