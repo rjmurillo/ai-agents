@@ -9,12 +9,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import TypeGuard
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "lib"))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from skill_bootstrap import ensure_plugin_paths
+
+ensure_plugin_paths(__file__)
 
 from code_scanning_transport import run_gh
 from github_core.api import (
