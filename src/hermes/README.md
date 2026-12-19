@@ -13,7 +13,6 @@ Project Toolkit skills for GitHub pull request work, planning, build, test, and 
 - `agent-harness-reference`
 - `ai-agents-external-claims`
 - `analyze`
-- `benchmark-models`
 - `build`
 - `code-qualities-assessment`
 - `dx-review`
@@ -37,6 +36,7 @@ Project Toolkit skills for GitHub pull request work, planning, build, test, and 
 
 Project Toolkit skills for security and reliability engineering, code and documentation standards, metrics, and independent model review.
 
+- `benchmark-models`
 - `chaos-experiment`
 - `codeql-scan`
 - `destructive-change-safety`
@@ -96,7 +96,7 @@ These skills ship in no pack.
 
 - `adr-review`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `cva-analysis`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
-- `friction`: The skill calls the github skill, so it belongs in the delivery pack, and delivery holds 398 files of its 399-file cap on 2026-12-18 (issue #7591). Adding its 6 files makes 404.
+- `friction`: The skill calls the github skill, so it belongs in delivery. Its 6 files would bring delivery to 402 against the 399-file budget (ADR-115 Decision 6, #7591).
 - `memory-search`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `skill-doctor`: The bundled renderer asset exceeds Hermes' 1 MiB per-file limit.
 - `stuck-detection`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
