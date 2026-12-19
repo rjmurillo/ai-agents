@@ -1,7 +1,7 @@
 ---
 id: ADR-087
 status: proposed
-date: 2026-11-28
+date: 2026-12-19
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -229,10 +229,10 @@ rather than at each call site, so paths added later inherit it. The redaction
 is bookkeeping hygiene, not a boundary: as the next section records, membership
 is recoverable by subtraction regardless.
 
-The cap itself is still whatever positive integer the first call names. Nothing
-constrains a first invocation that passes a thousand. That is operator policy,
-and inventing a ceiling here would be a number with no evidence behind it; it is
-listed under Open Requirements instead.
+The standalone gate pins the valid cap supplied on the first charge. Later
+charges must use the same cap. The trusted controller applies a ceiling when
+it loads the launcher config. The 2026-12-19 amendment below describes the
+controller policy.
 
 `$EVAL_LEDGER_DIR` relocates the ledger root. It exists so tests do not write to
 a real user state directory, and it reopens the reset for anyone who sets it.
@@ -497,8 +497,8 @@ write to. That is named under Open Requirements rather than claimed here. The
   membership, with two exceptions worth stating rather than glossing: the
   path's root comes from the environment or the home directory, and the cap's
   first value comes from `--max-consultations` before it is pinned. So a budget
-  already in progress cannot be moved by a caller argument; a first invocation
-  still chooses its own cap, and filesystem access still relocates or deletes
+  already in progress cannot be moved by a caller argument; a first standalone
+  invocation chooses its cap, and filesystem access still relocates or deletes
   the root. What that bounds is **gate comparisons** against the held-out
   group, not total selection pressure, since `extract` and `score` reach
   results without touching the ledger. Gate comparisons are the quantity
@@ -675,10 +675,8 @@ first for that reason.
    Alternatives Considered. `Thresholdout` is not rejected on merit; it is
    unadopted because nobody has chosen its parameters for the held-out sizes
    this loop actually produces.
-9. **A policy for the initial cap.** The first call names any positive integer
-   and the ledger then pins it. Nothing constrains that first number, so the
-   budget is only as tight as the caller's first invocation. A ceiling belongs
-   in whatever governs the loop, not in an argument the loop passes itself.
+9. **A policy for the initial cap.** Resolved for controller-run loops by
+   issue #7686. See the 2026-12-19 amendment for the ceiling and its scope.
 10. **A ledger root the loop cannot relocate.** `$EVAL_LEDGER_DIR` moves the
     state directory, which is how the tests stay isolated and also how anyone
     who sets it starts over. `$XDG_STATE_HOME` moves it too, and so does
@@ -991,3 +989,12 @@ It specifies a content-bound split and a counted budget for skills. It does not 
 Negative: the budget is a file in git, so a determined editor resets it and a reviewer must read the ledger diff. The key preserves Decision Requirement 3, and a corpus edit does not reset the budget for the same membership. Two fingerprint implementations must stay equal.
 
 Positive: every pass refuses when the manifest and the case tree it ran disagree, so a hand-edited membership list or an edited case does not pass silently.
+
+## Amendment 2026-12-19
+
+Under the launcher boundary above, `eval_controller.py` accepts a per-run cap
+from one to three (#7686). Three is the skill path's default selection budget.
+Both `policy` and `run` refuse higher values at config load. The validated cap
+bounds the loop and sets the first ledger pin. The standalone gate still pins
+the caller's cap. Open Requirement 10 covers ledger custody across runs.
+See the [debate log](../critique/ADR-087-debate-log-3.md) for the measured alternatives.
