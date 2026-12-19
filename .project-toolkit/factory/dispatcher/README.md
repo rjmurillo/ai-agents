@@ -304,8 +304,9 @@ launches and the reporting rule.
 
 ## Quota outage state
 
-Follow the quota outage rule in [dispatcher.md](dispatcher.md) during live
-cycles. Keep the last two cycles' launch and nudge run IDs and outcomes in
+Apply the quota outage rule in [dispatcher.md](dispatcher.md) before step 2
+in live cycles and re-evaluate as final outcomes arrive. Keep the last two
+cycles' launch and nudge run IDs and outcomes in
 `dispatch_cycles`. Check T3 run status and activity before classifying a
 failure. Require at least one launch or nudge in each cycle. An empty cycle
 or a run with an unknown outcome supplies no outage evidence. Check the
@@ -319,12 +320,14 @@ worker IDs, and canary run ID when available. Keep parked workers in
 order and record each cycle's canary request and returned run ID. Every
 outage cycle checks prior canary runs for a non-null `startedAt` before
 handling workers. Send at most one canary when none has started. A failed
-canary leaves the workers parked. A started canary ends the outage. Persist a
-stable `t3_thread_send` request ID before each recovery nudge. Reuse it if a
+canary leaves the workers parked. A started canary ends the outage and counts
+as its worker's recovery resume. Persist a stable `t3_thread_send` request ID
+before nudging each worker still parked. Reuse it if a
 reply or write is lost, and record the confirmed run ID before advancing to
 the next worker. Use the same rule for the per-cycle canary request. After all
 recovery nudges are confirmed, clear the outage and old failure evidence
-before normal dispatch. Observe-only cycles never enter outage mode or send
+before normal dispatch. Skip ordinary stall nudges for workers resumed in
+this cycle. Observe-only cycles never enter outage mode or send
 canaries.
 
 In the same state PATCH that records an outage entry or recovery, add its
