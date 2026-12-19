@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Dismiss one code-scanning alert after a maintainer reviews the evidence.
+
+Exit codes (ADR-035): 0 success, 1 invalid input or alert state, 2 usage or
+configuration, 3 service or verification failure, 4 authentication or permission.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+from subprocess import TimeoutExpired
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from skill_bootstrap import ensure_plugin_paths
+
+ensure_plugin_paths(__file__)
+
+from github_core.api import (
+    assert_gh_authenticated,
+    is_auth_failure_text,
+    is_rate_limit_refusal,
+    resolve_repo_params,
+    sanitize_failure_detail,
+)
+from github_core.gh_client import GhCliClient
+from github_core.output import add_output_format_arg, write_skill_error, write_skill_output
+
+REASONS = ("false positive", "won't fix", "used in tests", "mitigated")
+MAX_COMMENT_LENGTH = 280
+
+
+class AlertStateConflictError(Exception):
+    """The requested action would replace an existing disposition."""
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--owner", required=True, help="GitHub repository owner")
+    parser.add_argument("--repo", required=True, help="GitHub repository name")
+    parser.add_argument("--alert-number", type=int, required=True, help="Repository alert number")
+    parser.add_argument("--reason", choices=REASONS, required=True, help="GitHub dismissal reason")
+    parser.add_argument(
+        "--comment", required=True, help="Evidence for the decision, up to 280 characters"
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Read the alert and preview the dismissal"
+    )
+    add_output_format_arg(parser)
+    return parser
+
+
+def is_target_alert(response: object, number: int) -> bool:
+    return (
+        isinstance(response, dict)
+        and type(response.get("number")) is int
+        and response["number"] == number
+    )
+
+
+def dismiss_alert(endpoint: str, number: int, payload: dict[str, str], *, dry_run: bool) -> str:
+    client = GhCliClient()
+    alert = client.rest_get(endpoint)
+    if not isinstance(alert, dict) or not is_target_alert(alert, number):
+        raise ValueError("GitHub returned a different or invalid alert number")
+    if all(alert.get(key) == value for key, value in payload.items()):
+        return "already_dismissed"
+    if alert.get("state") != "open":
+        raise AlertStateConflictError(
+            "The alert must be open unless the requested dismissal is already recorded."
+        )
+    if dry_run:
+        return "would_dismiss"
+
+    updated = client.rest_patch(endpoint, payload)
+    if not is_target_alert(updated, number) or any(
+        updated.get(key) != value for key, value in payload.items()
+    ):
+        raise ValueError(
+            "GitHub did not confirm the requested dismissal. Read the alert before retrying."
+        )
+    return "dismissed"
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    number = args.alert_number
+    comment = args.comment.strip()
+    output_format = args.output_format
+    if number <= 0 or not 1 <= len(comment) <= MAX_COMMENT_LENGTH:
+        write_skill_error(
+            "Provide a positive alert number and a nonblank comment of at most 280 characters.",
+            1,
+            error_type="InvalidParams",
+            output_format=output_format,
+        )
+        return 1
+
+    repo = resolve_repo_params(args.owner, args.repo)
+    assert_gh_authenticated(rest_only=True)
+    endpoint = f"repos/{repo.owner}/{repo.repo}/code-scanning/alerts/{number}"
+    payload = {"state": "dismissed", "dismissed_reason": args.reason, "dismissed_comment": comment}
+    try:
+        outcome = dismiss_alert(endpoint, number, payload, dry_run=args.dry_run)
+    except AlertStateConflictError as exc:
+        write_skill_error(str(exc), 1, error_type="InvalidParams", output_format=output_format)
+        return 1
+    except (OSError, RuntimeError, TimeoutExpired, ValueError) as exc:
+        detail = str(exc)
+        auth_failure = not is_rate_limit_refusal(detail) and (
+            is_auth_failure_text(detail) or "HTTP 401" in detail or "HTTP 403" in detail
+        )
+        code = 4 if auth_failure else 3
+        write_skill_error(
+            f"Code-scanning request failed. {sanitize_failure_detail(detail)}",
+            code,
+            error_type="AuthError" if auth_failure else "ApiError",
+            output_format=output_format,
+        )
+        return code
+
+    write_skill_output(
+        {
+            "repository": f"{repo.owner}/{repo.repo}",
+            "alert_number": number,
+            "outcome": outcome,
+            "state": "open" if outcome == "would_dismiss" else "dismissed",
+            "dismissed_reason": args.reason,
+        },
+        output_format=output_format,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
