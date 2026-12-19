@@ -28,6 +28,21 @@ of the skill's script directory, the last four in `issue`. Run every script with
 
 ## Full text of shortened rows
 
+### `dismiss_code_scanning_alert.py`
+
+Run `repo/dismiss_code_scanning_alert.py` with the repository owner and name,
+alert number, expected rule ID, and a message of up to 280 characters explaining
+the false positive. The script previews by default. The maintainer who reviewed
+the evidence decides whether to apply the dismissal with `--apply`. A matching
+prior dismissal succeeds without a write. The script refuses a different rule
+or disposition when it reads the alert before applying. GitHub receives the
+read and the update as separate requests. After a timeout or an unconfirmed
+update, preview the alert again before retrying.
+
+Exit 0 means previewed, dismissed, or already dismissed with the supplied
+message. Exit 1 means the alert or its state did not match, 2 invalid input,
+3 an unconfirmed API operation, and 4 an authorization refusal.
+
 ### `audit_closing_claims.py`
 
 Fleet audit of open-PR closing claims: extracts closing keywords from PR bodies, commit messages, and auto-merge overrides; classifies body (Markdown) and commit/override (plain-text) context; flags a claim unsupported when it can reach the squash commit without a matching active body claim (exit 1). Needs a token with administration read (GitHub hides `squash_merge_commit_message` otherwise); without it the audit exits 3 instead of reporting a clean fleet.

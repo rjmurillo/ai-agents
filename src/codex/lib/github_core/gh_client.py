@@ -110,10 +110,14 @@ class GhCliClient:
 
     def rest_patch(self, endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
         """PATCH a GitHub REST endpoint and return parsed JSON."""
-        result = _run(
-            ["gh", "api", endpoint, "-X", "PATCH", "--input", "-"],
-            stdin=json.dumps(payload),
-        )
+        try:
+            result = _run(
+                ["gh", "api", endpoint, "-X", "PATCH", "--input", "-"],
+                stdin=json.dumps(payload),
+            )
+        except subprocess.TimeoutExpired as exc:
+            detail = f"gh api PATCH {endpoint} timed out"
+            raise TimeoutError(detail) from exc
         if result.returncode != 0:
             raise RuntimeError(f"gh api PATCH {endpoint} failed: {result.stderr.strip()}")
         response: dict[str, Any] = json.loads(result.stdout)

@@ -80,7 +80,7 @@ It exits `2` when the selected library directory does not exist.
 | `milestone/` | `get_latest_semantic_milestone.py`, `set_item_milestone.py` |
 | `reactions/` | `add_comment_reaction.py` (batch mode) |
 | `notifications/` | `get_actionable_items.py` |
-| `repo/` | `get_branch_protection.py` |
+| `repo/` | `get_branch_protection.py`, `dismiss_code_scanning_alert.py` |
 | `actions/` | `get_workflow_runs.py`, `get_workflow_run.py` |
 | `utils/` | `check_github_transport.py`, `extract_github_context.py` |
 
@@ -90,6 +90,16 @@ The full parameter list is in [`script-catalog.md`](../../src/claude/skills/gith
 uv run python .claude/skills/github/scripts/pr/get_pr_checks.py --help
 uv run python .claude/skills/github/scripts/pr/new_pr.py --help
 ```
+
+To preview a maintainer-reviewed code-scanning false-positive dismissal:
+
+```bash
+uv run python .claude/skills/github/scripts/repo/dismiss_code_scanning_alert.py \
+  --owner example --repo widget --alert 614 --rule-id py/clear-text-logging-sensitive-data \
+  --message "The value is a public build ID."
+```
+
+The maintainer adds `--apply` to dismiss the alert and record the message.
 
 A read-only example, from a checkout:
 
