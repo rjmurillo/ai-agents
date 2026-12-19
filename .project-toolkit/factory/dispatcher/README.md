@@ -87,13 +87,26 @@ How the ledger meets the contract:
 - **Exclusive cycle lock.** The task runs only on the `richard-work` host.
   Before reading or writing state, open an interactive terminal on that host
   and run the command below. Continue only after it prints `locked`. Keep the
-  terminal open across state reads, launches, nudges, and writes. If the lock
-  is busy, unavailable, or lost, stop the cycle silently. Release it after the
-  final write by sending a newline. Process exit also releases it. Leave the
+  terminal open across state reads, launches, nudges, and writes. Immediately
+  before each ledger write, launch, and nudge, send a fresh nonce to the lock
+  process and require its `locked <nonce>` reply. A closed session, timeout,
+  or missing reply stops the cycle silently. Release it after the final write
+  by sending `release`. Process exit also releases it. Leave the
   lock file in place so every cycle locks the same file. Set
   `last_cycle.started_at` and a new run ID at the start, and set
   `last_cycle.finished_at` on the final write. These fields let June verify
   the cycle.
+- **T3 run ownership.** Record the dispatcher task's real T3 thread and run
+  IDs as `last_cycle.owner_thread_id` and `last_cycle.owner_run_id` in the
+  confirmed state before each cycle can dispatch. In live mode, require the
+  current thread to be the scheduled task's bound thread and the current run
+  to be its active run. After acquiring the host lock, if the ledger names a
+  different owner with no `finished_at`, read that run in T3. Take ownership
+  only after T3 confirms a terminal status. A missing or inconclusive owner
+  run prevents takeover. This gate still applies if the lock process exits.
+  Before calling T3 to launch or send, confirm the ledger still names this
+  run, then ask the lock process for a fresh reply. If an already-submitted
+  launch loses its reply, the successor recovers the persisted request ID.
 - **Trust check before writes.** After acquiring the lock, read the current
   comment. Require `rjmurillo` as author and last editor, then parse and
   validate the state record. On a failed read, failed trust check, or invalid
@@ -153,7 +166,8 @@ How the ledger meets the contract:
 Read and write commands:
 
 Run this command in an interactive terminal for the entire cycle. A busy lock
-exits with code 75. The process holds the lock until it receives a newline.
+exits with code 75. The process holds the lock until it receives `release` or
+its input closes.
 
 ```bash
 python3 -u -c '
@@ -169,7 +183,12 @@ with os.fdopen(os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600), "r+
         raise SystemExit(75)
     os.utime(lock.fileno(), None)
     print("locked")
-    sys.stdin.readline()
+    for line in sys.stdin:
+        request = line.strip()
+        if request == "release":
+            break
+        if request:
+            print(f"locked {request}")
 '
 ```
 
@@ -196,7 +215,7 @@ Record shape (`factory-dispatcher-state/v1`):
   "mode": "observe-only",
   "cycle": 0,
   "written_at": "2026-12-19T02:15:00Z",
-  "last_cycle": {"run": null, "started_at": null, "finished_at": null, "milestone": null},
+  "last_cycle": {"run": null, "owner_thread_id": null, "owner_run_id": null, "started_at": null, "finished_at": null, "milestone": null},
   "cutover": null,
   "pending_launch": null,
   "quota_outage": null,
@@ -212,6 +231,8 @@ Record shape (`factory-dispatcher-state/v1`):
 ```
 
 - `mode` is `observe-only` or `live`.
+- The seed record has no owner. After a cycle claims the ledger, its T3 run
+  owns it until the cycle finishes or T3 confirms the run has ended.
 - Older records with no `pending_launch` have no outstanding reservation.
 - Older records with no `quota_outage`, `dispatch_cycles`, or `quota_reports`
   start with no outage, dispatch history, or pending report.
