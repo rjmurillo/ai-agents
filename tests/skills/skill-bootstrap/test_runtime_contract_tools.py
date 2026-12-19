@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import shutil
 import sys
 from pathlib import Path
@@ -35,7 +36,9 @@ CAPABILITY_LINE_RE = re.compile(r"bootstrap_(mine|forms|drift|eval)\.py (\w+)")
 ADR_DIR = ".project-toolkit/architecture"
 EXISTING_ADR = f"{ADR_DIR}/ADR-122-storage.md"
 DRAFT_ADR = f"{ADR_DIR}/ADR-123-store-events-in-sqlite.md"
-ADR_COMMAND_RE = re.compile(r'python3((?: -[A-Za-z]+)*) "\$SKILL_ROOT/scripts/([^"\n]+)" (\w+)')
+ADR_COMMAND_RE = re.compile(
+    r'^python3((?: -[A-Za-z]+)*) "\$SKILL_ROOT/scripts/([^"\n]+)" (\w+)([^\n]*)$', re.MULTILINE
+)
 LOCAL_ADR_SKILL = Path(".claude/skills/skill-bootstrap")
 
 
@@ -166,17 +169,20 @@ def adr_scripts(request: pytest.FixtureRequest) -> Path:
     return REPO_ROOT / "src" / pack / "skills" / "skill-bootstrap" / "scripts"
 
 
-def _backfill_command(scripts: Path, repo: Path, cli: str, *args: str) -> AdrCliPayload:
+def _backfill_command(
+    scripts: Path, repo: Path, subcommand: str, values: dict[str, str]
+) -> AdrCliPayload:
     reference = (scripts.parent / "references" / "adr-backfill.md").read_text(encoding="utf-8")
-    commands = {
-        (name, command): tuple(flags.split())
-        for flags, name, command in ADR_COMMAND_RE.findall(reference)
-    }
+    [example] = [entry for entry in ADR_COMMAND_RE.findall(reference) if entry[2] == subcommand]
+    flags, cli, _, command_args = example
+    args = [
+        values[token[1:]] if token.startswith("$") else token for token in shlex.split(command_args)
+    ]
     code, payload = run_cli(
-        *args, cwd=repo, script=scripts / cli, python_flags=commands[cli, args[0]]
+        subcommand, *args, cwd=repo, script=scripts / cli, python_flags=tuple(flags.split())
     )
     if code:
-        pytest.fail(f"{cli} {args[0]} exited {code}: {payload}")
+        pytest.fail(f"{cli} {subcommand} exited {code}: {payload}")
     return payload
 
 
@@ -201,55 +207,30 @@ def test_scan_then_draft_only_the_approved_decision(adr_scripts: Path, tmp_path:
     repo, approved, declined = _seed_adr_backfill(tmp_path, adr_scripts)
     adr_scripts = repo / LOCAL_ADR_SKILL / "scripts"
     original = (repo / EXISTING_ADR).read_bytes()
-    snapshot = str(tmp_path / "snapshot.json")
-    report = str(tmp_path / "scan.json")
-    scope = ("--repo", ".", "--output-root", ".claude/skills")
-    _backfill_command(
-        adr_scripts, repo, "bootstrap_boundary.py", "snapshot", *scope, "--out", snapshot
-    )
-
-    located = _backfill_command(adr_scripts, repo, "bootstrap_adr.py", "locate", "--repo", ".")
-    scan = _backfill_command(
-        adr_scripts, repo, "bootstrap_adr.py", "scan", "--repo", ".", "--out", report
-    )
-    verify = ("verify", *scope, "--snapshot", snapshot)
+    values = {
+        "BOOTSTRAP_OUTPUT_ROOT": ".claude/skills",
+        "BOOTSTRAP_SNAPSHOT": str(tmp_path / "snapshot.json"),
+        "ADR_REPORT": str(tmp_path / "scan.json"),
+        "ADR_ID": f"c-{approved[:7]}",
+        "ADR_FOLDER": ADR_DIR,
+    }
+    before = git(repo, "status", "--porcelain", "-uall")
+    _backfill_command(adr_scripts, repo, "snapshot", values)
+    located = _backfill_command(adr_scripts, repo, "locate", values)
+    scan = _backfill_command(adr_scripts, repo, "scan", values)
     observed = {
         "folder": located["primary"],
         "next_number": located["next_number"],
         "proposals": sorted(candidate["id"] for candidate in scan["candidates"]),
-        "proposal_writes": _backfill_command(adr_scripts, repo, "bootstrap_boundary.py", *verify)[
-            "changed"
-        ],
+        "proposal_status": git(repo, "status", "--porcelain", "-uall"),
     }
 
-    _backfill_command(
-        adr_scripts,
-        repo,
-        "bootstrap_adr.py",
-        "draft",
-        "--scan",
-        report,
-        "--id",
-        f"c-{approved[:7]}",
-        "--out",
-        ADR_DIR,
-        "--status",
-        "Proposed",
-    )
-    text = (repo / DRAFT_ADR).read_text(encoding="utf-8")
-    verified = _backfill_command(
-        adr_scripts, repo, "bootstrap_boundary.py", *verify, "--also-create", DRAFT_ADR
-    )
-    rescan = _backfill_command(
-        adr_scripts,
-        repo,
-        "bootstrap_adr.py",
-        "scan",
-        "--repo",
-        ".",
-        "--out",
-        str(tmp_path / "rescan.json"),
-    )
+    draft = Path(_backfill_command(adr_scripts, repo, "draft", values)["path"])
+    values["ADR_FILE"] = draft.relative_to(repo).as_posix()
+    text = draft.read_text(encoding="utf-8")
+    verified = _backfill_command(adr_scripts, repo, "verify", values)
+    values["ADR_REPORT"] = str(tmp_path / "rescan.json")
+    rescan = _backfill_command(adr_scripts, repo, "scan", values)
     observed.update(
         title=text.splitlines()[0],
         status=text.partition("## Status\n\n")[2].split("\n", 1)[0],
@@ -265,7 +246,7 @@ def test_scan_then_draft_only_the_approved_decision(adr_scripts: Path, tmp_path:
         "folder": ADR_DIR,
         "next_number": 123,
         "proposals": sorted([f"c-{approved[:7]}", f"c-{declined[:7]}"]),
-        "proposal_writes": [],
+        "proposal_status": before,
         "title": "# ADR-123: Store events in SQLite",
         "status": "Proposed",
         "source_quoted": True,
