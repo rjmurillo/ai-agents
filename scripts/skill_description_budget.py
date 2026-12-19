@@ -21,9 +21,9 @@ Budget file mode (issue #5762): `--budget-file scripts/skill_description_budget.
 measures every shipped skill root named in the file (`.claude/skills`,
 `src/claude/skills`, `src/copilot-cli/skills`) against that root's
 `max_total_chars`, so a description added only to one tree cannot bypass the
-gate. The description budgets are a local engineering ratchet set just above the
-measured corpus. They are not a measured limit of any model host. Raising one
-needs a reviewed reason in the same PR; lowering one is always fine.
+gate. When establishing or replenishing a local description or listing ceiling,
+allow 200 characters above the measured value (issue #7832). Raising a ceiling
+needs a reviewed reason in the same PR. Model host limits have separate checks.
 
 Listing chars (PR #7871): the budget file run also measures ListingChars per
 root, the sum over skills with a parseable description of
