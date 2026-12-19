@@ -23,7 +23,7 @@ BENCHMARK_SURFACES = (
     Path("src/codex/skills/benchmark-models/SKILL.md"),
     Path("src/copilot-cli/skills/benchmark-models/SKILL.md"),
     Path("src/cursor/skills/benchmark-models/SKILL.md"),
-    Path("src/hermes/project-toolkit-delivery/skills/benchmark-models/SKILL.md"),
+    Path("src/hermes/project-toolkit-quality/skills/benchmark-models/SKILL.md"),
 )
 
 BENCHMARK_CLAUSES: dict[str, str] = {
