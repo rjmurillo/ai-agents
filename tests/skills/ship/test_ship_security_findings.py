@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one suite for the five findings of one security review.
 """Negative tests for the five security findings fixed in the ship scripts.
 
 Each class names one finding from the 2026-11-25 security review of the ship
@@ -8,13 +9,18 @@ covered by test_ship_base_validator.py, after the owner's option A ruling.
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 
 import pytest
 
 from tests.skills.ship.conftest import git
-from tests.skills.ship.ship_helpers import approved_ado_build, invoke, symlink_or_skip, values
+from tests.skills.ship.ship_helpers import (
+    approved_ado_build,
+    invoke,
+    remote_has_branch,
+    symlink_or_skip,
+    values,
+)
 
 GITHUB = "https://github.com/rjmurillo/ai-agents.git"
 ADO = "https://dev.azure.com/contoso/p/_git/r"
@@ -51,23 +57,6 @@ def _head(fakes, pr, *, branch=None, sha=None):
             )
         },
     )
-
-
-def _pushed(tmp_path: Path) -> bool:
-    """Return whether the bare remote received the feature branch."""
-    done = subprocess.run(
-        [
-            "git",
-            f"--git-dir={tmp_path / 'remote.git'}",
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            "refs/heads/feat/ship-change",
-        ],
-        capture_output=True,
-        check=False,
-    )
-    return done.returncode == 0
 
 
 class TestSymlinkedScratch:
@@ -137,7 +126,7 @@ class TestSymlinkedScratch:
         )
         assert code == 2
         assert lines[-1].startswith("STOP: bad-body-file")
-        assert not _pushed(tmp_path)
+        assert not remote_has_branch(tmp_path)
 
     def test_publish_cannot_snapshot_into_an_unsafe_scratch(
         self, make_repo, fakes, scripts, capsys, body_file, monkeypatch
@@ -182,7 +171,7 @@ class TestDraftOnExistingPr:
         assert code == 1
         assert lines[-1].startswith("STOP: head-not-reviewed draft exemption refused: PR 9")
         assert fakes.calls("validate_review_marker")
-        assert not _pushed(tmp_path)
+        assert not remote_has_branch(tmp_path)
 
     def test_publish_draft_on_verified_draft_pr_skips_review(
         self, make_repo, fakes, scripts, capsys, body_file, tmp_path
@@ -273,7 +262,7 @@ class TestRequiredAxes:
         )
         assert code == 1
         assert lines[-1].startswith("STOP: head-not-reviewed required axes")
-        assert not _pushed(tmp_path)
+        assert not remote_has_branch(tmp_path)
 
 
 class TestCiBinding:
@@ -492,4 +481,4 @@ class TestMissingAuthor:
         )
         assert code == 3
         assert lines[-1].startswith("STOP: pr-author-unknown")
-        assert not _pushed(tmp_path)
+        assert not remote_has_branch(tmp_path)

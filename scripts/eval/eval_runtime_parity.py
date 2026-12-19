@@ -1133,7 +1133,7 @@ def main(argv: Sequence[str] | None = None, *, runner: Runner = _run_in_process_
     if MODEL_ID_RE.fullmatch(args.model) is None:
         print("Error: --model has an invalid format.", file=sys.stderr)
         return EXIT_CONFIG
-    if isinstance(args.timeout, bool) or not math.isfinite(args.timeout) or args.timeout <= 0:
+    if not math.isfinite(args.timeout) or args.timeout <= 0:
         print("Error: --timeout must be finite and greater than zero.", file=sys.stderr)
         return EXIT_CONFIG
     with temporary_real_home(args.real_home):
