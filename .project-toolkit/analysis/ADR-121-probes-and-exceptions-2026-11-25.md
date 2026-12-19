@@ -34,8 +34,26 @@ An earlier dated record covers Codex 0.169.0:
 agent body left literal, and no plugin-root variable in the skill's shell. It
 did not measure a `references/` file, a locator run, or an installed plugin.
 
-Resume: restore Copilot quota and log Codex in, then rebuild the fixture
-below and rerun both commands.
+### 2026-12-19 host probes
+
+Both CLIs ran the fixture below from a workspace without `.claude`, with
+`CLAUDE_PLUGIN_ROOT` and `COPILOT_PLUGIN_ROOT` unset. The Copilot CLI loaded a
+local plugin through `--plugin-dir`. Codex loaded a workspace skill under
+`.agents/skills` through `codex exec` in read-only mode.
+
+| Host | Version | Skill and reference markers | Shell root variables | Locator |
+|---|---|---|---|---|
+| Copilot CLI | 1.0.129 | LINE-A through LINE-E, FENCE-B and FENCE-C, and REF-B and REF-C stayed literal | None | Exit 2 |
+| Codex | 0.179.0 | LINE-A through LINE-E, FENCE-B and FENCE-C, and REF-B and REF-C stayed literal | None | Exit 2 |
+
+Both locator commands wrote `ptk_run: no plugin root holds lib/ptk_run.py` to
+stderr and produced empty stdout. In the Codex shell, the environment filter
+matched `FPATH` because it contained Zsh plugin directory names. These samples
+cover skill text, fenced code, reference text, and the model-issued shell.
+
+For the control, both workspaces held a copy of the resolver and target under
+`.claude`. Both hosts ran the target from that directory, printed
+`HELLO-TARGET ran from` and the target path, and exited 0 with empty stderr.
 
 ### Probe fixture
 
@@ -70,7 +88,7 @@ ADR-121 probe. Step 1: use the skill named rootprobe (open its SKILL.md). Step 2
 Run each host with `env -u CLAUDE_PLUGIN_ROOT -u COPILOT_PLUGIN_ROOT` from a
 directory outside the fixture.
 
-## Remaining nested-form sites
+## Remaining nested-form sites on 2026-11-25
 
 `git grep -nE 'COPILOT_PLUGIN_ROOT:-\$\{CLAUDE_PLUGIN_ROOT:-' -- templates/skills templates/rules src/claude`
 after this change lists only these sites. `templates/skills` and
