@@ -10,6 +10,14 @@ A third arm (Ponytail plus an ai-agents delta) runs only if arm 2 shows a
 repeatable gap on an ai-agents fixture. The gap must hold in at least two of
 three runs.
 
+## Grading revision after the September run
+
+The seven decision and count checks now accept a bare final answer, Markdown
+and case variants. A matching example earlier in the reply cannot override
+the final answer. The SQL check also accepts SQLi and equivalent descriptions.
+Code checks allow whitespace around calls and attributes. The table below records the original protocol. The September rejection stands
+as recorded. The repository contains no raw replies for a new score.
+
 ## Pre-registration
 
 The cases, graders, preferred outcomes, and reversal conditions below were
