@@ -21,11 +21,21 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import threading
-from collections.abc import Sequence
-from typing import IO
+from contextlib import contextmanager
+from pathlib import Path
+from typing import IO, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Generator, Sequence
 
 OUTPUT_ENV = "LEFTHOOK_OUTPUT"
+CLAUDE_AUTH_NOTICE_FILE_ENV = "AI_AGENTS_CLAUDE_AUTH_NOTICE_FILE"
+CLAUDE_SMOKE_SKIP_NOTICE = (
+    "Claude smoke: skipped probes because Claude could not authenticate. "
+    "Sign in to Claude to run those probes locally."
+)
 RUNBOOK_PATH = "docs/runbooks/local-hook-failure.md"
 # Seconds an interrupted Lefthook gets to exit after SIGTERM before it is killed.
 TERMINATE_GRACE_SECONDS = 5.0
@@ -189,6 +199,47 @@ def _stop(process: subprocess.Popen[bytes]) -> None:
         raise
 
 
+def _show_claude_smoke_notice(marker: Path) -> None:
+    try:
+        marker.stat()
+    except FileNotFoundError:
+        return
+    except OSError as error:
+        print(f"lefthook_runner: cannot read the Claude smoke notice: {error}", file=sys.stderr)
+    else:
+        print(CLAUDE_SMOKE_SKIP_NOTICE, file=sys.stderr)
+
+
+@contextmanager
+def _claude_smoke_notice_env(hook: str | None) -> Generator[dict[str, str] | None]:
+    """Carry an actual pytest auth skip past Lefthook's failure-only output.
+
+    Yields:
+        A child environment with the notice path, or None to inherit the environment.
+    """
+    if hook != "pre-push":
+        yield None
+        return
+    try:
+        directory = tempfile.TemporaryDirectory(prefix="lefthook-smoke-")
+    except OSError as error:
+        print(f"lefthook_runner: cannot prepare the Claude smoke notice: {error}", file=sys.stderr)
+        yield None
+        return
+    marker = Path(directory.name) / "claude-auth-skipped"
+    try:
+        yield {**os.environ, CLAUDE_AUTH_NOTICE_FILE_ENV: str(marker)}
+        _show_claude_smoke_notice(marker)
+    finally:
+        try:
+            directory.cleanup()
+        except OSError as error:
+            print(
+                f"lefthook_runner: cannot clean up the Claude smoke notice: {error}",
+                file=sys.stderr,
+            )
+
+
 def run_hook_with_report(
     command: Sequence[str],
     arguments: Sequence[str],
@@ -215,12 +266,25 @@ def run_hook_with_report(
     refs = stdin_bytes.decode("utf-8", errors="replace").splitlines() if stdin_bytes else []
     _replace_unencodable_output()
     sys.stdout.flush()
+    with _claude_smoke_notice_env(hook_name(arguments)) as env:
+        argv = arguments if child_arguments is None else child_arguments
+        status, jobs = _stream_hook([*command, *argv], stdin_bytes, env)
+    if status != 0:
+        rerun = command if rerun_command is None else rerun_command
+        sys.stderr.write(failure_report(rerun, arguments, status, jobs, refs))
+    return status
+
+
+def _stream_hook(
+    argv: Sequence[str], stdin_bytes: bytes | None, env: dict[str, str] | None
+) -> tuple[int, list[str]]:
     try:
         process = subprocess.Popen(
-            [*command, *(arguments if child_arguments is None else child_arguments)],
+            argv,
             stdin=subprocess.PIPE if stdin_bytes is not None else None,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
+            env=env,
         )
     except OSError as error:
         raise ChildStartError(str(error)) from error
@@ -236,7 +300,4 @@ def run_hook_with_report(
         status = process.wait()
     finally:
         _stop(process)
-    if status != 0:
-        rerun = command if rerun_command is None else rerun_command
-        sys.stderr.write(failure_report(rerun, arguments, status, jobs, refs))
-    return status
+    return status, jobs

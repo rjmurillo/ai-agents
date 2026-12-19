@@ -20,6 +20,7 @@ import importlib
 import io
 import os
 import subprocess
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -82,27 +83,48 @@ def test_main_prints_job_output_then_the_report(
 
     captured = capsys.readouterr()
     assert status == 1
-    assert "env" not in popen.call_args.kwargs
+    assert popen.call_args.kwargs["env"] is None
     assert "scripts/a.py:4:1 would reformat" in captured.out
     assert FIGHT not in captured.out
     assert "pre-commit FAILED (exit 1)" in captured.err
     assert "run pre-commit --job python-format" in captured.err
 
 
-def test_main_prints_nothing_extra_when_the_hook_passes(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("hook", "expected_status"), [("pre-commit", 0), ("pre-push", 0), ("pre-push", 1)]
+)
+def test_main_reports_a_claude_auth_skip_only_from_pre_push(
+    hook: str,
+    expected_status: int,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv(report_module.OUTPUT_ENV, raising=False)
+
+    def publish_skip(
+        *_args: list[str], env: dict[str, str] | None, **_kwargs: int | None
+    ) -> _FakeProcess:
+        if env:
+            Path(env[report_module.CLAUDE_AUTH_NOTICE_FILE_ENV]).touch()
+        return _FakeProcess(expected_status, "")
+
+    arguments = ["run", hook]
     with (
         mock.patch.object(runner, "resolve_command", return_value=COMMAND),
-        mock.patch.object(runner.subprocess, "Popen", return_value=_FakeProcess(0, "")),
+        mock.patch.object(runner, "recorded_stdin", return_value=None),
+        mock.patch.object(runner.subprocess, "Popen", side_effect=publish_skip),
     ):
-        status = runner.main(["run", "pre-commit"])
+        status = runner.main(arguments)
 
+    expected = f"{report_module.CLAUDE_SMOKE_SKIP_NOTICE}\n" if hook == "pre-push" else ""
+    if expected_status:
+        expected += report_module.failure_report(
+            runner.RUNNER_COMMAND, arguments, expected_status, [], []
+        )
     captured = capsys.readouterr()
-    assert status == 0
+    assert status == expected_status
     assert captured.out == ""
-    assert captured.err == ""
+    assert captured.err == expected
 
 
 LOCAL_SHA = "a" * 40
