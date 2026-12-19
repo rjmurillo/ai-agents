@@ -60,9 +60,9 @@ class TestEditIssueBodyArgs:
             main(["--issue", "42"])
         assert exc.value.code == 1
 
-    def test_mutually_exclusive_body_args_exits_1(self, mock_auth):
+    def test_mutually_exclusive_body_args_exits_1(self, mock_auth, tmp_path):
         with pytest.raises(SystemExit) as exc:
-            main(["--issue", "42", "--body", "x", "--body-file", "/tmp/x.md"])
+            main(["--issue", "42", "--body", "x", "--body-file", str(tmp_path / "x.md")])
         assert exc.value.code == 1
 
     def test_empty_body_string_exits_1(self, mock_auth):
