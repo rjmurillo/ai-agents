@@ -1,4 +1,4 @@
-# taste-lint: ignore file-size, one test module per module under test, here the start checks of wv_run.
+# taste-lint: ignore file-size, one test module per module under test: the start checks.
 """Tests for the start checks and exit codes of wv_run.py and wv_attempts.py."""
 
 from __future__ import annotations

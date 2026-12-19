@@ -1,4 +1,4 @@
-# taste-lint: ignore file-size, one test module per module under test, here the byte bridge and the in-jail launcher.
+# taste-lint: ignore file-size, one test module per module under test: the byte bridge and launcher.
 """Tests for the byte bridge and the in-jail launcher of the egress relay (ADR-132 rule 4.1).
 
 These tests run everywhere with socket pairs and loopback sockets. They start no jail.
