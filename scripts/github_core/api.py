@@ -716,7 +716,11 @@ def _classify_credentialed_graphql_refusal(probe: GhAuthResult) -> GhAuthResult:
 
 
 def _check_host_auth(hostname: str) -> GhAuthResult:
-    """Verify credentials for the explicit host, with a scoped REST fallback."""
+    """Verify credentials for the explicit host, with a scoped REST fallback.
+
+    Returns:
+        The observed authentication result for the requested host.
+    """
     try:
         result = _run_gh(["auth", "status", "--hostname", hostname])
     except FileNotFoundError:
