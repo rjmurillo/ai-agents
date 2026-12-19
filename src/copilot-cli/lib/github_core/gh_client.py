@@ -12,6 +12,7 @@ from .api import is_gh_authenticated
 logger = logging.getLogger(__name__)
 
 _TIMEOUT = 30
+GhCliTimeoutError = subprocess.TimeoutExpired
 
 
 def _run(args: list[str], *, stdin: str | None = None) -> subprocess.CompletedProcess[str]:

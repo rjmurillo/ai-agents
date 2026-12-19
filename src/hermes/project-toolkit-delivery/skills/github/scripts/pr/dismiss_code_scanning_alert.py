@@ -10,12 +10,9 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
-from subprocess import TimeoutExpired
+from typing import TypeGuard
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from skill_bootstrap import ensure_plugin_paths
-
-ensure_plugin_paths(__file__)
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "lib"))
 
 from github_core.api import (
     assert_gh_authenticated,
@@ -24,15 +21,16 @@ from github_core.api import (
     resolve_repo_params,
     sanitize_failure_detail,
 )
-from github_core.gh_client import GhCliClient
+from github_core.gh_client import GhCliClient, GhCliTimeoutError
 from github_core.output import add_output_format_arg, write_skill_error, write_skill_output
 
 REASONS = ("false positive", "won't fix", "used in tests", "mitigated")
 MAX_COMMENT_LENGTH = 280
-
-
-class AlertStateConflictError(Exception):
-    """The requested action would replace an existing disposition."""
+INVALID_TARGET = "GitHub returned a different or invalid alert number."
+UNVERIFIED_DISMISSAL = (
+    "GitHub did not confirm the requested dismissal. Read the alert before retrying."
+)
+INVALID_STATE = "The alert must be open unless the requested dismissal is already recorded."
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -51,25 +49,25 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def is_target_alert(response: object, number: int) -> bool:
-    return (
-        isinstance(response, dict)
-        and type(response.get("number")) is int
-        and response["number"] == number
-    )
+def is_target_alert(response: dict | list, number: int) -> TypeGuard[dict]:
+    match response:
+        case {"number": bool()}:
+            return False
+        case {"number": int() as actual_number}:
+            return actual_number == number
+        case _:
+            return False
 
 
 def dismiss_alert(endpoint: str, number: int, payload: dict[str, str], *, dry_run: bool) -> str:
     client = GhCliClient()
     alert = client.rest_get(endpoint)
-    if not isinstance(alert, dict) or not is_target_alert(alert, number):
-        raise ValueError("GitHub returned a different or invalid alert number")
+    if not is_target_alert(alert, number):
+        raise ValueError(INVALID_TARGET)
     if all(alert.get(key) == value for key, value in payload.items()):
         return "already_dismissed"
     if alert.get("state") != "open":
-        raise AlertStateConflictError(
-            "The alert must be open unless the requested dismissal is already recorded."
-        )
+        return "state_conflict"
     if dry_run:
         return "would_dismiss"
 
@@ -77,9 +75,7 @@ def dismiss_alert(endpoint: str, number: int, payload: dict[str, str], *, dry_ru
     if not is_target_alert(updated, number) or any(
         updated.get(key) != value for key, value in payload.items()
     ):
-        raise ValueError(
-            "GitHub did not confirm the requested dismissal. Read the alert before retrying."
-        )
+        raise ValueError(UNVERIFIED_DISMISSAL)
     return "dismissed"
 
 
@@ -103,10 +99,7 @@ def main(argv: list[str] | None = None) -> int:
     payload = {"state": "dismissed", "dismissed_reason": args.reason, "dismissed_comment": comment}
     try:
         outcome = dismiss_alert(endpoint, number, payload, dry_run=args.dry_run)
-    except AlertStateConflictError as exc:
-        write_skill_error(str(exc), 1, error_type="InvalidParams", output_format=output_format)
-        return 1
-    except (OSError, RuntimeError, TimeoutExpired, ValueError) as exc:
+    except (OSError, RuntimeError, GhCliTimeoutError, ValueError) as exc:
         detail = str(exc)
         auth_failure = not is_rate_limit_refusal(detail) and (
             is_auth_failure_text(detail) or "HTTP 401" in detail or "HTTP 403" in detail
@@ -119,6 +112,10 @@ def main(argv: list[str] | None = None) -> int:
             output_format=output_format,
         )
         return code
+
+    if outcome == "state_conflict":
+        write_skill_error(INVALID_STATE, 1, error_type="InvalidParams", output_format=output_format)
+        return 1
 
     write_skill_output(
         {

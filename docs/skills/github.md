@@ -105,7 +105,7 @@ In a network-restricted sandbox, the read-only scripts under `scripts/pr/` run w
 
 **Mutating scripts.** Most take `--dry-run`. `merge_pr.py` pins the merge to the reviewed head with `--expected-head-sha`, then reads back and audits the result. `update_pr_branch.py` and `set_pr_ready.py` return exit `1` with `head_moved` when the head differs from `--expected-head-sha`. `rerun_failed_jobs.py` returns exit `100` for `cannot_be_retried`. Never retry by pushing an empty commit.
 
-**Code-scanning dismissals.** The maintainer supplies the repository, alert number, GitHub reason, and a comment recording the evidence. Run `dismiss_code_scanning_alert.py` with `--dry-run` to check the alert, then omit that flag to save the dismissal on GitHub. The `/review` reader only reports alerts.
+**Code-scanning dismissals.** The maintainer supplies `--owner`, `--repo`, `--alert-number`, `--reason`, and a nonblank `--comment` of up to 280 characters recording the evidence. Run `dismiss_code_scanning_alert.py` with `--dry-run` to check the alert, then omit that flag to save the dismissal on GitHub. The `/review` reader only reports alerts.
 
 **Issue provenance.** `new_issue.py` requires `--source`. Use `human` when an explicit human request selected the issue. Use `agent` for anything an agent chose, and add `--blocked-by` and `--signal` as Step 0 evidence. Blank answers or conflicting `source:*` labels exit `2` before any GitHub call. Raw `gh issue create` and the MCP `issue_write` tool bypass this check.
 
