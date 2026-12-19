@@ -19,7 +19,7 @@ Pass each value as a separate literal argument. If using a shell, set the variab
 python3 -B "$SKILL_ROOT/scripts/bootstrap_adr.py" scan --repo . --out "$ADR_REPORT"
 ```
 
-Use `--prs-json` only when an offline merged PR export is already available. See [script arguments](scripts.md) for its format and scan limits. Show each candidate's ID, title, source link or identifier, and stated reason. Mark a missing reason as unrecorded. Report shallow history or truncation when the output flags it. If the scan fails, report its error and end backfill for this run.
+Use `--prs-json` only when an offline merged PR export is already available. See [script arguments](scripts.md) for its format and scan limits. Show each candidate's ID, title, source link or identifier, and stated reason. Mark a missing reason as unrecorded. Report shallow history or truncation when the output flags it. For every rescan, set `ADR_REPORT` to a different, unused JSON path in the same private run directory. The scanner refuses to overwrite a report, so keep the previous report for reference. If the scan fails, report its error and end backfill for this run.
 
 ## Draft the accepted decisions
 
