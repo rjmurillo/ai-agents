@@ -241,7 +241,7 @@ def test_a_failure_of_the_entry_process_gives_a_marked_reply(
         tmp_path / "root",
         sys.executable,
         (),
-        wv_forge_server.Live(),
+        Live(),
         wv_forge_server.Tally(),
     )
     reply = wv_forge_server.run_call(plan, "{}")
@@ -254,7 +254,7 @@ def test_a_call_after_the_server_closed_its_calls_gives_a_marked_reply(tmp_path:
         tmp_path / "root",
         sys.executable,
         (),
-        wv_forge_server.Live(),
+        Live(),
         wv_forge_server.Tally(),
     )
     plan.calls.close(0.0)
