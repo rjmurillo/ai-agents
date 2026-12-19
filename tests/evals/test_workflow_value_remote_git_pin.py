@@ -220,6 +220,7 @@ def test_each_redirect_is_named_in_the_refusal(box: Box, name: str) -> None:
     verify(refused is not None and f"remote.git/{name}" in refused, str(refused))
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the test makes a symlink")
 def test_a_dangling_link_counts_as_a_redirect(box: Box) -> None:
     (box.root / "remote.git" / "commondir").symlink_to(box.root / "missing")
     verify(remote_git.refusal(box.root) is not None)
