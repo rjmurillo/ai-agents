@@ -49,8 +49,6 @@ After the marker lands, you may merge `origin/main` into the branch without a ne
 5. Write `marker-message.txt`: the subject `review: /review PASS marker`, a blank line, the contents of `report.txt`, a blank line, then the `Reviewed-By` and `Review-Artifact: $DIGEST` trailers.
 6. `git commit --allow-empty -F marker-message.txt`
 
-A re-run after PASS writes another marker, which is safe.
-
 ## Running without a subagent tool
 
 The reviewer for each axis needs the axis prompt and the diff, and nothing from the authoring session. A session that wrote the diff MUST NOT review it in its own context and then write the marker. Pick the first path the host supports.
