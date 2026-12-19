@@ -104,9 +104,9 @@ How the ledger meets the contract:
   validating the ledger, check any different recorded owner in T3, even if
   `finished_at` is set. Take ownership only after T3 confirms that owner's
   run is terminal. A missing or inconclusive owner run prevents takeover.
-  This gate still applies if the lock process exits. At the start of every
-  cycle, including observe-only, claim ownership in one confirmed write that
-  replaces `last_cycle` with the owner IDs, a new cycle ID in `run`, the
+  This gate still applies if the lock process exits. At the start of live
+  dispatch or an authorized director trial, claim ownership in one confirmed
+  write that replaces `last_cycle` with the owner IDs, a new cycle ID in `run`, the
   current `started_at`, and null `finished_at` and `milestone`.
   Before calling T3 to launch or send, confirm the ledger still names this
   run, then ask the lock process for a fresh reply. If an already-submitted
@@ -114,7 +114,8 @@ How the ledger meets the contract:
 - **Trust check before writes.** After acquiring the lock, read the current
   comment. Require `rjmurillo` as author and last editor, then parse and
   validate the state record. On a failed read, failed trust check, or invalid
-  record, end silently without writing the ledger, launching, or nudging.
+  record, stop without writing the ledger, launching, or nudging. The
+  director records the failed read in its task receipt.
   A retry must read the existing history. The cycle never replaces unreadable
   state with an empty record. The issue is locked, so only collaborators can
   comment or edit.
@@ -262,6 +263,7 @@ Record shape (`factory-dispatcher-state/v1`):
   "written_at": "2026-12-19T02:15:00Z",
   "last_cycle": {"run": null, "owner_thread_id": null, "owner_run_id": null, "started_at": null, "finished_at": null, "milestone": null},
   "cutover": null,
+  "director_trial": null,
   "pending_launch": null,
   "quota_outage": null,
   "dispatch_cycles": [],
@@ -276,6 +278,9 @@ Record shape (`factory-dispatcher-state/v1`):
 ```
 
 - `mode` is `observe-only` or `live`.
+- `director_trial` carries June's optional, single-use grant and its results
+  as described in the [director charter](../director.md). An older record
+  without this field has no trial grant.
 - The seed record has no owner. Once a cycle claims the ledger, its T3 run
   owns it until T3 confirms the run has ended. `finished_at` records the
   final ledger write for verification.
@@ -285,12 +290,12 @@ Record shape (`factory-dispatcher-state/v1`):
 - `written_at` is the runner's own write time. The lost-update check uses the
   confirmed comment body and `updatedAt` from GitHub.
 - `observed_workers` lists live T3 threads whose title starts with
-  `Factory: issue ` that this runner did not launch (June's workers before
-  cutover). An observe-only cycle counts them against the 6-worker cap and
-  skips their issues, so its `would_launch` is what a live cycle would launch
-  next.
-- `would_launch` lists the picks an observe-only cycle would launch, with issue
-  number, title, milestone, and priority tier.
+  `Factory: issue ` that this runner did not launch in standalone dispatcher
+  observation records. For director observations, count these workers against
+  the 6-worker cap and skip their issues in the receipt without writing the
+  ledger.
+- `would_launch` is the standalone dispatcher's proposed-pick field. Director
+  observations report proposed picks in the task thread.
 - `cutover` records who lifted observe-only and when.
 
 ## T3 runner bindings
@@ -310,7 +315,7 @@ it runs dispatch:
 | Queue skips (body step 3) | Read current and archived finished entries for the merge and abandon skips. Also skip any issue whose number has a verified `merged` entry, including merges that step 2 recorded in the current cycle. Record the issue number under `already merged` in the compact skip list. The finished entry holds the PR link. A PR can merge while the issue stays open. |
 | Quota outage mode | Use the [quota outage state](#quota-outage-state) to track worker slots, canaries, and reports across live cycles. |
 | State file on June's VM | The state comment on issue #8236 (section State) |
-| "Report to the main chat" | The final message of the scheduled run, in the task's own thread. No report means the run ends with no message. |
+| "Report to the main chat" | The director reports in its task thread under the charter. The dispatch event rules apply when it runs dispatch. |
 | ai-agents project id | `7060a95c-73e3-4abb-864a-2a55212cf633` |
 | richard-work environment id | `fd1091de-31c6-4c0c-a9ad-aae3ac750b40` |
 
@@ -324,8 +329,9 @@ it runs dispatch:
 The task prompt holds a pointer to the director charter, which points here
 for dispatch. It holds no copy of the body. If `git fetch` fails, either
 `git show` read fails, or this README has no "T3 runner bindings", "State", or
-"Cutover" section, the run launches nothing and ends with no message. It never
-falls back to the body's own bindings (June's state file).
+"Cutover" section, the director reports the missing evidence in its task
+thread and stops before operational actions. It never falls back to the
+body's own bindings (June's state file).
 
 The schedule was created disabled as the standalone dispatcher on 2026-12-19.
 The director replaces that schedule's prompt before its first run.
@@ -337,28 +343,22 @@ For the director handoff, June follows that charter through the point where
 both runners are drained, then applies the state import and readback in
 steps 3 and 4 below.
 
-June's local job and the T3 task run side by side until cutover. Two rules
-stop a double dispatch:
-
-1. **Observe-only until cutover.** Every T3 cycle takes the lock and validates
-   the state. If it cannot read, parse, or trust the record, it ends without
-   writing state. With a valid `observe-only` record, claim the cycle as
-   described above, run body steps 1 to 4 read-only, and record its picks in
-   `would_launch` with the cycle's original `started_at` and final `finished_at`.
-   Call no `t3_thread_launch` or `t3_thread_send`. Write only to the state
-   comment on #8236. The cycle changes
-   no other issue, PR, or thread, and it reports nothing. A scheduled cycle
-   never sets `mode` to `live` itself.
-2. **June's job keeps running.** Nobody disables or changes June's local job
-   from this side. June disables hers after she checks a clean T3 cycle.
+The dispatcher ledger stays in `observe-only` before cutover. In the
+director's initial or ordinary observation, the director reads without
+claiming the ledger and reports in the task thread. After June verifies the
+first observation, a valid June-authorized live trial is the only pre-cutover
+exception to read-only behavior. It may
+claim and update `director_trial` under the lock and ownership rules and
+settle only the threads named in the grant. It may not launch workers, send
+nudges or canaries, or set `mode` to `live`. The local job retains dispatch
+until June verifies the observation, live trial, permitted route, and quota
+evidence named by the charter.
 
 Cutover steps:
 
-1. June reads the state comment on #8236. A clean cycle has `last_cycle` with
-   both times set, no new entry in `failures`, her live workers in
-   `observed_workers`, and a `would_launch` list that follows the queue order,
-   skips, and caps above with her workers counted. Her own job launches first,
-   so `would_launch` names the next picks, not hers.
+1. June verifies the first observation using the director task receipt. She
+   verifies the live trial using its receipt and the corresponding
+   `director_trial` record on #8236. The observation makes no ledger writes.
 2. June pauses the T3 task and waits for its bound thread to have no active or
    queued run. Keep the T3 task paused and leave manual runs idle until step 4.
    Then June disables her local job and waits for any local cycle to finish.
@@ -454,4 +454,5 @@ evidence link):
 - The provider enters or leaves quota outage mode. Report once per transition,
   with the T3 evidence link and transition ID.
 
-Stay silent otherwise. Observe-only cycles report nothing.
+Stay silent otherwise when running dispatch. The director charter defines
+the receipts for director cycles, including observations and live trials.
