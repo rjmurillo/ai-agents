@@ -31,8 +31,9 @@ label, which the friction judge sets from measured cost.
 The state record holds four things:
 
 1. Active workers: issue number, thread id, launch time, and PR number when
-   known. A worker entry also stores `nudged_at` once body step 2 nudges it,
-   so the next cycle knows the one nudge is spent.
+   known. A worker entry keeps the last stall-nudge request and its T3 run ID
+   in `stall_nudge`. `nudged_at` records a stall nudge that spent the worker's
+   allowance. A send acknowledgement alone does not spend it.
 2. Finished attempts: issue number, outcome (`merged`, `abandoned`, or
    `stalled`), and evidence links. An abandoned entry also stores
    `abandoned_at` (UTC). The skip rule "body has not changed since the abandon"
@@ -119,9 +120,8 @@ How the ledger meets the contract:
   Persist `pending_launch` with the issue number, reservation time and exact
   T3 launch arguments, including a new `clientRequestId`. Confirm this write
   before launching. After T3 returns, move the reservation into `active_workers`
-  with the returned thread ID in one state write. Record each nudge when it
-  happens. If state cannot be written, stop launching and leave the last
-  persisted reservation for recovery.
+  with the returned thread ID in one state write. If state cannot be written,
+  stop launching and leave the last persisted reservation for recovery.
 - **Recover an interrupted launch.** Evaluate the quota outage gate before
   processing `pending_launch`. While outage or parked-worker recovery is in
   progress, preserve the reservation and count it against the worker cap.
@@ -133,6 +133,17 @@ How the ledger meets the contract:
   reservation, count it against the worker cap and end the cycle. Never mint
   a second request ID to recover a reservation. Count each recovery call
   against the cycle's launch cap.
+- **Track stall nudges by run outcome.** Persist `stall_nudge` with the exact
+  send arguments, including `clientRequestId`, before a normal step 2 nudge.
+  Add the returned run ID after T3 acknowledges the send. Reuse the saved
+  request ID if the reply was lost and the quota gate permits ordinary sends.
+  Before retrying or marking the worker stalled, read the recorded run outcome.
+  Set `nudged_at` once it starts or produces output. A queued or unknown run
+  keeps its reservation and worker slot. For a verified never-started failure,
+  record the failure in `dispatch_cycles`, then clear both `stall_nudge` and
+  any `nudged_at` associated with that run. A nudge that failed in the previous
+  cycle can be retried in this cycle if the outage gate permits one. The
+  never-started failure does not advance the worker toward a stalled outcome.
 - **Lost-update check.** Keep the last confirmed comment body and `updatedAt`.
   Before each write, read the comment again and stop if either differs from
   that baseline. After each successful PATCH, read the comment back. Confirm
@@ -322,7 +333,9 @@ Cutover steps:
    `7859077862` as `rjmurillo` with the validated, fenced JSON document.
 
    - Populate `active_workers` with the issue number, thread ID, launch time,
-     PR number if known, and any recorded nudge time for each worker.
+     PR number if known, and any recorded nudge request or run ID. Import a
+     `nudged_at` time only when T3 evidence shows that nudge started or
+     produced output.
    - Populate `finished` with issue numbers, outcomes, evidence links, and
      `abandoned_at` when known. Keep abandons with unknown time so the T3
      runner can continue to skip those issues. Archive retained history under
@@ -355,7 +368,8 @@ failure. Require at least one launch or nudge in each cycle. An empty cycle
 or a run with an unknown outcome supplies no outage evidence. Check the
 failure type before applying the normal stall rule. Workers with a
 never-started nudge keep their slots and may supply another nudge result in
-the next cycle while the runner tests for an outage.
+the next cycle while the runner tests for an outage. A cleared `stall_nudge`
+entry does not erase the failure from `dispatch_cycles`.
 
 When the rule triggers, persist `quota_outage` with the entry time, parked
 worker IDs, and canary run ID when available. Keep parked workers in
