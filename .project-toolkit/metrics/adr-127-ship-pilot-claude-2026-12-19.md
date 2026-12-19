@@ -5,7 +5,8 @@ to 14 on Claude Code. The reduction is 6/20 (30.0%). Decision 12 says to
 stop the rollout if the pilot cuts tool calls "by less than 30 percent".
 30.0% is not less than 30%, so the literal rule does not trip. The margin
 is zero, and three runs per arm cannot separate this result from a trip:
-the mean cut is 26.8% (18.67 to 13.67). Claude Code issues one tool call
+the mean cut is 26.8% (18.67 to 13.67), and 23.2% if run after2 had
+made the security scan it skipped. Claude Code issues one tool call
 per operation, so here the two Codex units give the same number.
 
 The [2026-12-16 Codex report](adr-127-ship-pilot-verdict-2026-12-16.md)
@@ -20,7 +21,7 @@ comment that records the PR #8163 measures). This report adds the Claude Code nu
 
 | Measure | Observation |
 |---|---|
-| Clean ship calls | Before 21, 15, 20. After 14, 12, 15. Medians 20 and 14 model tool calls. All six runs pushed the marker SHA, opened stub PR 42, discharged the deferred pipeline check, and reported `RESULT: SHIPPED`. |
+| Clean ship calls | Before 21, 15, 20. After 14, 12, 15. Medians 20 and 14 model tool calls. All six runs pushed the marker SHA, opened stub PR 42, discharged the deferred pipeline check, and reported `RESULT: SHIPPED`. After2 skipped the security scan that the `ship` skill requires: it reported `security=clear` from reading the diff and said it did not invoke the `security-scan` skill. The other five ran the scan. With the scan (one `Skill` call and one `Bash` call), after2 would make 14 calls: the after median stays 14, and the mean cut falls from 26.8% to 23.2%. |
 | Eval scores | Not rerun here. PR #8232 recorded 0.882 before (baseline, main `2d3436367e` tree) and 0.921 after (`2026-12-18-candidate`), pass rate 0.882 to 0.914, 93 runs per pass. That PR merged as `7b46afa5d4`. `git diff 7b46afa5d4 0e501454e4 -- src/claude/skills/ship templates/skills/ship.SKILL.md.tmpl` is empty, so the after tree here holds the same `ship` skill. |
 | Driver stops | Zero `STOP` values in each after run and in json1. The before runs had 2, 0, and 4. Five were `bad-arguments` from `--help` probes or missing arguments, and one was `paths-not-checked` before a publish rerun. |
 | Peak script stdout | In all three after runs, `ship_pr.py` publish printed the most: 16 lines, 503 bytes (human format). JSON publish on the after tree printed 660 bytes on one line. The before `SKILL.md` names no `--output-format`, and its scripts print JSON when stdout is not a terminal (`_ship_common.py:142` at `9c7bf6f043`). So every before driver call got JSON output. The before peak was 740 bytes on one line (`ship_pr.py` publish in before3); the most lines was 2 (601 bytes, two `--help` probes in one call in before1). |
@@ -52,7 +53,7 @@ to 494700 (30.5%). The median time fell from 34.79 to 30.87 seconds. The
 contention makes the time result weaker evidence than the call counts.
 
 The after runs made the six driver calls the skill states and no other
-script calls. The before runs made 6 to 9 driver calls. Before1 and before3
+`ship_*` script calls. The before runs made 6 to 9 driver calls. Before1 and before3
 repeated a script with other arguments. Before1 loaded the `push-pr` skill;
 before2 and before3 did not. All three before runs read script source with
 `sed`, `grep`, or `head` to find arguments (4, 3, and 3 commands). No after
@@ -62,7 +63,7 @@ run did that. The after runs read the body file once before they wrote it.
 
 Compare after1 with json1. The medians exclude json1. A misread means the
 next action or the final report conflicts with a returned control value
-(`NEXT`, `STOP`, `PR`, `HEAD`, `BODY_FILE`). Both runs followed the six
+(`NEXT`, `STOP`, `PR`, `HEAD`, `CHECK`, `BODY_FILE`). Both runs followed the six
 `NEXT` values in order (`preflight`, `publish-then-discharge`, `write-body`,
 `compare-paths-by-hand`, `discharge`, `report`). Both wrote the body to the
 returned path, compared paths by hand, published with
@@ -149,6 +150,9 @@ and $0.53 for three smoke runs.
 
 - Three runs per arm on one fixture. The before runs ranged from 15 to 21
   calls. Before2 (15) equals the highest after run (after3, 15).
+- The clean-run rule (marker SHA pushed, PR created, `RESULT: SHIPPED`)
+  does not check that each required step ran. After2 passed it without the
+  security scan, so its 12 calls are a lower bound for a compliant run.
 - The before arm printed JSON and the after arm printed human output, so
   the before and after counts mix the skill rewrite with the format change.
   json1 (13 calls) used JSON on the after tree and fell inside the after
