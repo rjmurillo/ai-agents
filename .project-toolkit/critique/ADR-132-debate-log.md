@@ -149,7 +149,7 @@ Classes after the rulings: P0 for B2, B3, B4, B5, B6, B7, B8. P1 for B1, B9 to B
 
 Changes made to the record in round 1, each for a checked finding:
 
-- Context: five records touch evals (ADR-087 and ADR-127 added). The first force names the three tracks with outcome checks and the two with shape checks. A new force gives the share of `handles_constraint`, the 70 of 70 result on `ratelimit`, the flat rejections per arm, and "0 of 15 verdict cells and 0 of 10 control cells". (B12, B19, consensus 6)
+- Context was that five records touch evals, with ADR-087 and ADR-127 added. The first force names the three tracks with outcome checks and the two with shape checks. A new force gives the share of `handles_constraint`, the 70 of 70 result on `ratelimit`, the flat rejections per arm, and "0 of 15 verdict cells and 0 of 10 control cells". (B12, B19, consensus 6)
 - Rule 1: states the reason of ADR-058 "Scoring Discipline", the departure from it, and "A rubric item that a deterministic check can test is a check". (B10, B11)
 - Rule 3: a run under a freeze that lacks a condition is not evidence under the record. Rule 3.1 names the deliverable as the only input that the run controls. Rule 3.2 needs a digest in each judge record. Rule 3.3 needs a freeze that refuses a protocol with no calibration record. Rule 3.4 says the band is a registered constant from a pilot pool, a track with no A/A reading gets no verdict, and the A/A arm does not bound judge bias. Rule 3.5 needs a statement when the second verdict compares cost only. (B2, B3, B6, B18, B22)
 - Rule 4: four properties (egress, scored records, answer key, observer) and a probe before the first scored run of each freeze. The rule no longer names the stored check results, which the observer does not read. It names the files that hold the token counts. (B4, B5, B16, C3)
@@ -307,7 +307,7 @@ Corrections:
 
 - Row 51: the seat read the row as a claim on the scored cell (50 runs). The row quotes the registration, whose limit at line 102 reads "The pool for a cell is 10 runs of one fixture." The row now quotes the line and names both sizes. The claim stands.
 - Row 58: the observer jail binds the harness folder (`HERE`), which holds the fixture folders. The row and Implementation Notes row 4.4 said "the fixture folder". Both now name the harness folder.
-- Row 59: the search gives 3 lines (two comments and the `--unshare-net` flag), not 1. The absence of a probe stands. The row now gives the count.
+- Row 59: the search gives 3 lines, not 1. Two are comments and one is the `--unshare-net` flag. The absence of a probe stands. The row now gives the count.
 
 Claims with no row that the seat named, and the answer:
 
