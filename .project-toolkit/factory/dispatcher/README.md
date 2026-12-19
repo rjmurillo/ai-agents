@@ -238,6 +238,7 @@ It replaces the body's per-runner bindings with these:
 | `gh` CLI working as rjmurillo | Same: `gh` on the workstation, logged in as `rjmurillo` |
 | `gh issue list ... --milestone <m> --state open` (body step 3) | The same command with `--limit 1000`. Without it `gh` returns only 30 issues, and Future held 188 open issues on 2026-12-19, so the oldest issues in a tier would never be seen. If the command returns 1000 rows, the list may be cut: record a `gh` failure and launch nothing that cycle. |
 | Queue skips (body step 3) | Read current and archived finished entries for the merge and abandon skips. Also skip any issue whose number has a verified `merged` entry, including merges that step 2 recorded in the current cycle. Record the skip with reason `already merged` and its PR link. A PR can merge while the issue stays open. |
+| Quota outage mode | Use the [quota outage state](#quota-outage-state) to track worker slots, canaries, and reports across live cycles. |
 | State file on June's VM | The state comment on issue #8236 (section State) |
 | "Report to the main chat" | The final message of the scheduled run, in the task's own thread. No report means the run ends with no message. |
 | ai-agents project id | `7060a95c-73e3-4abb-864a-2a55212cf633` |
@@ -326,10 +327,10 @@ recovery nudges are confirmed, clear the outage and old failure evidence
 before normal dispatch. Observe-only cycles never enter outage mode or send
 canaries.
 
-Persist each entry or recovery event in `quota_reports` with a unique
-transition ID and evidence link before reporting it. Include the ID in the
-final report line. Before a later cycle repeats a pending report, check the
-dispatcher task thread for a completed final message with that ID. Remove
+In the same state PATCH that records an outage entry or recovery, add its
+report to `quota_reports` with a unique transition ID and evidence link.
+Include the ID in the final report line. Before repeating a pending report,
+check the dispatcher task thread for a completed final message with that ID. Remove
 confirmed reports from the outbox. If the message history cannot be verified,
 keep the report pending until a later cycle can confirm it.
 
