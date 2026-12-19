@@ -1,13 +1,14 @@
 """How one worker process of ``pre_pr_pool`` watches its caller and stops.
 
-A worker ends when it gets SIGTERM and when the process that started the pool
-is gone. A hook that is killed (a lefthook timeout, a push driver that gave
-up) cannot shut the pool down, and a worker with no caller would wait for work
-that never comes. A gate's child process runs in a session of its own
-(``subprocess_runner._run_in_group``), so the worker stops through the gate:
-the gate unwinds, stops its child, and then the worker exits. A gate that
-waits on threads does not unwind until they end, so the stop has a time limit.
-At the limit the worker kills the children it still has and exits.
+A worker ends when it gets SIGTERM, when the process that started the pool is
+gone, and when the pool's directory is gone, which is how the caller stops a
+worker without the executor. A hook that is killed (a lefthook timeout, a push
+driver that gave up) cannot shut the pool down, and a worker with no caller
+would wait for work that never comes. A gate's child process runs in a session
+of its own (``subprocess_runner._run_in_group``), so the worker stops through
+the gate: the gate unwinds, stops its child, and then the worker exits. A gate
+that waits on threads does not unwind until they end, so the stop has a time
+limit. At the limit the worker kills the children it still has and exits.
 
 While a gate runs, the watch thread also records the gate's children, so the
 caller can stop them after a worker that the kernel killed

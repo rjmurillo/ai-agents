@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -217,6 +218,13 @@ def _sleeps_briefly(_repo_root: Path, _args: argparse.Namespace) -> bool:
     return True
 
 
+def _leaves_a_thread(_repo_root: Path, args: argparse.Namespace) -> bool:
+    # A worker that ends waits for a thread that is not a daemon.
+    (Path(args.pid_dir) / f"{os.getpid()}.pid").write_text("", encoding="utf-8")
+    threading.Thread(target=time.sleep, args=(args.thread_seconds,), daemon=args.daemon).start()
+    return True
+
+
 def _reads_what_the_worker_adopted(_repo_root: Path, _args: argparse.Namespace) -> bool:
     return ADOPTED == ["adopted"]
 
@@ -248,6 +256,7 @@ READS_WHAT_THE_WORKER_ADOPTED = 18
 STANDARD_ERROR_WITH_FIELDS = 19
 READS_MARKER_POLICY = 20
 COMPLAINS_THEN_DIES = 21
+LEAVES_A_THREAD = 22
 
 GATES = (
     SimpleNamespace(run=_passes),
@@ -272,6 +281,7 @@ GATES = (
     SimpleNamespace(run=_raises_a_standard_error_with_fields),
     SimpleNamespace(run=_reads_marker_policy),
     SimpleNamespace(run=_complains_then_dies),
+    SimpleNamespace(run=_leaves_a_thread),
 )
 
 REGISTRY = (__name__, "GATES")

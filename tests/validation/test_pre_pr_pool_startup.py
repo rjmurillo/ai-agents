@@ -109,6 +109,33 @@ def test_drain_thread_failure_stops_workers_and_preserves_refusal_fallback(
 
 
 @_POSIX
+@pytest.mark.parametrize(
+    "stopped", [KeyboardInterrupt(), pre_pr_pool_deadline.PoolTimeoutError("exceeded")]
+)
+def test_a_shutdown_that_stops_removes_the_pool_directory_before_it_stops_the_workers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stopped: BaseException
+) -> None:
+    directory = tmp_path / "pool"
+    directory.mkdir()
+    executor = Mock()
+    # A gate with no result, so a timeout here is a pool timeout.
+    executor.submit.return_value = Future()
+    # After a shutdown request the real call can wait for workers that only
+    # the removal of the directory ends.
+    executor.terminate_workers.side_effect = lambda: expect(
+        not directory.exists(), "The workers were stopped before the directory was removed"
+    )
+    opened = pool.GatePool(executor, gates.REGISTRY, tmp_path, _ARGS, directory)
+    opened.submit(0, Mock())
+    monkeypatch.setattr(pre_pr_pool_deadline.PoolDeadline, "read", Mock(side_effect=stopped))
+
+    with pytest.raises(type(stopped)):
+        opened.close()
+
+    executor.terminate_workers.assert_called_once()
+
+
+@_POSIX
 def test_launch_deadline_interrupts_a_blocked_submit_inside_the_executor_lock(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

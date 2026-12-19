@@ -71,7 +71,10 @@ Each worker uses `spawn` and inherits the environment at launch, including
 citation and review enforcement settings. Workers set `SKIP_AUTOFIX=1`.
 Startup, result waits and shutdown share a 210 s deadline. It also counts
 the caller's base-ref work before the pool starts. Each submission has at
-most 30 s to start. A timeout fails validation. Startup uses a temporary
+most 30 s to start. A timeout while a gate has no result fails validation.
+When every gate has its result and a worker has not ended at the deadline,
+the caller removes the pool directory, which stops that worker, and the run
+goes on. Startup uses a temporary
 alarm on the POSIX main thread. A blocked alarm, an earlier alarm or a
 repeating timer forces serial fallback. If the caller cannot start a
 shutdown thread, it requests worker termination. If the first submission

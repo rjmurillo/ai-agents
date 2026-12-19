@@ -33,6 +33,7 @@ import contextlib
 import logging
 import multiprocessing
 import os
+import shutil
 import tempfile
 import threading
 import time
@@ -99,8 +100,9 @@ class GatePool:
         """Drain even jobs queued before a submission error, within the shared deadline.
 
         The deadline is for gates. When every submitted gate already has its
-        result, or its failure, only idle workers are left: a drain that runs
-        out of time then stops them and is not a pool timeout.
+        result, or its failure, only workers with no gate are left: a drain
+        that runs out of time then stops them and is not a pool timeout. The
+        stop is the removal of the pool's directory, so it does not wait.
 
         Raises:
             PoolTimeoutError: A gate was still without a result at the deadline.
@@ -123,13 +125,21 @@ class GatePool:
             self._executor.terminate_workers()
             note(f"--jobs: cannot start shutdown thread ({type(error).__name__}). Stopped workers.")
             return
+        # The drain asked the executor to shut down. Its manager thread can
+        # then hold the executor's lock until every worker ends, and
+        # ``terminate_workers`` waits for that lock. Removing the pool's
+        # directory needs no lock: the watch thread of each worker then ends
+        # its process (``pre_pr_pool_stop.watch_caller``). So remove it first.
         try:
             self._deadline.read(done, "worker shutdown")
         except PoolTimeoutError:
-            self._executor.terminate_workers()
+            shutil.rmtree(self._directory, ignore_errors=True)
             if not settled:
+                self._executor.terminate_workers()
                 raise
+            logger.debug("Workers with no gate left did not end in time", exc_info=True)
         except BaseException:
+            shutil.rmtree(self._directory, ignore_errors=True)
             self._executor.terminate_workers()
             raise
 

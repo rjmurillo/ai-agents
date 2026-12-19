@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import errno
 import os
 import sys
@@ -12,6 +13,7 @@ from concurrent.futures import Future
 from operator import is_
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -21,6 +23,10 @@ from scripts.validation import pre_pr_pool_worker as worker
 from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
+from tests.validation.pre_pr_pool_helpers import has_ended, wait_until
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 _ARGS = argparse.Namespace(quick=False)
 
@@ -119,6 +125,44 @@ def test_deadline_stops_live_workers_on_read_or_shutdown(
             return
         time.sleep(0.05)
     pytest.fail("Worker still alive after shutdown")
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
+@pytest.mark.parametrize("daemon", [False, True])
+def test_a_worker_that_does_not_end_after_its_last_gate_is_stopped_at_the_deadline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, daemon: bool
+) -> None:
+    # The thread outlives every limit here, so only the pool can end a worker that waits for it.
+    args = argparse.Namespace(quick=False, pid_dir=str(tmp_path), daemon=daemon, thread_seconds=30)
+    limit = 4.0
+    slack = 2.0
+    monkeypatch.setattr(pre_pr_pool_deadline, "POOL_SECONDS", limit)
+
+    @contextlib.contextmanager
+    def kept(**_options: str | bool) -> Generator[str, None, None]:
+        # Nothing removes this directory after the pool, so only ``close`` can
+        # stop the worker through it.
+        (tmp_path / "pool").mkdir()
+        yield str(tmp_path / "pool")
+
+    monkeypatch.setattr(tempfile, "TemporaryDirectory", kept)
+    began = time.monotonic()
+
+    with pool.open_gate_pool(gates.REGISTRY, tmp_path, args, 2) as opened:
+        if opened is None:
+            pytest.fail("Expected a worker pool")
+        expect(is_(opened.submit(gates.LEAVES_A_THREAD, _never_inline)(), True), "gate failed")
+        read = time.monotonic()
+    closed = time.monotonic()
+
+    if daemon:
+        # Negative control: a worker that can end does, and the pool does not wait.
+        expect(closed - read < slack, "The pool waited for a worker that could end")
+    else:
+        expect(closed - began >= limit, "The pool did not give the worker its deadline")
+        expect(closed - began < limit + slack, "The pool waited for the worker past its deadline")
+    (record,) = tmp_path.glob("*.pid")
+    expect(wait_until(lambda: has_ended(int(record.stem)), 5), "The worker still runs")
 
 
 @pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
