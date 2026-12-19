@@ -91,10 +91,10 @@ def test_the_bridge_carries_more_than_one_chunk() -> None:
 
 def test_send_all_raises_a_timeout_when_the_peer_never_reads() -> None:
     near, far = _pair()
-    near.setblocking(False)
+    near.settimeout(0.0)
     try:
         with pytest.raises(TimeoutError):
-            wv_relay_launcher._send_all(near, b"x" * (64 * 1024 * 1024), 0.2)
+            wv_relay_launcher.send_all(near, b"x" * (64 * 1024 * 1024), 0.2)
     finally:
         near.close()
         far.close()
@@ -114,12 +114,12 @@ def test_the_bridge_closes_both_ends_when_a_socket_is_already_closed() -> None:
 def test_move_ignores_a_source_that_is_not_a_reading_socket_and_an_empty_read() -> None:
     near, far = _pair()
     other, other_far = _pair()
-    near.setblocking(False)
+    near.settimeout(0.0)
     selector = selectors.DefaultSelector()
     peers = {near: other, other: near}
     reading = {near, other}
-    move = wv_relay_launcher._move
-    move(object(), peers, reading, selector, 0.2)
+    move = wv_relay_launcher.move_chunk
+    move(-1, peers, reading, selector, 0.2)
     move(far, peers, reading, selector, 0.2)
     move(near, peers, reading, selector, 0.2)
     verify_equal(reading, {near, other})
@@ -137,7 +137,7 @@ def test_move_ends_the_input_and_survives_a_peer_that_cannot_shut_down() -> None
     reading = {near, other}
     far.close()
     other.close()
-    wv_relay_launcher._move(near, peers, reading, selector, 0.2)
+    wv_relay_launcher.move_chunk(near, peers, reading, selector, 0.2)
     verify_equal(reading, set())
     selector.close()
     near.close()
@@ -187,7 +187,7 @@ def _wait_for(items: list[socket.socket]) -> socket.socket:
 
 
 def test_the_launcher_dials_a_unix_socket_and_reports_a_missing_one(tmp_path: Path) -> None:
-    dial = wv_relay_launcher._dial_unix
+    dial = wv_relay_launcher.dial_unix
     with pytest.raises(OSError, match="No such file"):
         dial(str(tmp_path / "missing.sock"))()
     path = tmp_path / "s.sock"
@@ -308,7 +308,7 @@ def test_send_all_waits_for_the_socket_and_then_sends_every_byte(
 ) -> None:
     sock = _BusyOnce()
     monkeypatch.setattr(select, "select", lambda _r, w, _x, _t: ([], list(w), []))
-    wv_relay_launcher._send_all(cast("socket.socket", sock), b"payload", 1.0)
+    wv_relay_launcher.send_all(cast("socket.socket", sock), b"payload", 1.0)
     verify_equal((sock.calls, sock.sent), (2, b"payload"))
 
 
@@ -321,7 +321,11 @@ def _counted_dial(dials: list[int]) -> Callable[[], socket.socket]:
 
 
 def _loop_in_thread(listener: socket.socket, dials: list[int], stop: threading.Event) -> bool:
-    """Run the accept loop in a thread. Returns True when it ended inside the time limit."""
+    """Run the accept loop in a thread. Returns True when it ended inside the time limit.
+
+    Returns:
+        True when the loop ended inside the time limit.
+    """
     args = (listener, _counted_dial(dials), TIMEOUT, stop)
     thread = threading.Thread(target=wv_relay_launcher.accept_loop, args=args, daemon=True)
     thread.start()

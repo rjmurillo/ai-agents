@@ -19,13 +19,13 @@ from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
-    from evals.workflow_value.wv_types import Doc
+    from evals.workflow_value.wv_types import Doc, Json
 
 BAND = ws.Band(0.8, 1.25)
 PASS = {"a": True, "b": True}
 
 
-def _gated(**overrides: object) -> bool:
+def _gated(**overrides: Json) -> bool:
     return gate.gated_of({"checks": PASS, "judge": {"x": False}, **overrides})
 
 
@@ -178,7 +178,7 @@ def test_aa_control_withholds_every_track_when_it_fails() -> None:
     verify_equal(ws.verdict_ok(result), {"t1": False})
 
 
-def _protocol(**extra: object) -> dict[str, object]:
+def _protocol(**extra: Json) -> Doc:
     arms = {
         "claude": {"arms": ["base", "toolkit", "lean", "aa"]},
         "codex": {"arms": ["base", "toolkit", "aa"]},

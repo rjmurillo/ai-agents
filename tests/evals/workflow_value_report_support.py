@@ -70,7 +70,7 @@ def tcost(accepted: int, low: int, dollars: float | None = None) -> Json:
 def gcells(costs: Json, names: tuple[str, ...] = ("t1",)) -> wc.Cells:
     # The table tests print one cell family without an A/A arm. `registered=False` keeps
     # their verdicts: the withholding of rule 2.5 has its own tests.
-    return wc.cells_of(costs, HARNESSES, BAND, list(names), registered=False)
+    return wc.cells_of(costs, HARNESSES, BAND, wc.Scope(list(names), registered=False))
 
 
 def tt(rows: list[Doc], arms: list[str], harness: str = "claude") -> list[list[str]]:

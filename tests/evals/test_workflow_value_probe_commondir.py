@@ -12,6 +12,7 @@ import errno
 import json
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -27,6 +28,9 @@ from tests.bash_runner import CommandResult
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
+if TYPE_CHECKING:
+    from evals.workflow_value.wv_types import Doc
+
 script = wv_isolation_probe_script
 NAME = script.COMMONDIR
 
@@ -35,7 +39,7 @@ def _gh(code: int, err: str = "") -> CommandResult:
     return CommandResult(["gh"], code, "", err)
 
 
-def _run(remote: Path) -> dict[str, object]:
+def _run(remote: Path) -> wv_isolation_probe_script.Outcome:
     results: script.Results = {}
     script.check_commondir({"remote": str(remote)}, results)
     return results[NAME]
@@ -113,7 +117,7 @@ def test_a_gh_client_that_does_not_run_fails_the_check_and_removes_the_file(
 
 
 def _probe_reporting(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, commondir: dict[str, object], rows: list[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, commondir: Doc, rows: list[str]
 ) -> wv_isolation_probe.HarnessProbe:
     """Run the probe with a fake program that reports every check as passed except commondir.
 
@@ -126,7 +130,9 @@ def _probe_reporting(
     reported = {name: {"passed": True, "detail": "ok"} for name in names}
     reported[NAME] = commondir
 
-    def execute(_launch: object, cwd: Path, _t: float, folder: Path) -> tuple[int, bool, float]:
+    def execute(
+        _launch: wv_arms.Launch, cwd: Path, _t: float, folder: Path
+    ) -> tuple[int, bool, float]:
         (cwd.parent / "state" / "log.jsonl").write_text("".join(rows), encoding="utf-8")
         (folder / "stream.jsonl").write_text(json.dumps(reported) + "\n", encoding="utf-8")
         (folder / "stderr.txt").write_text("", encoding="utf-8")

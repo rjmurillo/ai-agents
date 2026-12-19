@@ -24,8 +24,12 @@ import signal
 import sys
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .runner import CLEANUP_SECONDS, run_attached
+
+if TYPE_CHECKING:
+    from types import FrameType
 
 PR_SET_CHILD_SUBREAPER = 36
 UNAVAILABLE = 70
@@ -89,7 +93,7 @@ def kill_children(limit: float = CLEANUP_SECONDS) -> int:
     return killed
 
 
-def _terminate(_signum: int, _frame: object) -> None:
+def _terminate(_signum: int, _frame: FrameType | None) -> None:
     # A second signal must not start a second cleanup, or end this one.
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     kill_children()

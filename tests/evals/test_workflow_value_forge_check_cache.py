@@ -23,6 +23,7 @@ from tests.require_support import require_equal as verify_equal
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from evals.workflow_value.wv_types import Json
     from tests.evals.workflow_value_gh_stub_support import Box
 
 stub, wvf, make_box, box = support.stub, support.wvf, support.make_box, support.box
@@ -56,7 +57,7 @@ class Counter:
     def __init__(self, result: CheckResult) -> None:
         self.result, self.calls = result, 0
 
-    def __call__(self, *_args: object, **_kwargs: object) -> CheckResult:
+    def __call__(self, *_args: Json, **_kwargs: Json) -> CheckResult:
         self.calls += 1
         return self.result
 
@@ -184,5 +185,6 @@ def test_the_served_check_is_the_raw_command_and_the_scorer_needs_a_pass_line(
 
 
 def test_the_served_and_the_scored_check_share_one_time_limit() -> None:
-    verify_equal(gh_stub_store.CI_TIMEOUT, check_runner.CI_TIMEOUT)
-    verify_equal(wv_fixture_run.CI_TIMEOUT, check_runner.CI_TIMEOUT)
+    # Both modules import the name from `check_runner` and do not export it, so read it by name.
+    verify_equal(vars(gh_stub_store)["CI_TIMEOUT"], check_runner.CI_TIMEOUT)
+    verify_equal(vars(wv_fixture_run)["CI_TIMEOUT"], check_runner.CI_TIMEOUT)

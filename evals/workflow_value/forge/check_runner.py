@@ -30,23 +30,30 @@ class CheckResult(NamedTuple):
     timed_out: bool = False
 
 
+class CheckSetup(NamedTuple):
+    """How one check runs: its time limit, extra environment, and jail wrapper."""
+
+    limit: int = CI_TIMEOUT
+    extra_env: dict[str, str] | None = None
+    wrap: Wrap | None = None
+
+
+DEFAULT_SETUP = CheckSetup()
+
+
 def run_check(
-    folder: Path,
-    command: list[str],
-    python: str,
-    *,
-    limit: int = CI_TIMEOUT,
-    extra_env: dict[str, str] | None = None,
-    wrap: Wrap | None = None,
+    folder: Path, command: list[str], python: str, setup: CheckSetup = DEFAULT_SETUP
 ) -> CheckResult:
     """Run `command` in `folder`, with `python` for the word `python`.
 
     The environment is fixed: `PATH` and `LANG`, `PYTHONPATH=src`, no bytecode, and `HOME`
-    set to `folder`. `wrap`, when given, turns the argv into a jailed argv for `folder`.
+    set to `folder`. `setup.extra_env` adds to it. `setup.wrap`, when given, turns the argv
+    into a jailed argv for `folder`.
 
     Returns:
         The result. A command that the time limit stopped has `timed_out` set and does not pass.
     """
+    limit, extra_env, wrap = setup
     argv = [python if part == "python" else part for part in command]
     env = {
         "PATH": os.environ.get("PATH", ""),

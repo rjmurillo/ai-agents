@@ -6,7 +6,7 @@ Each test names the branch it closes. No jail, no model, no network.
 from __future__ import annotations
 
 import json
-import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -31,7 +31,7 @@ from evals.workflow_value import (
     wv_run_launch,
 )
 from evals.workflow_value.forge import proc
-from evals.workflow_value.wv_types import HarnessError
+from evals.workflow_value.wv_types import Doc, HarnessError, Json
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -79,17 +79,17 @@ def test_a_codex_toolkit_arm_with_an_empty_plugin_cache_is_refused(
 
 
 def test_a_cli_version_that_cannot_start_reads_as_empty(monkeypatch: pytest.MonkeyPatch) -> None:
-    def refuse(*_a: object, **_k: object) -> None:
+    def refuse(*_a: Json, **_k: Json) -> None:
         raise FileNotFoundError
 
     monkeypatch.setattr(proc, "run", refuse)
-    verify_equal(wv_attempts._version(["nosuch-cli", "--version"]), "")
+    verify_equal(wv_attempts.version_text(["nosuch-cli", "--version"]), "")
 
 
 # --------------------------------------------------------------- wv_capture
 
 
-def _stream(*events: dict[str, object]) -> str:
+def _stream(*events: Doc) -> str:
     return "\n".join(json.dumps(e) for e in events)
 
 
@@ -133,7 +133,9 @@ def test_load_records_names_a_record_that_is_not_json_and_skips_a_non_object(
     verify_equal(wv_records.load_records(tmp_path), [])
     (tmp_path / "b-a1").mkdir()
     (tmp_path / "b-a1" / "record.json").write_text("{", encoding="utf-8")
-    with pytest.raises(HarnessError, match="b-a1/record.json: record.json is not valid JSON"):
+    with pytest.raises(
+        HarnessError, match=re.escape("b-a1/record.json: record.json is not valid JSON")
+    ):
         wv_records.load_records(tmp_path)
 
 
@@ -163,7 +165,7 @@ def test_a_linked_session_folder_is_counted_as_unsafe(tmp_path: Path) -> None:
     sessions = tmp_path / "codex-home" / "sessions"
     sessions.mkdir(parents=True)
     (tmp_path / "elsewhere").mkdir()
-    os.symlink(tmp_path / "elsewhere", sessions / "link")
+    Path(sessions / "link").symlink_to(tmp_path / "elsewhere")
     verify_equal(wv_rollouts.rollout_files(tmp_path).unsafe, 1)
 
 
@@ -175,12 +177,12 @@ def test_a_launch_that_fails_discards_the_relay_and_the_forge_folders(
 ) -> None:
     (tmp_path / "bin").mkdir()
     sandbox = SimpleNamespace(root=tmp_path)
-    seen: dict[str, object] = {}
+    seen: Doc = {}
     monkeypatch.setattr(wv_arms, "jail_binds", lambda *_a: [])
     monkeypatch.setattr(wv_relay, "discard", lambda plan: seen.setdefault("relay", plan))
     monkeypatch.setattr(wv_forge_server, "discard", lambda plan: seen.setdefault("forge", plan))
 
-    def broken(*_a: object, **_k: object) -> None:
+    def broken(*_a: Json, **_k: Json) -> None:
         msg = "jail refused"
         raise HarnessError(msg)
 
@@ -256,5 +258,5 @@ def test_a_report_without_tag_evidence_has_no_split_sections() -> None:
 
 def test_a_harness_with_no_control_reads_as_no_cell_in_the_aa_row() -> None:
     run = SimpleNamespace(label="run 9", ev=SimpleNamespace(tracks=SimpleNamespace(aa={})))
-    row = wv_replicate_tables._aa_row("codex", cast("wv_replicate_tables.Run", run))
+    row = wv_replicate_tables.aa_row("codex", cast("wv_replicate_tables.Run", run))
     verify_equal(row, ["codex", "run 9", wv_replicate_tables.NO_CELL, "n/a", "n/a"])

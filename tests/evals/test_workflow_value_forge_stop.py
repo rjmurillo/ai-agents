@@ -22,6 +22,7 @@ import pytest
 from evals.workflow_value import wv_arms, wv_forge_server
 from evals.workflow_value.forge import gh_client, gh_stub_store, proc
 from evals.workflow_value.forge.runner import Live, RunClosedError, RunTimeout, Start, run_start
+from evals.workflow_value.wv_types import Doc
 from tests.evals import workflow_value_forge_support as forge_support
 from tests.evals import workflow_value_gh_stub_support as support
 from tests.require_support import require as verify
@@ -142,14 +143,14 @@ def _sleeper(folder: Path) -> Path:
     return path
 
 
-Stopped = tuple[Path, wv_forge_server.ForgePlan, list[dict[str, object]]]
+Stopped = tuple[Path, wv_forge_server.ForgePlan, list[Doc]]
 
 
 def _stop_with_a_call_in_flight(tmp_path: Path) -> Stopped:
     marks = tmp_path / "marks"
     marks.mkdir()
     plan = wv_forge_server.plan(marks, str(_sleeper(tmp_path)), [])
-    replies: list[dict[str, object]] = []
+    replies: list[Doc] = []
     with wv_forge_server.serve(plan):
         socket_path = str(plan.folder / wv_forge_server.SOCKET_NAME)
         client = threading.Thread(
@@ -198,10 +199,10 @@ def test_a_call_that_ends_inside_the_drain_is_not_killed(
 # ------------------------------------------------------------ the count
 
 
-def _tally(*replies: dict[str, object]) -> wv_forge_server.Tally:
+def _tally(*replies: Doc) -> wv_forge_server.Tally:
     tally = wv_forge_server.Tally()
     for reply in replies:
-        tally.add(reply)
+        tally.record(reply)
     return tally
 
 
@@ -226,7 +227,7 @@ def test_each_reply_is_counted_once_by_outcome() -> None:
 
 def test_a_killed_call_shows_in_the_line() -> None:
     tally = _tally({"code": 0})
-    tally.add_killed(2)
+    tally.record_killed(2)
     verify("2 still running at stop and killed" in str(tally.line()))
 
 

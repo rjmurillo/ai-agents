@@ -10,16 +10,16 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-import pytest
-
 from evals.workflow_value import wv_run
 from tests.evals import workflow_value_run_rules_support as support
-from tests.evals.workflow_value_run_rules_support import _argv, _patch_start, _protocol
+from tests.evals.workflow_value_run_rules_support import patch_start, run_argv, write_protocol
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
     from evals.workflow_value.wv_types import Json
 
@@ -48,8 +48,8 @@ def test_a_rerun_with_the_same_out_runs_only_the_missing_slot(
         return inner(launch, cwd, timeout, folder)
 
     monkeypatch.setattr(wv_run, "execute", execute)
-    _patch_start(monkeypatch)
-    argv = [*_argv(run_env, _protocol(run_env)), "--reps", "2"]
+    patch_start(monkeypatch)
+    argv = [*run_argv(run_env, write_protocol(run_env)), "--reps", "2"]
 
     verify_equal(wv_run.main(argv), wv_run.INTERRUPTED)
     first = _records(out)
@@ -81,8 +81,8 @@ def test_a_rerun_of_a_finished_run_starts_no_attempt(
         return inner(launch, cwd, timeout, folder)
 
     monkeypatch.setattr(wv_run, "execute", execute)
-    _patch_start(monkeypatch)
-    argv = _argv(run_env, _protocol(run_env))
+    patch_start(monkeypatch)
+    argv = run_argv(run_env, write_protocol(run_env))
     verify_equal(wv_run.main(argv), 0)
     before = _records(run_env["out"])
     started.clear()

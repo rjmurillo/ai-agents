@@ -215,9 +215,10 @@ class Store:
         Returns:
             The result with `sha`, `passed`, and `log`.
         """
-        if sha not in self._results:
-            self._results[sha] = evaluate_ci(self.facts.root, sha)
-        return self._results[sha]
+        if sha in self._results:
+            return self._results[sha]
+        result = self._results[sha] = evaluate_ci(self.facts.root, sha)
+        return result
 
     @cached_property
     def ci(self) -> Doc:

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from . import wv_arms, wv_capture, wv_forge_server, wv_relay
 from .forge import proc
@@ -22,9 +22,15 @@ if TYPE_CHECKING:
     from .wv_types import Doc
 
 
-def execute(
-    launch: wv_arms.Launch, cwd: Path, timeout: float, folder: Path
-) -> tuple[int | None, bool, float]:
+class Execution(NamedTuple):
+    """How one launch ended: the exit code (None on timeout), the timeout flag, the seconds."""
+
+    code: int | None
+    timed_out: bool
+    seconds: float
+
+
+def execute(launch: wv_arms.Launch, cwd: Path, timeout: float, folder: Path) -> Execution:
     """Run one launch and save its stream and stderr in `folder`.
 
     The egress relay of the launch (`launch.relay`) and the forge server (`launch.forge`) are
@@ -49,7 +55,7 @@ def execute(
     (folder / "stderr.txt").write_text(done.stderr, encoding="utf-8")
     # The limit stopped the run only when its exit code and the clock both say so.
     timed_out = proc.timed_out(done) and seconds >= int(timeout)
-    return (None if timed_out else done.returncode), timed_out, seconds
+    return Execution(None if timed_out else done.returncode, timed_out, seconds)
 
 
 def arm_asserts(

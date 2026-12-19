@@ -5,8 +5,8 @@ or `run_attached`. `tests/bash_runner.py` re-exports them, so a test imports the
 there. This module imports nothing from `tests`, so a sandbox copy of the forge package
 works alone.
 
-Three modules call `subprocess` directly, because they run inside a jail and cannot import
-this one: `forge/gh_client.py`, `wv_isolation_probe_script.py` and `wv_relay_launcher.py`.
+Two modules call `subprocess` directly, because they run inside a jail and cannot import
+this one: `wv_isolation_probe_script.py` and `wv_relay_launcher.py`.
 Scripts outside `evals/workflow_value` and `tests` have their own call sites.
 """
 
@@ -49,6 +49,10 @@ class Start(NamedTuple):
 
 class RunClosedError(Exception):
     """A process start was refused, because its `Live` set was closed."""
+
+    def __init__(self, message: str = "the process set is closed") -> None:
+        super().__init__(message)
+        self.message = message
 
 
 class Live:
@@ -158,7 +162,7 @@ def _spawn(args: list[str], start: Start, *, capture: bool) -> subprocess.Popen[
             args,
             cwd=start.cwd,
             env=start.env,
-            stdin=None if start.stdin_text is None else subprocess.PIPE,
+            stdin=subprocess.PIPE if start.stdin_text is not None else None,
             stdout=subprocess.PIPE if capture else None,
             stderr=subprocess.PIPE if capture else None,
             text=True,
@@ -213,13 +217,11 @@ def run_command(
 ) -> CommandResult:
     """Run `args` with captured text output and optional stdin text.
 
-    A non-zero exit does not raise. `timeout=None` sets no limit.
+    A non-zero exit does not raise. `timeout=None` sets no limit. A command that runs past
+    the limit is killed and raises `RunTimeout`.
 
     Returns:
         The completed process, with `stdout` and `stderr` as text.
-
-    Raises:
-        RunTimeout: The limit passed before the command ended.
     """
     return _run(args, Start(cwd, env, timeout, stdin_text), capture=True)
 
@@ -229,12 +231,14 @@ def run_attached(
     *,
     cwd: Path | None = None,
     env: dict[str, str] | None = None,
+    timeout: int | None = None,
 ) -> CommandResult:
-    """Run `args` with the stdin, stdout, and stderr of the caller and no time limit.
+    """Run `args` with the stdin, stdout, and stderr of the caller.
 
-    A non-zero exit does not raise.
+    A non-zero exit does not raise. With no `timeout` there is no time limit. A command that
+    runs past the limit is killed and raises `RunTimeout`.
 
     Returns:
         The completed process. `stdout` and `stderr` are `None`.
     """
-    return _run(args, Start(cwd, env, None, None), capture=False)
+    return _run(args, Start(cwd, env, timeout, None), capture=False)

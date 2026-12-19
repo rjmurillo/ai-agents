@@ -27,13 +27,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 from urllib.parse import urlsplit
 
+from . import wv_jail
 from . import wv_relay_launcher as launcher
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
-JAIL_DIR = "/tmp/wv"  # the jail mounts a fresh tmpfs at /tmp, so this is jail data
+JAIL_DIR = wv_jail.RELAY_JAIL_DIR
 SOCKET_NAME = "relay.sock"
 LAUNCHER_NAME = "launcher.py"
 IN_JAIL_PORT = 18319
@@ -83,10 +84,8 @@ def is_loopback(host: str) -> bool:
     Returns:
         True for `localhost`, an address in 127.0.0.0/8, and `::1`.
     """
-    if host.lower() == "localhost":
-        return True
     try:
-        return ipaddress.ip_address(host).is_loopback
+        return host.lower() == "localhost" or ipaddress.ip_address(host).is_loopback
     except ValueError:
         return False
 
@@ -132,7 +131,8 @@ def endpoint_errors(environ: dict[str, str] | None = None) -> list[str]:
     Returns:
         One line when the endpoint is set and the relay cannot carry it, else no line.
     """
-    endpoint = (os.environ if environ is None else environ).get(ENDPOINT_ENV, "").rstrip("/")
+    env = environ if environ is not None else os.environ
+    endpoint = env.get(ENDPOINT_ENV, "").rstrip("/")
     if not endpoint:
         return []
     try:
@@ -174,6 +174,9 @@ def bind_unix(folder: Path, name: str, backlog: int) -> socket.socket:
 
     Returns:
         The listening socket.
+
+    Raises:
+        OSError: When the bind or the listen fails. The socket is closed first.
     """
     descriptor = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -189,7 +192,7 @@ def bind_unix(folder: Path, name: str, backlog: int) -> socket.socket:
         os.close(descriptor)
 
 
-def _listen(folder: Path) -> socket.socket:
+def listen_in(folder: Path) -> socket.socket:
     """Bind the relay socket in `folder`.
 
     Returns:
@@ -212,7 +215,7 @@ def _remove(folder: Path) -> None:
 
 
 @contextlib.contextmanager
-def serve(relay: RelayPlan | None) -> Iterator[None]:
+def serve(relay: RelayPlan | None) -> Generator[None, None, None]:
     """Hold the relay of one run open, then close it and delete its folder.
 
     A launch with no relay (`None`) has no way out of its jail, and this does nothing.
@@ -224,7 +227,7 @@ def serve(relay: RelayPlan | None) -> Iterator[None]:
         yield
         return
     try:
-        listener = _listen(relay.folder)
+        listener = listen_in(relay.folder)
     except OSError:
         _remove(relay.folder)
         raise

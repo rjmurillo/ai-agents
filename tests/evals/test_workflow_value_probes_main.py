@@ -87,7 +87,7 @@ def _patch_setup(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Calls:
     monkeypatch.setattr(wv_arms, "check_hidden", calls.hidden.extend)
     monkeypatch.setattr(wv_arms, "provider", lambda: None)
     monkeypatch.setattr(wv_arms, "build_assets", build)
-    monkeypatch.setattr(wv_relay, "endpoint_errors", lambda: [])
+    monkeypatch.setattr(wv_relay, "endpoint_errors", list)
 
     def bind_errors(_assets: wv_arms.Assets, arms: list[str]) -> list[str]:
         calls.bound.append(arms)
@@ -256,7 +256,7 @@ def test_probe_once_takes_a_new_folder_when_the_label_folder_exists(
     monkeypatch.setattr(wv_run, "execute", execute)
     monkeypatch.setattr(wv_run, "arm_asserts", lambda *_args: {})
     facts = wv_capture.RunFacts(harness="claude", model_events=1)
-    monkeypatch.setattr(wv_probes, "_facts", lambda _harness, _folder: facts)
+    monkeypatch.setattr(wv_probes, "read_run_facts", lambda _harness, _folder: facts)
     old = tmp_path / "out" / "probe-a"
     old.mkdir(parents=True)
     (old / "keep.txt").write_text("old", encoding="utf-8")

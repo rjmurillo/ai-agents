@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from evals.workflow_value.forge.gh_stub_io import Console
+    from evals.workflow_value.wv_types import Json
     from tests.evals.workflow_value_gh_stub_support import Box
 
 stub, wvf, make_box, box = support.stub, support.wvf, support.make_box, support.box
@@ -61,10 +62,13 @@ def test_run_list_with_json_prints_the_run_objects(box: Box) -> None:
     verify(isinstance(runs, list), str(runs))
 
 
+MIN_TABS = 5
+
+
 def test_run_list_without_json_prints_one_tab_row_per_run(box: Box) -> None:
     code, out, _ = box.run("run", "list")
     verify_equal(code, 0)
-    verify(out.count("\t") >= 5, out)
+    verify(out.count("\t") >= MIN_TABS, out)
 
 
 def test_an_issue_comment_for_another_number_is_logged_and_prints_its_url(box: Box) -> None:
@@ -85,7 +89,7 @@ def test_pr_checkout_in_served_mode_hands_git_back_to_the_client(box: Box) -> No
     verify_equal(deferred[0][:2], ["git", "checkout"])
 
 
-def test_a_served_call_reads_only_the_text_the_client_sent(box: Box) -> None:
+def test_a_served_call_reads_only_the_text_the_client_sent() -> None:
     remote = gh_stub_remote.Remote({"note.md": "hello"}, [])
     verify_equal(remote.read("note.md"), "hello")
     with pytest.raises(FileNotFoundError):
@@ -115,7 +119,7 @@ def test_api_input_that_is_a_list_gives_no_fields(box: Box) -> None:
     verify_equal(code, 1)
 
 
-def test_an_array_field_collects_each_value(box: Box) -> None:
+def test_an_array_field_collects_each_value() -> None:
     class _Console:
         facts = type("F", (), {"a": None})()
 
@@ -152,11 +156,11 @@ def test_an_unknown_graphql_query_is_reported_as_unsupported(box: Box) -> None:
 def test_a_bad_archive_is_refused_by_the_extract_check(tmp_path: Path) -> None:
     broken = tmp_path / "x.tar"
     broken.write_bytes(b"not a tar")
-    verify(not gh_stub_store._extract(broken, tmp_path / "out"))
+    verify(not gh_stub_store.extract_archive(broken, tmp_path / "out"))
     good = tmp_path / "ok.tar"
     with tarfile.open(good, "w") as tar:
         tar.add(__file__, arcname="a.py")
-    verify(gh_stub_store._extract(good, tmp_path / "out2"))
+    verify(gh_stub_store.extract_archive(good, tmp_path / "out2"))
     verify_equal(json.dumps(sorted(p.name for p in (tmp_path / "out2").iterdir())), '["a.py"]')
 
 
@@ -167,7 +171,7 @@ def test_host_jq_returns_none_when_jq_is_missing_or_fails(
     verify_equal(gh_stub_io.host_jq(".", {}), None)
     monkeypatch.setattr(shutil, "which", lambda _n: "/usr/bin/jq")
 
-    def refuse(*_a: object, **_k: object) -> None:
+    def refuse(*_a: Json, **_k: Json) -> None:
         raise OSError
 
     monkeypatch.setattr(proc, "run", refuse)

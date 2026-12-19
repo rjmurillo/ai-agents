@@ -14,7 +14,7 @@ from evals.workflow_value.forge import gh_client
 from tests.bash_runner import run_command
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Generator
 
     from tests.bash_runner import CommandResult
 
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 WAIT = 10.0
 
 
-def wait_for(condition: Callable[[], object], what: str) -> None:
+def wait_for(condition: Callable[[], bool], what: str) -> None:
     """Poll `condition` for `WAIT` seconds, and fail with `what` when it stays false.
 
     Raises:
@@ -49,7 +49,7 @@ def gone(pid: int) -> bool:
 
 
 @contextmanager
-def forge_env(root: Path, binds: list[Path] | None = None) -> Iterator[dict[str, str]]:
+def forge_env(root: Path, binds: list[Path] | None = None) -> Generator[dict[str, str], None, None]:
     """Serve the forge of the sandbox `root` and yield the environment of a client.
 
     Yields:

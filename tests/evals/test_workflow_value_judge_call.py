@@ -25,13 +25,6 @@ if TYPE_CHECKING:
 
 from tests.evals.workflow_value_judge_support import TASKS
 
-
-@pytest.fixture
-def provider(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://p.test/api/")
-    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "tok-secret-1")
-
-
 JUDGE_IDS = [i["id"] for i in TASKS["tracks"]["review-pr"]["rubric"]]
 JUDGE_CFG = {"judge": {"model": "claude-opus-5-5", "effort": "high", "max_attempts": 3}}
 JUDGE_RECORD = {
@@ -87,11 +80,15 @@ def test_good_reply_writes_judge_json(tmp_path: Path, monkeypatch: pytest.Monkey
 def test_fault_retries_up_to_max(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     tired = min(proc.TIMEOUT_CODES)
     calls = _patch(monkeypatch, ["not json", tired, _stdout(passed=False)])
-    got = pipe.judge_one(tmp_path, JUDGE_RECORD, TASKS, JUDGE_CFG, sleep=lambda _s: None)
+    got = pipe.judge_one(
+        tmp_path, JUDGE_RECORD, TASKS, JUDGE_CFG, backoff=pipe.Backoff(sleep=lambda _s: None)
+    )
     verify_equal((len(calls), got["attempts"], got["fault"]), (3, 3, ""))
     verify_equal(got["items"], _verdicts(passed=False))
     calls = _patch(monkeypatch, [tired])
-    got = pipe.judge_one(tmp_path, JUDGE_RECORD, TASKS, JUDGE_CFG, sleep=lambda _s: None)
+    got = pipe.judge_one(
+        tmp_path, JUDGE_RECORD, TASKS, JUDGE_CFG, backoff=pipe.Backoff(sleep=lambda _s: None)
+    )
     verify_equal(len(calls), 3)
     verify_equal(
         {k: got[k] for k in ("items", "fault", "attempts", "notes")},

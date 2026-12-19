@@ -36,13 +36,11 @@ def jail_with_egress(
     in-jail relay URL and returns the bare launch and the read-only binds of its jail. The
     order is fixed: launcher, relay plan, `build`, forge plan, jail. `wv_run_exec.execute`
     starts the relay and the forge server and deletes their folders, so a caller runs the
-    result through `execute`.
+    result through `execute`. When the endpoint is not plain `http`, the relay plan raises
+    `HarnessError` and the error passes up.
 
     Returns:
         The launch, wrapped in the jail of the sandbox.
-
-    Raises:
-        HarnessError: When the endpoint is not plain `http`.
     """
     wv_arms.write_gh_launcher(sandbox.root, assets.python)
     relay = wv_relay.plan(endpoint, assets.python)
@@ -70,13 +68,11 @@ def jailed_launch(
     """Build the jailed launch of one run (see `jail_with_egress`).
 
     `settings` is the protocol entry of the harness. The arm receives the in-jail relay URL,
-    never the registered endpoint.
+    never the registered endpoint. When the registered endpoint is not plain `http`,
+    `HarnessError` passes up from `jail_with_egress`.
 
     Returns:
         The launch, wrapped in the jail of the sandbox.
-
-    Raises:
-        HarnessError: When the registered endpoint is not plain `http`.
     """
     endpoint, _key = wv_arms.provider()
 

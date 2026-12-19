@@ -21,11 +21,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .forge import gh_stub, gh_stub_remote, gh_stub_store
-from .forge.check_runner import Wrap
 from .wv_jail import JailSpace, jail_command
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
+
+    from .forge.check_runner import Wrap
+    from .wv_types import Doc
 
 ENTRY = (
     "import sys; sys.path.insert(0, sys.argv[1]); "
@@ -53,47 +55,50 @@ def ci_wrap(binds: list[Path]) -> Wrap:
     return wrap
 
 
-def _binds() -> list[Path]:
+def read_binds() -> list[Path]:
     """Read the binds of the check jail from the environment.
 
+    Returns:
+        The bind paths.
+
     Raises:
-        ValueError: When the variable is missing or is not a list of paths.
+        TypeError: When the variable is not a list of paths.
     """
     raw = json.loads(os.environ[BINDS_ENV])
     if not isinstance(raw, list):
         msg = f"{BINDS_ENV} is not a list"
-        raise ValueError(msg)
+        raise TypeError(msg)
     return [Path(str(item)) for item in raw]
 
 
-def _request(text: str) -> tuple[list[str], dict[str, str]]:
+def parse_request(text: str) -> tuple[list[str], dict[str, str]]:
     """Parse the request of the client.
 
     Returns:
         The argv, and the file texts by path.
 
     Raises:
-        ValueError: When the request is not an object with a list `argv`.
+        TypeError: When the request is not an object with a list `argv`.
     """
     data = json.loads(text)
     if not isinstance(data, dict) or not isinstance(data.get("argv"), list):
         msg = "the request has no argv list"
-        raise ValueError(msg)
+        raise TypeError(msg)
     sent = data.get("inputs")
     inputs = {str(k): str(v) for k, v in sent.items()} if isinstance(sent, dict) else {}
     return [str(part) for part in data["argv"]], inputs
 
 
-def serve_call(text: str) -> dict[str, object]:
+def serve_call(text: str) -> Doc:
     """Run the stub for one request.
 
     Returns:
         The reply: `stdout`, `stderr`, `code`, and `deferred` (commands for the client).
     """
-    argv, inputs = _request(text)
+    argv, inputs = parse_request(text)
     deferred: list[list[str]] = []
     gh_stub_remote.install(gh_stub_remote.Remote(inputs, deferred))
-    gh_stub_store.CI_WRAP = ci_wrap(_binds())
+    gh_stub_store.CI_WRAP = ci_wrap(read_binds())
     out, err = io.StringIO(), io.StringIO()
     code = FAILED
     with (
@@ -109,7 +114,7 @@ def serve_call(text: str) -> dict[str, object]:
 
 
 @contextlib.contextmanager
-def _stdin(text: str) -> Iterator[None]:
+def _stdin(text: str) -> Generator[None, None, None]:
     saved = sys.stdin
     sys.stdin = io.StringIO(text)
     try:
@@ -126,12 +131,12 @@ def main(argv: list[str]) -> int:
     """
     try:
         if argv == [CHECK_FLAG]:
-            _binds()
+            read_binds()
             Path(os.environ[ROOT_ENV]).resolve(strict=True)
             sys.stdout.write("ok\n")
             return 0
         reply = serve_call(sys.stdin.read())
-    except (OSError, ValueError, KeyError) as exc:
+    except (OSError, ValueError, TypeError, KeyError) as exc:
         sys.stderr.write(f"forge entry: {type(exc).__name__}: {exc}\n")
         return FAILED
     sys.stdout.write(json.dumps(reply))

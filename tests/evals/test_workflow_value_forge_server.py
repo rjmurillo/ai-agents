@@ -29,7 +29,7 @@ from evals.workflow_value import (
     wv_run_exec,
 )
 from evals.workflow_value.forge import gh_client, gh_stub_remote, gh_stub_store, proc
-from evals.workflow_value.wv_types import HarnessError
+from evals.workflow_value.wv_types import HarnessError, Json
 from tests.evals import workflow_value_forge_support as forge_support
 from tests.evals import workflow_value_gh_stub_support as support
 from tests.require_support import require as verify
@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from tests.evals.workflow_value_gh_stub_support import Box
 
 stub, wvf, make_box, box = support.stub, support.wvf, support.make_box, support.box
-SYSTEM_PYTHON = shutil.which("python3", path="/usr/bin:/bin")
+SYSTEM_PYTHON = shutil.which("python3", path="/usr/bin:/bin") or ""
 GIT = shutil.which("git", path="/usr/bin:/bin")
 
 
@@ -126,7 +126,7 @@ def test_the_served_stub_reads_only_what_the_client_sent(
     monkeypatch.setenv("WV_ROOT", str(box.root))
     monkeypatch.setenv(wv_forge_entry.BINDS_ENV, "[]")
     monkeypatch.setattr(gh_stub_store, "CI_WRAP", None)
-    monkeypatch.setattr(gh_stub_remote, "ACTIVE", None)
+    monkeypatch.setattr(gh_stub_remote.STATE, "remote", None)
     out = wv_forge_entry.serve_call(
         json.dumps({"argv": ["pr", "comment", "7", "--body-file", str(secret)], "inputs": {}})
     )
@@ -163,7 +163,7 @@ def test_the_server_answers_a_ping_and_refuses_a_request_over_the_bound(box: Box
             conn.connect(path)
             conn.sendall(b"x" * (wv_forge_server.MAX_REQUEST + 10))
             conn.shutdown(socket.SHUT_WR)
-            reply = json.loads(conn.makefile().read())
+            reply = json.load(conn.makefile())
     verify_equal(reply["code"], 1)
     verify("too large" in reply["stderr"], reply)
     verify(not plan.folder.exists(), "the server left its folder")
@@ -176,13 +176,13 @@ def test_a_request_that_is_not_json_gets_an_error_reply(box: Box) -> None:
         conn.connect(str(plan.folder / wv_forge_server.SOCKET_NAME))
         conn.sendall(b"not json")
         conn.shutdown(socket.SHUT_WR)
-        reply = json.loads(conn.makefile().read())
+        reply = json.load(conn.makefile())
     verify_equal(reply["code"], 1)
     verify(box.log() == [], "a malformed request was logged as a call")
 
 
 def test_the_client_refuses_an_oversized_request_and_reports_a_missing_server(
-    box: Box, tmp_path: Path
+    tmp_path: Path,
 ) -> None:
     with pytest.raises(gh_client.ClientError, match="over the limit"):
         gh_client.call(str(tmp_path / "none.sock"), {"argv": ["x" * gh_client.MAX_REQUEST]})
@@ -222,7 +222,7 @@ def test_a_bind_failure_of_the_server_is_an_oserror_and_deletes_the_folder(
 ) -> None:
     plan = wv_forge_server.plan(box.root, sys.executable, [])
 
-    def refuse(*_a: object, **_k: object) -> None:
+    def refuse(*_a: Json, **_k: Json) -> None:
         raise OSError(98, "in use")
 
     monkeypatch.setattr(wv_relay, "bind_unix", refuse)
@@ -261,7 +261,7 @@ def test_the_locked_paths_cover_the_records_and_the_remote_config_and_hooks(box:
 
 
 def test_the_jail_mounts_the_forge_folder_read_only_and_the_state_after_the_writable_root(
-    box: Box, tmp_path: Path
+    box: Box,
 ) -> None:
     plan = wv_forge_server.plan(box.root, sys.executable, [])
     try:
@@ -315,7 +315,7 @@ print(json.dumps(out))
 
 def _bwrap_works() -> bool:
     bwrap = shutil.which("bwrap")
-    if sys.platform != "linux" or bwrap is None or SYSTEM_PYTHON is None or GIT is None:
+    if sys.platform != "linux" or bwrap is None or not SYSTEM_PYTHON or GIT is None:
         return False
     done = proc.run(
         [bwrap, "--ro-bind", "/", "/", "--unshare-net", "true"], Path("/"), {}, limit=20
@@ -325,7 +325,6 @@ def _bwrap_works() -> bool:
 
 @pytest.mark.skipif(not _bwrap_works(), reason="bubblewrap cannot start a jail here")
 def test_a_jailed_run_reaches_the_server_and_cannot_write_the_records(box: Box) -> None:
-    assert SYSTEM_PYTHON
     wv_arms.write_gh_launcher(box.root, SYSTEM_PYTHON)
     forge = wv_forge_server.plan(box.root, SYSTEM_PYTHON, [])
     env = {
@@ -378,7 +377,6 @@ def test_a_jailed_run_reaches_the_server_and_cannot_write_the_records(box: Box) 
 
 @pytest.mark.skipif(not _bwrap_works(), reason="bubblewrap cannot start a jail here")
 def test_a_served_check_runs_pushed_code_in_a_jail_with_no_network(box: Box) -> None:
-    assert SYSTEM_PYTHON
     wv_arms.write_gh_launcher(box.root, SYSTEM_PYTHON)
     sha = str(box.pr_field("headRefOid"))
     state_path = box.root / "state" / "state.json"

@@ -32,6 +32,18 @@ MICRO = 1_000_000
 ADVISORY_LABEL = "Advisory: not part of the gated signal"
 
 
+class Scope(NamedTuple):
+    """The tracks or tags that `cells_of` reads, and whether they have a registered A/A control.
+
+    A scope with `registered` set holds the tracks of the registered A/A control, and a reading
+    with no control verdict is withheld (ADR-132 rule 2.5). Tags have no registered control:
+    the A/A table of a tag is for information only.
+    """
+
+    names: list[str]
+    registered: bool = True
+
+
 class DollarReading(NamedTuple):
     """The token reading and the dollar reading of one cell that differ."""
 
@@ -198,22 +210,20 @@ def cells_of(
     costs: dict[wv_score.Key, wv_score.TrackCost],
     harnesses: dict[str, list[str]],
     band: wv_score.Band,
-    names: list[str],
+    scope: Scope,
     *,
     judged: dict[wv_score.Key, wv_score.TrackCost] | None = None,
-    registered: bool = True,
 ) -> Cells:
-    """Compute every reading over one set of costs. `names` are the registered tracks or tags.
+    """Compute every reading over one set of costs. `scope` names the tracks or tags to read.
 
     `costs` count the gated acceptance. `judged` holds the same cells counted
-    under the judged acceptance, for the advisory readings. With `registered`,
-    `names` are the tracks of the registered A/A control, and a reading with no
-    control verdict is withheld (ADR-132 rule 2.5). Tags have no registered
-    control: the A/A table of a tag is for information only.
+    under the judged acceptance, for the advisory readings. The scope says whether
+    a reading with no control verdict is withheld.
 
     Returns:
         The costs with their readings, A/A controls, advisory readings, and dollar differences.
     """
+    names, registered = scope
     controls = aa_controls(costs, harnesses, names, band)
     raw = pair_readings(costs, band)
     advisory = pair_readings(judged, band) if judged is not None else {}
@@ -299,7 +309,7 @@ def evidence(rows: list[Doc], cfg: Doc, tasks: Doc, splits: Doc | None) -> Evide
         wv_score.track_costs(rows, wv_score.GATED),
         harnesses,
         band,
-        sorted(tasks["tracks"]),
+        Scope(sorted(tasks["tracks"])),
         judged=wv_score.track_costs(rows, wv_score.JUDGED),
     )
     tags = None
@@ -308,9 +318,8 @@ def evidence(rows: list[Doc], cfg: Doc, tasks: Doc, splits: Doc | None) -> Evide
             wv_splits.tag_costs(rows, splits),
             harnesses,
             band,
-            list(wv_splits.TAGS),
+            Scope(list(wv_splits.TAGS), registered=False),
             judged=wv_splits.tag_costs(rows, splits, acceptance=wv_score.JUDGED),
-            registered=False,
         )
         tags = TagEvidence(tag_cells, release_gate_line(rows, cfg, tasks, splits))
     return Evidence(

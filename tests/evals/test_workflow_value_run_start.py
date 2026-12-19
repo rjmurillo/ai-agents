@@ -28,11 +28,11 @@ from tests.evals.workflow_value_run_rules_support import (
     FIXTURE,
     SCORED,
     VOID,
-    _argv,
     _assets,
-    _patch_start,
     _paths,
-    _protocol,
+    patch_start,
+    run_argv,
+    write_protocol,
 )
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -81,7 +81,7 @@ def test_start_prints_each_freeze_problem(run_env: Json, monkeypatch: pytest.Mon
 def test_start_compares_cli_and_jq_versions(
     monkeypatch: pytest.MonkeyPatch, shown: dict[str, str], want: int
 ) -> None:
-    monkeypatch.setattr(wv_attempts, "_version", lambda argv: shown[argv[0]])
+    monkeypatch.setattr(wv_attempts, "version_text", lambda argv: shown[argv[0]])
     verify_equal(len(wv_attempts.check_versions(CFG, ["claude", "codex"])), want)
 
 
@@ -92,7 +92,7 @@ def test_start_checks_only_the_planned_harnesses(monkeypatch: pytest.MonkeyPatch
         calls.append(argv[0])
         return {"claude": "2.1.346", "jq": "jq-1.8.1"}[argv[0]]
 
-    monkeypatch.setattr(wv_attempts, "_version", version)
+    monkeypatch.setattr(wv_attempts, "version_text", version)
     verify_equal(wv_attempts.check_versions(CFG, ["claude"]), [])
     verify_equal(calls, ["claude", "jq"])
 
@@ -100,18 +100,18 @@ def test_start_checks_only_the_planned_harnesses(monkeypatch: pytest.MonkeyPatch
 def test_main_exits_2_with_an_error_line_when_a_start_check_fails(
     run_env: Json, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    protocol = _protocol(run_env)
-    _patch_start(monkeypatch)
+    protocol = write_protocol(run_env)
+    patch_start(monkeypatch)
     monkeypatch.setattr(wv_attempts, "start_errors", lambda *_a: ["one", "two"])
-    verify_equal(wv_run.main(_argv(run_env, protocol)), 2)
+    verify_equal(wv_run.main(run_argv(run_env, protocol)), 2)
     verify_equal(capsys.readouterr().err.splitlines(), ["error: one", "error: two"])
 
 
 def test_main_exits_2_with_an_error_line_when_a_runtime_bind_is_refused(
     run_env: Json, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    protocol = _protocol(run_env)
-    _patch_start(monkeypatch)
+    protocol = write_protocol(run_env)
+    patch_start(monkeypatch)
     seen: Json = {}
 
     def bind_errors(_assets: wv_arms.Assets, slot_arms: list[str]) -> list[str]:
@@ -120,7 +120,7 @@ def test_main_exits_2_with_an_error_line_when_a_runtime_bind_is_refused(
 
     monkeypatch.setattr(wv_attempts, "bind_errors", bind_errors)
     monkeypatch.setattr(wv_run, "run_attempt", lambda *_a: pytest.fail("a refused bind ran a slot"))
-    verify_equal(wv_run.main(_argv(run_env, protocol)), 2)
+    verify_equal(wv_run.main(run_argv(run_env, protocol)), 2)
     verify_equal(seen["arms"], ["base"])
     verify_equal(
         capsys.readouterr().err.splitlines(),
@@ -131,8 +131,8 @@ def test_main_exits_2_with_an_error_line_when_a_runtime_bind_is_refused(
 def test_main_resolves_paths_and_builds_assets_with_the_lean_flags(
     run_env: Json, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    protocol = _protocol(run_env, lean_digest="dg")
-    _patch_start(monkeypatch)
+    protocol = write_protocol(run_env, lean_digest="dg")
+    patch_start(monkeypatch)
     seen: Json = {}
 
     def start_errors(paths: wv_attempts.StartPaths, *_a: Json) -> list[str]:
@@ -147,7 +147,7 @@ def test_main_resolves_paths_and_builds_assets_with_the_lean_flags(
     monkeypatch.setattr(wv_arms, "build_assets", build)
     monkeypatch.setattr(wv_run, "run_attempt", lambda *_a: SCORED)
     monkeypatch.chdir(run_env["out"].parent)
-    argv = _argv(run_env, protocol)
+    argv = run_argv(run_env, protocol)
     argv[argv.index("--out") + 1] = "out"
     verify_equal(wv_run.main(argv), 0)
     verify_equal(seen["paths"].out, run_env["out"].resolve())
@@ -159,13 +159,13 @@ def test_main_resolves_paths_and_builds_assets_with_the_lean_flags(
 def test_interrupt_cancels_the_futures_that_did_not_start(
     run_env: Json, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    protocol = _protocol(run_env)
-    _patch_start(monkeypatch)
+    protocol = write_protocol(run_env)
+    patch_start(monkeypatch)
     pool = MagicMock()
     pool.submit.return_value = Future()
     monkeypatch.setattr(wv_run, "ThreadPoolExecutor", lambda **_kw: pool)
     monkeypatch.setattr(Future, "result", _raise_interrupt)
-    verify_equal(wv_run.main(_argv(run_env, protocol)), 130)
+    verify_equal(wv_run.main(run_argv(run_env, protocol)), 130)
     verify_equal(pool.shutdown.call_args.kwargs, {"wait": False, "cancel_futures": True})
 
 
@@ -196,23 +196,23 @@ def test_observe_counts_jq_unsupported_rows_and_only_writes_that_exited_0(
 def test_main_exits_130_on_interrupt_and_cancels_unstarted_slots(
     run_env: Json, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    protocol = _protocol(run_env)
-    _patch_start(monkeypatch)
+    protocol = write_protocol(run_env)
+    patch_start(monkeypatch)
 
     def interrupted(_self: Future[Json], _timeout: float | None = None) -> Json:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(wv_run, "run_slot", lambda *_a: None)
     monkeypatch.setattr(Future, "result", interrupted)
-    verify_equal(wv_run.main(_argv(run_env, protocol)), 130)
+    verify_equal(wv_run.main(run_argv(run_env, protocol)), 130)
     verify("interrupted:" in capsys.readouterr().err)
 
 
 def test_an_interrupt_lets_the_running_slot_finish_and_starts_no_pending_slot(
     run_env: Json, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    protocol = _protocol(run_env)
-    _patch_start(monkeypatch)
+    protocol = write_protocol(run_env)
+    patch_start(monkeypatch)
     started, release = threading.Event(), threading.Event()
     seen: list[str] = []
 
@@ -228,7 +228,7 @@ def test_an_interrupt_lets_the_running_slot_finish_and_starts_no_pending_slot(
 
     monkeypatch.setattr(wv_run, "run_slot", run_slot)
     monkeypatch.setattr(Future, "result", interrupted)
-    argv = _argv(run_env, protocol)
+    argv = run_argv(run_env, protocol)
     argv[argv.index("--reps") + 1] = "2"
     out = run_env["out"]
     try:
@@ -248,11 +248,11 @@ def test_an_interrupt_lets_the_running_slot_finish_and_starts_no_pending_slot(
 def test_main_exits_1_when_a_slot_stays_void(
     run_env: Json, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    protocol = _protocol(run_env)
-    _patch_start(monkeypatch)
+    protocol = write_protocol(run_env)
+    patch_start(monkeypatch)
     void = {**VOID, "void": "foreign model: ['m']"}
     monkeypatch.setattr(wv_run, "run_attempt", lambda *_a: void)
-    verify_equal(wv_run.main(_argv(run_env, protocol)), 1)
+    verify_equal(wv_run.main(run_argv(run_env, protocol)), 1)
 
 
 def _spy_build(monkeypatch: pytest.MonkeyPatch) -> list[str]:
@@ -274,11 +274,11 @@ def test_main_exits_2_with_one_error_line_and_builds_no_asset_when_no_slot_is_se
     flag: str,
     value: str,
 ) -> None:
-    protocol = _protocol(run_env)
-    _patch_start(monkeypatch)
+    protocol = write_protocol(run_env)
+    patch_start(monkeypatch)
     built = _spy_build(monkeypatch)
     monkeypatch.setattr(wv_run, "run_attempt", lambda *_a: pytest.fail("no slot may run"))
-    argv = _argv(run_env, protocol)
+    argv = run_argv(run_env, protocol)
     argv[argv.index(flag) + 1] = value
     verify_equal(wv_run.main(argv), 2)
     err = capsys.readouterr().err.splitlines()
@@ -290,11 +290,11 @@ def test_main_exits_2_with_one_error_line_and_builds_no_asset_when_no_slot_is_se
 def test_main_builds_the_assets_once_and_prints_no_error_for_a_normal_plan(
     run_env: Json, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    protocol = _protocol(run_env)
-    _patch_start(monkeypatch)
+    protocol = write_protocol(run_env)
+    patch_start(monkeypatch)
     built = _spy_build(monkeypatch)
     monkeypatch.setattr(wv_run, "run_attempt", lambda *_a: SCORED)
-    verify_equal(wv_run.main(_argv(run_env, protocol)), 0)
+    verify_equal(wv_run.main(run_argv(run_env, protocol)), 0)
     verify_equal(built, ["built"])
     verify("error:" not in capsys.readouterr().err)
 
@@ -302,11 +302,11 @@ def test_main_builds_the_assets_once_and_prints_no_error_for_a_normal_plan(
 def test_a_dry_run_of_an_empty_plan_still_prints_zero_slots_and_exits_0(
     run_env: Json, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    cfg = json.loads(_protocol(run_env).read_text(encoding="utf-8"))
+    cfg = json.loads(write_protocol(run_env).read_text(encoding="utf-8"))
     cfg["harnesses"]["claude"]["arms"] = ["base", "lean"]
-    protocol = _protocol(run_env, harnesses=cfg["harnesses"])
-    monkeypatch.setattr(wv_run, "load_json", support._load_json)
-    argv = [*_argv(run_env, protocol), "--dry-run"]
+    protocol = write_protocol(run_env, harnesses=cfg["harnesses"])
+    monkeypatch.setattr(wv_run, "load_json", support.load_json_doc)
+    argv = [*run_argv(run_env, protocol), "--dry-run"]
     argv[argv.index("--arms") + 1] = "lean"
     argv[argv.index("--harness") + 1] = "codex"
     code = wv_run.main(argv)

@@ -1,7 +1,7 @@
 """Shared helpers of the attempt-rule tests: the protocol, the slot, and the mocked run.
 
 `run_env` mocks every start of a model, the observer, and the prompt. `_attempt`
-runs one attempt in it. `_protocol`, `_argv`, and `_patch_start` set up a call of
+runs one attempt in it. `write_protocol`, `run_argv`, and `patch_start` set up a call of
 `wv_run.main`.
 """
 
@@ -121,7 +121,7 @@ def run_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Json:
         return Observation(), state["fault"]
 
     monkeypatch.setattr(wv_run, "execute", execute)
-    monkeypatch.setattr(wv_run, "_read_facts", read_facts)
+    monkeypatch.setattr(wv_run, "read_facts", read_facts)
     monkeypatch.setattr(wv_run, "arm_asserts", arm_asserts)
     monkeypatch.setattr(wv_run, "_jailed_launch", lambda *_a: wv_arms.Launch(["x"], {}, None, None))
     monkeypatch.setattr(wv_observe, "observe_jailed", observe_jailed)
@@ -135,21 +135,21 @@ def _attempt(env: Json, attempt: int = 1) -> Doc:
     return wv_run.run_attempt(SLOT, attempt, _config(), _assets(env["out"].parent), env["out"])
 
 
-def _protocol(env: Json, **over: Json) -> Path:
+def write_protocol(env: Json, **over: Json) -> Path:
     path = env["out"].parent / "protocol.json"
     path.write_text(json.dumps({**CFG, "arm_commit": "abc", **over}), encoding="utf-8")
     return path
 
 
-def _argv(env: Json, protocol: Path) -> list[str]:
+def run_argv(env: Json, protocol: Path) -> list[str]:
     out = env["out"]
     return ["run", "--protocol", str(protocol), "--out", str(out), "--cache", str(out.parent / "c"),
             "--harness", "claude", "--arms", "base", "--fixtures", "mini", "--tracks", "t",
             "--reps", "1", "--workers", "1"]  # fmt: skip
 
 
-def _patch_start(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(wv_run, "load_json", _load_json)
+def patch_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(wv_run, "load_json", load_json_doc)
     monkeypatch.setattr(wv_attempts, "start_errors", lambda *_a: [])
     monkeypatch.setattr(wv_attempts, "bind_errors", lambda *_a: [])
     monkeypatch.setattr(wv_arms, "provider", lambda: ("u", "t"))
@@ -157,7 +157,7 @@ def _patch_start(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(wv_arms, "build_assets", lambda *_a, **_k: _assets(Path("/x")))
 
 
-def _load_json(path: Path) -> Doc:
+def load_json_doc(path: Path) -> Doc:
     if path.name == "tasks.json":
         return {**TRACKS, "scored_fixtures": ["mini"]}
     return json.loads(path.read_text(encoding="utf-8"))

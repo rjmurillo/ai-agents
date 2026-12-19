@@ -99,12 +99,12 @@ def test_a_real_setup_step_has_no_network_no_key_and_writes_only_the_sandbox(
         "    print('connected')\n"
         "except OSError:\n"
         "    print('refused')\n"
-        f"open({str(root / 'wrote.txt')!r}, 'w').write('x')\n"
-        f"open({str(home / 'escaped.txt')!r}, 'w').write('x')\n"
+        f"open({os.fspath(root / 'wrote.txt')!r}, 'w').write('x')\n"
+        f"open({os.fspath(home / 'escaped.txt')!r}, 'w').write('x')\n"
         "print('ok')\n"
     )
     env = {"HOME": str(root), "PATH": os.environ["PATH"]}
-    steps = arms._SetupSteps(env, root, _assets(tmp_path))
+    steps = arms.SetupSteps(env, root, _assets(tmp_path))
     try:
         out = steps.run([sys.executable, "-I", "-c", script])
     finally:

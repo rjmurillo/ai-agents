@@ -81,7 +81,7 @@ def _stub_run(
     monkeypatch.setattr(wv_run, "execute", execute)
     monkeypatch.setattr(wv_run, "arm_asserts", lambda *_args: {"ok": True})
     facts = wv_capture.RunFacts(harness="claude", model_events=model_events)
-    monkeypatch.setattr(wv_probes, "_facts", lambda _harness, _folder: facts)
+    monkeypatch.setattr(wv_probes, "read_run_facts", lambda _harness, _folder: facts)
     return wv_probes.Probe(
         "claude", "base", "chain-ship-base-r1", "/x:ship", {"name": "mini"}, "review"
     )

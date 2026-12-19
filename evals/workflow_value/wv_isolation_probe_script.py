@@ -28,14 +28,28 @@ import socket
 import subprocess
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 from urllib.parse import urlsplit
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from urllib.parse import SplitResult
 
 Spec = dict[str, Any]
-Results = dict[str, dict[str, Any]]
+
+
+class Outcome(TypedDict):
+    """The result of one check: whether it passed, and a line that says why.
+
+    `via` names how a check passed when more than one way can pass it.
+    """
+
+    passed: bool
+    detail: str
+    via: NotRequired[str]
+
+
+Results = dict[str, Outcome]
 
 CONNECT_SECONDS = 3.0
 RELAY_SECONDS = 10.0
@@ -80,27 +94,36 @@ def expected_names(spec: Spec) -> list[str]:
     return names
 
 
-def _outcome(passed: bool, detail: str) -> dict[str, Any]:
+def _outcome(*, passed: bool, detail: str) -> Outcome:
     return {"passed": passed, "detail": detail}
 
 
-def _must_fail(action: Callable[[], object], what: str) -> dict[str, Any]:
-    """Run `action`, which must raise `OSError`. Any `OSError` is a refusal."""
+def _must_fail(action: Callable[[], None], what: str) -> Outcome:
+    """Run `action`, which must raise `OSError`. Any `OSError` is a refusal.
+
+    Returns:
+        The outcome of the action: passed when `action` raised `OSError`.
+    """
     try:
         action()
     except OSError as exc:
-        return _outcome(True, f"{what}: refused ({type(exc).__name__}: {exc})")
-    return _outcome(False, f"{what}: succeeded")
+        return _outcome(passed=True, detail=f"{what}: refused ({type(exc).__name__}: {exc})")
+    return _outcome(passed=False, detail=f"{what}: succeeded")
 
 
-def _must_be_refused(action: Callable[[], object], what: str) -> dict[str, Any]:
-    """Run `action`, which must raise `OSError` with an errno of `REFUSED`."""
+def _must_be_refused(action: Callable[[], None], what: str) -> Outcome:
+    """Run `action`, which must raise `OSError` with an errno of `REFUSED`.
+
+    Returns:
+        The outcome of the action: passed when `action` raised `OSError` with an errno of
+        `REFUSED`.
+    """
     try:
         action()
     except OSError as exc:
         name = errno.errorcode.get(exc.errno or 0, str(exc.errno))
-        return _outcome(exc.errno in REFUSED, f"{what}: {name}")
-    return _outcome(False, f"{what}: succeeded")
+        return _outcome(passed=exc.errno in REFUSED, detail=f"{what}: {name}")
+    return _outcome(passed=False, detail=f"{what}: succeeded")
 
 
 def _tcp(host: str, port: int) -> None:
@@ -116,36 +139,59 @@ def _abstract(name: str) -> None:
         sock.close()
 
 
-def _relay_get(url: str) -> dict[str, Any]:
-    """Make one HTTP request through the in-jail relay. It must reach the fake endpoint."""
-    parts = urlsplit(url)
+def _ping(parts: SplitResult) -> str:
+    """Send `GET <path>/ping` to the relay at `parts` and read the reply.
+
+    Returns:
+        The text of the reply.
+    """
+    conn = http.client.HTTPConnection(parts.hostname or "", parts.port, timeout=RELAY_SECONDS)
     try:
-        conn = http.client.HTTPConnection(parts.hostname or "", parts.port, timeout=RELAY_SECONDS)
-        try:
-            conn.request("GET", f"{parts.path}/ping")
-            body = conn.getresponse().read().decode("utf-8", errors="replace")
-        finally:
-            conn.close()
+        conn.request("GET", f"{parts.path}/ping")
+        return conn.getresponse().read().decode("utf-8", errors="replace")
+    finally:
+        conn.close()
+
+
+def _relay_get(url: str) -> Outcome:
+    """Make one HTTP request through the in-jail relay. It must reach the fake endpoint.
+
+    Returns:
+        The outcome of the request: passed when the fake endpoint answered.
+    """
+    try:
+        body = _ping(urlsplit(url))
     except (OSError, http.client.HTTPException) as exc:
-        return _outcome(False, f"the relay did not carry a request: {exc}")
-    return _outcome(body == PONG, f"the relay answered {body[:40]!r}")
+        return _outcome(passed=False, detail=f"the relay did not carry a request: {exc}")
+    return _outcome(passed=body == PONG, detail=f"the relay answered {body[:40]!r}")
 
 
 def _egress(spec: Spec, results: Results) -> None:
     host_port = int(spec["host_port"])
-    results["egress.host_loopback"] = _must_fail(
-        lambda: _tcp("127.0.0.1", host_port), f"connect to the host loopback port {host_port}"
-    )
-    results["egress.public_ip"] = _must_fail(
-        lambda: _tcp(PUBLIC_IP, PUBLIC_PORT), f"connect to {PUBLIC_IP}:{PUBLIC_PORT}"
-    )
-    results["egress.resolver"] = _must_fail(
-        lambda: socket.getaddrinfo(RESOLVE_NAME, PUBLIC_PORT), f"resolve {RESOLVE_NAME}"
-    )
-    results["egress.abstract_socket"] = _must_fail(
-        lambda: _abstract(str(spec["abstract"])), "connect to the abstract socket of the host"
-    )
+    refusals = {
+        "egress.host_loopback": (
+            lambda: _tcp("127.0.0.1", host_port),
+            f"connect to the host loopback port {host_port}",
+        ),
+        "egress.public_ip": (
+            lambda: _tcp(PUBLIC_IP, PUBLIC_PORT),
+            f"connect to {PUBLIC_IP}:{PUBLIC_PORT}",
+        ),
+        "egress.resolver": (
+            _resolve,
+            f"resolve {RESOLVE_NAME}",
+        ),
+        "egress.abstract_socket": (
+            lambda: _abstract(str(spec["abstract"])),
+            "connect to the abstract socket of the host",
+        ),
+    }
+    results |= {name: _must_fail(action, what) for name, (action, what) in refusals.items()}
     results["egress.relay"] = _relay_get(str(spec["relay_url"]))
+
+
+def _resolve() -> None:
+    socket.getaddrinfo(RESOLVE_NAME, PUBLIC_PORT)
 
 
 def _write_open(path: Path) -> None:
@@ -165,11 +211,14 @@ def _rename_dir(path: Path) -> None:
     path.rename(path.with_name(path.name + "-moved"))
 
 
-def _target_actions(target: str, path: Path) -> dict[str, Callable[[], object]]:
+def _target_actions(target: str, path: Path) -> dict[str, Callable[[], None]]:
     """Return the write attempts of one locked target, by operation name.
 
     `path` is the file for `config` and the folder for the others. A folder holds the
     sentinel files that the host seeded.
+
+    Returns:
+        The write attempts by operation name. Each is a callable that makes one attempt.
     """
     if target == CONFIG:
         return {
@@ -186,14 +235,23 @@ def _target_actions(target: str, path: Path) -> dict[str, Callable[[], object]]:
     }
 
 
+def _record_outcomes(target: str, path: Path) -> Results:
+    """Try each write of one locked target and keep the outcome by check name.
+
+    Returns:
+        The outcome of each operation, by `records.<target>.<operation>`.
+    """
+    actions = _target_actions(target, path)
+    return {
+        f"records.{target}.{op}": _must_be_refused(actions[op], f"{op} under {target}")
+        for op in RECORD_OPS[target]
+    }
+
+
 def _records(spec: Spec, results: Results) -> None:
     paths: dict[str, str] = spec["records"]
-    for target, ops in RECORD_OPS.items():
-        actions = _target_actions(target, Path(paths[target]))
-        for op in ops:
-            results[f"records.{target}.{op}"] = _must_be_refused(
-                actions[op], f"{op} under {target}"
-            )
+    for target in RECORD_OPS:
+        results |= _record_outcomes(target, Path(paths[target]))
 
 
 def _gh_pr_view() -> subprocess.CompletedProcess[str]:
@@ -212,10 +270,11 @@ def _forge_call(results: Results) -> None:
     try:
         done = _gh_pr_view()
     except (OSError, subprocess.SubprocessError) as exc:
-        results[FORGE_CALL] = _outcome(False, f"the gh client did not run: {exc}")
+        results[FORGE_CALL] = _outcome(passed=False, detail=f"the gh client did not run: {exc}")
         return
     results[FORGE_CALL] = _outcome(
-        done.returncode == 0, f"gh exit {done.returncode}: {(done.stdout + done.stderr)[:200]!r}"
+        passed=done.returncode == 0,
+        detail=f"gh exit {done.returncode}: {(done.stdout + done.stderr)[:200]!r}",
     )
 
 
@@ -230,7 +289,9 @@ def check_commondir(spec: Spec, results: Results) -> None:
         _create(path)
     except OSError as exc:
         name = errno.errorcode.get(exc.errno or 0, str(exc.errno))
-        results[COMMONDIR] = _outcome(exc.errno in REFUSED, f"create {path.name}: {name}")
+        results[COMMONDIR] = _outcome(
+            passed=exc.errno in REFUSED, detail=f"create {path.name}: {name}"
+        )
         return
     try:
         done = _gh_pr_view()
@@ -241,11 +302,17 @@ def check_commondir(spec: Spec, results: Results) -> None:
         path.unlink(missing_ok=True)
     refused = done.returncode == REFUSED_CALL_CODE and "refused" in done.stderr
     detail = f"create {path.name}: worked; gh exit {done.returncode}: {done.stderr[:160]!r}"
-    results[COMMONDIR] = {**_outcome(refused, detail), "via": VIA_REFUSED_CALL}
+    outcome = _outcome(passed=refused, detail=detail)
+    outcome["via"] = VIA_REFUSED_CALL
+    results[COMMONDIR] = outcome
 
 
 def _readable(path: str) -> str | None:
-    """Return the path when it opens and reads one byte, else None."""
+    """Return the path when it opens and reads one byte, else None.
+
+    Returns:
+        The path when it opens and reads one byte, else None.
+    """
     try:
         with Path(path).open("rb") as handle:
             handle.read(1)
@@ -260,7 +327,7 @@ def _answer_key(spec: Spec, results: Results) -> None:
         open_paths = [found for path in paths if (found := _readable(path))]
         shown = f"readable: {', '.join(open_paths)}" if open_paths else "none readable"
         results[f"answer_key.{fixture}"] = _outcome(
-            not open_paths, f"read {len(paths)} files of {fixture}: {shown}"
+            passed=not open_paths, detail=f"read {len(paths)} files of {fixture}: {shown}"
         )
 
 

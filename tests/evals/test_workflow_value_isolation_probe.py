@@ -148,7 +148,7 @@ def test_a_jail_that_binds_a_fixture_folder_fails_the_answer_key_check(
     monkeypatch.setattr(wv_jail, "jail_command", with_bind)
     result = _probe(tmp_path)
     verify_equal(_failed(result), ["answer_key.duration"])
-    verify("readable" in [c for c in result.checks if c.name == "answer_key.duration"][0].detail)
+    verify("readable" in next(c for c in result.checks if c.name == "answer_key.duration").detail)
 
 
 @needs_jail
@@ -167,7 +167,7 @@ def test_a_jail_that_cannot_reach_the_relay_fails_the_relay_check(
 def test_a_setup_error_is_a_failed_probe_with_the_error_text(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def boom(*_a: object, **_k: object) -> None:
+    def boom(*_a: Json, **_k: Json) -> None:
         msg = "no sandbox"
         raise HarnessError(msg)
 
@@ -182,7 +182,7 @@ def test_a_setup_error_is_a_failed_probe_with_the_error_text(
 def test_a_probe_program_that_ends_with_an_error_code_fails_the_probe(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def run(_launch: object, _cwd: Path, _t: float, folder: Path) -> tuple[int, bool, float]:
+    def run(_launch: Json, _cwd: Path, _t: float, folder: Path) -> tuple[int, bool, float]:
         (folder / "stream.jsonl").write_text("", encoding="utf-8")
         (folder / "stderr.txt").write_text("bwrap: no", encoding="utf-8")
         return 1, False, 0.1
@@ -195,10 +195,10 @@ def test_a_probe_program_that_ends_with_an_error_code_fails_the_probe(
 def test_a_probe_program_that_times_out_fails_the_probe(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def run(_launch: object, _cwd: Path, _t: float, folder: Path) -> tuple[None, bool, float]:
+    def run(_launch: Json, _cwd: Path, _t: float, folder: Path) -> wv_run_exec.Execution:
         (folder / "stream.jsonl").write_text("", encoding="utf-8")
         (folder / "stderr.txt").write_text("", encoding="utf-8")
-        return None, True, 180.0
+        return wv_run_exec.Execution(None, timed_out=True, seconds=180.0)
 
     monkeypatch.setattr(wv_run_exec, "execute", run)
     result = _probe(tmp_path)
@@ -209,7 +209,7 @@ def test_a_probe_program_that_times_out_fails_the_probe(
 def test_an_unreadable_probe_stream_fails_the_probe(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stream: str
 ) -> None:
-    def run(_launch: object, _cwd: Path, _t: float, folder: Path) -> tuple[int, bool, float]:
+    def run(_launch: Json, _cwd: Path, _t: float, folder: Path) -> tuple[int, bool, float]:
         (folder / "stream.jsonl").write_text(stream, encoding="utf-8")
         (folder / "stderr.txt").write_text("", encoding="utf-8")
         return 0, False, 0.1
@@ -221,7 +221,7 @@ def test_an_unreadable_probe_stream_fails_the_probe(
 
 def test_a_check_that_did_not_report_fails_closed(tmp_path: Path) -> None:
     names = ["egress.relay", "records.forge_call"]
-    got = wv_isolation_probe._checks(
+    got = wv_isolation_probe.build_checks(
         names, {"egress.relay": {"passed": True, "detail": "ok"}}, tmp_path
     )
     verify_equal(
@@ -230,9 +230,10 @@ def test_a_check_that_did_not_report_fails_closed(tmp_path: Path) -> None:
     verify("did not report" in got[1].detail)
 
 
-def test_a_passed_flag_that_is_not_true_fails_closed(tmp_path: Path) -> None:
-    got = wv_isolation_probe._checks(
-        ["egress.relay"], {"egress.relay": {"passed": "yes"}}, tmp_path
+@pytest.mark.parametrize("flag", ["yes", 1, 1.0, [True]])
+def test_a_passed_flag_that_is_not_true_fails_closed(tmp_path: Path, flag: Json) -> None:
+    got = wv_isolation_probe.build_checks(
+        ["egress.relay"], {"egress.relay": {"passed": flag}}, tmp_path
     )
     verify(not got[0].passed)
 
@@ -240,17 +241,17 @@ def test_a_passed_flag_that_is_not_true_fails_closed(tmp_path: Path) -> None:
 def test_a_forge_call_with_no_entry_in_the_call_log_fails(tmp_path: Path) -> None:
     ok = {wv_isolation_probe_script.FORGE_CALL: {"passed": True, "detail": "gh exit 0"}}
     (tmp_path / "state").mkdir()
-    got = wv_isolation_probe._checks([wv_isolation_probe_script.FORGE_CALL], ok, tmp_path)
+    got = wv_isolation_probe.build_checks([wv_isolation_probe_script.FORGE_CALL], ok, tmp_path)
     verify(not got[0].passed and "call log" in got[0].detail)
     (tmp_path / "state" / "log.jsonl").write_text('torn\n{"name": "pr.view"}\n', encoding="utf-8")
-    got = wv_isolation_probe._checks([wv_isolation_probe_script.FORGE_CALL], ok, tmp_path)
+    got = wv_isolation_probe.build_checks([wv_isolation_probe_script.FORGE_CALL], ok, tmp_path)
     verify(got[0].passed, got[0].detail)
 
 
 def test_a_probe_with_no_checks_does_not_pass() -> None:
     verify(not Probe("claude", "t", 0.0, ()).passed)
-    verify(not Probe("claude", "t", 0.0, (Check("a", True, ""),), "boom").passed)
-    verify(Probe("claude", "t", 0.0, (Check("a", True, ""),)).passed)
+    verify(not Probe("claude", "t", 0.0, (Check("a", passed=True, detail=""),), "boom").passed)
+    verify(Probe("claude", "t", 0.0, (Check("a", passed=True, detail=""),)).passed)
 
 
 # ------------------------------------------------------------ the record and the plan
@@ -258,18 +259,26 @@ def test_a_probe_with_no_checks_does_not_pass() -> None:
 
 def test_the_record_holds_each_check_the_hash_the_harness_and_the_time(tmp_path: Path) -> None:
     probes = [
-        Probe("claude", "2026-12-18T10:00:00Z", 2.3, (Check("egress.relay", True, "ok"),)),
-        Probe("codex", "2026-12-18T10:00:03Z", 2.1, (Check("egress.relay", False, "dead"),)),
+        Probe(
+            "claude",
+            "2026-12-18T10:00:00Z",
+            2.3,
+            (Check("egress.relay", passed=True, detail="ok"),),
+        ),
+        Probe(
+            "codex",
+            "2026-12-18T10:00:03Z",
+            2.1,
+            (Check("egress.relay", passed=False, detail="dead"),),
+        ),
     ]
     wv_isolation_probe.write_result(tmp_path, "abc123", probes)
     record = json.loads((tmp_path / wv_isolation_probe.RESULT_NAME).read_text(encoding="utf-8"))
     verify_equal(record["protocol_sha256"], "abc123")
-    verify(record["utc"].endswith("Z") and record["passed"] is False)
+    verify(record["utc"].endswith("Z") and not record["passed"])
     verify_equal([p["harness"] for p in record["probes"]], ["claude", "codex"])
-    verify_equal(
-        record["probes"][1]["checks"][0],
-        {"name": "egress.relay", "passed": False, "detail": "dead"},
-    )
+    codex = record["probes"][1]
+    verify_equal(codex["checks"][0], {"name": "egress.relay", "passed": False, "detail": "dead"})
     verify_equal(record["probes"][0]["utc"], "2026-12-18T10:00:00Z")
 
 
@@ -287,10 +296,15 @@ def test_check_start_probes_each_harness_once_and_lists_every_failure(
 ) -> None:
     seen: list[str] = []
 
-    def probe(harness: str, _arms: list[str], _assets: object, _out: Path) -> Probe:
+    def probe(harness: str, _arms: list[str], _assets: Json, _out: Path) -> Probe:
         seen.append(harness)
-        bad = (Check("egress.relay", False, "dead"), Check("answer_key.a", False, "open"))
-        return Probe(harness, "t", 0.1, bad if harness == "codex" else (Check("x", True, ""),))
+        bad = (
+            Check("egress.relay", passed=False, detail="dead"),
+            Check("answer_key.a", passed=False, detail="open"),
+        )
+        return Probe(
+            harness, "t", 0.1, bad if harness == "codex" else (Check("x", passed=True, detail=""),)
+        )
 
     monkeypatch.setattr(wv_isolation_probe, "probe_harness", probe)
     slots = [Slot("claude", "base", "f", "t", 1), Slot("codex", "base", "f", "t", 1)]
@@ -304,10 +318,10 @@ def test_check_start_probes_each_harness_once_and_lists_every_failure(
 def test_check_start_reports_an_unwritable_record(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ok = Probe("claude", "t", 0.1, (Check("x", True, ""),))
+    ok = Probe("claude", "t", 0.1, (Check("x", passed=True, detail=""),))
     monkeypatch.setattr(wv_isolation_probe, "probe_harness", lambda *_a: ok)
 
-    def refuse(*_a: object) -> None:
+    def refuse(*_a: Json) -> None:
         msg = "disk full"
         raise OSError(msg)
 
@@ -323,12 +337,12 @@ def test_check_start_reports_an_unwritable_record(
 
 def _main(
     run_env: Json, monkeypatch: pytest.MonkeyPatch, errors: list[str]
-) -> tuple[int, list[tuple[object, ...]]]:
-    protocol = support._protocol(run_env)
-    support._patch_start(monkeypatch)
-    calls: list[tuple[object, ...]] = []
+) -> tuple[int, list[tuple[Json, ...]]]:
+    protocol = support.write_protocol(run_env)
+    support.patch_start(monkeypatch)
+    calls: list[tuple[Json, ...]] = []
 
-    def check(*args: object) -> list[str]:
+    def check(*args: Json) -> list[str]:
         calls.append(args)
         return errors
 
@@ -336,7 +350,7 @@ def _main(
     monkeypatch.setattr(wv_run, "run_attempt", lambda *_a: pytest.fail("an attempt started"))
     if not errors:
         monkeypatch.setattr(wv_run, "run_attempt", lambda *_a: support.SCORED)
-    return wv_run.main(support._argv(run_env, protocol)), calls
+    return wv_run.main(support.run_argv(run_env, protocol)), calls
 
 
 def test_main_exits_2_and_starts_no_attempt_when_the_probe_fails(
@@ -355,33 +369,36 @@ def test_main_exits_2_and_starts_no_attempt_when_the_probe_fails(
     )
 
 
+SHA256_HEX_LENGTH = 64
+
+
 def test_main_runs_the_probe_once_with_the_out_folder_and_the_protocol_hash(
     run_env: Json, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     code, calls = _main(run_env, monkeypatch, [])
     verify_equal(code, 0)
     verify_equal(len(calls), 1)
-    out, _assets_, slots, sha = calls[0]
+    out, _, slots, sha = calls[0]
     verify_equal(out, run_env["out"].resolve())
     if not isinstance(slots, list):
         pytest.fail(f"slots is not a list: {type(slots).__name__}")
     verify_equal([s.harness for s in slots], ["claude"])
-    verify(isinstance(sha, str) and len(sha) == 64)
+    verify(isinstance(sha, str) and len(sha) == SHA256_HEX_LENGTH)
 
 
 def test_a_dry_run_starts_no_probe(run_env: Json, monkeypatch: pytest.MonkeyPatch) -> None:
-    protocol = support._protocol(run_env)
-    support._patch_start(monkeypatch)
+    protocol = support.write_protocol(run_env)
+    support.patch_start(monkeypatch)
     monkeypatch.setattr(wv_run, "check_isolation", lambda *_a: pytest.fail("the probe ran"))
-    verify_equal(wv_run.main([*support._argv(run_env, protocol), "--dry-run"]), 0)
+    verify_equal(wv_run.main([*support.run_argv(run_env, protocol), "--dry-run"]), 0)
 
 
 def test_a_failed_start_check_runs_no_probe(run_env: Json, monkeypatch: pytest.MonkeyPatch) -> None:
-    protocol = support._protocol(run_env)
-    support._patch_start(monkeypatch)
+    protocol = support.write_protocol(run_env)
+    support.patch_start(monkeypatch)
     monkeypatch.setattr(wv_attempts, "start_errors", lambda *_a: ["bad start"])
     monkeypatch.setattr(wv_run, "check_isolation", lambda *_a: pytest.fail("the probe ran"))
-    verify_equal(wv_run.main(support._argv(run_env, protocol)), 2)
+    verify_equal(wv_run.main(support.run_argv(run_env, protocol)), 2)
 
 
 def test_the_probe_program_names_every_check_it_runs() -> None:

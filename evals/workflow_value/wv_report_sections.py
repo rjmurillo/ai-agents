@@ -45,8 +45,7 @@ def verdict_lines(ev: Evidence) -> list[str]:
             table_text = verdict_table(ev.tracks, ev.harnesses, arm)
             parts += [f"### {arm} against base", "", table_text, ""]
     only = wv_report_notes.cost_only_lines(ev.tracks)
-    parts = [*parts, *only, ""] if only else parts
-    return parts
+    return [*parts, *only, ""] if only else parts
 
 
 def pair_lines(ev: Evidence, pairs: PairEvidence | None) -> list[str]:

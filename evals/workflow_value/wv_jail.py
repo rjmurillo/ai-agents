@@ -7,15 +7,15 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from . import wv_relay
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
     from .wv_arms import Launch
     from .wv_assets import Assets
 
-# The jail mounts a fresh tmpfs at /tmp, so this is jail data. The forge server and the in-jail
-# client import the value from here, so the jail does not import the server.
+# The jail mounts a fresh tmpfs at /tmp, so these two folders are jail data, not host data.
+# The relay and the forge server import them from here, so the jail imports neither module.
+RELAY_JAIL_DIR = "/tmp/wv"
 FORGE_JAIL_DIR = "/tmp/wv-forge"
 
 
@@ -24,7 +24,7 @@ class JailSpace(NamedTuple):
 
     `locked` names folders inside `writable` that the run can read and not change.
     `relay` names the host folder of the egress relay. The jail mounts it read-only at
-    `wv_relay.JAIL_DIR`, after the empty `/tmp`. `forge` names the host folder of the forge
+    `RELAY_JAIL_DIR`, after the empty `/tmp`. `forge` names the host folder of the forge
     server socket. The jail mounts it read-only at `FORGE_JAIL_DIR`.
     """
 
@@ -56,8 +56,12 @@ DEDICATED_DEPTH = 3
 ELF_MAGIC = b"\x7fELF"
 
 
-def _is_elf(path: Path) -> bool:
-    """Tell whether `path` is an ELF binary, which runs from one file with no folder beside it."""
+def is_elf(path: Path) -> bool:
+    """Tell whether `path` is an ELF binary, which runs from one file with no folder beside it.
+
+    Returns:
+        True when the first bytes of the file are the ELF magic. False when the file cannot be read.
+    """
     try:
         with path.open("rb") as handle:
             return handle.read(len(ELF_MAGIC)) == ELF_MAGIC
@@ -75,11 +79,15 @@ def _masked_by(path: Path) -> str | None:
         The masked folder, or None when the bind leaves every mask in place.
     """
     real = path.resolve()
-    for masked in JAIL_HIDDEN:
-        folder = Path(masked).resolve()
-        if real.is_relative_to(folder) or folder.is_relative_to(real):
-            return masked
-    return None
+    return next(
+        (
+            masked
+            for masked in JAIL_HIDDEN
+            if real.is_relative_to(Path(masked).resolve())
+            or Path(masked).resolve().is_relative_to(real)
+        ),
+        None,
+    )
 
 
 def _bind_refusal(path: Path, home: Path) -> str | None:
@@ -92,9 +100,9 @@ def _bind_refusal(path: Path, home: Path) -> str | None:
     if home.is_relative_to(real):
         return f"a bind would show the hidden home {home}: {path}"
     masked = _masked_by(path)
-    if masked is not None:
-        return f"a bind would restore the masked folder {masked}: {path}"
-    return None
+    return (
+        f"a bind would restore the masked folder {masked}: {path}" if masked is not None else None
+    )
 
 
 def _dedicated_refusal(prefix: Path, home: Path, tool: str) -> str | None:
@@ -108,11 +116,9 @@ def _dedicated_refusal(prefix: Path, home: Path, tool: str) -> str | None:
         The reason, or None when the prefix is outside the home or dedicated.
     """
     real = prefix.resolve()
-    if not real.is_relative_to(home):
-        return None
-    if len(real.relative_to(home).parts) >= DEDICATED_DEPTH:
-        return None
-    return f"{tool} needs its install prefix {prefix}, which is a shared folder of the hidden home {home}"
+    shared = real.is_relative_to(home) and len(real.relative_to(home).parts) < DEDICATED_DEPTH
+    reason = f"{tool} needs its install prefix {prefix}, which is a shared folder of the hidden home {home}"
+    return reason if shared else None
 
 
 def _tool_binds(tool: str, home: Path) -> tuple[list[Path], list[str]]:
@@ -131,7 +137,7 @@ def _tool_binds(tool: str, home: Path) -> tuple[list[Path], list[str]]:
         return [], []
     link = Path(found)
     real = link.resolve()
-    if _is_elf(real):
+    if is_elf(real):
         return [link, real], []
     prefix = link.parent.parent
     reason = _dedicated_refusal(prefix, home, tool)
@@ -141,12 +147,15 @@ def _tool_binds(tool: str, home: Path) -> tuple[list[Path], list[str]]:
 
 
 def _script_refusal(link: Path, real: Path, prefix: Path, tool: str) -> str | None:
-    """Return why the script `tool` cannot be bound by its prefix, or None when it can."""
+    """Return why the script `tool` cannot be bound by its prefix, or None when it can.
+
+    Returns:
+        The reason, or None when the script can be bound by its prefix.
+    """
     if link.parent.name != "bin":
         return f"{tool} at {link} is not in the bin folder of an install prefix"
-    if not real.is_relative_to(prefix.resolve()):
-        return f"{tool} at {link} resolves to {real}, outside its prefix {prefix}"
-    return None
+    outside = not real.is_relative_to(prefix.resolve())
+    return f"{tool} at {link} resolves to {real}, outside its prefix {prefix}" if outside else None
 
 
 def _interpreter_binds(python: str, home: Path) -> tuple[list[Path], list[str]]:
@@ -249,7 +258,7 @@ def jail_command(argv: list[str], binds: list[Path], space: JailSpace | None = N
     for path in (str(space.home or Path.home()), *JAIL_HIDDEN):
         out += ["--tmpfs", path]
     if space.relay is not None:
-        out += ["--ro-bind", str(space.relay), wv_relay.JAIL_DIR]
+        out += ["--ro-bind", str(space.relay), RELAY_JAIL_DIR]
     if space.forge is not None:
         out += ["--ro-bind", str(space.forge), FORGE_JAIL_DIR]
     for bind in binds:
@@ -312,5 +321,5 @@ def jail(launch: Launch, root: Path, binds: list[Path], home: Path | None = None
         relay=plan.folder if plan else None,
         forge=launch.forge.folder if launch.forge else None,
     )
-    argv = launch.argv if plan is None else [*plan.prefix(), *launch.argv]
+    argv = [*plan.prefix(), *launch.argv] if plan is not None else launch.argv
     return launch._replace(argv=jail_command(argv, binds, space))

@@ -7,7 +7,7 @@ run named. A call that needs a file gets its text from the request (`inputs`), k
 as the run wrote it. A call that needs a command in the clone of the run (`gh pr checkout`) hands
 the argv back to the client (`deferred`).
 
-`ACTIVE` is None when the stub runs as a plain program, as the unit tests of the stub run it.
+`STATE.remote` is None when the stub runs as a plain program, as the unit tests of the stub run it.
 """
 
 from __future__ import annotations
@@ -26,6 +26,9 @@ class Remote(NamedTuple):
     def read(self, path: str) -> str:
         """Return the text the client sent for `path`.
 
+        Returns:
+            The text that the client sent for `path`.
+
         Raises:
             FileNotFoundError: When the client sent no text for `path`. The server opens nothing.
         """
@@ -38,10 +41,15 @@ class Remote(NamedTuple):
         self.deferred.append(argv)
 
 
-ACTIVE: Remote | None = None
+class State:
+    """The served mode of this process: the remote of the call being served, or None."""
+
+    remote: Remote | None = None
+
+
+STATE = State()
 
 
 def install(remote: Remote | None) -> None:
     """Set the served mode for this process. The entry of the server calls it once."""
-    global ACTIVE
-    ACTIVE = remote
+    STATE.remote = remote

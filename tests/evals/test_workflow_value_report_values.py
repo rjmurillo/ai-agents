@@ -89,7 +89,10 @@ def test_dollar_reading_that_differs_from_tokens_is_named() -> None:
         ("claude", "toolkit", "t2"): cell(5, 400, 4.0),
     }
     cells = wv_report_cells.cells_of(
-        costs, {"claude": ["base", "toolkit"]}, BAND, ["t1", "t2"], registered=False
+        costs,
+        {"claude": ["base", "toolkit"]},
+        BAND,
+        wv_report_cells.Scope(["t1", "t2"], registered=False),
     )
     lines = wv_report_notes.dollar_lines(cells, "claude")
     line = (

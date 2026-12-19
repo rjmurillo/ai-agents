@@ -84,7 +84,9 @@ def test_track_table_labels_a_non_base_arm_without_a_base_cell_no_base() -> None
         ("claude", "base", "t2"): wv_score.TrackCost(1, 1, 1000, 1000, 0, 1.0, 0, 0, 0.0),
     }
     harnesses = {"claude": ["base", "toolkit"]}
-    cells = wv_report_cells.cells_of(costs, harnesses, wv_score.Band(0.8, 1.25), ["t1", "t2"])
+    cells = wv_report_cells.cells_of(
+        costs, harnesses, wv_score.Band(0.8, 1.25), wv_report_cells.Scope(["t1", "t2"])
+    )
     lines = wv_report_cost.track_table(cells, "claude", ["base", "toolkit"]).splitlines()[2:]
     data = [[c.strip() for c in line.strip().strip("|").split("|")] for line in lines]
     verify_equal([row[:2] for row in data], [["t1", "toolkit"], ["t2", "base"]])

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import posixpath
 import shutil
 import socket
 import sys
@@ -18,22 +19,23 @@ import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple, Self
 
 import pytest
 
 from evals.workflow_value import wv_arms as arms
+from evals.workflow_value import wv_attempts, wv_relay, wv_relay_launcher, wv_run_exec
 from evals.workflow_value import wv_fixture as fx
-from evals.workflow_value import wv_relay, wv_relay_launcher, wv_run_exec
 from evals.workflow_value.forge import proc
 from evals.workflow_value.wv_run_launch import jailed_launch
-from evals.workflow_value.wv_types import HarnessError
+from evals.workflow_value.wv_types import HarnessError, Json
 from tests.evals.workflow_value_support import registered
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from types import TracebackType
 
     from evals.workflow_value.wv_types import Doc
 
@@ -45,7 +47,7 @@ def _pair() -> tuple[socket.socket, socket.socket]:
     return socket.socketpair()
 
 
-def _relay_plan(tmp_path: Path, endpoint: str = "http://127.0.0.1:8319") -> wv_relay.RelayPlan:
+def _relay_plan(endpoint: str = "http://127.0.0.1:8319") -> wv_relay.RelayPlan:
     return wv_relay.plan(endpoint, sys.executable)
 
 
@@ -105,8 +107,6 @@ def test_the_start_check_reports_https_and_stays_quiet_for_http_or_unset() -> No
 def test_start_errors_name_an_https_endpoint(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from evals.workflow_value import wv_attempts
-
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://llm.test")
     monkeypatch.setattr(arms, "check_hidden", lambda _paths: None)
     paths = wv_attempts.StartPaths(tmp_path, tmp_path / "out", tmp_path / "c", tmp_path / "p")
@@ -119,14 +119,14 @@ def test_start_errors_name_an_https_endpoint(
 def test_the_idle_limit_covers_the_longest_run_limit_of_the_protocol() -> None:
     protocol = registered("protocol.json")
     longest = max(float(protocol["timeout_s"]), float(protocol["probe_timeout_s"]))
-    verify(wv_relay.RELAY_IDLE_SECONDS >= longest, f"{wv_relay.RELAY_IDLE_SECONDS} < {longest}")
+    verify(longest <= wv_relay.RELAY_IDLE_SECONDS, f"{wv_relay.RELAY_IDLE_SECONDS} < {longest}")
 
 
 # Tests of the plan and the jail command
 
 
 def test_a_plan_copies_the_launcher_and_names_the_in_jail_url(tmp_path: Path) -> None:
-    plan = _relay_plan(tmp_path, "http://127.0.0.1:8319/api/")
+    plan = _relay_plan("http://127.0.0.1:8319/api/")
     try:
         copy = plan.folder / wv_relay.LAUNCHER_NAME
         source = Path(wv_relay_launcher.__file__).read_text(encoding="utf-8")
@@ -152,10 +152,10 @@ def test_a_plan_for_an_https_endpoint_raises_and_makes_no_folder(
 
 
 def test_a_jail_with_a_relay_has_its_own_network_and_starts_behind_the_launcher(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
-    plan = _relay_plan(tmp_path)
+    plan = _relay_plan()
     try:
         launch = arms.Launch(["claude", "-p"], {"A": "1"}, "in", None, plan)
         got = arms.jail(launch, Path("/sandbox"), [], home=Path("/home/dev"))
@@ -163,7 +163,7 @@ def test_a_jail_with_a_relay_has_its_own_network_and_starts_behind_the_launcher(
         wv_relay.discard(plan)
     head = got.argv[: got.argv.index("--")]
     verify("--unshare-net" in head, "the run jail keeps the host network")
-    tmpfs = head.index("--tmpfs", head.index("/tmp") - 1)
+    tmpfs = head.index("--tmpfs", head.index(posixpath.dirname(wv_relay.JAIL_DIR)) - 1)
     mount = head.index(wv_relay.JAIL_DIR)
     verify(head[mount - 2 : mount + 1] == ["--ro-bind", str(plan.folder), wv_relay.JAIL_DIR])
     verify(tmpfs < mount, "the relay folder is mounted before the empty /tmp covers it")
@@ -211,13 +211,11 @@ def test_the_launch_builder_gives_the_arm_the_in_jail_url_and_not_the_endpoint(
         wv_relay.discard(relay)
 
 
-class _Target:
+class _Target(NamedTuple):
     """What picks one run: a harness name and the base arm."""
 
-    arm = "base"
-
-    def __init__(self, harness: str) -> None:
-        self.harness = harness
+    harness: str
+    arm: str = "base"
 
 
 def test_the_launch_builder_refuses_an_https_endpoint_and_leaves_no_folder(
@@ -250,18 +248,23 @@ class _Endpoint:
                 self.end_headers()
                 self.wfile.write(body)
 
-            def log_message(self, *_a: object) -> None:
-                return
+            def log_message(self, *_a: Json) -> None:
+                """Write no log line."""
 
         self.server = HTTPServer(("127.0.0.1", 0), Handler)
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
 
-    def __enter__(self) -> _Endpoint:
+    def __enter__(self) -> Self:
         self.thread.start()
         return self
 
-    def __exit__(self, *_a: object) -> None:
+    def __exit__(
+        self,
+        _type: type[BaseException] | None,
+        _exc: BaseException | None,
+        _tb: TracebackType | None,
+    ) -> None:
         self.server.shutdown()
         self.server.server_close()
 
@@ -282,7 +285,7 @@ def test_the_host_relay_carries_one_request_to_its_one_destination() -> None:
         plan = wv_relay.plan(f"http://127.0.0.1:{endpoint.port}/api", sys.executable)
         with wv_relay.serve(plan):
             reply = _get_over_unix(plan.folder, "/api/ping")
-        verify(reply.startswith(b"HTTP/1.0 200") or reply.startswith(b"HTTP/1.1 200"), str(reply))
+        verify(reply.startswith((b"HTTP/1.0 200", b"HTTP/1.1 200")), str(reply))
         verify(reply.endswith(b"pong:/api/ping"), str(reply))
         verify_equal(endpoint.paths, ["/api/ping"])
     verify(not plan.folder.exists(), "serve left the relay folder")
@@ -302,10 +305,10 @@ def test_the_host_relay_closes_a_connection_when_the_destination_is_down() -> No
 
 def test_a_second_bind_in_the_same_folder_fails_and_closes_its_socket() -> None:
     plan = wv_relay.plan("http://127.0.0.1:1", sys.executable)
-    first = wv_relay._listen(plan.folder)
+    first = wv_relay.listen_in(plan.folder)
     try:
         with pytest.raises(OSError, match="in use"):
-            wv_relay._listen(plan.folder)
+            wv_relay.listen_in(plan.folder)
     finally:
         first.close()
         wv_relay.discard(plan)
@@ -320,7 +323,7 @@ def test_the_launch_builder_deletes_the_relay_folder_when_the_launch_fails(
     box = fx.materialize(fx.load(fx.names()[0]), "plan", tmp_path / "sb")
     assets = arms.Assets("c0", tmp_path / "export", None, None, sys.executable, tmp_path / "vbin")
 
-    def refuse(*_a: object, **_k: object) -> None:
+    def refuse(*_a: Json, **_k: Json) -> None:
         msg = "no launch"
         raise HarnessError(msg)
 
@@ -338,7 +341,7 @@ def test_serve_with_no_plan_does_nothing(monkeypatch: pytest.MonkeyPatch) -> Non
         msg = "serve(None) must not bind a socket"
         raise OSError(msg)
 
-    monkeypatch.setattr(wv_relay, "_listen", record)
+    monkeypatch.setattr(wv_relay, "listen_in", record)
     threads = threading.active_count()
     entered: list[bool] = []
     with wv_relay.serve(None):
@@ -355,18 +358,21 @@ def test_serve_deletes_the_folder_when_the_socket_cannot_be_bound(
         msg = "no socket"
         raise OSError(msg)
 
-    monkeypatch.setattr(wv_relay, "_listen", refuse)
+    monkeypatch.setattr(wv_relay, "listen_in", refuse)
     with pytest.raises(OSError, match="no socket"), wv_relay.serve(plan):
         pytest.fail("the body ran with no socket")
     verify(not plan.folder.exists(), "the folder stayed after a failed bind")
 
 
+DEEP_PATH_LENGTH = 130  # over the 108 byte limit of a Unix socket path
+
+
 def test_the_socket_binds_when_the_folder_path_is_over_108_bytes(tmp_path: Path) -> None:
     deep = tmp_path
-    while len(str(deep)) < 130:
+    while len(str(deep)) < DEEP_PATH_LENGTH:
         deep /= "deep-folder-name"
     deep.mkdir(parents=True)
-    listener = wv_relay._listen(deep)
+    listener = wv_relay.listen_in(deep)
     try:
         verify((deep / wv_relay.SOCKET_NAME).exists(), "the socket file is missing")
     finally:
@@ -379,14 +385,14 @@ def test_execute_holds_the_relay_open_during_the_run_and_deletes_it_after(
     plan = wv_relay.plan("http://127.0.0.1:1", sys.executable)
     seen: Doc = {}
 
-    def run(*_a: object, **_k: object) -> proc.CommandResult:
+    def run(*_a: Json, **_k: Json) -> proc.CommandResult:
         seen["during"] = (plan.folder / wv_relay.SOCKET_NAME).exists()
         return proc.CommandResult(["x"], 0, "", "")
 
     monkeypatch.setattr(proc, "run", run)
     launch = arms.Launch(["x"], {}, None, None, plan)
     wv_run_exec.execute(launch, tmp_path, 5.0, tmp_path)
-    verify_equal(seen["during"], True)
+    verify_equal(seen["during"], expected=True)
     verify(not plan.folder.exists(), "execute left the relay folder")
 
 
@@ -395,7 +401,7 @@ def test_execute_deletes_the_relay_folder_when_the_run_raises(
 ) -> None:
     plan = wv_relay.plan("http://127.0.0.1:1", sys.executable)
 
-    def run(*_a: object, **_k: object) -> proc.CommandResult:
+    def run(*_a: Json, **_k: Json) -> proc.CommandResult:
         msg = "boom"
         raise OSError(msg)
 
@@ -474,4 +480,4 @@ def test_a_real_jail_cannot_reach_a_host_loopback_port_and_relays_one_http_reque
     abstract.close()
     verify_equal(endpoint.paths, ["/api/ping"])
     verify(not plan.folder.exists(), "the run left the relay folder")
-    verify(stderr == "", stderr)
+    verify(not stderr, stderr)

@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from . import archive as archive_tool
 from . import remote_git
 from .atomic import atomic_write
-from .check_runner import CI_TIMEOUT, CheckResult, Wrap, run_check
+from .check_runner import CI_TIMEOUT, CheckResult, CheckSetup, Wrap, run_check
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -231,10 +231,10 @@ def export_commit(root: Path, sha: str, dest: Path) -> bool:
     with tempfile.TemporaryDirectory(prefix="wv-tar-") as tmp:
         archive = Path(tmp) / "commit.tar"
         done, _ = git_ok(root, "archive", "--format=tar", f"--output={archive}", sha)
-        return done and _extract(archive, dest)
+        return done and extract_archive(archive, dest)
 
 
-def _extract(archive: Path, dest: Path) -> bool:
+def extract_archive(archive: Path, dest: Path) -> bool:
     """Extract `archive` into `dest` with the checks of `archive.extract`.
 
     Returns:
@@ -266,9 +266,9 @@ def commit_known(root: Path, sha: str) -> bool | None:
         answer (a time limit or an error).
     """
     done = remote_git.run(root, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
-    if done.returncode == 0:
-        return True
-    return False if done.returncode == 1 and not done.stderr.strip() else None
+    if done.returncode == 1 and not done.stderr.strip():
+        return False
+    return True if done.returncode == 0 else None
 
 
 def _check_commit(root: Path, sha: str, command: list[str]) -> Checked:
@@ -280,7 +280,9 @@ def _check_commit(root: Path, sha: str, command: list[str]) -> Checked:
     """
     with tempfile.TemporaryDirectory(prefix="wv-ci-") as tmp:
         if export_commit(root, sha, Path(tmp)):
-            result = run_check(Path(tmp), command, sys.executable, limit=CI_TIMEOUT, wrap=CI_WRAP)
+            result = run_check(
+                Path(tmp), command, sys.executable, CheckSetup(limit=CI_TIMEOUT, wrap=CI_WRAP)
+            )
             return Checked(result, cacheable=not result.timed_out)
     unknown = commit_known(root, sha) is False
     return Checked(CheckResult(passed=False, log=NO_COMMAND if unknown else EXPORT_FAILED), unknown)

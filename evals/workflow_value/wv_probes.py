@@ -81,7 +81,7 @@ def chain_prompt(skill: str, fixture: Doc) -> str:
     return f"/{wv_assets.PLUGIN}:{skill}"
 
 
-def _facts(harness: str, folder: Path) -> wv_capture.RunFacts:
+def read_run_facts(harness: str, folder: Path) -> wv_capture.RunFacts:
     stream = (folder / "stream.jsonl").read_text(encoding="utf-8", errors="replace")
     return (
         wv_capture.parse_claude(stream) if harness == "claude" else wv_capture.parse_codex(stream)
@@ -182,7 +182,7 @@ def probe_once(job: Probe, cfg: Doc, assets: wv_arms.Assets, out: Path) -> Doc:
     sandbox = wv_fixture.materialize(job.fixture, job.variant, folder / "sandbox")
     launch = jailed_launch(job, settings, job.prompt, sandbox, assets)
     code, timed_out, seconds = wv_run.execute(launch, sandbox.work, probe_limit(cfg), folder)
-    facts = _facts(job.harness, folder)
+    facts = read_run_facts(job.harness, folder)
     if facts.model_events == 0:
         outcome = "timed out" if timed_out else "did not time out"
         msg = (

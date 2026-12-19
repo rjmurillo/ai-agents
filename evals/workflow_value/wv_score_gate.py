@@ -105,7 +105,7 @@ def cost_tokens(row: Doc) -> int | None:
     if run_writable_cost(row):
         return None
     tokens = row.get("tokens")
-    return None if tokens is None else int(tokens)
+    return int(tokens) if tokens is not None else None
 
 
 def token_differences(rows: list[Doc]) -> tuple[int, int]:

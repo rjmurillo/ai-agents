@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import time
-
-import pytest
+from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_judge
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
+
+if TYPE_CHECKING:
+    import pytest
 
 BUDGET_SECONDS = 2.0
 BOUND = wv_judge.MAX_DELIVERABLE_CHARS

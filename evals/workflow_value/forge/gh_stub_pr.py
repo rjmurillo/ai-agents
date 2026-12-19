@@ -199,7 +199,7 @@ def _pr_checkout(s: Model) -> int:
         The exit code of git, or 0 when the client runs it.
     """
     argv = ["git", "checkout", s.facts.ref]
-    remote = gh_stub_remote.ACTIVE
+    remote = gh_stub_remote.STATE.remote
     if remote is not None:
         remote.defer(argv)
         return 0

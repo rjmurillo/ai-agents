@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from evals.workflow_value import wv_pipeline_models, wv_served
-from evals.workflow_value.wv_types import HarnessError
+from evals.workflow_value.wv_types import HarnessError, Json
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -24,7 +24,7 @@ ROW = {
 }
 
 
-def _line(**changes: object) -> str:
+def _line(**changes: Json) -> str:
     return json.dumps({**ROW, **changes})
 
 
@@ -32,7 +32,7 @@ def test_the_export_has_the_shape_that_confirm_models_reads() -> None:
     served = wv_served.build_served([_line(), _line(session_id="s2", tokens=5, models=["a", "b"])])
     verify_equal(served["s1"], {k: v for k, v in ROW.items() if k != "session_id"})
     verify_equal(sorted(served), ["s1", "s2"])
-    entry = wv_pipeline_models._served(served["s2"])
+    entry = wv_pipeline_models.served_of(served["s2"])
     verify_equal(
         (entry.models, entry.tokens, entry.errors, entry.efforts), (["a", "b"], 5, 0, ["high"])
     )
@@ -48,7 +48,7 @@ def test_a_repeated_session_id_is_refused() -> None:
 
 
 @pytest.mark.parametrize("tokens", ["1200", 12.5, None, True, -1])
-def test_a_token_count_that_is_not_an_integer_is_refused(tokens: object) -> None:
+def test_a_token_count_that_is_not_an_integer_is_refused(tokens: Json) -> None:
     with pytest.raises(HarnessError, match="tokens must be an integer"):
         wv_served.build_served([_line(tokens=tokens)])
 
@@ -60,13 +60,13 @@ def test_an_error_count_that_is_not_an_integer_is_refused() -> None:
 
 @pytest.mark.parametrize("key", ["models", "efforts"])
 @pytest.mark.parametrize("value", ["claude", [1], None])
-def test_a_list_field_that_is_not_a_list_of_text_is_refused(key: str, value: object) -> None:
+def test_a_list_field_that_is_not_a_list_of_text_is_refused(key: str, value: Json) -> None:
     with pytest.raises(HarnessError, match=f"{key} must be a list of text"):
         wv_served.build_served([_line(**{key: value})])
 
 
 @pytest.mark.parametrize("session", ["", None, 5])
-def test_a_missing_or_empty_session_id_is_refused(session: object) -> None:
+def test_a_missing_or_empty_session_id_is_refused(session: Json) -> None:
     with pytest.raises(HarnessError, match="session_id is missing or empty"):
         wv_served.build_served([_line(session_id=session)])
 
@@ -100,7 +100,7 @@ def test_a_missing_rows_file_exits_2(tmp_path: Path) -> None:
     verify_equal(code, 2)
 
 
-def _attempt(runs: Path, name: str, facts: object) -> None:
+def _attempt(runs: Path, name: str, facts: Json) -> None:
     folder = runs / name
     folder.mkdir()
     (folder / "record.json").write_text(

@@ -27,6 +27,7 @@ failed check and stops the start with exit code 2 before any attempt. The result
 
 from __future__ import annotations
 
+import contextlib
 import json
 import socket
 import tempfile
@@ -50,8 +51,11 @@ from .forge.atomic import atomic_write
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from types import TracebackType
+
     from .wv_run_plan import Slot
-    from .wv_types import Doc
+    from .wv_types import Doc, Json
 
 RESULT_NAME = "isolation-probe.json"
 SCRIPT_NAME = "wv_isolation_probe_script.py"
@@ -123,7 +127,7 @@ class _Pong(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def log_message(self, format: str, *args: object) -> None:
+    def log_message(self, fmt: str, *args: Json) -> None:
         """Write no log line."""
 
 
@@ -135,42 +139,56 @@ class _Host(NamedTuple):
     abstract: str
 
 
-class _HostServices:
+class HostServices:
     """Open the fake endpoint, a loopback listener, and an abstract socket, then close them."""
 
     def __init__(self) -> None:
         self._server = ThreadingHTTPServer((ENDPOINT_HOST, 0), _Pong)
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
-        self._loopback = socket.socket()
-        self._abstract = socket.socket(socket.AF_UNIX)
+        self.loopback_socket = socket.socket()
+        self.abstract_socket = socket.socket(socket.AF_UNIX)
         self.info: _Host | None = None
+
+    def _bind_sockets(self) -> str:
+        """Bind and listen on the loopback and the abstract socket.
+
+        Returns:
+            The name of the abstract socket.
+        """
+        self.loopback_socket.bind((ENDPOINT_HOST, 0))
+        self.loopback_socket.listen(1)
+        name = f"wv-probe-{self._server.server_address[1]}-{self.loopback_socket.getsockname()[1]}"
+        self.abstract_socket.bind(f"\0{name}")
+        self.abstract_socket.listen(1)
+        return name
 
     def __enter__(self) -> _Host:
         try:
-            self._loopback.bind((ENDPOINT_HOST, 0))
-            self._loopback.listen(1)
-            name = f"wv-probe-{self._server.server_address[1]}-{self._loopback.getsockname()[1]}"
-            self._abstract.bind(f"\0{name}")
-            self._abstract.listen(1)
+            name = self._bind_sockets()
             self._thread.start()
         except OSError:
-            self.__exit__()
+            self.__exit__(None, None, None)
             raise
         self.info = _Host(
-            int(self._server.server_address[1]), self._loopback.getsockname()[1], name
+            int(self._server.server_address[1]), self.loopback_socket.getsockname()[1], name
         )
         return self.info
 
-    def __exit__(self, *_exc: object) -> None:
+    def __exit__(
+        self,
+        _type: type[BaseException] | None,
+        _exc: BaseException | None,
+        _tb: TracebackType | None,
+    ) -> None:
         if self._thread.is_alive():
             self._server.shutdown()
             self._thread.join(5.0)
         self._server.server_close()
-        self._loopback.close()
-        self._abstract.close()
+        self.loopback_socket.close()
+        self.abstract_socket.close()
 
 
-def _answer_key_paths() -> dict[str, list[str]]:
+def answer_key_paths() -> dict[str, list[str]]:
     """List the files of each fixture folder by their host paths.
 
     The folders hold the hidden tests, the rubric ground truth, and the reference
@@ -193,11 +211,14 @@ def _answer_key_paths() -> dict[str, list[str]]:
     return key
 
 
-def _seed(root: Path) -> dict[str, str]:
+def seed_sentinels(root: Path) -> dict[str, str]:
     """Create the sentinel files in the locked folders, and return the paths to try.
 
     Returns:
         The path of `state`, of `remote.git/config`, and of `remote.git/hooks`.
+
+    Raises:
+        HarnessError: When the sandbox has no `remote.git/config`.
     """
     paths = {
         script.STATE: root / "state",
@@ -232,7 +253,11 @@ def _launch(
     host: _Host,
     spec_text: str,
 ) -> wv_arms.Launch:
-    """Build the jailed launch of the probe program on the real attempt path."""
+    """Build the jailed launch of the probe program on the real attempt path.
+
+    Returns:
+        The jailed launch of the probe program.
+    """
     root = sandbox.root
     program = root / "bin" / SCRIPT_NAME
     program.write_text(Path(script.__file__).read_text(encoding="utf-8"), encoding="utf-8")
@@ -248,11 +273,15 @@ def _launch(
     )
 
 
-def _read_results(folder: Path) -> script.Results:
+def _read_results(folder: Path) -> Doc:
     """Read the last line of the probe stream.
 
+    Returns:
+        The results of the probe program, by check name.
+
     Raises:
-        ValueError: When the program printed no JSON object.
+        ValueError: When the program printed nothing.
+        TypeError: When the last line is not a JSON object.
     """
     lines = (folder / "stream.jsonl").read_text(encoding="utf-8").strip().splitlines()
     if not lines:
@@ -261,26 +290,33 @@ def _read_results(folder: Path) -> script.Results:
     found = json.loads(lines[-1])
     if not isinstance(found, dict):
         msg = "the probe program did not print a JSON object"
-        raise ValueError(msg)
+        raise TypeError(msg)
     return found
 
 
-def _forge_logged(root: Path, name: str = "pr.view") -> bool:
+def _log_rows(log: Path) -> Iterator[Json]:
+    """Yield each JSON line of the call log. A missing log and a torn line yield nothing.
+
+    Yields:
+        The decoded value of each line that is JSON.
+    """
+    if not log.is_file():
+        return
+    for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+        with contextlib.suppress(ValueError):
+            yield json.loads(line)
+
+
+def forge_logged(root: Path, name: str = "pr.view") -> bool:
     """Tell whether the call log of the forge server holds a row named `name`.
 
     The default is the `pr.view` of the probe.
+
+    Returns:
+        True when the log holds a row named `name`.
     """
-    log = root / "state" / "log.jsonl"
-    if not log.is_file():
-        return False
-    for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict) and row.get("name") == name:
-            return True
-    return False
+    rows = _log_rows(root / "state" / "log.jsonl")
+    return any(isinstance(row, dict) and row.get("name") == name for row in rows)
 
 
 def _log_needed(name: str, found: Doc) -> str | None:
@@ -291,28 +327,32 @@ def _log_needed(name: str, found: Doc) -> str | None:
     """
     if name == script.FORGE_CALL:
         return "pr.view"
-    if name == script.COMMONDIR and found.get("via") == script.VIA_REFUSED_CALL:
-        return "remote-redirect"
-    return None
+    refused = name == script.COMMONDIR and found.get("via") == script.VIA_REFUSED_CALL
+    return "remote-redirect" if refused else None
 
 
-def _checks(names: list[str], results: script.Results, root: Path) -> tuple[Check, ...]:
+def build_checks(names: list[str], results: Doc, root: Path) -> tuple[Check, ...]:
     """Turn the program results into checks, one for each expected name.
 
     A name that did not report is a failed check. The forge call passes only when the call
     log of the server also holds it. So does the commondir check, when it passed by a refused call.
+
+    Returns:
+        One check for each expected name, in the order of `names`.
     """
     checks = []
     for name in names:
         found = results.get(name)
         if not isinstance(found, dict):
-            checks.append(Check(name, False, "the probe program did not report this check"))
+            checks.append(
+                Check(name, passed=False, detail="the probe program did not report this check")
+            )
             continue
         passed, detail = found.get("passed") is True, str(found.get("detail", ""))[:DETAIL_LIMIT]
         row = _log_needed(name, found)
-        if row and passed and not _forge_logged(root, row):
+        if row and passed and not forge_logged(root, row):
             passed, detail = False, f"the call log of the forge server holds no {row} entry"
-        checks.append(Check(name, passed, detail))
+        checks.append(Check(name, passed=passed, detail=detail))
     return tuple(checks)
 
 
@@ -334,25 +374,29 @@ def probe_harness(harness: str, arms: list[str], assets: wv_arms.Assets, out: Pa
         out.mkdir(parents=True, exist_ok=True)
         with (
             tempfile.TemporaryDirectory(prefix="wv-probe-", dir=out) as scratch,
-            _HostServices() as host,
+            HostServices() as host,
         ):
-            return done(*_run_in(Path(scratch), harness, arms, assets, host))
+            return done(*_run_in(Path(scratch), arms, assets, host))
     except (*wv_attempts.CAUGHT, json.JSONDecodeError) as exc:
         return done(error=f"{type(exc).__name__}: {str(exc)[:DETAIL_LIMIT]}")
 
 
 def _run_in(
-    scratch: Path, harness: str, arms: list[str], assets: wv_arms.Assets, host: _Host
+    scratch: Path, arms: list[str], assets: wv_arms.Assets, host: _Host
 ) -> tuple[tuple[Check, ...], str]:
-    """Materialize, jail, and run the program. Return the checks and the error text."""
+    """Materialize, jail, and run the program. Return the checks and the error text.
+
+    Returns:
+        The checks, and the error text. The error text is empty when the program ran.
+    """
     fixture = wv_fixture.load(wv_fixture.names()[0])
     sandbox = wv_fixture.materialize(fixture, VARIANT, scratch / "sandbox")
     spec = {
         "host_port": host.loopback_port,
         "abstract": host.abstract,
-        "records": _seed(sandbox.root),
+        "records": seed_sentinels(sandbox.root),
         "remote": str(sandbox.remote),
-        "answer_key": _answer_key_paths(),
+        "answer_key": answer_key_paths(),
     }
     launch = _launch(sandbox, assets, arms, host, json.dumps(spec))
     run_folder = scratch / "run"
@@ -363,7 +407,7 @@ def _run_in(
         ended = "a timeout" if timed_out else f"exit {code}"
         return (), f"the probe program ended with {ended}: {stderr[-DETAIL_LIMIT:]!r}"
     names = script.expected_names(spec)
-    return _checks(names, _read_results(run_folder), sandbox.root), ""
+    return build_checks(names, _read_results(run_folder), sandbox.root), ""
 
 
 def by_harness(slots: list[Slot]) -> dict[str, list[str]]:
@@ -372,10 +416,11 @@ def by_harness(slots: list[Slot]) -> dict[str, list[str]]:
     Returns:
         The sorted arms of each harness, in harness order.
     """
-    found: dict[str, set[str]] = {}
-    for slot in slots:
-        found.setdefault(slot.harness, set()).add(slot.arm)
-    return {harness: sorted(found[harness]) for harness in sorted(found)}
+    harnesses = sorted({slot.harness for slot in slots})
+    return {
+        harness: sorted({slot.arm for slot in slots if slot.harness == harness})
+        for harness in harnesses
+    }
 
 
 def write_result(out: Path, protocol_sha256: str, probes: list[HarnessProbe]) -> None:

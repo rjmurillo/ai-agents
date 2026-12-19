@@ -26,6 +26,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from _typeshed import FileDescriptorLike
+
 CHUNK = 65536
 CONNECT_TIMEOUT = 5.0
 ACCEPT_POLL = 0.5
@@ -37,8 +39,12 @@ EXIT_NO_LISTENER = 70
 SIGNAL_BASE = 128
 
 
-def _send_all(sock: socket.socket, data: bytes, idle_s: float) -> None:
-    """Write all of `data` to a non-blocking socket, or raise `TimeoutError` after `idle_s`."""
+def send_all(sock: socket.socket, data: bytes, idle_s: float) -> None:
+    """Write all of `data` to a non-blocking socket, or raise `TimeoutError` after `idle_s`.
+
+    Raises:
+        TimeoutError: When no byte moves for `idle_s` seconds.
+    """
     view = memoryview(data)
     while view:
         try:
@@ -60,15 +66,7 @@ def bridge(left: socket.socket, right: socket.socket, idle_s: float) -> None:
     reading = set(peers)
     selector = selectors.DefaultSelector()
     try:
-        for sock in peers:
-            sock.setblocking(False)
-            selector.register(sock, selectors.EVENT_READ)
-        while reading:
-            events = selector.select(timeout=idle_s)
-            if not events:
-                return
-            for key, _ in events:
-                _move(key.fileobj, peers, reading, selector, idle_s)
+        _copy_until_done(selector, peers, reading, idle_s)
     except OSError:
         return
     finally:
@@ -77,8 +75,26 @@ def bridge(left: socket.socket, right: socket.socket, idle_s: float) -> None:
         right.close()
 
 
-def _move(
-    source: object,
+def _copy_until_done(
+    selector: selectors.BaseSelector,
+    peers: dict[socket.socket, socket.socket],
+    reading: set[socket.socket],
+    idle_s: float,
+) -> None:
+    """Register both sockets, then move chunks until both ended or `idle_s` passes in silence."""
+    for sock in peers:
+        sock.settimeout(0.0)  # a zero timeout is the non-blocking mode
+        selector.register(sock, selectors.EVENT_READ)
+    while reading:
+        events = selector.select(timeout=idle_s)
+        if not events:
+            return
+        for key, _ in events:
+            move_chunk(key.fileobj, peers, reading, selector, idle_s)
+
+
+def move_chunk(
+    source: FileDescriptorLike,
     peers: dict[socket.socket, socket.socket],
     reading: set[socket.socket],
     selector: selectors.BaseSelector,
@@ -92,7 +108,7 @@ def _move(
     except BlockingIOError:
         return
     if data:
-        _send_all(peers[source], data, idle_s)
+        send_all(peers[source], data, idle_s)
         return
     selector.unregister(source)
     reading.discard(source)
@@ -145,7 +161,7 @@ def accept_loop(
         threading.Thread(target=_pump, args=(conn, dial, idle_s, slots), daemon=True).start()
 
 
-def _dial_unix(path: str) -> Callable[[], socket.socket]:
+def dial_unix(path: str) -> Callable[[], socket.socket]:
     def dial() -> socket.socket:
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         sock.settimeout(CONNECT_TIMEOUT)
@@ -160,7 +176,11 @@ def _dial_unix(path: str) -> Callable[[], socket.socket]:
 
 
 def _split(argv: list[str]) -> tuple[list[str], list[str]]:
-    """Split `argv` at the first `--`. The second list is the command to run."""
+    """Split `argv` at the first `--`. The second list is the command to run.
+
+    Returns:
+        The words before `--`, and the words after it. The second list is empty when `--` is missing.
+    """
     if "--" not in argv:
         return argv, []
     index = argv.index("--")
@@ -168,7 +188,11 @@ def _split(argv: list[str]) -> tuple[list[str], list[str]]:
 
 
 def _options(words: list[str]) -> tuple[str, int, float] | None:
-    """Read `--socket S --port P --idle N`. Return None when a word is missing or bad."""
+    """Read `--socket S --port P --idle N`. Return None when a word is missing or bad.
+
+    Returns:
+        The socket path, the port, and the idle seconds. None when a word is missing or bad.
+    """
     values = dict(zip(words[::2], words[1::2], strict=False))
     try:
         return values["--socket"], int(values["--port"]), float(values["--idle"])
@@ -183,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
         The exit code of the command, `128 + n` for signal `n`, 127 when the command cannot
         start, 64 for a bad call, and 70 when the loopback port cannot be bound.
     """
-    words, command = _split(sys.argv[1:] if argv is None else argv)
+    words, command = _split(argv if argv is not None else sys.argv[1:])
     options = _options(words)
     if options is None or not command:
         print("usage: launcher.py --socket S --port P --idle N -- COMMAND...", file=sys.stderr)
@@ -199,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
         listener.close()
         return EXIT_NO_LISTENER
     stop = threading.Event()
-    args = (listener, _dial_unix(path), idle_s, stop)
+    args = (listener, dial_unix(path), idle_s, stop)
     threading.Thread(target=accept_loop, args=args, daemon=True).start()
     try:
         child = subprocess.Popen(command)

@@ -13,12 +13,12 @@ from __future__ import annotations
 import json
 import os
 import socket
-import subprocess
 import sys
 import time
 from pathlib import Path
 
-from .gh_stub_args import Args
+from . import runner
+from .gh_stub_args import Args, Doc
 
 SOCKET_ENV = "WV_FORGE_SOCKET"
 DEFAULT_SOCKET = "/tmp/wv-forge/forge.sock"  # the jail mounts a fresh tmpfs at /tmp
@@ -37,6 +37,10 @@ SHELL_NOT_FOUND = 127
 class ClientError(Exception):
     """The client could not complete a call. The message goes to standard error."""
 
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
 
 def candidates(argv: list[str]) -> list[str]:
     """Return the paths that the stub may read for `argv`, as the call wrote them.
@@ -50,18 +54,26 @@ def candidates(argv: list[str]) -> list[str]:
     """
     found: list[str] = []
     for name, value in Args(argv).opts:
-        if value is None:
-            continue
-        if name in {"--body-file", "--input", "--field"}:
-            found.append(value)
-        if name in {"--field", "--raw-field"}:
-            raw = value.partition("=")[2]
-            if raw.startswith("@"):
-                found.append(raw[1:])
+        if value is not None:
+            found += _paths_of(name, value)
     return list(dict.fromkeys(found))
 
 
-def _read_file(path: str) -> str | None:
+def _paths_of(name: str, value: str) -> list[str]:
+    """Return the paths that the option `name` with `value` may make the stub read.
+
+    Returns:
+        The paths, in the order the stub reads them.
+    """
+    paths = [value] if name in {"--body-file", "--input", "--field"} else []
+    if name in {"--field", "--raw-field"}:
+        raw = value.partition("=")[2]
+        if raw.startswith("@"):
+            paths.append(raw[1:])
+    return paths
+
+
+def read_file(path: str) -> str | None:
     try:
         target = Path(path)
         if not target.is_file() or target.stat().st_size > MAX_FILE:
@@ -77,19 +89,26 @@ def gather(argv: list[str]) -> dict[str, str]:
     Returns:
         The texts by path.
     """
-    inputs: dict[str, str] = {}
-    for path in candidates(argv):
-        if path == STDIN_KEY:
-            inputs[path] = sys.stdin.read(MAX_FILE + 1)[:MAX_FILE]
-            continue
-        text = _read_file(path)
-        if text is not None:
-            inputs[path] = text
-    return inputs
+    texts = {path: _text_of(path) for path in candidates(argv)}
+    return {path: text for path, text in texts.items() if text is not None}
+
+
+def _text_of(path: str) -> str | None:
+    """Read standard input for `-`, else the file at `path`.
+
+    Returns:
+        The text, or None when the file cannot be read.
+    """
+    if path == STDIN_KEY:
+        return sys.stdin.read(MAX_FILE + 1)[:MAX_FILE]
+    return read_file(path)
 
 
 def _receive(conn: socket.socket) -> bytes:
     """Read the reply to the end, within the time and size bounds.
+
+    Returns:
+        The bytes of the reply, read to the end of the stream.
 
     Raises:
         ClientError: When the reply is late or too large.
@@ -113,24 +132,36 @@ def _receive(conn: socket.socket) -> bytes:
         parts.append(chunk)
 
 
-def call(path: str, request: dict[str, object]) -> dict[str, object]:
+def _exchange(path: str, payload: bytes) -> bytes:
+    """Send `payload` to the socket at `path`, close the write side, and read the reply.
+
+    Returns:
+        The bytes of the reply.
+    """
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+        conn.settimeout(CONNECT_SECONDS)
+        conn.connect(path)
+        conn.sendall(payload)
+        conn.shutdown(socket.SHUT_WR)
+        return _receive(conn)
+
+
+def call(path: str, request: Doc) -> Doc:
     """Send one request to the server at `path` and return its reply.
+
+    Returns:
+        The reply, a JSON object.
 
     Raises:
         ClientError: When the server is not reachable, the request is too large, or the reply
-            is late, too large, or not a JSON object.
+            is late, too large, not JSON, or JSON and not an object.
     """
     payload = json.dumps(request).encode("utf-8")
     if len(payload) > MAX_REQUEST:
         msg = f"the request is {len(payload)} bytes, over the limit of {MAX_REQUEST}"
         raise ClientError(msg)
     try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
-            conn.settimeout(CONNECT_SECONDS)
-            conn.connect(path)
-            conn.sendall(payload)
-            conn.shutdown(socket.SHUT_WR)
-            raw = _receive(conn)
+        raw = _exchange(path, payload)
     except OSError as exc:
         msg = f"cannot reach the forge at {path}: {exc}"
         raise ClientError(msg) from exc
@@ -139,19 +170,24 @@ def call(path: str, request: dict[str, object]) -> dict[str, object]:
     except ValueError as exc:
         msg = "the forge reply is not JSON"
         raise ClientError(msg) from exc
-    if not isinstance(reply, dict):
-        msg = "the forge reply is not a JSON object"
-        raise ClientError(msg)
-    return reply
+    if isinstance(reply, dict):
+        return reply
+    msg = "the forge reply is not a JSON object"
+    raise ClientError(msg)
 
 
-def _run_deferred(argv: list[str]) -> int:
-    """Run a command that the server handed back, in the clone of the run."""
+def run_deferred(argv: list[str]) -> int:
+    """Run a command that the server handed back, in the clone of the run.
+
+    Returns:
+        The exit code of the command. `SHELL_NOT_FOUND` when the program is missing, and
+        `FAILED` when it runs past the time limit.
+    """
     try:
-        return subprocess.run(argv, check=False, timeout=DEFERRED_SECONDS).returncode
+        return runner.run_attached(argv, timeout=DEFERRED_SECONDS).returncode
     except FileNotFoundError:
         return SHELL_NOT_FOUND
-    except subprocess.TimeoutExpired:
+    except runner.RunTimeout:
         return FAILED
 
 
@@ -161,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         The exit code of the call.
     """
-    args = list(sys.argv[1:] if argv is None else argv)
+    args = list(argv) if argv is not None else sys.argv[1:]
     path = os.environ.get(SOCKET_ENV, DEFAULT_SOCKET)
     try:
         reply = call(path, {"argv": args, "inputs": gather(args)})
@@ -176,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     deferred = reply.get("deferred")
     if code == 0 and isinstance(deferred, list):
         for item in deferred:
-            code = _run_deferred([str(part) for part in item])
+            code = run_deferred([str(part) for part in item])
             if code != 0:
                 break
     return code if isinstance(code, int) else FAILED

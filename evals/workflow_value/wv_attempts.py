@@ -204,7 +204,7 @@ class Breaker:
             ]
 
 
-def _version(argv: list[str]) -> str:
+def version_text(argv: list[str]) -> str:
     try:
         done = proc.run(argv, Path.cwd(), dict(os.environ), limit=VERSION_LIMIT)
     except OSError:
@@ -245,11 +245,11 @@ def check_versions(cfg: Doc, harnesses: list[str]) -> list[str]:
     found: list[str] = []
     for name in harnesses:
         pinned = str(cfg["harnesses"][name]["cli"])
-        shown = _version([name, "--version"])
+        shown = version_text([name, "--version"])
         number = re.escape(_number(pinned))
         if not re.search(rf"(?<![\d.]){number}(?![\d.])", shown):
             found.append(f"{name} --version prints {shown!r}, the protocol pins {pinned!r}")
-    jq = _version(["jq", "--version"])
+    jq = version_text(["jq", "--version"])
     if jq != cfg["jq"]:
         found.append(f"jq --version prints {jq!r}, the protocol pins {cfg['jq']!r}")
     return found

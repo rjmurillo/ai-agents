@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_forge_entry, wv_forge_server, wv_jail
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
+if TYPE_CHECKING:
+    import types
 
-def _tree(module: object) -> ast.Module:
+
+def _tree(module: types.ModuleType) -> ast.Module:
     return ast.parse(Path(module.__file__ or "").read_text(encoding="utf-8"))
 
 

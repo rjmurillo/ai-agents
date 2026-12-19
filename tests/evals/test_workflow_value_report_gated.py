@@ -54,7 +54,11 @@ def test_the_printed_ratio_keeps_its_float_value() -> None:
 
 
 def _toolkit_judged_off(rows: list) -> list:
-    """Fail the judge on every toolkit row of review-pr. The checks still pass."""
+    """Fail the judge on every toolkit row of review-pr. The checks still pass.
+
+    Returns:
+        The rows, with the toolkit rows of review-pr judged off.
+    """
     return [
         {**r, "accepted": False} if r["arm"] == "toolkit" and r["track"] == "review-pr" else r
         for r in rows
@@ -171,11 +175,14 @@ def test_a_failed_aa_control_prints_no_track_verdict_for_its_harness() -> None:
     verify(all("A/A control does not hold" in r.note for r in claude), str(claude[0]))
 
 
+CLAUDE_COLUMN = 2  # the first cell after the track name
+
+
 def test_a_failed_aa_control_prints_no_verdict_in_the_report() -> None:
     text = _render(_aa_off("review-pr"))
     section = text.split("## Verdict per workflow track", 1)[1].split("\n## ", 1)[0]
     row = next(x for x in section.splitlines() if x.startswith("| review-pr |"))
-    claude_cell = row.split("|")[2]
+    claude_cell = row.split("|")[CLAUDE_COLUMN]
     verify("toolkit no reading" in claude_cell, claude_cell)
     verify("toolkit wins" not in claude_cell and "toolkit ties" not in claude_cell, claude_cell)
 

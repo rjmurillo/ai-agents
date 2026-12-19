@@ -48,7 +48,7 @@ Every Python file and `AUTHORING.md` of `evals/workflow_value/`, grouped by job.
 | `forge/__init__.py` | Marks `forge` as a package, so a sandbox copy of it imports on its own |
 | `forge/atomic.py` | The one atomic file write (temp file, then rename), used by the harness and the forge |
 | `forge/archive.py` | Tar extraction with a path check on every member |
-| `forge/runner.py` | The one `Popen` call site of the forge package and the command runner of the tests: `run_command` and `run_attached`. `tests/bash_runner.py` re-exports them. Three in-jail modules call `subprocess` directly, because they cannot import it: `forge/gh_client.py`, `wv_isolation_probe_script.py`, `wv_relay_launcher.py` |
+| `forge/runner.py` | The one `Popen` call site of the forge package and the command runner of the tests: `run_command` and `run_attached`. `tests/bash_runner.py` re-exports them. Two in-jail modules call `subprocess` directly, because they cannot import it: `wv_isolation_probe_script.py`, `wv_relay_launcher.py` |
 | `forge/proc.py` | Starts each command of the harness and the forge under coreutils `timeout`, through `forge/runner.py` |
 | `forge/supervise.py` | Runs one served call as a child subreaper: when the call ends or gets `SIGTERM`, it kills and reaps every process of the call, also one that left the process group |
 

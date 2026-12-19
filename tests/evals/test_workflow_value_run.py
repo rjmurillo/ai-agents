@@ -109,12 +109,10 @@ def test_codex_base_hides_the_key(tmp_path: Path, monkeypatch: Json) -> None:
 
 @pytest.mark.usefixtures("provider")
 def test_codex_toolkit_installs(tmp_path: Path, monkeypatch: Json) -> None:
-    calls: list[list[str]] = []
-    envs: list[dict[str, str]] = []
+    starts: list[tuple[list[str], dict[str, str]]] = []
 
     def record(argv: list[str], **kw: Json) -> str:
-        calls.append(argv)
-        envs.append(kw["env"])
+        starts.append((argv, kw["env"]))
         return ""
 
     monkeypatch.setattr(arms, "_run", record)
@@ -130,11 +128,11 @@ def test_codex_toolkit_installs(tmp_path: Path, monkeypatch: Json) -> None:
         ["codex", "plugin", "add", "project-toolkit@ai-agents"],
         [sys.executable, "-I", str(version / "install_agents.py"), "--user"],
     ]
-    verify_equal([argv[argv.index("--") + 1 :] for argv in calls], inner)
-    for argv in calls:
+    verify_equal([argv[argv.index("--") + 1 :] for argv, _env in starts], inner)
+    for argv, _env in starts:
         verify_equal(argv[0], "/usr/bin/bwrap")
         verify("--unshare-net" in argv[: argv.index("--")], "a setup step keeps the network")
-    verify(all("WV_PROVIDER_KEY" not in env for env in envs), "a setup step holds the key")
+    verify(all("WV_PROVIDER_KEY" not in env for _argv, env in starts), "a setup step holds the key")
     verify_equal(out.env["WV_PROVIDER_KEY"], "tok-secret-1")
     verify_equal(out.plugin_root, str(version))
 

@@ -10,6 +10,7 @@ leaves the tree alive. No jail, no model, no provider.
 
 from __future__ import annotations
 
+import contextlib
 import inspect
 import os
 import signal
@@ -89,10 +90,8 @@ def _ready(folder: Path) -> None:
 
 def _end(pids: dict[str, int]) -> None:
     for pid in pids.values():
-        try:
+        with contextlib.suppress(ProcessLookupError):
             os.kill(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            continue
 
 
 def test_a_stopped_call_leaves_no_descendant_alive(tmp_path: Path) -> None:
@@ -264,20 +263,16 @@ def test_a_term_while_the_supervisor_reaps_leaves_no_descendant(tmp_path: Path) 
     try:
         while closer.is_alive():
             for pid in supervisors:
-                try:
+                with contextlib.suppress(ProcessLookupError):
                     os.kill(pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    continue
             time.sleep(0.01)
         thread.join(support.WAIT)
         alive = [pid for pid in pids if not support.gone(pid)]
         verify(not alive, f"alive after the storm: {alive}")
     finally:
         for pid in pids:
-            try:
+            with contextlib.suppress(ProcessLookupError):
                 os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                continue
 
 
 def _slow_call(folder: Path) -> tuple[Live, threading.Thread, int]:

@@ -210,7 +210,7 @@ def _ratios(control: Doc) -> list[float]:
     return [r.ratio for r in control["readings"].values() if r.ratio is not None]
 
 
-def _aa_row(harness: str, run: Run) -> list[str]:
+def aa_row(harness: str, run: Run) -> list[str]:
     if harness not in run.ev.tracks.aa:
         return [harness, run.label, NO_CELL, "n/a", "n/a"]
     control = run.ev.tracks.aa[harness]
@@ -226,7 +226,7 @@ def aa_lines(runs: list[Run]) -> list[str]:
         The Markdown lines.
     """
     names = sorted({h for run in runs for h in run.ev.harnesses})
-    body = [_aa_row(harness, run) for harness in names for run in runs]
+    body = [aa_row(harness, run) for harness in names for run in runs]
     header = ["Harness", "Run", "Control", "Lowest A/A ratio", "Highest A/A ratio"]
     return ["## A/A control", "", table(header, body), ""]
 

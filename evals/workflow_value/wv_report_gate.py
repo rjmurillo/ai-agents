@@ -216,27 +216,6 @@ def judgment_tracks(splits: Doc) -> list[str]:
     )
 
 
-def _track_readings(
-    costs: dict[wv_score.Key, wv_score.TrackCost],
-    harness: str,
-    arm: str,
-    band: wv_score.Band,
-    tracks: list[str],
-    controls: dict[str, Doc],
-) -> dict[str, wv_score.Reading]:
-    """Read one arm against base on `tracks`, in the gated acceptance.
-
-    A track whose A/A control gives no verdict reads `no reading` (ADR-132 rule 2.5).
-
-    Returns:
-        The reading per track that both arms ran.
-    """
-    read = wv_score.read_tracks(costs, harness, arm, BASE, wv_score.Rule(band, wv_score.GATED))
-    keyed = {(harness, arm, track): read[track] for track in tracks if track in read}
-    kept = wv_score.withhold_verdicts(keyed, controls, set(tracks))
-    return {key[2]: reading for key, reading in kept.items()}
-
-
 def gate_extra(
     rows: list[Doc],
     harnesses: dict[str, list[str]],
@@ -258,15 +237,25 @@ def gate_extra(
     costs = wv_score.track_costs(rows, wv_score.GATED)
     second = wv_splits.tag_costs(rows, splits, SECOND_RATING)
     judged = judgment_tracks(splits)
-    tracks = {
-        harness: _track_readings(costs, harness, TOOLKIT, band, judged, controls)
-        for harness in sorted(harnesses)
-    }
+
+    def track_readings(harness: str, arm: str) -> dict[str, wv_score.Reading]:
+        """Read one arm against base on the judgment tracks, in the gated acceptance.
+
+        A track whose A/A control gives no verdict reads `no reading` (ADR-132 rule 2.5).
+
+        Returns:
+            The reading per track that both arms ran.
+        """
+        read = wv_score.read_tracks(costs, harness, arm, BASE, wv_score.Rule(band, wv_score.GATED))
+        keyed = {(harness, arm, track): read[track] for track in judged if track in read}
+        kept = wv_score.withhold_verdicts(keyed, controls, set(judged))
+        return {key[2]: reading for key, reading in kept.items()}
+
+    tracks = {harness: track_readings(harness, TOOLKIT) for harness in sorted(harnesses)}
     lean = {
         harness: per
         for harness in sorted(harnesses)
-        if LEAN in harnesses[harness]
-        and (per := _track_readings(costs, harness, LEAN, band, judged, controls))
+        if LEAN in harnesses[harness] and (per := track_readings(harness, LEAN))
     }
     reads = {
         harness: wv_score.read_tracks(

@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from .forge.check_runner import CI_TIMEOUT, run_check
+from .forge.check_runner import CI_TIMEOUT, CheckSetup, run_check
 from .wv_fixture_tree import text, write_file, write_tree
 
 if TYPE_CHECKING:
@@ -33,7 +33,7 @@ def run_ci(
     Returns:
         Whether it passed, and the tail of its log.
     """
-    done = run_check(root, command, python, limit=CI_TIMEOUT, extra_env=extra_env)
+    done = run_check(root, command, python, CheckSetup(limit=CI_TIMEOUT, extra_env=extra_env))
     return CiResult(done.passed, done.log)
 
 
