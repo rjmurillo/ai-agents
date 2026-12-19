@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 from typing import Literal, NotRequired, TypeAlias, TypedDict
 
 from scripts.ai_review_common.verdict import extract_verdicts
+from scripts.utils.markdown_parser import blank_code_block_lines
 
 ROOT = Path(__file__).resolve().parent
 REPO = next(parent for parent in ROOT.parents if (parent / ".git").exists())
@@ -62,13 +63,6 @@ def write_json(path: Path, data: Mapping[str, JsonValue]) -> None:
     path.write_bytes(json_bytes(data))
 
 
-def publish_score(path: Path, data: bytes) -> None:
-    with TemporaryDirectory(dir=path.parent) as staging:
-        staged_score = Path(staging) / path.name
-        staged_score.write_bytes(data)
-        staged_score.replace(path)
-
-
 def load(manifest_bytes: bytes) -> Manifest:
     manifest: Manifest = json.loads(manifest_bytes)
     for task_id, task in manifest["tasks"].items():
@@ -95,7 +89,7 @@ def grade_one(response: str, task: ReviewCase) -> tuple[Result, dict[str, JsonVa
     if len(set(verdicts)) > 1:
         return "UNVERIFIED", {"reason": "Conflicting verdicts"}
     verdict = verdicts[-1]
-    prose = re.sub(r"```(?:json|text)?[ \t]*\n.*?\n```", "", response, flags=re.DOTALL)
+    prose = blank_code_block_lines(response)
     evidence = " ".join(prose.replace("`", "").split())
     checks = {
         name: bool(re.search(pattern, evidence, flags=re.IGNORECASE))
@@ -148,14 +142,17 @@ def grade_replies(
             message = f"Input bytes changed for {task_id}"
             raise ValueError(message)
         output_path = folder / f"{task_id}.output.md"
-        if not output_path.is_file():
+        if output_path.is_file():
+            reply = output_path.read_bytes()
+            results[task_id], details[task_id] = grade_one(reply.decode("utf-8"), task)
+            details[task_id]["output_sha256"] = digest(reply)
+            if task_id in train:
+                author_replies.append((task_id, reply))
+        else:
             results[task_id] = "UNVERIFIED"
-            continue
-        reply = output_path.read_bytes()
-        results[task_id], details[task_id] = grade_one(reply.decode("utf-8"), task)
-        details[task_id]["output_sha256"] = digest(reply)
-        if task_id in train:
-            author_replies.append((task_id, reply))
+            details[task_id] = {"reason": "Missing reply"}
+        if results[task_id] == "UNVERIFIED":
+            print(f"{output_path.name}: {details[task_id]['reason']}", file=sys.stderr)
     return results, details, author_replies
 
 
@@ -168,10 +165,7 @@ def check_model_pin(manifest_path: Path, manifest: Manifest, requested_model: st
         raise ValueError(message)
 
 
-def receipt(folder: Path, manifest_path: Path) -> int:
-    results_path = folder / "results.json"
-    if results_path.exists():
-        results_path.replace(folder / "previous-results.json")
+def stage_receipt(folder: Path, manifest_path: Path, staging: Path) -> str | None:
     manifest_bytes = manifest_path.read_bytes()
     manifest_hash = digest(manifest_bytes)
     if read(folder / "eval.sha256").strip() != manifest_hash:
@@ -190,17 +184,17 @@ def receipt(folder: Path, manifest_path: Path) -> int:
         print(
             f"UNVERIFIED {sum(result != 'UNVERIFIED' for result in results.values())}/{len(results)}"
         )
-        return 1
+        return None
     results_bytes = json_bytes(results)
-    write_json(folder / "details.json", details)
-    write_json(folder / "author-results.json", {key: results[key] for key in train})
-    write_json(folder / "author-details.json", {key: details[key] for key in train})
+    write_json(staging / "details.json", details)
+    write_json(staging / "author-results.json", {key: results[key] for key in train})
+    write_json(staging / "author-details.json", {key: details[key] for key in train})
     for key, reply in author_replies:
-        (folder / f"{key}.author.md").write_bytes(reply)
+        (staging / f"{key}.author.md").write_bytes(reply)
     sel_pass = sum(bool(results[key]) for key in sel)
     train_pass = sum(bool(results[key]) for key in train)
     write_json(
-        folder / "receipt.json",
+        staging / "receipt.json",
         {
             **inputs,
             "results_sha256": digest(results_bytes),
@@ -211,16 +205,45 @@ def receipt(folder: Path, manifest_path: Path) -> int:
             "train_total": len(train),
         },
     )
-    receipt_hash = digest((folder / "receipt.json").read_bytes())
+    receipt_hash = digest((staging / "receipt.json").read_bytes())
     write_json(
-        folder / "evidence.json",
+        staging / "evidence.json",
         {
             "score_receipt_sha256": receipt_hash,
-            "details_sha256": digest((folder / "details.json").read_bytes()),
+            "details_sha256": digest((staging / "details.json").read_bytes()),
         },
     )
-    publish_score(results_path, results_bytes)
-    print(f"{sel_pass}/{len(sel)} sel {train_pass}/{len(train)} train {receipt_hash}")
+    (staging / "results.json").write_bytes(results_bytes)
+    return f"{sel_pass}/{len(sel)} sel {train_pass}/{len(train)} train {receipt_hash}"
+
+
+def publish_receipt(folder: Path, staging: Path) -> None:
+    staged_score = staging / "results.json"
+    previous_score = folder / "previous-results.json"
+    sidecars = [path for path in staging.iterdir() if path != staged_score]
+    if previous_score.is_file():
+        if previous_score.read_bytes() != staged_score.read_bytes() or any(
+            (folder / path.name).read_bytes() != path.read_bytes() for path in sidecars
+        ):
+            message = "Completed arm evidence changed. Prepare a fresh arm for another rollout"
+            raise ValueError(message)
+    else:
+        for path in sidecars:
+            path.replace(folder / path.name)
+    staged_score.replace(folder / "results.json")
+
+
+def receipt(folder: Path, manifest_path: Path) -> int:
+    results_path = folder / "results.json"
+    if results_path.exists():
+        results_path.replace(folder / "previous-results.json")
+    with TemporaryDirectory(dir=folder) as staging_name:
+        staging = Path(staging_name)
+        summary = stage_receipt(folder, manifest_path, staging)
+        if summary is None:
+            return 1
+        publish_receipt(folder, staging)
+    print(summary)
     return 0
 
 

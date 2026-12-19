@@ -47,7 +47,7 @@ uv run --frozen python -m evals.review_code_quality.grade prepare candidate \
 
 Dispatch each `ARM/CASE.input.md` to a fresh Codex context. Use the generated `invocation.txt` verbatim, substituting only `INPUT_PATH` and `OUTPUT_PATH` with the absolute case paths. Save each reply as `ARM/CASE.output.md`. The receipt binds the prepared template and records the caller's requested model label and file and network restrictions. When a model pin is present, the scorer checks that the arm's label matches it. The harness supplies the model and effort and controls enforcement of those restrictions.
 
-After saving all replies, run the paired gate only if both arms produce fresh scores. A failed regrade preserves the last completed score as `previous-results.json` and leaves no `results.json` for the gate to read.
+After saving all replies, run the paired gate only if both arms produce fresh scores. A completed arm can be regraded with the same evidence. Prepare a fresh arm for another rollout. A failed regrade preserves the completed evidence, stores the prior score as `previous-results.json`, and leaves no `results.json` for the gate to read. Unverified replies report their case filename and reason on stderr.
 
 ```bash
 uv run --frozen python -m evals.review_code_quality.grade receipt base \

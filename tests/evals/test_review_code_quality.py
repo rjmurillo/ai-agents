@@ -103,32 +103,48 @@ def test_replay_links_production_verdict_and_reply_evidence(
             pytest.fail(f"Failed receipt changed historical evidence: {name}")
 
 
-def test_replay_rejects_unverified_replies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_replay_rejects_unverified_replies(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     replay = ReplayRun(tmp_path, monkeypatch)
-    for arm, response in (
-        ("missing", None),
-        ("lowercase", "Checkout owns the fee policy.\nVerdict: pass\n"),
-        ("conflicting", "Checkout owns the fee policy.\nVerdict: WARN\nVerdict: PASS\n"),
-        ("unknown", "Checkout owns the fee policy.\nVerdict: UNKNOWN\nVerdict: PASS\n"),
-        ("multiline", "Checkout owns the fee policy.\nVerdict:\nWARN\nVerdict: PASS\n"),
+    for arm, response, reason in (
+        ("missing", None, "Missing reply"),
+        ("lowercase", "Checkout owns the fee policy.\nVerdict: pass\n", "No usable final verdict"),
+        ("conflicting", "Checkout\nVerdict: WARN\nVerdict: PASS\n", "Conflicting verdicts"),
+        ("unknown", "Checkout\nVerdict: UNKNOWN\nVerdict: PASS\n", "Conflicting verdicts"),
+        ("multiline", "Checkout\nVerdict:\nWARN\nVerdict: PASS\n", "Conflicting verdicts"),
     ):
         replay.run("prepare", arm)
         folder = tmp_path / arm
         if response is not None:
             (folder / "case.output.md").write_text(response, encoding="utf-8")
         replay.run("receipt", arm, expected=1)
-        if (folder / "results.json").exists():
-            pytest.fail(f"Unverified reply produced a score: {arm}")
+        stderr = capsys.readouterr().err
+        if f"case.output.md: {reason}" not in stderr or (folder / "results.json").exists():
+            pytest.fail(f"Unverified reply lacks its diagnostic or produced a score: {arm}")
 
 
 def test_fenced_evidence_is_ignored_for_all_newlines(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     replay = ReplayRun(tmp_path, monkeypatch)
-    for arm, newline in (("lf", "\n"), ("crlf", "\r\n"), ("cr", "\r")):
+    for arm, newline, indent in (
+        ("lf", "\n", ""),
+        ("crlf", "\r\n", ""),
+        ("cr", "\r", ""),
+        ("indented", "\n", "  "),
+    ):
         replay.run("prepare", arm)
         folder = tmp_path / arm
-        reply = newline.join(("```json", '{"owner":"fee policy"}', "```", "Verdict: PASS", ""))
+        reply = newline.join(
+            (
+                f"{indent}```json",
+                f'{indent}{{"owner":"fee policy"}}',
+                f"{indent}```",
+                "Verdict: PASS",
+                "",
+            )
+        )
         (folder / "case.output.md").write_bytes(reply.encode("utf-8"))
         replay.run("receipt", arm)
         if json.loads((folder / "results.json").read_bytes()) != {"case": False}:
@@ -211,6 +227,10 @@ def test_failed_score_publication_preserves_prior_bytes(
     replay.run("receipt")
     current = folder / "results.json"
     prior = current.read_bytes()
+    evidence = {
+        name: (folder / name).read_bytes()
+        for name in ("details.json", "receipt.json", "evidence.json")
+    }
     write_bytes = Path.write_bytes
 
     def fail_score_write(path: Path, data: bytes) -> int:
@@ -225,3 +245,29 @@ def test_failed_score_publication_preserves_prior_bytes(
         replay.run("receipt")
     if current.exists() or (folder / "previous-results.json").read_bytes() != prior:
         pytest.fail("A partial score write left an active score or lost its prior bytes")
+    if any((folder / name).read_bytes() != data for name, data in evidence.items()):
+        pytest.fail("A partial staged write changed completed evidence")
+
+
+def test_completed_arm_preserves_evidence_when_replies_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    replay = ReplayRun(tmp_path, monkeypatch)
+    replay.run("prepare")
+    folder = tmp_path / "arm"
+    reply = folder / "case.output.md"
+    reply.write_text("Checkout owns the fee policy.\nVerdict: PASS\n", encoding="utf-8")
+    replay.run("receipt")
+    current = folder / "results.json"
+    previous = current.read_bytes()
+    evidence = {
+        name: (folder / name).read_bytes()
+        for name in ("details.json", "receipt.json", "evidence.json")
+    }
+    reply.write_text("Checkout needs a policy owner.\nVerdict: WARN\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Completed arm evidence changed"):
+        replay.run("receipt")
+    if current.exists() or (folder / "previous-results.json").read_bytes() != previous:
+        pytest.fail("Changed replies did not preserve only the completed score")
+    if any((folder / name).read_bytes() != data for name, data in evidence.items()):
+        pytest.fail("Changed replies overwrote completed evidence")
