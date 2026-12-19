@@ -5,7 +5,9 @@ Goal: apply the fix and measure it with the frozen eval.
 1. Work on a branch from `origin/main` in a worktree at the worktree path in
    the repository AGENTS.md Disk line. One finding per branch.
 2. Make the smallest change that tests the hypothesis. Touch no path in
-   `protected_paths`.
+   `protected_paths`. The path gate allows the factory director charter
+   `.project-toolkit/factory/director.md` as a `factory definition` fix target.
+   Use the same frozen eval, measurements, and merge gate for this charter.
 3. Run `uv run python scripts/factory/improvement_loop.py check-paths --base <eval-commit>`.
    It reads `protected_paths` from the blueprint committed at `origin/main`
    (`--trusted-ref`), never from your branch. `--base` must be a commit before
