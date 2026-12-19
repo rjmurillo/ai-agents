@@ -18,6 +18,7 @@ tests in ``tests/test_mutation_harness.py``.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -203,6 +204,6 @@ def test_a_step_that_moves_no_data_between_runs_has_no_path_violation() -> None:
     assert _path_violations({"run": "echo hi"}) == []
 
 
-def test_the_prefix_detector_matches_an_env_mapping() -> None:
-    assert _prefix_in_env({"PYTHONPYCACHEPREFIX": "/tmp/x"})
+def test_the_prefix_detector_matches_an_env_mapping(tmp_path: Path) -> None:
+    assert _prefix_in_env({"PYTHONPYCACHEPREFIX": str(tmp_path / "x")})
     assert not _prefix_in_env({"NODE_OPTIONS": "--max-old-space-size=4096"})
