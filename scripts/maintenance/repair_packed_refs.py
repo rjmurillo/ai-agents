@@ -151,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         result = repair_packed_refs(args.path)
-    except Exception as exc:
+    except (OSError, RuntimeError, ValueError) as exc:
         print(f"ERROR: packed-refs repair failed: {exc}", file=sys.stderr)
         return 1
 
