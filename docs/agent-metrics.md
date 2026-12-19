@@ -361,6 +361,39 @@ Zero-Intervention Rate = (Agent PRs with 0 interventions / Agent PRs in the row)
 - Workflow: none. `.github/workflows/update-reviewer-stats.yml` was deleted on 2026-11-25, so this report no longer refreshes. Run the script by hand.
 - Issue: #7154
 
+## Offline run quality
+
+Put one completed Claude Code JSONL transcript per run under
+`archive/GROUP/RUN.jsonl`. Use a public team or project alias for GROUP.
+Include each run once. The judge reads only these two directory levels and
+skips symlinks. It runs independently of agents and sends no feedback.
+
+```sh
+uv run python -m scripts.metrics.run_quality archive --size 100 --seed 0
+```
+
+The command prints JSON to stdout. It ranks relative paths by seeded hash
+and takes up to 100 runs by default, without replacement. Keep the archive
+and seed fixed to reproduce a sample. Small groups can be absent.
+
+- `redundant_tests` counts each consecutive repeat of a successful test
+  command in the same shell tool. Three identical successes count twice.
+  The judge recognizes common runners such as pytest, npm test and cargo test.
+  It can miss reruns after reads and flag intentional flake checks.
+- `failed_retry` counts repeated failures with the same tool input and error
+  fingerprint under the shared failure classifier.
+
+The transcript adapter pairs tool calls with results in result order and
+ignores sidechains, duplicate IDs and unmatched calls. Invalid JSON or a
+sampled file without completed calls stops the report with exit code 2.
+
+For each mode, compare `affected_runs` with `runs` in each group and across
+the sample. Their ratio is `run_fraction`. The organization rate weights each
+sampled run equally. `occurrences` counts all hits. Review the signals before
+drawing conclusions about wasted work. The sample lists group aliases,
+counts and SHA-256 IDs of UTF-8 relative paths with forward slashes.
+It excludes commands, filenames and tool output.
+
 ---
 
 *Document Version: 1.0*
