@@ -14,8 +14,10 @@ import sys
 from pathlib import Path
 from typing import TypeGuard
 
+# Resolve standalone links before locating the plugin's scripts and libraries.
+__file__ = str(Path(__file__).resolve())
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).parent))
 from skill_bootstrap import ensure_plugin_paths
 
 ensure_plugin_paths(__file__)
