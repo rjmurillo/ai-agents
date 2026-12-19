@@ -25,6 +25,7 @@ from github_core.gh_client import GhCliClient, GhCliTimeoutError
 from github_core.output import add_output_format_arg, write_skill_error, write_skill_output
 
 REASONS = ("false positive", "won't fix", "used in tests", "mitigated")
+HOSTNAME = "github.com"
 MAX_COMMENT_LENGTH = 280
 INVALID_TARGET = "GitHub returned a different or invalid alert number."
 UNVERIFIED_DISMISSAL = (
@@ -60,7 +61,7 @@ def is_target_alert(response: dict | list, number: int) -> TypeGuard[dict]:
 
 
 def dismiss_alert(endpoint: str, number: int, payload: dict[str, str], *, dry_run: bool) -> str:
-    client = GhCliClient()
+    client = GhCliClient(hostname=HOSTNAME)
     alert = client.rest_get(endpoint)
     if not is_target_alert(alert, number):
         raise ValueError(INVALID_TARGET)
@@ -84,9 +85,14 @@ def main(argv: list[str] | None = None) -> int:
     number = args.alert_number
     comment = args.comment.strip()
     output_format = args.output_format
-    if number <= 0 or not 1 <= len(comment) <= MAX_COMMENT_LENGTH:
+    if (
+        not args.owner
+        or not args.repo
+        or number <= 0
+        or not 1 <= len(comment) <= MAX_COMMENT_LENGTH
+    ):
         write_skill_error(
-            "Provide a positive alert number and a nonblank comment of at most 280 characters.",
+            "Provide a repository owner and name, a positive alert number, and a nonblank comment of at most 280 characters.",
             1,
             error_type="InvalidParams",
             output_format=output_format,
@@ -117,14 +123,22 @@ def main(argv: list[str] | None = None) -> int:
         write_skill_error(INVALID_STATE, 1, error_type="InvalidParams", output_format=output_format)
         return 1
 
+    summary_action = {
+        "would_dismiss": "Would dismiss",
+        "dismissed": "Dismissed",
+        "already_dismissed": "Already dismissed",
+    }
+    repository = f"{repo.owner}/{repo.repo}"
     write_skill_output(
         {
-            "repository": f"{repo.owner}/{repo.repo}",
+            "hostname": HOSTNAME,
+            "repository": repository,
             "alert_number": number,
             "outcome": outcome,
             "state": "open" if outcome == "would_dismiss" else "dismissed",
             "dismissed_reason": args.reason,
         },
+        human_summary=f"{summary_action[outcome]} {HOSTNAME}/{repository} alert {number} ({args.reason}).",
         output_format=output_format,
     )
     return 0

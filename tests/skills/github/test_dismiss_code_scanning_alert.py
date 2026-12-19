@@ -4,10 +4,11 @@ import json
 from contextlib import redirect_stdout
 from io import StringIO
 from unittest import TestCase
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import dismiss_code_scanning_alert as command
 import pytest
+from github_core import gh_client
 
 ENDPOINT = "repos/example/project/code-scanning/alerts/200"
 COMMENT = "The reported value is a list of source paths."
@@ -29,18 +30,20 @@ class TestDismissCodeScanningAlert(TestCase):
         self.github.rest_get.return_value = {"number": 200, "state": "open"}
         self.github.rest_patch.return_value = {"number": 200, **PAYLOAD}
         self.auth = self.enterContext(patch.object(command, "assert_gh_authenticated"))
-        self.enterContext(patch.object(command, "GhCliClient", return_value=self.github))
+        self.client_factory = self.enterContext(
+            patch.object(command, "GhCliClient", return_value=self.github)
+        )
 
     @staticmethod
-    def run_command(*flags, comment=COMMENT, number="200"):
+    def run_command(*flags, comment=COMMENT, number="200", owner="example", repo="project"):
         output = StringIO()
         with redirect_stdout(output):
             status = command.main(
                 [
                     "--owner",
-                    "example",
+                    owner,
                     "--repo",
-                    "project",
+                    repo,
                     "--alert-number",
                     number,
                     "--reason",
@@ -57,9 +60,11 @@ class TestDismissCodeScanningAlert(TestCase):
     def test_dry_run_reads_exact_alert_without_updating(self):
         status, result = self.run_command("--dry-run")
         require_equal(status, 0)
+        self.client_factory.assert_called_once_with(hostname="github.com")
         self.github.rest_get.assert_called_once_with(ENDPOINT)
         self.github.rest_patch.assert_not_called()
         require_equal(result["Data"]["outcome"], "would_dismiss")
+        require_equal(result["Data"]["hostname"], "github.com")
 
     def test_saves_evidence_then_reports_verified_dismissal(self):
         status, result = self.run_command()
@@ -67,10 +72,34 @@ class TestDismissCodeScanningAlert(TestCase):
         self.github.rest_patch.assert_called_once_with(ENDPOINT, PAYLOAD)
         require_equal(result["Data"]["outcome"], "dismissed")
 
+    def test_get_and_patch_use_the_pinned_hostname(self):
+        self.client_factory.side_effect = gh_client.GhCliClient
+        get_result = Mock(returncode=0, stdout=json.dumps({"number": 200, "state": "open"}))
+        patch_result = Mock(returncode=0, stdout=json.dumps({"number": 200, **PAYLOAD}))
+        with patch.object(gh_client, "_run", side_effect=[get_result, patch_result]) as run:
+            status, _ = self.run_command()
+        require_equal(status, 0)
+        target = ["gh", "api", "--hostname", "github.com", ENDPOINT]
+        require_equal(
+            run.call_args_list,
+            [
+                call(target),
+                call([*target, "-X", "PATCH", "--input", "-"], stdin=json.dumps(PAYLOAD)),
+            ],
+        )
+
     def test_invalid_input_never_contacts_github(self):
         for comment, number in [("\t\n", "200"), ("x" * 281, "200"), (COMMENT, "0")]:
             with self.subTest(comment=comment, number=number):
                 status, _ = self.run_command(comment=comment, number=number)
+                require_equal(status, 1)
+                require_equal(self.github.mock_calls, [])
+                self.auth.assert_not_called()
+
+    def test_empty_repository_names_never_infer_origin(self):
+        for target in ({"owner": ""}, {"repo": ""}):
+            with self.subTest(target=target):
+                status, _ = self.run_command(**target)
                 require_equal(status, 1)
                 require_equal(self.github.mock_calls, [])
                 self.auth.assert_not_called()

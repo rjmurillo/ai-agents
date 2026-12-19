@@ -77,6 +77,11 @@ class GhCliClient:
     :pymod:`scripts.github_core.api`.
     """
 
+    def __init__(self, *, hostname: str = "") -> None:
+        self._api_args = ["gh", "api"]
+        if hostname:
+            self._api_args.extend(("--hostname", hostname))
+
     def rest_get(self, endpoint: str) -> dict[str, Any] | list[Any]:
         """GET a GitHub REST endpoint and return parsed JSON.
 
@@ -86,7 +91,7 @@ class GhCliClient:
         `dict[str, Any]` annotation here was equally inaccurate for that
         second shape.
         """
-        result = _run(["gh", "api", endpoint])
+        result = _run([*self._api_args, endpoint])
         if result.returncode != 0:
             raise RuntimeError(f"gh api GET {endpoint} failed: {result.stderr.strip()}")
         response: dict[str, Any] | list[Any] = json.loads(result.stdout)
@@ -102,7 +107,7 @@ class GhCliClient:
         failure.
         """
         result = _run(
-            ["gh", "api", endpoint, "-X", "POST", "--input", "-"],
+            [*self._api_args, endpoint, "-X", "POST", "--input", "-"],
             stdin=json.dumps(payload),
         )
         if result.returncode != 0:
@@ -112,7 +117,7 @@ class GhCliClient:
     def rest_patch(self, endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
         """PATCH a GitHub REST endpoint and return parsed JSON."""
         result = _run(
-            ["gh", "api", endpoint, "-X", "PATCH", "--input", "-"],
+            [*self._api_args, endpoint, "-X", "PATCH", "--input", "-"],
             stdin=json.dumps(payload),
         )
         if result.returncode != 0:
@@ -125,7 +130,7 @@ class GhCliClient:
         if variables is None:
             variables = {}
 
-        gh_args = ["gh", "api", "graphql", "-f", f"query={query}"]
+        gh_args = [*self._api_args, "graphql", "-f", f"query={query}"]
         for key, value in variables.items():
             if isinstance(value, (int, bool)):
                 gh_args.extend(["-F", f"{key}={value}"])
