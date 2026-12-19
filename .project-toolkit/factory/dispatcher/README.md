@@ -33,8 +33,11 @@ The state record holds four things:
 1. Active workers: issue number, thread id, launch time, and PR number when
    known.
 2. Finished attempts: issue number, outcome (`merged` or `abandoned`), and
-   evidence links. An abandoned entry also stores the SHA-256 of the issue body
-   at the abandon, so the skip rule can tell when the body changed.
+   evidence links. An abandoned entry also stores `abandoned_at` (UTC). The
+   skip rule "body has not changed since the abandon" reads the issue's
+   `lastEditedAt` (GitHub GraphQL, the last edit of the issue body). The body
+   changed when `lastEditedAt` is later than `abandoned_at`. A null
+   `lastEditedAt` means the body was never edited.
 3. Skipped issues, each with its reason.
 4. Failures: the source (`gh` or `t3`), the time, and the error line.
 
@@ -77,13 +80,34 @@ How the ledger meets the contract:
   comment body. GitHub stores the whole new body or keeps the old one, which is
   the atomic-rename property. GitHub keeps the edit history, so every earlier
   state stays visible.
-- **Lost-update check.** The runner notes the comment's `updated_at` when it
-  reads the state. Before it writes, it reads `updated_at` again. If the value
-  changed (for example, June wrote the cutover), the runner discards its write,
-  posts nothing, and ends. The next cycle starts from the new record.
-- **Trusted writer only.** The runner reads the record only when the comment
-  author is the ledger issue author (`rjmurillo`). The issue is locked, so only
-  collaborators can comment.
+- **One cycle at a time (lease).** Right after it reads the state, the runner
+  checks `last_cycle`. When `started_at` is set, `finished_at` is null, and
+  `started_at` is less than 25 minutes old, another cycle is running: the run
+  changes nothing and ends with no message. Otherwise the runner writes the
+  lease (`last_cycle.started_at` set to now, `finished_at` null, `run` set to a
+  new random id) before it does anything else. It reads the comment again, and
+  continues only when `run` holds its own id. A lease older than 25 minutes is
+  stale, and the next cycle takes it over.
+- **Write after each launch.** In live mode the runner writes the state right
+  after each `t3_thread_launch`, not only at body step 6. A run that fails
+  later still leaves a record of every worker it launched. The body's skip rule for issues owned by
+  another live T3 thread is the second guard against a relaunch.
+- **Lost-update check.** The runner notes the comment's `updatedAt` when it
+  reads the state. Before each write, it reads `updatedAt` again. If the value
+  changed and the cycle launched nothing, it discards its write and ends; the
+  next cycle starts from the new record. If the cycle launched a worker, it
+  adds those workers to the newer record and writes that.
+- **Trusted writer only.** The runner uses the record only when the comment's
+  `author` and `editor` are both `rjmurillo`, the ledger issue author. Any other
+  author or editor makes the record unreadable, which forces observe-only. The
+  issue is locked, so only collaborators can comment.
+- **Size bound.** GitHub caps a comment body at 65,536 characters. `skipped`
+  holds only the latest cycle's skips; each cycle replaces it. `failures` keeps
+  the 20 newest entries. `finished` keeps every `abandoned` entry and the
+  `merged` entries of the last 14 days. If the new body is still over 60,000
+  characters, the runner drops `merged` entries oldest first. A write that
+  GitHub refuses is a `gh` failure under body step 7: the run records nothing
+  more, launches nothing more, and ends with no message.
 - **Out of every queue.** The issue is closed as not planned. All factory
   queues read open issues only, so no runner picks the ledger up as work.
   Comments and edits on a closed issue still work.
@@ -91,13 +115,18 @@ How the ledger meets the contract:
 Read and write commands:
 
 ```bash
-# Read: body and updated_at of the state comment.
-gh api repos/rjmurillo/ai-agents/issues/comments/7859077862 \
-  --jq '{author: .user.login, updated_at, body}'
+# Read: author, last editor, updatedAt, and body of the state comment.
+gh api graphql -f query='query { node(id: "IC_kwDOQoWRls8AAAAB1HAC5g") {
+  ... on IssueComment { author { login } editor { login } updatedAt body } } }' \
+  --jq .data.node
 
 # Write: build the new body in a temp file, then replace the comment in one call.
 gh api -X PATCH repos/rjmurillo/ai-agents/issues/comments/7859077862 \
   -F body=@"$STATE_BODY_FILE"
+
+# Abandon skip rule: when was the issue body last edited?
+gh api graphql -f query='query { repository(owner: "rjmurillo", name: "ai-agents") {
+  issue(number: 1234) { lastEditedAt } } }' --jq .data.repository.issue.lastEditedAt
 ```
 
 Record shape (`factory-dispatcher-state/v1`):
@@ -107,10 +136,11 @@ Record shape (`factory-dispatcher-state/v1`):
   "schema": "factory-dispatcher-state/v1",
   "mode": "observe-only",
   "cycle": 0,
-  "updated_at": "2026-12-19T02:15:00Z",
-  "last_cycle": {"started_at": null, "finished_at": null, "milestone": null},
+  "written_at": "2026-12-19T02:15:00Z",
+  "last_cycle": {"run": null, "started_at": null, "finished_at": null, "milestone": null},
   "cutover": null,
   "active_workers": [],
+  "observed_workers": [],
   "finished": [],
   "skipped": [],
   "would_launch": [],
@@ -118,9 +148,16 @@ Record shape (`factory-dispatcher-state/v1`):
 }
 ```
 
-`mode` is `observe-only` or `live`. `would_launch` lists the picks an
-observe-only cycle would launch, with issue number, title, milestone, and
-priority tier. `cutover` records who lifted observe-only and when.
+- `mode` is `observe-only` or `live`.
+- `written_at` is the runner's own write time. The lost-update check uses the
+  comment's `updatedAt` from GitHub, not this field.
+- `observed_workers` lists live T3 threads whose title starts with
+  `Factory: issue ` that this runner did not launch (June's workers before
+  cutover). An observe-only cycle counts them against the 6-worker cap, so its
+  `would_launch` matches what a live cycle would launch.
+- `would_launch` lists the picks an observe-only cycle would launch, with issue
+  number, title, milestone, and priority tier.
+- `cutover` records who lifted observe-only and when.
 
 ## T3 runner bindings
 
@@ -145,8 +182,13 @@ start of every cycle. It replaces the body's per-runner bindings with these:
 | Thread | Not bound to the thread that created it. The first run makes the task thread; later runs share it, each in a fresh session. |
 
 The task prompt holds a pointer to this directory, the mode gate, and the
-fail-closed rule. It holds no copy of the body. If `git fetch` or the
-`git show` read fails, the run launches nothing and ends with no message.
+fail-closed rule. It holds no copy of the body. If `git fetch` fails, either
+`git show` read fails, or this README has no "T3 runner bindings", "State", or
+"Cutover" section, the run launches nothing and ends with no message. It never
+falls back to the body's own bindings (June's state file).
+
+The task was created disabled on 2026-12-19 and is enabled after this
+directory merges to `origin/main`, so no run reads a missing file.
 
 ## Cutover
 
@@ -157,22 +199,25 @@ stop a double dispatch:
    Any value other than `live`, or a record it cannot read or parse, makes the
    cycle observe-only: it runs body steps 1 to 4 read-only, writes the picks it
    would launch to `would_launch`, and calls no `t3_thread_launch` or
-   `t3_thread_send`. It changes no issue, PR, or thread, and it reports nothing.
-   A scheduled cycle never sets `mode` to `live` itself.
+   `t3_thread_send`. Its only write is the state comment on #8236. It changes
+   no other issue, PR, or thread, and it reports nothing. A scheduled cycle
+   never sets `mode` to `live` itself.
 2. **June's job keeps running.** Nobody disables or changes June's local job
    from this side. June disables hers after she checks a clean T3 cycle.
 
 Cutover steps:
 
-1. June reads the state comment on #8236. A clean cycle has a filled
-   `last_cycle`, no new entry in `failures`, and a `would_launch` list that
-   matches the queue order and caps above.
+1. June reads the state comment on #8236. A clean cycle has `last_cycle` with
+   both times set, no new entry in `failures`, her live workers in
+   `observed_workers`, and a `would_launch` list that matches what her own job
+   picks for the same queue under the order and caps above.
 2. June disables her local job.
 3. June carries over what only her state file knows. She replaces the state
    comment (same account, same comment) with her active workers, her finished
-   attempts (each abandon with its body SHA-256), and her skips, and sets
-   `mode` to `live` and `cutover` to her name and the time. Without the
-   abandoned entries, the T3 task would launch an abandoned issue again.
+   attempts (each abandon with its `abandoned_at`), and her skips. She sets
+   `mode` to `live`, `cutover` to her name and the time, and `observed_workers`
+   to an empty list. Without the abandoned entries, the T3 task would launch an
+   abandoned issue again.
 4. If June sends the cutover as a message to the task thread instead, the turn
    that receives it does step 3 for her from the state file content she
    includes, then replies with the new record.
