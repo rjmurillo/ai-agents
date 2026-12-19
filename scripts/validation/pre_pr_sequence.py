@@ -22,9 +22,8 @@ complexity.
 
 Validators are imported directly from the ``checks_*`` sibling modules, not from
 ``pre_pr``: ``pre_pr`` runs as ``__main__`` when invoked as a script, so
-``from pre_pr import ...`` would import a second copy of that module. The
-``run_validation`` runner and ``ValidationState`` are injected by the caller for
-the same reason (they live in ``pre_pr`` and would otherwise force a cycle).
+``from pre_pr import ...`` would import a second copy of that module.
+The caller injects ``run_validation`` and ``ValidationState`` to avoid a cycle.
 """
 
 from __future__ import annotations
@@ -77,6 +76,7 @@ from check_serena_memory_worktree_scope import (
 )
 from check_skill_adr_bindings import validate_skill_adr_bindings
 from check_skill_output_envelopes import validate_skill_output_envelopes
+from check_skill_reference_review import validate_skill_reference_review
 from check_skill_shell_placeholders import validate_skill_shell_placeholders
 from check_skill_tree_layout import validate_skill_tree_layout
 from check_skill_trigger_resolution import validate_skill_trigger_resolution
@@ -470,9 +470,9 @@ _SEQUENCE: tuple[_Gate, ...] = (
         "Agent and Skill Reference Pages (docs/skills, docs/agents)",
         _root_only(validate_agent_skill_docs),
     ),
-    # Advisory: a skill's facts changed since the base ref and its page did not
-    # (rule agent-skill-docs MUST 2). pre_pr_policy licenses the FAIL.
+    # Advisory for changed skill facts without a page edit (agent-skill-docs MUST 2).
     _Gate("Skill Page Freshness (advisory)", _root_only(validate_skill_page_freshness)),
+    _Gate("Skill Reference Review Dates (advisory)", _root_only(validate_skill_reference_review)),
     # A changed skill or agent source (SKILL.md, skill template, agent template, or rendered
     # agent) needs its page edited or named in a Docs-Reviewed: trailer (rule agent-skill-docs
     # MUST 2). PR #7572 left docs/skills/ship.md stale, and the fact check above did not flag it.
