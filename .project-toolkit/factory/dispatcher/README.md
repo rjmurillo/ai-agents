@@ -295,9 +295,12 @@ Record shape (`factory-dispatcher-state/v1`):
 
 ## T3 runner bindings
 
-The T3 scheduled task reads `dispatcher.md` and this whole README from
+The [factory director](../director.md) invokes this dispatch policy. Its T3
+task reads `dispatcher.md` and this whole README from
 `origin/main` with `git show origin/main:<path>` at the start of every cycle.
-It replaces the body's per-runner bindings with these:
+The director charter controls observe-only behavior, the live trial, and
+model selection for its worker launches. The following bindings apply when
+it runs dispatch:
 
 | Body names | T3 task uses |
 |---|---|
@@ -314,20 +317,25 @@ It replaces the body's per-runner bindings with these:
 | Task setting | Value |
 |---|---|
 | Scheduled task id | `scheduled-task:command:mcp:cdbf4457-cb96-4ed0-841a-9d40e6171418:schedule-task:factory-dispatcher-create-20261219` |
-| Title | Factory issue dispatcher cycle |
+| Title | Factory director cycle |
 | Schedule | Interval, 1,800,000 ms (30 minutes) |
 | Thread | Not bound to the thread that created it. The first run makes the task thread; later runs share it, each in a fresh session. |
 
-The task prompt holds a pointer to this directory, the mode gate, and the
-fail-closed rule. It holds no copy of the body. If `git fetch` fails, either
+The task prompt holds a pointer to the director charter, which points here
+for dispatch. It holds no copy of the body. If `git fetch` fails, either
 `git show` read fails, or this README has no "T3 runner bindings", "State", or
 "Cutover" section, the run launches nothing and ends with no message. It never
 falls back to the body's own bindings (June's state file).
 
-The task was created disabled on 2026-12-19 and is enabled after this
-directory merges to `origin/main`, so no run reads a missing file.
+The schedule was created disabled as the standalone dispatcher on 2026-12-19.
+The director replaces that schedule's prompt before its first run.
 
 ## Cutover
+
+The director charter governs the initial read-only cycle and live trial.
+For the director handoff, June follows that charter through the point where
+both runners are drained, then applies the state import and readback in
+steps 3 and 4 below.
 
 June's local job and the T3 task run side by side until cutover. Two rules
 stop a double dispatch:
