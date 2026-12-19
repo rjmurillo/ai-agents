@@ -218,10 +218,11 @@ def test_a_new_freeze_requires_rows_bound_to_its_protocol(
     if binding != "missing":
         rows = wv_report.load_rows(RUN1_ROWS)
         source = wv_freeze.sha256_file(protocol) if binding == "match" else "0" * 64
-        for row in rows:
-            row["protocol_sha256"] = source
+        bound_rows = [{**row, "protocol_sha256": source} for row in rows]
         rows_path = tmp_path / "rows.jsonl"
-        rows_path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        rows_path.write_text(
+            "".join(json.dumps(row) + "\n" for row in bound_rows), encoding="utf-8"
+        )
     verify_equal(wv_report.main(["--rows", str(rows_path), *argv, "--out", str(out)]), exit_code)
     verify_equal(out.exists(), exit_code == 0)
 
