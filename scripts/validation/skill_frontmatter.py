@@ -668,6 +668,10 @@ def validate_skill_file(file_path: Path) -> FileValidationResult:
 
     try:
         content = file_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        error = "File is not valid UTF-8"
+        print(f"    [FAIL] {error}")
+        return FileValidationResult(file_path=str(relative), passed=False, errors=[error])
     except OSError:
         content = ""
 
