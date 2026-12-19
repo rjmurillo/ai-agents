@@ -108,16 +108,21 @@ def gate(base: Rates, null: Rates, cand: Rates, sel: list[str]) -> dict[str, Any
     stable = [c for c in sel if not (FLIP_CEILING < base[c] < 1.0)]
     delta = sum(cand[c] - base[c] for c in sel) / len(sel)
     flips = [c for c in sel if base[c] == 1.0 and cand[c] <= FLIP_CEILING]
+    # Summing seventh fractions can put a mathematical tie a few ULPs above the floor.
+    beyond = abs(delta) > floor["floor"] and not math.isclose(
+        abs(delta), floor["floor"], rel_tol=1e-12
+    )
+    drop = beyond and delta < 0
     reasons = []
     if len(stable) < max(1, -(-len(sel) // STABLE_FRACTION_NUM)):
         verdict = "inconclusive"
         reasons.append(f"only {len(stable)} of {len(sel)} cases have a stable baseline")
-    elif -delta > floor["floor"] or flips:
+    elif drop or flips:
         verdict = "regression"
         reasons += [f"stable case flips: {c}" for c in flips]
-        if -delta > floor["floor"]:
+        if drop:
             reasons.append(f"mean drops {-delta:.4f}, above the floor {floor['floor']:.4f}")
-    elif delta > floor["floor"]:
+    elif beyond:
         verdict = "accept"
     else:
         verdict = "no_transfer"

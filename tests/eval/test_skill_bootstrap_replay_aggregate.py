@@ -258,3 +258,17 @@ def test_rejects_compromised_holdout(tmp_path: Path, fault: str) -> None:
     args = ["--frozen", str(frozen), "--results", str(results), "--out", str(out)]
     assert agg.main([*args, "--iterations", "50"]) == 2
     assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [([1, 1, 2, 3], [7, 7, 0, 0]), ([1, 5, 5, 5], [6, 0, 0, 3])],
+)
+def test_exact_one_case_delta_ties_the_floor(before: list[int], after: list[int]) -> None:
+    ids = [f"C{i}" for i in range(11)]
+    base = {c: hits / 7 for c, hits in zip(ids, before + [0] * 7, strict=True)}
+    cand = {c: hits / 7 for c, hits in zip(ids, after + [0] * 7, strict=True)}
+    result = agg.gate(base, base, cand, ids)
+    assert abs(result["delta"]) == result["floor"]
+    assert not result["flips"]
+    assert result["verdict"] == "no_transfer"
