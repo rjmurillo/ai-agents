@@ -19,7 +19,7 @@ _TEST = re.compile(
 )
 
 
-def records(path: Path) -> Iterator[dict]:
+def records(path: Path) -> Iterator[dict[str, object]]:
     with path.open(encoding="utf-8") as stream:
         for number, line in enumerate(stream, 1):
             if not line.strip():
@@ -51,7 +51,7 @@ def score(path: Path) -> dict[str, int]:
     return {"redundant_tests": redundant, "failed_retry": classify(events).failed_retry}
 
 
-def summarize(scores: list[dict[str, int]]) -> dict:
+def summarize(scores: list[dict[str, int]]) -> dict[str, object]:
     modes = {}
     for mode in scores[0]:
         counts = [row[mode] for row in scores]
@@ -64,7 +64,7 @@ def summarize(scores: list[dict[str, int]]) -> dict:
     return {"runs": len(scores), "modes": modes}
 
 
-def report(root: Path, size: int, seed: int) -> dict:
+def report(root: Path, size: int, seed: int) -> dict[str, object]:
     if size < 1:
         raise ValueError("sample size must be positive")
     candidates = []
@@ -92,7 +92,7 @@ def report(root: Path, size: int, seed: int) -> dict:
     return {
         "population": len(candidates),
         "seed": seed,
-        "organization": summarize([run["counts"] for run in runs]),
+        "organization": summarize([row for rows in groups.values() for row in rows]),
         "groups": {name: summarize(rows) for name, rows in groups.items()},
         "sample": runs,
     }
