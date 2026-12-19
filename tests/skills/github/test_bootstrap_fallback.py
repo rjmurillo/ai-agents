@@ -62,7 +62,7 @@ class TestBootstrapFallback:
         command = tmp_path / "dismiss-code-scanning-alert"
         try:
             command.symlink_to(_SCRIPTS_DIR / "pr" / "dismiss_code_scanning_alert.py")
-        except OSError:
+        except (OSError, NotImplementedError):
             pytest.skip("Could not create a standalone command symlink")
         result = _run_script(command, env_overrides={}, extra_args=["--help"])
         if result.returncode != 0:

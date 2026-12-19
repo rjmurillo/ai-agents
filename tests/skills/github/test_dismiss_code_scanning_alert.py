@@ -182,13 +182,25 @@ class TestDismissCodeScanningAlert(TestCase):
 
     def test_repository_policy_refusal_after_account_auth(self):
         self.auth.side_effect = self.real_auth
+        self.request.side_effect = self.real_request
         inconclusive = Mock(returncode=1, stdout="", stderr="Temporary service error")
         authenticated = Mock(returncode=0)
-        self.github.rest_get.side_effect = RuntimeError(
-            "GitHub access is not enabled for this session. (HTTP 403)"
+        refused = Mock(
+            returncode=1,
+            stderr="gh: forbidden (HTTP 403)",
+            stdout='{"message": "GitHub access is not enabled for this session."}',
         )
-        with patch.object(command, "run_gh", side_effect=[inconclusive, authenticated]):
+        with patch.object(
+            command, "run_gh", side_effect=[inconclusive, authenticated, refused]
+        ) as run:
             status, result = self.run_command()
         assert_equal(status, 2)
         assert_equal(result["Error"]["Type"], "ApiError")
-        self.github.rest_patch.assert_not_called()
+        assert_equal(
+            run.call_args_list,
+            [
+                call(["gh", "auth", "status", "--hostname", "github.com"], errors="replace"),
+                call(["gh", "api", "user", "--hostname", "github.com"], errors="replace"),
+                call(["gh", "api", "--hostname", "github.com", ENDPOINT]),
+            ],
+        )

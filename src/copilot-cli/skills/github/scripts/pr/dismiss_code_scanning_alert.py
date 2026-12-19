@@ -89,7 +89,10 @@ def request_alert(endpoint: str, payload: dict[str, str] | None = None) -> dict 
     else:
         result = run_gh([*args, "-X", "PATCH", "--input", "-"], input_text=json.dumps(payload))
     if result.returncode != 0:
-        message = result.stderr.strip() or "GitHub request failed without an error message."
+        message = (
+            f"{result.stderr}\n{result.stdout}".strip()
+            or "GitHub request failed without an error message."
+        )
         raise RuntimeError(message)
     return json.loads(result.stdout)
 
