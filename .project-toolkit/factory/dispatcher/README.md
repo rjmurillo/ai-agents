@@ -21,7 +21,7 @@ evidenced abandon. Richard ordered it on 2026-12-18.
 | Active workers | At most 6 |
 | New launches per cycle | At most 2 |
 | Queue order | Milestones in order (v0.7.0, then Future); inside a milestone `priority:P0`, `P1`, `P2`, `P3`, then unlabeled; oldest issue number first inside a tier |
-| Skips | `friction` label, `blocked:human` label, an open native blocked-by dependency, an issue owned by an active worker or another live T3 thread, an abandoned issue whose body did not change since the abandon |
+| Skips | `friction` label, `blocked:human` label, an open native blocked-by dependency, an issue owned by an active worker or another live T3 thread, an abandoned issue whose body did not change since the abandon, an issue with a verified merge in the T3 state record |
 
 Priority is the only sort key. Cost reaches the queue through the priority
 label, which the friction judge sets from measured cost.
@@ -114,11 +114,14 @@ How the ledger meets the contract:
   adds those workers to the newer record and writes that.
 - **Size bound.** GitHub caps a comment body at 65,536 characters. `skipped`
   holds only the latest cycle's skips; each cycle replaces it. `failures` keeps
-  the 20 newest entries. `finished` keeps every `abandoned` entry and the
-  `merged` entries of the last 14 days. If the new body is still over 60,000
-  characters, the runner drops `merged` entries oldest first. A write that
-  GitHub refuses is a `gh` failure under body step 7: the run records nothing
-  more, launches nothing more, and ends with no message.
+  the 20 newest entries. `finished` keeps every `abandoned` entry and any
+  `merged` entry whose issue is open or whose closure cannot be confirmed.
+  It keeps `merged` entries for confirmed closed issues for 14 days. If the
+  new body is still over 60,000 characters, the runner drops `merged` entries
+  for confirmed closed issues oldest first. If it still exceeds that bound,
+  the cycle launches nothing further and ends silently. A write that GitHub
+  refuses is a `gh` failure under body step 7: the run records nothing more,
+  launches nothing more, and ends with no message.
 - **Out of every queue.** The issue is closed as not planned. All factory
   queues read open issues only, so no runner picks the ledger up as work.
   Comments and edits on a closed issue still work.
@@ -182,6 +185,7 @@ It replaces the body's per-runner bindings with these:
 | T3 relay client `client.py call-tool --name <tool>` | The native T3 tools in the run's session: `t3_thread_read`, `t3_thread_send`, `t3_thread_launch`, `t3_thread_list` |
 | `gh` CLI working as rjmurillo | Same: `gh` on the workstation, logged in as `rjmurillo` |
 | `gh issue list ... --milestone <m> --state open` (body step 3) | The same command with `--limit 1000`. Without it `gh` returns only 30 issues, and Future held 188 open issues on 2026-12-19, so the oldest issues in a tier would never be seen. If the command returns 1000 rows, the list may be cut: record a `gh` failure and launch nothing that cycle. |
+| Queue skips (body step 3) | Also skip any issue whose number has a `merged` entry in `finished`, including merges that step 2 recorded in the current cycle. Record the skip with reason `already merged` and its PR link. A PR can merge while the issue stays open. |
 | State file on June's VM | The state comment on issue #8236 (section State) |
 | "Report to the main chat" | The final message of the scheduled run, in the task's own thread. No report means the run ends with no message. |
 | ai-agents project id | `7060a95c-73e3-4abb-864a-2a55212cf633` |
