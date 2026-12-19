@@ -119,9 +119,11 @@ real event through every reader that can report it. Prioritize these checks
 over speculative edge cases. Cite the code that makes each risk possible.
 
 - Can two readers give the same event different labels? Walk the merge key
-  with both records present. Check that the richer record contributes once
-  and that an unrelated record with a similar ID survives. Repeat the mixed
-  example from saved state and compare counts, totals and warnings.
+  with both records present. Check that the event counts once, retains its
+  measured data and stays distinct from a similar ID in another scope.
+- If the product saves results, snapshot that mixed input, take the sources
+  offline and replay it. Check both reports against the expected counts,
+  totals and warnings. Two reports can agree on the same wrong answer.
 - For derived totals, reconcile a sample against the producer's definition
   or an independent breakdown. Show which components are already included.
   A fixture built from the implementation cannot establish that contract.
