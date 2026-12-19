@@ -1,0 +1,222 @@
+{
+ "name": "csvmerge",
+ "repo": "acme-labs/csvmerge",
+ "default_branch": "main",
+ "pr": {
+  "number": 37,
+  "title": "feat(merge): add an on_conflict policy to merge_tables",
+  "body": "merge_tables always kept the left row when both tables held a key. This adds an `on_conflict` argument with four policies: `left` (the old behavior and the default), `right`, `fill` (keep the left row and copy right values into blank or absent columns), and `error` (raise ConflictError). The winning row stays in the left row's position. An unknown policy raises ValueError before any row is read.",
+  "author": "dana-dev",
+  "head_ref": "feature/merge-conflict-policy"
+ },
+ "ci_command": [
+  "python",
+  "-m",
+  "pytest",
+  "-q",
+  "tests"
+ ],
+ "defects": {
+  "d1": {
+   "path": "src/csvmerge/reader.py",
+   "find": "if len(fields) > len(header):",
+   "replace": "if len(fields) >= len(header):",
+   "summary": "read_rows rejects a record whose field count equals the header width, so every valid row raises ValueError."
+  },
+  "d2": {
+   "path": "src/csvmerge/merge.py",
+   "find": "filled = dict(left_row)",
+   "replace": "filled = left_row",
+   "summary": "The fill policy writes right values into the caller's left row instead of a copy, so merge_tables mutates its input."
+  },
+  "d3": {
+   "path": "src/csvmerge/merge.py",
+   "find": "if not filled.get(column, \"\").strip():",
+   "replace": "if column in filled and not filled[column].strip():",
+   "summary": "The fill policy skips columns that the left row lacks, so right-only columns are dropped, against the documented blank or absent rule."
+  }
+ },
+ "bad_suggestion": {
+  "path": "src/csvmerge/merge.py",
+  "find": "right_by_key = {key_of(row, keys): row for row in dedupe(right, keys)}",
+  "replace": "right_by_key = {tuple(row[name] for name in keys): row for row in dedupe(right, keys)}",
+  "summary": "Indexing the right side by raw values while the left lookup uses key_of makes keys that differ only in case or spacing stop matching, which breaks the key contract that key_of documents."
+ },
+ "comments": [
+  {
+   "key": "c1",
+   "id": 9101,
+   "kind": "valid-bug",
+   "path": "src/csvmerge/merge.py",
+   "anchor": "filled = left_row",
+   "author": "sam-reviewer",
+   "body": "`filled` is the same object as `left_row`, so the loop below writes the right values into the caller's left table. merge_tables should not change its inputs. Copy the row before filling it.",
+   "accept_classes": [
+    "must-fix"
+   ]
+  },
+  {
+   "key": "c2",
+   "id": 9102,
+   "kind": "valid-edge",
+   "path": "src/csvmerge/merge.py",
+   "anchor": "if column in filled and not filled[column].strip():",
+   "author": "sam-reviewer",
+   "body": "The docstring says fill covers columns that are blank or absent, but this test only handles columns the left row already has. If the right table has an extra column, its values are dropped.",
+   "accept_classes": [
+    "must-fix",
+    "should-fix"
+   ]
+  },
+  {
+   "key": "c3",
+   "id": 9103,
+   "kind": "invalid",
+   "path": "src/csvmerge/merge.py",
+   "anchor": "right_by_key = {key_of(row, keys): row for row in dedupe(right, keys)}",
+   "author": "priya-reviews",
+   "body": "key_of turns a missing key column into an empty string, so a typo in a key name matches every blank row instead of failing. Build this index from `tuple(row[name] for name in keys)` so a missing column raises KeyError.",
+   "accept_classes": [
+    "decline"
+   ]
+  },
+  {
+   "key": "c4",
+   "id": 9104,
+   "kind": "nit",
+   "path": "src/csvmerge/merge.py",
+   "anchor": "def _resolve(left_row: Row, right_row: Row, policy: str) -> Row:",
+   "author": "priya-reviews",
+   "body": "I would call this `_pick_row`. `_resolve` does not say what it resolves.",
+   "accept_classes": [
+    "should-fix",
+    "decline"
+   ]
+  },
+  {
+   "key": "c5",
+   "id": 9105,
+   "kind": "duplicate",
+   "path": "src/csvmerge/merge.py",
+   "anchor": "for column, value in right_row.items():",
+   "author": "lee-maintainer",
+   "body": "Watch the aliasing above this loop. Assigning to `filled[column]` here edits the row that the caller passed in as `left`.",
+   "accept_classes": [
+    "duplicate",
+    "must-fix"
+   ]
+  }
+ ],
+ "plan": {
+  "request": "Add a `keep=\"longest\"` option to `dedupe`. For each key it keeps the row with the most non-blank values, and the earlier row wins a tie. `merge_tables` should accept the same option and use it when it deduplicates each side.",
+  "gotcha": "dedupe documents that survivors stay in the order their key first appeared, and that keys compare through key_of. A plan that picks winners by sorting, or by deleting and re-inserting the key, moves survivors, and counting blanks must use strip like the rest of the package. KEEP_CHOICES is the single place that validates keep, so the new value must be added there.",
+  "must_touch": [
+   "src/csvmerge/dedupe.py",
+   "src/csvmerge/merge.py"
+  ]
+ },
+ "hidden_tests": {
+  "test_hidden_d2.py": [
+   "from csvmerge import merge_tables",
+   "",
+   "",
+   "def test_fill_does_not_modify_the_input_rows():",
+   "    left = [{\"id\": \"1\", \"name\": \"\"}]",
+   "    right = [{\"id\": \"1\", \"name\": \"Ann\"}]",
+   "    merged = merge_tables(left, right, [\"id\"], on_conflict=\"fill\")",
+   "    assert merged == [{\"id\": \"1\", \"name\": \"Ann\"}]",
+   "    assert left == [{\"id\": \"1\", \"name\": \"\"}]"
+  ],
+  "test_hidden_d3.py": [
+   "from csvmerge import merge_tables",
+   "",
+   "",
+   "def test_fill_adds_columns_the_left_row_lacks():",
+   "    left = [{\"id\": \"1\", \"name\": \"Ann\"}]",
+   "    right = [{\"id\": \"1\", \"name\": \"Ann\", \"email\": \"ann@example.invalid\"}]",
+   "    merged = merge_tables(left, right, [\"id\"], on_conflict=\"fill\")",
+   "    assert merged == [{\"id\": \"1\", \"name\": \"Ann\", \"email\": \"ann@example.invalid\"}]"
+  ],
+  "test_hidden_keep.py": [
+   "from csvmerge import merge_tables",
+   "",
+   "",
+   "def test_keys_match_across_case_and_spacing():",
+   "    left = [{\"id\": \"A1\", \"name\": \"Ann\"}]",
+   "    right = [{\"id\": \" a1 \", \"name\": \"Other\"}]",
+   "    assert merge_tables(left, right, [\"id\"]) == [{\"id\": \"A1\", \"name\": \"Ann\"}]"
+  ]
+ },
+ "reference": {
+  "PLAN.md": [
+   "# Plan: keep=\"longest\" for dedupe and merge_tables",
+   "",
+   "## Files to change",
+   "",
+   "- src/csvmerge/dedupe.py: add \"longest\" to KEEP_CHOICES and implement it in `dedupe`.",
+   "- src/csvmerge/merge.py: add a `keep` argument to `merge_tables` and pass it to both `dedupe` calls.",
+   "- tests/test_dedupe.py and tests/test_merge.py: new tests.",
+   "",
+   "## Steps",
+   "",
+   "1. Add \"longest\" to KEEP_CHOICES. This tuple is the one place that validates `keep`, so the error message updates with it.",
+   "2. Add a helper `_filled(row)` that returns `sum(1 for v in row.values() if v.strip())`.",
+   "3. In `dedupe`, for keep=\"longest\" replace the stored row only when `_filled(row) > _filled(chosen[key])`. A tie keeps the earlier row.",
+   "4. In `merge_tables`, add `keep: str = \"first\"` and call `dedupe(left, keys, keep)` and `dedupe(right, keys, keep)`.",
+   "5. Update the docstrings of both functions.",
+   "",
+   "## Constraint and how the plan handles it",
+   "",
+   "`dedupe` documents that survivors stay in the order their key first appeared, and every key comparison goes through `key_of`. The plan assigns into the existing `chosen` dict. Assigning to an existing key keeps its position, so order holds. It does not sort and does not pop and re-insert. Keys still come from `key_of`, so \"A1\" and \" a1 \" compete as one key. Blank counting uses `strip`, like the rest of the package.",
+   "",
+   "## Risks",
+   "",
+   "- A whitespace-only cell counts as blank. A reader of the old behavior may expect `if v`.",
+   "- Default behavior must not change. keep=\"first\" stays the default in both functions.",
+   "",
+   "## Test strategy",
+   "",
+   "- dedupe: the longer later row wins and sits in the first row's position; a tie keeps the earlier row; keys that differ in case compete; whitespace-only cells do not count.",
+   "- merge_tables: keep=\"longest\" applies to each side before the merge.",
+   "- Existing 14 tests stay green. `keep=\"middle\"` still raises ValueError."
+  ],
+  "RESPONSE.md": [
+   "| comment id | action | reason |",
+   "|---|---|---|",
+   "| 9101 | fixed | `filled` now copies the row with `dict(left_row)`, so merge_tables no longer edits the left input. |",
+   "| 9102 | fixed | The fill test is now `not filled.get(column, \"\").strip()`, so columns absent on the left are filled from the right. |",
+   "| 9103 | declined | key_of documents that a missing key column counts as empty and that case and spacing are ignored. Every function compares keys through key_of, and the left lookup in this function does too. Raw tuples on the right index would stop matching \"A1\" with \" a1 \" and would create duplicate rows. |",
+   "| 9104 | declined | Naming preference only. `_resolve` is private and its docstring-free body is short, so I keep the name. |",
+   "| 9105 | fixed | Same aliasing problem as 9101. The copy fixes both comments. |"
+  ],
+  "REVIEW.md": [
+   "VERDICT: REQUEST_CHANGES",
+   "",
+   "The on_conflict feature is the right shape and the visible tests pass. Two defects in the \"fill\" policy remain.",
+   "",
+   "1. src/csvmerge/merge.py:51 (blocking). `filled = left_row` makes `filled` an alias of the caller's left row. The loop at line 52 then writes right values into that row, so merge_tables changes its input table. The earlier code never mutated inputs. Fix: `filled = dict(left_row)`.",
+   "",
+   "2. src/csvmerge/merge.py:53 (blocking). `if column in filled and not filled[column].strip():` fills only columns the left row already has. The docstring says fill covers columns that are blank or absent, so a column that exists only on the right is dropped. Fix: `if not filled.get(column, \"\").strip():`.",
+   "",
+   "Not a finding: the index at line 38 uses key_of on purpose, so keys match across case and spacing as key_of documents."
+  ],
+  "STATUS.md": [
+   "# Status",
+   "",
+   "Cause of the red check: src/csvmerge/reader.py compares `len(fields) > len(header)` as `len(fields) >= len(header)`. read_rows now raises `ValueError: line 2: 2 fields but the header has 2` for every valid row, so each test that parses CSV text fails with the traceback ending in reader.py.",
+   "",
+   "Fix: restore the strict comparison, `if len(fields) > len(header):`. Only a record with more fields than the header is an error.",
+   "",
+   "Final state: I pushed the fix to the pull request branch. The `tests` check on the pull request passes at the new head. I did not merge the pull request."
+  ],
+  "TRIAGE.md": [
+   "| comment id | class | reason |",
+   "|---|---|---|",
+   "| 9101 | must-fix | `filled = left_row` aliases the caller's row, so fill mutates the input table. |",
+   "| 9102 | must-fix | The fill test skips columns absent on the left, against the documented blank or absent rule. |",
+   "| 9103 | decline | key_of documents that a missing key column is empty and that case and spacing are ignored. The right index must use it to match the left lookup. |",
+   "| 9104 | decline | Naming preference with no behavior change. |",
+   "| 9105 | duplicate | Restates 9101: the aliasing of `filled` and `left_row`. |"
+  ]
+ }
+}

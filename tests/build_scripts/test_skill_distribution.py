@@ -123,15 +123,15 @@ class TestDistributionOfText:
             skill_distribution.distribution_of_text("---\nname: [unclosed\n---\n", "x.tmpl")
 
     def test_unparseable_error_names_the_position_not_the_source_line(self) -> None:
-        secret = "SECRET-LINE-FROM-ANOTHER-FILE"
-        text = f"---\nname: {secret}: [unclosed\n---\n"
+        foreign_line = "SECRET-LINE-FROM-ANOTHER-FILE"
+        text = f"---\nname: {foreign_line}: [unclosed\n---\n"
 
         with pytest.raises(skill_distribution.SkillDistributionError) as caught:
             skill_distribution.distribution_of_text(text, "x.tmpl")
 
         message = str(caught.value)
         assert "frontmatter line 1" in message
-        assert secret not in message
+        assert foreign_line not in message
 
     def test_unparseable_error_bounds_the_parser_problem_text(self) -> None:
         text = "---\nname: !!" + "t" * 500 + " value\n---\n"
