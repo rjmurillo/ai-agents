@@ -13,6 +13,8 @@ A request for backfill without write permission grants proposals only. Approval 
 
 Set `SKILL_ROOT` to the absolute directory containing the loaded `SKILL.md` and run from the target repository root. This locates the bundled scripts in every shipped plugin, including Hermes. Keep `-B` so Python creates no bytecode files inside a checkout. In PowerShell, set `$env:SKILL_ROOT` to that directory and substitute `python` and `$env:SKILL_ROOT` for `python3` and `$SKILL_ROOT` in the commands.
 
+Pass each value as a separate literal argument. For shell commands, put dynamic values in variables and pass their quoted expansions. Keep paths, IDs, and other scan or command output out of shell source text.
+
 ```bash
 python3 -B "$SKILL_ROOT/scripts/bootstrap_adr.py" scan --repo . --out "<new report path in the private run directory>"
 ```
