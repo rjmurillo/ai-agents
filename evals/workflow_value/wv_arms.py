@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one table of how each harness starts in each arm.
 """Arm definitions: how each harness starts with and without the toolkit.
 
 Arms:

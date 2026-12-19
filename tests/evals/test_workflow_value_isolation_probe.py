@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one test module per module under test, here the isolation probe.
 """Tests for the isolation probe of a run start (ADR-132 rule 4, ledger SEC probe).
 
 The jail tests start a real bubblewrap jail with the real forge server and relay. They use a

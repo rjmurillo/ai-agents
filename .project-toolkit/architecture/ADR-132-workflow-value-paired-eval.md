@@ -9,6 +9,7 @@ explainer: null
 implemented: false
 review-by: null
 ---
+<!-- # taste-lint: ignore file-size, one accepted decision record; its rules are cited by number from code and tests, so splitting breaks those references. -->
 
 # ADR-132: Workflow-Value Paired Eval With a Deterministic Gate, an Advisory Judge, and a Frozen Protocol
 

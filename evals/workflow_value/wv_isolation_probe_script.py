@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one in-jail program that the isolation probe runs in place of the CLI.
 """The program that the isolation probe runs inside the run jail, in place of the CLI.
 
 Standard library only, with no import from this package. The harness copies this file into

@@ -1,3 +1,4 @@
+<!-- # taste-lint: ignore file-size, append-only review record; two rounds are cited by number from ADR-132 and the pull request, and splitting breaks those references. -->
 # ADR Debate Log: ADR-132 Workflow-Value Paired Eval With a Deterministic Gate, an Advisory Judge, and a Frozen Protocol
 
 ## Summary

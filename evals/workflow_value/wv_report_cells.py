@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one set of per-cell report values and their evidence.
 """Report values per cell: the readings, the dollar readings, the discards, and `evidence`.
 
 The run state, the A/A control, and the gate line are computed in

@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one blind judge with its prompt, sanitizer, and reply parser.
 """Blind judge for the rubric items a deterministic check cannot decide.
 
 The judge sees the task prompt, the rubric items with their ground truth, and

@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one test module for the resampler owner, its names and its numbers.
 """Owner M: the resampler lives in `wv_resample`, the spread command reads the band floor,
 build_row keeps the home folder out of its text, and confirm_models keeps the first cause."""
 

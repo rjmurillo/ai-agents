@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one set of cost tables and the spend section of the report.
 """Cost tables of the report, and the spend section of the replication summary.
 
 The report tables print values that `wv_report_cells` computed. They compute no verdict.

@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one isolation probe of a run start and its checks.
 """The isolation probe of a run start (ADR-132 rule 4: "A probe checks properties 1 to 3").
 
 Every real `wv_run run` start runs this probe once for each harness of the plan, after the

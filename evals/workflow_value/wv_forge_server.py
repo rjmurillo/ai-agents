@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one server that carries the stand-in forge calls on the host.
 """The stand-in forge as a server on the host (ADR-132 rule 4.2).
 
 The record of the forge (`state/log.jsonl`, `state/store.json`, the CI cache) and the programs

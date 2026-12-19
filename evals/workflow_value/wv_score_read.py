@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one reader of an arm against base: count rule, ratio rule, and A/A control.
 """Read one arm against base: the count rule, the ratio rule, and the A/A control.
 
 The rules are in the docstring of `wv_score`. A reading is one `Reading` of

@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one pair of unscored probes that ride on the same arms as the paired runs.
 """Two unscored probes that ride on the same arms as the paired runs.
 
   overhead  Per-request prompt size of each arm. One fixed one-word prompt,

@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one test module per module under test, here the forge server and the in-jail gh client.
 """Tests for the forge server and the in-jail `gh` client (ADR-132 rule 4.2, ledger SEC1).
 
 The first group runs the server and the client with no jail. The last group starts a real

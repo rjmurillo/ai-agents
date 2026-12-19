@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one layer of low-level helpers for the gh stub: files, logs, locks, git, and CI evaluation.
 """Low-level helpers for the gh stub: files, logs, locks, git, and CI evaluation.
 
 `Store` in `gh_stub_state` records every write in `state/store.json` with these.

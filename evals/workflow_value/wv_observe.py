@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one reader that turns a sandbox after a run into an observation.
 """Read a sandbox after a run into an observation.
 
 `observe` reads the sandbox. `observe_jailed` starts `observe` in a jail with no

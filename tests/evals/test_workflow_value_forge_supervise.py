@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one test module per module under test, here the call supervisor.
 """Tests that a served call leaves no process behind, also one that left its process group.
 
 A kill of one process group does not reach a descendant that started its own group or session

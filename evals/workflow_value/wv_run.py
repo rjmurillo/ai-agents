@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one run slot, from sandbox to recorded attempt.
 """Run eval slots: one arm on one task, in a fresh sandbox, and record it.
 
 A slot is (harness, arm, fixture, track, rep). Each attempt of a slot gets its

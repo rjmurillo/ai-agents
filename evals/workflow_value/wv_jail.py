@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one jail command builder with its bind rules and refusals.
 """The jail of a run: bubblewrap arguments, read-only binds, and the home check."""
 
 from __future__ import annotations

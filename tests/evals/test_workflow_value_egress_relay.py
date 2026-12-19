@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one test module per module under test, here the egress relay.
 """Tests for the egress relay of the run jail (ADR-132 rule 4.1, ledger SEC2).
 
 The unit tests run everywhere with socket pairs and loopback sockets. The last test starts a
