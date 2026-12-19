@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size, one suite for the five findings of one security review.
 """Negative tests for the five security findings fixed in the ship scripts.
 
 Each class names one finding from the 2026-11-25 security review of the ship
