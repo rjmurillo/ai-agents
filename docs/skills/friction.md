@@ -1,0 +1,80 @@
+# friction
+
+The one home for the friction issue schema, the filing gate, and the native-state rule. The friction judge, the factory improvement loop, and any agent that files a `friction` issue follow it.
+
+## When to use it
+
+- You file a `friction` issue and need the body to match schema v1.
+- You check whether an issue body parses before the factory loop reads it.
+- You read a friction issue's state (closed, blocked, unmeasured, needs-format, attempted, below-threshold, open).
+- Trigger phrases: `file a friction issue`, `friction issue schema`, `friction filing gate`, `read friction issue state`.
+
+## When not to use it
+
+- You audit developer experience. Use [`dx-review`](dx-review.md).
+- You file an ordinary issue. Use [`github`](github.md).
+
+## Quick start
+
+This skill has no short slash command. The agent loads it when your request matches, or you can ask by name:
+
+```text
+Use the friction skill to file this body as a friction issue, blocked by #5.
+```
+
+The agent writes the body to schema v1, runs `file_issue.py`, and passes `--blocked-by 5`. It never calls `new_issue.py` directly for a friction issue.
+
+## What you get
+
+`validate_issue.py --body-file PATH` prints one JSON object and exits 0 when the body is valid, 1 when it is not:
+
+```json
+{"valid": false, "errors": ["missing section: ## Evidence"], "unmeasured": false, "labels": ["friction"]}
+```
+
+`file_issue.py` validates first and creates nothing when the body is invalid. Then it runs three steps:
+
+1. It creates the issue.
+2. It sets each native relationship and reads the relationships back.
+3. When every requested relationship is there, it applies the labels you pass plus `friction` (and `friction:unmeasured` when the cost is unmeasured) with `set_issue_labels.py`, which creates a label the repository lacks.
+
+The labels put the issue in the factory queue, so an issue with a missing blocker stays out of it. A relationship or label step that fails, or a relationship that is missing, exits 1 and prints the created issue number.
+
+`read_state.py --issue N` prints `{"state": ..., "blocked_by": [...], "labels": [...]}`. It reads the issue state, labels, and relationships only, never comments. State precedence: `closed` (the issue is closed), `blocked`, `unmeasured`, `needs-format`, `attempted`, `below-threshold`, `open`.
+
+Labels:
+
+| Label | Meaning |
+| --- | --- |
+| `friction` | Every friction issue. |
+| `friction:unmeasured` | Cost is unmeasured. The loop does not work the issue. |
+| `friction:needs-format` | The body fails schema v1. |
+| `friction:below-threshold` | Neither gate path holds. A finding qualifies with at least 10 failed runs, or with at least 5 total runs and a failure rate of 50% or more. Four failures in four runs is below threshold. |
+| `friction:attempted` | The loop tried and opened no PR. |
+
+## Advanced use
+
+Schema v1 needs a header (`Friction class` and `Scan window` lines) and four sections: `## Measured cost`, `## Evidence`, `## Suspected root cause`, and `## Fix target`. The fix target is one of `skill files`, `AGENTS.md and rules`, `codebase`, `environment and runner config`, `model routing`, or `factory definition`, followed by `:` and a detail. [`SKILL.md`](../../src/claude/skills/friction/SKILL.md) holds the full line shapes.
+
+`total_runs` is the canonical evidence key. The validator reads `completed_runs` as an alias when a body has no `total_runs` line.
+
+State lives in native fields. A blocker is a GitHub issue dependency (`--blocked-by`), a decomposition is a sub-issue, and any other state is a label from the table above. A line such as `Blocked by #123`, or an HTML comment holding `blocked`, `attempt`, or `state`, fails validation. The identity line `<!-- friction-key: ... -->` stays allowed.
+
+Exit codes: 0 ok, 1 invalid or the issue exists with a label or relation missing, 2 config or usage, 3 external (the create outcome can be unknown: look for the issue before you retry), 4 auth.
+
+## Where it runs
+
+| Host | Available |
+| --- | --- |
+| Claude Code | Yes |
+| GitHub Copilot CLI | Yes |
+| Codex | Yes |
+| Cursor | Yes |
+| Muse | Yes |
+
+## Related
+
+- [`github`](github.md): the skill whose `new_issue.py`, `set_issue_labels.py`, `set_issue_relationship.py`, and `get_issue_relationships.py` the gate calls.
+- [`dx-review`](dx-review.md): audits developer experience, which can surface friction.
+- Source: [`SKILL.md`](../../src/claude/skills/friction/SKILL.md)
+- How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

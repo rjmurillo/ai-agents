@@ -29,6 +29,19 @@ RUNNER_BARE_OPTIONS = ("--dry-run",)
 # pass it. A value-taking flag needs a value that does not start with `-`.
 HOST_VALUE_FLAGS = frozenset({"--runs", "--ablation", "--case", "--model", "--concurrency", "-j"})
 HOST_BARE_FLAGS = frozenset({"--keep-temp"})
+# Claude plugin eval treats an empty allowed_tools list as its default tool set.
+# Remove the defaults on the trust pass. The host wants Agent, not the trace alias Task.
+# The live canary checks the full inventory observed on Claude Code 2.1.351.
+TRUST_TOOL_DENY = (
+    "--disallow-tools",
+    "Agent",
+    "Glob",
+    "Grep",
+    "Read",
+    "Skill",
+    "TaskStop",
+    "ToolSearch",
+)
 
 
 def mode_problem(agent: str | None, *, trust: bool, probe: bool) -> str:
@@ -143,3 +156,15 @@ def with_keep_temp(rest: list[str]) -> list[str]:
     if "--keep-temp" not in rest[rest.index("--") + 1 :]:
         rest.append("--keep-temp")
     return rest
+
+
+def with_pass_flags(rest: list[str], *, trust: bool) -> list[str]:
+    """Add the host flags for the selected pass after caller arguments pass validation.
+
+    Returns:
+        Runner arguments followed by the host flags.
+    """
+    if not trust:
+        return with_keep_temp(rest)
+    rest = rest if "--" in rest else [*rest, "--"]
+    return [*rest, *TRUST_TOOL_DENY]
