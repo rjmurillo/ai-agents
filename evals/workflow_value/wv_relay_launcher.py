@@ -165,25 +165,29 @@ def dial_unix(path: str) -> Callable[[], socket.socket]:
     return dial
 
 
-def _split(argv: list[str]) -> tuple[list[str], list[str]]:
-    """Split `argv` at the first `--`: the words before it, and the command after it (empty if none)."""
-    if "--" not in argv:
-        return argv, []
-    index = argv.index("--")
-    return argv[:index], argv[index + 1 :]
+def _parse(argv: list[str]) -> tuple[str, int, float, list[str]] | None:
+    """Read `--socket S --port P --idle N -- COMMAND...`.
 
-
-def _options(words: list[str]) -> tuple[str, int, float] | None:
-    """Read `--socket S --port P --idle N`: the socket path, port, and idle seconds, or None if bad."""
+    Returns:
+        The socket path, the port, the idle seconds, and the command. None when a word is
+        missing or bad, or when the command is empty.
+    """
+    index = argv.index("--") if "--" in argv else len(argv)
+    words, command = argv[:index], argv[index + 1 :]
     values = dict(zip(words[::2], words[1::2], strict=False))
     try:
-        return values["--socket"], int(values["--port"]), float(values["--idle"])
+        options = values["--socket"], int(values["--port"]), float(values["--idle"]), command
     except (KeyError, ValueError):
         return None
+    return options if command else None
 
 
 def _run_child(command: list[str]) -> int:
-    """Run `command` as a child, forward SIGTERM and SIGINT to it, and return its exit code."""
+    """Run `command` as a child, and forward SIGTERM and SIGINT to it.
+
+    Returns:
+        The exit code of the child, `128 + n` for signal `n`, or 127 when it cannot start.
+    """
     try:
         child = subprocess.Popen(command)
     except OSError as exc:
@@ -206,12 +210,11 @@ def main(argv: list[str] | None = None) -> int:
         The exit code of the command, `128 + n` for signal `n`, 127 when the command cannot
         start, 64 for a bad call, and 70 when the loopback port cannot be bound.
     """
-    words, command = _split(argv if argv is not None else sys.argv[1:])
-    options = _options(words)
-    if options is None or not command:
+    options = _parse(argv if argv is not None else sys.argv[1:])
+    if options is None:
         print("usage: launcher.py --socket S --port P --idle N -- COMMAND...", file=sys.stderr)
         return EXIT_USAGE
-    path, port, idle_s = options
+    path, port, idle_s, command = options
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
         try:
             listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -220,13 +223,10 @@ def main(argv: list[str] | None = None) -> int:
         except OSError as exc:
             print(f"error: cannot listen on {LOOPBACK}:{port}: {exc}", file=sys.stderr)
             return EXIT_NO_LISTENER
-        stop = threading.Event()
-        args = (listener, dial_unix(path), idle_s, stop)
+        # Closing the listener on exit ends the accept loop, so nothing sets this event.
+        args = (listener, dial_unix(path), idle_s, threading.Event())
         threading.Thread(target=accept_loop, args=args, daemon=True).start()
-        try:
-            return _run_child(command)
-        finally:
-            stop.set()
+        return _run_child(command)
 
 
 if __name__ == "__main__":
