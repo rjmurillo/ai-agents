@@ -24,7 +24,7 @@ import pytest
 from scripts.factory.loop_config import load_blueprint
 from scripts.factory.loop_core import DEFAULT_BLUEPRINT, Json
 from scripts.factory.loop_ledger import parse_record, render_cycle_comment, validate_cycle_record
-from scripts.factory.router_capture import head_receipts, route, task_class
+from scripts.factory.router_capture import head_receipts, pull_links, route, task_class
 from scripts.factory.router_hub import hub_queries
 from scripts.factory.router_report import dataset, terminal_prs
 from tests.factory.factory_helpers import check_equal, check_true, record
@@ -246,6 +246,12 @@ def test_model_effort_and_roles_use_explicit_settings() -> None:
     check_equal(route('{"model":"m"}'), ("m", None))
     check_equal(task_class("Evaluate fiction judge prompts", None), "other")
     check_equal(task_class("Generic title", "Friction judge cycle"), "judge")
+    check_equal(task_class("Verify the orchestrator: route choice", None), "orchestrator")
+
+
+def test_incomplete_links_do_not_abort_capture() -> None:
+    payload = json.dumps([{"host": "github.com", "repository": None}, {"number": 123}])
+    check_equal(pull_links(payload, BEFORE), [])
 
 
 def test_cycle_outcome_accepts_a_t3_run_id_and_preserves_it_in_the_ledger() -> None:

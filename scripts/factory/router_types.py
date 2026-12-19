@@ -15,7 +15,7 @@ class LinkSnapshot(TypedDict):
 
 class PullLink(TypedDict):
     number: int
-    source: str
+    source: str | None
     linkedAt: str
     snapshot: LinkSnapshot
 

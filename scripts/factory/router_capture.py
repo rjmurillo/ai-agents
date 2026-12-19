@@ -109,9 +109,10 @@ def task_class(title: str, schedule: str | None) -> str:
         return "orchestrator"
     label = (schedule or title).casefold()
     for role, prefixes in ROLE_PREFIXES.items():
-        if label.startswith(prefixes):
+        embedded = role == "orchestrator" and " orchestrator:" in label
+        if label.startswith(prefixes) or embedded:
             return role
-    return "orchestrator" if " orchestrator:" in label else "other"
+    return "other"
 
 
 def route(selection: str | None) -> tuple[str | None, str | None]:
@@ -144,6 +145,25 @@ def merge_receipt(args: JsonObject, result: JsonObject) -> tuple[int, str] | Non
     return number, cast("str", sha)
 
 
+def commit_receipts(command: str, output: str, branch: str | None) -> tuple[set[str], set[str]]:
+    """Extract commit summaries and explicit HEAD readbacks from a successful command.
+
+    Returns:
+        Commit SHA prefixes on the run's branch, and full SHA readbacks.
+    """
+    prefixes = (
+        {match["sha"] for match in COMMIT_RESULT.finditer(output) if match["branch"] == branch}
+        if "git commit" in command
+        else set()
+    )
+    checked = (
+        {line for line in output.splitlines() if FULL_SHA.fullmatch(line)}
+        if re.search(r"\brev-parse\s+(?:--verify\s+)?HEAD\b", command)
+        else set()
+    )
+    return prefixes, checked
+
+
 def head_receipts(connection: sqlite3.Connection, run: Run, before: str) -> HeadReceipts:
     """Reduce recorded tool actions to commit identifiers.
 
@@ -173,14 +193,9 @@ def head_receipts(connection: sqlite3.Connection, run: Run, before: str) -> Head
                 merges[str(number)] = sha
         if not isinstance(args, str) or not isinstance(result, str):
             continue
-        if "git commit" in args:
-            prefixes.update(
-                match["sha"]
-                for match in COMMIT_RESULT.finditer(result)
-                if match["branch"] == run["branch"]
-            )
-        if re.search(r"\brev-parse\s+(?:--verify\s+)?HEAD\b", args):
-            checked.update(line for line in result.splitlines() if FULL_SHA.fullmatch(line))
+        command_prefixes, command_heads = commit_receipts(args, result, run["branch"])
+        prefixes.update(command_prefixes)
+        checked.update(command_heads)
     return {
         "merges": merges,
         "commits": sorted(
@@ -199,7 +214,7 @@ def pull_links(payload: str | None, before: str) -> list[PullLink]:
     return [
         {
             "number": link["number"],
-            "source": link["source"],
+            "source": link.get("source"),
             "linkedAt": link["linkedAt"],
             "snapshot": {
                 "closedAt": snapshot.get("closedAt"),
@@ -207,9 +222,10 @@ def pull_links(payload: str | None, before: str) -> list[PullLink]:
             },
         }
         for link in links
-        if link["host"] == "github.com"
-        and link["repository"].lower() == "rjmurillo/ai-agents"
+        if link.get("host") == "github.com"
+        and str(link.get("repository", "")).lower() == "rjmurillo/ai-agents"
         and (link.get("linkedAt") or before) < before
+        and isinstance(link.get("number"), int)
         for snapshot in [link.get("snapshot") or {}]
     ]
 
