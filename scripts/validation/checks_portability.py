@@ -314,7 +314,7 @@ def validate_projection_invariants(repo_root: Path) -> bool:
     """Fail when a pilot Copilot projection drops an ADR-107 invariant (issue #5687).
 
     Wraps ``scripts/validation/check_projection_invariants.py``, whose module
-    docstring states what it asserts (invariants 6 and 8 for ``push-pr`` and
+    docstring states what it asserts (invariants 6 and 8 for ``ship`` and
     ``security-scan``) and which six invariants stay advisory. Byte equality
     after regeneration proves the generator is deterministic; this proves the
     transform kept the allowed-tools set and the exit-code table.

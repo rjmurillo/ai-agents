@@ -1,5 +1,5 @@
 ---
-id: ADR-064
+id: ADR-064  # taste-lint: ignore file-size, one decision record at the 500-line lifecycle cap; amendments go to separate records, and a split into helpers, types, and constants has no meaning for it.
 status: accepted
 date: 2026-12-18
 decision-makers: [rjmurillo]
@@ -17,7 +17,7 @@ Accepted. Implemented on 2026-09-08 by issue #5632.
 
 ## Date
 
-2026-06-01. Amended 2026-12-15. The 2026-12-17 correction to Related Decisions distinguishes the two plugin layouts. The 2026-12-18 correction puts the 1 refused direct probe of the hybrid on the tree that gave it, and cites W2 run 1 and run 2 as unmerged evidence. A second correction of 2026-12-18 gives the count of `Skill` calls for each W2 run, adds the direct file reads of W2 run 2, and states what the default install test catches.
+2026-06-01. Amended 2026-12-15 and 2026-12-18. The 2026-12-18 amendment retires `push-pr` into `ship`. The 2026-12-17 correction to Related Decisions distinguishes the two plugin layouts. The 2026-12-18 correction puts the 1 refused direct probe of the hybrid on the tree that gave it, and cites W2 run 1 and run 2 as unmerged evidence. A second correction of 2026-12-18 gives the count of `Skill` calls for each W2 run, adds the direct file reads of W2 run 2, and states what the default install test catches.
 
 ## Context
 
@@ -497,3 +497,4 @@ skill and reaches Accepted only after consensus.
 **Amended by**:
 
 - 2026-09-09: [ADR-106: Serena-Only Memory Architecture](./ADR-106-serena-only-memory-architecture.md) retires the forgetful backend and its router that this record names. The decision here survives intact. Amended by reference; the body is preserved (PR #5656).
+- 2026-12-18: The amendment of 2026-12-18 retires `push-pr` into `ship` (D20 Option B, #7587, #7588). [ADR-131](ADR-131-skill-catalog-listing-budgets-and-dispositions.md) Amendment 2026-12-17 holds the routing evidence. This record names `push-pr` in Context, Decision, Implementation Outcome item 5, and the security bullet of Amendment 2026-12-15; those lines stay as history. The decision, the options, and the consequences are in the [amendment record](../analysis/ADR-064-amendment-2026-12-18-push-pr-retirement.md), because this record is at its 500-line cap.
