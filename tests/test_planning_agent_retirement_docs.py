@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.bash_runner import CommandResult, run_command
+from evals.workflow_value.forge.runner import CommandResult, run_command
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RETIRED = (
