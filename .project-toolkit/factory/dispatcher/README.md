@@ -91,19 +91,20 @@ How the ledger meets the contract:
   before each ledger write, launch, and nudge, send a fresh nonce to the lock
   process and require its `locked <nonce>` reply. A closed session, timeout,
   or missing reply stops the cycle silently. Release it after the final write
-  by sending `release`. Process exit also releases it. Leave the
-  lock file in place so every cycle locks the same file. Set
-  `last_cycle.started_at` and a new run ID at the start, and set
-  `last_cycle.finished_at` on the final write. These fields let June verify
-  the cycle.
+  by sending `release`. Process exit also releases it. Leave the lock file in
+  place so every cycle locks the same file. Set `last_cycle.finished_at` on
+  the final write so June can verify the cycle.
 - **T3 run ownership.** Record the dispatcher task's real T3 thread and run
-  IDs as `last_cycle.owner_thread_id` and `last_cycle.owner_run_id` in the
-  confirmed state before each cycle can dispatch. In live mode, require the
-  current thread to be the scheduled task's bound thread and the current run
-  to be its active run. After acquiring the host lock, if the ledger names a
-  different owner with no `finished_at`, read that run in T3. Take ownership
-  only after T3 confirms a terminal status. A missing or inconclusive owner
-  run prevents takeover. This gate still applies if the lock process exits.
+  IDs as `last_cycle.owner_thread_id` and `last_cycle.owner_run_id`. In live
+  mode, require the current thread to be the scheduled task's bound thread and
+  the current run to be its active run. After acquiring the host lock and
+  validating the ledger, check any different recorded owner in T3, even if
+  `finished_at` is set. Take ownership only after T3 confirms that owner's
+  run is terminal. A missing or inconclusive owner run prevents takeover.
+  This gate still applies if the lock process exits. Claim ownership before
+  dispatch in one confirmed write that replaces `last_cycle` with the owner
+  IDs, a new cycle ID in `run`, the current `started_at`, and null
+  `finished_at` and `milestone`.
   Before calling T3 to launch or send, confirm the ledger still names this
   run, then ask the lock process for a fresh reply. If an already-submitted
   launch loses its reply, the successor recovers the persisted request ID.
@@ -231,8 +232,9 @@ Record shape (`factory-dispatcher-state/v1`):
 ```
 
 - `mode` is `observe-only` or `live`.
-- The seed record has no owner. After a cycle claims the ledger, its T3 run
-  owns it until the cycle finishes or T3 confirms the run has ended.
+- The seed record has no owner. Once a cycle claims the ledger, its T3 run
+  owns it until T3 confirms the run has ended. `finished_at` records the
+  final ledger write for verification.
 - Older records with no `pending_launch` have no outstanding reservation.
 - Older records with no `quota_outage`, `dispatch_cycles`, or `quota_reports`
   start with no outage, dispatch history, or pending report.
