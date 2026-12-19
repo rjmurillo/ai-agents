@@ -11,10 +11,11 @@ renaming the output cannot silently reopen the hole.
 from __future__ import annotations
 
 import importlib.util
-import subprocess
 from pathlib import Path
 
 import pytest
+
+from tests.bash_runner import run_command
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WRITER = REPO_ROOT / "scripts" / "ci" / "build_pr_validation_report.py"
@@ -32,17 +33,15 @@ def _report_path() -> Path:
 
 def _is_ignored(relative_path: str) -> bool:
     """Ask git whether a path is ignored, without needing the file to exist."""
-    completed = subprocess.run(
+    completed = run_command(
         ["git", "check-ignore", "-q", "--no-index", "--", relative_path],
         cwd=REPO_ROOT,
-        capture_output=True,
         timeout=30,
-        check=False,
     )
     if completed.returncode not in (0, 1):
         pytest.fail(
             f"git check-ignore failed for {relative_path!r}: "
-            f"rc={completed.returncode} stderr={completed.stderr.decode(errors='replace')}"
+            f"rc={completed.returncode} stderr={completed.stderr}"
         )
     return completed.returncode == 0
 
