@@ -180,6 +180,19 @@ and leaves it out of p50 and p95.
   table hold it, and the complete-run figures do not. Dropping it without a
   word would make arm A look faster than it was.
 
+### Arm B runs that fall back from the workers
+
+An arm B run can exit 0 and still run gates in the caller. The summary JSON of
+the run says so in `worker_pool` (`.project-toolkit/devops/SHIFT-LEFT.md`).
+From the eighth set of runs, an arm B run is a run of the workers only when
+its `PRE_PR_SUMMARY_JSON` file holds all three of these: `workers` equal to 8,
+`gates_offered` above 0, and an empty `gates_run_in_caller`. A run that does
+not hold all three stops the session, as a run that does not exit 0 does: it
+is a defect to find, not a run to drop. Results list every such stop. The
+earlier sets could not apply this rule: the measured commit of the seventh
+set, `bd57d1fac5` (2026-12-17), writes no `worker_pool` key. Arm A is the
+tree before this branch and writes no such key, so nothing is read there.
+
 ### Merge of the runs
 
 Each run is one call of the instrument with `--repetitions 1`, because the

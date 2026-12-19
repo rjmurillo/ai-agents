@@ -161,6 +161,8 @@ The figures can be calculated again from that file.
 | `workflows`, warm | B, after | 5 | 81.4 | not given | 81.2 | 82.3 |
 
 The fourth set is the result of this branch whatever its figures are.
+(That sentence is the commitment of its day. The code-change rule of the
+method later made the fourth set void: see the replacement sections below.)
 
 ## Replacement after the worker policy fix, 2026-12-17 UTC
 

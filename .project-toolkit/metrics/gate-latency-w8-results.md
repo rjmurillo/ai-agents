@@ -113,6 +113,7 @@ one-minute load at the end of a run was 25.86 on 2026-12-18, after
 ### Time limits in the measured code
 
 Arm B at `bd57d1fac5` (2026-12-17) holds these limits. The table names the source for each limit.
+Later commits of this branch moved three sources and kept the values: at `8f8f45aa56` (2026-12-19) `START_SECONDS` and `POOL_SECONDS` are in `scripts/validation/pre_pr_pool_deadline.py`, and `STOP_GRACE_SECONDS` is in `scripts/validation/pre_pr_pool_stop.py`.
 
 | Limit | Source | Value |
 |---|---|---|
