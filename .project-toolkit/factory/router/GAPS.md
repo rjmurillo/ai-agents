@@ -100,5 +100,7 @@ For loop outcomes, run
 `uv run python scripts/factory/improvement_loop.py ledger --router-receipts`
 and join each trusted receipt's `run_id` to the dataset. Use `cycle` to identify
 the cycle. Its recorded `outcome` is a loop-specific signal and has a different
-denominator from the PR success table. The merge does not activate the advisory
+denominator from the PR success table. Keep these receipts with the refresh that
+read them and record the ledger read time separately. Earlier snapshots retain
+their original ledger export. The merge does not activate the advisory
 routes or install a new T3 schedule.
