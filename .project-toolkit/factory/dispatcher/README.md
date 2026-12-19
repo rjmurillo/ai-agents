@@ -303,19 +303,21 @@ Record shape (`factory-dispatcher-state/v1`):
 The [factory director](../director.md) invokes this dispatch policy. Its T3
 task reads `dispatcher.md` and this whole README from
 `origin/main` with `git show origin/main:<path>` at the start of every cycle.
-The director charter controls observe-only behavior, the live trial, and
-model selection for its worker launches. The following bindings apply when
-it runs dispatch:
+Use the T3 bindings below for reads in every director cycle, including the
+first observation and the live trial. This includes native T3 tools, the
+paginated queue read, and the GitHub ledger and archives. The director charter
+controls which writes and worker actions each mode permits and how to select
+a worker model for live dispatch.
 
 | Body names | T3 task uses |
 |---|---|
 | T3 relay client `client.py call-tool --name <tool>` | The native T3 tools in the run's session: `t3_thread_read`, `t3_thread_send`, `t3_thread_launch`, `t3_thread_list` |
 | `gh` CLI working as rjmurillo | Same: `gh` on the workstation, logged in as `rjmurillo` |
-| `gh issue list ... --milestone <m> --state open` (body step 3) | The same command with `--limit 1000`. Without it `gh` returns only 30 issues, and Future held 188 open issues on 2026-12-19, so the oldest issues in a tier would never be seen. If the command returns 1000 rows, the list may be cut: record a `gh` failure and launch nothing that cycle. |
-| Queue skips (body step 3) | Read current and archived finished entries for the merge and abandon skips. Also skip any issue whose number has a verified `merged` entry, including merges that step 2 recorded in the current cycle. Record the issue number under `already merged` in the compact skip list. The finished entry holds the PR link. A PR can merge while the issue stays open. |
+| `gh issue list ... --milestone <m> --state open` (body step 3) | The same command with `--limit 1000`. Without it `gh` returns only 30 issues, and Future held 188 open issues on 2026-12-19, so the oldest issues in a tier would never be seen. If the command returns 1000 rows, treat the queue read as incomplete and stop queue-dependent actions. Include the failure in the cycle receipt and record it in state only when the cycle may write dispatch state. |
+| Queue skips (body step 3) | Read current and archived finished entries for the merge and abandon skips. Also skip any issue whose number has a verified `merged` entry, including merges that step 2 recorded in the current cycle. In live dispatch, record the issue number under `already merged` in the ledger's compact skip list. The finished entry holds the PR link. A PR can merge while the issue stays open. |
 | Quota outage mode | Use the [quota outage state](#quota-outage-state) to track worker slots, canaries, and reports across live cycles. |
 | State file on June's VM | The state comment on issue #8236 (section State) |
-| "Report to the main chat" | The director reports in its task thread under the charter. The dispatch event rules apply when it runs dispatch. |
+| "Report to the main chat" | The director records every cycle in its task thread. A live dispatch cycle adds event lines only for the events under [Reporting rule](#reporting-rule). |
 | ai-agents project id | `7060a95c-73e3-4abb-864a-2a55212cf633` |
 | richard-work environment id | `fd1091de-31c6-4c0c-a9ad-aae3ac750b40` |
 
@@ -444,8 +446,8 @@ keep the report pending until a later cycle can confirm it.
 
 ## Reporting rule
 
-Report only these events, one line each (repo, issue title, outcome, PR or
-evidence link):
+In live dispatch, add one line per event with the repo, issue title, outcome,
+and PR or evidence link. Dispatch event lines cover the following:
 
 - A worker PR merged.
 - An attempt was abandoned.
@@ -454,5 +456,6 @@ evidence link):
 - The provider enters or leaves quota outage mode. Report once per transition,
   with the T3 evidence link and transition ID.
 
-Stay silent otherwise when running dispatch. The director charter defines
-the receipts for director cycles, including observations and live trials.
+Record the compact receipt required by the director charter in the task
+thread after every cycle, including observations, trials, and live dispatch
+with no reportable event. Include evidence for any required read that failed.
