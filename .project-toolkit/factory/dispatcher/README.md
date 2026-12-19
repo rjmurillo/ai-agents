@@ -33,7 +33,8 @@ The state record holds four things:
 1. Active workers: issue number, thread id, launch time, and PR number when
    known. A worker entry keeps the last stall-nudge request and its T3 run ID
    in `stall_nudge`. `nudged_at` records a stall nudge that spent the worker's
-   allowance. A send acknowledgement alone does not spend it.
+   allowance and requires the matching `stall_nudge.run_id`. A send
+   acknowledgement alone does not spend it.
 2. Finished attempts: issue number, outcome (`merged`, `abandoned`, or
    `stalled`), and evidence links. An abandoned entry also stores
    `abandoned_at` (UTC). The skip rule "body has not changed since the abandon"
@@ -138,6 +139,11 @@ How the ledger meets the contract:
   Add the returned run ID after T3 acknowledges the send. Reuse the saved
   request ID if the reply was lost and the quota gate permits ordinary sends.
   Before retrying or marking the worker stalled, read the recorded run outcome.
+  For a legacy `nudged_at` without a run ID, read the worker's T3 history and
+  restore the matching `stall_nudge.run_id` if the nudge can be identified.
+  If a successful history read finds no match, clear the orphan timestamp
+  and use the ordinary step 2 rules to determine whether a nudge is due. If
+  that read fails, leave the state intact and use the T3 failure path.
   Set `nudged_at` once it starts or produces output. A queued or unknown run
   keeps its reservation and worker slot. For a verified never-started failure,
   record the failure in `dispatch_cycles`, then clear both `stall_nudge` and
@@ -333,9 +339,12 @@ Cutover steps:
    `7859077862` as `rjmurillo` with the validated, fenced JSON document.
 
    - Populate `active_workers` with the issue number, thread ID, launch time,
-     PR number if known, and any recorded nudge request or run ID. Import a
-     `nudged_at` time only when T3 evidence shows that nudge started or
-     produced output.
+     and PR number if known. Import `nudged_at` only alongside a
+     `stall_nudge.run_id` for the same nudge, verified in T3 as started or
+     having produced output. Use that run ID to reconcile the nudge after
+     cutover. If the nudge cannot be matched to a run, omit the timestamp.
+     Import an outstanding send without a run ID only if the exact request
+     arguments and `clientRequestId` are available for recovery.
    - Populate `finished` with issue numbers, outcomes, evidence links, and
      `abandoned_at` when known. Keep abandons with unknown time so the T3
      runner can continue to skip those issues. Archive retained history under
