@@ -7,11 +7,12 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeAlias
 
 _SKILL = Path(__file__).resolve().parents[3] / "src" / "claude" / "skills" / "skill-bootstrap"
 SKILL_SCRIPTS = _SKILL / "scripts"
 CLI = SKILL_SCRIPTS / "bootstrap_adr.py"
+AdrCliPayload: TypeAlias = dict[str, Any]
 
 _BASE_ENV = {
     "GIT_AUTHOR_NAME": "Ada",
@@ -86,7 +87,7 @@ def run_cli(
     env: dict[str, str] | None = None,
     script: Path = CLI,
     python_flags: tuple[str, ...] = ("-B",),
-) -> tuple[int, dict[str, Any]]:
+) -> tuple[int, AdrCliPayload]:
     """Run ``bootstrap_adr.py`` as a subprocess; return the exit code and the JSON it printed."""
     proc = subprocess.run(
         [sys.executable, *python_flags, str(script), *args],

@@ -29,7 +29,7 @@ from test_runtime_contract import (
 )
 
 if TYPE_CHECKING:
-    from boundary_grants import Payload
+    from adr_helpers import AdrCliPayload
 
 CAPABILITY_LINE_RE = re.compile(r"bootstrap_(mine|forms|drift|eval)\.py (\w+)")
 ADR_DIR = ".project-toolkit/architecture"
@@ -166,7 +166,7 @@ def adr_scripts(request: pytest.FixtureRequest) -> Path:
     return REPO_ROOT / "src" / pack / "skills" / "skill-bootstrap" / "scripts"
 
 
-def _backfill_command(scripts: Path, repo: Path, cli: str, *args: str) -> Payload:
+def _backfill_command(scripts: Path, repo: Path, cli: str, *args: str) -> AdrCliPayload:
     reference = (scripts.parent / "references" / "adr-backfill.md").read_text(encoding="utf-8")
     commands = {
         (name, command): tuple(flags.split())
