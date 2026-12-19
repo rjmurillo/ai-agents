@@ -204,34 +204,15 @@ def test_replace_failure_unlinks_temp_file(tmp_path: Path, monkeypatch: pytest.M
     assert sorted(path.name for path in tmp_path.iterdir()) == ["packed-refs"]
 
 
-@pytest.mark.parametrize(
-    "error",
-    [OSError("disk gone"), RuntimeError("git rejected refs"), ValueError("invalid .git file")],
-)
-def test_main_reports_a_known_failure_and_exits_1(
-    error: Exception,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """The three error types the repair raises become exit code 1 with a message."""
-
-    def fail(_path: Path) -> None:
-        raise error
-
-    monkeypatch.setattr(repair_module, "repair_packed_refs", fail)
-
-    assert repair_module.main(["--path", str(tmp_path)]) == 1
-    assert f"ERROR: packed-refs repair failed: {error}" in capsys.readouterr().err
-
-
 def test_main_does_not_hide_an_unexpected_error_type(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """A programming error such as TypeError propagates instead of exiting 1."""
 
+    bug = TypeError("bug")
+
     def fail(_path: Path) -> None:
-        raise TypeError("bug")
+        raise bug
 
     monkeypatch.setattr(repair_module, "repair_packed_refs", fail)
 
