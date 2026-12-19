@@ -6,10 +6,12 @@ import argparse
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, NamedTuple, TypedDict
+from typing import TYPE_CHECKING, Literal, NamedTuple, TypedDict, cast
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    from scripts.factory.loop_core import Json
 
 MAX_ROUTES = 1000
 MAX_MINUTES = 24 * 60
@@ -345,6 +347,20 @@ def recommend(policy: QuotaPolicy, *, as_of: datetime) -> Recommendation:
     return {"route_id": choose_route(choices), "assessments": assessments}
 
 
+def read_json_input(parser: argparse.ArgumentParser, path: Path) -> Json:
+    """Read a CLI input file and report invalid input through argparse.
+
+    Returns:
+        The decoded JSON value.
+    """
+    try:
+        return cast("Json", json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, UnicodeDecodeError):
+        parser.error("cannot read the input file as UTF-8")
+    except json.JSONDecodeError:
+        parser.error("the input file contains invalid JSON")
+
+
 def main() -> None:
     """Prepare a private Hub query or convert its reply to observed burn."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -363,9 +379,10 @@ def main() -> None:
     if args.as_of is not None:
         output = json.dumps(measure_query(args.as_of, window))
     elif args.result is not None:
-        output = json.dumps(burn_rates(json.loads(args.result.read_text(encoding="utf-8")), window))
+        result = cast("BurnResult", read_json_input(parser, args.result))
+        output = json.dumps(burn_rates(result, window))
     else:
-        policy = json.loads(args.policy.read_text(encoding="utf-8"))
+        policy = cast("QuotaPolicy", read_json_input(parser, args.policy))
         output = json.dumps(recommend(policy, as_of=args.replay_at or datetime.now(UTC)))
     print(output)
 

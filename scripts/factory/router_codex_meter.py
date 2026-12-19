@@ -6,9 +6,9 @@ import argparse
 import json
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, cast
 
-from scripts.factory.router_quota import FULL_PERCENT, timestamp
+from scripts.factory.router_quota import FULL_PERCENT, read_json_input, timestamp
 
 if TYPE_CHECKING:
     from scripts.factory.router_quota import QuotaRoute, Snapshot
@@ -170,7 +170,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binding", type=Path)
     args = parser.parse_args()
-    binding = json.loads(args.binding.read_text(encoding="utf-8"))
+    binding = cast("CodexBinding", read_json_input(parser, args.binding))
     print(json.dumps(normalize(binding)))
 
 

@@ -1,9 +1,13 @@
 """Exercise quota forecasts, window boundaries and guarded fallback."""
 
+import sys
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
+from scripts.factory import router_agy_meter, router_codex_meter, router_quota
 from scripts.factory.router_agy_meter import AgyBinding
 from scripts.factory.router_agy_meter import normalize as normalize_agy
 from scripts.factory.router_codex_meter import CodexBinding, normalize
@@ -20,12 +24,48 @@ from scripts.factory.router_quota import (
     measure_query,
     recommend,
 )
-from tests.factory.factory_helpers import check_equal, check_flag
+from tests.factory.factory_helpers import check_contains, check_equal, check_flag
 
 NOW = datetime(2026, 12, 19, 19, 0, tzinfo=UTC)
 RESET = NOW + timedelta(hours=4)
 MINUTE = timedelta(minutes=1)
 SETTINGS = ForecastSettings(NOW, 15 * MINUTE, 20 * MINUTE, 5)
+
+
+@pytest.mark.parametrize(
+    "cli",
+    [
+        pytest.param((router_quota.main, ["--result"]), id="hub-result"),
+        pytest.param((router_quota.main, ["--policy"]), id="quota-policy"),
+        pytest.param((router_codex_meter.main, []), id="codex-binding"),
+        pytest.param((router_agy_meter.main, []), id="agy-binding"),
+    ],
+)
+@pytest.mark.parametrize(
+    "input_case",
+    [
+        pytest.param((None, "cannot read the input file as UTF-8"), id="missing"),
+        pytest.param((b"\xff", "cannot read the input file as UTF-8"), id="non-utf8"),
+        pytest.param((b"{", "the input file contains invalid JSON"), id="malformed-json"),
+    ],
+)
+def test_quota_cli_reports_input_errors(
+    cli: tuple[Callable[[], None], list[str]],
+    input_case: tuple[bytes | None, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    main, options = cli
+    contents, message = input_case
+    path = tmp_path / "input.json"
+    if contents is not None:
+        path.write_bytes(contents)
+    monkeypatch.setattr(sys, "argv", ["router", *options, str(path)])
+    with pytest.raises(SystemExit) as exit_info:
+        main()
+    check_equal(exit_info.value.code, 2)
+    check_contains(capsys.readouterr().err, message)
 
 
 def test_hub_query_and_rates() -> None:
