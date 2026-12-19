@@ -122,7 +122,8 @@ How the ledger meets the contract:
   Persist `pending_launch` with the issue number, reservation time and exact
   T3 launch arguments, including a new `clientRequestId`. Confirm this write
   before launching. After T3 returns, move the reservation into `active_workers`
-  with the returned thread ID in one state write. If state cannot be written,
+  with the returned thread ID in one state write, even if the thread's run
+  failed. If state cannot be written,
   stop launching and leave the last persisted reservation for recovery.
 - **Recover an interrupted launch.** Evaluate the quota outage gate before
   processing `pending_launch`. While outage or parked-worker recovery is in
@@ -135,10 +136,22 @@ How the ledger meets the contract:
   reservation, count it against the worker cap and end the cycle. Never mint
   a second request ID to recover a reservation. Count each recovery call
   against the cycle's launch cap.
+- **Release a rejected launch.** If T3 explicitly confirms the request was
+  rejected before creating a thread, record the issue, request ID, time, and
+  failure reason and clear `pending_launch` in the same confirmed ledger
+  write. This applies to the initial call and to a replay. Skip that issue
+  for the rest of the cycle with reason `launch rejected` and count the call
+  toward the per-cycle launch cap. Continue with other eligible work if the
+  ordinary abort conditions permit it. A timeout, transport error, or other
+  unconfirmed result keeps the reservation for recovery with the same ID.
 - **Track stall nudges by run outcome.** Persist `stall_nudge` with the exact
   send arguments, including `clientRequestId`, before a normal step 2 nudge.
   Add the returned run ID after T3 acknowledges the send. Reuse the saved
   request ID if the reply was lost and the quota gate permits ordinary sends.
+  If T3 explicitly confirms it rejected the request before starting or
+  queuing a run, record the failure and clear the reservation in one write.
+  Keep the worker active and leave the stall-nudge allowance available for a
+  later cycle.
   Before retrying or marking the worker stalled, read the recorded run outcome.
   For a legacy `nudged_at` without a run ID, read the worker's T3 history and
   restore the matching `stall_nudge.run_id` if the nudge can be identified.
