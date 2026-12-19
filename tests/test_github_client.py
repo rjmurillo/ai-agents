@@ -177,10 +177,11 @@ class TestGhCliClientRestPatch:
             with pytest.raises(RuntimeError, match="gh api PATCH.*failed"):
                 GhCliClient().rest_patch("repos/o/r/issues/comments/1", {"body": "x"})
 
-    def test_subprocess_timeout_raises_timeout_error(self):
+    @staticmethod
+    def test_subprocess_timeout_raises_timeout_error():
         with (
             patch("subprocess.run", side_effect=subprocess.TimeoutExpired("gh", timeout=30)),
-            pytest.raises(TimeoutError, match="gh api PATCH.*timed out"),
+            pytest.raises(TimeoutError, match=r"gh api PATCH.*timed out"),
         ):
             GhCliClient().rest_patch("repos/o/r/issues/comments/1", {"body": "x"})
 

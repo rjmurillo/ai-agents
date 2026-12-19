@@ -109,7 +109,12 @@ class GhCliClient:
         return _parse_response_body(result.stdout, f"gh api POST {endpoint}")
 
     def rest_patch(self, endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
-        """PATCH a GitHub REST endpoint and return parsed JSON."""
+        """PATCH a GitHub REST endpoint and return parsed JSON.
+
+        Raises:
+            RuntimeError: The GitHub CLI rejected the update.
+            TimeoutError: The update could not be confirmed before the timeout.
+        """
         try:
             result = _run(
                 ["gh", "api", endpoint, "-X", "PATCH", "--input", "-"],
