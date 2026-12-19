@@ -48,7 +48,7 @@ Reframing: the plain reading of the owner's words is that skills start themselve
 
 ### Q3 Desperate Specificity
 
-A plugin installer on Claude Code, claude-sonnet-5-5, high effort, headless, who types a bug-fix request with no skill name. The benchmark proxy is 285 of 330 runs (2026-11-28). No real installer record exists: the installed population is unknown (`ADR-072-jtbd-plugin-architecture.md:131`). Assumption (owner: Richard): the proxy stands for the installer.
+A plugin installer on Claude Code, claude-sonnet-5-5, high effort, headless, who types a bug-fix request with no skill name. The benchmark proxy is 285 of 330 runs (2026-11-28). No real installer record exists: the installed population is unknown (`ADR-072-jtbd-plugin-architecture.md:132`). Assumption (owner: Richard): the proxy stands for the installer.
 
 ### Q4 Narrowest Wedge
 

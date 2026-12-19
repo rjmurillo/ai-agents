@@ -178,9 +178,9 @@ def test_one_bad_cost_lands_that_issue_as_unparsed_and_keeps_the_rest(
 ) -> None:
     bad = issue(1, fenced(cost=cost))
     good = issue(2, fenced())
-    queue = loop_queue.build_queue([bad, good], {}, CONFIG)
-    unparsed = cast("list[JsonObject]", queue["unparsed"])
-    check_equal([item["issue"] for item in unparsed], [1], "unparsed")
+    queue = loop_queue.build_queue([bad, good], CONFIG)
+    unparsed = cast("list[JsonObject]", queue["needs_format"])
+    check_equal([item["issue"] for item in unparsed], [1], "needs_format")
     check_flag(bool(unparsed[0]["problems"]), "reason is listed", expected=True)
     ready = cast("list[JsonObject]", queue["ready"])
     check_equal([item["issue"] for item in ready], [2], "ready")

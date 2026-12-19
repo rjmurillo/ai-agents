@@ -247,3 +247,17 @@ def is_live_check_only(record: CycleRecord) -> bool:
         and not record.get("worked")
         and bool(live_checked_entries(record))
     )
+
+
+def is_blocked_only(record: CycleRecord) -> bool:
+    """Say whether a ``no-pr`` record only found a blocker and worked no finding.
+
+    The cycle linked a prerequisite with a blocked-by dependency. That is a missing
+    prerequisite, no failed attempt, so it must not count toward the abort streak.
+    ``ledger --append`` verified that each listed finding had an open blocker when it
+    posted the record. The skip is decided then and does not change when a blocker closes.
+
+    Returns:
+        True for a ``no-pr`` record with no worked issue and a non-empty ``blocked`` list.
+    """
+    return record["outcome"] == "no-pr" and not record.get("worked") and bool(record.get("blocked"))

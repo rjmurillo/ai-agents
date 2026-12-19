@@ -311,8 +311,12 @@ def _counts_toward(verdict: Verdict, scorer: ScorerConfig, labels: Mapping[str, 
 
 
 def _incident_finding(
-    incident: str, members: list[Verdict], scorer: ScorerConfig, samples: dict[str, SampleRow]
+    incident: str,
+    members: list[Verdict],
+    scorer: ScorerConfig,
+    context: tuple[dict[str, SampleRow], int],
 ) -> Finding:
+    samples, scored = context
     lead = min(members, key=itemgetter("score"))
     sessions = [v["session_id"] for v in members]
     return Finding(
@@ -325,7 +329,10 @@ def _incident_finding(
         source=f"scorer:{scorer['name']}",
         cost=Cost(unit=f"{lead['waste_source']}_events", value=sum(v["count"] for v in members)),
         root_cause=redact_text(lead["fixable_cause"]),
+        fix_detail=redact_text(lead["stage"])[:60],
         counts={
+            "failed_runs": len(set(sessions)),
+            "total_runs": scored,
             "scored_sessions": len(members),
             "waste_events": sum(v["count"] for v in members),
             "session_tokens": sum(int(samples[s]["session_tokens"]) for s in sessions),
@@ -349,7 +356,9 @@ def findings_from_verdicts(
 ) -> list[Finding]:
     """Group failing verdicts by incident key; each group becomes one finding.
 
-    ``samples`` maps a session id to its sample row (tokens and time span).
+    ``samples`` maps a session id to its sample row (tokens and time span). A
+    finding's run rate is the sessions that show the pattern over the distinct
+    sessions this scorer scored, passing and failing verdicts alike.
 
     Returns:
         One finding per incident.
@@ -372,4 +381,8 @@ def findings_from_verdicts(
             raise ValueError(message)
         if _counts_toward(verdict, scorer, labels):
             groups[slug(scrub_home(redact_text(verdict["incident"])), 60)].append(verdict)
-    return [_incident_finding(name, members, scorer, samples) for name, members in groups.items()]
+    scored = len({v["session_id"] for v in verdicts})
+    return [
+        _incident_finding(name, members, scorer, (samples, scored))
+        for name, members in groups.items()
+    ]

@@ -208,7 +208,7 @@ def _state(*records: CycleRecord) -> loop_shipped.ShippedState:
 
 
 def _queue(issues: list[Issue], state: loop_shipped.ShippedState) -> JsonObject:
-    return loop_queue.build_queue(issues, {}, CONFIG, state)
+    return loop_queue.build_queue(issues, CONFIG, state)
 
 
 def _numbers(queue: JsonObject, status: str) -> list[int]:
