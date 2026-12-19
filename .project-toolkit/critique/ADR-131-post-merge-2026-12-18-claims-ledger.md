@@ -33,3 +33,14 @@ Added after the fresh `/review` round 1 decision-rigor axis found the in-place r
 | `ship_pr.py publish` rechecks the tree, review proof, and body before it pushes | behavior | `ship` SKILL.md Publish section: "Publish rechecks the tree, review proof, and body before pushing" | VERIFIED |
 | ADR-107 frontmatter `date` moves to 2026-12-18 | quote | ADR-073: `date` is the last-updated date | VERIFIED |
 | The note sits at the end of ADR-107, so lines that ADR-108, ADR-109, and memory cite (61 to 63, 712 to 714, 728) keep their positions | path | `git grep -nE 'ADR-107-canonical-skill-contracts-and-harness-projections\.md:[0-9]'`; `sed -n 728p` reads "- ADR-109 (template-first plugin distribution, `accepted` 2026-09-11): widens" | VERIFIED |
+
+## Owner decision D24, 2026-12-18
+
+Added when the owner decision landed. It replaces the sentence "The check stays red until the repository owner writes that decision record."
+
+| Claim | Kind | Command | Result |
+|---|---|---|---|
+| The owner recorded decision D24 on 2026-12-18 in commit `789fd19bbc`, file `evals/skill-rewrites/ship/owner-decision.json` | quote | `git show 789fd19bbc -- evals/skill-rewrites/ship/owner-decision.json` | VERIFIED: one added entry, `decision_id` `D24`, `date` `2026-12-18`; the D19 entry is unchanged |
+| D24 approves the `2026-12-18-candidate` pass | quote | same command | VERIFIED: `pass` `2026-12-18-candidate`, `tree_key` equals the candidate receipt's `skill_tree_sha256`, and `aggregate_sha256` equals its `aggregate_sha256` |
+| D24 confirms that `push-pr` is deleted with no stub | quote | same command, `reason` field | VERIFIED: "SPEC option A confirmed: push-pr is deleted outright." |
+| After the merge, the check reports 0 findings | behavior | `uv run python scripts/validation/check_skill_rewrite_evidence.py --base-ref origin/main` at `b15c78840c` | VERIFIED: "0 findings; 6 changed skills examined, 1 gated (ADR-127 decision 9)", exit 0 |

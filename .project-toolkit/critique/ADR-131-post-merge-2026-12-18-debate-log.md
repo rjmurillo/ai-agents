@@ -27,3 +27,12 @@ The retirement branch merged main at `2d3436367e` on 2026-12-18. That merge brin
 |---|---|---|
 | architect | Accept with changes, applied | Six ceilings match `scripts/skill_description_budget.json`; lifecycle and index checks pass. |
 | critic | Accept with changes, applied | Aggregates give 0.8817 (baseline) and 0.9211 score, 0.9140 pass rate (candidate); gate prints "FAIL ship" with 1 finding. |
+
+## Owner decision D24, 2026-12-18
+
+The owner recorded decision D24 in commit `789fd19bbc`, and the branch merged it at `b15c78840c`. The post-merge note said "The check stays red until the repository owner writes that decision record." That sentence now records D24 and the 0-findings result. Ledger rows: section "Owner decision D24, 2026-12-18" of the claims ledger.
+
+| Reviewer | Vote | Evidence or limit |
+|---|---|---|
+| architect | Accept | D24 `tree_key` and `aggregate_sha256` match the candidate receipt; the check prints 0 findings at `b15c78840c`; no decision changes. |
+| critic | Accept | Same hashes; the reason quote is word for word; no em or en dashes. Nit, applied: name the receipt field `skill_tree_sha256`. |
