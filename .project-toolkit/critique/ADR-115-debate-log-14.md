@@ -25,9 +25,9 @@ The critic accepted the revised Decision 6 and install guide. The architect had 
 - In the pinned Hermes smoke, base and candidate each passed 13 tests with zero skips. The standalone guard returned the same verdicts for all five packs, including safe for Azure DevOps and quality.
 - The capacity comparison ran three iterations: first improve from one delivery slot to three by moving model benchmarking, then evaluate folding Azure DevOps and splitting Git. Neither alternative met the budget and install-cost criteria together.
 - The release review named the smoke's three negative-control types and removed the guide's claim that delivery contains every Hermes skill used by `/test`. Its documentation check uses `technical-writing` in quality.
-- The release review clarified the `codeql_prestep.py` citation and included the moved contract-test path in the rollback. The citation freshness gate identified historical line references in ADR-131 and the ship-driver spec. The branch replaces those line references with the current Decision 6 section and the stable delivery pack key.
+- The release review clarified the `codeql_prestep.py` citation and included the moved contract-test path in the rollback. The citation freshness gate identified historical line references in ADR-131 and the ship-driver spec. The historical ADR-131 references now point to an archived revision. The ship-driver spec uses the stable delivery pack key.
 
 ## ADR-131 citation review
 
-Prior review: [ADR-131 post-merge debate log](ADR-131-post-merge-2026-12-18-debate-log.md).
-The architect and decision-rigor reviewer accepted the factual reanchor. ADR-131 still keeps the two Azure DevOps skills and now points to ADR-115 for the rollout policy.
+Prior ADR-131 context: [December 18 `push-pr` retirement review](ADR-131-post-merge-2026-12-18-debate-log.md).
+The architect and decision-rigor reviewer accepted the factual reanchor. Bugbot then flagged the in-place rewrite of Decision 6. The [ADR-131 follow-up review](ADR-131-hermes-rollout-2026-12-19-debate-log.md) covers preserving the historical decision and adding the dated link to ADR-115's rollout policy.

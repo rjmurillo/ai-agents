@@ -17,6 +17,8 @@ Accepted. The owner (rjmurillo) accepted this record and approved the Decision 5
 
 Amendment 2026-12-17 records the owner decision to retire `push-pr` and keep `validate-pr-description`.
 
+Amendment 2026-12-19 links the historical Decision 6 context to the Hermes rollout policy in ADR-115.
+
 ## Context
 
 A host shows a skill description to the model only while the skill list fits a budget. Past the budget, the host lists the skill by name only, and the model routes by name alone. This repository ships more skill text than either measured host shows. `.project-toolkit/specs/SPEC-skill-catalog-listing-caps.md` (Draft, 2026-11-28) states the problem and requires, at its line 235, an ADR before the first removal merges: "It records host listing budgets as a catalog constraint and the Disposition rules."
@@ -177,10 +179,9 @@ Details:
 
 ### 6. Effect on the proposed ADR-115 amendment (issue #7591)
 
-On 2026-12-04 the six-pack ADR-115 layout was still a proposal for issue #7591. The two Azure DevOps
-skills already shipped in `project-toolkit-azure-devops` through PR #7628. Decision 5 kept both skills
-and left pack policy to ADR-115. The rollout decision is now recorded in
-[ADR-115 Decision 6](ADR-115-native-plugin-support-per-host.md#amendment-2026-12-19).
+[The archived ADR-115 status](https://github.com/rjmurillo/ai-agents/blob/0481834254d9916367ea37c805e5a0e7615ae906/.project-toolkit/architecture/ADR-115-native-plugin-support-per-host.md#L31) states a proposed amendment of 2026-11-25 for issue #7591, "not in force". Issue #7591 is open at 2026-12-01 ("task(hermes): decide delivery pack capacity and Azure DevOps migration"). The proposed layout names an `azure-devops` pack in [the Decision 6 draft](https://github.com/rjmurillo/ai-agents/blob/0481834254d9916367ea37c805e5a0e7615ae906/.project-toolkit/architecture/ADR-115-native-plugin-support-per-host.md#L125-L143) and [its alternatives](https://github.com/rjmurillo/ai-agents/blob/0481834254d9916367ea37c805e5a0e7615ae906/.project-toolkit/architecture/ADR-115-native-plugin-support-per-host.md#L203-L210). The pack is not an accepted part of ADR-115. It ships in [the archived Hermes platform table](https://github.com/rjmurillo/ai-agents/blob/0481834254d9916367ea37c805e5a0e7615ae906/templates/platforms/hermes.yaml#L78-L80) since #7628. #7628 added the `azure-devops` pack while the archived ADR-115 status still described the four-pack table.
+
+In Amendment 2026-12-04, Azure DevOps, Decision 5 keeps both skills, so the `azure-devops` pack stays in `templates/platforms/hermes.yaml` and this record withdraws nothing from the #7591 proposal. Whether the pack is part of ADR-115 is the #7591 question, and the owner rules on it. This record does not amend accepted ADR-115, and it does not edit ADR-115. Hermes users who installed the pack take no step.
 
 ### 7. Interaction with ADR-127 and ADR-110
 
@@ -329,6 +330,16 @@ On 2026-12-17, the new ceilings in `scripts/skill_description_budget.json` equal
 
 Post-merge note, 2026-12-18. The retirement branch merged main at `2d3436367e`, which brings #8228 (`ship` scripts) and #8211 (the `friction` skill). The table above and the 564-character margin are the 2026-12-17 branch measurement. After the merge, the measured ceilings in `scripts/skill_description_budget.json` are 11,176 and 20,165 for `.claude/skills`, 8,026 and 14,969 for `src/claude/skills`, and 7,833 and 14,669 for `src/copilot-cli/skills`. The Copilot CLI listing leaves 331 characters under the inferred 15,000 limit. The merge also moved the `ship` skill tree, so the 0-findings gate result above holds only for the pre-merge tree. Two new passes ran on 2026-12-18: [`2026-12-18-baseline`](../../evals/skill-rewrites/ship/2026-12-18-baseline/receipt.json) on main's tree (aggregate `overallScore` 0.882, pass rate 0.882) and [`2026-12-18-candidate`](../../evals/skill-rewrites/ship/2026-12-18-candidate/receipt.json) on the head tree (`overallScore` 0.921, pass rate 0.914), whose prompt surface equals candidate 2. Both receipts record `served_model_verified: false`, because traces record no model field. With them, `check_skill_rewrite_evidence.py` fails with one finding: three skill trees have a first whole-corpus pass, so the owner decides (ADR-127 decision 9). The repository owner recorded decision D24 on 2026-12-18 (commit `789fd19bbc`, `evals/skill-rewrites/ship/owner-decision.json`). It approves the `2026-12-18-candidate` pass and confirms that `push-pr` is deleted with no stub. After the branch merged that commit, the check reports 0 findings.
 
+## Amendment 2026-12-19, Hermes rollout reference
+
+Decision 6 records the historical context for the six-pack proposal.
+[ADR-115 Decision 6's rollout amendment](ADR-115-native-plugin-support-per-host.md#amendment-2026-12-19)
+records the outcome for issue #7591 and keeps `pipeline-validator` and
+`windows-image-updater` together in `project-toolkit-azure-devops`.
+ADR-131's December 4 decision to keep both skills still applies.
+
+Debate log: [ADR-131 Hermes rollout reference](../critique/ADR-131-hermes-rollout-2026-12-19-debate-log.md).
+
 ## Consequences
 
 ### Positive
@@ -354,7 +365,7 @@ Post-merge note, 2026-12-18. The retirement branch merged main at `2d3436367e`, 
 
 | Component | Impact |
 |---|---|
-| ADR-115 (issue #7591) | This record keeps both Azure DevOps skills. ADR-115 owns their pack assignment. |
+| ADR-115 (issue #7591) | The December 4 keep decision kept the `azure-devops` pack and left rollout policy to ADR-115. See the [December 19 rollout reference](#amendment-2026-12-19-hermes-rollout-reference). |
 | ADR-127 | `pr` is a driver, within 12 KiB, and a gated change (Decision 7). |
 | ADR-110 | Ownership moves to `pr` on fold (Decision 7). |
 | `templates/platforms/hermes.yaml` | The `azure-devops` pack entry stays (Decision 5, Amendment 2026-12-04, Azure DevOps). |
@@ -370,7 +381,7 @@ Post-merge note, 2026-12-18. The retirement branch merged main at `2d3436367e`, 
 ## Related Decisions
 
 - ADR-110: capability ownership DAG (Decision 7).
-- ADR-115: native plugin support per host. Decision 6 of this record gives the historical context for the issue #7591 rollout.
+- ADR-115: native plugin support per host. Decision 6 of this record gives the historical context for issue #7591. The [December 19 rollout reference](#amendment-2026-12-19-hermes-rollout-reference) points to the current policy.
 - ADR-127: workflow skills are script drivers (Decision 7).
 - ADR-063: cited by `src/claude/skills/memory/SKILL.md`, flagged by PR #7919 as partly reversed. Not amended here.
 
