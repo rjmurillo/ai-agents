@@ -1,7 +1,7 @@
 ---
 id: ADR-131
 status: accepted
-date: 2026-12-18
+date: 2026-12-19
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -177,9 +177,10 @@ Details:
 
 ### 6. Effect on the proposed ADR-115 amendment (issue #7591)
 
-ADR-115 line 31 states a proposed amendment of 2026-11-25 for issue #7591, "not in force". Issue #7591 is open at 2026-12-01 ("task(hermes): decide delivery pack capacity and Azure DevOps migration"). The proposed layout names an `azure-devops` pack at ADR-115 line 128. Lines 137, 138, 140, 207, and 209 also name it. The pack is not an accepted part of ADR-115. It ships in `templates/platforms/hermes.yaml:78-80` since #7628. #7628 added the `azure-devops` pack before the owner ruled on #7591; ADR-115 line 31 still states the four-pack table.
-
-In Amendment 2026-12-04, Azure DevOps, Decision 5 keeps both skills, so the `azure-devops` pack stays in `templates/platforms/hermes.yaml` and this record withdraws nothing from the #7591 proposal. Whether the pack is part of ADR-115 is the #7591 question, and the owner rules on it. This record does not amend accepted ADR-115, and it does not edit ADR-115. Hermes users who installed the pack take no step.
+On 2026-12-04 the six-pack ADR-115 layout was still a proposal for issue #7591. The two Azure DevOps
+skills already shipped in `project-toolkit-azure-devops` through PR #7628. Decision 5 kept both skills
+and left pack policy to ADR-115. The rollout decision is now recorded in
+[ADR-115 Decision 6](ADR-115-native-plugin-support-per-host.md#amendment-2026-12-19).
 
 ### 7. Interaction with ADR-127 and ADR-110
 
@@ -353,7 +354,7 @@ Post-merge note, 2026-12-18. The retirement branch merged main at `2d3436367e`, 
 
 | Component | Impact |
 |---|---|
-| ADR-115 (proposed amendment, issue #7591) | No effect. The `azure-devops` pack stays, and this record withdraws nothing from the #7591 proposal (Decision 6, Amendment 2026-12-04, Azure DevOps). ADR-115 is not edited. |
+| ADR-115 (issue #7591) | This record keeps both Azure DevOps skills. ADR-115 owns their pack assignment. |
 | ADR-127 | `pr` is a driver, within 12 KiB, and a gated change (Decision 7). |
 | ADR-110 | Ownership moves to `pr` on fold (Decision 7). |
 | `templates/platforms/hermes.yaml` | The `azure-devops` pack entry stays (Decision 5, Amendment 2026-12-04, Azure DevOps). |
@@ -369,7 +370,7 @@ Post-merge note, 2026-12-18. The retirement branch merged main at `2d3436367e`, 
 ## Related Decisions
 
 - ADR-110: capability ownership DAG (Decision 7).
-- ADR-115: native plugin support per host. Decision 6 of this record states its effect on the proposed amendment for issue #7591. Accepted ADR-115 is unchanged.
+- ADR-115: native plugin support per host. Decision 6 of this record gives the historical context for the issue #7591 rollout.
 - ADR-127: workflow skills are script drivers (Decision 7).
 - ADR-063: cited by `src/claude/skills/memory/SKILL.md`, flagged by PR #7919 as partly reversed. Not amended here.
 
