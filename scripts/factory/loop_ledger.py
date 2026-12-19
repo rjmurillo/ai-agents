@@ -249,7 +249,7 @@ def claim_state(read: LedgerRead, now: datetime, cadence_minutes: int) -> JsonOb
 
 
 def validate_cycle_record(record: Json, types: Mapping[str, Mapping[str, str]]) -> list[str]:
-    """Check a record against ``types.CycleRecord`` plus the outcome rules.
+    """Check the cycle shape, optional run reference, and ledger outcome rules.
 
     Args:
         record: The parsed record.
@@ -263,6 +263,7 @@ def validate_cycle_record(record: Json, types: Mapping[str, Mapping[str, str]]) 
     """
     if "CycleRecord" not in types:
         return ["blueprint types.CycleRecord is missing"]
+    types = {**types, "CycleRecord": {"t3_run_id": "str?", **types["CycleRecord"]}}
     schema: JsonObject = {"allOf": [schema_for("CycleRecord", types), RECORD_RULES]}
     return [*schema_errors(schema, record), *entry_errors(record), *merged_at_errors(record)]
 

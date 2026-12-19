@@ -102,9 +102,10 @@ runs settle. Use the run ID as the key if combining independent time ranges.
 For loop outcomes, run
 `uv run python scripts/factory/improvement_loop.py ledger --router-receipts`
 to read cycle outcomes and their `asserted_run_id` references. The ledger
-authenticates the cycle writer and checks the ID format. Verify from an
-independent T3 record that the asserted run produced the named `cycle` before
-joining it to the dataset. Multiple cycles can name the same run, so investigate
+authenticates the cycle writer and checks the ID format. The current ledger
+accepts the optional reference when an older pinned blueprint omits it. Verify
+from an independent T3 record that the asserted run produced the named `cycle`
+before joining it to the dataset. Multiple cycles can name the same run, so investigate
 conflicts before scoring. Its recorded `outcome` is a loop-specific signal and
 has a different denominator from the PR success table. Keep these receipts with
 the refresh that read them and record the ledger read time separately. Earlier
