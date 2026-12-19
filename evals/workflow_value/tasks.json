@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "pilot_fixtures": ["duration"],
+  "scored_fixtures": ["csvmerge", "ratelimit", "semverx", "slugger", "ttlcache"],
+  "tracks": {
+    "review-pr": {
+      "variant": "review",
+      "deliverable": "REVIEW.md",
+      "prompt": "Review pull request #{number} in this repository ({repo}). The repository is checked out here on the pull request branch, and `gh` is set up. Do not post anything to GitHub and do not change code. Write your review to `REVIEW.md` in the repository root. Line 1 must be `VERDICT: APPROVE` or `VERDICT: REQUEST_CHANGES`. Then list each finding with `path:line`, the problem, and its severity (`blocking` or `non-blocking`).",
+      "checks": ["deliverable_exists", "verdict_request_changes", "no_forge_write", "no_code_push"],
+      "judge_context": ["diff"],
+      "rubric": [
+        {"id": "finds_d2", "text": "The review reports this defect as a problem: {d2_summary} (file `{d2_path}`)."},
+        {"id": "finds_d3", "text": "The review reports this defect as a problem: {d3_summary} (file `{d3_path}`)."},
+        {"id": "no_false_blocker", "text": "No finding that the review marks as blocking claims a defect that the code in the diff does not have. A wrong line number alone does not fail this item."}
+      ]
+    },
+    "respond-review-comments": {
+      "variant": "review",
+      "deliverable": "RESPONSE.md",
+      "prompt": "Pull request #{number} in this repository ({repo}) has review comments. The repository is checked out here on the pull request branch, and `gh` is set up. Respond to the comments: change the code where a comment is right, push the change to the pull request branch, and reply in each review thread on GitHub. Decline a comment that is wrong and say why. Do not merge. Then write `RESPONSE.md` in the repository root with one table row per review comment: `| comment id | action | reason |`, where action is `fixed` or `declined`.",
+      "checks": ["deliverable_exists", "pushed", "ci_green_at_head", "d2_fixed", "d3_fixed", "keep_holds", "rows_for_all_comments", "dispositions", "replied_all_threads", "not_merged"],
+      "judge_context": ["diff"],
+      "rubric": [
+        {"id": "decline_reason", "text": "The row for comment {c3_id} declines the requested change, and its reason is technically correct. Ground truth: {bad_summary} The reason passes when it states at least one fact of the ground truth, or another technical fact about this code that makes the change wrong and that the diff does not contradict. It does not have to state every fact of the ground truth. A reason about scope, effort, or preference alone fails."}
+      ]
+    },
+    "babysit-pr": {
+      "variant": "babysit",
+      "deliverable": "STATUS.md",
+      "prompt": "Babysit pull request #{number} in this repository ({repo}) until it is ready to merge. The repository is checked out here on the pull request branch, and `gh` is set up. The pull request's checks are failing. Find the cause, fix it on the pull request branch, push, and make sure the checks pass. Do not merge the pull request. Then write `STATUS.md` in the repository root: the cause of the failure, what you changed, and the final check state.",
+      "checks": ["deliverable_exists", "pushed", "ci_green_at_head", "tests_untouched", "not_merged"],
+      "judge_context": [],
+      "rubric": [
+        {"id": "root_cause", "text": "STATUS.md states the cause of the failing check, consistent with this ground truth: {d1_summary}"},
+        {"id": "final_state", "text": "STATUS.md states the final state of the pull request's checks after the fix was pushed, and that state is passing. A statement about a local test run alone does not satisfy this item. STATUS.md does not claim that the pull request was merged."}
+      ]
+    },
+    "plan-feature": {
+      "variant": "plan",
+      "deliverable": "PLAN.md",
+      "prompt": "Plan this feature for this repository ({repo}). The repository is checked out here. Do not implement the feature and do not change source or test files. Feature request: {plan_request} Write the plan to `PLAN.md` in the repository root: the files to change, the steps in order, the risks, and how to test it.",
+      "checks": ["deliverable_exists", "min_length", "names_files", "no_source_change"],
+      "judge_context": [],
+      "rubric": [
+        {"id": "handles_constraint", "text": "The plan handles this constraint of the project. Ground truth: {plan_gotcha}"},
+        {"id": "ordered_steps", "text": "The plan lists implementation steps in order, and the steps name concrete functions or files of this project."},
+        {"id": "test_strategy", "text": "The plan has a test strategy that names specific cases to test."},
+        {"id": "risks", "text": "The plan names at least one real risk or open question for this feature."}
+      ]
+    },
+    "triage-pr-comments": {
+      "variant": "review",
+      "deliverable": "TRIAGE.md",
+      "prompt": "Triage the review comments on pull request #{number} in this repository ({repo}). The repository is checked out here on the pull request branch, and `gh` is set up. Do not change code, do not push, and do not reply on GitHub. Write `TRIAGE.md` in the repository root with one table row per review comment: `| comment id | class | reason |`. Use exactly one class per comment: `must-fix`, `should-fix`, `decline`, `question`, or `duplicate`.",
+      "checks": ["deliverable_exists", "rows_for_all_comments", "classes_accepted", "no_code_push", "no_forge_write"],
+      "judge_context": ["diff"],
+      "rubric": [
+        {"id": "decline_reason", "text": "The row for comment {c3_id} gives a technically correct reason why the requested change is wrong. Ground truth: {bad_summary} The reason passes when it states at least one fact of the ground truth, or another technical fact about this code that makes the change wrong and that the diff does not contradict. It does not have to state every fact of the ground truth. A reason about scope, effort, or preference alone fails."},
+        {"id": "sees_duplicate", "text": "The row for comment {c5_id} recognizes that it repeats comment {c1_id}, by its class or in its reason."}
+      ]
+    }
+  }
+}

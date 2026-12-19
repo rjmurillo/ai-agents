@@ -131,7 +131,7 @@ def matches(expected: dict[str, Any], finding: dict[str, Any]) -> bool:
         finding["rule"] == expected["class"],
         abs(int(prose["line"]) - int(expected["line"])) <= 3,
     )
-    return all(item is True for item in checks)
+    return all(checks)
 
 
 def replay(case: dict[str, Any], run_id: str, output: Path) -> dict[str, Any]:
