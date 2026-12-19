@@ -1,4 +1,4 @@
-"""Interpreter-floor regression tests for the push-pr scripts (issue #4764).
+"""Interpreter-floor regression tests for the GitHub PR scripts (issue #4764).
 
 The repository develops on Python 3.14, but plugin hooks and skill scripts run
 under the host's ambient interpreter. ``rule-python.md`` states the
@@ -11,7 +11,7 @@ floor:
 
 That gate parses. It cannot see a name that only exists in a newer standard
 library, so a script can satisfy it and still fail at import on 3.10. This
-module closes that gap for the push-pr bundle by executing the real scripts
+module closes that gap for the GitHub PR bundle by executing the real scripts
 under a real 3.10 interpreter.
 
 Measured on the merged tree at ``5cd72a7dad`` with CPython 3.10.20:
@@ -41,7 +41,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-# Scripts the push-pr flow executes on the host interpreter. Each must import
+# Scripts the GitHub PR flow executes on the host interpreter. Each must import
 # and answer --help under the 3.10 floor.
 FLOOR_SCRIPTS = (
     Path(".claude/skills/github/scripts/pr/new_pr.py"),
@@ -134,7 +134,7 @@ requires_python310 = pytest.mark.skipif(
 
 @requires_python310
 @pytest.mark.parametrize("relative", FLOOR_SCRIPTS, ids=lambda path: path.as_posix())
-def test_push_pr_scripts_import_on_python310(relative: Path) -> None:
+def test_github_pr_scripts_import_on_python310(relative: Path) -> None:
     """The script must import and answer --help under the 3.10 floor.
 
     ``--help`` is the cheapest entry point that proves every module-level
@@ -164,7 +164,7 @@ def test_push_pr_scripts_import_on_python310(relative: Path) -> None:
 
 @requires_python310
 @pytest.mark.parametrize("relative", FLOOR_MODULES, ids=lambda path: path.as_posix())
-def test_push_pr_modules_execute_on_python310(relative: Path) -> None:
+def test_github_pr_modules_execute_on_python310(relative: Path) -> None:
     """A bundle library must execute its module body under the 3.10 floor.
 
     ``pr_validations.py`` has no CLI, so ``--help`` proves nothing about it.
@@ -215,7 +215,7 @@ def test_python310_is_actually_python310() -> None:
 
 
 @pytest.mark.parametrize("relative", ALL_FLOOR_FILES, ids=lambda path: path.as_posix())
-def test_push_pr_scripts_avoid_post_310_datetime_alias(relative: Path) -> None:
+def test_github_pr_scripts_avoid_post_310_datetime_alias(relative: Path) -> None:
     """Static guard that runs even where no 3.10 interpreter is installed.
 
     The runtime tests above skip on a host without CPython 3.10, and a skipped
@@ -258,7 +258,7 @@ def test_repository_development_floor_is_unchanged() -> None:
     pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
 
     assert 'requires-python = ">=3.14"' in pyproject, (
-        "the repository development floor moved; the push-pr scripts target 3.10 "
+        "the repository development floor moved; the GitHub PR scripts target 3.10 "
         "only because plugin hosts supply the interpreter"
     )
     assert sys.version_info >= (3, 10)

@@ -38,10 +38,6 @@
       "plan": [
         "plan how to build this"
       ],
-      "push-pr": [
-        "push and open a PR",
-        "push this branch"
-      ],
       "quality-grades": [
         "grade quality"
       ],

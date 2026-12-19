@@ -62,5 +62,5 @@ uv run ruff check .                           # line length 100, target py310
 uv run python scripts/validation/pre_pr.py    # --quick skips slow gates
 uv run python build/scripts/build_all.py      # --check for the drift gate
 uv run python build/generate_agents.py --validate  # also agent-drift-detection.yml
-# Push via /push-pr; PRs via the github skill, never raw gh.
+# Use /ship to push the reviewed branch and open the PR.
 ```

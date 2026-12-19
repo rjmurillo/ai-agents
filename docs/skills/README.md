@@ -38,7 +38,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`autoplan`](autoplan.md) | match | Route any request to the right skill or agent chain |
 | [`build`](build.md) | `/build` | Implement a planned change in thin, test-first slices |
 | [`plan`](plan.md) | `/plan` | Break a spec into milestones and tasks; run a plan file; get grilled on requirements; keep execution plans |
-| [`push-pr`](push-pr.md) | `/push-pr` | Commit, push, and open a pull request from the real diff |
 | [`review`](review.md) | `/review` | Review a branch before merge, across risk-selected axes |
 | [`ship`](ship.md) | `/ship` | Run four pre-flight checks, then open the pull request |
 | [`spec`](spec.md) | `/spec` | Turn a problem into testable requirements and EARS spec files |
