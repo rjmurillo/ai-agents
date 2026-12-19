@@ -68,6 +68,7 @@ from base_fetch_lock import one_fetch_at_a_time
 from scripts.validation.evidence import REASON_TIMEOUT, CheckOutcome
 from scripts.validation.pre_pr_pool import open_gate_pool
 from scripts.validation.pre_pr_pool_deadline import PoolTimeoutError
+from scripts.validation.pre_pr_pool_debug import logger
 from scripts.validation.pre_pr_pooled_gate import PooledGate, note
 
 if TYPE_CHECKING:
@@ -192,10 +193,12 @@ def base_ref_worker_state(repo_root: Path) -> WorkerState:
         # Warm the same ref the first gate will require. Gates retry and report failures.
         checks_ci_parity.require_base_ref(repo_root, "The gate workers")
     except checks_ci_parity.BaseRefUnavailable:
+        logger.debug("The first base refresh failed", exc_info=True)
         note("initial base refresh failed. Gates will retry.")
     except (OSError, RuntimeError, ValueError) as failed:
         # The workers still need the rest of the state: with none, a worker
         # sets no fetch lock (``pre_pr_pool._computed``).
+        logger.debug("The base ref was not resolved before the workers started", exc_info=True)
         note(
             f"--jobs: the base ref was not resolved before the workers started "
             f"({type(failed).__name__}: {failed}); each gate resolves it."

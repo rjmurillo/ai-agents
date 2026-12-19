@@ -50,7 +50,7 @@ a gate, it stops taking work. The main process runs the remaining gates.
 The summary JSON names each gate that ran in the main process for one of
 these reasons (`worker_pool`). `PRE_PR_POOL_DEBUG=1` also prints, on
 stderr, the traceback of an error for which `pre_pr_pool`,
-`pre_pr_pooled_gate` or `pre_pr_pool_worker` prints a note. It prints one
+`pre_pr_pooled_gate`, `pre_pr_pool_worker` or `pre_pr_jobs` prints a note. It prints one
 too for a gate that raises in a worker, so that gate's stderr then differs
 from a serial run. The code that records and stops a worker's child
 processes prints no traceback.
