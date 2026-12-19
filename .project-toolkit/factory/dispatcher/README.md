@@ -1,0 +1,258 @@
+# Factory issue dispatcher
+
+The dispatcher is the heartbeat of the lights-out factory. Each cycle it reads a
+milestone-ordered queue of open issues in `rjmurillo/ai-agents`, starts worker
+threads for the top picks, and follows each attempt to a merged PR or an
+evidenced abandon. Richard ordered it on 2026-12-18.
+
+- [dispatcher.md](dispatcher.md) is the canonical instruction body. Every
+  runner reads it at the start of every cycle. Nobody embeds a copy. Change the
+  dispatcher by a reviewed PR to that file.
+- This README holds the contract around the body: cadence, caps, state, and the
+  bindings for each runner.
+- [../threads.md](../threads.md) lists the live factory threads and the standing
+  rulings the dispatcher follows.
+
+## Cadence and caps
+
+| Setting | Value |
+|---|---|
+| Cadence | One cycle every 30 minutes |
+| Active workers | At most 6 |
+| New launches per cycle | At most 2 |
+| Queue order | Milestones in order (v0.7.0, then Future); inside a milestone `priority:P0`, `P1`, `P2`, `P3`, then unlabeled; oldest issue number first inside a tier |
+| Skips | `friction` label, `blocked:human` label, an open native blocked-by dependency, an issue owned by an active worker or another live T3 thread, an abandoned issue whose body did not change since the abandon, an issue with a verified merge in the T3 state record |
+
+Priority is the only sort key. Cost reaches the queue through the priority
+label, which the friction judge sets from measured cost.
+
+## State contract
+
+The state record holds four things:
+
+1. Active workers: issue number, thread id, launch time, and PR number when
+   known. A worker entry also stores `nudged_at` once body step 2 nudges it,
+   so the next cycle knows the one nudge is spent.
+2. Finished attempts: issue number, outcome (`merged`, `abandoned`, or
+   `stalled`), and evidence links. An abandoned entry also stores
+   `abandoned_at` (UTC). The skip rule "body has not changed since the abandon"
+   reads the issue's `lastEditedAt` (GitHub GraphQL, the last edit of the issue
+   body). The body changed when `lastEditedAt` is later than `abandoned_at`. A
+   null `lastEditedAt` means the body was never edited. An abandoned entry
+   with no `abandoned_at` stays skipped, with the reason "abandon time
+   unknown", because the runner cannot prove the body changed. A `stalled`
+   entry frees the slot; the body does not skip a stalled issue.
+3. Skipped issues, each with its reason.
+4. Failures: the source (`gh` or `t3`), the time, and the error line.
+
+Every write replaces the whole record in one atomic step, so a reader never
+sees a half-written state. On a file system that is a temp file plus an atomic
+rename. Each runner states below how its store meets that rule.
+
+## State
+
+Runners keep state in different places. Each place meets the state contract.
+
+| Runner | State location |
+|---|---|
+| June's local job | `~/workspace/goals/hermes-orchestrator-experiment/hidden_files/factory-dispatcher-state.json` on June's VM. Temp file plus atomic rename. |
+| T3 scheduled task | One comment on GitHub issue [#8236](https://github.com/rjmurillo/ai-agents/issues/8236), "Factory dispatcher: state ledger". Comment id `7859077862`. |
+
+### Why the T3 task keeps state on GitHub, not in a file
+
+Decision (2026-12-19): the T3 task keeps its state record in one GitHub issue
+comment. Reasons:
+
+- **The run checkout is not a store.** Each run starts a fresh session, and the
+  task does not own the checkout it runs in. Nothing in the scheduled task
+  contract promises that a file one run writes still exists for the next run.
+- **June must check the first clean cycle from her VM.** She has `gh` and the
+  T3 relay there, not this workstation's disk. A GitHub record is readable from
+  both hosts with the same command.
+- **It matches the other factory runners.** The friction judge (ledger
+  [#8196](https://github.com/rjmurillo/ai-agents/issues/8196)) and the
+  improvement loop (ledger [#8197](https://github.com/rjmurillo/ai-agents/issues/8197))
+  keep their state on GitHub, never on the host.
+- **The task's own thread is not a store.** Each run starts a fresh session,
+  so a session does not read earlier turns. Thread text is also not a typed
+  record another program can parse.
+
+How the ledger meets the contract:
+
+- **One record, replaced whole.** The state is one JSON document in a fenced
+  `json` block inside comment `7859077862`. A write is one `PATCH` of the
+  comment body. GitHub stores the whole new body or keeps the old one, which is
+  the atomic-rename property. GitHub keeps the edit history, so every earlier
+  state stays visible.
+- **Trust check first.** The runner reads the comment and checks the writer
+  before anything else. It trusts the record only when the comment's `author`
+  and `editor` are both `rjmurillo`, the ledger issue author. A record that
+  fails this check, or that does not parse, is untrusted. The cycle is then
+  observe-only, and every write in that cycle sets `mode` to `observe-only`,
+  whatever the untrusted record said. The runner's own write resets `editor`
+  to `rjmurillo`, so an untrusted `live` must never survive into it. The issue
+  is locked, so only collaborators can comment or edit.
+- **One cycle at a time (lease).** After the trust check, the runner checks
+  `last_cycle`. When `started_at` is set, `finished_at` is null, and
+  `started_at` is less than 120 minutes old, another cycle is running: the run
+  changes nothing and ends with no message. Otherwise the runner writes the
+  lease (`last_cycle.started_at` set to now, `finished_at` null, `run` set to a
+  new random id) before it does anything else. It reads the comment again, and
+  continues only when `run` holds its own id. Before each `t3_thread_launch` it
+  reads the comment again and stops the cycle if `run` is not its own id. A
+  lease older than 120 minutes is stale, and the next cycle takes it over. The
+  last write of a cycle sets `finished_at`.
+- **Write after each launch.** In live mode the runner writes the state right
+  after each `t3_thread_launch` and each `t3_thread_send` nudge, not only at
+  body step 6. A run that fails later still leaves a record of every worker it
+  launched or nudged. The body's skip rule for issues owned by another live T3
+  thread is the second guard against a relaunch.
+- **Lost-update check.** The runner notes the comment's `updatedAt` when it
+  reads the state. Before each write, it reads `updatedAt` again. If the value
+  changed and the cycle launched nothing, it discards its write and ends; the
+  next cycle starts from the new record. If the cycle launched a worker, it
+  adds those workers to the newer record and writes that.
+- **Size bound.** GitHub caps a comment body at 65,536 characters. `skipped`
+  holds only the latest cycle's skips; each cycle replaces it. `failures` keeps
+  the 20 newest entries. `finished` keeps every `abandoned` entry and any
+  `merged` entry whose issue is open or whose closure cannot be confirmed.
+  It keeps `merged` entries for confirmed closed issues for 14 days. If the
+  new body is still over 60,000 characters, the runner drops `merged` entries
+  for confirmed closed issues oldest first. If it still exceeds that bound,
+  the cycle launches nothing further and ends silently. A write that GitHub
+  refuses is a `gh` failure under body step 7: the run records nothing more,
+  launches nothing more, and ends with no message.
+- **Out of every queue.** The issue is closed as not planned. All factory
+  queues read open issues only, so no runner picks the ledger up as work.
+  Comments and edits on a closed issue still work.
+
+Read and write commands:
+
+```bash
+# Read: author, last editor, updatedAt, and body of the state comment.
+gh api graphql -f query='query { node(id: "IC_kwDOQoWRls8AAAAB1HAC5g") {
+  ... on IssueComment { author { login } editor { login } updatedAt body } } }' \
+  --jq .data.node
+
+# Write: build the new body in a temp file, then replace the comment in one call.
+gh api -X PATCH repos/rjmurillo/ai-agents/issues/comments/7859077862 \
+  -F body=@"$STATE_BODY_FILE"
+
+# Abandon skip rule: when was the issue body last edited?
+gh api graphql -f query='query { repository(owner: "rjmurillo", name: "ai-agents") {
+  issue(number: 1234) { lastEditedAt } } }' --jq .data.repository.issue.lastEditedAt
+```
+
+Record shape (`factory-dispatcher-state/v1`):
+
+```json
+{
+  "schema": "factory-dispatcher-state/v1",
+  "mode": "observe-only",
+  "cycle": 0,
+  "written_at": "2026-12-19T02:15:00Z",
+  "last_cycle": {"run": null, "started_at": null, "finished_at": null, "milestone": null},
+  "cutover": null,
+  "active_workers": [],
+  "observed_workers": [],
+  "finished": [],
+  "skipped": [],
+  "would_launch": [],
+  "failures": []
+}
+```
+
+- `mode` is `observe-only` or `live`.
+- `written_at` is the runner's own write time. The lost-update check uses the
+  comment's `updatedAt` from GitHub, not this field.
+- `observed_workers` lists live T3 threads whose title starts with
+  `Factory: issue ` that this runner did not launch (June's workers before
+  cutover). An observe-only cycle counts them against the 6-worker cap and
+  skips their issues, so its `would_launch` is what a live cycle would launch
+  next.
+- `would_launch` lists the picks an observe-only cycle would launch, with issue
+  number, title, milestone, and priority tier.
+- `cutover` records who lifted observe-only and when.
+
+## T3 runner bindings
+
+The T3 scheduled task reads `dispatcher.md` and this whole README from
+`origin/main` with `git show origin/main:<path>` at the start of every cycle.
+It replaces the body's per-runner bindings with these:
+
+| Body names | T3 task uses |
+|---|---|
+| T3 relay client `client.py call-tool --name <tool>` | The native T3 tools in the run's session: `t3_thread_read`, `t3_thread_send`, `t3_thread_launch`, `t3_thread_list` |
+| `gh` CLI working as rjmurillo | Same: `gh` on the workstation, logged in as `rjmurillo` |
+| `gh issue list ... --milestone <m> --state open` (body step 3) | The same command with `--limit 1000`. Without it `gh` returns only 30 issues, and Future held 188 open issues on 2026-12-19, so the oldest issues in a tier would never be seen. If the command returns 1000 rows, the list may be cut: record a `gh` failure and launch nothing that cycle. |
+| Queue skips (body step 3) | Also skip any issue whose number has a `merged` entry in `finished`, including merges that step 2 recorded in the current cycle. Record the skip with reason `already merged` and its PR link. A PR can merge while the issue stays open. |
+| State file on June's VM | The state comment on issue #8236 (section State) |
+| "Report to the main chat" | The final message of the scheduled run, in the task's own thread. No report means the run ends with no message. |
+| ai-agents project id | `7060a95c-73e3-4abb-864a-2a55212cf633` |
+| richard-work environment id | `fd1091de-31c6-4c0c-a9ad-aae3ac750b40` |
+
+| Task setting | Value |
+|---|---|
+| Scheduled task id | `scheduled-task:command:mcp:cdbf4457-cb96-4ed0-841a-9d40e6171418:schedule-task:factory-dispatcher-create-20261219` |
+| Title | Factory issue dispatcher cycle |
+| Schedule | Interval, 1,800,000 ms (30 minutes) |
+| Thread | Not bound to the thread that created it. The first run makes the task thread; later runs share it, each in a fresh session. |
+
+The task prompt holds a pointer to this directory, the mode gate, and the
+fail-closed rule. It holds no copy of the body. If `git fetch` fails, either
+`git show` read fails, or this README has no "T3 runner bindings", "State", or
+"Cutover" section, the run launches nothing and ends with no message. It never
+falls back to the body's own bindings (June's state file).
+
+The task was created disabled on 2026-12-19 and is enabled after this
+directory merges to `origin/main`, so no run reads a missing file.
+
+## Cutover
+
+June's local job and the T3 task run side by side until cutover. Two rules
+stop a double dispatch:
+
+1. **Observe-only until cutover.** Every T3 cycle reads the state `mode` first.
+   Any value other than `live`, or a record it cannot read, parse, or trust, makes the
+   cycle observe-only: it runs body steps 1 to 4 read-only, writes the picks it
+   would launch to `would_launch`, and calls no `t3_thread_launch` or
+   `t3_thread_send`. Its only write is the state comment on #8236. It changes
+   no other issue, PR, or thread, and it reports nothing. A scheduled cycle
+   never sets `mode` to `live` itself.
+2. **June's job keeps running.** Nobody disables or changes June's local job
+   from this side. June disables hers after she checks a clean T3 cycle.
+
+Cutover steps:
+
+1. June reads the state comment on #8236. A clean cycle has `last_cycle` with
+   both times set, no new entry in `failures`, her live workers in
+   `observed_workers`, and a `would_launch` list that follows the queue order,
+   skips, and caps above with her workers counted. Her own job launches first,
+   so `would_launch` names the next picks, not hers.
+2. June disables her local job.
+3. June carries over what only her state file knows. She replaces the state
+   comment (same account, same comment) with her active workers, her finished
+   attempts (each abandon with its `abandoned_at`), and her skips. She sets
+   `mode` to `live`, `cutover` to her name and the time, and `observed_workers`
+   to an empty list. Without the abandoned entries, the T3 task would launch an
+   abandoned issue again. An abandon with no time in her file goes in without
+   `abandoned_at`; the T3 task then keeps that issue skipped.
+
+The state comment edit in step 3 is the cutover message. A chat message to the
+task thread does not change the mode: each run starts a fresh session that
+cannot prove who sent a message, and the mode lives only in the state record.
+
+The next T3 cycle reads `mode: live` and runs the full body, including
+launches and the reporting rule.
+
+## Reporting rule
+
+Report only these events, one line each (repo, issue title, outcome, PR or
+evidence link):
+
+- A worker PR merged.
+- An attempt was abandoned.
+- A worker is blocked with no self-unblock left, and the decision is
+  irreversible (Richard's lights-out test). Expect this to be rare.
+
+Stay silent otherwise. Observe-only cycles report nothing.
