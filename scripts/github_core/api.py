@@ -569,7 +569,7 @@ def _graphql_viewer_probe() -> GhAuthResult:
     return GhAuthResult(classify_gh_failure_text(combined), sanitize_failure_detail(combined))
 
 
-def _rest_credential_probe(*, hostname: str = "") -> GhAuthResult:
+def _rest_credential_probe() -> GhAuthResult:
     """Ask REST whether the credential itself works, via ``gh api user``.
 
     ``gh auth status`` is not that question. It renders any failure of its own
@@ -583,11 +583,8 @@ def _rest_credential_probe(*, hostname: str = "") -> GhAuthResult:
     the credential and a 401 disproves it. It is reached only when the GraphQL
     confirmation was refused by session policy and so tested nothing.
     """
-    args = ["api", "user"]
-    if hostname:
-        args.extend(("--hostname", hostname))
     try:
-        result = _run_gh(args)
+        result = _run_gh(["api", "user"])
     except FileNotFoundError:
         logger.debug("GitHub CLI (gh) not found on PATH")
         return GhAuthResult(GhAuthStatus.MISSING_GH)
@@ -713,24 +710,6 @@ def _classify_credentialed_graphql_refusal(probe: GhAuthResult) -> GhAuthResult:
     if _repository_rest_probe().is_authenticated:
         return GhAuthResult(GhAuthStatus.GRAPHQL_BLOCKED, probe.detail)
     return GhAuthResult(GhAuthStatus.TRANSPORT_BLOCKED, probe.detail)
-
-
-def _check_host_auth(hostname: str) -> GhAuthResult:
-    """Verify credentials for the explicit host, with a scoped REST fallback.
-
-    Returns:
-        The observed authentication result for the requested host.
-    """
-    try:
-        result = _run_gh(["auth", "status", "--hostname", hostname])
-    except FileNotFoundError:
-        return GhAuthResult(GhAuthStatus.MISSING_GH)
-    except subprocess.TimeoutExpired:
-        logger.debug("Host-scoped gh auth status timed out")
-    else:
-        if result.returncode == 0:
-            return GhAuthResult(GhAuthStatus.AUTHENTICATED)
-    return _rest_credential_probe(hostname=hostname)
 
 
 def check_gh_auth() -> GhAuthResult:
@@ -977,7 +956,7 @@ def describe_gh_auth_failure(result: GhAuthResult) -> tuple[str, int, str]:
     return f"{remedy}{detail}{evidence}", 3, "ApiError"
 
 
-def assert_gh_authenticated(*, rest_only: bool = False, hostname: str = "") -> None:
+def assert_gh_authenticated(*, rest_only: bool = False) -> None:
     """Ensure GitHub CLI can authenticate. Raises SystemExit if not.
 
     Quota refusals and transient transport failures (5xx, timeouts) exit 3
@@ -993,9 +972,8 @@ def assert_gh_authenticated(*, rest_only: bool = False, hostname: str = "") -> N
             because repository REST was measured as served (issue #5693). Every
             other refusal still exits, and callers that use GraphQL must leave
             this ``False``.
-        hostname: Check credentials for this host and confirm over REST.
     """
-    result = _check_host_auth(hostname) if hostname else check_gh_auth()
+    result = check_gh_auth()
     if result.status is GhAuthStatus.AUTHENTICATED:
         return
     if rest_only and result.status is GhAuthStatus.GRAPHQL_BLOCKED:

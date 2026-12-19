@@ -8,22 +8,25 @@ configuration, 3 service or verification failure, 4 authentication or permission
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 from typing import TypeGuard
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from code_scanning_transport import run_gh
 from github_core.api import (
+    GhAuthResult,
     GhAuthStatus,
-    assert_gh_authenticated,
     classify_gh_failure_text,
+    describe_gh_auth_failure,
     is_auth_failure_text,
     is_rate_limit_refusal,
     resolve_repo_params,
     sanitize_failure_detail,
 )
-from github_core.gh_client import GhCliClient, GhCliTimeoutError
 from github_core.output import add_output_format_arg, write_skill_error, write_skill_output
 
 REASONS = ("false positive", "won't fix", "used in tests", "mitigated")
@@ -34,6 +37,55 @@ UNVERIFIED_DISMISSAL = (
     "GitHub did not confirm the requested dismissal. Read the alert before retrying."
 )
 INVALID_STATE = "The alert must be open unless the requested dismissal is already recorded."
+
+
+def host_status_ok() -> bool:
+    try:
+        status = run_gh(["gh", "auth", "status", "--hostname", HOSTNAME], errors="replace")
+    except TimeoutError:
+        return False
+    return status.returncode == 0
+
+
+def check_host_auth() -> GhAuthResult:
+    """Check credentials using GitHub.com for both probes.
+
+    Returns:
+        The credential preflight result for the pinned host.
+    """
+    try:
+        if host_status_ok():
+            return GhAuthResult(GhAuthStatus.AUTHENTICATED)
+        result = run_gh(["gh", "api", "user", "--hostname", HOSTNAME], errors="replace")
+    except FileNotFoundError:
+        return GhAuthResult(GhAuthStatus.MISSING_GH)
+    except TimeoutError:
+        return GhAuthResult(GhAuthStatus.TRANSIENT_ERROR)
+
+    if result.returncode == 0:
+        return GhAuthResult(GhAuthStatus.AUTHENTICATED)
+    detail = f"{result.stdout}\n{result.stderr}"
+    return GhAuthResult(classify_gh_failure_text(detail), sanitize_failure_detail(detail))
+
+
+def request_alert(endpoint: str, payload: dict[str, str] | None = None) -> dict | list:
+    """Read or update the exact alert on GitHub.com.
+
+    Returns:
+        The parsed response body for validation by the caller.
+
+    Raises:
+        RuntimeError: GitHub refused the requested operation.
+    """
+    args = ["gh", "api", "--hostname", HOSTNAME, endpoint]
+    if payload is None:
+        result = run_gh(args)
+    else:
+        result = run_gh([*args, "-X", "PATCH", "--input", "-"], input_text=json.dumps(payload))
+    if result.returncode != 0:
+        message = result.stderr.strip() or "GitHub request failed without an error message."
+        raise RuntimeError(message)
+    return json.loads(result.stdout)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -63,8 +115,7 @@ def is_target_alert(response: dict | list, number: int) -> TypeGuard[dict]:
 
 
 def dismiss_alert(endpoint: str, number: int, payload: dict[str, str], *, dry_run: bool) -> str:
-    client = GhCliClient(hostname=HOSTNAME)
-    alert = client.rest_get(endpoint)
+    alert = request_alert(endpoint)
     if not is_target_alert(alert, number):
         raise ValueError(INVALID_TARGET)
     if all(alert.get(key) == value for key, value in payload.items()):
@@ -74,7 +125,7 @@ def dismiss_alert(endpoint: str, number: int, payload: dict[str, str], *, dry_ru
     if dry_run:
         return "would_dismiss"
 
-    updated = client.rest_patch(endpoint, payload)
+    updated = request_alert(endpoint, payload)
     if not is_target_alert(updated, number) or any(
         updated.get(key) != value for key, value in payload.items()
     ):
@@ -130,12 +181,16 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     repo = resolve_repo_params(args.owner, args.repo)
-    assert_gh_authenticated(rest_only=True, hostname=HOSTNAME)
+    auth = check_host_auth()
+    if not auth.is_authenticated:
+        message, code, category = describe_gh_auth_failure(auth)
+        write_skill_error(message, code, error_type=category, output_format=output_format)
+        return code
     endpoint = f"repos/{repo.owner}/{repo.repo}/code-scanning/alerts/{number}"
     payload = {"state": "dismissed", "dismissed_reason": args.reason, "dismissed_comment": comment}
     try:
         outcome = dismiss_alert(endpoint, number, payload, dry_run=args.dry_run)
-    except (OSError, RuntimeError, GhCliTimeoutError, ValueError) as exc:
+    except (OSError, RuntimeError, ValueError) as exc:
         return report_request_failure(str(exc), output_format)
 
     if outcome == "state_conflict":

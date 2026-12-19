@@ -8,7 +8,7 @@ from unittest.mock import Mock, call, patch
 
 import dismiss_code_scanning_alert as command
 import pytest
-from github_core import api, gh_client
+from github_core.api import GhAuthResult, GhAuthStatus
 
 ENDPOINT = "repos/example/project/code-scanning/alerts/200"
 COMMENT = "The reported value is a list of source paths."
@@ -29,10 +29,21 @@ class TestDismissCodeScanningAlert(TestCase):
         self.github = Mock()
         self.github.rest_get.return_value = {"number": 200, "state": "open"}
         self.github.rest_patch.return_value = {"number": 200, **PAYLOAD}
-        self.auth = self.enterContext(patch.object(command, "assert_gh_authenticated"))
-        self.client_factory = self.enterContext(
-            patch.object(command, "GhCliClient", return_value=self.github)
+        self.real_auth = command.check_host_auth
+        self.real_request = command.request_alert
+        self.auth = self.enterContext(
+            patch.object(
+                command, "check_host_auth", return_value=GhAuthResult(GhAuthStatus.AUTHENTICATED)
+            )
         )
+        self.request = self.enterContext(
+            patch.object(command, "request_alert", side_effect=self.request_mock)
+        )
+
+    def request_mock(self, endpoint, payload=None):
+        if payload is None:
+            return self.github.rest_get(endpoint)
+        return self.github.rest_patch(endpoint, payload)
 
     @staticmethod
     def run_command(*flags, comment=COMMENT, number="200", owner="example", repo="project"):
@@ -60,7 +71,6 @@ class TestDismissCodeScanningAlert(TestCase):
     def test_dry_run_reads_exact_alert_without_updating(self):
         status, result = self.run_command("--dry-run")
         assert_equal(status, 0)
-        self.client_factory.assert_called_once_with(hostname="github.com")
         self.github.rest_get.assert_called_once_with(ENDPOINT)
         self.github.rest_patch.assert_not_called()
         assert_equal(result["Data"]["outcome"], "would_dismiss")
@@ -73,10 +83,10 @@ class TestDismissCodeScanningAlert(TestCase):
         assert_equal(result["Data"]["outcome"], "dismissed")
 
     def test_get_and_patch_use_the_pinned_hostname(self):
-        self.client_factory.side_effect = gh_client.GhCliClient
+        self.request.side_effect = self.real_request
         get_result = Mock(returncode=0, stdout=json.dumps({"number": 200, "state": "open"}))
         patch_result = Mock(returncode=0, stdout=json.dumps({"number": 200, **PAYLOAD}))
-        with patch.object(gh_client, "_run", side_effect=[get_result, patch_result]) as run:
+        with patch.object(command, "run_gh", side_effect=[get_result, patch_result]) as run:
             status, _ = self.run_command()
         assert_equal(status, 0)
         target = ["gh", "api", "--hostname", "github.com", ENDPOINT]
@@ -84,22 +94,22 @@ class TestDismissCodeScanningAlert(TestCase):
             run.call_args_list,
             [
                 call(target),
-                call([*target, "-X", "PATCH", "--input", "-"], stdin=json.dumps(PAYLOAD)),
+                call([*target, "-X", "PATCH", "--input", "-"], input_text=json.dumps(PAYLOAD)),
             ],
         )
 
     def test_auth_status_and_fallback_use_the_pinned_hostname(self):
-        self.auth.side_effect = api.assert_gh_authenticated
+        self.auth.side_effect = self.real_auth
         inconclusive = Mock(returncode=1, stdout="", stderr="Temporary service error")
         authenticated = Mock(returncode=0)
-        with patch.object(api, "_run_gh", side_effect=[inconclusive, authenticated]) as run:
+        with patch.object(command, "run_gh", side_effect=[inconclusive, authenticated]) as run:
             status, _ = self.run_command("--dry-run")
         assert_equal(status, 0)
         assert_equal(
             run.call_args_list,
             [
-                call(["auth", "status", "--hostname", "github.com"]),
-                call(["api", "user", "--hostname", "github.com"]),
+                call(["gh", "auth", "status", "--hostname", "github.com"], errors="replace"),
+                call(["gh", "api", "user", "--hostname", "github.com"], errors="replace"),
             ],
         )
 
@@ -162,7 +172,7 @@ class TestDismissCodeScanningAlert(TestCase):
             (RuntimeError("Forbidden (HTTP 403)"), 4),
             (RuntimeError("Unauthorized (HTTP 401)"), 4),
             (RuntimeError("API rate limit exceeded (HTTP 403)"), 3),
-            (command.GhCliTimeoutError("gh", 30), 3),
+            (TimeoutError("GitHub request timed out"), 3),
         ]
         for error, expected in cases:
             with self.subTest(error=error):
@@ -171,13 +181,13 @@ class TestDismissCodeScanningAlert(TestCase):
                 assert_equal(status, expected)
 
     def test_repository_policy_refusal_after_account_auth(self):
-        self.auth.side_effect = api.assert_gh_authenticated
+        self.auth.side_effect = self.real_auth
         inconclusive = Mock(returncode=1, stdout="", stderr="Temporary service error")
         authenticated = Mock(returncode=0)
         self.github.rest_get.side_effect = RuntimeError(
             "GitHub access is not enabled for this session. (HTTP 403)"
         )
-        with patch.object(api, "_run_gh", side_effect=[inconclusive, authenticated]):
+        with patch.object(command, "run_gh", side_effect=[inconclusive, authenticated]):
             status, result = self.run_command()
         assert_equal(status, 2)
         assert_equal(result["Error"]["Type"], "ApiError")
