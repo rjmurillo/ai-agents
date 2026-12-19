@@ -1,11 +1,31 @@
 # ADR-127 Decision 12. Ship pilot on Claude Code, 2026-12-19
 
+## Rollout decision (D22)
+
+**Keep the current `ship` driver and hold the P0 rewrites in #7592.** The
+execution brief for #7590 delegated this choice to the thread. The pilot
+covered `ship` and `push-pr`. PR #8232 retired standalone `push-pr`.
+
+Apply the provisional 30% bar to model-issued tool requests. A Codex
+`exec` request can produce several completed operations. The observed
+Claude Code reduction reaches 30% under the fixture's completion rule.
+Only two of the three human-format after runs completed the required
+scan, so the three-clean-run result remains unverified. Codex misses the
+bar at 27.78%. The two after commits differ. Copilot CLI was unmeasured.
+
+Decision 12 also calls for stopping if two of the first five gated changes
+end inconclusive. The pilot's repeated runs on one fixture do not establish
+that count. The earlier approval covered running the pilot. The verdict
+above uses the measured runs in [PR #8237](https://github.com/rjmurillo/ai-agents/pull/8237)
+and [PR #8163](https://github.com/rjmurillo/ai-agents/pull/8163).
+
+## Call measurement
+
 The median count of model tool calls for a clean `ship` run fell from 20
 to 14 on Claude Code. The reduction is 6/20 (30.0%). Decision 12 says to
 stop the rollout if the pilot cuts tool calls "by less than 30 percent".
-30.0% is not less than 30%, so the literal rule does not trip. The margin
-is zero, and three runs per arm cannot separate this result from a trip:
-the mean cut is 26.8% (18.67 to 13.67), and 23.2% if run after2 had
+The observed median sits on the threshold with zero margin. The mean cut
+is 26.8% (18.67 to 13.67), and 23.2% if run after2 had
 made the security scan it skipped. Claude Code issues one tool call
 per operation, so here the two Codex units give the same number.
 
@@ -13,8 +33,7 @@ The [2026-12-16 Codex report](adr-127-ship-pilot-verdict-2026-12-16.md)
 split by unit: 26 to 18 completed operations (30.77%) cleared the bar, and
 18 to 13 model tool calls (27.78%) missed it.
 
-The owner decides the rollout on #7590 (decision D22, named in the #7590
-comment that records the PR #8163 measures). This report adds the Claude Code numbers that PR #8132, the
+This report adds the Claude Code numbers that PR #8132, the
 2026-12-16 report, and PR #8232 recorded as NOT RUN.
 
 ## Five measures
