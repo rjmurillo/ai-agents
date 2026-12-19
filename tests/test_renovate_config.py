@@ -8,6 +8,7 @@ lockFileMaintenance off, so Renovate only bumped direct dependencies.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -120,3 +121,11 @@ def test_package_rules_keep_minimum_release_age(config: dict[str, Any]) -> None:
 
 def test_still_extends_recommended_preset(config: dict[str, Any]) -> None:
     assert "config:recommended" in config["extends"]
+
+
+def test_python_is_held_at_3_14(config: dict[str, Any]) -> None:
+    """Renovate must not propose Python 3.15 while the stack is 3.14 (PR #7796 failed CI)."""
+    rule = next(r for r in config["packageRules"] if r.get("matchDepNames") == ["python"])
+    pattern = re.compile(rule["allowedVersions"].strip("/"))
+    assert all(pattern.search(v) for v in ("3.14", "3.14.8", "3.14.11"))
+    assert not any(pattern.search(v) for v in ("3.15", "3.15.2", "3.140.0", "4.0"))
