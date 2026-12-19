@@ -31,12 +31,12 @@ decisions that keep that true live here:
   worker succeeds, each such worker prints the note, where the serial run
   prints it once.
 
-One write stays shared: several gates run ``git fetch`` on the base ref
-(``checks_common._refresh_remote_base``). ``fetches_in_turn`` gives the caller
-and each worker the lock from ``base_fetch_lock``, to serialize refreshes
-unless the lock times out. The caller sets its
-lock before the pool opens, so its first fetch holds the lock too. A run selected
-as serial before pool setup takes no lock.
+The pool puts one shared write in turn: several gates run ``git fetch`` on the
+base ref (``checks_common._refresh_remote_base``). ``fetches_in_turn`` gives the
+caller and each worker the lock from ``base_fetch_lock``, unless the lock times
+out. The caller sets its lock before the pool opens. A run selected as serial
+takes no lock. Each other path that two gates write has the lock or the atomic
+write of its tool: ``.project-toolkit/metrics/gate-latency-w8-shared-writes.md``.
 
 One order stays: the first fetch ends before a gate reads the base ref. One
 at a time, the first gate that fetches ends before the next gate starts.

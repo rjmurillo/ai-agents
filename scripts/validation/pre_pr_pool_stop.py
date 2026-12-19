@@ -45,6 +45,8 @@ _STOPPED_EXIT = 1
 STOP_GRACE_SECONDS = 10.0
 # How often the watch thread looks for a stop that SIGTERM began.
 _WATCH_SECONDS = 0.2
+#: pytest takes the root of its temp directories from this variable.
+PYTEST_ROOT_ENV = "PYTEST_DEBUG_TEMPROOT"
 
 
 class _Stop:
@@ -204,11 +206,35 @@ def watch_caller(directory: Path | None = None) -> None:
     _exit_now()
 
 
+def own_pytest_root(directory: Path) -> None:
+    """Give the pytest runs of this worker's gates a temp root that no other process shares.
+
+    With no root of its own, each pytest run of one user works in
+    ``pytest-of-<user>`` in the temp directory and replaces the
+    ``pytest-current`` link there with no lock. Two runs at the same time can
+    end one of them with ``FileNotFoundError`` and exit 1. Issue #7288 records
+    this failure for the nested runs of the mutation tests. Two workers can
+    run two gates that start pytest at the same time, and a failed gate blocks
+    the push. A probe on 2026-12-19 (pytest 9.2.0) started the pytest commands
+    of two gates 8 at a time: 1 of 200 runs ended that way, and 0 of 400 with
+    the variable set to a directory for each run.
+
+    The root is in the pool's directory, so it goes when the pool goes. pytest
+    does not make a root that is absent, so this function makes it. An OS
+    error here ends the start of the worker.
+    """
+    root = directory / f"pytest-{os.getpid()}"
+    root.mkdir(exist_ok=True)
+    os.environ[PYTEST_ROOT_ENV] = str(root)
+
+
 def start_worker(
     adopt: Callable[..., None] | None, state: WorkerArgs, directory: Path | None = None
 ) -> None:
     """Start the caller watch and adopt cached state in the fresh process."""
     os.environ["SKIP_AUTOFIX"] = "1"
+    if directory is not None:
+        own_pytest_root(directory)
     show_debug_records()
     if multiprocessing.parent_process() is not None:
         signal.signal(signal.SIGTERM, signal.SIG_DFL)

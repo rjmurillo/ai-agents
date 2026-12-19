@@ -225,6 +225,12 @@ def _leaves_a_thread(_repo_root: Path, args: argparse.Namespace) -> bool:
     return True
 
 
+def _starts_pytest(_repo_root: Path, args: argparse.Namespace) -> bool:
+    # One child pytest in ``args.pytest_dir``, where the test put a test file.
+    command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+    return run_subprocess(command, cwd=Path(args.pytest_dir))[0] == 0
+
+
 def _reads_what_the_worker_adopted(_repo_root: Path, _args: argparse.Namespace) -> bool:
     return ADOPTED == ["adopted"]
 
@@ -257,6 +263,7 @@ STANDARD_ERROR_WITH_FIELDS = 19
 READS_MARKER_POLICY = 20
 COMPLAINS_THEN_DIES = 21
 LEAVES_A_THREAD = 22
+STARTS_PYTEST = 23
 
 GATES = (
     SimpleNamespace(run=_passes),
@@ -282,6 +289,7 @@ GATES = (
     SimpleNamespace(run=_reads_marker_policy),
     SimpleNamespace(run=_complains_then_dies),
     SimpleNamespace(run=_leaves_a_thread),
+    SimpleNamespace(run=_starts_pytest),
 )
 
 REGISTRY = (__name__, "GATES")

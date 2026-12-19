@@ -98,7 +98,11 @@ For a branch name with a slash, it compares the cached ref with
 An initial failure prints a retry note without remote details. Gates that
 require the base check it again. Worker-mode fetches share a lock
 (`scripts/validation/base_fetch_lock.py`). After a 30 s wait, a fetch
-can run without the lock and prints a note.
+can run without the lock and prints a note. Each worker sets
+`PYTEST_DEBUG_TEMPROOT` to a directory of its own in the pool directory, so
+two gates that start pytest in two workers share no `pytest-current` link.
+The record of each path that the pooled gates write, with its lock or atomic
+write, is `.project-toolkit/metrics/gate-latency-w8-shared-writes.md`.
 The pre-push `pre-pr-validation` job passes `--jobs 8`; the paired measurement
 of that hook is `.project-toolkit/metrics/gate-latency-w8.md`.
 
