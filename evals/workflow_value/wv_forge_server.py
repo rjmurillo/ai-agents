@@ -17,7 +17,8 @@ When `serve` ends, no call outlives it. It stops accepting, waits `DRAIN_SECONDS
 processes in flight, then kills and reaps the rest (`forge.runner.Live`), and only then deletes
 the folder. A call that was still running could write `state/` after the observer read it. The
 server counts its calls by outcome in `ForgePlan.tally` and prints one line to standard error
-at the end when a call was refused, failed, or killed.
+at the end when a call was refused, failed, or killed. `plan` makes the `Live` and the `Tally`
+of each plan, so a plan is a tuple of its folder, its sandbox, and these two live objects.
 """
 
 from __future__ import annotations
@@ -29,9 +30,8 @@ import sys
 import tempfile
 import threading
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from . import wv_forge_entry, wv_jail, wv_relay
 from .forge import gh_client, gh_stub_store, proc, supervise
@@ -109,19 +109,19 @@ class Tally:
             )
 
 
-@dataclass(frozen=True)
-class ForgePlan:
+class ForgePlan(NamedTuple):
     """What one run's forge server needs: its folder, the sandbox, and the check jail binds.
 
-    `calls` holds the entry processes in flight, and `tally` counts the calls by outcome.
+    `calls` holds the entry processes in flight, and `tally` counts the calls by outcome. Both are
+    mutable objects that `plan` makes new for each plan. Compare plans by identity, not by value.
     """
 
     folder: Path
     root: Path
     python: str
     binds: tuple[Path, ...]
-    calls: Live = field(default_factory=Live, compare=False, repr=False)
-    tally: Tally = field(default_factory=Tally, compare=False, repr=False)
+    calls: Live
+    tally: Tally
 
 
 def plan(root: Path, python: str, binds: list[Path]) -> ForgePlan:
@@ -130,7 +130,9 @@ def plan(root: Path, python: str, binds: list[Path]) -> ForgePlan:
     Returns:
         The plan. `serve` opens the socket and deletes the folder.
     """
-    return ForgePlan(Path(tempfile.mkdtemp(prefix="wv-forge-")), root, python, tuple(binds))
+    return ForgePlan(
+        Path(tempfile.mkdtemp(prefix="wv-forge-")), root, python, tuple(binds), Live(), Tally()
+    )
 
 
 def discard(forge: ForgePlan) -> None:

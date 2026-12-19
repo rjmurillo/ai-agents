@@ -236,13 +236,27 @@ def test_a_failure_of_the_entry_process_gives_a_marked_reply(
 ) -> None:
     done = proc.CommandResult(["x"], 1, "", "boom")
     monkeypatch.setattr(proc, "run_live", lambda *_a, **_k: done)
-    plan = wv_forge_server.ForgePlan(tmp_path, tmp_path / "root", sys.executable, ())
+    plan = wv_forge_server.ForgePlan(
+        tmp_path,
+        tmp_path / "root",
+        sys.executable,
+        (),
+        wv_forge_server.Live(),
+        wv_forge_server.Tally(),
+    )
     reply = wv_forge_server.run_call(plan, "{}")
     verify_equal(reply[wv_forge_server.SERVER_ERROR], expected=True)
 
 
 def test_a_call_after_the_server_closed_its_calls_gives_a_marked_reply(tmp_path: Path) -> None:
-    plan = wv_forge_server.ForgePlan(tmp_path, tmp_path / "root", sys.executable, ())
+    plan = wv_forge_server.ForgePlan(
+        tmp_path,
+        tmp_path / "root",
+        sys.executable,
+        (),
+        wv_forge_server.Live(),
+        wv_forge_server.Tally(),
+    )
     plan.calls.close(0.0)
     reply = wv_forge_server.run_call(plan, "{}")
     verify("is stopping" in str(reply["stderr"]), str(reply))

@@ -25,7 +25,14 @@ from tests.require_support import require_equal as verify_equal
 
 
 def _forge(tmp_path: Path) -> wv_forge_server.ForgePlan:
-    return wv_forge_server.ForgePlan(tmp_path, tmp_path / "root", sys.executable, ())
+    return wv_forge_server.ForgePlan(
+        tmp_path,
+        tmp_path / "root",
+        sys.executable,
+        (),
+        wv_forge_server.Live(),
+        wv_forge_server.Tally(),
+    )
 
 
 def _fake_run(monkeypatch: pytest.MonkeyPatch, *, code: int, out: str = "", err: str = "") -> None:

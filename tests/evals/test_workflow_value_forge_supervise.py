@@ -192,7 +192,9 @@ def test_children_lists_a_child_of_this_process_and_no_other(tmp_path: Path) -> 
 
 
 def test_the_server_starts_each_call_under_the_supervisor(tmp_path: Path) -> None:
-    forge = wv_forge_server.ForgePlan(tmp_path, tmp_path / "root", "/py", ())
+    forge = wv_forge_server.ForgePlan(
+        tmp_path, tmp_path / "root", "/py", (), wv_forge_server.Live(), wv_forge_server.Tally()
+    )
     argv = wv_forge_server.entry_argv(forge, wv_forge_entry.CHECK_FLAG)
     verify_equal(argv[:4], ["/py", "-I", "-c", supervise.SUPERVISOR])
     dashes = argv.index("--")
@@ -204,7 +206,9 @@ def test_the_server_starts_each_call_under_the_supervisor(tmp_path: Path) -> Non
 def test_a_real_check_call_runs_under_the_supervisor_and_answers(tmp_path: Path) -> None:
     root = tmp_path / "root"
     root.mkdir()
-    forge = wv_forge_server.ForgePlan(tmp_path, root, sys.executable, ())
+    forge = wv_forge_server.ForgePlan(
+        tmp_path, root, sys.executable, (), wv_forge_server.Live(), wv_forge_server.Tally()
+    )
     env = {
         "PATH": os.environ["PATH"],
         "LANG": "C.UTF-8",
