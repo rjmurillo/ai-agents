@@ -40,3 +40,12 @@ The full test sweep after Round 2 failed `tests/validation/test_check_adr_lifecy
 ## Pointer correction
 
 A code review on 2026-12-18 found that the **Amended by** bullet named ADR-131 Amendment 2026-12-17 as the record that retires `push-pr`. The retirement decision is in the ADR-064 amendment record of 2026-12-18. ADR-131 holds the routing evidence. The bullet now says that. No decision text changed, ADR-064 stays at 500 lines, so no new round ran.
+
+## Owner confirmation of the stub, 2026-12-18
+
+The owner confirmed stub option A in decision D24 (`789fd19bbc`). A `/review` correctness reviewer on 2026-12-18 found that Decision 1 of the amendment record and `SPEC-ship-driver.md` still said only that the agent chose option A. Each now adds one dated sentence: "The owner then confirmed option A in decision D24 on 2026-12-18 (`789fd19bbc`)." The earlier sentence stays as history. Claims ledger row 32 records the evidence. No decision changes: option A stands.
+
+| Reviewer | Vote | Evidence or limit |
+|---|---|---|
+| architect | Accept | D24 fields match ledger row 32; ADR-131 says the same; no decision changes. |
+| critic | Accept with changes | Every claim verified; 32 ledger rows. Flagged `SPEC-ship-driver.md:21` ("No owner ruled on this"); that line belongs to the branch decision, not the stub, so no change. Asked that this note not cite review rounds the repository cannot show; applied. |

@@ -19,7 +19,8 @@ merged on 2026-12-18 as `d2a0c27fe5`, which meets the condition.
    This amendment takes stub option A of `.project-toolkit/specs/SPEC-ship-driver.md`,
    delete outright, as the implementation of D20 Option B. The #7581 body says to
    track deletion without a stub. Richard did not rule on the stub separately;
-   the agent that shipped #7587 chose option A.
+   the agent that shipped #7587 chose option A. The owner then confirmed
+   option A in decision D24 on 2026-12-18 (`789fd19bbc`).
 2. The earlier text of this record stays as history. Lines that name
    `push-pr` as a converted skill (Context and Decision), as one of
    two skills that push and open pull requests (Implementation Outcome item 5),
