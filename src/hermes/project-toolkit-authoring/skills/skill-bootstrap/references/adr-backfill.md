@@ -11,7 +11,7 @@ A request for backfill without write permission grants proposals only. Approval 
 
 ## Find and present decisions
 
-Set `SKILL_ROOT` to the absolute directory containing the loaded `SKILL.md` and run from the target repository root. This locates the bundled scripts in every shipped plugin, including Hermes. On PowerShell use `python` with `$env:SKILL_ROOT` set to the same directory.
+Set `SKILL_ROOT` to the absolute directory containing the loaded `SKILL.md` and run from the target repository root. This locates the bundled scripts in every shipped plugin, including Hermes. In PowerShell, set `$env:SKILL_ROOT` to that directory and substitute `python` and `$env:SKILL_ROOT` for `python3` and `$SKILL_ROOT` in the commands.
 
 ```bash
 python3 "$SKILL_ROOT/scripts/bootstrap_adr.py" scan --repo . --out "<new report path outside the repository>"
@@ -25,12 +25,17 @@ Before the first write, confirm Phase 1 captured a boundary snapshot. If the lau
 
 ```bash
 python3 "$SKILL_ROOT/scripts/bootstrap_adr.py" locate --repo .
-python3 "$SKILL_ROOT/scripts/bootstrap_adr.py" draft --scan "<scan report path>" --id "<accepted ID>" --out "<authorized ADR folder>" --status Proposed
 ```
 
 Run `locate` before requesting folder authorization. Use an existing folder listed with `draft_target: true` and confirm that it belongs to the target repository. A `primary` folder is a suggestion. If there are several eligible folders, the user selects the destination. If there is no eligible folder or the permission is missing, stop at proposals. If an `--also-allow` grant would cover the ADR folder or any of its contents, resolve that overlap before drafting so verification can enforce create-only writes there.
 
-Show the candidates and obtain approval for specific IDs before running `draft`. Pass each approved ID once using the report the user reviewed. The script takes the next number at write time and quotes the source in the draft. Skip every declined or unapproved ID. If a draft fails, report the error and whether a file was written. Stop drafting on a collision and keep any written file in the verification scope. Use a fresh scan before resuming so it can suppress decisions already recorded in a draft.
+Show the candidates and obtain approval for specific IDs before drafting. Pass each approved ID once using the report the user reviewed. Skip every declined or unapproved ID.
+
+```bash
+python3 "$SKILL_ROOT/scripts/bootstrap_adr.py" draft --scan "<scan report path>" --id "<accepted ID>" --out "<authorized ADR folder>" --status Proposed
+```
+
+The script takes the next number at write time and quotes the source in the draft. If a draft fails, report the error and whether a file was written. Stop drafting on a collision and keep any written file in the verification scope. Use a fresh scan before resuming so it can suppress decisions already recorded in a draft.
 
 ## Verify the boundary
 
