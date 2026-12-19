@@ -1,0 +1,59 @@
+# Factory threads and standing rulings
+
+This file lists the live factory threads in `rjmurillo/ai-agents` and where each
+one's canonical instructions live. It also records the standing rulings that the
+factory threads follow. Before this file, those rulings lived only in thread
+history.
+
+Prime directive (Richard, 2026-12-18): everything in the factory is code.
+Everything is checked in, versioned, monitored, and measured. If it is not
+checked in, it does not run.
+
+All threads run in the `richard-work` environment
+(`fd1091de-31c6-4c0c-a9ad-aae3ac750b40`), project `ai-agents`
+(`7060a95c-73e3-4abb-864a-2a55212cf633`).
+
+## Live threads
+
+| Thread | Thread id | Canonical instructions | Runs as |
+|---|---|---|---|
+| Friction judge | `mcp:9cf6f4d3-e86d-473f-b690-a85171d44b96` | [`.project-toolkit/operations/friction-judge/`](../operations/friction-judge/README.md) | T3 scheduled task "Friction judge cycle" (`scheduled-task:cd54e938-f136-4b01-abc7-b45eaba0b8e6`), every 6 hours, fresh session per run. That task posts to thread `thread:project:7060a95c-73e3-4abb-864a-2a55212cf633:31d3cda4-8fd5-4e77-a4e3-b1b2b8ab8c06`. The weekly queue-health task (`scheduled-task:4ce8c29e-5ff5-4e9f-bb98-f9e5efcac1bd`, Fridays 09:00) posts to `mcp:9cf6f4d3-...`. |
+| Self-improvement loop | `mcp:c21f22db-ab12-426b-ba62-a1cf2ed57493` | [`.project-toolkit/factory/improvement-loop/`](improvement-loop/blueprint.yaml) | T3 scheduled task "Factory improvement loop cycle" (`scheduled-task:e6fecd69-627f-4dcd-bdeb-34fb9f1f4b33`), every 4 hours, bound to this thread. |
+| v0.7.0 gap closure orchestrator | `mcp:launch:31a6718b1db29e5158d0dca4179323eb13464b7b698b6a37930694a2bb0d4f68` | Not checked in. Its charter is its launch brief in thread history ("v0.7.0 gap closure orchestrator: LLM Council plan W1-W9"). | Interactive thread. |
+| Dispatcher | Task thread made by its first run | [`.project-toolkit/factory/dispatcher/`](dispatcher/dispatcher.md) | T3 scheduled task "Factory issue dispatcher cycle", every 30 minutes, observe-only until cutover. Task id and cutover: [dispatcher README](dispatcher/README.md). June's local job runs the same body until she checks the first clean T3 cycle. |
+
+Thread ids and task ids above were read from T3 on 2026-12-19.
+
+## Standing rulings
+
+Each ruling binds every factory thread and every worker those threads start.
+
+### Queue governor (Richard, 2026-12-18)
+
+- Every issue gets a milestone at intake.
+- An issue goes to v0.7.0 only when it passes the necessity test. Otherwise it
+  goes to Future.
+- The friction judge owns the queue at zero unmilestoned issues.
+- The judge posts a weekly queue-health line.
+
+### Queue burn order (Richard, 2026-12-18)
+
+- Work milestones in order: v0.7.0, then Future.
+- Inside a milestone, work `priority:P0`, then `P1`, `P2`, `P3`, then
+  unlabeled. Inside a tier, oldest issue first.
+- Priority is the only sort key. Cost aligns to priority: the friction judge
+  sets the priority labels on friction issues from measured cost, so nobody
+  re-ranks a tier by cost.
+
+### Lights-out escalation (Richard, 2026-12-17)
+
+- Escalate to Richard only when a thread is truly stuck with no self-unblock
+  left, or the decision is irreversible.
+- Never surface attestation asks, keyring unlocks, or reversible config
+  decisions. Decide reversible choices in the thread and record them.
+
+### Native dependency facilities (Richard, 2026-12-17)
+
+- Blockers and prerequisites use GitHub's native facilities: issue
+  dependencies (blocked-by), sub-issues, and labels.
+- Never express a blocker or prerequisite in prose only or in a marker comment.
