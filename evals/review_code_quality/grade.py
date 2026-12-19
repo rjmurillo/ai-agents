@@ -88,6 +88,7 @@ def load(manifest_bytes: bytes) -> Manifest:
 
 
 def grade_one(response: str, task: ReviewCase) -> tuple[Result, dict[str, JsonValue]]:
+    response = response.replace("\r\n", "\n").replace("\r", "\n")
     verdicts = extract_verdicts(response)
     if not verdicts or verdicts[-1] in {"UNKNOWN", "DID_NOT_RUN"}:
         return "UNVERIFIED", {"reason": "No usable final verdict"}

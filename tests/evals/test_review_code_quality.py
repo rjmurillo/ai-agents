@@ -121,6 +121,20 @@ def test_replay_rejects_unverified_replies(tmp_path: Path, monkeypatch: pytest.M
             pytest.fail(f"Unverified reply produced a score: {arm}")
 
 
+def test_fenced_evidence_is_ignored_for_all_newlines(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    replay = ReplayRun(tmp_path, monkeypatch)
+    for arm, newline in (("lf", "\n"), ("crlf", "\r\n"), ("cr", "\r")):
+        replay.run("prepare", arm)
+        folder = tmp_path / arm
+        reply = newline.join(("```json", '{"owner":"fee policy"}', "```", "Verdict: PASS", ""))
+        (folder / "case.output.md").write_bytes(reply.encode("utf-8"))
+        replay.run("receipt", arm)
+        if json.loads((folder / "results.json").read_bytes()) != {"case": False}:
+            pytest.fail(f"Fenced JSON incorrectly counted as evidence with {arm} line endings")
+
+
 def test_replay_rejects_changed_inputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     replay = ReplayRun(tmp_path, monkeypatch)
     for arm, path, error in (
