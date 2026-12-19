@@ -19,7 +19,7 @@ NOT RUN.
 | Clean ship calls | Before 21, 15, 20. After 14, 12, 15. Medians 20 and 14 model tool calls. All six runs pushed the marker SHA, opened stub PR 42, discharged the deferred pipeline check, and reported `RESULT: SHIPPED`. |
 | Eval scores | Not rerun here. PR #8232 recorded 0.882 before (baseline, main `2d3436367e` tree) and 0.921 after (`2026-12-18-candidate`), pass rate 0.882 to 0.914, 93 runs per pass. |
 | Driver stops | Zero `STOP:` lines in each of the seven runs. |
-| Peak script stdout | In all three after runs, `ship_pr.py` publish printed the most: 16 lines, 503 bytes (human format). Every before driver call got JSON output: peak 1 line, 740 bytes (`ship_pr.py` publish in before3). JSON publish on the after tree printed 660 bytes on one line. |
+| Peak script stdout | In all three after runs, `ship_pr.py` publish printed the most: 16 lines, 503 bytes (human format). The before `SKILL.md` names no `--output-format`, and its scripts print JSON when stdout is not a terminal (`_ship_common.py:142` at `9c7bf6f043`). So every before driver call got JSON output: peak 1 line, 740 bytes (`ship_pr.py` publish in before3). JSON publish on the after tree printed 660 bytes on one line. |
 | Output format | On the after tree, human (after1) and JSON (json1) each had 0 misreads in 6 driver transitions. Tokens per call are in the table below. |
 
 ## Live runs
