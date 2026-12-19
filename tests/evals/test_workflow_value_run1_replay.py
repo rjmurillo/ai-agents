@@ -17,7 +17,7 @@ holds the judged reading of the experiment, so the test compares it with the adv
 values (`judged_costs`, `advisory`) of the current evidence. The golden `aa` and `dollars`
 parts and the part files were built from the judged reading. The part files cannot be
 rebuilt byte for byte, so the test pins the bytes of the committed files (ADR-132 lines
-322 to 324: runs 1 and 2 stay as prior runs with their bytes unchanged).
+323 to 325: runs 1 and 2 stay as prior runs with their bytes unchanged).
 """
 
 from __future__ import annotations
