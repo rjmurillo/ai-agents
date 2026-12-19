@@ -113,6 +113,7 @@ config:
     - .github/workflows/**
     - .project-toolkit/architecture/**
     - .claude/settings.json
+    # The path gate exempts only the director charter from this pattern.
     - .project-toolkit/factory/**
     - scripts/factory/**
     - tests/factory/**

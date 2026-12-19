@@ -97,6 +97,8 @@ class GitResult(NamedTuple):
 
 
 GLOB_TOKENS = (("**/", "(?:.*/)?"), ("**", ".*"), ("*", "[^/]*"), ("?", "[^/]"))
+FACTORY_TREE = ".project-toolkit/factory/**"
+DIRECTOR_CHARTER = ".project-toolkit/factory/director.md"
 
 
 def glob_to_regex(pattern: str) -> re.Pattern[str]:
@@ -123,7 +125,13 @@ def match_protected(path: str, patterns: Sequence[str]) -> str | None:
     """
     normalized = path.removeprefix("./")
     return next(
-        (pattern for pattern in patterns if glob_to_regex(pattern).fullmatch(normalized)), None
+        (
+            pattern
+            for pattern in patterns
+            if (normalized, pattern) != (DIRECTOR_CHARTER, FACTORY_TREE)
+            and glob_to_regex(pattern).fullmatch(normalized)
+        ),
+        None,
     )
 
 
