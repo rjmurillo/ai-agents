@@ -52,7 +52,7 @@
   "seed": "skill-bootstrap",
   "sel_ratio": "0.8",
   "split_fingerprint": "b03aa87496ff7dfd68cafc9502de2289fc0337ded1d38b9c2d4c2035524656ed",
-  "corpus_sha256": "15885a489696385d2e4801cfbc1f7a87c00475a6164222c73d776535b0e61a2b",
+  "corpus_sha256": "b210800774868f195e557c12ea6bc81fbdd9fff42b3eb928eef22ecb606364d0",
   "sel_budget": 3,
   "tasks": {
     "S1": {
