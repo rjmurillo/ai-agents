@@ -44,7 +44,8 @@ The state record holds four things:
    with no `abandoned_at` stays skipped, with the reason "abandon time
    unknown", because the runner cannot prove the body changed. A `stalled`
    entry frees the slot; the body does not skip a stalled issue.
-3. Skipped issues, each with its reason.
+3. Skipped issues, each with its reason. The T3 ledger groups the issue numbers
+   by reason to fit one cycle's results in the state comment.
 4. Failures: the source (`gh` or `t3`), the time, and the error line.
 
 Every write replaces the whole record in one atomic step, so a reader never
@@ -159,8 +160,16 @@ How the ledger meets the contract:
   serializes runner writes. The cutover
   procedure stops runner writes before June edits the record.
 - **Size bound.** GitHub caps a comment body at 65,536 characters. `skipped`
-  holds only the latest cycle's skips; each cycle replaces it. `failures` keeps
-  the 20 newest entries. `finished` keeps every `abandoned` entry and any
+  holds only the latest cycle's skips. Serialize it as a compact JSON array
+  with one group per reason, for example
+  `[{"reason":"already merged","issues":[41,53]}]`. Include each skipped issue
+  number once, with the reason that excluded it. Use the fixed reasons from
+  the queue rules and omit titles, free-form detail, and links from this
+  array. The verified PR link remains in the matching current or archived
+  `finished` entry. With this format the issue numbers still fit when both
+  milestone reads approach their caps. Accept older per-issue lists on read
+  and compact them on write. `failures` keeps the 20 newest entries.
+  `finished` keeps every `abandoned` entry and any
   `merged` entry whose issue is open or whose closure cannot be confirmed.
   It keeps `merged` entries for confirmed closed issues for 14 days. If the
   new body is still over 60,000 characters, the runner drops `merged` entries
@@ -282,7 +291,7 @@ It replaces the body's per-runner bindings with these:
 | T3 relay client `client.py call-tool --name <tool>` | The native T3 tools in the run's session: `t3_thread_read`, `t3_thread_send`, `t3_thread_launch`, `t3_thread_list` |
 | `gh` CLI working as rjmurillo | Same: `gh` on the workstation, logged in as `rjmurillo` |
 | `gh issue list ... --milestone <m> --state open` (body step 3) | The same command with `--limit 1000`. Without it `gh` returns only 30 issues, and Future held 188 open issues on 2026-12-19, so the oldest issues in a tier would never be seen. If the command returns 1000 rows, the list may be cut: record a `gh` failure and launch nothing that cycle. |
-| Queue skips (body step 3) | Read current and archived finished entries for the merge and abandon skips. Also skip any issue whose number has a verified `merged` entry, including merges that step 2 recorded in the current cycle. Record the skip with reason `already merged` and its PR link. A PR can merge while the issue stays open. |
+| Queue skips (body step 3) | Read current and archived finished entries for the merge and abandon skips. Also skip any issue whose number has a verified `merged` entry, including merges that step 2 recorded in the current cycle. Record the issue number under `already merged` in the compact skip list. The finished entry holds the PR link. A PR can merge while the issue stays open. |
 | Quota outage mode | Use the [quota outage state](#quota-outage-state) to track worker slots, canaries, and reports across live cycles. |
 | State file on June's VM | The state comment on issue #8236 (section State) |
 | "Report to the main chat" | The final message of the scheduled run, in the task's own thread. No report means the run ends with no message. |
@@ -351,7 +360,8 @@ Cutover steps:
      `abandoned_at` when known. Keep abandons with unknown time so the T3
      runner can continue to skip those issues. Archive retained history under
      the state size bound above if it does not fit in the current comment.
-   - Populate `skipped` with issue numbers and reasons. If the local runner
+   - Populate `skipped` with issue numbers grouped by reason in the compact
+     format above. If the local runner
      is in a quota outage, carry over its outage state, parked worker IDs,
      and any known canary run ID using the quota outage fields below.
    - Set `mode` to `live`, put June's name and time in `cutover`, and clear
