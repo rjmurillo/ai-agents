@@ -100,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     repo = resolve_repo_params(args.owner, args.repo)
-    assert_gh_authenticated(rest_only=True)
+    assert_gh_authenticated(rest_only=True, hostname=HOSTNAME)
     endpoint = f"repos/{repo.owner}/{repo.repo}/code-scanning/alerts/{number}"
     payload = {"state": "dismissed", "dismissed_reason": args.reason, "dismissed_comment": comment}
     try:

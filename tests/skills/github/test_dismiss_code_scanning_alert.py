@@ -8,7 +8,7 @@ from unittest.mock import Mock, call, patch
 
 import dismiss_code_scanning_alert as command
 import pytest
-from github_core import gh_client
+from github_core import api, gh_client
 
 ENDPOINT = "repos/example/project/code-scanning/alerts/200"
 COMMENT = "The reported value is a list of source paths."
@@ -85,6 +85,21 @@ class TestDismissCodeScanningAlert(TestCase):
             [
                 call(target),
                 call([*target, "-X", "PATCH", "--input", "-"], stdin=json.dumps(PAYLOAD)),
+            ],
+        )
+
+    def test_auth_status_and_fallback_use_the_pinned_hostname(self):
+        self.auth.side_effect = api.assert_gh_authenticated
+        inconclusive = Mock(returncode=1, stdout="", stderr="Temporary service error")
+        authenticated = Mock(returncode=0)
+        with patch.object(api, "_run_gh", side_effect=[inconclusive, authenticated]) as run:
+            status, _ = self.run_command("--dry-run")
+        require_equal(status, 0)
+        require_equal(
+            run.call_args_list,
+            [
+                call(["auth", "status", "--hostname", "github.com"]),
+                call(["api", "user", "--hostname", "github.com"]),
             ],
         )
 
