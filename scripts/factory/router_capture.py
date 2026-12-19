@@ -6,11 +6,23 @@ import argparse
 import json
 import re
 import sqlite3
-from collections import defaultdict
 from contextlib import closing
 from datetime import UTC, datetime
+from itertools import groupby
+from operator import itemgetter
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from scripts.factory.loop_core import JsonObject
+    from scripts.factory.router_types import (
+        Attempt,
+        Capture,
+        HeadReceipts,
+        PullLink,
+        Run,
+        SourceLink,
+    )
 
 RUNS = """
 SELECT r.run_id, r.thread_id, r.ordinal, r.provider, r.provider_instance_id, r.status,
@@ -73,33 +85,41 @@ ROUTES = {
 }
 
 
+ROLE_PREFIXES = {
+    "worker": ("factory: issue ", "factory worker:", "worker:"),
+    "judge": ("factory friction judge:", "friction judge cycle", "judge:"),
+    "loop": (
+        "factory self-improvement loop:",
+        "factory improvement loop cycle",
+        "sol-loop round ",
+        "loop:",
+    ),
+    "orchestrator": ("orchestrator:",),
+    "verify": ("verify ", "verify:", "verification:"),
+}
+
+
 def task_class(title: str, schedule: str | None) -> str:
-    """Use role markers and scheduled task names as recorded by T3."""
+    """Use role markers and scheduled task names as recorded by T3.
+
+    Returns:
+        The first matching role or other for unclassified work.
+    """
     if schedule == "Factory issue dispatcher cycle":
         return "orchestrator"
-    title = (schedule or title).casefold()
-    if title.startswith(("factory: issue ", "factory worker:", "worker:")):
-        return "worker"
-    if title.startswith(("factory friction judge:", "friction judge cycle", "judge:")):
-        return "judge"
-    if title.startswith(
-        (
-            "factory self-improvement loop:",
-            "factory improvement loop cycle",
-            "sol-loop round ",
-            "loop:",
-        )
-    ):
-        return "loop"
-    if title.startswith("orchestrator:") or " orchestrator:" in title:
-        return "orchestrator"
-    if title.startswith(("verify ", "verify:", "verification:")):
-        return "verify"
-    return "other"
+    label = (schedule or title).casefold()
+    for role, prefixes in ROLE_PREFIXES.items():
+        if label.startswith(prefixes):
+            return role
+    return "orchestrator" if " orchestrator:" in label else "other"
 
 
 def route(selection: str | None) -> tuple[str | None, str | None]:
-    """Return the run's selected model and explicit effort, when recorded."""
+    """Read the run's selection.
+
+    Returns:
+        The selected model and explicit effort, with nulls for missing values.
+    """
     model_selection = json.loads(selection or "{}")
     options = model_selection.get("options") or []
     if isinstance(options, list):
@@ -108,10 +128,28 @@ def route(selection: str | None) -> tuple[str | None, str | None]:
     return model_selection.get("model"), effort if isinstance(effort, str) else None
 
 
-def head_receipts(
-    connection: sqlite3.Connection, run: dict[str, Any], before: str
-) -> dict[str, Any]:
-    """Extract exact merge actions and locally created heads without exporting tool text."""
+def merge_receipt(args: JsonObject, result: JsonObject) -> tuple[int, str] | None:
+    """Read a recorded forge merge action.
+
+    Returns:
+        The PR number and checked head of an immediate single-PR merge.
+    """
+    sha, number = args.get("expectedHeadSha"), result.get("number")
+    immediate = not (args.get("auto") or args.get("stack"))
+    matching_pr = args.get("number", number) == number
+    merged = result.get("state") == "merged" and result.get("repository") == "rjmurillo/ai-agents"
+    valid_sha = isinstance(sha, str) and bool(FULL_SHA.fullmatch(sha))
+    if not (immediate and matching_pr and merged and isinstance(number, int) and valid_sha):
+        return None
+    return number, cast("str", sha)
+
+
+def head_receipts(connection: sqlite3.Connection, run: Run, before: str) -> HeadReceipts:
+    """Reduce recorded tool actions to commit identifiers.
+
+    Returns:
+        Exact merge actions and locally created heads, with tool text omitted.
+    """
     start, end = run["started_at"], run["completed_at"]
     if not (
         start
@@ -126,30 +164,23 @@ def head_receipts(
     checked: set[str] = set()
     merges = {}
     for (payload_json,) in connection.execute(HEAD_EVIDENCE, (run["run_id"], before)):
-        item = json.loads(payload_json)
+        item = cast("JsonObject", json.loads(payload_json))
         args, result = item.get("input"), item.get("output")
         if isinstance(args, dict) and isinstance(result, dict):
-            sha, number = args.get("expectedHeadSha"), result.get("number")
-            if (
-                isinstance(sha, str)
-                and FULL_SHA.fullmatch(sha)
-                and isinstance(number, int)
-                and args.get("number", number) == number
-                and not args.get("auto")
-                and not args.get("stack")
-                and result.get("state") == "merged"
-                and result.get("repository") == "rjmurillo/ai-agents"
-            ):
+            receipt = merge_receipt(args, result)
+            if receipt is not None:
+                number, sha = receipt
                 merges[str(number)] = sha
-        if isinstance(args, str) and isinstance(result, str):
-            if "git commit" in args:
-                prefixes.update(
-                    match["sha"]
-                    for match in COMMIT_RESULT.finditer(result)
-                    if match["branch"] == run["branch"]
-                )
-            if re.search(r"\brev-parse\s+(?:--verify\s+)?HEAD\b", args):
-                checked.update(line for line in result.splitlines() if FULL_SHA.fullmatch(line))
+        if not isinstance(args, str) or not isinstance(result, str):
+            continue
+        if "git commit" in args:
+            prefixes.update(
+                match["sha"]
+                for match in COMMIT_RESULT.finditer(result)
+                if match["branch"] == run["branch"]
+            )
+        if re.search(r"\brev-parse\s+(?:--verify\s+)?HEAD\b", args):
+            checked.update(line for line in result.splitlines() if FULL_SHA.fullmatch(line))
     return {
         "merges": merges,
         "commits": sorted(
@@ -158,29 +189,65 @@ def head_receipts(
     }
 
 
-def capture(database: Path, project: str, since: str, before: str) -> dict[str, Any]:
-    """Read run evidence and private session windows in one SQLite snapshot."""
+def pull_links(payload: str | None, before: str) -> list[PullLink]:
+    """Read explicit ai-agents PR links from a thread snapshot.
+
+    Returns:
+        The links observed before the cutoff and their terminal timestamps.
+    """
+    links = cast("list[SourceLink]", json.loads(payload or "[]"))
+    return [
+        {
+            "number": link["number"],
+            "source": link["source"],
+            "linkedAt": link["linkedAt"],
+            "snapshot": {
+                "closedAt": snapshot.get("closedAt"),
+                "mergedAt": snapshot.get("mergedAt"),
+            },
+        }
+        for link in links
+        if link["host"] == "github.com"
+        and link["repository"].lower() == "rjmurillo/ai-agents"
+        and (link.get("linkedAt") or before) < before
+        for snapshot in [link.get("snapshot") or {}]
+    ]
+
+
+def capture(database: Path, project: str, since: str, before: str) -> Capture:
+    """Read the source fields in one read-only SQLite snapshot.
+
+    Returns:
+        Run evidence and private provider attempt windows for the selected project.
+    """
     args = {"project": project, "since": since, "before": before}
     with closing(sqlite3.connect(f"{database.resolve().as_uri()}?mode=ro", uri=True)) as connection:
         connection.row_factory = sqlite3.Row
         connection.execute("BEGIN")
         runs = []
         for record in connection.execute(RUNS, args):
-            run = dict(record)
-            run["task_class"] = task_class(run.pop("title"), run.pop("schedule"))
-            run["model"], run["effort"] = route(run.pop("selection"))
-            run["links"] = [
-                {field: link.get(field) for field in ("number", "source", "linkedAt", "snapshot")}
-                for link in json.loads(run["links"] or "[]")
-                if link.get("host") == "github.com"
-                and str(link.get("repository", "")).lower() == "rjmurillo/ai-agents"
-                and (link.get("linkedAt") or before) < before
-            ]
-            for link in run["links"]:
-                snapshot = link.get("snapshot") or {}
-                link["snapshot"] = {key: snapshot.get(key) for key in ("closedAt", "mergedAt")}
-            if run["completed_at"] and run["completed_at"] >= before:
-                run.update(status=None, completed_at=None, failure=None)
+            model, effort = route(record["selection"])
+            end = record["completed_at"]
+            later = end is not None and end >= before
+            run: Run = {
+                "run_id": record["run_id"],
+                "thread_id": record["thread_id"],
+                "ordinal": record["ordinal"],
+                "provider": record["provider"],
+                "provider_instance_id": record["provider_instance_id"],
+                "status": None if later else record["status"],
+                "requested_at": record["requested_at"],
+                "started_at": record["started_at"],
+                "completed_at": None if later else end,
+                "delivery": record["delivery"],
+                "branch": record["branch"],
+                "links": pull_links(record["links"], before),
+                "failure": None if later else record["failure"],
+                "task_class": task_class(record["title"], record["schedule"]),
+                "model": model,
+                "effort": effort,
+                "head_receipts": {},
+            }
             run["head_receipts"] = head_receipts(connection, run, before)
             runs.append(run)
         attempts = attempt_windows(connection, {run["run_id"] for run in runs}, before)
@@ -195,43 +262,56 @@ def capture(database: Path, project: str, since: str, before: str) -> dict[str, 
 
 def attempt_windows(
     connection: sqlite3.Connection, run_ids: set[str], before: str
-) -> list[dict[str, Any]]:
-    """Flag overlapping windows even when the other attempt is outside this project."""
-    attempts = []
-    by_session = defaultdict(list)
-    for row in connection.execute(ATTEMPTS):
-        if row["session"] and row["started"] and row["started"] < before:
-            by_session[row["session"]].append(row)
-        if row["run_id"] in run_ids:
-            attempts.append(dict(row))
+) -> list[Attempt]:
+    """Compare native IDs against attempts in every local project.
+
+    Returns:
+        The selected runs' attempts with potentially ambiguous overlaps flagged.
+    """
+    rows = list(connection.execute(ATTEMPTS))
+    attempts = [
+        cast("Attempt", {**dict(row), "overlaps": False})
+        for row in rows
+        if row["run_id"] in run_ids
+    ]
+    live = sorted(
+        (row for row in rows if row["session"] and row["started"] and row["started"] < before),
+        key=itemgetter("session"),
+    )
+    by_session = {session: list(group) for session, group in groupby(live, itemgetter("session"))}
     for attempt in attempts:
         start, end = attempt["started"], attempt["ended"]
+        session = attempt["session"]
         attempt["overlaps"] = bool(
             start
             and end
+            and session
             and any(
                 other["attempt_id"] != attempt["attempt_id"]
                 and other["started"] < end
                 and start < (other["ended"] or before)
-                for other in by_session[attempt["session"]]
+                for other in by_session.get(session, ())
             )
         )
-    return sorted(attempts, key=lambda attempt: (attempt["run_id"], attempt["attempt_id"]))
+    return sorted(attempts, key=itemgetter("run_id", "attempt_id"))
 
 
 def utc_timestamp(value: str) -> str:
     """Normalize a timestamp into T3's millisecond UTC format.
 
+    Returns:
+        A millisecond-resolution UTC timestamp.
+
     Raises:
         argparse.ArgumentTypeError: If the timestamp is invalid or lacks an offset.
     """
     try:
-        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        if stamp.tzinfo is None:
-            msg = "timestamp requires a UTC offset"
-            raise ValueError(msg)
+        stamp = datetime.fromisoformat(value)
     except ValueError as error:
         raise argparse.ArgumentTypeError(str(error)) from error
+    if stamp.tzinfo is None:
+        msg = "timestamp requires a UTC offset"
+        raise argparse.ArgumentTypeError(msg)
     return stamp.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 

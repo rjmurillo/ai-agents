@@ -5,16 +5,29 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import closing
+from typing import TYPE_CHECKING, TypedDict, Unpack, cast
+
+if TYPE_CHECKING:
+    from scripts.factory.router_types import (
+        Attempt,
+        AttributedPR,
+        Capture,
+        HeadReceipts,
+        HubRow,
+        PullLink,
+        PullRequest,
+        Run,
+    )
 
 import pytest
 
 from scripts.factory.loop_config import load_blueprint
-from scripts.factory.loop_core import DEFAULT_BLUEPRINT
+from scripts.factory.loop_core import DEFAULT_BLUEPRINT, Json
 from scripts.factory.loop_ledger import parse_record, render_cycle_comment, validate_cycle_record
 from scripts.factory.router_capture import head_receipts, route, task_class
 from scripts.factory.router_hub import hub_queries
 from scripts.factory.router_report import dataset, terminal_prs
-from tests.factory.factory_helpers import record
+from tests.factory.factory_helpers import check_equal, check_true, record
 
 BEFORE = "2026-12-19T08:00:00.000Z"
 START = "2026-12-18T06:00:00.000Z"
@@ -25,8 +38,19 @@ RUN_ID = "run:thread:example:ordinal:1"
 HEAD = "a" * 40
 
 
-def _run(**overrides):
-    return {
+class _RunOverrides(TypedDict, total=False):
+    run_id: str
+    thread_id: str
+    started_at: str
+    completed_at: str
+    status: str
+    failure: str
+    head_receipts: HeadReceipts
+    links: list[PullLink]
+
+
+def _run(**overrides: Unpack[_RunOverrides]) -> Run:
+    run: Run = {
         "thread_id": "example",
         "run_id": RUN_ID,
         "ordinal": 1,
@@ -51,11 +75,11 @@ def _run(**overrides):
                 "snapshot": {"mergedAt": CLOSED, "closedAt": CLOSED},
             }
         ],
-        **overrides,
     }
+    return cast("Run", {**run, **overrides})
 
 
-def _github():
+def _github() -> PullRequest:
     return {
         "number": 123,
         "state": "merged",
@@ -65,8 +89,14 @@ def _github():
     }
 
 
-def _attempt(**overrides):
-    return {
+class _AttemptOverrides(TypedDict, total=False):
+    overlaps: bool
+    started: str
+    session: str
+
+
+def _attempt(**overrides: Unpack[_AttemptOverrides]) -> Attempt:
+    attempt: Attempt = {
         "run_id": RUN_ID,
         "attempt_id": "attempt",
         "provider": "codex",
@@ -74,41 +104,51 @@ def _attempt(**overrides):
         "started": START,
         "ended": END,
         "overlaps": False,
-        **overrides,
+    }
+    return cast("Attempt", {**attempt, **overrides})
+
+
+def _capture(runs: list[Run], attempts: list[Attempt]) -> Capture:
+    return {
+        "since": START,
+        "before": BEFORE,
+        "project_id": "example",
+        "runs": runs,
+        "attempts": attempts,
     }
 
 
-def test_report_keeps_spend_and_checks_at_the_attributed_head():
+def test_report_keeps_spend_and_checks_at_the_attributed_head() -> None:
     [row] = dataset(
-        {"runs": [_run()], "attempts": [_attempt()], "before": BEFORE},
+        _capture([_run()], [_attempt()]),
         [_github()],
-        [[0, 2, 2, 100, 50, 20, 30, 10, 0, ["example-model"], ["high"]]],
+        [(0, 2, 2, 100, 50, 20, 30, 10, 0, ["example-model"], ["high"])],
     )
-    assert row["outcome"] == "merged"
-    assert row["pr"]["head_sha"] == HEAD
-    assert row["input_tokens"] == 100
-    assert row["hub_coverage"] == "all_started_attempts_matched"
-    assert row["cost_usd"] is None
-    assert "private-native-id" not in str(row)
+    check_equal(row["outcome"], "merged")
+    check_equal(cast("AttributedPR", row["pr"])["head_sha"], HEAD)
+    check_equal(row["input_tokens"], 100)
+    check_equal(row["hub_coverage"], "all_started_attempts_matched")
+    check_equal(row["cost_usd"], None)
+    check_true("router evidence", holds="private-native-id" not in str(row))
 
 
-def test_later_run_before_merge_leaves_the_outcome_unattributed():
+def test_later_run_before_merge_leaves_the_outcome_unattributed() -> None:
     second = _run(run_id="second", started_at=END, completed_at=CLOSED)
-    assert terminal_prs([_run(), second], {123: _github()}, BEFORE) == {}
+    check_equal(terminal_prs([_run(), second], {123: _github()}, BEFORE), {})
 
 
-def test_pr_link_cannot_attribute_a_different_head():
-    assert (
-        terminal_prs([_run(head_receipts={"commits": ["b" * 40]})], {123: _github()}, BEFORE) == {}
+def test_pr_link_cannot_attribute_a_different_head() -> None:
+    check_equal(
+        terminal_prs([_run(head_receipts={"commits": ["b" * 40]})], {123: _github()}, BEFORE), {}
     )
 
 
-def test_overlapping_run_before_link_leaves_the_outcome_unattributed():
+def test_overlapping_run_before_link_leaves_the_outcome_unattributed() -> None:
     second = _run(run_id="second", started_at=START, completed_at=CLOSED, links=[])
-    assert terminal_prs([_run(), second], {123: _github()}, BEFORE) == {}
+    check_equal(terminal_prs([_run(), second], {123: _github()}, BEFORE), {})
 
 
-def test_merge_receipts_require_the_immediate_matching_pr_result():
+def test_merge_receipts_require_the_immediate_matching_pr_result() -> None:
     with closing(sqlite3.connect(":memory:")) as database:
         database.execute(
             "CREATE TABLE orchestration_v2_projection_turn_items "
@@ -133,84 +173,85 @@ def test_merge_receipts_require_the_immediate_matching_pr_result():
                 "INSERT INTO orchestration_v2_projection_turn_items VALUES (?, ?, ?, ?, ?)",
                 (RUN_ID, LINKED, "completed", "dynamic_tool", json.dumps(payload)),
             )
-        assert head_receipts(database, _run(), BEFORE) == {"merges": {"123": HEAD}, "commits": []}
+        check_equal(
+            head_receipts(database, _run(), BEFORE), {"merges": {"123": HEAD}, "commits": []}
+        )
 
 
-def test_billing_cancellation_is_a_provider_failure():
+def test_billing_cancellation_is_a_provider_failure() -> None:
     [row] = dataset(
-        {"runs": [_run(status="cancelled", failure="billing")], "attempts": [], "before": BEFORE},
+        _capture([_run(status="cancelled", failure="billing")], []),
         [],
         [],
     )
-    assert (row["outcome"], row["outcome_evidence"]) == ("failed", "provider_billing")
+    check_equal((row["outcome"], row["outcome_evidence"]), ("failed", "provider_billing"))
 
 
-def test_duplicate_files_do_not_inflate_spend():
+def test_duplicate_files_do_not_inflate_spend() -> None:
     [row] = dataset(
-        {"runs": [_run()], "attempts": [_attempt()], "before": BEFORE},
+        _capture([_run()], [_attempt()]),
         [],
-        [[0, 2, 1, 100, 50, 20, 30, 10, 0, ["example-model"], ["high"]]],
+        [(0, 2, 1, 100, 50, 20, 30, 10, 0, ["example-model"], ["high"])],
     )
-    assert row["hub_coverage"] == "duplicate_request_files"
-    assert row["input_tokens"] is None
-    assert row["outcome"] is None
+    check_equal(row["hub_coverage"], "duplicate_request_files")
+    check_equal(row["input_tokens"], None)
+    check_equal(row["outcome"], None)
 
 
-def test_rejects_hub_results_from_ineligible_or_conflicting_windows():
-    capture = {"runs": [_run()], "attempts": [_attempt(overlaps=True)], "before": BEFORE}
-    result = [0, 2, 2, 100, 50, 20, 30, 10, 0, ["example-model"], ["high"]]
+def test_rejects_hub_results_from_ineligible_or_conflicting_windows() -> None:
+    capture = _capture([_run()], [_attempt(overlaps=True)])
+    result: HubRow = (0, 2, 2, 100, 50, 20, 30, 10, 0, ["example-model"], ["high"])
     with pytest.raises(ValueError, match="ineligible window 0"):
         dataset(capture, [], [result])
     capture["attempts"] = [_attempt()]
-    conflicting = [*result]
-    conflicting[3] = 200
+    conflicting: HubRow = (0, 2, 2, 200, *result[4:])
     with pytest.raises(ValueError, match="disagree for window 0"):
         dataset(capture, [], [result, conflicting])
     [row] = dataset(capture, [], [result, result])
-    assert row["input_tokens"] == 100
+    check_equal(row["input_tokens"], 100)
 
 
-def test_imported_t3_ids_do_not_expose_native_sessions():
+def test_imported_t3_ids_do_not_expose_native_sessions() -> None:
     thread = "import:codex:private-native-id"
     run = _run(thread_id=thread, run_id="run:thread:import%3Acodex%3Aprivate-native-id:ordinal:1")
-    [row] = dataset({"runs": [run], "attempts": [], "before": BEFORE}, [], [])
-    assert row["thread_id"].startswith("import-sha256:")
-    assert row["run_id"].startswith("import-sha256:")
-    assert "private-native-id" not in str(row)
+    [row] = dataset(_capture([run], []), [], [])
+    check_true("router evidence", holds=str(row["thread_id"]).startswith("import-sha256:"))
+    check_true("router evidence", holds=str(row["run_id"]).startswith("import-sha256:"))
+    check_true("router evidence", holds="private-native-id" not in str(row))
 
 
-def test_hub_params_keep_session_and_window_aligned():
+def test_hub_params_keep_session_and_window_aligned() -> None:
     early = "2026-12-17T06:00:00.000Z"
     [call] = hub_queries(
-        {
-            "before": BEFORE,
-            "attempts": [
+        _capture(
+            [],
+            [
                 _attempt(),
                 _attempt(started=early, session="private-earlier-id"),
                 _attempt(overlaps=True),
             ],
-        }
+        )
     )
-    assert call["params"]["sessions"] == ["private-native-id", "private-earlier-id"]
-    assert call["params"]["starts"] == [START, early]
-    assert call["params"]["ids"] == [0, 1]
-    assert call["params"]["lo"] == "2026-12-17 06:00:00.000"
+    params = call["params"]
+    check_equal(params["sessions"], ["private-native-id", "private-earlier-id"])
+    check_equal(params["starts"], [START, early])
+    check_equal(params["ids"], [0, 1])
+    check_equal(params["lo"], "2026-12-17 06:00:00.000")
 
 
-def test_model_effort_and_roles_use_explicit_settings():
-    assert route('{"model":"m","options":[{"id":"reasoningEffort","value":"high"}]}') == (
-        "m",
-        "high",
+def test_model_effort_and_roles_use_explicit_settings() -> None:
+    check_equal(
+        route('{"model":"m","options":[{"id":"reasoningEffort","value":"high"}]}'), ("m", "high")
     )
-    assert route('{"model":"m"}') == ("m", None)
-    assert task_class("Evaluate fiction judge prompts", None) == "other"
-    assert task_class("Generic title", "Friction judge cycle") == "judge"
+    check_equal(route('{"model":"m"}'), ("m", None))
+    check_equal(task_class("Evaluate fiction judge prompts", None), "other")
+    check_equal(task_class("Generic title", "Friction judge cycle"), "judge")
 
 
-def test_cycle_outcome_accepts_a_t3_run_id_and_preserves_it_in_the_ledger():
+def test_cycle_outcome_accepts_a_t3_run_id_and_preserves_it_in_the_ledger() -> None:
     blueprint = load_blueprint(DEFAULT_BLUEPRINT)
     entry = record(1, "no-pr")
     entry["t3_run_id"] = RUN_ID
     marker = blueprint["config"]["cycle_marker"]
-    assert not validate_cycle_record(entry, blueprint["types"])
-    assert parse_record(render_cycle_comment(entry, marker), marker) == entry
+    check_equal(validate_cycle_record(cast("Json", entry), blueprint["types"]), [])
+    check_equal(parse_record(render_cycle_comment(entry, marker), marker), entry)

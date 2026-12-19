@@ -5,7 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from scripts.factory.router_types import Capture, HubCall
 
 from scripts.factory.router_capture import ROUTES
 from scripts.factory.router_report import LIVE_SINCE, hub_window
@@ -40,24 +43,28 @@ GROUP BY window_id ORDER BY window_id LIMIT 250
 BATCH_SIZE = 160
 
 
-def hub_queries(capture: dict[str, Any]) -> list[dict[str, Any]]:
-    """Produce query parameters without a join by model or time alone."""
+def hub_queries(capture: Capture) -> list[HubCall]:
+    """Batch eligible native session and attempt windows.
+
+    Returns:
+        Gateway query calls with aligned window IDs and parameter arrays.
+    """
     windows = [
         (index, attempt)
         for index, attempt in enumerate(capture["attempts"])
         if hub_window(attempt, capture["before"])
     ]
-    batches = []
+    batches: list[HubCall] = []
     for offset in range(0, len(windows), BATCH_SIZE):
         batch = windows[offset : offset + BATCH_SIZE]
-        starts = [attempt["started"] for _, attempt in batch]
-        ends = [attempt["ended"] for _, attempt in batch]
+        starts = [cast("str", attempt["started"]) for _, attempt in batch]
+        ends = [cast("str", attempt["ended"]) for _, attempt in batch]
         batches.append(
             {
                 "query": QUERY,
                 "params": {
                     "ids": [index for index, _ in batch],
-                    "sessions": [attempt["session"] for _, attempt in batch],
+                    "sessions": [cast("str", attempt["session"]) for _, attempt in batch],
                     "providers": [ROUTES[attempt["provider"]] for _, attempt in batch],
                     "starts": starts,
                     "ends": ends,
@@ -74,7 +81,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture", type=Path)
     args = parser.parse_args()
-    for call in hub_queries(json.loads(args.capture.read_text(encoding="utf-8"))):
+    capture = cast("Capture", json.loads(args.capture.read_text(encoding="utf-8")))
+    for call in hub_queries(capture):
         print(json.dumps(call))
 
 
