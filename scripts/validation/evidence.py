@@ -823,7 +823,7 @@ def _advisory_exceptions() -> tuple[PolicyException, ...]:
             justification=justification,
             reference=_ADVISORY_REFERENCE,
         )
-        for validator, state, reason, justification in _ADVISORY_LICENCES
+        for validator, state, reason, justification in _ADVISORY_LICENCES + _REFERENCE_REVIEW
     )
 
 
@@ -901,7 +901,7 @@ def pre_pr_policy() -> GatePolicy:
 
     :func:`default_pre_pr_policy` is unchanged and still carries exactly three
     exceptions, none of which licenses ``FAIL`` or ``UNKNOWN``. This adds one
-    bounded :class:`PolicyException` per row of ``_ADVISORY_LICENCES`` so an
+    bounded :class:`PolicyException` per advisory licence so an
     advisory gate can report a finding or a missing observation through the
     typed states and still not block (issue #5636).
 
@@ -913,6 +913,28 @@ def pre_pr_policy() -> GatePolicy:
     so a validator cannot widen its own licence by inventing a reason code.
     """
     return GatePolicy(exceptions=(*default_pre_pr_policy().exceptions, *_advisory_exceptions()))
+
+
+_REFERENCE_REVIEW: Final = (
+    (
+        "validate_skill_reference_review",
+        EvidenceState.FAIL,
+        REASON_ADVISORY_FINDINGS,
+        "An overdue date calls for a reference review (issue #7825).",
+    ),
+    (
+        "validate_skill_reference_review",
+        EvidenceState.BLOCKED,
+        REASON_LISTING_FAILED,
+        "Git could not list changes for the reference review advisory.",
+    ),
+    (
+        "validate_skill_reference_review",
+        EvidenceState.BLOCKED,
+        REASON_ENTRIES_UNREADABLE,
+        "An unreadable changed reference leaves this advisory scan incomplete.",
+    ),
+)
 
 
 @dataclass(frozen=True, slots=True)
