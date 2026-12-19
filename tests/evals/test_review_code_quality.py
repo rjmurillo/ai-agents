@@ -12,10 +12,10 @@ from evals.review_code_quality.grade import main
 
 class ReplayRun:
     def __init__(self, work_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.work_dir = work_dir
-        self.monkeypatch = monkeypatch
-        self.manifest = work_dir / "eval.json"
-        self.manifest.write_text(
+        self._work_dir = work_dir
+        self._monkeypatch = monkeypatch
+        self._manifest = work_dir / "eval.json"
+        self._manifest.write_text(
             json.dumps(
                 {
                     "splits": {"train": ["case"], "sel": []},
@@ -30,8 +30,8 @@ class ReplayRun:
             ),
             encoding="utf-8",
         )
-        self.artifact = work_dir / "axis.md"
-        self.artifact.write_text("Review axis prompt\n", encoding="utf-8")
+        self._artifact = work_dir / "axis.md"
+        self._artifact.write_text("Review axis prompt\n", encoding="utf-8")
 
     def run(self, action: str, arm: str = "arm", *, expected: int = 0) -> None:
         args = [
@@ -39,13 +39,13 @@ class ReplayRun:
             action,
             arm,
             "--work-dir",
-            str(self.work_dir),
+            str(self._work_dir),
             "--eval",
-            str(self.manifest),
+            str(self._manifest),
         ]
         if action == "prepare":
-            args.extend(["--artifact", str(self.artifact), "--model", "test-model:high"])
-        self.monkeypatch.setattr(sys, "argv", args)
+            args.extend(["--artifact", str(self._artifact), "--model", "test-model:high"])
+        self._monkeypatch.setattr(sys, "argv", args)
         status = main()
         if status != expected:
             pytest.fail(f"Replay {action} for {arm} returned {status}, expected {expected}")
