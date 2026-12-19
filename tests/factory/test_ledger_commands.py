@@ -99,14 +99,18 @@ def test_reads_existing_ledger(
     check_flag(out["claim_active"], "claim_active", expected=False)
 
 
+@pytest.mark.parametrize(
+    "unusable_run_id",
+    ["run:thread:import%3Acodex%3Aprivate:ordinal:1", "run:thread:example:ordinal:2\n"],
+)
 def test_exports_outcomes_for_trusted_public_router_run_ids(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], unusable_run_id: str
 ) -> None:
     tracked = record(1, "no-pr")
     tracked["t3_run_id"] = "run:thread:example:ordinal:1"
-    imported = record(2, "no-pr")
-    imported["t3_run_id"] = "run:thread:import%3Acodex%3Aprivate:ordinal:1"
-    FakeGitHub(monkeypatch, [cycle_comment(tracked, 1), cycle_comment(imported, 2)])
+    unlinked = record(2, "no-pr")
+    unlinked["t3_run_id"] = unusable_run_id
+    FakeGitHub(monkeypatch, [cycle_comment(tracked, 1), cycle_comment(unlinked, 2)])
     code, out = _run(capsys, "ledger", "--router-receipts")
     check_equal(code, EXIT_OK, "exit code")
     check_equal(

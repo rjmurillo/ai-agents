@@ -145,7 +145,10 @@ def merge_receipt(args: JsonObject, result: JsonObject) -> tuple[int, str] | Non
     sha, number = args.get("expectedHeadSha"), result.get("number")
     immediate = not (args.get("auto") or args.get("stack"))
     matching_pr = args.get("number", number) == number
-    merged = result.get("state") == "merged" and result.get("repository") == "rjmurillo/ai-agents"
+    github = (
+        result.get("host") == "github.com" and result.get("repository") == "rjmurillo/ai-agents"
+    )
+    merged = result.get("state") == "merged" and github
     valid_sha = isinstance(sha, str) and bool(FULL_SHA.fullmatch(sha))
     if not (immediate and matching_pr and merged and isinstance(number, int) and valid_sha):
         return None

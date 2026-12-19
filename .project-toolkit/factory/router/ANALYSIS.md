@@ -57,15 +57,14 @@ quality or cost ranking.
 
 ## Model and effort
 
-**PR success** means merged divided by merged plus closed unmerged among runs
-with attributable terminal PR evidence. It measures the observed PR subset.
-Unobserved outcomes and provider failure periods create selection bias.
-**Tokens per merge** divides observed input, output, cache read and cache write
-tokens across both terminal PR outcomes by merges in the subset with a hub match
-for every started attempt. Reasoning tokens are reported separately in the
-dataset because providers can include them in output. **USD per merge** requires
-a priced denominator. Every row has zero priced observations, so there is no USD
-estimate. A 100% value with a small denominator is descriptive only.
+**PR success** would divide merges by merges plus closed-unmerged outcomes in
+a cohort that records both dispositions. This snapshot's receipt rule verifies
+only merges, so every route has zero runs in such a cohort.
+**Tokens per merge** reports observed input, output, cache read and cache write
+tokens for attributed merges with a hub match for every started attempt. The
+figure covers one merge and excludes the spend on unsuccessful or unobserved
+attempts. Reasoning tokens are reported separately because providers can include
+them in output. Every route has zero priced observations for **USD per merge**.
 
 | Row | T3 provider instance | Selected model | Effort | Runs (n) | Hub-covered runs | PR success | Tokens per merge | USD per merge |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -87,7 +86,7 @@ estimate. A 100% value with a small denominator is descriptive only.
 | M16 | codex | gpt-6-luna | unknown | 4 | 4/4 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M17 | codex | gpt-6.1-sol | high | 13 | 6/13 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M18 | codex | gpt-6.2-astra | unknown | 2 | 2/2 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
-| M19 | codex | gpt-6.2-sol | high | 95 | 53/95 | 100% (1/1) | 222,036,396 (n=1; 1 merged) | N/A (n=0) |
+| M19 | codex | gpt-6.2-sol | high | 95 | 53/95 | N/A (n=0; 1 verified merge) | 222,036,396 (n=1; 1 merged) | N/A (n=0) |
 | M20 | codex | gpt-6.2-sol | medium | 102 | 98/102 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M21 | codex | gpt-6.2-sol | unknown | 39 | 18/39 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M22 | codex | gpt-6.3-astra | high | 88 | 77/88 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
@@ -131,7 +130,7 @@ orchestrator output needs its own recorded task outcome.
 | C23 | other | M16 | 4 | 4/4 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C24 | other | M17 | 11 | 5/11 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C25 | other | M18 | 2 | 2/2 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
-| C26 | other | M19 | 82 | 46/82 | 100% (1/1) | 222,036,396 (n=1; 1 merged) | N/A (n=0) |
+| C26 | other | M19 | 82 | 46/82 | N/A (n=0; 1 verified merge) | 222,036,396 (n=1; 1 merged) | N/A (n=0) |
 | C27 | other | M20 | 101 | 97/101 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C28 | other | M21 | 39 | 18/39 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C29 | other | M22 | 51 | 48/51 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |

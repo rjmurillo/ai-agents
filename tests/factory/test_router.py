@@ -28,6 +28,7 @@ from scripts.factory.loop_ledger import parse_record, render_cycle_comment, vali
 from scripts.factory.router_capture import (
     EARLIER_RUNS,
     head_receipts,
+    merge_receipt,
     pull_links,
     route,
     task_class,
@@ -207,6 +208,7 @@ def test_merge_receipts_require_the_immediate_matching_pr_result() -> None:
                 "output": {
                     "state": "merged",
                     "number": merged_number,
+                    "host": "github.com",
                     "repository": "rjmurillo/ai-agents",
                 },
             }
@@ -225,6 +227,21 @@ def test_merge_receipts_require_the_immediate_matching_pr_result() -> None:
             ),
         )
         check_equal(head_receipts(database, _run(), BEFORE), {"merges": {"123": HEAD}})
+
+
+def test_merge_receipt_must_come_from_github() -> None:
+    check_equal(
+        merge_receipt(
+            {"number": 123, "expectedHeadSha": HEAD},
+            {
+                "host": "example.com",
+                "repository": "rjmurillo/ai-agents",
+                "number": 123,
+                "state": "merged",
+            },
+        ),
+        None,
+    )
 
 
 def test_billing_cancellation_is_a_provider_failure() -> None:

@@ -59,7 +59,7 @@ NO_POSITION = -1
 _BLOCK = r"\s*```json[ \t]*\r?\n(.*?)\r?\n[ \t]*```"
 PUBLIC_RUN_ID: JsonObject = {
     "type": "string",
-    "pattern": r"^run:thread:(?!import(?::|%3[Aa]))[A-Za-z0-9_.:%-]+:ordinal:[1-9][0-9]*$",
+    "pattern": r"^run:thread:(?!import(?::|%3[Aa]))[A-Za-z0-9_.:%-]+:ordinal:[1-9][0-9]*(?![\s\S])",
 }
 
 RECORD_HEAD_SCHEMA: JsonObject = {
