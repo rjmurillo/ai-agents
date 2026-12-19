@@ -19,7 +19,7 @@ PAYLOAD = {
 }
 
 
-def require_equal(actual, expected):
+def assert_equal(actual, expected):
     if actual != expected:
         pytest.fail(f"Expected {expected!r}, got {actual!r}")
 
@@ -59,18 +59,18 @@ class TestDismissCodeScanningAlert(TestCase):
 
     def test_dry_run_reads_exact_alert_without_updating(self):
         status, result = self.run_command("--dry-run")
-        require_equal(status, 0)
+        assert_equal(status, 0)
         self.client_factory.assert_called_once_with(hostname="github.com")
         self.github.rest_get.assert_called_once_with(ENDPOINT)
         self.github.rest_patch.assert_not_called()
-        require_equal(result["Data"]["outcome"], "would_dismiss")
-        require_equal(result["Data"]["hostname"], "github.com")
+        assert_equal(result["Data"]["outcome"], "would_dismiss")
+        assert_equal(result["Data"]["hostname"], "github.com")
 
     def test_saves_evidence_then_reports_verified_dismissal(self):
         status, result = self.run_command()
-        require_equal(status, 0)
+        assert_equal(status, 0)
         self.github.rest_patch.assert_called_once_with(ENDPOINT, PAYLOAD)
-        require_equal(result["Data"]["outcome"], "dismissed")
+        assert_equal(result["Data"]["outcome"], "dismissed")
 
     def test_get_and_patch_use_the_pinned_hostname(self):
         self.client_factory.side_effect = gh_client.GhCliClient
@@ -78,9 +78,9 @@ class TestDismissCodeScanningAlert(TestCase):
         patch_result = Mock(returncode=0, stdout=json.dumps({"number": 200, **PAYLOAD}))
         with patch.object(gh_client, "_run", side_effect=[get_result, patch_result]) as run:
             status, _ = self.run_command()
-        require_equal(status, 0)
+        assert_equal(status, 0)
         target = ["gh", "api", "--hostname", "github.com", ENDPOINT]
-        require_equal(
+        assert_equal(
             run.call_args_list,
             [
                 call(target),
@@ -94,8 +94,8 @@ class TestDismissCodeScanningAlert(TestCase):
         authenticated = Mock(returncode=0)
         with patch.object(api, "_run_gh", side_effect=[inconclusive, authenticated]) as run:
             status, _ = self.run_command("--dry-run")
-        require_equal(status, 0)
-        require_equal(
+        assert_equal(status, 0)
+        assert_equal(
             run.call_args_list,
             [
                 call(["auth", "status", "--hostname", "github.com"]),
@@ -107,16 +107,16 @@ class TestDismissCodeScanningAlert(TestCase):
         for comment, number in [("\t\n", "200"), ("x" * 281, "200"), (COMMENT, "0")]:
             with self.subTest(comment=comment, number=number):
                 status, _ = self.run_command(comment=comment, number=number)
-                require_equal(status, 1)
-                require_equal(self.github.mock_calls, [])
+                assert_equal(status, 1)
+                assert_equal(self.github.mock_calls, [])
                 self.auth.assert_not_called()
 
     def test_empty_repository_names_never_infer_origin(self):
         for target in ({"owner": ""}, {"repo": ""}):
             with self.subTest(target=target):
                 status, _ = self.run_command(**target)
-                require_equal(status, 1)
-                require_equal(self.github.mock_calls, [])
+                assert_equal(status, 1)
+                assert_equal(self.github.mock_calls, [])
                 self.auth.assert_not_called()
 
     def test_other_states_do_not_overwrite_the_alert(self):
@@ -128,20 +128,20 @@ class TestDismissCodeScanningAlert(TestCase):
                     "dismissed_reason": "won't fix",
                 }
                 status, _ = self.run_command()
-                require_equal(status, 1)
+                assert_equal(status, 1)
                 self.github.rest_patch.assert_not_called()
 
     def test_retry_with_identical_audit_record_is_a_noop(self):
         self.github.rest_get.return_value = {"number": 200, **PAYLOAD}
         status, result = self.run_command()
-        require_equal(status, 0)
+        assert_equal(status, 0)
         self.github.rest_patch.assert_not_called()
-        require_equal(result["Data"]["outcome"], "already_dismissed")
+        assert_equal(result["Data"]["outcome"], "already_dismissed")
 
     def test_get_with_different_alert_number_prevents_update(self):
         self.github.rest_get.return_value = {"number": 201, "state": "open"}
         status, _ = self.run_command()
-        require_equal(status, 3)
+        assert_equal(status, 3)
         self.github.rest_patch.assert_not_called()
 
     def test_patch_must_confirm_the_requested_dismissal(self):
@@ -155,7 +155,7 @@ class TestDismissCodeScanningAlert(TestCase):
             with self.subTest(response=response):
                 self.github.rest_patch.return_value = response
                 status, _ = self.run_command()
-                require_equal(status, 3)
+                assert_equal(status, 3)
 
     def test_classifies_api_refusal(self):
         cases = [
@@ -168,4 +168,4 @@ class TestDismissCodeScanningAlert(TestCase):
             with self.subTest(error=error):
                 self.github.rest_patch.side_effect = error
                 status, _ = self.run_command()
-                require_equal(status, expected)
+                assert_equal(status, expected)
