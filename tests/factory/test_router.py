@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from scripts.factory.loop_config import load_blueprint
 from scripts.factory.loop_core import DEFAULT_BLUEPRINT
 from scripts.factory.loop_ledger import parse_record, render_cycle_comment, validate_cycle_record
@@ -36,6 +38,7 @@ def _run(**overrides):
         "branch": "fix/example",
         "failure": None,
         "delivery": False,
+        "head_receipts": {"commits": [HEAD]},
         "links": [
             {
                 "number": 123,
@@ -90,6 +93,17 @@ def test_later_run_before_merge_leaves_the_outcome_unattributed():
     assert terminal_prs([_run(), second], {123: _github()}, BEFORE) == {}
 
 
+def test_pr_link_cannot_attribute_a_different_head():
+    assert (
+        terminal_prs([_run(head_receipts={"commits": ["b" * 40]})], {123: _github()}, BEFORE) == {}
+    )
+
+
+def test_overlapping_run_before_link_leaves_the_outcome_unattributed():
+    second = _run(run_id="second", started_at=START, completed_at=CLOSED, links=[])
+    assert terminal_prs([_run(), second], {123: _github()}, BEFORE) == {}
+
+
 def test_billing_cancellation_is_a_provider_failure():
     [row] = dataset(
         {"runs": [_run(status="cancelled", failure="billing")], "attempts": [], "before": BEFORE},
@@ -108,6 +122,20 @@ def test_duplicate_files_do_not_inflate_spend():
     assert row["hub_coverage"] == "duplicate_request_files"
     assert row["input_tokens"] is None
     assert row["outcome"] is None
+
+
+def test_rejects_hub_results_from_ineligible_or_conflicting_windows():
+    capture = {"runs": [_run()], "attempts": [_attempt(overlaps=True)], "before": BEFORE}
+    result = [0, 2, 2, 100, 50, 20, 30, 10, 0, ["example-model"], ["high"]]
+    with pytest.raises(ValueError, match="ineligible window 0"):
+        dataset(capture, [], [result])
+    capture["attempts"] = [_attempt()]
+    conflicting = [*result]
+    conflicting[3] = 200
+    with pytest.raises(ValueError, match="disagree for window 0"):
+        dataset(capture, [], [result, conflicting])
+    [row] = dataset(capture, [], [result, result])
+    assert row["input_tokens"] == 100
 
 
 def test_imported_t3_ids_do_not_expose_native_sessions():

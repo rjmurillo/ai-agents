@@ -57,11 +57,19 @@ CLAIM_MARKER = "<!-- factory-loop:claim -->"
 NO_POSITION = -1
 
 _BLOCK = r"\s*```json[ \t]*\r?\n(.*?)\r?\n[ \t]*```"
+PUBLIC_RUN_ID: JsonObject = {
+    "type": "string",
+    "pattern": r"^run:thread:(?!import(?::|%3[Aa]))[A-Za-z0-9_.:%-]+:ordinal:[1-9][0-9]*$",
+}
 
 RECORD_HEAD_SCHEMA: JsonObject = {
     "type": "object",
     "required": ["cycle", "outcome"],
-    "properties": {"cycle": {"type": "integer"}, "outcome": {"enum": list(CYCLE_OUTCOMES)}},
+    "properties": {
+        "cycle": {"type": "integer"},
+        "outcome": {"enum": list(CYCLE_OUTCOMES)},
+        "t3_run_id": PUBLIC_RUN_ID,
+    },
 }
 CLAIM_SCHEMA: JsonObject = {
     "type": "object",
@@ -69,7 +77,11 @@ CLAIM_SCHEMA: JsonObject = {
     "properties": {"started_at": {"type": "string"}},
 }
 RECORD_RULES: JsonObject = {
-    "properties": {"cycle": {"minimum": 1}, "outcome": {"enum": list(CYCLE_OUTCOMES)}},
+    "properties": {
+        "cycle": {"minimum": 1},
+        "outcome": {"enum": list(CYCLE_OUTCOMES)},
+        "t3_run_id": PUBLIC_RUN_ID,
+    },
     "allOf": [
         {
             "if": {"properties": {"outcome": {"const": "pr"}}, "required": ["outcome"]},
@@ -461,6 +473,17 @@ def cmd_ledger(args: argparse.Namespace) -> tuple[int, JsonObject]:
     if not args.append:
         now = utc_now()
         view = open_ledger(config, now)
+        if args.router_receipts:
+            receipts: list[Json] = [
+                {
+                    "run_id": record["t3_run_id"],
+                    "cycle": record["cycle"],
+                    "outcome": record["outcome"],
+                }
+                for record in view.read.records
+                if "t3_run_id" in record and record["outcome"] != RESUMED_OUTCOME
+            ]
+            return EXIT_OK, {"receipts": receipts}
         merges = reconcile_state(
             view.repo.owner, view.repo.repo, config["ledger_label"], view.read.records, now
         )

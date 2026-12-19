@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sqlite3
 from collections import defaultdict
 from contextlib import closing
@@ -48,6 +49,22 @@ SELECT a.run_id, a.attempt_id, a.provider,
 FROM orchestration_v2_projection_run_attempts a
 """
 
+HEAD_EVIDENCE = """
+SELECT payload_json
+FROM orchestration_v2_projection_turn_items
+WHERE run_id = ? AND updated_at < ? AND status = 'completed'
+  AND (
+    (type = 'dynamic_tool' AND json_extract(payload_json, '$.toolName') IN
+      ('t3-code.pull_request_merge', 'mcp__t3-code__pull_request_merge'))
+    OR (type = 'command_execution' AND json_extract(payload_json, '$.exitCode') = 0
+      AND (instr(json_extract(payload_json, '$.input'), 'git commit') > 0
+           OR instr(json_extract(payload_json, '$.input'), 'rev-parse') > 0))
+  )
+"""
+
+COMMIT_RESULT = re.compile(r"^\[(?P<branch>[^\n\]]+) (?P<sha>[0-9a-f]{7,40})\] ", re.MULTILINE)
+FULL_SHA = re.compile(r"[0-9a-f]{40}")
+
 ROUTES = {
     "claudeAgent": "claude",
     "claudeAgent_2": "claude",
@@ -91,6 +108,53 @@ def route(selection: str | None) -> tuple[str | None, str | None]:
     return model_selection.get("model"), effort if isinstance(effort, str) else None
 
 
+def head_receipts(
+    connection: sqlite3.Connection, run: dict[str, Any], before: str
+) -> dict[str, Any]:
+    """Extract exact merge actions and locally created heads without exporting tool text."""
+    start, end = run["started_at"], run["completed_at"]
+    if not (
+        start
+        and end
+        and any(
+            link["source"] in {"agent", "created"} and start <= link["linkedAt"] < end
+            for link in run["links"]
+        )
+    ):
+        return {}
+    prefixes: set[str] = set()
+    checked: set[str] = set()
+    merges = {}
+    for (payload_json,) in connection.execute(HEAD_EVIDENCE, (run["run_id"], before)):
+        item = json.loads(payload_json)
+        args, result = item.get("input"), item.get("output")
+        if isinstance(args, dict) and isinstance(result, dict):
+            sha, number = args.get("expectedHeadSha"), result.get("number")
+            if (
+                isinstance(sha, str)
+                and FULL_SHA.fullmatch(sha)
+                and isinstance(number, int)
+                and result.get("state") == "merged"
+                and result.get("repository") == "rjmurillo/ai-agents"
+            ):
+                merges[str(number)] = sha
+        if isinstance(args, str) and isinstance(result, str):
+            if "git commit" in args:
+                prefixes.update(
+                    match["sha"]
+                    for match in COMMIT_RESULT.finditer(result)
+                    if match["branch"] == run["branch"]
+                )
+            if re.search(r"\brev-parse\s+(?:--verify\s+)?HEAD\b", args):
+                checked.update(line for line in result.splitlines() if FULL_SHA.fullmatch(line))
+    return {
+        "merges": merges,
+        "commits": sorted(
+            sha for sha in checked if any(sha.startswith(prefix) for prefix in prefixes)
+        ),
+    }
+
+
 def capture(database: Path, project: str, since: str, before: str) -> dict[str, Any]:
     """Read run evidence and private session windows in one SQLite snapshot."""
     args = {"project": project, "since": since, "before": before}
@@ -114,6 +178,7 @@ def capture(database: Path, project: str, since: str, before: str) -> dict[str, 
                 link["snapshot"] = {key: snapshot.get(key) for key in ("closedAt", "mergedAt")}
             if run["completed_at"] and run["completed_at"] >= before:
                 run.update(status=None, completed_at=None, failure=None)
+            run["head_receipts"] = head_receipts(connection, run, before)
             runs.append(run)
         attempts = attempt_windows(connection, {run["run_id"] for run in runs}, before)
     return {

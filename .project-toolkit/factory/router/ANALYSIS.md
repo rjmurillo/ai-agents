@@ -2,8 +2,8 @@
 
 The snapshot contains **5,379 T3 runs across 325 threads** in the ai-agents
 project on this environment. **3,648/5,379** runs match live hub usage
-(**142,889 requests**). **9/5,379** runs have attributable terminal PR evidence
-(8 merged, 1 closed unmerged). **0/5,379** have a dollar cost in the hub schema.
+(**142,889 requests**). **3/5,379** runs have attributable terminal PR evidence
+(3 merged, 0 closed unmerged). **0/5,379** have a dollar cost in the hub schema.
 The six routes are provisional. The available cases cannot establish a
 quality or cost ranking.
 
@@ -22,12 +22,15 @@ quality or cost ranking.
   explicit links to distinct PRs (**184** merged, **10** closed unmerged,
   **7** open). A PR contributes to the run-level outcome when an agent or
   created link falls inside the run window, the thread branch matches the PR
-  head branch, T3 records the PR closed or merged before the cutoff with no
-  later run started on the same thread by that time, and the attribution is
-  unique. GitHub supplies the terminal state, head SHA and checks. The PR
-  result is a proxy for the linked run's outcome. T3 does not record which
-  run produced each commit at that head. `thread_pr_numbers` retains thread
-  links as context. `pr` carries the verified head for attributed links.
+  head branch, T3 records the PR closed or merged before the cutoff, no
+  competing run ran on that thread between the run start and PR close, and
+  the attribution is unique. The run must also have a structured merge
+  response at the exact GitHub head or a local commit on the branch plus a
+  full HEAD readback that matches the GitHub head. GitHub supplies the
+  terminal state, head SHA and checks. The result measures delivery at that
+  head. It cannot apportion credit across contributors. `thread_pr_numbers`
+  retains thread links as context. `pr` carries the exact-head evidence for
+  attributed links.
 - **Hub.** A request contributes when its native session ID and proxy provider
   match a single nonoverlapping T3 attempt window, with a start inclusive and
   an end exclusive. The query uses live requests with a nonempty account marker.
@@ -69,15 +72,15 @@ estimate. A 100% value with a small denominator is descriptive only.
 | M01 | antigravity | gemini-4-argon | unknown | 9 | 0/9 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M02 | antigravity | gemini-4-neon | unknown | 12 | 0/12 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M03 | antigravity | gemini-pro-orchestrator-neon | unknown | 88 | 0/88 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
-| M04 | claudeAgent | claude-fable-5-2 | high | 655 | 481/655 | 100% (1/1) | 1,076,200 (n=1; 1 merged) | N/A (n=0) |
+| M04 | claudeAgent | claude-fable-5-2 | high | 655 | 481/655 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M05 | claudeAgent | claude-fable-5-2 | medium | 393 | 245/393 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M06 | claudeAgent | claude-fable-5-2 | unknown | 6 | 6/6 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M07 | claudeAgent | claude-opus-5-5 | high | 1125 | 931/1125 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M08 | claudeAgent | claude-opus-5-5 | medium | 1707 | 1139/1707 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
-| M09 | claudeAgent | claude-opus-5-5 | unknown | 377 | 251/377 | 100% (1/1) | 26,585,664 (n=1; 1 merged) | N/A (n=0) |
+| M09 | claudeAgent | claude-opus-5-5 | unknown | 377 | 251/377 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M10 | claudeAgent | claude-sonnet-5-5 | high | 12 | 12/12 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M11 | claudeAgent | claude-sonnet-5-5 | medium | 38 | 26/38 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
-| M12 | claudeAgent | claude-sonnet-5-5 | unknown | 327 | 296/327 | 50% (1/2) | 43,610,280 (n=2; 1 merged) | N/A (n=0) |
+| M12 | claudeAgent | claude-sonnet-5-5 | unknown | 327 | 296/327 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M13 | claudeAgent_2 | claude-fable-5-2 | unknown | 102 | 0/102 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M14 | claudeAgent_2 | claude-opus-5-5 | unknown | 84 | 0/84 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M15 | claudeAgent_2 | claude-sonnet-5-5 | unknown | 1 | 0/1 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
@@ -85,9 +88,9 @@ estimate. A 100% value with a small denominator is descriptive only.
 | M17 | codex | gpt-6.1-sol | high | 13 | 6/13 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M18 | codex | gpt-6.2-astra | unknown | 2 | 2/2 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M19 | codex | gpt-6.2-sol | high | 95 | 53/95 | 100% (1/1) | 222,036,396 (n=1; 1 merged) | N/A (n=0) |
-| M20 | codex | gpt-6.2-sol | medium | 102 | 98/102 | 100% (1/1) | 13,109,197 (n=1; 1 merged) | N/A (n=0) |
+| M20 | codex | gpt-6.2-sol | medium | 102 | 98/102 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M21 | codex | gpt-6.2-sol | unknown | 39 | 18/39 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
-| M22 | codex | gpt-6.3-astra | high | 88 | 77/88 | 100% (3/3) | 36,733,741 (n=3; 3 merged) | N/A (n=0) |
+| M22 | codex | gpt-6.3-astra | high | 88 | 77/88 | 100% (2/2) | 16,591,610 (n=2; 2 merged) | N/A (n=0) |
 | M23 | codex | gpt-6.3-astra | unknown | 8 | 3/8 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M24 | grok | grok-4.7 | high | 40 | 0/40 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | M25 | grok | grok-4.7 | unknown | 44 | 0/44 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
@@ -113,15 +116,15 @@ orchestrator output needs its own recorded task outcome.
 | C08 | other | M01 | 9 | 0/9 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C09 | other | M02 | 12 | 0/12 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C10 | other | M03 | 88 | 0/88 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
-| C11 | other | M04 | 602 | 441/602 | 100% (1/1) | 1,076,200 (n=1; 1 merged) | N/A (n=0) |
+| C11 | other | M04 | 602 | 441/602 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C12 | other | M05 | 393 | 245/393 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C13 | other | M06 | 6 | 6/6 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C14 | other | M07 | 795 | 665/795 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C15 | other | M08 | 1707 | 1139/1707 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
-| C16 | other | M09 | 377 | 251/377 | 100% (1/1) | 26,585,664 (n=1; 1 merged) | N/A (n=0) |
+| C16 | other | M09 | 377 | 251/377 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C17 | other | M10 | 12 | 12/12 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C18 | other | M11 | 38 | 26/38 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
-| C19 | other | M12 | 327 | 296/327 | 50% (1/2) | 43,610,280 (n=2; 1 merged) | N/A (n=0) |
+| C19 | other | M12 | 327 | 296/327 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C20 | other | M13 | 102 | 0/102 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C21 | other | M14 | 84 | 0/84 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C22 | other | M15 | 1 | 0/1 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
@@ -129,9 +132,9 @@ orchestrator output needs its own recorded task outcome.
 | C24 | other | M17 | 11 | 5/11 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C25 | other | M18 | 2 | 2/2 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C26 | other | M19 | 82 | 46/82 | 100% (1/1) | 222,036,396 (n=1; 1 merged) | N/A (n=0) |
-| C27 | other | M20 | 101 | 97/101 | 100% (1/1) | 13,109,197 (n=1; 1 merged) | N/A (n=0) |
+| C27 | other | M20 | 101 | 97/101 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C28 | other | M21 | 39 | 18/39 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
-| C29 | other | M22 | 51 | 48/51 | 100% (3/3) | 36,733,741 (n=3; 3 merged) | N/A (n=0) |
+| C29 | other | M22 | 51 | 48/51 | 100% (2/2) | 16,591,610 (n=2; 2 merged) | N/A (n=0) |
 | C30 | other | M23 | 8 | 3/8 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C31 | other | M24 | 40 | 0/40 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
 | C32 | other | M25 | 44 | 0/44 | N/A (n=0) | N/A (n=0; 0 merged) | N/A (n=0) |
@@ -145,15 +148,15 @@ orchestrator output needs its own recorded task outcome.
 
 | Task class | Default decision | Evidence |
 | --- | --- | --- |
-| worker | Most recent recorded worker route with this effort (PR n=0, observed n=10). | C38, M19 |
+| worker | Most recent observed worker route with this effort (PR n=0, observed n=10). Six runs completed, three were running and one had an unknown status at cutoff. | C38, M19 |
 | judge | Only observed judge route (PR n=0, observed n=84). | C01, M07 |
 | loop | Most observed loop route (PR n=0, observed n=116). | C02, M07 |
 | orchestrator | Most observed orchestrator route (PR n=0, observed n=53). | C05, M04 |
 | verify | Only observed verify route (PR n=0, observed n=8). | C36, M22 |
-| other | Most attributable merges in this class. Small sample (PR n=3, observed n=51). | C29, M22 |
+| other | Most attributable merges in this class. Small sample (PR n=2, observed n=51). | C29, M22 |
 
-There is no controlled effort comparison for any class. The three nominated
-PR outcomes for `other` are merges. Different task assignments, censoring,
+There is no controlled effort comparison for any class. The two outcomes for
+the nominated `other` route are merges. Different task assignments, censoring,
 provider failures and missing dollar spend prevent a fleet-wide power or cost
 claim. Keep these routes advisory while the missing receipts accumulate.
 See [the query and instrumentation gaps](GAPS.md).

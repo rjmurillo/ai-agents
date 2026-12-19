@@ -52,6 +52,17 @@ def terminal_prs(
             pr = pull_requests.get(link["number"])
             if not pr or pr["state"] not in {"merged", "closed"} or not pr["head_sha"]:
                 continue
+            receipts = run["head_receipts"]
+            head = pr["head_sha"]
+            if (
+                head == receipts.get("merges", {}).get(str(link["number"]))
+                and pr["state"] == "merged"
+            ):
+                proof = "exact_merge"
+            elif head in receipts.get("commits", []):
+                proof = "local_commit"
+            else:
+                continue
             snapshot = link["snapshot"]
             close = snapshot["mergedAt"] if pr["state"] == "merged" else snapshot["closedAt"]
             if (
@@ -61,14 +72,16 @@ def terminal_prs(
                 and close
                 and link["linkedAt"] <= close < before
             ):
-                by_pr[link["number"]].append((run, close))
+                by_pr[link["number"]].append((run, close, proof))
     by_run = defaultdict(list)
     for number, candidates in by_pr.items():
         if len(candidates) != 1:
             continue
-        run, close = candidates[0]
+        run, close, proof = candidates[0]
         if any(
-            run["started_at"] < other["started_at"] <= close
+            other["run_id"] != run["run_id"]
+            and other["started_at"] <= close
+            and (other["completed_at"] or before) > run["started_at"]
             for other in by_thread[run["thread_id"]]
         ):
             continue
@@ -79,6 +92,7 @@ def terminal_prs(
                 "state": pr["state"],
                 "head_sha": pr["head_sha"],
                 "checks": pr["checks"],
+                "head_evidence": proof,
             }
         )
     return {run_id: prs[0] for run_id, prs in by_run.items() if len(prs) == 1}
@@ -143,7 +157,16 @@ def dataset(
     runs = extracted["runs"]
     before = extracted["before"]
     attempts = extracted["attempts"]
-    hub = {row[0]: row for row in usage}
+    hub: dict[int, list[Any]] = {}
+    for row in usage:
+        index = row[0]
+        if not (0 <= index < len(attempts) and hub_window(attempts[index], before)):
+            msg = f"hub result references ineligible window {index}"
+            raise ValueError(msg)
+        if index in hub and hub[index] != row:
+            msg = f"hub results disagree for window {index}"
+            raise ValueError(msg)
+        hub[index] = row
     prs = terminal_prs(runs, {pr["number"]: pr for pr in github}, before)
     indexes = defaultdict(list)
     for index, attempt in enumerate(attempts):

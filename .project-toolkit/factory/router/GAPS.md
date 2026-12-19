@@ -7,8 +7,8 @@ join lacks evidence. Zero in an aggregate means the query counted zero.
 | --- | --- | --- |
 | June dispatcher attempt identities | **T1**, T3 run projection filtered to June, returned zero runs. **H1**, the June hub population, returned 308 Codex and 14,484 Copilot rows with zero live account markers. The supplied 7 merges and 21 credit-wave stalls have no join keys here. | In the dispatcher write one terminal receipt per attempt, including T3 thread and run IDs, issue, selected provider instance, model and effort, start/end, outcome, reason, and PR/head if any. Record credit-wave stops as provider failures. |
 | Historical threads without app runs | **T1** found 5,379 runs in 325 threads. The T3 project has thousands of imported thread shells; the June shell query found one thread and zero app runs. | On historical import retain a run only when its native evidence identifies it. Keep the earlier dispatcher tally as aggregate evidence. |
-| Worker and PR outcome attribution | **T2**, T3 explicit PR links, and **G1**, GitHub reads, returned 201 distinct links and 9 attributable terminal run outcomes. Seven PRs on worker threads were merged with zero attributable worker runs. Multi-run and shared PR links carry no producing run or produced SHA. | Record `(run_id, pr_url, delivered_head_sha)` when the worker delivers a head. Record the merge receipt against that same SHA. For a later fix, write a new receipt. |
-| Non-PR outcomes, classes and stalls | **T1** and **T3** found 4,157 null outcomes, 4,943 `other` runs and no independently evidenced stalled runs. T3 completion, interruption and cancellation are transport states. | Set an explicit task class at dispatch and write a class-specific outcome. Use an accepted verdict for judge, an accepted artifact or cycle receipt for loop and orchestrator, and the executed check plus pass/fail for verify. Record a stall with its deadline and cause. The loop ledger now accepts `t3_run_id` to join its recorded cycle outcome. |
+| Worker and PR outcome attribution | **T2**, T3 explicit PR links, and **G1**, GitHub reads, returned 201 distinct links and 3 attributable terminal run outcomes. Seven PRs on worker threads were merged with zero attributable worker runs. Six plausible link-time joins lacked qualifying exact-head receipts. Multi-run and shared PR links alone carry no producing run or SHA. | Record `(run_id, pr_url, delivered_head_sha)` when the worker delivers a head. Record the merge receipt against that same SHA. For a later fix, write a new receipt. |
+| Non-PR outcomes, classes and stalls | **T1** and **T3** found 4,163 null outcomes, 4,943 `other` runs and no independently evidenced stalled runs. T3 completion, interruption and cancellation are transport states. | Set an explicit task class at dispatch and write a class-specific outcome. Use an accepted verdict for judge, an accepted artifact or cycle receipt for loop and orchestrator, and the executed check plus pass/fail for verify. Record a stall with its deadline and cause. The loop ledger now accepts `t3_run_id` to join its recorded cycle outcome. |
 | Effort defaults and substitutions | **T1** showed 1,106 missing selected efforts. **H4** found 516 covered runs whose observed hub model labels differ from the selection or include multiple labels. The model-by-effort table shows the missing slices. | Persist resolved provider/model/effort when launching and again after failover. Retain both requested and served identities. Record the explicit effort even for defaults. Keep default and experimental assignments comparable within a task class. |
 | Missing native-window usage | **H2** found zero T3-shaped hub session IDs. **H4** matched 3,648 run windows by native session and time, with 1,484 runs having eligible windows but no live request and 247 having no eligible window. **T4** found no supported local run bridge for Grok and Muse. The query also requires a closed, nonoverlapping attempt and a supported provider mapping. | Use the shipped collector on the T3 host to capture new runs and native attempt windows. At the proxy boundary pass a controlled opaque run/attempt tag and persist it in request and error metadata, if proxy header propagation is supported. The deployed read schema exposes no such column. Verify ingestion against a tagged fixture before using it as a join key. |
 | Billing and other provider failures | **T3** found four terminal billing failures and 1,064 other terminal provider/transport/usage-limit failures. **H5** exposes HTTP categories, with no structured billing marker in the view. HTTP 400 alone cannot identify a credit wave. | Persist a closed error reason (billing, quota, provider, transport, harness, task) on the attempt, from a provider classification, and carry that reason to proxy error metadata. Never persist a response body in the router. |
@@ -27,7 +27,10 @@ join lacks evidence. Zero in an aggregate means the query counted zero.
 - **T2, T3 PR links.** Expand `json_each(t.payload_json, '$.pullRequests')`
   and select distinct `$.number` for host `github.com`, repository
   `rjmurillo/ai-agents`, and link time before the cutoff. The projection
-  includes link time, source and cached terminal timestamps.
+  includes link time, source and cached terminal timestamps. `HEAD_EVIDENCE`
+  captures only the identifiers from structured exact merge results or
+  successful local commit summaries paired with a full HEAD readback. It
+  discards the rest of the tool output.
 - **T3, terminal error evidence.** `RUNS` selects the last T3 turn item of
   type `error` in each relevant run and retains a closed reason derived from
   `failure.class`, `failure.code`, or a credit-balance match. It emits no
@@ -74,15 +77,28 @@ native session ID.
 python3 -m scripts.factory.router_capture --database "$t3_db" \
   --project "$project_id" --since "$since_utc" --before "$cutoff_utc" > "$capture"
 python3 -m scripts.factory.router_hub "$capture" > "$hub_calls"
-python3 -m scripts.factory.router_report "$capture" "$github" "$usage" > "$dataset"
+# Run after verifying all source receipts below.
+python3 -m scripts.factory.router_report "$capture" "$github" "$usage" > "${dataset}.next"
 ```
 
 Between the second and third commands, send each JSONL entry in `$hub_calls`
-to gateway `hub_logs_run_query`. Collect the returned `rows` arrays into
-one JSON array of rows in `$usage`. A failed query needs a retry before it
-can be included as an empty window. Read each distinct linked PR through
-G1 and write `$github` as a JSON array with `number`, `state`, `head_sha`,
-`head_branch` and `checks` (`passed`, `pending`, `failed` count,
-`incomplete`). Use the run ID as the key when refreshing a prior export so
-a run reaching a later terminal state replaces its earlier row. The merge
-does not activate the advisory routes or install a new T3 schedule.
+to gateway `hub_logs_run_query`. Record success for each planned batch, then
+collect the returned `rows` arrays in one JSON array in `$usage`. A missing or
+failed batch needs a retry. A successful empty result counts as a checked
+window. Read every distinct T2 PR through G1 and write `$github` as a JSON
+array with `number`, `state`, `head_sha`, `head_branch` and `checks` (`passed`,
+`pending`, `failed` count, `incomplete`). Stop the refresh if any source
+receipt is missing. After validating the candidate's unique run IDs and source
+counts, replace the prior dataset with the candidate.
+
+On refresh keep `$since_utc` at the original start and advance the cutoff.
+This revisits runs and PRs that were still open at the previous cutoff. Keep
+the source exports for exact replay, since a live T3 projection can change as
+runs settle. Use the run ID as the key if combining independent time ranges.
+
+For loop outcomes, run
+`uv run python scripts/factory/improvement_loop.py ledger --router-receipts`
+and join each trusted receipt's `run_id` to the dataset. Use `cycle` to identify
+the cycle. Its recorded `outcome` is a loop-specific signal and has a different
+denominator from the PR success table. The merge does not activate the advisory
+routes or install a new T3 schedule.

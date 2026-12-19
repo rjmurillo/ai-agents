@@ -18,7 +18,9 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
 2. In T3, take the current cycle run's ID from
    `t3_thread_read` (`thread.activeRunId` for this thread) and set `t3_run_id`
    on the record. This ID joins the outcome to the run's recorded model and
-   effort. Omit the field when the runtime supplies no current run ID.
+   effort. Omit the field when the runtime supplies no current run ID or
+   the thread ID starts with `import:`. Imported IDs can contain a native
+   session ID.
    Run the scoreboard here when live-check did not run this cycle (an aborted
    cycle), so every record carries one.
 3. Run `uv run python scripts/factory/improvement_loop.py ledger --append <record.json>

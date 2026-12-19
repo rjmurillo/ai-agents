@@ -55,5 +55,5 @@ routes:
     model: gpt-6.3-astra
     effort: high
     observed_runs: 51
-    attributable_pr_outcomes: 3
+    attributable_pr_outcomes: 2
     evidence_rows: [C29, M22]
