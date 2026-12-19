@@ -36,6 +36,8 @@ The report has one `<axis>: <VERDICT>` row per axis in the axis list. The verdic
 
 Write the marker only after a review on path 1 or 2 below. An in-session review (path 3) never writes one, whatever its verdict.
 
+A re-run after PASS writes another marker, which is safe.
+
 A commit cannot name its own SHA in a trailer (the SHA hashes the trailer, so writing the SHA changes the SHA, with no fixed point). Record the reviewed tip, then write an empty marker commit on top of it.
 
 After the marker lands, you may merge `origin/main` into the branch without a new review. The validator and the security-review gate step over a merge commit when its second parent is on `origin/main` (change it with `--base-ref`) and its tree equals what `git merge-tree --write-tree` computes for its two parents. A merge that needed conflict edits, carries an extra edit, or pulls in another branch is new code: run `/review` again. Rebasing or amending rewrites the reviewed tip and always needs a new review.
@@ -58,12 +60,17 @@ The reviewer for each axis needs the axis prompt and the diff, and nothing from 
 
    ```bash
    # <axis-prompt> is the resolved references/{role}.md, or resources/technical-review.md for the step 4c correctness pass; context.txt starts with the CONTEXT_MODE line, then the diff.
-   claude -p --system-prompt-file "<axis-prompt>" --allowedTools "Read Grep Glob" < context.txt > "axis-{role}.out"
+   claude -p --safe-mode --setting-sources "" --settings '{"disableAllHooks":true}' --strict-mcp-config --disable-slash-commands --tools "Read,Grep,Glob" --allowedTools "Read,Grep,Glob" --system-prompt-file "<axis-prompt>" --output-format stream-json --verbose --include-hook-events < context.txt > "axis-{role}.jsonl"
+   python3 <validate_review_marker.py> --isolation "axis-{role}.jsonl" --out "axis-{role}.out"
    ```
+
+   A plain `claude -p` loads the user's settings, plugins, MCP servers, hooks, and auto-memory. A memory hook can then put a verdict from an earlier review into this review's context, so the reviewer is not independent. The flags close those channels: `--safe-mode` turns off plugins, CLAUDE.md, and auto-memory; `--setting-sources ""` and `disableAllHooks` stop settings files and hooks; `--strict-mcp-config` stops MCP servers; `--disable-slash-commands` stops skills; `--tools` leaves only Read, Grep, and Glob. Do not remove a flag. `--include-hook-events` puts any hook that still runs into the stream, so the check can see it.
+
+   `validate_review_marker.py --isolation` writes the reviewer's answer to `axis-{role}.out` and reports each open channel (hooks, MCP servers, extra tools, auto-memory, skills). Exit `0`: the reviewer had no outside context. Exit `1`: a channel was open. Exit `2`: the stream has no `init` or `result` event, or its `init` event lacks the tool, MCP, or skill list, so the axis is `UNKNOWN` and `axis-{role}.out` is left empty. A CLI that rejects a flag gives exit `2` too.
 
    Follow SKILL.md Process with these substitutions. Step 3, the complexity classifier, runs as its own `claude -p` process with the analyst prompt. Run the Stage-1 `spec-compliance` axis first, then the step 4 selection, then step 4c, one process each.
 3. **Each axis in this session, in turn.** No subagent tool and no `claude`: the case on a Codex or Muse Code host without a spawn tool. Run the axes in SKILL.md Process order. For each one, read only its axis prompt and `context.txt`, write the axis output to `axis-{role}.out`, and finish it before the next starts. It is not independent of this session, so it NEVER writes the PASS marker: report the merged verdict with the label `in-session review, no marker`, and leave the marker to a later run on path 1 or 2.
 
 On paths 2 and 3, run `validate_findings_scope.py` on each `axis-{role}.out` as in step 4a before extracting its verdict, so an out-of-scope finding downgrades as it does on path 1. The step 5 local axes run their scripts as written. Extract each verdict as in SKILL.md Process step 6, and keep every `axis-{role}.out` file as the evidence behind the report. An axis that crashes or emits no verdict is `UNKNOWN`.
-On path 2, apply the marker eligibility rules in SKILL.md.
+On path 2, the marker is allowed only when `validate_review_marker.py --isolation` exited `0` for every axis. Exit `1` on any axis: report the merged verdict with the label `path 2 not isolated, no marker`. Exit `2`: that axis is `UNKNOWN`.
 Path 3 always ends without a marker.

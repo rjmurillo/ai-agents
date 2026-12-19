@@ -12,7 +12,15 @@ The fix passes only when all of these hold:
    `lower_cost_ratio_max`. Parity at about twice the cost fails.
 4. The repository checks pass: `uv run python scripts/validation/pre_pr.py`.
 
-On a fail: mark the finding attempted. Post a comment that contains
-`config.attempt_marker`, the eval name, the before and after numbers, the run
-counts, and the noise floor. Open no PR. Take the next ready finding, or go to
+On a fail: mark the finding attempted as below. Its one comment, posted only after the
+claim check passes, carries the eval name, the before and after numbers, the run counts,
+and the noise floor (history only). Open no PR. Take the next ready finding, or go to
 record with outcome `no-pr` when no ready finding is left.
+
+Mark attempted: first pass the claim check in `prompts/claim-check.md`. When it fails,
+stop and end the run with no record. Then run
+`uv run python scripts/factory/improvement_loop.py mark-attempted --issue <number>`.
+When it exits non-zero, go to record with outcome `error`. After the label is set, post
+one comment with the numbers or paths (history only). The label comes first because it
+is the state: a lost comment loses history, never the attempted state.
+The `friction:attempted` label is the state. No comment text decides it.
