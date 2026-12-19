@@ -114,7 +114,12 @@ class PooledGate:
         self._inline = inline
         self._name = name
         self.measured_seconds: float | None = None
-        self.ran_in_caller = False
+        self._ran_in_caller = False
+
+    @property
+    def ran_in_caller(self) -> bool:
+        """Whether the gate ran in this process because its worker had no result."""
+        return self._ran_in_caller
 
     def __call__(self) -> GateResult:
         try:
@@ -146,7 +151,7 @@ class PooledGate:
                 f"{self._name}: no result from its worker ({why}); "
                 "running the gate in this process."
             )
-            self.ran_in_caller = True
+            self._ran_in_caller = True
             start = time.monotonic()
             try:
                 return self._inline()
