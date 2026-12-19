@@ -13,6 +13,7 @@ and ensures the standard boilerplate includes path validation per ADR-047.
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 
 import pytest
@@ -84,9 +85,34 @@ def _has_lib_import(content: str) -> bool:
     return any(marker in content for marker in LIB_IMPORT_MARKERS)
 
 
+def _has_pathlib_lib_dir_guard(content: str) -> bool:
+    """Recognize the pathlib guard used by a library search.
+
+    Returns:
+        Whether the script skips a candidate whose library directory is missing.
+    """
+    for node in ast.walk(ast.parse(content)):
+        match node:
+            case ast.If(
+                test=ast.UnaryOp(
+                    op=ast.Not(),
+                    operand=ast.Call(
+                        func=ast.Attribute(value=ast.Name(id="lib_dir"), attr="is_dir"),
+                        args=[],
+                        keywords=[],
+                    ),
+                ),
+                body=[ast.Continue()],
+            ):
+                return True
+    return False
+
+
 def _has_lib_dir_validation(content: str) -> bool:
     """Check if file validates lib directory exists before importing."""
-    return any(pattern in content for pattern in LIB_DIR_VALIDATION_PATTERNS)
+    return any(pattern in content for pattern in LIB_DIR_VALIDATION_PATTERNS) or (
+        _has_pathlib_lib_dir_guard(content)
+    )
 
 
 class TestPluginPathResolution:

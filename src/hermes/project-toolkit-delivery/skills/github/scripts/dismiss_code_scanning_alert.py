@@ -24,11 +24,13 @@ def _plugin_library() -> Path:
         roots.append(_SCRIPT.parents[3])
     for root in roots:
         scripts = root / "skills" / "github" / "scripts"
-        lib = root / "lib"
+        lib_dir = root / "lib"
+        if not lib_dir.is_dir():
+            continue
         if (scripts / "skill_bootstrap.py").is_file() and (
-            lib / "github_core" / "api.py"
+            lib_dir / "github_core" / "api.py"
         ).is_file():
-            return lib
+            return lib_dir
     print("GitHub skill plugin library not found", file=sys.stderr)
     sys.exit(2)
 
