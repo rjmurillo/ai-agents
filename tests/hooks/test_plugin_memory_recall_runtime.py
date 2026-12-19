@@ -2,13 +2,14 @@
 """Runtime contract for the plugin memory recall group (issue #7493, ADR-109 amendment 2026-11-20).
 
 The tests install a copy of the shipped plugin (``src/claude`` with symlinks
-followed) into a temp directory outside this repository, create a consumer
+followed) into a temp directory outside any enclosing checkout, create a consumer
 repository that carries one Serena memory, and run the registered
 ``UserPromptSubmit`` command exactly as Claude Code does: through a shell, with
 ``CLAUDE_PLUGIN_ROOT`` and ``CLAUDE_PROJECT_DIR`` set, from a subdirectory of
-the consumer repository. The only ``python3`` on ``PATH`` belongs to a venv with
-no packages, so a ``frontmatter`` or ``yaml`` import in the recall closure would
-fail here, which is the consumer's situation.
+the consumer repository. The harness puts a package-free venv first on
+``PATH`` to exercise recall without ``frontmatter`` or ``yaml``. The external
+scratch fixture keeps that venv eligible when pytest's temp directory is inside
+a checkout.
 
 Negative controls: the same run with ``lib/memory_enhancement`` removed injects
 nothing and names the missing package. A corrupt manifest exits 0 for the recall
@@ -26,6 +27,8 @@ import tempfile
 from pathlib import Path
 
 import pytest
+
+from tests.external_scratch import outside_every_repository
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PLUGIN_SOURCE = REPO_ROOT / "src" / "claude"
@@ -181,10 +184,18 @@ class Harness:
 
 
 @pytest.fixture
-def harness(tmp_path: Path) -> Harness:
+def recall_tmp_path(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
+    # The launcher rejects interpreters inside any checkout enclosing the consumer.
+    if outside_every_repository(tmp_path) == tmp_path:
+        return tmp_path
+    return Path(request.getfixturevalue("external_tmp_path"))
+
+
+@pytest.fixture
+def harness(recall_tmp_path: Path) -> Harness:
     if shutil.which("git") is None:
         pytest.skip("git is required to create the consumer repository")
-    return Harness(tmp_path)
+    return Harness(recall_tmp_path)
 
 
 def _find_python_310() -> str | None:
@@ -204,13 +215,13 @@ def _find_python_310() -> str | None:
 
 
 @pytest.fixture
-def harness_310(tmp_path: Path) -> Harness:
+def harness_310(recall_tmp_path: Path) -> Harness:
     python_310 = _find_python_310()
     if python_310 is None:
         pytest.skip("no Python 3.10 found by `uv python find 3.10`; the launcher floor is untested")
     if shutil.which("git") is None:
         pytest.skip("git is required to create the consumer repository")
-    return Harness(tmp_path, base_python=python_310)
+    return Harness(recall_tmp_path, base_python=python_310)
 
 
 def test_interpreter_under_test_has_neither_yaml_nor_frontmatter(harness: Harness) -> None:
@@ -251,11 +262,11 @@ def _forward_to_test_python(interpreter: Path) -> None:
 @pytest.mark.parametrize("path_entry", ["empty", "relative", "checkout", "symlink"])
 @pytest.mark.parametrize("consumer_name", ["consumer", "consumer\n"])
 def test_registered_command_skips_checkout_interpreters(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path_entry: str, consumer_name: str
+    recall_tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path_entry: str, consumer_name: str
 ) -> None:
     if os.name == "nt" and consumer_name.endswith("\n"):
         pytest.skip("Windows filenames cannot contain a newline")
-    harness = Harness(tmp_path, consumer_name=consumer_name)
+    harness = Harness(recall_tmp_path, consumer_name=consumer_name)
     cwd = harness.consumer / "src" / "app"
     tools = harness.consumer / "tools"
     tools.mkdir()
@@ -264,9 +275,9 @@ def test_registered_command_skips_checkout_interpreters(
         "#!/bin/sh\nprintf 'unexpected interpreter' > \"$PROBE_MARKER\"\n", encoding="utf-8"
     )
     interpreter.chmod(0o755)
-    marker = tmp_path / "interpreter-probed"
-    trusted_marker = tmp_path / "trusted-interpreter-probed"
-    trusted_tools = tmp_path / "trusted-tools"
+    marker = recall_tmp_path / "interpreter-probed"
+    trusted_marker = recall_tmp_path / "trusted-interpreter-probed"
+    trusted_tools = recall_tmp_path / "trusted-tools"
     trusted_tools.mkdir()
     _forward_to_test_python(trusted_tools / "python3")
     env = harness.env()
@@ -276,7 +287,7 @@ def test_registered_command_skips_checkout_interpreters(
     env["CLAUDE_PROJECT_DIR"] = str(cwd)
     entry = {"empty": "", "relative": "../../tools", "checkout": str(tools)}
     if path_entry == "symlink":
-        external = tmp_path / "external-tools"
+        external = recall_tmp_path / "external-tools"
         external.mkdir()
         try:
             (external / interpreter.name).symlink_to(os.path.relpath(interpreter, start=external))
@@ -297,10 +308,10 @@ def test_registered_command_skips_checkout_interpreters(
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows filenames cannot contain a newline")
 def test_registered_command_preserves_newline_in_external_symlink_target(
-    harness: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    harness: Harness, recall_tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    marker = tmp_path / "external-interpreter-probed"
-    external = tmp_path / "trusted-tools"
+    marker = recall_tmp_path / "external-interpreter-probed"
+    external = recall_tmp_path / "trusted-tools"
     external.mkdir()
     interpreter = external / "interpreter\n"
     _forward_to_test_python(interpreter)
@@ -320,20 +331,20 @@ def test_registered_command_preserves_newline_in_external_symlink_target(
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows filenames cannot contain a colon")
 def test_registered_command_skips_path_alias_with_unrepresentable_target(
-    harness: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    harness: Harness, recall_tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    tools = tmp_path / "trusted-tools"
+    tools = recall_tmp_path / "trusted-tools"
     tools.mkdir()
     _forward_to_test_python(tools / "python3")
-    ambiguous = tmp_path / "tool:directory"
+    ambiguous = recall_tmp_path / "tool:directory"
     ambiguous.mkdir()
-    alias = tmp_path / "tools-alias"
+    alias = recall_tmp_path / "tools-alias"
     alias.symlink_to(ambiguous, target_is_directory=True)
     env = harness.env()
     env["PATH"] = os.pathsep.join([str(alias), str(tools), env["PATH"]])
-    env["TRUSTED_PROBE_MARKER"] = str(tmp_path / "trusted-probed")
+    env["TRUSTED_PROBE_MARKER"] = str(recall_tmp_path / "trusted-probed")
     env["TRUSTED_PYTHON"] = str(harness.venv_python)
-    path_marker = tmp_path / "received-path"
+    path_marker = recall_tmp_path / "received-path"
     env["PROBE_PATH_MARKER"] = str(path_marker)
     monkeypatch.setattr(harness, "env", lambda: env)
 
