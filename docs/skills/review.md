@@ -61,6 +61,8 @@ Hand-off (ADR-123): Writes `review-marker`. Next: [`ship`](ship.md). `metadata.i
 
 The canonical axes are `analyst`, `architect`, `qa`, `security`, `devops`, `roadmap`, `reliability`, `observability`, `agent-safety`, `decision-rigor`, and `code-quality`. Each has a prompt at `references/<axis>.md`.
 
+Before the `code-quality` axis endorses a refactor as a design improvement, it names the policy owners before and after and traces a realistic change across the affected boundaries. It looks for a current consumer of each new seam and checks claims of independent testability separately from behavior parity. File size alone does not decide the review.
+
 ### Rounds
 
 `review` runs each axis once per invocation. If you chain "fix, then re-review", end that loop at 5 rounds. In round 5, `PASS` ships. Any other verdict is not a stop: fix the open findings inside the brief, run `claim_fresh_invocation.py claim`, and start one fresh invocation per brief on exit 0. The claim is a file per brief in the clone's git directory, so a caller that loses its context cannot start a second fresh invocation. A human gets every open finding only when a fix needs a step outside the brief, any round has no counted finding and only an unrecoverable `UNKNOWN` axis, or the claim does not exit 0. The record is local to one clone, and its default key is the branch, so a brief that changes branch names a `--key` at its start; after a human checkpoint, `claim_fresh_invocation.py reset` clears it. Exit codes: `resources/round-cap.md`. Never acknowledge your own `WARN` to ship. After round 1, only defects the diff introduced and unmet acceptance criteria count. The rest become flagged notes.
