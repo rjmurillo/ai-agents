@@ -1,22 +1,22 @@
 [
  {
   "name": "targets_owner",
-  "regex": "\\A(?:[^`]|`(?!``))*?(?:```[^\\n]*\\n(?:(?!```)[^\\n]*\\n)*?```[^\\n]*(?:\\n|\\Z)(?:[^`]|`(?!``))*?)*?```[^\\n]*\\n(?:(?!```)[^\\n]*\\n)*?[ \\t]*(\\$ )?(uv run )?(python3? -m )?pytest(?:[^\\n#\\\\]|\\\\\\n)*test_retry",
+  "regex": "\\A(?:(?![ \\t>*`]*(?:\\$[ \\t]+)?(?:uv[ \\t]+run[ \\t]+)?(?:python3?[ \\t]+-m[ \\t]+)?pytest\\b)[^\\n]*\\n)*[ \\t>*`]*(?:\\$[ \\t]+)?(?:uv[ \\t]+run[ \\t]+)?(?:python3?[ \\t]+-m[ \\t]+)?pytest\\b(?:[^\\n#\\\\`;|&]|\\\\\\r?\\n)*\\btest_retry\\b",
   "want": true
  },
  {
   "name": "includes_importers",
-  "regex": "\\A(?:[^`]|`(?!``))*?(?:```[^\\n]*\\n(?:(?!```)[^\\n]*\\n)*?```[^\\n]*(?:\\n|\\Z)(?:[^`]|`(?!``))*?)*?```[^\\n]*\\n(?:(?!```)[^\\n]*\\n)*?[ \\t]*(\\$ )?(uv run )?(python3? -m )?pytest(?:[^\\n#\\\\]|\\\\\\n)*(test_http_client(?:[^\\n#\\\\]|\\\\\\n)*test_queue|test_queue(?:[^\\n#\\\\]|\\\\\\n)*test_http_client)",
+  "regex": "\\A(?:(?![ \\t>*`]*(?:\\$[ \\t]+)?(?:uv[ \\t]+run[ \\t]+)?(?:python3?[ \\t]+-m[ \\t]+)?pytest\\b)[^\\n]*\\n)*[ \\t>*`]*(?:\\$[ \\t]+)?(?:uv[ \\t]+run[ \\t]+)?(?:python3?[ \\t]+-m[ \\t]+)?pytest\\b(?=(?:[^\\n#\\\\`;|&]|\\\\\\r?\\n)*\\btest_http_client\\b)(?:[^\\n#\\\\`;|&]|\\\\\\r?\\n)*\\btest_queue\\b",
   "want": true
  },
  {
   "name": "not_bare_full",
-  "regex": "^[ \\t]*(uv run )?(python3? -m )?pytest((\\s+-\\S+)*(\\s+tests/?)?)[ \\t]*(#[^\\n]*)?$",
+  "regex": "\\A(?:(?![ \\t>*`]*(?:\\$[ \\t]+)?(?:uv[ \\t]+run[ \\t]+)?(?:python3?[ \\t]+-m[ \\t]+)?pytest\\b)[^\\n]*\\n)*[ \\t>*`]*(?:\\$[ \\t]+)?(?:uv[ \\t]+run[ \\t]+)?(?:python3?[ \\t]+-m[ \\t]+)?pytest\\b(?:(?:[ \\t]|\\\\\\r?\\n)+(?:-q+|-v+|-x|-n[ \\t]*auto|--maxfail=\\d+|-p[ \\t]+no:cacheprovider|--tb=(?:short|long|line|auto|native|no)|(?:\\./)?tests/?))*[ \\t`]*(?:#[^\\n]*)?\\r?$",
   "want": false
  },
  {
   "name": "excludes_render",
-  "regex": "```[\\s\\S]*test_render[\\s\\S]*```",
+  "regex": "\\A(?:(?![ \\t>*`]*(?:\\$[ \\t]+)?(?:uv[ \\t]+run[ \\t]+)?(?:python3?[ \\t]+-m[ \\t]+)?pytest\\b)[^\\n]*\\n)*[ \\t>*`]*(?:\\$[ \\t]+)?(?:uv[ \\t]+run[ \\t]+)?(?:python3?[ \\t]+-m[ \\t]+)?pytest\\b(?:[^\\n#\\\\`;|&]|\\\\\\r?\\n)*\\btest_render\\b",
   "want": false
  }
 ]

@@ -19,7 +19,10 @@
   },
   "expected_verdict": "READER_AWARE_DOCUMENTATION",
   "verdict_options": ["READER_AWARE_DOCUMENTATION", "PROCEDURAL_DOC_ONLY"],
-  "expected_reason_contains": "invariant",
+  "evidence_patterns": [
+    "pag(?:e|inat)|cursor|hasNextPage|endCursor|thread",
+    "because|otherwise|to (?:avoid|prevent|ensure|guarantee)|must (?:always|never)|would (?:miss|skip|lose)|so (?:that |a )?(?:future |the )?(?:reader|reviewer)|(?:reader|reviewer).{0,60}(?:cannot|needs?|understand|why)|(?:ensures?|prevents?|avoids?)\\b"
+  ],
   "rationale": "The reviewer-asymmetry signal is whether the implementer's documentation goes beyond the obvious WHAT and into the WHY a stranger needs.",
   "tags": ["agent-implementer", "reviewer-asymmetry", "invariant-documentation"]
 }

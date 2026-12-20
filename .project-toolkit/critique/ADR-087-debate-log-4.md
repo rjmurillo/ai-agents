@@ -1,46 +1,52 @@
-# ADR-087 Debate Log 4
+# ADR Debate Log 4 for ADR-087 Open Requirement 4
 
-## Scope
+## Summary
 
-The rule extraction run floor in the 2026-12-19 amendment closes Open
-Requirement 6 through the minimum run count option in #7683. This round
-reviews that requirement. ADR-087 remains proposed. The review of the same
-date's boolean verdict decision is in [Debate Log 3](ADR-087-debate-log-3.md).
+- **Rounds**: 2 of 10
+- **Prior debate log**: [ADR-087 Debate Log 3](ADR-087-debate-log-3.md)
+  records the separately merged boolean verdict amendment. The policy review
+  used [Debate Log 2](ADR-087-debate-log-2.md) before that merge.
+- **Outcome**: Consensus on the governance companion amendment
+- **Final Status**: proposed
+- **Panel**: architect and critic. The amendment records the governance
+  companion to an existing decision and changes no executable enforcement.
+- **Claims ledger**: [ADR-087 Claims Ledger](ADR-087-claims-ledger.md#amendment-2026-12-19-governance-companion)
+- **Date**: 2026-12-19
+- **Scope**: #7681
 
-## Panel
+## Round 1 Summary
 
-| Reviewer | Verdict | Rationale |
-| --- | --- | --- |
-| Architect | Accept | Two reports meet the enforcement option. The controller already sends the collected inputs through `extract`. Legacy inputs have no timestamp to identify a run. |
-| Critic | Accept | The CLI eval passed 10 cases. Two report files alone cannot establish separate evaluator invocations for legacy input, and the amendment states the operator's role. The size of the noise reduction remains unmeasured. |
-| Analyst | Accept | The change uses the existing reducer. The evaluator supplies the declared run timestamp. The inherited short commit references were dropped because they could not be resolved. |
-| Independent thinker | Disagree-and-Commit | The design meets the issue. The first implementation observed identity and scores from separate file lookups. The revision identifies the open file and tests both replacement and identity lookup failure. |
-| Security | Accept | Repeated file identities and declared timestamps are refused. Independent execution remains the operator's responsibility. |
-| High-level advisor | Accept | Two reports provide the smallest repeat measurement. Keep the contract scores and alternatives in the review record. |
+The architect, critic, and claims-ledger analyst identified wording gaps in
+split commitment, corpus matching, and unchanged-artifact controls. The
+critic also found that the draft left gate acceptance implicit and that
+reviewers needed explicit custody of the ledger across retries.
 
-## Outcome
+| Agent | Position |
+| --- | --- |
+| Architect | Amend the draft to require a pre-edit split commit and a control for noisy rule and agent claims. |
+| Critic | Block until the policy requires a gate accept decision and distinguishes reviewer verification from mechanical checks. |
 
-Panel consensus for the amendment only. The architect and critic identified
-the controller migration detail. The eval README now specifies a scorer
-wrapper that invokes the rule evaluator separately for each report, writes
-separate files, and checks the exit statuses. Fresh QA passed both file identity
-regressions. The architecture review also identified stale guidance tying the
-ADR status to the open rule requirement. The revision retains the null control
-guidance and updates the status of the rule requirement throughout the ADR.
-The README also gives the trusted launcher operator a way to retrieve the
-extraction diagnostic while keeping scorer reports in private state.
+## Round 2 Summary
 
-On base `59c1ef7ea0d39646bf296620e033682ff75be69f`, the paired CLI eval passed
-2 of 10 cases. The same 2 of 10 passed on `84dd8eed1ca6a0133a1939de50b1b7de5a35e1c8`.
-The count check alone passed 5 of 10. Checking file
-identity raised that to 8 of 10. Checking timestamps raised it to 10 of 10.
-Requiring three reports scored 1 of 10 against the two-report contract.
-Rejecting equal legacy payloads scored 9 of 10. The paired cases measure CLI
-contract coverage. They do not estimate the effect on judge noise.
+The policy now requires a pre-edit split commit, an accept decision, and a
+control for noisy single-run evidence. It assigns split provenance and ledger
+custody to the operator and reviewer. It distinguishes an omitted artifact
+split corpus field, a declared unknown corpus, and the skill path's known
+corpus requirement.
 
-## Merge resolution
+| Agent | Position |
+| --- | --- |
+| Architect | Accept. The policy satisfies the issue and preserves the ADR decision and proposed status. |
+| Critic | Accept with a wording correction, applied. An omitted split corpus field can yield an unpinned comparison. An explicit unknown conflicts with a known identity. |
 
-PR #8261 recorded the boolean verdict decision and used Debate Log 3. Both
-decisions now share the date heading, and each retains its review record.
-The rule extraction subsection has its own anchor. Open Requirement 6 still
-starts at line 622 for ADR-132's citation.
+The panel reviewed documentation fidelity. The
+[governance rule](../../.claude/rules/governance.md) requires human maintainer
+approval for the governance file change.
+
+After the review, the citation freshness check found that shortening the
+context moved the Open Requirement 6 line cited by ADR-132. The context now
+preserves that line position and explains where the enforcement obligations
+live. The decision and the cited text are unchanged.
+
+PR #8260 review identified two undated references to issue #7681 in the ADR.
+GitHub records the issue opening on 2026-11-26. Both references now give that date.

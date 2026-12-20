@@ -4,7 +4,7 @@ The agent verdict corpus moved from `tests/evals/<name>-scenarios.json` to one c
 per scenario, `evals/agents/<agent>/verdict-<id>/`. Contract tests that pinned a scenario field
 read it back here. Each dict carries the keys `eval-prompt-change.py` accepts (`id`, `desc`,
 `input`, `expected_verdict`, `verdict_options`, `rationale`) plus `expected_reason_contains`
-when the case has a `reason-contains` grader, so a test can pass the rows to that runner's
+when the case has a `reason-signal.json` sidecar, so a test can pass the rows to that runner's
 `parse_scenarios` unchanged.
 
 Where each field lives (writer: `scripts/eval/convert_agent_scenarios.py`):
@@ -14,7 +14,7 @@ Where each field lives (writer: `scripts/eval/convert_agent_scenarios.py`):
   writes (`Scenario:`, `Context:`, the label sentence).
 * `rationale`: the `expected_outcome` frontmatter field of `prompt.md`.
 * `expected_verdict`: the `graders/verdict-label.md` pattern.
-* `expected_reason_contains`: the `graders/reason-contains.md` pattern.
+* `expected_reason_contains`: the `reason-signal.json` diagnostic.
 
 Differences from the old JSON rows: `expected_verdict` and `verdict_options` are stripped and
 uppercased (the converter normalizes them), and a row that declared no `verdict_options` reads
@@ -24,6 +24,7 @@ is `OTHER`).
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import NotRequired, TypeAlias, TypedDict
@@ -141,9 +142,14 @@ def load_case(case_dir: Path) -> AgentCase:
         "expected_verdict": _unescape(verdict["label"]),
         "verdict_options": framed["options"].split(", "),
     }
-    reason = _grader_pattern(case_dir, "reason-contains")
-    if reason is not None:
-        case["expected_reason_contains"] = _unescape(reason)
+    signal = case_dir / "reason-signal.json"
+    if (case_dir / "graders/reason-contains.md").exists():
+        raise AgentCaseError(case_dir, "unexpected keyword grader")
+    if signal.is_file():
+        reason = json.loads(signal.read_text(encoding="utf-8"))
+        if not isinstance(reason, str) or not reason:
+            raise AgentCaseError(signal, "invalid reason signal")
+        case["expected_reason_contains"] = reason
     return case
 
 
