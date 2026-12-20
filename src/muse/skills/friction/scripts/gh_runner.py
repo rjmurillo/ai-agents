@@ -74,17 +74,24 @@ class CreateFailedError(GithubScriptError):
     """``new_issue.py`` failed, and the issue may exist anyway.
 
     ``created`` is the number the error envelope named in ``issue_number``: the issue exists
-    and a later step of the script (its milestone or label step) failed. ``existing`` is the
-    number it named in ``existing_issue`` (an issue with the same title, created after the
-    request started). With neither, the create outcome is unknown.
+    and labeling failed afterward. ``existing`` is the number it named in
+    ``existing_issue`` (an issue with the same title, created after the request started).
+    ``milestone_check_failed`` marks a failure that occurred before creation.
     """
 
     def __init__(
-        self, script: str, detail: str, code: int, existing: int | None, created: int | None = None
+        self,
+        detail: str,
+        code: int,
+        existing: int | None,
+        created: int | None,
+        *,
+        milestone_check_failed: bool,
     ) -> None:
-        super().__init__(script, detail, code)
+        super().__init__(SCRIPT_NEW_ISSUE, detail, code)
         self.existing = existing
         self.created = created
+        self.milestone_check_failed = milestone_check_failed
 
 
 def issue_number_arg(text: str) -> int:
@@ -340,33 +347,16 @@ def read_relationships(runner: Runner, scope: Sequence[str]) -> Relationships:
     return Relationships(blocked, parent)
 
 
-def _existing_issue(text: str) -> int | None:
-    """Read ``existing_issue`` from an error envelope, as ``new_issue.py`` writes it on a timeout.
-
-    The envelope is ``{"Success": false, "Data": {"existing_issue": {"number": N, ...}}, ...}``.
-
-    Returns:
-        The issue number, or None when the text holds no valid one.
-    """
+def _create_error_data(text: str) -> dict[str, JsonValue]:
     try:
-        found = json.loads(text)["Data"]["existing_issue"]["number"]
+        data = json.loads(text)["Data"]
     except (ValueError, KeyError, TypeError):
-        return None
-    number = _json_integer(found)
-    return number if number is not None and number > 0 else None
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
-def _created_issue(text: str) -> int | None:
-    """Read ``issue_number`` from an error envelope, as ``new_issue.py`` writes it after the create.
-
-    Returns:
-        The issue number, or None when the text holds no valid one.
-    """
-    try:
-        found = json.loads(text)["Data"]["issue_number"]
-    except (ValueError, KeyError, TypeError):
-        return None
-    number = _json_integer(found)
+def _positive_number(value: JsonValue) -> int | None:
+    number = _json_integer(value)
     return number if number is not None and number > 0 else None
 
 
@@ -377,18 +367,25 @@ def create_issue(runner: Runner, args: Sequence[str]) -> int:
         The new issue number.
 
     Raises:
-        CreateFailedError: the script exited non-zero. ``existing`` holds the issue its
-            error envelope named (``created`` or ``existing``), so a caller can report it and
-            avoid a duplicate create.
+        CreateFailedError: the script exited non-zero. Its error data can identify a
+            created issue, a possible match after timeout, or a failed milestone check.
         GithubScriptError: the script answered in an unexpected shape.
     """
     result = runner(SCRIPT_NEW_ISSUE, [*args, "--output-format", "json"])
     if result.returncode != 0:
         output = (result.stderr or result.stdout).strip()
         detail = f"exited {result.returncode}: {output}"
-        existing = _existing_issue(result.stdout)
-        made = _created_issue(result.stdout)
-        raise CreateFailedError(SCRIPT_NEW_ISSUE, detail, _failure_code(result), existing, made)
+        data = _create_error_data(result.stdout)
+        match = data.get("existing_issue")
+        existing = _positive_number(match.get("number")) if isinstance(match, dict) else None
+        raise CreateFailedError(
+            detail,
+            _failure_code(result),
+            existing,
+            _positive_number(data.get("issue_number")),
+            milestone_check_failed=set(data) == {"milestone"}
+            and isinstance(data["milestone"], str),
+        )
     created = _parse_data(SCRIPT_NEW_ISSUE, result.stdout)
     try:
         return _issue_number(created.get("number"), "created issue number")

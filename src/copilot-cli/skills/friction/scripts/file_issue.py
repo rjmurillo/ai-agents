@@ -234,17 +234,16 @@ def _file(runner: Runner, args: argparse.Namespace, body: str, labels: list[str]
 def _report_failed_create(exc: CreateFailedError) -> int:
     """Report a create that failed, naming the issue it may have made.
 
-    ``new_issue.py`` can fail after it created the issue (its milestone or label step) and
-    then name it in ``Data.issue_number``: that number is reported as ``created`` with exit 1.
-    It can also time out after ``gh`` created the issue and then name the issue it found. That number is reported as ``created`` with exit 1, like any issue that exists
-    but is unfinished, so the caller never files it again. With no match the create
-    outcome is unknown, and the message says so.
+    ``new_issue.py`` reports the created issue number when labeling fails after creation.
+    A timed-out create can also report a possible match. Both cases report the number
+    with exit 1 so the caller can recover the existing issue. An external failure with
+    no issue number has an unknown outcome unless the milestone check failed before creation.
 
     Returns:
         1 when an issue was named, else the script's own code.
     """
     if exc.created is not None:
-        # new_issue.py created the issue, then its milestone or label step failed.
+        # new_issue.py created the issue, then its label step failed.
         print(json.dumps({"created": exc.created, "error": str(exc)}))
         return EXIT_INVALID
     if exc.existing is not None:
@@ -253,9 +252,10 @@ def _report_failed_create(exc: CreateFailedError) -> int:
         )
         print(json.dumps({"created": exc.existing, "error": message}))
         return EXIT_INVALID
-    # Only an external failure (3) can have created the issue, as a timeout does.
-    unknown = ". The create outcome is unknown: look for the issue before you retry."
-    print(f"{exc}{unknown if exc.code == EXIT_EXTERNAL else ''}", file=sys.stderr)
+    message = str(exc)
+    if exc.code == EXIT_EXTERNAL and not exc.milestone_check_failed:
+        message += ". The create outcome is unknown: look for the issue before you retry."
+    print(message, file=sys.stderr)
     return int(exc.code)
 
 

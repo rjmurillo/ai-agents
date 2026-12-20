@@ -292,15 +292,19 @@ def test_a_nonexistent_milestone_creates_nothing_and_returns_the_new_issue_error
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     runner = FakeRunner()
-    runner.fail["new_issue.py"] = gh_runner.RunResult(3, "", "Milestone 'v9' not found")
+    error = {"Message": "Milestone 'v9' does not exist. No issue was created.", "Type": "NotFound"}
+    envelope = {"Success": False, "Data": {"milestone": "v9"}, "Error": error}
+    runner.fail["new_issue.py"] = gh_runner.RunResult(3, json.dumps(envelope), "")
     expect_equal(file_with(tmp_path, runner, "--milestone", "v9"), 3)
     expect_equal(runner.scripts(), ["new_issue.py"])
-    expect("not found" in capsys.readouterr().err, "the new_issue.py error was not reported")
+    stderr = capsys.readouterr().err
+    expect("No issue was created" in stderr, stderr)
+    expect("create outcome is unknown" not in stderr, stderr)
 
 
 def _post_create_failure(data: dict | None) -> gh_runner.RunResult:
-    # new_issue.py exits 3 with the skill failure envelope after its milestone or label step fails.
-    error = {"Message": "Issue #77 created but milestone assignment failed", "Code": 3}
+    # new_issue.py exits 3 with the issue number when labeling fails after creation.
+    error = {"Message": "Issue #77 created but label application failed", "Code": 3}
     return gh_runner.RunResult(3, json.dumps({"Success": False, "Data": data, "Error": error}), "")
 
 
@@ -308,12 +312,12 @@ def test_a_post_create_failure_exits_one_with_the_created_number(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     runner = FakeRunner()
-    data = {"issue_number": 77, "url": "https://example/77", "milestone": TEST_MILESTONE}
+    data = {"issue_number": 77, "url": "https://example/77"}
     runner.fail["new_issue.py"] = _post_create_failure(data)
     expect_equal(file_with(tmp_path, runner), 1)
     out = json.loads(capsys.readouterr().out)
     expect_equal(out["created"], 77)
-    expect("milestone assignment failed" in out["error"], str(out))
+    expect("label application failed" in out["error"], str(out))
     expect_equal(runner.scripts(), ["new_issue.py"])
 
 
