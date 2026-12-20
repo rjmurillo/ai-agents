@@ -111,12 +111,12 @@ In run 2, gated acceptance is 100 percent in every arm on 10 of 10 harness and t
 | run 1 | claude | 1,009 | 147,531,146 | $80.88 |
 | run 1 | codex | 755 | 125,288,403 | not given by the CLI |
 | run 2 | claude | 1,000 | 147,869,928 | $80.52 |
-| run 2 | codex | 755 | 127,528,884 | not given by the CLI |
+| run 2 | codex | 755 | 127,558,473 | not given by the CLI |
 
 Attempts and tokens count all rows, void attempts included. Void rows, run 1: 14, run 2: 5.
 
 Total, run 1: 1,764 attempts, 272,819,549 tokens, $80.88 (claude only; codex not given by the CLI). (at 110cf2e144, 2026-12-15)
-Total, run 2: 1,755 attempts, 275,398,812 tokens, $80.52 (claude only; codex not given by the CLI). (at 761938d122, 2026-12-15)
+Total, run 2: 1,755 attempts, 275,428,401 tokens, $80.52 (claude only; codex not given by the CLI). (at 761938d122, 2026-12-15)
 
 Tokens of run 2 over tokens of run 1: 1.01. (at 110cf2e144, 2026-12-15) (at 761938d122, 2026-12-15)
 
