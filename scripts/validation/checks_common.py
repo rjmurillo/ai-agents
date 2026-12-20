@@ -304,11 +304,8 @@ def _is_self_tracking_upstream(repo_root: Path) -> bool:
 def _resolve_branch_base_ref(repo_root: Path) -> str | None:
     """Resolve the branch base ref by trying signals in priority order.
 
-    Not cached itself (a bare ``functools.cache`` on the whole resolution
-    had no invalidation hook); the expensive step, the network round trip
-    inside :func:`_gh_base_ref` (``gh pr view``, ~0.42-0.49s/call), caches
-    its own result keyed on ``(repo_root, branch, HEAD sha)``. The rest
-    here is local, sub-millisecond git plumbing.
+    Only the PR-base network probe is cached, keyed by repository, branch,
+    and HEAD SHA. The other probes use local git state.
 
     Priority: (1) the PR's actual baseRefName via ``gh pr view``, validated
     with ``git rev-parse --verify`` so an unfetched ref falls through; (2)
@@ -497,3 +494,6 @@ def _run_build_script_gate(repo_root: Path, script_name: str, gate_label: str) -
         for line in output.strip().splitlines()[:80]:
             print(line)
     return exit_code == 0
+
+
+resolve_branch_base_ref = _resolve_branch_base_ref

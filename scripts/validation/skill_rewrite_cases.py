@@ -198,7 +198,7 @@ def freeze_findings(ctx: Context, name: str) -> list[str]:
         edits_cases = any(_is_case_input(f, name, root) for f in files)
         differs = case_inputs(ctx.git, commit, name, root) != head_inputs
         if commit not in surface:
-            after_surface = any(ctx.git.is_ancestor(s, commit) is True for s in surface)
+            after_surface = any(ctx.git.is_ancestor(s, commit) for s in surface)
             if after_surface and (edits_cases or differs):
                 problems.append(
                     f"{where} changes at {commit[:10]}, after a commit that touches the skill; "

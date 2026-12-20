@@ -48,7 +48,7 @@ import zlib
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TypeVar
+from typing import TypeGuard, TypeVar
 
 from scripts.testing.duration_render import escape_command_data
 
@@ -126,6 +126,17 @@ class BreachRecord:
         )
 
 
+def _is_json_int(value: _T) -> TypeGuard[int]:
+    """Tell whether ``value`` is a JSON integer.
+
+    JSON ``true`` and ``false`` decode to bool, and bool is a subclass of int.
+
+    Returns:
+        True for an int that is not a bool.
+    """
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def parse_record(raw: bytes, gate: str) -> BreachRecord:
     """Validate a downloaded record. Any deviation raises ``ValueError``."""
     data = json.loads(raw)
@@ -136,7 +147,7 @@ def parse_record(raw: bytes, gate: str) -> BreachRecord:
     if data.get("gate") != gate:
         raise ValueError(f"record is for gate {data.get('gate')!r}, not {gate!r}")
     run_id, head_sha, breached = data.get("run_id"), data.get("head_sha"), data.get("breached")
-    if not isinstance(run_id, int) or isinstance(run_id, bool):
+    if not _is_json_int(run_id):
         raise ValueError("run_id is not an integer")
     if not isinstance(head_sha, str):
         raise ValueError("head_sha is not a string")
@@ -248,7 +259,7 @@ def _previous_run(
             if not isinstance(run, dict):
                 continue
             run_id = run.get("id")
-            if not isinstance(run_id, int) or isinstance(run_id, bool) or run_id >= current_run_id:
+            if not _is_json_int(run_id) or run_id >= current_run_id:
                 continue
             # The query filters these, and the response is checked again so a
             # run from another branch or event is never taken as main's.
@@ -289,7 +300,7 @@ def _record_bytes(
     if not live:
         raise RecordNotUploadedError(f"run {run_id} has no live artifact named {name}")
     artifact_id = live[0].get("id")
-    if not isinstance(artifact_id, int) or isinstance(artifact_id, bool):
+    if not _is_json_int(artifact_id):
         raise ValueError("artifact id is not an integer")
     archive = fetch(f"repos/{repository}/actions/artifacts/{artifact_id}/zip")
     if len(archive) > MAX_ZIP_BYTES:
