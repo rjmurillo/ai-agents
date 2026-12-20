@@ -354,9 +354,12 @@ def test_committed_tree_equals_converter_output() -> None:
     stray = [
         p
         for p in on_disk
-        if p.endswith(".json") and not p.startswith("_trust") and not _is_gate_input(p)
+        if p.endswith(".json")
+        and not p.startswith("_trust")
+        and not _is_gate_input(p)
+        and not p.endswith("/reason-signal.json")
     ]
-    _expect(stray, [], "json files outside _trust, other than the gate inputs")
+    _expect(stray, [], "json files outside _trust, other than gate inputs and signals")
 
 
 def archive_sources(repo: Path, names: list[str]) -> None:

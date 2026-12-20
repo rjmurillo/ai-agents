@@ -9,16 +9,22 @@ would read as tampering.
 from __future__ import annotations
 
 import json
+import stat
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Collection
 
 EXIT_OK = 0
 EXIT_CONFIG = 2
 EXIT_EXTERNAL = 3
 
 KINDS = ("agent", "rule", "hook")
+# ADR-087 Open Requirement 9. Match the skill path's selection budget.
+MAX_CONSULTATIONS = 3
 EVAL_DIR = Path(__file__).resolve().parent
 OPTIMIZER = EVAL_DIR / "optimize-artifact.py"
 REPO_ROOT = EVAL_DIR.parents[1]
@@ -40,6 +46,7 @@ class Config:
     kind: str
     artifact: Path
     state_dir: Path
+    ledger_dir: Path
     workspace_dir: Path
     scorer: list[str]
     collect: list[str]
@@ -52,12 +59,27 @@ class Config:
     max_p: float | None
     steps: int
     opt_task_files: str | None
+    task_ids: tuple[str, ...] | None
     deny_paths: list[Path]
     trusted_paths: list[Path]
     proposer_env: list[str]
     scorer_exit_codes: tuple[int, ...]
     config_path: Path
     timeout_seconds: int
+
+    def check_inventory(self, scored: Collection[str], corpus: str | None) -> None:
+        """Verify that a scorer covered the launcher-owned inventory.
+
+        Raises:
+            ControllerError: The inventory is missing or differs from the scores.
+        """
+        expected = self.task_ids
+        if expected is not None and set(expected) != set(scored):
+            message = "scorer results differ from the launcher task inventory"
+            raise ControllerError(message, EXIT_EXTERNAL)
+        if expected is None and corpus and self.kind in {"rule", "hook"}:
+            message = "a corpus-aware rule or hook scorer requires config task_ids"
+            raise ControllerError(message)
 
 
 def resolve(value: str) -> Path:
@@ -103,7 +125,7 @@ def _positive_int(value: object, key: str) -> int:
 def _checked_strings(data: Mapping[str, Any]) -> None:
     if data.get("kind") not in KINDS:
         raise ControllerError(f"config `kind` must be one of {', '.join(KINDS)}")
-    for key in ("artifact", "state_dir", "workspace_dir", "seed"):
+    for key in ("artifact", "state_dir", "ledger_dir", "workspace_dir", "seed"):
         if not isinstance(data.get(key), str) or not data[key]:
             raise ControllerError(f"config `{key}` must be a non-empty string")
     max_p = data.get("max_p")
@@ -124,6 +146,22 @@ def _checked_strings(data: Mapping[str, Any]) -> None:
         raise ControllerError("config `sel_ratio` must be a string, as `split` reads it")
 
 
+def _ledger_dir(value: str) -> Path:
+    path = Path(value)
+    if (
+        path.is_absolute()
+        and path.is_dir()
+        and not any(
+            entry.is_symlink()
+            or getattr(entry.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            for entry in (path, *path.parents)
+        )
+    ):
+        return path.resolve()
+    message = "`ledger_dir` must name an existing absolute directory without links"
+    raise ControllerError(message)
+
+
 def load_config(path: Path) -> Config:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -132,6 +170,10 @@ def load_config(path: Path) -> Config:
     if not isinstance(data, dict):
         raise ControllerError("config must be a JSON object")
     _checked_strings(data)
+    max_consultations = _positive_int(data.get("max_consultations"), "max_consultations")
+    if max_consultations > MAX_CONSULTATIONS:
+        message = f"config `max_consultations` must be at most {MAX_CONSULTATIONS}"
+        raise ControllerError(message)
     max_p = data.get("max_p")
     codes = data.get("scorer_exit_codes", [0])
     if (
@@ -144,6 +186,12 @@ def load_config(path: Path) -> Config:
         raise ControllerError(
             "config `proposer_env` must list the variables the proposer may see ([] for none)"
         )
+    task_ids = _string_list(data, "task_ids") if "task_ids" in data else []
+    if len(set(task_ids)) != len(task_ids) or any(
+        task != task.strip() or task.splitlines() != [task] for task in task_ids
+    ):
+        message = "config task_ids must contain unique non-empty single-line task ids"
+        raise ControllerError(message)
     config = Config(
         kind=data["kind"],
         # Canonical path: a launcher may name a tracked symlink (rules are
@@ -153,6 +201,7 @@ def load_config(path: Path) -> Config:
         # Canonical paths throughout: a symlinked directory would otherwise be
         # digested as one link entry, and edits inside it would go unseen.
         state_dir=resolve(data["state_dir"]).resolve(),
+        ledger_dir=_ledger_dir(data["ledger_dir"]),
         workspace_dir=resolve(data["workspace_dir"]).resolve(),
         scorer=_string_list(data, "scorer"),
         collect=_string_list(data, "collect", required=False),
@@ -161,10 +210,11 @@ def load_config(path: Path) -> Config:
         proposer=_string_list(data, "proposer"),
         seed=data["seed"],
         sel_ratio=data.get("sel_ratio", "0.4"),
-        max_consultations=_positive_int(data.get("max_consultations"), "max_consultations"),
+        max_consultations=max_consultations,
         max_p=None if max_p is None else float(max_p),
         steps=_positive_int(data.get("steps"), "steps"),
         opt_task_files=data.get("opt_task_files"),
+        task_ids=tuple(task_ids) or None,
         # Required: an empty list leaves the held-out task definitions readable
         # and undigested, which is the cooperating-optimizer design again.
         deny_paths=[resolve(item).resolve() for item in _string_list(data, "deny_paths")],
@@ -194,9 +244,24 @@ def trusted_code(config: Config) -> list[Path]:
 
 
 def check_layout(config: Config) -> None:
-    """Refuse a layout where the proposer would need a denied path to work."""
+    """Check path separation.
+
+    Raises:
+        ControllerError: A deny rule would overlap a writable or protected path.
+    """
     _check_workspace_and_artifact(config)
     _check_protected_paths(config)
+    for path in (
+        config.state_dir,
+        config.config_path,
+        config.workspace_dir,
+        config.artifact,
+        *config.deny_paths,
+        *trusted_code(config),
+    ):
+        if overlaps(config.ledger_dir, path):
+            message = f"`ledger_dir` must be separate from {path}"
+            raise ControllerError(message)
 
 
 def _check_workspace_and_artifact(config: Config) -> None:
@@ -236,10 +301,16 @@ def _check_protected_paths(config: Config) -> None:
 
 
 def access_rule(config: Config) -> dict[str, Any]:
-    """The rule the launcher must apply to the proposer, as `policy` prints it."""
+    """The rules the launcher must apply to child processes."""
     return {
-        "deny_read_write": [str(p) for p in (config.state_dir, config.config_path)]
+        "deny_read_write": [
+            str(p) for p in (config.state_dir, config.ledger_dir, config.config_path)
+        ]
         + [str(p) for p in config.deny_paths],
+        # A launcher must protect the path itself as well as the files under it.
+        "deny_path_replacement": [str(config.ledger_dir)],
+        # A hook candidate runs inside the scorer and inherits its access.
+        "scorer_deny_read_write": [str(config.ledger_dir)],
         "deny_write": [str(p) for p in trusted_code(config)],
         # Scorer reports sit here until the controller moves them. They can
         # hold held-out outcomes, so the proposer must not read them either.

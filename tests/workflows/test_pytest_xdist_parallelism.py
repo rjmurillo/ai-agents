@@ -392,8 +392,7 @@ class TestAggregateJob:
     def test_aggregate_needs(self) -> None:
         needs = _job("test-result")["needs"]
         assert "check-paths" not in needs
-        assert "test" in needs
-        assert "coverage" in needs
+        assert {"test", "coverage", "semantic-hooks-import"} <= set(needs)
 
     def test_aggregate_requires_every_dependency_to_have_succeeded(self) -> None:
         """A skipped dependency must fail the context, never pass it."""
@@ -413,6 +412,7 @@ class TestAggregateJob:
                 "context-output-guard": "CONTEXT_OUTPUT_RESULT",
                 "count-ratchet-guard": "COUNT_RATCHET_RESULT",
                 "mutation-harness-guard": "MUTATION_HARNESS_RESULT",
+                "semantic-hooks-import": "SEMANTIC_HOOKS_IMPORT_RESULT",
             }[dependency]
             assert f"needs.{dependency}.result" in env[variable]
             assert f"--check {variable} success" in script_step["run"]

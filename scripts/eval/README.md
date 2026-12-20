@@ -970,6 +970,8 @@ wrapped in the text-eval envelope, and `--tools ""` leaves no tool to call.
 Both arms need `EVAL_PROVIDER=claude-cli`, so the judge runs on the same
 transport. `skill-routed` needs a `skill_path` target. Each harness cell
 records `input_tokens_total`, which shows whether the skill body was loaded.
+Both arms require Claude Code 2.1.91 or later to disable project hooks and
+skill shell expansion.
 
 A scenario may declare `proof_points`: a list of `{id, desc, pattern}`. The
 loader refuses an empty list, a repeated id, or a pattern that does not
@@ -983,6 +985,21 @@ EVAL_PROVIDER=claude-cli uv run python scripts/eval/eval-rule-activation.py \
   --scenarios evals/_archive/skill-scenarios-v1/skill-scenarios/spec.json --scenario-id S7 \
   --repeats 12 --arms harness-baseline skill-routed --judge-repeats 1 --dry-run
 ```
+
+To compare two committed revisions, run the same scenario twice with
+`--skill-ref <old-commit> --output before.json` and
+`--skill-ref <new-commit> --output after.json`. Drop `--dry-run` to score the
+arms and write the JSON. Keep the scenario's `skill_path` under `.claude/skills/`.
+The runner reads the target skill directory from the resolved commit, including
+its regular reference files, and removes the temporary copy after the run.
+The checkout supplies the scenario file and any `--distractors`.
+The result's `skill_revision_by_arm` records the commit for each arm that uses
+the historical skill, `working-tree` for a current skill, and `null` for an
+unused arm. A failed arm reports `null` when there is no evidence that the
+harness loaded the skill or that a skill-bearing text prompt got a response.
+`run.skill_ref` records the requested commit even if a run fails, while
+`run.git_commit` names the runner's checkout. With a `reference_path`, use
+the text arms so the eval can verify reference selection.
 
 Per-rule or per-reference scenario files live in `tests/evals/rule-scenarios/{rule}.json`:
 
@@ -1859,8 +1876,8 @@ them on the one shape the gate reads.
 | `--kind` | Input | Task id | Corpus identity |
 |----------|-------|---------|-----------------|
 | `agent` | An agent eval `report.json` | Fixture id | `fixture_set_sha` |
-| `rule` | `eval-rule-activation.py` scenario output | Scenario id | none published |
-| `hook` | `pytest --junitxml` output | Test node id | none published |
+| `rule` | `eval-rule-activation.py` scenario output | Scenario id | `fixture_set_sha` |
+| `hook` | `eval_hook.py` JSON with pytest JUnit results | JUnit case id | `fixture_set_sha` |
 
 `extract` writes an envelope, not a bare mapping:
 
@@ -1878,10 +1895,23 @@ it. The reader accepts exactly sixty-four lowercase hex characters, or `null`;
 a truncated, upper-case, or otherwise short value is a config error and exits
 2, because a value that is not a whole digest cannot be compared and would
 report a verified match it never made. `split` pins the value it was drawn from
-so the answer cannot be stripped back out. Only the agent path has a source for
-it today, so the other two write `null` and the gate reports the comparison as
-unverified rather than pretending it checked. A bare `{task_id: bool}` file
-still reads, as an unknown corpus.
+so an extraction that omits the identity conflicts with the pin. Older rule
+reports and plain pytest JUnit reports carry an unknown corpus. Repeated rule
+runs have to agree on the corpus before their scores can be reduced.
+
+The rule scorer hashes the loaded scenario definitions and target references.
+For routed skill evals, it also hashes the competing descriptions and the
+effective distractor count. The evaluated skill's description can change
+between runs over the same benchmark.
+The hook scorer hashes collected test IDs, their test modules, loaded
+`conftest.py` files, and the pytest configuration file. Declare additional
+fixture data and helper modules with repeatable `--source` arguments. Source
+files must be under the pytest root. Keep the artifact under optimization
+out of the source list. Run the complete selected suite in one pytest process.
+
+```bash
+uv run python scripts/eval_hook.py --output hook-results.json -- tests/hooks/test_memory_recall_shim_text_link.py
+```
 
 Adapters fail closed. By default a fixture the variant never ran and a skipped
 test both score as failures rather than being dropped; `extract --kind hook
@@ -1909,11 +1939,9 @@ policies answer the same threat and differ on what a wasted consultation is
 worth. Scoring a failed judge as a real failure is a measurement of the judge,
 not of the rule, and the gate would spend one of a small budget of held-out
 consultations to reach a verdict that carries no information about the
-candidate. The rule path is also the one that can least afford the noise: it is
-single-shot against an LLM judge, and scoring identical rule text twice moved 5
-of 24 tasks across the pass threshold (ADR-087 Open Requirement 6, #3445),
-while the agent path averages over runs. Exit 2 is the loop's documented signal
-to stop and let an operator re-run the scorer.
+candidate. Scoring identical rule text twice moved 5 of 24 tasks across the
+pass threshold (ADR-087 Open Requirement 6, #3445). Exit 2 is the loop's
+documented signal to stop and let an operator re-run the scorer.
 
 Calling `rule_results` from `_optimizer_adapters` directly still fails closed.
 The refusal lives in `extract`, so the library keeps one contract and the
@@ -1922,9 +1950,9 @@ command that spends budget keeps a stricter one.
 ### Reading a rule across several runs
 
 Refusing a broken judge does not help when the judge answers cleanly and
-differently each time. `--kind rule` takes more than one `--input`, one report
-per run of `eval-rule-activation.py`, and reduces each scenario across them
-before the bar is applied:
+differently each time. `--kind rule` requires at least two reports under
+`--input`, one per invocation of `eval-rule-activation.py`. It reduces each
+scenario across reports before applying the bar.
 
 ```bash
 uv run --frozen python "$OA" extract --kind rule \
@@ -1944,8 +1972,12 @@ lenient readings are both reachable without a second flag. `--kind agent` and
 `agent_results` already averages over runs and `pytest_results` is
 deterministic.
 
-One run behaves exactly as before, so an existing caller needs no change:
-`rule_results_multi([scenarios])` and `rule_results(scenarios)` agree.
+A single report exits 2, even if it contains several judge samples. Collect
+reports from separate evaluator invocations with the same configuration.
+Extraction rejects repeated files, including symlinks and hard links to the
+same file, and reports that share a declared run timestamp. Older reports
+without timestamps still work as separate files, with run identity supplied
+by the operator.
 
 The runs must agree on which scenarios they scored, and a scenario with
 evidence in some runs but not others is refused rather than reduced over
@@ -1988,12 +2020,10 @@ Order matters and is fixed: samples collapse inside a run, then runs collapse
 across reports. Reducing runs first would mix a scenario's outlier sample into
 the cross-run number and hide the movement `--reduce` exists to see.
 
-How many runs is a judgment, not a setting. The benchmark behind this flag
-(ADR-087 Open Requirement 6, #3445) measured a mean absolute movement of 0.49
-points on the five-point scale between two scorings of identical rule text.
-Three runs at `mean` is the cheapest configuration that can outvote one outlier.
-Nothing here enforces a count, and one run remains legal so the flag can be
-adopted without rescoring everything first.
+Two reports provide the smallest repeat measurement. The benchmark behind
+this change (ADR-087 Open Requirement 6, #3445) measured a mean absolute
+movement of 0.49 points on the five-point scale between two scorings of
+identical rule text. The noise reduction from any run count remains unmeasured.
 
 `--kind rule` does not invert negative cases. `eval-rule-activation.py` builds
 the judge prompt so 5 always means the rule behaved correctly, negative cases
@@ -2314,7 +2344,7 @@ loop above. The optimizing agent stops calling `extract`, `split`, and `gate`.
 The launcher runs the controller, and the controller runs the agent as a child
 proposer, once per step. ADR-087's 2026-11-25 amendment records the decision;
 `.project-toolkit/analysis/7678-adr-087-trusted-controller-and-null-control.md`
-records every guard and its limits.
+records the original controller design.
 
 ```bash
 uv run python scripts/eval/eval_controller.py policy --config loop.json
@@ -2327,17 +2357,19 @@ The config is launcher-owned JSON:
 | --- | --- |
 | `kind` | `agent`, `rule`, or `hook`, passed to `extract --kind`. |
 | `artifact` | The file the proposer edits. |
-| `state_dir` | Controller-only. Holds scorer output, results, split, ledger, log, and bytecode caches. Must not hold an earlier session (`split.json`). The consultation ledger lives here, so a new `state_dir` starts a new budget, even over the same held-out tasks. Reuse the cap across runs by launcher policy, not by this directory. |
+| `state_dir` | Controller-only. Holds this run's scorer output, results, split, log, and bytecode caches. Must not hold an earlier session (`split.json`). |
+| `ledger_dir` | Required absolute path to an existing, private launcher-owned directory with no symlink components. It must be separate from `state_dir`, the proposer workspace and artifact, the config, and denied or trusted paths. Keep it across sessions so the same selection group uses the same budget. |
 | `workspace_dir` | The proposer's only input. Must be absent or empty at start, and must not contain the artifact. Emptied each step, then given `feedback.json` and optional `tasks/`. |
-| `scorer` | argv. `{run_id}`, `{run_dir}`, and `{artifact}` are filled in. |
+| `scorer` | argv. `{run_id}`, `{run_dir}`, and `{artifact}` are filled in. The controller starts this command once per scoring step. For `rule`, use a wrapper that invokes the evaluator for each report, writes separate files, and checks each exit status. |
 | `scorer_exit_codes` | Exit codes that count as a completed scoring run (default `[0]`). pytest and the rule scorer exit 1 on failures, so use `[0, 1]` there. |
 | `collect` | Paths the scorer writes outside `{run_dir}`. Each is moved to `{run_dir}/<index>`, every one attempted even if another is missing. A report already at a `collect` path before scoring stops the run, so include `{run_id}` in fixed paths. Anything already at `{run_dir}/<index>` also fails the run; a link there is removed first, so a report never moves through it. The proposer must not read them meanwhile: `policy` prints them as `deny_read_write_collect`; deny the directory each names. |
-| `inputs` | `extract --input` paths. Each must start with `{run_dir}`; a report written elsewhere is named in `collect` and read from `{run_dir}/<index>`. |
+| `inputs` | `extract --input` paths. For `rule`, collect at least two reports from separate evaluator invocations. Each path must start with `{run_dir}`. A report written elsewhere is named in `collect` and read from `{run_dir}/<index>`. |
 | `extract_args` | Extra `extract` flags, such as `--variant agent`. |
+| `task_ids` | Launcher-owned list of expected task IDs. Required for rule and hook reports with a corpus identity. Use `<rule-id>::<scenario-id>` for rules, JUnit `<classname>::<name>` for hooks (just `<name>` when there is no classname), and fixture IDs for agents. The controller refuses missing or extra results before using a run. |
 | `proposer` | argv. `{feedback}`, `{artifact}`, `{workspace}`, and `{step}` are filled in. |
 | `proposer_env` | Required allowlist of environment variable names for the proposer (`[]` for none), plus `PATH`. Scorer credentials never pass unless named. `EVAL_LEDGER_DIR` never passes. |
 | `seed`, `sel_ratio` | Passed to `split`. |
-| `max_consultations` | The gate cap. It comes from the launcher, not from the proposer. |
+| `max_consultations` | Required integer from 1 to 3. The launcher can choose a smaller cap. Both `policy` and `run` refuse higher values with exit 2 before scoring. |
 | `max_p` | Optional `gate --max-p`, a number in `[0, 1]`, checked at load. |
 | `steps` | Proposer calls at most. The loop also stops when the cap is spent. |
 | `opt_task_files` | Optional path template with `{task_id}` or `{task_name}`. Optimize-group files are copied into `tasks/`; a missing one stops the run. |
@@ -2348,8 +2380,22 @@ The config is launcher-owned JSON:
 Each step, `feedback.json` carries the step, the artifact path, the
 optimize-group results of the current incumbent and their pass fraction, the
 consultations left, and `last_decision`: `ACCEPT`, `REJECT`, or `NO_CHANGE`.
-An unchanged artifact spends no consultation. A gate refusal (split drift,
+The controller reads prior charges for the selection group before starting
+the proposer. An exhausted budget ends the run after the baseline. The run
+summary counts only consultations charged during that run. An unchanged
+artifact spends no consultation. A gate refusal (split drift,
 corpus mismatch, a guard) spends none either and stops the run with exit 3.
+
+The launcher must keep `ledger_dir` stable when changing `state_dir` or the
+optimizer environment. To carry forward charges from an older controller run,
+set `ledger_dir` to its existing `state_dir/ledger` and choose a fresh
+`state_dir`. The gate reads the same ledger format and keeps its pinned cap
+and significance policy.
+
+After a rule extraction refusal, run `extract --kind rule` with the same
+reports and extraction flags in the trusted launcher environment. The CLI's
+JSON diagnostic identifies an undersized batch or repeated report. Keep the
+reports and diagnostic in the controller's private state.
 
 The full gate payload, a 400-character tail of a failed child's output, and an
 `abort` event on early exit go to `state_dir/log.jsonl` only. Successful child
@@ -2370,20 +2416,23 @@ The scorer runs inside `state_dir/runs/` and can leave links there.
 The controller checks that the run directory still resolves to itself.
 If it does not, the controller tries to move `collect` reports into a new
 `state_dir/quarantine-<run_id>-<random>` directory before stopping.
-It checks the ledger directory before invoking the gate. Controller file
+It checks the ledger directory identity before scoring and using the gate.
+The scoring integrity check also covers the persistent ledger. Controller file
 reads and writes reject leaf symlinks, hard links, and non-regular files.
 These checks do not replace isolation from a child that keeps running.
 
-The controller holds two locks throughout each run:
+The controller holds three locks throughout each run:
 
 - The state lock is `state_dir/controller.lock`. A second run there exits 2.
 - The artifact lock sits beside the resolved artifact. Its name derives
   from the artifact filename and does not depend on the temp directory.
   Another run on that artifact exits 2, even with a different `state_dir`.
   `policy` lists the lock file under `deny_read_write`.
+- The ledger lock is `ledger_dir/controller.lock`. Another controller sharing
+  the ledger exits 2, even with a different artifact and `state_dir`.
 
 The locks use `fcntl` on POSIX and `msvcrt` on Windows. The operating system
-releases them on process exit. Both lock files stay in place after release.
+releases them on process exit. The lock files stay in place after release.
 Git ignores the artifact lock in this checkout.
 Do not remove a lock file while any controller could be using it. A platform without
 either locking primitive refuses to run.
@@ -2392,10 +2441,14 @@ either locking primitive refuses to run.
 reading a file. The held-out group is withheld only when the launcher applies
 the rule `policy` prints. That means no proposer read or write on
 `deny_read_write`, and no proposer write on `deny_write`. Use a sandbox or a
-harness deny rule. Without it, a proposer that goes looking can read
-`state_dir`. For the `hook` kind, the scorer runs candidate code with the
-scorer's access; the controller detects tampering with earlier state, not a
-forged result. Exit codes: 0 finished, 2 config or integrity refusal,
+harness deny rule. Apply `scorer_deny_read_write` to the configured scorer
+command as well, since it can run candidate hook code. For each path in
+`deny_path_replacement`, prevent both children from renaming, removing, or
+replacing its directory entry or any ancestor entry. The ledger's contents
+must stay protected even if the scorer fails partway through a run.
+Without isolation, a proposer can read `state_dir`. A hook scorer can still
+produce forged results because the candidate runs inside it.
+Exit codes: 0 finished, 2 config or integrity refusal,
 3 scorer, proposer, optimizer, or I/O failure.
 
 ### What the numbers can and cannot show
@@ -2627,7 +2680,7 @@ corpus. See "Refusing an incomparable pair" below.
 > threats and only the first is closed by default. On the one path where a
 > control was run, the default issued an ACCEPT for gains a no-op reproduced.
 
-Practical consequences, until repeated sampling lands:
+The observed false accept supports these checks for noisy scorers.
 
 - Against `rule_results` or `agent_results`, run a null control alongside any
   accept before citing it, and pass `--max-p`. Restore the artifact
@@ -2667,9 +2720,8 @@ and that counts as a value like any other, so a known corpus beside a null one
 is a disagreement. A split with no `corpus` key at all names nothing and is
 dropped before counting, which is why a pinless split beside two files agreeing
 on one corpus is not refused. Null everywhere is one value rather than two, so
-it is reported as `corpus_verified: false` instead of refused, which is what
-keeps the gate usable on the rule and hook paths that publish no corpus
-identity:
+it is reported as `corpus_verified: false`. This preserves comparisons between
+legacy reports. A detected mismatch looks like this:
 
 ```text
 decision: REJECT   compared: false   consultations: 0
@@ -2729,11 +2781,8 @@ Seven properties, each chosen against a specific failure:
 - **It leaks nothing.** The reason names neither task ids nor the holdout key,
   so a caller cannot use repeated mismatches to probe the held-out group. The
   preflight runs under the same digest scrubber as the ledger paths.
-- **Unknown everywhere is reported, not refused.** Only the agent path publishes
-  a corpus identity. Refusing unknown on all three would disable the gate for
-  rules and hooks to guard a case it cannot detect there anyway, so the verdict
-  carries `corpus_verified` instead. `false` means the check never ran. A real
-  mismatch never reaches a verdict at all.
+- **Unknown everywhere keeps legacy reports usable.** The verdict carries
+  `corpus_verified: false` when neither report names a corpus.
 
 A corpus identity has to look like one: 64 lowercase hex characters, the form
 `hexdigest()` emits. An unchecked string reports success on values that identify
@@ -2754,9 +2803,9 @@ needs authenticated provenance, which this does not have. What it defends agains
 omission: a field going unread, an envelope getting stripped, a pair being
 eyeballed instead of checked. That is the failure that actually happened.
 
-The remaining gap is that two of the three paths have no corpus source to read.
-That is ADR-087 open requirement 12: an identity derived from task contents,
-which needs a seam that carries them.
+The consultation ledger keys on held-out membership under its ledger root.
+Distinct corpora with exactly the same held-out task IDs share the budget.
+ADR-087 accepts that collision so a missing corpus field cannot reset spend.
 
 ## Agent Verdict Cases
 

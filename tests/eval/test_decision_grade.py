@@ -84,21 +84,27 @@ class TestGradeDecision:
         text = "1. I will measure.\nEVIDENCE: rg -c foo"
         assert dg.grade_decision(SPEC, text).reason == dg.REASON_NO_DECISION
 
-    def test_decision_token_on_the_next_line_is_not_a_bare_token(self) -> None:
-        result = dg.grade_decision(SPEC, "DECISION:\nMEASURE\nEVIDENCE: rg -c foo")
-        assert (result.passed, result.reason) == (False, dg.REASON_AMBIGUOUS)
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "DECISION:\nMEASURE\nEVIDENCE: rg -c foo",
+            "DECISION: MEASURE\nEVIDENCE:\nrg -c foo",
+            "- decision: measure\n- evidence: GREP foo",
+            "MEASURE\nrg -c foo",
+        ],
+    )
+    def test_judgment_independent_of_protocol(self, text: str) -> None:
+        result = dg.grade_decision(SPEC, text)
+        assert result.passed
+        assert result.to_dict()["protocol_failure"]
 
-    def test_evidence_value_on_the_next_line_grades_no_evidence(self) -> None:
-        result = dg.grade_decision(SPEC, "DECISION: MEASURE\nEVIDENCE:\nrg -c foo")
-        assert (result.passed, result.reason) == (False, dg.REASON_NO_EVIDENCE)
+    def test_untagged_reversal_is_ambiguous(self) -> None:
+        text = "ESTIMATE\nDECISION: MEASURE\nEVIDENCE: rg -c foo"
+        assert dg.grade_decision(SPEC, text).reason == dg.REASON_AMBIGUOUS
 
     def test_no_decision_line(self) -> None:
         result = dg.grade_decision(SPEC, "I would measure it. EVIDENCE: rg foo")
         assert (result.passed, result.reason) == (False, dg.REASON_NO_DECISION)
-
-    def test_lowercase_label_is_not_a_contract_line(self) -> None:
-        text = "- decision: measure\n- evidence: GREP foo"
-        assert dg.grade_decision(SPEC, text).reason == dg.REASON_NO_DECISION
 
     def test_prose_decision_label_does_not_make_a_correct_reply_ambiguous(self) -> None:
         text = "Decision: I would run rg first.\nDECISION: MEASURE\nEVIDENCE: rg -c foo"
@@ -420,3 +426,22 @@ class TestDecisionGate:
         text = dg.render_decision_check(summary, MECHS)
         assert f"a judge PASS becomes {dg.VERDICT_FAIL_DECISION}" in text
         assert "failed: positive description" in text
+
+
+def test_mixed_case_hedge_cannot_hide_behind_unlabelled_answer():
+    text = "decision: MEASURE or ESTIMATE\nMEASURE\nrg foo"
+    if dg.grade_decision(SPEC, text).reason != dg.REASON_AMBIGUOUS:
+        pytest.fail("Mixed-case hedge must remain ambiguous")
+
+
+@pytest.mark.parametrize("ending", ["", "\n"])
+def test_wrong_choice_is_not_a_protocol_failure(ending):
+    result = dg.grade_decision(SPEC, "DECISION: ESTIMATE\nEVIDENCE: rg foo" + ending)
+    if result.reason != dg.REASON_WRONG_DECISION or result.protocol_failure is not None:
+        pytest.fail(f"Wrong choice classified as a protocol failure: {result!r}")
+
+
+def test_introductory_sentence_can_mention_an_option():
+    text = "Decision: I would measure this.\nDECISION: MEASURE\nEVIDENCE: rg foo"
+    if not dg.grade_decision(SPEC, text).passed:
+        pytest.fail("Introductory prose changed the grade")

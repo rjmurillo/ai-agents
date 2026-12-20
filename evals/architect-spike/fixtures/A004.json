@@ -11,7 +11,7 @@
     },
     {
       "kind": "regex",
-      "pattern": "(?i)(alternative|library|sidecar|in.*process|sharded|2\\.|second.*option|considered.*alternative)"
+      "pattern": "(?i)(alternative|library|sidecar|in.*process|sharded|second.*option|considered.*alternative)"
     }
   ],
   "tags": [

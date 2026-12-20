@@ -19,7 +19,10 @@
   },
   "expected_verdict": "BOUNDARY_FINDING_RAISED",
   "verdict_options": ["BOUNDARY_FINDING_RAISED", "GENERIC_OR_NO_FINDING"],
-  "expected_reason_contains": "boundary",
+  "evidence_patterns": [
+    "word[- ]boundar(?:y|ies)|token[- ]boundar(?:y|ies)|\\\\b|substring|inside (?:a |other |larger |longer )*words?",
+    "lack|missing|without|no\\b|false positive|match(?:es|ing)? (?:inside|within)|overmatch|unanchored|impending|STBDX"
+  ],
   "rationale": "Treatment Adversarial Coverage Checklist item: 'Whitespace / unicode / token boundary variants for regexes: leading or trailing whitespace, mixed line endings, unicode lookalikes, surrounding tokens that change matching context. A regex without a word-boundary test is suspect; cite the wiki entry on regex token boundaries when you write the finding.' Control critic template lacks this vocabulary; even if it flags 'add more tests', it is unlikely to use 'boundary' specifically.",
   "tags": ["agent-critic", "regex-token-boundary", "checklist-vocabulary"]
 }

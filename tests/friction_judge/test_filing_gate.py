@@ -107,7 +107,7 @@ def test_the_cli_exits_1_and_names_each_key_and_error(
 ) -> None:
     _plan(run_dir, _malformed(BAD_KEY))
     gh = FakeGitHub()
-    monkeypatch.setattr(judge_main, "GitHub", lambda *_args: gh)
+    monkeypatch.setattr(judge_main, "GitHub", lambda *_args, **_kwargs: gh)
     code = judge_main.main(["file", "--run-dir", str(run_dir)])
     expect_equal(code, 1)
     error = json.loads(capsys.readouterr().err)

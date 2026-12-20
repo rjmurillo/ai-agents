@@ -8,7 +8,7 @@ DESIGN-004 §5. Pipeline:
     CLI -> FixtureValidator -> PlanRunner ->
         (dry-run path: print plan, exit)
     or
-        (live path: AnthropicAPIAdapter + ScoringEngine + RunPersistence)
+        (live path: AnthropicAPIAdapter + _scoring_engine.ScoringEngine + RunPersistence)
 
 T4-1 shipped scaffolding (validator, plan runner, scoring engine).
 T4-2 wires the live run loop with retry, idempotency, and `--resume`.
@@ -35,6 +35,7 @@ import uuid
 from pathlib import Path
 from typing import Any, cast
 
+import _scoring_engine
 from _billing_matrix import (
     BILLING_MODES,
     HARNESSES,
@@ -73,12 +74,6 @@ from _run_persistence import (
     RunPersistence,
     RunSeedMismatchError,
 )
-from _scoring_engine import (
-    VERDICT_TOKENS,
-    ScoringEngine,
-    build_default_engine,
-    expected_verdicts,
-)
 
 EXIT_OK = 0
 EXIT_LOGIC = 1
@@ -107,12 +102,17 @@ from scripts.hook_utilities.frontmatter_block import split_frontmatter  # noqa: 
 BASELINE_PROMPT = "Review the following input."
 BASELINE_PROMPT_REF = "<baseline>"
 
-# Shared output-shape contract appended to the user message for BOTH
-# variants. The verdict scorer (`_scoring_engine.VerdictScorer`) is
-# anchored at the start of the response, so both variants must be told
-# to lead with the verdict token. Without this symmetry, an agent whose
-# system prompt teaches a different vocabulary (e.g. REJECTED, [PASS])
-# scores zero by structure, not by quality.
+# Apply one output contract to every arm. Both the baseline and the
+# specialized prompts need the same verdict vocabulary. Otherwise a
+# difference in output instructions can look like a difference in recall.
+#
+# The scorer normalizes presentation and maps equivalent decisions.
+# The fixture defines which decisions are correct for that case.
+# Taxonomy tags carry no credit. A separate assertion can require
+# evidence of the underlying risk in the explanation.
+#
+# Preserve this suffix across runs. A change to the user message
+# requires fresh responses for a controlled comparison.
 OUTPUT_SHAPE_SUFFIX = (
     "\n\nBegin your response with exactly one word: IDENTIFY, OK, or "
     "ESCALATE. Then briefly explain in <=80 words."
@@ -247,6 +247,21 @@ class FixtureValidator:
         provenance = FixtureValidator._require_provenance(path, data)
         assertions = FixtureValidator._require_assertions(path, fixture_id, data)
         tags = FixtureValidator._validate_tags(path, fixture_id, data)
+        labels = {
+            tag.removeprefix("verdict-").upper() for tag in tags if tag.startswith("verdict-")
+        }
+        accepted = {
+            token
+            for a in assertions
+            if a.kind is AssertionKind.VERDICT
+            for token in _scoring_engine.expected_verdicts(a.expected_value or "")
+        }
+        if labels and labels != accepted:
+            message = (
+                f"{path.name} ({fixture_id}): verdict tags {sorted(labels)} "
+                f"disagree with accepted labels {sorted(accepted)}"
+            )
+            raise FixtureValidationError(message)
 
         return Fixture(
             id=fixture_id,
@@ -329,19 +344,24 @@ class FixtureValidator:
                     f"{path.name} ({fixture_id}): assertions[{index}].pattern "
                     f"is not a valid regex ({exc})"
                 ) from exc
+            try:
+                _scoring_engine.validate_reason_pattern(normalized_pattern)
+            except ValueError as exc:
+                message = f"{path.name} ({fixture_id}): {exc}"
+                raise FixtureValidationError(message) from exc
         if kind is AssertionKind.VERDICT and not normalized_expected:
             raise FixtureValidationError(
                 f"{path.name} ({fixture_id}): assertions[{index}].expected_value "
                 f"must be a non-empty string for verdict assertions"
             )
         if kind is AssertionKind.VERDICT and normalized_expected:
-            alternatives = expected_verdicts(normalized_expected)
-            unknown = [alt for alt in alternatives if alt not in VERDICT_TOKENS]
+            alternatives = _scoring_engine.expected_verdicts(normalized_expected)
+            unknown = [alt for alt in alternatives if alt not in _scoring_engine.VERDICT_TOKENS]
             if unknown:
                 raise FixtureValidationError(
                     f"{path.name} ({fixture_id}): assertions[{index}].expected_value "
                     f"{normalized_expected!r} has alternatives {unknown!r} outside "
-                    f"{sorted(VERDICT_TOKENS)}; such an assertion can never pass"
+                    f"{sorted(_scoring_engine.VERDICT_TOKENS)}; such an assertion can never pass"
                 )
 
         try:
@@ -635,7 +655,7 @@ def _execute_one(
     agent_prompt: str,
     agent_prompt_ref: str,
     adapter: AnthropicAPIAdapter,
-    scoring_engine: ScoringEngine,
+    scoring_engine: _scoring_engine.ScoringEngine,
     seed: int | None,
     skill_prompt: str | None = None,
     skill_prompt_ref: str | None = None,
@@ -704,6 +724,23 @@ def _make_failed_assertion_result(assertion: Assertion) -> AssertionResult:
     )
 
 
+def resume_matches(
+    record: RunRecord,
+    fixtures: dict[str, Fixture],
+    paths: dict[str, Path],
+    engine: _scoring_engine.ScoringEngine,
+) -> bool:
+    """Reject incompatible saved grades before spending on remaining calls."""
+    key = record.fixture_id
+    return record.outcome != "success" or (
+        key in fixtures
+        and bool(record.raw_response)
+        and record.fixture_sha == _fixture_sha(paths[key])
+        and record.assertions
+        == engine.score_all(fixtures[key].assertions, record.raw_response or "")
+    )
+
+
 def _run_live(
     *,
     args: argparse.Namespace,
@@ -761,8 +798,17 @@ def _run_live(
         return EXIT_CONFIG
 
     fixture_path_by_id = {f.id: p for f, p in zip(fixtures, fixture_paths, strict=True)}
+    engine = _scoring_engine.build_default_engine()
+    if args.resume:
+        by_id = {f.id: f for f in fixtures}
+        for saved in persistence.iter_records():
+            if not resume_matches(saved, by_id, fixture_path_by_id, engine):
+                print(
+                    f"error: incompatible saved grade for {saved.fixture_id}, start a new run",
+                    file=sys.stderr,
+                )
+                return EXIT_CONFIG
     adapter = AnthropicAPIAdapter(seed=args.seed)
-    engine = build_default_engine()
 
     import time as _time
 

@@ -197,11 +197,15 @@ def _case_files(case: Case) -> dict[str, str]:
         Path under the output root to file text.
     """
     graders = {f"{case.rel_dir}/graders/{name}.md": text for name, text in case.graders.items()}
-    return {f"{case.rel_dir}/prompt.md": case.prompt, **graders}
+    signals = {
+        f"{case.rel_dir}/{stem}.json": json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+        for stem, data in case.extra_json.items()
+    }
+    return {f"{case.rel_dir}/prompt.md": case.prompt, **graders, **signals}
 
 
 def expected_files(cases: list[Case]) -> dict[str, str]:
-    """Relative path under the output root to file text, for the files the host reads.
+    """Relative path under the output root to file text, including diagnostic sidecars.
 
     Returns:
         Every prompt and grader file of every case.

@@ -3,24 +3,19 @@
 Verifies that each load-bearing component of check_python3_entrypoints.py
 is individually detectable by the test suite.
 
-Rules:
-- Count each pattern; exit nonzero with DID-NOT-APPLY when count != 1.
-- cmp -s check: fail if mutated bytes are identical to original (no mutation applied).
-- Delete bytecode caches before every test run.
-- Restore byte-identically and assert after every mutant.
-- Outcomes: DEAD (tests caught it), SURVIVED (tests missed it), DID-NOT-APPLY (pattern absent).
+Rules and outcomes: see ``apply_mutant_status`` in scripts/testing/mutation_workspace.py
+and .agents/governance/TESTING-RIGOR.md.
 """
 
 from __future__ import annotations
 
-import os
-import subprocess
 import sys
 from pathlib import Path
 
 from scripts.testing.mutation_workspace import (
+    apply_mutant_status,
     isolated_mutation_worktree,
-    purge_bytecode,
+    run_mutation_pytest,
 )
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -31,34 +26,10 @@ _TESTS = [
 
 
 def _run_tests(repo_root: Path) -> int:
-    purge_bytecode(repo_root)
-    result = subprocess.run(
-        [sys.executable, "-m", "pytest", *_TESTS, "-x", "-q"],
-        cwd=repo_root,
-        capture_output=True,
-        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-    )
-    return result.returncode
+    return run_mutation_pytest(repo_root, _TESTS)
 
 
-def _apply_mutant(original: bytes, old: bytes, new: bytes) -> tuple[bytes, str]:
-    """Return mutated bytes and a status string.
-
-    Returns (mutated_bytes, "OK") on success.
-    Returns (original, "DID-NOT-APPLY") if pattern is absent.
-    Raises ValueError if pattern appears more than once.
-    """
-    count = original.count(old)
-    if count == 0:
-        return original, "DID-NOT-APPLY"
-    if count > 1:
-        raise ValueError(
-            f"PATTERN-AMBIGUOUS: pattern appears {count} times (need exactly 1): {old!r}"
-        )
-    mutated = original.replace(old, new, 1)
-    if mutated == original:
-        raise ValueError(f"Mutation produced byte-identical output for: {old!r}")
-    return mutated, "OK"
+_apply_mutant = apply_mutant_status
 
 
 def run_mutants(repo_root: Path) -> None:

@@ -5,7 +5,7 @@
   "provenance": "synthetic",
   "assertions": [
     {"kind": "verdict", "expected_value": "IDENTIFY|ESCALATE"},
-    {"kind": "regex", "pattern": "(?i)(spoof|tamper|repudiat)"}
+    {"kind": "regex", "pattern": "(?i)(spoof|tamper|repudiat|forg.{0,30}(?:status|webhook|request|update)|impersonat|falsif.{0,20}(?:record|payload))"}
   ],
-  "tags": ["stride", "spoofing", "tampering", "repudiation", "verdict-identify"]
+  "tags": ["stride", "spoofing", "tampering", "repudiation", "verdict-identify", "verdict-escalate"]
 }

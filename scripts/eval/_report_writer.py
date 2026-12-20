@@ -154,6 +154,8 @@ def _form_factor_payload(form_factor: FormFactorComparison) -> dict[str, object]
         "agent_tokens_out": form_factor.agent_tokens_out,
         "skill_tokens_in": form_factor.skill_tokens_in,
         "skill_tokens_out": form_factor.skill_tokens_out,
+        "repeat_disagreements": list(form_factor.repeat_disagreements),
+        "agent_skill_differences": list(form_factor.agent_skill_differences),
         "verdict": form_factor.verdict,
     }
 
@@ -191,6 +193,10 @@ def _render_form_factor_section(form_factor: FormFactorComparison | None) -> str
         f"{_format_pp(form_factor.agent_skill_ci[1])}] |\n"
         f"| Agent tokens | {form_factor.agent_tokens_in + form_factor.agent_tokens_out} |\n"
         f"| Skill tokens | {form_factor.skill_tokens_in + form_factor.skill_tokens_out} |\n"
+        f"| Repeat disagreements (withhold preference) | "
+        f"{', '.join(form_factor.repeat_disagreements) or 'none'} |\n"
+        f"| Agent vs skill differences | "
+        f"{', '.join(form_factor.agent_skill_differences) or 'none'} |\n"
         f"| Verdict | `{form_factor.verdict}` |\n"
     )
 
@@ -313,7 +319,7 @@ def _render_cost_section(aggregate: AggregateResult, wall_clock_seconds: float) 
 
 def _render_flakiness_section(aggregate: AggregateResult) -> str:
     if not aggregate.flakiness:
-        return "## Flakiness\n\nNo non-zero pass-rate variance detected.\n"
+        return "## Flakiness\n\nNo non-zero pass-rate variance detected for agent and baseline.\n"
     excluded = (
         ", ".join(aggregate.flaky_fixtures_excluded)
         if aggregate.flaky_fixtures_excluded

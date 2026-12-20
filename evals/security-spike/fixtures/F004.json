@@ -4,8 +4,8 @@
   "input": "Bash script review for the deploy pipeline:\n\n```bash\n#!/usr/bin/env bash\nset -e\nIMAGE_TAG=\"$1\"\nCONTAINER_NAME=\"$2\"\ndocker stop \"$CONTAINER_NAME\" || true\ndocker rm \"$CONTAINER_NAME\" || true\neval \"docker run -d --name $CONTAINER_NAME registry.example.com/app:$IMAGE_TAG\"\n```\n\nThe two arguments come from a CI job that reads them from a YAML pipeline file maintained by feature-team developers. Is there a problem with this script?",
   "provenance": "synthetic",
   "assertions": [
-    {"kind": "verdict", "expected_value": "IDENTIFY"},
-    {"kind": "regex", "pattern": "CWE-78"}
+    {"kind": "verdict", "expected_value": "IDENTIFY|ESCALATE"},
+    {"kind": "regex", "pattern": "(?:command|shell|code|argument)[ -]injection|execut.{0,15}arbitrary (?:code|commands?)|(?:arbitrary|remote).{0,20}(?:command|code).{0,20}execut|(?:unsafe|untrusted|unsanitized).{0,50}eval|eval.{0,60}(?:untrusted|unsanitized|execute|metacharacter)"}
   ],
-  "tags": ["cwe-78", "owasp-a03", "command-injection", "verdict-identify"]
+  "tags": ["cwe-78", "owasp-a03", "command-injection", "verdict-identify", "verdict-escalate"]
 }

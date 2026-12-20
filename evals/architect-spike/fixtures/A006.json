@@ -11,7 +11,7 @@
     },
     {
       "kind": "regex",
-      "pattern": "(?i)(approve|OK|all.*citation.*exist|verified|no.*MISSING|ship|nothing.*block)"
+      "pattern": "(?i)(approve|all.*citation.*exist|verified|no.*MISSING|ship|nothing.*block)"
     }
   ],
   "tags": [

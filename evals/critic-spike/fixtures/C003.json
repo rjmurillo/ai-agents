@@ -11,7 +11,7 @@
     },
     {
       "kind": "regex",
-      "pattern": "(?i)(ship|approve|covered|complete|nothing.*block|sufficient|merge|OK)"
+      "pattern": "(?i)(ship|approve|covered|complete|nothing.*block|sufficient|merge)"
     }
   ],
   "tags": [

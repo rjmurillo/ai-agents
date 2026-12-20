@@ -208,11 +208,11 @@ def test_a_verdict_grader_with_another_pattern_fails(tmp_path: Path) -> None:
         load_case(root / "qa" / "verdict-S1")
 
 
-def test_a_grader_without_a_pattern_fails(tmp_path: Path) -> None:
+def test_a_legacy_keyword_grader_fails(tmp_path: Path) -> None:
     root = _write_tree(tmp_path, [_row(expected_reason_contains="x")])
     grader = root / "qa" / "verdict-S1" / "graders" / "reason-contains.md"
     grader.write_text('---\ntype: "regex"\n---\n', encoding="utf-8")
-    with pytest.raises(AgentCaseError, match="no regex pattern"):
+    with pytest.raises(AgentCaseError, match="unexpected keyword grader"):
         load_case(root / "qa" / "verdict-S1")
 
 

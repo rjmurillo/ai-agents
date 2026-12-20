@@ -1,4 +1,4 @@
-"""Host headroom for the pre-push ``pre-pr-validation`` job (issue #6725).
+"""Host headroom for the pre-push ``pre-pr-validation`` job.
 
 On a loaded shared host the job's fixed lefthook timeout killed a clean diff
 partway through light gates. The other heavy stages already take one host-wide
@@ -12,9 +12,10 @@ disabled), the gates run under that slot with a warning naming load; when every
 configured slot stays occupied for the full wait, ``HeadroomTimeoutError``
 exits 3 (external contention) instead of running uncapped.
 
-``HEADROOM_WAIT_SECONDS`` is added to the lefthook ``timeout:`` for this job.
-``PRE_PR_OUTER_CAP_SECONDS`` stays the run budget left after the wait, so the
-wait restarts the generated-staleness outer-cap clock.
+The wait spends part of the fixed Lefthook deadline. The validation reserve
+limits that wait so the gates still have time to run under prolonged load
+(issue #7845). The generated-staleness gate has its own clamp and starts its
+clock after admission.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ import os
 import sys
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 # check_generated_staleness imports by bare name, as pre_pr.py does, so the
@@ -41,7 +42,12 @@ import check_generated_staleness  # noqa: E402
 from scripts.validation import host_headroom  # noqa: E402
 
 FAST_STAGE_RAN_ENV = "AI_AGENTS_PRE_PR_FAST_STAGE_RAN"
-HEADROOM_WAIT_SECONDS = 300
+LEFTHOOK_TIMEOUT_SECONDS = 540
+# The November 10 hook sample peaked at 228.31s. In #7845 the gates were
+# still running after roughly 240s, so reserve twice that time for launch
+# overhead and validation.
+VALIDATION_RESERVE_SECONDS = 480
+HEADROOM_WAIT_SECONDS = LEFTHOOK_TIMEOUT_SECONDS - VALIDATION_RESERVE_SECONDS
 
 # Seam for tests: they replace the slot with a recorder.
 _heavy_stage_slot = host_headroom.heavy_stage_slot
@@ -62,14 +68,27 @@ def wait_seconds() -> float:
     return float(HEADROOM_WAIT_SECONDS)
 
 
+def _report_remaining_cap(started: float) -> None:
+    remaining = max(0.0, LEFTHOOK_TIMEOUT_SECONDS - (time.monotonic() - started))
+    print(
+        f"pre-pr-validation: about {remaining:.0f}s left under the "
+        f"{LEFTHOOK_TIMEOUT_SECONDS}s Lefthook cap, excluding launcher time.",
+        file=sys.stderr,
+    )
+
+
 @contextmanager
 def headroom_stage(on_error: Callable[[str], None] | None = None) -> Iterator[bool]:
-    """Hold a heavy-stage slot, wait for headroom, then restart the outer clock.
+    """Hold a heavy-stage slot and start the staleness gate's clock after admission.
 
     Yields False without waiting when the wait is zero, and False when the
     ``AI_AGENTS_HEAVY_STAGE_*`` settings are bad (the error goes to stderr and
     the job runs, since a gate is never skipped); True once the wait finished.
+
+    Raises:
+        host_headroom.HeadroomTimeoutError: All slots stayed occupied.
     """
+    started = time.monotonic()
     wait = wait_seconds()
     if wait <= 0:
         yield False
@@ -80,7 +99,14 @@ def headroom_stage(on_error: Callable[[str], None] | None = None) -> Iterator[bo
         print(f"WARNING: pre-pr-validation: {error}; running without a wait.", file=sys.stderr)
         yield False
         return
-    with _heavy_stage_slot("pre-pr-validation", wait, settings=settings):
-        # The run budget starts now, not at process start.
+    with ExitStack() as stack:
+        slot = _heavy_stage_slot("pre-pr-validation", wait, settings=settings)
+        try:
+            grant = stack.enter_context(slot)
+        except host_headroom.HeadroomTimeoutError:
+            _report_remaining_cap(started)
+            raise
+        if not grant.headroom or grant.waited >= wait:
+            _report_remaining_cap(started)
         check_generated_staleness._PROCESS_START = time.monotonic()
         yield True

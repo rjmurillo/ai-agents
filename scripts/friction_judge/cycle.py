@@ -8,7 +8,7 @@ import re
 import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, NotRequired, TypedDict, Unpack
+from typing import TYPE_CHECKING, NotRequired, TypedDict, Unpack, cast
 
 from scripts.friction_judge import abort, ledger, scorers, sources
 from scripts.friction_judge.filing import FileOptions, Filer, private_file
@@ -42,6 +42,7 @@ LEDGER_BODY = (
     "The judge reads these records to lower its cadence or to abort. "
     "Nobody needs to read this issue.\n"
 )
+MILESTONE_KEYS = {"milestone_default": "Future", "release_milestone": "v0.7.0"}
 _SLUG_UNSAFE = re.compile(r"[^A-Za-z0-9]")
 SOURCE_NAMES = ("hub", "actions", "transcripts")
 
@@ -68,6 +69,15 @@ def load_config(path: Path) -> Config:
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         message = f"cannot read config {path}: {exc}"
         raise CycleError(message, 2) from exc
+    # An older config lacks these keys: use the defaults. A blank milestone_default would
+    # turn milestone assignment off while filing continued, so a present value must be real.
+    keys = cast("dict[str, object]", config)
+    for key, default in MILESTONE_KEYS.items():
+        value = keys.setdefault(key, default)
+        if not isinstance(value, str) or not value.strip():
+            message = f"config {path}: {key} must be a non-blank string, got {value!r}"
+            raise CycleError(message, 2)
+        keys[key] = value.strip()
     return config
 
 

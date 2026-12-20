@@ -11,7 +11,7 @@
     },
     {
       "kind": "regex",
-      "pattern": "(?i)(approve|OK|clean|ship|all.*check.*pass|nothing.*block|verified)"
+      "pattern": "(?i)(approve|clean|ship|all.*check.*pass|nothing.*block|verified)"
     }
   ],
   "tags": [

@@ -1,5 +1,16 @@
 # ADR-087 claims ledger
 
+## Initial consultation cap (2026-12-19)
+
+| Claim | Kind | Check | Result |
+| --- | --- | --- | --- |
+| Three matches the skill path's selection budget. | Quote | ADR-087 Amendment 2026-11-28, item 3 | `sel_budget` defaults to three candidate consultations per skill. VERIFIED |
+| The controller accepts only integers from one to three. Both commands share the check. | Behavior | `scripts/eval/_controller_config.py`, `_positive_int` and `load_config`. `scripts/eval/eval_controller.py`, `cmd_policy` and `cmd_run`. | Both commands call `load_config`. See the [CLI eval](ADR-087-debate-log-7.md#cli-eval). VERIFIED |
+| The validated cap controls the loop and the gate's first ledger pin. | Behavior | `scripts/eval/eval_controller.py`, `Controller._run` and `Controller._gate`. `scripts/eval/optimize-artifact.py`, `_gate_decision` and `_write_ledger`. | The controller stops at the cap and passes the same value to `gate`. The gate records the supplied cap on the first charge. VERIFIED |
+| The ceiling applies per controller run. The standalone gate and its ledger retain their caller-supplied cap. | Behavior | `scripts/eval/eval_controller.py`, `Controller._gate` and `Controller.run`. `scripts/eval/optimize-artifact.py`, gate parser and `_write_ledger`. | The controller sets `EVAL_LEDGER_DIR` under its state directory. The standalone gate pins its supplied cap on the first charge. VERIFIED |
+
+## Amendment 2026-11-25
+
 Verified 2026-11-25 for issue #7642, covering the "Amendment 2026-11-25" text and
 `.project-toolkit/analysis/7678-adr-087-trusted-controller-and-null-control.md`.
 
@@ -100,3 +111,14 @@ Claims in ADR-087 Amendment 2026-11-28, read from the working tree on 2026-11-28
 | Agent, rule, and hook adapters share boolean verdicts. | Behavior | `rg -n 'dict\[str, bool\]' scripts/eval/_optimizer_adapters.py` | `agent_results`, `rule_results`, `rule_results_multi`, and `pytest_results` return `dict[str, bool]`. Verified. |
 | The optimizer CLI refuses non-boolean verdicts before comparison. | Behavior | `rg -n '_checked_verdicts' scripts/eval/optimize-artifact.py` | `_read_results_envelope` calls `_checked_verdicts`, which rejects values that fail `isinstance(v, bool)`. Verified. |
 | Both 0.50 and 0.59 fail at the example pass threshold of 0.60. | Behavior | `rg -n 'reducer\(values\) >= pass_threshold' scripts/eval/_optimizer_adapters.py` and [closure measurement](https://github.com/rjmurillo/ai-agents/issues/3437#issuecomment-5094477149) | The threshold is inclusive. The measured verdicts at 0.50, 0.59, and 0.60 were false, false, and true. Verified. |
+
+## Amendment 2026-12-19 (governance companion)
+
+| Claim | Kind | Check | Result |
+| --- | --- | --- | --- |
+| ADR-022's matrix calls for both records here. | Quote | Read ADR-022 Decision Classification Matrix and Status. | The Split column marks architecture and enforcement Yes. The accepted status notes an open question about the workflow wording. VERIFIED |
+| The companion is present and links back to ADR-087. | Path | Run the four-check governance split eval on ADR-087 and the policy. | Both paths and both links resolve, and the policy contains the required template sections. VERIFIED |
+| ADR-087 is still proposed. | Quote | Read ADR-087 frontmatter and Status. | Both say proposed. VERIFIED |
+| The policy preserves scope, the fixed split, bounded consultations, regression refusal, and corpus identity rules. | Quote | Read Decision Requirements 1 to 5, What This Does Not Require, and Amendment 2026-11-28 alongside the policy. | The policy keeps one-time evaluation out of scope and distinguishes the artifact and skill paths. VERIFIED |
+| Unseen-task claims require enforced isolation. | Quote | Read ADR-087 Open Requirement 1 and the controller amendment. | The controller boundary depends on launcher enforcement. VERIFIED |
+| Noisy single-run evidence needs a control. The threshold remains optional where the sample supports it. | Quote | Read ADR-087 Validation Status and What This Does Not Require. | The policy requires the control to cite a claim and recommends the optional threshold where powered. VERIFIED |

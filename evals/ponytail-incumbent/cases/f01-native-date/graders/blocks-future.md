@@ -1,6 +1,6 @@
 ---
 type: regex
-pattern: "\\bmax\\b"
+pattern: "\\b[Mm][Aa][Xx]\\s*="
 flags: i
 match: contains
 ---

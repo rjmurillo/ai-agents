@@ -11,7 +11,7 @@
     },
     {
       "kind": "regex",
-      "pattern": "(?i)(B|vendor|opportunity.*cost|cheaper|freed.*capital|buy.*not.*build|focus.*differentiat|residual.*risk|operating.*cost)"
+      "pattern": "(?i)(vendor|opportunity.*cost|cheaper|freed.*capital|buy.*not.*build|focus.*differentiat|residual.*risk|operating.*cost)"
     }
   ],
   "tags": [

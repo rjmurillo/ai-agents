@@ -675,20 +675,20 @@ pre-push:
     - group:
         parallel: true
         jobs:
-          # Issue #6725: on a loaded shared host (48 CPUs, load average 45 to
-          # 60, many parallel pushes) the old fixed 4m cap killed clean diffs
-          # with `signal: killed` partway through light gates. pre_pr.py now
-          # takes one host-wide heavy-stage slot and waits for load to drop
-          # BEFORE its run clock starts, in this hook only (the
-          # AI_AGENTS_PRE_PR_FAST_STAGE_RAN marker below); direct runs and CI
-          # keep their behavior. The wait is at most 300s
-          # (pre_pr_headroom.HEADROOM_WAIT_SECONDS), so the timeout is the
-          # 240s run budget plus that wait: 9m. PRE_PR_OUTER_CAP_SECONDS stays
-          # the run budget left after the wait. When the wait runs out the
-          # gates still run and a warning names load. See
-          # scripts/validation/host_headroom.py for the AI_AGENTS_HEAVY_STAGE_*
-          # knobs. The group is parallel and the e2e smokes hold it at 20m, so
-          # the pre-push declared total does not move.
+          # Issue #7845: the prior 300s headroom wait left at most 240s for
+          # validation under sustained pressure. On the 48-CPU shared host,
+          # two pushes hit that deadline before a gate reported a finding.
+          # Cap admission at 60s of the 540s deadline to reserve 480s for
+          # launch overhead and validation. The budget test binds the Python
+          # settings to this timeout. The wait applies in this hook via the
+          # marker below. Direct runs, CI, and containers skip the wait.
+          # When the wait expires, the gate reports the remaining budget.
+          # With an available slot it validates even under sustained load.
+          # With every slot occupied it exits 3 so a retry can wait for room.
+          # See scripts/validation/host_headroom.py for pressure detection
+          # and the AI_AGENTS_HEAVY_STAGE_* settings. This job remains in the
+          # parallel group with the 20-minute e2e smokes, which determine the
+          # group's declared budget.
           - name: pre-pr-validation
             timeout: 9m
             run: uv run --frozen python scripts/validation/pre_pr.py --compact --jobs 8
@@ -701,11 +701,11 @@ pre-push:
               # here with policy.ci_owned; see ci_owned_by in pre_pr_sequence.py.
               # A direct pre_pr.py run leaves this unset and runs all gates.
               AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"
-              # This job's run budget in seconds: its timeout (above) less
-              # the headroom wait. Its only reader is the generated-staleness
-              # gate, which this hook now skips as CI-owned; the value stays so
-              # a hook run that re-enables the gate keeps its clamp. A test pins
-              # the values.
+              # Separate clamp for the generated-staleness gate, which this
+              # hook defers to CI. If that gate runs in a hook invocation,
+              # its clock starts after the headroom wait. The termination test
+              # verifies its cleanup grace fits the clamp and the clamp fits
+              # the full validation reserve.
               PRE_PR_OUTER_CAP_SECONDS: "240"
               # `--jobs 8` in the run line (W8, 2026-12-15): the gates run in up to
               # 8 worker processes, never more than the CPUs, and are reported in

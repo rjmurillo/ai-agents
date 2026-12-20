@@ -11,11 +11,13 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from tests.eval._cli_transport_test_support import Recorder, _claude_cli, install_runner
+from tests.lib.expectations import expect_equal
 
 _EVAL_DIR = Path(__file__).resolve().parents[2] / "scripts" / "eval"
 _ORIGINAL_SYS_PATH = sys.path.copy()
@@ -78,6 +80,7 @@ def claude_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     guard replace it with one that finds nothing. The guard has its own tests,
     which restore the real function.
     """
+    monkeypatch.setattr(harness, "_require_safe_skill_settings", lambda *_: None)
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "oauth-token")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "metered-key")
     monkeypatch.setattr(harness, "ambient_instruction_paths", lambda start: [])
@@ -127,6 +130,10 @@ class TestArgv:
         argv = harness.build_argv("claude", MODEL)
         assert argv[argv.index("--setting-sources") + 1] == "project"
         assert argv[argv.index("--tools") + 1] == ""
+        expect_equal(
+            json.loads(argv[argv.index("--settings") + 1]),
+            {"disableAllHooks": True, "disableSkillShellExecution": True},
+        )
         assert argv[argv.index("--output-format") + 1] == "stream-json"
         assert argv[argv.index("--model") + 1] == MODEL
         assert "--strict-mcp-config" in argv
@@ -134,6 +141,25 @@ class TestArgv:
     def test_keeps_slash_commands_enabled(self) -> None:
         # --disable-slash-commands disables every skill, so the arm could not load one.
         assert "--disable-slash-commands" not in harness.build_argv("claude", MODEL)
+
+
+@pytest.mark.parametrize("version", ["2.1.90 (Claude Code)", "unrecognized output"])
+def test_refuses_an_executable_without_skill_execution_controls(
+    monkeypatch: pytest.MonkeyPatch, version: str, skill_dir: Path
+) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "fixture")
+    monkeypatch.setattr(harness, "ambient_instruction_paths", lambda _: [])
+
+    def version_only(
+        argv: list[str], prompt: str | None, **_kwargs: str | int | dict[str, str]
+    ) -> SimpleNamespace:
+        expect_equal(argv, ["claude", "--version"])
+        expect_equal(prompt, None)
+        return SimpleNamespace(stdout=version)
+
+    monkeypatch.setattr(harness, "run_cli", version_only)
+    with pytest.raises(RuntimeError, match=r"requires Claude Code 2\.1\.91"):
+        harness.run_harness("do X", model=MODEL, skill_dir=skill_dir, skill_name="demo")
 
 
 class TestRunHarness:

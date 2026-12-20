@@ -16,6 +16,7 @@ import json
 import os
 import shutil
 import signal
+import subprocess
 import sys
 import uuid
 from collections.abc import Iterator, Sequence
@@ -105,12 +106,66 @@ def mutation_child_env() -> dict[str, str]:
     return env
 
 
+def run_mutation_child(cmd: Sequence[str], repo_root: Path) -> subprocess.CompletedProcess[str]:
+    """Run ``cmd`` in ``repo_root`` with the environment from ``mutation_child_env``.
+
+    Returns:
+        The finished process with captured UTF-8 text output. A nonzero exit does not raise.
+    """
+    return subprocess.run(
+        list(cmd),
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=mutation_child_env(),
+        check=False,
+    )
+
+
+def run_mutation_pytest(repo_root: Path, tests: Sequence[str]) -> int:
+    """Purge bytecode below ``repo_root``, then run ``tests`` fail-fast as a mutation child.
+
+    Returns:
+        The pytest exit code.
+    """
+    purge_bytecode(repo_root)
+    cmd = [sys.executable, "-m", "pytest", *tests, "-x", "-q"]
+    return run_mutation_child(cmd, repo_root).returncode
+
+
 def apply_mutant(original: bytes, old: bytes, new: bytes) -> bytes:
     """Replace the one occurrence of ``old``; raise ``PATTERN-AMBIGUOUS`` for zero or many."""
     count = original.count(old)
     if count != 1:
         raise ValueError(f"PATTERN-AMBIGUOUS: {count} matches, need exactly 1: {old!r}")
     return original.replace(old, new, 1)
+
+
+def apply_mutant_status(original: bytes, old: bytes, new: bytes) -> tuple[bytes, str]:
+    """Replace the one occurrence of ``old`` and report how the replacement went.
+
+    Harness outcomes: DEAD (tests caught the mutant), SURVIVED (tests missed it),
+    DID-NOT-APPLY (pattern absent or no byte changed).
+
+    Returns:
+        ``(mutated, "OK")`` on success, or ``(original, "DID-NOT-APPLY")`` when ``old`` is absent.
+
+    Raises:
+        ValueError: ``old`` occurs more than once, or the replacement changes no byte.
+    """
+    count = original.count(old)
+    if count == 0:
+        return original, "DID-NOT-APPLY"
+    if count > 1:
+        raise ValueError(
+            f"PATTERN-AMBIGUOUS: pattern appears {count} times (need exactly 1): {old!r}"
+        )
+    mutated = original.replace(old, new, 1)
+    if mutated == original:
+        raise ValueError(f"Mutation produced byte-identical output for: {old!r}")
+    return mutated, "OK"
 
 
 def _snapshot_targets(repo_root: Path, targets: Sequence[Path | str]) -> tuple[TargetSnapshot, ...]:

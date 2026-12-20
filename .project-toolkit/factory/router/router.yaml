@@ -1,0 +1,115 @@
+schema_version: 1
+status: provisional
+mode: advisory
+analysis: ANALYSIS.md#fallback-evidence
+policy:
+  owner: June
+  status: proposed
+  harnesses: [t3, copilot, devin, factory, agy, hermes, pi]
+  quota:
+    source: hub.requests
+    headroom_source: provider_meter
+    missing_headroom: refer_to_june
+  harness_proxy_observations:
+    factory:
+      - {provider: codex, model: gpt-6.2-sol, effort: medium, requests: 5}
+      - {provider: claude, model: claude-opus-5-5, effort: medium, requests: 3}
+    copilot:
+      - {provider: codex, model: gpt-6.2-sol, effort: medium, requests: 1}
+  tiers:
+    orchestrator:
+      families: [neon, fable, astra]
+      proposed_max_usd_per_success: 15
+    worker:
+      families: [sol, terra]
+      proposed_max_usd_per_success: 5
+    scout:
+      families: [luna, haiku]
+      proposed_max_usd_per_success: 1
+routes:
+  worker:
+    status: provisional
+    target_tier: worker
+    acceptable_outcome: verified_merge_at_delivered_head
+    proposed_min_success_rate: 0.8
+    provider: codex
+    provider_instance_id: codex
+    model: gpt-6.2-sol
+    harness_model_ids: {t3: gpt-6.2-sol}
+    effort: high
+    observed_runs: 10
+    attributable_pr_outcomes: 0
+    evidence_rows: [C38, M19]
+  judge:
+    status: provisional
+    target_tier: worker
+    acceptable_outcome: accepted_verdict_with_evidence
+    proposed_min_success_rate: 0.9
+    provider: claude
+    provider_instance_id: claudeAgent
+    model: claude-opus-5-5
+    harness_model_ids:
+      t3: claude-opus-5-5
+      devin: claude-opus-5-5-high
+      factory: claude-opus-5-5
+      agy: claude-opus-5-5-high
+    effort: high
+    observed_runs: 84
+    attributable_pr_outcomes: 0
+    evidence_rows: [C01, M07]
+  loop:
+    status: provisional
+    target_tier: worker
+    acceptable_outcome: accepted_cycle_receipt_and_required_checks
+    proposed_min_success_rate: 0.8
+    provider: claude
+    provider_instance_id: claudeAgent
+    model: claude-opus-5-5
+    harness_model_ids:
+      t3: claude-opus-5-5
+      devin: claude-opus-5-5-high
+      factory: claude-opus-5-5
+      agy: claude-opus-5-5-high
+    effort: high
+    observed_runs: 116
+    attributable_pr_outcomes: 0
+    evidence_rows: [C02, M07]
+  orchestrator:
+    status: provisional
+    target_tier: orchestrator
+    acceptable_outcome: accepted_workflow_and_delegation_receipts
+    proposed_min_success_rate: 0.9
+    provider: claude
+    provider_instance_id: claudeAgent
+    model: claude-fable-5-2
+    harness_model_ids: {t3: claude-fable-5-2, devin: claude-fable-5-2-high}
+    effort: high
+    observed_runs: 53
+    attributable_pr_outcomes: 0
+    evidence_rows: [C05, M04]
+  verify:
+    status: provisional
+    target_tier: scout
+    acceptable_outcome: independently_reproduced_required_check_result
+    proposed_min_success_rate: 0.95
+    provider: codex
+    provider_instance_id: codex
+    model: gpt-6.3-astra
+    harness_model_ids: {t3: gpt-6.3-astra}
+    effort: high
+    observed_runs: 8
+    attributable_pr_outcomes: 0
+    evidence_rows: [C36, M22]
+  other:
+    status: provisional
+    target_tier: worker
+    acceptable_outcome: accepted_result_against_recorded_task_criterion
+    proposed_min_success_rate: 0.8
+    provider: codex
+    provider_instance_id: codex
+    model: gpt-6.2-sol
+    harness_model_ids: {t3: gpt-6.2-sol}
+    effort: high
+    observed_runs: 82
+    attributable_pr_outcomes: 1
+    evidence_rows: [C26, M19]

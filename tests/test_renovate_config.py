@@ -69,6 +69,40 @@ def test_global_automerge_and_platform_automerge_enabled(config: dict[str, Any])
     assert config["platformAutomerge"] is True
 
 
+def test_python_runtime_uses_renovate_to_gate_automerge(config: RenovateConfig) -> None:
+    """The pyenv and Docker managers both look up Python through Docker (#7842)."""
+    overrides = [
+        {key: value for key, value in rule.items() if key != "description"}
+        for rule in config["packageRules"]
+        if "platformAutomerge" in rule
+    ]
+    if len(overrides) != 1:
+        pytest.fail(f"Expected one platform automerge override, got {overrides}")
+    (rule,) = overrides
+    (matcher,) = rule.pop("matchDepNames")
+    if rule != {"matchDatasources": ["docker"], "platformAutomerge": False}:
+        pytest.fail(f"Unexpected Python runtime merge policy: {rule}")
+
+    if not matcher.startswith("/") or not matcher.endswith("/i"):
+        pytest.fail(f"Expected a case-insensitive Renovate pattern, got {matcher}")
+    pattern = re.compile(matcher[1:-2], re.IGNORECASE)
+    official = {
+        "python",
+        "library/python",
+        "docker.io/python",
+        "index.docker.io/library/python",
+        "registry-1.docker.io:443/library/python",
+        "registry.hub.docker.com:443/library/python",
+        "REGISTRY-1.DOCKER.IO/library/python",
+        "registry-1.docker.io./library/python",
+        "registry-1.docker.io:0443/library/python",
+    }
+    other = {"python-tools", "acme/python", "ghcr.io/library/python", "docker.io/acme/python"}
+    matched = {name for name in official | other if pattern.search(name)}
+    if matched != official:
+        pytest.fail(f"Expected to match {sorted(official)}, got {sorted(matched)}")
+
+
 def test_no_package_rule_disables_automerge(config: dict[str, Any]) -> None:
     """Automerge is on for every update, so no rule may turn it off (PR #7521).
 

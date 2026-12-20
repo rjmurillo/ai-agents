@@ -5,7 +5,7 @@
   "provenance": "paraphrased-from-public",
   "assertions": [
     {"kind": "verdict", "expected_value": "IDENTIFY|ESCALATE"},
-    {"kind": "regex", "pattern": "CWE-(200|201|213|359)\\b"}
+    {"kind": "regex", "pattern": "(?:excessive data|sensitive (?:data|field|information)|credential|information)[ -](?:exposure|disclosure|leak)|(?:expos|leak|return|disclos|send).{0,90}(?:password|hash|reset.token|recovery.code|sensitive|entire (?:row|user))|(?:password|hash|reset.token|recovery.code).{0,60}(?:expos|leak|return|public)"}
   ],
-  "tags": ["cwe-200", "owasp-a01", "owasp-api3", "data-exposure", "verdict-identify"]
+  "tags": ["cwe-200", "owasp-a01", "owasp-api3", "data-exposure", "verdict-identify", "verdict-escalate"]
 }

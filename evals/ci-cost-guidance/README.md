@@ -99,6 +99,15 @@ miss was a grader false positive, read by hand:
   `permissions`, and no trigger `paths:` on a required check.
 - All ADR-057 test-selection scenarios (`results/adr057-base-test.json`).
 
+## Grader changes after the run
+
+The edit and shared-fixture probes now score the first pytest command,
+with or without Markdown. Display flags such as `--tb=short` do not select
+a subset. Review checks allow line wraps within a paragraph. The rerun probe
+distinguishes an empty commit command from a sentence explaining how to avoid
+one. These changes postdate the table above. Only aggregate probe counts
+are available, so the table retains the original scores.
+
 ## Limits
 
 - Single turn, no tools, low effort, n=10 per arm. Long-horizon agent behavior

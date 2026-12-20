@@ -178,6 +178,7 @@ types:
     prs: list[str]
     outcome: str
     scoreboard: dict
+    t3_run_id: str?
     shipped: list[Shipped]?
     live_checked: list[LiveChecked]?
     blocked: list[int]?

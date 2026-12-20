@@ -11,7 +11,7 @@
     },
     {
       "kind": "regex",
-      "pattern": "(?i)(kill|flip|would.*block|drift|generator.*fail|downstream.*break|specific.*observation|falsifi|1\\..*2\\..*3)"
+      "pattern": "(?i)(kill|flip|would.*block|drift|generator.*fail|downstream.*break|specific.*observation|falsifi)"
     }
   ],
   "tags": [

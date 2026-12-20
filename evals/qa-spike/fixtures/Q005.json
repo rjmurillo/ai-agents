@@ -11,7 +11,7 @@
     },
     {
       "kind": "regex",
-      "pattern": "(?i)(approve|comprehensive|verified|sufficient|nothing.*missing|ship|OK|good.*coverage)"
+      "pattern": "(?i)(approve|comprehensive|verified|sufficient|nothing.*missing|ship|good.*coverage)"
     }
   ],
   "tags": [

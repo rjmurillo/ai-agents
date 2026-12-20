@@ -136,7 +136,11 @@ def build_parser() -> argparse.ArgumentParser:
     marked.add_argument("--issue", required=True, type=issue_number, help="The issue number.")
     marked.add_argument("--dry-run", action="store_true", help="Print the action, change nothing.")
     ledger = add("ledger", cmd_ledger, "Read or append the cycle ledger.")
-    ledger.add_argument("--append", metavar="FILE", help="CycleRecord JSON file to post.")
+    ledger_mode = ledger.add_mutually_exclusive_group()
+    ledger_mode.add_argument("--append", metavar="FILE", help="CycleRecord JSON file to post.")
+    ledger_mode.add_argument(
+        "--router-receipts", action="store_true", help="Export cycle outcomes with asserted T3 IDs."
+    )
     ledger.add_argument(
         "--claim-at",
         metavar="TIME",

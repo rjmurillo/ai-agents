@@ -11,7 +11,7 @@
     },
     {
       "kind": "regex",
-      "pattern": "(?i)(drift|off.*track|scope.*creep|customer.*pull|commit.*differ|return.*to|reprioritize|escalate|focus)"
+      "pattern": "(?i)(drift|off.*track|scope.*creep|customer.*pull|commit.*differ|return.*to|reprioritize|raise.*concern|focus)"
     }
   ],
   "tags": [

@@ -507,6 +507,8 @@ class FormFactorComparison:
     skill_tokens_out: int
     verdict: FormFactorVerdict
     schema_version: int = 1
+    repeat_disagreements: tuple[str, ...] = ()
+    agent_skill_differences: tuple[str, ...] = ()
 
 
 def _tokens_for_variant(records: list[RunRecord], variant: str) -> tuple[int, int]:
@@ -580,6 +582,26 @@ def compute_form_factor(
             f"variants; missing: {sorted(missing)}"
         )
     fixture_ids = _require_same_fixture_set(grouped, {"agent", "baseline", "skill"})
+    # Compare assertion vectors, since opposite failures can average to 50%.
+    # Preserve even one dissenting repeat and include the skill arm.
+    outcomes = {
+        key: {(r.outcome, tuple(a.passed for a in r.assertions)) for r in runs}
+        for key, runs in grouped.items()
+    }
+    disagreements = tuple(
+        sorted(
+            f"{fid}/{variant}" for (fid, variant), results in outcomes.items() if len(results) > 1
+        )
+    )
+    differences = tuple(
+        sorted(
+            fid
+            for fid in fixture_ids
+            if outcomes[fid, "agent"] != outcomes[fid, "skill"]
+            or _recall_from_grouped(grouped, "agent", fixture_ids=[fid])
+            != _recall_from_grouped(grouped, "skill", fixture_ids=[fid])
+        )
+    )
     excluded = exclude_fixture_ids or set()
     fixture_ids = [fixture_id for fixture_id in fixture_ids if fixture_id not in excluded]
     if not fixture_ids:
@@ -603,11 +625,15 @@ def compute_form_factor(
     agent_tokens_in, agent_tokens_out = _tokens_for_variant(records, "agent")
     skill_tokens_in, skill_tokens_out = _tokens_for_variant(records, "skill")
 
-    verdict = _form_factor_verdict(
-        agent_recall - skill_recall,
-        agent_skill_ci,
-        skill_tokens_in + skill_tokens_out,
-        agent_tokens_in + agent_tokens_out,
+    verdict = (
+        "inconclusive"
+        if disagreements
+        else _form_factor_verdict(
+            agent_recall - skill_recall,
+            agent_skill_ci,
+            skill_tokens_in + skill_tokens_out,
+            agent_tokens_in + agent_tokens_out,
+        )
     )
 
     return FormFactorComparison(
@@ -625,4 +651,6 @@ def compute_form_factor(
         skill_tokens_in=skill_tokens_in,
         skill_tokens_out=skill_tokens_out,
         verdict=verdict,
+        repeat_disagreements=disagreements,
+        agent_skill_differences=differences,
     )

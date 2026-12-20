@@ -6,25 +6,24 @@ Tests two mutations:
 2. Remove the single-character segment guard in ``_looks_like_path`` so
    ``N/A`` is treated as a file path -> scope check falsely flags prose tokens.
 
-Rules from TESTING-RIGOR.md:
-- count occurrences before mutating; refuse ambiguous mutants (PATTERN-AMBIGUOUS)
-- delete bytecode caches before each test run
-- assert byte-identical restore at end
+Rules: see .agents/governance/TESTING-RIGOR.md.
 """
 
 from __future__ import annotations
 
-import os
 import shutil
-import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.testing.mutation_workspace import isolated_mutation_worktree
+from scripts.testing.mutation_workspace import isolated_mutation_worktree, run_mutation_child
 from tests.mutation._nested_pytest import private_basetemp
+
+if TYPE_CHECKING:
+    import subprocess
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TARGET_REL = Path(".claude") / "skills" / "review" / "scripts" / "validate_findings_scope.py"
@@ -43,14 +42,7 @@ def _run_tests(repo_root: Path) -> subprocess.CompletedProcess[str]:
         shutil.rmtree(pycache)
     with private_basetemp() as basetemp:
         cmd = [sys.executable, "-m", "pytest", basetemp, "--tb=no", "-q", *TESTS]
-        return subprocess.run(
-            cmd,
-            cwd=str(repo_root),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-        )
+        return run_mutation_child(cmd, repo_root)
 
 
 def _apply_mutant_and_assert_detected(

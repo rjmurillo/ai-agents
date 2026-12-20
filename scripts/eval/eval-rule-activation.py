@@ -59,13 +59,16 @@ import hashlib
 import json
 import math
 import os
+import posixpath
 import re
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Callable, Iterator
-from pathlib import Path
+from operator import itemgetter
+from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
 import _claude_skill_harness
@@ -91,20 +94,15 @@ from _eval_common import (
     require_str_or_none,
 )
 
-# ---------------------------------------------------------------------------
-# Config
-# ---------------------------------------------------------------------------
+# The standalone CLI also uses helpers from the repository's scripts package.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.hook_utilities.frontmatter_block import split_frontmatter
+from scripts.validation.portability_git import REGULAR_FILE_MODES, TreeEntry, run_git, tree_entries
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-
-from scripts.hook_utilities.frontmatter_block import split_frontmatter  # noqa: E402
-
+REPO_ROOT = Path(__file__).resolve().parents[2]
 RATE_LIMIT_SLEEP_SEC = 1.0
 MECHANISMS = ("baseline", "description", "full")
-# Opt-in contrast arm (#5405). Not a member of MECHANISMS: no gate, ranking, or
-# decision check reads it, so declaring one cannot move an existing verdict.
+# Opt-in contrast arm (#5405), excluded from gate decisions and rankings.
 CONTROL_MECHANISM = "control"
 # Opt-in harness arms (#6737), selectable only with --scenario-id. Both run the
 # Claude Code CLI itself through `_claude_skill_harness`: `skill-routed`
@@ -207,7 +205,9 @@ def parse_skill_reference(skill_path: Path, reference_path: Path) -> dict[str, s
         "frontmatter": skill["frontmatter"],
         "skill_name": skill_name,
         "skill_body": skill["body"],
-        "skill_path": str(skill_path.relative_to(REPO_ROOT)),
+        "skill_path": str(skill_path.relative_to(REPO_ROOT))
+        if skill_path.is_relative_to(REPO_ROOT)
+        else str(skill_path),
         "reference_path": reference_rel,
         "reference_body": reference["body"],
     }
@@ -234,25 +234,27 @@ def _jaccard(a: frozenset[str], b: frozenset[str]) -> float:
 def select_distractors(
     target_name: str, target_description: str, count: int, skills_dir: Path | None = None
 ) -> list[tuple[str, str]]:
-    """Return the `count` skills whose descriptions are nearest the target's.
-
-    Similarity is Jaccard over description word tokens. Ties break by skill
-    name, so the pick is deterministic. The target is excluded by name.
-    """
+    """Return the `count` skills whose descriptions are nearest the target's."""
     root = SKILLS_DIR if skills_dir is None else skills_dir
-    target_tokens = _description_tokens(target_description)
+    return _rank_distractors(_competing_skills(root, target_name), target_description, count)
+
+
+def _competing_skills(root: Path, target_name: str) -> list[tuple[str, str]]:
+    """Read competing names and descriptions in stable skill-path order.
+
+    Returns:
+        The snapshot used by ranking and corpus identity. The optimizer can
+        edit the target description without changing the competing inputs.
+    """
     target_key = target_name.strip().lower()
-    scored: list[tuple[float, str, str]] = []
+    catalog = []
     for skill_md in sorted(root.glob("*/SKILL.md")):
         parsed = _parse_markdown_artifact(skill_md)
         name_match = re.search(r"^name:\s*(.+?)$", parsed["frontmatter"], re.MULTILINE)
         name = name_match.group(1).strip() if name_match else skill_md.parent.name
-        if name.lower() == target_key:
-            continue
-        similarity = _jaccard(target_tokens, _description_tokens(parsed["description"]))
-        scored.append((similarity, name, parsed["description"]))
-    scored.sort(key=lambda row: (-row[0], row[1]))
-    return [(name, desc) for _sim, name, desc in scored[: max(count, 0)]]
+        if name.lower() != target_key:
+            catalog.append((name, parsed["description"]))
+    return catalog
 
 
 def _skill_catalog(rule: dict[str, Any]) -> list[tuple[str, str]]:
@@ -271,10 +273,7 @@ def _normalize_skill_name(value: object) -> str:
 def _route_matched(
     rule: dict[str, Any], selected_skill: object, selected_reference: str | None
 ) -> bool:
-    """True when a route opened the target's reference.
-
-    With distractors the selected skill must also name the target.
-    """
+    """True when the route opened the target reference and matched the skill if required."""
     if selected_reference is None:
         return False
     if not isinstance(selected_skill, str) or not selected_skill.strip():
@@ -289,12 +288,7 @@ def _route_matched(
 def _load_target(
     primary_path: Path, reference_path: Path | None, args: argparse.Namespace
 ) -> dict[str, Any]:
-    """Parse a rule or skill target and attach distractors when they apply.
-
-    A SKILL.md target with no reference_path has no route to score, so a
-    nonzero --distractors cannot apply. Say so on stderr instead of
-    recording a count the model never saw.
-    """
+    """Load the target and warn when distractors cannot apply to a skill."""
     count = getattr(args, "distractors", 0)
     if reference_path is None:
         if count > 0 and primary_path.name == "SKILL.md":
@@ -312,12 +306,18 @@ def _load_target(
 def _attach_distractors(
     rule: dict[str, Any], count: int, reference_path: Path | None
 ) -> dict[str, Any]:
-    """Add nearest-description distractors to a skill target. Rule targets ignore them."""
+    """Rank one catalog snapshot and record the competing inputs to the routing task.
+
+    Hash the complete pool, including entries below the configured cutoff.
+    """
     if count <= 0 or reference_path is None or not rule.get("skill_name"):
         return rule
+    catalog = _competing_skills(SKILLS_DIR, rule["skill_name"])
+    context = json.dumps([min(count, len(catalog)), catalog], separators=(",", ":"))
     return {
         **rule,
-        "distractors": select_distractors(rule["skill_name"], rule["description"], count),
+        "distractors": _rank_distractors(catalog, rule["description"], count),
+        "distractor_corpus": hashlib.sha256(context.encode("utf-8")).hexdigest(),
     }
 
 
@@ -1492,6 +1492,7 @@ def _route_with_distractors(
         )
 
     selection_text = ask(build_skill_selection_prompt(rule, scenario))
+    metadata["routing_response_received"] = True
     selection = _parse_json_object(selection_text)
     if selection is None:
         return None, _preview(selection_text)
@@ -1541,7 +1542,7 @@ def eval_one_scenario(
     control_instruction: str | None = None,
     arms: tuple[str, ...] | None = None,
     keep_response: bool = False,
-) -> dict[str, Any]:
+) -> _ScenarioResult:
     """Run all mechanisms on one scenario.
 
     A non-empty `control_instruction` adds a fourth cell, `control`, whose
@@ -1699,10 +1700,15 @@ def eval_one_scenario(
         except MalformedProviderMetadataError:
             raise
         except RuntimeError as e:
-            result["mechanisms"][mechanism] = {
+            error_cell: dict[str, str | dict[str, int] | bool] = {
                 "error": str(e),
                 "scores": {"activation_score": 0, "citation_score": 0, "behavior_score": 0},
             }
+            # The description arm may have received a routing reply before
+            # its next request failed. Keep that evidence without grading it.
+            if routing is not None or metadata.get("routing_response_received"):
+                error_cell["skill_prompt_answered"] = True
+            result["mechanisms"][mechanism] = error_cell
             continue
 
         time.sleep(RATE_LIMIT_SLEEP_SEC)
@@ -2802,6 +2808,11 @@ def _parse_args() -> argparse.Namespace:
             "alone. Rule targets (rule_path) ignore this flag."
         ),
     )
+    parser.add_argument(
+        "--skill-ref",
+        metavar="GIT_REV",
+        help="Read the target skill and its references from this Git revision.",
+    )
     return parser.parse_args()
 
 
@@ -3088,7 +3099,145 @@ def _resolve_skill_reference(
     return skill_path, reference_path
 
 
-def _resolve_target_paths(data: dict[str, Any], spath: Path) -> tuple[Path, Path | None] | int:
+_HISTORICAL_SKILLS_PATH = Path(".claude/skills")
+_HISTORICAL_SKILL_ROOTS = (PurePosixPath(".claude/skills"), PurePosixPath("src/claude/skills"))
+
+
+def _resolve_skill_commit(repo: Path, ref: str) -> str:
+    """Return the immutable SHA named by a revision.
+
+    Returns:
+        The full commit SHA.
+
+    Raises:
+        ValueError: Git could not resolve the revision as a commit.
+    """
+    result = run_git(repo, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
+    if result is None or result.returncode:
+        message = f"--skill-ref is not a resolvable commit: {ref!r}"
+        raise ValueError(message)
+    return result.stdout.decode("ascii").strip()
+
+
+def _historical_entries(repo: Path, tree: str) -> list[TreeEntry]:
+    entries, detail = tree_entries(repo, tree)
+    if entries is None:
+        message = f"could not read skill tree {tree}: {detail}"
+        raise ValueError(message)
+    return entries
+
+
+def _historical_blob(repo: Path, oid: str) -> bytes:
+    blob = run_git(repo, "cat-file", "blob", oid)
+    if blob is None or blob.returncode:
+        message = f"could not read historical skill blob {oid}"
+        raise ValueError(message)
+    return blob.stdout
+
+
+def _skill_tree(repo: Path, commit: str, skill: Path) -> str:
+    named = _HISTORICAL_SKILLS_PATH / skill
+    parent = f"{commit}:{named.parent.as_posix()}"
+    for mode, kind, oid, name in _historical_entries(repo, parent):
+        if name != named.name:
+            continue
+        if kind == "tree":
+            return oid
+        if mode == "120000":
+            # Follow the directory alias at the pinned commit. Never copy
+            # it to disk or consult the current checkout's link target.
+            link = os.fsdecode(_historical_blob(repo, oid))
+            target = PurePosixPath(
+                posixpath.normpath(posixpath.join(named.parent.as_posix(), link))
+            )
+            if any(root in target.parents for root in _HISTORICAL_SKILL_ROOTS):
+                return f"{commit}:{target.as_posix()}"
+        break
+    message = f"skill directory not found under a skills root at {commit}: {named}"
+    raise ValueError(message)
+
+
+def _stage_skill_tree(repo: Path, tree: str, dest: Path) -> None:
+    """Copy regular committed files without checkout or archive attributes.
+
+    Raises:
+        ValueError: A tree entry is invalid or its committed bytes are unreadable.
+    """
+    dest.mkdir(parents=True, exist_ok=True)
+    for mode, kind, oid, name in _historical_entries(repo, tree):
+        path = dest / name
+        if path.parent != dest or name in {"", ".", ".."} or path.exists():
+            message = f"invalid historical skill tree entry: {name!r}"
+            raise ValueError(message)
+        if kind == "tree":
+            _stage_skill_tree(repo, oid, path)
+        elif mode in REGULAR_FILE_MODES:
+            path.write_bytes(_historical_blob(repo, oid))
+
+
+_SkillRevision = tuple[str, Path]
+
+
+def _require_historical_file(repo: Path, tree: str, relative: Path, logical: Path) -> None:
+    path = relative.as_posix()
+    entry = run_git(repo, "--literal-pathspecs", "ls-tree", "--full-tree", "-z", tree, "--", path)
+    if entry and not entry.returncode:
+        meta, _, name = entry.stdout.partition(b"\t")
+        mode, _, _ = meta.decode("ascii").partition(" ")
+        if mode in REGULAR_FILE_MODES and os.fsdecode(name) == f"{path}\0":
+            return
+    message = f"skill file not found in the pinned tree: {_HISTORICAL_SKILLS_PATH / logical}"
+    raise ValueError(message)
+
+
+def _stage_skill_target(
+    repo: Path, revision: _SkillRevision, skill_path: str, reference_path: str
+) -> tuple[Path, Path | None]:
+    """Stage one historical skill directory and validate the requested files.
+
+    Returns:
+        The staged skill file and its optional staged reference.
+
+    Raises:
+        ValueError: The target is invalid or unavailable at the commit.
+    """
+    commit, scratch = revision
+    skill_root = repo / _HISTORICAL_SKILLS_PATH
+    named_skill = Path(os.path.normpath(repo / skill_path))
+    if not named_skill.is_relative_to(skill_root):
+        message = f"skill_path must be spelled under .claude/skills/: {skill_path}"
+        raise ValueError(message)
+    skill = named_skill.relative_to(skill_root)
+    if skill.parent == Path() or skill.name != "SKILL.md":
+        message = f"skill_path must point at a SKILL.md file: {skill_path}"
+        raise ValueError(message)
+
+    reference = None
+    if reference_path:
+        named_reference = Path(os.path.normpath(repo / reference_path))
+        if not named_reference.is_relative_to(named_skill.parent / "references"):
+            message = f"reference_path must be under the skill's references/: {reference_path}"
+            raise ValueError(message)
+        if named_reference.suffix != ".md":
+            message = f"reference_path must be a .md file: {reference_path}"
+            raise ValueError(message)
+        reference = named_reference.relative_to(skill_root)
+
+    tree = _skill_tree(repo, commit, skill.parent)
+    _require_historical_file(repo, tree, Path(skill.name), skill)
+    if reference:
+        _require_historical_file(repo, tree, reference.relative_to(skill.parent), reference)
+
+    target = Path(tempfile.mkdtemp(dir=scratch))
+    _stage_skill_tree(repo, tree, target / skill.parent)
+    return target / skill, target / reference if reference else None
+
+
+def _resolve_target_paths(
+    data: dict[str, Any],
+    spath: Path,
+    revision: _SkillRevision | None = None,
+) -> tuple[Path, Path | None] | int:
     """Resolve either a rule path or a skill target, with or without a reference.
 
     A scenario file MUST set exactly one of `rule_path` or `skill_path`. When
@@ -3096,6 +3245,9 @@ def _resolve_target_paths(data: dict[str, Any], spath: Path) -> tuple[Path, Path
     the two-hop progressive-disclosure route (skill router selects a
     reference). When `skill_path` is set alone, the skill's own SKILL.md front
     door is measured directly, the same way `rule_path` is measured.
+
+    Raises:
+        ValueError: A historical target is invalid or unavailable.
     """
     rule_path_str = data.get("rule_path")
     skill_path_str = data.get("skill_path")
@@ -3111,18 +3263,19 @@ def _resolve_target_paths(data: dict[str, Any], spath: Path) -> tuple[Path, Path
         return 2
 
     if has_rule:
+        if revision:
+            message = f"--skill-ref needs a skill_path target in {spath}"
+            raise ValueError(message)
         resolved = _resolve_rule_path(rule_ref)
-        if isinstance(resolved, int):
-            return resolved
-        return resolved, None
+        return resolved if isinstance(resolved, int) else (resolved, None)
 
     reference_path_str = data.get("reference_path")
     reference_ref = reference_path_str.strip() if isinstance(reference_path_str, str) else ""
+    if revision:
+        return _stage_skill_target(REPO_ROOT, revision, skill_ref, reference_ref)
     if not reference_ref:
         resolved = _resolve_skill_path(skill_ref)
-        if isinstance(resolved, int):
-            return resolved
-        return resolved, None
+        return resolved if isinstance(resolved, int) else (resolved, None)
     return _resolve_skill_reference(skill_ref, reference_ref)
 
 
@@ -3154,6 +3307,7 @@ def _validate_target_id(data: dict[str, Any], spath: Path) -> int | None:
 
 def _load_scenarios_file(
     scenario_file: str,
+    revision: _SkillRevision | None = None,
 ) -> tuple[dict[str, Any], tuple[Path, Path | None]] | int:
     """Return (scenarios_data, resolved target paths) on success, exit code on error.
 
@@ -3189,10 +3343,76 @@ def _load_scenarios_file(
             print(f"ERROR: {spec_error} in {spath}", file=sys.stderr)
             return 2
 
-    resolved = _resolve_target_paths(scenarios_data, spath)
+    resolved = _resolve_target_paths(scenarios_data, spath, revision)
     if isinstance(resolved, int):
         return resolved
     return scenarios_data, resolved
+
+
+_ScenarioResult = dict[str, Any]
+
+
+def _target_metadata(
+    primary: Path,
+    reference: Path | None,
+    args: argparse.Namespace,
+    arms: tuple[str, ...],
+    cells: list[_ScenarioResult],
+) -> dict[str, str | dict[str, str | None]]:
+    """Record logical target paths and the source of each skill-bearing arm.
+
+    Returns:
+        Paths for the report and skill revision attribution where applicable.
+    """
+    source: _SkillRevision | None = getattr(args, "skill_revision", None)
+    prefix, root = Path(), REPO_ROOT
+    if source:
+        _, scratch = source
+        prefix = _HISTORICAL_SKILLS_PATH
+        root = scratch / primary.relative_to(scratch).parts[0]
+    metadata: dict[str, str | dict[str, str | None]] = {
+        "target_path": str(prefix / primary.relative_to(root))
+    }
+    if reference is not None:
+        metadata["reference_path"] = str(prefix / reference.relative_to(root))
+    if primary.name == "SKILL.md":
+        revision = source[0] if source else "working-tree"
+        used_arms = {
+            arm
+            for cell in cells
+            for arm, run in cell["mechanisms"].items()
+            if (
+                "harness" in run
+                if arm == SKILL_ROUTED
+                else "declined" not in run
+                and ("response_preview" in run or run.get("skill_prompt_answered"))
+            )
+        }
+        used_arms &= {"description", "full", SKILL_ROUTED}
+        metadata["skill_revision_by_arm"] = {
+            arm: revision if arm in used_arms else None for arm in arms
+        }
+    return metadata
+
+
+def _target_id(primary_path: Path, declared_id: str | None) -> str:
+    default_id = primary_path.parent.name if primary_path.name == "SKILL.md" else primary_path.stem
+    return declared_id or default_id
+
+
+def _rank_distractors(
+    catalog: list[tuple[str, str]], target_description: str, count: int
+) -> list[tuple[str, str]]:
+    """Rank competing descriptions by descending Jaccard similarity.
+
+    Returns:
+        The nearest entries, with ties broken by name.
+    """
+    target_tokens = _description_tokens(target_description)
+    ranked = sorted(
+        catalog, key=lambda row: (-_jaccard(target_tokens, _description_tokens(row[1])), row[0])
+    )
+    return ranked[: max(count, 0)]
 
 
 def _process_one_rule(
@@ -3203,8 +3423,9 @@ def _process_one_rule(
 ) -> tuple[str, dict[str, Any] | None, int]:
     """Run all scenarios for one rule or skill. Return (target_id, result_or_none, n_calls)."""
     primary_path, reference_path = target_paths
-    default_id = primary_path.parent.name if primary_path.name == "SKILL.md" else primary_path.stem
-    rule_id = scenarios_data.get("rule_id") or scenarios_data.get("skill_id") or default_id
+    rule_id = _target_id(
+        primary_path, scenarios_data.get("rule_id") or scenarios_data.get("skill_id")
+    )
     rule = _load_target(primary_path, reference_path, args)
     scenarios = scenarios_data.get("scenarios", [])
     route_calls = len(scenarios) if reference_path is not None else 0
@@ -3229,7 +3450,7 @@ def _process_one_rule(
             )
         return rule_id, None, n_calls
 
-    scenario_results: list[dict[str, Any]] = []
+    scenario_results: list[_ScenarioResult] = []
     for sc in scenarios:
         preview = sc.get("desc", "")[:60]
         print(f"  scenario {sc['id']}: {preview}...", file=sys.stderr)
@@ -3260,15 +3481,18 @@ def _process_one_rule(
         print("\n".join(_load_bearing.render(summary["load_bearing"])))
     if decision_check["declared"]:
         print(render_decision_check(decision_check, MECHANISMS))
-    result_paths = {"target_path": str(primary_path.relative_to(REPO_ROOT))}
-    if reference_path is not None:
-        result_paths["reference_path"] = str(reference_path.relative_to(REPO_ROOT))
+    arms = (*MECHANISMS, CONTROL_MECHANISM) if control_instruction else MECHANISMS
     return (
         rule_id,
         {
-            **result_paths,
+            **_target_metadata(primary_path, reference_path, args, arms, scenario_results),
             "summary": summary,
             "scenarios": scenario_results,
+            **(
+                {"distractor_corpus": rule["distractor_corpus"]}
+                if "distractor_corpus" in rule
+                else {}
+            ),
         },
         n_calls,
     )
@@ -3363,8 +3587,9 @@ def _process_selected_scenario(
         return 2
     scenario = matches[0]
     arms = tuple(args.arms) if args.arms else MECHANISMS
-    default_id = primary_path.parent.name if primary_path.name == "SKILL.md" else primary_path.stem
-    rule_id = scenarios_data.get("rule_id") or scenarios_data.get("skill_id") or default_id
+    rule_id = _target_id(
+        primary_path, scenarios_data.get("rule_id") or scenarios_data.get("skill_id")
+    )
     rule = _load_target(primary_path, reference_path, args)
     if SKILL_ROUTED in arms:
         harness_fields = _harness_target(primary_path, rule, reference_path)
@@ -3381,7 +3606,7 @@ def _process_selected_scenario(
         )
         return rule_id, None, n_calls
 
-    repeats: list[dict[str, Any]] = []
+    repeats: list[_ScenarioResult] = []
     for index in range(args.repeats):
         print(f"  {scenario_id} repeat {index + 1}/{args.repeats}", file=sys.stderr)
         cell = eval_one_scenario(
@@ -3403,13 +3628,10 @@ def _process_selected_scenario(
         repeats.append({"repeat": index + 1, **cell})
     summary = _selected_summary(repeats, arms)
     print(_render_selected(rule_id, scenario_id, summary))
-    result_paths = {"target_path": str(primary_path.relative_to(REPO_ROOT))}
-    if reference_path is not None:
-        result_paths["reference_path"] = str(reference_path.relative_to(REPO_ROOT))
     return (
         rule_id,
         {
-            **result_paths,
+            **_target_metadata(primary_path, reference_path, args, arms, repeats),
             "selection": {"scenario_id": scenario_id, "repeats": args.repeats, "arms": list(arms)},
             "summary": summary,
             "repeats": repeats,
@@ -3481,7 +3703,7 @@ def _build_run_provenance(args: argparse.Namespace) -> dict[str, Any]:
         pass
 
     provider = os.environ.get("EVAL_PROVIDER") or "anthropic"
-    return {
+    provenance = {
         "provider": provider,
         "requested_model": args.model,
         "distractors": getattr(args, "distractors", 0),
@@ -3489,21 +3711,53 @@ def _build_run_provenance(args: argparse.Namespace) -> dict[str, Any]:
         "git_commit": commit_sha,
         "scenario_hash": scenario_hash,
     }
+    if source := getattr(args, "skill_revision", None):
+        provenance["skill_ref"] = source[0]
+    return provenance
+
+
+def _args_error(args: argparse.Namespace) -> str | None:
+    if args.judge_repeats < 1:
+        return "--judge-repeats must be positive"
+    if args.distractors < 0:
+        return "--distractors must not be negative"
+    return _selection_error(args)
+
+
+def _historical_temp_root() -> Path:
+    roots = [(REPO_ROOT / path).resolve() for path in _HISTORICAL_SKILL_ROOTS]
+    # gettempdir() probes configured directories for writability. Refuse an
+    # unsafe setting before that probe can write into a skill root.
+    message = "set TMPDIR outside the checkout's skill roots for --skill-ref"
+    configured = (tempfile.tempdir, *(os.environ.get(key) for key in ("TMPDIR", "TEMP", "TMP")))
+    for candidate in configured:
+        if candidate and any(
+            Path(os.fsdecode(candidate)).resolve().is_relative_to(root) for root in roots
+        ):
+            raise ValueError(message)
+    temp_root = Path(tempfile.gettempdir()).resolve()
+    if any(temp_root.is_relative_to(root) for root in roots):
+        raise ValueError(message)
+    return temp_root
 
 
 def main() -> int:
     args = _parse_args()
-    if args.judge_repeats < 1:
-        print("ERROR: --judge-repeats must be positive", file=sys.stderr)
-        return 2
-    if args.distractors < 0:
-        print("ERROR: --distractors must not be negative", file=sys.stderr)
-        return 2
-    selection_error = _selection_error(args)
-    if selection_error is not None:
-        print(f"ERROR: {selection_error}", file=sys.stderr)
+    if error := _args_error(args):
+        print(f"ERROR: {error}", file=sys.stderr)
         return 2
 
+    skill_ref = getattr(args, "skill_ref", None)
+    try:
+        commit = _resolve_skill_commit(REPO_ROOT, skill_ref) if skill_ref is not None else None
+        temp_root = _historical_temp_root() if commit else None
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    return _run_with_api(args, commit, temp_root)
+
+
+def _run_with_api(args: argparse.Namespace, commit: str | None, temp_root: Path | None) -> int:
     if args.dry_run:
         api_key = ""
     else:
@@ -3519,6 +3773,14 @@ def main() -> int:
             print(f"ERROR: {e}", file=sys.stderr)
             return 2
 
+    if commit is None:
+        return _run_scenarios(args, api_key)
+    with tempfile.TemporaryDirectory(prefix="eval-skill-ref-", dir=temp_root) as directory:
+        args.skill_revision = (commit, Path(directory))
+        return _run_scenarios(args, api_key)
+
+
+def _run_scenarios(args: argparse.Namespace, api_key: str) -> int:
     # Recorded beside `rules`, not inside it, because the consumer reads
     # `rules` as a mapping of rule name to result and would score a metadata
     # key as a rule. optimize-artifact.py refuses to gate two extractions whose
@@ -3553,6 +3815,9 @@ def main() -> int:
         return state.worst_exit
 
     if args.output:
+        if state.corpus:
+            corpus = json.dumps(state.corpus, sort_keys=True, separators=(",", ":"))
+            all_results["fixture_set_sha"] = hashlib.sha256(corpus.encode("utf-8")).hexdigest()
         Path(args.output).write_text(json.dumps(all_results, indent=2), encoding="utf-8")
         print(f"\nWrote results: {args.output}")
 
@@ -3572,6 +3837,37 @@ class _RunState:
         # plain dict, so without this a second file claiming a taken id would
         # overwrite the first and publish one entry for two measured targets.
         self.claimed_ids: dict[str, str] = {}
+        self.corpus: dict[str, str] = {}
+
+
+def _logical_skill_corpus_path(spelling: str, fallback: str) -> str:
+    path = Path(os.path.normpath(REPO_ROOT / spelling.strip()))
+    for root in _HISTORICAL_SKILL_ROOTS:
+        absolute_root = REPO_ROOT / root
+        if path.is_relative_to(absolute_root):
+            return (_HISTORICAL_SKILLS_PATH / path.relative_to(absolute_root)).as_posix()
+    return fallback
+
+
+def _target_corpus(definition: _ScenarioResult, result: _ScenarioResult) -> str:
+    target = result["target_path"]
+    reference = result.get("reference_path")
+    if "skill_revision_by_arm" in result:
+        # A shipped link and its staged Git copy name the same scenario target.
+        # Target content can change between reports without changing the tasks.
+        target = _logical_skill_corpus_path(definition["skill_path"], target)
+        if reference is not None:
+            reference = _logical_skill_corpus_path(definition["reference_path"], reference)
+    task_definitions = {
+        "target": target,
+        "reference": reference,
+        "load_bearing": definition.get("load_bearing"),
+        "scenarios": sorted(definition["scenarios"], key=itemgetter("id")),
+    }
+    if distractor_corpus := result.get("distractor_corpus"):
+        task_definitions["distractor_corpus"] = distractor_corpus
+    encoded = json.dumps(task_definitions, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
 def _process_scenario_file(
@@ -3582,10 +3878,26 @@ def _process_scenario_file(
     state: _RunState,
 ) -> int | None:
     """Process one scenarios file. Return exit code on hard failure, None on ok."""
-    loaded = _load_scenarios_file(scenario_file)
+    try:
+        loaded = _load_scenarios_file(scenario_file, getattr(args, "skill_revision", None))
+    except (OSError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
     if isinstance(loaded, int):
         return loaded
     scenarios_data, target_paths = loaded
+
+    target_id = _target_id(
+        target_paths[0], scenarios_data.get("rule_id") or scenarios_data.get("skill_id")
+    )
+    if target_id in state.claimed_ids:
+        print(
+            f"ERROR: target id {target_id!r} is shared by {state.claimed_ids[target_id]} "
+            f"and {scenario_file}",
+            file=sys.stderr,
+        )
+        return 2
+    state.claimed_ids[target_id] = scenario_file
 
     if getattr(args, "scenario_id", None) is not None:
         selected = _process_selected_scenario(api_key, scenarios_data, target_paths, args)
@@ -3598,6 +3910,8 @@ def _process_scenario_file(
 
     if result is not None:
         all_results["rules"][rule_id] = result
+        if "scenarios" in result:
+            state.corpus[rule_id] = _target_corpus(scenarios_data, result)
         state.worst_exit = max(state.worst_exit, _classify_verdict(result["summary"]["verdict"]))
         contract = result["summary"].get("load_bearing")
         if contract is not None:

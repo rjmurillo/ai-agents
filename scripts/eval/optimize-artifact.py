@@ -66,7 +66,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from pathlib import Path
-from typing import Any, NamedTuple, cast
+from typing import Any, NamedTuple, TypeAlias, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -208,23 +208,22 @@ def _no_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return seen
 
 
-def _read_json(path: Path) -> object:
+_JsonValue: TypeAlias = "str | int | float | bool | list[_JsonValue] | dict[str, _JsonValue] | None"
+
+
+def _read_json(path: Path, *, check_file: Callable[[Path, int], None] | None = None) -> _JsonValue:
+    return _decode_json(path, _read_text(path, check_file=check_file))
+
+
+def _decode_json(path: Path, text: str) -> _JsonValue:
     try:
-        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_no_duplicate_keys)
+        return cast("_JsonValue", json.loads(text, object_pairs_hook=_no_duplicate_keys))
     except _DuplicateKeyError as exc:
         raise ConfigError(
             f"{path} repeats the key(s) {', '.join(repr(k) for k in exc.keys)} "
             "inside one object; the decoder would keep only the last value, so "
             "the document states more than one thing and cannot be measured"
         ) from exc
-    except FileNotFoundError as exc:
-        raise ConfigError(f"no such file: {path}") from exc
-    except UnicodeDecodeError as exc:
-        # UnicodeDecodeError subclasses ValueError, so `main` caught it and the
-        # loop kept running, but the error document named the decoder's class
-        # instead of ConfigError. `_read_text` already wraps it; two readers of
-        # the same bytes reported the same failure two ways.
-        raise ConfigError(f"{path} is not valid UTF-8: {exc}") from exc
     except json.JSONDecodeError as exc:
         raise ConfigError(f"{path} is not valid JSON: {exc}") from exc
     except RecursionError as exc:
@@ -234,8 +233,6 @@ def _read_json(path: Path) -> object:
         # cannot raise on content; leaving this uncaught let a nested file
         # crash the run ahead of an exhausted-budget refusal.
         raise ConfigError(f"{path} is nested too deeply to parse") from exc
-    except OSError as exc:
-        raise ConfigError(f"could not read {path}: {exc}") from exc
 
 
 def _absent(path: Path) -> bool:
@@ -283,9 +280,12 @@ def _absent(path: Path) -> bool:
     return False
 
 
-def _read_text(path: Path) -> str:
+def _read_text(path: Path, *, check_file: Callable[[Path, int], None] | None = None) -> str:
     try:
-        return path.read_text(encoding="utf-8")
+        with path.open(encoding="utf-8") as stream:
+            if check_file is not None:
+                check_file(path, stream.fileno())
+            return stream.read()
     except FileNotFoundError as exc:
         raise ConfigError(f"no such file: {path}") from exc
     except UnicodeDecodeError as exc:
@@ -319,11 +319,9 @@ def _covers_holdout(results: Mapping[str, Any], sel_ids: list[str]) -> bool:
 class ResultsFile(NamedTuple):
     """A scored task set plus the identity of the corpus it was scored against.
 
-    The two travel together because a verdict about the first is meaningless
-    without the second. `corpus` is None when the upstream scorer publishes no
-    corpus identity, which is the honest answer for the rule and hook paths
-    today; it is never synthesized from the task ids, because ids matching is
-    exactly the condition under which a mismatched pair slips through.
+    `corpus` is None for reports that predate scorer-derived identities.
+    Legacy JUnit reports also use None. Extract preserves the upstream value
+    because different test definitions can share the same task IDs.
     """
 
     results: dict[str, bool]
@@ -334,6 +332,7 @@ class ResultsFile(NamedTuple):
 _RESULTS_SCHEMA = "optimizer-results/1"
 _PROVENANCE_SCHEMA = "optimizer-provenance/1"
 _EXTRACTOR_VERSION = "optimize-artifact/1"
+_MIN_RULE_REPORTS = 2
 _REQUIRED_PROVENANCE_FIELDS = (
     "schema",
     "extractor_version",
@@ -983,13 +982,13 @@ def _extract_rules_envelope(rules_runs: Sequence[Any], args: argparse.Namespace)
 
 
 def _extract_rule(payloads: Sequence[object], args: argparse.Namespace) -> dict[str, bool]:
-    """Score one or more rule reports, reducing across them.
+    """Score rule reports, reducing across runs.
 
     eval-rule-activation.py --output writes {"rules": {name: {...}}}. A bare
     scenario array and a {"scenarios": [...]} wrapper are also accepted so a
     caller can gate one rule without the envelope.
 
-    Repeated runs are the rule path's only noise defense; see
+    Repeated runs address judge noise between reports. See
     `rule_results_multi`. Every run has to be the same shape, because an
     envelope namespaces its task ids under a rule name and a bare array does
     not, so reducing one against the other would compare `S1` with
@@ -1004,11 +1003,7 @@ def _extract_rule(payloads: Sequence[object], args: argparse.Namespace) -> dict[
             "multi-rule envelope and a bare scenario array, whose task ids are "
             "namespaced differently and cannot be reduced against each other"
         )
-    # Collecting the values instead of a parallel list of booleans is what lets
-    # this read them without re-indexing behind the check. `len ==` rather than
-    # a truth test so an empty input keeps taking the envelope path, which is
-    # what `all([])` did.
-    if len(envelopes) == len(payloads):
+    if envelopes:
         return _extract_rules_envelope(envelopes, args)
     # Annotated locals here and below: the sibling modules are imported by
     # path (this file is a hyphenated script), so mypy resolves them as Any
@@ -1025,6 +1020,36 @@ def _extract_rule(payloads: Sequence[object], args: argparse.Namespace) -> dict[
         reduce_samples=args.rule_reduce,
     )
     return extracted
+
+
+def _read_rule_runs(paths: Sequence[Path]) -> list[_JsonValue]:
+    report_count = len(paths)
+    if report_count < _MIN_RULE_REPORTS:
+        message = "--kind rule needs at least two reports, one per evaluator run"
+        raise ConfigError(message)
+
+    seen_files: dict[tuple[int, int], Path] = {}
+
+    def check_file(path: Path, descriptor: int) -> None:
+        info = os.fstat(descriptor)
+        file_id = (info.st_dev, info.st_ino)
+        if file_id in seen_files:
+            message = f"duplicate rule report {path}: same file as {seen_files[file_id]}"
+            raise ConfigError(message)
+        seen_files[file_id] = path
+
+    reports = [_read_json(path, check_file=check_file) for path in paths]
+    seen_runs: dict[str, Path] = {}
+    for path, report in zip(paths, reports, strict=True):
+        run = report.get("run") if isinstance(report, Mapping) else None
+        timestamp = run.get("timestamp_utc") if isinstance(run, Mapping) else None
+        if not isinstance(timestamp, str) or not timestamp:
+            continue
+        if timestamp in seen_runs:
+            message = f"duplicate rule report {path}: same run timestamp as {seen_runs[timestamp]}"
+            raise ConfigError(message)
+        seen_runs[timestamp] = path
+    return reports
 
 
 def _agent_task_inventory(report: Mapping[str, Any]) -> list[str]:
@@ -1074,8 +1099,7 @@ def _on_scale(flag: str, value: float, lo: float, hi: float) -> None:
 def _single_input(paths: Sequence[Path], kind: str) -> Path:
     """Refuse several reports for a kind that has no cross-report reduction.
 
-    Only `--kind rule` reduces across runs, because it is the only adapter
-    with nothing else defending it: `pytest_results` is deterministic, so a
+    Only `--kind rule` reduces across reports. `pytest_results` is deterministic, so a
     second run measures nothing new, and `agent_results` already averages the
     runs inside one report. Reducing two agent reports would average an
     average and weight the report with fewer runs equally, which is a quieter
@@ -1209,9 +1233,9 @@ def cmd_extract(args: argparse.Namespace) -> int:
     corpus: str | None = None
     report: Mapping[str, Any] | None = None
     if args.kind == "hook":
-        results = pytest_results(
-            _read_text(_single_input(args.input, "hook")), on_skip=args.on_skip
-        )
+        path = _single_input(args.input, "hook")
+        junit, corpus = _hook_report(path)
+        results = pytest_results(junit, on_skip=args.on_skip)
     elif args.kind == "agent":
         path = _single_input(args.input, "agent")
         raw_report = _read_json(path)
@@ -1229,7 +1253,8 @@ def cmd_extract(args: argparse.Namespace) -> int:
             expected_task_ids=expected_task_ids,
         )
     else:
-        payloads = [_read_json(path) for path in args.input]
+        payloads = _read_rule_runs(args.input)
+        corpus = _rule_report_corpus(args.input, payloads)
         results = _extract_rule(payloads, args)
         report = _rule_upstream_metadata(payloads)
     split = None
@@ -1292,6 +1317,31 @@ def _rule_upstream_metadata(payloads: Sequence[object]) -> dict[str, Any]:
             )
         metadata[key] = values[0] if values else None
     return metadata
+
+
+def _hook_report(path: Path) -> tuple[str, str | None]:
+    text = _read_text(path)
+    if not text.lstrip().startswith("{"):
+        return text, None
+    report = _decode_json(path, text)
+    if isinstance(report, Mapping):
+        identity = _non_empty_string_field(path, report, "fixture_set_sha")
+        return _non_empty_string_field(path, report, "junit_xml"), _checked_corpus(path, identity)
+    message = f"{path} must contain a hook scorer report or JUnit XML"
+    raise ConfigError(message)
+
+
+def _rule_report_corpus(paths: Sequence[Path], payloads: Sequence[_JsonValue]) -> str | None:
+    identities = {
+        _checked_corpus(
+            path, payload.get("fixture_set_sha") if isinstance(payload, Mapping) else None
+        )
+        for path, payload in zip(paths, payloads, strict=True)
+    }
+    if len(identities) == 1:
+        return identities.pop()
+    message = "every rule run must share the same corpus identity before reduction"
+    raise ConfigError(message)
 
 
 def _report_corpus(path: Path, report: Mapping[str, Any]) -> str | None:
@@ -1520,14 +1570,10 @@ def _holdout_key(split: dict[str, Any], group: str = _GATE_GROUP) -> str:
     deliberate: the ranking is a function of the seed, and two seeds that
     happen to hold out the same set are still selecting on the same set.
 
-    No corpus namespace is mixed in, though a collision is possible in
-    principle: two unrelated eval sets whose task ids and held-out membership
-    both coincide would share a budget. A namespace would have to come from the
-    caller, and a caller-supplied key is the exact defect this function exists
-    to close. A namespace derived from task contents or from trusted corpus
-    provenance would work and needs a seam that carries one; the seam here
-    carries task ids and pass booleans. Sharing is the conservative direction,
-    so the collision is accepted rather than reopened.
+    Different corpora with the same held-out membership share a budget.
+    Scorer-derived corpus identities protect the comparison. Keeping them
+    out of the ledger key prevents a legacy report without an identity from
+    resetting consultations already spent on the same tasks.
 
     `group` is a parameter because there are two withheld groups and each has
     its own budget: the gate spends consultations against `sel`, and `report`
@@ -2148,6 +2194,36 @@ def cmd_gate(args: argparse.Namespace) -> int:
         return _gate_decision(args, split)
 
 
+def cmd_gate_budget(args: argparse.Namespace) -> int:
+    """Read the remaining budget without consulting selection outcomes.
+
+    Returns:
+        The success exit code after printing the status.
+
+    Raises:
+        ConfigError: The split, cap, or ledger policy is invalid.
+    """
+    if args.max_consultations < 1:
+        message = "--max-consultations must be a positive integer"
+        raise ConfigError(message)
+    if args.max_p is not None:
+        _on_scale("--max-p", args.max_p, 0.0, 1.0)
+    split = _read_split(args.split)
+    if _split_drifted(split):
+        message = "split fingerprint does not match the split file's own contents"
+        raise ConfigError(message)
+    key = _holdout_key(split)
+    # The ledger is atomically replaced. A status read needs no sentinel file;
+    # the gate still locks and reloads it before charging.
+    with _digest_scrubbed(key):
+        try:
+            spent = _read_ledger(_ledger_path(key), key, args.max_consultations, args.max_p)
+        except LedgerMismatchError as exc:
+            raise ConfigError(str(exc)) from exc
+    _emit({"consultations_left": max(0, args.max_consultations - spent)})
+    return EXIT_OK
+
+
 def _refuse_unparseable_input(path: Path) -> None:
     """Refuse a report that is not a JSON document before any guard can rule.
 
@@ -2210,11 +2286,8 @@ def _corpus_conflict(pin: object, incumbent: str | None, candidate: str | None) 
     unknown one conflicts for the same reason even with no pin at all, because
     a pair scored on one corpus does not have one side that forgot.
 
-    Unknown everywhere is not a conflict. The rule and hook paths publish no
-    corpus identity, so refusing there would disable the gate for two of the
-    three artifact classes to guard a case it cannot detect there anyway. The
-    verdict reports `corpus_verified` instead, which is the difference between
-    a check that passed and a check that never ran.
+    Two legacy reports with unknown identities can still be compared against
+    an unpinned split. The verdict reports `corpus_verified: false`.
     """
     declared = (pin, incumbent, candidate)
     return len({d for d in declared if d is not _UNPINNED}) > 1
@@ -3059,7 +3132,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         nargs="+",
         required=True,
-        help="scorer output; --kind rule accepts several, one per run, and reduces them",
+        help="scorer output: one report, or at least two separate run reports for --kind rule",
     )
     extract.add_argument("--variant", default="agent", help="agent eval variant column")
     extract.add_argument(
@@ -3218,36 +3291,31 @@ def build_parser() -> argparse.ArgumentParser:
         "--candidate", type=Path, required=True, help="extract output for the proposed artifact"
     )
     gate_cmd.add_argument(
-        "--split",
-        type=Path,
-        required=True,
-        help="split output; the gate compares on the selection group",
-    )
-    # No --group. A gate reads the held-out group by definition, and offering
-    # the choice let a caller gate on the group it had already optimized against.
-    # No --ledger either: see _ledger_path for why the caller does not choose it.
-    gate_cmd.add_argument(
-        "--max-consultations",
-        type=_arith_int,
-        required=True,
-        help="how many comparisons this split may ever answer; fixed at the first gate",
-    )
-    gate_cmd.add_argument(
         "--incumbent-fingerprint",
         required=True,
         help="split fingerprint the incumbent was scored against; `score` reports it",
     )
-    gate_cmd.add_argument(
-        "--max-p",
-        type=float,
-        default=None,
-        help=(
-            "largest one-sided exact McNemar tail this gate accepts; "
-            "omit on a small held-out group, where no tail can clear a "
-            "conventional floor"
-        ),
-    )
     gate_cmd.set_defaults(func=cmd_gate)
+    budget_cmd = sub.add_parser("gate-budget", help="read the remaining selection budget")
+    budget_cmd.set_defaults(func=cmd_gate_budget)
+    # The budget is derived from the selection group, which fixes both the
+    # ledger key and the group the gate may compare.
+    for command in (gate_cmd, budget_cmd):
+        command.add_argument("--split", type=Path, required=True, help="selection split output")
+        command.add_argument(
+            "--max-consultations",
+            type=_arith_int,
+            required=True,
+            help="how many comparisons this split may ever answer; fixed at the first gate",
+        )
+        command.add_argument(
+            "--max-p",
+            type=float,
+            help=(
+                "largest one-sided exact McNemar tail this gate accepts; "
+                "omit on a small held-out group, where no tail can clear a conventional floor"
+            ),
+        )
 
     report_cmd = sub.add_parser("report", help="read the test group once, at the end")
     report_cmd.add_argument(

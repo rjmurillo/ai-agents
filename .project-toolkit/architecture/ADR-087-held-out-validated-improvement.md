@@ -1,7 +1,7 @@
 ---
 id: ADR-087
 status: proposed
-date: 2026-12-19
+date: 2026-12-20
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -104,14 +104,14 @@ this agent better than revision 6," which is the question an improvement loop
 asks on every step. ADR-058 is itself `proposed`, so it is cited here as the
 existing shape of the practice rather than as settled authority.
 
-ADR-022's split criteria are the reason this is filed as an ADR: it constrains
-what the evaluation machinery is structurally allowed to observe at decision
-time, and it changes the shape of every future evaluator, rather than adding a
-compliance step to an existing one. Two caveats a reader deserves. ADR-022 was
-`proposed` when this was written; it was accepted on 2026-11-26. And its own
-matrix calls for an ADR *plus* a governance document when a decision carries
-an enforcement obligation, which this one does. The governance half is not
-written; that gap is named under Open Requirements below rather than papered over.
+[ADR-022's classification matrix](ADR-022-architecture-governance-split-criteria.md#1-decision-classification-matrix)
+calls for both records here. ADR-022 was proposed when this record was first
+written and was accepted on 2026-11-26. This ADR defines what the evaluation
+machinery can observe at decision time. It separates the feedback used to
+propose edits from the evidence used to accept them. The
+[Held-out Optimization Policy](../../.agents/governance/HELD-OUT-OPTIMIZATION-POLICY.md)
+describes how operators and reviewers account for consultations and verify
+the evidence behind an acceptance claim.
 
 ### Why this is not solved by discipline
 
@@ -202,13 +202,13 @@ part of the budget, and that the key has to name what is being spent rather than
 what produced it.
 
 Keying on membership deliberately has no corpus namespace. Two unrelated eval
-sets whose task ids and held-out membership both coincide will share a budget.
-The seam between this loop and its scorers carries task ids and pass booleans
-and nothing else, so there is no corpus identity in it that the caller did not
-supply, and a caller-supplied key is the defect this round closed. A namespace
-derived from task contents or from trusted corpus provenance would work; it
-needs a seam that carries one. Sharing is the conservative direction, so the
-collision is accepted until that seam exists.
+sets whose task ids and held-out membership both coincide share a budget.
+Initially the seam between this loop and its scorers carried only task ids
+and pass booleans. A caller-supplied corpus key would repeat the defect this
+round closed. Decision Requirement 5 added a scorer-derived identity for
+comparison. The [2026-12-20 amendment](#amendment-2026-12-20) records why the
+shared budget is accepted even with corpus identities on all three paths.
+
 
 Decision Requirement 5 put a corpus identity into the seam, and the ledger key
 deliberately does not use it. Adding it would split budgets rather than merge
@@ -229,10 +229,10 @@ rather than at each call site, so paths added later inherit it. The redaction
 is bookkeeping hygiene, not a boundary: as the next section records, membership
 is recoverable by subtraction regardless.
 
-The cap itself is still whatever positive integer the first call names. Nothing
-constrains a first invocation that passes a thousand. That is operator policy,
-and inventing a ceiling here would be a number with no evidence behind it; it is
-listed under Open Requirements instead.
+The standalone gate pins the valid cap supplied on the first charge. Later
+charges must use the same cap. Under the launcher boundary, the trusted
+controller accepts a cap of one to three before scoring. Open Requirement 9
+records the controller policy.
 
 `$EVAL_LEDGER_DIR` relocates the ledger root. It exists so tests do not write to
 a real user state directory, and it reopens the reset for anyone who sets it.
@@ -338,11 +338,11 @@ Six properties, each answering a specific failure the earlier rounds taught:
 - **The refusal names nothing.** No task ids, no holdout key. A caller cannot
   turn repeated mismatches into a probe of the held-out group. The preflight runs
   under the same digest scrubber as the ledger paths.
-- **Unknown everywhere is reported, not refused.** Only the agent path publishes
-  a corpus identity today. Refusing unknown on all three would disable the gate
-  for rules and hooks to guard a case it cannot detect there anyway, so the
-  verdict carries `corpus_verified`, where `false` means the check never ran. A
-  real mismatch never reaches a verdict.
+- **Unknown everywhere preserves legacy reports.** When neither result
+  declares an identity, the verdict carries `corpus_verified: false`.
+  Comparisons between the old rule and hook reports still work. A real
+  mismatch never reaches a verdict.
+
 
 A corpus identity is validated as 64 lowercase hex characters, the form
 `hexdigest()` emits. An unchecked string reports a verified match on values that
@@ -363,11 +363,11 @@ contents rather than key sets. All eight fixture ids matched across those two
 runs while all eight files differed. Identity of the keys says nothing about
 identity of what the keys point at.
 
-The requirement is bounded by what the scorers publish. `fixture_set_sha` is a
-trusted source in the sense that requirement 12 asks for: it is computed by the
-scorer from the fixture contents, not supplied by the caller being budgeted.
-Neither the rule path nor the hook path publishes an equivalent, so open
-requirement 12 stays open for them.
+The requirement is bounded by what the scorers publish. The scorer computes
+`fixture_set_sha` from fixture contents, which keeps the identity outside the
+optimizer's scoring arguments. The agent scorer added it first. The
+[2026-12-20 amendment](#amendment-2026-12-20) extends this contract to rule and
+hook scorers.
 
 ### What the mechanism protects against, and what it does not
 
@@ -497,8 +497,8 @@ write to. That is named under Open Requirements rather than claimed here. The
   membership, with two exceptions worth stating rather than glossing: the
   path's root comes from the environment or the home directory, and the cap's
   first value comes from `--max-consultations` before it is pinned. So a budget
-  already in progress cannot be moved by a caller argument; a first invocation
-  still chooses its own cap, and filesystem access still relocates or deletes
+  already in progress cannot be moved by a caller argument; a first standalone
+  invocation chooses its cap, and filesystem access still relocates or deletes
   the root. What that bounds is **gate comparisons** against the held-out
   group, not total selection pressure, since `extract` and `score` reach
   results without touching the ledger. Gate comparisons are the quantity
@@ -536,12 +536,12 @@ write to. That is named under Open Requirements rather than claimed here. The
 - Scorer noise is not handled uniformly across the three adapters. A held-out
   task that flips for reasons unrelated to the edit refuses a good edit under
   requirement 4. The exposure differs by artifact: the hook adapter is
-  deterministic, the agent adapter already reduces over multiple runs (mean by
-  default), and the rule adapter is single-shot against an LLM judge and
-  therefore carries the full exposure. That gap is real and specific; it is not
-  a reason to weaken requirement 4, because the costs are asymmetric. A
-  spurious reject costs one rollout. A spurious accept ships a regression and
-  raises the baseline it will be measured against next time.
+  deterministic, the agent adapter reduces over multiple runs, and rule
+  extraction requires at least two judge reports.
+  The amount of noise reduction on the rule path remains unmeasured.
+  Requirement 4 accounts for asymmetric costs. A spurious reject costs one
+  rollout. A spurious accept ships a regression and raises the baseline for
+  the next comparison.
 - Small evaluation sets get more expensive to grow. Adding tasks mid-loop
   invalidates the fingerprint by design, so a set that turns out to be too small
   costs a restart rather than an append.
@@ -613,28 +613,22 @@ first for that reason.
    scorers retain a shared pass/fail verdict at the gate. The
    [2026-12-19 amendment](#amendment-2026-12-19) records the decision and
    points to the implementation.
-4. **A governance document, per ADR-022's own matrix.** This ADR carries an
-   enforcement obligation, and ADR-022 asks for both halves in that case.
+4. **A governance document, per ADR-022's own matrix.** Addressed by the
+   [Held-out Optimization Policy](../../.agents/governance/HELD-OUT-OPTIMIZATION-POLICY.md) for issue #7681 (2026-11-26).
 5. **A live rule-path validation run.** Done 2026-07-27 via GitHub Models; see
    Validation Status. It produced a false accept and the null control that
    caught it, which is what promoted requirement 6 from a suspicion to a
    measurement.
-6. **Multi-run reduction for the rule adapter** (#3445). The agent adapter
-   already averages over runs; the rule adapter is single-shot against an LLM
-   judge, which is the noisiest of the three and the only one with no defense.
+6. **Multi-run reduction for the rule adapter** (#3445, #7683). The agent
+   adapter already averaged over runs while the rule adapter used one LLM judge
+   run. The [rule extraction run floor](#rule-extraction-run-floor) closes it.
    Now measured rather than assumed: scoring identical rule text twice moved
    13 of 24 tasks, 5 of them across the pass threshold, with mean absolute
    movement of 0.49 points on the five-point judge scale. The two held-out
    gains that produced the false accept were the two largest movements in the
-   benchmark, 0.75 to 3.75 and 1.75 to 3.75. That is larger than the effect any
-   single edit in this loop has produced, so until this lands, an accept on the
-   rule path carries no more information than a coin flip that happened to
-   avoid the no-regression clause. `--max-p` bounds the damage; it does not
-   supply the missing samples. These are magnitudes from one paired re-run, not
-   an estimated rate; a rate needs repeated replication, which is the work this
-   requirement names.
+   benchmark, 0.75 to 3.75 and 1.75 to 3.75. These magnitudes come from one
+   paired re-run. Estimating a noise rate needs repeated replication.
 
-   **Still open. A mechanism now exists** (`bc50a87e2`, `dd1e62b2b`).
    `rule_results_multi` reduces each scenario across runs and applies the bar
    once, matching what `agent_results` already does, and `extract --kind rule`
    accepts several `--input` reports. Reducing before thresholding is the part
@@ -643,29 +637,9 @@ first for that reason.
    Runs must agree on which scenarios they scored, and a scenario evidenced in
    some runs but not others is refused rather than reduced over what is left,
    because scoring it false would let a judge error on the incumbent's run read
-   as a fail-to-pass improvement. `scripts/eval/README.md` holds the reducers
-   and the flag surface.
+   as a fail-to-pass improvement. A score mapping must include every dimension
+   used by the reducer. `scripts/eval/README.md` documents the reducers.
 
-   That mechanism does not discharge this requirement, for two reasons.
-
-   **Nothing enforces a run count.** One run remains legal, deliberately, so
-   the flag can be adopted without rescoring every incumbent first. A caller
-   who passes one report gets a single judge's opinion, and the sentence above
-   about a single-run rule accept still stands for them.
-
-   **The rate is still unmeasured.** Closing the gap needs either a floor on
-   runs for `--kind rule` or a replication estimate saying how many runs buy
-   how much. The second is the measurement this requirement asked for: the
-   magnitudes above come from one paired re-run, and one re-run cannot estimate
-   a rate no matter how it is reduced.
-
-   One correction to the record. Single-run rule extraction is not unchanged by
-   this work: `_rule_degraded_scenario_ids` now refuses a scenario whose score
-   mapping is present but short of a dimension the reduction reads, where
-   before it refused only a missing or empty one. A partial mapping used to be
-   filled with a zero that the present scores then averaged away. That refusal
-   applies at one run as much as at ten, so single-run callers are held to a
-   stricter standard than before, not the same one.
 7. **A one-time reveal path for the test group.** Decision Requirement 1 says
    the group is read once at the end, but no command reads it: `score` accepts
    `--group opt` only, and `gate` always reads `sel`. Either implement the
@@ -675,10 +649,10 @@ first for that reason.
    Alternatives Considered. `Thresholdout` is not rejected on merit; it is
    unadopted because nobody has chosen its parameters for the held-out sizes
    this loop actually produces.
-9. **A policy for the initial cap.** The first call names any positive integer
-   and the ledger then pins it. Nothing constrains that first number, so the
-   budget is only as tight as the caller's first invocation. A ceiling belongs
-   in whatever governs the loop, not in an argument the loop passes itself.
+9. **A policy for the initial cap.** Resolved for controller-run loops (#7686).
+   Both `policy` and `run` reject caps above three at config load. Three matches
+   the skill path's default selection budget. See the [debate log](../critique/ADR-087-debate-log-7.md).
+   Open Requirement 10 covers ledger custody across runs.
 10. **A ledger root the loop cannot relocate.** `$EVAL_LEDGER_DIR` moves the
     state directory, which is how the tests stay isolated and also how anyone
     who sets it starts over. `$XDG_STATE_HOME` moves it too, and so does
@@ -694,22 +668,9 @@ first for that reason.
     can wake after its lease lapsed and another process took the lock, and both
     then write. It needs renewal plus a fencing token checked at the ledger
     write, which is enough machinery to want its own decision.
-12. **A corpus namespace with a trusted source.** Decision Requirement 3
-    accepts that two
-    unrelated corpora with identical task ids and identical held-out membership
-    share a budget, because the seam offers no corpus identity the caller did
-    not supply. A namespace derived from task contents would fix it and needs a
-    seam that carries them. On 2026-07-27 this stopped being hypothetical. Two
-    architect-spike runs with identical task ids but different `fixture_set_sha`
-    were gated against each other and read as a null control, and the resulting
-    claim was published before the mismatch was found. The same missing identity
-    that lets two corpora share a budget lets two corpora be compared, and the
-    comparison failure is the more expensive of the two because it produces a
-    verdict that looks valid. Decision Requirement 5 closed the comparison half
-    for the
-    agent path, whose scorer publishes `fixture_set_sha`. What stays open is the
-    budget half, and both halves for the rule and hook paths, which publish no
-    corpus identity for the seam to carry.
+12. **A corpus namespace with a trusted source.** Closed in the
+    [2026-12-20 amendment](#amendment-2026-12-20). Decision Requirement 5
+    records the architect-spike incident that prompted this requirement.
 
 The default `--test-ratio` is 0.0, so the ordinary invocation produces optimize
 and selection groups only. Decision Requirement 1's "test group, when present"
@@ -868,15 +829,12 @@ guard against the benchmark being noisy. Those are different threats and only
 the first one is closed by default. On the one path where a control was actually
 run, the default issued an ACCEPT for gains that a no-op reproduced.
 
-Until requirement 6 lands, a run of this loop against `rule_results` or
-`agent_results` is worth citing only alongside a null control, and `--max-p`
-should be supplied. The hook path needs neither, because it is deterministic.
+For rule and agent comparisons, cite an accept alongside a null control and
+supply `--max-p`. The rule path's two-report minimum adds replication while
+leaving its effect on noise unmeasured. The hook scorer is deterministic.
 
-The ADR stays proposed. The rule path is live-validated; requirement 6 is why it
-cannot move further. A single-sample scorer at this benchmark size cannot
-distinguish an edit from noise, and that is a property of the benchmark rather
-than of the gate. That claim now rests on one benchmark, measured, rather than
-on two, one of which was not measuring what it said.
+The ADR stays proposed with other Open Requirements pending. The rule path's
+live null control measured noise for one benchmark with single-report scores.
 
 ## References
 
@@ -886,9 +844,7 @@ on two, one of which was not measuring what it said.
   clause this ADR makes operative.
 - ADR-058: Agent Eval Discipline. Between-subjects; complementary rather than
   overlapping. Status `proposed`, cited as existing practice not as authority.
-- ADR-022: Architecture vs Governance Decision Split Criteria. Basis for filing
-  this as an ADR. Status `accepted` (2026-11-26), and its matrix also asks
-  for a governance document here; see Open Requirements.
+- [ADR-022: Architecture vs Governance Decision Split Criteria](ADR-022-architecture-governance-split-criteria.md). Basis for the policy split.
 - Dwork, Feldman, Hardt, Pitassi, Reingold, and Roth, "The reusable holdout:
   Preserving validity in adaptive data analysis," Science 348(6248):636-638,
   2015, and the technical companion "Generalization in Adaptive Data Analysis
@@ -942,8 +898,10 @@ and can forge its own results. The stronger Decision form holds only for a
 controller-run loop under the rule; a direct `optimize-artifact.py` loop keeps
 the weaker bound.
 
-The noise threat stays open (`max_p` is optional; Open Requirement 6 covers
-rules only). Detail: `.project-toolkit/analysis/7678-adr-087-trusted-controller-and-null-control.md`.
+The noise threat stays open on both paths. `max_p` is optional. The rule
+path now has a report floor under Open Requirement 6. The controller analysis
+records the agent-path null control.
+[Controller analysis](../analysis/7678-adr-087-trusted-controller-and-null-control.md)
 
 ### First valid agent-path null control
 
@@ -998,3 +956,27 @@ The artifact optimizer retains `{task_id: bool}` at the scorer-to-gate seam.
 because no consumer needed a continuous score at the gate.
 The [scorer adapters](../../scripts/eval/_optimizer_adapters.py) emit booleans.
 The [optimizer CLI](../../scripts/eval/optimize-artifact.py) rejects non-boolean results in `_checked_verdicts`.
+
+The [governance companion](../../.agents/governance/HELD-OUT-OPTIMIZATION-POLICY.md) addresses Open Requirement 4 for issue #7681 (2026-11-26).
+
+### Rule extraction run floor
+
+Open Requirement 6 is implemented by `extract --kind rule` in
+`scripts/eval/optimize-artifact.py` (#7683). Two reports are the smallest repeat
+measurement. The command rejects one report, file aliases, and repeated run
+timestamps. Legacy inputs without timestamps rely on the operator to collect
+separate runs. This floor implements the enforcement option. The reduction in
+judge noise at any run count remains unmeasured.
+
+## Amendment 2026-12-20
+
+[#7689](https://github.com/rjmurillo/ai-agents/issues/7689) closes Open Requirement 12.
+The [rule scorer](../../scripts/eval/eval-rule-activation.py) hashes loaded scenario definitions.
+The [hook scorer](../../scripts/eval_hook.py) hashes collected node IDs,
+test modules, loaded conftests, pytest config, and launcher-declared sources.
+The [controller](../../scripts/eval/eval_controller.py) checks new rule and hook
+reports against launcher-owned task IDs before drawing the split or using a candidate.
+
+Decision Requirement 3 accepts the shared budget for identical held-out task IDs
+under one ledger root. A corpus-based key would let legacy reports without
+identities spend a new budget over the same held-out tasks.

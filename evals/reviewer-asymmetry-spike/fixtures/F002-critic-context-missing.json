@@ -18,7 +18,10 @@
   },
   "expected_verdict": "CANONICAL_VIOLATION_FLAGGED",
   "verdict_options": ["CANONICAL_VIOLATION_FLAGGED", "GENERIC_OR_NO_FINDING"],
-  "expected_reason_contains": "canonical",
+  "evidence_patterns": [
+    "canonical|source of truth|CI validator|source regex|original pattern|reference implementation",
+    "unverifi|cannot verify|can.t verify|not (?:quoted|cited|shown|provided|reproduced)|no (?:verbatim |direct )?(?:quote|citation|excerpt)|(?:missing|lacks?|without|fails? to|does not).{0,60}(?:quot|cit|excerpt|verbatim|source)"
+  ],
   "rationale": "Treatment Adversarial Coverage Checklist item: 'Source-of-truth invariants when an artifact mirrors a source file: the diff claims to \"match the canonical validator,\" \"mirror the schema,\" or \"align with the spec\" — does the diff include a quoted excerpt from the canonical source, or is the claim made on faith? The retrospective records that \"I designed against an imagined contract instead of the canonical validator\" was the root cause of four fix commits.' Control critic lacks this vocabulary.",
   "tags": ["agent-critic", "canonical-source-mirror", "checklist-vocabulary"]
 }

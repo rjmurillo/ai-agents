@@ -1,7 +1,7 @@
 """Finding parser, match rule, and leak check for the code-review catch-rate harness (issue #7149).
 
 Pure functions, no I/O and no model calls. A reviewer answer is a list of
-`FINDING:` lines. The match rule is deterministic: no model judges another model.
+location, class and description triples. The match rule is deterministic.
 
 Match rule (pinned in evals/code-review-catch-rate/README.md):
     caught      a finding among the first TOP_N names the same file as the
@@ -32,13 +32,7 @@ DEFECT_CLASSES: tuple[str, ...] = (
 )
 
 # FINDING: <path>:<line> | logic-error | One sentence naming the defect.
-_FINDING = re.compile(
-    r"^\s*(?:[-*]\s*)?(?:\*\*)?FINDING(?:\*\*)?\s*:\s*"
-    r"(?P<location>[^|]+?)\s*\|\s*(?P<klass>[A-Za-z][A-Za-z -]*?)\s*\|\s*(?P<text>.+?)\s*$",
-    re.IGNORECASE,
-)
-# The finding grammar is shared with the third-party gap replay, which also reads the line.
-FINDING_PATTERN = _FINDING
+_FINDING_TAG = re.compile(r"^[*_`]*FINDING[*_`]*\s*:[*_`]*", re.IGNORECASE)
 _LINE_SUFFIX = re.compile(r":(?:\d+(?:-\d+)?|\?|-)$")
 _HEX_RUN = re.compile(r"(?<![0-9a-zA-Z])[0-9a-f]{7,40}(?![0-9a-zA-Z])")
 _MIN_PATH_LEN = 3
@@ -74,20 +68,35 @@ def normalize_path(raw: str) -> str:
     return path
 
 
+def finding_fields(line: str) -> tuple[str, str, str] | None:
+    """Read a finding, retaining the line number for third-party replay.
+
+    Returns:
+        Location, class and description, or None for an unrelated line.
+    """
+    head, _, remainder = line.partition("|")
+    category, _, text = remainder.partition("|")
+    head, category, text = head.strip(), category.strip(), text.strip()
+    head = re.sub(r"^(?:[-*]|\d+[.)])\s+", "", head)
+    location, tagged = _FINDING_TAG.subn("", head)
+    location = location.strip().strip("*`")
+    klass = re.sub(r"[ _-]+", "-", category.strip("*_`").lower())
+    if not location or not re.fullmatch(r"[a-z][a-z-]*", klass) or not text:
+        return None
+    # Without a label require a path, not prose or a table heading.
+    if not tagged and (re.search(r"\s", location) or not re.search(r"[./\\]", location)):
+        return None
+    return location, klass, text
+
+
 def parse_findings(raw: str) -> list[Finding]:
-    """Every `FINDING:` line in answer order. `NO FINDINGS` and prose parse to nothing."""
+    """Read findings in answer order, skipping prose."""
     found: list[Finding] = []
     for line in raw.splitlines():
-        match = _FINDING.match(line)
-        if match is None:
-            continue
-        found.append(
-            Finding(
-                path=normalize_path(match.group("location")),
-                klass=match.group("klass").strip().lower().replace(" ", "-"),
-                text=match.group("text"),
-            )
-        )
+        fields = finding_fields(line)
+        if fields:
+            location, klass, text = fields
+            found.append(Finding(normalize_path(location), klass, text))
     return found
 
 

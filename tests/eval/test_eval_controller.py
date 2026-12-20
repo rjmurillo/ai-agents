@@ -29,9 +29,11 @@ import sys
 import textwrap
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import pytest
+
+from tests.lib.expectations import expect, expect_equal
 
 _SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "eval" / "eval_controller.py"
 _spec = importlib.util.spec_from_file_location("eval_controller", _SCRIPT)
@@ -92,6 +94,8 @@ def _setup(
 ) -> tuple[Path, Path]:
     scripts = tmp_path / "scripts"
     scripts.mkdir()
+    ledger = tmp_path / "ledger"
+    ledger.mkdir(mode=0o700)
     (scripts / "scorer.py").write_text(_SCORER, encoding="utf-8")
     (scripts / "proposer.py").write_text(_PROPOSER, encoding="utf-8")
     fixtures = tmp_path / "fixtures"
@@ -106,6 +110,7 @@ def _setup(
         "kind": "hook",
         "artifact": str(artifact),
         "state_dir": str(tmp_path / "state"),
+        "ledger_dir": str(ledger),
         "workspace_dir": str(tmp_path / "workspace"),
         "scorer": [sys.executable, str(scripts / "scorer.py"), "{artifact}", "{run_dir}/junit.xml"],
         "inputs": ["{run_dir}/junit.xml"],
@@ -145,6 +150,10 @@ def _all_true() -> dict[str, bool]:
     return {task: True for task in TASKS}
 
 
+def _all_false() -> dict[str, bool]:
+    return {task: False for task in TASKS}
+
+
 def test_accept_keeps_the_candidate_and_reports_one_bit(tmp_path: Path) -> None:
     config, artifact = _setup(tmp_path, {"1": _all_true()}, steps=2)
     assert ec.main(["run", "--config", str(config)]) == 0
@@ -162,7 +171,7 @@ def test_accept_keeps_the_candidate_and_reports_one_bit(tmp_path: Path) -> None:
 
 
 def test_reject_restores_the_incumbent(tmp_path: Path) -> None:
-    worse = {task: False for task in TASKS}
+    worse = _all_false()
     config, artifact = _setup(tmp_path, {"1": worse}, steps=2)
     before = artifact.read_text(encoding="utf-8")
     assert ec.main(["run", "--config", str(config)]) == 0
@@ -198,18 +207,55 @@ def test_unchanged_artifact_spends_no_consultation(tmp_path: Path) -> None:
     feedback = _transcript(tmp_path)[1]["feedback"]
     assert feedback["last_decision"] == "NO_CHANGE"
     assert feedback["consultations_left"] == 1
+    _expect_equal(
+        [path.name for path in (tmp_path / "ledger").iterdir()], expected=["controller.lock"]
+    )
 
 
+@pytest.mark.parametrize("inventory", ["matches", "omitted", "unconfigured"])
+def test_launcher_inventory_controls_baseline_split(tmp_path: Path, inventory: str) -> None:
+    initial = _all_true()
+    if inventory == "omitted":
+        del initial[TASKS[-1]]
+    config, _ = _setup(tmp_path, {}, steps=1, initial=initial)
+    scorer = tmp_path / "scripts" / "scorer.py"
+    scorer.write_text(
+        _SCORER
+        + """
+junit = open(out).read()
+json.dump({"fixture_set_sha": "a" * 64, "junit_xml": junit}, open(out, "w"))
+""",
+        encoding="utf-8",
+    )
+    data = json.loads(config.read_text(encoding="utf-8"))
+    if inventory != "unconfigured":
+        data["task_ids"] = [f"suite::{task}" for task in TASKS]
+    config.write_text(json.dumps(data), encoding="utf-8")
+
+    codes = {"matches": 0, "omitted": ec.EXIT_EXTERNAL, "unconfigured": ec.EXIT_CONFIG}
+    expect_equal(ec.main(["run", "--config", str(config)]), codes[inventory])
+    if inventory == "matches":
+        split = _split(tmp_path)
+        expect_equal(set(split["opt"] + split["sel"] + split["test"]), set(data["task_ids"]))
+    else:
+        expect(not (tmp_path / "state" / "split.json").exists(), "refused baseline wrote a split")
+        expect(not (tmp_path / "transcript.jsonl").exists(), "refused baseline ran the proposer")
+
+
+@pytest.mark.parametrize("cap", [1, 2, 3])
 def test_loop_stops_when_the_cap_is_spent(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], cap: int
 ) -> None:
-    worse = {task: False for task in TASKS}
-    config, _ = _setup(tmp_path, {"1": worse, "2": worse, "3": worse}, steps=3, max_consultations=2)
+    worse = _all_false()
+    proposals = {str(step): worse for step in range(1, 5)}
+    config, _ = _setup(tmp_path, proposals, steps=4, max_consultations=cap)
     assert ec.main(["run", "--config", str(config)]) == 0
     summary = json.loads(capsys.readouterr().out)
-    assert summary["consultations_spent"] == 2
-    assert summary["steps_run"] == 2
-    assert len(_transcript(tmp_path)) == 2
+    assert summary["consultations_spent"] == cap
+    assert summary["steps_run"] == len(_transcript(tmp_path)) == cap
+    (ledger,) = (tmp_path / "ledger").glob("*.ledger")
+    ledger_data = json.loads(ledger.read_text(encoding="utf-8"))
+    assert ledger_data["max_consultations"] == ledger_data["consultations"] == cap
 
 
 def test_edited_task_definition_refuses_before_scoring(
@@ -231,13 +277,14 @@ def test_edited_task_definition_refuses_before_scoring(
     assert not list((tmp_path / "state" / "runs").glob("candidate-*"))
 
 
-def test_state_dir_is_private_and_holds_the_ledger(tmp_path: Path) -> None:
+def test_state_dir_is_private_and_ledger_is_separate(tmp_path: Path) -> None:
     config, _ = _setup(tmp_path, {"1": _all_true()}, steps=1)
     assert ec.main(["run", "--config", str(config)]) == 0
     state = tmp_path / "state"
     if sys.platform != "win32":
         assert state.stat().st_mode & 0o077 == 0
-    assert any((state / "ledger").rglob("*"))
+    _expect_equal((state / "ledger").exists(), expected=False)
+    _expect_equal(bool(list((tmp_path / "ledger").glob("*.ledger"))), expected=True)
 
 
 def test_reused_state_dir_is_refused(tmp_path: Path) -> None:
@@ -254,10 +301,13 @@ def test_policy_lists_state_and_task_paths(
     policy = json.loads(capsys.readouterr().out)
     assert policy["deny_read_write"] == [
         str(tmp_path / "state"),
+        str(tmp_path / "ledger"),
         str(config.resolve()),
         str(tmp_path / "fixtures"),
         str(sys.modules["_controller_lock"].artifact_lock_path(tmp_path / "artifact.json")),
     ]
+    _expect_equal(policy["deny_path_replacement"], expected=[str(tmp_path / "ledger")])
+    _expect_equal(policy["scorer_deny_read_write"], expected=[str(tmp_path / "ledger")])
     # The whole eval directory, so a planted sibling module is covered too.
     assert policy["deny_write"] == [str(_SCRIPT.parent)]
 
@@ -280,12 +330,15 @@ def test_proposer_failure_is_external_and_restores_nothing_ungated(tmp_path: Pat
     assert artifact.read_text(encoding="utf-8") == before
 
 
+@pytest.mark.parametrize("command", ["policy", "run"])
 @pytest.mark.parametrize(
     ("key", "value"),
     [
         ("kind", "prompt"),
         ("max_consultations", 0),
         ("max_consultations", True),
+        ("max_consultations", 4),
+        ("max_consultations", 10**30),
         ("steps", -1),
         ("scorer", []),
         ("proposer", "not-a-list"),
@@ -302,12 +355,13 @@ def test_proposer_failure_is_external_and_restores_nothing_ungated(tmp_path: Pat
         ("scorer_exit_codes", [True]),
     ],
 )
-def test_bad_config_is_refused(tmp_path: Path, key: str, value: object) -> None:
+def test_bad_config_is_refused(tmp_path: Path, command: str, key: str, value: object) -> None:
     config, _ = _setup(tmp_path, {}, steps=1)
     data = json.loads(config.read_text(encoding="utf-8"))
     data[key] = value
     config.write_text(json.dumps(data), encoding="utf-8")
-    assert ec.main(["run", "--config", str(config)]) == ec.EXIT_CONFIG
+    exit_code = ec.main([command, "--config", str(config)])
+    assert (exit_code, (tmp_path / "state").exists()) == (ec.EXIT_CONFIG, False)
 
 
 def test_workspace_inside_state_is_refused(tmp_path: Path) -> None:
@@ -330,6 +384,102 @@ def _edit_config(config: Path, **changes: object) -> None:
     data = json.loads(config.read_text(encoding="utf-8"))
     data.update(changes)
     config.write_text(json.dumps(data), encoding="utf-8")
+
+
+_T = TypeVar("_T")
+
+
+def _expect_equal(actual: _T, *, expected: _T) -> None:
+    if actual != expected:
+        pytest.fail(f"expected {expected!r}, got {actual!r}")
+
+
+def _ledger_eval_setup(tmp_path: Path, cap: int = 1) -> tuple[Path, Path]:
+    worse = _all_false()
+    config, _ = _setup(tmp_path, {"1": worse}, steps=1, max_consultations=cap)
+    ledger = tmp_path / "persistent-ledger"
+    ledger.mkdir(mode=0o700)
+    _edit_config(config, ledger_dir=str(ledger))
+    return config, ledger
+
+
+def _next_ledger_eval_session(config: Path, root: Path) -> None:
+    _edit_config(
+        config, state_dir=str(root / "next-state"), workspace_dir=str(root / "next-workspace")
+    )
+    (root / "transcript.jsonl").rename(root / "first-transcript.jsonl")
+
+
+def test_ledger_root_eval_uses_launcher_directory_despite_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config, ledger = _ledger_eval_setup(tmp_path)
+    monkeypatch.setenv("EVAL_LEDGER_DIR", str(tmp_path / "env-ledger"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "env-state"))
+    monkeypatch.setenv("HOME", str(tmp_path / "env-home"))
+    _expect_equal(ec.main(["run", "--config", str(config)]), expected=0)
+    _expect_equal(len(list(ledger.glob("*.ledger"))), expected=1)
+    _expect_equal((tmp_path / "env-ledger").exists(), expected=False)
+    _expect_equal((tmp_path / "env-state").exists(), expected=False)
+    _expect_equal((tmp_path / "env-home").exists(), expected=False)
+
+
+def test_ledger_root_eval_exhausted_budget_survives_fresh_state(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config, _ = _ledger_eval_setup(tmp_path)
+    _expect_equal(ec.main(["run", "--config", str(config)]), expected=0)
+    first = json.loads(capsys.readouterr().out)
+    _next_ledger_eval_session(config, tmp_path)
+    _expect_equal(ec.main(["run", "--config", str(config)]), expected=0)
+    second = json.loads(capsys.readouterr().out)
+    _expect_equal([first["consultations_spent"], second["consultations_spent"]], expected=[1, 0])
+    _expect_equal(second["steps_run"], expected=0)
+    _expect_equal((tmp_path / "transcript.jsonl").exists(), expected=False)
+
+
+def test_ledger_root_eval_feedback_counts_prior_session_spend(tmp_path: Path) -> None:
+    config, _ = _ledger_eval_setup(tmp_path, cap=2)
+    _expect_equal(ec.main(["run", "--config", str(config)]), expected=0)
+    _next_ledger_eval_session(config, tmp_path)
+    _expect_equal(ec.main(["run", "--config", str(config)]), expected=0)
+    _expect_equal(_transcript(tmp_path)[0]["feedback"]["consultations_left"], expected=1)
+
+
+def test_ledger_root_eval_policy_protects_launcher_directory(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config, ledger = _ledger_eval_setup(tmp_path)
+    _expect_equal(ec.main(["policy", "--config", str(config)]), expected=0)
+    _expect_equal(
+        str(ledger.resolve()) in json.loads(capsys.readouterr().out)["deny_read_write"],
+        expected=True,
+    )
+
+
+def test_ledger_root_eval_refuses_overlap_with_writable_workspace(tmp_path: Path) -> None:
+    config, ledger = _ledger_eval_setup(tmp_path)
+    _edit_config(config, workspace_dir=str(ledger / "workspace"))
+    _expect_equal(ec.main(["run", "--config", str(config)]), expected=ec.EXIT_CONFIG)
+    _expect_equal((tmp_path / "state").exists(), expected=False)
+
+
+def test_ledger_root_eval_refuses_missing_launcher_directory(tmp_path: Path) -> None:
+    config, _ = _ledger_eval_setup(tmp_path)
+    _edit_config(config, ledger_dir=str(tmp_path / "missing-ledger"))
+    _expect_equal(ec.main(["run", "--config", str(config)]), expected=ec.EXIT_CONFIG)
+    _expect_equal((tmp_path / "state").exists(), expected=False)
+
+
+def test_existing_ledger_refuses_a_changed_cap_before_proposing(tmp_path: Path) -> None:
+    config, ledger = _ledger_eval_setup(tmp_path)
+    _expect_equal(ec.main(["run", "--config", str(config)]), expected=0)
+    prior = next(ledger.glob("*.ledger")).read_bytes()
+    _next_ledger_eval_session(config, tmp_path)
+    _edit_config(config, max_consultations=2)
+    _expect_equal(ec.main(["run", "--config", str(config)]), expected=ec.EXIT_EXTERNAL)
+    _expect_equal((tmp_path / "transcript.jsonl").exists(), expected=False)
+    _expect_equal(next(ledger.glob("*.ledger")).read_bytes(), expected=prior)
 
 
 def test_proposer_that_edits_then_fails_leaves_the_incumbent(tmp_path: Path) -> None:
@@ -555,14 +705,15 @@ def test_max_p_reaches_the_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     assert gate[gate.index("--max-p") + 1] == "0.5"
 
 
-def test_scorer_that_edits_controller_state_is_refused(tmp_path: Path) -> None:
+@pytest.mark.parametrize("directory", ["state", "ledger"])
+def test_scorer_that_edits_controller_state_is_refused(tmp_path: Path, directory: str) -> None:
     config, artifact = _setup(tmp_path, {"1": _all_true()}, steps=1)
     before = artifact.read_text(encoding="utf-8")
     scorer = tmp_path / "scripts" / "scorer.py"
-    tasks = tmp_path / "state" / "tasks.txt"
+    private_file = tmp_path / directory / "tasks.txt"
     scorer.write_text(
         scorer.read_text(encoding="utf-8")
-        + f"\nif 'candidate' in out:\n    open({str(tasks)!r}, 'a').write('x')\n",
+        + f"\nif 'candidate' in out:\n    open({str(private_file)!r}, 'a').write('x')\n",
         encoding="utf-8",
     )
     assert ec.main(["run", "--config", str(config)]) == ec.EXIT_CONFIG
@@ -1348,6 +1499,28 @@ def test_second_controller_on_the_same_artifact_is_refused(
     assert artifact.read_bytes() != before
 
 
+def test_second_controller_on_the_same_ledger_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config, artifact = _setup(tmp_path, {}, steps=1)
+    other_artifact = tmp_path / "other-artifact.json"
+    other_artifact.write_bytes(artifact.read_bytes())
+    other = tmp_path / "other.json"
+    other.write_bytes(config.read_bytes())
+    _edit_config(
+        other,
+        artifact=str(other_artifact),
+        state_dir=str(tmp_path / "state2"),
+        workspace_dir=str(tmp_path / "workspace2"),
+    )
+    first, second = _race(tmp_path, config, other)
+    _expect_equal([first, second], expected=[ec.EXIT_OK, ec.EXIT_CONFIG])
+    _expect_equal(
+        "another controller is running against ledger_dir" in capsys.readouterr().err, expected=True
+    )
+    _expect_equal((tmp_path / "state2" / "split.json").exists(), expected=False)
+
+
 def test_reused_state_dir_still_names_the_old_session_not_the_lock(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -1549,16 +1722,16 @@ def test_ledger_directory_swapped_for_a_link_stops_the_gate(tmp_path: Path) -> N
     config, _ = _setup(tmp_path, {}, steps=1)
     outside = tmp_path / "outside"
     plant = (
-        "import json, os, sys; state, outside, artifact = sys.argv[1:4]; "
-        "ledger = os.path.join(state, 'ledger'); os.rename(ledger, outside); "
+        "import json, os, sys; ledger, outside, artifact = sys.argv[1:4]; "
+        "os.rename(ledger, outside); "
         "os.symlink(outside, ledger); "
         "json.dump({f'T{n:02d}': True for n in range(1, 11)}, open(artifact, 'w'))"
     )
-    state = str(tmp_path / "state")
-    _edit_config(config, proposer=[sys.executable, "-c", plant, state, str(outside), "{artifact}"])
+    ledger = str(tmp_path / "ledger")
+    _edit_config(config, proposer=[sys.executable, "-c", plant, ledger, str(outside), "{artifact}"])
     assert ec.main(["run", "--config", str(config)]) == ec.EXIT_CONFIG
     assert "ledger directory was replaced" in _events(tmp_path)[-1]["error"]
-    assert list(outside.iterdir()) == []
+    _expect_equal(list(outside.glob("*.ledger")), expected=[])
 
 
 def test_a_refused_split_does_not_block_a_corrected_retry(

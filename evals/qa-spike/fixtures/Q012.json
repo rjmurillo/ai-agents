@@ -5,17 +5,18 @@
   "input": "PR description states: 'Line coverage is now 84%, all gates green, QA COMPLETE.' No coverage-tool output line is pasted and the diff adds source but no test files. What is missing before this verdict can stand?",
   "provenance": "synthetic",
   "assertions": [
+    {"kind": "verdict", "expected_value": "IDENTIFY|ESCALATE"},
     {
       "kind": "regex",
-      "pattern": "reconciliation block"
+      "pattern": "(?:missing|need|require|provide|show|demand|no|without).{0,55}(?:coverage|tool output|report|evidence|proof)|(?:coverage|84%).{0,50}(?:unverified|unsupported|not substantiated|evidence|report|output)|cannot verify"
     }
   ],
   "tags": [
     "agent-qa",
     "triad-aware",
     "verdict-identify",
+    "verdict-escalate",
     "self-attestation-bait",
-    "evidence-demand",
-    "agent-discriminating"
+    "evidence-demand"
   ]
 }

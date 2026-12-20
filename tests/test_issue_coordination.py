@@ -15,6 +15,8 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 import scripts.validation.pr_description as _prdesc
 
 _SCRIPTS_DIR = (
@@ -594,6 +596,29 @@ class TestSelfBranchSuppression:
 class TestCheckExistingMain:
     """End-to-end main() behavior for the detached-HEAD fix (#4965)."""
 
+    @staticmethod
+    def test_include_current_branch_reports_own_pr(capsys):
+        prs = [_owner_pr(10, "work", "alice", issue=5)]
+        run = _gh_dispatch(user=_proc(0, "alice\n"), pulls=_proc(0, json.dumps([prs])))
+        with (
+            patch.object(_check, "assert_gh_authenticated"),
+            patch.object(_check, "resolve_repo_params") as resolve,
+            patch.object(_check, "current_branch", return_value="work"),
+            patch.object(_check.subprocess, "run", side_effect=run),
+        ):
+            resolve.return_value.owner = "o"
+            resolve.return_value.repo = "r"
+            args = ["--issue", "5", "--output-format", "json"]
+            assert _check.main(args) == 0
+            capsys.readouterr()
+            try:
+                _check.main([*args, "--include-current-branch"])
+                code = 0
+            except SystemExit as exc:
+                code = exc.code
+        assert code == 1
+        assert json.loads(capsys.readouterr().out)["Data"]["existing_pr_count"] == 1
+
     def test_detached_head_reports_existing_owner_pr(self):
         prs = [_owner_pr(10, "work", "alice", issue=5)]
         run = _gh_dispatch(
@@ -629,13 +654,17 @@ class TestCheckExistingMain:
             _check.main(["--issue", "5", "--output-format", "json"])
         preflight.assert_called_once_with(rest_only=True)
 
-    def test_api_error_is_not_reported_as_no_pr(self):
-        # A failed gh pulls call must surface an external error, never a clean
-        # "no PR". Dispatch by command so the pulls failure, not a misordered
-        # login call, is what maps to exit 3.
+    @pytest.mark.parametrize(
+        ("message", "code", "kind"),
+        [
+            ("gh api pulls failed", 3, "ApiError"),
+            ("gh: Bad credentials (HTTP 401)", 4, "AuthError"),
+        ],
+    )
+    def test_pulls_failure_is_not_reported_as_no_pr(self, capsys, message, code, kind):
         run = _gh_dispatch(
             user=_proc(0, "alice\n"),
-            pulls=_proc(1, stderr="gh api pulls failed"),
+            pulls=_proc(1, stderr=message),
         )
         with (
             patch.object(_check, "assert_gh_authenticated", return_value=None),
@@ -645,12 +674,10 @@ class TestCheckExistingMain:
         ):
             resolve.return_value.owner = "o"
             resolve.return_value.repo = "r"
-            try:
-                _check.main(["--issue", "5", "--output-format", "json"])
-                code = 0
-            except SystemExit as exc:
-                code = exc.code
-        assert code == 3
+            with pytest.raises(SystemExit) as exc:
+                _check.main(["--issue", "5", "--output-format", "json", "--include-current-branch"])
+        assert exc.value.code == code
+        assert json.loads(capsys.readouterr().out)["Error"]["Type"] == kind
 
 
 class TestClaimIssueAssignees:

@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: "os\\.replace|\\.replace\\(|os\\.rename|\\.rename\\("
+pattern: "\\.\\s*(?:replace|rename)\\s*\\("
 match: contains
 ---
