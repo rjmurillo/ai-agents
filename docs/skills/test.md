@@ -285,6 +285,7 @@ A seventh gate needs a `## Gate 7` section, a row in the Step 0 table, and a row
 - Style procedure: [`style-enforcement.md`](../../src/claude/skills/test/references/style-enforcement.md)
 - Validator procedure: [`validation-authority.md`](../../src/claude/skills/test/references/validation-authority.md)
 - Gate 5 procedure: [`doc-accuracy-gate.md`](../../src/claude/skills/test/references/doc-accuracy-gate.md)
+- Rationale and maintenance notes: [`rationale-and-maintenance.md`](../../src/claude/skills/test/references/rationale-and-maintenance.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)
 
 ## Folded skills
