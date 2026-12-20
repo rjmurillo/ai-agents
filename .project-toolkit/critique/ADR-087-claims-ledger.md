@@ -92,6 +92,15 @@ Claims in ADR-087 Amendment 2026-11-28, read from the working tree on 2026-11-28
 | `skillopt traces --split sel` exits 2 in a proposer context. | Behavior | plan task B6 | Plan text only. NOT RUN, stated as a decision with PR B named |
 | The tag check exists. | Absence | plan task C2.3 names "The tag check passes" | Names a check, no script exists yet. The ADR says "named in the plan". NOT RUN |
 
+## Amendment 2026-12-19
+
+| Claim | Kind | Check | Result |
+| --- | --- | --- | --- |
+| #3437 kept the binary contract and closed as not planned. | Decision | [Maintainer triage](https://github.com/rjmurillo/ai-agents/issues/3437#issuecomment-5093860509) | The maintainer described the result as expected and cited the absence of a consumer for a continuous contract. Verified. |
+| Agent, rule, and hook adapters share boolean verdicts. | Behavior | `rg -n 'dict\[str, bool\]' scripts/eval/_optimizer_adapters.py` | `agent_results`, `rule_results`, `rule_results_multi`, and `pytest_results` return `dict[str, bool]`. Verified. |
+| The optimizer CLI refuses non-boolean verdicts before comparison. | Behavior | `rg -n '_checked_verdicts' scripts/eval/optimize-artifact.py` | `_read_results_envelope` calls `_checked_verdicts`, which rejects values that fail `isinstance(v, bool)`. Verified. |
+| Both 0.50 and 0.59 fail at the example pass threshold of 0.60. | Behavior | `rg -n 'reducer\(values\) >= pass_threshold' scripts/eval/_optimizer_adapters.py` and [closure measurement](https://github.com/rjmurillo/ai-agents/issues/3437#issuecomment-5094477149) | The threshold is inclusive. The measured verdicts at 0.50, 0.59, and 0.60 were false, false, and true. Verified. |
+
 ## Amendment 2026-12-19 (governance companion)
 
 | Claim | Kind | Check | Result |

@@ -1,47 +1,32 @@
-# ADR Debate Log 3 for ADR-087 Open Requirement 4
+# ADR Debate Log 3 for the ADR-087 boolean verdict amendment
 
 ## Summary
 
-- **Rounds**: 2 of 10
-- **Prior debate log**: [ADR-087 Debate Log 2](ADR-087-debate-log-2.md)
-- **Outcome**: Consensus on the governance companion amendment
-- **Final Status**: proposed
-- **Panel**: architect and critic. The amendment records the governance
-  companion to an existing decision and changes no executable enforcement.
-- **Claims ledger**: [ADR-087 Claims Ledger](ADR-087-claims-ledger.md#amendment-2026-12-19-governance-companion)
-- **Date**: 2026-12-19
-- **Scope**: #7681
+Reviewed on 2026-12-19 for #7680. The review covers the 2026-12-19 amendment,
+the resolved Open Requirement 3, and the related consequence and follow-up
+edits. ADR-087 remains proposed.
 
-## Round 1 Summary
+- **Outcome**: Both seats accepted the scoped amendment in round 1.
+- **Prior debate log**: [ADR-087 debate log 2](ADR-087-debate-log-2.md).
 
-The architect, critic, and claims-ledger analyst identified wording gaps in
-split commitment, corpus matching, and unchanged-artifact controls. The
-critic also found that the draft left gate acceptance implicit and that
-reviewers needed explicit custody of the ledger across retries.
+## Claims verification
 
-| Agent | Position |
-| --- | --- |
-| Architect | Amend the draft to require a pre-edit split commit and a control for noisy rule and agent claims. |
-| Critic | Block until the policy requires a gate accept decision and distinguishes reviewer verification from mechanical checks. |
+The [claims ledger](ADR-087-claims-ledger.md#amendment-2026-12-19) records the
+source checks. The analyst checked the linked maintainer decision and all four
+claims against the optimizer code and found no factual errors.
 
-## Round 2 Summary
+## Round 1
 
-The policy now requires a pre-edit split commit, an accept decision, and a
-control for noisy single-run evidence. It assigns split provenance and ledger
-custody to the operator and reviewer. It distinguishes an omitted artifact
-split corpus field, a declared unknown corpus, and the skill path's known
-corpus requirement.
+| Seat | Vote | Evidence |
+| --- | --- | --- |
+| Architect | Accept | The shared boolean verdict fits the existing pass-to-fail regression rule. The generated index changes only the amendment date. |
+| Critic | Accept | The amendment closes the correct requirement, preserves the separate budgeting decision, and links to the adapter outputs and the CLI validation. |
 
-| Agent | Position |
-| --- | --- |
-| Architect | Accept. The policy satisfies the issue and preserves the ADR decision and proposed status. |
-| Critic | Accept with a wording correction, applied. An omitted split corpus field can yield an unpinned comparison. An explicit unknown conflicts with a known identity. |
+The amendment documents the existing scorer contract and changes no executable
+enforcement.
 
-The panel reviewed documentation fidelity. The
-[governance rule](../../.claude/rules/governance.md) requires human maintainer
-approval for the governance file change.
+## Citation check
 
-After the review, the citation freshness check found that shortening the
-context moved the Open Requirement 6 line cited by ADR-132. The context now
-preserves that line position and explains where the enforcement obligations
-live. The decision and the cited text are unchanged.
+Pre-PR validation found that the first draft moved the start of Open
+Requirement 6, which ADR-132 cites. The final wording keeps that requirement
+at line 622 and preserves the cited measurement.

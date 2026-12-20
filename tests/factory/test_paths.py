@@ -44,6 +44,8 @@ PATTERNS = [*CONFIG["protected_paths"], "scripts/factory/**", "tests/factory/**"
         ("./evals/a.yaml", "evals/**"),
         (".claude/settings.json", ".claude/settings.json"),
         (".project-toolkit/factory/improvement-loop/blueprint.yaml", FACTORY_PATTERN),
+        (".project-toolkit/factory/director.md", None),
+        (".project-toolkit/factory/director-extra.md", FACTORY_PATTERN),
         ("scripts/factory/improvement_loop.py", "scripts/factory/**"),
         ("tests/factory/test_queue.py", "tests/factory/**"),
         ("scripts/ci/anti_slop_ts/package.json", "scripts/ci/**"),
