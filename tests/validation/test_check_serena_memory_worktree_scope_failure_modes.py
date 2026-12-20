@@ -96,7 +96,7 @@ def _recording_fake(
         calls.append((list(args), cwd, timeout, env))
         if args[:3] == ["git", "worktree", "list"]:
             return listing_exit_code, worktree_listing, ""
-        if args[:2] == ["git", "status"]:
+        if args[:3] == ["git", "--no-optional-locks", "status"]:
             return status_exit_codes.get(str(cwd), 0), status_by_worktree.get(str(cwd), ""), ""
         raise AssertionError(f"unexpected subprocess call: {args}")
 
@@ -126,7 +126,7 @@ def test_the_status_call_asks_for_all_untracked_files_under_the_memories_path(
 
     checker.build_scope_report(current)
 
-    status_calls = [c for c in calls if c[0][:2] == ["git", "status"]]
+    status_calls = [c for c in calls if c[0][:3] == ["git", "--no-optional-locks", "status"]]
     assert len(status_calls) == 1
     args, _cwd, timeout, _env = status_calls[0]
     assert "--untracked-files=all" in args

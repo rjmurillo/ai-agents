@@ -44,16 +44,30 @@ Failure report (issue #6734, item 5): ``run <hook>`` goes through
 ``lefthook_failure_report.py``, which names the failed stage and job and prints a
 rerun command.
 
+Optional git locks (issue #7846): every hook job runs with
+``GIT_OPTIONAL_LOCKS=0``. A read such as ``git status`` otherwise takes
+``index.lock`` to save refreshed stat data. When a job or a Lefthook timeout
+kills that git with SIGKILL, the lock stays, and the next git write in that
+worktree fails with "Another git process seems to be running". Pre-push scans
+run ``git status`` in every registered worktree, so one killed push can block
+a different agent's worktree. A required index write still takes its lock.
+
 Exit codes: the child's exit status when a runner started, 1 when the pre-push
 file list cannot be built, 3 (external) when no runner is available.
 """
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
@@ -75,6 +89,7 @@ from push_file_list import (  # noqa: E402
 
 EXIT_FILE_LIST = 1
 EXIT_UNAVAILABLE = 3
+OPTIONAL_LOCKS_ENV = "GIT_OPTIONAL_LOCKS"
 PROBE_TIMEOUT_SECONDS = 60
 _UV_RUNNER = ("uv", "run", "--frozen", "lefthook")
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -224,6 +239,35 @@ def main(argv: list[str] | None = None) -> int:
             f"{error}\nNo pre-push check ran, so the push is refused.\n"
         )
         return EXIT_FILE_LIST
+    with _optional_git_locks_off():
+        return _run_lefthook(command, arguments, stdin_bytes, child_arguments)
+
+
+@contextmanager
+def _optional_git_locks_off() -> Generator[None]:
+    """Set ``GIT_OPTIONAL_LOCKS=0`` for the Lefthook child, then restore the old value.
+
+    Both run paths in :func:`_run_lefthook` start Lefthook with this process's
+    environment, so this one setting reaches every job.
+    """
+    previous = os.environ.get(OPTIONAL_LOCKS_ENV)
+    os.environ[OPTIONAL_LOCKS_ENV] = "0"
+    try:
+        yield
+    finally:
+        if previous is None:
+            os.environ.pop(OPTIONAL_LOCKS_ENV, None)
+        else:
+            os.environ[OPTIONAL_LOCKS_ENV] = previous
+
+
+def _run_lefthook(
+    command: list[str],
+    arguments: list[str],
+    stdin_bytes: bytes | None,
+    child_arguments: list[str],
+) -> int:
+    """Run Lefthook once, with the failure report when the caller wants it."""
     if should_report(arguments):
         try:
             reported: int = run_hook_with_report(
