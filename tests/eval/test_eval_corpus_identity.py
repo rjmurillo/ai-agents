@@ -114,7 +114,7 @@ def hook_reports(pytester: pytest.Pytester) -> tuple[Path, Path, Path]:
         verdict.write_text("fail" if failed else "pass", encoding="utf-8")
         if report == reports[2]:
             suite.write_text(test.replace("assert True", "assert 2 + 2 == 4"), encoding="utf-8")
-        scorer = EVAL_DIR / "hook_scorer"
+        scorer = EVAL_DIR.parent / "eval_hook.py"
         # On the base commit the documented hook scorer is plain pytest.
         if scorer.exists():
             command = [str(scorer), "--output", str(report), "--", "-q"]
@@ -217,7 +217,7 @@ def test_hook_corpus_tracks_pytest_loaded_conftest(pytester: pytest.Pytester) ->
     suite = pytester.makepyfile("def test_collected(shared_value): pass")
     conftest = pytester.path / "conftest.py"
     sources = "import pytest\n@pytest.fixture\ndef shared_value(): return "
-    scorer = EVAL_DIR / "hook_scorer"
+    scorer = EVAL_DIR.parent / "eval_hook.py"
     identities = set()
     for value in ("1", "2"):
         conftest.write_text(sources + value + "\n", encoding="utf-8")
@@ -234,7 +234,7 @@ def test_hook_corpus_tracks_pytest_loaded_conftest(pytester: pytest.Pytester) ->
 def test_hook_scorer_refuses_a_run_without_test_calls(pytester: pytest.Pytester, mode: str) -> None:
     suite = pytester.makepyfile("def test_collected(): pass")
     report = pytester.path / "report.json"
-    scorer = EVAL_DIR / "hook_scorer"
+    scorer = EVAL_DIR.parent / "eval_hook.py"
     result = pytester.run(
         sys.executable, str(scorer), "--output", str(report), "--", mode, suite.name
     )

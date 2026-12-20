@@ -22,6 +22,10 @@ The optimizer comments and eval README describe corpus-aware reports and name
 the IDs the controller expects. Additional regressions cover loaded conftests
 and all three no-call modes.
 
+The merge-tree ratchet identified the scorer initializer as an implicit
+namespace package. The entrypoint now lives in the existing `scripts`
+package at [eval_hook.py](../../scripts/eval_hook.py).
+
 The deterministic corpus eval passed 0 of 5 on base `86e0dc1100` and
 5 of 5 after the rule and hook scorers published corpus identities. The two
 additional iterations, for launcher inventory and hook report completeness,

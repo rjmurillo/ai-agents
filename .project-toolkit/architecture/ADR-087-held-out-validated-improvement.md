@@ -990,7 +990,7 @@ The [governance companion](../../.agents/governance/HELD-OUT-OPTIMIZATION-POLICY
 
 [#7689](https://github.com/rjmurillo/ai-agents/issues/7689) closes Open Requirement 12.
 The [rule scorer](../../scripts/eval/eval-rule-activation.py) hashes loaded scenario definitions.
-The [hook scorer](../../scripts/eval/hook_scorer/__main__.py) hashes collected node IDs,
+The [hook scorer](../../scripts/eval_hook.py) hashes collected node IDs,
 test modules, loaded conftests, pytest config, and launcher-declared sources.
 The [controller](../../scripts/eval/eval_controller.py) checks new rule and hook
 reports against launcher-owned task IDs before drawing the split or using a candidate.

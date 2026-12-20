@@ -1860,7 +1860,7 @@ them on the one shape the gate reads.
 |----------|-------|---------|-----------------|
 | `agent` | An agent eval `report.json` | Fixture id | `fixture_set_sha` |
 | `rule` | `eval-rule-activation.py` scenario output | Scenario id | `fixture_set_sha` |
-| `hook` | `hook_scorer` JSON with pytest JUnit results | JUnit case id | `fixture_set_sha` |
+| `hook` | `eval_hook.py` JSON with pytest JUnit results | JUnit case id | `fixture_set_sha` |
 
 `extract` writes an envelope, not a bare mapping:
 
@@ -1893,7 +1893,7 @@ files must be under the pytest root. Keep the artifact under optimization
 out of the source list. Run the complete selected suite in one pytest process.
 
 ```bash
-uv run python scripts/eval/hook_scorer --output hook-results.json -- tests/hooks/test_memory_recall_shim_text_link.py
+uv run python scripts/eval_hook.py --output hook-results.json -- tests/hooks/test_memory_recall_shim_text_link.py
 ```
 
 Adapters fail closed. By default a fixture the variant never ran and a skipped
