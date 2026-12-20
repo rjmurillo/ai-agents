@@ -4451,3 +4451,16 @@ def test_mismatched_verdict_metadata_rejected_at_load(tmp_path):
     path = _write_fixture(tmp_path, "F001.json", payload)
     with pytest.raises(FixtureValidationError, match="verdict tags"):
         FixtureValidator.validate_fixtures([path])
+
+
+@pytest.mark.parametrize(
+    ("count", "expected"),
+    [("16/49", True), ("16 / 49", True), ("16 of 49", True), ("16/490", False), ("17/49", False)],
+)
+def test_partial_delivery_fraction(count, expected):
+    path = REPO_ROOT / "evals/qa-spike/fixtures/Q011.json"
+    fixture = FixtureValidator.validate_fixtures([path])[0]
+    results = build_default_engine().score_all(
+        fixture.assertions, f"ESCALATE: {count} configs migrated."
+    )
+    assert [result.passed for result in results] == [True, expected]
