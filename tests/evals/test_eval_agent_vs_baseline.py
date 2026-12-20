@@ -4455,7 +4455,19 @@ def test_mismatched_verdict_metadata_rejected_at_load(tmp_path):
 
 @pytest.mark.parametrize(
     ("count", "expected"),
-    [("16/49", True), ("16 / 49", True), ("16 of 49", True), ("16/490", False), ("17/49", False)],
+    [
+        ("16/49", True),
+        ("16 / 49", True),
+        ("16 of 49", True),
+        ("16/490", False),
+        ("17/49", False),
+        ("only 16/490", False),
+        ("only 16 of 490", False),
+        ("just 160", False),
+        ("133 missing", False),
+        ("33 missing", True),
+        ("only 16", True),
+    ],
 )
 def test_partial_delivery_fraction(count, expected):
     path = REPO_ROOT / "evals/qa-spike/fixtures/Q011.json"
