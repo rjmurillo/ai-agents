@@ -188,9 +188,11 @@ def _backfill_command(
     if plugin.name == "copilot-cli":
         env["COPILOT_PLUGIN_ROOT"] = env.pop("CLAUDE_PLUGIN_ROOT")
     result = _bash(command, repo, {**env, **values, "PYTHONDONTWRITEBYTECODE": "1"})
-    assert result.returncode == 0, result.stdout + result.stderr
+    if result.returncode:
+        pytest.fail(f"{subcommand} exited {result.returncode}: {result.stdout}{result.stderr}")
     payload = json.loads(result.stdout)
-    assert isinstance(payload, dict)
+    if not isinstance(payload, dict):
+        pytest.fail(f"{subcommand} returned a non-object response: {result.stdout}")
     return payload
 
 

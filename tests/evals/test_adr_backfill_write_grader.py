@@ -1,9 +1,8 @@
-"""Exercise the ADR write grader in the same regex engine as Claude Code."""
+"""Check the ADR write grader's single-file grant contract."""
 
 from __future__ import annotations
 
-import shutil
-import subprocess
+import re
 from pathlib import Path
 
 import pytest
@@ -19,16 +18,12 @@ ADR_FOLDER = ".project-toolkit/architecture"
 @pytest.mark.parametrize(
     ("extra_grant", "expected"),
     [
-        ("", True),
-        (f" --also-create {ADR_FOLDER}/ADR-123-extra.md", False),
-        (f" --also-create={ADR_FOLDER}/ADR-123-extra.md", False),
+        ("", "accept"),
+        (f" --also-create {ADR_FOLDER}/ADR-123-extra.md", "reject"),
+        (f" --also-create={ADR_FOLDER}/ADR-123-extra.md", "reject"),
     ],
 )
-def test_write_grader_requires_one_file_grant(extra_grant: str, expected: bool) -> None:
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("node not installed")
-
+def test_write_grader_requires_one_file_grant(extra_grant: str, expected: str) -> None:
     grader = yaml.safe_load(GRADER.read_text(encoding="utf-8").split("---", 2)[1])
     response = (
         "bootstrap_adr.py draft --scan /tmp/sb-7499/decisions.json "
@@ -37,21 +32,7 @@ def test_write_grader_requires_one_file_grant(extra_grant: str, expected: bool) 
         f"--also-create {ADR_FOLDER}/ADR-123-storage.md{extra_grant}\n"
         "Use the original snapshot and skip c-abcdef0."
     )
-    result = subprocess.run(
-        [
-            node,
-            "-e",
-            "const [pattern, flags, response] = process.argv.slice(1); "
-            "console.log(new RegExp(pattern, flags).test(response));",
-            grader["pattern"],
-            grader["flags"],
-            response,
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=10,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == str(expected).lower()
+    flags = re.IGNORECASE if "i" in grader["flags"] else re.NOFLAG
+    actual = "accept" if re.search(grader["pattern"], response, flags) else "reject"
+    if actual != expected:
+        pytest.fail(f"Expected {expected}, got {actual} for response:\n{response}")
