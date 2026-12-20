@@ -3165,56 +3165,53 @@ def _stage_skill_tree(repo: Path, tree: str, dest: Path) -> None:
             path.write_bytes(_historical_blob(repo, oid))
 
 
-class _SkillRevision:
-    """One commit and the temporary directory that holds its staged skills."""
+_SkillRevision = tuple[str, Path]
 
-    def __init__(self, commit: str, scratch: Path) -> None:
-        self.commit = commit
-        self.scratch = scratch
 
-    def stage_target(
-        self, repo: Path, skill_path: str, reference_path: str
-    ) -> tuple[Path, Path | None]:
-        """Stage one historical skill directory and validate the requested files.
+def _stage_skill_target(
+    repo: Path, revision: _SkillRevision, skill_path: str, reference_path: str
+) -> tuple[Path, Path | None]:
+    """Stage one historical skill directory and validate the requested files.
 
-        Returns:
-            The staged skill file and its optional staged reference.
+    Returns:
+        The staged skill file and its optional staged reference.
 
-        Raises:
-            ValueError: The target is invalid or unavailable at the commit.
-        """
-        skill_root = repo / _HISTORICAL_SKILLS_PATH
-        named_skill = Path(os.path.normpath(repo / skill_path))
-        if not named_skill.is_relative_to(skill_root):
-            message = f"skill_path must be spelled under .claude/skills/: {skill_path}"
+    Raises:
+        ValueError: The target is invalid or unavailable at the commit.
+    """
+    commit, scratch = revision
+    skill_root = repo / _HISTORICAL_SKILLS_PATH
+    named_skill = Path(os.path.normpath(repo / skill_path))
+    if not named_skill.is_relative_to(skill_root):
+        message = f"skill_path must be spelled under .claude/skills/: {skill_path}"
+        raise ValueError(message)
+    skill = named_skill.relative_to(skill_root)
+    if skill.parent == Path() or skill.name != "SKILL.md":
+        message = f"skill_path must point at a SKILL.md file: {skill_path}"
+        raise ValueError(message)
+
+    reference = None
+    if reference_path:
+        named_reference = Path(os.path.normpath(repo / reference_path))
+        if not named_reference.is_relative_to(named_skill.parent / "references"):
+            message = f"reference_path must be under the skill's references/: {reference_path}"
             raise ValueError(message)
-        skill = named_skill.relative_to(skill_root)
-        if skill.parent == Path() or skill.name != "SKILL.md":
-            message = f"skill_path must point at a SKILL.md file: {skill_path}"
+        if named_reference.suffix != ".md":
+            message = f"reference_path must be a .md file: {reference_path}"
             raise ValueError(message)
+        reference = named_reference.relative_to(skill_root)
 
-        reference = None
-        if reference_path:
-            named_reference = Path(os.path.normpath(repo / reference_path))
-            if not named_reference.is_relative_to(named_skill.parent / "references"):
-                message = f"reference_path must be under the skill's references/: {reference_path}"
-                raise ValueError(message)
-            if named_reference.suffix != ".md":
-                message = f"reference_path must be a .md file: {reference_path}"
-                raise ValueError(message)
-            reference = named_reference.relative_to(skill_root)
-
-        destination = self.scratch / skill.parent
-        if not destination.is_dir():
-            _stage_skill_tree(repo, _skill_tree(repo, self.commit, skill.parent), destination)
-        return self._staged_file(skill), self._staged_file(reference) if reference else None
-
-    def _staged_file(self, path: Path) -> Path:
-        staged = self.scratch / path
-        if not staged.is_file():
-            message = f"skill file not found at {self.commit}: {_HISTORICAL_SKILLS_PATH / path}"
+    destination = scratch / skill.parent
+    if not destination.is_dir():
+        _stage_skill_tree(repo, _skill_tree(repo, commit, skill.parent), destination)
+    primary = scratch / skill
+    selected_reference = scratch / reference if reference else None
+    for path in (primary, selected_reference):
+        if path and not path.is_file():
+            missing = _HISTORICAL_SKILLS_PATH / path.relative_to(scratch)
+            message = f"skill file not found at {commit}: {missing}"
             raise ValueError(message)
-        return staged
+    return primary, selected_reference
 
 
 def _resolve_target_paths(
@@ -3256,7 +3253,7 @@ def _resolve_target_paths(
     reference_path_str = data.get("reference_path")
     reference_ref = reference_path_str.strip() if isinstance(reference_path_str, str) else ""
     if revision:
-        return revision.stage_target(REPO_ROOT, skill_ref, reference_ref)
+        return _stage_skill_target(REPO_ROOT, revision, skill_ref, reference_ref)
     if not reference_ref:
         resolved = _resolve_skill_path(skill_ref)
         return resolved if isinstance(resolved, int) else (resolved, None)
@@ -3342,14 +3339,14 @@ def _target_metadata(
         Paths for the report and skill revision attribution where applicable.
     """
     source: _SkillRevision | None = getattr(args, "skill_revision", None)
-    prefix, root = (_HISTORICAL_SKILLS_PATH, source.scratch) if source else (Path(), REPO_ROOT)
+    prefix, root = (_HISTORICAL_SKILLS_PATH, source[1]) if source else (Path(), REPO_ROOT)
     metadata: dict[str, str | dict[str, str | None]] = {
         "target_path": str(prefix / primary.relative_to(root))
     }
     if reference is not None:
         metadata["reference_path"] = str(prefix / reference.relative_to(root))
     if primary.name == "SKILL.md":
-        revision = source.commit if source else "working-tree"
+        revision = source[0] if source else "working-tree"
         metadata["skill_revision_by_arm"] = {
             arm: revision if arm in {"description", "full", SKILL_ROUTED} else None for arm in arms
         }
@@ -3689,7 +3686,7 @@ def _run_with_api(args: argparse.Namespace, commit: str | None) -> int:
     if commit is None:
         return _run_scenarios(args, api_key)
     with tempfile.TemporaryDirectory(prefix="eval-skill-ref-") as directory:
-        args.skill_revision = _SkillRevision(commit, Path(directory))
+        args.skill_revision = (commit, Path(directory))
         return _run_scenarios(args, api_key)
 
 
