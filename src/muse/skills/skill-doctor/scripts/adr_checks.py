@@ -17,7 +17,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from itertools import count, islice
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import quote
 
 from adr_corpus import (
@@ -346,8 +346,7 @@ def resolve_number(doc: AdrDoc, number: int, by_path: dict[Path, AdrDoc]) -> Adr
     return others[0] if len(others) == 1 else None
 
 
-@dataclass(frozen=True)
-class _AdrLookup:
+class _AdrLookup(NamedTuple):
     by_path: dict[Path, AdrDoc]
     aliases: dict[Path, Path]
 

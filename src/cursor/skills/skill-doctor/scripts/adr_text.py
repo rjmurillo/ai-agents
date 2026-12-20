@@ -291,14 +291,17 @@ def adr_refs(text: str, include_paths: bool) -> list[tuple[int, str | None]]:
 
 def frontmatter_refs(item: str) -> list[tuple[int, str | None]]:
     """Frontmatter also accepts bare paths and whole integers."""
+    item = item.strip()
     found = adr_refs(item, include_paths=True)
+    explicit_relative = item.startswith(("./", "../", ".\\", "..\\"))
     if (
         len(found) <= 1
+        and (explicit_relative or not ("/" in item or "\\" in item))
         and not any(char in item for char in "[]`")
-        and (parsed := adr_link_target(item.strip()))
+        and (parsed := adr_link_target(item))
     ):
         target, number = parsed
         return [(number, target)]
-    if not found and BARE_NUMBER.match(item.strip()):
-        return [(int(item.strip()), None)]
+    if not found and BARE_NUMBER.match(item):
+        return [(int(item), None)]
     return found

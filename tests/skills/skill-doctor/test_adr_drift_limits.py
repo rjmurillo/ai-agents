@@ -485,7 +485,7 @@ def test_a_huge_bare_number_in_frontmatter_is_ignored_not_fatal(tmp_path, capsys
         ("9" * 5_000, []),
         ("../old%20records/ADR-007-old.md", [(7, "../old records/ADR-007-old.md")]),
         ("../old records/ADR-007-old.MD", [(7, "../old records/ADR-007-old.MD")]),
-        ("../old+records/ADR-007-old.md", [(7, "../old+records/ADR-007-old.md")]),
+        ("see ../rfcs/ADR-007-old.md", [(7, "../rfcs/ADR-007-old.md")]),
         ("../adr/ADR-002-caf%E9.md", [(2, "../adr/ADR-002-caf\udce9.md")]),
         ("ADR-7 and ../rfcs/ADR-009-old.md", [(7, None), (9, "../rfcs/ADR-009-old.md")]),
         (r"\docs\adr\ADR-007-old.md", [(7, None)]),

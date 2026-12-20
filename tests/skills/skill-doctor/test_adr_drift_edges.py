@@ -221,18 +221,20 @@ def test_a_missing_linked_record_does_not_fall_back_by_number(tmp_path, capsys):
     _check_supersession(result, [(source, missing)])
 
 
-def test_supersession_resolves_an_adr_folder_alias(tmp_path, capsys):
+@pytest.mark.parametrize("configured", [False, True], ids=["known-folder", "adr-dir"])
+def test_supersession_resolves_an_adr_folder_alias(tmp_path, capsys, configured):
     target = "docs/records/ADR-007-target.md"
-    repo = seeded_repo(
-        tmp_path / "repo",
-        {
-            "docs/adr/ADR-002-source.md": _raw(
-                2, extra="Supersedes: [old](../rfcs/ADR-007-target.md)"
-            ),
-            "docs/adr/ADR-007-local.md": _raw(7),
-            target: _raw(7),
-        },
-    )
+    source_dir = "docs/records" if configured else "docs/adr"
+    files = {
+        f"{source_dir}/ADR-002-source.md": _raw(
+            2, extra="Supersedes: [old](../rfcs/ADR-007-target.md)"
+        ),
+        "docs/adr/ADR-007-local.md": _raw(7),
+        target: _raw(7),
+    }
+    if configured:
+        files[".adr-dir"] = "docs/rfcs\n"
+    repo = seeded_repo(tmp_path / "repo", files)
     symlink_or_skip(repo / "docs/rfcs", repo / "docs/records")
 
     _check_supersession(scan(capsys, repo), [(target, None)])

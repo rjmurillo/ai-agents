@@ -18,6 +18,7 @@ python3, stdlib only, no network, no git. adr_git.py runs git.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 from collections import Counter
 from collections.abc import Iterator, Sequence
@@ -289,6 +290,7 @@ def _read_marker(repo: Path, survey: Survey) -> Path | None:
     if not first:
         survey.rejected.append({"path": ".adr-dir", "reason": "names no folder"})
         return None
+    alias = Path(os.path.normpath(repo / first))
     candidate = _resolve(repo / first)
     if candidate is None or not within(candidate, repo):
         if candidate is not None and path_is_dir(candidate):
@@ -302,6 +304,8 @@ def _read_marker(repo: Path, survey: Survey) -> Path | None:
             {"path": ".adr-dir", "reason": f"target {first} is not a directory or is missing"}
         )
         return None
+    if alias != candidate and within(alias, repo):
+        survey.folder_aliases[alias] = candidate
     return candidate
 
 
@@ -340,12 +344,10 @@ def find_adr_dirs(repo: Path) -> Survey:
     seen: set[Path] = set()
     for name in KNOWN_DIRS:
         path = _known_folder(repo, name, survey)
-        if path is None:
-            continue
         alias = repo / name
-        if alias != path:
+        if path is not None and alias != path:
             survey.folder_aliases[alias] = path
-        if path in seen:
+        if path is None or path in seen:
             continue
         seen.add(path)
         rel = folder_rel(path.relative_to(repo).as_posix())
