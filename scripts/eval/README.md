@@ -2344,7 +2344,7 @@ loop above. The optimizing agent stops calling `extract`, `split`, and `gate`.
 The launcher runs the controller, and the controller runs the agent as a child
 proposer, once per step. ADR-087's 2026-11-25 amendment records the decision;
 `.project-toolkit/analysis/7678-adr-087-trusted-controller-and-null-control.md`
-records every guard and its limits.
+records the original controller design.
 
 ```bash
 uv run python scripts/eval/eval_controller.py policy --config loop.json
@@ -2357,7 +2357,8 @@ The config is launcher-owned JSON:
 | --- | --- |
 | `kind` | `agent`, `rule`, or `hook`, passed to `extract --kind`. |
 | `artifact` | The file the proposer edits. |
-| `state_dir` | Controller-only. Holds scorer output, results, split, ledger, log, and bytecode caches. Must not hold an earlier session (`split.json`). The consultation ledger lives here, so a new `state_dir` starts a new budget, even over the same held-out tasks. ADR-087 Open Requirement 10 covers ledger custody across runs. |
+| `state_dir` | Controller-only. Holds this run's scorer output, results, split, log, and bytecode caches. Must not hold an earlier session (`split.json`). |
+| `ledger_dir` | Required absolute path to an existing, private launcher-owned directory with no symlink components. It must be separate from `state_dir`, the proposer workspace and artifact, the config, and denied or trusted paths. Keep it across sessions so the same selection group uses the same budget. |
 | `workspace_dir` | The proposer's only input. Must be absent or empty at start, and must not contain the artifact. Emptied each step, then given `feedback.json` and optional `tasks/`. |
 | `scorer` | argv. `{run_id}`, `{run_dir}`, and `{artifact}` are filled in. The controller starts this command once per scoring step. For `rule`, use a wrapper that invokes the evaluator for each report, writes separate files, and checks each exit status. |
 | `scorer_exit_codes` | Exit codes that count as a completed scoring run (default `[0]`). pytest and the rule scorer exit 1 on failures, so use `[0, 1]` there. |
@@ -2379,8 +2380,17 @@ The config is launcher-owned JSON:
 Each step, `feedback.json` carries the step, the artifact path, the
 optimize-group results of the current incumbent and their pass fraction, the
 consultations left, and `last_decision`: `ACCEPT`, `REJECT`, or `NO_CHANGE`.
-An unchanged artifact spends no consultation. A gate refusal (split drift,
+The controller reads prior charges for the selection group before starting
+the proposer. An exhausted budget ends the run after the baseline. The run
+summary counts only consultations charged during that run. An unchanged
+artifact spends no consultation. A gate refusal (split drift,
 corpus mismatch, a guard) spends none either and stops the run with exit 3.
+
+The launcher must keep `ledger_dir` stable when changing `state_dir` or the
+optimizer environment. To carry forward charges from an older controller run,
+set `ledger_dir` to its existing `state_dir/ledger` and choose a fresh
+`state_dir`. The gate reads the same ledger format and keeps its pinned cap
+and significance policy.
 
 After a rule extraction refusal, run `extract --kind rule` with the same
 reports and extraction flags in the trusted launcher environment. The CLI's
@@ -2406,20 +2416,23 @@ The scorer runs inside `state_dir/runs/` and can leave links there.
 The controller checks that the run directory still resolves to itself.
 If it does not, the controller tries to move `collect` reports into a new
 `state_dir/quarantine-<run_id>-<random>` directory before stopping.
-It checks the ledger directory before invoking the gate. Controller file
+It checks the ledger directory identity before scoring and using the gate.
+The scoring integrity check also covers the persistent ledger. Controller file
 reads and writes reject leaf symlinks, hard links, and non-regular files.
 These checks do not replace isolation from a child that keeps running.
 
-The controller holds two locks throughout each run:
+The controller holds three locks throughout each run:
 
 - The state lock is `state_dir/controller.lock`. A second run there exits 2.
 - The artifact lock sits beside the resolved artifact. Its name derives
   from the artifact filename and does not depend on the temp directory.
   Another run on that artifact exits 2, even with a different `state_dir`.
   `policy` lists the lock file under `deny_read_write`.
+- The ledger lock is `ledger_dir/controller.lock`. Another controller sharing
+  the ledger exits 2, even with a different artifact and `state_dir`.
 
 The locks use `fcntl` on POSIX and `msvcrt` on Windows. The operating system
-releases them on process exit. Both lock files stay in place after release.
+releases them on process exit. The lock files stay in place after release.
 Git ignores the artifact lock in this checkout.
 Do not remove a lock file while any controller could be using it. A platform without
 either locking primitive refuses to run.
@@ -2428,10 +2441,14 @@ either locking primitive refuses to run.
 reading a file. The held-out group is withheld only when the launcher applies
 the rule `policy` prints. That means no proposer read or write on
 `deny_read_write`, and no proposer write on `deny_write`. Use a sandbox or a
-harness deny rule. Without it, a proposer that goes looking can read
-`state_dir`. For the `hook` kind, the scorer runs candidate code with the
-scorer's access; the controller detects tampering with earlier state, not a
-forged result. Exit codes: 0 finished, 2 config or integrity refusal,
+harness deny rule. Apply `scorer_deny_read_write` to the configured scorer
+command as well, since it can run candidate hook code. For each path in
+`deny_path_replacement`, prevent both children from renaming, removing, or
+replacing its directory entry or any ancestor entry. The ledger's contents
+must stay protected even if the scorer fails partway through a run.
+Without isolation, a proposer can read `state_dir`. A hook scorer can still
+produce forged results because the candidate runs inside it.
+Exit codes: 0 finished, 2 config or integrity refusal,
 3 scorer, proposer, optimizer, or I/O failure.
 
 ### What the numbers can and cannot show
