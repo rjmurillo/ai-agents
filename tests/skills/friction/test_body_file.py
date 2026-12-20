@@ -10,6 +10,7 @@ import pytest
 
 from tests.lib.expectations import expect, expect_equal
 from tests.skills.friction.fake_runner import (
+    MILESTONE,
     FakeRunner,
     file_with,
     write_body,
@@ -39,7 +40,9 @@ def test_a_body_file_changed_after_validation_is_not_what_gets_filed(
 
     monkeypatch.setattr(file_issue, "validate", validate_then_tamper)
     runner = FakeRunner()
-    expect_equal(file_issue.main(["--title", "T", "--body-file", path], runner=runner), 0)
+    expect_equal(
+        file_issue.main(["--title", "T", "--body-file", path, *MILESTONE], runner=runner), 0
+    )
     create = runner.args_for("new_issue.py")
     expect(f"--body={VALID_MEASURED}" in create, "the filed body is not the validated body")
     expect(not any(ISSUE_8207[:40] in arg for arg in create), "the tampered text was forwarded")
@@ -78,7 +81,9 @@ def test_a_body_file_outside_the_approved_roots_is_refused_before_any_call(
         except OSError:
             pytest.skip("symlinks are not available")
     runner = FakeRunner()
-    code = file_issue.main(["--title", "T", "--body-file", str(target), *dry_run], runner=runner)
+    code = file_issue.main(
+        ["--title", "T", "--body-file", str(target), *MILESTONE, *dry_run], runner=runner
+    )
     expect_equal(code, 2)
     expect_equal(runner.calls, [])
     captured = capsys.readouterr()
