@@ -8,6 +8,9 @@
       "S5",
       "S6",
       "S9",
+      "adr-backfill-off",
+      "adr-backfill-propose",
+      "adr-backfill-write",
       "report-SB02-name-conflict-check"
     ],
     "sel": [
@@ -44,11 +47,15 @@
       "report-SB18-files-each-authored-skill-ships"
     ]
   },
-  "exposed": [],
+  "exposed": [
+    "adr-backfill-off",
+    "adr-backfill-propose",
+    "adr-backfill-write"
+  ],
   "seed": "skill-bootstrap",
   "sel_ratio": "0.8",
-  "split_fingerprint": "2cf748969035b2e24630de960b257011d68f89926af5d6ea11bf01555aea57c5",
-  "corpus_sha256": "8481b54d9ffad4d9e2b414dd53965030a699280e3753bcf0f612ec80938c98eb",
+  "split_fingerprint": "5d652a9b38c2bb3713e7f6c390bf69562fee6b87d85cd787cb6c5d827b5e696c",
+  "corpus_sha256": "c8275d29ba2a206f1f6c083978e63649890b7371a54597bfd51948004073ffe1",
   "sel_budget": 3,
   "tasks": {
     "S1": {
@@ -122,6 +129,15 @@
     },
     "S9": {
       "gated": false
+    },
+    "adr-backfill-off": {
+      "gated": true
+    },
+    "adr-backfill-propose": {
+      "gated": true
+    },
+    "adr-backfill-write": {
+      "gated": true
     },
     "report-SB01-record-boundary-before-first-write": {
       "gated": true

@@ -126,7 +126,7 @@ PowerShell, see [references/scripts.md](references/scripts.md#windows-powershell
    ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/skill-bootstrap/scripts/bootstrap_boundary.py snapshot --repo . --output-root <output-root> --out "<snapshot path>"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
    ```
 
-**Authority.** Write only under `<output-root>` or paths authorized in step 3. Outside the repo allow only the snapshot, plan, doctor artifacts, new sweep directory (delete at run end), miner output, eval and replay files (including temporary historical snapshots). Never mutate the target repository's git state, deploy, publish, send messages or change trackers or platform settings. Use read tools only on connected servers. Update only in-boundary skills named by `--update`. Otherwise compose or propose.
+**Authority.** Write only under `<output-root>` or paths authorized in step 3. Optional ADR backfill allows only new, individually approved drafts in an existing ADR folder the user explicitly authorizes. Outside the repo allow only the snapshot, plan, doctor artifacts, new sweep directory (delete at run end), miner output, opt-in ADR scan reports, eval and replay files (including temporary historical snapshots). Never mutate the target repository's git state, deploy, publish, send messages or change trackers or platform settings. Use read tools only on connected servers. Update only in-boundary skills named by `--update`. Otherwise compose or propose.
 
 ### Phase 2: Mine candidates, then discover
 
@@ -166,6 +166,8 @@ PowerShell, see [references/scripts.md](references/scripts.md#windows-powershell
    [references/friction-sources.md](references/friction-sources.md).
 
 4. Follow [references/discovery.md](references/discovery.md) from the mined cases: repository and discourse, the 17 discovery lenses, workflow gaps, and session and memory sources. When an outcome touches PRs, pipelines, trackers, or releases, also follow [references/hosted-platforms.md](references/hosted-platforms.md). Finish discovery before any authoring. In `knowledge` mode, freeze the baseline cases with `bootstrap_eval.py freeze` before the baseline run, so the hash covers them before any result exists. Cases carry skill names, so check each name with `bootstrap_boundary.py plan` before the freeze; see [Knowledge mode](references/discovery.md#knowledge-mode) for what a later rename costs.
+
+5. ADR backfill is **off by default**. With no explicit opt-in, skip every `bootstrap_adr.py` call and write no ADRs. When the user opts in, follow [ADR backfill](references/adr-backfill.md). Proposals show source evidence and leave the repository untouched. Write a Proposed ADR only for each explicitly accepted ID and only in the explicitly authorized ADR folder.
 
 ### Phase 3: Select skills and sort by tool form
 
@@ -227,6 +229,7 @@ Pass each skill this run wrote or updated with `--authored`, so its uncommitted 
    Run the drift check without `--allow-commands` unless the user approved the argv list of each `command` check; a skill whose checks were all skipped reports `skipped`, which proves nothing, so `--require` fails it.
 
    Add `--update <skill>` for each authorized improvement and `--also-allow <path>` for each path the user authorized in Phase 1. A file grant covers that exact path; end a directory grant with `/`.
+   For ADR backfill, add `--also-create <repo-relative file>` for each draft actually created. Use the original snapshot and keep drafts untracked until verify exits 0. See [ADR backfill](references/adr-backfill.md#verify-the-boundary) for the command and draft delivery checks.
 4. Deliver the report defined in [references/authoring-and-gates.md](references/authoring-and-gates.md#bootstrap-report).
 
 ## Reply-friction audit
@@ -245,7 +248,7 @@ Exit code 1 lists `update_candidates` and gives `update_args` as a JSON list of 
 
 ## Scripts
 
-Standard-library CLIs print JSON. Exit code 0 means success and exit code 1 means findings. See [scripts](references/scripts.md) for other codes, writes and PowerShell. Miner modules include `bootstrap_friction.py`, `bootstrap_review.py` and `review_clusters.py`. Replay uses `replay_mine.py`, `replay_split.py`, `replay_snapshot.py`, `replay_score.py` and `replay_aggregate.py`.
+Standard-library CLIs print JSON. `bootstrap_adr.py draft` creates a new ADR in write mode. `bootstrap_eval.py freeze` writes inside the repository only with `--allow-in-repo`. Exit code 0 means success and exit code 1 means findings. See [scripts](references/scripts.md) for other codes, writes and PowerShell. Miner modules include `bootstrap_friction.py`, `bootstrap_review.py` and `review_clusters.py`. Replay uses `replay_mine.py`, `replay_split.py`, `replay_snapshot.py`, `replay_score.py` and `replay_aggregate.py`.
 
 `bootstrap_drift.py` runs a `command` check only with `--allow-commands`, which executes repository code. Never pass it in a job that holds secrets or runs on untrusted pull request content.
 

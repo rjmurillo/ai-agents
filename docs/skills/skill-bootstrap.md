@@ -35,6 +35,7 @@ Installing the skill does nothing by itself. An explicit request starts a run. T
 - A capability score per skill, with and without the skill, from frozen eval cases.
 - A bootstrap report that separates authored, evaluated, and installed states and lists unmeasured results.
 - The reply-friction audit yields count JSON on stdout plus one local report kept out of the repository.
+- Optional ADR backfill lists undocumented decisions with their original evidence. It can create Proposed ADRs for decisions you approve.
 
 A skill is an `instrument` (a script), a `scaffold` (prose), or `both`. Anything computable from repository state must ship as a script.
 
@@ -64,6 +65,8 @@ for the split, external runner, costs to record and acceptance criteria.
 
 **Write boundary.** The skill writes project files only under the output root and paths you authorize. Run files and temporary replay snapshots stay outside the repository by default. The skill leaves the target git state, publications and trackers unchanged. If the repository generates skills from templates, it stops and asks you which canonical paths to authorize.
 
+**ADR backfill.** Off by default. Ask for ADR backfill proposals to scan local history and see decisions with their source and stated reason. To write drafts, authorize an existing ADR folder and approve individual decisions. Each draft uses the next ADR number and records its source. The skill pauses drafting if an ADR recorded in the snapshot is missing from the authorized folder. It verifies new drafts against the original snapshot with create-only grants and confirms each delivered draft is readable. The procedure also covers leftover temporary copies and interrupted writes. Rescans can omit decisions whose sources another ADR mentions, so the skill keeps the original approvals and draft paths. See the [ADR backfill procedure](../../src/claude/skills/skill-bootstrap/references/adr-backfill.md).
+
 From the root of a checkout of this repository:
 
 ```bash
@@ -76,6 +79,7 @@ uv run python .claude/skills/skill-bootstrap/scripts/bootstrap_drift.py check --
 | Script | Subcommands | Use |
 | --- | --- | --- |
 | `bootstrap_boundary.py` | `plan`, `snapshot`, `verify` | Check names and conflicts, record state, prove the boundary held |
+| `bootstrap_adr.py` | `locate`, `scan`, `draft` | Find ADR folders, propose undocumented decisions, and create approved drafts |
 | `bootstrap_mine.py` | `candidates`, `claims` | Rank reverts and hotspots; check repo paths named in authored text |
 | `bootstrap_forms.py` | `check` | Validate the tool form of every plan item |
 | `bootstrap_eval.py` | `freeze`, `check`, `score` | Freeze cases and score capability with and without the skill |
@@ -98,6 +102,7 @@ The skill's own Limits section says the instrument-first rule has not yet shown 
 | GitHub Copilot CLI | Yes |
 | Codex | Yes |
 | Cursor | Yes |
+| Hermes | Yes, in `project-toolkit-authoring` |
 | Muse | Yes |
 
 ## Related
