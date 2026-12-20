@@ -1,34 +1,41 @@
 # AGENTS
 
-Memory|recall: `memory-search`|change: `memory` (gate)|retain: `memory`|scoped tools or repo files|repo: `.serena/memories/`|verify recalled facts|no secrets
-Serena|init once if available|`.mcp.json --project` activates at start|LSP first (`using-serena-symbols`), else local search
-Knowledge->context|C7/DW/Web|mem|constraints gov|ADRs arch|skills/rules .claude|generators gov
+Memory|recall `memory-search`|change `memory` (gate)|retain `memory`|scoped tools or `.serena/memories/`|verify facts|no secrets
+Serena|init once if available|`.mcp.json --project`|`using-serena-symbols` first, else local
+Knowledge|C7/DW/Web/mem|gov constraints/generators|arch ADRs|.claude skills/rules
 Gates|S init/handoff/resume/memory/git|P `pre_pr.py`/no BLOCKING/security/style|E handoff/memory/lint/commit/check
 **Always**: Python ADR-042|branch/skills/PR/lint|SHA Actions|workflows|No manifest version (ADR-092)|skill/agent->page or Docs-Reviewed
 **Ask First**: architecture/ADR/breaking/security
-**Autonomy Guardrail**: tiers ADR-112|irreversible->human|ambiguous minimal+flag
+**Autonomy Guardrail**: ADR-112 tiers|irreversible->human|ambiguity->minimal+flag
 **Never**: Secrets|New bash scripts|YAML logic|Raw `gh`|Force-push|No-verify|Internal refs|Scratch
-Setup|one command: `CONTRIBUTING.md` Setup Steps|non-root only
-Disk|wt: `~/worktrees/<repo>/<branch>`|scratch: wt `.project-toolkit/scratch/`|done: remove wt+branch
+Setup|`CONTRIBUTING.md` Setup Steps|one command|non-root
+Disk|wt `~/worktrees/<repo>/<branch>`|wt scratch `.project-toolkit/scratch/`|done: drop wt+branch
 Drive-by|default no|`avoiding-manufactured-work`
 Milestone|open issue has one|file with it
-Block|artifact->test|security->fix/owner|conflict->resolve|validation->pre-PR|blocker->blocked-by|sub-issue|state->label
-Skills|multi->orchestrator|conflict->GitHub/merge-resolver|CI ladder|new cap buy-vs-build|agent-harness-reference|ai-agents-portability-campaign|ADR review: log non-frontmatter edits|full panel for executable enforcement or rules gates read, else architect+critic
+Block|artifact->test|security->fix/owner|validation->pre-PR|blocker->blocked-by|sub-issue|state->label
+Skills|conflict->GitHub/merge-resolver|CI ladder|new cap buy-vs-build|agent-harness-reference|ai-agents-portability-campaign|ADR review log non-frontmatter edits|full panel for executable enforcement or rules gates read, else architect+critic
+
+## Maintainer review before settling
+
+Completed status is no proof. Read the full thread. State its brief and
+list open items. Cite evidence for done/dead. Record a new or verified
+successor per live item before settling. Hold Richard-gated threads open
+and name the item to June. See `.project-toolkit/factory/protocol.md`.
 
 ## Routing
 
-Routing|named skill wins|else `/autoplan` (ADR-078; table in its SKILL.md)|retro->retrospective|lifecycle: spec>plan>build>test>review>ship
+Routing|named skill first|else `/autoplan` (ADR-078 SKILL.md table)|retro->retrospective|spec>plan>build>test>review>ship
 Delegate|non-trivial->orchestrator|Explore|implementer/architect/analyst
 Install|`~/.claude/` or `.claude/`|no `commands/` (ADR-064)
 Rules|read `.claude/rules/*.md` first|source `templates/rules/`|`paths:` only
 
-Cost|route by shape/verifier/failure|price accepted results, not tokens (see orchestrator)|weight judgment/correction>price|down: bounded+cheap+objective+low fan-out+compact receipt|no model/task table, labels advisory
-Effort|by task shape+verifier, never vendor default|bounded: lowest|specified: low/medium|judgment: medium, high when ambiguity/repair/architecture/acceptance dominate|more!=better, validate per task+harness|pins: ADR-111
-Context|goal: system outcomes, not model competence (gov `agent-design-principles`)|script/rule before model|delegate a task worth a brief (inputs fit, result compact), else inline|state in files, pass paths|distill once; read fields, not files|brief AI calls: job/needs/leave alone/return
-Tiers|delegation contract->orchestrator
+Cost|shape/verifier/failure|cost per accepted result|judgment/correction>price|down: bounded+cheap+objective+low fan-out+compact receipt|labels advisory|no model/task table
+Effort|shape+verifier, no vendor defaults|bounded: lowest|specified: low/medium|judgment: medium, high if ambiguity/repair/architecture/acceptance dominates|validate per task+harness|ADR-111
+Context|goal: system outcomes, not model competence (gov `agent-design-principles`)|script/rule first|delegate compact inputs/results, else inline|file state, pass paths|distill once, read fields|brief: job/needs/leave alone/return
+Tiers|multi/contract->orchestrator
 
 ## Standards
 
-Commits: type(scope): desc + Co-Authored-By|exit: 0/1/2/3/4 = ok/logic/config/external/auth|coverage: security 100%, business 80%, docs 60%|tests: pytest/ruff|blocking: positive/negative/edge/branches/mock I/O/CLI
+Commits|type(scope): desc + Co-Authored-By|exit 0/1/2/3/4: ok/logic/config/external/auth|coverage security 100%, business 80%, docs 60%|pytest/ruff|blocking positive/negative/edge/branches/mock I/O/CLI
 
 Stack|Py3.14|pyproject|UV|PS7.5|Node LTS|pytest9|gh2.60
