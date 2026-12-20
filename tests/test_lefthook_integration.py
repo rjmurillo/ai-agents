@@ -68,6 +68,7 @@ POLICY_SUPPORT_FILES = (
     "scripts/validation/check_repo_health_report.py",
     "scripts/validation/git_hook_policy.py",
     "scripts/validation/push_ref_staleness.py",
+    "scripts/validation/semgrep_findings.py",
     "scripts/validation/sha_pinning.py",
     "scripts/validation/__init__.py",
     "scripts/validation/validate_review_marker.py",
@@ -4321,9 +4322,15 @@ def test_semgrep_rejects_invalid_scanned_target_manifest(
     assert "semgrep warning" in result.stderr
 
 
-def test_semgrep_rejects_omitted_requested_target(tmp_path: Path) -> None:
-    result = policy._verify_semgrep_targets(
-        _semgrep_completed(0, [tmp_path / "first.py"]),
+@pytest.mark.parametrize("native_exit", [0, 1])
+def test_semgrep_rejects_omitted_requested_target(tmp_path: Path, native_exit: int) -> None:
+    payload = {
+        "errors": [],
+        "paths": {"scanned": [str(tmp_path / "first.py")]},
+        "results": [{"extra": {"severity": "WARNING"}}],
+    }
+    result = _verify_semgrep_fixture_report(
+        _completed(native_exit, json.dumps(payload)),
         [str(tmp_path / "first.py"), str(tmp_path / "second.py")],
         tmp_path,
     )
@@ -4350,27 +4357,39 @@ def test_semgrep_tree_blocks_omitted_requested_target(
 
 
 @pytest.mark.parametrize(
-    "payload",
+    ("native_exit", "payload", "diagnostic"),
     [
-        {"paths": {"scanned": ["source.py"]}},
-        {
-            "errors": [{"message": "parser failed"}],
-            "paths": {"scanned": ["source.py"]},
-        },
+        (0, {"paths": {"scanned": ["source.py"]}}, "lacks an error manifest"),
+        (
+            0,
+            {"errors": [{"message": "parser failed"}], "paths": {"scanned": ["source.py"]}},
+            "reported scan errors",
+        ),
+        (
+            1,
+            {
+                "errors": [{"message": "parser failed"}],
+                "paths": {"scanned": ["source.py"]},
+                "results": [{"extra": {"severity": "WARNING"}}],
+            },
+            "reported scan errors",
+        ),
     ],
 )
 def test_semgrep_rejects_missing_or_nonempty_error_manifest(
     tmp_path: Path,
+    native_exit: int,
     payload: dict[str, object],
+    diagnostic: str,
 ) -> None:
     result = policy._verify_semgrep_targets(
-        _completed(0, json.dumps(payload)),
+        _completed(native_exit, json.dumps(payload)),
         [str(tmp_path / "source.py")],
         tmp_path,
     )
 
     assert result.returncode == 2
-    assert "Semgrep" in result.stderr
+    assert diagnostic in result.stderr
 
 
 @pytest.mark.parametrize("rule_id", sorted(policy.SEMGREP_POWERSHELL_RULES))
@@ -5236,9 +5255,12 @@ def test_semgrep_batches_targets_within_count_and_length_limits() -> None:
     )
 
 
-def test_semgrep_scans_every_batch_and_preserves_finding_result(
+@pytest.mark.parametrize(("severity", "expected"), [("HIGH", 1), ("WARNING", 0)])
+def test_semgrep_scans_every_batch_and_applies_finding_result(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    severity: str,
+    expected: int,
 ) -> None:
     paths = [f"source-{index:03d}.py" for index in range(205)]
     calls: list[list[str]] = []
@@ -5252,13 +5274,20 @@ def test_semgrep_scans_every_batch_and_preserves_finding_result(
         calls.append(command)
         separator = command.index("--")
         targets = command[separator + 1 :]
-        return _semgrep_completed(1 if len(calls) == 1 else 0, targets)
+        if len(calls) != 1:
+            return _semgrep_completed(0, targets)
+        payload = {
+            "errors": [],
+            "paths": {"scanned": targets},
+            "results": [{"extra": {"severity": severity}}],
+        }
+        return _completed(1, json.dumps(payload))
 
     monkeypatch.setattr(policy, "_run_command", fake_run)
 
     result = policy._run_semgrep_tree(tmp_path, paths, tmp_path)
 
-    assert result.returncode == 1
+    assert result.returncode == expected
     assert len(calls) == 3
     assert sum(len(call[call.index("--") + 1 :]) for call in calls) == len(paths)
 
@@ -11658,7 +11687,7 @@ def _scan_compat_target(directory: Path, exclude_rules: Sequence[str] | None) ->
     target = policy.REPO_ROOT / "scripts" / "validation" / "run_workflow_local_test.py"
     assert target.exists(), f"target named by issue #4725 is missing: {target}"
 
-    command = policy._semgrep_command("rules.yml", [str(target)])
+    command = _semgrep_fixture_command("rules.yml", target)
     command[0] = SEMGREP
     if exclude_rules is not None:
         stripped = [
@@ -11672,17 +11701,71 @@ def _scan_compat_target(directory: Path, exclude_rules: Sequence[str] | None) ->
         separator = stripped.index("--")
         command = stripped[:separator] + replacement + stripped[separator:]
 
-    result = subprocess.run(
+    result = _scan_semgrep_fixture(directory, command)
+    assert result.returncode in {0, 1}, f"semgrep exited {result.returncode}: {result.stderr}"
+    return {finding["check_id"] for finding in json.loads(result.stdout)["results"]}
+
+
+def _semgrep_fixture_command(config: str, target: Path) -> list[str]:
+    return policy._semgrep_command(config, [str(target)])
+
+
+def _scan_semgrep_fixture(directory: Path, command: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
         command,
         cwd=directory,
         text=True,
         encoding="utf-8",
         errors="replace",
         capture_output=True,
+        env={**os.environ, **policy.SEMGREP_ENV},
         check=False,
+        timeout=30,
     )
-    assert result.returncode in {0, 1}, f"semgrep exited {result.returncode}: {result.stderr}"
-    return {finding["check_id"] for finding in json.loads(result.stdout)["results"]}
+
+
+def _verify_semgrep_fixture_report(
+    result: subprocess.CompletedProcess[str], targets: Sequence[str], directory: Path
+) -> subprocess.CompletedProcess[str]:
+    return policy._verify_semgrep_targets(result, targets, directory)
+
+
+@pytest.mark.parametrize(
+    ("severities", "expected"),
+    [
+        (("ERROR",), 1),
+        (("HIGH",), 1),
+        (("CRITICAL",), 1),
+        (("WARNING", "INFO", "MEDIUM", "LOW"), 0),
+        (("WARNING", "HIGH"), 1),
+        ((), 0),
+    ],
+)
+def test_semgrep_push_decides_from_reported_severities(
+    severities: tuple[str, ...], expected: int, tmp_path: Path
+) -> None:
+    rules = [
+        {
+            "id": severity.lower(),
+            "languages": ["python"],
+            "message": "Synthetic finding for the pre-push severity policy",
+            "severity": severity,
+            "pattern": f'print("{severity}")',
+        }
+        for severity in ("ERROR", "HIGH", "CRITICAL", "WARNING", "INFO", "MEDIUM", "LOW")
+    ]
+    _write_lf(tmp_path / "rules.json", json.dumps({"rules": rules}))
+    target = tmp_path / "source.py"
+    _write_lf(target, "".join(f'print("{severity}")\n' for severity in severities))
+
+    result = _scan_semgrep_fixture(tmp_path, _semgrep_fixture_command("rules.json", target))
+    outcome = _verify_semgrep_fixture_report(result, [str(target)], tmp_path)
+    if outcome.returncode != expected:
+        pytest.fail(f"Expected exit {expected}, got {outcome.returncode}: {outcome.stderr}")
+    findings = json.loads(result.stdout)["results"]
+    reported = sorted(finding["extra"]["severity"] for finding in findings)
+    if reported != sorted(severities):
+        pytest.fail(f"Expected findings {severities}, got {reported}")
 
 
 @pytest.mark.skipif(SEMGREP is None, reason="semgrep executable is unavailable")

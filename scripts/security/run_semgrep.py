@@ -8,12 +8,12 @@
 Semgrep Security Scanner (manual run)
 
 Runs semgrep security rules on Python, PowerShell, JavaScript, and YAML files.
-Exits 1 on ERROR-severity findings unless --dry-run is set.
+Exits 1 on ERROR, HIGH, or CRITICAL findings unless --dry-run is set.
 
 This is a manual scanner. lefthook does not call it. The pre-push
 ``security-scan`` job runs ``scripts/validation/git_hook_policy.py semgrep-push``.
 The ``semgrep`` subcommand of that module still runs this script with
-``--config auto --severity error``, but no lefthook job invokes it.
+``--config auto``, but no lefthook job invokes it.
 
 Usage:
     python3 scripts/security/run_semgrep.py  # Scan committed branch changes
@@ -34,7 +34,7 @@ File selection:
 
 Exit Codes:
     0: Pass (no blocking findings)
-    1: Fail (HIGH/CRITICAL findings or errors)
+    1: Fail (ERROR, HIGH, or CRITICAL findings or errors)
     2: Configuration error
     3: External tool failure (semgrep timed out before completing)
 
@@ -578,13 +578,15 @@ class SemgrepScanner:
             logger.info("PASS: No security findings")
             return 0
 
-        blocking_findings = [f for f in findings if f.severity == "ERROR"]
-        warning_findings = [f for f in findings if f.severity == "WARNING"]
-        info_findings = [f for f in findings if f.severity == "INFO"]
+        blocking_findings = [f for f in findings if f.severity in {"ERROR", "HIGH", "CRITICAL"}]
+        warning_findings = [f for f in findings if f.severity in {"WARNING", "MEDIUM"}]
+        info_findings = [f for f in findings if f.severity in {"INFO", "LOW"}]
 
         if blocking_findings:
             logger.error("")
-            logger.error("FAIL: Found %d HIGH/CRITICAL finding(s)", len(blocking_findings))
+            logger.error(
+                "FAIL: Found %d ERROR, HIGH, or CRITICAL finding(s)", len(blocking_findings)
+            )
             logger.error("")
             for f in sorted(blocking_findings, key=lambda x: (x.path, x.line)):
                 cwe_str = f"CWE-{','.join(f.cwe)}" if f.cwe else "N/A"
@@ -610,7 +612,7 @@ class SemgrepScanner:
 
         if blocking_findings and not self.dry_run:
             logger.error("")
-            logger.error("Fix HIGH/CRITICAL findings before pushing")
+            logger.error("Fix ERROR, HIGH, or CRITICAL findings before pushing")
             return 1
 
         return 0
@@ -642,7 +644,7 @@ def main() -> int:
     parser.add_argument(
         "--severity",
         choices=["error", "warning", "info"],
-        help="Minimum severity to report",
+        help="Report only the selected severity. Omit to include HIGH and CRITICAL.",
     )
 
     parser.add_argument(
