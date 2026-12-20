@@ -80,8 +80,9 @@ The result carries `head`, `examined`, `truncated`, `read_errors`, `findings`,
 `counts`, and `locate`. Report these:
 
 - When `truncated` is true, say so: older history was not read.
-- When `read_errors` is not empty, name the paths that were not checked. A file
-  that could not be read, or a folder that could not be listed, is listed there.
+- When `read_errors` is not empty, name the paths that were not checked. This
+  includes unreadable files or folders and failed filesystem checks on known
+  folders or ADR link targets.
 - When `locate.rejected` is not empty, name those paths too, with each reason.
   The reasons are: `.adr-dir` names no folder; its target resolves outside the
   repository; its target is missing or not a folder; a known-folder symlink's
@@ -104,7 +105,7 @@ The summary line on stdout repeats the finding count, the commits examined,
    `doc/decisions`, `adr`, `docs/adrs`, `src/docs/adrs`, `src/docs/adr`,
    `docs/architecture/adr`, `docs/architecture/decisions`, and the RFC folders
    `docs/rfcs`, `docs/rfc`, `rfcs`, `rfc`. A folder counts when it holds a
-   numbered ADR or a template.
+   numbered ADR, an unparseable ADR name, or a template.
 3. Filename convention per folder: `ADR-NNN-slug.md` or `NNNN-slug.md`, with one
    to six digits. The prefix may be any case, and `_` may stand for the `-` after
    the number, as skill-bootstrap reads them. `ADR-N` references and bare frontmatter numbers read the same

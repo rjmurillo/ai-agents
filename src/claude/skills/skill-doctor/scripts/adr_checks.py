@@ -25,9 +25,11 @@ from adr_corpus import (
     AdrDoc,
     AdrFile,
     Finding,
+    Survey,
     cited_paths,
     find_h1,
-    is_non_record_name,
+    is_unaddressable,
+    is_unparseable_name,
     make_finding,
     next_number,
     parse_name,
@@ -149,9 +151,7 @@ def _duplicates(folder: AdrDir, free: Iterator[int]) -> list[Finding]:
 def _unparseable(folder: AdrDir) -> list[Finding]:
     findings = []
     for name in folder.other_md:
-        if is_non_record_name(name) or not re.match(r"(?i)^(adr|\d)", name):
-            continue
-        if parse_name(name) is not None:
+        if not is_unparseable_name(name):
             continue
         rel = rel_join(folder.rel, name)
         fix = f"Rename {rel} to the folder convention, for example ADR-NNN-short-title.md."
@@ -233,14 +233,27 @@ def _adr_link_target(raw: str) -> tuple[str, int] | None:
     return target, parsed[1]
 
 
-def check_links(docs: Sequence[AdrDoc], dirs: Sequence[AdrDir]) -> list[Finding]:
+def _missing_link_target(path: Path, rel: str, survey: Survey) -> bool:
+    try:
+        path.stat()
+    except ValueError:
+        return True
+    except OSError as exc:
+        missing = is_unaddressable(exc)
+        if not missing:
+            survey.record_read_error(rel, exc)
+        return missing
+    return False
+
+
+def check_links(docs: Sequence[AdrDoc], survey: Survey) -> list[Finding]:
     by_number: dict[int, list[AdrFile]] = defaultdict(list)
-    for folder in dirs:
+    for folder in survey.dirs:
         for file in folder.files:
             by_number[file.number].append(file)
     findings: list[Finding] = []
     seen: set[tuple[str, int, str]] = set()
-    adr_folders = {os.path.normpath(folder.path) for folder in dirs}
+    adr_folders = {os.path.normpath(folder.path): folder.rel for folder in survey.dirs}
     for doc in docs:
         for number, text in prose_lines(doc.lines, doc.body_start):
             for raw in _targets(text):
@@ -250,12 +263,12 @@ def check_links(docs: Sequence[AdrDoc], dirs: Sequence[AdrDir]) -> list[Finding]
                 target, adr_number = parsed
                 resolved = Path(os.path.normpath(doc.file.path.parent / target))
                 key = (doc.file.rel, number, target)
-                if os.path.dirname(resolved) not in adr_folders:
-                    continue
-                if path_exists(resolved) or key in seen:
+                folder_rel = adr_folders.get(os.path.dirname(resolved))
+                if folder_rel is None or key in seen:
                     continue
                 seen.add(key)
-                findings.append(_broken_link(doc, number, target, adr_number, by_number))
+                if _missing_link_target(resolved, rel_join(folder_rel, resolved.name), survey):
+                    findings.append(_broken_link(doc, number, target, adr_number, by_number))
     return findings
 
 

@@ -204,15 +204,24 @@ def _too_long(real, long: str):
     return probe
 
 
-def test_a_link_name_too_long_for_the_os_is_a_broken_link(tmp_path, capsys, monkeypatch):
-    long = "a" * 300
-    body = f"See [next](ADR-002-{long}.md)."
+@pytest.mark.parametrize("error", [errno.ENAMETOOLONG, errno.ELOOP], ids=["too-long", "loop"])
+def test_an_unaddressable_link_is_broken(tmp_path, capsys, monkeypatch, error):
+    target = "ADR-002-decision.md"
+    body = f"See [next]({target})."
     repo = seeded_repo(tmp_path / "repo", {adr_path(1): adr_text(1, body=body)})
-    monkeypatch.setattr(Path, "exists", _too_long(Path.exists, long))
+    original = Path.stat
 
-    (found,) = kinds(scan(capsys, repo), "adr-broken-link")
+    def stat(self: Path, *, follow_symlinks: bool = True):
+        if self.name == target:
+            raise OSError(error, os.strerror(error), str(self))
+        return original(self, follow_symlinks=follow_symlinks)
 
-    assert long in found["evidence"]["target"]
+    monkeypatch.setattr(Path, "stat", stat)
+
+    result = scan(capsys, repo)
+
+    targets = [finding["evidence"]["target"] for finding in kinds(result, "adr-broken-link")]
+    assert (targets, result["read_errors"]) == ([target], [])
 
 
 @pytest.mark.parametrize(

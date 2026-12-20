@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 import adr_corpus
+import adr_drift
 import adr_text
 import pytest
 from adr_drift_helpers import ADR_DIR, kinds, run_cli, scan, seeded_repo
@@ -121,7 +122,7 @@ def test_locate_records_a_style_read_failure(tmp_path, capsys, monkeypatch):
     def refuse(file):
         raise OSError("denied")
 
-    monkeypatch.setattr(adr_corpus, "read_doc", refuse)
+    monkeypatch.setattr(adr_drift, "read_doc", refuse)
     code, out, err = run_cli(capsys, "locate", "--repo", str(repo))
 
     assert code == 0, err

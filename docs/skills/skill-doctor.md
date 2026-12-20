@@ -35,7 +35,7 @@ For `check ADR drift` alone, the skill skips both questions, confirms the reposi
 - Candidate edits, each with status `unevaluated`, a unified diff, and handoff prompts for [`skillopt`](skillopt.md) or [`skillforge`](skillforge.md).
 - With `--export-corpus`, a JSONL file of every collected user and assistant message, redacted and untruncated, for [`panning-for-gold`](panning-for-gold.md).
 - A spoken summary of the grade and three findings, plus the renderer's `evaluation:` line.
-- For ADR drift, an `ADR drift` section: findings by group (Setup, Numbering, Links, History) with a suggested fix each. History findings are candidates, not verdicts. Truncated history and unreadable paths are shown. The section never changes the grade.
+- For ADR drift, an `ADR drift` section: findings by group (Setup, Numbering, Links, History) with a suggested fix each. The scan flags malformed ADR names even when the folder has no numbered records. The report shows truncated history and read errors, including when the scan cannot check a known folder or link target. History findings identify candidates for review. The section never changes the grade.
 
 Overall weights: efficiency 0.25, code quality 0.25, procedure compliance 0.20, verbosity 0.15, skill coverage 0.15. The skill notes that coverage rewards skill adoption and does not prove skills improved outcomes.
 
