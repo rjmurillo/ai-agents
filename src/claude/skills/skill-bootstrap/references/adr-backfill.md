@@ -43,19 +43,23 @@ Before each draft, check the tracked paths under the authorized ADR folder again
 git --literal-pathspecs ls-tree -r -z --name-only HEAD -- "$ADR_FOLDER"
 ```
 
-Read the NUL-delimited paths as data. If a tracked ADR is missing, stop and report the path so the user can reconcile the deletion. Keep any drafts already created under the original snapshot for verification.
+Read the NUL-delimited paths as data. Also read the original snapshot's `paths` keys under the authorized ADR folder, including staged additions. If an ADR recorded in either source is missing, stop and report the path. Keep any drafts already created under the original snapshot for verification.
 
-Show the candidates and obtain approval for specific IDs before drafting. Pass each approved ID once using the report the user reviewed. Skip every declined or unapproved ID. Keep the reviewed report and record each accepted ID alongside the path its successful `draft` command returns.
+Show the candidates and obtain approval for specific IDs before drafting. Pass each approved ID once using the report the user reviewed. Skip every declined or unapproved ID. Keep the reviewed report and note the filenames in the ADR folder before each attempt. Record the accepted ID with the path its successful `draft` command returns.
 
 ```bash
 ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/skill-bootstrap/scripts/bootstrap_adr.py draft --scan "$ADR_REPORT" --id "$ADR_ID" --out "$ADR_FOLDER" --status Proposed; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 ```
 
-The script takes the next number at write time and quotes the source in the draft. If a draft fails, report the error and whether a file was written. Stop drafting on a collision and keep any written file in the verification scope. Run a fresh scan before resuming. The scanner can omit a candidate when an ADR mentions its source in passing. Keep the original approvals and draft paths when comparing reports, and show any newly omitted candidate without a verified draft as unexplained. A rescan grants no write permission.
+The script takes the next number at write time and quotes the source in the draft. If the result includes `leftover`, check whether that path still exists. For a path that exists, confirm it is a new regular `.adr-*.tmp` file in the authorized folder with the same bytes as the returned draft. Retain the draft and remove only the confirmed temporary copy. If you cannot confirm or remove it, report both paths and stop drafting and verification until it is reconciled.
+
+If the command is interrupted before the result arrives, inspect the folder before retrying. Use the pre-attempt filenames, original snapshot, and reviewed report to match the approved decision and source to a single new regular untracked draft. Record that path if you can confirm the match. Otherwise, report what you found and stop before another draft attempt.
+
+If a draft fails, report the error and whether a file was written. Stop drafting on a collision and keep any written file in the verification scope. Run a fresh scan before resuming. The scanner can omit a candidate when an ADR mentions its source in passing. Keep the original approvals and draft paths when comparing reports, and show any newly omitted candidate without a verified draft as unexplained. A rescan grants no write permission.
 
 ## Verify the boundary
 
-Use the original snapshot from Phase 1. Add one `--also-create` grant for each new ADR path returned by `draft`, relative to the repository. Include the normal skill output grants used in Phase 6. Keep the ADRs untracked through verification.
+Use the original snapshot from Phase 1. Add one `--also-create` grant for each new ADR path returned by `draft` or confirmed after an interruption. Pass paths relative to the repository and include the normal skill output grants used in Phase 6. Keep the ADRs untracked through verification.
 
 ```bash
 ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/skill-bootstrap/scripts/bootstrap_boundary.py verify --repo . --snapshot "$BOOTSTRAP_SNAPSHOT" --output-root "$BOOTSTRAP_OUTPUT_ROOT" --also-create "$ADR_FILE"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
