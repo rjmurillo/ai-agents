@@ -101,7 +101,9 @@ def _git(cwd: Path, *args: str) -> None:
 
 
 @pytest.fixture
-def rig(tmp_path: Path) -> KillRig:
+def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> KillRig:
+    # A hook-launched pytest inherits GIT_OPTIONAL_LOCKS=0 from the runner.
+    monkeypatch.delenv(runner.OPTIONAL_LOCKS_ENV, raising=False)
     sub = tmp_path / "sub"
     sub.mkdir()
     _git(sub, "init", "-q")
@@ -159,17 +161,23 @@ def test_the_worktree_gc_status_killed_mid_collect_leaves_no_lock(rig: KillRig) 
 _JOB = "import subprocess, sys; sys.exit(-subprocess.run(['git', 'status']).returncode)"
 
 
-@pytest.mark.parametrize("lefthook_output", [None, "failure"], ids=["report", "plain"])
+@pytest.mark.parametrize(
+    ("hook", "lefthook_output"),
+    [("pre-commit", None), ("pre-commit", "failure"), ("pre-push", None)],
+    ids=["report", "plain", "pre-push-report"],
+)
 def test_a_hook_job_status_killed_mid_collect_leaves_no_lock(
     rig: KillRig,
     monkeypatch: pytest.MonkeyPatch,
+    hook: str,
     lefthook_output: str | None,
 ) -> None:
-    """A job's bare ``git status`` inherits the runner's setting, on both run paths.
+    """A job's bare ``git status`` inherits the runner's setting, on every run path.
 
     ``LEFTHOOK_OUTPUT`` selects the path: unset runs the failure report, set runs
-    the plain child. The caller's ``GIT_OPTIONAL_LOCKS=1`` is overridden for the
-    job and restored afterwards.
+    the plain child. The pre-push report builds its own child environment, so it
+    is a separate case. The caller's ``GIT_OPTIONAL_LOCKS=1`` is overridden for
+    the job and restored afterwards.
     """
     monkeypatch.chdir(rig.outer)
     monkeypatch.setenv(runner.OPTIONAL_LOCKS_ENV, "1")
@@ -178,8 +186,11 @@ def test_a_hook_job_status_killed_mid_collect_leaves_no_lock(
     else:
         monkeypatch.setenv(_OUTPUT_ENV, lefthook_output)
 
-    with mock.patch.object(runner, "resolve_command", return_value=[sys.executable, "-c", _JOB]):
-        status = runner.main(["run", "pre-commit"])
+    with (
+        mock.patch.object(runner, "resolve_command", return_value=[sys.executable, "-c", _JOB]),
+        mock.patch.object(runner, "recorded_stdin", return_value=None),
+    ):
+        status = runner.main(["run", hook])
 
     assert status == 9
     assert rig.observed() == "free killed"

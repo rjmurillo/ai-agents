@@ -44,13 +44,16 @@ Failure report (issue #6734, item 5): ``run <hook>`` goes through
 ``lefthook_failure_report.py``, which names the failed stage and job and prints a
 rerun command.
 
-Optional git locks (issue #7846): every hook job runs with
+Optional git locks (issue #7846): every Lefthook child inherits
 ``GIT_OPTIONAL_LOCKS=0``. A read such as ``git status`` otherwise takes
-``index.lock`` to save refreshed stat data. When a job or a Lefthook timeout
-kills that git with SIGKILL, the lock stays, and the next git write in that
-worktree fails with "Another git process seems to be running". Pre-push scans
-run ``git status`` in every registered worktree, so one killed push can block
-a different agent's worktree. A required index write still takes its lock.
+``index.lock`` to save refreshed stat data. When a job's ``subprocess``
+timeout kills that git with SIGKILL, the lock stays, and the next git write in
+that worktree fails with "Another git process seems to be running". Pre-push
+scans run ``git status`` in every registered worktree, so one killed push can
+block a different agent's worktree. A required index write still takes its
+lock. A script that drops ``GIT_*`` from its git environment loses the setting
+and must pass ``--no-optional-locks`` itself, as
+``check_serena_memory_worktree_scope._stray_files_in`` does.
 
 Exit codes: the child's exit status when a runner started, 1 when the pre-push
 file list cannot be built, 3 (external) when no runner is available.
