@@ -130,7 +130,7 @@ def _call(api_key: str, model: str, system: str, user: str, max_tokens: int) -> 
     # Capped HTTP providers report completion separately from termination.
     if (
         termination != "completed"
-        and metadata.get("max_tokens_applied") is True
+        and metadata.get("max_tokens_applied")
         and metadata.get("finish_reason") not in {"stop", "end_turn", "stop_sequence"}
     ):
         message = "capped provider did not confirm a complete response"

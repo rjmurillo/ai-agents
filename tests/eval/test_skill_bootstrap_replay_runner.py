@@ -53,7 +53,8 @@ def test_provider_termination(
             raise ValueError(message)
         metadata["termination"] = termination
         if termination.startswith("http:"):
-            metadata.update(termination="unknown", max_tokens_applied=True)
+            metadata["termination"] = "unknown"
+            metadata["max_tokens_applied"] = True
             reason = termination.removeprefix("http:")
             if reason:
                 metadata["finish_reason"] = reason
