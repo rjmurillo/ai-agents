@@ -5,7 +5,7 @@
 | Claim | Kind | Check | Result |
 | --- | --- | --- | --- |
 | Three matches the skill path's selection budget. | Quote | ADR-087 Amendment 2026-11-28, item 3 | `sel_budget` defaults to three candidate consultations per skill. VERIFIED |
-| The controller accepts only integers from one to three. Both commands share the check. | Behavior | `scripts/eval/_controller_config.py`, `_positive_int` and `load_config`. `scripts/eval/eval_controller.py`, `cmd_policy` and `cmd_run`. | Both commands call `load_config`. See the [CLI eval](ADR-087-debate-log-6.md#cli-eval). VERIFIED |
+| The controller accepts only integers from one to three. Both commands share the check. | Behavior | `scripts/eval/_controller_config.py`, `_positive_int` and `load_config`. `scripts/eval/eval_controller.py`, `cmd_policy` and `cmd_run`. | Both commands call `load_config`. See the [CLI eval](ADR-087-debate-log-7.md#cli-eval). VERIFIED |
 | The validated cap controls the loop and the gate's first ledger pin. | Behavior | `scripts/eval/eval_controller.py`, `Controller._run` and `Controller._gate`. `scripts/eval/optimize-artifact.py`, `_gate_decision` and `_write_ledger`. | The controller stops at the cap and passes the same value to `gate`. The gate records the supplied cap on the first charge. VERIFIED |
 | The ceiling applies per controller run. The standalone gate and its ledger retain their caller-supplied cap. | Behavior | `scripts/eval/eval_controller.py`, `Controller._gate` and `Controller.run`. `scripts/eval/optimize-artifact.py`, gate parser and `_write_ledger`. | The controller sets `EVAL_LEDGER_DIR` under its state directory. The standalone gate pins its supplied cap on the first charge. VERIFIED |
 

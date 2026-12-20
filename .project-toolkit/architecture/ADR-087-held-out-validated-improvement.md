@@ -1,7 +1,7 @@
 ---
 id: ADR-087
 status: proposed
-date: 2026-12-19
+date: 2026-12-20
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -202,13 +202,13 @@ part of the budget, and that the key has to name what is being spent rather than
 what produced it.
 
 Keying on membership deliberately has no corpus namespace. Two unrelated eval
-sets whose task ids and held-out membership both coincide will share a budget.
-The seam between this loop and its scorers carries task ids and pass booleans
-and nothing else, so there is no corpus identity in it that the caller did not
-supply, and a caller-supplied key is the defect this round closed. A namespace
-derived from task contents or from trusted corpus provenance would work; it
-needs a seam that carries one. Sharing is the conservative direction, so the
-collision is accepted until that seam exists.
+sets whose task ids and held-out membership both coincide share a budget.
+Initially the seam between this loop and its scorers carried only task ids
+and pass booleans. A caller-supplied corpus key would repeat the defect this
+round closed. Decision Requirement 5 added a scorer-derived identity for
+comparison. The [2026-12-20 amendment](#amendment-2026-12-20) records why the
+shared budget is accepted even with corpus identities on all three paths.
+
 
 Decision Requirement 5 put a corpus identity into the seam, and the ledger key
 deliberately does not use it. Adding it would split budgets rather than merge
@@ -338,11 +338,11 @@ Six properties, each answering a specific failure the earlier rounds taught:
 - **The refusal names nothing.** No task ids, no holdout key. A caller cannot
   turn repeated mismatches into a probe of the held-out group. The preflight runs
   under the same digest scrubber as the ledger paths.
-- **Unknown everywhere is reported, not refused.** Only the agent path publishes
-  a corpus identity today. Refusing unknown on all three would disable the gate
-  for rules and hooks to guard a case it cannot detect there anyway, so the
-  verdict carries `corpus_verified`, where `false` means the check never ran. A
-  real mismatch never reaches a verdict.
+- **Unknown everywhere preserves legacy reports.** When neither result
+  declares an identity, the verdict carries `corpus_verified: false`.
+  Comparisons between the old rule and hook reports still work. A real
+  mismatch never reaches a verdict.
+
 
 A corpus identity is validated as 64 lowercase hex characters, the form
 `hexdigest()` emits. An unchecked string reports a verified match on values that
@@ -363,11 +363,11 @@ contents rather than key sets. All eight fixture ids matched across those two
 runs while all eight files differed. Identity of the keys says nothing about
 identity of what the keys point at.
 
-The requirement is bounded by what the scorers publish. `fixture_set_sha` is a
-trusted source in the sense that requirement 12 asks for: it is computed by the
-scorer from the fixture contents, not supplied by the caller being budgeted.
-Neither the rule path nor the hook path publishes an equivalent, so open
-requirement 12 stays open for them.
+The requirement is bounded by what the scorers publish. The scorer computes
+`fixture_set_sha` from fixture contents, which keeps the identity outside the
+optimizer's scoring arguments. The agent scorer added it first. The
+[2026-12-20 amendment](#amendment-2026-12-20) extends this contract to rule and
+hook scorers.
 
 ### What the mechanism protects against, and what it does not
 
@@ -651,7 +651,7 @@ first for that reason.
    this loop actually produces.
 9. **A policy for the initial cap.** Resolved for controller-run loops (#7686).
    Both `policy` and `run` reject caps above three at config load. Three matches
-   the skill path's default selection budget. See the [debate log](../critique/ADR-087-debate-log-6.md).
+   the skill path's default selection budget. See the [debate log](../critique/ADR-087-debate-log-7.md).
    Open Requirement 10 covers ledger custody across runs.
 10. **A ledger root the loop cannot relocate.** `$EVAL_LEDGER_DIR` moves the
     state directory, which is how the tests stay isolated and also how anyone
@@ -668,22 +668,9 @@ first for that reason.
     can wake after its lease lapsed and another process took the lock, and both
     then write. It needs renewal plus a fencing token checked at the ledger
     write, which is enough machinery to want its own decision.
-12. **A corpus namespace with a trusted source.** Decision Requirement 3
-    accepts that two
-    unrelated corpora with identical task ids and identical held-out membership
-    share a budget, because the seam offers no corpus identity the caller did
-    not supply. A namespace derived from task contents would fix it and needs a
-    seam that carries them. On 2026-07-27 this stopped being hypothetical. Two
-    architect-spike runs with identical task ids but different `fixture_set_sha`
-    were gated against each other and read as a null control, and the resulting
-    claim was published before the mismatch was found. The same missing identity
-    that lets two corpora share a budget lets two corpora be compared, and the
-    comparison failure is the more expensive of the two because it produces a
-    verdict that looks valid. Decision Requirement 5 closed the comparison half
-    for the
-    agent path, whose scorer publishes `fixture_set_sha`. What stays open is the
-    budget half, and both halves for the rule and hook paths, which publish no
-    corpus identity for the seam to carry.
+12. **A corpus namespace with a trusted source.** Closed in the
+    [2026-12-20 amendment](#amendment-2026-12-20). Decision Requirement 5
+    records the architect-spike incident that prompted this requirement.
 
 The default `--test-ratio` is 0.0, so the ordinary invocation produces optimize
 and selection groups only. Decision Requirement 1's "test group, when present"
@@ -980,3 +967,16 @@ measurement. The command rejects one report, file aliases, and repeated run
 timestamps. Legacy inputs without timestamps rely on the operator to collect
 separate runs. This floor implements the enforcement option. The reduction in
 judge noise at any run count remains unmeasured.
+
+## Amendment 2026-12-20
+
+[#7689](https://github.com/rjmurillo/ai-agents/issues/7689) closes Open Requirement 12.
+The [rule scorer](../../scripts/eval/eval-rule-activation.py) hashes loaded scenario definitions.
+The [hook scorer](../../scripts/eval_hook.py) hashes collected node IDs,
+test modules, loaded conftests, pytest config, and launcher-declared sources.
+The [controller](../../scripts/eval/eval_controller.py) checks new rule and hook
+reports against launcher-owned task IDs before drawing the split or using a candidate.
+
+Decision Requirement 3 accepts the shared budget for identical held-out task IDs
+under one ledger root. A corpus-based key would let legacy reports without
+identities spend a new budget over the same held-out tasks.
