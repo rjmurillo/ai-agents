@@ -20,6 +20,7 @@ DIGEST = re.compile(r"\A[0-9a-f]{64}\Z")
 
 
 CONFIG_ERROR = 2
+_ReportPair = tuple[Path, Path]
 
 
 def _run(capsys: pytest.CaptureFixture[str], *args: str | Path) -> tuple[int, dict]:
@@ -65,8 +66,22 @@ def _mock_rule_model(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(rule_eval.eval_mod, "eval_one_scenario", measure)
 
 
+def _score_rule_pair(
+    cases: Path, output: Path, monkeypatch: pytest.MonkeyPatch, *options: str
+) -> _ReportPair:
+    reports = output, output.with_stem(f"{output.stem}-second")
+    for report in reports:
+        monkeypatch.setattr(
+            sys, "argv", ["eval", "--scenarios", str(cases), "--output", str(report), *options]
+        )
+        expect_equal(rule_eval.eval_mod.main(), 0)
+    return reports
+
+
 @pytest.fixture
-def rule_reports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Path]:
+def rule_reports(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[_ReportPair, _ReportPair, _ReportPair]:
     _mock_rule_model(monkeypatch)
     scenarios = [
         {"id": "S1", "input": "x", "expected_gate": "apply-rule"},
@@ -74,6 +89,7 @@ def rule_reports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path,
     ]
     cases = tmp_path / "scenarios.json"
     reports = (tmp_path / "base.json", tmp_path / "repeat.json", tmp_path / "changed.json")
+    pairs = []
     for report, rows in zip(
         reports,
         (
@@ -86,11 +102,9 @@ def rule_reports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path,
         cases.write_text(
             json.dumps({"rule_path": ".claude/rules/core.md", "scenarios": rows}), encoding="utf-8"
         )
-        monkeypatch.setattr(
-            sys, "argv", ["eval", "--scenarios", str(cases), "--output", str(report)]
-        )
-        expect_equal(rule_eval.eval_mod.main(), 0)
-    return reports
+        pairs.append(_score_rule_pair(cases, report, monkeypatch))
+    original, repeat, changed = pairs
+    return original, repeat, changed
 
 
 @pytest.fixture
@@ -126,21 +140,21 @@ def hook_reports(pytester: pytest.Pytester) -> tuple[Path, Path, Path]:
 
 
 def test_rule_identity_is_stable_across_scenario_order(
-    rule_reports: tuple[Path, Path, Path],
+    rule_reports: tuple[_ReportPair, _ReportPair, _ReportPair],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     incumbent, repeat, _ = rule_reports
-    identity = _extract(capsys, "rule", incumbent)["corpus"]
+    identity = _extract(capsys, "rule", *incumbent)["corpus"]
     expect(DIGEST.fullmatch(identity or ""), f"missing rule corpus identity: {identity!r}")
-    expect_equal(_extract(capsys, "rule", incumbent, repeat)["corpus"], identity)
+    expect_equal(_extract(capsys, "rule", incumbent[0], repeat[0])["corpus"], identity)
 
 
 def test_rule_reduction_refuses_changed_content_under_the_same_ids(
-    rule_reports: tuple[Path, Path, Path],
+    rule_reports: tuple[_ReportPair, _ReportPair, _ReportPair],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     incumbent, _, changed = rule_reports
-    code, report = _run(capsys, "extract", "--kind", "rule", "--input", incumbent, changed)
+    code, report = _run(capsys, "extract", "--kind", "rule", "--input", incumbent[0], changed[0])
     expect_equal(code, CONFIG_ERROR)
     expect("corpus" in report["error"], report["error"])
 
@@ -186,14 +200,10 @@ def test_routed_rule_identity_tracks_the_competitor_catalog(
     ):
         target.write_text(f"---\ndescription: {target_desc}\n---\n", encoding="utf-8")
         competitor.write_text(f"---\ndescription: {competitor_desc}\n---\n", encoding="utf-8")
-        report = tmp_path / "result.json"
-        monkeypatch.setattr(
-            sys,
-            "argv",
-            ["eval", "--scenarios", str(cases), "--output", str(report), "--distractors", "1"],
+        reports = _score_rule_pair(
+            cases, tmp_path / "result.json", monkeypatch, "--distractors", "1"
         )
-        expect_equal(rule_eval.eval_mod.main(), 0)
-        identities.append(_extract(capsys, "rule", report)["corpus"])
+        identities.append(_extract(capsys, "rule", *reports)["corpus"])
 
     original, edited_target, edited_competitor = identities
     expect_equal(original, edited_target)
@@ -251,7 +261,10 @@ def test_gate_refuses_changed_content_before_charging(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     before_report, _, after_report = request.getfixturevalue(f"{kind}_reports")
-    before, after = (_extract(capsys, kind, path) for path in (before_report, after_report))
+    if kind == "rule":
+        before, after = (_extract(capsys, kind, *pair) for pair in (before_report, after_report))
+    else:
+        before, after = (_extract(capsys, kind, path) for path in (before_report, after_report))
     expect_equal(before["results"].keys(), after["results"].keys())
     inputs = [tmp_path / "before.json", tmp_path / "after.json"]
     for path, result in zip(inputs, (before, after), strict=True):

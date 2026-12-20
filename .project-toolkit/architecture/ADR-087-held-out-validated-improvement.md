@@ -536,12 +536,12 @@ write to. That is named under Open Requirements rather than claimed here. The
 - Scorer noise is not handled uniformly across the three adapters. A held-out
   task that flips for reasons unrelated to the edit refuses a good edit under
   requirement 4. The exposure differs by artifact: the hook adapter is
-  deterministic, the agent adapter already reduces over multiple runs (mean by
-  default), and the rule adapter is single-shot against an LLM judge and
-  therefore carries the full exposure. That gap is real and specific; it is not
-  a reason to weaken requirement 4, because the costs are asymmetric. A
-  spurious reject costs one rollout. A spurious accept ships a regression and
-  raises the baseline it will be measured against next time.
+  deterministic, the agent adapter reduces over multiple runs, and rule
+  extraction requires at least two judge reports.
+  The amount of noise reduction on the rule path remains unmeasured.
+  Requirement 4 accounts for asymmetric costs. A spurious reject costs one
+  rollout. A spurious accept ships a regression and raises the baseline for
+  the next comparison.
 - Small evaluation sets get more expensive to grow. Adding tasks mid-loop
   invalidates the fingerprint by design, so a set that turns out to be too small
   costs a restart rather than an append.
@@ -619,22 +619,16 @@ first for that reason.
    Validation Status. It produced a false accept and the null control that
    caught it, which is what promoted requirement 6 from a suspicion to a
    measurement.
-6. **Multi-run reduction for the rule adapter** (#3445). The agent adapter
-   already averages over runs; the rule adapter is single-shot against an LLM
-   judge, which is the noisiest of the three and the only one with no defense.
+6. **Multi-run reduction for the rule adapter** (#3445, #7683). The agent
+   adapter already averaged over runs while the rule adapter used one LLM judge
+   run. The [rule extraction run floor](#rule-extraction-run-floor) closes it.
    Now measured rather than assumed: scoring identical rule text twice moved
    13 of 24 tasks, 5 of them across the pass threshold, with mean absolute
    movement of 0.49 points on the five-point judge scale. The two held-out
    gains that produced the false accept were the two largest movements in the
-   benchmark, 0.75 to 3.75 and 1.75 to 3.75. That is larger than the effect any
-   single edit in this loop has produced, so until this lands, an accept on the
-   rule path carries no more information than a coin flip that happened to
-   avoid the no-regression clause. `--max-p` bounds the damage; it does not
-   supply the missing samples. These are magnitudes from one paired re-run, not
-   an estimated rate; a rate needs repeated replication, which is the work this
-   requirement names.
+   benchmark, 0.75 to 3.75 and 1.75 to 3.75. These magnitudes come from one
+   paired re-run. Estimating a noise rate needs repeated replication.
 
-   **Still open. A mechanism now exists** (`bc50a87e2`, `dd1e62b2b`).
    `rule_results_multi` reduces each scenario across runs and applies the bar
    once, matching what `agent_results` already does, and `extract --kind rule`
    accepts several `--input` reports. Reducing before thresholding is the part
@@ -643,29 +637,9 @@ first for that reason.
    Runs must agree on which scenarios they scored, and a scenario evidenced in
    some runs but not others is refused rather than reduced over what is left,
    because scoring it false would let a judge error on the incumbent's run read
-   as a fail-to-pass improvement. `scripts/eval/README.md` holds the reducers
-   and the flag surface.
+   as a fail-to-pass improvement. A score mapping must include every dimension
+   used by the reducer. `scripts/eval/README.md` documents the reducers.
 
-   That mechanism does not discharge this requirement, for two reasons.
-
-   **Nothing enforces a run count.** One run remains legal, deliberately, so
-   the flag can be adopted without rescoring every incumbent first. A caller
-   who passes one report gets a single judge's opinion, and the sentence above
-   about a single-run rule accept still stands for them.
-
-   **The rate is still unmeasured.** Closing the gap needs either a floor on
-   runs for `--kind rule` or a replication estimate saying how many runs buy
-   how much. The second is the measurement this requirement asked for: the
-   magnitudes above come from one paired re-run, and one re-run cannot estimate
-   a rate no matter how it is reduced.
-
-   One correction to the record. Single-run rule extraction is not unchanged by
-   this work: `_rule_degraded_scenario_ids` now refuses a scenario whose score
-   mapping is present but short of a dimension the reduction reads, where
-   before it refused only a missing or empty one. A partial mapping used to be
-   filled with a zero that the present scores then averaged away. That refusal
-   applies at one run as much as at ten, so single-run callers are held to a
-   stricter standard than before, not the same one.
 7. **A one-time reveal path for the test group.** Decision Requirement 1 says
    the group is read once at the end, but no command reads it: `score` accepts
    `--group opt` only, and `gate` always reads `sel`. Either implement the
@@ -855,15 +829,12 @@ guard against the benchmark being noisy. Those are different threats and only
 the first one is closed by default. On the one path where a control was actually
 run, the default issued an ACCEPT for gains that a no-op reproduced.
 
-Until requirement 6 lands, a run of this loop against `rule_results` or
-`agent_results` is worth citing only alongside a null control, and `--max-p`
-should be supplied. The hook path needs neither, because it is deterministic.
+For rule and agent comparisons, cite an accept alongside a null control and
+supply `--max-p`. The rule path's two-report minimum adds replication while
+leaving its effect on noise unmeasured. The hook scorer is deterministic.
 
-The ADR stays proposed. The rule path is live-validated; requirement 6 is why it
-cannot move further. A single-sample scorer at this benchmark size cannot
-distinguish an edit from noise, and that is a property of the benchmark rather
-than of the gate. That claim now rests on one benchmark, measured, rather than
-on two, one of which was not measuring what it said.
+The ADR stays proposed with other Open Requirements pending. The rule path's
+live null control measured noise for one benchmark with single-report scores.
 
 ## References
 
@@ -927,8 +898,10 @@ and can forge its own results. The stronger Decision form holds only for a
 controller-run loop under the rule; a direct `optimize-artifact.py` loop keeps
 the weaker bound.
 
-The noise threat stays open (`max_p` is optional; Open Requirement 6 covers
-rules only). Detail: `.project-toolkit/analysis/7678-adr-087-trusted-controller-and-null-control.md`.
+The noise threat stays open on both paths. `max_p` is optional. The rule
+path now has a report floor under Open Requirement 6. The controller analysis
+records the agent-path null control.
+[Controller analysis](../analysis/7678-adr-087-trusted-controller-and-null-control.md)
 
 ### First valid agent-path null control
 
@@ -985,6 +958,15 @@ The [scorer adapters](../../scripts/eval/_optimizer_adapters.py) emit booleans.
 The [optimizer CLI](../../scripts/eval/optimize-artifact.py) rejects non-boolean results in `_checked_verdicts`.
 
 The [governance companion](../../.agents/governance/HELD-OUT-OPTIMIZATION-POLICY.md) addresses Open Requirement 4 for issue #7681 (2026-11-26).
+
+### Rule extraction run floor
+
+Open Requirement 6 is implemented by `extract --kind rule` in
+`scripts/eval/optimize-artifact.py` (#7683). Two reports are the smallest repeat
+measurement. The command rejects one report, file aliases, and repeated run
+timestamps. Legacy inputs without timestamps rely on the operator to collect
+separate runs. This floor implements the enforcement option. The reduction in
+judge noise at any run count remains unmeasured.
 
 ## Amendment 2026-12-20
 

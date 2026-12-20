@@ -1,33 +1,48 @@
-# ADR Debate Log 5 for the ADR-087 corpus identity amendment
+# ADR-087 Debate Log 5
 
-## Summary
+## Scope
 
-Reviewed on 2026-12-20 for [#7689](https://github.com/rjmurillo/ai-agents/issues/7689).
-The amendment describes scorer-derived corpus identities and records the
-decision to keep the membership-based budget. ADR-087 remains proposed.
-The previous review is in [debate log 4](ADR-087-debate-log-4.md).
+The rule extraction run floor in the 2026-12-19 amendment closes Open
+Requirement 6 through the minimum run count option in #7683. This round
+reviews that requirement. ADR-087 remains proposed. The earlier reviews cover
+the [boolean verdict](ADR-087-debate-log-3.md) and the
+[governance companion](ADR-087-debate-log-4.md).
 
-## Review
+## Panel
 
-| Seat | Vote | Evidence |
+| Reviewer | Verdict | Rationale |
 | --- | --- | --- |
-| Architect | Accept | Both producers feed Decision Requirement 5. A mismatch refuses the comparison before charging. Exact launcher inventory coverage is checked before a split. |
-| Critic | Accept after correction | Two rule files previously collapsed into one report entry when their target IDs matched. The scorer now refuses the duplicate before scoring the second file. |
-| Analyst | Findings addressed | The hook scorer now includes loaded conftests and pytest config alongside tests and launcher-declared files. |
-| Security | Findings addressed | A single corpus identity wraps the complete JUnit document. The controller keeps bounded extract diagnostics in its private log. |
-| Independent thinker | Completeness finding addressed | Pytest setup-only modes could report passing test cases without running the test body. Publication now requires a call-phase report for every collected ID. |
-| High-level advisor | Accept after correction | The call-phase check rejects collect-only and setup-only modes. The membership key preserves spend, and the launcher inventory detects missing scorer rows. |
+| Architect | Accept | Two reports meet the enforcement option. The controller already sends the collected inputs through `extract`. Legacy inputs have no timestamp to identify a run. |
+| Critic | Accept | The CLI eval passed 10 cases. Two report files alone cannot establish separate evaluator invocations for legacy input, and the amendment states the operator's role. The size of the noise reduction remains unmeasured. |
+| Analyst | Accept | The change uses the existing reducer. The evaluator supplies the declared run timestamp. The inherited short commit references were dropped because they could not be resolved. |
+| Independent thinker | Disagree-and-Commit | The design meets the issue. The first implementation observed identity and scores from separate file lookups. The revision identifies the open file and tests both replacement and identity lookup failure. |
+| Security | Accept | Repeated file identities and declared timestamps are refused. Independent execution remains the operator's responsibility. |
+| High-level advisor | Accept | Two reports provide the smallest repeat measurement. Keep the contract scores and alternatives in the review record. |
 
-The optimizer comments and eval README describe corpus-aware reports and name
-the IDs the controller expects. Additional regressions cover loaded conftests
-and all three no-call modes.
+## Outcome
 
-The merge-tree ratchet identified the scorer initializer as an implicit
-namespace package. The entrypoint now lives in the existing `scripts`
-package at [eval_hook.py](../../scripts/eval_hook.py).
+Panel consensus for the amendment only. The architect and critic identified
+the controller migration detail. The eval README now specifies a scorer
+wrapper that invokes the rule evaluator separately for each report, writes
+separate files, and checks the exit statuses. Fresh QA passed both file identity
+regressions. The architecture review also identified stale guidance tying the
+ADR status to the open rule requirement. The revision retains the null control
+guidance and updates the status of the rule requirement throughout the ADR.
+The README also gives the trusted launcher operator a way to retrieve the
+extraction diagnostic while keeping scorer reports in private state.
 
-The deterministic corpus eval passed 0 of 5 on base `86e0dc1100` and
-5 of 5 after the rule and hook scorers published corpus identities. The two
-additional iterations, for launcher inventory and hook report completeness,
-each scored 5 of 5. The duplicate-target regression exercises the rule scorer
-with two scenario files claiming one target.
+On base `59c1ef7ea0d39646bf296620e033682ff75be69f`, the paired CLI eval passed
+2 of 10 cases. The same 2 of 10 passed on `84dd8eed1ca6a0133a1939de50b1b7de5a35e1c8`.
+The count check alone passed 5 of 10. Checking file
+identity raised that to 8 of 10. Checking timestamps raised it to 10 of 10.
+Requiring three reports scored 1 of 10 against the two-report contract.
+Rejecting equal legacy payloads scored 9 of 10. The paired cases measure CLI
+contract coverage. They do not estimate the effect on judge noise.
+
+## Merge resolution
+
+PR #8261 recorded the boolean verdict decision in Debate Log 3. PR #8260
+recorded the governance companion in Debate Log 4. All three decisions share
+the date heading and retain their review records.
+The rule extraction subsection has its own anchor. Open Requirement 6 still
+starts at line 622 for ADR-132's citation.

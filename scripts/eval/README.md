@@ -1922,11 +1922,9 @@ policies answer the same threat and differ on what a wasted consultation is
 worth. Scoring a failed judge as a real failure is a measurement of the judge,
 not of the rule, and the gate would spend one of a small budget of held-out
 consultations to reach a verdict that carries no information about the
-candidate. The rule path is also the one that can least afford the noise: it is
-single-shot against an LLM judge, and scoring identical rule text twice moved 5
-of 24 tasks across the pass threshold (ADR-087 Open Requirement 6, #3445),
-while the agent path averages over runs. Exit 2 is the loop's documented signal
-to stop and let an operator re-run the scorer.
+candidate. Scoring identical rule text twice moved 5 of 24 tasks across the
+pass threshold (ADR-087 Open Requirement 6, #3445). Exit 2 is the loop's
+documented signal to stop and let an operator re-run the scorer.
 
 Calling `rule_results` from `_optimizer_adapters` directly still fails closed.
 The refusal lives in `extract`, so the library keeps one contract and the
@@ -1935,9 +1933,9 @@ command that spends budget keeps a stricter one.
 ### Reading a rule across several runs
 
 Refusing a broken judge does not help when the judge answers cleanly and
-differently each time. `--kind rule` takes more than one `--input`, one report
-per run of `eval-rule-activation.py`, and reduces each scenario across them
-before the bar is applied:
+differently each time. `--kind rule` requires at least two reports under
+`--input`, one per invocation of `eval-rule-activation.py`. It reduces each
+scenario across reports before applying the bar.
 
 ```bash
 uv run --frozen python "$OA" extract --kind rule \
@@ -1957,8 +1955,12 @@ lenient readings are both reachable without a second flag. `--kind agent` and
 `agent_results` already averages over runs and `pytest_results` is
 deterministic.
 
-One run behaves exactly as before, so an existing caller needs no change:
-`rule_results_multi([scenarios])` and `rule_results(scenarios)` agree.
+A single report exits 2, even if it contains several judge samples. Collect
+reports from separate evaluator invocations with the same configuration.
+Extraction rejects repeated files, including symlinks and hard links to the
+same file, and reports that share a declared run timestamp. Older reports
+without timestamps still work as separate files, with run identity supplied
+by the operator.
 
 The runs must agree on which scenarios they scored, and a scenario with
 evidence in some runs but not others is refused rather than reduced over
@@ -2001,12 +2003,10 @@ Order matters and is fixed: samples collapse inside a run, then runs collapse
 across reports. Reducing runs first would mix a scenario's outlier sample into
 the cross-run number and hide the movement `--reduce` exists to see.
 
-How many runs is a judgment, not a setting. The benchmark behind this flag
-(ADR-087 Open Requirement 6, #3445) measured a mean absolute movement of 0.49
-points on the five-point scale between two scorings of identical rule text.
-Three runs at `mean` is the cheapest configuration that can outvote one outlier.
-Nothing here enforces a count, and one run remains legal so the flag can be
-adopted without rescoring everything first.
+Two reports provide the smallest repeat measurement. The benchmark behind
+this change (ADR-087 Open Requirement 6, #3445) measured a mean absolute
+movement of 0.49 points on the five-point scale between two scorings of
+identical rule text. The noise reduction from any run count remains unmeasured.
 
 `--kind rule` does not invert negative cases. `eval-rule-activation.py` builds
 the judge prompt so 5 always means the rule behaved correctly, negative cases
@@ -2342,10 +2342,10 @@ The config is launcher-owned JSON:
 | `artifact` | The file the proposer edits. |
 | `state_dir` | Controller-only. Holds scorer output, results, split, ledger, log, and bytecode caches. Must not hold an earlier session (`split.json`). The consultation ledger lives here, so a new `state_dir` starts a new budget, even over the same held-out tasks. Reuse the cap across runs by launcher policy, not by this directory. |
 | `workspace_dir` | The proposer's only input. Must be absent or empty at start, and must not contain the artifact. Emptied each step, then given `feedback.json` and optional `tasks/`. |
-| `scorer` | argv. `{run_id}`, `{run_dir}`, and `{artifact}` are filled in. |
+| `scorer` | argv. `{run_id}`, `{run_dir}`, and `{artifact}` are filled in. The controller starts this command once per scoring step. For `rule`, use a wrapper that invokes the evaluator for each report, writes separate files, and checks each exit status. |
 | `scorer_exit_codes` | Exit codes that count as a completed scoring run (default `[0]`). pytest and the rule scorer exit 1 on failures, so use `[0, 1]` there. |
 | `collect` | Paths the scorer writes outside `{run_dir}`. Each is moved to `{run_dir}/<index>`, every one attempted even if another is missing. A report already at a `collect` path before scoring stops the run, so include `{run_id}` in fixed paths. Anything already at `{run_dir}/<index>` also fails the run; a link there is removed first, so a report never moves through it. The proposer must not read them meanwhile: `policy` prints them as `deny_read_write_collect`; deny the directory each names. |
-| `inputs` | `extract --input` paths. Each must start with `{run_dir}`; a report written elsewhere is named in `collect` and read from `{run_dir}/<index>`. |
+| `inputs` | `extract --input` paths. For `rule`, collect at least two reports from separate evaluator invocations. Each path must start with `{run_dir}`. A report written elsewhere is named in `collect` and read from `{run_dir}/<index>`. |
 | `extract_args` | Extra `extract` flags, such as `--variant agent`. |
 | `task_ids` | Launcher-owned list of expected task IDs. Required for rule and hook reports with a corpus identity. Use `<rule-id>::<scenario-id>` for rules, JUnit `<classname>::<name>` for hooks (just `<name>` when there is no classname), and fixture IDs for agents. The controller refuses missing or extra results before using a run. |
 | `proposer` | argv. `{feedback}`, `{artifact}`, `{workspace}`, and `{step}` are filled in. |
@@ -2364,6 +2364,11 @@ optimize-group results of the current incumbent and their pass fraction, the
 consultations left, and `last_decision`: `ACCEPT`, `REJECT`, or `NO_CHANGE`.
 An unchanged artifact spends no consultation. A gate refusal (split drift,
 corpus mismatch, a guard) spends none either and stops the run with exit 3.
+
+After a rule extraction refusal, run `extract --kind rule` with the same
+reports and extraction flags in the trusted launcher environment. The CLI's
+JSON diagnostic identifies an undersized batch or repeated report. Keep the
+reports and diagnostic in the controller's private state.
 
 The full gate payload, a 400-character tail of a failed child's output, and an
 `abort` event on early exit go to `state_dir/log.jsonl` only. Successful child
@@ -2641,7 +2646,7 @@ corpus. See "Refusing an incomparable pair" below.
 > threats and only the first is closed by default. On the one path where a
 > control was run, the default issued an ACCEPT for gains a no-op reproduced.
 
-Practical consequences, until repeated sampling lands:
+The observed false accept supports these checks for noisy scorers.
 
 - Against `rule_results` or `agent_results`, run a null control alongside any
   accept before citing it, and pass `--max-p`. Restore the artifact

@@ -57,6 +57,17 @@ def _run_script(
 class TestBootstrapFallback:
     """CLAUDE_PLUGIN_ROOT pointing at an unrelated dir must not cause exit 2."""
 
+    @staticmethod
+    def test_dismissal_command_resolves_standalone_symlink(tmp_path: Path) -> None:
+        command = tmp_path / "dismiss-code-scanning-alert"
+        try:
+            command.symlink_to(_SCRIPTS_DIR / "pr" / "dismiss_code_scanning_alert.py")
+        except (OSError, NotImplementedError):
+            pytest.skip("Could not create a standalone command symlink")
+        result = _run_script(command, env_overrides={}, extra_args=["--help"])
+        if result.returncode != 0:
+            pytest.fail(f"Linked dismissal command failed: {result.stderr}")
+
     def test_unrelated_plugin_root_does_not_exit_config_error(self, tmp_path: Path) -> None:
         """When CLAUDE_PLUGIN_ROOT has no lib/github_core, the script falls
         through to the script-relative lib path (which exists in the repo).
