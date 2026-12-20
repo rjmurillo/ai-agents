@@ -2340,7 +2340,7 @@ The config is launcher-owned JSON:
 | --- | --- |
 | `kind` | `agent`, `rule`, or `hook`, passed to `extract --kind`. |
 | `artifact` | The file the proposer edits. |
-| `state_dir` | Controller-only. Holds scorer output, results, split, ledger, log, and bytecode caches. Must not hold an earlier session (`split.json`). The consultation ledger lives here, so a new `state_dir` starts a new budget, even over the same held-out tasks. Reuse the cap across runs by launcher policy, not by this directory. |
+| `state_dir` | Controller-only. Holds scorer output, results, split, ledger, log, and bytecode caches. Must not hold an earlier session (`split.json`). The consultation ledger lives here, so a new `state_dir` starts a new budget, even over the same held-out tasks. ADR-087 Open Requirement 10 covers ledger custody across runs. |
 | `workspace_dir` | The proposer's only input. Must be absent or empty at start, and must not contain the artifact. Emptied each step, then given `feedback.json` and optional `tasks/`. |
 | `scorer` | argv. `{run_id}`, `{run_dir}`, and `{artifact}` are filled in. The controller starts this command once per scoring step. For `rule`, use a wrapper that invokes the evaluator for each report, writes separate files, and checks each exit status. |
 | `scorer_exit_codes` | Exit codes that count as a completed scoring run (default `[0]`). pytest and the rule scorer exit 1 on failures, so use `[0, 1]` there. |
@@ -2351,7 +2351,7 @@ The config is launcher-owned JSON:
 | `proposer` | argv. `{feedback}`, `{artifact}`, `{workspace}`, and `{step}` are filled in. |
 | `proposer_env` | Required allowlist of environment variable names for the proposer (`[]` for none), plus `PATH`. Scorer credentials never pass unless named. `EVAL_LEDGER_DIR` never passes. |
 | `seed`, `sel_ratio` | Passed to `split`. |
-| `max_consultations` | The gate cap. It comes from the launcher, not from the proposer. |
+| `max_consultations` | Required integer from 1 to 3. The launcher can choose a smaller cap. Both `policy` and `run` refuse higher values with exit 2 before scoring. |
 | `max_p` | Optional `gate --max-p`, a number in `[0, 1]`, checked at load. |
 | `steps` | Proposer calls at most. The loop also stops when the cap is spent. |
 | `opt_task_files` | Optional path template with `{task_id}` or `{task_name}`. Optimize-group files are copied into `tasks/`; a missing one stops the run. |
