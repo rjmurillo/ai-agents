@@ -970,6 +970,8 @@ wrapped in the text-eval envelope, and `--tools ""` leaves no tool to call.
 Both arms need `EVAL_PROVIDER=claude-cli`, so the judge runs on the same
 transport. `skill-routed` needs a `skill_path` target. Each harness cell
 records `input_tokens_total`, which shows whether the skill body was loaded.
+Both arms require Claude Code 2.1.91 or later to disable project hooks and
+skill shell expansion.
 
 A scenario may declare `proof_points`: a list of `{id, desc, pattern}`. The
 loader refuses an empty list, a repeated id, or a pattern that does not
@@ -983,6 +985,21 @@ EVAL_PROVIDER=claude-cli uv run python scripts/eval/eval-rule-activation.py \
   --scenarios evals/_archive/skill-scenarios-v1/skill-scenarios/spec.json --scenario-id S7 \
   --repeats 12 --arms harness-baseline skill-routed --judge-repeats 1 --dry-run
 ```
+
+To compare two committed revisions, run the same scenario twice with
+`--skill-ref <old-commit> --output before.json` and
+`--skill-ref <new-commit> --output after.json`. Drop `--dry-run` to score the
+arms and write the JSON. Keep the scenario's `skill_path` under `.claude/skills/`.
+The runner reads the target skill directory from the resolved commit, including
+its regular reference files, and removes the temporary copy after the run.
+The checkout supplies the scenario file and any `--distractors`.
+The result's `skill_revision_by_arm` records the commit for each arm that uses
+the historical skill, `working-tree` for a current skill, and `null` for an
+unused arm. A failed arm reports `null` when there is no evidence that the
+harness loaded the skill or that a skill-bearing text prompt got a response.
+`run.skill_ref` records the requested commit even if a run fails, while
+`run.git_commit` names the runner's checkout. With a `reference_path`, use
+the text arms so the eval can verify reference selection.
 
 Per-rule or per-reference scenario files live in `tests/evals/rule-scenarios/{rule}.json`:
 
