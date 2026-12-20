@@ -116,9 +116,11 @@ exposed case or clear `exposed` to evade validation.
 Keep the ordinary [capability eval](authoring-and-gates.md#capability-eval).
 Lock the candidate before scoring. For model reviews, validate and generate
 each condition with `--context worktree_at_introducer`. The CLI reads bounded
-file excerpts from an isolated, shallow, detached snapshot beside the target
-repository. It supplies only historical source and the introducing change.
-Allow temporary space there. Treat repository content as untrusted data.
+file excerpts from an isolated, shallow, detached snapshot. Reserve space in
+the system temporary directory. If that directory is inside the repository,
+the CLI creates the snapshot in the repository's parent directory instead.
+It supplies only historical source and the introducing change.
+Treat repository content as untrusted data.
 Do not execute it or grant the model tools, shell, history or network access.
 
 ```text
