@@ -264,18 +264,17 @@ def check_no_leak(revision: Revision, review: ReviewInput, git: GitRun) -> list[
 
 
 def parse_findings(raw: str) -> list[Located]:
-    """Every `FINDING:` line in answer order, with its line number when given."""
+    """Every finding in answer order, with its line number when given."""
     out: list[Located] = []
     for line in raw.splitlines():
-        match = score.FINDING_PATTERN.match(line)
-        if match is None:
+        fields = score.finding_fields(line)
+        if fields is None:
             continue
-        location = match.group("location").strip().strip("`").strip()
+        location, klass, text = fields
         loc = _LOCATION.match(location)
         path = score.normalize_path(loc.group("path") if loc else location)
         line_no = int(loc.group("line")) if loc else None
-        klass = match.group("klass").strip().lower().replace(" ", "-")
-        out.append(Located(path, line_no, klass, match.group("text")))
+        out.append(Located(path, line_no, klass, text))
     return out
 
 
