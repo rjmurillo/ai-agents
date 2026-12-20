@@ -30,6 +30,7 @@ from adr_text import (
     ADR_MAX_BYTES,
     BACKTICK,
     DATE_PREFIX,
+    UNREAD_NAME,
     clean_path,
     display_rel,
     doc_status,
@@ -61,7 +62,6 @@ KNOWN_DIRS = (
     "rfcs",
     "rfc",
 )
-UNREAD_NAME = re.compile(r"(?:ADR-)?\d{1,6}[-_].+\.(?:mdx|adoc)\Z", re.IGNORECASE | re.ASCII)
 INDEX_STEMS = frozenset({"readme", "index", "adr-index", "adr-log"})
 DEFAULT_HEADINGS = ("Status", "Context", "Decision", "Consequences")
 # `.adr-dir` holds one folder name; anything larger is not a marker.
@@ -340,11 +340,14 @@ def find_adr_dirs(repo: Path) -> Survey:
         rel = folder_rel(marker.relative_to(repo).as_posix())
         survey.dirs.append(load_dir(marker, rel, survey, explicit=True))
         survey.markers.append(".adr-dir")
-        return survey
     seen: set[Path] = set()
     for name in KNOWN_DIRS:
-        path = _known_folder(repo, name, survey)
         alias = repo / name
+        if marker is not None:
+            if alias != marker and _resolve(alias) == marker:
+                survey.folder_aliases[alias] = marker
+            continue
+        path = _known_folder(repo, name, survey)
         if path is not None and alias != path:
             survey.folder_aliases[alias] = path
         if path is None or path in seen:

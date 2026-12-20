@@ -173,7 +173,8 @@ Details that decide what fires:
   an edge kind, prose edges of that kind are dropped, since status prose often
   tells a longer chain. An empty list (`supersedes: []`) declares the kind with
   no edges; `null` or a blank value does not. Links and frontmatter paths name
-  the file relative to the citing record. The scan uses folder aliases found
+  the file relative to the citing record. Quote frontmatter paths that contain
+  spaces. The scan uses folder aliases found
   during ADR discovery. A bare number resolves in the citing
   record's folder first, then in the one other folder that holds it. When two
   other folders hold a bare number, the edge is not checked. A back-edge counts

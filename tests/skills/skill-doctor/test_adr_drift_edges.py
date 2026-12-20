@@ -221,7 +221,7 @@ def test_a_missing_linked_record_does_not_fall_back_by_number(tmp_path, capsys):
     _check_supersession(result, [(source, missing)])
 
 
-@pytest.mark.parametrize("configured", [False, True], ids=["known-folder", "adr-dir"])
+@pytest.mark.parametrize("configured", ["", "docs/rfcs", "docs/records"])
 def test_supersession_resolves_an_adr_folder_alias(tmp_path, capsys, configured):
     target = "docs/records/ADR-007-target.md"
     source_dir = "docs/records" if configured else "docs/adr"
@@ -233,11 +233,62 @@ def test_supersession_resolves_an_adr_folder_alias(tmp_path, capsys, configured)
         target: _raw(7),
     }
     if configured:
-        files[".adr-dir"] = "docs/rfcs\n"
+        files[".adr-dir"] = configured + "\n"
     repo = seeded_repo(tmp_path / "repo", files)
     symlink_or_skip(repo / "docs/rfcs", repo / "docs/records")
 
     _check_supersession(scan(capsys, repo), [(target, None)])
+
+
+@pytest.mark.parametrize(
+    "ignore_case",
+    [
+        True,
+        False,
+    ],
+    ids=["case-insensitive", "case-sensitive"],
+)
+def test_case_variant_matches_when_the_filesystem_resolves_it(
+    tmp_path, capsys, monkeypatch, ignore_case
+):
+    folder = "docs/rfcs"
+    target = f"{folder}/ADR-007-target.md"
+    repo = seeded_repo(
+        tmp_path / "repo",
+        {
+            "docs/adr/ADR-002-source.md": _raw(
+                2, extra="Supersedes: [old](../rfcs/adr-007-target.md)"
+            ),
+            target: _raw(7),
+        },
+    )
+    lstat = Path.lstat
+
+    def case_insensitive_lstat(path: Path):
+        if path.name == "adr-007-target.md":
+            if not ignore_case:
+                raise FileNotFoundError(path)
+            return lstat(repo / target)
+        return lstat(path)
+
+    monkeypatch.setattr(Path, "lstat", case_insensitive_lstat)
+
+    expected = (
+        [(target, None)]
+        if ignore_case
+        else [("docs/adr/ADR-002-source.md", "../rfcs/adr-007-target.md")]
+    )
+    _check_supersession(scan(capsys, repo), expected)
+
+
+def test_an_unsupported_path_does_not_select_the_markdown_sibling(tmp_path, capsys):
+    files = {
+        adr_path(1): _raw(1, "supersedes: ADR-007-old.mdx\n"),
+        adr_path(7, "old"): _raw(7),
+        adr_path(7, "old").removesuffix(".md") + ".mdx": _raw(7),
+    }
+
+    _check_supersession(_scan(tmp_path, capsys, files), [])
 
 
 def test_existing_list_takes_precedence_over_a_null_alias(tmp_path, capsys):
@@ -348,3 +399,41 @@ def test_a_blank_key_with_list_items_declares_its_edges_over_prose(tmp_path, cap
     files = {adr_path(1): _raw(1, "supersedes:\n  - ADR-777\n", extra="Supersedes: ADR-888")}
 
     assert _numbers(_scan(tmp_path, capsys, files)) == [777]
+
+
+@pytest.mark.parametrize(
+    ("value", "refs"),
+    [
+        ("12", [(12, None)]),
+        ('" 7 "', [(7, None)]),
+        ("000012", [(12, None)]),
+        ("1234567", []),
+        ("9" * 5_000, []),
+        ("../old%20records/ADR-007-old.md", [(7, "../old records/ADR-007-old.md")]),
+        ('"../old records/ADR-007-old.MD"', [(7, "../old records/ADR-007-old.MD")]),
+        ("'old records/ADR-007-old.md'", [(7, "old records/ADR-007-old.md")]),
+        ('["../old, records/ADR-007-old.md"]', [(7, "../old, records/ADR-007-old.md")]),
+        ('"./ADR-007-pick ADR-008-options.md"', [(7, "./ADR-007-pick ADR-008-options.md")]),
+        ('"./ADR-007-old [notes].md"', [(7, "./ADR-007-old [notes].md")]),
+        ('"./ADR-007-old options.mdx"', []),
+        ("../rfcs/ADR-007-old.mdx", []),
+        ("../rfcs/ADR-007-old.md%78", []),
+        ("../rfcs/ADR-007-old%2Emdx", []),
+        ("[ADR-007](../rfcs/ADR-007-old.mdx)", []),
+        ("ADR-007-old.md and notes.md", [(7, "ADR-007-old.md")]),
+        ("see ../rfcs/ADR-007-old.md", [(7, "../rfcs/ADR-007-old.md")]),
+        ("../adr/ADR-002-caf%E9.md", [(2, "../adr/ADR-002-caf\udce9.md")]),
+        ("ADR-7 and ../rfcs/ADR-009-old.md", [(7, None), (9, "../rfcs/ADR-009-old.md")]),
+        (r"\docs\adr\ADR-007-old.md", [(7, None)]),
+        (r"\\other\share\ADR-007-old.md", [(7, None)]),
+        (
+            "../rfcs/ADR-007-old.md, then by ../rfcs/ADR-009-old.md",
+            [(7, "../rfcs/ADR-007-old.md"), (9, "../rfcs/ADR-009-old.md")],
+        ),
+    ],
+)
+def test_frontmatter_accepts_whole_numbers_and_relative_paths(value, refs):
+    data, _, _ = text_module.parse_frontmatter(["---", f"supersedes: {value}", "---"])
+    items = data["supersedes"]
+    item = items if isinstance(items, str) else " ".join(items)
+    assert text_module.frontmatter_refs(item) == refs

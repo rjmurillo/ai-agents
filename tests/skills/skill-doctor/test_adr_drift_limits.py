@@ -273,8 +273,8 @@ def test_path_scanning_is_linear_on_open_links_and_titles(unit):
 @OPEN_LINKS
 def test_the_link_step_bound_fails_when_each_path_run_rescans_the_line(unit):
     """Negative control: each path run also counts the whole line, with the same output."""
-    cut = 'end = run.lower().rfind(".md")'
-    mutant = _mutant(adr_text, cut, cut + " + 0 * sum(1 for _ in text)")
+    cut = 'path = run.rstrip(".")'
+    mutant = _mutant(adr_text, cut, cut + "\n        sum(1 for _ in text)")
 
     _check_same_output(adr_text, mutant, "adr_refs", unit * 3 + NAMED_ADR, include_paths=True)
     problem = _growth_problem(lambda m, n: _run_links(m, unit, n), mutant, *LINK_CHECK)
@@ -474,27 +474,3 @@ def test_a_huge_bare_number_in_frontmatter_is_ignored_not_fatal(tmp_path, capsys
 
     assert code == 0, err
     assert out.is_file()
-
-
-@pytest.mark.parametrize(
-    ("value", "refs"),
-    [
-        ("12", [(12, None)]),
-        ("000012", [(12, None)]),
-        ("1234567", []),
-        ("9" * 5_000, []),
-        ("../old%20records/ADR-007-old.md", [(7, "../old records/ADR-007-old.md")]),
-        ("../old records/ADR-007-old.MD", [(7, "../old records/ADR-007-old.MD")]),
-        ("see ../rfcs/ADR-007-old.md", [(7, "../rfcs/ADR-007-old.md")]),
-        ("../adr/ADR-002-caf%E9.md", [(2, "../adr/ADR-002-caf\udce9.md")]),
-        ("ADR-7 and ../rfcs/ADR-009-old.md", [(7, None), (9, "../rfcs/ADR-009-old.md")]),
-        (r"\docs\adr\ADR-007-old.md", [(7, None)]),
-        (r"\\other\share\ADR-007-old.md", [(7, None)]),
-        (
-            "../rfcs/ADR-007-old.md, then by ../rfcs/ADR-009-old.md",
-            [(7, "../rfcs/ADR-007-old.md"), (9, "../rfcs/ADR-009-old.md")],
-        ),
-    ],
-)
-def test_frontmatter_accepts_whole_numbers_and_relative_paths(value, refs):
-    assert adr_text.frontmatter_refs(value) == refs

@@ -15,7 +15,7 @@ import re
 from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from itertools import count, islice
+from itertools import count, groupby, islice
 from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import quote
@@ -34,11 +34,13 @@ from adr_corpus import (
     path_exists,
 )
 from adr_text import (
+    EDGE_KEYS,
     LINKS,
     NUMBERING,
     STATUS_HEADING,
     adr_link_target,
     adr_refs,
+    display_link_target,
     display_rel,
     frontmatter_refs,
     h1_number,
@@ -236,12 +238,8 @@ def _broken_link(
     else:
         fix = f"No file holds ADR-{number}. Remove the link or restore that record."
     evidence = {"path": doc.file.rel, "line": line, "target": target, "number": number}
-    return _found(
-        "adr-broken-link",
-        evidence,
-        fix,
-        (doc.file.rel, str(line), target),
-    )
+    evidence["target"] = display_link_target(target)
+    return _found("adr-broken-link", evidence, fix, (doc.file.rel, str(line), target))
 
 
 EDGE_LINE = re.compile(
@@ -251,11 +249,6 @@ LINKED_EDGE = re.compile(
     r"^\s*(?:[-*>]\s+)*\**(supersedes|superseded[ -]by)\**\s+(?=\[)(.*)$", re.IGNORECASE
 )
 SUPERSEDED_BY_TEXT = re.compile(r"supersed\w{0,20}\s+by\s+(.*)", re.IGNORECASE)
-EDGE_KEYS = (
-    ("supersedes", "supersedes"),
-    ("superseded-by", "superseded_by"),
-    ("superseded_by", "superseded_by"),
-)
 
 
 @dataclass(frozen=True)
@@ -333,7 +326,7 @@ def _prose_edges(line: str, number: int, in_status: bool) -> list[Edge]:
     return _edges_of("superseded_by", by.group(1), number) if by else []
 
 
-def resolve_number(doc: AdrDoc, number: int, by_path: dict[Path, AdrDoc]) -> AdrDoc | None:
+def resolve_number(doc: AdrDoc, number: int, by_path: dict[str, AdrDoc]) -> AdrDoc | None:
     """The record `number` names from `doc`: its own folder first, else the only other match."""
     same = [
         d
@@ -347,12 +340,20 @@ def resolve_number(doc: AdrDoc, number: int, by_path: dict[Path, AdrDoc]) -> Adr
 
 
 class _AdrLookup(NamedTuple):
-    by_path: dict[Path, AdrDoc]
+    by_path: dict[str, AdrDoc]
     aliases: dict[Path, Path]
+    by_case: dict[str, tuple[AdrDoc, ...]]
+
+
+def _folded_path(doc: AdrDoc) -> str:
+    return str(doc.file.path).casefold()
 
 
 def check_supersession(docs: Sequence[AdrDoc], aliases: dict[Path, Path]) -> list[Finding]:
-    lookup = _AdrLookup({doc.file.path: doc for doc in docs}, aliases)
+    by_case = {
+        key: tuple(group) for key, group in groupby(sorted(docs, key=_folded_path), _folded_path)
+    }
+    lookup = _AdrLookup({str(doc.file.path): doc for doc in docs}, aliases, by_case)
     numbers = {doc.file.number for doc in docs}
     graph = {doc.file.rel: edges(doc) for doc in docs}
     findings: list[Finding] = []
@@ -377,9 +378,24 @@ def check_supersession(docs: Sequence[AdrDoc], aliases: dict[Path, Path]) -> lis
 
 
 def _resolve_edge(doc: AdrDoc, edge: Edge, lookup: _AdrLookup) -> AdrDoc | None:
-    if edge.target is not None:
-        return lookup.by_path.get(_linked_path(doc, edge.target, lookup.aliases))
-    return resolve_number(doc, edge.number, lookup.by_path)
+    if edge.target is None:
+        return resolve_number(doc, edge.number, lookup.by_path)
+    path = _linked_path(doc, edge.target, lookup.aliases)
+    if match := lookup.by_path.get(str(path)):
+        return match
+    # Ask the filesystem about case variants only within the already scanned folder.
+    variant = None
+    try:
+        for record in lookup.by_case.get(str(path).casefold(), ()):
+            candidate = record.file.path
+            if str(candidate.parent) == str(path.parent) and os.path.samestat(
+                candidate.lstat(), path.lstat()
+            ):
+                variant = record
+                break
+    except (OSError, ValueError):
+        return None
+    return variant
 
 
 def _missing_target(doc: AdrDoc, edge: Edge) -> Finding:
@@ -392,15 +408,11 @@ def _missing_target(doc: AdrDoc, edge: Edge) -> Finding:
     fix = f"Fix the number: no file holds ADR-{edge.number}. Drop the {edge.kind} edge if it is stale."
     key: tuple[str, ...] = (doc.file.rel, edge.kind, str(edge.number))
     if edge.target is not None:
-        evidence["target"] = edge.target
-        fix = f"Correct the path `{edge.target}` or drop the {edge.kind} edge if it is stale."
+        shown = display_link_target(edge.target)
+        evidence["target"] = shown
+        fix = f"Correct the path `{shown}` or drop the {edge.kind} edge if it is stale."
         key += (edge.target,)
-    return _found(
-        "adr-supersedes-missing-target",
-        evidence,
-        fix,
-        key,
-    )
+    return _found("adr-supersedes-missing-target", evidence, fix, key)
 
 
 def _reciprocity(
