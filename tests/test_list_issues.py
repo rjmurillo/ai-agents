@@ -508,10 +508,17 @@ class TestMain:
         assert json.loads(capsys.readouterr().out)["Data"]["issues"] == []
         assert mock_run.call_args_list[1][0][0][:4] == ["gh", "api", "graphql", "-f"]
 
-    def test_unverified_empty_results_exit_3(self, capsys):
+    @pytest.mark.parametrize(
+        ("detail", "code", "kind"),
+        [
+            ("GraphQL: API rate limit exceeded for user ID 1", 3, "RateLimitError"),
+            ("gh: Bad credentials (HTTP 401)", 4, "AuthError"),
+        ],
+    )
+    def test_unverified_empty_results_fail(self, capsys, detail, code, kind):
         calls = [
             _completed(stdout="[]", rc=0),
-            _completed(stderr="GraphQL: API rate limit exceeded for user ID 1", rc=1),
+            _completed(stderr=detail, rc=1),
         ]
         with (
             patch(
@@ -528,9 +535,9 @@ class TestMain:
         ):
             with pytest.raises(SystemExit) as exc:
                 main([])
-        assert exc.value.code == 3
+        assert exc.value.code == code
         error = json.loads(capsys.readouterr().out)["Error"]
-        assert error["Type"] == "RateLimitError"
+        assert error["Type"] == kind
         assert "Could not verify empty issue list" in error["Message"]
 
     def test_invalid_limit_exits_2(self, capsys):
