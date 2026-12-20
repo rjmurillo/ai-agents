@@ -26,6 +26,7 @@ import fnmatch
 import hashlib
 import os
 import re
+from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
 from operator import itemgetter
 from pathlib import Path
@@ -265,9 +266,8 @@ def pr_to_sha(commits: list[Payload], prs: Mapping[int, Payload]) -> dict[int, s
 
 def _index_history(commits: list[Payload], by_pr: dict[int, str]) -> dict[str, Payload]:
     # Prefer the parsed squash suffix. Never guess between shared merge SHAs.
-    numbers: dict[str, int | None] = {}
-    for number, sha in by_pr.items():
-        numbers[sha] = None if sha in numbers else number
+    counts = Counter(by_pr.values())
+    numbers = {sha: number for number, sha in by_pr.items() if counts[sha] == 1}
     return {c["sha"]: c | {"pr": c["pr"] or numbers.get(c["sha"])} for c in commits}
 
 
