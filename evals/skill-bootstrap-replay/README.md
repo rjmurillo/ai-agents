@@ -368,3 +368,29 @@ python3 scripts/eval/skill_bootstrap_replay_aggregate.py \
 The [exact draft](runs/2026-12-19-rule-v2.txt), [per-case report](results/2026-12-19-v2-score.json)
 and [aggregate report](results/2026-12-19-v2-aggregate.json) accompany the rows. The text extension preserves the authored whitespace.
 The draft SHA-256 is `12c2137ee89d7d25a57a8b2e2745307795d93799306bf88d6b5d1aed0e862712`.
+
+## Historical context protocol, 2026-12-20
+
+After the diff-only abort, the owner directed us to continue. Section 7.3
+of the plan names an alternate test with a checkout of the introducing
+commit. This test measures whether the existing draft transfers when
+both reviewers can see more source context. It does not authorize another
+draft or another attempt at diff-only promotion.
+
+Freeze the existing corpus with the original seed. Keep the exact second
+draft and the same requested Claude CLI model. Fetch each introducer into
+a fresh detached repository with history depth one. Give both arms the
+same bounded excerpts of the files at that revision, with no live shell,
+network tools or access to the source checkout. No file selection depends
+on the later fix. Shuffle case groups and arms with seed 7. Record a
+digest of each actual prompt to check the null and all three arms.
+
+Repeat the registered aggregate design with fresh calls. Run one training
+trial each for the baseline and candidate. Run seven trials on each held-out
+case for the baseline, unchanged null and candidate. Keep the previous
+noise floor, stable-case protections and strict file-plus-class criterion.
+An inconclusive run, a false verdict on the null, or a failed quality check
+cannot earn promotion. Record negative results. Judge the replay mechanism
+separately by its ability to reject memorization and leakage and recognize
+a real general rule in the controlled history. Never ship the proposed
+project rule inside the skill.
