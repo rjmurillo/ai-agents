@@ -1,6 +1,6 @@
 """Golden-task suite for ADR-107 projection invariants 6 and 8 (issue #5687).
 
-Asserted: invariant 6 (``allowed-tools`` set) for ``push-pr`` and invariant 8
+Asserted: invariant 6 (``allowed-tools`` set) for ``ship`` and invariant 8
 (``## Exit Codes`` table) for ``security-scan``, comparing the committed
 ``.claude/skills`` source with the committed ``src/copilot-cli/skills``
 projection.
@@ -43,10 +43,10 @@ def _read_real(root: str, skill: str) -> str:
 
 
 def _make_repo(
-    tmp_path: Path, push_pr_projection: str | None = None, scan_projection: str | None = None
+    tmp_path: Path, ship_projection: str | None = None, scan_projection: str | None = None
 ) -> Path:
     """Copy the real committed pilot files into tmp_path, optionally mutating."""
-    projections = {"push-pr": push_pr_projection, "security-scan": scan_projection}
+    projections = {"ship": ship_projection, "security-scan": scan_projection}
     for skill, override in projections.items():
         for root in (SOURCE, PROJECTION):
             target = tmp_path / root / skill / "SKILL.md"
@@ -138,12 +138,12 @@ class TestCheckTools:
 
     def test_widened_entry_fails(self) -> None:
         problems = cpi.check_tools(
-            FM.format(tools="Bash(git push:*)"), FM.format(tools="Bash(git push:*), Bash")
+            FM.format(tools="Bash(git diff:*)"), FM.format(tools="Bash(git diff:*), Bash")
         )
         assert problems == ["projection added allowed-tools entry: Bash"]
 
     def test_argument_scope_stripped_fails(self) -> None:
-        problems = cpi.check_tools(FM.format(tools="Bash(git push:*)"), FM.format(tools="Bash"))
+        problems = cpi.check_tools(FM.format(tools="Bash(git diff:*)"), FM.format(tools="Bash"))
         assert len(problems) == 2
 
     def test_empty_source_is_unmeasurable(self) -> None:
@@ -257,13 +257,13 @@ class TestRealTree:
 
     def test_pilot_set_is_the_issue_contract(self) -> None:
         assert {(p.skill, p.invariant) for p in cpi.PILOTS} == {
-            ("push-pr", 6),
+            ("ship", 6),
             ("security-scan", 8),
         }
 
     def test_pilot_inputs_are_measurable(self) -> None:
         """A pilot whose extractor returns nothing would pass vacuously."""
-        assert cpi.parse_allowed_tools(_read_real(SOURCE, "push-pr"))
+        assert cpi.parse_allowed_tools(_read_real(SOURCE, "ship"))
         codes = cpi.parse_exit_codes(_read_real(SOURCE, "security-scan"))
         assert set(codes) == {"0", "1", "2", "3", "10"}
 
@@ -275,28 +275,28 @@ class TestNegativeControls:
         assert _run(_make_repo(tmp_path)).returncode == 0
 
     def test_invariant_6_dropped_entry_fails(self, tmp_path: Path) -> None:
-        text = _read_real(PROJECTION, "push-pr")
-        assert "Bash(git push:*), " in text
-        repo = _make_repo(tmp_path, push_pr_projection=text.replace("Bash(git push:*), ", "", 1))
+        text = _read_real(PROJECTION, "ship")
+        assert "Bash(git diff:*), " in text
+        repo = _make_repo(tmp_path, ship_projection=text.replace("Bash(git diff:*), ", "", 1))
         result = _run(repo)
         assert result.returncode == 1
-        assert "push-pr (invariant 6)" in result.stderr
-        assert "Bash(git push:*)" in result.stderr
+        assert "ship (invariant 6)" in result.stderr
+        assert "Bash(git diff:*)" in result.stderr
 
     def test_invariant_6_widened_grant_fails(self, tmp_path: Path) -> None:
-        text = _read_real(PROJECTION, "push-pr")
-        widened = text.replace("Bash(git push:*)", "Bash", 1)
-        result = _run(_make_repo(tmp_path, push_pr_projection=widened))
+        text = _read_real(PROJECTION, "ship")
+        widened = text.replace("Bash(git diff:*)", "Bash", 1)
+        result = _run(_make_repo(tmp_path, ship_projection=widened))
         assert result.returncode == 1
         assert "added allowed-tools entry: Bash" in result.stderr
 
     def test_invariant_6_repeated_allowed_tools_key_fails(self, tmp_path: Path) -> None:
-        text = _read_real(PROJECTION, "push-pr")
+        text = _read_real(PROJECTION, "ship")
         line = next(ln for ln in text.splitlines() if ln.startswith("allowed-tools:"))
         repeated = text.replace(line, f"{line}\n{line}", 1)
-        result = _run(_make_repo(tmp_path, push_pr_projection=repeated))
+        result = _run(_make_repo(tmp_path, ship_projection=repeated))
         assert result.returncode == 1
-        assert "push-pr (invariant 6)" in result.stderr
+        assert "ship (invariant 6)" in result.stderr
         assert "declares allowed-tools 2 times" in result.stderr
 
     def test_invariant_8_second_exit_codes_heading_fails(self, tmp_path: Path) -> None:
@@ -331,7 +331,7 @@ class TestNegativeControls:
 
     def test_missing_projection_fails_closed(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
-        (repo / PROJECTION / "push-pr" / "SKILL.md").unlink()
+        (repo / PROJECTION / "ship" / "SKILL.md").unlink()
         result = _run(repo)
         assert result.returncode == 1
         assert "cannot read" in result.stderr
@@ -347,10 +347,10 @@ class TestNegativeControls:
     def test_symlinked_projection_to_its_source_fails_closed(self, tmp_path: Path) -> None:
         """A link to the source would pass both invariants without the transform (#6506)."""
         repo = _make_repo(tmp_path)
-        projection = repo / PROJECTION / "push-pr" / "SKILL.md"
+        projection = repo / PROJECTION / "ship" / "SKILL.md"
         projection.unlink()
         try:
-            projection.symlink_to(repo / SOURCE / "push-pr" / "SKILL.md")
+            projection.symlink_to(repo / SOURCE / "ship" / "SKILL.md")
         except (OSError, NotImplementedError):
             pytest.skip("symlink creation unavailable on this platform")
 
@@ -378,10 +378,10 @@ class TestNegativeControls:
 
     def test_hard_linked_projection_is_the_same_file_as_its_source(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
-        projection = repo / PROJECTION / "push-pr" / "SKILL.md"
+        projection = repo / PROJECTION / "ship" / "SKILL.md"
         projection.unlink()
         try:
-            os.link(repo / SOURCE / "push-pr" / "SKILL.md", projection)
+            os.link(repo / SOURCE / "ship" / "SKILL.md", projection)
         except (OSError, NotImplementedError):
             pytest.skip("hard link creation unavailable on this platform")
 
@@ -392,7 +392,7 @@ class TestNegativeControls:
 
     def test_directory_in_place_of_a_skill_file_fails_closed(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
-        projection = repo / PROJECTION / "push-pr" / "SKILL.md"
+        projection = repo / PROJECTION / "ship" / "SKILL.md"
         projection.unlink()
         projection.mkdir()
 

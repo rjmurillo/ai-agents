@@ -7,7 +7,7 @@ machine) can corrupt any test whose fixture reads live git state (see the
 root ``conftest.py`` ``_guard_real_repo_head`` fixture, issue #3109). The
 pre-push recipe already serializes concurrent pushes to one branch behind a
 per-branch ``flock``; this guard reuses that SAME lock file rather than
-inventing a second scheme, per ``.claude/skills/push-pr/references/rule-push-lock.md`` MUST NOT 2
+inventing a second scheme, per ``.agents/governance/rule-push-lock.md`` MUST NOT 2
 ("MUST NOT introduce a second lock path 'just for this run'"). The lock is
 held for the whole ``git push`` invocation, which git runs the pre-push hook
 inside of, so the lock stays held for the full duration of the pre-push
@@ -19,7 +19,7 @@ per machine, not per worktree. Two worktrees checked out to the same branch
 name contend for the same lock; two worktrees on different branch names
 never do, whether or not they share a machine.
 
-The canonical lock path is fixed by ``.claude/skills/push-pr/references/rule-push-lock.md`` and
+The canonical lock path is fixed by ``.agents/governance/rule-push-lock.md`` and
 ``check_push_lock_paths.py``:
 
     $HOME/src/scratch/locks/push-lock-<slug>.lock
@@ -75,7 +75,7 @@ BLOCK_MESSAGE = (
     "on this machine ({lock_path}). Committing now can corrupt any test "
     "whose fixture reads live git state while that run is still reading it. "
     "Wait for the push to finish, then commit. See "
-    ".claude/skills/push-pr/references/rule-push-lock.md. "
+    ".agents/governance/rule-push-lock.md. "
     f"To bypass (e.g. a stuck lock from a crashed holder), set {SKIP_ENV}=1."
 )
 

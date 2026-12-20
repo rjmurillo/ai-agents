@@ -183,7 +183,8 @@ Writes: `review-marker`. Next: `/ship`.
 On a **PASS** final verdict (or a WARN where every WARN was acknowledged), write a
 SHA-bound marker so `/ship` can prove the shipped code was reviewed at its current
 state without re-running the review. Skip this on `CRITICAL_FAIL`, a Stage-1
-short-circuit, `UNKNOWN`, an in-session review, or an unacknowledged WARN: none
+short-circuit, `UNKNOWN`, an in-session review, a path 2 axis whose `--isolation` check
+did not exit `0`, or an unacknowledged WARN: none
 may leave a marker.
 
 The marker is an empty commit on top of the reviewed tip. Its body holds a review
@@ -195,8 +196,6 @@ trailer is rejected: any agent can type one. Write the marker only as
 not run.
 
 The marker is valid only while its parent (the reviewed tip) is HEAD's parent or a clean `origin/main` merge sits above it. New code makes it stale.
-
-A re-run after PASS writes another marker, which is safe.
 
 ## Principles
 

@@ -21,6 +21,7 @@ change; CI fails if this file drifts from the templates.
 | [critic](../templates/agents/critic.shared.md) | coordinator | 242 | Stress-tests a plan before implementation and returns a ready-or-revise verdict. Use for a plan file or planning artifact. Do NOT use for a single decision's reasoning (use decision-critic). |
 | [devops](../templates/agents/devops.shared.md) | executor | 320 | CI/CD and build automation specialist. Designs GitHub Actions, configures build systems, and manages secrets, caching, and runners. Use for pipeline and deployment work. |
 | [failure-analyst](../templates/agents/failure-analyst.shared.md) | support | 31 | Samples 20 to 25 failed runs, finds root causes in their logs, and proposes one edit to factory code, never to evals, verifiers, logs, or model settings. Use when evals keep failing. |
+| [failure-mode-judge](../templates/agents/failure-mode-judge.shared.md) | support | 31 | Scores sampled runs against fixed failure modes, such as redundant tests, and compares rates across groups. Read-only, outside the run loop. |
 | [high-level-advisor](../templates/agents/high-level-advisor.shared.md) | strategic | 303 | Brutally honest strategic advisor. Sets P0 priorities, challenges assumptions, exposes blind spots, and gives clear verdicts. Use to resolve decision paralysis, not to list options. |
 | [implementer](../templates/agents/implementer.shared.md) | executor | 641 | Implements approved plans with production-quality code, tests alongside, and atomic conventional commits. Enforces testability and encapsulation. Use when you need to ship code. |
 | [independent-thinker](../templates/agents/independent-thinker.shared.md) | strategic | 239 | Contrarian analyst who challenges assumptions with evidence and declares uncertainty. Use as devil's advocate for opposing critique, trade-off analysis, or verification rather than validation. |
@@ -34,4 +35,4 @@ change; CI fails if this file drifts from the templates.
 | [silent-failure-hunter](../templates/agents/silent-failure-hunter.shared.md) | executor | 165 | Finds silent failures, inadequate error handling, and inappropriate fallbacks in code changes. Use after work involving catch blocks, fallback logic, or code that could suppress errors. |
 | [type-design-analyzer](../templates/agents/type-design-analyzer.shared.md) | executor | 138 | Rates type design for encapsulation, invariant expression, usefulness, and enforcement. Use when adding a type, reviewing the types in a PR, or refactoring existing types. |
 
-_20 agent templates indexed._
+_21 agent templates indexed._

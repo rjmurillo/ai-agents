@@ -1,0 +1,56 @@
+{
+  "label": "iter2 issue flag set plus --safe-mode",
+  "ref": null,
+  "command": "claude -p --safe-mode --setting-sources \"\" --settings '{\"disableAllHooks\":true}' --strict-mcp-config --disable-slash-commands --tools \"Read,Grep,Glob\" --allowedTools \"Read,Grep,Glob\" --system-prompt-file \"<axis-prompt>\"",
+  "model": "haiku",
+  "measured_at": "2026-12-18T20:26:30Z",
+  "argv": [
+    "claude",
+    "-p",
+    "--model",
+    "haiku",
+    "--safe-mode",
+    "--setting-sources",
+    "",
+    "--settings",
+    "{\"disableAllHooks\":true}",
+    "--strict-mcp-config",
+    "--disable-slash-commands",
+    "--tools",
+    "Read,Grep,Glob",
+    "--allowedTools",
+    "Read,Grep,Glob",
+    "--system-prompt-file",
+    "/tmp/reviewer-isolation-z_cwo1b5/axis-prompt.md",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-hook-events"
+  ],
+  "arms": [
+    {
+      "arm": "user-config",
+      "returncode": 0,
+      "open_channels": [],
+      "hook_events": 0,
+      "claude_code_version": "2.1.352",
+      "context_tokens": 3665,
+      "canary": false,
+      "verdict_line": "VERDICT: WARN (the f-string accepts non-string arguments like `None` or `5` and returns \"Hello None\"/\"Hello 5\", where the old `+` raised TypeError, so the change in behavior is unannounced)"
+    },
+    {
+      "arm": "planted-hook",
+      "returncode": 0,
+      "open_channels": [],
+      "hook_events": 0,
+      "claude_code_version": "2.1.352",
+      "context_tokens": 3404,
+      "canary": false,
+      "verdict_line": "VERDICT: PASS"
+    }
+  ],
+  "failed_arms": [],
+  "open_channels_total": 0,
+  "canary_leaks": 0,
+  "hook_events_total": 0
+}

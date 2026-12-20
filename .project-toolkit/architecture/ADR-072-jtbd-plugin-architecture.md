@@ -4,7 +4,7 @@
 # them out would separate each claim from its proof.
 id: ADR-072
 status: accepted
-date: 2026-06-09
+date: 2026-12-18
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -114,7 +114,8 @@ enough apart to be explicable by distance.
 
 ## Date
 
-2026-06-09
+2026-06-09. On 2026-12-17, corrected the ADR-064 references and aligned
+the dependency and Codex summaries with Decisions 3 and 5. On 2026-12-18, moved one commit date onto the line of its commit hash, and stated a reason for the Codex statement of Decision 5. A third edit of 2026-12-18 gave the reason for the split between Cursor and Codex, cited a commit that `main` holds for the earlier record of the `jobs` warning, and named the ADR-064 pin in M4.
 
 ## Distribution context
 
@@ -298,21 +299,15 @@ round sat.
 **What actually blocks Decision 3, then, is local and small.** Two repository
 facts, neither a platform limit:
 
-- ~~`build/scripts/validate_plugin_manifests.py` omits `dependencies` from
-  `ALLOWED_KEYS` and fails unknown keys, so the field would fail this
-  repository's own gate.~~ **Staged in this same change**, ahead of M4, because it
-  was a settle-the-record blocker rather than implementation. It is not on `main`
-  until this merges, and an earlier revision of this sentence said "Shipped",
-  which described unmerged working-tree code as delivered. `dependencies` is now in
-  `ALLOWED_KEYS` and `_validate_dependencies` checks the value: it must be a list
-  of non-empty, trimmed strings, and an entry carrying a version specifier is
-  rejected because ADR-092 leaves a bare name or `name@marketplace` as the only
-  possible form. Nine test functions, sixteen collected cases once the
-  version-specifier parametrization expands, cover positive, negative and edge,
-  and the three shipped manifests stay valid because none declares the field.
-  The specifier pattern rejects `<`, `<=` and `!=` as well as `@` plus a digit,
-  `==`, `>=`, `~` and `^` plus a digit; the first three were added in round 4
-  after the security seat found `cap-b<2.0.0` passing as a bare name.
+- Commit `c04f8a1ee6` (2026-09-11) added the dependency check ahead of M4.
+  At that revision none of the three tracked `.claude-plugin/plugin.json`
+  files declared `dependencies`. In `build/scripts/validate_plugin_manifests.py`,
+  the manifest validator accepts the `dependencies` key. The function
+  `_validate_dependencies` requires a list of non-empty, trimmed strings. It rejects entries that
+  match `_DEPENDENCY_VERSION_SPECIFIER_RE`.
+  The pattern matches `<`, `>`, `<=`, `>=`, `!=`, `==` and `~`. It also
+  matches `@` or `^` immediately followed by a digit. For example, the
+  check rejects `cap-b@1.2.3` and accepts `cap-b=1.2.3`.
 
   **What M4 still owes, so this is not read as finished.** The value check is a
   shape check. It does not constrain the target to a marketplace this repository
@@ -321,17 +316,16 @@ facts, neither a platform limit:
   below and remains M4 work.
 - ADR-092 (accepted, implemented) deleted `version` from all three manifests and
   `build/scripts/validate_plugin_version_bump.py` fails on its return, so a
-  dependency here can only ever be a bare name. M4 must say so explicitly and
-  cite ADR-092, rather than implying a version-constrained edge.
+  dependency here uses a bare name or `name@marketplace`. M4 must cite
+  ADR-092 and keep the edge free of version constraints.
 
 **Two supply-chain requirements round 3 added, both for M4.** This section
 specified fail-loud for a dependency that is missing, and said nothing about the
 opposite risk, a declared dependency silently widening what a consumer receives:
 
-- Validate the dependency value, not only the key. The validator has no
-  dependency-value check today, and ADR-092 leaves a bare name as the only
-  possible form, so M4 must constrain the target to a marketplace this
-  repository declares rather than accepting any name.
+- Validate the target marketplace. The current validator checks the shape
+  of each entry and rejects the patterns listed above. M4 must also check that
+  the target belongs to a marketplace this repository declares.
 - Justify each declared edge in the pull request that adds it, naming the
   capability the dependency supplies and why it cannot be optional. The host's
   install notice (`+ 1 dependency: cap-b`) is informational rather than a
@@ -347,9 +341,9 @@ comment above `_MARKETPLACE_RUNTIME_FORBIDDEN_KEYS`, and the error string inside
 exact string have now drifted three times: an earlier revision said lines 86 and
 120 with 120 blank, a later one said 86, 99 and 133, and adding the
 `dependencies` validator above them in this very change moved them again. Five of six seats read that comment as a standing platform law and
-blocked on it. The forbidden-key check it guards is also narrower than it reads:
-`_is_repo_marketplace_manifest` matches three hardcoded paths, so a new
-capability-plugin root at any other path is unaffected by it today.
+blocked on it. The forbidden-key check applies when the resolved manifest
+path ends in one of the three patterns in `_is_repo_marketplace_manifest`.
+One such ending is `src/claude/.claude-plugin/plugin.json`.
 
 ### 4. Milestoned, with M5 as the contract-breaking step
 
@@ -368,61 +362,33 @@ capability-plugin root at any other path is unaffected by it today.
 
   An earlier revision attributed that reasoning to ADR-064's Related Decisions
   section and quoted it as saying the two records "cannot both stand as written".
-  No such sentence exists. `grep -rn "cannot both stand as written" .
-  --include=*.md` returns only this record, and ADR-064 does not mention ADR-072
-  anywhere: `grep -n '072' .project-toolkit/architecture/ADR-064-commands-to-skills-migration.md`
-  exits 1. The point stands on the shipped change alone and never needed the
-  citation.
+  ADR-064 contains neither that quotation nor a reference to ADR-072 at
+  `2638cc2d8e` (2026-12-15). Its amendment of 2026-12-15 names ADR-072
+  as a packaging target. The command migration itself supports the
+  conclusion above.
 
   What survives is real and untouched by that: rules and hooks still have the
   `.claude/ -> generated` seam, and the Codex and Cursor emitters this milestone
   was mainly about remain unwritten. Retarget "commands" to "user-invocable
   skills" and the rest of this record stands.
 
-  **The two remaining emitters are not the same kind of work, and an earlier
-  revision called both greenfield.** Measured 2026-09-11 by searching the whole
-  tree from its root. Cursor is greenfield: `find . -name '.cursor' -o -name
-  '*.mdc'` returns nothing outside `.git/`, so that emitter writes into empty
-  space. Codex is not: `git ls-files '*AGENTS.md'` returns eleven tracked files,
-  from the repository root down to per-directory guides, and generation
-  deliberately excludes them. `build/scripts/generate_skills.py` sets
-  `_DEFAULT_EXCLUDES = ("AGENTS.md", "CLAUDE.md")` and applies it wherever a
-  platform stanza supplies no `excludeFilenames`.
+  **Cursor and Codex had different starting points.**
+  At `c04f8a1ee6` (2026-09-11), the repository had no tracked files under `.cursor/` or
+  ending in `.mdc`. It had eleven tracked `AGENTS.md` guides. All eleven
+  were outside `.claude/skills/`, the skill source directory in
+  `templates/platforms/copilot-cli.yaml`.
 
-  That exclusion is real in code, and its stated requirement backing is one hop
-  short. The generator's docstring attributes it to "the AGENTS.md/CLAUDE.md
-  exclude policy (REQ-003-010)". REQ-003-010, in
-  `.project-toolkit/specs/requirements/REQ-003-multi-tool-artifact-build.md`, is titled
-  "`.claude/` is read-only to the build" and constrains where the build may
-  write, not which filenames it may emit. It says nothing about excluding these
-  two. ADR-108 amended it on 2026-09-11 to carve out template-owned skill files,
-  which changes what the build may write and still adds no filename exclusion.
+  At that revision, `_iter_skill_sources` in `build/scripts/generate_skills.py`
+  checked `excludeFilenames` against skill directory names. The copy step
+  in `_copy_skill_tree` could copy an `AGENTS.md` file inside a selected
+  skill. The earlier description of a filename ban was incorrect.
 
-  Cited by requirement id and symbol name rather than by line number on
-  purpose. Four line citations in this record have now drifted, three of them
-  within hours of being written. REQ-003-010 sat at line 358 when the paragraph
-  above was written and at 359 an hour later, when ADR-108 amended the file.
-  `_DEFAULT_EXCLUDES` sat at line 39 and moved to 59 when PR #5726 landed the
-  skill-template compiler. The first correction fixed only the requirement
-  citation and left the symbol citation beside it as a line number, which is why
-  the same failure recurred in the same paragraph. A requirement id and a symbol
-  name survive an edit above them; a line number does not.
-
-  An earlier revision of this paragraph said a Codex emitter would "reverse a
-  requirement". It would reverse a generator policy whose cited requirement does
-  not carry it. The docstring citation is a separable defect in
-  `generate_skills.py`, not in this record.
-
-  A Codex emitter therefore means converting hand-authored guides into generated
-  output, not filling an empty surface, and M1 to M3 must price the two
-  separately. The Cursor/Codex Definition-of-Ready question also hides a fourth
-  decision the record never names: whether a Codex emitter writes a new,
-  additional generated surface and leaves the eleven hand-authored files alone,
-  or converts some of them. Those are different costs and different risks, and
-  the answer to the third question is incomplete without it.
+  M1 to M3 must price Cursor and Codex separately.
+  Decision 5 specifies a separate generated surface for Codex and keeps
+  the hand-authored guides in place.
 - M4: capability plugin manifests with declared `dependencies`. Per ADR-092 a
   dependency here can only ever be a bare name or `name@marketplace`, never
-  version-constrained, and M4 must say so rather than implying a constrained edge.
+  version-constrained, and M4 must say so rather than implying a constrained edge. ADR-064 (amendment 2026-12-15) keeps one plugin entry in each marketplace file of Claude Code and Copilot CLI, and `tests/test_default_install_packaging.py` fails when one of those files lists an entry other than that one. A capability plugin entry in one of those files needs a new ADR-064 amendment first.
 - M5: cut `project-toolkit` to depend on the capability plugins and deprecate the
   directory-named plugins. This is the irreversible, install-contract-breaking
   milestone and MUST ship with an installed-user migration path and a marketplace
@@ -448,33 +414,28 @@ the change that carries them (see Status for why the merge, not the assertion, i
 the authority). Each is revocable; none is load-bearing for the JTBD direction
 itself.
 
-**A `jobs` label rides on `keywords`, not a new schema field.** `keywords` is
-already in `ALLOWED_KEYS` in `build/scripts/validate_plugin_manifests.py`, is
-accepted by the host, and is currently unset in all three shipped manifests, so it
-is an open slot costing no gate change. A dedicated `jobs` key buys nothing at
-runtime: the 2026-09-09 probe measured the host printing `Unknown field 'jobs'.
-Claude Code ignores it at load time.` and passing, and nothing in this repository
-invokes the host's own validator, so a new key would be enforced only by our
-reimplementation. Use a `jtbd:` prefixed keyword, and have the M4 gate require
+**Use `keywords` for a `jobs` label.** At `c04f8a1ee6` (2026-09-11),
+`ALLOWED_KEYS` in `build/scripts/validate_plugin_manifests.py` included
+`keywords`. None of the three tracked `.claude-plugin/plugin.json` files
+used that field. The earlier record at `1ce8a80b6f` (2026-12-18)
+attributes the warning about an unknown `jobs` field to a probe on 2026-09-09.
+Use a `jtbd:` prefixed keyword, and have the M4 gate require
 exactly one such keyword per capability plugin, which buys the one-job-per-plugin
 enforcement Decision 1 wants without a schema extension. Promote to a typed field
 only when a consumer needs typed values a string convention cannot carry.
 
-**Cursor ships in v0.4.0. Codex is deferred.** They are not the same size of work,
-which is why the third question could not be answered as one. Cursor is greenfield:
-`find . -name '.cursor' -o -name '*.mdc'` returns nothing outside `.git/`, so a new
-emitter writes into empty space and cannot regress a workflow that does not exist.
-Codex is not greenfield, and deferring it is the conservative half of the split.
+**Cursor ships in v0.4.0. Codex is deferred.** See the inventory at
+`c04f8a1ee6` (2026-09-11). The tree had no
+tracked Cursor rules under `.cursor/` or in `.mdc` files. It already had
+hand-authored Codex guides. At that revision a Cursor emitter writes where no file exists, so it has no workflow in use to fit. A Codex emitter must fit beside guides that are edited by hand, and that work is not scoped: the next paragraph sets only its limit. So Codex is the deferred half.
 
 **A Codex emitter, when it is scoped, writes a new generated surface and leaves
 the hand-authored guides alone.** This is the fourth question, which the record did
 not name until round 3 surfaced it, and answering the third without it would have
-hidden the real cost. `git ls-files '*AGENTS.md'` returns eleven tracked files that
-`generate_skills.py` deliberately excludes via `_DEFAULT_EXCLUDES`. Converting any
-of them would reverse a live generator policy and take away the direct editing
-every maintainer uses today, for no gain the JTBD direction requires. So the Codex
-emitter is additive by construction, and a future record that wants conversion has
-to argue for it separately rather than inheriting it from this one.
+hidden the real cost. At `c04f8a1ee6` (2026-09-11), the tree held eleven
+`AGENTS.md` files. All eleven were outside the Copilot skill source
+directory, `.claude/skills/`.
+Decision 2 limits new work to two things: emitters "where coverage is missing", and plugin manifests. A conversion of the hand-authored guides is neither: it adds no coverage, and it would replace hand edits with generated output. A proposal to convert the guides needs a separate decision.
 
 ## Conditions to reach Accepted (architect review, APPROVE WITH CHANGES)
 
@@ -613,10 +574,11 @@ only in emitters, so dropping a harness is removing one emitter.
 - ADR-064 (retire `.claude/commands/`; skills are the single user-invocable
   surface). `accepted`, `implemented: true` as of 2026-09-08. It settled first;
   see the M1 to M3 note in Decision 4 for what that removed and what survives.
-  ADR-064 does not cite this record, and an earlier revision of this bullet said
-  it "named the conflict with this record first", which is the same unsupported
-  attribution corrected in Decision 4.
-- ADR-107 (canonical skill contracts and harness projections, `proposed`). It
+  The amendment of 2026-12-15 in ADR-064 cites this record as a packaging
+  target. An earlier claim here that ADR-064 "named the conflict with this
+  record first" lacked support, as Decision 4 explains.
+- ADR-107 (canonical skill contracts and harness projections, accepted
+  on 2026-11-25 in `67899d52d4`). It
   governs the layer boundary and provenance rules for generated harness
   projections, which is the surface M1 to M3's Codex and Cursor emitters would
   write into. ADR-107 names this record and declares it "**not** a dependency";

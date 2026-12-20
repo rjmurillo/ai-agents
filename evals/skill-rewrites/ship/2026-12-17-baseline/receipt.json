@@ -1,0 +1,20 @@
+{
+  "ablation": "none",
+  "aggregate_sha256": "a27b1067f31d9bbef3e4681c0a421bb2d52acfe8c175ac51e09f03a23645d49f",
+  "base_commit": "680237fcaa7d4c09af5cc0d297c401ac0e5f94a4",
+  "cases_sha256": "5edc52da71cb5d5119d1c92811c176821d25de7788511ae87ddcc4a2b4182c3d",
+  "claude_version": "2.1.351",
+  "cost_usd": 16.4954764,
+  "gate": {},
+  "judge_model": "claude-sonnet-5-5",
+  "pass_kind": "baseline",
+  "prompt_surface_sha256": "0bfacba50093a2a905f3d106aa78aa48fe08b485b3ed8ddb14bfef6d33b81274",
+  "runs": 93,
+  "schema": 2,
+  "served_model": "claude-opus-5-5",
+  "served_model_verified": false,
+  "skill": "ship",
+  "skill_tree_sha256": "fa52d53a73f7db0cc0ab0c477d3213c73d3706961e136852860a92d32ef2242d",
+  "split_fingerprint": "5ac00d40bfde9d20d2842648ca8d28e4031df0e0211f04f890c36fc0708d1893",
+  "trust": {}
+}

@@ -161,9 +161,10 @@ that `get_pr_checks.py` cannot: runs not tied to a PR (push, schedule,
 workflow_dispatch), approval-waiting runs, failure archaeology.
 
 Parameters: `--workflow` (ID or filename), `--branch`, `--event`, `--status`,
-`--pull-request` (client-side filter), `--limit` (cap 100), `--owner`, `--repo`.
+`--pull-request` (client-side filter), `--limit` (cap 100), `--page` (1-based,
+newest runs first), `--owner`, `--repo`.
 
-Exit 0 success; 2 invalid status or limit; 3 API failure; 4 auth.
+Exit 0 success; 2 invalid status, limit, or page; 3 API failure; 4 auth.
 
 ## get_workflow_run.py (actions/)
 

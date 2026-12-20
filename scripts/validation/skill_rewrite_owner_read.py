@@ -6,7 +6,7 @@ the pass with a reason (exit 2) and no traceback.
 
 Human `owner-read.json` attestation was retired by ADR-057 Amendment 2026-12-17. The guard
 retains the other mechanical checks: tree cleanliness, tracked regular inputs, agent case layout
-bounds, and gitignored files that staging copies. It adds a trust tool and publish grant check.
+bounds, and gitignored files that staging copies. It checks tool and publish grants.
 The amendment lists the checks it lost.
 """
 
@@ -17,14 +17,16 @@ from typing import TYPE_CHECKING
 
 from skill_rewrite_blobs import regular_files
 from skill_rewrite_skills import Git, GitError
-from skill_rewrite_trust_grants import trust_grants
+from skill_rewrite_trust_grants import trust_grants, verdict_grants
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-# Allowed tracked layout for an agent corpus directory (minus `split.json`, handled in `_unbound`):
+# Allowed tracked layout for an agent corpus directory (minus `split.json`):
 # the prompt and graders of every verdict case whose agent name does not start with `_`.
-_BOUND = re.compile(r"evals/agents/[^_/][^/]*/verdict-[^/]+/(?:prompt\.md|graders/[^/]+\.md)")
+_BOUND = re.compile(
+    r"evals/agents/[^_/][^/]*/verdict-[^/]+/(?:(?P<prompt>prompt\.md)|graders/[^/]+\.md)"
+)
 # Allowed tracked layout for `evals/agents/_trust/`: the probe agent that `build_trust_root` copies,
 # and the prompt and graders of each trust case. test_trust_probe_name_matches_the_runner pins
 # the probe name to `TRUST_AGENT` in `evals/agents/run.py`.
@@ -74,8 +76,8 @@ def _nul_split(out: str) -> list[str]:
     return [p for p in out.split("\0") if p]
 
 
-def _unbound(repo: Path, agent: str) -> list[str]:
-    """Tracked files under `evals/agents/<agent>/` outside the case layout and `split.json`.
+def _agent_reasons(repo: Path, agent: str) -> list[str]:
+    """Refusal reasons for the verdict layout and prompt grants of the selected agent.
 
     `shutil.copytree` in `build_agent_root` copies the whole agent directory into the staged
     root, so a tracked file outside the expected case layout reaches the session unexpectedly.
@@ -84,12 +86,20 @@ def _unbound(repo: Path, agent: str) -> list[str]:
     gitignored files of the same directory.
 
     Returns:
-        The repository paths of those files.
+        One reason per failed check.
     """
     prefix = f"evals/agents/{agent}/"
     out = _git(repo, "ls-files", "-z", "--", prefix)
     tracked = _nul_split(out)
-    return [p for p in tracked if not _BOUND.fullmatch(p) and p != f"{prefix}split.json"]
+    stray = [p for p in tracked if not _BOUND.fullmatch(p) and p != f"{prefix}split.json"]
+    prompts = [p for p in tracked if (match := _BOUND.fullmatch(p)) and match["prompt"]]
+    grants = verdict_grants(repo, prompts)
+    reasons = []
+    if stray:
+        reasons.append(f"{prefix} holds tracked files outside the case layout: {stray[:5]}")
+    if grants:
+        reasons.append(f"{prefix} has invalid verdict prompt grants ({len(grants)}): {grants[:5]}")
+    return reasons
 
 
 def _trust_unbound(repo: Path) -> list[str]:
@@ -99,7 +109,7 @@ def _trust_unbound(repo: Path) -> list[str]:
     copies `_trust/cases/` whole and the one probe file. The layout is stricter than that copy:
     it also refuses a tracked file the stager never copies, so the tree stays one known shape.
     It is an allowlist, so an empty tree or a missing probe passes here and fails in the copy.
-    This guard reads `git ls-files -z`, like `_unbound`.
+    This guard reads `git ls-files -z`, like the verdict layout check.
 
     Returns:
         The repository paths of those files.
@@ -111,7 +121,7 @@ def _trust_unbound(repo: Path) -> list[str]:
 def _ignored(repo: Path, prefix: str) -> list[str]:
     """Gitignored files under the supplied repository path.
 
-    `_dirty` and `_unbound` do not list ignored files, but the stager can copy them.
+    The stager can copy ignored files. The dirty and tracked-file checks do not list them.
 
     Returns:
         The repository paths of those files.
@@ -140,11 +150,7 @@ def _refusal_reasons(repo: Path, agent: str | None, *, trust: bool) -> list[str]
             f"src/claude/ holds gitignored files the stager copies: {plugin_ignored[:5]}"
         )
     if agent is not None:
-        stray = _unbound(repo, agent)
-        if stray:
-            reasons.append(
-                f"evals/agents/{agent}/ holds tracked files outside the case layout: {stray[:5]}"
-            )
+        reasons += _agent_reasons(repo, agent)
     if trust:
         reasons += _trust_reasons(repo)
     tree = "_trust" if trust else agent
@@ -192,7 +198,8 @@ def refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
     A paid pass is any pass that is not a dry run. It needs: no uncommitted or untracked change
     under `evals/agents/` (ledger excepted), `src/claude/`, `.claude/skills/`; only regular tracked
     plugin and selected case inputs; no gitignored plugin files staging copies; for an agent pass,
-    no tracked file outside the case layout or `split.json` and no gitignored case file; and, for
+    no tracked file outside the case layout or `split.json`, no gitignored case file, and no
+    invalid tool or publish grant among the verdict prompts; and, for
     a `--trust` pass, no tracked file outside the trust layout, no gitignored trust file, and no
     tool grant, publish setting, or unparseable file among the trust prompts and the probe.
 
