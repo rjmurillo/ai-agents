@@ -5377,7 +5377,7 @@ def _verify_semgrep_targets(
         return _semgrep_target_failure(result, "Semgrep reported scan errors")
     # --severity ERROR drops HIGH and CRITICAL. Clear only advisory finding exits.
     if result.returncode == 1 and findings_are_advisory(payload):
-        return subprocess.CompletedProcess(result.args, 0, result.stdout, result.stderr)
+        result.returncode = 0
     return result
 
 
