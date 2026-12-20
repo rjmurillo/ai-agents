@@ -52,7 +52,6 @@ DEFERRED = frozenset(
         "skill-doctor",
         "skillforge",
         "skillopt",
-        "test",
     }
 )
 
