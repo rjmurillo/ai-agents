@@ -38,7 +38,7 @@
   "seed": "autoplan",
   "sel_ratio": "0.8",
   "split_fingerprint": "54058b21c276ef60fc042b735f7f9c18a66422f1bba5ed56060133367879a769",
-  "corpus_sha256": "6d4cbe6642f292324b2a10d902d0a0f4ff65b26f63533c65a1d46ccda175cb64",
+  "corpus_sha256": "6edc026ecd70f175cbb248e48983fcb565295aeb6887cfb2f3866e141dd474b4",
   "sel_budget": 3,
   "tasks": {
     "R1": {

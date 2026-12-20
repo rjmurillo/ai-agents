@@ -204,6 +204,22 @@ def test_replace_failure_unlinks_temp_file(tmp_path: Path, monkeypatch: pytest.M
     assert sorted(path.name for path in tmp_path.iterdir()) == ["packed-refs"]
 
 
+def test_main_does_not_hide_an_unexpected_error_type(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A programming error such as TypeError propagates instead of exiting 1."""
+
+    bug = TypeError("bug")
+
+    def fail(_path: Path) -> None:
+        raise bug
+
+    monkeypatch.setattr(repair_module, "repair_packed_refs", fail)
+
+    with pytest.raises(TypeError, match="bug"):
+        repair_module.main(["--path", str(tmp_path)])
+
+
 def _create_normal_worktree(parent: Path) -> Path:
     worktree = parent / "repo"
     git_dir = worktree / ".git"

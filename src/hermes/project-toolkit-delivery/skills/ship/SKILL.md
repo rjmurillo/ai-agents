@@ -1,7 +1,7 @@
 ---
 name: ship
 version: 1.0.0
-description: "Use for `ship it`. Read before you answer any /ship question: checks, marker, push, open a PR, validate."
+description: "Commit, push, open a GitHub/ADO PR. Read before you answer any /ship question: `ship it`, checks, marker."
 license: Apache-2.0
 argument-hint: target-branch
 user-invocable: true

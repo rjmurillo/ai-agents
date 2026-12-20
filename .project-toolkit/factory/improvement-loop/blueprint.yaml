@@ -41,6 +41,8 @@ config:
   # Abort: this many consecutive worked cycles with no PR that clears the gate.
   # A cycle with no work writes nothing. A claimed cycle that only ran live checks writes
   # a no-pr record that does not count. A no-pr or error record counts: both made no PR.
+  # Resume after an abort: an operator appends a resumed record (prompts/record.md).
+  # The loop never appends one. The append refuses it unless the ledger reports abort.
   abort_after_cycles_without_pr: 2
   # Ranking of ready findings, highest cost first. Every unit converts to
   # agent-minutes with these fixed values. Ties: more failed runs, then older issue.
@@ -111,6 +113,7 @@ config:
     - .github/workflows/**
     - .project-toolkit/architecture/**
     - .claude/settings.json
+    # The path gate exempts only the director charter from this pattern.
     - .project-toolkit/factory/**
     - scripts/factory/**
     - tests/factory/**
@@ -175,6 +178,7 @@ types:
     prs: list[str]
     outcome: str
     scoreboard: dict
+    t3_run_id: str?
     shipped: list[Shipped]?
     live_checked: list[LiveChecked]?
     blocked: list[int]?

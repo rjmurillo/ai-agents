@@ -41,7 +41,7 @@ Reading: the plugin adds text to every turn, the model never starts a skill on a
 
 ## Target users and proto-personas
 
-No installed-population data exists. `.project-toolkit/architecture/ADR-072-jtbd-plugin-architecture.md:131` says "The installed population is therefore unknown", and `.project-toolkit/architecture/ADR-045-framework-extraction-via-plugin-marketplace.md:20` gives "~400 users" as a target, not a measurement. Each persona below is a hypothesis. Demographics and quotes are not set because no evidence for them exists. Role labels replace names on purpose.
+No installed-population data exists. `.project-toolkit/architecture/ADR-072-jtbd-plugin-architecture.md:132` says "The installed population is therefore unknown", and `.project-toolkit/architecture/ADR-045-framework-extraction-via-plugin-marketplace.md:20` gives "~400 users" as a target, not a measurement. Each persona below is a hypothesis. Demographics and quotes are not set because no evidence for them exists. Role labels replace names on purpose.
 
 | Persona (hypothesis) | Job | Evidence that exists | Evidence that is missing |
 |---|---|---|---|
@@ -65,7 +65,7 @@ Repository records that already decide part of this:
 - `.project-toolkit/architecture/ADR-057-prompt-behavioral-evaluation.md:426` ("unscored and reduces n"), the noise-floor and monthly spend decisions in the same ADR: the nearest eval rules. They do not govern this gate on their own (section "Success metrics").
 - `.project-toolkit/specs/SPEC-plugin-eval-migration.md:107` ("Do not rewrite the prompts to force a tool call"): an activation test may not force a call.
 - `.project-toolkit/architecture/ADR-127-workflow-skills-are-script-drivers.md:142` ("gated change"): a skill rewrite needs its own eval.
-- `.project-toolkit/architecture/ADR-072-jtbd-plugin-architecture.md:131`: no installed-population measurement exists.
+- `.project-toolkit/architecture/ADR-072-jtbd-plugin-architecture.md:132`: no installed-population measurement exists.
 
 ## Solution overview
 

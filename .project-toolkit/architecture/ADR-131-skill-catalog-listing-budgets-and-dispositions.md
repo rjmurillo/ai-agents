@@ -1,7 +1,7 @@
 ---
 id: ADR-131
 status: accepted
-date: 2026-12-15
+date: 2026-12-19
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -14,6 +14,10 @@ review-by: 2027-03-01
 ## Status
 
 Accepted. The owner (rjmurillo) accepted this record and approved the Decision 5 CutList on 2026-12-01 (an owner decision relayed in a work session not readable from the repository), after `adr-review` consensus (architect and critic, 2 rounds). Decision 2 and Decision 4 text changed after those rounds, before the merge as `a7964b6809` (2026-12-03); no agent review round covers that later text. Owner acceptance of this record is the durable approval record for the CutList in Decision 5. The next review is due by 2027-03-01 (`review-by`). In Amendment 2026-12-04, Azure DevOps, the owner reversed the retire of `windows-image-updater` and `pipeline-validator` after its RoutingEval failed. Both skills are keep. Decisions 4 to 7 and the sections after them state the current record; the Amendment 2026-12-04, Azure DevOps section states the change and its evidence. Amendment 2026-12-05 changed Decision 2 item 2. Amendment 2026-12-08, Copilot listing folds, adds eight fold rows to the Decision 5 CutList, registers the 1-in-12 margin for them and the `pr` family row, and makes the Copilot CLI 15,000-char listing the design point for `src/copilot-cli/skills`. Amendment 2026-12-14, Copilot budget gate, makes that INFERRED budget a gate for `src/copilot-cli/skills`. No owner acceptance of Amendment 2026-12-14 is on record: its direction came from an orchestrator brief, and its review is the `adr-review` debate of 2026-12-14 (six seats) and a later reduced-panel review (architect and critic) of edits to its items 2, 5, and 10. The orchestrator of the work states that the goal brief of the plan chair authorizes an amendment in place, in these words: "Amend ADR-131 in place with a dated amendment if a ruling changes". That brief is not readable from the repository. By that statement, the brief authorizes an amendment; it is not an acceptance of this amendment text.
+
+Amendment 2026-12-17 records the owner decision to retire `push-pr` and keep `validate-pr-description`.
+
+Amendment 2026-12-19 links the historical Decision 6 context to the Hermes rollout policy in ADR-115.
 
 ## Context
 
@@ -155,7 +159,7 @@ The repository owner owned the debt for the 12 skills in the five folds above. A
 
 ### 5. CutList and keep decisions as of 2026-12-01
 
-The owner approved these entries on 2026-12-01 in four decision briefs (D1 to D4) of an owner work session. That session is not readable from the repository. Owner acceptance of this record is the durable approval record. This record is the one CutList of record. Amendments to it carry a date. The two rows for `windows-image-updater` and `pipeline-validator` changed by Amendment 2026-12-04, Azure DevOps. Amendment 2026-12-08, Copilot listing folds, adds eight merge-into rows in its own table; those rows are part of this CutList.
+The owner approved these entries on 2026-12-01 in four decision briefs (D1 to D4) of an owner work session. That session is not readable from the repository. Owner acceptance of this record is the durable approval record. This record is the one CutList of record. Amendments to it carry a date. The two rows for `windows-image-updater` and `pipeline-validator` changed by Amendment 2026-12-04, Azure DevOps. Amendment 2026-12-08, Copilot listing folds, adds eight merge-into rows in its own table; those rows are part of this CutList. Amendment 2026-12-17, retire `push-pr`, adds the `push-pr` row.
 
 | Skill or family | Disposition | Replacement | Admitting RoutingEval | Status |
 |---|---|---|---|---|
@@ -165,6 +169,7 @@ The owner approved these entries on 2026-12-01 in four decision briefs (D1 to D4
 | `pr-autofix` | merge-into(`pr-babysit`) | `pr-babysit` | None | Merged in #7963 (`a17f747a87`, 2026-12-01), before this record merged in #7961. Amended 2026-12-04, see Amendment 2026-12-04, world-model-diagnostic. |
 | `negotiation`, `business-strategy`, `work-operating-model`, `slo-designer`, `chaos-experiment` | keep | not applicable | not applicable | Approved. The owner chose to keep these five niche skills. Amendment 2026-12-04, world-model-diagnostic: `world-model-diagnostic` left this row. |
 | `world-model-diagnostic` | merge-into(`work-operating-model`) | `work-operating-model` | `evals/reports/world-model-diagnostic-fold-routing-2026-12-04.md`: 3 of 3 diagnostic queries reach `work-operating-model` against a 3 of 3 baseline, 2 models, 2 caps. Held-out queries 11 of 12 against a 12 of 12 baseline. Not run: Copilot CLI arm, shown-versus-name-only split. | Owner direction for PR #8012. Admitted 2026-12-05 (owner decision D5): held-out 11 of 12 is within the registered 1-in-12 margin, on the limit. The Copilot CLI arm and the shown-versus-name-only split are recorded debt. Rollback is a revert of the fold PR plus `build_all.py`. Amended 2026-12-05, see Amendment 2026-12-05 (sonnet at 80000 scored 2 of 3 on held-out). |
+| `push-pr` | retire | `ship` for PR publication | [RoutingEval](../../evals/reports/push-pr-retire-routing-2026-12-17.md) failed Round 1, passed Round 2 routing (before failing skill eval), and passed Round 3 plus skill-rewrite pass 2 (`evals/skill-rewrites/ship/2026-12-17-candidate-2/receipt.json`). Zero wrong routes in 24 target runs per arm in Round 3. Debt: Copilot CLI arm remains unmeasured; owner: the repository owner; trigger: none set. | D20 Option B and D23 Option A, 2026-12-17. Retire after PR #8151 settles. |
 
 Details:
 
@@ -174,7 +179,7 @@ Details:
 
 ### 6. Effect on the proposed ADR-115 amendment (issue #7591)
 
-ADR-115 line 31 states a proposed amendment of 2026-11-25 for issue #7591, "not in force". Issue #7591 is open at 2026-12-01 ("task(hermes): decide delivery pack capacity and Azure DevOps migration"). The proposed layout names an `azure-devops` pack at ADR-115 line 128. Lines 137, 138, 140, 207, and 209 also name it. The pack is not an accepted part of ADR-115. It ships in `templates/platforms/hermes.yaml:78-80` since #7628. #7628 added the `azure-devops` pack before the owner ruled on #7591; ADR-115 line 31 still states the four-pack table.
+[The archived ADR-115 status](https://github.com/rjmurillo/ai-agents/blob/0481834254d9916367ea37c805e5a0e7615ae906/.project-toolkit/architecture/ADR-115-native-plugin-support-per-host.md#L31) states a proposed amendment of 2026-11-25 for issue #7591, "not in force". Issue #7591 is open at 2026-12-01 ("task(hermes): decide delivery pack capacity and Azure DevOps migration"). The proposed layout names an `azure-devops` pack in [the Decision 6 draft](https://github.com/rjmurillo/ai-agents/blob/0481834254d9916367ea37c805e5a0e7615ae906/.project-toolkit/architecture/ADR-115-native-plugin-support-per-host.md#L125-L143) and [its alternatives](https://github.com/rjmurillo/ai-agents/blob/0481834254d9916367ea37c805e5a0e7615ae906/.project-toolkit/architecture/ADR-115-native-plugin-support-per-host.md#L203-L210). The pack is not an accepted part of ADR-115. It ships in [the archived Hermes platform table](https://github.com/rjmurillo/ai-agents/blob/0481834254d9916367ea37c805e5a0e7615ae906/templates/platforms/hermes.yaml#L78-L80) since #7628. #7628 added the `azure-devops` pack while the archived ADR-115 status still described the four-pack table.
 
 In Amendment 2026-12-04, Azure DevOps, Decision 5 keeps both skills, so the `azure-devops` pack stays in `templates/platforms/hermes.yaml` and this record withdraws nothing from the #7591 proposal. Whether the pack is part of ADR-115 is the #7591 question, and the owner rules on it. This record does not amend accepted ADR-115, and it does not edit ADR-115. Hermes users who installed the pack take no step.
 
@@ -303,6 +308,38 @@ Problem. The listing ceiling of `src/copilot-cli/skills` was a ratchet that foll
 9. **Check against the pre-fold tree.** The changed script ran against the tree of `f3bfc57d57` (2026-12-11) with the budget file of that commit plus the `gate_roots` binding. With the ceiling of that commit (16,328) it exited 2. With the ceiling at 15,000, and with no ceiling, it exited 1: over by 1,328 chars, 64 of 70 skills with a full entry.
 10. **When the gate is red.** Red at the ratchet and under the budget: fold a skill or shorten a description under the Decision 2 rules, or raise `max_listing_chars` with a reviewed reason under the Decision 1 ratchet rule. That rule gives the ratchet to the PR reviewer, who accepts or rejects the reason. The loader refuses a value above the host budget (15,000). A raise above 14,915 gives up the observed margin of item 6, and the reviewed reason must say so. Red at the budget: fold a skill or shorten descriptions in the same PR, under the Decision 2 rules for a removal or a shorten. Do not change `chars`, `state`, or `gate_roots` to pass. `chars` and `state` change only as item 5 states, and a `gate_roots` change is a change to the gate of items 1 and 4. Room is small: an entry with a description near the 200-char cap costs about 300 ListingChars, as the `merge-resolver` entry does, and the tree has 291 spare at `e5aa2497f9` (2026-12-14). The next new Copilot CLI skill needs a fold or a cut in the same PR. The `merge-resolver` exclusion of item 8 is a packaging decision (issue #2026), not a budget rule.
 
+## Amendment 2026-12-17, retire `push-pr`
+
+Richard Murillo chose D20 Option B for #7587 and #7588. Retire `push-pr` after PR #8151 settles. This decision supersedes the 2026-12-08 D2 keep decision for `push-pr` only. Keep `ship` and `validate-pr-description`. Update ADR-064 after #8151 settles.
+
+The `ship` driver already checks the PR body, pushes the reviewed branch and opens or reuses a PR. Commit changes before you run it. The retirement removes the separate command that could skip preflight. It adds no push-only mode. Use `validate-pr-description` for a separate metadata check. See the [removal notice](../../docs/training/install-on-every-host.md#removed-skills).
+
+Richard approved D23 Option A on 2026-12-17. Change the descriptions of `ship` and `github` to distinguish PR publication from GitHub operations. The [RoutingEval](../../evals/reports/push-pr-retire-routing-2026-12-17.md) measured 10 wrong routes and 1 no-skill call in 24 target runs after removal in Round 1 (13 reached `ship`). For Round 2 and Round 3 the approved limit was a rise of 0.03 in wrong-route rate for each query set, model and cap. This limit applies only to this retirement.
+
+Round 2 passed routing on 24 of 24 target runs, but its `ship` description dropped `Read before you answer any /ship question` and failed two skill-eval scenarios (`verdict-P1-ado-description-is-a-path` and `verdict-RC-4`). Round 3 restored that phrase in `ship` (105 chars) and passed: 24 of 24 target runs selected `push-pr` before removal and `ship` after removal, and all 16 candidate controls passed (one before-arm control run on Sonnet default, `validate-pr-description:close`, made no tool call). Separate visibility probes showed all catalog entries with zero name-only entries at both caps. The Round 3 `ship` tree then passed the ADR-127 skill-rewrite gate (`check_skill_rewrite_evidence.py`, 0 findings) via [`2026-12-17-candidate-2/receipt.json`](../../evals/skill-rewrites/ship/2026-12-17-candidate-2/receipt.json): 93 runs (`ablation: "none"`), `recomputed_overall` 0.8996 (`trust.headline.ok: true`), `trust.floor.valid: true`, `trust.oracle.ok: true`, and `trust.probe.passed: true` carried over from the 2026-12-12 rehearsals on the unchanged case tree, with `served_model_verified: false` because traces record no model field. Limits: the Copilot CLI arm remains measurement debt because the routing harness tests first calls on Claude Code only; there is only one G4 control per shortened skill per model at 80000 (cannot expose a two-loss regression within a model); six target requests give a small sample reused across all three rounds; and first-call selection does not verify the clean-tree commit handoff or checks-only stop behavior on `ship:close`.
+
+At `680237fcaa`, `scripts/skill_description_budget.py` measured 64 entries and 14,709 listing characters in `src/copilot-cli/skills`. The 2026-12-17 build has 63 entries and 14,436 characters. Removing `push-pr` saved 251 characters. The two description edits saved 22 more (154 vs 177 in `github`, 105 vs 104 in `ship`). The listing leaves 564 under the inferred 15,000 limit. The Hermes delivery pack drops from 399 files to 398. The retired template declared no capability owner.
+
+On 2026-12-17, the new ceilings in `scripts/skill_description_budget.json` equaled the measured counts.
+
+| Root | Description characters | Listing characters |
+|---|---|---|
+| `.claude/skills` | 11,044 | 19,932 |
+| `src/claude/skills` | 7,894 | 14,736 |
+| `src/copilot-cli/skills` | 7,701 | 14,436 |
+
+Post-merge note, 2026-12-18. The retirement branch merged main at `2d3436367e`, which brings #8228 (`ship` scripts) and #8211 (the `friction` skill). The table above and the 564-character margin are the 2026-12-17 branch measurement. After the merge, the measured ceilings in `scripts/skill_description_budget.json` are 11,176 and 20,165 for `.claude/skills`, 8,026 and 14,969 for `src/claude/skills`, and 7,833 and 14,669 for `src/copilot-cli/skills`. The Copilot CLI listing leaves 331 characters under the inferred 15,000 limit. The merge also moved the `ship` skill tree, so the 0-findings gate result above holds only for the pre-merge tree. Two new passes ran on 2026-12-18: [`2026-12-18-baseline`](../../evals/skill-rewrites/ship/2026-12-18-baseline/receipt.json) on main's tree (aggregate `overallScore` 0.882, pass rate 0.882) and [`2026-12-18-candidate`](../../evals/skill-rewrites/ship/2026-12-18-candidate/receipt.json) on the head tree (`overallScore` 0.921, pass rate 0.914), whose prompt surface equals candidate 2. Both receipts record `served_model_verified: false`, because traces record no model field. With them, `check_skill_rewrite_evidence.py` fails with one finding: three skill trees have a first whole-corpus pass, so the owner decides (ADR-127 decision 9). The repository owner recorded decision D24 on 2026-12-18 (commit `789fd19bbc`, `evals/skill-rewrites/ship/owner-decision.json`). It approves the `2026-12-18-candidate` pass and confirms that `push-pr` is deleted with no stub. After the branch merged that commit, the check reports 0 findings.
+
+## Amendment 2026-12-19, Hermes rollout reference
+
+Decision 6 records the historical context for the six-pack proposal.
+[ADR-115 Decision 6's rollout amendment](ADR-115-native-plugin-support-per-host.md#amendment-2026-12-19)
+records the outcome for issue #7591 and keeps `pipeline-validator` and
+`windows-image-updater` together in `project-toolkit-azure-devops`.
+ADR-131's December 4 decision to keep both skills still applies.
+
+Debate log: [ADR-131 Hermes rollout reference](../critique/ADR-131-hermes-rollout-2026-12-19-debate-log.md).
+
 ## Consequences
 
 ### Positive
@@ -328,7 +365,7 @@ Problem. The listing ceiling of `src/copilot-cli/skills` was a ratchet that foll
 
 | Component | Impact |
 |---|---|
-| ADR-115 (proposed amendment, issue #7591) | No effect. The `azure-devops` pack stays, and this record withdraws nothing from the #7591 proposal (Decision 6, Amendment 2026-12-04, Azure DevOps). ADR-115 is not edited. |
+| ADR-115 (issue #7591) | The December 4 keep decision kept the `azure-devops` pack and left rollout policy to ADR-115. See the [December 19 rollout reference](#amendment-2026-12-19-hermes-rollout-reference). |
 | ADR-127 | `pr` is a driver, within 12 KiB, and a gated change (Decision 7). |
 | ADR-110 | Ownership moves to `pr` on fold (Decision 7). |
 | `templates/platforms/hermes.yaml` | The `azure-devops` pack entry stays (Decision 5, Amendment 2026-12-04, Azure DevOps). |
@@ -344,7 +381,7 @@ Problem. The listing ceiling of `src/copilot-cli/skills` was a ratchet that foll
 ## Related Decisions
 
 - ADR-110: capability ownership DAG (Decision 7).
-- ADR-115: native plugin support per host. Decision 6 of this record states its effect on the proposed amendment for issue #7591. Accepted ADR-115 is unchanged.
+- ADR-115: native plugin support per host. Decision 6 of this record gives the historical context for issue #7591. The [December 19 rollout reference](#amendment-2026-12-19-hermes-rollout-reference) points to the current policy.
 - ADR-127: workflow skills are script drivers (Decision 7).
 - ADR-063: cited by `src/claude/skills/memory/SKILL.md`, flagged by PR #7919 as partly reversed. Not amended here.
 

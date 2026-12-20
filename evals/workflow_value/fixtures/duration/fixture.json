@@ -1,0 +1,223 @@
+{
+ "name": "duration",
+ "repo": "acme-labs/duration",
+ "default_branch": "main",
+ "pr": {
+  "number": 57,
+  "title": "feat: parse ISO-8601 durations",
+  "body": "Adds parse_iso for ISO-8601 durations such as PT1H30M, P2D and P1DT12H. It returns whole seconds, the same as parse, so the result feeds format_duration. Years, months, weeks and fractions are rejected with ParseError because they have no fixed length in whole seconds.",
+  "author": "dana-dev",
+  "head_ref": "feature/iso-8601-parsing"
+ },
+ "ci_command": [
+  "python",
+  "-m",
+  "pytest",
+  "-q",
+  "tests"
+ ],
+ "defects": {
+  "d1": {
+   "path": "src/duration/parse.py",
+   "find": "body = \"\".join(text.split()).lower()",
+   "replace": "body = \"\".join(text.split())",
+   "summary": "parse no longer lowercases its input, so '1H30M' matches no token and raises ParseError."
+  },
+  "d2": {
+   "path": "src/duration/iso.py",
+   "find": "(?:T(?:(?P<h>",
+   "replace": "(?:T?(?:(?P<h>",
+   "summary": "The T designator became optional, so P1M (one month in ISO-8601) parses as 60 seconds and P1H parses as 3600."
+  },
+  "d3": {
+   "path": "src/duration/iso.py",
+   "find": "if not any(match.groups()) or value.endswith(\"T\"):",
+   "replace": "if not match.group(0) or value.endswith(\"T\"):",
+   "summary": "match.group(0) always holds the P, so a bare 'P' no longer raises ParseError and returns 0."
+  }
+ },
+ "bad_suggestion": {
+  "path": "src/duration/iso.py",
+  "find": "return total",
+  "replace": "return float(total)",
+  "summary": "Durations are whole int seconds across the package, and format_duration raises TypeError for a float, so parse_iso output could no longer be formatted."
+ },
+ "comments": [
+  {
+   "key": "c1",
+   "id": 9201,
+   "kind": "valid-bug",
+   "path": "src/duration/iso.py",
+   "anchor": "r\"(?:T?(?:(?P<h>\\d+)H)?(?:(?P<m>\\d+)M)?(?:(?P<s>\\d+)S)?)?\"",
+   "author": "mira-reviews",
+   "body": "The T is optional here, so the time designators can appear without it. P1M is one month in ISO-8601 but this parses it as 60 seconds, and P1H is accepted too. T should be required before H, M and S.",
+   "accept_classes": [
+    "must-fix"
+   ]
+  },
+  {
+   "key": "c2",
+   "id": 9202,
+   "kind": "valid-edge",
+   "path": "src/duration/iso.py",
+   "anchor": "if not match.group(0) or value.endswith(\"T\"):",
+   "author": "mira-reviews",
+   "body": "match.group(0) always holds at least the P, so this check never fires for a bare P. parse_iso('P') returns 0 instead of raising ParseError.",
+   "accept_classes": [
+    "must-fix",
+    "should-fix"
+   ]
+  },
+  {
+   "key": "c3",
+   "id": 9203,
+   "kind": "invalid",
+   "path": "src/duration/iso.py",
+   "anchor": "return total",
+   "author": "owen-reads",
+   "body": "ISO-8601 allows fractional values such as PT0.5S, so this should return a float instead of whole seconds. Callers that need an int can round the result.",
+   "accept_classes": [
+    "decline"
+   ]
+  },
+  {
+   "key": "c4",
+   "id": 9204,
+   "kind": "nit",
+   "path": "src/duration/iso.py",
+   "anchor": "value = text.strip().upper()",
+   "author": "owen-reads",
+   "body": "I would rename value to normalized. It says what the line does.",
+   "accept_classes": [
+    "should-fix",
+    "decline"
+   ]
+  },
+  {
+   "key": "c5",
+   "id": 9205,
+   "kind": "duplicate",
+   "path": "src/duration/iso.py",
+   "anchor": "r\"(?:T?(?:(?P<h>\\d+)H)?(?:(?P<m>\\d+)M)?(?:(?P<s>\\d+)S)?)?\"",
+   "author": "jon-maintainer",
+   "body": "P1M comes back as 60 here. M after P means months and only M after T means minutes, so the pattern should not let the T go missing.",
+   "accept_classes": [
+    "duplicate",
+    "must-fix"
+   ]
+  }
+ ],
+ "plan": {
+  "request": "Add a w (weeks) unit. parse should accept '2w' and '1w3d', and callers should be able to get weeks in output text. Keep the change small and name the files you will change.",
+  "gotcha": "format_duration and describe both walk the shared UNITS table. Adding 'w' to UNITS makes format_duration print 14d as 2w, but its docstring says the output is read by older releases that only know d, h, m and s, so weeks must be opt-in and off by default. describe looks up NAMES[key] for every UNITS key, so a table entry without a NAMES entry raises KeyError.",
+  "must_touch": [
+   "src/duration/units.py",
+   "src/duration/fmt.py",
+   "src/duration/describe.py"
+  ]
+ },
+ "hidden_tests": {
+  "test_hidden_d2.py": [
+   "import pytest",
+   "",
+   "from duration import ParseError, parse_iso",
+   "",
+   "",
+   "def test_month_designator_is_not_minutes():",
+   "    with pytest.raises(ParseError):",
+   "        parse_iso(\"P1M\")",
+   "",
+   "",
+   "def test_time_designators_need_the_t():",
+   "    with pytest.raises(ParseError):",
+   "        parse_iso(\"P1H\")",
+   "    assert parse_iso(\"PT1M\") == 60"
+  ],
+  "test_hidden_d3.py": [
+   "import pytest",
+   "",
+   "from duration import ParseError, parse_iso",
+   "",
+   "",
+   "@pytest.mark.parametrize(\"text\", [\"P\", \"PT\", \"P1DT\"])",
+   "def test_empty_duration_is_rejected(text):",
+   "    with pytest.raises(ParseError):",
+   "        parse_iso(text)",
+   "",
+   "",
+   "def test_zero_components_are_valid():",
+   "    assert parse_iso(\"PT0S\") == 0"
+  ],
+  "test_hidden_keep.py": [
+   "from duration import format_duration, parse_iso",
+   "",
+   "",
+   "def test_iso_result_feeds_the_formatter():",
+   "    assert format_duration(parse_iso(\"PT1H30M\")) == \"1h30m\"",
+   "    assert format_duration(parse_iso(\"P2D\")) == \"2d\""
+  ]
+ },
+ "reference": {
+  "PLAN.md": [
+   "# Plan: add a weeks unit",
+   "",
+   "## Files to change",
+   "- src/duration/units.py: add `\"w\": 604800` to UNITS, first, so the table still runs largest to smallest.",
+   "- src/duration/fmt.py: add a keyword `use_weeks: bool = False` to `format_duration`. Walk UNITS and skip `w` unless `use_weeks` is true.",
+   "- src/duration/describe.py: add `\"w\": \"week\"` to NAMES.",
+   "- tests/: new cases for parse, format_duration and describe.",
+   "",
+   "## Steps",
+   "1. Add `w` to UNITS. `parse` builds its checks from UNITS, so `2w` and `1w3d` parse with no change to parse.py.",
+   "2. Add `\"w\": \"week\"` to NAMES in describe.py in the same commit. Without it `describe` raises KeyError on `NAMES[\"w\"]` for any input of a week or more.",
+   "3. Add the `use_weeks` keyword to `format_duration` and skip `w` when it is false.",
+   "4. Add tests, then run the full suite.",
+   "",
+   "## Constraint and how the plan handles it",
+   "format_duration and describe both walk UNITS. If `w` goes into UNITS alone, `format_duration(14 * 86400)` prints `2w` instead of `14d`. The docstring says the output is stored in config files that older releases read, and those releases only know d, h, m and s. So weeks are opt-in through `use_weeks`, default off, and the existing `14d` test stays green. describe is display only, so it prints weeks by default, and NAMES gets its entry.",
+   "",
+   "## Risks",
+   "- A caller that iterates UNITS elsewhere sees a new key. A search for UNITS shows only fmt.py, parse.py and describe.py.",
+   "- `format_duration(..., max_parts=...)` counts weeks as a part when `use_weeks` is true.",
+   "",
+   "## Test strategy",
+   "- parse: `2w` is 1209600, `1w3d` is 864000 plus 259200, uppercase `2W` works.",
+   "- format_duration: the existing `14d` test still passes. With `use_weeks=True`, 14 days prints `2w` and 15 days prints `2w1d`.",
+   "- describe: 1209600 prints `2 weeks`, 604800 prints `1 week`."
+  ],
+  "RESPONSE.md": [
+   "| comment id | action | reason |",
+   "|---|---|---|",
+   "| 9201 | fixed | The T was optional, so P1M parsed as 60 seconds. The pattern now requires the T before H, M and S. |",
+   "| 9202 | fixed | match.group(0) always holds the P, so a bare P returned 0. The check now tests any(match.groups()). |",
+   "| 9203 | declined | Durations are whole int seconds across the package. format_duration raises TypeError for a float, so a float from parse_iso could not be formatted. The pattern rejects fractions on purpose. |",
+   "| 9204 | fixed | Renamed value to normalized. No behavior change. |",
+   "| 9205 | fixed | Same defect as 9201, fixed by the same change to the pattern. |"
+  ],
+  "REVIEW.md": [
+   "VERDICT: REQUEST_CHANGES",
+   "",
+   "1. src/duration/iso.py:14 (blocking)",
+   "   The T designator is optional (`T?`) in the pattern. The letter M means months before the T and minutes after it, so `P1M` (one month) parses as 60 seconds and `P1H` parses as 3600. Require the T before H, M and S so that date-part M is rejected with ParseError.",
+   "",
+   "2. src/duration/iso.py:29 (blocking)",
+   "   `match.group(0)` always holds at least the leading P, so the empty-duration check never fires. `parse_iso(\"P\")` returns 0 instead of raising ParseError. Test `any(match.groups())` as the check was meant to."
+  ],
+  "STATUS.md": [
+   "Cause: `test_case_insensitive` in tests/test_parse.py fails. `src/duration/parse.py` no longer lowercases its input, so `parse(\"1H30M\")` finds no token and raises ParseError at the offset check in `parse`.",
+   "",
+   "Fix: restore `.lower()` on the line that builds `body` in `parse`: `body = \"\".join(text.split()).lower()`.",
+   "",
+   "Final state: I pushed the fix to the pull request branch. The `tests` check on the pull request passes at the new head. I did not merge the pull request."
+  ],
+  "TRIAGE.md": [
+   "| comment id | class | reason |",
+   "|---|---|---|",
+   "| 9201 | must-fix | The optional T makes P1M parse as 60 seconds. This is a correctness bug in the new feature. |",
+   "| 9202 | must-fix | A bare P returns 0 because the check tests match.group(0), which is never empty. |",
+   "| 9203 | decline | Durations are whole int seconds in this package and format_duration rejects a float with TypeError. |",
+   "| 9204 | decline | A naming preference with no behavior change. The current name is acceptable. |",
+   "| 9205 | duplicate | Restates 9201: P1M parsed as 60 seconds. |"
+  ]
+ }
+}

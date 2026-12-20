@@ -24,7 +24,7 @@ Asserted here (issue #5687, ADR-107 migration step M2):
 
 Pilot inputs, because one skill cannot exercise both invariants:
 
-* ``push-pr`` for invariant 6. Whether Copilot CLI honors argument-scoped
+* ``ship`` for invariant 6. Whether Copilot CLI honors argument-scoped
   ``allowed-tools`` entries is the subject of #5691 and is not decided here.
   This check only proves the projection did not change the entries.
 * ``security-scan`` for invariant 8, with exit codes 0, 1, and 10.
@@ -78,7 +78,7 @@ class Pilot:
 
 
 PILOTS: tuple[Pilot, ...] = (
-    Pilot("push-pr", INVARIANT_TOOLS),
+    Pilot("ship", INVARIANT_TOOLS),
     Pilot("security-scan", INVARIANT_EXIT_CODES),
 )
 

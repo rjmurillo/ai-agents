@@ -12,6 +12,10 @@ Goal: state one fix hypothesis for one finding, before any change.
    which direction, and the regression it can cause.
 4. Before you change existing code or a constraint, run `chestertons-fence` on it.
 
+The path gate allows `.project-toolkit/factory/director.md` as the sole
+exception to the protected factory tree. Evaluate a director charter
+hypothesis through the same hypothesis, candidate, and eval steps.
+
 Exit: if the cause is outside every fix target, or the fix needs a protected
 path from `protected_paths`, mark the finding attempted as below. Its one
 comment, posted only after the claim check passes, carries the reason (history only). Stop work on this finding. Take

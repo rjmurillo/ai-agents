@@ -166,7 +166,7 @@ The [marketplace install](#fastest-start) already includes `business-strategy`.
 
 ## GitHub MCP prerequisite
 
-The `github` and `pr` skills and agents such as `analyst` and `failure-analyst`
+The `github` and `pr` skills and agents such as `analyst`, `failure-analyst` and `failure-mode-judge`
 use `mcp__github__*` tools. The plugin does not provide the server behind them. Claude Code has no
 built-in `github` MCP server, and this repository's `.mcp.json` registers only
 `serena` and `deepwiki`.
@@ -189,7 +189,7 @@ claude mcp add --scope user --transport http github \
   --header "Authorization: Bearer $GITHUB_PAT"
 ```
 
-For `failure-analyst`, the [default toolsets](https://github.com/github/github-mcp-server/blob/v2.3.0/README.md#default-toolset)
+For `failure-analyst` and `failure-mode-judge`, the [default toolsets](https://github.com/github/github-mcp-server/blob/v2.3.0/README.md#default-toolset)
 omit Actions. Add `--header "X-MCP-Toolsets: default,actions"` and
 `--header "X-MCP-Readonly: true"` to the command above for a read-only setup.
 Grant the token read access to Actions and Contents on the selected repository.
@@ -242,15 +242,22 @@ and the [plugin manifest fields](https://code.claude.com/docs/en/plugins/manifes
 
 ### Lean profile (opt-in)
 
-The lean profile is for evaluations and for users who start skills by name.
+The full plugin is the default install (ADR-064, amendment 2026-12-15). The
+lean profile is for evaluations and for users who start each skill by name.
+Read the limit below before you install it: in the measured runs of the lean
+profile, Claude Code refused most of the `Skill` calls that one skill made to
+start another. The refusal is not certain, and the counts are below.
+
 The full plugin lists every skill and every agent to the model on each
-request. On 2026-12-07 (Claude Code 2.1.339, `claude-sonnet-5-5`) the full
-plugin added 9,061 prompt tokens to each request: about 6,760 from the 87
-skill entries and about 2,290 from the 19 agent entries. The lean profile is a
-local copy of the plugin in which every skill sets
-`disable-model-invocation: true`. Claude Code then leaves the skills out of the
-model's listing. The same measure gave 2,301 added tokens per request, all
-from the 19 agent entries.
+request. At `9855c58d7d` (2026-12-15, Claude Code 2.1.346,
+`claude-sonnet-5-5`, median of 3 runs) the full plugin added 6,389 prompt
+tokens to each request. The lean profile is a local copy of the plugin in
+which every skill sets `disable-model-invocation: true`. Claude Code then
+leaves the skills out of the model's listing. The same measure gave 2,437
+added tokens per request. So the skill entries add about 3,952 of the 6,389
+tokens, and the rest of the plugin, which includes the agent entries, adds
+the other 2,437. No run measured the agent entries alone.
+At `9855c58d7d` (2026-12-15) the plugin holds 65 skills and 20 agents.
 
 The build script is in this repository and is not part of the installed
 plugin. Run these commands from the root of a clone of this repository, with
@@ -268,17 +275,41 @@ Each command runs only when the one before it exits 0. The build exits 2 when
 What changes:
 
 - Every skill stays installed. You start a skill with `/project-toolkit:<skill>`.
-- Claude Code refuses every `Skill` tool call for a toolkit skill. Some steps
-  start another skill that way, so in the lean profile you start those skills
-  yourself. Examples: the `ship` security check (`security-scan`), the `build`
+- Expect Claude Code to refuse a `Skill` tool call for a toolkit skill when
+  your message does not hold the slash name of that skill. The measured runs
+  are below. Some steps start another skill that way, so in the lean profile
+  you start those skills yourself.
+  Examples: the `ship` security check (`security-scan`), the `build`
   `pre-mortem` and `test` steps and its exit gates (`code-qualities-assessment`,
   `review`, `technical-writing`, `orphan-ref-validator`), the `spec` steps that start
   `adr-generator` and then `adr-review`, the `review` local axes, and the
-  `architect` agent step that starts `adr-review`. The list comes from
-  `grep -rl 'Skill(skill=' src/claude`, which finds 15 files; the full list is
-  in the design report. In a direct test, the model reported the
-  refusal and named the command to type. A refusal in the middle of a longer
-  skill was not tested.
+  `architect` agent step that starts `adr-review`.
+- The list comes from `grep -rl 'Skill(skill=' src/claude`.
+  At `9855c58d7d` (2026-12-15) it finds 11 files. 9 of them hold a call step and 2 hold the
+  string only in a comment. The call steps name 25 skills.
+- The refusal tells the model not to do the work another way. No run measured
+  what the model does after a refusal. The text for `security-scan` on
+  Claude Code 2.1.346 (2026-12-15), with `[...]` in place of each long dash in
+  the host text:
+
+  ```text
+  Skill project-toolkit:security-scan cannot be used with Skill tool due to
+  disable-model-invocation. Ask the user to run /project-toolkit:security-scan
+  themselves [...] it cannot be invoked via the Skill tool. Do not replicate
+  this skill's workflow by other means [...] it is reserved for explicit user
+  invocation.
+  ```
+
+- The same refusal comes in the middle of a longer skill. In one
+  `/project-toolkit:test` run on 2026-12-15, on a lean copy built from
+  `e5aa2497f9` (2026-12-14), the model made 6 `Skill` calls and Claude Code
+  refused all 6. In one other run on 2026-12-15 the user's message held
+  `/project-toolkit:security-scan`, and Claude Code accepted the `Skill` call
+  for that skill. In a third run the message held `project-toolkit:security-scan`
+  with no leading slash, and Claude Code refused the call.
+- The refusal is not certain. The two runs of the workflow value harness (W2, PR 8146, open and not merged on 2026-12-18, head `ba2e25bb6e` of 2026-12-15) report 14 of 15 and 5 of 6 such calls refused on the lean arm, and 1 accepted in each run.
+  The cause of the accepted call is not known for either run.
+  In run 2 the lean `test` runs made no `Skill` call, and 2 of the 3 runs opened a skill file directly (`dx-review` in both, `orphan-ref-validator` in one), at the same head `ba2e25bb6e` (2026-12-15). The refusal counts do not cover a direct file read.
 - A step that needs a refused skill is not done until that skill runs. For
   `build`, the task stays incomplete until each exit gate passes. Start each
   refused skill yourself in the same session, then ask Claude to continue
@@ -309,7 +340,10 @@ the timestamped backup folder. The build also exits 2 when
 `~/ai-agents-lean.new` is not empty, for example after an earlier build that
 was not moved into place. Move that folder aside before you try again. Then
 restart Claude Code. Evidence:
-`evals/reports/lean-profile-cost-parity-2026-12-07/design.md`.
+`evals/reports/packaging-options-2026-12-15/report.md` for the numbers and the
+refusal above, and
+`evals/reports/lean-profile-cost-parity-2026-12-07/design.md` for the design
+of the lean profile.
 
 Run one refresh at a time, from the build to the last `claude plugin update`.
 A second refresh that starts before the first one ends can move

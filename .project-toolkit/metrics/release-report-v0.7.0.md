@@ -223,6 +223,33 @@ Claude Code 2.1.346, headless, model `claude-sonnet-5-5`, one run per change.
 - Labels, per-run records, and the method are in `review-calibration-v0.7.0/` and
   `failclosed-verification-v0.7.0/review-calibration.md`.
 
+## Default install: prompt overhead per request
+
+Owner decision D5 on 2026-12-15 keeps the full `project-toolkit` plugin as the default
+install (ADR-064, amendment 2026-12-15). This section records what that install adds to
+each Claude Code request.
+
+| Configuration | Prompt tokens per request | Added by the plugin |
+|---|---|---|
+| No plugin | 16,979 | 0 |
+| Default install, full plugin, 65 skills and 20 agents listed at `9855c58d7d` (2026-12-15) | 23,368 | +6,389 |
+| Opt-in lean profile, for comparison | 19,416 | +2,437 |
+
+- Commit and date: plugin tree `src/claude` at `9855c58d7d` (2026-12-15), read from `git archive`. Runs of 2026-12-15.
+- Host and model: Claude Code 2.1.346, `claude-sonnet-5-5`, effort `high`. Every run served that model.
+- Method: one request per run with the prompt "Reply with the single word OK." and
+  `--max-turns 1`. Each run had a new home folder, a new `CLAUDE_CONFIG_DIR`, no MCP
+  servers, and a bubblewrap jail. The plugin loaded through `--plugin-dir`.
+- Measure: input tokens plus cache-read tokens plus cache-creation tokens, summed over
+  `modelUsage` of the result event. Each number is the median of 3 runs. The 3 runs of
+  each configuration differ by at most 2 tokens.
+- The same method on 2026-12-15 at `e5aa2497f9` (2026-12-14) gave +6,388 for the full plugin, and
+  W2 run 1 and run 2 each report +6,398 (PR 8146 at head `ba2e25bb6e`, 2026-12-15; open and not merged on 2026-12-18, so not on `main`).
+- Not measured: Copilot CLI and Codex. No Copilot session ran, by owner ruling.
+- Open after this measure: the ADR-064 amendment of 2026-12-15 keeps this overhead for v0.7.0. It sets no rule for a tie in W2 run 2, and the run 2 on the PR 8146 branch (head `ba2e25bb6e`, 2026-12-15, not merged) reads a tie. Its condition to reopen the hybrid has no owner, threshold, or date.
+- Chain step of `review`: not exercised. `review` made 0 `Skill` calls in 4 runs on the default install at `9855c58d7d` (2026-12-15). Stage 1 stopped 2 of those runs, and the other 2 started the gate scripts through `Bash`. The chain probes accepted each `Skill` call of `build`, `test`, and `ship` (1 run each at `9855c58d7d`, 2026-12-15). The `review` step stays an open gap of this workstream.
+- Rows and method detail: `evals/reports/packaging-options-2026-12-15/report.md`.
+
 ## Not done, not run
 
 - No git tag and no GitHub release exist for v0.7.0. Creating them is a separate owner call

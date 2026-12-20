@@ -48,6 +48,116 @@ refuses a verdict whose label is not in the table or whose `score` differs from
 its label's score. The label's score decides pass or fail. A verdict below the
 passing score becomes a finding that carries the score and the reason.
 
+## Factory director source
+
+During each judge cycle, read the live factory director schedule and its bound
+thread. Use T3 history to inspect director runs completed inside the same scan
+window. Count distinct completed runs in the window and verify the affected
+runs and failed operations from the linked cycle receipts and their tool
+outcomes. Skip mocked runs. Record the director source as unavailable when
+the task has no thread yet or when the window cannot be read completely.
+
+File verified recurring director friction using the [friction skill's
+`file_issue.py` gate](../../../.agents/skills/friction/SKILL.md). Use schema v1
+with source `t3:factory-director`, `failed_runs` and `total_runs`, links or run
+IDs for evidence, and a measured unit the loop recognizes such as
+`failed_tool_calls` or `iteration_cycles_events`. Use the fix target
+`factory definition: .project-toolkit/factory/director.md` when the evidence
+points to the charter. Search open friction issues for the same mechanism
+before filing. Keep a stable `friction-key` of `director:<mechanism>` for
+that mechanism across scans. Apply the standard milestone and measured-priority rules.
+Skip findings without verified cost. Never count an intentional observe-only
+cycle or an outage policy working as written as a failure.
+
+For a director fix that merged, post evidence to its original friction issue
+when a complete scan covers director runs after the merge. Include the key,
+post-merge UTC window, director mode and action, `failed_runs`, `total_runs`,
+and the T3 receipt links. Use the same mode and action and at least as many
+opportunities for that action as the original finding.
+Explicitly record a verified zero when warranted. An incomplete window or
+zero total runs leaves the fix waiting for evidence.
+
+## Issue format
+
+Every issue the judge files follows friction schema v1. The `friction` skill
+(`src/claude/skills/friction/SKILL.md`) is the canonical schema, and its
+`validate_issue.py` is the canonical check. This section lists only what the
+judge adds. Do not copy the schema here.
+
+- **Cost lines.** Each line in `## Measured cost` reads
+  `- <value> <unit> (measured, <first_seen> to <last_seen>)`, and the tokens
+  line has the same form. The unit names are unchanged.
+- **Run rate.** `## Evidence` starts with `failed_runs`, `total_runs`, and
+  `failure_rate: N/M (P%)`, where P is `round(100*N/M)` with halves rounded up.
+  The other counts follow, then `Record ids`. A daily workflow that fails 7 of
+  7 runs reads `7/7 (100%)`. Each source defines the two counts:
+
+  | Source | `failed_runs` | `total_runs` |
+  |---|---|---|
+  | Actions | the failed runs of the workflow | the completed runs of that workflow in the window |
+  | Hub error cluster | the failed requests in the cluster | all hub requests in the window to the same provider (all requests when no provider accepted them) |
+  | Hub failover | the retried requests | the requests in the window to that provider |
+  | Hub spend anomaly | the anomalous sessions | the sessions in the window for that client |
+  | Transcripts | the sessions that show the failure | the sessions the scan read in the window |
+  | Scorer | the sessions that show the pattern | the distinct sessions that scorer judged this cycle |
+
+  The hub reader runs two extra queries per scan: the request count per
+  provider in the window, and the session count per client when spend
+  outliers exist. It reads them after the error, failover, and spend queries,
+  because ingestion only adds rows, so a later total is never below an earlier
+  count. They use the same timeout and the same redaction as the other hub
+  queries. A failed hub query makes the whole hub source unavailable for that
+  cycle, and the next cycle reads the window again. When a total is 0 or unknown, the judge does not
+  invent one. The finding is refused at collect time, `scan` exits 1, and the
+  error names the finding key.
+- **Fix target.** `## Fix target` follows `## Suspected root cause`, as
+  `<target>: <detail>`. The map lives in `scripts/friction_judge/fix_target.py`:
+
+  | Finding | Target | Detail |
+  |---|---|---|
+  | Hub error cluster | `environment and runner config` | provider and status |
+  | Hub failover, hub spend anomaly | `model routing` | provider, or client |
+  | Actions | `codebase` | workflow path |
+  | Transcripts, `agent-requirements` | `AGENTS.md and rules` | tool name |
+  | Transcripts, `agent-tool` | `codebase` | tool name |
+  | Scorer, `agent-prior-run` | `skill files` | stage |
+  | Scorer, `agent-requirements` | `AGENTS.md and rules` | stage |
+  | Scorer, `agent-tool` | `codebase` | stage |
+  | Scorer, `model-provider` | `model routing` | stage |
+- **No state in the body.** The body carries no blocker and no state word, in
+  prose or in an HTML comment. The one comment is the identity line
+  `<!-- friction-key: ... -->`. An HTML comment opener in finding text (for
+  example, a hub error page) is written as `&lt;!--`.
+- **Scorer text is quoted.** A scorer finding's root cause is a model's text, so
+  the body renders it as a Markdown blockquote (`> ` before every line). A line
+  of it that starts with `Blocked by #12` then does not read as a recorded
+  blocker, and one such line cannot stall the filing gate. The verdict fields
+  stay on one line each. The validator is unchanged.
+
+## Filing gate
+
+`file` renders every body that it would create, then runs the friction skill's
+`validate` on each one before the first create. It runs the same check on a dry
+run. When any body fails, the judge creates nothing, writes an incomplete
+`filing.json`, and exits 1. The error lists each finding key with its errors.
+A finding that is a duplicate or a held possible duplicate has no body to
+check. Each issue gets the labels that the validator returns: `friction`, and
+`friction:unmeasured` when its cost is unmeasured.
+
+The abort issue follows the same schema in its unmeasured form: `cost:
+unmeasured` with a Reason and a Closing measurement, and `unmeasured` run
+counts. It carries `friction` and `friction:unmeasured`. The judge finds an
+open abort issue by the `friction` label and the `judge:abort` key, as before.
+The improvement loop skips the issue because its cost is unmeasured, so the loop
+does not try to fix a stopped judge. Its fix target is `factory definition` when
+the scan cost exceeded the friction it found, and `environment and runner config`
+when a source was unreachable. Recovery is unchanged.
+
+`findings.json` carries `schema_version` 2: each finding stores `fix_detail`,
+and its `counts` always hold `failed_runs` and `total_runs`. `ingest`, `file`,
+and `record` refuse a file with another version (exit 2). Run `scan` again in a
+new run directory.
+
 ## State
 
 The judge keeps no state on the host that runs it.
@@ -153,6 +263,10 @@ RUN=$(mktemp -d)
 STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 uv run --frozen python -m scripts.friction_judge scan --run-dir "$RUN"
 ```
+
+Scan the [factory director source](#factory-director-source) over this window
+and include its availability and findings in the cycle receipt. Continue
+scoring and filing the other sources when the director source is unavailable.
 
 For each row in `$RUN/samples.json`, the runner starts one judge agent on the
 row's `model`, gives it only the rubric file and the condensed session file,

@@ -1,4 +1,4 @@
-"""`_unbound` and `_trust_unbound` read tracked paths with `git ls-files -z`.
+"""The agent and trust layout checks read tracked paths with `git ls-files -z`.
 
 Non-ASCII paths stay unquoted, and the `_trust` tree is bound to its allowed layout. The grant
 checks live in `test_skill_rewrite_trust_grants.py`; one test here runs the committed tree through
@@ -18,6 +18,7 @@ from tests.validation.skill_rewrite_helpers import (
     _VALIDATION,
     TRUST_PROBE,
     TRUST_PROMPT,
+    VERDICT_PROMPT,
     commit,
     git,
     write,
@@ -45,7 +46,7 @@ def bare(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def repo(bare: Path) -> Path:
-    write(bare, "evals/agents/qa/verdict-S1/prompt.md", "prompt qa")
+    write(bare, "evals/agents/qa/verdict-S1/prompt.md", VERDICT_PROMPT)
     write(bare, f"{TRUST}/cases/oracle/prompt.md", TRUST_PROMPT)
     commit(bare, "cases")
     return bare
@@ -68,8 +69,8 @@ def _body(rel: str) -> str:
     """
     if rel == PROBE:
         return TRUST_PROBE
-    if rel.startswith(f"{TRUST}/cases/") and rel.endswith("/prompt.md"):
-        return TRUST_PROMPT
+    if rel.endswith("/prompt.md"):
+        return TRUST_PROMPT if rel.startswith(f"{TRUST}/") else VERDICT_PROMPT
     return "x"
 
 
@@ -97,6 +98,12 @@ def test_a_legitimate_non_ascii_case_path_is_not_refused(repo: Path) -> None:
         "evals/agents/qa/verdict-S\u00e9/graders/caf\u00e9.md",
     ]
     _expect_clean(_commit_then_refuse(repo, files, "qa"), "refused a legitimate non-ASCII case")
+
+
+def test_a_verdict_grader_named_prompt_is_not_checked_as_a_case(repo: Path) -> None:
+    write(repo, "evals/agents/qa/verdict-S1/graders/prompt.md", '---\ntype: "regex"\n---\n')
+    commit(repo, "add grader named prompt")
+    _expect_clean(_reason(repo, "qa", trust=False), "refused a grader named prompt")
 
 
 def test_a_non_ascii_trust_file_is_refused_unquoted(repo: Path) -> None:

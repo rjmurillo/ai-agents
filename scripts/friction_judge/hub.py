@@ -14,11 +14,21 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, TypeAlias
 
 from scripts.failure_classifier import redact_text
 from scripts.friction_judge.findings import Cost, Finding, scrub_home, slug
+from scripts.friction_judge.hub_sql import (
+    CLIENT_SESSIONS_SQL,
+    ERROR_SQL,
+    FAILOVER_SQL,
+    MEDIAN_SQL,
+    OUTLIER_SQL,
+    PER_SESSION_SQL,
+    PROVIDER_TOTALS_SQL,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -162,163 +172,329 @@ def _iso(value: str) -> str:
 
 Query: TypeAlias = "Callable[[str], list[HubRow]]"
 
-_ERROR_SQL = """
-    SELECT client_status, status, provider,
-      replaceRegexpAll(lower(trimBoth(splitByChar('(', msg)[1])), '[0-9]+', '#') AS msg_class,
-      any(msg) AS sample, count() AS n, uniqExact(session_id) AS sessions,
-      countIf(attempts = 0) AS never_sent,
-      toString(min(ts)) AS first, toString(max(ts)) AS last,
-      groupUniqArray(10)(session_id) AS ids, groupUniqArray(5)(requested_model) AS models
-    FROM (
-      SELECT client_status, status, provider, attempts, session_id, requested_model, ts,
-        extract(substring(raw, greatest(1, length(raw) - 4000)),
-                '"message":"([^"]{0,400})') AS msg
-      FROM hub.requests WHERE is_error = 1 AND {window}
-    )
-    GROUP BY client_status, status, provider, msg_class
-    HAVING n >= {min_count}
-    ORDER BY n DESC LIMIT 50"""
-
-_FAILOVER_SQL = """
-    SELECT provider, count() AS n, sum(attempts - 1) AS retries, uniqExact(session_id) AS sessions,
-      toString(min(ts)) AS first, toString(max(ts)) AS last, groupUniqArray(10)(session_id) AS ids
-    FROM hub.requests_meta WHERE attempts > 1 AND {window}
-    GROUP BY provider HAVING retries >= {min_retries} ORDER BY retries DESC"""
-
-_PER_SESSION_SQL = (
-    "SELECT session_id, any(user_agent) AS ua, count() AS req, sum({total_tokens}) AS t, "
-    "min(ts) AS s, max(ts) AS e FROM hub.requests_meta "
-    "WHERE session_id != '' AND {window} GROUP BY session_id"
-)
-_MEDIAN_SQL = "SELECT median(t) AS m, count() AS n FROM ({per_session}) AS per_session"
-_OUTLIER_SQL = (
-    "SELECT session_id, ua, req, t, toString(s) AS first, toString(e) AS last "
-    "FROM ({per_session}) AS per_session "
-    "WHERE t > {floor} ORDER BY t DESC LIMIT 100"
-)
+# A finding is rated over the table its counts come from. The error counts read
+# ``hub.requests``. The failover counts read ``hub.requests_meta``. A total from the
+# other table can sit below the count it bounds, and the finding is then refused.
+ERROR_TABLE = "hub.requests"
+FAILOVER_TABLE = "hub.requests_meta"
+_TOTALS_TABLES = (ERROR_TABLE, FAILOVER_TABLE)
 
 
-def error_findings(query: Query, start: str, end: str, min_count: int) -> list[Finding]:
+def provider_totals(query: Query, start: str, end: str, table: str) -> Counter[str]:
+    """Count the requests in ``table`` in the window for each provider.
+
+    The raw provider name is the key, before any cleaning. A request that no
+    provider accepted has the provider ``""``. ``table`` is ``ERROR_TABLE`` for
+    the error clusters and ``FAILOVER_TABLE`` for the failover findings.
+
+    Returns:
+        Request count by provider. A provider the query did not return counts 0.
+
+    Raises:
+        ValueError: ``table`` is neither of the two request tables.
+    """
+    if table not in _TOTALS_TABLES:
+        message = f"unknown totals table: {table!r}"
+        raise ValueError(message)
+    sql = _bind(PROVIDER_TOTALS_SQL, table=table, window=_window(start, end))
+    totals: Counter[str] = Counter()
+    for row in query(sql):
+        totals[row["provider"] or ""] += int(row["n"])
+    return totals
+
+
+def _requests_to(totals: Mapping[str, int], provider: str) -> int:
+    # Requests to ``provider`` in the window. No provider means every request in the window.
+    # 0 when the provider is absent: the finding then refuses, since no total is known.
+    return Counter(totals)[provider] if provider else sum(totals.values())
+
+
+def _requests_to_any(totals: Mapping[str, int], providers: set[str]) -> int:
+    # Requests to any of ``providers``, each request counted once. No provider already
+    # means every request in the window, so a named provider beside it adds nothing.
+    if "" in providers:
+        return _requests_to(totals, "")
+    return sum(_requests_to(totals, name) for name in providers)
+
+
+def _client(user_agent: str | None) -> str:
+    return _clean((user_agent or "unknown").split("/")[0].strip())
+
+
+def error_rows(query: Query, start: str, end: str, min_count: int) -> list[HubRow]:
     """Cluster failed requests by client status, provider, and error class.
 
-    Returns:
-        One finding per cluster of at least ``min_count`` failed requests.
-    """
-    sql = _bind(_ERROR_SQL, window=_window(start, end), min_count=int(min_count))
-    findings = []
-    for row in query(sql):
-        provider = _clean(row["provider"] or "none")
-        msg_class = _clean(row["msg_class"] or f"status-{row['status']}")
-        key = f"hub:error:{row['client_status']}:{slug(provider, 16)}:{slug(msg_class, 40)}"
-        sample = redact_text(row["sample"] or "")[:400]
-        never = int(row["never_sent"])
-        models = ", ".join(sorted(m for m in row["models"] if m)) or "none recorded"
-        who = "requests no provider accepted" if provider == "none" else f"{provider} requests"
-        findings.append(
-            Finding(
-                key=key,
-                friction_class="model-provider",
-                title=f"hub returns {row['client_status']} for {who}: {msg_class[:80]}",
-                source="hub",
-                cost=Cost(unit="failed_requests", value=int(row["n"])),
-                root_cause=(
-                    f"The hub answered {row['client_status']} (upstream status {row['status']}). "
-                    f"{never} of {row['n']} requests never reached a provider (attempts = 0). "
-                    f"Requested models: {models}. Representative error: `{sample}`"
-                ),
-                counts={
-                    "failed_requests": int(row["n"]),
-                    "sessions": int(row["sessions"]),
-                    "never_sent": never,
-                },
-                first_seen=_iso(row["first"]),
-                last_seen=_iso(row["last"]),
-                ids=[i for i in row["ids"] if i],
-                search_terms=[msg_class[:60]],
-            )
-        )
-    return findings
-
-
-def failover_findings(query: Query, start: str, end: str, min_retries: int) -> list[Finding]:
-    """Requests the hub had to retry on another attempt, per provider.
+    Read these before ``provider_totals``: a total read later is never below a count read earlier.
 
     Returns:
-        One finding per provider with at least ``min_retries`` retries.
+        One row per cluster of at least ``min_count`` failed requests.
     """
-    sql = _bind(_FAILOVER_SQL, window=_window(start, end), min_retries=int(min_retries))
+    return query(_bind(ERROR_SQL, window=_window(start, end), min_count=int(min_count)))
+
+
+def _statuses(rows: list[HubRow]) -> list[str]:
+    # The upstream statuses of the clusters, as text, in numeric order.
+    return [str(n) for n in sorted({int(s) for row in rows for s in row["statuses"]})]
+
+
+def _error_key(row: HubRow) -> str:
+    provider = _clean(row["provider"] or "none")
+    statuses = _statuses([row])
+    msg_class = _clean(row["msg_class"] or "status-" + "-".join(statuses))
+    return f"hub:error:{row['client_status']}:{slug(provider, 16)}:{slug(msg_class, 40)}"
+
+
+def _distinct(values: list[str], limit: int) -> list[str]:
+    return list(dict.fromkeys(v for v in values if v))[:limit]
+
+
+def _error_finding(key: str, members: list[HubRow], totals: Mapping[str, int]) -> Finding:
+    # The members share one key. SQL groups differ by case, punctuation, or a class past
+    # the 40 character slug, so they merge here and their counts add. Sessions add as an
+    # upper bound: the SQL cannot count a session that appears in two clusters once.
+    lead = max(members, key=lambda row: int(row["n"]))
+    provider = _clean(lead["provider"] or "none")
+    statuses = _statuses(members)
+    msg_class = _clean(lead["msg_class"] or "status-" + "-".join(_statuses([lead])))
+    # One line: an error page line such as "Blocked by #1" must not start a body line.
+    sample = " ".join(redact_text(lead["sample"] or "").split())[:400]
+    failed = sum(int(row["n"]) for row in members)
+    never = sum(int(row["never_sent"]) for row in members)
+    models = ", ".join(sorted(_distinct([m for row in members for m in row["models"]], 5)))
+    who = "requests no provider accepted" if provider == "none" else f"{provider} requests"
+    providers = {row["provider"] or "" for row in members}
+    return Finding(
+        key=key,
+        friction_class="model-provider",
+        title=f"hub returns {lead['client_status']} for {who}: {msg_class[:80]}",
+        source="hub",
+        cost=Cost(unit="failed_requests", value=failed),
+        fix_detail=f"{provider} status {lead['client_status']}",
+        root_cause=(
+            f"The hub answered {lead['client_status']} "
+            f"(upstream status {', '.join(statuses)}). "
+            f"{never} of {failed} requests never reached a provider (attempts = 0). "
+            f"Requested models: {models or 'none recorded'}. Representative error: `{sample}`"
+        ),
+        counts={
+            "failed_runs": failed,
+            "total_runs": _requests_to_any(totals, providers),
+            "failed_requests": failed,
+            "sessions": sum(int(row["sessions"]) for row in members),
+            "never_sent": never,
+        },
+        first_seen=_iso(min(row["first"] for row in members)),
+        last_seen=_iso(max(row["last"] for row in members)),
+        ids=_distinct([i for row in members for i in row["ids"]], 10),
+        search_terms=[msg_class[:60]],
+    )
+
+
+def error_findings(rows: list[HubRow], totals: Mapping[str, int]) -> list[Finding]:
+    """One finding per error key in ``rows`` (from ``error_rows``).
+
+    ``totals`` is ``provider_totals`` over ``ERROR_TABLE`` for the same window, read
+    after ``rows``. A finding's run rate is its failed requests over the requests to its
+    provider. A finding that no provider accepted is rated over every request in the window.
+
+    Clusters that share a finding key merge into one finding, and their counts add. Two
+    findings never share a key, so ``refuse_duplicate_keys`` does not refuse the plan.
+
+    A finding with no known total for its provider is refused: ``Finding``
+    raises ``FindingCountsError``.
+
+    Returns:
+        The findings, in the order of each key's first cluster.
+    """
+    keys = [_error_key(row) for row in rows]
     return [
-        Finding(
-            key=f"hub:failover:{slug(_clean(row['provider'] or 'none'), 16)}",
-            friction_class="model-provider",
-            title=f"hub retries {_clean(row['provider'] or 'none')} requests on a second attempt",
-            source="hub",
-            cost=Cost(unit="retries", value=int(row["retries"])),
-            root_cause=(
-                "The first upstream attempt failed and the hub retried. "
-                "Check account cooldowns and provider status."
-            ),
-            counts={
-                "retried_requests": int(row["n"]),
-                "retries": int(row["retries"]),
-                "sessions": int(row["sessions"]),
-            },
-            first_seen=_iso(row["first"]),
-            last_seen=_iso(row["last"]),
-            ids=[i for i in row["ids"] if i],
-        )
-        for row in query(sql)
+        _error_finding(key, [r for r, k in zip(rows, keys, strict=True) if k == key], totals)
+        for key in dict.fromkeys(keys)
     ]
 
 
-def spend_findings(
-    query: Query, start: str, end: str, multiplier: float, min_tokens: int
-) -> list[Finding]:
-    """Sessions whose fresh-token spend is far above the median session, per client.
+def failover_rows(query: Query, start: str, end: str, min_retries: int) -> list[HubRow]:
+    """Requests the hub had to retry on another attempt, per provider.
 
-    Fresh tokens are input, output, and cache write. Cache reads do not count.
+    Read these before ``provider_totals``.
 
     Returns:
-        One finding per client whose sessions pass the spend floor.
+        One row per provider with at least ``min_retries`` retries.
     """
-    per_session = _bind(_PER_SESSION_SQL, total_tokens=FRESH_TOKENS, window=_window(start, end))
-    median_rows = query(_bind(_MEDIAN_SQL, per_session=per_session))
+    return query(_bind(FAILOVER_SQL, window=_window(start, end), min_retries=int(min_retries)))
+
+
+def _failover_key(row: HubRow) -> str:
+    return f"hub:failover:{slug(_clean(row['provider'] or 'none'), 16)}"
+
+
+def _failover_finding(key: str, members: list[HubRow], totals: Mapping[str, int]) -> Finding:
+    lead = max(members, key=lambda row: int(row["n"]))
+    provider = _clean(lead["provider"] or "none")
+    retried = sum(int(row["n"]) for row in members)
+    retries = sum(int(row["retries"]) for row in members)
+    return Finding(
+        key=key,
+        friction_class="model-provider",
+        title=f"hub retries {provider} requests on a second attempt",
+        source="hub",
+        cost=Cost(unit="retries", value=retries),
+        root_cause=(
+            "The first upstream attempt failed and the hub retried. "
+            "Check account cooldowns and provider status."
+        ),
+        fix_detail=f"{provider} failover",
+        counts={
+            "failed_runs": retried,
+            "total_runs": _requests_to_any(totals, {row["provider"] or "" for row in members}),
+            "retried_requests": retried,
+            "retries": retries,
+            "sessions": sum(int(row["sessions"]) for row in members),
+        },
+        first_seen=_iso(min(row["first"] for row in members)),
+        last_seen=_iso(max(row["last"] for row in members)),
+        ids=list(dict.fromkeys(i for row in members for i in row["ids"] if i)),
+    )
+
+
+def failover_findings(rows: list[HubRow], totals: Mapping[str, int]) -> list[Finding]:
+    """One finding per failover key in ``rows`` (from ``failover_rows``).
+
+    The run rate is the retried requests over the requests to that provider,
+    from ``totals`` (``provider_totals`` over ``FAILOVER_TABLE``) read after ``rows``.
+    A provider with no known total is refused: ``Finding`` raises ``FindingCountsError``.
+
+    Rows whose providers share a key (``Codex`` and ``codex``) merge into one finding,
+    and their counts add (sessions as an upper bound), so ``refuse_duplicate_keys``
+    never refuses the plan.
+
+    Returns:
+        The findings, in the order of each key's first row.
+    """
+    keys = [_failover_key(row) for row in rows]
+    return [
+        _failover_finding(key, [r for r, k in zip(rows, keys, strict=True) if k == key], totals)
+        for key in dict.fromkeys(keys)
+    ]
+
+
+class SpendRows(NamedTuple):
+    """The spend outlier read: its per-session SQL, the floor it used, and the rows over it."""
+
+    per_session: str
+    median: float
+    floor: int
+    multiplier: float
+    min_tokens: int
+    rows: list[HubRow]
+
+
+class ClientSessions(NamedTuple):
+    """Per-client session counts over the whole window, not the sampled outlier rows."""
+
+    total: Counter[str]
+    anomalous: Counter[str]
+
+
+def client_sessions(query: Query, spend: SpendRows) -> ClientSessions:
+    """Count the sessions of each client in the window, and how many pass the spend floor.
+
+    Read this after ``spend_rows``. Two user agents can clean to one client, so the counts add.
+    ``spend.rows`` holds at most 100 sessions across all clients, so the anomalous count
+    comes from this query and not from the length of that sample.
+
+    Returns:
+        Total and anomalous session counts by client. A client the query did not return counts 0.
+    """
+    total: Counter[str] = Counter()
+    anomalous: Counter[str] = Counter()
+    sql = _bind(CLIENT_SESSIONS_SQL, per_session=spend.per_session, floor=spend.floor)
+    for row in query(sql):
+        client = _client(row["ua"])
+        total[client] += int(row["sessions"])
+        anomalous[client] += int(row["anomalous"])
+    return ClientSessions(total, anomalous)
+
+
+def spend_rows(
+    query: Query, start: str, end: str, multiplier: float, min_tokens: int
+) -> SpendRows | None:
+    """Sessions whose fresh-token spend is far above the median session.
+
+    Fresh tokens are input, output, and cache write. Cache reads do not count.
+    Read this before ``client_sessions``.
+
+    Returns:
+        The outlier rows with the floor they passed, or None when the window has no session.
+    """
+    per_session = _bind(PER_SESSION_SQL, total_tokens=FRESH_TOKENS, window=_window(start, end))
+    median_rows = query(_bind(MEDIAN_SQL, per_session=per_session))
     if not median_rows or not median_rows[0]["n"]:
-        return []
+        return None
     median = float(median_rows[0]["m"])
     floor = max(int(min_tokens), int(multiplier * median))
-    rows = query(_bind(_OUTLIER_SQL, per_session=per_session, floor=floor))
-    groups: dict[str, list[HubRow]] = {}
-    for row in rows:
-        client = _clean((row["ua"] or "unknown").split("/")[0].strip())
-        groups.setdefault(client, []).append(row)
-    findings = []
-    for client, members in groups.items():
-        excess = sum(int(r["t"]) - int(median) for r in members)
-        findings.append(
-            Finding(
-                key=f"hub:spend-anomaly:{slug(client, 32)}",
-                friction_class="model-provider",
-                title=f"{client} sessions spend over {floor} fresh tokens each",
-                source="hub",
-                cost=Cost(unit="excess_fresh_tokens", value=excess, tokens=excess),
-                root_cause=(
-                    f"{len(members)} sessions passed the spend floor of {floor} fresh tokens "
-                    f"({multiplier}x the median session of {int(median)} fresh tokens, "
-                    f"minimum {min_tokens}). "
-                    "Token-spend outliers usually mean long waits, polling loops, sandbox trouble, "
-                    "or context that grows without compaction. "
-                    "The scorer samples these sessions first."
-                ),
-                counts={
-                    "sessions": len(members),
-                    "requests": sum(int(r["req"]) for r in members),
-                    "fresh_tokens": sum(int(r["t"]) for r in members),
-                    "median_session_fresh_tokens": int(median),
-                },
-                first_seen=_iso(min(r["first"] for r in members)),
-                last_seen=_iso(max(r["last"] for r in members)),
-                ids=[r["session_id"] for r in members],
-            )
+    rows = query(_bind(OUTLIER_SQL, per_session=per_session, floor=floor))
+    return SpendRows(per_session, median, floor, multiplier, int(min_tokens), rows)
+
+
+def _spend_key(row: HubRow) -> str:
+    return f"hub:spend-anomaly:{slug(_client(row['ua']), 32)}"
+
+
+def _spend_finding(
+    key: str, members: list[HubRow], spend: SpendRows, sessions: ClientSessions
+) -> Finding:
+    clients = list(dict.fromkeys(_client(r["ua"]) for r in members))
+    client, median, floor = clients[0], int(spend.median), spend.floor
+    excess = sum(int(r["t"]) - median for r in members)
+    return Finding(
+        key=key,
+        friction_class="model-provider",
+        title=f"{client} sessions spend over {floor} fresh tokens each",
+        source="hub",
+        cost=Cost(unit="excess_fresh_tokens", value=excess, tokens=excess),
+        root_cause=(
+            f"{len(members)} sessions passed the spend floor of {floor} fresh tokens "
+            f"({spend.multiplier}x the median session of {median} fresh tokens, "
+            f"minimum {spend.min_tokens}). "
+            "Token-spend outliers usually mean long waits, polling loops, sandbox trouble, "
+            "or context that grows without compaction. "
+            "The scorer samples these sessions first."
+        ),
+        fix_detail=f"{client} session spend",
+        counts={
+            "failed_runs": sum(sessions.anomalous[c] for c in clients),
+            "total_runs": sum(sessions.total[c] for c in clients),
+            "sessions": len(members),
+            "requests": sum(int(r["req"]) for r in members),
+            "fresh_tokens": sum(int(r["t"]) for r in members),
+            "median_session_fresh_tokens": median,
+        },
+        first_seen=_iso(min(r["first"] for r in members)),
+        last_seen=_iso(max(r["last"] for r in members)),
+        ids=[r["session_id"] for r in members],
+    )
+
+
+def spend_findings(spend: SpendRows, sessions: ClientSessions) -> list[Finding]:
+    """One finding per client whose sessions pass the spend floor.
+
+    The run rate is every anomalous session of that client over every session of that
+    client in the window, from ``sessions`` (``client_sessions``, read after ``spend``).
+    The evidence rows and their sums cover only the sampled outliers.
+    A client with no known session total is refused: ``Finding`` raises
+    ``FindingCountsError``.
+
+    Clients whose names share a key (``Codex`` and ``codex``) merge into one finding, and
+    their session counts add, so ``refuse_duplicate_keys`` never refuses the plan.
+
+    Returns:
+        The findings, one per client key, in the order of each key's first row.
+    """
+    keys = [_spend_key(row) for row in spend.rows]
+    return [
+        _spend_finding(
+            key, [r for r, k in zip(spend.rows, keys, strict=True) if k == key], spend, sessions
         )
-    return findings
+        for key in dict.fromkeys(keys)
+    ]

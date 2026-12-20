@@ -1,6 +1,6 @@
 # Ship as a script driver
 
-Status: Proposed, with one decision open (the stub). Owner: Richard Murillo. Scope: ai-agents `/ship` and `/push-pr`.
+Status: Proposed. The stub decision closed on 2026-12-18 (see Open decisions). Owner: Richard Murillo. Scope: ai-agents `/ship` and `/push-pr`.
 
 ## Decision of record
 
@@ -264,7 +264,7 @@ About 60 are live code, tests, docs, or ADRs. The rest are session logs and QA r
 - Remove the `push-pr` template. The build removes its mirrors.
 - Move its trigger phrases into the `ship` description.
 - Update autoplan routing at `autoplan.SKILL.md.tmpl:161`.
-- Update `templates/platforms/hermes.yaml:55`.
+- Update the delivery pack assignment in `templates/platforms/hermes.yaml`.
 - Update docs under `docs/skills/` and the `takeover`, `validate-pr-description`, and `checkpoint` skills.
 - Drop `push-pr` rows from the portability and trigger-resolution baselines.
 - Replace the prose tests with behavior tests on the scripts.
@@ -289,6 +289,8 @@ It owns merge, auto-merge, and post-merge checks. It is out of scope here.
 1. **Stub.** Options:
    A) Delete `/push-pr` outright.
    B) Keep a one-line stub for one release that points to `/ship`.
+
+   Closed 2026-12-18 with option A, as the implementation of D20 Option B (#7587). Richard did not rule on the stub separately. The agent that shipped #7587 chose A and recorded the choice in ADR-064 Amendment 2026-12-18 and in the pull request. The owner then confirmed option A in decision D24 on 2026-12-18 (`789fd19bbc`).
 
 ## Slices
 

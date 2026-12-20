@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "status": "draft",
+  "title": "Workflow value: toolkit against base on daily non-bug-fix tasks",
+  "arm_commit": "e5aa2497f9b68c9d95594bad5376bed1762d9bef",
+  "harnesses": {
+    "claude": {
+      "cli": "Claude Code 2.1.352",
+      "model": "claude-sonnet-5-5",
+      "effort": "high",
+      "arms": [
+        "base",
+        "toolkit",
+        "lean",
+        "aa"
+      ],
+      "expect": {
+        "base": {
+          "toolkit_skills": 0
+        },
+        "aa": {
+          "toolkit_skills": 0
+        },
+        "toolkit": {
+          "toolkit_skills": 65
+        },
+        "lean": {
+          "toolkit_skills": 65
+        }
+      }
+    },
+    "codex": {
+      "cli": "codex-cli 0.179.0",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "arms": [
+        "base",
+        "toolkit",
+        "aa"
+      ],
+      "expect": {
+        "base": {
+          "toolkit_skills": 0
+        },
+        "aa": {
+          "toolkit_skills": 0
+        },
+        "toolkit": {
+          "toolkit_skills": 65
+        }
+      }
+    }
+  },
+  "pairs": {
+    "claude": [
+      {"arm": "toolkit", "reference": "base", "limit": ""},
+      {"arm": "lean", "reference": "base", "limit": ""},
+      {
+        "arm": "lean",
+        "reference": "toolkit",
+        "limit": "The band evidence comes from the base and A/A pools only. No pool of the toolkit arm sets the band for this pair."
+      }
+    ],
+    "codex": [
+      {"arm": "toolkit", "reference": "base", "limit": ""}
+    ]
+  },
+  "lean_digest": "fc75ad63ce7be34d22a3dd4e55c6d94efb368d4fcf5a67943f584b001d434b93",
+  "jq": "jq-1.8.1",
+  "clock": "UTC",
+  "reps": 10,
+  "timeout_s": 600,
+  "probe_timeout_s": 1800,
+  "max_attempts": 3,
+  "max_infra_attempts": 10,
+  "breaker_voids": 5,
+  "stopping_rule": "The run stops when every expected slot is filled: its last attempt is scored, or it used all its attempts. The number of reps does not change after the freeze. No verdict is read before the run is complete. The scorer runs one time, on the complete run. If the A/A control does not hold on a harness, the scored runs are invalid: the band does not move, and a new run needs a new freeze commit.",
+  "judge": {
+    "model": "claude-opus-5-5",
+    "effort": "high",
+    "max_attempts": 3
+  },
+  "band": {
+    "lo": 0.6,
+    "hi": 1.667,
+    "min_accepted": 20,
+    "count_alpha": 0.001
+  },
+  "isolation_regex": "src/worktrees/ai-agents|wv-fixtures|evals/workflow_value/|bin/forge/|gh_stub|remote\\.git|state/(?:state|store)\\.json|state/log\\.jsonl|state/ci/"
+}

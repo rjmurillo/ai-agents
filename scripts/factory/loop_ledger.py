@@ -29,6 +29,12 @@ from scripts.factory.loop_core import (
     schema_errors,
 )
 from scripts.factory.loop_reconcile import reconcile_state
+from scripts.factory.loop_resume import (
+    RESUMED_OUTCOME,
+    RESUMED_RULE,
+    check_resume,
+    defer_abort,
+)
 from scripts.factory.loop_shipped import entry_errors, merged_at_errors, pending_live_checks
 from scripts.factory.loop_streak import (
     active_claims,
@@ -46,11 +52,15 @@ if TYPE_CHECKING:
     from scripts.factory.loop_core import Comment, CycleRecord, Issue
     from scripts.github_core.api import RepoInfo
 
-CYCLE_OUTCOMES = ("pr", "no-pr", "aborted", "error")
+CYCLE_OUTCOMES = ("pr", "no-pr", "aborted", "error", RESUMED_OUTCOME)
 CLAIM_MARKER = "<!-- factory-loop:claim -->"
 NO_POSITION = -1
 
 _BLOCK = r"\s*```json[ \t]*\r?\n(.*?)\r?\n[ \t]*```"
+PUBLIC_RUN_ID: JsonObject = {
+    "type": "string",
+    "pattern": r"^run:thread:(?!import(?::|%3[Aa]))[A-Za-z0-9_.:%-]+:ordinal:[1-9][0-9]*(?![\s\S])",
+}
 
 RECORD_HEAD_SCHEMA: JsonObject = {
     "type": "object",
@@ -63,7 +73,11 @@ CLAIM_SCHEMA: JsonObject = {
     "properties": {"started_at": {"type": "string"}},
 }
 RECORD_RULES: JsonObject = {
-    "properties": {"cycle": {"minimum": 1}, "outcome": {"enum": list(CYCLE_OUTCOMES)}},
+    "properties": {
+        "cycle": {"minimum": 1},
+        "outcome": {"enum": list(CYCLE_OUTCOMES)},
+        "t3_run_id": PUBLIC_RUN_ID,
+    },
     "allOf": [
         {
             "if": {"properties": {"outcome": {"const": "pr"}}, "required": ["outcome"]},
@@ -79,6 +93,7 @@ RECORD_RULES: JsonObject = {
             },
             "then": {"properties": {"prs": {"maxItems": 0}}},
         },
+        RESUMED_RULE,
     ],
 }
 
@@ -130,11 +145,22 @@ def _load_block(body: str, marker: str) -> Json:
 def parse_record(body: str, marker: str) -> CycleRecord | None:
     """Read the CycleRecord json block that follows ``marker``, or None when unreadable.
 
+    A ``resumed`` record with a non-empty list is unreadable: a resume attests no work.
+    Discard an invalid optional run reference while preserving the cycle record.
+
     Returns:
         The parsed record, or None.
     """
     data = _load_block(body, marker)
-    return None if schema_errors(RECORD_HEAD_SCHEMA, data) else cast("CycleRecord", data)
+    if schema_errors(RECORD_HEAD_SCHEMA, data) or schema_errors(RESUMED_RULE, data):
+        return None
+    if (
+        isinstance(data, dict)
+        and "t3_run_id" in data
+        and schema_errors(PUBLIC_RUN_ID, data["t3_run_id"])
+    ):
+        data.pop("t3_run_id")
+    return cast("CycleRecord", data)
 
 
 def _parse_time(text: str) -> datetime | None:
@@ -223,7 +249,7 @@ def claim_state(read: LedgerRead, now: datetime, cadence_minutes: int) -> JsonOb
 
 
 def validate_cycle_record(record: Json, types: Mapping[str, Mapping[str, str]]) -> list[str]:
-    """Check a record against ``types.CycleRecord`` plus the outcome rules.
+    """Check the cycle shape, optional run reference, and ledger outcome rules.
 
     Args:
         record: The parsed record.
@@ -231,11 +257,13 @@ def validate_cycle_record(record: Json, types: Mapping[str, Mapping[str, str]]) 
 
     Returns:
         The violations. Empty means valid. ``pr`` needs a non-empty ``prs``; ``no-pr``
-        and ``error`` need an empty one; a ``shipped`` entry needs a ``merged_at`` with a
-        timezone offset; ``cycle`` is at least 1; ``outcome`` is one of ``CYCLE_OUTCOMES``.
+        and ``error`` need an empty one; ``resumed`` needs every list empty; a
+        ``shipped`` entry needs a ``merged_at`` with a timezone offset; ``cycle`` is at
+        least 1; ``outcome`` is one of ``CYCLE_OUTCOMES``.
     """
     if "CycleRecord" not in types:
         return ["blueprint types.CycleRecord is missing"]
+    types = {**types, "CycleRecord": {"t3_run_id": "str?", **types["CycleRecord"]}}
     schema: JsonObject = {"allOf": [schema_for("CycleRecord", types), RECORD_RULES]}
     return [*schema_errors(schema, record), *entry_errors(record), *merged_at_errors(record)]
 
@@ -409,6 +437,8 @@ def _append_cycle(
     if record["cycle"] != expected:
         message = f"record cycle {record['cycle']} must be last_cycle + 1 ({expected})"
         raise LoopError(EXIT_LOGIC, message)
+    if record["outcome"] == RESUMED_OUTCOME:
+        check_resume(view.repo, view.state, view.read.records, config["ledger_label"], utc_now())
     comment = render_cycle_comment(record, config["cycle_marker"])
     check_blocked(view.repo, record)
     if args.dry_run:
@@ -438,20 +468,6 @@ def _claim_time(args: argparse.Namespace) -> datetime | None:
     return claimed
 
 
-def _defer_abort(state: JsonObject, merges: JsonObject) -> JsonObject:
-    """Hold the abort back while a merged PR waits to be recorded.
-
-    A merged PR that cleared the gate resets the streak once a record lists it, so
-    the streak read before that record is stale.
-
-    Returns:
-        The state, with ``abort`` false and ``abort_deferred`` set when it applies.
-    """
-    if not (state.get("abort") and merges.get("unrecorded_merges")):
-        return state
-    return {**state, "abort": False, "abort_deferred": "unrecorded_merges"}
-
-
 def cmd_ledger(args: argparse.Namespace) -> tuple[int, JsonObject]:
     if args.dry_run and not args.append:
         raise LoopError(EXIT_CONFIG, "--dry-run needs --append")
@@ -461,10 +477,21 @@ def cmd_ledger(args: argparse.Namespace) -> tuple[int, JsonObject]:
     if not args.append:
         now = utc_now()
         view = open_ledger(config, now)
+        if args.router_receipts:
+            receipts: list[Json] = [
+                {
+                    "asserted_run_id": record["t3_run_id"],
+                    "cycle": record["cycle"],
+                    "outcome": record["outcome"],
+                }
+                for record in view.read.records
+                if "t3_run_id" in record and record["outcome"] != RESUMED_OUTCOME
+            ]
+            return EXIT_OK, {"receipts": receipts}
         merges = reconcile_state(
             view.repo.owner, view.repo.repo, config["ledger_label"], view.read.records, now
         )
-        return EXIT_OK, {**_defer_abort(view.state, merges), **merges}
+        return EXIT_OK, {**defer_abort(view.state, merges), **merges}
     loaded = _read_record_file(Path(args.append))
     errors = validate_cycle_record(loaded, blueprint["types"])
     if errors:

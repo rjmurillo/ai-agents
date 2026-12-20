@@ -95,7 +95,7 @@ def _classify_run_status(run: HookRun, max_jobs_parsed: int, piped: bool | None 
     """
     if run.exit_code == _TIMEOUT_EXIT_CODE:
         return "timeout"
-    absolute_truncation = piped is True and run.exit_code != 0
+    absolute_truncation = piped and run.exit_code != 0
     relative_truncation = run.jobs_parsed < max_jobs_parsed
     if absolute_truncation or relative_truncation:
         return "truncated"
