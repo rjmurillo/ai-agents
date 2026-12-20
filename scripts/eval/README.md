@@ -2352,7 +2352,7 @@ The config is launcher-owned JSON:
 | `proposer` | argv. `{feedback}`, `{artifact}`, `{workspace}`, and `{step}` are filled in. |
 | `proposer_env` | Required allowlist of environment variable names for the proposer (`[]` for none), plus `PATH`. Scorer credentials never pass unless named. `EVAL_LEDGER_DIR` never passes. |
 | `seed`, `sel_ratio` | Passed to `split`. |
-| `max_consultations` | The gate cap. It comes from the launcher, not from the proposer. |
+| `max_consultations` | Required integer from 1 to 3. The launcher can choose a smaller cap. Both `policy` and `run` refuse higher values with exit 2 before scoring. |
 | `max_p` | Optional `gate --max-p`, a number in `[0, 1]`, checked at load. |
 | `steps` | Proposer calls at most. The loop also stops when the cap is spent. |
 | `opt_task_files` | Optional path template with `{task_id}` or `{task_name}`. Optimize-group files are copied into `tasks/`; a missing one stops the run. |
