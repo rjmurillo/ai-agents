@@ -73,11 +73,21 @@ class TestBoundedGracefulTermination:
         assert isinstance(timeout, str) and timeout.endswith("m")
         timeout_seconds = int(timeout[:-1]) * 60
 
-        # Issue #6725: the job waits for host headroom before its run clock
-        # starts, so the run budget is the timeout less that wait.
         from scripts.validation import pre_pr_headroom
 
-        cap_seconds = timeout_seconds - pre_pr_headroom.HEADROOM_WAIT_SECONDS
+        # Generated staleness keeps its 240s clamp inside the larger reserve
+        # left after the longest headroom wait (issue #7845).
+        declared = caps[0].get("env", {}).get(check_generated_staleness._OUTER_CAP_ENV)
+        assert declared is not None, (
+            f"pre-pr-validation must declare {check_generated_staleness._OUTER_CAP_ENV}"
+        )
+        cap_seconds = float(declared)
+        expected_staleness_cap = 240
+        assert (
+            cap_seconds
+            == expected_staleness_cap
+            <= timeout_seconds - pre_pr_headroom.HEADROOM_WAIT_SECONDS
+        )
 
         worst_case = (
             check_generated_staleness._GATE_BUDGET_SECONDS
@@ -85,18 +95,9 @@ class TestBoundedGracefulTermination:
         )
         assert worst_case <= cap_seconds / 2, (
             f"gate worst case {worst_case}s must leave at least half of the"
-            f" {cap_seconds}s pre-pr-validation run budget for the rest of the"
+            f" {cap_seconds}s staleness clamp for the rest of the"
             f" sequence"
         )
-
-        # The job declares its run budget to the gate so the runtime clamp can
-        # key off it (review round 5). The declaration must equal the timeout
-        # less the headroom wait, or the clamp bounds against a fiction.
-        declared = caps[0].get("env", {}).get(check_generated_staleness._OUTER_CAP_ENV)
-        assert declared is not None, (
-            f"pre-pr-validation must declare {check_generated_staleness._OUTER_CAP_ENV}"
-        )
-        assert float(declared) == cap_seconds
 
     def test_an_exhausted_budget_reports_external_without_running_the_child(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

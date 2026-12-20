@@ -5,7 +5,7 @@
 - negative: a direct run, CI, and a container take no slot and wait zero.
 - edge: an expired wait runs when a slot is free or slots are disabled, fails
   closed with exit 3 when all configured slots stay occupied, and the lefthook
-  timeout is the run budget plus the wait.
+  timeout leaves a validation reserve after the maximum wait.
 """
 
 from __future__ import annotations
@@ -14,14 +14,16 @@ import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
-import yaml
 
+from scripts.ci.lefthook_budget_model import flatten, load_config, seconds
 from scripts.validation import host_headroom, pre_pr, pre_pr_headroom
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_EXPECTED_OUTER_CAP = 540
+_MINIMUM_VALIDATION_RESERVE = 480
 
 
 @pytest.fixture(autouse=True)
@@ -110,14 +112,28 @@ def test_bad_headroom_setting_still_runs(
     assert "running without a wait" in capsys.readouterr().err
 
 
-def test_expired_wait_still_runs_and_names_load(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("pressure_clears", [False, True], ids=["sustained", "at-deadline"])
+def test_expired_wait_reports_remaining_cap(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *, pressure_clears: bool
 ) -> None:
-    """The real slot, a saturated host, and a zero-length wait: the body runs."""
+    """Admission at the deadline reports the remaining cap even if pressure clears."""
     _hook(monkeypatch)
-    monkeypatch.setattr(pre_pr_headroom, "HEADROOM_WAIT_SECONDS", 0.001)
-    # pre_pr_headroom imports host_headroom by bare name, a different module
-    # object from the package import above, so patch through it.
+    elapsed = 0.0
+
+    def clock() -> float:
+        return elapsed
+
+    def sleep(delay: float) -> None:
+        nonlocal elapsed
+        elapsed += delay
+
+    def load() -> float:
+        return (
+            0.0 if pressure_clears and elapsed >= pre_pr_headroom.HEADROOM_WAIT_SECONDS else 999.0
+        )
+
+    monkeypatch.setattr(pre_pr_headroom, "time", SimpleNamespace(monotonic=clock))
+    monkeypatch.setattr(pre_pr_headroom.check_generated_staleness, "_PROCESS_START", 0.0)
     real = pre_pr_headroom.host_headroom
     settings = real.Settings(slots=0, max_load=1.0, slot_dir=Path("."))
     monkeypatch.setattr(real, "read_settings", lambda *_a, **_k: settings)
@@ -125,7 +141,7 @@ def test_expired_wait_still_runs_and_names_load(
         pre_pr_headroom,
         "_heavy_stage_slot",
         lambda stage, wait, **kw: real.heavy_stage_slot(
-            stage, wait, load=lambda: 999.0, sleep=lambda _s: None, **kw
+            stage, wait, clock=clock, sleep=sleep, load=load, **kw
         ),
     )
     ran: list[bool] = []
@@ -133,8 +149,14 @@ def test_expired_wait_still_runs_and_names_load(
         ran.append(True)
     assert ran == [True]
     err = capsys.readouterr().err
-    assert "running pre-pr-validation anyway" in err
-    assert "likely load" in err
+    expected_admission = (
+        "host headroom after 60s; starting."
+        if pressure_clears
+        else "running pre-pr-validation anyway"
+    )
+    expected_messages = (expected_admission, "480s left under the 540s Lefthook cap")
+    missing = [message for message in expected_messages if message not in err]
+    assert not missing
 
 
 def test_main_runs_the_gates_inside_the_wait(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -157,24 +179,16 @@ def test_main_runs_the_gates_inside_the_wait(monkeypatch: pytest.MonkeyPatch) ->
     assert events[2] == ("exit", "pre-pr-validation")
 
 
-def test_lefthook_timeout_is_the_run_budget_plus_the_wait() -> None:
-    config = yaml.safe_load((_REPO_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
-
-    def walk(jobs: list[dict[str, Any]]) -> dict[str, Any] | None:
-        for job in jobs:
-            if job.get("name") == "pre-pr-validation":
-                return job
-            nested = job.get("group", {}).get("jobs")
-            if nested and (found := walk(nested)):
-                return found
-        return None
-
-    job = walk(config["pre-push"]["jobs"])
-    assert job is not None
-    timeout = str(job["timeout"])
-    assert timeout.endswith("m")
-    budget = float(job["env"]["PRE_PR_OUTER_CAP_SECONDS"])
-    assert int(timeout[:-1]) * 60 == budget + pre_pr_headroom.HEADROOM_WAIT_SECONDS
+def test_lefthook_timeout_leaves_the_validation_reserve() -> None:
+    job = next(
+        job
+        for entry in load_config()["pre-push"]["jobs"]
+        for job in flatten(entry)
+        if job["name"] == "pre-pr-validation"
+    )
+    timeout = seconds(job["timeout"])
+    assert timeout == pre_pr_headroom.LEFTHOOK_TIMEOUT_SECONDS == _EXPECTED_OUTER_CAP
+    assert timeout - pre_pr_headroom.HEADROOM_WAIT_SECONDS >= _MINIMUM_VALIDATION_RESERVE
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="slot locks require fcntl.flock")
@@ -205,5 +219,5 @@ def test_exhausted_slots_fail_closed_with_exit_3(
     assert exc_info.value.code == 3
     assert pre_pr_headroom.check_generated_staleness._PROCESS_START == sentinel_start
     err = capsys.readouterr().err
-    assert "no free heavy-stage slot" in err
-    assert "pre-pr-validation" in err
+    assert "pre-pr-validation: no free heavy-stage slot" in err
+    assert "left under the 540s Lefthook cap" in err
