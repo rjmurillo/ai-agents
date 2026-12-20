@@ -984,6 +984,19 @@ EVAL_PROVIDER=claude-cli uv run python scripts/eval/eval-rule-activation.py \
   --repeats 12 --arms harness-baseline skill-routed --judge-repeats 1 --dry-run
 ```
 
+To compare two committed revisions, run the same scenario twice with
+`--skill-ref <old-commit> --output before.json` and
+`--skill-ref <new-commit> --output after.json`. Drop `--dry-run` to score the
+arms and write the JSON. Keep the scenario's `skill_path` under `.claude/skills/`.
+The runner reads the target skill directory from the resolved commit, including
+its regular reference files, and removes the temporary copy after the run.
+The checkout supplies the scenario file and any `--distractors`.
+The result's `skill_revision_by_arm` records the commit for each arm that uses
+the historical skill, `working-tree` for a current skill, and `null` for an
+arm that does not load the skill. `run.git_commit` still names the runner's
+checkout. With a `reference_path`, use the text arms so the eval can verify
+reference selection.
+
 Per-rule or per-reference scenario files live in `tests/evals/rule-scenarios/{rule}.json`:
 
 `rule_id` names the population every number in that file is published under, and one run refuses two files that claim the same id rather than letting the second overwrite the first. Omitting it is safe but not free: a reference target then defaults to the reference filename, so two references under one skill router stay distinct only as long as their filenames do. When present, `rule_id` and `skill_id` MUST be non-empty strings. The published record is a JSON object keyed by this value, and JSON keys are strings, so a declared `1` and a declared `"1"` are two distinct keys in memory that clear the duplicate check and then collapse to one key on serialization, dropping a measured target from the record without a word. The loader refuses the type before any API call rather than losing the result after all of them.

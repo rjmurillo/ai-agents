@@ -1,0 +1,188 @@
+"""Historical skill targets for the rule-activation eval (#7841)."""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING
+
+import pytest
+
+from scripts.ci.merge_tree_materialization import run_git
+from tests.eval.test_eval_rule_activation_selection import (
+    HARNESS,
+    SPEC_SCENARIOS,
+    _judge,
+    _run_main,
+    eval_mod,
+)
+from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+class TestSkillRevision:
+    @pytest.fixture(autouse=True)
+    def skill_history(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.repo = tmp_path / "repo"
+        self.tmp_path = tmp_path
+        self.patch = monkeypatch
+        skill = self.repo / "src/claude/skills/spec"
+        reference = skill / "references/gate.md"
+        reference.parent.mkdir(parents=True)
+        shipped = self.repo / ".claude/skills/spec"
+        shipped.parent.mkdir(parents=True)
+        shipped.symlink_to("../../src/claude/skills/spec", target_is_directory=True)
+        (self.repo / "outside.md").write_text("outside skill tree", encoding="utf-8")
+        (skill / "references/link.md").symlink_to("../../../../../outside.md")
+
+        self.git("init")
+        for version in ("old", "new"):
+            (skill / "SKILL.md").write_text(
+                f"---\nname: spec\ndescription: {version} description\n---\n{version} skill\n",
+                encoding="utf-8",
+            )
+            reference.write_text(f"{version} reference", encoding="utf-8")
+            self.git("add", ".")
+            self.git(
+                "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", version
+            )
+        monkeypatch.setattr(eval_mod, "REPO_ROOT", self.repo)
+        monkeypatch.setattr(eval_mod, "_load_api_key", lambda: "")
+        monkeypatch.setattr(eval_mod, "verify_model_available", lambda *_: None)
+        monkeypatch.setattr(eval_mod, "score_response", _judge)
+        monkeypatch.setattr(eval_mod, "RATE_LIMIT_SLEEP_SEC", 0)
+
+    def git(self, *args: str) -> str:
+        result = run_git(self.repo, *args)
+        expect(result.returncode == 0, result.stderr)
+        return result.stdout.strip()
+
+    def test_historical_skill_arm_grades_the_pinned_revision(self) -> None:
+        self.patch.setenv("EVAL_PROVIDER", "claude-cli")
+        installed: list[Path] = []
+        head = self.git("rev-parse", "HEAD")
+
+        def inspect_install(
+            _text: str,
+            *,
+            model: str,
+            skill_dir: Path | None,
+            skill_name: str | None,
+            **_transport: str | float,
+        ) -> HARNESS.HarnessReply:
+            if skill_dir:
+                installed.append(skill_dir)
+                expect(
+                    not skill_dir.is_relative_to(self.repo),
+                    "skill source was staged in the checkout",
+                )
+                skill = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
+                expect(skill.endswith(f"{version} skill\n"), f"wrong skill body for {version}")
+                refs = skill_dir / "references"
+                expect_equal((refs / "gate.md").read_text(encoding="utf-8"), f"{version} reference")
+                expect_equal({entry.name for entry in refs.iterdir()}, {"gate.md"})
+            return HARNESS.HarnessReply(
+                text="Fixture response",
+                model=model,
+                input_tokens_total=100,
+                output_tokens=20,
+                cli_version="test",
+                tool_calls=(),
+                invocation=f"/{skill_name}" if skill_name else None,
+            )
+
+        self.patch.setattr(HARNESS, "run_harness", inspect_install)
+        revisions = (("HEAD^", "old"), ("HEAD", "new"))
+        for ref, version in revisions:
+            out = self.tmp_path / f"{version}.json"
+            code = _run_main(
+                self.patch,
+                "--scenarios",
+                str(SPEC_SCENARIOS),
+                "--scenario-id",
+                "S1",
+                "--arms",
+                "harness-baseline",
+                "skill-routed",
+                "--judge-repeats",
+                "1",
+                "--skill-ref",
+                ref,
+                "--output",
+                str(out),
+            )
+            expect_equal(code, 0)
+            result = json.loads(out.read_text(encoding="utf-8"))
+            expect_equal(result["run"]["git_commit"], head)
+            target = result["rules"]["spec"]
+            expect_equal(target["target_path"], ".claude/skills/spec/SKILL.md")
+            expect_equal(
+                target["skill_revision_by_arm"],
+                {"harness-baseline": None, "skill-routed": self.git("rev-parse", ref)},
+            )
+            arms = target["summary"]["per_arm"]
+            expect_equal(arms["skill-routed"]["graded_count"], 1)
+            expect(not installed[-1].exists(), "historical staging was not cleaned up")
+        expect_equal(len(installed), len(revisions))
+        expect_equal({p.name for p in (self.repo / ".claude/skills").iterdir()}, {"spec"})
+
+    @pytest.fixture(autouse=True)
+    def capture_stderr(self, capsys: pytest.CaptureFixture[str]) -> None:
+        self.capsys = capsys
+
+    def test_skill_ref_refuses_outside_paths(self) -> None:
+        scenarios = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))
+        skill = ".claude/skills/spec/SKILL.md"
+        cases = (
+            ("outside.md", None, "skill_path must be spelled under .claude/skills/"),
+            (skill, "outside.md", "must be under the skill's references/"),
+            (skill, ".claude/skills/spec/references/link.md", "skill file not found at"),
+        )
+        for skill_path, reference_path, error in cases:
+            scenarios.update(skill_path=skill_path, reference_path=reference_path)
+            case = self.tmp_path / "case.json"
+            case.write_text(json.dumps(scenarios), encoding="utf-8")
+            code = _run_main(
+                self.patch, "--scenarios", str(case), "--dry-run", "--skill-ref", "HEAD^"
+            )
+            expect_equal(code, 2)
+            expect(
+                error in self.capsys.readouterr().err,
+                f"wrong error for {skill_path}, {reference_path}",
+            )
+
+    def test_historical_reference_reaches_the_full_arm(self) -> None:
+        scenarios = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))
+        scenarios["reference_path"] = ".claude/skills/spec/references/gate.md"
+        case = self.tmp_path / "reference.json"
+        case.write_text(json.dumps(scenarios), encoding="utf-8")
+
+        def text_reply(*_args: str, system: str, **_kwargs: str | int | None) -> str:
+            expect("old skill" in system, "historical skill body is missing")
+            expect("old reference" in system, "historical reference body is missing")
+            return "Fixture response"
+
+        self.patch.setattr(eval_mod, "_call_api", text_reply)
+        out = self.tmp_path / "reference-result.json"
+        code = _run_main(
+            self.patch,
+            "--scenarios",
+            str(case),
+            "--scenario-id",
+            "S1",
+            "--arms",
+            "full",
+            "--judge-repeats",
+            "1",
+            "--skill-ref",
+            "HEAD^",
+            "--output",
+            str(out),
+        )
+        expect_equal(code, 0)
+        result = json.loads(out.read_text(encoding="utf-8"))
+        expect_equal(
+            result["rules"]["spec"]["skill_revision_by_arm"],
+            {"full": self.git("rev-parse", "HEAD^")},
+        )

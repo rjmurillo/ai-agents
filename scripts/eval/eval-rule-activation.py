@@ -56,6 +56,7 @@ import argparse
 import datetime
 import difflib
 import hashlib
+import io
 import json
 import math
 import os
@@ -63,6 +64,8 @@ import re
 import statistics
 import subprocess
 import sys
+import tarfile
+import tempfile
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -91,16 +94,11 @@ from _eval_common import (
     require_str_or_none,
 )
 
-# ---------------------------------------------------------------------------
-# Config
-# ---------------------------------------------------------------------------
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.hook_utilities.frontmatter_block import split_frontmatter
+from scripts.validation.portability_git import run_git
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-
-from scripts.hook_utilities.frontmatter_block import split_frontmatter  # noqa: E402
-
+REPO_ROOT = Path(__file__).resolve().parents[2]
 RATE_LIMIT_SLEEP_SEC = 1.0
 MECHANISMS = ("baseline", "description", "full")
 # Opt-in contrast arm (#5405). Not a member of MECHANISMS: no gate, ranking, or
@@ -207,7 +205,9 @@ def parse_skill_reference(skill_path: Path, reference_path: Path) -> dict[str, s
         "frontmatter": skill["frontmatter"],
         "skill_name": skill_name,
         "skill_body": skill["body"],
-        "skill_path": str(skill_path.relative_to(REPO_ROOT)),
+        "skill_path": str(skill_path.relative_to(REPO_ROOT))
+        if skill_path.is_relative_to(REPO_ROOT)
+        else str(skill_path),
         "reference_path": reference_rel,
         "reference_body": reference["body"],
     }
@@ -2802,6 +2802,11 @@ def _parse_args() -> argparse.Namespace:
             "alone. Rule targets (rule_path) ignore this flag."
         ),
     )
+    parser.add_argument(
+        "--skill-ref",
+        metavar="GIT_REV",
+        help="Read the target skill and its references from this Git revision.",
+    )
     return parser.parse_args()
 
 
@@ -3088,7 +3093,111 @@ def _resolve_skill_reference(
     return skill_path, reference_path
 
 
-def _resolve_target_paths(data: dict[str, Any], spath: Path) -> tuple[Path, Path | None] | int:
+_HISTORICAL_SKILLS_PATH = Path(".claude/skills")
+
+
+def _resolve_skill_commit(repo: Path, ref: str) -> str:
+    """Return the immutable SHA named by a revision.
+
+    Returns:
+        The full commit SHA.
+
+    Raises:
+        ValueError: Git could not resolve the revision as a commit.
+    """
+    result = run_git(repo, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
+    if result is None or result.returncode:
+        message = f"--skill-ref is not a resolvable commit: {ref!r}"
+        raise ValueError(message)
+    return result.stdout.decode("ascii").strip()
+
+
+def _skill_tree(repo: Path, commit: str, skill: Path) -> str:
+    # Some revisions track the directory directly. In shipped layouts the
+    # .claude entry is a link to the corresponding canonical source directory.
+    for root in (_HISTORICAL_SKILLS_PATH, Path("src/claude/skills")):
+        tree = f"{commit}:{(root / skill).as_posix()}"
+        result = run_git(repo, "cat-file", "-t", tree)
+        if result and result.stdout == b"tree\n":
+            return tree
+    message = f"skill directory not found at {commit}: {_HISTORICAL_SKILLS_PATH / skill}"
+    raise ValueError(message)
+
+
+def _stage_skill(repo: Path, commit: str, skill: Path, dest: Path) -> None:
+    if dest.is_dir():
+        return
+    archive = run_git(repo, "archive", "--format=tar", _skill_tree(repo, commit, skill))
+    if archive is None or archive.returncode:
+        message = f"could not archive {_HISTORICAL_SKILLS_PATH / skill} at {commit}"
+        raise ValueError(message)
+    try:
+        with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
+            # Never stage a Git symlink. The harness copy follows filesystem
+            # links, which must not bring unrelated files into the workspace.
+            tar.extractall(
+                dest, members=(member for member in tar if member.isfile()), filter="data"
+            )
+    except (tarfile.TarError, OSError) as exc:
+        message = f"could not stage {_HISTORICAL_SKILLS_PATH / skill} at {commit}: {exc}"
+        raise ValueError(message) from exc
+
+
+class _SkillRevision:
+    """One commit and the temporary directory that holds its staged skills."""
+
+    def __init__(self, commit: str, scratch: Path) -> None:
+        self.commit = commit
+        self.scratch = scratch
+
+    def stage_target(
+        self, repo: Path, skill_path: str, reference_path: str
+    ) -> tuple[Path, Path | None]:
+        """Stage one historical skill directory and validate the requested files.
+
+        Returns:
+            The staged skill file and its optional staged reference.
+
+        Raises:
+            ValueError: The target is invalid or unavailable at the commit.
+        """
+        skill_root = repo / _HISTORICAL_SKILLS_PATH
+        named_skill = Path(os.path.normpath(repo / skill_path))
+        if not named_skill.is_relative_to(skill_root):
+            message = f"skill_path must be spelled under .claude/skills/: {skill_path}"
+            raise ValueError(message)
+        skill = named_skill.relative_to(skill_root)
+        if skill.parent == Path() or skill.name != "SKILL.md":
+            message = f"skill_path must point at a SKILL.md file: {skill_path}"
+            raise ValueError(message)
+
+        reference = None
+        if reference_path:
+            named_reference = Path(os.path.normpath(repo / reference_path))
+            if not named_reference.is_relative_to(named_skill.parent / "references"):
+                message = f"reference_path must be under the skill's references/: {reference_path}"
+                raise ValueError(message)
+            if named_reference.suffix != ".md":
+                message = f"reference_path must be a .md file: {reference_path}"
+                raise ValueError(message)
+            reference = named_reference.relative_to(skill_root)
+
+        _stage_skill(repo, self.commit, skill.parent, self.scratch / skill.parent)
+        return self._staged_file(skill), self._staged_file(reference) if reference else None
+
+    def _staged_file(self, path: Path) -> Path:
+        staged = self.scratch / path
+        if not staged.is_file():
+            message = f"skill file not found at {self.commit}: {_HISTORICAL_SKILLS_PATH / path}"
+            raise ValueError(message)
+        return staged
+
+
+def _resolve_target_paths(
+    data: dict[str, Any],
+    spath: Path,
+    revision: _SkillRevision | None = None,
+) -> tuple[Path, Path | None] | int:
     """Resolve either a rule path or a skill target, with or without a reference.
 
     A scenario file MUST set exactly one of `rule_path` or `skill_path`. When
@@ -3096,6 +3205,9 @@ def _resolve_target_paths(data: dict[str, Any], spath: Path) -> tuple[Path, Path
     the two-hop progressive-disclosure route (skill router selects a
     reference). When `skill_path` is set alone, the skill's own SKILL.md front
     door is measured directly, the same way `rule_path` is measured.
+
+    Raises:
+        ValueError: A historical target is invalid or unavailable.
     """
     rule_path_str = data.get("rule_path")
     skill_path_str = data.get("skill_path")
@@ -3111,18 +3223,19 @@ def _resolve_target_paths(data: dict[str, Any], spath: Path) -> tuple[Path, Path
         return 2
 
     if has_rule:
+        if revision:
+            message = f"--skill-ref needs a skill_path target in {spath}"
+            raise ValueError(message)
         resolved = _resolve_rule_path(rule_ref)
-        if isinstance(resolved, int):
-            return resolved
-        return resolved, None
+        return resolved if isinstance(resolved, int) else (resolved, None)
 
     reference_path_str = data.get("reference_path")
     reference_ref = reference_path_str.strip() if isinstance(reference_path_str, str) else ""
+    if revision:
+        return revision.stage_target(REPO_ROOT, skill_ref, reference_ref)
     if not reference_ref:
         resolved = _resolve_skill_path(skill_ref)
-        if isinstance(resolved, int):
-            return resolved
-        return resolved, None
+        return resolved if isinstance(resolved, int) else (resolved, None)
     return _resolve_skill_reference(skill_ref, reference_ref)
 
 
@@ -3154,6 +3267,7 @@ def _validate_target_id(data: dict[str, Any], spath: Path) -> int | None:
 
 def _load_scenarios_file(
     scenario_file: str,
+    revision: _SkillRevision | None = None,
 ) -> tuple[dict[str, Any], tuple[Path, Path | None]] | int:
     """Return (scenarios_data, resolved target paths) on success, exit code on error.
 
@@ -3189,10 +3303,33 @@ def _load_scenarios_file(
             print(f"ERROR: {spec_error} in {spath}", file=sys.stderr)
             return 2
 
-    resolved = _resolve_target_paths(scenarios_data, spath)
+    resolved = _resolve_target_paths(scenarios_data, spath, revision)
     if isinstance(resolved, int):
         return resolved
     return scenarios_data, resolved
+
+
+def _target_metadata(
+    primary: Path, reference: Path | None, args: argparse.Namespace, arms: tuple[str, ...]
+) -> dict[str, str | dict[str, str | None]]:
+    """Record logical target paths and the source of each skill-bearing arm.
+
+    Returns:
+        Paths for the report and skill revision attribution where applicable.
+    """
+    source: _SkillRevision | None = getattr(args, "skill_revision", None)
+    prefix, root = (_HISTORICAL_SKILLS_PATH, source.scratch) if source else (Path(), REPO_ROOT)
+    metadata: dict[str, str | dict[str, str | None]] = {
+        "target_path": str(prefix / primary.relative_to(root))
+    }
+    if reference is not None:
+        metadata["reference_path"] = str(prefix / reference.relative_to(root))
+    if primary.name == "SKILL.md":
+        revision = source.commit if source else "working-tree"
+        metadata["skill_revision_by_arm"] = {
+            arm: revision if arm in {"description", "full", SKILL_ROUTED} else None for arm in arms
+        }
+    return metadata
 
 
 def _process_one_rule(
@@ -3260,13 +3397,11 @@ def _process_one_rule(
         print("\n".join(_load_bearing.render(summary["load_bearing"])))
     if decision_check["declared"]:
         print(render_decision_check(decision_check, MECHANISMS))
-    result_paths = {"target_path": str(primary_path.relative_to(REPO_ROOT))}
-    if reference_path is not None:
-        result_paths["reference_path"] = str(reference_path.relative_to(REPO_ROOT))
+    arms = (*MECHANISMS, CONTROL_MECHANISM) if control_instruction else MECHANISMS
     return (
         rule_id,
         {
-            **result_paths,
+            **_target_metadata(primary_path, reference_path, args, arms),
             "summary": summary,
             "scenarios": scenario_results,
         },
@@ -3403,13 +3538,10 @@ def _process_selected_scenario(
         repeats.append({"repeat": index + 1, **cell})
     summary = _selected_summary(repeats, arms)
     print(_render_selected(rule_id, scenario_id, summary))
-    result_paths = {"target_path": str(primary_path.relative_to(REPO_ROOT))}
-    if reference_path is not None:
-        result_paths["reference_path"] = str(reference_path.relative_to(REPO_ROOT))
     return (
         rule_id,
         {
-            **result_paths,
+            **_target_metadata(primary_path, reference_path, args, arms),
             "selection": {"scenario_id": scenario_id, "repeats": args.repeats, "arms": list(arms)},
             "summary": summary,
             "repeats": repeats,
@@ -3491,19 +3623,30 @@ def _build_run_provenance(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+def _args_error(args: argparse.Namespace) -> str | None:
+    if args.judge_repeats < 1:
+        return "--judge-repeats must be positive"
+    if args.distractors < 0:
+        return "--distractors must not be negative"
+    return _selection_error(args)
+
+
 def main() -> int:
     args = _parse_args()
-    if args.judge_repeats < 1:
-        print("ERROR: --judge-repeats must be positive", file=sys.stderr)
-        return 2
-    if args.distractors < 0:
-        print("ERROR: --distractors must not be negative", file=sys.stderr)
-        return 2
-    selection_error = _selection_error(args)
-    if selection_error is not None:
-        print(f"ERROR: {selection_error}", file=sys.stderr)
+    if error := _args_error(args):
+        print(f"ERROR: {error}", file=sys.stderr)
         return 2
 
+    skill_ref = getattr(args, "skill_ref", None)
+    try:
+        commit = _resolve_skill_commit(REPO_ROOT, skill_ref) if skill_ref is not None else None
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    return _run_with_api(args, commit)
+
+
+def _run_with_api(args: argparse.Namespace, commit: str | None) -> int:
     if args.dry_run:
         api_key = ""
     else:
@@ -3519,6 +3662,14 @@ def main() -> int:
             print(f"ERROR: {e}", file=sys.stderr)
             return 2
 
+    if commit is None:
+        return _run_scenarios(args, api_key)
+    with tempfile.TemporaryDirectory(prefix="eval-skill-ref-") as directory:
+        args.skill_revision = _SkillRevision(commit, Path(directory))
+        return _run_scenarios(args, api_key)
+
+
+def _run_scenarios(args: argparse.Namespace, api_key: str) -> int:
     # Recorded beside `rules`, not inside it, because the consumer reads
     # `rules` as a mapping of rule name to result and would score a metadata
     # key as a rule. optimize-artifact.py refuses to gate two extractions whose
@@ -3582,7 +3733,11 @@ def _process_scenario_file(
     state: _RunState,
 ) -> int | None:
     """Process one scenarios file. Return exit code on hard failure, None on ok."""
-    loaded = _load_scenarios_file(scenario_file)
+    try:
+        loaded = _load_scenarios_file(scenario_file, getattr(args, "skill_revision", None))
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
     if isinstance(loaded, int):
         return loaded
     scenarios_data, target_paths = loaded
