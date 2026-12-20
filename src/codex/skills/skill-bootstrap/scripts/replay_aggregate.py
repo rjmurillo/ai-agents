@@ -207,7 +207,11 @@ def score(
     if reference == "current_skill":
         comparison["baseline_flips"] = _flips(strict["baseline"], strict["with_skill"])
     if (
-        any(row["grade"]["extra_findings"] for row in rows)
+        any(
+            row["grade"]["extra_findings"]
+            for row in rows
+            if row["condition"] == "with_skill" and row["case_id"] in sel
+        )
         and "spam_warning" not in report["warnings"]
     ):
         report["warnings"].append("spam_warning")

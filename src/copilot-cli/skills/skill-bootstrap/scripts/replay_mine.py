@@ -22,6 +22,7 @@ parent chain, or through `merge_commit_sha` in the export. Stdlib only.
 
 from __future__ import annotations
 
+import codecs
 import fnmatch
 import hashlib
 import os
@@ -68,7 +69,7 @@ PR_REF = re.compile(r"(?<![\w&/])#([0-9]{1,19})\b")
 SHA_REF = re.compile(
     r"(?<![0-9A-Za-z])(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}(?![0-9A-Za-z])"
 )
-HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@")
+HUNK = re.compile(r"(?m)^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@")
 
 Payload = dict[str, Any]
 JsonValue = str | int | float | None | list[Any] | Payload
@@ -101,6 +102,8 @@ def run_git(repo: Path, *args: str) -> bootstrap_mine.GitResult:
         # Pin rendering so user diff configuration cannot change the frozen evidence.
         args = (
             "show",
+            "-O/dev/null",
+            "--inter-hunk-context=0",
             "--no-textconv",
             "--no-ext-diff",
             "--no-notes",
@@ -190,17 +193,8 @@ def digest(text: str) -> str:
 
 def read_history(repo: Path, rev: str, max_commits: int) -> list[Payload]:
     # First-parent commits newest first, each with sha, parents, date, subject, body.
-    fmt = "%H%x00%P%x00%ad%x00%s%x00%b"
-    out = git(
-        repo,
-        "log",
-        "-z",
-        "--first-parent",
-        f"-n{max_commits}",
-        "--date=short",
-        f"--format={fmt}",
-        rev,
-    )
+    fmt = "--format=%H%x00%P%x00%ad%x00%s%x00%b"
+    out = git(repo, "log", "-z", "--first-parent", f"-n{max_commits}", "--date=short", fmt, rev)
     commits = []
     fields = out.removesuffix(FIELD_SEP).split(FIELD_SEP) if out else []
     if len(fields) % 5:
@@ -331,16 +325,20 @@ def check_blame(blame: list[Payload], files: list[str]) -> None:
 def removed_ranges(patch: str) -> dict[str, list[tuple[int, int]]]:
     # Per file, the (start, count) line ranges a `-U0` patch removes or replaces in its parent.
     ranges: dict[str, list[tuple[int, int]]] = {}
-    current: str | None = None
-    for line in patch.splitlines():
-        if line.startswith("--- "):
-            current = line[6:].removesuffix("\t") if line.startswith("--- a/") else None
+    # Only the first old-file header in each diff is metadata. SQL can delete "-- ...".
+    for section in re.split(r"(?m)^diff --git ", patch):
+        header = re.search(r"(?m)^--- (.*)$", section)
+        if not header:
             continue
-        match = HUNK.match(line)
-        if match and current is not None:
+        path = header.group(1).removesuffix("\t")
+        if path.startswith('"'):
+            path = codecs.escape_decode(path[1:-1].encode())[0].decode(errors="replace")
+        if not path.startswith("a/"):
+            continue
+        for match in HUNK.finditer(section):
             count = int(match.group(2) or 1)
             if count > 0:
-                ranges.setdefault(current, []).append((int(match.group(1)), count))
+                ranges.setdefault(path[2:], []).append((int(match.group(1)), count))
     return ranges
 
 
@@ -361,17 +359,13 @@ def blame_overlap(repo: Path, introducer: str, fix: str, files: list[str]) -> li
     patch = git(repo, "show", fix, "--first-parent", "--format=", "-U0", "--", *files)
     hits: list[Payload] = []
     for path, spans in sorted(removed_ranges(patch).items()):
-        args = ["blame", "--no-textconv", "--porcelain"]
+        args = ["blame", "--no-textconv", "--porcelain", "--no-ignore-revs-file"]
         for start, count in spans[:MAX_BLAME_RANGES]:
             args += ["-L", f"{start},+{count}"]
-        proc = run_git(repo, *args, f"{fix}^", "--", path)
-        if proc.returncode != 0:
-            continue  # the file did not exist in fix^ under this name
+        output = git(repo, *args, f"{fix}^", "--", path)
         lines = sorted(
             int(parts[2])
-            for parts in (
-                row.split() for row in proc.stdout.splitlines() if not row.startswith("\t")
-            )
+            for parts in (row.split() for row in output.splitlines() if not row.startswith("\t"))
             if len(parts) >= BLAME_HEADER_FIELDS
             and len(parts[0]) == SHA_LENGTH
             and parts[0] in owners
@@ -420,10 +414,12 @@ def mine(
     repo: Path, rev: str, *, prs: Mapping[int, Payload], **options: Unpack[MineOptions]
 ) -> Payload:
     max_commits = options.get("max_commits", DEFAULT_MAX_COMMITS)
-    commits = read_history(repo, rev, max_commits)
+    history = read_history(repo, rev, max_commits + 1)
+    commits = history[:max_commits]
     by_pr = pr_to_sha(commits, prs)
     by_sha = _index_history(commits, by_pr)
     funnel = {
+        "fix_commits": 0,
         "links_found": 0,
         "unresolved_links": 0,
         "self_links": 0,
@@ -442,12 +438,11 @@ def mine(
         )
 
     candidates: list[Payload] = []
-    fix_commits = 0
     for commit in by_sha.values():
         links = extract_links(commit, prs)
         if not links:
             continue
-        fix_commits += 1
+        funnel["fix_commits"] += 1
         if not commit["parents"]:
             continue
         resolved = list(_introducers(repo, commit, links, by_pr, funnel))
@@ -491,9 +486,8 @@ def mine(
         "candidates": candidates,
         "examined": {
             "commits_scanned": len(commits),
-            "fix_commits": fix_commits,
             **funnel,
             "candidates_emitted": len(candidates),
         },
-        "truncated": len(commits) >= max_commits,
+        "truncated": len(history) > max_commits,
     }

@@ -358,35 +358,17 @@ def test_class_transfer_separates_unseen_classes(tmp_path: Path) -> None:
 
 def test_skillopt_files_use_majority_votes_and_mark_missing_unverified() -> None:
     frozen = _cases(train=1, sel=2)
-    cases = {c["id"]: c for c in frozen["cases"]}
     sel = frozen["splits"]["sel"]
     rows = [
         {
             "case_id": sel[0],
-            "condition": "baseline",
-            "trial": 0,
-            "grade": score.grade(MISS, EXPECTED),
-        },
-        {
-            "case_id": sel[0],
-            "condition": "with_skill",
-            "trial": 0,
-            "grade": score.grade(HIT, EXPECTED),
-        },
-        {
-            "case_id": sel[0],
-            "condition": "with_skill",
-            "trial": 1,
-            "grade": score.grade(HIT, EXPECTED),
-        },
-        {
-            "case_id": sel[0],
-            "condition": "null_control",
-            "trial": 0,
-            "grade": score.grade(MISS, EXPECTED),
-        },
+            "condition": arm,
+            "trial": trial,
+            "grade": score.grade(output, EXPECTED),
+        }
+        for arm in ("baseline", "with_skill", "null_control")
+        for trial, output in enumerate([HIT, HIT, MISS] if arm == "with_skill" else [MISS] * 3)
     ]
-    verify(cases)
     files = score.skillopt_files(frozen, rows, reference="baseline", skill="acme-review")
     verify_equal(files["eval.json"]["splits"], frozen["splits"])
     verify_equal(files["eval.json"]["scorer"], "nondeterministic")
@@ -450,3 +432,59 @@ def test_ratio_is_undefined_without_a_training_gain(tmp_path: Path, initial: str
         },
     )
     verify(report["generalization_ratio"] is None)
+
+
+@pytest.mark.parametrize(
+    ("arm", "fault"),
+    [
+        ("with_skill", "timeout"),
+        ("with_skill", "malformed"),
+        ("with_skill", "short"),
+        ("with_skill", "gap"),
+        ("all", "short"),
+        ("null_control", "short"),
+        ("baseline", "timeout"),
+        ("current_skill", "malformed"),
+    ],
+)
+def test_incomplete_trials_block_score_and_export(tmp_path: Path, arm: str, fault: str) -> None:
+    frozen = _cases()
+    first, second = frozen["splits"]["sel"]
+    plan = {
+        "baseline": _all(frozen, "sel", MISS, 7),
+        "current_skill": _all(frozen, "sel", MISS, 7),
+        "with_skill": _all(frozen, "sel", HIT, 7),
+        "null_control": _all(frozen, "sel", MISS, 7),
+    }
+    rows = []
+    for row in _rows(plan):
+        affected = row["case_id"] == first and arm in {"all", row["condition"]}
+        change = affected and row["trial"] > 0
+        if change and (fault == "short" or (fault == "gap" and row["trial"] == 1)):
+            continue
+        if change and fault == "timeout":
+            row.pop("output")
+            row["error"] = "timeout"
+        elif change and fault == "malformed":
+            row["output"] = "not a review"
+        rows.append(row)
+    reference = "current_skill" if arm in {"baseline", "current_skill"} else "baseline"
+    graded = score.load_results(_write(tmp_path, rows), {c["id"]: c for c in frozen["cases"]})
+    code, report = score.score(
+        frozen, graded, reference=reference, mode="workflow", require_min_corpus=False
+    )
+    verify_equal((code, report["verdict"]), (1, "incomplete"))
+    files = score.skillopt_files(frozen, graded, reference=reference, skill="review")
+    verify_equal(files["candidate_results.json"][first], "UNVERIFIED")
+    verify(is_(files["candidate_results.json"][second], True))
+
+
+def test_all_failed_null_trials_are_unverified(tmp_path: Path) -> None:
+    frozen = _cases(train=0)
+    sel = frozen["splits"]["sel"]
+    rows = _rows({"baseline": _all(frozen, "sel", MISS), "with_skill": _all(frozen, "sel", HIT)})
+    rows.extend({"case_id": case, "condition": "null_control", "error": "timeout"} for case in sel)
+    graded = score.load_results(_write(tmp_path, rows), {c["id"]: c for c in frozen["cases"]})
+    files = score.skillopt_files(frozen, graded, reference="baseline", skill="review")
+    verify_equal(set(files["null_results.json"]), set(sel))
+    verify_equal(set(files["null_results.json"].values()), {"UNVERIFIED"})

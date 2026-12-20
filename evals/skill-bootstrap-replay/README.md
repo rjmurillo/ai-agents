@@ -39,6 +39,7 @@ example "4 post-merge defects") as claims about the sibling `defect_files`
 array. The freeze is deterministic, so regenerate it outside the checkout:
 
 ```bash
+OUT=$(mktemp -d)
 uv run python scripts/eval/skill_bootstrap_replay.py convert \
   --corpus evals/code-review-catch-rate/corpus.json --out "$OUT/vetted.json"
 python3 src/claude/skills/skill-bootstrap/scripts/bootstrap_replay.py freeze \
@@ -351,8 +352,10 @@ transfer. The original brief rules out shipping a reduced diagnostic.
 ### Reproduce the verdicts
 
 Rebuild the frozen corpus as above. Run these commands from the repository
-root with the same `OUT`. The first command reports the per-case regression
-and exits 1. The second writes the registered aggregate report and exits 0.
+root with the same `OUT`. Commit `ea0d7f367a` recorded the original results.
+The current grader rejects six malformed replies on CR08, CR28 and CR32.
+The first command now returns `incomplete` (exit 1). The second reports
+the missing valid trials (exit 2). Keep the original rows unchanged.
 
 ```bash
 python3 src/claude/skills/skill-bootstrap/scripts/bootstrap_replay.py score \
@@ -416,7 +419,15 @@ on one bug are correlated. Split summaries subtract rounded rates, while
 the aggregate decision uses unrounded paired differences.
 
 The protocol at commit `e23d478640` (2026-12-20) preceded the calls.
-The same 32 cases and assignments reproduced both frozen hashes. CR03 is
+The original run reproduced both hashes above. During review we disabled
+local Git blame exclusions. Line 36 of the CR24 training file then traced
+to formatting commit `27d61634b6` instead of the introducer. This removed
+one diagnostic line and changed `cases_sha256` to
+`183f638a60ba325bedeed0e4e003d7f42580352d57d63440d4c5c929ad47d8a8`.
+All 32 case assignments, prompt digests and catch rates stayed the same.
+The December 20 reports below use this portable attribution.
+
+CR03 is
 a training case whose additive fix needs manual verification. Commit
 `700f5dfa` introduced the Git subprocess in `_ignored_paths` and
 `87eb9275` added a scrubbed environment to prevent inherited Git location

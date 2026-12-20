@@ -294,3 +294,72 @@ def test_missing_export_commit_does_not_hide_other_candidates(tmp_path: Path) ->
 def test_resolve_commit_reports_git_failure(tmp_path: Path) -> None:
     with pytest.raises(mine.GitError, match="rev-parse"):
         mine.resolve_commit(tmp_path, "f" * 40)
+
+
+def test_mine_only_marks_truncated_when_an_older_commit_exists(tmp_path: Path) -> None:
+    repo = new_repo(tmp_path / "repo")
+    commit(repo, {"a.py": "old\n"}, "feat: add (#1)")
+    commit(repo, {"a.py": "new\n"}, "fix: repair #1 (#2)")
+    exact = mine.mine(repo, "HEAD", prs={}, max_commits=3)
+    verify(is_(exact["truncated"], False))
+    limited = mine.mine(repo, "HEAD", prs={}, max_commits=1)
+    verify(is_(limited["truncated"], True))
+    verify_equal(limited["examined"]["commits_scanned"], 1)
+    verify_equal(limited["examined"]["unresolved_links"], 1)
+
+
+def test_diff_order_file_cannot_reorder_review_evidence(tmp_path: Path) -> None:
+    repo = new_repo(tmp_path / "repo")
+    sha = commit(repo, {"a.py": "first\n", "b.py": "second\n"}, "feat: add")
+    files = ["a.py", "b.py"]
+    expected = mine.commit_patch(repo, sha, files)
+    order = tmp_path / "order"
+    order.write_text("b.py\n", encoding="utf-8")
+    git(repo, "config", "diff.orderFile", str(order))
+    verify_equal(mine.changed_files(repo, sha), files)
+    verify_equal(mine.commit_patch(repo, sha, files), expected)
+
+
+def test_inter_hunk_context_cannot_blame_an_unchanged_line(tmp_path: Path) -> None:
+    repo = new_repo(tmp_path / "repo")
+    intro = commit(repo, {"a.py": "a\nb\nc\n"}, "feat: add")
+    fix = commit(repo, {"a.py": "x\nb\ny\n"}, "fix: change")
+    git(repo, "config", "diff.interHunkContext", "3")
+    hits = mine.blame_overlap(repo, intro, fix, ["a.py"])
+    verify_equal(hits, [{"file": "a.py", "lines": [1, 3]}])
+
+
+def test_blame_ignores_local_revision_exclusions(tmp_path: Path) -> None:
+    repo = new_repo(tmp_path / "repo")
+    commit(repo, {"a.py": "A = 1\n"}, "feat: add")
+    intro = commit(repo, {"a.py": "A = 2\n"}, "feat: double")
+    fix = commit(repo, {"a.py": "A = 3\n"}, "fix: change")
+    ignored = tmp_path / "ignored"
+    ignored.write_text(f"{intro}\n", encoding="utf-8")
+    git(repo, "config", "blame.ignoreRevsFile", str(ignored))
+    hits = mine.blame_overlap(repo, intro, fix, ["a.py"])
+    verify_equal(hits, [{"file": "a.py", "lines": [1]}])
+
+
+def test_blame_failure_is_not_an_empty_overlap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = new_repo(tmp_path / "repo")
+    intro = commit(repo, {"a.py": "a\n"}, "feat: add")
+    fix = commit(repo, {"a.py": "b\n"}, "fix: change")
+    monkeypatch.setattr(mine, "removed_ranges", Mock(return_value={"a.py": [(100, 1)]}))
+    with pytest.raises(mine.GitError, match="git blame"):
+        mine.blame_overlap(repo, intro, fix, ["a.py"])
+
+
+def test_removed_sql_comments_cannot_replace_the_file_header(tmp_path: Path) -> None:
+    repo = new_repo(tmp_path / "repo")
+    intro = commit(repo, {"a.sql": "-- comment\nSELECT 1;\nSELECT 2;\n"}, "feat: add")
+    fix = commit(repo, {"a.sql": "SELECT 1;\nSELECT 3;\n"}, "fix: change")
+    hits = mine.blame_overlap(repo, intro, fix, ["a.sql"])
+    verify_equal(hits, [{"file": "a.sql", "lines": [1, 3]}])
+
+
+def test_removed_ranges_decodes_a_quoted_path() -> None:
+    patch = '--- "a/résumé \\"file\\".py"\t\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\n'
+    verify_equal(mine.removed_ranges(patch), {'résumé "file".py': [(1, 1)]})

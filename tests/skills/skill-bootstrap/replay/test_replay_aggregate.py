@@ -280,3 +280,17 @@ def test_mixed_reply_invalidates_a_matching_held_out_trial(suffix: str) -> None:
     code, report = _score(frozen, rows)
     verify_equal((code, report["verdict"]), (1, "incomplete"))
     verify(not any(row["grade"][key] for key in ("valid_review", "caught", "file_hit", "line_hit")))
+
+
+@pytest.mark.parametrize(
+    ("case", "arm"),
+    [("S0", "baseline"), ("S0", "null_control"), ("S0", "current_skill"), ("T0", "with_skill")],
+)
+def test_extra_findings_outside_held_out_candidate_do_not_block(case: str, arm: str) -> None:
+    frozen = _record()
+    rows = _runs(frozen, update=True)
+    row = next(r for r in rows if r["case_id"] == case and r["condition"] == arm)
+    _grade(row, "\n".join([NEAR] * 6))
+    code, report = _score(frozen, rows, update=True)
+    verify_equal((code, report["verdict"]), (0, "generalized"))
+    verify("spam_warning" not in report["warnings"])

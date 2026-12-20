@@ -285,8 +285,10 @@ The order is fixed. Each stage reads the previous stage's output.
    - context-optimizer completed on this skill.
    - The capability eval froze this skill's cases. They are the held-out
      set; never tune on them and then report them as held out.
-   - Any required replay passed. Use `export-skillopt` for the frozen split.
-     Its majority votes cannot override the replay verdict.
+   - Any required replay passed for the incumbent. Before accepting a
+     changed candidate, rerun the required replay on that exact candidate
+     and frozen split. Verify its prompt digests and verdict. Use only those
+     results for `export-skillopt`. Majority votes cannot override a failure.
 
    Follow the `skillopt` acceptance gate as well as these constraints.
    - The context-optimized draft is the incumbent.

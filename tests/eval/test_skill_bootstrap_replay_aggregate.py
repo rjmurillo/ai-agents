@@ -139,6 +139,8 @@ def _write(tmp_path: Path) -> tuple[Path, Path]:
                     {
                         "case_id": c,
                         "condition": arm,
+                        "model": "reviewer",
+                        "served_model": "revision",
                         "trial": t,
                         "output": hit if caught else "NO FINDINGS",
                     }
@@ -288,3 +290,74 @@ def test_exact_one_case_delta_ties_the_floor(before: list[int], after: list[int]
     verify_equal(abs(result["delta"]), result["floor"])
     verify(not result["flips"])
     verify_equal(result["verdict"], "no_transfer")
+
+
+def test_power_reports_unattainable_lifts_and_keeps_feasible_ones() -> None:
+    lifts = (0.0, 0.15, 0.10)
+    rates = _rates(*([0.9] * len(SEL)))
+    result = agg.power(rates, SEL, lifts, 50, sample_stream(1))
+    verify_equal(result["0.15"]["status"], "unattainable")
+    verify("headroom" in result["0.15"]["reason"])
+    feasible = agg.power(rates, SEL, (0.0, 0.10), 50, sample_stream(1))
+    verify_equal(result["0.00"], feasible["0.00"])
+    verify_equal(result["0.10"], feasible["0.10"])
+    verify_equal(sum(result["0.10"].values()), pytest.approx(1.0))
+
+
+def test_perfect_pool_can_only_simulate_the_null() -> None:
+    result = agg.power(_rates(*([1.0] * len(SEL))), SEL, agg.LIFTS, 10, sample_stream(1))
+    verify_equal(result["0.00"], {"no_transfer": 1.0})
+    for key in ("0.10", "0.15", "0.20"):
+        verify_equal(result[key]["status"], "unattainable")
+
+
+@pytest.mark.parametrize("field", ["model", "served_model"])
+@pytest.mark.parametrize("replacement", ["different", None])
+def test_report_rejects_mixed_reviewer_identities(
+    tmp_path: Path, field: str, replacement: str | None
+) -> None:
+    frozen, results = _write(tmp_path)
+    lines = results.read_text(encoding="utf-8").splitlines()
+    row = json.loads(lines[0])
+    if replacement is None:
+        del row[field]
+    else:
+        row[field] = replacement
+    lines[0] = json.dumps(row)
+    results.write_text("\n".join(lines), encoding="utf-8")
+    out = tmp_path / "report.json"
+    args = ["--frozen", str(frozen), "--results", str(results), "--out", str(out)]
+    verify_equal(agg.main([*args, "--iterations", "10"]), 2)
+    verify(not out.exists())
+
+
+@pytest.mark.parametrize("omit", [("model", "served_model"), ("served_model",)])
+def test_report_without_served_evidence_is_descriptive_only(
+    tmp_path: Path, omit: tuple[str, ...]
+) -> None:
+    frozen, results = _write(tmp_path)
+    rows = [json.loads(line) for line in results.read_text(encoding="utf-8").splitlines()]
+    for row in rows:
+        for field in omit:
+            row.pop(field, None)
+    results.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+    out = tmp_path / "report.json"
+    args = ["--frozen", str(frozen), "--results", str(results), "--out", str(out)]
+    verify_equal(agg.main([*args, "--iterations", "10"]), 0)
+    report = json.loads(out.read_text(encoding="utf-8"))
+    verify("served_model" in report["warning"])
+    verify_equal(report["mean_rate"]["with_skill"], 1.0)
+    verify_equal(report["with_skill"]["verdict"], "inconclusive")
+    verify_equal(report["file_hit"]["with_skill"]["verdict"], "inconclusive")
+
+
+def test_served_identity_needs_a_requested_model(tmp_path: Path) -> None:
+    frozen, results = _write(tmp_path)
+    rows = [json.loads(line) for line in results.read_text(encoding="utf-8").splitlines()]
+    for row in rows:
+        row.pop("model", None)
+    results.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+    out = tmp_path / "report.json"
+    args = ["--frozen", str(frozen), "--results", str(results), "--out", str(out)]
+    verify_equal(agg.main([*args, "--iterations", "10"]), 2)
+    verify(not out.exists())

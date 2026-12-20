@@ -203,13 +203,13 @@ def lifted(p: Rates, lift: float) -> Rates:
     Raises:
         ValueError: The requested lift exceeds available headroom.
     """
-    headroom = sum(1 - v for v in p.values())
-    if lift <= 0 or headroom == 0:
+    if lift <= 0:
         return dict(p)
-    share = lift * len(p) / headroom
-    if share > 1:
-        message = f"lift {lift} exceeds the headroom of {headroom / len(p):.4f}"
+    headroom = math.fsum(1 - v for v in p.values()) / len(p) if p else 0.0
+    if lift > headroom and not math.isclose(lift, headroom, rel_tol=1e-12):
+        message = f"lift {lift} exceeds the headroom of {headroom:.4f}"
         raise ValueError(message)
+    share = min(lift / headroom, 1.0)
     return {c: v + share * (1 - v) for c, v in p.items()}
 
 
@@ -219,15 +219,19 @@ def _draw(p: Rates, trials: int, rng: random.Random) -> Rates:
 
 def power(
     p: Rates, sel: list[str], lifts: tuple[float, ...], sims: int, rng: random.Random
-) -> dict[str, dict[str, float]]:
+) -> dict[str, Payload]:
     """Verdict rates for three independent arms of TRIALS draws; lift 0 is the false accept rate.
 
     Returns:
-        Verdict frequencies for each injected lift.
+        Verdict frequencies for feasible lifts and a reason for each unattainable lift.
     """
-    out: dict[str, dict[str, float]] = {}
+    out: dict[str, Payload] = {}
     for lift in lifts:
-        target = lifted(p, lift)
+        try:
+            target = lifted(p, lift)
+        except ValueError as exc:
+            out[f"{lift:.2f}"] = {"status": "unattainable", "reason": str(exc)}
+            continue
         counts: Counter[str] = Counter()
         for _ in range(sims):
             verdict = gate(
@@ -260,6 +264,37 @@ def _mean(r: Rates) -> float | None:
     return round(sum(r.values()) / len(r), 4) if r else None
 
 
+def _reviewer_verified(rows: list[Payload], sel: list[str]) -> bool:
+    # Only the held-out trial window contributes to this independent report.
+    identities = {
+        (row.get("model"), row.get("served_model"))
+        for row in rows
+        if row["case_id"] in sel and row["condition"] in ARMS and row["trial"] in range(TRIALS)
+    }
+    if len(identities) != 1:
+        message = "held-out trials require one consistent model and served_model"
+        raise ValueError(message)
+    model, served = identities.pop()
+    if served and not model:
+        message = "served_model without a requested model"
+        raise ValueError(message)
+    return bool(served)
+
+
+def _mark_unverified(report: Payload) -> None:
+    warning = "No served_model evidence. Reviewer identity is unverified."
+    report["warning"] = warning
+    for decision in (
+        report["with_skill"],
+        report["null_as_candidate"],
+        report["file_hit"]["with_skill"],
+    ):
+        if decision["verdict"] != "accept":
+            continue
+        decision.update(verdict="inconclusive")
+        decision["reasons"].append(warning)
+
+
 def analyse(
     frozen: Payload,
     rows: list[Payload],
@@ -271,6 +306,7 @@ def analyse(
         message = "need positive iterations and at least two distinct held-out cases"
         raise ValueError(message)
     graded = trial_flags(rows, sel, "caught")
+    verified = _reviewer_verified(rows, sel)
     window = range(TRIALS)
     base, null, cand = (rates(graded, sel, arm, window) for arm in ARMS)
     pool: Pool = {
@@ -291,7 +327,7 @@ def analyse(
         }
         for arm in ARMS
     }
-    return {
+    report: Payload = {
         "trials_per_arm": {
             arm: sum(len([t for t in graded[c, arm] if t in window]) for c in sel) for arm in ARMS
         },
@@ -315,6 +351,9 @@ def analyse(
         "seed": seed,
         "iterations": iterations,
     }
+    if not verified:
+        _mark_unverified(report)
+    return report
 
 
 def _read_report_inputs(args: argparse.Namespace) -> Payload:
@@ -340,6 +379,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         report = _read_report_inputs(args)
+        if "warning" in report:
+            print(report["warning"], file=sys.stderr)
         Path(args.out).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     except (OSError, ValueError, KeyError, TypeError, replay_score.ConfigError) as exc:
         print(f"error: {exc}", file=sys.stderr)

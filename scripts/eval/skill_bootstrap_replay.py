@@ -39,6 +39,7 @@ sys.path.insert(
     0, str(Path(__file__).resolve().parents[2] / "src/claude/skills/skill-bootstrap/scripts")
 )
 
+import replay_score
 import replay_snapshot
 
 if TYPE_CHECKING:
@@ -147,14 +148,53 @@ def _call(api_key: str, model: str, system: str, user: str, max_tokens: int) -> 
     return text, metadata
 
 
-def _completed(out: Path) -> set[tuple[str, str, int]]:
+def _prompt_key(row: Payload) -> tuple[str, str]:
+    if not isinstance(row, dict) or not isinstance(row.get("case_id"), str) or not row["case_id"]:
+        message = "expected a replay object with a case_id"
+        raise ValueError(message)
+    if row.get("condition") not in replay_score.CONDITIONS:
+        message = "unknown replay condition"
+        raise ValueError(message)
+    return row["case_id"], row["condition"]
+
+
+def _prompt_digests(prompts: list[Payload]) -> dict[tuple[str, str], str]:
+    expected = {}
+    for prompt in prompts:
+        key = _prompt_key(prompt)
+        if key in expected:
+            message = f"duplicate prompt for {key}"
+            raise ValueError(message)
+        expected[key] = replay_snapshot.prompt_digest(prompt)
+    return expected
+
+
+def _completed(
+    out: Path, expected: dict[tuple[str, str], str], model: str
+) -> set[tuple[str, str, int]]:
     done: set[tuple[str, str, int]] = set()
-    if out.exists():
-        for line in out.read_text(encoding="utf-8").split("\n"):
-            if not line.strip():
-                continue
-            row = json.loads(line)
-            done.add((row["case_id"], row["condition"], row["trial"]))
+    if not out.exists():
+        return done
+    for line in out.read_text(encoding="utf-8").split("\n"):
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        key = _prompt_key(row)
+        if row.get("model") != model:
+            message = f"{key}: resume model mismatch"
+            raise ValueError(message)
+        if key not in expected or row.get("prompt_sha256") != expected[key]:
+            message = f"{key}: resume prompt digest mismatch"
+            raise ValueError(message)
+        if not replay_score.valid_trial(row.get("trial")):
+            message = f"{key}: invalid stored trial"
+            raise ValueError(message)
+        identity = (*key, row["trial"])
+        if identity in done:
+            message = f"duplicate stored trial {identity}"
+            raise ValueError(message)
+        # A failed call also consumed this trial. Retries need a separate file.
+        done.add(identity)
     return done
 
 
@@ -174,7 +214,8 @@ def run(args: argparse.Namespace) -> int:
         if line.strip()
     ]
     out = Path(args.out)
-    done = _completed(out)
+    expected = _prompt_digests(prompts)
+    done = _completed(out, expected, args.model)
     jobs = [
         (prompt, trial)
         for prompt in prompts
@@ -200,7 +241,7 @@ def run(args: argparse.Namespace) -> int:
             "condition": prompt["condition"],
             "trial": trial,
             "model": args.model,
-            "prompt_sha256": replay_snapshot.prompt_digest(prompt),
+            "prompt_sha256": expected[prompt["case_id"], prompt["condition"]],
         }
         start = time.monotonic()
         try:

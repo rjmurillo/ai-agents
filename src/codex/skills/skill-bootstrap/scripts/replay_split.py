@@ -247,7 +247,7 @@ def clusters(cases: list[Payload]) -> list[list[Payload]]:
                 (date.fromisoformat(ea["fix_date"]) - date.fromisoformat(eb["fix_date"])).days
             )
             same_spot = (
-                ea["defect_files"][0] == eb["defect_files"][0]
+                min(ea["defect_files"]) == min(eb["defect_files"])
                 and ea["defect_class"] == eb["defect_class"]
                 and close <= CLUSTER_DAYS
             )
@@ -298,9 +298,7 @@ def _best_fit(order: list[list[Payload]], target: int) -> list[list[Payload]]:
 
 
 def split(cases: list[Payload], *, seed: str, ratio: str, strategy: str) -> set[str]:
-    if strategy not in STRATEGIES:
-        message = f"split strategy must be one of {', '.join(STRATEGIES)}"
-        raise ConfigError(message)
+    require(strategy in STRATEGIES, f"split strategy must be one of {', '.join(STRATEGIES)}")
     fraction = Fraction(canonical_ratio(ratio))
     target = int(len(cases) * fraction + Fraction(1, 2))
     units = clusters(cases)
@@ -474,12 +472,15 @@ def build_prompt(introducer: Payload, patch: str, skill_text: str, system_text: 
 _LEAK_LINE_MIN = 40
 
 
-def leak_reasons(prompt: str, case: Payload, fix_patch: str, intro_patch: str) -> list[str]:
+def leak_reasons(
+    prompt: str, case: Payload, fix_patch: str, intro_patch: str, *, guidance: str = ""
+) -> list[str]:
     expected = case["expected_finding"]
     # Git describe embeds the revision in a version string with a leading g.
     prefix = expected["fix_sha"][:7]
     reasons = [f"fix sha {prefix}"] if prefix in prompt.lower() else []
-    if expected["fix_subject"] and expected["fix_subject"] in prompt:
+    subject = expected["fix_subject"]
+    if subject and subject in prompt and (subject in guidance or subject not in intro_patch):
         reasons.append("fix subject")
     if expected["defect_summary"] in prompt:
         reasons.append("defect summary")

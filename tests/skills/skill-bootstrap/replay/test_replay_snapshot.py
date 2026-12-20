@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 import replay_mine as mine
 import replay_snapshot as snapshot
+import replay_split as split
 
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -15,6 +16,34 @@ from .replay_helpers import commit, git, new_repo
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+def test_original_fix_subject_is_allowed_only_in_historical_data() -> None:
+    subject = "handle a missing record"
+    expected = {"fix_sha": "a" * 40, "fix_subject": subject, "defect_summary": "index error"}
+    case = {"expected_finding": expected}
+    verify_equal(split.leak_reasons(subject, case, "", subject), [])
+    repeated = split.leak_reasons(subject + "\n" + subject, case, "", subject, guidance=subject)
+    verify_equal(repeated, ["fix subject"])
+
+
+@pytest.mark.parametrize("nested", [True, False])
+def test_snapshot_uses_external_temp_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, nested: bool
+) -> None:
+    repo = new_repo(tmp_path / "live")
+    intro = commit(repo, {"a.py": "x = 1"}, "introduce")
+    scratch = (repo if nested else tmp_path) / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(snapshot.tempfile, "gettempdir", lambda: str(scratch))
+    original = snapshot.verify_checkout
+
+    def check(source: Path, checkout: Path, sha: str) -> None:
+        verify_equal(checkout.parent, tmp_path if nested else scratch)
+        original(source, checkout, sha)
+
+    monkeypatch.setattr(snapshot, "verify_checkout", check)
+    verify("x = 1" in snapshot.source_context(repo, {"sha": intro, "files_reviewed": ["a.py"]}))
 
 
 def test_context_reads_only_the_introducer_and_leaves_source_untouched(tmp_path: Path) -> None:

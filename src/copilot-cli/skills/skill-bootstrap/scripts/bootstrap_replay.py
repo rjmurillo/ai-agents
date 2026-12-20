@@ -226,7 +226,8 @@ def _prompts(
             prompt["system"] + "\n" + prompt["user"],
             case,
             fix_patch,
-            patch + "\n" + context,
+            "\n".join((case["introducer"]["subject"], patch, context)),
+            guidance=prompt["system"],
         )
         if reasons:
             (sel_leaks if case["split"] == "sel" else train_overlap)[case["id"]] = reasons

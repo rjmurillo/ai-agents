@@ -158,9 +158,6 @@ def test_validate_vetted_rejects_duplicate_ids() -> None:
         rs.validate_vetted(raw)
 
 
-# ---------------------------------------------------------------- clusters and split
-
-
 def test_cases_sharing_an_introducer_or_a_spot_cluster_together() -> None:
     cases = [
         _case("RP01", "logic-error", 1, intro="1" * 40),
@@ -169,6 +166,8 @@ def test_cases_sharing_an_introducer_or_a_spot_cluster_together() -> None:
         _case("RP04", "logic-error", 210, path="src/same.py"),
         _case("RP05", "logic-error", 260, path="src/same.py"),
     ]
+    cases[2]["expected_finding"]["defect_files"].append("src/z.py")
+    cases[3]["expected_finding"]["defect_files"].insert(0, "src/z.py")
     groups = [[c["id"] for c in g] for g in rs.clusters(cases)]
     verify_equal(groups, [["RP01", "RP02"], ["RP03", "RP04"], ["RP05"]])
 

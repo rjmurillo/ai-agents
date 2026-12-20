@@ -114,12 +114,14 @@ def source_context(repo: Path, introducer: mine.Payload) -> str:
         message = "no files for historical replay"
         raise mine.ConfigError(message)
     try:
-        with tempfile.TemporaryDirectory(prefix="replay-", dir=repo.resolve().parent) as name:
+        root = Path(tempfile.gettempdir()).resolve()
+        parent = repo.resolve().parent if root.is_relative_to(repo.resolve()) else root
+        with tempfile.TemporaryDirectory(prefix="replay-", dir=parent) as name:
             checkout = Path(name)
             _snapshot(repo, checkout, introducer["sha"])
             return _excerpts(checkout, files)
     except OSError as exc:
-        message = f"cannot prepare historical replay beside {repo}: {exc}"
+        message = f"cannot prepare historical replay for {repo}: {exc}"
         raise mine.GitError(message) from exc
 
 

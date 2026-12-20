@@ -44,6 +44,7 @@ _LINE_SUFFIX = re.compile(r":(\d+)(?:-\d+)?$|:(?:\?|-)$")
 _MIN_PATH_LEN = 3
 
 Payload = dict[str, Any]
+Table = dict[tuple[str, str], list[Payload]]
 JsonValue = Payload | list[Any] | str | float | int | bool | None
 
 
@@ -226,8 +227,8 @@ def wilson(successes: int, total: int) -> list[float] | None:
     return [round(max(0.0, centre - half), 4), round(min(1.0, centre + half), 4)]
 
 
-def _per_case(rows: list[Payload]) -> dict[tuple[str, str], list[Payload]]:
-    table: dict[tuple[str, str], list[Payload]] = {}
+def _per_case(rows: list[Payload]) -> Table:
+    table: Table = {}
     for row in rows:
         grade_result = row["grade"]
         if grade_result and grade_result["valid_review"]:
@@ -241,7 +242,7 @@ def _rate(grades: list[Payload] | None, key: str = "caught") -> float | None:
     return sum(1 for g in grades if g[key]) / len(grades)
 
 
-def _arm(table: dict[tuple[str, str], list[Payload]], ids: list[str], condition: str) -> Payload:
+def _arm(table: Table, ids: list[str], condition: str) -> Payload:
     grades = [g for i in ids for g in table.get((i, condition), ())]
     caught = sum(1 for g in grades if g["caught"])
     emitted = sum(g["findings"] for g in grades)
@@ -267,13 +268,13 @@ def _delta(a: float | None, b: float | None) -> float | None:
     return None if a is None or b is None else round(a - b, 4)
 
 
-def _flipped(table: dict[tuple[str, str], list[Payload]], case_id: str, reference: str) -> bool:
+def _flipped(table: Table, case_id: str, reference: str) -> bool:
     null = _rate(table.get((case_id, "null_control")))
     return null is not None and null != _rate(table.get((case_id, reference)))
 
 
 def _paired_rates(
-    table: dict[tuple[str, str], list[Payload]], ids: list[str], reference: str, other: str
+    table: Table, ids: list[str], reference: str, other: str
 ) -> list[tuple[str, float, float]]:
     return [
         (i, r, n)
@@ -283,9 +284,7 @@ def _paired_rates(
     ]
 
 
-def null_disagreement(
-    table: dict[tuple[str, str], list[Payload]], ids: list[str], reference: str
-) -> Payload | None:
+def null_disagreement(table: Table, ids: list[str], reference: str) -> Payload | None:
     """Return how often a byte-identical rerun disagrees with the reference arm.
 
     `by_rate` counts cases whose catch rates differ; `by_majority` counts cases
@@ -308,9 +307,7 @@ def null_disagreement(
     }
 
 
-def _split_report(
-    table: dict[tuple[str, str], list[Payload]], ids: list[str], reference: str
-) -> Payload:
+def _split_report(table: Table, ids: list[str], reference: str) -> Payload:
     ref, cand = _arm(table, ids, reference), _arm(table, ids, "with_skill")
     gains, regressions, noisy = [], [], []
     for case_id, r, w in _paired_rates(table, ids, reference, "with_skill"):
@@ -333,17 +330,22 @@ def _split_report(
     }
 
 
-def verdict(
-    report: Payload, sel_ids: list[str], table: dict[tuple[str, str], list[Payload]], reference: str
-) -> tuple[str, str]:
-    sel = report["sel"]
+def _incomplete(rows: list[Payload], table: Table, ids: list[str], reference: str) -> list[str]:
+    # load_results enforces unique, nonnegative trial IDs. Include errors when
+    # inferring the split's trial count, even if every arm failed its last trial.
+    cases = set(ids)
+    runs = [row for row in rows if row["case_id"] in cases]
     required = {"baseline", reference, "with_skill"}
-    missing = [i for i in sel_ids if any(not table.get((i, arm)) for arm in required)]
+    if any(r["condition"] == "null_control" for r in runs):
+        required.add("null_control")
+    trials = 1 + max((r["trial"] for r in runs if r["condition"] in required), default=0)
+    return [i for i in ids if any(len(table.get((i, arm), ())) != trials for arm in required)]
+
+
+def verdict(report: Payload, missing: list[str]) -> tuple[str, str]:
+    sel = report["sel"]
     if missing:
-        return (
-            "incomplete",
-            f"sel cases without graded runs in all required arms: {', '.join(missing)}",
-        )
+        return "incomplete", f"sel cases with incomplete or invalid trials: {', '.join(missing)}"
     if sel["regressions"]:
         return "regression", f"the skill lost held-out catches: {', '.join(sel['regressions'])}"
     if report.get("capability_delta") is not None and report["capability_delta"] < 0:
@@ -362,9 +364,7 @@ def _transfer(train_delta: float | None, sel: Payload) -> tuple[str, str]:
     return "no_transfer", "the skill does not move the held-out catch rate"
 
 
-def _class_transfer(
-    frozen: Payload, table: dict[tuple[str, str], list[Payload]], reference: str
-) -> Payload:
+def _class_transfer(frozen: Payload, table: Table, reference: str) -> Payload:
     train_classes = {
         c["expected_finding"]["defect_class"] for c in frozen["cases"] if c["split"] == "train"
     }
@@ -407,7 +407,7 @@ def score(
         report["capability_delta"] = _delta(report["sel"]["with_skill"]["catch_rate"], base)
         report["update_delta"] = report["sel"]["delta"]
     report["class_transfer"] = _class_transfer(frozen, table, reference)
-    name, why = verdict(report, splits["sel"], table, reference)
+    name, why = verdict(report, _incomplete(rows, table, splits["sel"], reference))
     warnings = []
     gap = _delta(report["train"]["delta"], report["sel"]["delta"])
     report["overfit_gap"] = gap
@@ -449,9 +449,7 @@ def score(
 # ---------------------------------------------------------------- skillopt bridge
 
 
-def _majority(
-    table: dict[tuple[str, str], list[Payload]], case_id: str, condition: str
-) -> bool | str:
+def _majority(table: Table, case_id: str, condition: str) -> bool | str:
     rate = _rate(table.get((case_id, condition)))
     if rate is None:
         return "UNVERIFIED"
@@ -466,6 +464,12 @@ def skillopt_files(frozen: Payload, rows: list[Payload], *, reference: str, skil
     """
     table = _per_case(rows)
     ids = [c["id"] for c in frozen["cases"]]
+    missing = {
+        case
+        for split in ("train", "sel")
+        for case in _incomplete(rows, table, frozen["splits"][split], reference)
+    }
+    table = {key: grades for key, grades in table.items() if key[0] not in missing}
     manifest = {
         "skill": skill,
         "splits": frozen["splits"],
@@ -485,6 +489,6 @@ def skillopt_files(frozen: Payload, rows: list[Payload], *, reference: str, skil
         "incumbent_results.json": {i: _majority(table, i, reference) for i in ids},
         "candidate_results.json": {i: _majority(table, i, "with_skill") for i in ids},
     }
-    if any(condition == "null_control" for _, condition in table):
+    if any(row["condition"] == "null_control" for row in rows):
         files["null_results.json"] = {i: _majority(table, i, "null_control") for i in ids}
     return files

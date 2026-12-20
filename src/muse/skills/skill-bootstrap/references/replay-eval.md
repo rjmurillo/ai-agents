@@ -83,7 +83,9 @@ freeze --repo . --vetted "$OUT/vetted.json" --seed replay-v1 --out "$OUT/frozen_
 }
 ```
 
-`defect_files` must name files in the reviewed diff. Optional
+`defect_files` must name files in the reviewed diff. The first path
+in lexicographic order is the primary file, regardless of input order.
+Optional
 `link_evidence` and `confidence` describe the vetting. Use one class from
 `logic-error`, `edge-case`, `error-handling`, `security`, `concurrency`,
 `api-contract`, `test-defect`, `config-wiring` or `resource-handling`.
@@ -190,6 +192,10 @@ the no-skill baseline without losing a stable baseline catch.
 For deterministic reviews or small advisory samples, the default
 `--context diff_only` and plain `score --frozen FILE --results FILE` give
 per-case results. Run both splits against baseline and any incumbent.
+For each split, use consecutive trial IDs from zero through the largest
+observed ID in every required arm. Include error rows. This diagnostic
+cannot detect a final trial omitted from every case and arm. Use the
+fixed seven-trial aggregate check for model decisions.
 With fewer than 20 pairs this can exit 0 without gain. Use
 `--require-min-corpus` to fail below 20. Aggregate scoring always requires
 20. Never approve a nondeterministic reviewer from per-case scores.

@@ -152,3 +152,56 @@ def test_parallel_totals(
     verify_equal(sorted(row["case_id"] for row in resumed), [f"C{i}" for i in range(8)])
     verify_equal(runner.main(["run", "--prompts", str(prompts), "--out", str(out)]), 0)
     verify_equal(json.loads(capsys.readouterr().err.splitlines()[-1])["calls"], 0)
+
+
+@pytest.mark.parametrize(
+    "fault", ["model", "system", "user", "digest", "duplicate", "trial", "case", "condition"]
+)
+def test_resume_validates_rows_before_scheduling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fault: str
+) -> None:
+    monkeypatch.setattr(runner, "load_api_key_for_selected_provider", lambda: pytest.fail("key"))
+    prompts = tmp_path / "prompts.jsonl"
+    out = tmp_path / "rows.jsonl"
+    prompt = {"case_id": "C1", "condition": "baseline", "split": "sel", "system": "", "user": "x"}
+    row = {
+        "case_id": "C1",
+        "condition": "baseline",
+        "model": runner.DEFAULT_MODEL,
+        "prompt_sha256": import_module("replay_snapshot").prompt_digest(prompt),
+        "trial": 0,
+        "error": "timeout",
+    }
+    if fault in {"system", "user"}:
+        prompt[fault] = "different"
+    elif fault == "model":
+        row["model"] = "different"
+    elif fault == "digest":
+        del row["prompt_sha256"]
+    elif fault == "case":
+        row["case_id"] = "C2"
+    elif fault == "condition":
+        row["condition"] = "not-an-arm"
+    elif fault == "trial":
+        row["trial"] = False
+    stored = "\n".join([json.dumps(row)] * (2 if fault == "duplicate" else 1))
+    prompts.write_text(json.dumps(prompt), encoding="utf-8")
+    out.write_text(stored, encoding="utf-8")
+    args = ["run", "--prompts", str(prompts), "--out", str(out)]
+    verify_equal(runner.main(args), 2)
+    verify_equal(out.read_text(encoding="utf-8"), stored)
+
+
+@pytest.mark.parametrize("user", ["x", "changed"])
+def test_overlapping_prompt_files_cannot_schedule_a_trial_twice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, user: str
+) -> None:
+    monkeypatch.setattr(runner, "load_api_key_for_selected_provider", lambda: pytest.fail("key"))
+    a = tmp_path / "a.jsonl"
+    b = tmp_path / "b.jsonl"
+    out = tmp_path / "rows.jsonl"
+    prompt = {"case_id": "C1", "condition": "baseline", "split": "sel", "system": "", "user": "x"}
+    a.write_text(json.dumps(prompt), encoding="utf-8")
+    b.write_text(json.dumps({**prompt, "user": user}), encoding="utf-8")
+    verify_equal(runner.main(["run", "--prompts", str(a), str(b), "--out", str(out)]), 2)
+    verify(not out.exists())
