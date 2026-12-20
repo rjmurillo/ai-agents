@@ -32,7 +32,8 @@ parent environment: it gets `BASE_ENV_ALLOWLIST` only, plus the gateway pair and
 `ANTHROPIC_CUSTOM_HEADERS` on the `gateway` step. The skill under test runs
 with slash commands on, so an unrelated parent secret such as `GH_TOKEN` must
 not reach it. Only project settings load, and the workspace holds nothing but the copied skill.
-`--tools ""` leaves the model no tool to call.
+`--tools ""` leaves the model no tool to call. The CLI also disables native
+hooks and skill shell expansion before loading the project skill.
 """
 
 from __future__ import annotations
@@ -63,6 +64,7 @@ __all__ = [
 _SKILL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 
 _EMPTY_MCP_CONFIG = '{"mcpServers":{}}'
+_READ_ONLY_SETTINGS = '{"disableAllHooks":true,"disableSkillShellExecution":true}'
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +112,8 @@ def build_argv(executable: str, model: str) -> list[str]:
         model,
         "--setting-sources",
         "project",
+        "--settings",
+        _READ_ONLY_SETTINGS,
         "--strict-mcp-config",
         "--mcp-config",
         _EMPTY_MCP_CONFIG,

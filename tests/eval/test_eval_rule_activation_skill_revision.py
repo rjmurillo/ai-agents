@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.ci.merge_tree_materialization import run_git
+from tests.build_scripts.orphan_test_helpers import symlink_or_skip
+from tests.eval.test_eval_rule_activation import eval_mod
 from tests.eval.test_eval_rule_activation_selection import (
     HARNESS,
     SPEC_SCENARIOS,
     _judge,
     _run_main,
-    eval_mod,
 )
 from tests.lib.expectations import expect, expect_equal
 
@@ -30,11 +32,14 @@ class TestSkillRevision:
         skill = self.repo / "src/claude/skills/spec"
         reference = skill / "references/gate.md"
         reference.parent.mkdir(parents=True)
+        (skill / ".gitattributes").write_text(
+            "references/gate.md export-ignore\n", encoding="utf-8"
+        )
         shipped = self.repo / ".claude/skills/spec"
         shipped.parent.mkdir(parents=True)
-        shipped.symlink_to("../../src/claude/skills/spec", target_is_directory=True)
+        symlink_or_skip(shipped, "../../src/claude/skills/spec", target_is_directory=True)
         (self.repo / "outside.md").write_text("outside skill tree", encoding="utf-8")
-        (skill / "references/link.md").symlink_to("../../../../../outside.md")
+        symlink_or_skip(skill / "references/link.md", "../../../../../outside.md")
 
         self.git("init")
         for version in ("old", "new"):
@@ -70,7 +75,7 @@ class TestSkillRevision:
             skill_dir: Path | None,
             skill_name: str | None,
             **_transport: str | float,
-        ) -> HARNESS.HarnessReply:
+        ) -> SimpleNamespace:
             if skill_dir:
                 installed.append(skill_dir)
                 expect(
@@ -82,7 +87,7 @@ class TestSkillRevision:
                 refs = skill_dir / "references"
                 expect_equal((refs / "gate.md").read_text(encoding="utf-8"), f"{version} reference")
                 expect_equal({entry.name for entry in refs.iterdir()}, {"gate.md"})
-            return HARNESS.HarnessReply(
+            return SimpleNamespace(
                 text="Fixture response",
                 model=model,
                 input_tokens_total=100,
@@ -90,6 +95,7 @@ class TestSkillRevision:
                 cli_version="test",
                 tool_calls=(),
                 invocation=f"/{skill_name}" if skill_name else None,
+                credential_step="fixture",
             )
 
         self.patch.setattr(HARNESS, "run_harness", inspect_install)
@@ -151,6 +157,26 @@ class TestSkillRevision:
                 error in self.capsys.readouterr().err,
                 f"wrong error for {skill_path}, {reference_path}",
             )
+
+    def test_skill_ref_refuses_an_outside_directory_alias(self) -> None:
+        shipped = self.repo / ".claude/skills/spec"
+        outside = self.repo / "outside-skill"
+        outside.mkdir()
+        (outside / "SKILL.md").write_text("outside the skills roots", encoding="utf-8")
+        shipped.unlink()
+        symlink_or_skip(shipped, "../../outside-skill", target_is_directory=True)
+        self.git("add", ".")
+        self.git(
+            "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "alias"
+        )
+        code = _run_main(
+            self.patch, "--scenarios", str(SPEC_SCENARIOS), "--dry-run", "--skill-ref", "HEAD"
+        )
+        expect_equal(code, 2)
+        expect(
+            "skill directory not found under a skills root" in self.capsys.readouterr().err,
+            "historical directory alias was not rejected",
+        )
 
     def test_historical_reference_reaches_the_full_arm(self) -> None:
         scenarios = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))

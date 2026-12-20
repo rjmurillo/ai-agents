@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from tests.eval._cli_transport_test_support import Recorder, _claude_cli, install_runner
+from tests.lib.expectations import expect_equal
 
 _EVAL_DIR = Path(__file__).resolve().parents[2] / "scripts" / "eval"
 _ORIGINAL_SYS_PATH = sys.path.copy()
@@ -127,6 +128,10 @@ class TestArgv:
         argv = harness.build_argv("claude", MODEL)
         assert argv[argv.index("--setting-sources") + 1] == "project"
         assert argv[argv.index("--tools") + 1] == ""
+        expect_equal(
+            json.loads(argv[argv.index("--settings") + 1]),
+            {"disableAllHooks": True, "disableSkillShellExecution": True},
+        )
         assert argv[argv.index("--output-format") + 1] == "stream-json"
         assert argv[argv.index("--model") + 1] == MODEL
         assert "--strict-mcp-config" in argv

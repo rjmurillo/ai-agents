@@ -56,7 +56,6 @@ import argparse
 import datetime
 import difflib
 import hashlib
-import io
 import json
 import math
 import os
@@ -64,7 +63,6 @@ import re
 import statistics
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
 from collections.abc import Callable, Iterator
@@ -96,7 +94,7 @@ from _eval_common import (
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.hook_utilities.frontmatter_block import split_frontmatter
-from scripts.validation.portability_git import run_git
+from scripts.validation.portability_git import REGULAR_FILE_MODES, TreeEntry, run_git, tree_entries
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RATE_LIMIT_SLEEP_SEC = 1.0
@@ -3094,6 +3092,7 @@ def _resolve_skill_reference(
 
 
 _HISTORICAL_SKILLS_PATH = Path(".claude/skills")
+_HISTORICAL_SKILL_ROOTS = (_HISTORICAL_SKILLS_PATH, Path("src/claude/skills"))
 
 
 def _resolve_skill_commit(repo: Path, ref: str) -> str:
@@ -3112,35 +3111,58 @@ def _resolve_skill_commit(repo: Path, ref: str) -> str:
     return result.stdout.decode("ascii").strip()
 
 
+def _historical_entries(repo: Path, tree: str) -> list[TreeEntry]:
+    entries, detail = tree_entries(repo, tree)
+    if entries is None:
+        message = f"could not read skill tree {tree}: {detail}"
+        raise ValueError(message)
+    return entries
+
+
+def _historical_blob(repo: Path, oid: str) -> bytes:
+    blob = run_git(repo, "cat-file", "blob", oid)
+    if blob is None or blob.returncode:
+        message = f"could not read historical skill blob {oid}"
+        raise ValueError(message)
+    return blob.stdout
+
+
 def _skill_tree(repo: Path, commit: str, skill: Path) -> str:
-    # Some revisions track the directory directly. In shipped layouts the
-    # .claude entry is a link to the corresponding canonical source directory.
-    for root in (_HISTORICAL_SKILLS_PATH, Path("src/claude/skills")):
-        tree = f"{commit}:{(root / skill).as_posix()}"
-        result = run_git(repo, "cat-file", "-t", tree)
-        if result and result.stdout == b"tree\n":
-            return tree
-    message = f"skill directory not found at {commit}: {_HISTORICAL_SKILLS_PATH / skill}"
+    named = _HISTORICAL_SKILLS_PATH / skill
+    parent = f"{commit}:{named.parent.as_posix()}"
+    for mode, kind, oid, name in _historical_entries(repo, parent):
+        if name != named.name:
+            continue
+        if kind == "tree":
+            return oid
+        if mode == "120000":
+            # Follow the directory alias at the pinned commit. Never copy
+            # it to disk or consult the current checkout's link target.
+            link = os.fsdecode(_historical_blob(repo, oid))
+            target = Path(os.path.normpath(named.parent / link))
+            if any(root in target.parents for root in _HISTORICAL_SKILL_ROOTS):
+                return f"{commit}:{target.as_posix()}"
+        break
+    message = f"skill directory not found under a skills root at {commit}: {named}"
     raise ValueError(message)
 
 
-def _stage_skill(repo: Path, commit: str, skill: Path, dest: Path) -> None:
-    if dest.is_dir():
-        return
-    archive = run_git(repo, "archive", "--format=tar", _skill_tree(repo, commit, skill))
-    if archive is None or archive.returncode:
-        message = f"could not archive {_HISTORICAL_SKILLS_PATH / skill} at {commit}"
-        raise ValueError(message)
-    try:
-        with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
-            # Never stage a Git symlink. The harness copy follows filesystem
-            # links, which must not bring unrelated files into the workspace.
-            tar.extractall(
-                dest, members=(member for member in tar if member.isfile()), filter="data"
-            )
-    except (tarfile.TarError, OSError) as exc:
-        message = f"could not stage {_HISTORICAL_SKILLS_PATH / skill} at {commit}: {exc}"
-        raise ValueError(message) from exc
+def _stage_skill_tree(repo: Path, tree: str, dest: Path) -> None:
+    """Copy regular committed files without checkout or archive attributes.
+
+    Raises:
+        ValueError: A tree entry is invalid or its committed bytes are unreadable.
+    """
+    dest.mkdir(parents=True, exist_ok=True)
+    for mode, kind, oid, name in _historical_entries(repo, tree):
+        path = dest / name
+        if path.parent != dest or name in {"", ".", ".."}:
+            message = f"invalid historical skill tree entry: {name!r}"
+            raise ValueError(message)
+        if kind == "tree":
+            _stage_skill_tree(repo, oid, path)
+        elif mode in REGULAR_FILE_MODES:
+            path.write_bytes(_historical_blob(repo, oid))
 
 
 class _SkillRevision:
@@ -3182,7 +3204,9 @@ class _SkillRevision:
                 raise ValueError(message)
             reference = named_reference.relative_to(skill_root)
 
-        _stage_skill(repo, self.commit, skill.parent, self.scratch / skill.parent)
+        destination = self.scratch / skill.parent
+        if not destination.is_dir():
+            _stage_skill_tree(repo, _skill_tree(repo, self.commit, skill.parent), destination)
         return self._staged_file(skill), self._staged_file(reference) if reference else None
 
     def _staged_file(self, path: Path) -> Path:
@@ -3735,7 +3759,7 @@ def _process_scenario_file(
     """Process one scenarios file. Return exit code on hard failure, None on ok."""
     try:
         loaded = _load_scenarios_file(scenario_file, getattr(args, "skill_revision", None))
-    except ValueError as exc:
+    except (OSError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
     if isinstance(loaded, int):
