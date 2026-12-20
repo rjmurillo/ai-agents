@@ -454,7 +454,9 @@ def score(
 
 def _majority(table: Table, case_id: str, condition: str) -> bool | str:
     rate = _rate(table.get((case_id, condition)))
-    return "UNVERIFIED" if rate is None else rate > MAJORITY_THRESHOLD
+    if rate is None:
+        return "UNVERIFIED"
+    return rate > MAJORITY_THRESHOLD
 
 
 def skillopt_files(frozen: Payload, rows: list[Payload], *, reference: str, skill: str) -> Payload:
