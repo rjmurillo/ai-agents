@@ -32,13 +32,12 @@ ensure_plugin_paths(__file__, (".claude", "lib"))
 from github_core import (
     STANDARD_FAILURE_EXIT_CODES,
     add_output_format_arg,
-    assert_gh_authenticated,
     get_output_format,
     resolve_repo_params,
     write_skill_error,
     write_skill_output,
 )
-from github_core.api import is_auth_failure_text
+from github_core.api import assert_gh_authenticated, is_auth_failure_text
 
 if __doc__ is not None:
     __doc__ += STANDARD_FAILURE_EXIT_CODES
