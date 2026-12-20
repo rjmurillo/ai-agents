@@ -1,6 +1,11 @@
 # Skill-bootstrap past-bug replay: proving run (aborted)
 
-Result, 2026-12-12, at `9e5b10e408` (2026-12-12): **abort condition 2 of the
+**Final decision on 2026-12-19.** Stop under plan section 7.3, item 1.
+The second and final draft gained six training catches and lost seven
+held-out catches. The aggregate gate rejected it. See [the final run](#second-draft-results)
+for the controls, counts and reproduction steps. No replay gate shipped.
+
+Initial result, 2026-12-12, at `9e5b10e408` (2026-12-12): **abort condition 2 of the
 plan fired.** A byte-identical rerun of the no-skill reviewer disagreed with
 the first run on 6 of 11 held-out cases by catch rate (0.5455) and on 4 of 11
 by majority vote (0.3636). The plan's abort line is 20% at 2 trials per case.
@@ -295,3 +300,70 @@ Apply the registered gate to strict catches and report same-file hits
 against their own noise floor. A file hit alone cannot establish a correct
 diagnosis. Check for stable flips, loss of quality, and a false verdict on
 the null before claiming transfer. Report the result even if inconclusive.
+
+## Second draft results
+
+On 2026-12-19 Pacific time, the second draft improved training results
+and lost ground on both held-out measures. The no-skill rerun returned
+`no_transfer`. The aggregate gate returned **regression** for the draft.
+
+| Measure | No skill | Identical rerun | Draft 2 | Draft change |
+|---|---:|---:|---:|---:|
+| Training catches | 12/21 | Unscored | 18/21 | +28.57 points |
+| Held-out catches | 48/77 | 47/77 | 41/77 | -9.09 points |
+| Held-out file matches | 74/77 | 72/77 | 69/77 | -6.49 points |
+
+The held-out denominators count repeated reviews of 11 bugs on 2026-12-19.
+Six cases met the baseline stability rule. CR26 fell from 7/7 to 3/7
+catches, with 6/7 on the unchanged rerun. That flip triggered the
+registered regression rule. The average drop alone was below the
+10.02-point noise floor. The case bootstrap interval for the change
+spans -29.87 to +10.39 points, so the run does not establish a population
+decline. File matches also fell within their own 9.09-point noise floor.
+
+The per-case scorer also returned `regression` (exit 1). It flagged CR32
+and discounted CR26 because the rerun differed there. The training gain
+exceeded the held-out change by 37.66 points. Neither draft demonstrated
+transfer. The original brief rules out shipping a reduced diagnostic.
+
+### Run integrity
+
+- Protocol commit `f170439439` on 2026-12-19 preceded authorship. The
+  direct login returned HTTP 429 before generating a draft. The author
+  and every scored review used the same Claude CLI through the configured
+  T3 gateway. The runner requested `claude-sonnet-5-5`. Rows omit the
+  served model. The CLI does not enforce a maximum output token count.
+- The author saw only the training examples and the fixed prompt. The
+  draft has 597 words despite the request for fewer than 400. We scored
+  the original output without editing it. The prompt check found no
+  held-out leaks. No answer contained its fix subject or SHA prefix.
+- Baseline and null prompts matched byte for byte. Each candidate saw
+  the same diff with the draft added to the system prompt. We shuffled
+  case groups and the arms within each group with Python Random seed 7.
+  Twelve workers completed 273 reviews with zero errors on 2026-12-19.
+  The reviews used 600,460 output tokens and authorship used 1,465.
+- The scorer now rejects incomplete trial sets, duplicate rows and
+  changes to the frozen split. Commit `9ca492b1a8` on 2026-12-19 also
+  corrected floating-point comparisons at exact ties. Both original
+  live verdicts remain inconclusive. Rescoring the earlier simulations
+  changes the no-op acceptance estimate from 2.08% to 2.04%. The earlier
+  report preserves the original numbers.
+
+### Reproduce the verdicts
+
+Rebuild the frozen corpus as above. Run these commands from the repository
+root with the same `OUT`. The first command reports the per-case regression
+and exits 1. The second writes the registered aggregate report and exits 0.
+
+```bash
+python3 src/claude/skills/skill-bootstrap/scripts/bootstrap_replay.py score \
+  --frozen "$OUT/frozen.json" \
+  --results evals/skill-bootstrap-replay/runs/2026-12-19-v2-rows.jsonl
+python3 scripts/eval/skill_bootstrap_replay_aggregate.py \
+  --frozen "$OUT/frozen.json" \
+  --results evals/skill-bootstrap-replay/runs/2026-12-19-v2-rows.jsonl \
+  --out "$OUT/v2-aggregate.json"
+```
+
+The [draft](runs/2026-12-19-rule-v2.md), [per-case report](results/2026-12-19-v2-score.json)
+and [aggregate report](results/2026-12-19-v2-aggregate.json) accompany the rows.

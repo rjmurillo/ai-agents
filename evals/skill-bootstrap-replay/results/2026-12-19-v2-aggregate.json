@@ -1,0 +1,163 @@
+{
+  "trials_per_arm": {
+    "baseline": 77,
+    "null_control": 77,
+    "with_skill": 77
+  },
+  "mean_rate": {
+    "baseline": 0.6234,
+    "null_control": 0.6104,
+    "with_skill": 0.5325
+  },
+  "per_case": {
+    "CR02": {
+      "baseline": 1.0,
+      "null_control": 1.0,
+      "with_skill": 1.0
+    },
+    "CR04": {
+      "baseline": 0.7142857142857143,
+      "null_control": 0.8571428571428571,
+      "with_skill": 0.7142857142857143
+    },
+    "CR08": {
+      "baseline": 0.7142857142857143,
+      "null_control": 1.0,
+      "with_skill": 1.0
+    },
+    "CR13": {
+      "baseline": 0.0,
+      "null_control": 0.0,
+      "with_skill": 0.2857142857142857
+    },
+    "CR16": {
+      "baseline": 0.5714285714285714,
+      "null_control": 0.5714285714285714,
+      "with_skill": 1.0
+    },
+    "CR18": {
+      "baseline": 0.0,
+      "null_control": 0.0,
+      "with_skill": 0.0
+    },
+    "CR26": {
+      "baseline": 1.0,
+      "null_control": 0.8571428571428571,
+      "with_skill": 0.42857142857142855
+    },
+    "CR28": {
+      "baseline": 0.8571428571428571,
+      "null_control": 0.5714285714285714,
+      "with_skill": 0.14285714285714285
+    },
+    "CR29": {
+      "baseline": 0.7142857142857143,
+      "null_control": 0.5714285714285714,
+      "with_skill": 0.2857142857142857
+    },
+    "CR30": {
+      "baseline": 1.0,
+      "null_control": 1.0,
+      "with_skill": 1.0
+    },
+    "CR32": {
+      "baseline": 0.2857142857142857,
+      "null_control": 0.2857142857142857,
+      "with_skill": 0.0
+    }
+  },
+  "null_as_candidate": {
+    "verdict": "no_transfer",
+    "delta": -0.013,
+    "floor": 0.1002,
+    "s": 0.1492,
+    "z": -0.289,
+    "stable_cases": 6,
+    "flips": [],
+    "reasons": []
+  },
+  "with_skill": {
+    "verdict": "regression",
+    "delta": -0.0909,
+    "floor": 0.1002,
+    "s": 0.1492,
+    "z": -2.021,
+    "stable_cases": 6,
+    "flips": [
+      "CR26"
+    ],
+    "reasons": [
+      "stable case flips: CR26"
+    ]
+  },
+  "file_hit": {
+    "mean_rate": {
+      "baseline": 0.961,
+      "null_control": 0.9351,
+      "with_skill": 0.8961
+    },
+    "with_skill": {
+      "verdict": "no_transfer",
+      "delta": -0.0649,
+      "floor": 0.0909,
+      "s": 0.1073,
+      "z": -2.008,
+      "stable_cases": 8,
+      "flips": [],
+      "reasons": []
+    }
+  },
+  "with_skill_bootstrap95": [
+    -0.2987,
+    0.1039
+  ],
+  "permutation": {
+    "accept": 0.0098,
+    "inconclusive": 0.2131,
+    "no_transfer": 0.7207,
+    "regression": 0.0564
+  },
+  "pooled_no_skill_rate": 0.6169,
+  "power": {
+    "0.00": {
+      "accept": 0.0165,
+      "inconclusive": 0.1096,
+      "no_transfer": 0.8192,
+      "regression": 0.0547
+    },
+    "0.10": {
+      "accept": 0.322,
+      "inconclusive": 0.1063,
+      "no_transfer": 0.5552,
+      "regression": 0.0165
+    },
+    "0.15": {
+      "accept": 0.6206,
+      "inconclusive": 0.1027,
+      "no_transfer": 0.2693,
+      "regression": 0.0074
+    },
+    "0.20": {
+      "accept": 0.8032,
+      "inconclusive": 0.1014,
+      "no_transfer": 0.0919,
+      "regression": 0.0035
+    }
+  },
+  "drift": {
+    "baseline": {
+      "trials_0_1": 0.5455,
+      "trials_2_6": 0.6545
+    },
+    "null_control": {
+      "trials_0_1": 0.5909,
+      "trials_2_6": 0.6182
+    },
+    "with_skill": {
+      "trials_0_1": 0.5,
+      "trials_2_6": 0.5455
+    }
+  },
+  "seed": 7,
+  "iterations": 10000
+}

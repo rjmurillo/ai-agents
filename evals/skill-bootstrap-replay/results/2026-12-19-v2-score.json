@@ -1,0 +1,119 @@
+{
+  "class_transfer": {
+    "in_distribution_sel": -0.0909,
+    "unseen_class_cases": 0,
+    "unseen_class_sel": null
+  },
+  "corpus_mode": "gated",
+  "examined": {
+    "cases": 32,
+    "runs": 273
+  },
+  "generalization_ratio": -0.3182,
+  "null_disagreement": {
+    "by_majority": 0.0,
+    "by_rate": 0.4545,
+    "cases": 11,
+    "majority_cases": [],
+    "rate_cases": [
+      "CR04",
+      "CR08",
+      "CR26",
+      "CR28",
+      "CR29"
+    ]
+  },
+  "overfit_gap": 0.3766,
+  "reason": "the skill lost held-out catches: CR32",
+  "reference_condition": "baseline",
+  "sel": {
+    "delta": -0.0909,
+    "file_hit_delta": -0.0649,
+    "gains": [
+      "CR13",
+      "CR16"
+    ],
+    "null_flipped": [
+      "CR08",
+      "CR26",
+      "CR28",
+      "CR29"
+    ],
+    "reference": {
+      "cases_scored": 11,
+      "catch_rate": 0.6234,
+      "file_hit_rate": 0.961,
+      "line_hit_rate": 0.4805,
+      "mean_findings_per_review": 4.4675,
+      "precision_proxy": 0.1395,
+      "trials": 77,
+      "wilson95": [
+        0.5117,
+        0.7233
+      ]
+    },
+    "regressions": [
+      "CR32"
+    ],
+    "with_skill": {
+      "cases_scored": 11,
+      "catch_rate": 0.5325,
+      "file_hit_rate": 0.8961,
+      "line_hit_rate": 0.4416,
+      "mean_findings_per_review": 3.2208,
+      "precision_proxy": 0.1653,
+      "trials": 77,
+      "wilson95": [
+        0.4222,
+        0.6397
+      ]
+    }
+  },
+  "train": {
+    "delta": 0.2857,
+    "file_hit_delta": 0.0952,
+    "gains": [
+      "CR01",
+      "CR05",
+      "CR07",
+      "CR14",
+      "CR19",
+      "CR20",
+      "CR25"
+    ],
+    "null_flipped": [],
+    "reference": {
+      "cases_scored": 21,
+      "catch_rate": 0.5714,
+      "file_hit_rate": 0.9048,
+      "line_hit_rate": 0.2857,
+      "mean_findings_per_review": 4.5714,
+      "precision_proxy": 0.125,
+      "trials": 21,
+      "wilson95": [
+        0.3655,
+        0.7553
+      ]
+    },
+    "regressions": [
+      "CR31"
+    ],
+    "with_skill": {
+      "cases_scored": 21,
+      "catch_rate": 0.8571,
+      "file_hit_rate": 1.0,
+      "line_hit_rate": 0.6667,
+      "mean_findings_per_review": 3.7143,
+      "precision_proxy": 0.2308,
+      "trials": 21,
+      "wilson95": [
+        0.6536,
+        0.9502
+      ]
+    }
+  },
+  "verdict": "regression",
+  "warnings": [
+    "overfit_gap_high"
+  ]
+}
