@@ -436,6 +436,9 @@ def test_hex_leaks_include_uppercase_prefixes() -> None:
     case = _case("RP01", "logic-error", 1)
     case["expected_finding"]["fix_sha"] = "abcdef1234" + "0" * 30
     verify(rs.leak_reasons("ABCDEF1", case, "", ""))
+    verify(rs.leak_reasons("v1.2-3-gabcdef1234", case, "", ""))
+    verify(rs.leak_reasons("g" + case["expected_finding"]["fix_sha"], case, "", ""))
+    verify_equal(rs.leak_reasons("gabcdef", case, "", ""), [])
 
 
 def test_default_holdout_requires_seven_cases_but_custom_ratio_is_supported() -> None:

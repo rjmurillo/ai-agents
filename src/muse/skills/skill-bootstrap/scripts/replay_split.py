@@ -468,17 +468,14 @@ def build_prompt(introducer: Payload, patch: str, skill_text: str, system_text: 
     return {"system": system, "user": user}
 
 
-_HEX_RUN = re.compile(r"(?<![0-9a-zA-Z])[0-9a-f]{7,40}(?![0-9a-zA-Z])", re.IGNORECASE)
 _LEAK_LINE_MIN = 40
 
 
 def leak_reasons(prompt: str, case: Payload, fix_patch: str, intro_patch: str) -> list[str]:
     expected = case["expected_finding"]
-    reasons = [
-        f"fix sha {run}"
-        for run in sorted(set(_HEX_RUN.findall(prompt)))
-        if expected["fix_sha"].startswith(run.lower())
-    ]
+    # Git describe embeds the revision in a version string with a leading g.
+    prefix = expected["fix_sha"][:7]
+    reasons = [f"fix sha {prefix}"] if prefix in prompt.lower() else []
     if expected["fix_subject"] and expected["fix_subject"] in prompt:
         reasons.append("fix subject")
     if expected["defect_summary"] in prompt:
