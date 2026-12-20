@@ -1,6 +1,8 @@
 [AGENTS]
-|Memory|recall: `memory-search`|change: `memory` (gate)|retain: `memory`|scope... (see: .project-toolkit/context/AGENTS-details/agents.md)
+|Memory|recall `memory-search`|change `memory` (gate)|retain `memory`|scoped t... (see: .project-toolkit/context/AGENTS-details/agents.md)
+[Maintainer review before settling]
+|Completed status is no proof. Read the full thread. State its brief and (see: .project-toolkit/context/AGENTS-details/maintainer-review-before-settling.md)
 [Routing]
-|Routing|named skill wins|else `/autoplan` (ADR-078; table in its SKILL.md)|re... (see: .project-toolkit/context/AGENTS-details/routing.md)
+|Routing|named skill first|else `/autoplan` (ADR-078 SKILL.md table)|retro->re... (see: .project-toolkit/context/AGENTS-details/routing.md)
 [Standards]
-|Commits: type(scope): desc + Co-Authored-By|exit: 0/1/2/3/4 = ok/logic/config... (see: .project-toolkit/context/AGENTS-details/standards.md)
+|Commits|type(scope): desc + Co-Authored-By|exit 0/1/2/3/4: ok/logic/config/ex... (see: .project-toolkit/context/AGENTS-details/standards.md)

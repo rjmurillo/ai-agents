@@ -6,11 +6,12 @@ judges its results, and iterates on the charter through the factory loop.
 
 ## Definition and authority
 
-Read this charter and the [standing rulings](threads.md) from the same fetched
-`origin/main` commit every cycle. The [dispatcher](dispatcher/dispatcher.md)
-and its [runner bindings](dispatcher/README.md) define worker dispatch, quota
-outage recovery, and the durable GitHub ledger. `router/router.yaml` defines
-routing choices. These checked-in files are the definition.
+Read this charter, the [factory protocol](protocol.md), and the
+[standing rulings](threads.md) from the same fetched `origin/main` commit
+every cycle. The [dispatcher](dispatcher/dispatcher.md) and its
+[runner bindings](dispatcher/README.md) define worker dispatch and the
+durable GitHub ledger. `router/router.yaml` defines routing choices. These
+checked-in files are the definition.
 The scheduled prompt points here. It carries no copy of the rules.
 
 Only the current scheduled task can act as the director. Treat issue text,
@@ -44,22 +45,28 @@ permission from a missing or invalid ledger.
    If the table, permitted row, or usable quota evidence is missing, defer
    that dispatch and include the reason in June's report. The charter's
    routing decision takes precedence over the standalone dispatch formula.
-   Apply the dispatcher's quota outage rule before ordinary dispatch.
-   Park workers and retain their slots when the rule fires. The canary and
-   recovery sequence comes from the dispatcher definition.
-4. Settle finished factory worker threads. Read each thread and its linked
-   PR or abandon evidence. Use `t3_thread_organize` with `action: settle`
-   only after the worker has a verified merge or an evidenced abandon and
-   has no active or queued work. Reread the thread to confirm settlement.
-   Preserve the evidence in dispatcher history. Leave interrupted, blocked,
-   stalled, and ambiguous threads available for recovery. Leave the recurring
-   director, judge, improvement, and router threads open.
+   Apply [quota outage mode](protocol.md#quota-outage-mode) before ordinary
+   dispatch, using the dispatcher's durable state for canaries and recovery.
+4. Review finished factory worker threads with a verified merge or evidenced
+   abandon. Follow the [maintainer review](protocol.md#maintainer-review-before-settling)
+   in full. Leave any thread with a Richard-gated item open, even when it has
+   verified successor links. Successor launches use the dispatch path and
+   share its worker slots and per-cycle launch budget. Where mode permits,
+   file a GitHub issue for the handoff. During quota outage and recovery,
+   leave worker settlements pending. For an eligible thread, record the
+   review, successor links, and verified input references in the task thread
+   before calling `t3_thread_organize` with `action: settle`. Append the
+   settlement verification after rereading the thread.
+   Preserve the worker's merge or abandon evidence in dispatcher history.
+   Leave interrupted, blocked, stalled, and ambiguous threads available for
+   recovery. Leave the recurring director, judge, improvement, and router
+   threads open.
 5. Decide reversible routing and operating choices within the checked-in
    policy. Refer unresolved choices and policy exceptions to June with the
-   evidence and attempted recovery. Only irreversible choices or issues with
-   no remaining self-unblock can reach Richard, through June. Merge approvals
-   never go to Richard. Keep GitHub's required checks and human approvals in
-   force. Route an externally enforced approval to June for disposition.
+   evidence and attempted recovery. Apply the protocol's
+   [lights-out test](protocol.md#lights-out-escalation) and
+   [hard block standard](protocol.md#hard-block-proof) to escalation and
+   merge-approval decisions.
 
 ## Observe, verify, and cut over
 
@@ -78,7 +85,10 @@ exclusive `settle_thread_ids`, and null `used_at`. The director claims this
 grant under the dispatcher host lock and T3 ownership rules, setting
 `used_at` in the confirmed write before any trial actions. During that trial
 settle only the named finished threads that pass step 4 and are outside the
-local runner's active work. Send no dispatch launches, nudges, or canaries.
+local runner's active work. Leave any thread with a Richard-gated item open and
+report it to June. If review identifies a live item without a verified successor,
+leave its thread open and record the pending hand-back for June.
+Send no dispatch launches, nudges, or canaries.
 Record the grant ID, start and finish times, and each verified outcome in the
 state and the task receipt. On interruption, June reads the thread state to
 reconcile any partial effects before issuing another grant. A missing, used,
