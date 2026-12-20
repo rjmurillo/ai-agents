@@ -487,14 +487,11 @@ Stop implementation or demote from a blocking Phase 5 gate to an optional diagno
 - The null-control filter removes noisy cases from regressions as well as gains (memory E014: 14 of 81 defects disagreed between identical baselines). `null_disagreement` reports the rerun disagreement over every sel case.
 - Tier 3 linked-issue and post-merge thread bridges and clean controls remain optional. The vetted corpus already met the size requirement.
 - For model reviews use seven trials per held-out arm and a paired noise floor with a separate null. Historical prompts use bounded regular file content from an isolated shallow repository. The reviewer has no checkout tools. Per-case results cannot approve model reviews.
-
-- Mining and splitting exceed the 450-line target to keep their validation near the data each owns. Both remain below 500 lines. Separate helpers isolate historical snapshots and aggregate scoring. Freeze accepts the same exclusion globs or prefixes as mine.
-- An incomplete trial grid exits 1 even for an advisory corpus. Missing baseline rows cannot authorize an update.
+- Mining and splitting exceed the 450-line target to keep their validation near the data each owns. Both remain below 500 lines. Separate helpers isolate historical snapshots and aggregate scoring. Freeze accepts the same exclusion globs or prefixes as mine. An incomplete trial grid exits 1 even for an advisory corpus. Missing baseline rows cannot authorize an update.
 
 ## Related
 
-- Canonical skill template: `templates/skills/skill-bootstrap.SKILL.md.tmpl`
-- Canonical skill scripts: `src/claude/skills/skill-bootstrap/scripts/`
+- Canonical skill template and scripts: `templates/skills/skill-bootstrap.SKILL.md.tmpl`, `src/claude/skills/skill-bootstrap/scripts/`
 - `skillopt` held-out gate contract: `src/claude/skills/skillopt/SKILL.md`, `src/claude/skills/skillopt/scripts/_skillopt_gates.py`, `src/claude/skills/skillopt/scripts/_skillopt_plugin_gate.py`
 - Repo-local catch-rate precedent (PR #7302): `evals/code-review-catch-rate/README.md`, `evals/code-review-catch-rate/corpus.json`, `scripts/eval/eval_code_review_catch_rate.py`
 - Review-friction mining precedent (PR #7301, #7292): `src/claude/skills/skill-bootstrap/scripts/bootstrap_review.py`, `src/claude/skills/skill-bootstrap/scripts/review_clusters.py`
