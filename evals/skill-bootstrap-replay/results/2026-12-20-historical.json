@@ -180,8 +180,8 @@
       "catch_rate": 0.5584,
       "file_hit_rate": 0.8961,
       "line_hit_rate": 0.4026,
-      "mean_findings_per_review": 3.2078,
-      "precision_proxy": 0.1741,
+      "mean_findings_per_review": 3.1948,
+      "precision_proxy": 0.1748,
       "trials": 77,
       "wilson95": [
         0.4474,

@@ -266,3 +266,17 @@ def test_custom_ratio_cannot_promote_with_too_few_held_out_cases() -> None:
     code, report = _score(frozen, _runs(frozen))
     verify_equal((code, report["verdict"]), (1, "inconclusive"))
     verify("below_min_holdout" in report["warnings"])
+
+
+@pytest.mark.parametrize(
+    "suffix",
+    ["FINDING: src/bar.py:", MISS, "Also in other copies.", "FINDING: a.py:1 | edge-case |   "],
+)
+def test_mixed_reply_invalidates_a_matching_held_out_trial(suffix: str) -> None:
+    frozen = _record()
+    rows = _runs(frozen)
+    row = next(r for r in rows if r["case_id"] == "S0" and r["condition"] == "with_skill")
+    _grade(row, HIT + "\n" + suffix)
+    code, report = _score(frozen, rows)
+    verify_equal((code, report["verdict"]), (1, "incomplete"))
+    verify(not any(row["grade"][key] for key in ("valid_review", "caught", "file_hit", "line_hit")))

@@ -140,6 +140,9 @@ def resolve_commit(repo: Path, ref: str) -> str | None:
     if not ref or ref.startswith("-"):
         return None
     proc = run_git(repo, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+    if proc.returncode not in {0, 1}:
+        message = f"git rev-parse failed: {proc.stderr.strip()[:300]}"
+        raise GitError(message)
     return proc.stdout.strip() if proc.returncode == 0 else None
 
 
@@ -390,7 +393,8 @@ def _introducers(
     for link in links:
         funnel["links_found"] += 1
         ref = link["ref"]
-        sha = by_pr.get(int(ref)) if link["kind"] == "pr" else resolve_commit(repo, ref)
+        revision = by_pr.get(int(ref), "") if link["kind"] == "pr" else ref
+        sha = resolve_commit(repo, revision)
         if sha is None:
             funnel["unresolved_links"] += 1
         elif sha == commit["sha"]:

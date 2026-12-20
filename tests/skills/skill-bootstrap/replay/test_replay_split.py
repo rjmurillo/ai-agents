@@ -479,3 +479,20 @@ def test_freeze_respects_mining_globs_and_prefixes(tmp_path: Path) -> None:
         repo, pair, include_docs=False, max_diff_chars=9999, excludes=("gen/", "*.generated.py")
     )
     verify_equal(case["introducer"]["files_reviewed"], ["app.py"])
+
+
+@pytest.mark.parametrize("strategy", ["stratified", "temporal"])
+def test_uneven_clusters_can_reach_seven_without_splitting(strategy: str) -> None:
+    sizes = (6, 5, 4, 3, 2)
+    groups = (str(i) * 40 for i, size in enumerate(sizes, 1) for _ in range(size))
+    cases = [
+        _case(f"RP{n:02d}", "logic-error", day=n * 20, intro=sha) for n, sha in enumerate(groups, 1)
+    ]
+    settings = rs.FreezeSettings(
+        seed="replay-v1", ratio="1/3", strategy=strategy, head="a" * 40, frozen_at="2026-12-12"
+    )
+    frozen = rs.frozen_record(cases, {"rule": "r"}, **settings)
+    selected = set(rs.load_frozen(frozen, "record")["splits"]["sel"])
+    verify_equal(len(selected), 7)
+    for unit in rs.clusters(cases):
+        verify_equal(len({case["id"] in selected for case in unit}), 1)

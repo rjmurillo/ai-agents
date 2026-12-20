@@ -19,7 +19,7 @@ NEAR = "FINDING: loader.py:42 | logic-error | wrong branch"
 MISS = "NO FINDINGS"
 
 
-@pytest.mark.parametrize("answer", [HIT, MISS, NEAR, "\n".join([NEAR] * 5 + [HIT])])
+@pytest.mark.parametrize("answer", [HIT, MISS, NEAR, "\n".join([NEAR] * 4 + [HIT])])
 def test_scoring_matches_the_catch_rate_harness(
     answer: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -82,9 +82,10 @@ def test_grade_caught_near_miss_and_miss() -> None:
     verify(not score.grade(MISS, EXPECTED)["file_hit"])
 
 
-def test_grade_ignores_findings_past_the_top_five() -> None:
+def test_grade_rejects_more_than_five_findings() -> None:
     noise = "\n".join(f"FINDING: other{i}.py:1 | logic-error | x" for i in range(5))
     graded = score.grade(noise + "\n" + HIT, EXPECTED)
+    verify(not graded["valid_review"])
     verify(not graded["caught"])
     verify_equal(graded["extra_findings"], 1)
 

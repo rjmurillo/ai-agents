@@ -280,3 +280,17 @@ def test_rendered_patch_ignores_repo_diff_settings(tmp_path: Path) -> None:
     for key, value in (("diff.noprefix", "true"), ("color.ui", "always"), ("core.abbrev", "20")):
         mine.git(repo, "config", key, value)
     verify_equal(mine.commit_patch(repo, sha, ["a.py"]), expected)
+
+
+def test_missing_export_commit_does_not_hide_other_candidates(tmp_path: Path) -> None:
+    repo = new_repo(tmp_path / "repo")
+    intro = commit(repo, {"a.py": loader("a", SWALLOW)}, "feat(a): add (#7)")
+    commit(repo, {"a.py": loader("a", SURFACE)}, "fix(a): surface errors from #6 and #7 (#8)")
+    result = mine.mine(repo, "HEAD", prs={6: {"number": 6, "merge_commit_sha": "f" * 40}})
+    verify_equal(result["examined"]["unresolved_links"], 1)
+    verify_equal([c["introducer"] for c in result["candidates"]], [intro])
+
+
+def test_resolve_commit_reports_git_failure(tmp_path: Path) -> None:
+    with pytest.raises(mine.GitError, match="rev-parse"):
+        mine.resolve_commit(tmp_path, "f" * 40)

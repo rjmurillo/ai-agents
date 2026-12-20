@@ -37,7 +37,7 @@ Z95 = 1.959963984540054
 
 _FINDING = re.compile(
     r"^\s*(?:[-*]\s*)?(?:\*\*)?FINDING(?:\*\*)?\s*:\s*"
-    r"(?P<location>[^|]+?)\s*\|\s*(?P<klass>[A-Za-z][A-Za-z -]*?)\s*\|\s*(?P<text>.+?)\s*$",
+    r"(?P<location>[^|]+?)\s*\|\s*(?P<klass>[A-Za-z][A-Za-z -]*?)\s*\|\s*(?P<text>\S.*?)\s*$",
     re.IGNORECASE,
 )
 _LINE_SUFFIX = re.compile(r":(\d+)(?:-\d+)?$|:(?:\?|-)$")
@@ -91,7 +91,13 @@ def grade(output: str, expected: Payload) -> Payload:
         Validity, catch and location flags, and finding counts.
     """
     findings = parse_findings(output)
-    top = findings[:TOP_N]
+    lines_found = sum(bool(line.strip()) for line in output.splitlines())
+    valid = (
+        0 < lines_found <= TOP_N
+        and len(findings) == lines_found
+        and all(f["path"] and f["klass"] in replay_split.DEFECT_CLASSES for f in findings)
+    )
+    top = findings if valid else []
     files, klass = expected["defect_files"], expected["defect_class"]
     blamed = {b["file"]: b["lines"] for b in expected.get("blame_lines", ())}
     caught = file_hit = line_hit = False
@@ -106,9 +112,6 @@ def grade(output: str, expected: Payload) -> Payload:
             lines = (n for f in hit for n in blamed.get(f, ()))
             if line is not None and any(abs(line - n) <= LINE_WINDOW for n in lines):
                 line_hit = True
-    valid = bool(findings) and all(
-        f["path"] and f["klass"] in replay_split.DEFECT_CLASSES for f in findings
-    )
     return {
         "valid_review": output.strip().upper() == "NO FINDINGS" or valid,
         "caught": caught,

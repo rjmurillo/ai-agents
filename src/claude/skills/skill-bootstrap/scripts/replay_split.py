@@ -1,7 +1,6 @@
 """Freeze a vetted past-bug corpus into a train and held-out (`sel`) split.
 
-A helper module for `bootstrap_replay.py freeze`, `validate`, and
-`build-prompts`, not a CLI. Stdlib only.
+Stdlib helpers for `bootstrap_replay.py freeze`, `validate`, and `build-prompts`.
 
 The runner keeps the full frozen record. The author sees only training cases
 and bare held-out ids. Cluster related cases before assigning either split
@@ -239,9 +238,6 @@ def clusters(cases: list[Payload]) -> list[list[Payload]]:
             key = parent[key]
         return key
 
-    def union(a: str, b: str) -> None:
-        parent[find(a)] = find(b)
-
     ordered = sorted(cases, key=itemgetter("id"))
     for i, a in enumerate(ordered):
         for b in ordered[i + 1 :]:
@@ -258,7 +254,7 @@ def clusters(cases: list[Payload]) -> list[list[Payload]]:
                 and close <= CLUSTER_DAYS
             )
             if shared_commit or same_spot:
-                union(a["id"], b["id"])
+                parent[find(a["id"])] = find(b["id"])
 
     def root(case: Payload) -> str:
         return find(case["id"])
@@ -276,7 +272,7 @@ def _unit_class(unit: list[Payload]) -> str:
 
 
 def _fill(order: list[list[Payload]], target: int, taken: list[list[Payload]]) -> int:
-    count = sum(len(u) for u in taken)
+    count = sum(map(len, taken))
     for unit in order:
         if count >= target:
             break
@@ -284,6 +280,23 @@ def _fill(order: list[list[Payload]], target: int, taken: list[list[Payload]]) -
             taken.append(unit)
             count += len(unit)
     return count
+
+
+def _best_fit(order: list[list[Payload]], target: int) -> list[list[Payload]]:
+    # Each reachable total remembers its last cluster. Snapshot totals to use each unit once.
+    last: dict[int, list[Payload]] = {0: []}
+    for unit in order:
+        for total in tuple(last):
+            if total + len(unit) <= target:
+                last.setdefault(total + len(unit), unit)
+        if target in last:
+            break
+    result = []
+    count = max(last)
+    while count:
+        result.append(last[count])
+        count -= len(last[count])
+    return result
 
 
 def split(cases: list[Payload], *, seed: str, ratio: str, strategy: str) -> set[str]:
@@ -295,33 +308,25 @@ def split(cases: list[Payload], *, seed: str, ratio: str, strategy: str) -> set[
     units = clusters(cases)
     taken: list[list[Payload]] = []
     if strategy == "temporal":
-        newest = sorted(
+        order = sorted(
             units,
             key=lambda u: (max(c["expected_finding"]["fix_date"] for c in u), u[0]["id"]),
             reverse=True,
         )
-        _fill(newest, target, taken)
     else:
-        by_class = {
-            name: list(group)
-            for name, group in groupby(sorted(units, key=_unit_class), _unit_class)
-        }
-        for klass in sorted(by_class):
-            group = sorted(by_class[klass], key=lambda u: _unit_key(seed, u))
-            quota = int(sum(len(u) for u in group) * fraction)
+        order = sorted(units, key=lambda u: _unit_key(seed, u))
+        spare = []
+        for _, members in groupby(sorted(order, key=_unit_class), _unit_class):
+            group = list(members)
+            quota = int(sum(map(len, group)) * fraction)
             picked: list[list[Payload]] = []
-            _fill(group[:-1] if len(group) > 1 else [], quota, picked)
+            _fill(group[:-1], quota, picked)
             taken += picked
-        # Top up to the global target from classes that keep a train unit.
-        spare = [
-            u
-            for klass in sorted(by_class)
-            for u in sorted(by_class[klass], key=lambda u: _unit_key(seed, u))
-            if u not in taken and sum(1 for v in by_class[klass] if v not in taken) > 1
-        ]
+            if len(group) - len(picked) > 1:
+                spare.extend(group)
         _fill(sorted(spare, key=lambda u: _unit_key(seed, u)), target, taken)
-        # A corpus of singleton classes still needs a held-out set.
-        _fill(sorted(units, key=lambda u: _unit_key(seed, u)), target, taken)
+    if _fill(order, target, taken) < target:
+        taken = _best_fit(taken + [u for u in order if u not in taken], target)
     sel = {case["id"] for unit in taken for case in unit}
     minimum = 7 if len(cases) >= GATED_MIN and ratio == DEFAULT_SEL_RATIO else 1
     if not minimum <= len(sel) < len(cases):

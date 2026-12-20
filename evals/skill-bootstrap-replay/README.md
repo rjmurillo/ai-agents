@@ -398,7 +398,7 @@ project rule inside the skill.
 
 The [historical scorer](results/2026-12-20-historical.json) returned
 `memorized_overfit` (exit 1). The [independent calculation](results/2026-12-20-aggregate.json)
-on the original held-out rows agreed on all strict per-case rates, both
+on the scored held-out rows agreed on all strict per-case rates, both
 mean deltas, floors and verdicts. Neither version of the rule qualifies.
 
 | Measure | No guidance | Unchanged repeat | Draft | Draft minus baseline |
@@ -422,15 +422,26 @@ a training case whose additive fix needs manual verification. Commit
 `87eb9275` added a scrubbed environment to prevent inherited Git location
 variables from directing it elsewhere.
 
-All 273 calls returned the requested model, `claude-sonnet-5-5`, with
-608,789 output tokens. The CLI supplied no metered cost or enforced token
-limit. One baseline training answer used an unsupported class. The
-[original score](results/2026-12-20-incomplete.json) refused it. We retried
-only CR19 trial 0 with identical input (5,919 more output tokens).
-The [scored rows](runs/2026-12-20-historical-rows.jsonl) keep all 231
-held-out responses unchanged. Substitute the [first CR19 answer](runs/2026-12-20-invalid-training.jsonl)
-for its matching row to reproduce the incomplete result. No answer
-contained its fix subject or first seven SHA digits.
+The first 273 calls returned `claude-sonnet-5-5` and used 608,789 output
+tokens. The CLI supplied no metered cost or enforced token limit. Two
+answers violated the format. We retained both originals and repeated
+each affected trial once with the same prompt digest and model.
+
+- [CR19 baseline trial 0](runs/2026-12-20-invalid-training.jsonl) used
+  an unsupported class. The [first score](results/2026-12-20-incomplete.json)
+  returned `incomplete`. The retry used 5,919 output tokens.
+- [CR32 candidate trial 4](runs/2026-12-20-invalid-held-out.jsonl) added
+  prose after three findings. The stricter grader caught this during PR
+  review. The [second score](results/2026-12-20-incomplete-held-out.json)
+  returned `incomplete`. A direct provider request failed before returning
+  an answer. The original gateway returned two findings and used 2,150
+  output tokens. Both answers missed the expected class. The catch rates,
+  file matches and verdict stayed the same after the retry.
+
+The [scored rows](runs/2026-12-20-historical-rows.jsonl) preserve the other
+271 responses. No answer contained its fix subject or first seven SHA
+digits. To reproduce the second refusal, substitute the original CR32
+answer for its matching row. Restore CR19 as well for the first refusal.
 
 Regenerate the frozen corpus above. Expect exit 1 from the first command.
 
