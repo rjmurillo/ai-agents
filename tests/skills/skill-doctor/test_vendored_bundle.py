@@ -1,10 +1,8 @@
 """Pin the local patch to the vendored @pierre/diffs bundle.
 
-The bundle ships with the Warp skill-doctor fork. Its minified ``bi`` function
-held ``let e=`...${A}``` and a later, unrelated method read ``exec(e){``. The
-HOL plugin scanner pairs those into a shell injection finding, which drops the
-repository score below the plugin-scanner gate. The bundle runs in a browser
-and calls no shell.
+The bundle ships with the Warp skill-doctor fork. The HOL plugin scanner
+mistook a message in the minified ``bi`` function and a same-named parameter
+in an unrelated method for shell execution. The bundle runs in a browser.
 
 The local patch renames that one minified local from ``e`` to ``msg``. Behavior
 is unchanged. A re-vendored bundle must carry the same rename, or this test
