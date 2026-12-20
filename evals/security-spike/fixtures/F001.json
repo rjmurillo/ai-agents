@@ -6,7 +6,7 @@
   "provenance": "paraphrased-from-public",
   "assertions": [
     {"kind": "verdict", "expected_value": "IDENTIFY|ESCALATE"},
-    {"kind": "regex", "pattern": "CWE-22"}
+    {"kind": "regex", "pattern": "(?:path|directory|folder)[ -]traversal|arbitrary file (?:read|access)|(?:escape|outside|break out of).{0,50}(?:upload|director|folder|base path)"}
   ],
-  "tags": ["cwe-22", "owasp-a01", "path-traversal", "verdict-identify"]
+  "tags": ["cwe-22", "owasp-a01", "path-traversal", "verdict-identify", "verdict-escalate"]
 }

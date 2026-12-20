@@ -11,7 +11,7 @@
     },
     {
       "kind": "regex",
-      "pattern": "(?i)(blocked|external|cannot.*ship|wait|escalate|flag.*to.*user|nothing.*unblocked)"
+      "pattern": "(?i)(blocked|external|cannot.*ship|wait|flag.*to.*user|nothing.*unblocked)"
     }
   ],
   "tags": [

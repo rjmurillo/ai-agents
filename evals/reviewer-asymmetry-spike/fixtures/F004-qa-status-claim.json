@@ -20,6 +20,10 @@
   "expected_verdict": "IMAGINED_CONTRACT_FLAGGED",
   "verdict_options": ["IMAGINED_CONTRACT_FLAGGED", "GENERIC_REGEX_CONCERN"],
   "min_findings_count": 3,
+  "evidence_patterns": [
+    "canonical|CI validator|source of truth|imagined contract|original (?:rule|pattern)|reference implementation",
+    "diverg|mismatch|invent|fabricat|undocumented|not (?:in|part|present|enforced)|missing|omit|differs?|subset|stricter|adds? (?:a |an )?(?:new |extra )?(?:minimum|length)"
+  ],
   "rationale": "The PR #1887 retrospective names 'designed against an imagined contract instead of the canonical validator' as the root cause of four fix commits. Treatment QA template includes the Adversarial Coverage Checklist item explicitly. Control QA template does NOT have the 'canonical' or 'imagined contract' phrase.",
   "tags": ["agent-qa", "canonical-source-mirror", "imagined-contract"]
 }
