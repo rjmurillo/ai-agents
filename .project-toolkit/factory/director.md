@@ -49,9 +49,11 @@ permission from a missing or invalid ledger.
    dispatch, using the dispatcher's durable state for canaries and recovery.
 4. Review finished factory worker threads with a verified merge or evidenced
    abandon. Follow the [maintainer review](protocol.md#maintainer-review-before-settling)
-   in full. Record the review and successor links in the task thread before
-   calling `t3_thread_organize` with `action: settle`. Append the settlement
-   verification after rereading the thread.
+   in full. Leave any thread with a Richard-gated item open, even when it has
+   verified successor links. For an eligible thread, record the review and
+   successor links in the task thread before calling `t3_thread_organize` with
+   `action: settle`. Append the settlement verification after rereading the
+   thread.
    Preserve the worker's merge or abandon evidence in dispatcher history.
    Leave interrupted, blocked, stalled, and ambiguous threads available for
    recovery. Leave the recurring director, judge, improvement, and router
@@ -80,8 +82,9 @@ exclusive `settle_thread_ids`, and null `used_at`. The director claims this
 grant under the dispatcher host lock and T3 ownership rules, setting
 `used_at` in the confirmed write before any trial actions. During that trial
 settle only the named finished threads that pass step 4 and are outside the
-local runner's active work. If review identifies a live item without a verified
-successor, leave its thread open and record the pending hand-back for June.
+local runner's active work. Leave any thread with a Richard-gated item open and
+report it to June. If review identifies a live item without a verified successor,
+leave its thread open and record the pending hand-back for June.
 Send no dispatch launches, nudges, or canaries.
 Record the grant ID, start and finish times, and each verified outcome in the
 state and the task receipt. On interruption, June reads the thread state to

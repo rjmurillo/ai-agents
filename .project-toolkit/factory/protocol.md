@@ -19,18 +19,21 @@ The charter and runner bindings govern which actions a cycle may take.
    Record an empty inventory explicitly if review finds no outstanding items.
 3. Record a disposition for each item. Classify it as **done** with evidence
    of completion, **dead** with evidence of abandonment or supersession, or
-   **live** with the remaining work named. If an item is gated on Richard under
-   the lights-out test, hold the original thread open and name the thread,
-   item, and evidence in June's report.
-4. For each live item on a thread eligible to settle, create a GitHub issue or
+   **live** with the remaining work named. If any item is gated on Richard
+   under the lights-out test, record the thread as held and include the thread,
+   item, and evidence in June's report. End this thread's settlement review
+   here. A successor link cannot clear the hold. Resume settlement review only
+   after evidence shows the Richard gate has cleared.
+4. For each live item on a thread that passed step 3, create a GitHub issue or
    launch a successor thread to complete it. Verify the successor and record
    its link and the work it owns. If a successor already exists, verify its
    ownership and record that link. If the current cycle cannot create a needed
    successor, leave the original thread open.
-5. Settle only after every live item has a verified successor.
-   Before settling, confirm the thread has no active or queued work and account
-   for any work added since the review. Reread it after settlement to verify
-   the result and keep the disposition record and links.
+5. Settle only when the review confirms that no item is gated on Richard,
+   every live item has a verified successor, and the thread has no active or
+   queued work. Account for any work added since the review before settling.
+   Reread the thread after settlement to verify the result and keep the
+   disposition record and links.
 
 ## Lights-out escalation
 
@@ -64,10 +67,10 @@ checking for an outage. A never-started nudge can be retried in the next cycle
 and does not count as the worker's stall nudge.
 
 Enter quota outage mode when both the latest and preceding dispatch cycles
-have at least one launch or nudge, and every launch and nudge in each failed
-never-started. Park all active workers, retain their slots, and suspend normal
-launches, nudges, and stall handling. Send at most one canary resume per cycle
-to the first parked thread. Report the outage once on entry.
+have at least one launch or nudge, and every launch and nudge in each cycle
+failed never-started. Park all active workers, retain their slots, and suspend
+normal launches, nudges, and stall handling. Send at most one canary resume
+per cycle to the first parked thread. Report the outage once on entry.
 
 When a canary run starts, count it as that worker's recovery resume. Nudge each
 still-parked worker once, report recovery once, and resume the normal cycle.
