@@ -194,10 +194,13 @@ the no-skill baseline without losing a stable baseline catch.
 For deterministic reviews or small advisory samples, the default
 `--context diff_only` and plain `score --frozen FILE --results FILE` give
 per-case results. Run both splits against baseline and any incumbent.
-For each split, use consecutive trial IDs from zero through the largest
-observed ID in every required arm. Include error rows. This diagnostic
-cannot detect a final trial omitted from every case and arm. Use the
-fixed seven-trial aggregate check for model decisions.
+Plain scoring and export apply the model trial schedule above when any
+row includes `model`, `served_model` or `prompt_sha256`. Keep these fields
+on model runs, including errors. The held-out arms must include the null
+control and explicit trials 0 through 6. Use aggregate scoring for decisions.
+For deterministic runs without those fields, each required arm must cover
+trial IDs from zero through the largest observed ID in its split. Include
+error rows. This inferred count cannot detect a trial absent everywhere.
 With fewer than 20 pairs this can exit 0 without gain. Use
 `--require-min-corpus` to fail below 20. Aggregate scoring always requires
 20. Never approve a nondeterministic reviewer from per-case scores.

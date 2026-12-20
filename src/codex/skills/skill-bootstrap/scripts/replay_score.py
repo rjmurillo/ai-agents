@@ -27,6 +27,8 @@ ConfigError = replay_mine.ConfigError
 TOP_N = 5
 MAJORITY_THRESHOLD = 0.5
 FIRST_TRIAL = 0
+MODEL_TRIALS = 7
+_PROVENANCE = ("model", "served_model", "prompt_sha256")
 LINE_WINDOW = 25
 CONDITIONS = ("baseline", "with_skill", "current_skill", "null_control")
 REFERENCES = ("baseline", "current_skill")
@@ -46,9 +48,6 @@ _MIN_PATH_LEN = 3
 Payload = dict[str, Any]
 Table = dict[tuple[str, str], list[Payload]]
 JsonValue = Payload | list[Any] | str | float | int | bool | None
-
-
-# ---------------------------------------------------------------- one review
 
 
 def parse_findings(raw: str) -> list[Payload]:
@@ -124,9 +123,6 @@ def grade(output: str, expected: Payload) -> Payload:
     }
 
 
-# ---------------------------------------------------------------- results
-
-
 def valid_trial(value: JsonValue) -> bool:
     match value:
         case True | False:
@@ -162,7 +158,7 @@ def _review(row: Payload, expected: Payload, where: str) -> Payload:
         result["grade"] = grade(output, expected)
     if "trial" not in row:
         result["implicit_trial"] = True
-    for field in ("model", "served_model", "prompt_sha256"):
+    for field in _PROVENANCE:
         if field not in row:
             continue
         if not isinstance(row[field], str) or not row[field].strip():
@@ -330,16 +326,30 @@ def _split_report(table: Table, ids: list[str], reference: str) -> Payload:
     }
 
 
-def _incomplete(rows: list[Payload], table: Table, ids: list[str], reference: str) -> list[str]:
-    # load_results enforces unique, nonnegative trial IDs. Include errors when
-    # inferring the split's trial count, even if every arm failed its last trial.
+def _incomplete(
+    rows: list[Payload], table: Table, ids: list[str], reference: str, *, held_out: bool
+) -> list[str]:
+    # Model runs have a fixed plan even if every arm lost the same trailing trials.
+    model = any(key in row for row in rows for key in _PROVENANCE)
     cases = set(ids)
     runs = [row for row in rows if row["case_id"] in cases]
     required = {"baseline", reference, "with_skill"}
-    if any(r["condition"] == "null_control" for r in runs):
+    if (model and held_out) or any(r["condition"] == "null_control" for r in runs):
         required.add("null_control")
-    trials = 1 + max((r["trial"] for r in runs if r["condition"] in required), default=0)
-    return [i for i in ids if any(len(table.get((i, arm), ())) != trials for arm in required)]
+    runs = [r for r in runs if r["condition"] in required]
+    if model:
+        trials = MODEL_TRIALS if held_out else 1
+    else:
+        trials = 1 + max((r["trial"] for r in runs), default=0)
+    # load_results enforces unique nonnegative IDs. Count only valid grades.
+    invalid = {
+        r["case_id"] for r in runs if r["trial"] >= trials or (model and r.get("implicit_trial"))
+    }
+    return [
+        i
+        for i in ids
+        if i in invalid or any(len(table.get((i, arm), ())) != trials for arm in required)
+    ]
 
 
 def verdict(report: Payload, missing: list[str]) -> tuple[str, str]:
@@ -407,7 +417,7 @@ def score(
         report["capability_delta"] = _delta(report["sel"]["with_skill"]["catch_rate"], base)
         report["update_delta"] = report["sel"]["delta"]
     report["class_transfer"] = _class_transfer(frozen, table, reference)
-    name, why = verdict(report, _incomplete(rows, table, splits["sel"], reference))
+    name, why = verdict(report, _incomplete(rows, table, splits["sel"], reference, held_out=True))
     warnings = []
     gap = _delta(report["train"]["delta"], report["sel"]["delta"])
     report["overfit_gap"] = gap
@@ -434,26 +444,17 @@ def score(
     if mode == "knowledge":
         failing.add("ceiling")
     code = 1 if name in failing else 0
-    if (
-        frozen["corpus_mode"] != "gated"
-        and name not in {"incomplete", "regression"}
-        and not require_min_corpus
-    ):
-        code = 0
-    if require_min_corpus and frozen["corpus_mode"] != "gated":
-        code = 1
-        warnings.append("below_min_corpus")
+    if frozen["corpus_mode"] != "gated":
+        if require_min_corpus:
+            warnings.append("below_min_corpus")
+            return 1, report
+        code = int(name in {"incomplete", "regression"})
     return code, report
-
-
-# ---------------------------------------------------------------- skillopt bridge
 
 
 def _majority(table: Table, case_id: str, condition: str) -> bool | str:
     rate = _rate(table.get((case_id, condition)))
-    if rate is None:
-        return "UNVERIFIED"
-    return rate > MAJORITY_THRESHOLD
+    return "UNVERIFIED" if rate is None else rate > MAJORITY_THRESHOLD
 
 
 def skillopt_files(frozen: Payload, rows: list[Payload], *, reference: str, skill: str) -> Payload:
@@ -467,7 +468,9 @@ def skillopt_files(frozen: Payload, rows: list[Payload], *, reference: str, skil
     missing = {
         case
         for split in ("train", "sel")
-        for case in _incomplete(rows, table, frozen["splits"][split], reference)
+        for case in _incomplete(
+            rows, table, frozen["splits"][split], reference, held_out=split == "sel"
+        )
     }
     table = {key: grades for key, grades in table.items() if key[0] not in missing}
     manifest = {

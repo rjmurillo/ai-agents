@@ -71,6 +71,47 @@ def _score(frozen: Payload, rows: list[Payload], *, update: bool = False) -> tup
     return result
 
 
+@pytest.mark.parametrize("fault", ["first", "six", "shift", "implicit", "no_control", "complete"])
+@pytest.mark.parametrize("update", [False, True])
+def test_model_grid_for_plain_score_and_export(fault: str, *, update: bool) -> None:
+    frozen = _record()
+    for case in frozen["cases"]:
+        case["introducer"] = {"sha": "a" * 40}
+    rows = _runs(frozen, update=update)
+    reference = "current_skill" if update else "baseline"
+    held_out = frozen["splits"]["sel"]
+    for row in rows:
+        if fault == "six":
+            row["served_model"] = "reviewer"
+        elif fault == "first":
+            row["prompt_sha256"] = "a" * 64
+        else:
+            row["model"] = "reviewer"
+        if row["case_id"] in held_out:
+            if fault == "shift":
+                row["trial"] += 1
+            if fault == "implicit" and row["trial"] == 0:
+                row["implicit_trial"] = True
+    if fault in {"first", "six"}:
+        last = 0 if fault == "first" else 5
+        rows = [r for r in rows if r["trial"] <= last]
+    if fault == "no_control":
+        rows = [r for r in rows if r["condition"] != "null_control"]
+
+    code, report = replay_score.score(
+        frozen, rows, reference=reference, mode="workflow", require_min_corpus=False
+    )
+    complete = fault == "complete"
+    verify_equal((code, report["verdict"]), (0, "generalized") if complete else (1, "incomplete"))
+    files = replay_score.skillopt_files(frozen, rows, reference=reference, skill="review")
+    for name, results in files.items():
+        if name.endswith("_results.json"):
+            expected = name == "candidate_results.json"
+            for case_id in held_out:
+                verify_equal(results[case_id], expected if complete else "UNVERIFIED")
+    verify_equal(files["candidate_results.json"]["T0"], True)
+
+
 def test_complete_win_keeps_per_case_diagnostics() -> None:
     frozen = _record()
     code, report = _score(frozen, _runs(frozen))

@@ -17,7 +17,7 @@ import replay_split
 
 Payload = dict[str, Any]
 Rates = dict[str, float]
-TRIALS = 7
+TRIALS = replay_score.MODEL_TRIALS
 MIN_HOLDOUT = 7
 MIN_PAIRED = 2
 
