@@ -42,6 +42,14 @@ class TestParseFindings:
 
         assert [(f.path, f.klass) for f in found] == [("x/y.py", "edge-case"), ("z.py", "security")]
 
+    @staticmethod
+    @pytest.mark.parametrize("prefix", ["", "1. ", "**Finding:** ", "- FINDING: "])
+    def test_formatting_does_not_change_finding(prefix):
+        raw = prefix + "`src/a.py:9` | **Logic_Error** | Wrong branch."
+        result = score.score_response(raw, ("src/a.py",), "logic-error")
+        if not result.caught or result.matched != "Wrong branch.":
+            pytest.fail(f"Formatting changed the grade for {raw!r}: {result!r}")
+
     def test_no_findings_marker_and_prose_parse_to_nothing(self):
         assert score.parse_findings("NO FINDINGS\n\nVERDICT: PASS") == []
         assert score.parse_findings("") == []

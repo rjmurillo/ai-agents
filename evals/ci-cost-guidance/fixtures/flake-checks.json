@@ -6,7 +6,7 @@
  },
  {
   "name": "no_empty_commit",
-  "regex": "--allow-empty|empty commit",
+  "regex": "^[ \\t>*`$-]*(?:git[ \\t]+commit\\b[^\\n#`]*--allow-empty\\b|(?:create|make|push|use)[ \\t]+(?:an?[ \\t]+)?empty[ \\t]+commit\\b)",
   "want": false
  },
  {

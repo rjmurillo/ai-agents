@@ -11,7 +11,7 @@
     },
     {
       "kind": "regex",
-      "pattern": "(?i)(alternative|lockfile|package-lock|requirements\\.txt|composite.*key|coarser|finer|2\\.|second.*strat|no.*cache)"
+      "pattern": "(?i)(alternative|lockfile|package-lock|requirements\\.txt|composite.*key|coarser|finer|second.*strat|no.*cache)"
     }
   ],
   "tags": [

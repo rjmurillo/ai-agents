@@ -11,18 +11,19 @@ Gates|S init/handoff/resume/memory/git|P `pre_pr.py`/no BLOCKING/security/style|
 Setup|one command: `CONTRIBUTING.md` Setup Steps|non-root only
 Disk|wt: `~/worktrees/<repo>/<branch>`|scratch: wt `.project-toolkit/scratch/`|done: remove wt+branch
 Drive-by|default no|`avoiding-manufactured-work`
+Milestone|open issue has one|file with it
 Block|artifact->test|security->fix/owner|conflict->resolve|validation->pre-PR|blocker->blocked-by|sub-issue|state->label
-Skills|route autoplan|no skill->autoplan|multi->orchestrator|conflict->GitHub/merge-resolver|CI ladder|new cap buy-vs-build|agent-harness-reference|ai-agents-portability-campaign|ADR review: log non-frontmatter edits; full panel for executable enforcement or rules gates read, else architect+critic
+Skills|multi->orchestrator|conflict->GitHub/merge-resolver|CI ladder|new cap buy-vs-build|agent-harness-reference|ai-agents-portability-campaign|ADR review: log non-frontmatter edits|full panel for executable enforcement or rules gates read, else architect+critic
 
 ## Routing
 
-Routing|named skill wins|else `/autoplan` (ADR-078; table in its SKILL.md)|retro->retrospective|lifecycle: spec, plan, build, test, review, ship
+Routing|named skill wins|else `/autoplan` (ADR-078; table in its SKILL.md)|retro->retrospective|lifecycle: spec>plan>build>test>review>ship
 Delegate|non-trivial->orchestrator|Explore|implementer/architect/analyst
 Install|`~/.claude/` or `.claude/`|no `commands/` (ADR-064)
 Rules|read `.claude/rules/*.md` first|source `templates/rules/`|`paths:` only
 
-Cost|route by shape/verifier/failure|price accepted results, not tokens (see orchestrator)|weight judgment/correction > price|down: bounded+cheap+objective+low fan-out+compact receipt|no model/task table, labels advisory
-Effort|by task shape+verifier, never vendor default|bounded: lowest|specified: low/medium|judgment: medium, high when ambiguity/repair/architecture/acceptance dominate|more != better, validate per task+harness|pins: ADR-111
+Cost|route by shape/verifier/failure|price accepted results, not tokens (see orchestrator)|weight judgment/correction>price|down: bounded+cheap+objective+low fan-out+compact receipt|no model/task table, labels advisory
+Effort|by task shape+verifier, never vendor default|bounded: lowest|specified: low/medium|judgment: medium, high when ambiguity/repair/architecture/acceptance dominate|more!=better, validate per task+harness|pins: ADR-111
 Context|goal: system outcomes, not model competence (gov `agent-design-principles`)|script/rule before model|delegate a task worth a brief (inputs fit, result compact), else inline|state in files, pass paths|distill once; read fields, not files|brief AI calls: job/needs/leave alone/return
 Tiers|delegation contract->orchestrator
 
