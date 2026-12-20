@@ -208,13 +208,20 @@ class TestSkillRevision:
         expect("set TMPDIR outside" in self._capsys.readouterr().err, "staging was not refused")
         expect_equal({p.name for p in skills.iterdir()}, {"spec"})
 
-    def test_declined_arm_has_no_skill_revision(self) -> None:
+    def test_unloaded_arms_have_no_skill_revision(self) -> None:
         skill = self._repo / "src/claude/skills/spec/SKILL.md"
         skill.write_text("Body with no frontmatter description.\n", encoding="utf-8")
         self._commit("no description")
         self._patch.setattr(
             eval_mod, "_call_api", lambda *_a, **_kw: pytest.fail("arm was invoked")
         )
+        self._patch.setenv("EVAL_PROVIDER", "claude-cli")
+
+        def refused(*_args: str, **_kwargs: str | float | Path | None) -> None:
+            message = "unsupported CLI version"
+            raise RuntimeError(message)
+
+        self._patch.setattr(HARNESS, "run_harness", refused)
         out = self._tmp_path / "declined.json"
         code = _run_main(
             self._patch,
@@ -224,14 +231,19 @@ class TestSkillRevision:
             "S1",
             "--arms",
             "description",
+            "skill-routed",
             "--skill-ref",
             "HEAD",
             "--output",
             str(out),
         )
-        expect_equal(code, 0)
+        expect_equal(code, 3)
         result = json.loads(out.read_text(encoding="utf-8"))
-        expect_equal(result["rules"]["spec"]["skill_revision_by_arm"], {"description": None})
+        expect_equal(result["run"]["skill_ref"], self._git("rev-parse", "HEAD"))
+        expect_equal(
+            result["rules"]["spec"]["skill_revision_by_arm"],
+            {"description": None, "skill-routed": None},
+        )
 
     def test_historical_reference_reaches_the_full_arm(self) -> None:
         scenarios = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))

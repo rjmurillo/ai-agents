@@ -70,7 +70,6 @@ _REAL_AMBIENT_INSTRUCTION_PATHS = harness.ambient_instruction_paths
 
 @pytest.fixture
 def claude_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
-    monkeypatch.setattr(harness, "_require_safe_skill_settings", lambda *_: None)
     """Credentials for the mocked CLI, and a guard that ignores the host layout.
 
     `run_harness` walks every ancestor of the temp directory for instruction
@@ -81,6 +80,7 @@ def claude_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     guard replace it with one that finds nothing. The guard has its own tests,
     which restore the real function.
     """
+    monkeypatch.setattr(harness, "_require_safe_skill_settings", lambda *_: None)
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "oauth-token")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "metered-key")
     monkeypatch.setattr(harness, "ambient_instruction_paths", lambda start: [])

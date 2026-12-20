@@ -3375,7 +3375,7 @@ def _target_metadata(
             arm
             for cell in cells
             for arm, run in cell["mechanisms"].items()
-            if "declined" not in run
+            if "declined" not in run and (arm != SKILL_ROUTED or "harness" in run)
         }
         used_arms &= {"description", "full", SKILL_ROUTED}
         metadata["skill_revision_by_arm"] = {
@@ -3665,7 +3665,7 @@ def _build_run_provenance(args: argparse.Namespace) -> dict[str, Any]:
         pass
 
     provider = os.environ.get("EVAL_PROVIDER") or "anthropic"
-    return {
+    provenance = {
         "provider": provider,
         "requested_model": args.model,
         "distractors": getattr(args, "distractors", 0),
@@ -3673,6 +3673,9 @@ def _build_run_provenance(args: argparse.Namespace) -> dict[str, Any]:
         "git_commit": commit_sha,
         "scenario_hash": scenario_hash,
     }
+    if source := getattr(args, "skill_revision", None):
+        provenance["skill_ref"] = source[0]
+    return provenance
 
 
 def _args_error(args: argparse.Namespace) -> str | None:

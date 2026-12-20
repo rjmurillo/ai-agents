@@ -995,9 +995,10 @@ its regular reference files, and removes the temporary copy after the run.
 The checkout supplies the scenario file and any `--distractors`.
 The result's `skill_revision_by_arm` records the commit for each arm that uses
 the historical skill, `working-tree` for a current skill, and `null` for an
-arm that does not load the skill. `run.git_commit` still names the runner's
-checkout. With a `reference_path`, use the text arms so the eval can verify
-reference selection.
+unused arm. A failed harness arm reports `null` when loading cannot be confirmed.
+`run.skill_ref` records the requested commit even if a run fails, while
+`run.git_commit` names the runner's checkout. With a `reference_path`, use
+the text arms so the eval can verify reference selection.
 
 Per-rule or per-reference scenario files live in `tests/evals/rule-scenarios/{rule}.json`:
 
