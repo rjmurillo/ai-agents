@@ -625,7 +625,7 @@ def _already_exists(out: Path) -> ConfigError:
     return ConfigError(f"{out} already exists; a frozen file is immutable, pick a new path")
 
 
-def check_out_path(requested: Path, allow_in_repo: bool) -> Path:
+def _check_out_path(requested: Path, allow_in_repo: bool) -> Path:
     """Return the path to write, or raise ConfigError when `requested` is not allowed.
 
     One owner for the --out policy. The parent is resolved and the final
@@ -653,13 +653,13 @@ def check_out_path(requested: Path, allow_in_repo: bool) -> Path:
     return out
 
 
-# Preserve the original helper name for callers that predate the replay CLI.
-_check_out_path = check_out_path
+# Share the immutable output policy with the replay CLI.
+check_out_path = _check_out_path
 
 
 def freeze(args: argparse.Namespace) -> tuple[int, Payload]:
     cases = validate_cases(_read_json(args.cases, "cases file"))
-    out = check_out_path(Path(args.out), args.allow_in_repo)
+    out = _check_out_path(Path(args.out), args.allow_in_repo)
     record = {
         "schema": FROZEN_SCHEMA,
         "frozen_at": datetime.now(timezone.utc)
