@@ -139,6 +139,21 @@ fields stay required. The review fields are optional and unlock
 | `commit_messages` | list of strings | Scanned for the same phrases |
 | `introduced_by` | list of integers | Pull requests the exporter already linked as the origin of the defect |
 
+For [replay](replay-eval.md), `bootstrap_replay.py mine --prs-json` accepts
+the same list or an object with an `items` list. Each PR needs only a unique
+positive integer `number`. Supply `introduced_by` as positive PR numbers.
+These additional fields are optional.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `labels` | list of strings | Bug labels help identify possible fixes |
+| `merge_commit_sha` | 40 lowercase hex digits | Resolves a PR absent from first-parent commit subjects |
+| `linked_issues` | list | Evidence for independent vetting only |
+| `merged_at` | ISO 8601 text | Chronology for independent vetting only |
+
+Keep the export private to the evaluator. For the original review-friction
+miner, use the list form and include review counts as above.
+
 Each `review_threads` entry:
 
 | Field | Type | Meaning |

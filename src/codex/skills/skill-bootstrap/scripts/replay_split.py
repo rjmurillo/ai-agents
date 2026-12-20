@@ -13,7 +13,7 @@ Two files come out of one freeze, both written once and never overwritten:
                         subject, or defect text is in it.
 
 Correlated cases move together: every case that shares an introducing commit,
-or a primary defect file and class with a fix within 14 days, forms one
+a fix commit, or a primary defect file and class with a fix within 14 days, forms one
 cluster, and a cluster lands wholly in `train` or wholly in `sel`.
 """
 
@@ -25,7 +25,7 @@ import re
 from collections.abc import Mapping
 from datetime import date
 from fractions import Fraction
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, cast
 
 import replay_mine as mine
@@ -119,6 +119,37 @@ def _text(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+def _safe_path(name: Any) -> bool:
+    return (
+        _text(name)
+        and not PureWindowsPath(name).anchor
+        and not re.search(r"[\x00-\x1f\x7f\\]", name)
+        and not {"", ".", ".."}.intersection(name.split("/"))
+    )
+
+
+def _validate_pair(pair: Any, position: int) -> Payload:
+    where = f"pair {position}"
+    if not isinstance(pair, Mapping):
+        raise ConfigError(f"{where} must be an object")
+    pair_id = pair.get("id", f"RP{position:02d}")
+    if not isinstance(pair_id, str) or not _ID.fullmatch(pair_id):
+        raise ConfigError(f"{where}: id {pair_id!r} must look like RP01")
+    for key in ("introducer", "fix"):
+        if not isinstance(pair.get(key), str) or not _SHA40.fullmatch(pair[key]):
+            raise ConfigError(f"{pair_id}: {key} must be a 40-hex commit id")
+    if pair["introducer"] == pair["fix"]:
+        raise ConfigError(f"{pair_id}: introducer and fix are the same commit")
+    if pair.get("defect_class") not in DEFECT_CLASSES:
+        raise ConfigError(f"{pair_id}: defect_class must be one of {', '.join(DEFECT_CLASSES)}")
+    if not _text(pair.get("defect_summary")):
+        raise ConfigError(f"{pair_id}: defect_summary is required")
+    files = pair.get("defect_files")
+    if not isinstance(files, list) or not files or not all(_safe_path(f) for f in files):
+        raise ConfigError(f"{pair_id}: defect_files must be a non-empty list of paths")
+    return {**pair, "id": pair_id}
+
+
 def validate_vetted(raw: Any) -> tuple[Payload, list[Payload]]:
     """Return (selection, pairs) from a vetted corpus, or raise ConfigError."""
     if not isinstance(raw, Mapping) or raw.get("schema") != VETTED_SCHEMA:
@@ -129,30 +160,12 @@ def validate_vetted(raw: Any) -> tuple[Payload, list[Payload]]:
     pairs = raw.get("pairs")
     if not isinstance(pairs, list) or not pairs:
         raise ConfigError("pairs must be a non-empty list")
-    checked: list[Payload] = []
-    for position, pair in enumerate(pairs, start=1):
-        where = f"pair {position}"
-        if not isinstance(pair, Mapping):
-            raise ConfigError(f"{where} must be an object")
-        pair_id = pair.get("id", f"RP{position:02d}")
-        if not isinstance(pair_id, str) or not _ID.fullmatch(pair_id):
-            raise ConfigError(f"{where}: id {pair_id!r} must look like RP01")
-        for key in ("introducer", "fix"):
-            if not isinstance(pair.get(key), str) or not _SHA40.fullmatch(pair[key]):
-                raise ConfigError(f"{pair_id}: {key} must be a 40-hex commit id")
-        if pair["introducer"] == pair["fix"]:
-            raise ConfigError(f"{pair_id}: introducer and fix are the same commit")
-        if pair.get("defect_class") not in DEFECT_CLASSES:
-            raise ConfigError(f"{pair_id}: defect_class must be one of {', '.join(DEFECT_CLASSES)}")
-        if not _text(pair.get("defect_summary")):
-            raise ConfigError(f"{pair_id}: defect_summary is required")
-        files = pair.get("defect_files")
-        if not isinstance(files, list) or not files or not all(_text(f) for f in files):
-            raise ConfigError(f"{pair_id}: defect_files must be a non-empty list of paths")
-        checked.append({**pair, "id": pair_id})
+    checked = [_validate_pair(p, i) for i, p in enumerate(pairs, start=1)]
     ids = [p["id"] for p in checked]
     if len(set(ids)) != len(ids):
         raise ConfigError("duplicate pair id")
+    if len({(p["introducer"], p["fix"]) for p in checked}) != len(checked):
+        raise ConfigError("duplicate introducer and fix pair")
     return dict(selection), checked
 
 
@@ -164,9 +177,13 @@ def enrich(repo: Path, pair: Payload, *, include_docs: bool, max_diff_chars: int
             raise ConfigError(f"{pair['id']}: commit {sha} is not in this repository")
     meta = mine.git(repo, "show", "-s", "--date=short", "--format=%P%x1f%ad%x1f%s", introducer)
     parents, intro_date, subject = meta.strip("\n").split("\x1f", 2)
-    fix_meta = mine.git(repo, "show", "-s", "--date=short", "--format=%ad%x1f%s", fix)
-    fix_date, fix_subject = fix_meta.strip("\n").split("\x1f", 1)
+    fix_meta = mine.git(repo, "show", "-s", "--date=short", "--format=%P%x1f%ad%x1f%s", fix)
+    fix_parents, fix_date, fix_subject = fix_meta.strip("\n").split("\x1f", 2)
+    if not fix_parents or not mine.is_ancestor(repo, introducer, fix_parents.split()[0]):
+        raise ConfigError(f"{pair['id']}: introducer is not an ancestor of the fix's first parent")
     files = mine.reviewable(mine.changed_files(repo, introducer), include_docs, ())
+    if not all(_safe_path(name) for name in files):
+        raise ConfigError(f"{pair['id']}: unsafe path in the reviewable diff")
     missing = [f for f in pair["defect_files"] if f not in files]
     if missing:
         raise ConfigError(f"{pair['id']}: defect_files not in the reviewable diff: {missing}")
@@ -221,7 +238,9 @@ def clusters(cases: list[Payload]) -> list[list[Payload]]:
     for i, a in enumerate(ordered):
         for b in ordered[i + 1 :]:
             ea, eb = a["expected_finding"], b["expected_finding"]
-            same_intro = a["introducer"]["sha"] == b["introducer"]["sha"]
+            shared_commit = {a["introducer"]["sha"], ea["fix_sha"]}.intersection(
+                (b["introducer"]["sha"], eb["fix_sha"])
+            )
             close = abs(
                 (date.fromisoformat(ea["fix_date"]) - date.fromisoformat(eb["fix_date"])).days
             )
@@ -230,7 +249,7 @@ def clusters(cases: list[Payload]) -> list[list[Payload]]:
                 and ea["defect_class"] == eb["defect_class"]
                 and close <= CLUSTER_DAYS
             )
-            if same_intro or same_spot:
+            if shared_commit or same_spot:
                 union(a["id"], b["id"])
     groups: dict[str, list[Payload]] = {}
     for case in ordered:
@@ -261,7 +280,7 @@ def split(cases: list[Payload], *, seed: str, ratio: str, strategy: str) -> set[
     """Return the `sel` case ids. Deterministic for a given seed, ratio, and strategy."""
     if strategy not in STRATEGIES:
         raise ConfigError(f"split strategy must be one of {', '.join(STRATEGIES)}")
-    fraction = Fraction(ratio)
+    fraction = Fraction(canonical_ratio(ratio))
     target = int(len(cases) * fraction + Fraction(1, 2))
     units = clusters(cases)
     taken: list[list[Payload]] = []
@@ -290,7 +309,16 @@ def split(cases: list[Payload], *, seed: str, ratio: str, strategy: str) -> set[
             if u not in taken and sum(1 for v in by_class[klass] if v not in taken) > 1
         ]
         _fill(sorted(spare, key=lambda u: _unit_key(seed, u)), target, taken)
-    return {case["id"] for unit in taken for case in unit}
+        # A corpus of singleton classes still needs a held-out set.
+        _fill(sorted(units, key=lambda u: _unit_key(seed, u)), target, taken)
+    sel = {case["id"] for unit in taken for case in unit}
+    minimum = 7 if len(cases) >= GATED_MIN and ratio == DEFAULT_SEL_RATIO else 1
+    if not minimum <= len(sel) < len(cases):
+        raise ConfigError(
+            f"cannot hold out at least {minimum} cases and keep training data without "
+            "splitting a cluster; review the ratio or supply more independent cases"
+        )
+    return sel
 
 
 # ---------------------------------------------------------------- frozen records
@@ -340,32 +368,67 @@ def train_view(record: Payload) -> Payload:
     }
 
 
+def _check_case(case: Payload) -> Payload:
+    """Check fields used by prompt construction and grading, and recover the vetted pair."""
+    intro, expected = case["introducer"], case["expected_finding"]
+    files = intro["files_reviewed"]
+    if not isinstance(files, list) or not all(_safe_path(f) for f in files):
+        raise ConfigError("invalid files_reviewed")
+    if not set(expected["defect_files"]) <= set(files):
+        raise ConfigError("defect_files must be a subset of files_reviewed")
+    if not re.fullmatch(r"[0-9a-f]{64}", intro["diff_sha256"]):
+        raise ConfigError("invalid diff_sha256")
+    date.fromisoformat(expected["fix_date"])
+    if not all(isinstance(s, str) for s in (intro["subject"], expected["fix_subject"])):
+        raise ConfigError("invalid commit subject")
+    blame = expected.get("blame_lines", [])
+    if not isinstance(blame, list):
+        raise ConfigError("invalid blame lines")
+    for entry in blame:
+        lines = entry["lines"]
+        if (
+            entry["file"] not in expected["defect_files"]
+            or not isinstance(lines, list)
+            or not all(type(n) is int and n > 0 for n in lines)
+        ):
+            raise ConfigError("invalid blame lines")
+    return {**expected, "introducer": intro["sha"], "fix": expected["fix_sha"], "id": case["id"]}
+
+
+def _check_partition(raw: Payload, cases: list[Payload]) -> None:
+    seed, ratio = raw["split_seed"], raw["sel_ratio"]
+    if not _text(seed) or canonical_ratio(ratio) != ratio:
+        raise ConfigError("invalid split seed or ratio")
+    if raw["corpus_mode"] != corpus_mode(len(cases)) or len(cases) < ADVISORY_MIN:
+        raise ConfigError("invalid corpus mode for case count")
+    ids = {c["id"] for c in cases}
+    if raw["split_fingerprint"] != split_fingerprint(sorted(ids), seed=seed, sel_ratio=ratio):
+        raise ConfigError("split_fingerprint does not match the split seed and ratio")
+    sel = split(cases, seed=seed, ratio=ratio, strategy=raw["split_strategy"])
+    if raw["splits"] != {"sel": sorted(sel), "train": sorted(ids - sel)}:
+        raise ConfigError("splits do not match the frozen assignment")
+    if any(c["split"] != ("sel" if c["id"] in sel else "train") for c in cases):
+        raise ConfigError("case labels disagree with the frozen assignment")
+    exposed = raw["exposed"]
+    if not isinstance(exposed, list) or not set(exposed) <= ids:
+        raise ConfigError("exposed must be a list of known case ids")
+    if set(exposed) & sel:
+        raise ConfigError("exposed cases sit in the sel split; freeze fresh held-out cases")
+
+
 def load_frozen(raw: Any, path: str) -> Payload:
-    """Check the schema, the cases hash, the split, and `exposed`; raise ConfigError on any drift."""
-    if not isinstance(raw, Mapping) or raw.get("schema") != FROZEN_SCHEMA:
+    """Check digests, evidence shape and allocation before using any case."""
+    if not isinstance(raw, dict) or raw.get("schema") != FROZEN_SCHEMA:
         raise ConfigError(f"{path} is not a {FROZEN_SCHEMA} file")
     cases = raw.get("cases")
     if not isinstance(cases, list) or cases_digest(cases) != raw.get("cases_sha256"):
         raise ConfigError(f"{path}: cases do not match cases_sha256; the frozen file was edited")
-    splits = raw.get("splits") or {}
-    ids = {c.get("id") for c in cases}
-    sel = set(splits.get("sel", []))
-    if set(splits.get("train", [])) | sel != ids or set(splits.get("train", [])) & sel:
-        raise ConfigError(f"{path}: splits do not partition the case ids")
-    expected = split_fingerprint(
-        sorted(ids), seed=str(raw.get("split_seed")), sel_ratio=str(raw.get("sel_ratio"))
-    )
-    if expected != raw.get("split_fingerprint"):
-        raise ConfigError(f"{path}: split_fingerprint does not match the split seed and ratio")
-    exposed = raw.get("exposed", [])
-    if not isinstance(exposed, list):
-        raise ConfigError(f"{path}: exposed must be a list of case ids")
-    leaked = sorted(set(exposed) & sel)
-    if leaked:
-        raise ConfigError(
-            f"{path}: exposed case ids sit in the sel split ({', '.join(leaked)}); the author saw "
-            "them, so freeze a new corpus with fresh held-out cases"
-        )
+    try:
+        pairs = [_check_case(c) for c in cases]
+        validate_vetted({"schema": VETTED_SCHEMA, "pairs": pairs, "selection": raw["selection"]})
+        _check_partition(raw, cases)
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise ConfigError(f"{path}: malformed frozen record: {exc}") from exc
     return dict(raw)
 
 
@@ -390,7 +453,7 @@ def build_prompt(introducer: Payload, patch: str, skill_text: str, system_text: 
     return {"system": system, "user": user}
 
 
-_HEX_RUN = re.compile(r"(?<![0-9a-zA-Z])[0-9a-f]{7,40}(?![0-9a-zA-Z])")
+_HEX_RUN = re.compile(r"(?<![0-9a-zA-Z])[0-9a-f]{7,40}(?![0-9a-zA-Z])", re.IGNORECASE)
 _LEAK_LINE_MIN = 40
 
 
@@ -400,7 +463,7 @@ def leak_reasons(prompt: str, case: Payload, fix_patch: str, intro_patch: str) -
     reasons = [
         f"fix sha {run}"
         for run in sorted(set(_HEX_RUN.findall(prompt)))
-        if expected["fix_sha"].startswith(run)
+        if expected["fix_sha"].startswith(run.lower())
     ]
     if expected["fix_subject"] and expected["fix_subject"] in prompt:
         reasons.append("fix subject")

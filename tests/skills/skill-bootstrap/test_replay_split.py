@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -20,14 +21,16 @@ def _case(
     return {
         "id": case_id,
         "introducer": {
-            "sha": intro or case_id.lower().ljust(40, "0"),
+            "sha": intro or hashlib.sha256(case_id.encode()).hexdigest()[:40],
             "subject": f"feat {case_id}",
+            "files_reviewed": [path or f"src/{case_id}.py"],
+            "diff_sha256": "d" * 64,
         },
         "expected_finding": {
             "defect_class": klass,
             "defect_files": [path or f"src/{case_id}.py"],
             "fix_date": (date(2025, 1, 1) + timedelta(days=day)).isoformat(),
-            "fix_sha": "f" * 39 + "1",
+            "fix_sha": hashlib.sha256(f"fix-{case_id}".encode()).hexdigest()[:40],
             "fix_subject": f"fix {case_id}",
             "defect_summary": f"defect in {case_id}",
         },
@@ -111,6 +114,11 @@ def test_validate_vetted_assigns_ids() -> None:
         {"defect_summary": " "},
         {"defect_files": []},
         {"defect_files": [""]},
+        {"defect_files": ["../path.py"]},
+        {"defect_files": ["C:/ignored.py"]},
+        {"defect_files": ["/outside"]},
+        {"defect_files": ["some\x00path"]},
+        {"defect_files": ["path\ninside.py"]},
     ],
 )
 def test_validate_vetted_rejects_bad_pairs(overrides: dict[str, Any]) -> None:
@@ -293,3 +301,127 @@ def test_a_fix_line_already_in_the_introducer_diff_is_not_a_leak() -> None:
     case = _case("RP01", "logic-error", 1)
     line = "value = something_long_enough_to_count_as_a_line_of_code()"
     assert rs.leak_reasons(line, case, f"+{line}\n", f"-{line}\n") == []
+
+
+def test_validate_vetted_rejects_duplicate_pair_under_different_id() -> None:
+    raw = _vetted(id="RP01")
+    raw["pairs"].append({**raw["pairs"][0], "id": "RP02"})
+    with pytest.raises(rs.ConfigError, match="duplicate"):
+        rs.validate_vetted(raw)
+
+
+def test_pairs_sharing_a_fix_or_reusing_one_as_introducer_move_together() -> None:
+    cases = _corpus({"logic-error": 3})
+    fix = cases[0]["expected_finding"]["fix_sha"]
+    cases[1]["expected_finding"]["fix_sha"] = fix
+    cases[2]["introducer"]["sha"] = fix
+    assert rs.clusters(cases) == [cases]
+
+
+@pytest.mark.parametrize("field", ["corpus_mode", "split_strategy", "exposed", "splits"])
+def test_load_frozen_rejects_invalid_metadata(field: str) -> None:
+    record = _record()
+    record[field] = [{}]
+    with pytest.raises(rs.ConfigError):
+        rs.load_frozen(record, "f")
+
+
+@pytest.mark.parametrize("relabel", [False, True])
+def test_load_frozen_refuses_reassignment_even_if_labels_and_digest_match(relabel: bool) -> None:
+    record = _record()
+    train, sel = record["splits"]["train"], record["splits"]["sel"]
+    train[0], sel[0] = sel[0], train[0]
+    train.sort()
+    sel.sort()
+    if relabel:
+        for case in record["cases"]:
+            case["split"] = "train" if case["id"] in train else "sel"
+        record["cases_sha256"] = rs.cases_digest(record["cases"])
+    with pytest.raises(rs.ConfigError):
+        rs.load_frozen(record, "f")
+
+
+@pytest.mark.parametrize("fault", ["option_sha", "malformed", "path", "duplicate", "summary"])
+def test_load_frozen_checks_case_structure_even_with_fresh_digest(fault: str) -> None:
+    record = _record()
+    first = record["cases"][0]
+    if fault == "option_sha":
+        first["introducer"]["sha"] = "--stat"
+    elif fault == "malformed":
+        record["cases"][0] = []
+    elif fault == "path":
+        first["introducer"]["files_reviewed"].append("../other")
+    elif fault == "duplicate":
+        record["cases"].append(first)
+    else:
+        first["expected_finding"]["defect_summary"] = []
+    record["cases_sha256"] = rs.cases_digest(record["cases"])
+    with pytest.raises(rs.ConfigError):
+        rs.load_frozen(record, "f")
+
+
+@pytest.mark.parametrize("size", [6, 20])
+def test_one_indivisible_cluster_cannot_create_a_heldout_split(size: int) -> None:
+    cases = _corpus({"logic-error": size})
+    for c in cases:
+        c["introducer"]["sha"] = "7" * 40
+    with pytest.raises(rs.ConfigError):
+        rs.frozen_record(
+            cases,
+            {"rule": "all"},
+            seed="seed",
+            ratio="1/3",
+            strategy="stratified",
+            head="9" * 40,
+            frozen_at="2026-12-19T00:00:00Z",
+        )
+
+
+def test_freeze_checks_ancestry_for_vetted_pairs(tmp_path: Path) -> None:
+    from replay_helpers import new_repo, planted_history
+
+    repo = new_repo(tmp_path / "repo")
+    pair = planted_history(repo, 1)[0]
+    vetted = _vetted(
+        id="RP01", introducer=pair["fix"], fix=pair["introducer"], defect_files=[pair["path"]]
+    )
+    with pytest.raises(rs.ConfigError, match="ancestor"):
+        rs.enrich(repo, vetted["pairs"][0], include_docs=False, max_diff_chars=9999)
+
+
+def test_hex_leaks_include_uppercase_prefixes() -> None:
+    case = _case("RP01", "logic-error", 1)
+    case["expected_finding"]["fix_sha"] = "abcdef1234" + "0" * 30
+    assert rs.leak_reasons("ABCDEF1", case, "", "")
+
+
+def test_default_holdout_requires_seven_cases_but_custom_ratio_is_supported() -> None:
+    cases = _corpus({"logic-error": 20})
+    for c in cases[:14]:
+        c["introducer"]["sha"] = "7" * 40
+    with pytest.raises(rs.ConfigError, match="at least 7"):
+        rs.split(cases, seed="seed", ratio="1/3", strategy="temporal")
+    assert len(rs.split(cases, seed="seed", ratio="1/4", strategy="temporal")) == 5
+
+
+def test_freeze_rejects_an_introducer_merged_by_the_fix(tmp_path: Path) -> None:
+    from replay_helpers import commit, git, new_repo
+
+    repo = new_repo(tmp_path / "repo")
+    git(repo, "checkout", "-q", "-b", "topic")
+    intro = commit(repo, {"a.py": "A = 1\n"}, "feat: add")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "topic", "-m", "fix: merge topic")
+    fix = git(repo, "rev-parse", "HEAD").strip()
+    pair = _vetted(id="RP01", introducer=intro, fix=fix, defect_files=["a.py"])["pairs"][0]
+    with pytest.raises(rs.ConfigError, match="first parent"):
+        rs.enrich(repo, pair, include_docs=False, max_diff_chars=9999)
+
+
+@pytest.mark.parametrize("blame", [{}, [{"file": "src/RP01.py", "lines": [True]}]])
+def test_load_frozen_rejects_malformed_blame(blame: object) -> None:
+    record = _record()
+    record["cases"][0]["expected_finding"]["blame_lines"] = blame
+    record["cases_sha256"] = rs.cases_digest(record["cases"])
+    with pytest.raises(rs.ConfigError, match="blame"):
+        rs.load_frozen(record, "f")

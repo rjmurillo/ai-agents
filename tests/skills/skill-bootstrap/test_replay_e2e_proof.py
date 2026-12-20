@@ -92,6 +92,8 @@ def _prompts(
     frozen: dict[str, Any],
     condition: str,
     skill: Path | None = None,
+    *,
+    context: str = "diff_only",
 ) -> list[dict[str, Any]]:
     target = frozen["out"] / f"prompts-{condition}-{skill.stem if skill else 'none'}.jsonl"
     argv = [
@@ -102,6 +104,8 @@ def _prompts(
         str(frozen["repo"]),
         "--condition",
         condition,
+        "--context",
+        context,
         "--out",
         str(target),
     ]
@@ -201,3 +205,59 @@ def test_a_rule_quoting_a_held_out_fix_is_refused(
     )
     assert code == 2
     assert "fix sha" in payload["message"]
+
+
+def test_historical_replay_rebuilds_prompts_before_accepting(
+    frozen: dict[str, Any], capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    skill = tmp_path / "rule.txt"
+    skill.write_text("Flag silently swallowed exceptions as error-handling.", encoding="utf-8")
+    rows = []
+    for arm in ("baseline", "with_skill"):
+        prompts = _prompts(
+            capsys,
+            frozen,
+            arm,
+            skill if arm == "with_skill" else None,
+            context="worktree_at_introducer",
+        )
+        for prompt in prompts:
+            assert "Historical source" in prompt["user"]
+            assert "cannot read" not in prompt["user"]
+            n = 7 if prompt["split"] == "sel" else 1
+            for trial in range(n):
+                row = {
+                    "case_id": prompt["case_id"],
+                    "condition": arm,
+                    "trial": trial,
+                    "prompt_sha256": prompt["prompt_sha256"],
+                    "model": "offline",
+                    "output": _generalized(prompt) if arm == "with_skill" else "NO FINDINGS",
+                }
+                rows.append(row)
+                if arm == "baseline" and n == 7:
+                    rows.append(dict(row, condition="null_control"))
+    results = tmp_path / "results.jsonl"
+    results.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    argv = [
+        "score",
+        "--aggregate",
+        "--repo",
+        str(frozen["repo"]),
+        "--frozen",
+        str(frozen["out"] / "frozen.json"),
+        "--results",
+        str(results),
+        "--skill",
+        str(skill),
+    ]
+    code, report = _cli(capsys, *argv)
+    assert code == 0, report
+    assert report["verdict"] == "generalized"
+    assert report["review_context"] == "worktree_at_introducer"
+    assert report["aggregate"]["with_skill"]["delta"] == 1
+    assert report["aggregate"]["null_as_candidate"]["verdict"] == "no_transfer"
+    skill.write_text("A different draft", encoding="utf-8")
+    code, report = _cli(capsys, *argv)
+    assert code == 2
+    assert "prompt digest mismatch" in report["message"]

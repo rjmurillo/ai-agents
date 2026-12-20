@@ -23,6 +23,7 @@ parent chain, or through `merge_commit_sha` in the export. Stdlib only.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import subprocess
 from collections.abc import Iterable, Mapping
@@ -30,8 +31,7 @@ from pathlib import Path
 from typing import Any
 
 GIT_TIMEOUT_S = 60
-RECORD_SEP = "\x1e"
-FIELD_SEP = "\x1f"
+FIELD_SEP = "\x00"
 DEFAULT_MAX_DIFF_CHARS = 110_000
 DEFAULT_MAX_COMMITS = 3000
 MAX_BLAME_RANGES = 200
@@ -44,17 +44,17 @@ DOC_PATHS = re.compile(
 ALWAYS_EXCLUDED = re.compile(r"\.lock$")
 FIX_SUBJECT = re.compile(r"^(?:fix|bugfix|hotfix)(?:\([^)]*\))?!?:", re.IGNORECASE)
 FIX_LABELS = frozenset({"bug", "regression", "defect", "fix"})
-SQUASH_SUFFIX = re.compile(r"\(#(\d+)\)\s*$")
+SQUASH_SUFFIX = re.compile(r"\(#([0-9]{1,19})\)\s*$")
 EXPLICIT_LINK = re.compile(
     r"\b(?:(?:introduced|caused|broken|regressed)\s+(?:by|in)"
     r"|regression\s+(?:of|from|in)"
     r"|follow[- ]?up\s+(?:to|for|on)"
     r"|post[- ]?merge\s+(?:\w+\s+){0,3}(?:from|in|of))"
-    r"\s+(?:PR\s*)?#(\d+)",
+    r"\s+(?:PR\s*)?#([0-9]{1,19})\b",
     re.IGNORECASE,
 )
 REVERT_LINE = re.compile(r"This reverts commit ([0-9a-f]{7,40})")
-PR_REF = re.compile(r"(?<![\w&/])#(\d+)\b")
+PR_REF = re.compile(r"(?<![\w&/])#([0-9]{1,19})\b")
 SHA_REF = re.compile(
     r"(?<![0-9A-Za-z])(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}(?![0-9A-Za-z])"
 )
@@ -75,9 +75,43 @@ class GitError(Exception):
 
 
 def run_git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    # A caller running in a hook can point git at a different repository.
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env["GIT_NO_LAZY_FETCH"] = "1"
+    base = [
+        "git",
+        "-C",
+        str(repo),
+        "--no-replace-objects",
+        "--literal-pathspecs",
+        "-c",
+        "color.ui=false",
+        "-c",
+        "core.quotePath=false",
+        "-c",
+        "log.showSignature=false",
+        "-c",
+        "diff.context=3",
+    ]
+    if args[0] == "show":
+        # Pin rendering so user diff configuration cannot change the frozen evidence.
+        args = (
+            "show",
+            "--no-textconv",
+            "--no-ext-diff",
+            "--no-notes",
+            "--no-color",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            "--abbrev=10",
+            "--diff-algorithm=histogram",
+            "--find-copies",
+            *args[1:],
+        )
     try:
         return subprocess.run(
-            ["git", "-C", str(repo), *args],
+            [*base, *args],
+            env=env,
             capture_output=True,
             encoding="utf-8",
             errors="replace",
@@ -86,6 +120,8 @@ def run_git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
         )
     except FileNotFoundError as exc:
         raise GitError("git is not installed or not on PATH") from exc
+    except OSError as exc:
+        raise GitError(f"cannot run git: {exc}") from exc
     except subprocess.TimeoutExpired as exc:
         raise GitError(f"git {' '.join(args[:3])} timed out after {GIT_TIMEOUT_S} s") from exc
 
@@ -139,8 +175,8 @@ def reviewable(names: Iterable[str], include_docs: bool, excludes: tuple[str, ..
 
 def changed_files(repo: Path, commit: str) -> list[str]:
     # --first-parent keeps a merge commit's list to what it changed on the mainline.
-    out = git(repo, "show", commit, "--first-parent", "--format=", "--name-only")
-    return [line for line in out.splitlines() if line]
+    out = git(repo, "show", commit, "--first-parent", "--format=", "--name-only", "-z")
+    return [name for name in out.split("\0") if name]
 
 
 def commit_patch(repo: Path, commit: str, files: list[str]) -> str:
@@ -158,16 +194,23 @@ def digest(text: str) -> str:
 
 def read_history(repo: Path, rev: str, max_commits: int) -> list[Payload]:
     """First-parent commits newest first, each with sha, parents, date, subject, body."""
-    fmt = FIELD_SEP.join(("%H", "%P", "%ad", "%s", "%b")) + RECORD_SEP
+    fmt = "%x00".join(("%H", "%P", "%ad", "%s", "%b"))
     out = git(
-        repo, "log", "--first-parent", f"-n{max_commits}", "--date=short", f"--format={fmt}", rev
+        repo,
+        "log",
+        "-z",
+        "--first-parent",
+        f"-n{max_commits}",
+        "--date=short",
+        f"--format={fmt}",
+        rev,
     )
     commits = []
-    for record in out.split(RECORD_SEP):
-        fields = record.strip("\n").split(FIELD_SEP)
-        if len(fields) != 5:
-            continue
-        sha, parents, date, subject, body = fields
+    fields = out.removesuffix(FIELD_SEP).split(FIELD_SEP) if out else []
+    if len(fields) % 5:
+        raise GitError("malformed git history")
+    for i in range(0, len(fields), 5):
+        sha, parents, date, subject, body = fields[i : i + 5]
         pr = SQUASH_SUFFIX.search(subject)
         commits.append(
             {
@@ -182,6 +225,10 @@ def read_history(repo: Path, rev: str, max_commits: int) -> list[Payload]:
     return commits
 
 
+def _pr_number(number: Any) -> bool:
+    return isinstance(number, int) and not isinstance(number, bool) and number > 0
+
+
 def load_prs(raw: Any) -> dict[int, Payload]:
     """Index an offline host export by pull request number."""
     if raw is None:
@@ -191,11 +238,15 @@ def load_prs(raw: Any) -> dict[int, Payload]:
         raise ConfigError("--prs-json must be a list of pull requests or {'items': [...]}")
     index: dict[int, Payload] = {}
     for position, item in enumerate(items):
-        if not isinstance(item, Mapping) or not isinstance(item.get("number"), int):
+        if not isinstance(item, Mapping) or not _pr_number(item.get("number")):
             raise ConfigError(f"--prs-json item {position} needs an integer number")
         for key in ("introduced_by", "labels"):
             if key in item and not isinstance(item[key], list):
                 raise ConfigError(f"--prs-json item {position} {key} must be a list")
+        if item["number"] in index:
+            raise ConfigError(f"--prs-json item {position} has a duplicate number")
+        if not all(_pr_number(n) for n in item.get("introduced_by", [])):
+            raise ConfigError(f"--prs-json item {position} introduced_by needs positive PR numbers")
         index[item["number"]] = dict(item)
     return index
 
@@ -261,7 +312,7 @@ def removed_ranges(patch: str) -> dict[str, list[tuple[int, int]]]:
     current: str | None = None
     for line in patch.splitlines():
         if line.startswith("--- "):
-            current = line[6:] if line.startswith("--- a/") else None
+            current = line[6:].removesuffix("\t") if line.startswith("--- a/") else None
             continue
         match = HUNK.match(line)
         if match and current is not None:
@@ -288,7 +339,7 @@ def blame_overlap(repo: Path, introducer: str, fix: str, files: list[str]) -> li
     patch = git(repo, "show", fix, "--first-parent", "--format=", "-U0", "--", *files)
     hits: list[Payload] = []
     for path, spans in sorted(removed_ranges(patch).items()):
-        args = ["blame", "--porcelain"]
+        args = ["blame", "--no-textconv", "--porcelain"]
         for start, count in spans[:MAX_BLAME_RANGES]:
             args += ["-L", f"{start},+{count}"]
         proc = run_git(repo, *args, f"{fix}^", "--", path)
@@ -296,8 +347,14 @@ def blame_overlap(repo: Path, introducer: str, fix: str, files: list[str]) -> li
             continue  # the file did not exist in fix^ under this name
         lines = sorted(
             int(parts[2])
-            for parts in (row.split() for row in proc.stdout.splitlines())
-            if len(parts) >= 3 and len(parts[0]) == 40 and parts[0] in owners
+            for parts in (
+                row.split() for row in proc.stdout.splitlines() if not row.startswith("\t")
+            )
+            if len(parts) >= 3
+            and len(parts[0]) == 40
+            and parts[0] in owners
+            and parts[2].isascii()
+            and parts[2].isdigit()
         )
         if lines:
             hits.append({"file": path, "lines": lines})

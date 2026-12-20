@@ -416,3 +416,29 @@ def test_skillopt_files_use_majority_votes_and_mark_missing_unverified() -> None
     assert files["incumbent_results.json"][sel[0]] is False
     assert files["candidate_results.json"][sel[1]] == "UNVERIFIED"
     assert "null_results.json" in files
+
+
+def test_load_results_preserves_model_and_prompt_identity(tmp_path: Path) -> None:
+    row = {
+        "case_id": "RP00",
+        "condition": "baseline",
+        "trial": 0,
+        "output": MISS,
+        "model": "reviewer",
+        "served_model": "reviewer-1",
+        "prompt_sha256": "a" * 64,
+    }
+    cases = {c["id"]: c for c in _cases()["cases"]}
+    [graded] = score.load_results(_write(tmp_path, [row]), cases)
+    assert graded["served_model"] == "reviewer-1"
+    assert graded["model"] == "reviewer"
+    assert graded["prompt_sha256"] == "a" * 64
+    assert "output" not in graded
+
+
+@pytest.mark.parametrize("field", ["prompt_sha256", "model", "served_model"])
+def test_load_results_rejects_invalid_provenance(tmp_path: Path, field: str) -> None:
+    bad = {"case_id": "RP00", "condition": "baseline", "trial": 0, "output": MISS, field: []}
+    cases = {c["id"]: c for c in _cases()["cases"]}
+    with pytest.raises(score.ConfigError, match=field):
+        score.load_results(_write(tmp_path, [bad]), cases)

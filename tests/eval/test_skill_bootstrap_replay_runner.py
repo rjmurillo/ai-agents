@@ -50,3 +50,10 @@ def test_parallel_totals(
     rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
     assert len({row["case_id"] for row in rows}) == len(rows) == 8
     assert sum("error" in row for row in rows) == fail_count
+
+    for row in rows:
+        user = row["case_id"][1:]
+        assert row["prompt_sha256"] == runner.replay_snapshot.prompt_digest(
+            {"user": user, "system": "review"}
+        )
+        assert row["model"] == runner.DEFAULT_MODEL

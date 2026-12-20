@@ -20,6 +20,7 @@ BUNDLED_SCRIPTS = (
     "scripts/bootstrap_forms.py",
     "scripts/bootstrap_drift.py",
     "scripts/bootstrap_eval.py",
+    "scripts/bootstrap_replay.py",
 )
 
 
@@ -32,9 +33,7 @@ def test_capability_eval_runs_between_context_optimizer_and_skillopt() -> None:
     assert title.index("capability eval") < title.index("skillopt")
 
 
-@pytest.mark.parametrize(
-    "script", ("bootstrap_mine.py", "bootstrap_forms.py", "bootstrap_drift.py", "bootstrap_eval.py")
-)
+@pytest.mark.parametrize("script", tuple(Path(script).name for script in BUNDLED_SCRIPTS))
 def test_every_bundled_script_is_documented_with_the_portable_root(script: str) -> None:
     assert script in {name for name, _ in locator_calls(_skill_md())}
 
@@ -67,9 +66,8 @@ def test_every_script_on_disk_is_bundled_and_documented() -> None:
         "scripts/boundary_grants.py",
         "scripts/bootstrap_review.py",
         "scripts/review_clusters.py",
-        # Past-bug replay stage: not named in SKILL.md, because its proving run hit
-        # abort condition 2 (evals/skill-bootstrap-replay/README.md).
-        "scripts/bootstrap_replay.py",
+        "scripts/replay_aggregate.py",
+        "scripts/replay_snapshot.py",
         "scripts/replay_mine.py",
         "scripts/replay_score.py",
         "scripts/replay_split.py",
@@ -82,6 +80,21 @@ def test_every_script_on_disk_is_bundled_and_documented() -> None:
     documented = {name for name, _ in locator_calls(text)}
     for rel in BUNDLED_SCRIPTS:
         assert rel.removeprefix("scripts/") in documented, rel
+
+
+def test_replay_is_frozen_before_authoring_and_scored_before_optimization() -> None:
+    text = _skill_md()
+    discovery = text.split("### Phase 2:", 1)[1].split("### Phase 3:", 1)[0]
+    assert ("bootstrap_replay.py", "mine") in locator_calls(discovery)
+    assert "freeze" in discovery and "references/replay-eval.md" in discovery
+    assert "replay_eval" in text.split("### Phase 3:", 1)[1].split("### Phase 4:", 1)[0]
+    assert "train_view.json" in text.split("### Phase 4:", 1)[1].split("### Phase 5:", 1)[0]
+    evaluation = text.split("### Phase 5:", 1)[1].split("### Phase 6:", 1)[0]
+    assert evaluation.index("bootstrap_eval.py score") < evaluation.index("score --aggregate")
+    assert evaluation.index("score --aggregate") < evaluation.index("3. Run `skillopt`")
+    scripts = text.split("## Scripts", 1)[1].split("## Limits", 1)[0]
+    for helper in ("mine", "split", "snapshot", "score", "aggregate"):
+        assert f"`replay_{helper}.py`" in scripts
 
 
 def test_skill_md_defines_both_tool_forms_and_both_modes() -> None:

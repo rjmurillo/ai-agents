@@ -100,25 +100,35 @@ def _write(tmp_path: Path) -> tuple[Path, Path]:
     cases = [
         {
             "id": c,
-            "split": "sel",
+            "introducer": {
+                "sha": f"{i + 1:040x}",
+                "subject": f"feat {c}",
+                "files_reviewed": [f"src/{c}.py"],
+                "diff_sha256": "d" * 64,
+            },
             "expected_finding": {
                 "defect_files": [f"src/{c}.py"],
                 "defect_class": "logic-error",
+                "defect_summary": f"defect in {c}",
+                "fix_subject": f"fix {c}",
+                "fix_date": "2025-01-02" if c in SEL else "2025-01-01",
+                "fix_sha": f"{i + 100:040x}",
                 "blame_lines": [],
             },
         }
-        for c in SEL
+        for i, c in enumerate(SEL + [f"T{n}" for n in range(12)])
     ]
     frozen = tmp_path / "frozen.json"
-    record = {
-        "schema": replay_split.FROZEN_SCHEMA,
-        "cases": cases,
-        "cases_sha256": replay_split.cases_digest(cases),
-        "splits": {"sel": SEL, "train": []},
-        "split_seed": "fixture",
-        "sel_ratio": "1/3",
-        "split_fingerprint": replay_split.split_fingerprint(SEL, seed="fixture", sel_ratio="1/3"),
-    }
+    record = replay_split.frozen_record(
+        cases,
+        {"rule": "fixture"},
+        seed="fixture",
+        ratio="1/3",
+        strategy="temporal",
+        head="a" * 40,
+        frozen_at="2026-12-19T00:00:00Z",
+    )
+    assert record["splits"]["sel"] == SEL
     frozen.write_text(json.dumps(record), encoding="utf-8")
     rows = []
     for c in SEL:

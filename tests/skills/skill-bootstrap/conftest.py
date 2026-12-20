@@ -35,6 +35,7 @@ try:
     import replay_helpers  # noqa: F401
     import replay_mine  # noqa: F401
     import replay_score  # noqa: F401
+    import replay_snapshot  # noqa: F401
     import replay_split  # noqa: F401
     import replies_helpers  # noqa: F401
     import review_clusters  # noqa: F401

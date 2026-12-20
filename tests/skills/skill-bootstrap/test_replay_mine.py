@@ -208,3 +208,55 @@ def test_repo_root_and_resolve_commit_reject_bad_input(tmp_path: Path) -> None:
     assert mine.resolve_commit(repo, "--all") is None
     assert mine.resolve_commit(repo, "") is None
     assert mine.resolve_commit(repo, "HEAD") == mine.git(repo, "rev-parse", "HEAD").strip()
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        [{"number": True}],
+        [{"number": -1}],
+        [{"number": 1, "introduced_by": [True]}],
+        [{"number": 1}, {"number": 1}],
+    ],
+)
+def test_load_prs_rejects_ambiguous_identifiers(raw: object) -> None:
+    with pytest.raises(mine.ConfigError):
+        mine.load_prs(raw)
+
+
+def test_git_uses_target_even_inside_another_repo_hook(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = new_repo(tmp_path / "repo")
+    other = new_repo(tmp_path / "other")
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(other))
+    assert mine.repo_root(repo) == repo
+
+
+def test_git_treats_changed_files_as_literal_paths(tmp_path: Path) -> None:
+    repo = new_repo(tmp_path / "repo")
+    sha = commit(repo, {"a[1].py": "intended\n", "a1.py": "unrelated\n"}, "feat: both")
+    patch = mine.commit_patch(repo, sha, ["a[1].py"])
+    assert "+intended" in patch
+    assert "+unrelated" not in patch
+
+
+def test_git_handles_spaces_and_non_ascii_file_names(tmp_path: Path) -> None:
+    repo = new_repo(tmp_path / "repo")
+    name = "résumé code.py"
+    intro = commit(repo, {name: "A = 1\n"}, "feat: add (#1)")
+    fix = commit(repo, {name: "A = 2\n"}, "fix: change (#2)")
+    assert mine.changed_files(repo, intro) == [name]
+    assert mine.blame_overlap(repo, intro, fix, [name]) == [{"file": name, "lines": [1]}]
+
+
+def test_rendered_patch_ignores_repo_diff_settings(tmp_path: Path) -> None:
+    repo = new_repo(tmp_path / "repo")
+    commit(repo, {"a.py": "A = 1\nB = 2\n"}, "feat: add")
+    sha = commit(repo, {"a.py": "A = 3\nB = 2\n"}, "fix: change")
+    expected = mine.commit_patch(repo, sha, ["a.py"])
+    mine.git(repo, "config", "diff.context", "0")
+    for key, value in (("diff.noprefix", "true"), ("color.ui", "always"), ("core.abbrev", "20")):
+        mine.git(repo, "config", key, value)
+    assert mine.commit_patch(repo, sha, ["a.py"]) == expected

@@ -18,6 +18,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
 
+import replay_split
 from replay_mine import ConfigError as ConfigError
 
 TOP_N = 5
@@ -93,6 +94,9 @@ def grade(output: str, expected: Mapping[str, Any]) -> Payload:
             lines = [n for f in hit for n in blamed.get(f, [])]
             line_hit = line_hit or any(abs(finding["line"] - n) <= LINE_WINDOW for n in lines)
     return {
+        "valid_review": output.strip().upper() == "NO FINDINGS"
+        or bool(findings)
+        and all(f["path"] and f["klass"] in replay_split.DEFECT_CLASSES for f in findings),
         "caught": caught,
         "near_miss": near and not caught,
         "file_hit": caught or near,
@@ -105,46 +109,60 @@ def grade(output: str, expected: Mapping[str, Any]) -> Payload:
 # ---------------------------------------------------------------- results
 
 
+def _run_key(row: Payload, cases: Mapping[str, Payload], where: str) -> tuple[str, str, int]:
+    case_id, condition, trial = row.get("case_id"), row.get("condition"), row.get("trial", 0)
+    if not isinstance(case_id, str) or case_id not in cases:
+        raise ConfigError(f"{where}: unknown case_id {case_id!r}")
+    if not isinstance(condition, str) or condition not in CONDITIONS:
+        raise ConfigError(f"{where}: condition must be one of {', '.join(CONDITIONS)}")
+    if type(trial) is not int or trial < 0:
+        raise ConfigError(f"{where}: trial must be a whole number")
+    return case_id, condition, trial
+
+
+def _review(row: Payload, expected: Payload, where: str) -> Payload:
+    output = row.get("output")
+    result: Payload = {"grade": None}
+    if row.get("error") is None:
+        if not isinstance(output, str):
+            raise ConfigError(f"{where}: a run needs a string output or an error")
+        result["grade"] = grade(output, expected)
+    if "trial" not in row:
+        result["implicit_trial"] = True
+    for field in ("model", "served_model", "prompt_sha256"):
+        if field in row:
+            if not isinstance(row[field], str) or not row[field].strip():
+                raise ConfigError(f"{where}: invalid {field}")
+            result[field] = row[field]
+    return result
+
+
 def load_results(path: str, cases: Mapping[str, Payload]) -> list[Payload]:
     """Parse JSON lines {case_id, condition, trial, output | error, ...} and grade each."""
     try:
         text = Path(path).read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeError) as exc:
         raise ConfigError(f"cannot read results {path}: {exc}") from exc
     rows = []
     seen: set[tuple[str, str, int]] = set()
     for number, line in enumerate(text.split("\n"), start=1):
         if not line.strip():
             continue
+        where = f"{path}:{number}"
         try:
             row = json.loads(line)
         except ValueError as exc:
-            raise ConfigError(f"{path}:{number}: not JSON: {exc}") from exc
+            raise ConfigError(f"{where}: not JSON: {exc}") from exc
         if not isinstance(row, dict):
-            raise ConfigError(f"{path}:{number}: a result must be an object")
-        case_id: Any = row.get("case_id")
-        condition: Any = row.get("condition")
-        trial = row.get("trial", 0)
-        if case_id not in cases:
-            raise ConfigError(f"{path}:{number}: unknown case_id {case_id!r}")
-        if condition not in CONDITIONS:
-            raise ConfigError(f"{path}:{number}: condition must be one of {', '.join(CONDITIONS)}")
-        if not isinstance(trial, int) or isinstance(trial, bool) or trial < 0:
-            raise ConfigError(f"{path}:{number}: trial must be a whole number")
-        key = (case_id, condition, trial)
+            raise ConfigError(f"{where}: a result must be an object")
+        key = _run_key(row, cases, where)
         if key in seen:
-            raise ConfigError(f"{path}:{number}: duplicate run {key}")
+            raise ConfigError(f"{where}: duplicate run {key}")
         seen.add(key)
-        error = row.get("error")
-        output = row.get("output")
-        if error is None and not isinstance(output, str):
-            raise ConfigError(f"{path}:{number}: a run needs a string output or an error")
-        graded = (
-            None
-            if error is not None
-            else grade(cast(str, output), cases[case_id]["expected_finding"])
-        )
-        rows.append({"case_id": case_id, "condition": condition, "trial": trial, "grade": graded})
+        case_id, condition, trial = key
+        result = _review(row, cases[case_id]["expected_finding"], where)
+        result.update(case_id=case_id, condition=condition, trial=trial)
+        rows.append(result)
     return rows
 
 

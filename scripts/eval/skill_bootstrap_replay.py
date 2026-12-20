@@ -33,7 +33,11 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(
+    0, str(Path(__file__).resolve().parents[2] / "src/claude/skills/skill-bootstrap/scripts")
+)
 
+import replay_snapshot
 from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
 
 MAX_TOKENS = 4000
@@ -142,11 +146,15 @@ def run(args: argparse.Namespace) -> int:
             "case_id": prompt["case_id"],
             "condition": prompt["condition"],
             "trial": trial,
+            "model": args.model,
+            "prompt_sha256": replay_snapshot.prompt_digest(prompt),
         }
         start = time.monotonic()
         try:
             text, meta = _call(api_key, args.model, prompt["system"], prompt["user"], MAX_TOKENS)
             row["output"] = text
+            if meta.get("system_fingerprint"):
+                row["served_model"] = meta["system_fingerprint"]
             if isinstance(meta.get("output_tokens"), int):
                 row["output_tokens"] = meta["output_tokens"]
         except Exception as exc:
