@@ -37,6 +37,7 @@ one host. The trace files are not in the repository.
 - **The trace.** Each driver ran under this command:
 
   ```text
+  # push-lock-historical: syscall trace used for the December 19 measurement.
   strace -f -y -z -qq -s 300 -e trace=openat,open,creat,rename,renameat,renameat2,unlink,unlinkat,mkdir,mkdirat,rmdir,link,linkat,symlink,symlinkat,truncate,ftruncate,flock -o <file> .venv/bin/python <driver> <row>
   ```
 
@@ -69,9 +70,9 @@ Of the 131 gates, 18 wrote a path other than `/dev/null` on 2026-12-19 at `8f8f4
 
 | Path | Writer gates | Guard |
 |---|---|---|
-| The state of `git fetch`: `FETCH_HEAD` of the worktree, `objects/maintenance.lock` and `MERGE_RR.lock` of the clone, and `refs/remotes/origin/<branch>` when the remote moved | The gates that refresh the base ref: Python Duplicate Code Detection, Agent and Skill Doc Review, Placeholder Identity, Security Suppressions Diff, Skill Rewrite Evidence (ADR-127), Memory Placement, Route Scenario Coverage | Lock. Each gate process held the `flock` of `base_fetch_lock` before its `git fetch` started. Git adds its own lock files for the ref, for maintenance and for rerere |
+| The state of `git fetch`: `FETCH_HEAD` of the worktree, `objects/maintenance.lock` and `MERGE_RR.lock` of the clone, and `refs/remotes/origin/<branch>` when the remote moved | The gates that refresh the base ref: Python Duplicate Code Detection, Agent and Skill Doc Review, Placeholder Identity, Security Suppressions Diff, Skill Rewrite Evidence (ADR-127), Memory Placement, Route Scenario Coverage | Lock. Each gate process held the file lock from `base_fetch_lock` before its `git fetch` started. Git adds its own lock files for the ref, for maintenance and for rerere |
 | `<cache home>/ai-agents/base-fetch-locks/<clone>.lock` | The same gates | It is the lock. The open has no truncate flag and writes no data |
-| The uv locks: `<cache home>/uv/.lock`, `<temp>/uv-<hash>.lock`, `.venv/.lock`; and the empty marker `<cache home>/uv/sdists-v11/.git` | The gates that call `uv run --frozen`: Unused Dependency Detection, Git Hook Health (core.hooksPath), Lefthook Installed | Lock. uv takes a shared `flock` on its cache and an exclusive one on the environment. The marker is opened with create and no truncate, and no data is written |
+| The uv locks: `<cache home>/uv/.lock`, `<temp>/uv-<hash>.lock`, `.venv/.lock`; and the empty marker `<cache home>/uv/sdists-v11/.git` | The gates that call `uv run --frozen`: Unused Dependency Detection, Git Hook Health (core.hooksPath), Lefthook Installed | Lock. uv takes a shared file lock on its cache and an exclusive one on the environment. It opens the marker with create and no truncate and writes no data |
 | `<temp>/pytest-of-<user>/`: a numbered directory, its `.lock`, and the link `pytest-current` | The gates that start pytest: Rule Lossless Fixtures, Always-on Corpus Claims | None for the link at `8f8f45aa56`. Fixed: each worker now has a root of its own, so each path has one writer. See "The pytest temp root" |
 | Python bytecode files (`__pycache__/*.pyc`) on a cold tree | Each gate | Atomic write. See "Bytecode files" |
 

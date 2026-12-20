@@ -41,7 +41,11 @@ def _never_inline() -> bool:
 
 
 def _a_suite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> argparse.Namespace:
-    """Make one test that asks for ``tmp_path``; point the temp directory at ``temp``."""
+    """Make one test that asks for ``tmp_path`` and set the temp directory.
+
+    Returns:
+        Gate arguments that point to the new suite.
+    """
     for name in ("suite", "temp"):
         (tmp_path / name).mkdir()
     test = "def test_one(tmp_path):\n    assert tmp_path.is_dir()\n"
