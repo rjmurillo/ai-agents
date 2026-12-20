@@ -810,15 +810,10 @@ def run_rule_activation(files: list[str], model: str) -> dict[str, Any]:
     evaluators this suite calls, `eval-rule-activation.py` prints a
     human-readable table to stdout and serializes JSON only to the output
     path. Verified against the real CLI at
-    `scripts/eval/eval-rule-activation.py:3790-3792`:
-
-        if args.output:
-            Path(args.output).write_text(json.dumps(all_results, indent=2), encoding="utf-8")
-            print(f"\\nWrote results: {args.output}")
+    `scripts/eval/eval-rule-activation.py:3817-3822` (`if args.output:`).
 
     Parsing stdout here would fail on every real run. `--dry-run` is never
-    passed: the child returns at line 2442, before that write, so a dry run
-    produces no results file at all. This suite's own `--dry-run` short
+    passed because the child returns before that write. This suite's own `--dry-run` short
     circuits before reaching any runner instead.
     """
     scenarios = find_rule_scenarios()

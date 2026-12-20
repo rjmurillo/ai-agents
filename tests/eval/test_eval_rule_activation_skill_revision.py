@@ -305,7 +305,7 @@ class TestSkillRevision:
             raise RuntimeError(message)
 
         self._patch.setattr(eval_mod, "_call_api", reply_or_fail)
-        self._patch.setattr(eval_mod, "select_distractors", lambda *_: [("other", "other skill")])
+        self._patch.setattr(eval_mod, "_competing_skills", lambda *_: [("other", "other skill")])
         out = self._tmp_path / "text-failure.json"
         options = [
             "--scenarios",

@@ -12,7 +12,10 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Collection
 
 EXIT_OK = 0
 EXIT_CONFIG = 2
@@ -52,12 +55,27 @@ class Config:
     max_p: float | None
     steps: int
     opt_task_files: str | None
+    task_ids: tuple[str, ...] | None
     deny_paths: list[Path]
     trusted_paths: list[Path]
     proposer_env: list[str]
     scorer_exit_codes: tuple[int, ...]
     config_path: Path
     timeout_seconds: int
+
+    def check_inventory(self, scored: Collection[str], corpus: str | None) -> None:
+        """Verify that a scorer covered the launcher-owned inventory.
+
+        Raises:
+            ControllerError: The inventory is missing or differs from the scores.
+        """
+        expected = self.task_ids
+        if expected is not None and set(expected) != set(scored):
+            message = "scorer results differ from the launcher task inventory"
+            raise ControllerError(message, EXIT_EXTERNAL)
+        if expected is None and corpus and self.kind in {"rule", "hook"}:
+            message = "a corpus-aware rule or hook scorer requires config task_ids"
+            raise ControllerError(message)
 
 
 def resolve(value: str) -> Path:
@@ -144,6 +162,12 @@ def load_config(path: Path) -> Config:
         raise ControllerError(
             "config `proposer_env` must list the variables the proposer may see ([] for none)"
         )
+    task_ids = _string_list(data, "task_ids") if "task_ids" in data else []
+    if len(set(task_ids)) != len(task_ids) or any(
+        task != task.strip() or task.splitlines() != [task] for task in task_ids
+    ):
+        message = "config task_ids must contain unique non-empty single-line task ids"
+        raise ControllerError(message)
     config = Config(
         kind=data["kind"],
         # Canonical path: a launcher may name a tracked symlink (rules are
@@ -165,6 +189,7 @@ def load_config(path: Path) -> Config:
         max_p=None if max_p is None else float(max_p),
         steps=_positive_int(data.get("steps"), "steps"),
         opt_task_files=data.get("opt_task_files"),
+        task_ids=tuple(task_ids) or None,
         # Required: an empty list leaves the held-out task definitions readable
         # and undigested, which is the cooperating-optimizer design again.
         deny_paths=[resolve(item).resolve() for item in _string_list(data, "deny_paths")],
