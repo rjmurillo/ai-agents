@@ -313,6 +313,18 @@ def extract_links(commit: Payload, prs: Mapping[int, Payload]) -> list[Payload]:
 # ---------------------------------------------------------------- blame confirmation
 
 
+def check_blame(blame: list[Payload], files: list[str]) -> None:
+    require(isinstance(blame, list), "invalid blame lines")
+    for entry in blame:
+        lines = entry["lines"]
+        require(
+            entry["file"] in files
+            and isinstance(lines, list)
+            and all(map(positive_integer, lines)),
+            "invalid blame lines",
+        )
+
+
 def removed_ranges(patch: str) -> dict[str, list[tuple[int, int]]]:
     # Per file, the (start, count) line ranges a `-U0` patch removes or replaces in its parent.
     ranges: dict[str, list[tuple[int, int]]] = {}

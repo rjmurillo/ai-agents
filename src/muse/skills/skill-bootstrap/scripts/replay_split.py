@@ -10,6 +10,7 @@ so shared commits or related defects cannot cross the train/sel boundary.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import re
@@ -368,12 +369,26 @@ def frozen_record(
 
 
 def train_view(record: Payload) -> Payload:
+    cases = []
+    hidden: set[str] = set()
+    for case in record["cases"]:
+        if case["split"] == "train":
+            clean = copy.deepcopy(case)
+            clean["introducer"].pop("parent_sha", None)
+            cases.append(clean)
+        else:
+            hidden.update((case["introducer"]["sha"], case["expected_finding"]["fix_sha"]))
+    # A summary or link can also name a held-out revision.
+    for run in _HEX_RUN.findall(json.dumps(cases)):
+        if any(sha.startswith(run.lower()) for sha in hidden):
+            message = "training evidence references a held-out commit"
+            raise ConfigError(message)
     return {
         "schema": TRAIN_SCHEMA,
         "split_fingerprint": record["split_fingerprint"],
         "cases_sha256": record["cases_sha256"],
         "splits": record["splits"],
-        "cases": [c for c in record["cases"] if c["split"] == "train"],
+        "cases": cases,
     }
 
 
@@ -392,20 +407,8 @@ def _check_case(case: Payload) -> Payload:
         "invalid commit subject",
     )
     if "blame_lines" in expected:
-        _check_blame(expected["blame_lines"], expected["defect_files"])
+        mine.check_blame(expected["blame_lines"], expected["defect_files"])
     return {**expected, "introducer": intro["sha"], "fix": expected["fix_sha"], "id": case["id"]}
-
-
-def _check_blame(blame: list[Payload], files: list[str]) -> None:
-    require(isinstance(blame, list), "invalid blame lines")
-    for entry in blame:
-        lines = entry["lines"]
-        require(
-            entry["file"] in files
-            and isinstance(lines, list)
-            and all(map(mine.positive_integer, lines)),
-            "invalid blame lines",
-        )
 
 
 def _check_partition(raw: Payload, cases: list[Payload]) -> None:
@@ -483,7 +486,7 @@ def leak_reasons(prompt: str, case: Payload, fix_patch: str, intro_patch: str) -
     additions = sorted(
         raw[1:].strip()
         for raw in fix_patch.splitlines()
-        if raw.startswith("+") and not raw.startswith("+++")
+        if raw.startswith("+") and not raw.startswith(("+++ b/", '+++ "b/', "+++ /dev/null"))
     )
     reasons.extend(
         f"fix line {line[:60]!r}"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import json
 import sys
 from datetime import date, timedelta
 from importlib import import_module
@@ -246,6 +247,21 @@ def test_train_view_strips_every_held_out_body() -> None:
     verify(all(c["split"] == "train" for c in view["cases"]))
 
 
+def test_author_cannot_identify_an_adjacent_held_out_commit() -> None:
+    record = _record(6)
+    training = next(c for c in record["cases"] if c["split"] == "train")
+    hidden = next(c for c in record["cases"] if c["split"] == "sel")
+    parent = hidden["introducer"]["sha"]
+    training["introducer"]["parent_sha"] = parent
+    before = copy.deepcopy(record)
+    view = rs.train_view(record)
+    verify(parent not in json.dumps(view))
+    verify_equal(record, before)
+    training["expected_finding"]["link_evidence"] = hidden["expected_finding"]["fix_sha"][:9]
+    with pytest.raises(rs.ConfigError, match="held-out"):
+        rs.train_view(record)
+
+
 def test_load_frozen_accepts_an_untouched_record() -> None:
     record = _record()
     verify_equal(rs.load_frozen(record, "f")["corpus_mode"], "gated")
@@ -315,6 +331,15 @@ def test_a_fix_line_already_in_the_introducer_diff_is_not_a_leak() -> None:
     case = _case("RP01", "logic-error", 1)
     line = "value = something_long_enough_to_count_as_a_line_of_code()"
     verify_equal(rs.leak_reasons(line, case, f"+{line}\n", f"-{line}\n"), [])
+
+
+def test_fix_line_starting_with_increment_is_not_a_diff_header() -> None:
+    case = _case("RP01", "logic-error", 1)
+    line = "++this.connectionManager.activeConnectionCount;"
+    header = "+++ b/very/long/path/to/connection/manager/source.ts"
+    patch = f"{header}\n@@ -1 +1 @@\n+{line}\n"
+    verify_equal(rs.leak_reasons(line, case, patch, ""), [f"fix line {line!r}"])
+    verify_equal(rs.leak_reasons(header, case, patch, ""), [])
 
 
 def test_validate_vetted_rejects_duplicate_pair_under_different_id() -> None:
