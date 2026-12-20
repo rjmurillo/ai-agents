@@ -97,6 +97,8 @@ def run_git(repo: Path, *args: str) -> bootstrap_mine.GitResult:
         "log.showSignature=false",
         "-c",
         "diff.context=3",
+        "-c",
+        "diff.suppressBlankEmpty=false",
     ]
     if args[0] == "show":
         # Pin rendering so user diff configuration cannot change the frozen evidence.
@@ -415,6 +417,8 @@ def mine(
 ) -> Payload:
     max_commits = options.get("max_commits", DEFAULT_MAX_COMMITS)
     history = read_history(repo, rev, max_commits + 1)
+    # A shallow clone ends the walk at its boundary, so a short list is not full history.
+    shallow = git(repo, "rev-parse", "--is-shallow-repository").strip() == "true"
     commits = history[:max_commits]
     by_pr = pr_to_sha(commits, prs)
     by_sha = _index_history(commits, by_pr)
@@ -489,5 +493,6 @@ def mine(
             **funnel,
             "candidates_emitted": len(candidates),
         },
-        "truncated": len(history) > max_commits,
+        "truncated": len(history) > max_commits or shallow,
+        "shallow": shallow,
     }

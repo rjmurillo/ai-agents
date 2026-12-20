@@ -363,3 +363,34 @@ def test_removed_sql_comments_cannot_replace_the_file_header(tmp_path: Path) -> 
 def test_removed_ranges_decodes_a_quoted_path() -> None:
     patch = '--- "a/résumé \\"file\\".py"\t\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\n'
     verify_equal(mine.removed_ranges(patch), {'résumé "file".py': [(1, 1)]})
+
+
+def test_mine_reports_a_shallow_clone_as_truncated(tmp_path: Path) -> None:
+    repo = new_repo(tmp_path / "repo")
+    planted_history(repo, 1)
+    clone = tmp_path / "clone"
+    git(repo, "clone", "-q", "--depth", "1", repo.as_uri(), str(clone))
+    shallow = mine.mine(clone, "HEAD", prs={})
+    verify(is_(shallow["shallow"], True))
+    verify(is_(shallow["truncated"], True))
+    verify(is_(mine.mine(repo, "HEAD", prs={})["shallow"], False))
+
+
+def test_patch_fingerprint_ignores_blank_context_setting(tmp_path: Path) -> None:
+    repo = new_repo(tmp_path / "repo")
+    commit(repo, {"a.py": "A = 1\n\nB = 1\n"}, "feat: add (#1)")
+    sha = commit(repo, {"a.py": "A = 1\n\nB = 2\n"}, "fix: change (#2)")
+    before = mine.digest(mine.commit_patch(repo, sha, ["a.py"]))
+    git(repo, "config", "diff.suppressBlankEmpty", "true")
+    verify_equal(mine.digest(mine.commit_patch(repo, sha, ["a.py"])), before)
+
+
+def test_mine_counts_a_fix_that_renames_the_introduced_file_as_not_shared(tmp_path: Path) -> None:
+    # The miner compares new names only. A renaming fix is a counted, visible drop.
+    repo = new_repo(tmp_path / "repo")
+    commit(repo, {"a.py": loader("a", SWALLOW)}, "feat(a): add (#1)")
+    git(repo, "mv", "a.py", "b.py")
+    commit(repo, {"b.py": loader("a", SURFACE)}, "fix(a): surface (#2)\n\nFollow-up to #1.")
+    result = mine.mine(repo, "HEAD", prs={})
+    verify_equal(result["candidates"], [])
+    verify_equal(result["examined"]["no_shared_reviewable_file"], 1)

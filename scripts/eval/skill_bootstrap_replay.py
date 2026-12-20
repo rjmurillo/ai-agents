@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import threading
 import time
@@ -206,6 +207,37 @@ def _terminate_last_row(out: Path) -> None:
                 stream.write(b"\n")
 
 
+def _writable_parent(path: str) -> Path:
+    """Fail before a paid call when the response has nowhere to go.
+
+    Returns:
+        The output path, with its parent directory present and writable.
+
+    Raises:
+        OSError: The parent cannot be created, or the path cannot be written.
+    """
+    out = Path(path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if out.is_dir():
+        reason = "it is a directory"
+    elif out.exists() and not os.access(out, os.W_OK):
+        reason = "the file is not writable"
+    elif not os.access(out.parent, os.W_OK | os.X_OK):
+        reason = "its directory is not writable"
+    else:
+        return out
+    message = f"cannot write {out}: {reason}"
+    raise OSError(message)
+
+
+def _positive(value: str) -> int:
+    count = int(value)
+    if count < 1:
+        message = "trial and worker counts must be positive"
+        raise argparse.ArgumentTypeError(message)
+    return count
+
+
 def run(args: argparse.Namespace) -> int:
     prompts = [
         json.loads(line)
@@ -228,6 +260,7 @@ def run(args: argparse.Namespace) -> int:
     if not jobs:
         print(json.dumps({"calls": 0, "errors": 0, "output_tokens": 0}), file=sys.stderr)
         return 0
+    out = _writable_parent(args.out)
     api_key = load_api_key_for_selected_provider()
     _terminate_last_row(out)
     lock = threading.Lock()
@@ -285,9 +318,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--prompts", nargs="+", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--model", default=DEFAULT_MODEL)
-    p.add_argument("--train-trials", type=int, default=1)
-    p.add_argument("--sel-trials", type=int, default=2)
-    p.add_argument("--workers", type=int, default=4)
+    p.add_argument("--train-trials", type=_positive, default=1)
+    # The scorer rejects a held-out grid with fewer trials as incomplete.
+    p.add_argument("--sel-trials", type=_positive, default=replay_score.MODEL_TRIALS)
+    p.add_argument("--workers", type=_positive, default=4)
     p.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     try:
@@ -322,10 +356,11 @@ def _dispatch(args: argparse.Namespace) -> int:
             }
         )
         system, user = author_prompt(view, classes)
+        out = _writable_parent(args.out)
         text, meta = _call(
             load_api_key_for_selected_provider(), args.model, system, user, AUTHOR_MAX_TOKENS
         )
-        Path(args.out).write_text(text.strip() + "\n", encoding="utf-8")
+        out.write_text(text.strip() + "\n", encoding="utf-8")
         print(json.dumps({"written": args.out, "output_tokens": meta.get("output_tokens")}))
         return 0
     return run(args)

@@ -102,7 +102,7 @@ Measured directly on this repository at `9e5b10e408` (2026-12-12) and compared w
 | Under 110,000-char reviewable-diff cap | 121 (37 Pool A + 84 Pool B) | ~138 projected |
 | Vetted behavioral defects accepted | **32** (26.4% vetting survival; 89 rejected) | ~36-40 projected |
 
-**Key design consequence:** Relying solely on `bootstrap_review.py`'s existing `_INTRODUCER_RE` yields only **5 resolved pairs** across 4,572 commits in this repo at `9e5b10e408` (2026-12-12), far below the 20-pair floor. Mining MUST use broad fix-to-ref extraction combined with mechanical `git blame` verification, plus optional `--prs-json` host signals.
+**Key design consequence:** `bootstrap_review.py`'s existing `_INTRODUCER_RE` alone yields only **5 resolved pairs** across 4,572 commits in this repo at `9e5b10e408` (2026-12-12). That is far below the 20-pair floor. Mining MUST use broad fix-to-ref extraction with mechanical `git blame` verification. Host signals from `--prs-json` are optional.
 
 ### 2.2 Deterministic Mining Pipeline (`replay_mine.py` / `bootstrap_replay.py mine`)
 
@@ -134,7 +134,7 @@ The miner makes zero network calls. It reads git at `--rev` (default `HEAD`) and
 
 ### 2.3 Vetting Criteria (What Counts as a Confirmed Pair)
 
-Mechanical blame overlap proves line provenance, not that the change was a reviewable bug (in PR #7302, 89 of 121 blame-confirmed pairs were refactors, doc rewording, policy shifts, or runtime-only issues). Before freezing, a vetter subagent (independent of the Phase 4 skill author) or human applies four binary criteria from `evals/code-review-catch-rate/corpus.json:9`:
+Mechanical blame overlap proves line provenance, not that the change was a reviewable bug. In PR #7302, 89 of 121 blame-confirmed pairs were refactors, doc rewording, policy shifts, or runtime-only issues. Before freezing, a vetter applies four binary criteria from `evals/code-review-catch-rate/corpus.json:9`. The vetter is a human or a subagent independent of the Phase 4 skill author:
 
 1. **Behavioral defect:** The fix corrects wrong output, a crash, fail-open security/gate bypass, missed edge case, wrong exit code, race condition, resource leak, vacuous/non-hermetic test, or unwired CI/config. Reject style cleanups, refactors, comment/docstring wording, dependency bumps, feature extensions, and policy reversals.
 2. **Causal attribution:** The defect sits in lines the introducer added or modified, supported by `blame_lines` and the fix commit/PR explanation.
@@ -148,7 +148,7 @@ Every rejected candidate is recorded in `selection.candidates_rejected` with `{"
 | Confirmed Pairs (`N`) | Held-Out `sel` Size (`round(N/3)`) | Mode | Gate Behavior |
 |-----------------------|------------------------------------|------|---------------|
 | `N >= 20` | `>= 7` (7 at `N=20`; 11 at `N=32`) | `gated` | Full held-out replay gate. `score` exits 1 on `memorized_overfit`, `regression`, `no_transfer`, or `incomplete`. |
-| `6 <= N <= 19` | `2` to `6` | `advisory_insufficient_corpus` | Split and score for directional signal, report `BELOW MIN CORPUS (n=N/20)`, never block or claim statistical generalization unless `--require-min-corpus` is passed (which exits 1). |
+| `6 <= N <= 19` | `2` to `6` | `advisory_insufficient_corpus` | Split and score for directional signal. Report `BELOW MIN CORPUS (n=N/20)`. Never claim statistical generalization. Exit 1 in three cases: `--require-min-corpus` is passed, a `regression` occurs, or the trial grid is incomplete. |
 | `0 <= N <= 5` | `0` | `not_run` | Do not fabricate a replay split. Report `replay: NOT RUN (insufficient confirmed pairs: n=N, need 20)` and rely on `bootstrap_eval.py`. |
 
 Rationale for the `N >= 20` (`sel >= 7`) floor: matches Claude Code `/eval-builder` precedent and avoids vacuous intervals. At `sel = 7`, a single case flip moves the rate by 14.3 percentage points and a 5/7 catch rate has a 95% Wilson CI of `[36%, 92%]`; below 7 held-out cases, a 1-case flip shifts rates by 20-33 points and cannot separate generalization from noise.

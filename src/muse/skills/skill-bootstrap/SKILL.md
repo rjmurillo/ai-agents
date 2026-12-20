@@ -212,7 +212,7 @@ Pass each skill this run wrote or updated with `--authored`, so its uncommitted 
 
    A `regression` or `incomplete` case blocks acceptance. Regex timeouts leave cases `incomplete`. If every case for a skill is `flat`, `score` exits 1 in both modes, names the skill under `flat_skills` and lists its cases in `failing_cases`. Fix the skill or cases. One `flat` among other statuses does not fail. Drop or justify a skill whose cases are all `no_gap`. In knowledge mode pass `--mode knowledge` to `score` so all `no_gap` also fails.
 
-   For eligible skills [replay historical bugs](references/replay-eval.md). Run `bootstrap_replay.py validate` and `build-prompts` with `--context worktree_at_introducer`, then use an external reviewer and `score --aggregate`. Require held-out gain without quality loss for model reviews with 20 or more confirmed pairs. Smaller samples are advisory.
+   For eligible skills [replay historical bugs](references/replay-eval.md). Run `bootstrap_replay.py validate` and `build-prompts` with `--context worktree_at_introducer`, then use an external reviewer and `score --aggregate`. Require held-out gain without quality loss for model reviews with 20 or more confirmed pairs. With 6 to 19 pairs, `--aggregate` exits 1 as `inconclusive`. Run plain `score` for per-case results. That sample is advisory.
 3. Run `skillopt` only after steps 1 and 2, with frozen held-out cases. Otherwise report `skillopt: NOT RUN` and why.
 
 ### Phase 6: Review, verify, and deliver

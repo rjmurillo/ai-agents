@@ -205,3 +205,98 @@ def test_overlapping_prompt_files_cannot_schedule_a_trial_twice(
     b.write_text(json.dumps({**prompt, "user": user}), encoding="utf-8")
     verify_equal(runner.main(["run", "--prompts", str(a), str(b), "--out", str(out)]), 2)
     verify(not out.exists())
+
+
+def _one_prompt(tmp_path: Path) -> Path:
+    prompts = tmp_path / "prompts.jsonl"
+    prompt = {"case_id": "C1", "condition": "baseline", "split": "sel", "system": "", "user": "x"}
+    prompts.write_text(json.dumps(prompt), encoding="utf-8")
+    return prompts
+
+
+def test_run_refuses_an_unwritable_output_before_any_provider_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runner, "load_api_key_for_selected_provider", lambda: pytest.fail("key"))
+    monkeypatch.setattr(runner, "_call", lambda *_: pytest.fail("provider call"))
+    blocker = tmp_path / "file"
+    blocker.write_text("", encoding="utf-8")
+    args = ["run", "--prompts", str(_one_prompt(tmp_path)), "--out", str(blocker / "rows.jsonl")]
+    verify_equal(runner.main(args), 2)
+    verify_equal(runner.main([*args[:-1], str(tmp_path)]), 2)
+
+
+def test_author_refuses_an_unwritable_output_before_the_provider_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runner, "load_api_key_for_selected_provider", lambda: pytest.fail("key"))
+    monkeypatch.setattr(runner, "author_prompt", lambda *_: ("system", "user"))
+    view = tmp_path / "view.json"
+    view.write_text(json.dumps({"cases": []}), encoding="utf-8")
+    blocker = tmp_path / "file"
+    blocker.write_text("", encoding="utf-8")
+    args = ["author", "--train-view", str(view), "--out", str(blocker / "rule.md")]
+    verify_equal(runner.main(args), 2)
+
+
+def test_run_creates_a_missing_output_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runner, "load_api_key_for_selected_provider", lambda: "key")
+    monkeypatch.setattr(runner, "_call", lambda *_: ("NO FINDINGS", {}))
+    out = tmp_path / "new" / "rows.jsonl"
+    args = ["run", "--prompts", str(_one_prompt(tmp_path)), "--out", str(out)]
+    verify_equal(runner.main(args), 0)
+    rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    # The default grid is the seven held-out trials the scorer requires.
+    verify_equal(sorted(row["trial"] for row in rows), list(range(7)))
+
+
+@pytest.mark.parametrize("flag", ["--sel-trials", "--train-trials", "--workers"])
+@pytest.mark.parametrize("value", ["0", "-1"])
+def test_run_rejects_nonpositive_counts(tmp_path: Path, flag: str, value: str) -> None:
+    args = ["run", "--prompts", str(_one_prompt(tmp_path)), "--out", str(tmp_path / "rows.jsonl")]
+    with pytest.raises(SystemExit) as stop:
+        runner.main([*args, flag, value])
+    verify_equal(stop.value.code, 2)
+
+
+def test_run_refuses_a_read_only_output_file_before_any_provider_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runner, "load_api_key_for_selected_provider", lambda: pytest.fail("key"))
+    out = tmp_path / "rows.jsonl"
+    out.write_text("", encoding="utf-8")
+    out.chmod(0o444)
+    monkeypatch.setattr(runner.os, "access", lambda path, mode: str(path) != str(out))
+    args = ["run", "--prompts", str(_one_prompt(tmp_path)), "--out", str(out)]
+    verify_equal(runner.main(args), 2)
+
+
+def test_dry_run_creates_no_output_directory(tmp_path: Path) -> None:
+    out = tmp_path / "new" / "rows.jsonl"
+    args = ["run", "--prompts", str(_one_prompt(tmp_path)), "--out", str(out), "--dry-run"]
+    verify_equal(runner.main(args), 0)
+    verify_equal(out.parent.exists(), False)
+
+
+def test_author_refuses_a_directory_output_before_the_provider_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(runner, "load_api_key_for_selected_provider", lambda: pytest.fail("key"))
+    monkeypatch.setattr(runner, "author_prompt", lambda *_: ("system", "user"))
+    view = tmp_path / "view.json"
+    view.write_text(json.dumps({"cases": []}), encoding="utf-8")
+    verify_equal(runner.main(["author", "--train-view", str(view), "--out", str(tmp_path)]), 2)
+    verify("it is a directory" in capsys.readouterr().err)
+
+
+def test_run_refuses_an_unwritable_directory_before_any_provider_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(runner, "load_api_key_for_selected_provider", lambda: pytest.fail("key"))
+    out = tmp_path / "rows.jsonl"
+    monkeypatch.setattr(runner.os, "access", lambda path, mode: str(path) != str(tmp_path))
+    args = ["run", "--prompts", str(_one_prompt(tmp_path)), "--out", str(out)]
+    verify_equal(runner.main(args), 2)
+    verify("its directory is not writable" in capsys.readouterr().err)

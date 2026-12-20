@@ -69,3 +69,15 @@ def test_replay_decision(
     report = json.loads(capsys.readouterr().out)
     verify_equal(code, 1 if violation else 0)
     verify_equal([v["rule"] for v in report["violations"]], [violation] if violation else [])
+
+
+def test_replay_cli_reports_overdeep_json_as_a_config_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import bootstrap_replay
+
+    deep = tmp_path / "deep.json"
+    deep.write_text("[" * 200_000 + "]" * 200_000, encoding="utf-8")
+    code = bootstrap_replay.main(["validate", "--frozen", str(deep), "--repo", str(tmp_path)])
+    verify_equal(code, 2)
+    verify_equal(json.loads(capsys.readouterr().out)["error"], "config")

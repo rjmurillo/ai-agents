@@ -173,6 +173,52 @@ def test_main_writes_the_report_and_accepts_a_planted_lift(tmp_path: Path) -> No
     verify_equal(report["trials_per_arm"], {"baseline": 42, "null_control": 42, "with_skill": 42})
 
 
+@pytest.mark.parametrize(
+    ("null", "expected"),
+    [("no_transfer", "accept"), ("accept", "inconclusive"), ("regression", "inconclusive")],
+)
+def test_candidate_accept_needs_a_reproduced_null(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, null: str, expected: str
+) -> None:
+    frozen, results = _write(tmp_path)
+    real = agg.gate
+
+    def gate(base: object, floor_arm: object, cand: object, sel: list[str]) -> dict[str, object]:
+        verdict = real(base, floor_arm, cand, sel)
+        if cand is floor_arm:
+            verdict["verdict"] = null
+        return verdict
+
+    monkeypatch.setattr(agg, "gate", gate)
+    out = tmp_path / "report.json"
+    args = ["--frozen", str(frozen), "--results", str(results), "--out", str(out)]
+    verify_equal(agg.main([*args, "--iterations", "50"]), 0)
+    report = json.loads(out.read_text(encoding="utf-8"))
+    verify_equal(report["with_skill"]["verdict"], expected)
+    verify_equal(bool(report["with_skill"]["reasons"]), expected == "inconclusive")
+    verify_equal(report["file_hit"]["with_skill"]["verdict"], expected)
+
+
+def test_a_candidate_regression_survives_a_bad_null(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    frozen, results = _write(tmp_path)
+    real = agg.gate
+
+    def gate(base: object, floor_arm: object, cand: object, sel: list[str]) -> dict[str, object]:
+        verdict = real(base, floor_arm, cand, sel)
+        verdict["verdict"] = "accept" if cand is floor_arm else "regression"
+        return verdict
+
+    monkeypatch.setattr(agg, "gate", gate)
+    out = tmp_path / "report.json"
+    args = ["--frozen", str(frozen), "--results", str(results), "--out", str(out)]
+    verify_equal(agg.main([*args, "--iterations", "50"]), 0)
+    report = json.loads(out.read_text(encoding="utf-8"))
+    verify_equal(report["with_skill"]["verdict"], "regression")
+    verify_equal(report["file_hit"]["with_skill"]["verdict"], "regression")
+
+
 def test_main_exits_2_on_a_missing_file(tmp_path: Path) -> None:
     code = agg.main(
         [

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -16,8 +17,11 @@ SURFACE = "    except OSError as exc:\n        raise RuntimeError(f'cannot read 
 
 
 def run_checked(command: list[str], *, timeout: int = 30) -> str:
+    # An inherited GIT_DIR or GIT_WORK_TREE would point a fixture command at another checkout.
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     proc = subprocess.run(
         command,
+        env=env,
         timeout=timeout,
         capture_output=True,
         encoding="utf-8",

@@ -51,8 +51,8 @@ Expected on 2026-12-12: `cases_sha256`
 `977f82f051b099245bf0a2f6d9f79f2138e89f38cad5d372c837953fe02b9799` and
 `split_fingerprint`
 `54a61fa110056f4005ac7371c9c55da0a3c04b6218e4aef9f57f97935dfea27f`. A second
-freeze in the same session produced both values again. Then rescore with
-`bootstrap_replay.py score --frozen "$OUT/frozen.json" --results runs/2026-12-12-claude-sonnet-5-5-rows.jsonl`.
+freeze in the same session produced both values again. Then rescore from the repository root with
+`python3 src/claude/skills/skill-bootstrap/scripts/bootstrap_replay.py score --frozen "$OUT/frozen.json" --results evals/skill-bootstrap-replay/runs/2026-12-12-claude-sonnet-5-5-rows.jsonl`.
 
 ## Scores (2026-12-12, `9e5b10e408`)
 
@@ -194,6 +194,9 @@ The test reports:
 4. Drift: trials 0 and 1 (2026-12-12) against trials 2 to 6 (2026-12-13), per
    arm.
 
+Added on 2026-12-20, after the registration and the run: the script reports a candidate `accept` as `inconclusive` when the null rerun is not `no_transfer`. The rule covers the `caught` and `file_hit` verdicts. It fires when the `caught` null rerun returns any other verdict: `accept`, `regression`, or `inconclusive`, which includes too few stable baselines. In each case the rerun gives no clean reference. The shipped `replay_aggregate.py` gate is broader: it turns every candidate verdict into `inconclusive` in that case. This script changes only an `accept` and keeps the other verdicts as registered.
+Neither archived verdict was `accept`, so no archived report changes. The power and permutation figures below describe the registered rule. The added rule can only lower the accept rate and raise the `inconclusive` rate.
+
 ## Aggregate gate test: results (run 2026-12-14)
 
 Run: 165 calls from 05:39 to 05:50 UTC on 2026-12-14, 0 errors, 334,314
@@ -231,9 +234,9 @@ both D values sit inside the floor, so both would be `no_transfer`. The null
 rerun does not false-accept, and rule v1 shows no lift on `caught` (case
 bootstrap 95% interval -0.143 to 0.169). On `file_hit` (abort condition 1
 names both), rule v1 moves from 0.883 to 0.948, a delta of 0.065 against a
-`file_hit` floor of 0.091 from the same null pair: also inside the floor. Rule v1 moves cases in both directions: CR13 rises
-from 0.00 to 0.57 and CR02 from 0.57 to 0.86, while CR32 falls from 0.29 to
-0.00 and CR04 from 0.86 to 0.57.
+`file_hit` floor of 0.091 from the same null pair: also inside the floor.
+Rule v1 moves cases in both directions. CR13 rises from 0.00 to 0.57 and CR02
+from 0.57 to 0.86. CR32 falls from 0.29 to 0.00 and CR04 from 0.86 to 0.57.
 
 Permutation over the 14 pooled no-skill trials per case (two arms of 7,
 floor and D from the same pair): accept 0.022, regression 0.042,

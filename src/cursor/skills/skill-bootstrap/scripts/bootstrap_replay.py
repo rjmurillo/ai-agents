@@ -68,7 +68,7 @@ CONDITIONS = replay_score.CONDITIONS
 def _read_json(path: str, what: str) -> replay_score.JsonValue:
     try:
         value: replay_score.JsonValue = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         message = f"cannot read {what} {path}: {exc}"
         raise mine.ConfigError(message) from exc
     return value

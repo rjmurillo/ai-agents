@@ -351,6 +351,12 @@ def analyse(
         "seed": seed,
         "iterations": iterations,
     }
+    if report["null_as_candidate"]["verdict"] != "no_transfer":
+        # Added after the 2026-12-13 registration. No archived report had an accept to change.
+        for decision in (report["with_skill"], report["file_hit"]["with_skill"]):
+            if decision["verdict"] == "accept":
+                decision["verdict"] = "inconclusive"
+                decision["reasons"].append("the null rerun gave no clean reference")
     if not verified:
         _mark_unverified(report)
     return report

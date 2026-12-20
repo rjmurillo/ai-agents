@@ -26,7 +26,7 @@ The payload `error` names the cause: `config` for exit 2, and `git` or `io` for 
 |---|---|---|
 | `bootstrap_mine.py candidates` | 2 | Reverts; ranked churn, TODO hotspots, review rounds |
 | `bootstrap_mine.py claims` | 4, 6, drift | Repository paths and line references in skill text that are missing, untracked, or out of range, each labeled `current` or `historical` |
-| `bootstrap_replay.py mine`, `freeze` | 2 | Candidate fix links, frozen split and training view. Fewer than six vetted pairs stop the freeze with exit 1. |
+| `bootstrap_replay.py mine`, `freeze` | 2 | Candidate fix links, frozen split and training view. `mine` sets `shallow` and `truncated` for a shallow clone, whose older history is absent. It compares new file names only, so a fix that renames the introduced file counts under `no_shared_reviewable_file`. Fewer than six vetted pairs stop the freeze with exit 1. |
 | `bootstrap_replay.py validate`, `build-prompts` | 5 | Diff integrity, prompt leak checks and review messages with optional historical source |
 | `bootstrap_replay.py score`, `export-skillopt` | 5 | [Held-out verdict](replay-eval.md), diagnostics and optional optimization inputs |
 | `bootstrap_forms.py check` | 3, 4 | Plan violations: computable item without an instrument, script missing, scaffold without a reason |
