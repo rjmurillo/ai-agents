@@ -21,11 +21,23 @@ TIMEOUT_SECONDS = 300
 
 
 class GitHubError(RuntimeError):
-    """A github skill script failed or returned an unsuccessful envelope."""
+    """A github skill script failed or returned an unsuccessful envelope.
 
-    def __init__(self, message: str, *, script: str = "", data: ScriptData | None = None) -> None:
+    ``exit_code`` is the script's exit code (ADR-035: 3 external, 4 auth), or
+    None when the error did not come from a script run.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        script: str = "",
+        data: ScriptData | None = None,
+        exit_code: int | None = None,
+    ) -> None:
         super().__init__(message)
         self.script = script
+        self.exit_code = exit_code
         self.data: ScriptData = data or {}
 
 
@@ -85,11 +97,23 @@ def _default_runner(argv: Sequence[str]) -> ProcessResult:
 
 
 class GitHub:
-    """Call one github skill script per operation and return its ``Data``."""
+    """Call one github skill script per operation and return its ``Data``.
 
-    def __init__(self, owner: str, repo: str, runner: Runner | None = None) -> None:
+    ``milestone`` is the milestone every issue this client creates carries. A
+    caller that files an issue cannot forget it, and ``new_issue.py`` checks the
+    title before it creates anything, so a bad milestone creates no issue.
+    """
+
+    def __init__(
+        self,
+        owner: str,
+        repo: str,
+        runner: Runner | None = None,
+        milestone: str | None = None,
+    ) -> None:
         self.owner = owner
         self.repo = repo
+        self.milestone = milestone
         self._run = runner or _default_runner
 
     def call(self, script: str, *args: str) -> ScriptData:
@@ -109,12 +133,15 @@ class GitHub:
         except json.JSONDecodeError as exc:
             detail = (result.stderr or result.stdout).strip()[-400:]
             message = f"{script} exited {result.returncode}: {detail}"
-            raise GitHubError(message, script=script) from exc
+            raise GitHubError(message, script=script, exit_code=result.returncode) from exc
         if result.returncode != 0 or not envelope.get("Success", False):
             message = f"{script} exited {result.returncode}: {envelope.get('Error')}"
             failed = envelope.get("Data")
             raise GitHubError(
-                message, script=script, data=failed if isinstance(failed, dict) else None
+                message,
+                script=script,
+                data=failed if isinstance(failed, dict) else None,
+                exit_code=result.returncode,
             )
         data = envelope.get("Data")
         if isinstance(data, dict):
@@ -164,13 +191,15 @@ class GitHub:
 
         Raises:
             LabelError: The issue exists but the labels did not apply:
-                ``set_labels`` failed, or the create timed out and the candidate
-                carries the marker or its body could not be read. A retry
-                passes the number to ``label_owned``.
+                ``set_labels`` failed, ``new_issue.py`` failed after it created the
+                issue (its envelope carries ``Data.issue_number``), or the create
+                timed out and the candidate carries the marker or its body could
+                not be read. A retry passes the number to ``label_owned``.
             GitHubError: No issue was created, or a timeout candidate does not
                 carry the marker and so cannot be shown to be this issue.
         """
         scrubbed = _scrubbed(body_file)
+        milestone_args = [f"--milestone={self.milestone}"] if self.milestone else []
         try:
             created = self.call(
                 "issue/new_issue.py",
@@ -184,8 +213,15 @@ class GitHub:
                 scrub_home(blocked_by),
                 "--signal",
                 scrub_home(signal),
+                *milestone_args,
             )
         except GitHubError as exc:
+            created_number = str(exc.data.get("issue_number", ""))
+            if created_number.isdigit():
+                # new_issue.py created this issue, then a later step failed. The number is
+                # authoritative, so no marker check is needed. The retry labels it.
+                message = f"issue #{created_number} exists without labels: {exc}"
+                raise LabelError(int(created_number), message) from exc
             candidate = exc.data.get("existing_issue")
             if not (candidate and str(candidate.get("number", "")).isdigit()):
                 raise

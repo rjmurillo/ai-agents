@@ -32,12 +32,12 @@ ensure_plugin_paths(__file__, (".claude", "lib"))
 from github_core import (
     STANDARD_FAILURE_EXIT_CODES,
     add_output_format_arg,
-    assert_gh_authenticated,
     get_output_format,
     resolve_repo_params,
     write_skill_error,
     write_skill_output,
 )
+from github_core.api import assert_gh_authenticated, is_auth_failure_text
 
 if __doc__ is not None:
     __doc__ += STANDARD_FAILURE_EXIT_CODES
@@ -409,6 +409,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--owner", default="", help="Repository owner")
     parser.add_argument("--repo", default="", help="Repository name")
     parser.add_argument("--issue", type=int, required=True, help="Issue number")
+    parser.add_argument(
+        "--include-current-branch",
+        action="store_true",
+        help="Include matching PRs from the current user and branch",
+    )
     add_output_format_arg(parser)
     return parser
 
@@ -427,18 +432,20 @@ def main(argv: list[str] | None = None) -> int:
             owner,
             repo,
             args.issue,
-            current_branch_name=current_branch(),
-            current_user_login=current_login(),
+            current_branch_name="" if args.include_current_branch else current_branch(),
+            current_user_login="" if args.include_current_branch else current_login(),
         )
     except RuntimeError as err:
+        message = str(err)
+        code, error_type = (4, "AuthError") if is_auth_failure_text(message) else (3, "ApiError")
         write_skill_error(
-            str(err),
-            3,
-            error_type="ApiError",
+            message,
+            code,
+            error_type=error_type,
             output_format=fmt,
             script_name="check_existing_pr_for_issue.py",
         )
-        raise SystemExit(3) from err
+        raise SystemExit(code) from err
 
     data = {
         "issue": args.issue,
