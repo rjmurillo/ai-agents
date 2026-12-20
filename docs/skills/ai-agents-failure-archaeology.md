@@ -34,6 +34,8 @@ The matching incident with its symptom, root cause, evidence path, and fix, or a
 
 If the tables do not answer, search retros by keyword (`grep -rli "<term>" .project-toolkit/retrospective/`) and do not rely on the retro `INDEX.md`, which lists only part of the corpus. New incidents map to the failure-mode catalog in [`.agents/governance/FAILURE-MODES.md`](../../.agents/governance/FAILURE-MODES.md).
 
+For a commit cited in a retro, run `git cat-file -t <sha>` in your checkout. If it returns `commit`, inspect the change with `git show <sha>`. If the check fails or returns another object type, use the cited retro and memories.
+
 `corpus_index.py` counts retros, reports which ones `INDEX.md` omits, lists failure modes, and counts memory files. `--shas SHA [SHA ...]` also reports whether short SHAs resolve locally. Exit 1 means `INDEX.md` omits retros, which is the normal state.
 
 Run the dispatcher from the root of a checkout of this repository:
