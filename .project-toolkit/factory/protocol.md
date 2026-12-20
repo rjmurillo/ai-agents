@@ -28,10 +28,13 @@ The charter and runner bindings govern which actions a cycle may take.
    successor or file a GitHub issue when the current mode permits it. Launch
    successor threads through ordinary dispatch, with the same queue, routing,
    quota gate, worker-slot limit, and per-cycle launch limit. Use the dispatch
-   runner's reservation and outcome tracking for those launches. Record the
-   verified successor link and the work it owns. If a needed successor is
-   unavailable and the current cycle cannot create one, leave the original
-   thread open.
+   runner's reservation and outcome tracking for those launches. Verify that
+   the successor can retrieve every required input from its own checkout or
+   authorized storage. For an issue handoff, verify access from the checkout
+   and permissions the dispatcher gives its workers. Record the successor link,
+   the work it owns, and the durable references for its inputs. Keep the original
+   thread open while a needed successor or required input is unavailable,
+   including when required unpushed commits or files exist only in its checkout.
 5. Settle only when the review confirms that no item is gated on Richard,
    every live item has a verified successor, and the thread has no active or
    queued work. Account for any work added since the review before settling.
