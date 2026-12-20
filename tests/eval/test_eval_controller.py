@@ -232,16 +232,20 @@ json.dump({"fixture_set_sha": "a" * 64, "junit_xml": junit}, open(out, "w"))
         expect(not (tmp_path / "transcript.jsonl").exists(), "refused baseline ran the proposer")
 
 
+@pytest.mark.parametrize("cap", [1, 2, 3])
 def test_loop_stops_when_the_cap_is_spent(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], cap: int
 ) -> None:
     worse = {task: False for task in TASKS}
-    config, _ = _setup(tmp_path, {"1": worse, "2": worse, "3": worse}, steps=3, max_consultations=2)
+    proposals = {str(step): worse for step in range(1, 5)}
+    config, _ = _setup(tmp_path, proposals, steps=4, max_consultations=cap)
     assert ec.main(["run", "--config", str(config)]) == 0
     summary = json.loads(capsys.readouterr().out)
-    assert summary["consultations_spent"] == 2
-    assert summary["steps_run"] == 2
-    assert len(_transcript(tmp_path)) == 2
+    assert summary["consultations_spent"] == cap
+    assert summary["steps_run"] == len(_transcript(tmp_path)) == cap
+    (ledger,) = (tmp_path / "state" / "ledger").glob("*.ledger")
+    ledger_data = json.loads(ledger.read_text(encoding="utf-8"))
+    assert ledger_data["max_consultations"] == ledger_data["consultations"] == cap
 
 
 def test_edited_task_definition_refuses_before_scoring(
@@ -312,12 +316,15 @@ def test_proposer_failure_is_external_and_restores_nothing_ungated(tmp_path: Pat
     assert artifact.read_text(encoding="utf-8") == before
 
 
+@pytest.mark.parametrize("command", ["policy", "run"])
 @pytest.mark.parametrize(
     ("key", "value"),
     [
         ("kind", "prompt"),
         ("max_consultations", 0),
         ("max_consultations", True),
+        ("max_consultations", 4),
+        ("max_consultations", 10**30),
         ("steps", -1),
         ("scorer", []),
         ("proposer", "not-a-list"),
@@ -334,12 +341,13 @@ def test_proposer_failure_is_external_and_restores_nothing_ungated(tmp_path: Pat
         ("scorer_exit_codes", [True]),
     ],
 )
-def test_bad_config_is_refused(tmp_path: Path, key: str, value: object) -> None:
+def test_bad_config_is_refused(tmp_path: Path, command: str, key: str, value: object) -> None:
     config, _ = _setup(tmp_path, {}, steps=1)
     data = json.loads(config.read_text(encoding="utf-8"))
     data[key] = value
     config.write_text(json.dumps(data), encoding="utf-8")
-    assert ec.main(["run", "--config", str(config)]) == ec.EXIT_CONFIG
+    exit_code = ec.main([command, "--config", str(config)])
+    assert (exit_code, (tmp_path / "state").exists()) == (ec.EXIT_CONFIG, False)
 
 
 def test_workspace_inside_state_is_refused(tmp_path: Path) -> None:
