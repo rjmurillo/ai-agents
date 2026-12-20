@@ -3,17 +3,15 @@
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
+from typing import TYPE_CHECKING
 
+import bootstrap_forms
 import pytest
 
-sys.path.insert(
-    0, str(Path(__file__).resolve().parents[3] / ".claude/skills/skill-bootstrap/scripts")
-)
-import bootstrap_forms
+from tests.require_support import require_equal
 
-sys.path.pop(0)
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 @pytest.mark.parametrize(
@@ -49,7 +47,7 @@ def test_replay_decision(
     capsys: pytest.CaptureFixture[str],
     tmp_path: Path,
     lens: str,
-    fields: dict[str, object],
+    fields: dict[str, str | list[str] | bool | None],
     violation: str | None,
 ) -> None:
     item = {
@@ -69,5 +67,5 @@ def test_replay_decision(
     )
     code = bootstrap_forms.main(["check", "--plan", str(plan)])
     report = json.loads(capsys.readouterr().out)
-    assert code == (1 if violation else 0)
-    assert [v["rule"] for v in report["violations"]] == ([violation] if violation else [])
+    require_equal(code, 1 if violation else 0)
+    require_equal([v["rule"] for v in report["violations"]], [violation] if violation else [])

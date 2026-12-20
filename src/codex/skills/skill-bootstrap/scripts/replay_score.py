@@ -14,14 +14,19 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any
 
+import replay_mine
 import replay_split
-from replay_mine import ConfigError as ConfigError
 
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+ConfigError = replay_mine.ConfigError
 TOP_N = 5
+MAJORITY_THRESHOLD = 0.5
+FIRST_TRIAL = 0
 LINE_WINDOW = 25
 CONDITIONS = ("baseline", "with_skill", "current_skill", "null_control")
 REFERENCES = ("baseline", "current_skill")
@@ -39,25 +44,27 @@ _LINE_SUFFIX = re.compile(r":(\d+)(?:-\d+)?$|:(?:\?|-)$")
 _MIN_PATH_LEN = 3
 
 Payload = dict[str, Any]
+JsonValue = Payload | list[Any] | str | float | int | bool | None
 
 
 # ---------------------------------------------------------------- one review
 
 
 def parse_findings(raw: str) -> list[Payload]:
-    """Every `FINDING:` line in answer order as {path, line, klass}."""
+    """Parse the reviewer's `FINDING:` lines.
+
+    Returns:
+        Paths, line numbers and defect classes in answer order.
+    """
     found = []
-    for row in raw.splitlines():
-        match = _FINDING.match(row)
-        if match is None:
-            continue
+    for match in filter(None, map(_FINDING.match, raw.splitlines())):
         location = match.group("location").strip().strip("`").strip().replace("\\", "/")
         suffix = _LINE_SUFFIX.search(location)
         line = int(suffix.group(1)) if suffix and suffix.group(1) else None
         path = _LINE_SUFFIX.sub("", location)
         found.append(
             {
-                "path": path[2:] if path.startswith("./") else path,
+                "path": path.removeprefix("./"),
                 "line": line,
                 "klass": match.group("klass").strip().lower().replace(" ", "-"),
             }
@@ -66,40 +73,47 @@ def parse_findings(raw: str) -> list[Payload]:
 
 
 def same_file(a: str, b: str) -> bool:
-    """Equal paths, or one a suffix of the other at a `/` boundary (3 characters or more)."""
+    """Match paths at directory boundaries.
+
+    Returns:
+        True for equal paths or a matching suffix of at least three characters.
+    """
     if not a or not b:
         return False
-    if a == b:
-        return True
     shorter, longer = sorted((a, b), key=len)
-    return len(shorter) >= _MIN_PATH_LEN and longer.endswith("/" + shorter)
+    return a == b or (len(shorter) >= _MIN_PATH_LEN and longer.endswith("/" + shorter))
 
 
-def grade(output: str, expected: Mapping[str, Any]) -> Payload:
-    """Outcome of one review against one expected finding."""
+def grade(output: str, expected: Payload) -> Payload:
+    """Compare one review to the expected finding.
+
+    Returns:
+        Validity, catch and location flags, and finding counts.
+    """
     findings = parse_findings(output)
     top = findings[:TOP_N]
     files, klass = expected["defect_files"], expected["defect_class"]
-    blamed = {b["file"]: b["lines"] for b in expected.get("blame_lines", [])}
-    caught = near = line_hit = False
+    blamed = {b["file"]: b["lines"] for b in expected.get("blame_lines", ())}
+    caught = file_hit = line_hit = False
     for finding in top:
         hit = [f for f in files if same_file(finding["path"], f)]
         if not hit:
             continue
-        if finding["klass"] != klass:
-            near = True
-            continue
-        caught = True
-        if finding["line"] is not None:
-            lines = [n for f in hit for n in blamed.get(f, [])]
-            line_hit = line_hit or any(abs(finding["line"] - n) <= LINE_WINDOW for n in lines)
+        file_hit = True
+        if finding["klass"] == klass:
+            caught = True
+            line = finding["line"]
+            lines = (n for f in hit for n in blamed.get(f, ()))
+            if line is not None and any(abs(line - n) <= LINE_WINDOW for n in lines):
+                line_hit = True
+    valid = bool(findings) and all(
+        f["path"] and f["klass"] in replay_split.DEFECT_CLASSES for f in findings
+    )
     return {
-        "valid_review": output.strip().upper() == "NO FINDINGS"
-        or bool(findings)
-        and all(f["path"] and f["klass"] in replay_split.DEFECT_CLASSES for f in findings),
+        "valid_review": output.strip().upper() == "NO FINDINGS" or valid,
         "caught": caught,
-        "near_miss": near and not caught,
-        "file_hit": caught or near,
+        "near_miss": file_hit and not caught,
+        "file_hit": file_hit,
         "line_hit": line_hit,
         "findings": len(top),
         "extra_findings": max(0, len(findings) - TOP_N),
@@ -109,55 +123,88 @@ def grade(output: str, expected: Mapping[str, Any]) -> Payload:
 # ---------------------------------------------------------------- results
 
 
+def valid_trial(value: JsonValue) -> bool:
+    match value:
+        case True | False:
+            return False
+        case int():
+            return value >= FIRST_TRIAL
+        case _:
+            return False
+
+
 def _run_key(row: Payload, cases: Mapping[str, Payload], where: str) -> tuple[str, str, int]:
-    case_id, condition, trial = row.get("case_id"), row.get("condition"), row.get("trial", 0)
+    case_id, condition = row.get("case_id"), row.get("condition")
+    trial = row.get("trial", FIRST_TRIAL)
     if not isinstance(case_id, str) or case_id not in cases:
-        raise ConfigError(f"{where}: unknown case_id {case_id!r}")
-    if not isinstance(condition, str) or condition not in CONDITIONS:
-        raise ConfigError(f"{where}: condition must be one of {', '.join(CONDITIONS)}")
-    if type(trial) is not int or trial < 0:
-        raise ConfigError(f"{where}: trial must be a whole number")
+        message = f"{where}: unknown case_id {case_id!r}"
+        raise ConfigError(message)
+    if condition not in CONDITIONS:
+        message = f"{where}: condition must be one of {', '.join(CONDITIONS)}"
+        raise ConfigError(message)
+    if not valid_trial(trial):
+        message = f"{where}: trial must be a whole number"
+        raise ConfigError(message)
     return case_id, condition, trial
 
 
 def _review(row: Payload, expected: Payload, where: str) -> Payload:
-    output = row.get("output")
     result: Payload = {"grade": None}
     if row.get("error") is None:
+        output = row.get("output")
         if not isinstance(output, str):
-            raise ConfigError(f"{where}: a run needs a string output or an error")
+            message = f"{where}: a run needs a string output or an error"
+            raise ConfigError(message)
         result["grade"] = grade(output, expected)
     if "trial" not in row:
         result["implicit_trial"] = True
     for field in ("model", "served_model", "prompt_sha256"):
-        if field in row:
-            if not isinstance(row[field], str) or not row[field].strip():
-                raise ConfigError(f"{where}: invalid {field}")
-            result[field] = row[field]
+        if field not in row:
+            continue
+        if not isinstance(row[field], str) or not row[field].strip():
+            message = f"{where}: invalid {field}"
+            raise ConfigError(message)
+        result[field] = row[field]
     return result
 
 
+def _result_row(line: str, where: str) -> Payload:
+    try:
+        row = json.loads(line)
+    except ValueError as exc:
+        message = f"{where}: not JSON: {exc}"
+        raise ConfigError(message) from exc
+    if not isinstance(row, dict):
+        message = f"{where}: a result must be an object"
+        raise ConfigError(message)
+    return row
+
+
 def load_results(path: str, cases: Mapping[str, Payload]) -> list[Payload]:
-    """Parse JSON lines {case_id, condition, trial, output | error, ...} and grade each."""
+    """Parse one result per JSON line.
+
+    Returns:
+        Graded runs in input order.
+
+    Raises:
+        replay_mine.ConfigError: Results are unreadable, malformed or duplicated.
+    """
     try:
         text = Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeError) as exc:
-        raise ConfigError(f"cannot read results {path}: {exc}") from exc
+        message = f"cannot read results {path}: {exc}"
+        raise replay_mine.ConfigError(message) from exc
     rows = []
     seen: set[tuple[str, str, int]] = set()
     for number, line in enumerate(text.split("\n"), start=1):
         if not line.strip():
             continue
         where = f"{path}:{number}"
-        try:
-            row = json.loads(line)
-        except ValueError as exc:
-            raise ConfigError(f"{where}: not JSON: {exc}") from exc
-        if not isinstance(row, dict):
-            raise ConfigError(f"{where}: a result must be an object")
+        row = _result_row(line, where)
         key = _run_key(row, cases, where)
         if key in seen:
-            raise ConfigError(f"{where}: duplicate run {key}")
+            message = f"{where}: duplicate run {key}"
+            raise ConfigError(message)
         seen.add(key)
         case_id, condition, trial = key
         result = _review(row, cases[case_id]["expected_finding"], where)
@@ -179,8 +226,9 @@ def wilson(successes: int, total: int) -> list[float] | None:
 def _per_case(rows: list[Payload]) -> dict[tuple[str, str], list[Payload]]:
     table: dict[tuple[str, str], list[Payload]] = {}
     for row in rows:
-        if row["grade"] is not None and row["grade"]["valid_review"]:
-            table.setdefault((row["case_id"], row["condition"]), []).append(row["grade"])
+        grade_result = row["grade"]
+        if grade_result and grade_result["valid_review"]:
+            table.setdefault((row["case_id"], row["condition"]), []).append(grade_result)
     return table
 
 
@@ -191,7 +239,7 @@ def _rate(grades: list[Payload] | None, key: str = "caught") -> float | None:
 
 
 def _arm(table: dict[tuple[str, str], list[Payload]], ids: list[str], condition: str) -> Payload:
-    grades = [g for i in ids for g in table.get((i, condition), [])]
+    grades = [g for i in ids for g in table.get((i, condition), ())]
     caught = sum(1 for g in grades if g["caught"])
     emitted = sum(g["findings"] for g in grades)
     rates = [r for r in (_rate(table.get((i, condition))) for i in ids) if r is not None]
@@ -217,27 +265,37 @@ def _delta(a: float | None, b: float | None) -> float | None:
 
 
 def _flipped(table: dict[tuple[str, str], list[Payload]], case_id: str, reference: str) -> bool:
-    """True when a byte-identical rerun of the reference arm disagrees with it on this case."""
     null = _rate(table.get((case_id, "null_control")))
     return null is not None and null != _rate(table.get((case_id, reference)))
+
+
+def _paired_rates(
+    table: dict[tuple[str, str], list[Payload]], ids: list[str], reference: str, other: str
+) -> list[tuple[str, float, float]]:
+    return [
+        (i, r, n)
+        for i in ids
+        if (r := _rate(table.get((i, reference)))) is not None
+        if (n := _rate(table.get((i, other)))) is not None
+    ]
 
 
 def null_disagreement(
     table: dict[tuple[str, str], list[Payload]], ids: list[str], reference: str
 ) -> Payload | None:
-    """How often a byte-identical rerun of the reference arm disagrees with it, over every case.
+    """Return how often a byte-identical rerun disagrees with the reference arm.
 
     `by_rate` counts cases whose catch rates differ; `by_majority` counts cases
-    whose majority vote (rate above 0.5) differs. None when no null control ran.
+    whose majority vote (rate above 0.5) differs.
+
+    Returns:
+        Disagreement fractions and case IDs, or None without paired runs.
     """
-    paired = [
-        (i, _rate(table.get((i, reference))), _rate(table.get((i, "null_control")))) for i in ids
-    ]
-    paired = [(i, r, n) for i, r, n in paired if r is not None and n is not None]
+    paired = _paired_rates(table, ids, reference, "null_control")
     if not paired:
         return None
     by_rate = [i for i, r, n in paired if r != n]
-    by_majority = [i for i, r, n in paired if (cast(float, r) > 0.5) != (cast(float, n) > 0.5)]
+    by_majority = [i for i, r, n in paired if (r > MAJORITY_THRESHOLD) != (n > MAJORITY_THRESHOLD)]
     return {
         "cases": len(paired),
         "by_rate": round(len(by_rate) / len(paired), 4),
@@ -252,9 +310,8 @@ def _split_report(
 ) -> Payload:
     ref, cand = _arm(table, ids, reference), _arm(table, ids, "with_skill")
     gains, regressions, noisy = [], [], []
-    for case_id in ids:
-        r, w = _rate(table.get((case_id, reference))), _rate(table.get((case_id, "with_skill")))
-        if r is None or w is None or r == w:
+    for case_id, r, w in _paired_rates(table, ids, reference, "with_skill"):
+        if r == w:
             continue
         if _flipped(table, case_id, reference):
             noisy.append(case_id)
@@ -276,7 +333,7 @@ def _split_report(
 def verdict(
     report: Payload, sel_ids: list[str], table: dict[tuple[str, str], list[Payload]], reference: str
 ) -> tuple[str, str]:
-    sel, train = report["sel"], report["train"]
+    sel = report["sel"]
     required = {"baseline", reference, "with_skill"}
     missing = [i for i in sel_ids if any(not table.get((i, arm)) for arm in required)]
     if missing:
@@ -288,14 +345,37 @@ def verdict(
         return "regression", f"the skill lost held-out catches: {', '.join(sel['regressions'])}"
     if report.get("capability_delta") is not None and report["capability_delta"] < 0:
         return "regression", "with_skill is below the no-skill baseline on sel"
-    if sel["reference"]["catch_rate"] == 1.0:
+    if sel["reference"]["catch_rate"] == 1:
         return "ceiling", "the reference arm already catches every held-out case"
-    train_delta, sel_delta = train["delta"], sel["delta"] or 0.0
-    if train_delta is not None and train_delta > 0 and (sel_delta <= 0 or not sel["gains"]):
+    return _transfer(report["train"]["delta"], sel)
+
+
+def _transfer(train_delta: float | None, sel: Payload) -> tuple[str, str]:
+    sel_delta = sel["delta"] or 0.0
+    if (train_delta or 0) > 0 and (sel_delta <= 0 or not sel["gains"]):
         return "memorized_overfit", "the skill lifts train but not the held-out bugs"
     if sel_delta > 0 and sel["gains"]:
         return "generalized", "the skill catches held-out bugs the reference misses"
     return "no_transfer", "the skill does not move the held-out catch rate"
+
+
+def _class_transfer(
+    frozen: Payload, table: dict[tuple[str, str], list[Payload]], reference: str
+) -> Payload:
+    train_classes = {
+        c["expected_finding"]["defect_class"] for c in frozen["cases"] if c["split"] == "train"
+    }
+    seen = [
+        c["id"]
+        for c in frozen["cases"]
+        if c["split"] == "sel" and c["expected_finding"]["defect_class"] in train_classes
+    ]
+    unseen = [i for i in frozen["splits"]["sel"] if i not in seen]
+    return {
+        "in_distribution_sel": _split_report(table, seen, reference)["delta"],
+        "unseen_class_sel": _split_report(table, unseen, reference)["delta"],
+        "unseen_class_cases": len(unseen),
+    }
 
 
 def score(
@@ -307,7 +387,8 @@ def score(
     require_min_corpus: bool,
 ) -> tuple[int, Payload]:
     if reference not in REFERENCES:
-        raise ConfigError(f"reference condition must be one of {', '.join(REFERENCES)}")
+        message = f"reference condition must be one of {', '.join(REFERENCES)}"
+        raise ConfigError(message)
     table = _per_case(rows)
     splits = frozen["splits"]
     report: Payload = {
@@ -322,20 +403,7 @@ def score(
         base = _arm(table, splits["sel"], "baseline")["catch_rate"]
         report["capability_delta"] = _delta(report["sel"]["with_skill"]["catch_rate"], base)
         report["update_delta"] = report["sel"]["delta"]
-    train_classes = {
-        c["expected_finding"]["defect_class"] for c in frozen["cases"] if c["split"] == "train"
-    }
-    seen = [
-        c["id"]
-        for c in frozen["cases"]
-        if c["split"] == "sel" and c["expected_finding"]["defect_class"] in train_classes
-    ]
-    unseen = [i for i in splits["sel"] if i not in seen]
-    report["class_transfer"] = {
-        "in_distribution_sel": _split_report(table, seen, reference)["delta"],
-        "unseen_class_sel": _split_report(table, unseen, reference)["delta"],
-        "unseen_class_cases": len(unseen),
-    }
+    report["class_transfer"] = _class_transfer(frozen, table, reference)
     name, why = verdict(report, splits["sel"], table, reference)
     warnings = []
     gap = _delta(report["train"]["delta"], report["sel"]["delta"])
@@ -382,17 +450,23 @@ def _majority(
     table: dict[tuple[str, str], list[Payload]], case_id: str, condition: str
 ) -> bool | str:
     rate = _rate(table.get((case_id, condition)))
-    return "UNVERIFIED" if rate is None else rate > 0.5
+    if rate is None:
+        return "UNVERIFIED"
+    return rate > MAJORITY_THRESHOLD
 
 
 def skillopt_files(frozen: Payload, rows: list[Payload], *, reference: str, skill: str) -> Payload:
-    """eval.json plus incumbent, candidate, and (when run) null results for `skillopt.py pair-gate`."""
+    """Prepare inputs for `skillopt.py pair-gate`.
+
+    Returns:
+        The manifest and each arm's majority results, keyed by filename.
+    """
     table = _per_case(rows)
     ids = [c["id"] for c in frozen["cases"]]
     manifest = {
         "skill": skill,
         "splits": frozen["splits"],
-        "exposed": list(frozen.get("exposed", [])),
+        "exposed": list(frozen.get("exposed", ())),
         "scorer": "nondeterministic",
         "tasks": {
             c["id"]: {

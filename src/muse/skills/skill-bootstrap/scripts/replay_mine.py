@@ -26,16 +26,24 @@ import fnmatch
 import hashlib
 import os
 import re
-import subprocess
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
+from operator import itemgetter
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, TypedDict
+
+import bootstrap_mine
+
+if TYPE_CHECKING:
+    from typing import Unpack
 
 GIT_TIMEOUT_S = 60
 FIELD_SEP = "\x00"
 DEFAULT_MAX_DIFF_CHARS = 110_000
 DEFAULT_MAX_COMMITS = 3000
 MAX_BLAME_RANGES = 200
+BLAME_HEADER_FIELDS = 3
+SHA_LENGTH = 40
+MERGE_PARENTS = 2
 
 # Documentation and data files are not what a code reviewer is asked to find a
 # defect in, and they dominate diff size. `--include-docs` keeps them.
@@ -62,27 +70,21 @@ SHA_REF = re.compile(
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@")
 
 Payload = dict[str, Any]
+JsonValue = str | int | float | None | list[Any] | Payload
+ConfigError = bootstrap_mine.ConfigError
+GitError = bootstrap_mine.GitError
 
 
-class ConfigError(Exception):
-    """Bad input: exit 2."""
+def require(condition: JsonValue, message: str) -> None:
+    if not condition:
+        raise ConfigError(message)
 
 
-class GitError(Exception):
-    """git is missing, failed, or timed out: exit 3."""
-
-
-# ---------------------------------------------------------------- git access
-
-
-def run_git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def run_git(repo: Path, *args: str) -> bootstrap_mine.GitResult:
     # A caller running in a hook can point git at a different repository.
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     env["GIT_NO_LAZY_FETCH"] = "1"
     base = [
-        "git",
-        "-C",
-        str(repo),
         "--no-replace-objects",
         "--literal-pathspecs",
         "-c",
@@ -109,42 +111,31 @@ def run_git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
             "--find-copies",
             *args[1:],
         )
-    try:
-        return subprocess.run(
-            [*base, *args],
-            env=env,
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-            timeout=GIT_TIMEOUT_S,
-        )
-    except FileNotFoundError as exc:
-        raise GitError("git is not installed or not on PATH") from exc
-    except OSError as exc:
-        raise GitError(f"cannot run git: {exc}") from exc
-    except subprocess.TimeoutExpired as exc:
-        raise GitError(f"git {' '.join(args[:3])} timed out after {GIT_TIMEOUT_S} s") from exc
+    return bootstrap_mine.run_git(repo, *base, *args, env=env, timeout=GIT_TIMEOUT_S)
 
 
 def git(repo: Path, *args: str) -> str:
     proc = run_git(repo, *args)
     if proc.returncode != 0:
-        raise GitError(f"git {' '.join(args[:3])} failed: {proc.stderr.strip()[:300]}")
-    return proc.stdout
+        message = f"git {' '.join(args[:3])} failed: {proc.stderr.strip()[:300]}"
+        raise GitError(message)
+    output: str = proc.stdout
+    return output
 
 
 def repo_root(path: Path) -> Path:
     if not path.is_dir():
-        raise ConfigError(f"repository path is not a directory: {path}")
+        message = f"repository path is not a directory: {path}"
+        raise ConfigError(message)
     proc = run_git(path, "rev-parse", "--show-toplevel")
     if proc.returncode != 0:
-        raise ConfigError(f"not a git repository: {path}")
+        message = f"not a git repository: {path}"
+        raise ConfigError(message)
     return Path(proc.stdout.strip()).resolve()
 
 
 def resolve_commit(repo: Path, ref: str) -> str | None:
-    """Full SHA of `ref` as a commit, or None when it does not name one."""
+    # Full SHA of `ref` as a commit, or None when it does not name one.
     if not ref or ref.startswith("-"):
         return None
     proc = run_git(repo, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
@@ -153,27 +144,25 @@ def resolve_commit(repo: Path, ref: str) -> str | None:
 
 def is_ancestor(repo: Path, older: str, newer: str) -> bool:
     proc = run_git(repo, "merge-base", "--is-ancestor", older, newer)
-    if proc.returncode not in (0, 1):
-        raise GitError(f"git merge-base failed: {proc.stderr.strip()[:300]}")
-    return proc.returncode == 0
+    if proc.returncode not in {0, 1}:
+        message = f"git merge-base failed: {proc.stderr.strip()[:300]}"
+        raise GitError(message)
+    ancestor: bool = proc.returncode == 0
+    return ancestor
 
 
 # ---------------------------------------------------------------- file filter
 
 
-def reviewable(names: Iterable[str], include_docs: bool, excludes: tuple[str, ...]) -> list[str]:
-    kept = []
-    for name in names:
-        if not name or ALWAYS_EXCLUDED.search(name):
-            continue
-        if not include_docs and DOC_PATHS.search(name):
-            continue
-        if any(
-            name.startswith(pattern) or fnmatch.fnmatchcase(name, pattern) for pattern in excludes
-        ):
-            continue
-        kept.append(name)
-    return kept
+def reviewable(names: Iterable[str], *, include_docs: bool, excludes: tuple[str, ...]) -> list[str]:
+    return [
+        name
+        for name in names
+        if name
+        and not ALWAYS_EXCLUDED.search(name)
+        and (include_docs or not DOC_PATHS.search(name))
+        and not any(name.startswith(p) or fnmatch.fnmatchcase(name, p) for p in excludes)
+    ]
 
 
 def changed_files(repo: Path, commit: str) -> list[str]:
@@ -196,8 +185,8 @@ def digest(text: str) -> str:
 
 
 def read_history(repo: Path, rev: str, max_commits: int) -> list[Payload]:
-    """First-parent commits newest first, each with sha, parents, date, subject, body."""
-    fmt = "%x00".join(("%H", "%P", "%ad", "%s", "%b"))
+    # First-parent commits newest first, each with sha, parents, date, subject, body.
+    fmt = "%H%x00%P%x00%ad%x00%s%x00%b"
     out = git(
         repo,
         "log",
@@ -211,9 +200,11 @@ def read_history(repo: Path, rev: str, max_commits: int) -> list[Payload]:
     commits = []
     fields = out.removesuffix(FIELD_SEP).split(FIELD_SEP) if out else []
     if len(fields) % 5:
-        raise GitError("malformed git history")
+        message = "malformed git history"
+        raise GitError(message)
     for i in range(0, len(fields), 5):
-        sha, parents, date, subject, body = fields[i : i + 5]
+        sha, parents, date = fields[i : i + 3]
+        subject, body = fields[i + 3 : i + 5]
         pr = SQUASH_SUFFIX.search(subject)
         commits.append(
             {
@@ -228,28 +219,37 @@ def read_history(repo: Path, rev: str, max_commits: int) -> list[Payload]:
     return commits
 
 
-def _pr_number(number: Any) -> bool:
-    return isinstance(number, int) and not isinstance(number, bool) and number > 0
+def positive_integer(value: JsonValue) -> bool:
+    match value:
+        case bool():
+            return False
+        case int():
+            return value > 0
+        case _:
+            return False
 
 
-def load_prs(raw: Any) -> dict[int, Payload]:
-    """Index an offline host export by pull request number."""
+def load_prs(raw: JsonValue) -> dict[int, Payload]:
     if raw is None:
         return {}
     items = raw.get("items") if isinstance(raw, Mapping) else raw
     if not isinstance(items, list):
-        raise ConfigError("--prs-json must be a list of pull requests or {'items': [...]}")
+        message = "--prs-json must be a list of pull requests or {'items': [...]}"
+        raise ConfigError(message)
     index: dict[int, Payload] = {}
     for position, item in enumerate(items):
-        if not isinstance(item, Mapping) or not _pr_number(item.get("number")):
-            raise ConfigError(f"--prs-json item {position} needs an integer number")
+        where = f"--prs-json item {position}"
+        require(
+            isinstance(item, Mapping) and positive_integer(item.get("number")),
+            f"{where} needs an integer number",
+        )
         for key in ("introduced_by", "labels"):
-            if key in item and not isinstance(item[key], list):
-                raise ConfigError(f"--prs-json item {position} {key} must be a list")
-        if item["number"] in index:
-            raise ConfigError(f"--prs-json item {position} has a duplicate number")
-        if not all(_pr_number(n) for n in item.get("introduced_by", [])):
-            raise ConfigError(f"--prs-json item {position} introduced_by needs positive PR numbers")
+            require(key not in item or isinstance(item[key], list), f"{where} {key} must be a list")
+        require(item["number"] not in index, f"{where} has a duplicate number")
+        require(
+            all(map(positive_integer, item.get("introduced_by", ()))),
+            f"{where} introduced_by needs positive PR numbers",
+        )
         index[item["number"]] = dict(item)
     return index
 
@@ -266,43 +266,39 @@ def pr_to_sha(commits: list[Payload], prs: Mapping[int, Payload]) -> dict[int, s
 # ---------------------------------------------------------------- link extraction
 
 
-def _labels(item: Mapping[str, Any] | None) -> set[str]:
-    if not item:
-        return set()
-    return {str(label).lower() for label in item.get("labels", [])}
+def _references(commit: Payload, item: Payload) -> Iterator[tuple[str, str, int, str]]:
+    message = f"{commit['subject']}\n{commit['body']}"
+    own = commit["pr"]
+    for match in EXPLICIT_LINK.finditer(message):
+        if int(match.group(1)) != own:
+            yield match.group(1), "pr", 1, match.group(0)
+    yield from ((m.group(1), "sha", 1, m.group(0)) for m in REVERT_LINE.finditer(message))
+    for number in item.get("introduced_by", ()):
+        if isinstance(number, int) and number != own:
+            yield str(number), "pr", 1, f"introduced_by #{number} in the host export"
+    labels = {str(label).lower() for label in item.get("labels", ())}
+    subject = commit["subject"]
+    if FIX_SUBJECT.match(subject) or labels & FIX_LABELS:
+        for match in PR_REF.finditer(message):
+            if int(match.group(1)) != own:
+                yield match.group(1), "pr", 2, subject
+        for match in SHA_REF.finditer(message):
+            if not commit["sha"].startswith(match.group(0)):
+                yield match.group(0), "sha", 2, subject
 
 
 def extract_links(commit: Payload, prs: Mapping[int, Payload]) -> list[Payload]:
-    """Raw links from one commit: {ref, kind, tier, evidence}. Refs are not resolved yet."""
-    message = f"{commit['subject']}\n{commit['body']}"
-    own = commit["pr"]
-    item = prs.get(own) if own is not None else None
+    # Keep the strongest evidence for each reference, in message order.
+    item = prs.get(commit["pr"]) or {}
     links: list[Payload] = []
     seen: set[tuple[str, str]] = set()
 
-    def add(ref: str, kind: str, tier: int, evidence: str) -> None:
-        if (kind, ref) in seen:
-            return
-        seen.add((kind, ref))
-        links.append({"ref": ref, "kind": kind, "tier": tier, "evidence": evidence.strip()[:200]})
-
-    for match in EXPLICIT_LINK.finditer(message):
-        if own is None or int(match.group(1)) != own:
-            add(match.group(1), "pr", 1, match.group(0))
-    for match in REVERT_LINE.finditer(message):
-        add(match.group(1), "sha", 1, match.group(0))
-    for number in (item or {}).get("introduced_by", []):
-        if isinstance(number, int) and number != own:
-            add(str(number), "pr", 1, f"introduced_by #{number} in the host export")
-    is_fix = bool(FIX_SUBJECT.match(commit["subject"])) or bool(_labels(item) & FIX_LABELS)
-    if is_fix:
-        line = commit["subject"]
-        for match in PR_REF.finditer(message):
-            if own is None or int(match.group(1)) != own:
-                add(match.group(1), "pr", 2, line)
-        for match in SHA_REF.finditer(message):
-            if not commit["sha"].startswith(match.group(0)):
-                add(match.group(0), "sha", 2, line)
+    for ref, kind, tier, evidence in _references(commit, item):
+        if (kind, ref) not in seen:
+            seen.add((kind, ref))
+            links.append(
+                {"ref": ref, "kind": kind, "tier": tier, "evidence": evidence.strip()[:200]}
+            )
     return links
 
 
@@ -310,7 +306,7 @@ def extract_links(commit: Payload, prs: Mapping[int, Payload]) -> list[Payload]:
 
 
 def removed_ranges(patch: str) -> dict[str, list[tuple[int, int]]]:
-    """Per file, the (start, count) line ranges a `-U0` patch removes or replaces in its parent."""
+    # Per file, the (start, count) line ranges a `-U0` patch removes or replaces in its parent.
     ranges: dict[str, list[tuple[int, int]]] = {}
     current: str | None = None
     for line in patch.splitlines():
@@ -319,23 +315,23 @@ def removed_ranges(patch: str) -> dict[str, list[tuple[int, int]]]:
             continue
         match = HUNK.match(line)
         if match and current is not None:
-            count = 1 if match.group(2) is None else int(match.group(2))
+            count = int(match.group(2) or 1)
             if count > 0:
                 ranges.setdefault(current, []).append((int(match.group(1)), count))
     return ranges
 
 
 def introducer_commits(repo: Path, introducer: str) -> set[str]:
-    """The commits a blame line may name: the introducer, or every commit a merge brought in."""
+    # The commits a blame line may name: the introducer, or every commit a merge brought in.
     parents = git(repo, "rev-list", "--parents", "-n1", introducer).split()[1:]
-    if len(parents) < 2:
+    if len(parents) < MERGE_PARENTS:
         return {introducer}
     brought = git(repo, "rev-list", f"{parents[0]}..{introducer}").split()
     return set(brought) | {introducer}
 
 
 def blame_overlap(repo: Path, introducer: str, fix: str, files: list[str]) -> list[Payload]:
-    """Lines in `fix^` that `fix` removes or replaces and that blame gives to `introducer`."""
+    # Lines in `fix^` that `fix` removes or replaces and that blame gives to `introducer`.
     if not files:
         return []
     owners = introducer_commits(repo, introducer)
@@ -353,8 +349,8 @@ def blame_overlap(repo: Path, introducer: str, fix: str, files: list[str]) -> li
             for parts in (
                 row.split() for row in proc.stdout.splitlines() if not row.startswith("\t")
             )
-            if len(parts) >= 3
-            and len(parts[0]) == 40
+            if len(parts) >= BLAME_HEADER_FIELDS
+            and len(parts[0]) == SHA_LENGTH
             and parts[0] in owners
             and parts[2].isascii()
             and parts[2].isdigit()
@@ -367,87 +363,94 @@ def blame_overlap(repo: Path, introducer: str, fix: str, files: list[str]) -> li
 # ---------------------------------------------------------------- mining
 
 
+def _introducers(
+    repo: Path, commit: Payload, links: list[Payload], by_pr: dict[int, str], funnel: dict[str, int]
+) -> Iterator[tuple[str, Payload]]:
+    seen: set[str] = set()
+    for link in links:
+        funnel["links_found"] += 1
+        ref = link["ref"]
+        sha = by_pr.get(int(ref)) if link["kind"] == "pr" else resolve_commit(repo, ref)
+        if sha is None:
+            funnel["unresolved_links"] += 1
+        elif sha == commit["sha"]:
+            funnel["self_links"] += 1
+        elif sha in seen:
+            funnel["duplicates"] += 1
+        else:
+            seen.add(sha)
+            if is_ancestor(repo, sha, commit["parents"][0]):
+                yield sha, link
+            else:
+                funnel["non_ancestor"] += 1
+
+
+class MineOptions(TypedDict, total=False):
+    max_commits: int
+    max_diff_chars: int
+    include_docs: bool
+    excludes: tuple[str, ...]
+
+
 def mine(
-    repo: Path,
-    rev: str,
-    *,
-    prs: Mapping[int, Payload],
-    max_commits: int = DEFAULT_MAX_COMMITS,
-    max_diff_chars: int = DEFAULT_MAX_DIFF_CHARS,
-    include_docs: bool = False,
-    excludes: tuple[str, ...] = (),
+    repo: Path, rev: str, *, prs: Mapping[int, Payload], **options: Unpack[MineOptions]
 ) -> Payload:
-    """Return {candidates, examined} for every blame-confirmed pair reachable from `rev`."""
+    max_commits = options.get("max_commits", DEFAULT_MAX_COMMITS)
     commits = read_history(repo, rev, max_commits)
     by_pr = pr_to_sha(commits, prs)
     by_sha = {c["sha"]: c for c in commits}
-    funnel = dict.fromkeys(
-        (
-            "links_found",
-            "unresolved_links",
-            "self_links",
-            "non_ancestor",
-            "no_shared_reviewable_file",
-            "no_blame_overlap",
-            "over_size_cap",
-            "duplicates",
-        ),
-        0,
-    )
+    funnel = {
+        "links_found": 0,
+        "unresolved_links": 0,
+        "self_links": 0,
+        "non_ancestor": 0,
+        "no_shared_reviewable_file": 0,
+        "no_blame_overlap": 0,
+        "over_size_cap": 0,
+        "duplicates": 0,
+    }
+
+    def files(sha: str) -> list[str]:
+        return reviewable(
+            changed_files(repo, sha),
+            include_docs=options.get("include_docs", False),
+            excludes=options.get("excludes", ()),
+        )
+
     candidates: list[Payload] = []
-    seen: set[tuple[str, str]] = set()
     fix_commits = 0
     for commit in commits:
         links = extract_links(commit, prs)
         if not links:
             continue
         fix_commits += 1
-        fix = commit["sha"]
         if not commit["parents"]:
             continue
-        fix_files: list[str] | None = None
-        for link in links:
-            funnel["links_found"] += 1
-            introducer = (
-                by_pr.get(int(link["ref"]))
-                if link["kind"] == "pr"
-                else resolve_commit(repo, link["ref"])
-            )
-            if introducer is None:
-                funnel["unresolved_links"] += 1
-                continue
-            if introducer == fix:
-                funnel["self_links"] += 1
-                continue
-            if (introducer, fix) in seen:
-                funnel["duplicates"] += 1
-                continue
-            seen.add((introducer, fix))
-            if not is_ancestor(repo, introducer, commit["parents"][0]):
-                funnel["non_ancestor"] += 1
-                continue
-            if fix_files is None:
-                fix_files = reviewable(changed_files(repo, fix), include_docs, excludes)
-            intro_files = reviewable(changed_files(repo, introducer), include_docs, excludes)
-            shared = sorted(set(fix_files) & set(intro_files))
+        resolved = list(_introducers(repo, commit, links, by_pr, funnel))
+        if not resolved:
+            continue
+        fix_files = files(commit["sha"])
+        for introducer, link in resolved:
+            intro_files = files(introducer)
+            shared = sorted(set(fix_files).intersection(intro_files))
             if not shared:
                 funnel["no_shared_reviewable_file"] += 1
                 continue
-            hits = blame_overlap(repo, introducer, fix, shared)
+            hits = blame_overlap(repo, introducer, commit["sha"], shared)
             if not hits:
                 funnel["no_blame_overlap"] += 1
                 continue
             patch = commit_patch(repo, introducer, intro_files)
-            if len(patch) > max_diff_chars:
+            if len(patch) > options.get("max_diff_chars", DEFAULT_MAX_DIFF_CHARS):
                 funnel["over_size_cap"] += 1
                 continue
-            intro = by_sha.get(introducer, {})
+            intro = by_sha.get(introducer) or {}
             candidates.append(
                 {
                     "introducer": introducer,
                     "introducer_pr": intro.get("pr"),
                     "introducer_subject": intro.get("subject"),
-                    "fix": fix,
+                    "fix": commit["sha"],
                     "fix_pr": commit["pr"],
                     "fix_subject": commit["subject"],
                     "fix_date": commit["date"],
@@ -459,7 +462,7 @@ def mine(
                     "diff_sha256": digest(patch),
                 }
             )
-    candidates.sort(key=lambda c: (c["link_tier"], c["fix_date"], c["fix"], c["introducer"]))
+    candidates.sort(key=itemgetter("link_tier", "fix_date", "fix", "introducer"))
     return {
         "candidates": candidates,
         "examined": {

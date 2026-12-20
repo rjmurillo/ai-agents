@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import subprocess
 import sys
 from collections.abc import Callable
+from importlib import import_module
 from pathlib import Path
 
 import pytest
@@ -26,35 +26,22 @@ try:
     import bootstrap_adr  # noqa: F401
     import bootstrap_boundary  # noqa: F401
     import bootstrap_helpers  # noqa: F401
-    import bootstrap_replay  # noqa: F401
     import bootstrap_review  # noqa: F401
     import bootstrap_sweep  # noqa: F401
     import bootstrap_sweep_import  # noqa: F401
     import draft_helpers  # noqa: F401
     import reason_helpers  # noqa: F401
-    import replay_helpers  # noqa: F401
-    import replay_mine  # noqa: F401
-    import replay_score  # noqa: F401
-    import replay_snapshot  # noqa: F401
-    import replay_split  # noqa: F401
     import replies_helpers  # noqa: F401
     import review_clusters  # noqa: F401
     import sweep_helpers
+    from replay.replay_helpers import git as _run_git
+
+    import_module("bootstrap_replay")
+    import_module("bootstrap_forms")
+    import_module("bootstrap_mine")
 finally:
     for _path in _IMPORT_PATHS:
         sys.path.remove(_path)
-
-
-def _run_git(repo: Path, *args: str) -> str:
-    """Run git in `repo` and return stdout, failing the test on a non-zero exit."""
-    proc = subprocess.run(
-        ["git", "-C", str(repo), *args],
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        check=True,
-    )
-    return proc.stdout
 
 
 def init_repo(path: Path) -> Path:

@@ -6,18 +6,24 @@ import copy
 import hashlib
 import sys
 from datetime import date, timedelta
+from importlib import import_module
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 import replay_split as rs
 
-SKILLOPT_SCRIPTS = Path(__file__).resolve().parents[3] / ".claude/skills/skillopt/scripts"
+from tests.require_support import require, require_equal
+
+from .replay_helpers import commit, git, new_repo, planted_history
+
+if TYPE_CHECKING:
+    from bootstrap_mine import Payload
+
+SKILLOPT_SCRIPTS = Path(__file__).resolve().parents[4] / ".claude/skills/skillopt/scripts"
 
 
-def _case(
-    case_id: str, klass: str, day: int, intro: str | None = None, path: str = ""
-) -> dict[str, Any]:
+def _case(case_id: str, klass: str, day: int, intro: str | None = None, path: str = "") -> Payload:
     return {
         "id": case_id,
         "introducer": {
@@ -37,21 +43,22 @@ def _case(
     }
 
 
-def _corpus(sizes: dict[str, int]) -> list[dict[str, Any]]:
+def _corpus(sizes: dict[str, int], *, cluster_size: int = 0) -> list[Payload]:
     cases, n = [], 0
     for klass, count in sizes.items():
         for _ in range(count):
             n += 1
-            cases.append(_case(f"RP{n:02d}", klass, day=n * 20))
+            intro = "7" * 40 if n <= cluster_size else None
+            cases.append(_case(f"RP{n:02d}", klass, day=n * 20, intro=intro))
     return cases
 
 
 # ---------------------------------------------------------------- ratio and identity
 
 
-@pytest.mark.parametrize("value, text", [("1/3", "1/3"), ("0.5", "1/2"), (0.25, "1/4")])
-def test_canonical_ratio(value: object, text: str) -> None:
-    assert rs.canonical_ratio(value) == text
+@pytest.mark.parametrize(("value", "text"), [("1/3", "1/3"), ("0.5", "1/2"), (0.25, "1/4")])
+def test_canonical_ratio(value: str | float, text: str) -> None:
+    require_equal(rs.canonical_ratio(value), text)
 
 
 @pytest.mark.parametrize("value", ["0", "1", "x", "1/0", "-0.2"])
@@ -63,16 +70,16 @@ def test_canonical_ratio_rejects_out_of_range(value: str) -> None:
 def test_split_fingerprint_matches_skillopt_for_a_decimal_ratio() -> None:
     sys.path.insert(0, str(SKILLOPT_SCRIPTS))
     try:
-        import _skillopt_plugin_gate as gate
+        gate = import_module("_skillopt_plugin_gate")
     finally:
         sys.path.remove(str(SKILLOPT_SCRIPTS))
     ids = ["b", "a", "c"]
     ours = rs.split_fingerprint(ids, seed="s", sel_ratio=rs.canonical_ratio("0.5"))
-    assert ours == gate.split_fingerprint(ids, seed="s", sel_ratio="0.5")
+    require_equal(ours, gate.split_fingerprint(ids, seed="s", sel_ratio="0.5"))
 
 
 @pytest.mark.parametrize(
-    "count, mode",
+    ("count", "mode"),
     [
         (5, "not_run"),
         (6, "advisory_insufficient_corpus"),
@@ -81,14 +88,14 @@ def test_split_fingerprint_matches_skillopt_for_a_decimal_ratio() -> None:
     ],
 )
 def test_corpus_mode_boundaries(count: int, mode: str) -> None:
-    assert rs.corpus_mode(count) == mode
+    require_equal(rs.corpus_mode(count), mode)
 
 
 # ---------------------------------------------------------------- vetted input
 
 
-def _vetted(**overrides: object) -> dict[str, Any]:
-    pair: dict[str, Any] = {
+def _vetted(**overrides: str | list[str]) -> Payload:
+    pair: Payload = {
         "introducer": "a" * 40,
         "fix": "b" * 40,
         "defect_class": "logic-error",
@@ -101,7 +108,8 @@ def _vetted(**overrides: object) -> dict[str, Any]:
 
 def test_validate_vetted_assigns_ids() -> None:
     selection, pairs = rs.validate_vetted(_vetted())
-    assert selection == {"rule": "r"} and pairs[0]["id"] == "RP01"
+    require_equal(selection, {"rule": "r"})
+    require_equal(pairs[0]["id"], "RP01")
 
 
 @pytest.mark.parametrize(
@@ -121,7 +129,7 @@ def test_validate_vetted_assigns_ids() -> None:
         {"defect_files": ["path\ninside.py"]},
     ],
 )
-def test_validate_vetted_rejects_bad_pairs(overrides: dict[str, Any]) -> None:
+def test_validate_vetted_rejects_bad_pairs(overrides: Payload) -> None:
     with pytest.raises(rs.ConfigError):
         rs.validate_vetted(_vetted(**overrides))
 
@@ -136,7 +144,7 @@ def test_validate_vetted_rejects_bad_pairs(overrides: dict[str, Any]) -> None:
         {"schema": rs.VETTED_SCHEMA, "selection": {"rule": "r"}, "pairs": ["x"]},
     ],
 )
-def test_validate_vetted_rejects_bad_shapes(raw: object) -> None:
+def test_validate_vetted_rejects_bad_shapes(raw: Payload | list[Payload]) -> None:
     with pytest.raises(rs.ConfigError):
         rs.validate_vetted(raw)
 
@@ -160,7 +168,7 @@ def test_cases_sharing_an_introducer_or_a_spot_cluster_together() -> None:
         _case("RP05", "logic-error", 260, path="src/same.py"),
     ]
     groups = [[c["id"] for c in g] for g in rs.clusters(cases)]
-    assert groups == [["RP01", "RP02"], ["RP03", "RP04"], ["RP05"]]
+    require_equal(groups, [["RP01", "RP02"], ["RP03", "RP04"], ["RP05"]])
 
 
 def test_stratified_split_hits_the_target_and_keeps_train_in_each_class() -> None:
@@ -177,12 +185,12 @@ def test_stratified_split_hits_the_target_and_keeps_train_in_each_class() -> Non
         }
     )
     sel = rs.split(cases, seed="s", ratio="1/3", strategy="stratified")
-    assert len(sel) == 11
+    require_equal(len(sel), 11)
     for klass in ("logic-error", "edge-case", "test-defect", "error-handling"):
         members = {c["id"] for c in cases if c["expected_finding"]["defect_class"] == klass}
-        assert members - sel, klass
-    assert sel == rs.split(cases, seed="s", ratio="1/3", strategy="stratified")
-    assert sel != rs.split(cases, seed="other", ratio="1/3", strategy="stratified")
+        require(members - sel, str(klass))
+    require_equal(sel, rs.split(cases, seed="s", ratio="1/3", strategy="stratified"))
+    require(sel != rs.split(cases, seed="other", ratio="1/3", strategy="stratified"))
 
 
 def test_a_singleton_class_stays_in_train_unless_the_target_needs_it() -> None:
@@ -191,22 +199,21 @@ def test_a_singleton_class_stays_in_train_unless_the_target_needs_it() -> None:
     singleton = next(
         c["id"] for c in cases if c["expected_finding"]["defect_class"] != "logic-error"
     )
-    assert singleton not in sel and len(sel) == 2
+    require(singleton not in sel)
+    require_equal(len(sel), 2)
 
 
 def test_a_cluster_never_straddles_the_split() -> None:
-    cases = _corpus({"logic-error": 20})
-    for c in cases[:4]:
-        c["introducer"]["sha"] = "9" * 40
+    cases = _corpus({"logic-error": 20}, cluster_size=4)
     sel = rs.split(cases, seed="s", ratio="1/3", strategy="stratified")
     group = {c["id"] for c in cases[:4]}
-    assert group <= sel or not (group & sel)
+    require(group <= sel or not (group & sel))
 
 
 def test_temporal_split_holds_out_the_newest_fixes() -> None:
     cases = _corpus({"logic-error": 9})
     sel = rs.split(cases, seed="s", ratio="1/3", strategy="temporal")
-    assert sel == {"RP07", "RP08", "RP09"}
+    require_equal(sel, {"RP07", "RP08", "RP09"})
 
 
 def test_split_rejects_an_unknown_strategy() -> None:
@@ -217,8 +224,8 @@ def test_split_rejects_an_unknown_strategy() -> None:
 # ---------------------------------------------------------------- frozen records
 
 
-def _record(count: int = 21) -> dict[str, Any]:
-    record: dict[str, Any] = rs.frozen_record(
+def _record(count: int = 21) -> Payload:
+    record: Payload = rs.frozen_record(
         _corpus({"logic-error": count}),
         {"rule": "r"},
         seed="s",
@@ -233,14 +240,14 @@ def _record(count: int = 21) -> dict[str, Any]:
 def test_train_view_strips_every_held_out_body() -> None:
     record = _record()
     view = rs.train_view(record)
-    assert {c["id"] for c in view["cases"]} == set(record["splits"]["train"])
-    assert view["splits"]["sel"] == record["splits"]["sel"]
-    assert all(c["split"] == "train" for c in view["cases"])
+    require_equal({c["id"] for c in view["cases"]}, set(record["splits"]["train"]))
+    require_equal(view["splits"]["sel"], record["splits"]["sel"])
+    require(all(c["split"] == "train" for c in view["cases"]))
 
 
 def test_load_frozen_accepts_an_untouched_record() -> None:
     record = _record()
-    assert rs.load_frozen(record, "f")["corpus_mode"] == "gated"
+    require_equal(rs.load_frozen(record, "f")["corpus_mode"], "gated")
 
 
 @pytest.mark.parametrize("tamper", ["case", "split", "seed", "exposed", "exposed_type", "schema"])
@@ -248,7 +255,8 @@ def test_load_frozen_refuses_edits_and_exposed_held_out_cases(tamper: str) -> No
     record = copy.deepcopy(_record())
     sel_id = record["splits"]["sel"][0]
     if tamper == "case":
-        record["cases"][0]["expected_finding"]["defect_class"] = "security"
+        first = record["cases"][0]
+        first["expected_finding"]["defect_class"] = "security"
     elif tamper == "split":
         record["splits"]["train"].append(sel_id)
     elif tamper == "seed":
@@ -266,7 +274,7 @@ def test_load_frozen_refuses_edits_and_exposed_held_out_cases(tamper: str) -> No
 def test_an_exposed_train_case_is_allowed() -> None:
     record = _record()
     record["exposed"] = [record["splits"]["train"][0]]
-    assert rs.load_frozen(record, "f")
+    require(rs.load_frozen(record, "f"))
 
 
 # ---------------------------------------------------------------- prompts and leaks
@@ -275,8 +283,10 @@ def test_an_exposed_train_case_is_allowed() -> None:
 def test_build_prompt_adds_the_skill_only_when_given() -> None:
     plain = rs.build_prompt({"subject": "feat x"}, "+a\n", "", "SYS")
     skilled = rs.build_prompt({"subject": "feat x"}, "+a\n", "RULE", "SYS")
-    assert plain["system"] == "SYS" and "RULE" in skilled["system"]
-    assert "FINDING: <path>:<line>" in plain["user"] and "feat x" in plain["user"]
+    require_equal(plain["system"], "SYS")
+    require("RULE" in skilled["system"])
+    require("FINDING: <path>:<line>" in plain["user"])
+    require("feat x" in plain["user"])
 
 
 def test_leak_reasons_cover_each_vector() -> None:
@@ -284,23 +294,26 @@ def test_leak_reasons_cover_each_vector() -> None:
     case["expected_finding"]["fix_sha"] = "abcdef1234" + "0" * 30
     fix_patch = "+++ b/x.py\n+" + "return compute_the_right_value(argument, other_argument)\n"
     clean = rs.leak_reasons("nothing here", case, fix_patch, "")
-    assert clean == []
+    require_equal(clean, [])
     prompt = (
         "abcdef1 fix RP01 defect in RP01 return compute_the_right_value(argument, other_argument)"
     )
     reasons = rs.leak_reasons(prompt, case, fix_patch, "")
-    assert {r.split(" ")[0] + " " + r.split(" ")[1] for r in reasons} == {
-        "fix sha",
-        "fix subject",
-        "defect summary",
-        "fix line",
-    }
+    require_equal(
+        {r.split(" ")[0] + " " + r.split(" ")[1] for r in reasons},
+        {
+            "fix sha",
+            "fix subject",
+            "defect summary",
+            "fix line",
+        },
+    )
 
 
 def test_a_fix_line_already_in_the_introducer_diff_is_not_a_leak() -> None:
     case = _case("RP01", "logic-error", 1)
     line = "value = something_long_enough_to_count_as_a_line_of_code()"
-    assert rs.leak_reasons(line, case, f"+{line}\n", f"-{line}\n") == []
+    require_equal(rs.leak_reasons(line, case, f"+{line}\n", f"-{line}\n"), [])
 
 
 def test_validate_vetted_rejects_duplicate_pair_under_different_id() -> None:
@@ -315,7 +328,7 @@ def test_pairs_sharing_a_fix_or_reusing_one_as_introducer_move_together() -> Non
     fix = cases[0]["expected_finding"]["fix_sha"]
     cases[1]["expected_finding"]["fix_sha"] = fix
     cases[2]["introducer"]["sha"] = fix
-    assert rs.clusters(cases) == [cases]
+    require_equal(rs.clusters(cases), [cases])
 
 
 @pytest.mark.parametrize("field", ["corpus_mode", "split_strategy", "exposed", "splits"])
@@ -327,7 +340,7 @@ def test_load_frozen_rejects_invalid_metadata(field: str) -> None:
 
 
 @pytest.mark.parametrize("relabel", [False, True])
-def test_load_frozen_refuses_reassignment_even_if_labels_and_digest_match(relabel: bool) -> None:
+def test_load_frozen_refuses_reassignment_even_if_labels_and_digest_match(*, relabel: bool) -> None:
     record = _record()
     train, sel = record["splits"]["train"], record["splits"]["sel"]
     train[0], sel[0] = sel[0], train[0]
@@ -335,7 +348,7 @@ def test_load_frozen_refuses_reassignment_even_if_labels_and_digest_match(relabe
     sel.sort()
     if relabel:
         for case in record["cases"]:
-            case["split"] = "train" if case["id"] in train else "sel"
+            case.update(split="train" if case["id"] in train else "sel")
         record["cases_sha256"] = rs.cases_digest(record["cases"])
     with pytest.raises(rs.ConfigError):
         rs.load_frozen(record, "f")
@@ -362,9 +375,7 @@ def test_load_frozen_checks_case_structure_even_with_fresh_digest(fault: str) ->
 
 @pytest.mark.parametrize("size", [6, 20])
 def test_one_indivisible_cluster_cannot_create_a_heldout_split(size: int) -> None:
-    cases = _corpus({"logic-error": size})
-    for c in cases:
-        c["introducer"]["sha"] = "7" * 40
+    cases = _corpus({"logic-error": size}, cluster_size=size)
     with pytest.raises(rs.ConfigError):
         rs.frozen_record(
             cases,
@@ -378,8 +389,6 @@ def test_one_indivisible_cluster_cannot_create_a_heldout_split(size: int) -> Non
 
 
 def test_freeze_checks_ancestry_for_vetted_pairs(tmp_path: Path) -> None:
-    from replay_helpers import new_repo, planted_history
-
     repo = new_repo(tmp_path / "repo")
     pair = planted_history(repo, 1)[0]
     vetted = _vetted(
@@ -392,21 +401,17 @@ def test_freeze_checks_ancestry_for_vetted_pairs(tmp_path: Path) -> None:
 def test_hex_leaks_include_uppercase_prefixes() -> None:
     case = _case("RP01", "logic-error", 1)
     case["expected_finding"]["fix_sha"] = "abcdef1234" + "0" * 30
-    assert rs.leak_reasons("ABCDEF1", case, "", "")
+    require(rs.leak_reasons("ABCDEF1", case, "", ""))
 
 
 def test_default_holdout_requires_seven_cases_but_custom_ratio_is_supported() -> None:
-    cases = _corpus({"logic-error": 20})
-    for c in cases[:14]:
-        c["introducer"]["sha"] = "7" * 40
+    cases = _corpus({"logic-error": 20}, cluster_size=14)
     with pytest.raises(rs.ConfigError, match="at least 7"):
         rs.split(cases, seed="seed", ratio="1/3", strategy="temporal")
-    assert len(rs.split(cases, seed="seed", ratio="1/4", strategy="temporal")) == 5
+    require_equal(len(rs.split(cases, seed="seed", ratio="1/4", strategy="temporal")), 5)
 
 
 def test_freeze_rejects_an_introducer_merged_by_the_fix(tmp_path: Path) -> None:
-    from replay_helpers import commit, git, new_repo
-
     repo = new_repo(tmp_path / "repo")
     git(repo, "checkout", "-q", "-b", "topic")
     intro = commit(repo, {"a.py": "A = 1\n"}, "feat: add")
@@ -419,17 +424,16 @@ def test_freeze_rejects_an_introducer_merged_by_the_fix(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("blame", [{}, [{"file": "src/RP01.py", "lines": [True]}]])
-def test_load_frozen_rejects_malformed_blame(blame: object) -> None:
+def test_load_frozen_rejects_malformed_blame(blame: Payload | list[Payload]) -> None:
     record = _record()
-    record["cases"][0]["expected_finding"]["blame_lines"] = blame
+    first = record["cases"][0]
+    first["expected_finding"]["blame_lines"] = blame
     record["cases_sha256"] = rs.cases_digest(record["cases"])
     with pytest.raises(rs.ConfigError, match="blame"):
         rs.load_frozen(record, "f")
 
 
 def test_freeze_respects_mining_globs_and_prefixes(tmp_path: Path) -> None:
-    from replay_helpers import commit, new_repo
-
     repo = new_repo(tmp_path / "repo")
     intro = commit(repo, {"app.py": "bad", "gen/app.py": "copy", "a.generated.py": "copy"}, "intro")
     fix = commit(repo, {"app.py": "good"}, "fix")
@@ -437,4 +441,4 @@ def test_freeze_respects_mining_globs_and_prefixes(tmp_path: Path) -> None:
     case = rs.enrich(
         repo, pair, include_docs=False, max_diff_chars=9999, excludes=("gen/", "*.generated.py")
     )
-    assert case["introducer"]["files_reviewed"] == ["app.py"]
+    require_equal(case["introducer"]["files_reviewed"], ["app.py"])

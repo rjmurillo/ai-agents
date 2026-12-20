@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 import replay_aggregate as aggregate
 import replay_score
 import replay_split
 
-Payload = dict[str, Any]
+from tests.require_support import require, require_equal
+
+if TYPE_CHECKING:
+    from bootstrap_mine import Payload
+
 HIT = "FINDING: src/x.py:3 | edge-case | misses empty input"
 MISS = "NO FINDINGS"
 NEAR = "FINDING: src/x.py:2 | test-defect | missing coverage"
@@ -30,7 +34,7 @@ def _record(n_train: int = 14, n_sel: int = 7) -> Payload:
 
 
 def _runs(frozen: Payload, *, update: bool = False) -> list[Payload]:
-    rows = []
+    rows: list[Payload] = []
     for case in frozen["cases"]:
         arms = ["baseline", "with_skill"]
         if update:
@@ -39,16 +43,20 @@ def _runs(frozen: Payload, *, update: bool = False) -> list[Payload]:
         if held_out:
             arms.append("null_control")
         for arm in arms:
-            for trial in range(7 if held_out else 1):
-                rows.append(
-                    {
-                        "case_id": case["id"],
-                        "condition": arm,
-                        "trial": trial,
-                        "grade": replay_score.grade(HIT if arm == "with_skill" else MISS, EXPECTED),
-                    }
-                )
+            rows.extend(
+                {
+                    "case_id": case["id"],
+                    "condition": arm,
+                    "trial": trial,
+                    "grade": replay_score.grade(HIT if arm == "with_skill" else MISS, EXPECTED),
+                }
+                for trial in range(7 if held_out else 1)
+            )
     return rows
+
+
+def _grade(row: Payload, output: str) -> None:
+    row["grade"] = replay_score.grade(output, EXPECTED)
 
 
 def _score(frozen: Payload, rows: list[Payload], *, update: bool = False) -> tuple[int, Payload]:
@@ -65,12 +73,13 @@ def _score(frozen: Payload, rows: list[Payload], *, update: bool = False) -> tup
 def test_complete_win_keeps_per_case_diagnostics() -> None:
     frozen = _record()
     code, report = _score(frozen, _runs(frozen))
-    assert (code, report["verdict"]) == (0, "generalized")
-    assert report["sel"]["with_skill"]["trials"] == 49
-    assert report["train"]["reference"]["trials"] == 14
-    assert report["aggregate"]["null_as_candidate"]["verdict"] == "no_transfer"
-    assert report["aggregate"]["with_skill"]["floor"] == pytest.approx(1 / 7, abs=1e-4)
-    assert report["aggregate"]["file_hit"]["with_skill"]["verdict"] == "accept"
+    require_equal((code, report["verdict"]), (0, "generalized"))
+    require_equal(report["sel"]["with_skill"]["trials"], 49)
+    require_equal(report["train"]["reference"]["trials"], 14)
+    require_equal(report["aggregate"]["null_as_candidate"]["verdict"], "no_transfer")
+    require_equal(report["aggregate"]["with_skill"]["floor"], pytest.approx(1 / 7, abs=1e-4))
+    file_hit = report["aggregate"]["file_hit"]
+    require_equal(file_hit["with_skill"]["verdict"], "accept")
 
 
 @pytest.mark.parametrize(
@@ -96,15 +105,16 @@ def test_incomplete_or_bad_trials_cannot_pass(fault: str) -> None:
     else:
         rows[0]["grade"] = replay_score.grade("not a review", EXPECTED)
     code, report = _score(frozen, rows)
-    assert (code, report["verdict"]) == (1, "incomplete")
+    require_equal((code, report["verdict"]), (1, "incomplete"))
 
 
 @pytest.mark.parametrize("size", [5, 12, 13])
 def test_a_short_corpus_never_passes_aggregate(size: int) -> None:
     frozen = _record(size, 6)
     code, report = _score(frozen, _runs(frozen))
-    assert code == 1 and report["verdict"] == "inconclusive"
-    assert "below_min_corpus" in report["warnings"]
+    require_equal(code, 1)
+    require_equal(report["verdict"], "inconclusive")
+    require("below_min_corpus" in report["warnings"])
 
 
 def test_only_training_improves_when_candidate_finds_file_but_gets_class_wrong() -> None:
@@ -112,11 +122,12 @@ def test_only_training_improves_when_candidate_finds_file_but_gets_class_wrong()
     rows = _runs(frozen)
     for row in rows:
         if row["case_id"].startswith("S") and row["condition"] == "with_skill":
-            row["grade"] = replay_score.grade(NEAR, EXPECTED)
+            _grade(row, NEAR)
     code, report = _score(frozen, rows)
-    assert (code, report["verdict"]) == (1, "memorized_overfit")
-    assert report["aggregate"]["file_hit"]["with_skill"]["delta"] == 1
-    assert report["aggregate"]["with_skill"]["delta"] == 0
+    require_equal((code, report["verdict"]), (1, "memorized_overfit"))
+    file_hit = report["aggregate"]["file_hit"]
+    require_equal(file_hit["with_skill"]["delta"], 1)
+    require_equal(report["aggregate"]["with_skill"]["delta"], 0)
 
 
 def test_control_that_would_win_invalidates_a_win() -> None:
@@ -124,10 +135,10 @@ def test_control_that_would_win_invalidates_a_win() -> None:
     rows = _runs(frozen)
     for row in rows:
         if row["condition"] == "null_control":
-            row["grade"] = replay_score.grade(HIT, EXPECTED)
+            _grade(row, HIT)
     code, report = _score(frozen, rows)
-    assert (code, report["verdict"]) == (1, "inconclusive")
-    assert report["aggregate"]["null_as_candidate"]["verdict"] == "accept"
+    require_equal((code, report["verdict"]), (1, "inconclusive"))
+    require_equal(report["aggregate"]["null_as_candidate"]["verdict"], "accept")
 
 
 def test_spam_cannot_inflate_catch_rate() -> None:
@@ -135,9 +146,10 @@ def test_spam_cannot_inflate_catch_rate() -> None:
     rows = _runs(frozen)
     for row in rows:
         if row["condition"] == "with_skill":
-            row["grade"] = replay_score.grade("\n".join([HIT] * 6), EXPECTED)
+            _grade(row, "\n".join([HIT] * 6))
     code, report = _score(frozen, rows)
-    assert code == 1 and "spam_warning" in report["warnings"]
+    require_equal(code, 1)
+    require("spam_warning" in report["warnings"])
 
 
 @pytest.mark.parametrize("fault", ["none", "missing", "tie", "flip", "flat"])
@@ -148,18 +160,18 @@ def test_update_needs_no_skill_and_incumbent_comparisons(fault: str) -> None:
         rows.pop(0)
     for row in rows:
         if fault == "tie" and row["condition"] == "baseline":
-            row["grade"] = replay_score.grade(HIT, EXPECTED)
+            _grade(row, HIT)
         if fault == "flip" and row["case_id"] == "S0":
-            row["grade"] = replay_score.grade(
-                HIT if row["condition"] == "baseline" else MISS, EXPECTED
-            )
-        if fault == "flat" and row["condition"] in ("current_skill", "null_control"):
-            row["grade"] = replay_score.grade(HIT, EXPECTED)
+            _grade(row, HIT if row["condition"] == "baseline" else MISS)
+        if fault == "flat" and row["condition"] in {"current_skill", "null_control"}:
+            _grade(row, HIT)
     code, report = _score(frozen, rows, update=True)
     if fault == "none":
-        assert code == 0 and report["capability_delta"] == report["update_delta"] == 1
+        require_equal(code, 0)
+        require(report["capability_delta"] == report["update_delta"] == 1)
     else:
-        assert code == 1 and report["verdict"] != "generalized"
+        require_equal(code, 1)
+        require(report["verdict"] != "generalized")
 
 
 @pytest.mark.parametrize(
@@ -175,24 +187,24 @@ def test_update_needs_no_skill_and_incumbent_comparisons(fault: str) -> None:
     ],
 )
 def test_t_critical_values(df: int, expected: float) -> None:
-    assert aggregate._critical(df) == pytest.approx(expected)
+    require_equal(aggregate.critical_value(df), pytest.approx(expected))
 
 
 def test_rate_floor_uses_the_sample_standard_deviation_of_paired_differences() -> None:
     base = {f"C{i}": 0.0 for i in range(7)}
     null = {**base, "C1": 1.0}
     result = aggregate.gate(base, null, null)
-    assert result["floor"] == pytest.approx(2.4469 / 7, abs=1e-4)
-    assert result["verdict"] == "no_transfer"
+    require_equal(result["floor"], pytest.approx(2.4469 / 7, abs=1e-4))
+    require_equal(result["verdict"], "no_transfer")
 
 
 @pytest.mark.parametrize(("a", "b"), [([1, 1, 2, 3], [7, 7, 0, 0]), ([1, 5, 5, 5], [6, 0, 0, 3])])
 def test_floor_ties_are_not_directional(a: list[int], b: list[int]) -> None:
-    base = {f"C{i}": value / 7 for i, value in enumerate(a + [0] * 7)}
-    cand = {f"C{i}": value / 7 for i, value in enumerate(b + [0] * 7)}
+    base = _rates(a + [0] * 7)
+    cand = _rates(b + [0] * 7)
     result = aggregate.gate(base, base, cand)
-    assert abs(result["delta"]) == result["floor"]
-    assert result["verdict"] == "no_transfer"
+    require_equal(abs(result["delta"]), result["floor"])
+    require_equal(result["verdict"], "no_transfer")
 
 
 def test_flip_blocks_even_a_clear_aggregate_gain() -> None:
@@ -200,13 +212,11 @@ def test_flip_blocks_even_a_clear_aggregate_gain() -> None:
     rows = _runs(frozen)
     for row in rows:
         if row["case_id"] == "S0":
-            row["grade"] = replay_score.grade(
-                MISS if row["condition"] == "with_skill" else HIT, EXPECTED
-            )
+            _grade(row, MISS if row["condition"] == "with_skill" else HIT)
     code, report = _score(frozen, rows)
-    assert (code, report["verdict"]) == (1, "regression")
-    assert report["aggregate"]["with_skill"]["flips"] == ["S0"]
-    assert report["sel"]["delta"] > 0
+    require_equal((code, report["verdict"]), (1, "regression"))
+    require_equal(report["aggregate"]["with_skill"]["flips"], ["S0"])
+    require(report["sel"]["delta"] > 0)
 
 
 def test_spam_warning_blocks_a_candidate_inside_the_top_five() -> None:
@@ -214,39 +224,44 @@ def test_spam_warning_blocks_a_candidate_inside_the_top_five() -> None:
     rows = _runs(frozen)
     for row in rows:
         if row["condition"] == "with_skill":
-            row["grade"] = replay_score.grade("\n".join([HIT] + [NEAR] * 4), EXPECTED)
+            _grade(row, "\n".join([HIT] + [NEAR] * 4))
         elif row["case_id"] in {"S0", "S1", "S2"}:
-            row["grade"] = replay_score.grade(HIT, EXPECTED)
+            _grade(row, HIT)
     code, report = _score(frozen, rows)
-    assert (code, report["verdict"]) == (1, "precision_regression")
-    assert "spam_warning" in report["warnings"]
+    require_equal((code, report["verdict"]), (1, "precision_regression"))
+    require("spam_warning" in report["warnings"])
+
+
+def _rates(hits: list[int]) -> dict[str, float]:
+    return {f"S{i}": count / 7 for i, count in enumerate(hits)}
 
 
 def test_too_few_stable_cases_is_inconclusive() -> None:
-    base = {f"S{i}": 6 / 7 if i < 4 else 0.0 for i in range(7)}
-    cand = dict.fromkeys(base, 1.0)
-    assert aggregate.gate(base, base, cand)["verdict"] == "inconclusive"
+    base = _rates([6, 6, 6, 6, 0, 0, 0])
+    cand = _rates([7] * 7)
+    require_equal(aggregate.gate(base, base, cand)["verdict"], "inconclusive")
 
 
 def test_large_drop_without_flips_is_still_a_regression() -> None:
-    base = {f"S{i}": 3 / 7 for i in range(7)}
-    cand = dict.fromkeys(base, 0.0)
+    base = _rates([3] * 7)
+    cand = _rates([0] * 7)
     result = aggregate.gate(base, base, cand)
-    assert result["verdict"] == "regression" and not result["flips"]
+    require_equal(result["verdict"], "regression")
+    require(not result["flips"])
 
 
 def test_no_transfer_without_training_gain() -> None:
     frozen = _record()
     rows = _runs(frozen)
     for row in rows:
-        row["grade"] = replay_score.grade(MISS, EXPECTED)
+        _grade(row, MISS)
     code, report = _score(frozen, rows)
-    assert (code, report["verdict"]) == (1, "no_transfer")
+    require_equal((code, report["verdict"]), (1, "no_transfer"))
 
 
 def test_custom_ratio_cannot_promote_with_too_few_held_out_cases() -> None:
     frozen = _record(30, 6)
-    assert frozen["corpus_mode"] == "gated"
+    require_equal(frozen["corpus_mode"], "gated")
     code, report = _score(frozen, _runs(frozen))
-    assert (code, report["verdict"]) == (1, "inconclusive")
-    assert "below_min_holdout" in report["warnings"]
+    require_equal((code, report["verdict"]), (1, "inconclusive"))
+    require("below_min_holdout" in report["warnings"])

@@ -23,7 +23,6 @@ one PR are correlated, so a row-level bootstrap gives an interval that is too na
 
 from __future__ import annotations
 
-import random
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from typing import Any
 
@@ -66,6 +65,7 @@ from scripts.eval.actionability_validate import (
     RecordError,
     validate_records,
 )
+from scripts.utils.resampling import sample_stream
 
 Arm = Callable[[dict[str, Any], dict[str, Any] | None], bool]
 
@@ -122,7 +122,7 @@ def bootstrap_gaps(
     """
     sums, sizes = _cluster_totals(diffs, clusters)
     count = len(sums)
-    rng = random.Random(seed)
+    rng = sample_stream(seed)
     gaps = []
     for _ in range(iterations):
         drawn = rng.choices(range(count), k=count)
@@ -147,7 +147,7 @@ def bootstrap_gaps_vs_best(
     sums = {name: _cluster_totals(correct[name], clusters)[0] for name in ("A", "B", "C")}
     sizes = _cluster_totals(correct["C"], clusters)[1]
     count = len(sizes)
-    rng = random.Random(seed)
+    rng = sample_stream(seed)
     gaps = []
     for _ in range(iterations):
         drawn = rng.choices(range(count), k=count)

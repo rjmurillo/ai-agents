@@ -24,23 +24,31 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import random
 import sys
+from collections import Counter
+from importlib import import_module
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
-ROOT = Path(__file__).resolve().parents[2]
-for _path in (
-    ROOT / "src" / "claude" / "skills" / "skill-bootstrap" / "scripts",
-    ROOT / "src" / "claude" / "skills" / "skillopt" / "scripts",
-):
-    if str(_path) not in sys.path:
-        sys.path.insert(0, str(_path))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(
+    0, str(Path(__file__).resolve().parents[2] / "src/claude/skills/skill-bootstrap/scripts")
+)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src/claude/skills/skillopt/scripts"))
 
-import replay_score  # noqa: E402
-import replay_split  # noqa: E402
-from _skillopt_trust import noise_floor  # noqa: E402
+import replay_score
+import replay_split
 
+from scripts.utils.resampling import sample_stream
+
+if TYPE_CHECKING:
+    import random
+
+    from bootstrap_mine import Payload
+
+_skillopt_trust = import_module("_skillopt_trust")
+
+MIN_CASES = 2
 Rates = dict[str, float]
 Pool = dict[str, list[bool]]
 
@@ -52,8 +60,15 @@ ARMS = ("baseline", "null_control", "with_skill")
 Graded = dict[tuple[str, str], dict[int, bool]]
 
 
-def trial_flags(rows: list[dict[str, Any]], sel: list[str], metric: str) -> Graded:
-    """Require the registered trial window for every case and arm before scoring."""
+def trial_flags(rows: list[Payload], sel: list[str], metric: str) -> Graded:
+    """Require the registered trial window for every case and arm before scoring.
+
+    Returns:
+        Review outcomes keyed by case, condition and trial.
+
+    Raises:
+        ValueError: Any case lacks a complete trial window.
+    """
     flags: Graded = {(case, arm): {} for case in sel for arm in ARMS}
     for row in rows:
         key = row["case_id"], row["condition"]
@@ -61,12 +76,17 @@ def trial_flags(rows: list[dict[str, Any]], sel: list[str], metric: str) -> Grad
             flags[key][row["trial"]] = row["grade"][metric]
     for key, trials in flags.items():
         if len(trials) != TRIALS:
-            raise ValueError(f"{key}: expected {TRIALS} valid trials, got {len(trials)}")
+            message = f"{key}: expected {TRIALS} valid trials, got {len(trials)}"
+            raise ValueError(message)
     return flags
 
 
-def file_hits(rows: list[dict[str, Any]], sel: list[str]) -> dict[str, Any]:
-    """Score file matches separately so a wrong class cannot improve the strict verdict."""
+def file_hits(rows: list[Payload], sel: list[str]) -> Payload:
+    """Score file matches separately so a wrong class cannot improve the strict verdict.
+
+    Returns:
+        File hit rates and their separate paired comparison.
+    """
     flags = trial_flags(rows, sel, "file_hit")
     arms = {arm: rates(flags, sel, arm, range(TRIALS)) for arm in ARMS}
     return {
@@ -81,24 +101,34 @@ def rates(
     condition: str,
     trials: range,
 ) -> Rates:
-    """Per-case catch rate over the trial ids in `trials`; a case with no rows is left out."""
+    """Per-case catch rate over the trial ids in `trials`; a case with no rows is left out.
+
+    Returns:
+        Mean success rate for each case with observed trials.
+    """
     result: Rates = {}
     for case in sel:
-        flags = [v for t, v in graded.get((case, condition), {}).items() if t in trials]
+        if (case, condition) not in graded:
+            continue
+        flags = [v for t, v in graded[case, condition].items() if t in trials]
         if flags:
             result[case] = sum(flags) / len(flags)
     return result
 
 
-def _floor(base: Rates, null: Rates, sel: list[str]) -> dict[str, Any]:
+def _floor(base: Rates, null: Rates, sel: list[str]) -> Payload:
     wrap_a = {c: {"fraction": v} for c, v in null.items()}
     wrap_b = {c: {"fraction": v} for c, v in base.items()}
-    floor: dict[str, Any] = noise_floor(wrap_a, wrap_b, sel, sel)
+    floor: Payload = _skillopt_trust.noise_floor(wrap_a, wrap_b, sel, sel)
     return floor
 
 
-def gate(base: Rates, null: Rates, cand: Rates, sel: list[str]) -> dict[str, Any]:
-    """The pre-registered aggregate verdict: accept, regression, no_transfer, or inconclusive."""
+def gate(base: Rates, null: Rates, cand: Rates, sel: list[str]) -> Payload:
+    """The pre-registered aggregate verdict: accept, regression, no_transfer, or inconclusive.
+
+    Returns:
+        The verdict, paired effect, noise floor and stable flips.
+    """
     missing = [c for c in sel if c not in base or c not in null or c not in cand]
     if missing:
         return {"verdict": "inconclusive", "reasons": [f"no rows: {', '.join(missing)}"]}
@@ -107,7 +137,7 @@ def gate(base: Rates, null: Rates, cand: Rates, sel: list[str]) -> dict[str, Any
         return {"verdict": "inconclusive", "reasons": [floor["reason"]]}
     stable = [c for c in sel if not (FLIP_CEILING < base[c] < 1.0)]
     delta = sum(cand[c] - base[c] for c in sel) / len(sel)
-    flips = [c for c in sel if base[c] == 1.0 and cand[c] <= FLIP_CEILING]
+    flips = [c for c in sel if base[c] == 1 and cand[c] <= FLIP_CEILING]
     # Summing seventh fractions can put a mathematical tie a few ULPs above the floor.
     beyond = abs(delta) > floor["floor"] and not math.isclose(
         abs(delta), floor["floor"], rel_tol=1e-12
@@ -138,12 +168,15 @@ def gate(base: Rates, null: Rates, cand: Rates, sel: list[str]) -> dict[str, Any
     }
 
 
-def permutation(pool: Pool, sel: list[str], iterations: int, rng: random.Random) -> dict[str, Any]:
+def permutation(pool: Pool, sel: list[str], iterations: int, rng: random.Random) -> Payload:
     """Split each case's no-skill trials into two equal arms at random; gate one against the other.
 
     The floor and the delta come from the same pair, as when the candidate is a null rerun.
+
+    Returns:
+        Fraction of random partitions producing each verdict.
     """
-    counts: dict[str, int] = {}
+    counts: Counter[str] = Counter()
     for _ in range(iterations):
         base: Rates = {}
         other: Rates = {}
@@ -154,18 +187,26 @@ def permutation(pool: Pool, sel: list[str], iterations: int, rng: random.Random)
             base[case] = sum(flags[:half]) / half
             other[case] = sum(flags[half : 2 * half]) / half
         verdict = gate(base, other, other, sel)["verdict"]
-        counts[verdict] = counts.get(verdict, 0) + 1
+        counts[verdict] += 1
     return {k: round(v / iterations, 4) for k, v in sorted(counts.items())}
 
 
 def lifted(p: Rates, lift: float) -> Rates:
-    """Raise each case toward 1.0 in proportion to its headroom so the mean rises by `lift`."""
+    """Raise each case toward 1.0 in proportion to its headroom so the mean rises by `lift`.
+
+    Returns:
+        Adjusted probabilities, capped by the available headroom.
+
+    Raises:
+        ValueError: The requested lift exceeds available headroom.
+    """
     headroom = sum(1 - v for v in p.values())
     if lift <= 0 or headroom == 0:
         return dict(p)
     share = lift * len(p) / headroom
     if share > 1:
-        raise ValueError(f"lift {lift} exceeds the headroom of {headroom / len(p):.4f}")
+        message = f"lift {lift} exceeds the headroom of {headroom / len(p):.4f}"
+        raise ValueError(message)
     return {c: v + share * (1 - v) for c, v in p.items()}
 
 
@@ -176,16 +217,20 @@ def _draw(p: Rates, trials: int, rng: random.Random) -> Rates:
 def power(
     p: Rates, sel: list[str], lifts: tuple[float, ...], sims: int, rng: random.Random
 ) -> dict[str, dict[str, float]]:
-    """Verdict rates for three independent arms of TRIALS draws; lift 0 is the false accept rate."""
+    """Verdict rates for three independent arms of TRIALS draws; lift 0 is the false accept rate.
+
+    Returns:
+        Verdict frequencies for each injected lift.
+    """
     out: dict[str, dict[str, float]] = {}
     for lift in lifts:
         target = lifted(p, lift)
-        counts: dict[str, int] = {}
+        counts: Counter[str] = Counter()
         for _ in range(sims):
             verdict = gate(
                 _draw(p, TRIALS, rng), _draw(p, TRIALS, rng), _draw(target, TRIALS, rng), sel
             )
-            counts[verdict["verdict"]] = counts.get(verdict["verdict"], 0) + 1
+            counts[verdict["verdict"]] += 1
         out[f"{lift:.2f}"] = {k: round(v / sims, 4) for k, v in sorted(counts.items())}
     return out
 
@@ -193,7 +238,11 @@ def power(
 def bootstrap(
     base: Rates, cand: Rates, sel: list[str], iterations: int, rng: random.Random
 ) -> list[float]:
-    """95% percentile interval of the mean delta, resampling cases."""
+    """95% percentile interval of the mean delta, resampling cases.
+
+    Returns:
+        The lower and upper percentile endpoints.
+    """
     deltas = sorted(
         sum(cand[c] - base[c] for c in (rng.choice(sel) for _ in sel)) / len(sel)
         for _ in range(iterations)
@@ -209,11 +258,15 @@ def _mean(r: Rates) -> float | None:
 
 
 def analyse(
-    frozen: dict[str, Any], rows: list[dict[str, Any]], seed: int, iterations: int
-) -> dict[str, Any]:
+    frozen: Payload,
+    rows: list[Payload],
+    seed: int,
+    iterations: int,
+) -> Payload:
     sel = list(frozen["splits"]["sel"])
-    if iterations < 1 or len(sel) < 2 or len(set(sel)) != len(sel):
-        raise ValueError("need positive iterations and at least two distinct held-out cases")
+    if iterations < 1 or len(sel) < MIN_CASES or len(set(sel)) != len(sel):
+        message = "need positive iterations and at least two distinct held-out cases"
+        raise ValueError(message)
     graded = trial_flags(rows, sel, "caught")
     window = range(TRIALS)
     base, null, cand = (rates(graded, sel, arm, window) for arm in ARMS)
@@ -221,13 +274,13 @@ def analyse(
         c: [
             v
             for arm in ("baseline", "null_control")
-            for t, v in graded.get((c, arm), {}).items()
+            for t, v in graded[c, arm].items()
             if t in window
         ]
         for c in sel
     }
     pooled = {c: sum(v) / len(v) for c, v in pool.items() if v}
-    rng = random.Random(seed)
+    rng = sample_stream(seed)
     drift = {
         arm: {
             "trials_0_1": _mean(rates(graded, sel, arm, range(2))),
@@ -237,8 +290,7 @@ def analyse(
     }
     return {
         "trials_per_arm": {
-            arm: sum(len([t for t in graded.get((c, arm), {}) if t in window]) for c in sel)
-            for arm in ARMS
+            arm: sum(len([t for t in graded[c, arm] if t in window]) for c in sel) for arm in ARMS
         },
         "mean_rate": {
             "baseline": _mean(base),
@@ -262,6 +314,19 @@ def analyse(
     }
 
 
+def _read_report_inputs(args: argparse.Namespace) -> Payload:
+    raw = json.loads(Path(args.frozen).read_text(encoding="utf-8"))
+    frozen = replay_split.load_frozen(raw, args.frozen)
+    # The split fingerprint covers the seed and IDs. Case labels carry the assignment.
+    labelled = {c["id"] for c in frozen["cases"] if c["split"] == "sel"}
+    if labelled != set(frozen["splits"]["sel"]):
+        message = "held-out IDs disagree with frozen case labels"
+        raise ValueError(message)
+    cases = {c["id"]: c for c in frozen["cases"]}
+    rows = replay_score.load_results(args.results, cases)
+    return analyse(frozen, rows, args.seed, args.iterations)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--frozen", required=True)
@@ -271,15 +336,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--iterations", type=int, default=10000)
     args = parser.parse_args(argv)
     try:
-        raw = json.loads(Path(args.frozen).read_text(encoding="utf-8"))
-        frozen = replay_split.load_frozen(raw, args.frozen)
-        # The split fingerprint covers the seed and IDs. Case labels carry the assignment.
-        labelled = {c["id"] for c in frozen["cases"] if c["split"] == "sel"}
-        if labelled != set(frozen["splits"]["sel"]):
-            raise ValueError("held-out IDs disagree with frozen case labels")
-        cases = {c["id"]: c for c in frozen["cases"]}
-        rows = replay_score.load_results(args.results, cases)
-        report = analyse(frozen, rows, args.seed, args.iterations)
+        report = _read_report_inputs(args)
         Path(args.out).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     except (OSError, ValueError, KeyError, TypeError, replay_score.ConfigError) as exc:
         print(f"error: {exc}", file=sys.stderr)

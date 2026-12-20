@@ -11,7 +11,6 @@ import json
 import re
 import tempfile
 from pathlib import Path
-from typing import Any
 
 import replay_mine as mine
 
@@ -21,13 +20,19 @@ MAX_SOURCE_CHARS = 24_000
 MAX_BLOB_BYTES = 1_000_000
 
 
-def prompt_digest(prompt: dict[str, Any]) -> str:
-    """Bind the two messages, independent of the label on the control arm."""
-    return mine.digest(json.dumps([prompt["system"], prompt["user"]], separators=(",", ":")))
+def prompt_digest(prompt: mine.Payload) -> str:
+    # Labels can differ between identical control prompts.
+    messages = json.dumps([prompt["system"], prompt["user"]], separators=(",", ":"))
+    digest: str = mine.digest(messages)
+    return digest
 
 
 def verify_checkout(source: Path, checkout: Path, sha: str) -> None:
-    """Only a detached checkout containing the exact introduction may supply context."""
+    """Restrict context to the exact introduction.
+
+    Raises:
+        ConfigError: The checkout is shared, attached or contains other revisions.
+    """
     if (
         checkout.resolve() == source.resolve()
         or mine.repo_root(checkout) != checkout.resolve()
@@ -35,12 +40,14 @@ def verify_checkout(source: Path, checkout: Path, sha: str) -> None:
         or mine.git(checkout, "rev-parse", "HEAD").strip() != sha
         or mine.git(checkout, "rev-list", "--all").splitlines() != [sha]
     ):
-        raise mine.ConfigError("historical replay needs an isolated detached introducer")
+        message = "historical replay needs an isolated detached introducer"
+        raise mine.ConfigError(message)
 
 
 def _snapshot(source: Path, checkout: Path, sha: str) -> None:
-    if not re.fullmatch("[0-9a-f]{40}", sha):
-        raise mine.ConfigError("expected a full introducer SHA")
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        message = "expected a full introducer SHA"
+        raise mine.ConfigError(message)
     # An empty template prevents inherited hooks and object alternates.
     mine.git(checkout, "init", "-q", "--template=")
     mine.git(
@@ -74,9 +81,11 @@ def _excerpts(checkout: Path, files: list[str]) -> str:
             break
         meta, path = entry.split("\t", 1)
         mode, oid, _ = meta.split()
-        if path not in files or mode not in ("100644", "100755"):
-            continue
-        if int(mine.git(checkout, "cat-file", "-s", oid)) > MAX_BLOB_BYTES:
+        if (
+            path not in files
+            or mode not in {"100644", "100755"}
+            or int(mine.git(checkout, "cat-file", "-s", oid)) > MAX_BLOB_BYTES
+        ):
             continue
         text = mine.git(checkout, "cat-file", "blob", oid)
         if not text.strip() or "\0" in text:
@@ -85,40 +94,58 @@ def _excerpts(checkout: Path, files: list[str]) -> str:
         chunks.append(f"File {path} at introduction (prefix):\n{text[:limit]}")
         remaining -= min(len(text), limit)
     if not chunks:
-        raise mine.ConfigError("no reviewable source at the introducer for historical replay")
+        message = "no reviewable source at the introducer for historical replay"
+        raise mine.ConfigError(message)
     return "\n\n".join(chunks)
 
 
-def source_context(repo: Path, introducer: dict[str, Any]) -> str:
-    """Select files from the introduction only. No later fix is an input."""
+def source_context(repo: Path, introducer: mine.Payload) -> str:
+    """Select files from the introduction only. No later fix is an input.
+
+    Returns:
+        Source excerpts from the detached index.
+
+    Raises:
+        ConfigError: The introduction has no reviewable files.
+        GitError: Preparing or reading the snapshot failed.
+    """
     files = introducer["files_reviewed"]
     if not files:
-        raise mine.ConfigError("no files for historical replay")
+        message = "no files for historical replay"
+        raise mine.ConfigError(message)
     try:
         with tempfile.TemporaryDirectory(prefix="replay-", dir=repo.resolve().parent) as name:
             checkout = Path(name)
             _snapshot(repo, checkout, introducer["sha"])
             return _excerpts(checkout, files)
     except OSError as exc:
-        raise mine.GitError(f"cannot prepare historical replay beside {repo}: {exc}") from exc
+        message = f"cannot prepare historical replay beside {repo}: {exc}"
+        raise mine.GitError(message) from exc
 
 
 def verify_rows(
-    rows: list[dict[str, Any]], expected: dict[tuple[str, str], str], reference: str
+    rows: list[mine.Payload], expected: dict[tuple[str, str], str], reference: str
 ) -> None:
-    """Each row must identify the same reviewer model and its exact input messages."""
+    """Check reviewer identity and input messages.
+
+    Raises:
+        ConfigError: Any row changed the model or historical prompt.
+    """
     model = None
     served = None
     for row in rows:
         arm = reference if row["condition"] == "null_control" else row["condition"]
         key = row["case_id"], arm
         if key not in expected or row.get("prompt_sha256") != expected[key]:
-            raise mine.ConfigError(f"{key}: historical prompt digest mismatch")
+            message = f"{key}: historical prompt digest mismatch"
+            raise mine.ConfigError(message)
         value = row.get("model")
         if not isinstance(value, str) or not value.strip() or (model and model != value):
-            raise mine.ConfigError("aggregate replay requires one reviewer model for every row")
+            message = "aggregate replay requires one reviewer model for every row"
+            raise mine.ConfigError(message)
         actual = row.get("served_model", value)
         if served is not None and served != actual:
-            raise mine.ConfigError("aggregate replay requires one served model for every row")
+            message = "aggregate replay requires one served model for every row"
+            raise mine.ConfigError(message)
         served = actual
         model = value

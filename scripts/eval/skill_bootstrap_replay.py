@@ -29,8 +29,9 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from importlib import import_module
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(
@@ -38,7 +39,14 @@ sys.path.insert(
 )
 
 import replay_snapshot
-from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
+
+if TYPE_CHECKING:
+    from bootstrap_mine import Payload
+
+_anthropic_api = import_module("_anthropic_api")
+DEFAULT_MODEL: str = _anthropic_api.DEFAULT_MODEL
+
+load_api_key_for_selected_provider = _anthropic_api.load_api_key_for_selected_provider
 
 MAX_TOKENS = 4000
 AUTHOR_MAX_TOKENS = 6000
@@ -57,8 +65,12 @@ look for, why it breaks, and which defect class to report it under.
 """
 
 
-def convert(corpus: dict[str, Any]) -> dict[str, Any]:
-    """Rename catch-rate corpus fields to the replay vetted schema. No pair is added or dropped."""
+def convert(corpus: Payload) -> Payload:
+    """Rename catch-rate corpus fields to the replay vetted schema. No pair is added or dropped.
+
+    Returns:
+        Vetted pairs with their original selection evidence.
+    """
     pairs = [
         {
             "id": entry["id"],
@@ -77,9 +89,10 @@ def convert(corpus: dict[str, Any]) -> dict[str, Any]:
     return {"schema": "skill-bootstrap-replay-vetted/1", "selection": selection, "pairs": pairs}
 
 
-def author_prompt(view: dict[str, Any], classes: list[str]) -> tuple[str, str]:
+def author_prompt(view: Payload, classes: list[str]) -> tuple[str, str]:
     if view.get("schema") != "skill-bootstrap-replay-train-view/1":
-        raise ValueError("author input must be a train view, never the frozen file")
+        message = "author input must be a train view, never the frozen file"
+        raise ValueError(message)
     bugs = [
         {
             "change": case["introducer"]["subject"],
@@ -93,11 +106,9 @@ def author_prompt(view: dict[str, Any], classes: list[str]) -> tuple[str, str]:
     return AUTHOR_SYSTEM.format(classes=", ".join(classes)), user
 
 
-def _call(
-    api_key: str, model: str, system: str, user: str, max_tokens: int
-) -> tuple[str, dict[str, object]]:
-    metadata: dict[str, object] = {}
-    text = call_api(
+def _call(api_key: str, model: str, system: str, user: str, max_tokens: int) -> tuple[str, Payload]:
+    metadata: Payload = {}
+    text = _anthropic_api.call_api(
         api_key,
         [{"role": "user", "content": user}],
         system=system,
@@ -111,7 +122,7 @@ def _call(
 def _completed(out: Path) -> set[tuple[str, str, int]]:
     done: set[tuple[str, str, int]] = set()
     if out.exists():
-        for line in out.read_text(encoding="utf-8").splitlines():
+        for line in out.read_text(encoding="utf-8").split("\n"):
             row = json.loads(line)
             if "error" not in row:
                 done.add((row["case_id"], row["condition"], row["trial"]))
@@ -119,19 +130,20 @@ def _completed(out: Path) -> set[tuple[str, str, int]]:
 
 
 def run(args: argparse.Namespace) -> int:
-    prompts = []
-    for path in args.prompts:
-        for line in Path(path).read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                prompts.append(json.loads(line))
+    prompts = [
+        json.loads(line)
+        for path in args.prompts
+        for line in Path(path).read_text(encoding="utf-8").split("\n")
+        if line.strip()
+    ]
     out = Path(args.out)
     done = _completed(out)
-    jobs = []
-    for prompt in prompts:
-        trials = args.sel_trials if prompt["split"] == "sel" else args.train_trials
-        for trial in range(trials):
-            if (prompt["case_id"], prompt["condition"], trial) not in done:
-                jobs.append((prompt, trial))
+    jobs = [
+        (prompt, trial)
+        for prompt in prompts
+        for trial in range(args.sel_trials if prompt["split"] == "sel" else args.train_trials)
+        if (prompt["case_id"], prompt["condition"], trial) not in done
+    ]
     print(json.dumps({"jobs": len(jobs), "already_done": len(done)}), file=sys.stderr)
     if args.dry_run:
         return 0
@@ -139,10 +151,10 @@ def run(args: argparse.Namespace) -> int:
     lock = threading.Lock()
     errors = output_tokens = 0
 
-    def work(job: tuple[dict[str, Any], int]) -> None:
+    def work(job: tuple[Payload, int]) -> None:
         nonlocal errors, output_tokens
         prompt, trial = job
-        row: dict[str, Any] = {
+        row: Payload = {
             "case_id": prompt["case_id"],
             "condition": prompt["condition"],
             "trial": trial,
@@ -152,17 +164,19 @@ def run(args: argparse.Namespace) -> int:
         start = time.monotonic()
         try:
             text, meta = _call(api_key, args.model, prompt["system"], prompt["user"], MAX_TOKENS)
+        except (OSError, RuntimeError, ValueError, KeyError) as exc:
+            row["error"] = f"{type(exc).__name__}: {exc}"[:300]
+        else:
             row["output"] = text
             if meta.get("system_fingerprint"):
                 row["served_model"] = meta["system_fingerprint"]
             if isinstance(meta.get("output_tokens"), int):
                 row["output_tokens"] = meta["output_tokens"]
-        except Exception as exc:
-            row["error"] = f"{type(exc).__name__}: {exc}"[:300]
         row["duration_ms"] = int((time.monotonic() - start) * 1000)
         with lock:
             errors += "error" in row
-            output_tokens += row.get("output_tokens", 0)
+            if "output_tokens" in row:
+                output_tokens += row["output_tokens"]
             with out.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(row, sort_keys=True) + "\n")
 
@@ -195,37 +209,41 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     try:
-        if args.command == "convert":
-            corpus = json.loads(Path(args.corpus).read_text(encoding="utf-8"))
-            Path(args.out).write_text(json.dumps(convert(corpus), indent=2) + "\n", "utf-8")
-            return 0
-        if args.command == "author":
-            view = json.loads(Path(args.train_view).read_text(encoding="utf-8"))
-            classes = sorted(
-                {c["expected_finding"]["defect_class"] for c in view["cases"]}
-                | {
-                    "logic-error",
-                    "edge-case",
-                    "error-handling",
-                    "security",
-                    "concurrency",
-                    "api-contract",
-                    "test-defect",
-                    "config-wiring",
-                    "resource-handling",
-                }
-            )
-            system, user = author_prompt(view, classes)
-            text, meta = _call(
-                load_api_key_for_selected_provider(), args.model, system, user, AUTHOR_MAX_TOKENS
-            )
-            Path(args.out).write_text(text.strip() + "\n", encoding="utf-8")
-            print(json.dumps({"written": args.out, "output_tokens": meta.get("output_tokens")}))
-            return 0
-        return run(args)
+        return _dispatch(args)
     except (OSError, ValueError, KeyError) as exc:
         print(json.dumps({"error": "config", "message": str(exc)}), file=sys.stderr)
         return 2
+
+
+def _dispatch(args: argparse.Namespace) -> int:
+    if args.command == "convert":
+        corpus = json.loads(Path(args.corpus).read_text(encoding="utf-8"))
+        Path(args.out).write_text(json.dumps(convert(corpus), indent=2) + "\n", "utf-8")
+        return 0
+    if args.command == "author":
+        view = json.loads(Path(args.train_view).read_text(encoding="utf-8"))
+        classes = sorted(
+            {c["expected_finding"]["defect_class"] for c in view["cases"]}
+            | {
+                "logic-error",
+                "edge-case",
+                "error-handling",
+                "security",
+                "concurrency",
+                "api-contract",
+                "test-defect",
+                "config-wiring",
+                "resource-handling",
+            }
+        )
+        system, user = author_prompt(view, classes)
+        text, meta = _call(
+            load_api_key_for_selected_provider(), args.model, system, user, AUTHOR_MAX_TOKENS
+        )
+        Path(args.out).write_text(text.strip() + "\n", encoding="utf-8")
+        print(json.dumps({"written": args.out, "output_tokens": meta.get("output_tokens")}))
+        return 0
+    return run(args)
 
 
 if __name__ == "__main__":

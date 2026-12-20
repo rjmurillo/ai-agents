@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
-from typing import Any
+from operator import is_
+from typing import TYPE_CHECKING
 
 import pytest
 import replay_score as score
+
+from tests.require_support import require, require_equal
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from bootstrap_mine import Payload
 
 EXPECTED = {
     "defect_files": ["src/app/loader.py"],
@@ -26,14 +33,17 @@ def test_parse_findings_reads_paths_lines_and_classes() -> None:
     found = score.parse_findings(
         "- **FINDING**: `./a/b.py:12` | Edge Case | x\nprose\nFINDING: c.py:? | security | y"
     )
-    assert found == [
-        {"path": "a/b.py", "line": 12, "klass": "edge-case"},
-        {"path": "c.py", "line": None, "klass": "security"},
-    ]
+    require_equal(
+        found,
+        [
+            {"path": "a/b.py", "line": 12, "klass": "edge-case"},
+            {"path": "c.py", "line": None, "klass": "security"},
+        ],
+    )
 
 
 @pytest.mark.parametrize(
-    "a, b, same",
+    ("a", "b", "same"),
     [
         ("x/y.py", "x/y.py", True),
         ("y.py", "x/y.py", True),
@@ -42,41 +52,51 @@ def test_parse_findings_reads_paths_lines_and_classes() -> None:
         ("", "x", False),
     ],
 )
-def test_same_file(a: str, b: str, same: bool) -> None:
-    assert score.same_file(a, b) is same
+def test_same_file(a: str, b: str, *, same: bool) -> None:
+    require(score.same_file(a, b) is same)
 
 
 def test_grade_caught_near_miss_and_miss() -> None:
     caught = score.grade(HIT, EXPECTED)
-    assert caught["caught"] and caught["line_hit"] and caught["file_hit"]
+    require(caught["caught"])
+    require(caught["line_hit"])
+    require(caught["file_hit"])
     near = score.grade(NEAR, EXPECTED)
-    assert near["near_miss"] and near["file_hit"] and not near["caught"]
-    assert not score.grade(MISS, EXPECTED)["file_hit"]
+    require(near["near_miss"])
+    require(near["file_hit"])
+    require(not near["caught"])
+    require(not score.grade(MISS, EXPECTED)["file_hit"])
 
 
 def test_grade_ignores_findings_past_the_top_five() -> None:
     noise = "\n".join(f"FINDING: other{i}.py:1 | logic-error | x" for i in range(5))
     graded = score.grade(noise + "\n" + HIT, EXPECTED)
-    assert not graded["caught"] and graded["extra_findings"] == 1
+    require(not graded["caught"])
+    require_equal(graded["extra_findings"], 1)
 
 
 def test_a_far_line_is_caught_but_not_a_line_hit() -> None:
     graded = score.grade(HIT.replace(":42", ":400"), EXPECTED)
-    assert graded["caught"] and not graded["line_hit"]
+    require(graded["caught"])
+    require(not graded["line_hit"])
 
 
 def test_wilson_interval() -> None:
-    assert score.wilson(0, 0) is None
+    require(score.wilson(0, 0) is None)
     interval = score.wilson(5, 7)
-    assert interval is not None
+    if interval is None:
+        pytest.fail("Wilson interval missing for 5 hits in 7 trials")
     low, high = interval
-    assert 0.35 < low < 0.37 and 0.91 < high < 0.93
+    low_min, low_max = 0.35, 0.37
+    high_min, high_max = 0.91, 0.93
+    require(low_min < low < low_max)
+    require(high_min < high < high_max)
 
 
 # ---------------------------------------------------------------- results file
 
 
-def _cases(train: int = 4, sel: int = 2, sel_class: str = "error-handling") -> dict[str, Any]:
+def _cases(train: int = 4, sel: int = 2, sel_class: str = "error-handling") -> Payload:
     cases = []
     for i in range(train + sel):
         split = "train" if i < train else "sel"
@@ -102,14 +122,18 @@ def _cases(train: int = 4, sel: int = 2, sel_class: str = "error-handling") -> d
     }
 
 
-def _write(tmp_path: Path, rows: list[dict[str, Any]]) -> str:
+def _write(tmp_path: Path, rows: list[Payload]) -> str:
     path = tmp_path / "results.jsonl"
     path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     return str(path)
 
 
-def _rows(frozen: dict[str, Any], plan: dict[str, dict[str, list[str]]]) -> list[dict[str, Any]]:
-    """plan[condition][case_id] = outputs per trial."""
+def _rows(plan: dict[str, dict[str, list[str]]]) -> list[Payload]:
+    """Flatten the plan.
+
+    Returns:
+        One row per output in plan[condition][case_id].
+    """
     return [
         {"case_id": case_id, "condition": condition, "trial": trial, "output": output}
         for condition, per_case in plan.items()
@@ -119,26 +143,26 @@ def _rows(frozen: dict[str, Any], plan: dict[str, dict[str, list[str]]]) -> list
 
 
 def _run(
-    tmp_path: Path, frozen: dict[str, Any], plan: dict[str, Any], **kwargs: object
-) -> tuple[int, dict[str, Any]]:
+    tmp_path: Path, frozen: Payload, plan: Payload, **kwargs: str | bool
+) -> tuple[int, Payload]:
     cases = {c["id"]: c for c in frozen["cases"]}
-    rows = score.load_results(_write(tmp_path, _rows(frozen, plan)), cases)
-    options: dict[str, Any] = {
+    rows = score.load_results(_write(tmp_path, _rows(plan)), cases)
+    options: Payload = {
         "reference": "baseline",
         "mode": "workflow",
         "require_min_corpus": False,
     }
     options.update(kwargs)
-    result: tuple[int, dict[str, Any]] = score.score(frozen, rows, **options)
+    result: tuple[int, Payload] = score.score(frozen, rows, **options)
     return result
 
 
-def _all(frozen: dict[str, Any], split: str, output: str, trials: int = 1) -> dict[str, list[str]]:
+def _all(frozen: Payload, split: str, output: str, trials: int = 1) -> dict[str, list[str]]:
     return {i: [output] * trials for i in frozen["splits"][split]}
 
 
 @pytest.mark.parametrize(
-    "line, message",
+    ("line", "message"),
     [
         ("nope", "not JSON"),
         ("[]", "an object"),
@@ -166,17 +190,15 @@ def test_load_results_rejects_duplicates_and_unreadable_files(tmp_path: Path) ->
 
 def test_an_error_row_is_excluded_from_the_rates(tmp_path: Path) -> None:
     frozen = _cases()
-    rows = _rows(
-        frozen, {"baseline": _all(frozen, "sel", MISS), "with_skill": _all(frozen, "sel", HIT)}
-    )
+    rows = _rows({"baseline": _all(frozen, "sel", MISS), "with_skill": _all(frozen, "sel", HIT)})
     rows.append({"case_id": "RP04", "condition": "with_skill", "trial": 5, "error": "timeout"})
     cases = {c["id"]: c for c in frozen["cases"]}
     graded = score.load_results(_write(tmp_path, rows), cases)
     _, report = score.score(
         frozen, graded, reference="baseline", mode="workflow", require_min_corpus=False
     )
-    assert report["errors"] == 1
-    assert report["sel"]["with_skill"]["trials"] == 2
+    require_equal(report["errors"], 1)
+    require_equal(report["sel"]["with_skill"]["trials"], 2)
 
 
 # ---------------------------------------------------------------- verdicts
@@ -192,9 +214,10 @@ def test_generalized(tmp_path: Path) -> None:
             "with_skill": {**_all(frozen, "train", HIT), **_all(frozen, "sel", HIT, 2)},
         },
     )
-    assert (code, report["verdict"]) == (0, "generalized")
-    assert report["sel"]["delta"] == 1.0 and report["generalization_ratio"] == 1.0
-    assert report["warnings"] == []
+    require_equal((code, report["verdict"]), (0, "generalized"))
+    require_equal(report["sel"]["delta"], 1.0)
+    require_equal(report["generalization_ratio"], 1.0)
+    require_equal(report["warnings"], [])
 
 
 def test_memorized_overfit(tmp_path: Path) -> None:
@@ -207,8 +230,8 @@ def test_memorized_overfit(tmp_path: Path) -> None:
             "with_skill": {**_all(frozen, "train", HIT), **_all(frozen, "sel", MISS)},
         },
     )
-    assert (code, report["verdict"]) == (1, "memorized_overfit")
-    assert "overfit_gap_high" in report["warnings"]
+    require_equal((code, report["verdict"]), (1, "memorized_overfit"))
+    require("overfit_gap_high" in report["warnings"])
 
 
 def test_regression_blocks_even_below_the_minimum_corpus(tmp_path: Path) -> None:
@@ -222,7 +245,7 @@ def test_regression_blocks_even_below_the_minimum_corpus(tmp_path: Path) -> None
             "with_skill": _all(frozen, "sel", MISS),
         },
     )
-    assert (code, report["verdict"]) == (1, "regression")
+    require_equal((code, report["verdict"]), (1, "regression"))
 
 
 def test_a_null_control_flip_is_noise_not_a_gain_or_regression(tmp_path: Path) -> None:
@@ -237,9 +260,10 @@ def test_a_null_control_flip_is_noise_not_a_gain_or_regression(tmp_path: Path) -
             "null_control": {sel[0]: [MISS], sel[1]: [HIT]},
         },
     )
-    assert report["sel"]["null_flipped"] == sel
-    assert report["sel"]["regressions"] == [] and report["sel"]["gains"] == []
-    assert (code, report["verdict"]) == (1, "no_transfer")
+    require_equal(report["sel"]["null_flipped"], sel)
+    require_equal(report["sel"]["regressions"], [])
+    require_equal(report["sel"]["gains"], [])
+    require_equal((code, report["verdict"]), (1, "no_transfer"))
 
 
 def test_null_disagreement_counts_every_case_not_only_changed_ones(tmp_path: Path) -> None:
@@ -255,9 +279,11 @@ def test_null_disagreement_counts_every_case_not_only_changed_ones(tmp_path: Pat
         },
     )
     noise = report["null_disagreement"]
-    assert report["sel"]["null_flipped"] == []
-    assert noise["rate_cases"] == [sel[0], sel[1]] and noise["by_rate"] == 0.6667
-    assert noise["majority_cases"] == [sel[1]] and noise["by_majority"] == 0.3333
+    require_equal(report["sel"]["null_flipped"], [])
+    require_equal(noise["rate_cases"], [sel[0], sel[1]])
+    require_equal(noise["by_rate"], 0.6667)
+    require_equal(noise["majority_cases"], [sel[1]])
+    require_equal(noise["by_majority"], 0.3333)
 
 
 def test_null_disagreement_is_none_without_a_null_control(tmp_path: Path) -> None:
@@ -267,7 +293,7 @@ def test_null_disagreement_is_none_without_a_null_control(tmp_path: Path) -> Non
         frozen,
         {"baseline": _all(frozen, "sel", MISS), "with_skill": _all(frozen, "sel", MISS)},
     )
-    assert report["null_disagreement"] is None
+    require(report["null_disagreement"] is None)
 
 
 def test_incomplete_when_a_held_out_case_has_no_run(tmp_path: Path) -> None:
@@ -277,10 +303,10 @@ def test_incomplete_when_a_held_out_case_has_no_run(tmp_path: Path) -> None:
         frozen,
         {"baseline": _all(frozen, "sel", MISS), "with_skill": {frozen["splits"]["sel"][0]: [HIT]}},
     )
-    assert (code, report["verdict"]) == (1, "incomplete")
+    require_equal((code, report["verdict"]), (1, "incomplete"))
 
 
-@pytest.mark.parametrize("mode, code", [("workflow", 0), ("knowledge", 1)])
+@pytest.mark.parametrize(("mode", "code"), [("workflow", 0), ("knowledge", 1)])
 def test_ceiling(tmp_path: Path, mode: str, code: int) -> None:
     frozen = _cases()
     got, report = _run(
@@ -289,7 +315,7 @@ def test_ceiling(tmp_path: Path, mode: str, code: int) -> None:
         {"baseline": _all(frozen, "sel", HIT), "with_skill": _all(frozen, "sel", HIT)},
         mode=mode,
     )
-    assert (got, report["verdict"]) == (code, "ceiling")
+    require_equal((got, report["verdict"]), (code, "ceiling"))
 
 
 def test_no_transfer_and_train_not_scored(tmp_path: Path) -> None:
@@ -299,17 +325,18 @@ def test_no_transfer_and_train_not_scored(tmp_path: Path) -> None:
         frozen,
         {"baseline": _all(frozen, "sel", MISS), "with_skill": _all(frozen, "sel", MISS)},
     )
-    assert (code, report["verdict"]) == (1, "no_transfer")
-    assert "train_not_scored" in report["warnings"]
+    require_equal((code, report["verdict"]), (1, "no_transfer"))
+    require("train_not_scored" in report["warnings"])
 
 
 def test_advisory_corpus_exits_zero_unless_the_minimum_is_required(tmp_path: Path) -> None:
     frozen = _cases()
     frozen["corpus_mode"] = "advisory_insufficient_corpus"
     plan = {"baseline": _all(frozen, "sel", MISS), "with_skill": _all(frozen, "sel", MISS)}
-    assert _run(tmp_path, frozen, plan)[0] == 0
+    require_equal(_run(tmp_path, frozen, plan)[0], 0)
     code, report = _run(tmp_path, frozen, plan, require_min_corpus=True)
-    assert code == 1 and "below_min_corpus" in report["warnings"]
+    require_equal(code, 1)
+    require("below_min_corpus" in report["warnings"])
 
 
 def test_update_run_reports_capability_and_update_deltas(tmp_path: Path) -> None:
@@ -325,8 +352,9 @@ def test_update_run_reports_capability_and_update_deltas(tmp_path: Path) -> None
         },
         reference="current_skill",
     )
-    assert report["capability_delta"] == 1.0 and report["update_delta"] == 0.5
-    assert (code, report["verdict"]) == (0, "generalized")
+    require_equal(report["capability_delta"], 1.0)
+    require_equal(report["update_delta"], 0.5)
+    require_equal((code, report["verdict"]), (0, "generalized"))
 
 
 @pytest.mark.parametrize("baseline", [{}, {"RP04": [MISS]}, {"RP04": [""], "RP05": ["no review"]}])
@@ -342,7 +370,7 @@ def test_update_needs_full_baseline(tmp_path: Path, baseline: dict[str, list[str
         },
         reference="current_skill",
     )
-    assert (code, report["verdict"]) == (1, "incomplete")
+    require_equal((code, report["verdict"]), (1, "incomplete"))
 
 
 def test_update_below_baseline_is_a_regression(tmp_path: Path) -> None:
@@ -358,7 +386,7 @@ def test_update_below_baseline_is_a_regression(tmp_path: Path) -> None:
         },
         reference="current_skill",
     )
-    assert (code, report["verdict"]) == (1, "regression")
+    require_equal((code, report["verdict"]), (1, "regression"))
 
 
 def test_unknown_reference_is_a_config_error() -> None:
@@ -379,7 +407,7 @@ def test_spam_warning_when_volume_doubles_without_a_lift(tmp_path: Path) -> None
             "with_skill": _all(frozen, "sel", spam),
         },
     )
-    assert "spam_warning" in report["warnings"]
+    require("spam_warning" in report["warnings"])
 
 
 def test_class_transfer_separates_unseen_classes(tmp_path: Path) -> None:
@@ -389,7 +417,7 @@ def test_class_transfer_separates_unseen_classes(tmp_path: Path) -> None:
         frozen,
         {"baseline": _all(frozen, "sel", MISS), "with_skill": _all(frozen, "sel", MISS)},
     )
-    assert report["class_transfer"]["unseen_class_cases"] == 2
+    require_equal(report["class_transfer"]["unseen_class_cases"], 2)
 
 
 # ---------------------------------------------------------------- skillopt bridge
@@ -425,14 +453,14 @@ def test_skillopt_files_use_majority_votes_and_mark_missing_unverified() -> None
             "grade": score.grade(MISS, EXPECTED),
         },
     ]
-    assert cases
+    require(cases)
     files = score.skillopt_files(frozen, rows, reference="baseline", skill="acme-review")
-    assert files["eval.json"]["splits"] == frozen["splits"]
-    assert files["eval.json"]["scorer"] == "nondeterministic"
-    assert files["candidate_results.json"][sel[0]] is True
-    assert files["incumbent_results.json"][sel[0]] is False
-    assert files["candidate_results.json"][sel[1]] == "UNVERIFIED"
-    assert "null_results.json" in files
+    require_equal(files["eval.json"]["splits"], frozen["splits"])
+    require_equal(files["eval.json"]["scorer"], "nondeterministic")
+    require(is_(files["candidate_results.json"][sel[0]], True))
+    require(is_(files["incumbent_results.json"][sel[0]], False))
+    require_equal(files["candidate_results.json"][sel[1]], "UNVERIFIED")
+    require("null_results.json" in files)
 
 
 def test_load_results_preserves_model_and_prompt_identity(tmp_path: Path) -> None:
@@ -447,10 +475,10 @@ def test_load_results_preserves_model_and_prompt_identity(tmp_path: Path) -> Non
     }
     cases = {c["id"]: c for c in _cases()["cases"]}
     [graded] = score.load_results(_write(tmp_path, [row]), cases)
-    assert graded["served_model"] == "reviewer-1"
-    assert graded["model"] == "reviewer"
-    assert graded["prompt_sha256"] == "a" * 64
-    assert "output" not in graded
+    require_equal(graded["served_model"], "reviewer-1")
+    require_equal(graded["model"], "reviewer")
+    require_equal(graded["prompt_sha256"], "a" * 64)
+    require("output" not in graded)
 
 
 @pytest.mark.parametrize("field", ["prompt_sha256", "model", "served_model"])
@@ -464,7 +492,7 @@ def test_load_results_rejects_invalid_provenance(tmp_path: Path, field: str) -> 
 def test_update_needs_successful_baseline_reviews(tmp_path: Path) -> None:
     frozen = _cases()
     rows = _rows(
-        frozen, {"current_skill": _all(frozen, "sel", MISS), "with_skill": _all(frozen, "sel", HIT)}
+        {"current_skill": _all(frozen, "sel", MISS), "with_skill": _all(frozen, "sel", HIT)}
     )
     rows.extend(
         {"case_id": i, "condition": "baseline", "trial": 0, "error": "timeout"}
@@ -474,7 +502,7 @@ def test_update_needs_successful_baseline_reviews(tmp_path: Path) -> None:
     code, report = score.score(
         frozen, graded, reference="current_skill", mode="workflow", require_min_corpus=False
     )
-    assert (code, report["verdict"]) == (1, "incomplete")
+    require_equal((code, report["verdict"]), (1, "incomplete"))
 
 
 @pytest.mark.parametrize("initial", [MISS, HIT])
@@ -488,4 +516,4 @@ def test_ratio_is_undefined_without_a_training_gain(tmp_path: Path, initial: str
             "with_skill": {**_all(frozen, "train", MISS), **_all(frozen, "sel", HIT)},
         },
     )
-    assert report["generalization_ratio"] is None
+    require(report["generalization_ratio"] is None)

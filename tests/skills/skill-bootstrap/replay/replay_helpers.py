@@ -4,22 +4,31 @@ from __future__ import annotations
 
 import json
 import subprocess
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from bootstrap_mine import Payload
 
 SWALLOW = "    except Exception:\n        pass\n"
 SURFACE = "    except OSError as exc:\n        raise RuntimeError(f'cannot read {path}') from exc\n"
 
 
-def git(repo: Path, *args: str) -> str:
+def run_checked(command: list[str], *, timeout: int = 30) -> str:
     proc = subprocess.run(
-        ["git", "-C", str(repo), *args],
+        command,
+        timeout=timeout,
         capture_output=True,
         encoding="utf-8",
         errors="replace",
         check=True,
     )
     return proc.stdout
+
+
+def git(repo: Path, *args: str) -> str:
+    return run_checked(["git", "-C", str(repo), *args])
 
 
 def new_repo(path: Path) -> Path:
@@ -55,13 +64,16 @@ def loader(name: str, handler: str) -> str:
     )
 
 
-def planted_history(repo: Path, count: int) -> list[dict[str, Any]]:
+def planted_history(repo: Path, count: int) -> list[Payload]:
     """`count` bug pairs: each introducer swallows an exception, each fix surfaces it.
 
     Every introducer and fix is a squash commit with a `(#N)` suffix, and every
     fix message names its introducer, so the miner can link and blame each one.
+
+    Returns:
+        The planted pairs in commit order.
     """
-    pairs: list[dict[str, Any]] = []
+    pairs: list[Payload] = []
     for index in range(count):
         name = f"mod{index:02d}"
         path = f"pkg/{name}.py"
@@ -85,17 +97,19 @@ def planted_history(repo: Path, count: int) -> list[dict[str, Any]]:
                 "fix_pr": fix_pr,
             }
         )
-    for pair in pairs:
-        pair["fix"] = commit(
-            repo,
-            {pair["path"]: loader(pair["name"], SURFACE)},
-            f"fix({pair['name']}): surface read errors (#{pair['fix_pr']})\n\n"
-            f"Follow-up to #{pair['intro_pr']}: the loader hid every read failure.",
-        )
-    return pairs
+    return [{**pair, "fix": _fix(repo, pair)} for pair in pairs]
 
 
-def vetted_from(candidates: list[dict[str, Any]], klass: str = "error-handling") -> dict[str, Any]:
+def _fix(repo: Path, pair: Payload) -> str:
+    return commit(
+        repo,
+        {pair["path"]: loader(pair["name"], SURFACE)},
+        f"fix({pair['name']}): surface read errors (#{pair['fix_pr']})\n\n"
+        f"Follow-up to #{pair['intro_pr']}: the loader hid every read failure.",
+    )
+
+
+def vetted_from(candidates: list[Payload], klass: str = "error-handling") -> Payload:
     pairs = [
         {
             "id": f"RP{position:02d}",
@@ -115,6 +129,6 @@ def vetted_from(candidates: list[dict[str, Any]], klass: str = "error-handling")
     }
 
 
-def write_json(path: Path, payload: Any) -> Path:
+def write_json(path: Path, payload: Payload) -> Path:
     path.write_text(json.dumps(payload), encoding="utf-8")
     return path

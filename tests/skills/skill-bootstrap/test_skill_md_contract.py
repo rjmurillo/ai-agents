@@ -28,6 +28,7 @@ TRIGGERS = (
     "project skill library",
 )
 BUNDLED = (
+    "scripts/__init__.py",
     "scripts/bootstrap_boundary.py",
     "scripts/bootstrap_replay.py",
     "scripts/replay_mine.py",

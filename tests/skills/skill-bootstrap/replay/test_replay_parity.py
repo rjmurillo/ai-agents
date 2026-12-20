@@ -1,9 +1,12 @@
 """Compare the shipped scorer to the original project-local catch-rate harness."""
 
+from importlib import import_module
 from pathlib import Path
 
 import pytest
 import replay_score as score
+
+from tests.require_support import require_equal
 
 EXPECTED = {
     "defect_files": ["src/app/loader.py"],
@@ -19,15 +22,18 @@ MISS = "NO FINDINGS"
 def test_scoring_matches_the_catch_rate_harness(
     answer: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "scripts/eval"))
-    from scripts.eval._adr_catch_rate_stats import wilson_interval
-    from scripts.eval._code_review_catch_rate_score import score_response
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[4] / "scripts/eval"))
+    stats = import_module("scripts.eval._adr_catch_rate_stats")
+    harness = import_module("scripts.eval._code_review_catch_rate_score")
 
-    original = score_response(answer, ("src/app/loader.py",), "error-handling")
+    original = harness.score_response(answer, ("src/app/loader.py",), "error-handling")
     grade = score.grade(answer, EXPECTED)
-    assert (grade["caught"], grade["near_miss"], grade["extra_findings"]) == (
-        original.caught,
-        original.near_miss,
-        original.extra,
+    require_equal(
+        (grade["caught"], grade["near_miss"], grade["extra_findings"]),
+        (
+            original.caught,
+            original.near_miss,
+            original.extra,
+        ),
     )
-    assert score.wilson(5, 7) == pytest.approx(wilson_interval(5, 7), abs=0.0001)
+    require_equal(score.wilson(5, 7), pytest.approx(stats.wilson_interval(5, 7), abs=0.0001))

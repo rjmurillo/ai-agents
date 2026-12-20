@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
-import sys
-from pathlib import Path
+from importlib import import_module
+from typing import TYPE_CHECKING
 
 import pytest
 
-EVAL_DIR = Path(__file__).resolve().parents[2] / "scripts" / "eval"
-if str(EVAL_DIR) not in sys.path:
-    sys.path.insert(0, str(EVAL_DIR))
+from scripts.eval import skill_bootstrap_replay as runner
+from tests.require_support import require_equal
 
-import skill_bootstrap_replay as runner  # noqa: E402
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 @pytest.mark.parametrize(("fail_count", "code"), [(0, 0), (1, 0), (8, 3)])
@@ -24,10 +25,11 @@ def test_parallel_totals(
     code: int,
 ) -> None:
     def fake_call(
-        key: str, model: str, system: str, user: str, limit: int
-    ) -> tuple[str, dict[str, object]]:
+        _key: str, _model: str, _system: str, user: str, _limit: int
+    ) -> tuple[str, dict[str, int]]:
         if int(user) < fail_count:
-            raise RuntimeError("offline")
+            message = "offline"
+            raise RuntimeError(message)
         return "NO FINDINGS", {"output_tokens": 11}
 
     monkeypatch.setattr(runner, "_call", fake_call)
@@ -44,16 +46,17 @@ def test_parallel_totals(
                 "user": str(i),
             }
             print(json.dumps(prompt), file=stream)
-    assert runner.main(["run", "--prompts", str(prompts), "--out", str(out)]) == code
+    require_equal(runner.main(["run", "--prompts", str(prompts), "--out", str(out)]), code)
     stats = json.loads(capsys.readouterr().err.splitlines()[-1])
-    assert stats == {"calls": 8, "errors": fail_count, "output_tokens": 11 * (8 - fail_count)}
+    require_equal(stats, {"calls": 8, "errors": fail_count, "output_tokens": 11 * (8 - fail_count)})
     rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
-    assert len({row["case_id"] for row in rows}) == len(rows) == 8
-    assert sum("error" in row for row in rows) == fail_count
+    require_equal(len({row["case_id"] for row in rows}), len(rows))
+    require_equal(len(rows), 8)
+    require_equal(sum("error" in row for row in rows), fail_count)
 
+    default_model = import_module("_anthropic_api").DEFAULT_MODEL
     for row in rows:
         user = row["case_id"][1:]
-        assert row["prompt_sha256"] == runner.replay_snapshot.prompt_digest(
-            {"user": user, "system": "review"}
-        )
-        assert row["model"] == runner.DEFAULT_MODEL
+        messages = json.dumps(["review", user], separators=(",", ":")).encode("utf-8")
+        require_equal(row["prompt_sha256"], hashlib.sha256(messages).hexdigest())
+        require_equal(row["model"], default_model)

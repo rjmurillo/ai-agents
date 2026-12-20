@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import statistics
+from collections import Counter
 from typing import Any
 
 import replay_score
@@ -18,6 +19,7 @@ Payload = dict[str, Any]
 Rates = dict[str, float]
 TRIALS = 7
 MIN_HOLDOUT = 7
+MIN_PAIRED = 2
 
 # Two-sided 95% Student t critical values. Keep in sync with skillopt.
 _T = (
@@ -27,8 +29,12 @@ _T = (
 )  # fmt: skip
 
 
-def _critical(df: int) -> float:
-    """Interpolate linearly in reciprocal degrees of freedom past the table."""
+def critical_value(df: int) -> float:
+    """Interpolate in reciprocal degrees of freedom past the table.
+
+    Returns:
+        The two-sided 95% Student t critical value.
+    """
     if df <= len(_T):
         return _T[df - 1]
     last_df, last_value = len(_T), _T[-1]
@@ -41,19 +47,23 @@ def _critical(df: int) -> float:
 
 
 def _flips(base: Rates, candidate: Rates) -> list[str]:
-    return [c for c in base if base[c] == 1 and candidate[c] <= 0.5]
+    return [c for c in base if base[c] == 1 and candidate[c] <= replay_score.MAJORITY_THRESHOLD]
 
 
 def gate(base: Rates, null: Rates, candidate: Rates) -> Payload:
-    """Compare paired rates with the floor. Equality does not clear the floor."""
+    """Compare paired rates. Equality does not clear the floor.
+
+    Returns:
+        The verdict, reasons, and paired statistics when estimable.
+    """
     n = len(base)
-    if n < 2 or base.keys() != null.keys() or base.keys() != candidate.keys():
+    if n < MIN_PAIRED or base.keys() != null.keys() or base.keys() != candidate.keys():
         return {"verdict": "inconclusive", "reasons": ["need two or more complete paired cases"]}
     deviation = statistics.stdev(null[c] - base[c] for c in base)
-    floor = max(_critical(n - 1) * deviation / math.sqrt(n), 1 / n)
+    floor = max(critical_value(n - 1) * deviation / math.sqrt(n), 1 / n)
     delta = statistics.mean(candidate[c] - base[c] for c in base)
     beyond = abs(delta) > floor and not math.isclose(abs(delta), floor, rel_tol=1e-12)
-    stable = sum(v <= 0.5 or v == 1 for v in base.values())
+    stable = sum(v <= replay_score.MAJORITY_THRESHOLD or v == 1 for v in base.values())
     flips = _flips(base, candidate)
     reasons = []
     if stable * 2 < n:
@@ -79,7 +89,11 @@ def gate(base: Rates, null: Rates, candidate: Rates) -> Payload:
 
 
 def _incomplete(rows: list[Payload], splits: dict[str, list[str]], arms: list[str]) -> str:
-    """Check the exact grid before computing any rate, including the training delta."""
+    """Check the trial grid before computing any rate.
+
+    Returns:
+        The first error, or an empty string for a complete grid.
+    """
     expected = {
         (case, arm, trial) for case in splits["sel"] for arm in arms for trial in range(TRIALS)
     }
@@ -88,7 +102,11 @@ def _incomplete(rows: list[Payload], splits: dict[str, list[str]], arms: list[st
     )
     for row in rows:
         key = row["case_id"], row["condition"], row["trial"]
-        if type(row["trial"]) is not int or row.get("implicit_trial") or key not in expected:
+        if (
+            not replay_score.valid_trial(row["trial"])
+            or row.get("implicit_trial")
+            or key not in expected
+        ):
             return f"unexpected or repeated trial {key}"
         if not (row["grade"] or {}).get("valid_review"):
             return f"missing or invalid review for {key}"
@@ -99,12 +117,8 @@ def _incomplete(rows: list[Payload], splits: dict[str, list[str]], arms: list[st
 
 
 def _rates(rows: list[Payload], sel: list[str], arms: list[str], metric: str) -> dict[str, Rates]:
-    counts = {arm: dict.fromkeys(sel, 0) for arm in arms}
-    for row in rows:
-        arm = counts[row["condition"]]
-        if row["case_id"] in arm:
-            arm[row["case_id"]] += int(row["grade"][metric])
-    return {a: {case: hits / TRIALS for case, hits in counts[a].items()} for a in arms}
+    counts = Counter((row["condition"], row["case_id"]) for row in rows if row["grade"][metric])
+    return {arm: {case: counts[arm, case] / TRIALS for case in sel} for arm in arms}
 
 
 def _comparison(rates: dict[str, Rates], reference: str) -> Payload:
@@ -127,9 +141,13 @@ def _decision(report: Payload) -> tuple[str, str]:
         return "regression", "the update lost catches against the no-skill baseline"
     if "spam_warning" in report["warnings"]:
         return "precision_regression", "finding volume or precision failed the spam check"
+    return _transfer(report, candidate["verdict"])
+
+
+def _transfer(report: Payload, verdict: str) -> tuple[str, str]:
     if report.get("capability_delta") == 0:
         return "no_transfer", "the update ties the no-skill baseline"
-    if candidate["verdict"] != "accept":
+    if verdict != "accept":
         if report["train"]["delta"] > 0:
             return (
                 "memorized_overfit",
@@ -142,9 +160,17 @@ def _decision(report: Payload) -> tuple[str, str]:
 def score(
     frozen: Payload, rows: list[Payload], *, reference: str, mode: str, require_min_corpus: bool
 ) -> tuple[int, Payload]:
-    """Only a generalized result from a complete, adequately sized run exits zero."""
+    """Score a complete, adequately sized run.
+
+    Returns:
+        Exit status and report. Only a generalized result exits zero.
+
+    Raises:
+        replay_score.ConfigError: The reference condition is unknown.
+    """
     if reference not in replay_score.REFERENCES:
-        raise replay_score.ConfigError("aggregate reference must be baseline or current_skill")
+        message = "aggregate reference must be baseline or current_skill"
+        raise replay_score.ConfigError(message)
     splits = frozen["splits"]
     sel = splits["sel"]
     report: Payload = {

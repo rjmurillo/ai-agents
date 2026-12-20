@@ -134,7 +134,12 @@ class GitError(Exception):
 # ---------------------------------------------------------------- git access
 
 
-def _run_git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+GitResult = subprocess.CompletedProcess[str]
+
+
+def run_git(
+    repo: Path, *args: str, env: dict[str, str] | None = None, timeout: int = GIT_TIMEOUT_S
+) -> GitResult:
     try:
         return subprocess.run(
             ["git", "-C", str(repo), *args],
@@ -142,12 +147,22 @@ def _run_git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
             encoding="utf-8",
             errors="replace",
             check=False,
-            timeout=GIT_TIMEOUT_S,
+            timeout=timeout,
+            env=env,
         )
     except FileNotFoundError as exc:
-        raise GitError("git is not installed or not on PATH") from exc
+        message = "git is not installed or not on PATH"
+        raise GitError(message) from exc
     except subprocess.TimeoutExpired as exc:
-        raise GitError(f"git {' '.join(args)} timed out after {GIT_TIMEOUT_S} s") from exc
+        message = f"git {' '.join(args[:3])} timed out after {timeout} s"
+        raise GitError(message) from exc
+    except OSError as exc:
+        message = f"cannot run git: {exc}"
+        raise GitError(message) from exc
+
+
+def _run_git(repo: Path, *args: str) -> GitResult:
+    return run_git(repo, *args)
 
 
 def _git(repo: Path, *args: str, ok: tuple[int, ...] = (0,)) -> str:
@@ -359,9 +374,12 @@ def _review_signals(args: argparse.Namespace, data: list[Any]) -> tuple[Payload,
     try:
         as_of = parse_timestamp(args.as_of) if getattr(args, "as_of", None) else None
         dispositions = _read_dispositions(getattr(args, "dispositions_json", None))
-        return mine_review_signals(data, as_of=as_of, dispositions=dispositions)
+        result: tuple[Payload, Payload] = mine_review_signals(
+            data, as_of=as_of, dispositions=dispositions
+        )
     except ValueError as exc:
         raise ConfigError(f"invalid review input: {exc}") from exc
+    return result
 
 
 def _read_dispositions(path: str | None) -> dict[str, Any] | None:

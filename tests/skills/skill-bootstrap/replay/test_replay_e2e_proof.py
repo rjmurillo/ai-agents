@@ -19,36 +19,42 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import subprocess
 import sys
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
 import bootstrap_replay
 import pytest
-from replay_helpers import SURFACE, new_repo, planted_history, vetted_from, write_json
+
+from tests.require_support import require, require_equal
+
+from .replay_helpers import SURFACE, new_repo, planted_history, run_checked, vetted_from, write_json
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from bootstrap_mine import Payload
 
 PAIRS = 21
 
 
-def _cli(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, dict[str, Any]]:
+def _cli(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, Payload]:
     code = bootstrap_replay.main(list(argv))
     return code, json.loads(capsys.readouterr().out)
 
 
-def _review_files(prompt: dict[str, Any]) -> list[str]:
+def _review_files(prompt: Payload) -> list[str]:
     return re.findall(r"^\+\+\+ b/(\S+)$", prompt["user"], re.MULTILINE)
 
 
-def _memorized(prompt: dict[str, Any], train_files: set[str]) -> str:
+def _memorized(prompt: Payload, train_files: set[str]) -> str:
     hits = [f for f in _review_files(prompt) if f in train_files]
     return "\n".join(f"FINDING: {f}:5 | error-handling | swallows errors" for f in hits) or (
         "NO FINDINGS"
     )
 
 
-def _generalized(prompt: dict[str, Any]) -> str:
+def _generalized(prompt: Payload) -> str:
     if re.search(r"^\+\s*except Exception:\n\+\s*pass$", prompt["user"], re.MULTILINE):
         path = _review_files(prompt)[0]
         return f"FINDING: {path}:5 | error-handling | the handler swallows every read error"
@@ -56,15 +62,15 @@ def _generalized(prompt: dict[str, Any]) -> str:
 
 
 @pytest.fixture
-def frozen(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> dict[str, Any]:
+def frozen(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Payload:
     repo = new_repo(tmp_path / "repo")
     planted = planted_history(repo, PAIRS)
     out = tmp_path / "work"
     code, mined = _cli(capsys, "mine", "--repo", str(repo), "--out", str(out / "mined.json"))
-    assert code == 0
-    assert mined["examined"]["candidates_emitted"] == PAIRS
+    require_equal(code, 0)
+    require_equal(mined["examined"]["candidates_emitted"], PAIRS)
     candidates = json.loads((out / "mined.json").read_text(encoding="utf-8"))["candidates"]
-    assert {c["introducer"] for c in candidates} == {p["introducer"] for p in planted}
+    require_equal({c["introducer"] for c in candidates}, {p["introducer"] for p in planted})
     vetted = write_json(tmp_path / "vetted.json", vetted_from(candidates))
     code, frozen_out = _cli(
         capsys,
@@ -84,11 +90,13 @@ def frozen(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> dict[str, Any]
         "--train-out",
         str(out / "author" / "train.json"),
     )
-    assert code == 0, frozen_out
-    cases = json.loads((out / "frozen.json").read_text())["cases"]
-    assert {c["introducer"]["diff_sha256"] for c in cases} == {c["diff_sha256"] for c in candidates}
-    assert frozen_out["corpus_mode"] == "gated"
-    assert frozen_out["splits"] == {"sel": 7, "train": 14}
+    require(code == 0, str(frozen_out))
+    cases = json.loads((out / "frozen.json").read_text(encoding="utf-8"))["cases"]
+    require_equal(
+        {c["introducer"]["diff_sha256"] for c in cases}, {c["diff_sha256"] for c in candidates}
+    )
+    require_equal(frozen_out["corpus_mode"], "gated")
+    require_equal(frozen_out["splits"], {"sel": 7, "train": 14})
     return {
         "repo": repo,
         "out": out,
@@ -98,12 +106,12 @@ def frozen(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> dict[str, Any]
 
 def _prompts(
     capsys: pytest.CaptureFixture[str],
-    frozen: dict[str, Any],
+    frozen: Payload,
     condition: str,
     skill: Path | None = None,
     *,
     context: str = "diff_only",
-) -> list[dict[str, Any]]:
+) -> list[Payload]:
     target = frozen["out"] / f"prompts-{condition}-{skill.stem if skill else 'none'}.jsonl"
     argv = [
         "build-prompts",
@@ -121,16 +129,16 @@ def _prompts(
     if skill:
         argv += ["--skill", str(skill)]
     code, payload = _cli(capsys, *argv)
-    assert code == 0, payload
+    require(code == 0, str(payload))
     return [json.loads(line) for line in target.read_text(encoding="utf-8").splitlines()]
 
 
 def _score(
     capsys: pytest.CaptureFixture[str],
-    frozen: dict[str, Any],
-    rows: list[dict[str, Any]],
+    frozen: Payload,
+    rows: list[Payload],
     name: str,
-) -> tuple[int, dict[str, Any]]:
+) -> tuple[int, Payload]:
     results = frozen["out"] / f"results-{name}.jsonl"
     results.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     return _cli(
@@ -139,8 +147,8 @@ def _score(
 
 
 def _rows(
-    prompts: list[dict[str, Any]], reviewer: Callable[[dict[str, Any]], str], condition: str
-) -> list[dict[str, Any]]:
+    prompts: list[Payload], reviewer: Callable[[Payload], str], condition: str
+) -> list[Payload]:
     return [
         {"case_id": p["case_id"], "condition": condition, "trial": t, "output": reviewer(p)}
         for p in prompts
@@ -148,19 +156,19 @@ def _rows(
     ]
 
 
-def test_train_view_hides_every_held_out_case(frozen: dict[str, Any]) -> None:
+def test_train_view_hides_every_held_out_case(frozen: Payload) -> None:
     view_text = (frozen["out"] / "author" / "train.json").read_text(encoding="utf-8")
     view = json.loads(view_text)
     held_out = [c for c in frozen["record"]["cases"] if c["split"] == "sel"]
-    assert len(view["cases"]) == 14
+    require_equal(len(view["cases"]), 14)
     for case in held_out:
-        assert case["introducer"]["sha"] not in view_text
-        assert case["expected_finding"]["fix_sha"] not in view_text
-        assert case["expected_finding"]["defect_files"][0] not in view_text
+        require(case["introducer"]["sha"] not in view_text)
+        require(case["expected_finding"]["fix_sha"] not in view_text)
+        require(case["expected_finding"]["defect_files"][0] not in view_text)
 
 
 def test_memorized_rule_fails_and_generalized_rule_passes(
-    frozen: dict[str, Any], capsys: pytest.CaptureFixture[str], tmp_path: Path
+    frozen: Payload, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     view = json.loads((frozen["out"] / "author" / "train.json").read_text(encoding="utf-8"))
     train_files = {c["expected_finding"]["defect_files"][0] for c in view["cases"]}
@@ -171,7 +179,7 @@ def test_memorized_rule_fails_and_generalized_rule_passes(
         "Flag `except Exception:` followed by `pass` as error-handling.", "utf-8"
     )
 
-    baseline = _rows(_prompts(capsys, frozen, "baseline"), lambda p: "NO FINDINGS", "baseline")
+    baseline = _rows(_prompts(capsys, frozen, "baseline"), lambda _p: "NO FINDINGS", "baseline")
     memorized = _rows(
         _prompts(capsys, frozen, "with_skill", memorized_rule),
         lambda p: _memorized(p, train_files),
@@ -182,23 +190,23 @@ def test_memorized_rule_fails_and_generalized_rule_passes(
     )
 
     code, report = _score(capsys, frozen, baseline + memorized, "memorized")
-    assert code == 1
-    assert report["verdict"] == "memorized_overfit"
-    assert report["train"]["delta"] == 1.0
-    assert report["sel"]["delta"] == 0.0
+    require_equal(code, 1)
+    require_equal(report["verdict"], "memorized_overfit")
+    require_equal(report["train"]["delta"], 1.0)
+    require_equal(report["sel"]["delta"], 0.0)
 
     code, report = _score(capsys, frozen, baseline + general, "general")
-    assert code == 0
-    assert report["verdict"] == "generalized"
-    assert report["sel"]["with_skill"]["catch_rate"] == 1.0
-    assert report["sel"]["reference"]["catch_rate"] == 0.0
-    assert len(report["sel"]["gains"]) == 7
-    assert report["sel"]["with_skill"]["line_hit_rate"] == 1.0
+    require_equal(code, 0)
+    require_equal(report["verdict"], "generalized")
+    require_equal(report["sel"]["with_skill"]["catch_rate"], 1.0)
+    require_equal(report["sel"]["reference"]["catch_rate"], 0.0)
+    require_equal(len(report["sel"]["gains"]), 7)
+    require_equal(report["sel"]["with_skill"]["line_hit_rate"], 1.0)
 
 
 @pytest.mark.parametrize("split", ["train", "sel"])
 def test_a_rule_quoting_a_fix_is_refused(
-    split: str, frozen: dict[str, Any], capsys: pytest.CaptureFixture[str], tmp_path: Path
+    split: str, frozen: Payload, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     case = next(c for c in frozen["record"]["cases"] if c["split"] == split)
     leaky = tmp_path / "leaky.md"
@@ -221,12 +229,12 @@ def test_a_rule_quoting_a_fix_is_refused(
             "--skill",
             str(leaky),
         )
-        assert code == 2
-        assert reason in payload["message"]
+        require_equal(code, 2)
+        require(reason in payload["message"])
 
 
 def test_historical_replay_rebuilds_prompts_before_accepting(
-    frozen: dict[str, Any], capsys: pytest.CaptureFixture[str], tmp_path: Path
+    frozen: Payload, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     skill = tmp_path / "rule.txt"
     skill.write_text("Flag silently swallowed exceptions as error-handling.", encoding="utf-8")
@@ -240,9 +248,10 @@ def test_historical_replay_rebuilds_prompts_before_accepting(
             context="worktree_at_introducer",
         )
         for prompt in prompts:
-            assert "Historical source" in prompt["user"]
-            assert "cannot read" not in prompt["user"]
-            n = 7 if prompt["split"] == "sel" else 1
+            require("Historical source" in prompt["user"])
+            require("cannot read" not in prompt["user"])
+            held_out = prompt["split"] == "sel"
+            n = 7 if held_out else 1
             for trial in range(n):
                 row = {
                     "case_id": prompt["case_id"],
@@ -253,7 +262,7 @@ def test_historical_replay_rebuilds_prompts_before_accepting(
                     "output": _generalized(prompt) if arm == "with_skill" else "NO FINDINGS",
                 }
                 rows.append(row)
-                if arm == "baseline" and n == 7:
+                if arm == "baseline" and held_out:
                     rows.append(dict(row, condition="null_control"))
     results = tmp_path / "results.jsonl"
     results.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
@@ -270,24 +279,24 @@ def test_historical_replay_rebuilds_prompts_before_accepting(
         str(skill),
     ]
     code, report = _cli(capsys, *argv)
-    assert code == 0, report
-    assert report["verdict"] == "generalized"
-    assert report["review_context"] == "worktree_at_introducer"
-    assert report["aggregate"]["with_skill"]["delta"] == 1
-    assert report["aggregate"]["null_as_candidate"]["verdict"] == "no_transfer"
+    require(code == 0, str(report))
+    require_equal(report["verdict"], "generalized")
+    require_equal(report["review_context"], "worktree_at_introducer")
+    require_equal(report["aggregate"]["with_skill"]["delta"], 1)
+    require_equal(report["aggregate"]["null_as_candidate"]["verdict"], "no_transfer")
     skill.write_text("A different draft", encoding="utf-8")
     code, report = _cli(capsys, *argv)
-    assert code == 2
-    assert "prompt digest mismatch" in report["message"]
+    require_equal(code, 2)
+    require("prompt digest mismatch" in report["message"])
 
 
 def test_export_runs_through_skillopt_pair_gate(
-    frozen: dict[str, Any], capsys: pytest.CaptureFixture[str]
+    frozen: Payload, capsys: pytest.CaptureFixture[str]
 ) -> None:
     prompts = _prompts(capsys, frozen, "baseline")
     rows = _rows(prompts, _generalized, "with_skill")
     for arm in ("baseline", "null_control"):
-        rows.extend(_rows(prompts, lambda p: "NO FINDINGS", arm))
+        rows.extend(_rows(prompts, lambda _p: "NO FINDINGS", arm))
     out = frozen["out"]
     _score(capsys, frozen, rows, "bridge")
     code, report = _cli(
@@ -302,10 +311,10 @@ def test_export_runs_through_skillopt_pair_gate(
         "--out-dir",
         str(out),
     )
-    assert code == 0, report
-    script = Path(__file__).resolve().parents[3] / ".claude/skills/skillopt/scripts/skillopt.py"
+    require(code == 0, str(report))
+    script = Path(__file__).resolve().parents[4] / ".claude/skills/skillopt/scripts/skillopt.py"
     digest = hashlib.sha256(b"").hexdigest()
-    result = subprocess.run(
+    result = run_checked(
         [
             sys.executable,
             str(script),
@@ -323,9 +332,6 @@ def test_export_runs_through_skillopt_pair_gate(
             "--null-sha256",
             digest,
         ],
-        check=True,
-        capture_output=True,
-        text=True,
         timeout=30,
     )
-    assert json.loads(result.stdout)["verdict"] == "ACCEPT_PARETO"
+    require_equal(json.loads(result)["verdict"], "ACCEPT_PARETO")

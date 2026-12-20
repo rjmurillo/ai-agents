@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.require_support import require
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_skill_md_contract import _skill_dir, _skill_md, locator_calls
 
@@ -43,6 +45,7 @@ def test_every_script_on_disk_is_bundled_and_documented() -> None:
     text = _skill_md()
 
     helpers = {
+        "scripts/__init__.py",
         "scripts/adr_commits.py",
         "scripts/adr_docs.py",
         # Listed as a helper until the skill step documents its locator (issue #7499).
@@ -85,16 +88,17 @@ def test_every_script_on_disk_is_bundled_and_documented() -> None:
 def test_replay_is_frozen_before_authoring_and_scored_before_optimization() -> None:
     text = _skill_md()
     discovery = text.split("### Phase 2:", 1)[1].split("### Phase 3:", 1)[0]
-    assert ("bootstrap_replay.py", "mine") in locator_calls(discovery)
-    assert "freeze" in discovery and "references/replay-eval.md" in discovery
-    assert "replay_eval" in text.split("### Phase 3:", 1)[1].split("### Phase 4:", 1)[0]
-    assert "train_view.json" in text.split("### Phase 4:", 1)[1].split("### Phase 5:", 1)[0]
+    require(("bootstrap_replay.py", "mine") in locator_calls(discovery))
+    require("freeze" in discovery)
+    require("references/replay-eval.md" in discovery)
+    require("replay_eval" in text.split("### Phase 3:", 1)[1].split("### Phase 4:", 1)[0])
+    require("train_view.json" in text.split("### Phase 4:", 1)[1].split("### Phase 5:", 1)[0])
     evaluation = text.split("### Phase 5:", 1)[1].split("### Phase 6:", 1)[0]
-    assert evaluation.index("bootstrap_eval.py score") < evaluation.index("score --aggregate")
-    assert evaluation.index("score --aggregate") < evaluation.index("3. Run `skillopt`")
+    require(evaluation.index("bootstrap_eval.py score") < evaluation.index("score --aggregate"))
+    require(evaluation.index("score --aggregate") < evaluation.index("3. Run `skillopt`"))
     scripts = text.split("## Scripts", 1)[1].split("## Limits", 1)[0]
     for helper in ("mine", "split", "snapshot", "score", "aggregate"):
-        assert f"`replay_{helper}.py`" in scripts
+        require(f"`replay_{helper}.py`" in scripts)
 
 
 def test_skill_md_defines_both_tool_forms_and_both_modes() -> None:
