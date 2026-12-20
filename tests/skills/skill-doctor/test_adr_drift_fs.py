@@ -343,7 +343,7 @@ def test_a_commit_editing_an_adr_in_a_dot_marker_root_is_not_a_candidate(tmp_pat
     assert not [f for f in result["findings"] if f["kind"] == "adr-superseded-by-commit"]
 
 
-def _expect_equal(actual: object, expected: object) -> None:
+def _expect_equal(actual, expected) -> None:
     if actual != expected:
         pytest.fail(f"Expected {expected!r}, got {actual!r}")
 
