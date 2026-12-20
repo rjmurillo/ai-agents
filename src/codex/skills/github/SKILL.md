@@ -171,6 +171,7 @@ Need GitHub data?
    ├─ Draft PR ready or back → set_pr_ready.py
    ├─ Edit PR title (squash-merge commit subject) → edit_pr_title.py
    ├─ Dismiss a stale CHANGES_REQUESTED review (human runs this) → dismiss_pr_review.py
+   ├─ Maintainer dismisses a code-scanning alert with evidence → dismiss_code_scanning_alert.py
    ├─ Close PR → close_pr.py
    └─ Merge PR → merge_pr.py
 ```
