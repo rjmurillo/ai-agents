@@ -2845,17 +2845,27 @@ class TestBackwardsCommitOrder:
         path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         return path
 
-    def _reversed_pair(self, tmp_path, monkeypatch):
+    def _reversed_pair(
+        self, tmp_path, monkeypatch, *, ids=("e001", "e002", "e003"), same_time=False
+    ):
         """A repo plus an episode whose one commit edge points newest to oldest."""
         repo = self._repo(tmp_path)
         older = _commit(repo, "a.txt", "a", when="2026-07-19T10:00:00+00:00")
-        newer = _commit(repo, "b.txt", "b", when="2026-07-19T11:00:00+00:00")
+        newer_time = "2026-07-19T10:00:00+00:00" if same_time else "2026-07-19T11:00:00+00:00"
+        newer = _commit(repo, "b.txt", "b", when=newer_time)
         monkeypatch.chdir(repo)
         monkeypatch.setattr(extract_session_episode, "_repo_root", lambda: repo)
+        milestone_id, newer_id, older_id = ids
         events = [
-            self._evt("e001", "milestone", "did the work", leads_to=["e002"]),
-            self._evt("e002", "commit", f"Commit: {newer}", caused_by=["e001"], leads_to=["e003"]),
-            self._evt("e003", "commit", f"Commit: {older}", caused_by=["e002"]),
+            self._evt(milestone_id, "milestone", "did the work", leads_to=[newer_id]),
+            self._evt(
+                newer_id,
+                "commit",
+                f"Commit: {newer}",
+                caused_by=[milestone_id],
+                leads_to=[older_id],
+            ),
+            self._evt(older_id, "commit", f"Commit: {older}", caused_by=[newer_id]),
         ]
         episodes = tmp_path / "episodes"
         episodes.mkdir()
@@ -2918,8 +2928,22 @@ class TestBackwardsCommitOrder:
 
         assert any("causal edge e001 -> e002 is stored but not derivable" in p for p in problems)
 
-    def test_fix_repairs_the_chain_and_exits_0(self, tmp_path, monkeypatch, capsys):
-        _, episodes, events, older, newer = self._reversed_pair(tmp_path, monkeypatch)
+    @pytest.mark.parametrize(
+        ("ids", "same_time"),
+        [
+            pytest.param(("e001", "e002", "e003"), False, id="ordinary"),
+            pytest.param(("e014", "e027", "e086"), False, id="gapped-ids"),
+            pytest.param(("e001", "e002", "e003"), True, id="git-ancestry"),
+        ],
+    )
+    def test_fix_repairs_the_chain_and_exits_0(self, tmp_path, monkeypatch, capsys, ids, same_time):
+        repo, episodes, events, older, newer = self._reversed_pair(
+            tmp_path, monkeypatch, ids=ids, same_time=same_time
+        )
+        if same_time:
+            # The later commit triggers repair. Git ancestry orders the tied pair.
+            latest = _commit(repo, "c.txt", "c", when="2026-07-19T12:00:00+00:00")
+            events.append(self._evt("e004", "commit", f"Commit: {latest}", leads_to=[ids[1]]))
         target = self._write(episodes / "episode-bad.json", events)
 
         assert extract_session_episode.main([str(episodes), "--validate", "--fix"]) == 0
@@ -2928,7 +2952,7 @@ class TestBackwardsCommitOrder:
         repaired = json.loads(target.read_text(encoding="utf-8"))["events"]
         by_content = {evt["content"]: evt for evt in repaired}
         assert by_content[f"Commit: {older}"]["leads_to"] == [by_content[f"Commit: {newer}"]["id"]]
-        assert extract_session_episode.validate_commit_order(repaired) == []
+        assert extract_session_episode.validate_episode_file(target) == []
 
     def test_fix_restamps_every_commit_event_from_git(self, tmp_path, monkeypatch):
         """Midnight is what made the chain unorderable; the repair removes it.
@@ -2990,35 +3014,64 @@ class TestBackwardsCommitOrder:
 
         assert target.read_text(encoding="utf-8") == before
 
-    def test_fix_refuses_a_repair_that_would_drop_edges(self, tmp_path, monkeypatch, capsys):
-        """The guard that separates a repair from a deletion.
-
-        A bare relink on a midnight-flattened episode drops every edge it cannot
-        order, which reads as success to a backwards-edge check because an
-        edgeless graph has no backwards edge. Here the on-disk graph carries a
-        redundant e001 -> e003 edge that transitive reduction removes, so the
-        rebuild loses one edge and the repair is refused rather than written.
-        """
+    @pytest.mark.parametrize(
+        ("shape", "edge_total"),
+        [
+            pytest.param("backwards-shortcut", 3, id="fewer-edges"),
+            pytest.param("reciprocal", 2, id="more-edges"),
+            pytest.param("caused-by-only", 2, id="more-edges-caused-by-only"),
+            pytest.param("padded-midnight", 2, id="padded-midnight-stays-protected"),
+        ],
+    )
+    def test_fix_refuses_a_repair_that_would_drop_edges(
+        self, tmp_path, monkeypatch, capsys, shape, edge_total
+    ):
         repo = self._repo(tmp_path)
         first = _commit(repo, "a.txt", "a", when="2026-07-19T10:00:00+00:00")
         second = _commit(repo, "b.txt", "b", when="2026-07-19T11:00:00+00:00")
         third = _commit(repo, "c.txt", "c", when="2026-07-19T12:00:00+00:00")
         monkeypatch.chdir(repo)
         monkeypatch.setattr(extract_session_episode, "_repo_root", lambda: repo)
-        redundant = [
-            self._evt("e001", "commit", f"Commit: {third}", leads_to=["e002", "e003"]),
-            self._evt("e002", "commit", f"Commit: {second}", caused_by=["e001"], leads_to=["e003"]),
-            self._evt("e003", "commit", f"Commit: {first}", caused_by=["e001", "e002"]),
-        ]
-        episodes = tmp_path / "episodes"
-        episodes.mkdir()
-        target = self._write(episodes / "episode-redundant.json", redundant)
-        before = target.read_text(encoding="utf-8")
+        if shape == "backwards-shortcut":
+            events = [
+                self._evt("e001", "commit", f"Commit: {third}", leads_to=["e002", "e003"]),
+                self._evt(
+                    "e002", "commit", f"Commit: {second}", leads_to=["e003"], caused_by=["e001"]
+                ),
+                self._evt("e003", "commit", f"Commit: {first}", caused_by=["e001", "e002"]),
+            ]
+        elif shape == "padded-midnight":
+            milestone = self._evt("e003", "milestone", "did the work", leads_to=["e002"])
+            milestone["timestamp"] = " 2026-07-19T00:00:00+00:00 "
+            events = [
+                self._evt("e001", "commit", f"Commit: {first}", caused_by=["e002"]),
+                self._evt("e002", "commit", f"Commit: {second}", leads_to=["e001"]),
+                milestone,
+            ]
+        else:
+            # Two extra test edges hide the loss of the original forward shortcut.
+            events = [
+                self._evt(
+                    "e001",
+                    "commit",
+                    f"Commit: {first}",
+                    caused_by=["e002"],
+                    leads_to=["e003"] if shape == "reciprocal" else [],
+                ),
+                self._evt("e002", "commit", f"Commit: {second}", leads_to=["e001"]),
+                self._evt("e003", "commit", f"Commit: {third}", caused_by=["e001"]),
+            ]
+            for event_id in ("e004", "e005"):
+                event = self._evt(event_id, "test", event_id)
+                event["timestamp"] = "2026-07-19T13:00:00+00:00"
+                events.append(event)
+        target = self._write(tmp_path / "episode-redundant.json", events)
+        before = target.read_bytes()
 
-        assert extract_session_episode.main([str(episodes), "--validate", "--fix"]) == 2
+        assert extract_session_episode.main([str(target), "--validate", "--fix"]) == 2
 
-        assert "refused: relink would drop 1 of 3 edges" in capsys.readouterr().err
-        assert target.read_text(encoding="utf-8") == before
+        assert f"refused: relink would drop 1 of {edge_total} edges" in capsys.readouterr().err
+        assert target.read_bytes() == before
 
     def test_repair_commit_order_refuses_when_no_sha_resolves(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)

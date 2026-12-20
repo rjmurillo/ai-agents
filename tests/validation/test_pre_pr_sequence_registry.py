@@ -9,9 +9,8 @@ rather than reading it back out of the module under test.
 The expectation is deliberately a literal. An earlier attempt at this guard
 derived its expected list from the production source with ``inspect.getsource``
 and therefore moved in lockstep with any reorder: it could not fail. An
-expectation must come from a different authority than the code it grades. The
-literal below was captured from the pre-refactor implementation at
-``origin/main`` and is the only authority this file trusts.
+expectation needs a separate source. The literal below came from the
+pre-refactor implementation at ``origin/main``.
 
 Coverage:
 
@@ -87,6 +86,7 @@ EXPECTED_ORDER: tuple[str, ...] = (
     "Stale Script References",
     "Agent and Skill Reference Pages (docs/skills, docs/agents)",
     "Skill Page Freshness (advisory)",
+    "Skill Reference Review Dates (advisory)",
     "Agent and Skill Doc Review",
     "Citation Freshness (added lines)",
     "Citation Freshness (reverse pass)",
