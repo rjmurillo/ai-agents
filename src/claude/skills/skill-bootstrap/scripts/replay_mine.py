@@ -268,7 +268,7 @@ def _index_history(commits: list[Payload], by_pr: dict[int, str]) -> dict[str, P
     numbers: dict[str, int | None] = {}
     for number, sha in by_pr.items():
         numbers[sha] = None if sha in numbers else number
-    return {c["sha"]: {**c, "pr": c["pr"] or numbers.get(c["sha"])} for c in commits}
+    return {c["sha"]: c | {"pr": c["pr"] or numbers.get(c["sha"])} for c in commits}
 
 
 # ---------------------------------------------------------------- link extraction
