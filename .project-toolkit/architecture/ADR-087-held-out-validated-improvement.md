@@ -1,7 +1,7 @@
 ---
 id: ADR-087
 status: proposed
-date: 2026-11-28
+date: 2026-12-19
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -549,10 +549,10 @@ write to. That is named under Open Requirements rather than claimed here. The
   progress. That is the cost of the guarantee; an unbudgeted loop cannot
   distinguish progress from selection.
 - The boolean seam discards information the scorers already produce. An edit
-  that lifts every held-out task from 0.50 to 0.99 without crossing the
-  threshold is invisible to this decision. Tracked as issue #3437; the boolean
-  is what makes three unlike scorers commensurable, so widening it is a
-  redesign rather than an increment.
+  that raises every held-out task from 0.50 to 0.59 is invisible to the gate.
+  At a pass threshold of 0.60, both fail. The same limit applies above the
+  threshold. A task whose score rises from 0.61 to 0.99 still produces the
+  same pass verdict.
 
 ### Neutral
 
@@ -609,10 +609,10 @@ first for that reason.
    files came from the same extraction contract; it does not prove the
    upstream scorer ran the edit under test, which stays with the trusted
    controller in requirement 1.
-3. **A decision on the boolean seam** (#3437). Both code reviewers and both ADR
-   reviewers argued for `{task_id: float}`. The boolean is what makes three
-   unlike scorers commensurable, so this is a redesign, and it is the user's
-   call rather than the author's.
+3. **A decision on the boolean seam** (#3437). Resolved. Agent, rule, and hook
+   scorers retain a shared pass/fail verdict at the gate. The
+   [2026-12-19 amendment](#amendment-2026-12-19) records the decision and
+   points to the implementation.
 4. **A governance document, per ADR-022's own matrix.** This ADR carries an
    enforcement obligation, and ADR-022 asks for both halves in that case.
 5. **A live rule-path validation run.** Done 2026-07-27 via GitHub Models; see
@@ -783,8 +783,7 @@ The mechanism ships in PR #3430:
 Documented in `scripts/eval/README.md`.
 
 Open follow-ups: #3436 (bind extraction provenance into the compared
-artifacts), #3437 (widen the seam past booleans), #3438 (exact ratio
-arithmetic), #3439 (rejection buffer lifetime).
+artifacts), #3438 (exact ratio arithmetic), #3439 (rejection buffer lifetime).
 
 ## Validation Status
 
@@ -991,3 +990,11 @@ It specifies a content-bound split and a counted budget for skills. It does not 
 Negative: the budget is a file in git, so a determined editor resets it and a reviewer must read the ledger diff. The key preserves Decision Requirement 3, and a corpus edit does not reset the budget for the same membership. Two fingerprint implementations must stay equal.
 
 Positive: every pass refuses when the manifest and the case tree it ran disagree, so a hand-edited membership list or an edited case does not pass silently.
+
+## Amendment 2026-12-19
+
+The artifact optimizer retains `{task_id: bool}` at the scorer-to-gate seam.
+[#3437 closed as not planned](https://github.com/rjmurillo/ai-agents/issues/3437#issuecomment-5093860509)
+because no consumer needed a continuous score at the gate.
+The [scorer adapters](../../scripts/eval/_optimizer_adapters.py) emit booleans.
+The [optimizer CLI](../../scripts/eval/optimize-artifact.py) rejects non-boolean results in `_checked_verdicts`.

@@ -8,6 +8,7 @@ lockFileMaintenance off, so Renovate only bumped direct dependencies.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -26,9 +27,11 @@ _WORKFLOW_FILE_GLOB = ".github/workflows/**"
 _CLI_SMOKE_FILE_GLOB = ".github/cli-smoke/**"
 _EXEMPT_FILE_GLOBS = [_WORKFLOW_FILE_GLOB, _CLI_SMOKE_FILE_GLOB]
 
+RenovateConfig = dict[str, Any]
+
 
 @pytest.fixture(scope="module")
-def config() -> dict[str, Any]:
+def config() -> RenovateConfig:
     return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
 
 
@@ -120,3 +123,14 @@ def test_package_rules_keep_minimum_release_age(config: dict[str, Any]) -> None:
 
 def test_still_extends_recommended_preset(config: dict[str, Any]) -> None:
     assert "config:recommended" in config["extends"]
+
+
+def test_python_is_held_at_3_14(config: RenovateConfig) -> None:
+    """Renovate must not propose Python 3.15 while the stack is 3.14 (PR #7796 failed CI)."""
+    rule = next(r for r in config["packageRules"] if r.get("matchDepNames") == ["python"])
+    pattern = re.compile(rule["allowedVersions"].strip("/"))
+    allowed = {"3.14", "3.14.8", "3.14.11"}
+    candidates = allowed | {"3.15", "3.15.2", "3.140.0", "4.0"}
+    accepted = {version for version in candidates if pattern.search(version)}
+    if accepted != allowed:
+        pytest.fail(f"Expected Python versions {sorted(allowed)}, got {sorted(accepted)}")
