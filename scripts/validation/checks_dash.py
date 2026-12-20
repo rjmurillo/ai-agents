@@ -87,11 +87,9 @@ _VENDORED_PREFIXES = (
 def _running_in_ci() -> bool:
     """True under CI (``CI`` or ``GITHUB_ACTIONS`` set to ``true`` or ``1``).
 
-    No shared CI helper exists in ``scripts/validation/`` (searched
-    ``def is_ci``, ``def _is_ci``, ``def in_ci``, ``def running_in_ci``,
-    ``def is_github_actions``). The names and true values follow
-    ``checks_common._refresh_remote_base``. This check also strips surrounding
-    whitespace before comparing the values.
+    The names and true values follow ``checks_common._refresh_remote_base``
+    and ``checks_ci_parity._is_ci``. Different from both: this check strips
+    surrounding whitespace before it compares the values.
     """
     return any(
         os.environ.get(name, "").strip().lower() in ("true", "1")

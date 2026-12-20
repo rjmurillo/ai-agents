@@ -130,7 +130,11 @@ def test_deadline_stops_live_workers_on_read_or_shutdown(
 @pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
 @pytest.mark.parametrize("daemon", [False, True])
 def test_a_worker_that_does_not_end_after_its_last_gate_is_stopped_at_the_deadline(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, daemon: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    *,
+    daemon: bool,
 ) -> None:
     # The thread outlives every limit here, so only the pool can end a worker that waits for it.
     args = argparse.Namespace(quick=False, pid_dir=str(tmp_path), daemon=daemon, thread_seconds=30)
@@ -161,6 +165,9 @@ def test_a_worker_that_does_not_end_after_its_last_gate_is_stopped_at_the_deadli
     else:
         expect(closed - began >= limit, "The pool did not give the worker its deadline")
         expect(closed - began < limit + slack, "The pool waited for the worker past its deadline")
+    # The wait is in no gate row, so a note names it; a pool that did not wait prints none.
+    stopped = "NOTE: --jobs: stopped workers that had no gate left after a wait of "
+    expect_equal(capfd.readouterr().err.count(stopped), 0 if daemon else 1)
     (record,) = tmp_path.glob("*.pid")
     expect(wait_until(lambda: has_ended(int(record.stem)), 5), "The worker still runs")
 

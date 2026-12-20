@@ -45,8 +45,15 @@ name immediately.
 count of one or less runs the gates in the caller without a pool or a
 worker-count notice. This includes a one-CPU cap. The runner reports gates
 in sequence order. If a worker dies or cannot send the result,
-the main process runs that gate and prints a note. When the pool refuses
+the main process runs that gate. It prints a note for the first gate that
+a cause cost its result. When one cause cost more gates, one more note at
+the end of the pool gives the count. When the pool refuses
 a gate, it stops taking work. The main process runs the remaining gates.
+The pool starts only where `/proc` gives a process its child list and a
+start time, because the main process stops the children of a lost worker
+through both. Elsewhere, macOS included, the gates run one at a time and a
+note says so. Workers that have no gate left and do not end by the pool
+time limit are stopped, and a note gives the seconds of that wait.
 The summary JSON names each gate that ran in the main process for one of
 these reasons (`worker_pool`). `PRE_PR_POOL_DEBUG=1` also prints, on
 stderr, the traceback of an error for which `pre_pr_pool`,
@@ -95,8 +102,9 @@ Before workers start, the caller checks the base ref. CI supplies its own
 fetch. Outside CI, the caller fetches a simple branch name from `origin`.
 For a branch name with a slash, it compares the cached ref with
 `git ls-remote`. On a mismatch, run `git fetch origin <branch>` and retry.
-An initial failure prints a retry note without remote details. Gates that
-require the base check it again. Worker-mode fetches share a lock
+An initial failure prints a retry note without remote details;
+`PRE_PR_POOL_DEBUG=1` prints the cause. Gates that require the base check it
+again. Worker-mode fetches share a lock
 (`scripts/validation/base_fetch_lock.py`). After a 30 s wait, a fetch
 can run without the lock and prints a note. Each worker sets
 `PYTEST_DEBUG_TEMPROOT` to a directory of its own in the pool directory, so

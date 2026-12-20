@@ -162,7 +162,10 @@ class TestAStartThatRaises:
         expect_equal(starts.calls, earlier_count + 1)
         note = capfd.readouterr().err
         expect_equal(note.count(_REFUSED), 1)
-        expect_equal(note.count("no result from its worker (CancelledError)"), sum(cancelled))
+        # One cause cost every cancelled gate its result: one note, then one count.
+        expect_equal(note.count("no result from its worker (CancelledError)"), 1)
+        count = f"--jobs: {sum(cancelled)} gates had no result from their worker (CancelledError)"
+        expect_equal(note.count(count), 1 if sum(cancelled) > 1 else 0)
 
     @staticmethod
     def test_a_gate_queued_before_the_raise_is_finished_when_submit_returns(

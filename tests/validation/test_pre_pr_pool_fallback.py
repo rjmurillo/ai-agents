@@ -217,7 +217,10 @@ class TestABlockThatRaises:
                 all(result() is _INLINE_VALUE for result in waiting + pending),
                 "all(result() is _INLINE_VALUE for result in waiting + pending)",
             )
-            expect_equal(capfd.readouterr().err.count(_NO_RESULT), 4)
+            # Four gates, two causes: the note is one for each cause, not one for each gate.
+            notes = [line for line in capfd.readouterr().err.splitlines() if _NO_RESULT in line]
+            causes = [line.partition("(")[2].partition(")")[0].partition(":")[0] for line in notes]
+            expect_equal(causes, ["BrokenProcessPool", "CancelledError"])
         finally:
             for path in tmp_path.glob("*.child"):
                 with contextlib.suppress(ProcessLookupError):

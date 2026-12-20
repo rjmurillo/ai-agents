@@ -194,7 +194,7 @@ def base_ref_worker_state(repo_root: Path) -> WorkerState:
         checks_ci_parity.require_base_ref(repo_root, "The gate workers")
     except checks_ci_parity.BaseRefUnavailable:
         logger.debug("The first base refresh failed", exc_info=True)
-        note("initial base refresh failed. Gates will retry.")
+        note("initial base refresh failed (PRE_PR_POOL_DEBUG=1 shows the cause). Gates will retry.")
     except (OSError, RuntimeError, ValueError) as failed:
         # The workers still need the rest of the state: with none, a worker
         # sets no fetch lock (``pre_pr_pool._computed``).
@@ -216,8 +216,8 @@ def started_gates(
 ) -> Generator[_Started, None, None]:
     """Start each gate the sequence will run; yield the started gates by name.
 
-    Yields an empty mapping when the run is serial (see ``requested_jobs`` and
-    ``REWRITES_THE_TREE``, or outside the POSIX main thread), so every
+    Yields an empty mapping when the run is serial (see ``requested_jobs``,
+    ``REWRITES_THE_TREE`` and ``pre_pr_pool.open_gate_pool``), so every
     gate runs in the loop. ``registry`` is the table the loop reads.
     ``use`` receives what the pool did, for the summary JSON.
 

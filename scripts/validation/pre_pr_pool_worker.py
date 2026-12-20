@@ -36,14 +36,8 @@ if TYPE_CHECKING:
 
 #: Where a worker finds the gate table: ``(module name, attribute name)``.
 Registry = tuple[str, str]
-WorkerArgs = tuple[
-    str
-    | Path
-    | dict[tuple[str, str, str], str | None]
-    | frozenset[str]
-    | frozenset[tuple[str, str, str]],
-    ...,
-]
+#: What a worker's first call gets. The caller owns the shape; it must pickle.
+WorkerArgs = tuple[object, ...]
 logger = logging.getLogger(LOGGER)
 
 STREAM_LIMIT = 64 * 1024

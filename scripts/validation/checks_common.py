@@ -419,11 +419,6 @@ def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
     return stderr.strip() or f"git fetch exit {exit_code}"
 
 
-# The resolver that ``pre_pr_jobs`` calls before the workers start: the same
-# function the serial gates use.
-resolve_branch_base_ref = _resolve_branch_base_ref
-
-
 def base_ref_state() -> tuple[dict[tuple[str, str, str], str | None], set[tuple[str, str, str]]]:
     """Copies of this run's base-ref answers and logged failures, for the gate workers.
 

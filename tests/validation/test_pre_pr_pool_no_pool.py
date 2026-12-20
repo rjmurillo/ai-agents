@@ -13,8 +13,10 @@ Coverage:
 - negative: a ``worker_state`` that raises leaves a pool that still works,
   with a note; a cancelled gate runs in the caller and says so.
 - edge: ``--jobs 1`` opens no pool, prints nothing, and never computes worker
-  state; a platform that cannot start workers opens no pool and says so; the
-  inline run time is recorded when the inline gate raises.
+  state; a platform that cannot start workers opens no pool and says so, and
+  so does one where ``/proc`` gives no start time or no child list; the
+  inline run time is recorded when the inline gate raises; gates that one
+  cause cost their result share one note for it and one count.
 """
 
 from __future__ import annotations
@@ -30,8 +32,8 @@ from typing import TYPE_CHECKING, Never
 
 import pytest
 
-from scripts.validation import pre_pr_pool, pre_pr_pool_worker
-from scripts.validation.pre_pr_pooled_gate import PooledGate
+from scripts.validation import pre_pr_pool, pre_pr_pool_children, pre_pr_pool_worker
+from scripts.validation.pre_pr_pooled_gate import LostResults, PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 from tests.validation.pre_pr_pool_helpers import INLINE_VALUE as _INLINE_VALUE
@@ -87,6 +89,41 @@ class TestNoPool:
         expect(str(error) in note, "str(error) in note")
 
     @staticmethod
+    @pytest.mark.skipif(os.name != "posix", reason="only POSIX reaches the /proc check")
+    def test_no_proc_start_time_opens_no_pool_and_says_so(
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        # What macOS gives: no /proc, so a lost worker's children could not be stopped.
+        monkeypatch.setattr(pre_pr_pool_children, "start_time", lambda _pid: None)
+
+        with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 4) as pool:
+            expect(pool is None, "pool is None")
+
+        expect_equal(
+            capsys.readouterr().err,
+            "NOTE: --jobs: /proc lists no child processes, so none could be stopped. "
+            "Running serially.\n",
+        )
+
+    @staticmethod
+    def test_a_proc_with_no_child_list_cannot_track(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        own = tmp_path / str(os.getpid())
+        own.mkdir()
+        # A start time alone is not enough: the worker lists its children too.
+        (own / "stat").write_text(f"{os.getpid()} (python) S" + " 1" * 19, encoding="utf-8")
+        monkeypatch.setattr(pre_pr_pool_children, "_PROC", tmp_path)
+
+        expect(pre_pr_pool_children.start_time(os.getpid()) == "1", "the stand-in has a start time")
+        expect(not pre_pr_pool_children.can_track(), "can_track() with no child list")
+
+    @staticmethod
+    @pytest.mark.skipif(not Path("/proc/self/stat").exists(), reason="requires /proc")
+    def test_this_process_can_track_where_proc_exists() -> None:
+        expect(pre_pr_pool_children.can_track(), "can_track() on a host with /proc")
+
+    @staticmethod
     @pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
     def test_workers_adopt_the_caller_state_before_their_first_gate() -> None:
         calls: list[int] = []
@@ -133,6 +170,8 @@ class TestNoPool:
             "RuntimeError: gh is not installed" in note,
             '"RuntimeError: gh is not installed" in note',
         )
+        # With no state a worker sets no fetch lock, and the note says so.
+        expect("its fetches take no fetch lock" in note, "The note does not name the fetch lock")
 
 
 class TestPooledGateWithoutAProcess:
@@ -150,6 +189,36 @@ class TestPooledGateWithoutAProcess:
             in (capsys.readouterr().err),
             "Missing cancellation diagnostic for Cancelled Gate",
         )
+
+    @staticmethod
+    def test_gates_lost_to_one_cause_share_one_note_and_one_count(
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        lost = LostResults()
+        names = ["First", "Second", "Third"]
+        for name in names:
+            future: Future[pre_pr_pool_worker.GateRun] = Future()
+            future.cancel()
+            gate = PooledGate(future, _inline, name)
+            gate.lost = lost
+            expect(gate() is _INLINE_VALUE, f"{name} did not run in the caller")
+        lost.report()
+
+        expect_equal(
+            capsys.readouterr().err,
+            "NOTE: First: no result from its worker (CancelledError); "
+            "running the gate in this process.\n"
+            "NOTE: --jobs: 3 gates had no result from their worker (CancelledError); "
+            "each ran in this process.\n",
+        )
+
+    @staticmethod
+    def test_one_lost_gate_gets_no_count_note(capsys: pytest.CaptureFixture[str]) -> None:
+        lost = LostResults()
+        expect(lost.first("CancelledError"), "The first gate of a cause is not first")
+        lost.report()
+
+        expect_equal(capsys.readouterr().err, "")
 
     @staticmethod
     def test_the_inline_run_time_is_recorded_when_the_inline_gate_raises() -> None:

@@ -20,6 +20,7 @@ import os
 import shutil
 import sys
 import time
+from collections import Counter
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from scripts.validation.pre_pr_pool_children import stop_recorded
@@ -77,6 +78,36 @@ def _stderr_tail(path: Path, label: str = "") -> None:
     sys.stderr.write(tail.decode("utf-8", errors="replace"))
 
 
+class LostResults:
+    """The causes that cost gates of one pool their worker result, with a count each.
+
+    A broken pool loses every gate it still holds, for one cause. The first
+    gate of a cause gets the full note; :meth:`report` then gives the count,
+    so the cause is on standard error once and not once for each gate.
+    """
+
+    def __init__(self) -> None:
+        self._gates: Counter[str] = Counter()
+
+    def first(self, cause: str) -> bool:
+        """Count one gate lost to ``cause``.
+
+        Returns:
+            True for the first gate of that cause.
+        """
+        self._gates[cause] += 1
+        return self._gates[cause] == 1
+
+    def report(self) -> None:
+        """Print one note for each cause that cost more than one gate its result."""
+        for cause, gates in self._gates.items():
+            if gates > 1:
+                note(
+                    f"--jobs: {gates} gates had no result from their worker ({cause}); "
+                    "each ran in this process."
+                )
+
+
 @runtime_checkable
 class TimesItself(Protocol):
     """A gate callback that carries its own run time; ``None`` until it ran.
@@ -99,6 +130,10 @@ class PooledGate:
     ``ran_in_caller`` is true once the gate ran in this process because its
     worker had no result. The summary JSON names those gates
     (``pre_pr_jobs.PoolUse``).
+
+    ``lost`` counts the gates that a cause cost their result. A pool gives its
+    gates one shared count (``pre_pr_pool.GatePool.submit``), so only the first
+    gate of a cause prints the note for it.
     """
 
     def __init__(
@@ -109,6 +144,7 @@ class PooledGate:
         deadline: PoolDeadline | None = None,
         stderr: Path | None = None,
     ) -> None:
+        self.lost = LostResults()
         self._deadline = deadline or PoolDeadline()
         self._stderr = stderr
         self._future = future
@@ -147,11 +183,12 @@ class PooledGate:
                 # still ran would overlap the run below, with no time limit.
                 if stopped := stop_recorded(self._stderr.with_suffix(".children")):
                     note(f"{self._name}: stopped {stopped} child process(es) of the lost worker.")
-            why = f"{type(lost).__name__}: {lost}".splitlines()[0].removesuffix(": ")
-            note(
-                f"{self._name}: no result from its worker ({why}); "
-                "running the gate in this process."
-            )
+            if self.lost.first(type(lost).__name__):
+                why = f"{type(lost).__name__}: {lost}".splitlines()[0].removesuffix(": ")
+                note(
+                    f"{self._name}: no result from its worker ({why}); "
+                    "running the gate in this process."
+                )
             self._ran_in_caller = True
             start = time.monotonic()
             try:

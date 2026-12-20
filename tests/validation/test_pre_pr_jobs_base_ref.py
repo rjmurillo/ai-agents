@@ -244,7 +244,11 @@ class TestTheCallerFetchesBeforeTheWorkers:
         expect_equal(state, (tmp_path, {}, frozenset(), frozenset()))
         captured = capsys.readouterr()
         expect_equal(captured.out, "")
-        expect_equal(captured.err, "NOTE: initial base refresh failed. Gates will retry.\n")
+        expect_equal(
+            captured.err,
+            "NOTE: initial base refresh failed (PRE_PR_POOL_DEBUG=1 shows the cause). "
+            "Gates will retry.\n",
+        )
 
     @staticmethod
     def test_an_error_that_is_not_a_base_ref_failure_is_noted_and_the_state_is_returned(

@@ -9,14 +9,13 @@ run. Which gates may overlap is the caller's decision (``pre_pr_jobs``).
 
 No gate is dropped. A gate with no result from its worker (the worker died,
 the pool refused the work, the result would not cross the process boundary)
-runs in the calling process, and a note on standard error names it.
+runs in the calling process. Standard error gets one note for each cause.
 A pool timeout fails validation and stops the workers instead.
 
 POSIX workers start with ``spawn`` so each process inherits the current
 environment at launch. No worker waits for a forkserver to report its PID.
-A worker imports the gate table
-by name, so the caller passes where the table lives (a module name and an
-attribute), never a closure.
+A worker imports the gate table by name, so the caller passes where the table
+lives (a module name and an attribute), never a closure.
 
 A worker holds its gate's standard output and standard error and hands both
 back with the result (``pre_pr_pool_worker``). The caller writes them at the
@@ -42,11 +41,12 @@ from concurrent.futures import Future, ProcessPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from scripts.validation.pre_pr_pool_children import can_track
 from scripts.validation.pre_pr_pool_deadline import PoolDeadline, PoolTimeoutError
 from scripts.validation.pre_pr_pool_debug import LOGGER, show_debug_records
 from scripts.validation.pre_pr_pool_stop import start_worker
 from scripts.validation.pre_pr_pool_worker import WorkerArgs, run_gate
-from scripts.validation.pre_pr_pooled_gate import PooledGate, note
+from scripts.validation.pre_pr_pooled_gate import LostResults, PooledGate, note
 
 if TYPE_CHECKING:
     import argparse
@@ -56,7 +56,6 @@ if TYPE_CHECKING:
 
 #: What ``worker_state`` returns: a function a worker can import, and its arguments.
 WorkerState = tuple[Callable[..., None] | None, WorkerArgs]
-
 
 _NO_STATE: WorkerState = (None, ())
 logger = logging.getLogger(LOGGER)
@@ -82,6 +81,7 @@ class GatePool:
         self._closed = False
         self._submitted = 0
         self._futures: list[Future[GateRun]] = []
+        self.lost = LostResults()
 
     def count_from(self, began: float) -> None:
         """Count the deadline from ``began``: the caller's work before this pool is in it."""
@@ -130,6 +130,7 @@ class GatePool:
         # ``terminate_workers`` waits for that lock. Removing the pool's
         # directory needs no lock: the watch thread of each worker then ends
         # its process (``pre_pr_pool_stop.watch_caller``). So remove it first.
+        began = time.monotonic()
         try:
             self._deadline.read(done, "worker shutdown")
         except PoolTimeoutError:
@@ -138,6 +139,8 @@ class GatePool:
                 self._executor.terminate_workers()
                 raise
             logger.debug("Workers with no gate left did not end in time", exc_info=True)
+            waited = time.monotonic() - began
+            note(f"--jobs: stopped workers that had no gate left after a wait of {waited:.0f} s.")
         except BaseException:
             shutil.rmtree(self._directory, ignore_errors=True)
             self._executor.terminate_workers()
@@ -200,7 +203,9 @@ class GatePool:
             return inline
         self._submitted += 1
         self._futures.append(future)
-        return PooledGate(future, inline, name or f"gate {index}", self._deadline, stderr)
+        gate = PooledGate(future, inline, name or f"gate {index}", self._deadline, stderr)
+        gate.lost = self.lost
+        return gate
 
 
 def _computed(worker_state: Callable[[], WorkerState] | None) -> WorkerState:
@@ -217,7 +222,8 @@ def _computed(worker_state: Callable[[], WorkerState] | None) -> WorkerState:
         logger.debug("Could not prepare gate worker state", exc_info=True)
         note(
             f"--jobs: the state for the workers was not computed "
-            f"({type(failed).__name__}: {failed}); each worker computes its own."
+            f"({type(failed).__name__}: {failed}); each worker computes its own, "
+            "and its fetches take no fetch lock."
         )
         return _NO_STATE
 
@@ -232,8 +238,8 @@ def open_gate_pool(
 ) -> Generator[GatePool | None, None, None]:
     """Yield a :class:`GatePool` of ``jobs`` workers, or ``None`` to run serially.
 
-    ``None`` when ``jobs`` is 1 or less, and, with a note, when the platform
-    lacks POSIX alarms, the caller is a background thread or setup fails.
+    ``None`` when ``jobs`` is 1 or less, and, with a note, on a platform with no
+    POSIX alarms or no ``/proc`` child list, in a background thread, or when setup fails.
 
     ``worker_state`` is called just before the pool is created, so a pool that
     then cannot start has called it too. It returns an importable function and
@@ -252,6 +258,10 @@ def open_gate_pool(
         return
     if os.name != "posix" or threading.current_thread() is not threading.main_thread():
         note("--jobs: worker startup needs the POSIX main thread. Running serially.")
+        yield None
+        return
+    if not can_track():
+        note("--jobs: /proc lists no child processes, so none could be stopped. Running serially.")
         yield None
         return
     show_debug_records()
@@ -287,3 +297,4 @@ def open_gate_pool(
             raised = False
         finally:
             pool.close(abort=raised)
+            pool.lost.report()

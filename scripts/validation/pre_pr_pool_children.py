@@ -15,7 +15,8 @@ to a later process; it does not close it. The check and the signal are two
 steps, and a process that ends between them can leave its pid to another.
 
 Both sides read ``/proc``. Where ``/proc`` gives no child list or no start
-time, nothing is recorded and nothing is stopped, as before this module.
+time (:func:`can_track`), no pool starts and the gates run one at a time
+(``pre_pr_pool.open_gate_pool``): nothing there could stop the children.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from __future__ import annotations
 import contextlib
 import os
 import signal
+import threading
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -41,6 +43,7 @@ _POLL_SECONDS = 0.05
 _STATE = 0
 _START_TIME = 19
 _ZOMBIE = "Z"
+_PROC = Path("/proc")
 
 
 def start_time(pid: int) -> str | None:
@@ -50,7 +53,7 @@ def start_time(pid: int) -> str | None:
         The start time field, or ``None`` for no process, a zombie, or no ``/proc``.
     """
     try:
-        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")
+        stat = (_PROC / str(pid) / "stat").read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
     # The command name can hold spaces and parentheses; the fields follow its last ")".
@@ -58,6 +61,23 @@ def start_time(pid: int) -> str | None:
     if len(fields) <= _START_TIME or fields[_STATE] == _ZOMBIE:
         return None
     return fields[_START_TIME]
+
+
+def can_track() -> bool:
+    """Whether ``/proc`` gives the calling thread a child list and a start time.
+
+    ``pre_pr_pool_stop.child_pids`` reads the first and :func:`start_time` the
+    second. macOS has neither.
+
+    Returns:
+        True when both reads succeed for this process.
+    """
+    pid = os.getpid()
+    try:
+        (_PROC / str(pid) / "task" / str(threading.get_native_id()) / "children").read_bytes()
+    except OSError:
+        return False
+    return start_time(pid) is not None
 
 
 def record(path: Path, known: set[int], pids: Iterable[int]) -> None:
@@ -97,8 +117,11 @@ def signal_child(pid: int, signum: int) -> None:
 
     The caller uses it for a recorded child, and a worker for the children it
     still has at its hard exit (``pre_pr_pool_stop``), so both make the same
-    choice between the two.
+    choice between the two. A ``pid`` that is not an int above 1 gets no
+    signal: ``kill(-1, ...)`` ends every process the user owns (issue #7907).
     """
+    if not isinstance(pid, int) or pid <= 1:
+        return
     with contextlib.suppress(OSError):
         if os.getpgid(pid) == pid:
             os.killpg(pid, signum)
