@@ -11,5 +11,6 @@ Gates|S init/handoff/resume/memory/git|P `pre_pr.py`/no BLOCKING/security/style|
 Setup|one command: `CONTRIBUTING.md` Setup Steps|non-root only
 Disk|wt: `~/worktrees/<repo>/<branch>`|scratch: wt `.project-toolkit/scratch/`|done: remove wt+branch
 Drive-by|default no|`avoiding-manufactured-work`
+Milestone|open issue has one|file with it
 Block|artifact->test|security->fix/owner|conflict->resolve|validation->pre-PR|blocker->blocked-by|sub-issue|state->label
-Skills|route autoplan|no skill->autoplan|multi->orchestrator|conflict->GitHub/merge-resolver|CI ladder|new cap buy-vs-build|agent-harness-reference|ai-agents-portability-campaign|ADR review: log non-frontmatter edits; full panel for executable enforcement or rules gates read, else architect+critic
+Skills|multi->orchestrator|conflict->GitHub/merge-resolver|CI ladder|new cap buy-vs-build|agent-harness-reference|ai-agents-portability-campaign|ADR review: log non-frontmatter edits|full panel for executable enforcement or rules gates read, else architect+critic
