@@ -75,7 +75,7 @@ It exits `2` when the selected library directory does not exist.
 | Group | Examples |
 | --- | --- |
 | `pr/` read | `get_pull_requests.py`, `get_pr_context.py`, `get_pr_checks.py`, `get_pr_check_logs.py`, `triage_red_check.py`, `get_pr_review_comments.py`, `get_pr_review_threads.py`, `get_pr_reviews.py`, `test_pr_merge_ready.py`, `why_pr_blocked.py` |
-| `pr/` write | `new_pr.py`, `post_pr_comment_reply.py`, `add_pr_review_thread_reply.py`, `resolve_pr_review_thread.py`, `set_pr_auto_merge.py`, `update_pr_branch.py`, `rerun_failed_jobs.py`, `set_pr_ready.py`, `close_pr.py`, `merge_pr.py`, `edit_pr_title.py`, `dismiss_pr_review.py` |
+| `pr/` write | `new_pr.py`, `post_pr_comment_reply.py`, `add_pr_review_thread_reply.py`, `resolve_pr_review_thread.py`, `set_pr_auto_merge.py`, `update_pr_branch.py`, `rerun_failed_jobs.py`, `set_pr_ready.py`, `close_pr.py`, `merge_pr.py`, `edit_pr_title.py`, `dismiss_pr_review.py`, `dismiss_code_scanning_alert.py` |
 | `issue/` | `get_issue_context.py`, `new_issue.py`, `close_issue.py`, `set_issue_labels.py`, `set_issue_milestone.py`, `post_issue_comment.py`, `edit_issue_comment.py`, `minimize_issue_comment.py`, `set_issue_relationship.py`, `get_issue_relationships.py` |
 | `milestone/` | `get_latest_semantic_milestone.py`, `set_item_milestone.py` |
 | `reactions/` | `add_comment_reaction.py` (batch mode) |
@@ -104,6 +104,8 @@ uv run python .claude/skills/github/scripts/pr/get_pr_context.py --pull-request 
 In a network-restricted sandbox, the read-only scripts under `scripts/pr/` run with a bare Python interpreter, not `uv run`. `uv run` resolves the whole project environment and times out with no network.
 
 **Mutating scripts.** Most take `--dry-run`. `merge_pr.py` pins the merge to the reviewed head with `--expected-head-sha`, then reads back and audits the result. `update_pr_branch.py` and `set_pr_ready.py` return exit `1` with `head_moved` when the head differs from `--expected-head-sha`. `rerun_failed_jobs.py` returns exit `100` for `cannot_be_retried`. Never retry by pushing an empty commit.
+
+**Code-scanning dismissals.** The maintainer supplies `--owner`, `--repo`, `--alert-number`, `--reason`, and a nonblank `--comment` of up to 280 characters recording the evidence. The command targets `github.com`. Run `dismiss_code_scanning_alert.py` with `--dry-run` to check the alert, then omit that flag to save the dismissal. The `/review` reader only reports alerts.
 
 **Issue provenance.** `new_issue.py` requires `--source`. Use `human` when an explicit human request selected the issue. Use `agent` for anything an agent chose, and add `--blocked-by` and `--signal` as Step 0 evidence. Blank answers or conflicting `source:*` labels exit `2` before any GitHub call. Raw `gh issue create` and the MCP `issue_write` tool bypass this check.
 

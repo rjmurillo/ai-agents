@@ -12,8 +12,8 @@ WorkspaceFallback = tuple[str, str]
 
 
 def _relative_lib_dir(script_file: str) -> str:
-    return os.path.abspath(
-        os.path.join(os.path.dirname(script_file), "..", "..", "..", "..", "lib")
+    return os.path.normpath(
+        Path(script_file).absolute().parent.joinpath("..", "..", "..", "..", "lib")
     )
 
 
@@ -23,7 +23,7 @@ def _ancestor_lib_dir(script_file: str) -> str:
         candidate = os.path.join(ancestor, "lib", "github_core")
         if os.path.isdir(candidate):
             return os.path.dirname(candidate)
-        parent = os.path.dirname(ancestor)
+        parent = str(Path(ancestor).parent)
         if parent == ancestor:
             return ""
         ancestor = parent

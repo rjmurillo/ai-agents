@@ -66,7 +66,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from pathlib import Path
-from typing import Any, NamedTuple, cast
+from typing import Any, NamedTuple, TypeAlias, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -208,9 +208,15 @@ def _no_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return seen
 
 
-def _read_json(path: Path) -> object:
+_JsonValue: TypeAlias = "str | int | float | bool | list[_JsonValue] | dict[str, _JsonValue] | None"
+
+
+def _read_json(path: Path, *, check_file: Callable[[Path, int], None] | None = None) -> object:
     try:
-        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_no_duplicate_keys)
+        with path.open(encoding="utf-8") as stream:
+            if check_file is not None:
+                check_file(path, stream.fileno())
+            return json.load(stream, object_pairs_hook=_no_duplicate_keys)
     except _DuplicateKeyError as exc:
         raise ConfigError(
             f"{path} repeats the key(s) {', '.join(repr(k) for k in exc.keys)} "
@@ -334,6 +340,7 @@ class ResultsFile(NamedTuple):
 _RESULTS_SCHEMA = "optimizer-results/1"
 _PROVENANCE_SCHEMA = "optimizer-provenance/1"
 _EXTRACTOR_VERSION = "optimize-artifact/1"
+_MIN_RULE_REPORTS = 2
 _REQUIRED_PROVENANCE_FIELDS = (
     "schema",
     "extractor_version",
@@ -983,13 +990,13 @@ def _extract_rules_envelope(rules_runs: Sequence[Any], args: argparse.Namespace)
 
 
 def _extract_rule(payloads: Sequence[object], args: argparse.Namespace) -> dict[str, bool]:
-    """Score one or more rule reports, reducing across them.
+    """Score rule reports, reducing across runs.
 
     eval-rule-activation.py --output writes {"rules": {name: {...}}}. A bare
     scenario array and a {"scenarios": [...]} wrapper are also accepted so a
     caller can gate one rule without the envelope.
 
-    Repeated runs are the rule path's only noise defense; see
+    Repeated runs address judge noise between reports. See
     `rule_results_multi`. Every run has to be the same shape, because an
     envelope namespaces its task ids under a rule name and a bare array does
     not, so reducing one against the other would compare `S1` with
@@ -1004,11 +1011,7 @@ def _extract_rule(payloads: Sequence[object], args: argparse.Namespace) -> dict[
             "multi-rule envelope and a bare scenario array, whose task ids are "
             "namespaced differently and cannot be reduced against each other"
         )
-    # Collecting the values instead of a parallel list of booleans is what lets
-    # this read them without re-indexing behind the check. `len ==` rather than
-    # a truth test so an empty input keeps taking the envelope path, which is
-    # what `all([])` did.
-    if len(envelopes) == len(payloads):
+    if envelopes:
         return _extract_rules_envelope(envelopes, args)
     # Annotated locals here and below: the sibling modules are imported by
     # path (this file is a hyphenated script), so mypy resolves them as Any
@@ -1025,6 +1028,36 @@ def _extract_rule(payloads: Sequence[object], args: argparse.Namespace) -> dict[
         reduce_samples=args.rule_reduce,
     )
     return extracted
+
+
+def _read_rule_runs(paths: Sequence[Path]) -> list[_JsonValue]:
+    report_count = len(paths)
+    if report_count < _MIN_RULE_REPORTS:
+        message = "--kind rule needs at least two reports, one per evaluator run"
+        raise ConfigError(message)
+
+    seen_files: dict[tuple[int, int], Path] = {}
+
+    def check_file(path: Path, descriptor: int) -> None:
+        info = os.fstat(descriptor)
+        file_id = (info.st_dev, info.st_ino)
+        if file_id in seen_files:
+            message = f"duplicate rule report {path}: same file as {seen_files[file_id]}"
+            raise ConfigError(message)
+        seen_files[file_id] = path
+
+    reports = [cast("_JsonValue", _read_json(path, check_file=check_file)) for path in paths]
+    seen_runs: dict[str, Path] = {}
+    for path, report in zip(paths, reports, strict=True):
+        run = report.get("run") if isinstance(report, Mapping) else None
+        timestamp = run.get("timestamp_utc") if isinstance(run, Mapping) else None
+        if not isinstance(timestamp, str) or not timestamp:
+            continue
+        if timestamp in seen_runs:
+            message = f"duplicate rule report {path}: same run timestamp as {seen_runs[timestamp]}"
+            raise ConfigError(message)
+        seen_runs[timestamp] = path
+    return reports
 
 
 def _agent_task_inventory(report: Mapping[str, Any]) -> list[str]:
@@ -1074,8 +1107,7 @@ def _on_scale(flag: str, value: float, lo: float, hi: float) -> None:
 def _single_input(paths: Sequence[Path], kind: str) -> Path:
     """Refuse several reports for a kind that has no cross-report reduction.
 
-    Only `--kind rule` reduces across runs, because it is the only adapter
-    with nothing else defending it: `pytest_results` is deterministic, so a
+    Only `--kind rule` reduces across reports. `pytest_results` is deterministic, so a
     second run measures nothing new, and `agent_results` already averages the
     runs inside one report. Reducing two agent reports would average an
     average and weight the report with fewer runs equally, which is a quieter
@@ -1229,7 +1261,7 @@ def cmd_extract(args: argparse.Namespace) -> int:
             expected_task_ids=expected_task_ids,
         )
     else:
-        payloads = [_read_json(path) for path in args.input]
+        payloads = _read_rule_runs(args.input)
         results = _extract_rule(payloads, args)
         report = _rule_upstream_metadata(payloads)
     split = None
@@ -3089,7 +3121,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         nargs="+",
         required=True,
-        help="scorer output; --kind rule accepts several, one per run, and reduces them",
+        help="scorer output: one report, or at least two separate run reports for --kind rule",
     )
     extract.add_argument("--variant", default="agent", help="agent eval variant column")
     extract.add_argument(
