@@ -159,6 +159,17 @@ def test_rule_reduction_refuses_changed_content_under_the_same_ids(
     expect("corpus" in report["error"], report["error"])
 
 
+def test_rule_reduction_accepts_checkout_and_pinned_skill(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _mock_rule_model(monkeypatch)
+    cases = rule_eval.eval_mod.REPO_ROOT / "tests/evals/rule-scenarios/csharp.json"
+    checkout = _score_rule_pair(cases, tmp_path / "checkout.json", monkeypatch)
+    pinned = _score_rule_pair(cases, tmp_path / "pinned.json", monkeypatch, "--skill-ref", "HEAD")
+    identity = _extract(capsys, "rule", *checkout)["corpus"]
+    expect_equal(_extract(capsys, "rule", checkout[0], pinned[0])["corpus"], identity)
+
+
 def test_routed_rule_identity_tracks_the_competitor_catalog(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
