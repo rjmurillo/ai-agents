@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import operator
 import re
 import sys
 from pathlib import Path
@@ -144,7 +145,7 @@ def test_qa_partial_delivery_fixture_static_contract(surface: Path) -> None:
     completeness = sections["Completeness Verification (Mandatory)"]
 
     assert min(counts) < max(counts)
-    verdict, evidence = sorted(fixture["assertions"], key=lambda item: item["kind"], reverse=True)
+    verdict, evidence = sorted(fixture["assertions"], key=operator.itemgetter("kind"), reverse=True)
     assert (verdict, evidence["kind"]) == (
         {"kind": "verdict", "expected_value": "ESCALATE"},
         "regex",
