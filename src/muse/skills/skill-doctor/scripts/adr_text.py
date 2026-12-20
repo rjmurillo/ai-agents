@@ -5,9 +5,11 @@ Stdlib only. Pure functions over lines and strings; no filesystem or git access.
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Iterator, Sequence
 from typing import Any
+from urllib.parse import unquote
 
 STATUS_HEADING = re.compile(r"^#{2,3}\s+status\b", re.IGNORECASE)
 BACKTICK = re.compile(r"`([^`\n]+)`")
@@ -204,3 +206,99 @@ def rel_join(rel: str, name: str) -> str:
 def display_rel(rel: str) -> str:
     """A folder's path as shown in JSON and reports: `"."` for the repository root."""
     return rel or "."
+
+
+PREFIXED_NAME = re.compile(r"ADR-(\d{1,6})[-_](.+)\.md\Z", re.IGNORECASE | re.ASCII)
+PLAIN_NAME = re.compile(r"(\d{1,6})[-_](.+)\.md\Z", re.IGNORECASE | re.ASCII)
+DATE_PREFIX = re.compile(r"^(?:\d{4}-\d{2}-\d{2}|\d{8})(?!\d)")
+# Link text and target never span a `[`, and a title is at most 300 characters, so each
+# match attempt stops near the next `[`. That keeps a long line of brackets linear.
+INLINE_LINK = re.compile(r"\[[^\[\]\n]*\]\(\s*<?([^()\[\]\s<>]+)>?(?:\s+\"[^\"\n]{0,300}\")?\s*\)")
+REF_LINK = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)")
+CODE_SPAN = re.compile(r"`[^`\n]*`")
+PATH_RUN = re.compile(r"[\w.%/+~\\-]+")
+# Bounded like ADR_NUMBER, so a hostile frontmatter value cannot overflow int().
+BARE_NUMBER = re.compile(r"^\d{1,6}$")
+ADR_REF = re.compile(rf"\b{ADR_NUMBER}")
+
+
+def parse_name(name: str) -> tuple[str, int, int, str] | None:
+    """Return (convention, number, digits, slug) for an ADR filename, else None."""
+    match = PREFIXED_NAME.match(name)
+    if match:
+        return "ADR-NNN", int(match.group(1)), len(match.group(1)), match.group(2)
+    match = None if DATE_PREFIX.match(name) else PLAIN_NAME.match(name)
+    if match:
+        return "NNNN", int(match.group(1)), len(match.group(1)), match.group(2)
+    return None
+
+
+def _links(line: str) -> Iterator[re.Match[str]]:
+    masked = CODE_SPAN.sub(lambda match: " " * len(match[0]), line)
+    ref = REF_LINK.match(masked)
+    if ref:
+        yield ref
+    yield from INLINE_LINK.finditer(masked, ref.end() if ref else 0)
+
+
+def link_targets(line: str) -> list[str]:
+    return [match.group(1) for match in _links(line)]
+
+
+def adr_link_target(raw: str) -> tuple[str, int] | None:
+    target = unquote(re.split(r"[#?]", raw, maxsplit=1)[0], errors="surrogateescape")
+    if (
+        not target
+        or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", target)
+        or target.startswith(("/", "\\"))
+    ):
+        return None
+    parsed = parse_name(os.path.basename(target))
+    if parsed is None:
+        return None
+    return target, parsed[1]
+
+
+def adr_refs(text: str, include_paths: bool) -> list[tuple[int, str | None]]:
+    """Keep paths on explicit references and scan the surrounding text for bare numbers."""
+    refs: set[tuple[int, str | None]] = set()
+    remaining = []
+    start = 0
+    for match in _links(text):
+        if parsed := adr_link_target(match.group(1)):
+            target, number = parsed
+            refs.add((number, target))
+            remaining.append(text[start : match.start()])
+            start = match.end()
+    remaining.append(text[start:])
+    prose = " ".join(remaining)
+
+    def read_path(match: re.Match[str]) -> str:
+        run = match.group()
+        # Cut after the last .md in one pass. A greedy path regex would backtrack.
+        end = run.lower().rfind(".md")
+        if end >= 1 and (parsed := adr_link_target(run[: end + 3])):
+            target, number = parsed
+            refs.add((number, target))
+            return " " + run[end + 3 :]
+        return run
+
+    if include_paths:
+        prose = PATH_RUN.sub(read_path, prose)
+    refs.update((int(number), None) for number in ADR_REF.findall(prose))
+    return sorted(refs, key=lambda ref: (ref[0], ref[1] or ""))
+
+
+def frontmatter_refs(item: str) -> list[tuple[int, str | None]]:
+    """Frontmatter also accepts bare paths and whole integers."""
+    found = adr_refs(item, include_paths=True)
+    if (
+        len(found) <= 1
+        and not any(char in item for char in "[]`")
+        and (parsed := adr_link_target(item.strip()))
+    ):
+        target, number = parsed
+        return [(number, target)]
+    if not found and BARE_NUMBER.match(item.strip()):
+        return [(int(item.strip()), None)]
+    return found

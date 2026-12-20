@@ -3,7 +3,7 @@
 Stdlib only. Every check reads the working tree and never writes.
 
 Conventions: filenames are `ADR-NNN-slug.md` or `NNNN-slug.md` with one to six
-digits, as `adr_corpus.parse_name` reads them, and every ADR folder found is
+digits, as `adr_text.parse_name` reads them, and every ADR folder found is
 scanned, not only the first. Two folders may reuse a number, so a bare number or
 `ADR-N` resolves in the citing record's own folder first.
 """
@@ -18,28 +18,32 @@ from dataclasses import dataclass
 from itertools import count, islice
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
+from urllib.parse import quote
 
 from adr_corpus import (
     AdrDir,
     AdrDoc,
     AdrFile,
     Finding,
+    Survey,
     cited_paths,
     find_h1,
     is_non_record_name,
     make_finding,
     next_number,
-    parse_name,
     path_exists,
 )
 from adr_text import (
-    ADR_NUMBER,
     LINKS,
     NUMBERING,
     STATUS_HEADING,
+    adr_link_target,
+    adr_refs,
     display_rel,
+    frontmatter_refs,
     h1_number,
+    link_targets,
+    parse_name,
     prose_lines,
     rel_join,
     status_word,
@@ -57,35 +61,6 @@ KIND_PROFILE = {
     "adr-supersession-not-reciprocal": (LINKS, "medium"),
     "adr-cited-path-missing": (LINKS, "low"),
 }
-
-# Link text and target never span a `[`, and a title is at most 300 characters, so each
-# match attempt stops near the next `[`. That keeps a long line of brackets linear.
-INLINE_LINK = re.compile(r"\[[^\[\]\n]*\]\(\s*<?([^()\[\]\s<>]+)>?(?:\s+\"[^\"\n]{0,300}\")?\s*\)")
-REF_LINK = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)")
-CODE_SPAN = re.compile(r"`[^`\n]*`")
-EDGE_LINE = re.compile(
-    r"^\s*(?:[-*>]\s+)*\**(supersedes|superseded[ -]by|status)\**\s*[:|-]\s*(.*)$", re.IGNORECASE
-)
-LINKED_EDGE = re.compile(
-    r"^\s*(?:[-*>]\s+)*\**(supersedes|superseded[ -]by)\**\s+(?=\[)(.*)$", re.IGNORECASE
-)
-SUPERSEDED_BY_TEXT = re.compile(r"supersed\w{0,20}\s+by\s+(.*)", re.IGNORECASE)
-PATH_RUN = re.compile(r"[\w./-]+")
-# Bounded like ADR_NUMBER, so a hostile frontmatter value cannot overflow int().
-BARE_NUMBER = re.compile(r"^\d{1,6}$")
-EDGE_KEYS = (
-    ("supersedes", "supersedes"),
-    ("superseded-by", "superseded_by"),
-    ("superseded_by", "superseded_by"),
-)
-ADR_REF = re.compile(rf"\b{ADR_NUMBER}")
-
-
-@dataclass(frozen=True)
-class Edge:
-    kind: str
-    number: int
-    line: int | None
 
 
 def pad(number: int, folder: AdrDir) -> str:
@@ -214,49 +189,42 @@ def _title_mismatch(doc: AdrDoc) -> Finding | None:
     )
 
 
-def _targets(line: str) -> list[str]:
-    stripped = CODE_SPAN.sub("", line)
-    found = INLINE_LINK.findall(stripped)
-    ref = REF_LINK.match(stripped)
-    if ref:
-        found.append(ref.group(1))
-    return found
-
-
-def _adr_link_target(raw: str) -> tuple[str, int] | None:
-    target = unquote(re.split(r"[#?]", raw, maxsplit=1)[0])
-    if not target or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", target) or target.startswith("/"):
-        return None
-    parsed = parse_name(os.path.basename(target))
-    if parsed is None:
-        return None
-    return target, parsed[1]
-
-
-def check_links(docs: Sequence[AdrDoc], dirs: Sequence[AdrDir]) -> list[Finding]:
+def check_links(docs: Sequence[AdrDoc], survey: Survey) -> list[Finding]:
     by_number: dict[int, list[AdrFile]] = defaultdict(list)
-    for folder in dirs:
+    for folder in survey.dirs:
         for file in folder.files:
             by_number[file.number].append(file)
     findings: list[Finding] = []
     seen: set[tuple[str, int, str]] = set()
-    adr_folders = {os.path.normpath(folder.path) for folder in dirs}
+    adr_folders = {folder.path for folder in survey.dirs}
     for doc in docs:
         for number, text in prose_lines(doc.lines, doc.body_start):
-            for raw in _targets(text):
-                parsed = _adr_link_target(raw)
+            for raw in link_targets(text):
+                parsed = adr_link_target(raw)
                 if parsed is None:
                     continue
                 target, adr_number = parsed
-                resolved = Path(os.path.normpath(doc.file.path.parent / target))
+                resolved = _linked_path(doc, target, survey.folder_aliases)
                 key = (doc.file.rel, number, target)
-                if os.path.dirname(resolved) not in adr_folders:
+                if resolved.parent not in adr_folders:
                     continue
-                if path_exists(resolved) or key in seen:
+                if key in seen or _link_is_file(resolved):
                     continue
                 seen.add(key)
                 findings.append(_broken_link(doc, number, target, adr_number, by_number))
     return findings
+
+
+def _linked_path(doc: AdrDoc, target: str, aliases: dict[Path, Path]) -> Path:
+    path = Path(os.path.normpath(doc.file.path.parent / target))
+    return aliases.get(path.parent, path.parent) / path.name
+
+
+def _link_is_file(path: Path) -> bool:
+    try:
+        return path.is_file()
+    except (OSError, ValueError):
+        return False
 
 
 def _broken_link(
@@ -276,33 +244,26 @@ def _broken_link(
     )
 
 
-def _md_paths(text: str) -> list[str]:
-    """Each path-like run cut after its last `.md`: what `[\\w./-]+\\.md` finds, in linear time."""
-    found = []
-    for run in PATH_RUN.findall(text):
-        end = run.rfind(".md")
-        if end >= 1:
-            found.append(run[: end + 3])
-    return found
+EDGE_LINE = re.compile(
+    r"^\s*(?:[-*>]\s+)*\**(supersedes|superseded[ -]by|status)\**\s*[:|-]\s*(.*)$", re.IGNORECASE
+)
+LINKED_EDGE = re.compile(
+    r"^\s*(?:[-*>]\s+)*\**(supersedes|superseded[ -]by)\**\s+(?=\[)(.*)$", re.IGNORECASE
+)
+SUPERSEDED_BY_TEXT = re.compile(r"supersed\w{0,20}\s+by\s+(.*)", re.IGNORECASE)
+EDGE_KEYS = (
+    ("supersedes", "supersedes"),
+    ("superseded-by", "superseded_by"),
+    ("superseded_by", "superseded_by"),
+)
 
 
-def _refs(text: str, include_paths: bool) -> list[int]:
-    """ADR numbers named by `ADR-N`, by link targets, and (when asked) by bare .md paths."""
-    numbers = {int(n) for n in ADR_REF.findall(text)}
-    targets = _targets(text) + (_md_paths(text) if include_paths else [])
-    for raw in targets:
-        parsed = _adr_link_target(raw)
-        if parsed is not None:
-            numbers.add(parsed[1])
-    return sorted(numbers)
-
-
-def _frontmatter_numbers(item: str) -> list[int]:
-    """Numbers in one frontmatter value: ADR refs, link or path targets, or a whole bare integer."""
-    found = _refs(item, include_paths=True)
-    if not found and BARE_NUMBER.match(item.strip()):
-        return [int(item.strip())]
-    return found
+@dataclass(frozen=True)
+class Edge:
+    kind: str
+    number: int
+    line: int | None
+    target: str | None
 
 
 def _frontmatter_edges(doc: AdrDoc) -> list[Edge]:
@@ -313,17 +274,19 @@ def _frontmatter_edges(doc: AdrDoc) -> list[Edge]:
         line = doc.frontmatter_lines.get(key)
         for item in items:
             if isinstance(item, str):
-                found.extend(Edge(kind, n, line) for n in _frontmatter_numbers(item))
+                found.extend(Edge(kind, n, line, path) for n, path in frontmatter_refs(item))
     status = doc.frontmatter.get("status")
     by = SUPERSEDED_BY_TEXT.search(status) if isinstance(status, str) else None
     if by:
         line = doc.frontmatter_lines.get("status")
-        found.extend(Edge("superseded_by", n, line) for n in _refs(by.group(1), False))
+        found.extend(
+            Edge("superseded_by", n, line, path) for n, path in frontmatter_refs(by.group(1))
+        )
     return found
 
 
 def edges(doc: AdrDoc) -> list[Edge]:
-    """Supersession edges from frontmatter and Status-style prose, one per (kind, number).
+    """Supersession edges from frontmatter and Status-style prose.
 
     Frontmatter wins: when it declares an edge kind, prose edges of that kind are dropped,
     because prose often tells a longer chain ("superseded by ADR-91, later by ADR-92").
@@ -345,14 +308,14 @@ def edges(doc: AdrDoc) -> list[Edge]:
         found.extend(
             e for e in _prose_edges(line, number, in_status) if e.kind not in declared_kinds
         )
-    unique: dict[tuple[str, int], Edge] = {}
+    unique: dict[tuple[str, int, str | None], Edge] = {}
     for edge in found:
-        unique.setdefault((edge.kind, edge.number), edge)
+        unique.setdefault((edge.kind, edge.number, edge.target), edge)
     return list(unique.values())
 
 
 def _edges_of(kind: str, text: str, line: int) -> list[Edge]:
-    return [Edge(kind, n, line) for n in _refs(text, include_paths=False)]
+    return [Edge(kind, n, line, path) for n, path in adr_refs(text, include_paths=False)]
 
 
 def _prose_edges(line: str, number: int, in_status: bool) -> list[Edge]:
@@ -370,37 +333,54 @@ def _prose_edges(line: str, number: int, in_status: bool) -> list[Edge]:
     return _edges_of("superseded_by", by.group(1), number) if by else []
 
 
-def resolve_number(doc: AdrDoc, number: int, docs: Sequence[AdrDoc]) -> AdrDoc | None:
+def resolve_number(doc: AdrDoc, number: int, by_path: dict[Path, AdrDoc]) -> AdrDoc | None:
     """The record `number` names from `doc`: its own folder first, else the only other match."""
     same = [
-        d for d in docs if d.file.number == number and d.file.path.parent == doc.file.path.parent
+        d
+        for d in by_path.values()
+        if d.file.number == number and d.file.path.parent == doc.file.path.parent
     ]
     if same:
         return same[0]
-    others = [d for d in docs if d.file.number == number]
+    others = [d for d in by_path.values() if d.file.number == number]
     return others[0] if len(others) == 1 else None
 
 
-def check_supersession(docs: Sequence[AdrDoc]) -> list[Finding]:
+@dataclass(frozen=True)
+class _AdrLookup:
+    by_path: dict[Path, AdrDoc]
+    aliases: dict[Path, Path]
+
+
+def check_supersession(docs: Sequence[AdrDoc], aliases: dict[Path, Path]) -> list[Finding]:
+    lookup = _AdrLookup({doc.file.path: doc for doc in docs}, aliases)
+    numbers = {doc.file.number for doc in docs}
     graph = {doc.file.rel: edges(doc) for doc in docs}
     findings: list[Finding] = []
-    seen: set[tuple[str, ...]] = set()
+    seen: set[str] = set()
     for doc in docs:
         for edge in graph[doc.file.rel]:
-            if edge.number == doc.file.number:
+            if edge.target is None and edge.number == doc.file.number:
                 continue
-            target = resolve_number(doc, edge.number, docs)
-            if target is None and any(d.file.number == edge.number for d in docs):
-                continue  # several other folders hold this number: no single target to check
+            target = _resolve_edge(doc, edge, lookup)
+            # A bare number shared by other folders has no single target to check.
+            if target is doc or (edge.target is None and target is None and edge.number in numbers):
+                continue
             finding = (
                 _missing_target(doc, edge)
                 if target is None
-                else _reciprocity(doc, edge, target, graph[target.file.rel], docs)
+                else _reciprocity(doc, edge, target, graph[target.file.rel], lookup)
             )
             if finding is not None and finding["id"] not in seen:
                 seen.add(finding["id"])
                 findings.append(finding)
     return findings
+
+
+def _resolve_edge(doc: AdrDoc, edge: Edge, lookup: _AdrLookup) -> AdrDoc | None:
+    if edge.target is not None:
+        return lookup.by_path.get(_linked_path(doc, edge.target, lookup.aliases))
+    return resolve_number(doc, edge.number, lookup.by_path)
 
 
 def _missing_target(doc: AdrDoc, edge: Edge) -> Finding:
@@ -411,44 +391,70 @@ def _missing_target(doc: AdrDoc, edge: Edge) -> Finding:
         "number": edge.number,
     }
     fix = f"Fix the number: no file holds ADR-{edge.number}. Drop the {edge.kind} edge if it is stale."
+    key: tuple[str, ...] = (doc.file.rel, edge.kind, str(edge.number))
+    if edge.target is not None:
+        evidence["target"] = edge.target
+        fix = f"Correct the path `{edge.target}` or drop the {edge.kind} edge if it is stale."
+        key += (edge.target,)
     return _found(
         "adr-supersedes-missing-target",
         evidence,
         fix,
-        (doc.file.rel, edge.kind, str(edge.number)),
+        key,
     )
 
 
 def _reciprocity(
-    doc: AdrDoc, edge: Edge, target: AdrDoc, target_edges: list[Edge], docs: Sequence[AdrDoc]
+    doc: AdrDoc,
+    edge: Edge,
+    target: AdrDoc,
+    target_edges: list[Edge],
+    lookup: _AdrLookup,
 ) -> Finding | None:
-    """A missing back-edge. A back-edge counts only when it resolves, from the target, to `doc`.
-
-    When `doc`'s number names another record from the target's folder, no edge in the
-    target can name `doc` by number, so no fix exists and the edge is not checked.
-    """
-    if resolve_number(target, doc.file.number, docs) is not doc:
+    """A back-edge counts only when it resolves from the target to the citing record."""
+    number_resolves = resolve_number(target, doc.file.number, lookup.by_path) is doc
+    if not number_resolves and edge.target is None:
         return None
     wanted = "superseded_by" if edge.kind == "supersedes" else "supersedes"
-    if any(e.kind == wanted and e.number == doc.file.number for e in target_edges):
+    if any(
+        e.kind == wanted and e.number == doc.file.number and _resolve_edge(target, e, lookup) is doc
+        for e in target_edges
+    ):
         return None
-    label = "superseded-by" if wanted == "superseded_by" else "supersedes"
     evidence = {
         "path": target.file.rel,
         "from": doc.file.rel,
         "edge": edge.kind,
         "missing_edge": wanted,
     }
-    fix = (
-        f"Add `{label}: ADR-{doc.file.number}` to {target.file.rel} "
-        f"(or a matching status line), because {doc.file.rel} declares the {edge.kind} edge."
-    )
+    ref = f"ADR-{doc.file.number}"
+    if not number_resolves:
+        relative = Path(os.path.relpath(doc.file.path, target.file.path.parent)).as_posix()
+        ref = f"[{ref}]({quote(relative, errors='surrogateescape')})"
     return _found(
         "adr-supersession-not-reciprocal",
         evidence,
-        fix,
+        _back_edge_fix(target, target_edges, wanted, ref),
         (target.file.rel, doc.file.rel, wanted),
     )
+
+
+def _back_edge_fix(target: AdrDoc, edges: list[Edge], wanted: str, ref: str) -> str:
+    labels = [key for key, kind in EDGE_KEYS if kind == wanted]
+    if any(edge.kind == wanted and (edge.line or 0) > target.body_start for edge in edges):
+        return f"Add `{labels[0]}: {ref}` to the body of {target.file.rel}."
+    if ref.startswith("["):
+        ref = f"'{ref}'"
+    list_label = next(
+        (key for key in labels if isinstance(target.frontmatter.get(key), list)), None
+    )
+    if list_label is not None:
+        return f"Add `{ref}` to the existing `{list_label}` list in {target.file.rel}."
+    label = next((key for key in labels if key in target.frontmatter), labels[0])
+    value = target.frontmatter.get(label)
+    if value not in {None, "", "null"}:
+        return f"Convert `{label}` in {target.file.rel} to a list containing its current value and `{ref}`."
+    return f"Set `{label}: {ref}` in the frontmatter of {target.file.rel}."
 
 
 def check_cited_paths(repo: Path, docs: Sequence[AdrDoc]) -> list[Finding]:

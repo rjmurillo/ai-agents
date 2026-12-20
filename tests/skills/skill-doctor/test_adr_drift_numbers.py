@@ -98,7 +98,7 @@ def test_a_back_edge_must_resolve_to_the_citing_record(tmp_path, capsys):
     # From docs/rfcs, ADR-003 is 0003-y, so no edge in 0007-z can name docs/adr/0003-x:
     # that edge is not checked. 0007-z's own edge to 0003-y has no back-edge.
     assert [f["evidence"]["path"] for f in found] == ["docs/rfcs/0003-y.md"]
-    assert "supersedes: ADR-7" in found[0]["suggested_fix"]
+    assert "Add `ADR-7` to the existing `supersedes` list" in found[0]["suggested_fix"]
 
 
 def test_an_edge_no_number_can_answer_is_not_reported(tmp_path, capsys):
@@ -122,7 +122,9 @@ def test_applying_the_reciprocity_fix_clears_the_finding(tmp_path, capsys):
     }
     repo = seeded_repo(tmp_path / "repo", files)
     (before,) = kinds(scan(capsys, repo, name="before.json"), "adr-supersession-not-reciprocal")
-    assert "supersedes: ADR-7" in before["suggested_fix"]
+    assert before["suggested_fix"] == (
+        "Add `ADR-7` to the existing `supersedes` list in docs/rfcs/0003-y.md."
+    )
 
     commit(repo, {"docs/rfcs/0003-y.md": _adr(3, supersedes="[ADR-7]")}, "docs: apply the fix")
 
@@ -204,15 +206,25 @@ def _too_long(real, long: str):
     return probe
 
 
-def test_a_link_name_too_long_for_the_os_is_a_broken_link(tmp_path, capsys, monkeypatch):
+@pytest.mark.parametrize("problem", ["long-name", "directory"])
+def test_an_adr_link_must_point_to_a_regular_file(tmp_path, capsys, monkeypatch, problem):
     long = "a" * 300
-    body = f"See [next](ADR-002-{long}.md)."
-    repo = seeded_repo(tmp_path / "repo", {adr_path(1): adr_text(1, body=body)})
-    monkeypatch.setattr(Path, "exists", _too_long(Path.exists, long))
+    target = f"ADR-002-{long}.md" if problem == "long-name" else "ADR-002-old.md"
+    repo = seeded_repo(
+        tmp_path / "repo",
+        {
+            adr_path(1): adr_text(1, body=f"See [old]({target}) and [valid](ADR-002-valid.md)."),
+            adr_path(2, "valid"): adr_text(2),
+        },
+    )
+    if problem == "long-name":
+        monkeypatch.setattr(Path, "is_file", _too_long(Path.is_file, long))
+    else:
+        (repo / adr_path(2, "old")).mkdir()
 
-    (found,) = kinds(scan(capsys, repo), "adr-broken-link")
+    (broken,) = kinds(scan(capsys, repo), "adr-broken-link")
 
-    assert long in found["evidence"]["target"]
+    assert broken["evidence"]["target"] == target
 
 
 @pytest.mark.parametrize(

@@ -28,6 +28,7 @@ from typing import Any, TypedDict
 from adr_text import (
     ADR_MAX_BYTES,
     BACKTICK,
+    DATE_PREFIX,
     clean_path,
     display_rel,
     doc_status,
@@ -35,6 +36,7 @@ from adr_text import (
     h1_form,
     h1_number,
     parse_frontmatter,
+    parse_name,
     prose_lines,
     rel_join,
 )
@@ -58,10 +60,7 @@ KNOWN_DIRS = (
     "rfcs",
     "rfc",
 )
-PREFIXED_NAME = re.compile(r"ADR-(\d{1,6})[-_](.+)\.md\Z", re.IGNORECASE | re.ASCII)
-PLAIN_NAME = re.compile(r"(\d{1,6})[-_](.+)\.md\Z", re.IGNORECASE | re.ASCII)
 UNREAD_NAME = re.compile(r"(?:ADR-)?\d{1,6}[-_].+\.(?:mdx|adoc)\Z", re.IGNORECASE | re.ASCII)
-DATE_PREFIX = re.compile(r"^(?:\d{4}-\d{2}-\d{2}|\d{8})(?!\d)")
 INDEX_STEMS = frozenset({"readme", "index", "adr-index", "adr-log"})
 DEFAULT_HEADINGS = ("Status", "Context", "Decision", "Consequences")
 # `.adr-dir` holds one folder name; anything larger is not a marker.
@@ -141,17 +140,6 @@ class AdrDoc:
     status: str
 
 
-def parse_name(name: str) -> tuple[str, int, int, str] | None:
-    """Return (convention, number, digits, slug) for an ADR filename, else None."""
-    match = PREFIXED_NAME.match(name)
-    if match:
-        return "ADR-NNN", int(match.group(1)), len(match.group(1)), match.group(2)
-    match = None if DATE_PREFIX.match(name) else PLAIN_NAME.match(name)
-    if match:
-        return "NNNN", int(match.group(1)), len(match.group(1)), match.group(2)
-    return None
-
-
 def is_template_name(name: str) -> bool:
     return "template" in name.lower()
 
@@ -178,6 +166,7 @@ class Survey:
     """Folders found, plus what could not be used or read, so no gap is silent."""
 
     dirs: list[AdrDir] = field(default_factory=list)
+    folder_aliases: dict[Path, Path] = field(default_factory=dict)
     markers: list[str] = field(default_factory=list)
     rejected: list[dict[str, str]] = field(default_factory=list)
     read_errors: list[dict[str, str]] = field(default_factory=list)
@@ -351,7 +340,12 @@ def find_adr_dirs(repo: Path) -> Survey:
     seen: set[Path] = set()
     for name in KNOWN_DIRS:
         path = _known_folder(repo, name, survey)
-        if path is None or path in seen:
+        if path is None:
+            continue
+        alias = repo / name
+        if alias != path:
+            survey.folder_aliases[alias] = path
+        if path in seen:
             continue
         seen.add(path)
         rel = folder_rel(path.relative_to(repo).as_posix())

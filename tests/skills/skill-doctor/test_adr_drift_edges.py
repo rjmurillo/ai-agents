@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -9,7 +10,7 @@ import adr_checks
 import adr_corpus
 import adr_text as text_module
 import pytest
-from adr_drift_helpers import adr_path, adr_text, kinds, scan, seeded_repo
+from adr_drift_helpers import adr_path, adr_text, commit, kinds, scan, seeded_repo, symlink_or_skip
 
 NNNN_DIR = "docs/adr"
 
@@ -128,30 +129,140 @@ def _plain(number: int, title: str, status: str) -> str:
     return f"# {number}. {title}\n\n## Status\n\n{status}\n\n## Context\n\nc\n"
 
 
-def test_adr_tools_link_form_is_reciprocal_when_both_sides_link(tmp_path, capsys):
+def _check_supersession(result, expected, *, fixes=False):
+    actual = []
+    for finding in result["findings"]:
+        if finding["kind"] in {"adr-supersedes-missing-target", "adr-supersession-not-reciprocal"}:
+            evidence = finding["evidence"]
+            detail = finding["suggested_fix"] if fixes else evidence.get("target")
+            actual.append((evidence["path"], detail))
+    assert actual == expected
+
+
+@pytest.mark.parametrize("reciprocal", [True, False], ids=["reciprocal", "one-sided"])
+def test_adr_tools_link_form(tmp_path, capsys, reciprocal):
+    older = f"{NNNN_DIR}/0001-use-x.md"
+    status = "Superseded by [2. Use Y](0002-use-y.md)" if reciprocal else "Accepted"
     files = {
-        f"{NNNN_DIR}/0001-use-x.md": _plain(1, "Use X", "Superseded by [2. Use Y](0002-use-y.md)"),
+        older: _plain(1, "Use X", status),
         f"{NNNN_DIR}/0002-use-y.md": _plain(
             2, "Use Y", "Accepted\n\nSupersedes [1. Use X](0001-use-x.md)"
         ),
     }
 
-    result = _scan(tmp_path, capsys, files)
-
-    assert not kinds(result, "adr-supersession-not-reciprocal") and not _missing(result)
+    _check_supersession(_scan(tmp_path, capsys, files), [] if reciprocal else [(older, None)])
 
 
-def test_adr_tools_link_form_one_sided_is_not_reciprocal(tmp_path, capsys):
-    files = {
-        f"{NNNN_DIR}/0001-use-x.md": _plain(1, "Use X", "Accepted"),
-        f"{NNNN_DIR}/0002-use-y.md": _plain(
-            2, "Use Y", "Accepted\n\nSupersedes [1. Use X](0001-use-x.md)"
+@pytest.mark.parametrize(
+    ("target_name", "front", "body"),
+    [
+        ("ADR-007-target.md", "", "Supersedes: [old](../rfcs/ADR-007-target.md#status)"),
+        ("ADR-007-target.MD", "supersedes: ../rfcs/ADR-007-target.MD\n", ""),
+        ("ADR-007-old record.md", "supersedes: '../rfcs/ADR-007-old record.md'\n", ""),
+        ("ADR-007-target.md", "status: Superseded by ../rfcs/ADR-007-target.md\n", ""),
+    ],
+)
+def test_supersession_link_uses_the_linked_record(tmp_path, capsys, target_name, front, body):
+    target = f"docs/rfcs/{target_name}"
+    result = _scan(
+        tmp_path,
+        capsys,
+        {
+            "docs/adr/ADR-002-source.md": _raw(2, front, extra=body),
+            "docs/adr/ADR-007-local.md": _raw(7),
+            target: _raw(7),
+        },
+    )
+
+    _check_supersession(result, [(target, None)])
+
+
+@pytest.mark.parametrize(
+    ("slug", "url_slug"),
+    [
+        ("source", "source"),
+        pytest.param(
+            "caf\udce9",
+            "caf%E9",
+            marks=pytest.mark.skipif(os.name == "nt", reason="POSIX filename bytes"),
         ),
+    ],
+)
+def test_same_number_cross_folder_back_link_round_trips(tmp_path, capsys, slug, url_slug):
+    source = f"docs/adr/ADR-002-{slug}.md"
+    target = "docs/rfcs/ADR-002-target.md"
+    repo = seeded_repo(
+        tmp_path / "repo",
+        {source: _raw(2, extra="Supersedes: [old](../rfcs/ADR-002-target.md)"), target: _raw(2)},
+    )
+
+    declaration = f"superseded-by: '[ADR-2](../adr/ADR-002-{url_slug}.md)'"
+    fix = f"Set `{declaration}` in the frontmatter of {target}."
+    _check_supersession(scan(capsys, repo), [(target, fix)], fixes=True)
+    updated = _raw(2, declaration + "\n")
+    commit(repo, {target: updated}, "docs: apply the suggested back-link")
+
+    _check_supersession(scan(capsys, repo), [])
+
+
+def test_a_missing_linked_record_does_not_fall_back_by_number(tmp_path, capsys):
+    source = "docs/adr/ADR-002-source.md"
+    missing = "../rfcs/ADR-007-missing.md"
+    result = _scan(
+        tmp_path,
+        capsys,
+        {
+            source: _raw(2, f"supersedes: {missing}\n"),
+            "docs/adr/ADR-007-local.md": _raw(7),
+            "docs/rfcs/ADR-007-other.md": _raw(7),
+        },
+    )
+
+    _check_supersession(result, [(source, missing)])
+
+
+def test_supersession_resolves_an_adr_folder_alias(tmp_path, capsys):
+    target = "docs/records/ADR-007-target.md"
+    repo = seeded_repo(
+        tmp_path / "repo",
+        {
+            "docs/adr/ADR-002-source.md": _raw(
+                2, extra="Supersedes: [old](../rfcs/ADR-007-target.md)"
+            ),
+            "docs/adr/ADR-007-local.md": _raw(7),
+            target: _raw(7),
+        },
+    )
+    symlink_or_skip(repo / "docs/rfcs", repo / "docs/records")
+
+    _check_supersession(scan(capsys, repo), [(target, None)])
+
+
+def test_existing_list_takes_precedence_over_a_null_alias(tmp_path, capsys):
+    files = {
+        adr_path(1): _raw(1, "superseded-by: null\nsuperseded_by: []\n"),
+        adr_path(2): _raw(2, "supersedes: [ADR-001]\n"),
     }
 
-    found = kinds(_scan(tmp_path, capsys, files), "adr-supersession-not-reciprocal")
+    fix = f"Add `ADR-2` to the existing `superseded_by` list in {adr_path(1)}."
+    _check_supersession(_scan(tmp_path, capsys, files), [(adr_path(1), fix)], fixes=True)
 
-    assert len(found) == 1 and found[0]["evidence"]["path"].endswith("0001-use-x.md")
+
+def test_suggested_back_edge_preserves_existing_prose_edges(tmp_path, capsys):
+    source = adr_path(3)
+    files = {
+        adr_path(1): _raw(1, status="Superseded by ADR-003"),
+        adr_path(2): _raw(2, status="Superseded by ADR-003"),
+        source: _raw(3, extra="Supersedes: ADR-001"),
+    }
+    repo = seeded_repo(tmp_path / "repo", files)
+
+    fix = f"Add `supersedes: ADR-2` to the body of {source}."
+    _check_supersession(scan(capsys, repo), [(source, fix)], fixes=True)
+    edited = files[source] + "\nSupersedes: ADR-002\n"
+    commit(repo, {source: edited}, "docs: add the suggested edge")
+
+    _check_supersession(scan(capsys, repo, name="after.json"), [])
 
 
 def test_a_plain_link_to_an_unrelated_record_is_not_an_edge(tmp_path, capsys):
@@ -160,9 +271,7 @@ def test_a_plain_link_to_an_unrelated_record_is_not_an_edge(tmp_path, capsys):
         adr_path(2): adr_text(2),
     }
 
-    result = _scan(tmp_path, capsys, files)
-
-    assert not kinds(result, "adr-supersession-not-reciprocal") and not _missing(result)
+    _check_supersession(_scan(tmp_path, capsys, files), [])
 
 
 def test_edges_lists_one_edge_per_kind_and_number(tmp_path):
