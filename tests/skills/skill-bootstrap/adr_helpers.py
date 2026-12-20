@@ -7,11 +7,12 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeAlias
 
 _SKILL = Path(__file__).resolve().parents[3] / "src" / "claude" / "skills" / "skill-bootstrap"
 SKILL_SCRIPTS = _SKILL / "scripts"
 CLI = SKILL_SCRIPTS / "bootstrap_adr.py"
+AdrCliPayload: TypeAlias = dict[str, Any]
 
 _BASE_ENV = {
     "GIT_AUTHOR_NAME": "Ada",
@@ -81,8 +82,11 @@ def commit(
 
 
 def run_cli(
-    *args: str, cwd: Path | None = None, env: dict[str, str] | None = None, script: Path = CLI
-) -> tuple[int, dict[str, Any]]:
+    *args: str,
+    cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+    script: Path = CLI,
+) -> tuple[int, AdrCliPayload]:
     """Run ``bootstrap_adr.py`` as a subprocess; return the exit code and the JSON it printed."""
     proc = subprocess.run(
         [sys.executable, "-B", str(script), *args],
