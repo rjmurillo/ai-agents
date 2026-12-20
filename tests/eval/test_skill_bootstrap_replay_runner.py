@@ -19,7 +19,21 @@ if TYPE_CHECKING:
 
 
 @pytest.mark.parametrize(
-    "termination", ["token_limit", "incomplete", "refusal", "unknown", "invalid_header"]
+    "termination",
+    [
+        "token_limit",
+        "incomplete",
+        "refusal",
+        "unknown",
+        "invalid_header",
+        "http:length",
+        "http:max_tokens",
+        "http:refusal",
+        "http:",
+        "http:stop",
+        "http:end_turn",
+        "http:stop_sequence",
+    ],
 )
 def test_provider_termination(
     tmp_path: Path,
@@ -27,11 +41,16 @@ def test_provider_termination(
     termination: str,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    def partial(*_args: object, metadata: dict[str, str], **_kwargs: object) -> str:
+    def partial(*_args: object, metadata: dict[str, object], **_kwargs: object) -> str:
         if termination == "invalid_header":
             message = "Invalid header value: private-sentinel"
             raise ValueError(message)
         metadata["termination"] = termination
+        if termination.startswith("http:"):
+            metadata.update(termination="unknown", max_tokens_applied=True)
+            reason = termination.removeprefix("http:")
+            if reason:
+                metadata["finish_reason"] = reason
         return "FINDING: app.py:4 | logic-error | wrong count"
 
     monkeypatch.setattr(import_module("_anthropic_api"), "call_api", partial)
@@ -45,7 +64,7 @@ def test_provider_termination(
     view.write_text(
         json.dumps({"schema": "skill-bootstrap-replay-train-view/1", "cases": []}), encoding="utf-8"
     )
-    allowed = termination == "unknown"
+    allowed = termination in {"unknown", "http:stop", "http:end_turn", "http:stop_sequence"}
     expected = 0 if allowed else 3
     verify_equal(runner.main(["run", "--prompts", str(prompt), "--out", str(rows)]), expected)
     result = json.loads(rows.read_text(encoding="utf-8"))
