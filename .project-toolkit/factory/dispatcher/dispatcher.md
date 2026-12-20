@@ -14,6 +14,18 @@ Each cycle:
 6. Write the updated state file. Report to the main chat only when a PR merged, an attempt was abandoned, or a worker is blocked with no self-unblock left and the decision is irreversible (Richard's lights-out test; expect this to be rare). One line per event: repo, issue title, outcome, and the PR or evidence link. Otherwise stay silent.
 7. Abort conditions: if no milestone in the order has eligible issues and no active workers remain, end silently. If the T3 relay is unreachable, record the failure and its time in the state file, launch nothing, and end silently. If gh fails, same handling.
 
+## Proactive quota routing
+
+Before reserving an ordinary launch, read June's configured policy for the
+worker class and this harness if she has activated one for the runner. Run
+the live quota recommendation from [the router contract](../router/QUOTA.md)
+against the latest provider samples. Use June's account, model identifier,
+provider instance and effort binding for the selected route. If no route has
+verified headroom, defer the launch to June and keep the issue queued. Retain
+the selection in the launch reservation so retries use the same route. The
+existing worker selection is the default while the runner has no active
+quota policy.
+
 ## Quota outage mode
 
 A failed run with `startedAt` null and no output is a never-started failure. Before starting step 2, check for an active outage and evaluate the available run outcomes. While checking for an outage, keep slots for workers with never-started failures. A never-started nudge may be retried in the next cycle and does not count as the worker's one stall nudge. If every launch and nudge in a cycle and the previous cycle failed never-started, the provider is in a quota outage. Park all active workers. Keep their slots and never mark them stalled for outage failures. Outage handling takes precedence over steps 2 through 5. Stop ordinary launches and nudges and send one canary resume to the first parked thread per cycle. When a canary run starts, end the outage and count that canary as its worker's recovery resume. Nudge each still-parked thread once to resume, then run the normal cycle. In addition to the events in step 6, report the outage once on entry and the recovery once on exit. Richard ordered this on 2026-12-19 after a night of manual thread restarts. Quota exhaustion must never require his intervention again.
