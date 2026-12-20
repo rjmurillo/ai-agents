@@ -48,10 +48,7 @@ class TestSkillRevision:
                 encoding="utf-8",
             )
             reference.write_text(f"{version} reference", encoding="utf-8")
-            self._git("add", ".")
-            self._git(
-                "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", version
-            )
+            self._commit(version)
         monkeypatch.setattr(eval_mod, "REPO_ROOT", self._repo)
         monkeypatch.setattr(eval_mod, "_load_api_key", lambda: "")
         monkeypatch.setattr(eval_mod, "verify_model_available", lambda *_: None)
@@ -62,6 +59,12 @@ class TestSkillRevision:
         result = run_git(self._repo, *args)
         expect(result.returncode == 0, result.stderr)
         return result.stdout.strip()
+
+    def _commit(self, message: str) -> None:
+        self._git("add", ".")
+        self._git(
+            "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", message
+        )
 
     def test_historical_skill_arm_grades_the_pinned_revision(self) -> None:
         self._patch.setenv("EVAL_PROVIDER", "claude-cli")
@@ -143,7 +146,8 @@ class TestSkillRevision:
         cases = (
             ("outside.md", None, "skill_path must be spelled under .claude/skills/"),
             (skill, "outside.md", "must be under the skill's references/"),
-            (skill, ".claude/skills/spec/references/link.md", "skill file not found at"),
+            (skill, ".claude/skills/spec/references/link.md", "skill file not found"),
+            (skill, ".claude/skills/spec/references/GATE.md", "skill file not found"),
         )
         for skill_path, reference_path, error in cases:
             scenarios.update(skill_path=skill_path, reference_path=reference_path)
@@ -165,10 +169,7 @@ class TestSkillRevision:
         (outside / "SKILL.md").write_text("outside the skills roots", encoding="utf-8")
         shipped.unlink()
         symlink_or_skip(shipped, "../../outside-skill", target_is_directory=True)
-        self._git("add", ".")
-        self._git(
-            "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "alias"
-        )
+        self._commit("alias")
         code = _run_main(
             self._patch, "--scenarios", str(SPEC_SCENARIOS), "--dry-run", "--skill-ref", "HEAD"
         )
@@ -177,6 +178,33 @@ class TestSkillRevision:
             "skill directory not found under a skills root" in self._capsys.readouterr().err,
             "historical directory alias was not rejected",
         )
+
+    def test_skill_ref_stages_child_then_parent_independently(self) -> None:
+        scenarios = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))
+        cases = []
+        for name in ("outer/inner", "outer"):
+            skill = f".claude/skills/{name}/SKILL.md"
+            path = self._repo / skill
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"Skill body for {name}\n", encoding="utf-8")
+            scenarios.update(skill_path=skill, skill_id=name)
+            case = self._tmp_path / f"{path.parent.name}.json"
+            case.write_text(json.dumps(scenarios), encoding="utf-8")
+            cases.append(str(case))
+        self._commit("nested skills")
+        expect_equal(
+            _run_main(self._patch, "--scenarios", *cases, "--dry-run", "--skill-ref", "HEAD"), 0
+        )
+
+    def test_refuses_a_temporary_root_inside_the_checkout_skills(self) -> None:
+        skills = self._repo / ".claude/skills"
+        self._patch.setattr("tempfile.tempdir", str(skills))
+        code = _run_main(
+            self._patch, "--scenarios", str(SPEC_SCENARIOS), "--dry-run", "--skill-ref", "HEAD"
+        )
+        expect_equal(code, 2)
+        expect("set TMPDIR outside" in self._capsys.readouterr().err, "staging was not refused")
+        expect_equal({p.name for p in skills.iterdir()}, {"spec"})
 
     def test_historical_reference_reaches_the_full_arm(self) -> None:
         scenarios = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))

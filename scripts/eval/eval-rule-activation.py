@@ -59,6 +59,7 @@ import hashlib
 import json
 import math
 import os
+import posixpath
 import re
 import statistics
 import subprocess
@@ -66,7 +67,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterator
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
 import _claude_skill_harness
@@ -92,6 +93,7 @@ from _eval_common import (
     require_str_or_none,
 )
 
+# The standalone CLI also uses helpers from the repository's scripts package.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.hook_utilities.frontmatter_block import split_frontmatter
 from scripts.validation.portability_git import REGULAR_FILE_MODES, TreeEntry, run_git, tree_entries
@@ -3092,7 +3094,7 @@ def _resolve_skill_reference(
 
 
 _HISTORICAL_SKILLS_PATH = Path(".claude/skills")
-_HISTORICAL_SKILL_ROOTS = (_HISTORICAL_SKILLS_PATH, Path("src/claude/skills"))
+_HISTORICAL_SKILL_ROOTS = (PurePosixPath(".claude/skills"), PurePosixPath("src/claude/skills"))
 
 
 def _resolve_skill_commit(repo: Path, ref: str) -> str:
@@ -3139,7 +3141,9 @@ def _skill_tree(repo: Path, commit: str, skill: Path) -> str:
             # Follow the directory alias at the pinned commit. Never copy
             # it to disk or consult the current checkout's link target.
             link = os.fsdecode(_historical_blob(repo, oid))
-            target = Path(os.path.normpath(named.parent / link))
+            target = PurePosixPath(
+                posixpath.normpath(posixpath.join(named.parent.as_posix(), link))
+            )
             if any(root in target.parents for root in _HISTORICAL_SKILL_ROOTS):
                 return f"{commit}:{target.as_posix()}"
         break
@@ -3156,7 +3160,7 @@ def _stage_skill_tree(repo: Path, tree: str, dest: Path) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     for mode, kind, oid, name in _historical_entries(repo, tree):
         path = dest / name
-        if path.parent != dest or name in {"", ".", ".."}:
+        if path.parent != dest or name in {"", ".", ".."} or path.exists():
             message = f"invalid historical skill tree entry: {name!r}"
             raise ValueError(message)
         if kind == "tree":
@@ -3166,6 +3170,18 @@ def _stage_skill_tree(repo: Path, tree: str, dest: Path) -> None:
 
 
 _SkillRevision = tuple[str, Path]
+
+
+def _require_historical_file(repo: Path, tree: str, relative: Path, logical: Path) -> None:
+    path = relative.as_posix()
+    entry = run_git(repo, "--literal-pathspecs", "ls-tree", "--full-tree", "-z", tree, "--", path)
+    if entry and not entry.returncode:
+        meta, _, name = entry.stdout.partition(b"\t")
+        mode, _, _ = meta.decode("ascii").partition(" ")
+        if mode in REGULAR_FILE_MODES and os.fsdecode(name) == f"{path}\0":
+            return
+    message = f"skill file not found in the pinned tree: {_HISTORICAL_SKILLS_PATH / logical}"
+    raise ValueError(message)
 
 
 def _stage_skill_target(
@@ -3201,17 +3217,14 @@ def _stage_skill_target(
             raise ValueError(message)
         reference = named_reference.relative_to(skill_root)
 
-    destination = scratch / skill.parent
-    if not destination.is_dir():
-        _stage_skill_tree(repo, _skill_tree(repo, commit, skill.parent), destination)
-    primary = scratch / skill
-    selected_reference = scratch / reference if reference else None
-    for path in (primary, selected_reference):
-        if path and not path.is_file():
-            missing = _HISTORICAL_SKILLS_PATH / path.relative_to(scratch)
-            message = f"skill file not found at {commit}: {missing}"
-            raise ValueError(message)
-    return primary, selected_reference
+    tree = _skill_tree(repo, commit, skill.parent)
+    _require_historical_file(repo, tree, Path(skill.name), skill)
+    if reference:
+        _require_historical_file(repo, tree, reference.relative_to(skill.parent), reference)
+
+    target = Path(tempfile.mkdtemp(dir=scratch))
+    _stage_skill_tree(repo, tree, target / skill.parent)
+    return target / skill, target / reference if reference else None
 
 
 def _resolve_target_paths(
@@ -3339,7 +3352,11 @@ def _target_metadata(
         Paths for the report and skill revision attribution where applicable.
     """
     source: _SkillRevision | None = getattr(args, "skill_revision", None)
-    prefix, root = (_HISTORICAL_SKILLS_PATH, source[1]) if source else (Path(), REPO_ROOT)
+    prefix, root = Path(), REPO_ROOT
+    if source:
+        _, scratch = source
+        prefix = _HISTORICAL_SKILLS_PATH
+        root = scratch / primary.relative_to(scratch).parts[0]
     metadata: dict[str, str | dict[str, str | None]] = {
         "target_path": str(prefix / primary.relative_to(root))
     }
@@ -3685,7 +3702,15 @@ def _run_with_api(args: argparse.Namespace, commit: str | None) -> int:
 
     if commit is None:
         return _run_scenarios(args, api_key)
-    with tempfile.TemporaryDirectory(prefix="eval-skill-ref-") as directory:
+    temp_root = Path(tempfile.gettempdir()).resolve()
+    if any(
+        temp_root.is_relative_to((REPO_ROOT / root).resolve()) for root in _HISTORICAL_SKILL_ROOTS
+    ):
+        print(
+            "ERROR: set TMPDIR outside the checkout's skill roots for --skill-ref", file=sys.stderr
+        )
+        return 2
+    with tempfile.TemporaryDirectory(prefix="eval-skill-ref-", dir=temp_root) as directory:
         args.skill_revision = (commit, Path(directory))
         return _run_scenarios(args, api_key)
 

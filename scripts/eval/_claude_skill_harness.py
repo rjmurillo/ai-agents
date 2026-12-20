@@ -65,6 +65,9 @@ _SKILL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 
 _EMPTY_MCP_CONFIG = '{"mcpServers":{}}'
 _READ_ONLY_SETTINGS = '{"disableAllHooks":true,"disableSkillShellExecution":true}'
+# Claude Code 2.1.91 added disableSkillShellExecution.
+_MIN_SAFE_VERSION = (2, 1, 91)
+_VERSION_RE = re.compile(r"^([0-9]+)\.([0-9]+)\.([0-9]+) \(Claude Code\)$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,6 +124,17 @@ def build_argv(executable: str, model: str) -> list[str]:
         "",
         "--no-session-persistence",
     ]
+
+
+def _require_safe_skill_settings(executable: str, env: dict[str, str]) -> None:
+    output = run_cli(
+        [executable, "--version"], None, provider_label=PROVIDER_LABEL, env=env, timeout=10
+    )
+    first_line, _, _ = output.stdout.strip().partition("\n")
+    match = _VERSION_RE.fullmatch(first_line)
+    if match is None or tuple(map(int, match.groups())) < _MIN_SAFE_VERSION:
+        message = "The rule-activation harness requires Claude Code 2.1.91 or later."
+        raise RuntimeError(message)
 
 
 def _installer(skill_dir: Path, skill_name: str) -> Callable[[Path], None]:
@@ -226,6 +240,7 @@ def run_harness(
         # Allowlisted, not inherited: this child loads the skill under test with
         # slash commands on, so no unrelated parent secret may reach it.
         env = provider._build_env(Path(profile), credential, inherit=False)
+        _require_safe_skill_settings(executable, env)
         completed = run_cli(
             build_argv(executable, model),
             prompt,

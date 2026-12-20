@@ -970,7 +970,8 @@ wrapped in the text-eval envelope, and `--tools ""` leaves no tool to call.
 Both arms need `EVAL_PROVIDER=claude-cli`, so the judge runs on the same
 transport. `skill-routed` needs a `skill_path` target. Each harness cell
 records `input_tokens_total`, which shows whether the skill body was loaded.
-Both arms disable Claude Code hooks and skill shell expansion.
+Both arms require Claude Code 2.1.91 or later to disable project hooks and
+skill shell expansion.
 
 A scenario may declare `proof_points`: a list of `{id, desc, pattern}`. The
 loader refuses an empty list, a repeated id, or a pattern that does not
