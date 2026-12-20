@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import json
 from importlib import import_module
-from secrets import SystemRandom
 from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.eval import skill_bootstrap_replay_aggregate as agg
+from scripts.utils.resampling import sample_stream
 from tests.require_support import require, require_equal
 
 if TYPE_CHECKING:
@@ -90,7 +90,7 @@ def test_lifted_refuses_a_lift_above_the_headroom() -> None:
 
 def test_permutation_with_identical_trials_never_accepts() -> None:
     pool = {c: [c in {"C0", "C1"}] * 14 for c in SEL}
-    result = agg.permutation(pool, SEL, 50, SystemRandom())
+    result = agg.permutation(pool, SEL, 50, sample_stream(1))
     require_equal(result, {"no_transfer": 1.0})
 
 
