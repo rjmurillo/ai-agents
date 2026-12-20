@@ -1883,6 +1883,9 @@ reports and plain pytest JUnit reports carry an unknown corpus. Repeated rule
 runs have to agree on the corpus before their scores can be reduced.
 
 The rule scorer hashes the loaded scenario definitions and target references.
+For routed skill evals, it also hashes the competing descriptions and the
+effective distractor count. The evaluated skill's description can change
+between runs over the same benchmark.
 The hook scorer hashes collected test IDs, their test modules, loaded
 `conftest.py` files, and the pytest configuration file. Declare additional
 fixture data and helper modules with repeatable `--source` arguments. Source

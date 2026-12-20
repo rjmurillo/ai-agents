@@ -35,8 +35,7 @@ def _extract(capsys: pytest.CaptureFixture[str], kind: str, *reports: Path) -> d
     return report
 
 
-@pytest.fixture
-def rule_reports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Path]:
+def _mock_rule_model(monkeypatch: pytest.MonkeyPatch) -> None:
     def measure(
         _key: str,
         _rule: dict,
@@ -64,6 +63,11 @@ def rule_reports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path,
     monkeypatch.setattr(rule_eval.eval_mod, "_load_api_key", lambda: "stub")
     monkeypatch.setattr(rule_eval.eval_mod, "verify_model_available", lambda *_: None)
     monkeypatch.setattr(rule_eval.eval_mod, "eval_one_scenario", measure)
+
+
+@pytest.fixture
+def rule_reports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Path]:
+    _mock_rule_model(monkeypatch)
     scenarios = [
         {"id": "S1", "input": "x", "expected_gate": "apply-rule"},
         {"id": "N1", "input": "y", "expected_gate": rule_eval.eval_mod.NEGATIVE_GATE},
@@ -139,6 +143,63 @@ def test_rule_reduction_refuses_changed_content_under_the_same_ids(
     code, report = _run(capsys, "extract", "--kind", "rule", "--input", incumbent, changed)
     expect_equal(code, CONFIG_ERROR)
     expect("corpus" in report["error"], report["error"])
+
+
+def test_routed_rule_identity_tracks_the_competitor_catalog(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _mock_rule_model(monkeypatch)
+    skills = tmp_path / ".claude" / "skills"
+    monkeypatch.setattr(rule_eval.eval_mod, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(rule_eval.eval_mod, "SKILLS_DIR", skills)
+    monkeypatch.setattr(rule_eval.eval_mod, "SKILLS_DIRS", (skills,))
+
+    target = skills / "target" / "SKILL.md"
+    competitor = skills / "competitor" / "SKILL.md"
+    reference = target.parent / "references" / "rules.md"
+    reference.parent.mkdir(parents=True)
+    competitor.parent.mkdir(parents=True)
+    reference.write_text("Reference body\n", encoding="utf-8")
+    cases = tmp_path / "scenarios.json"
+    cases.write_text(
+        json.dumps(
+            {
+                "skill_path": target.relative_to(tmp_path).as_posix(),
+                "reference_path": reference.relative_to(tmp_path).as_posix(),
+                "scenarios": [
+                    {"id": "S1", "input": "x", "expected_gate": "apply-rule"},
+                    {
+                        "id": "N1",
+                        "input": "y",
+                        "expected_gate": rule_eval.eval_mod.NEGATIVE_GATE,
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    identities = []
+    for target_desc, competitor_desc in (
+        ("draft notes", "review notes"),
+        ("draft specs", "review notes"),
+        ("draft specs", "review specs"),
+    ):
+        target.write_text(f"---\ndescription: {target_desc}\n---\n", encoding="utf-8")
+        competitor.write_text(f"---\ndescription: {competitor_desc}\n---\n", encoding="utf-8")
+        report = tmp_path / "result.json"
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["eval", "--scenarios", str(cases), "--output", str(report), "--distractors", "1"],
+        )
+        expect_equal(rule_eval.eval_mod.main(), 0)
+        identities.append(_extract(capsys, "rule", report)["corpus"])
+
+    original, edited_target, edited_competitor = identities
+    expect_equal(original, edited_target)
+    expect(
+        edited_target != edited_competitor, "the competing description did not change the corpus"
+    )
 
 
 def test_hook_identity_is_stable_when_verdicts_change(
