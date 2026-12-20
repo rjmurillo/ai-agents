@@ -21,6 +21,18 @@ Each cycle:
 6. Write the updated state file. Report to the main chat only when a PR merged, an attempt was abandoned, or a worker meets the protocol's [lights-out escalation test](../protocol.md#lights-out-escalation). Include the proof in the escalation report to June. One line per event: repo, issue title, outcome, and the PR or evidence link. Quota outage and recovery reports follow the protocol below.
 7. Abort conditions: if no milestone in the order has eligible issues and no active workers remain, end silently. If the T3 relay is unreachable, record the failure and its time in the state file, launch nothing, and end silently. If gh fails, same handling.
 
+## Proactive quota routing
+
+Before reserving an ordinary launch, read June's configured policy for the
+worker class and this harness if she has activated one for the runner. Run
+the live quota recommendation from [the router contract](../router/QUOTA.md)
+against the latest provider samples. Use June's account, model identifier,
+provider instance and effort binding for the selected route. If no route has
+verified headroom, defer the launch to June and keep the issue queued. Retain
+the selection in the launch reservation so retries use the same route. The
+existing worker selection is the default while the runner has no active
+quota policy.
+
 ## Quota outage mode
 
 Apply [quota outage mode](../protocol.md#quota-outage-mode) before step 2.
