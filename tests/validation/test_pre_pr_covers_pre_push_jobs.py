@@ -92,8 +92,8 @@ EXEMPT: dict[str, str] = {
     ),
     "security-scan": (
         "Semgrep over each pushed head. The job owns a 15 minute cap and reads the "
-        "ref payload, while pre-pr-validation runs under a 4 minute run budget "
-        "(PRE_PR_OUTER_CAP_SECONDS), so a semgrep run cannot fit inside pre_pr."
+        "ref payload, while pre-pr-validation has a 9 minute deadline, "
+        "so a semgrep run cannot fit inside pre_pr."
     ),
     "pre-pr-validation": (
         "This is the job that runs pre_pr.py. A gate cannot be its own parity row."
