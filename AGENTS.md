@@ -1,12 +1,12 @@
 # AGENTS
 
-Memory|recall `memory-search`|retain/change `memory` (gate changes)|scoped tools or `.serena/memories/`|verify facts|no secrets
+Memory|recall `memory-search`|change `memory` (gate)|retain `memory`|scoped tools or `.serena/memories/`|verify facts|no secrets
 Serena|init once if available|`.mcp.json --project` startup|`using-serena-symbols` first, else local search
 Knowledge|C7/DW/Web/mem|gov constraints/generators|arch ADRs|.claude skills/rules
 Gates|S init/handoff/resume/memory/git|P `pre_pr.py`/no BLOCKING/security/style|E handoff/memory/lint/commit/check
-**Always**: Python ADR-042|branch/skills/PR/lint|SHA Actions|workflows|no manifest version (ADR-092)|skill/agent->page or Docs-Reviewed
+**Always**: Python ADR-042|branch/skills/PR/lint|SHA Actions|workflows|No manifest version (ADR-092)|skill/agent->page or Docs-Reviewed
 **Ask First**: architecture/ADR/breaking/security
-**Autonomy (ADR-112)**: tiers|irreversible->human|ambiguity->minimal+flag
+**Autonomy Guardrail**: ADR-112 tiers|irreversible->human|ambiguity->minimal+flag
 **Never**: Secrets|New bash scripts|YAML logic|Raw `gh`|Force-push|No-verify|Internal refs|Scratch
 Setup|one command, `CONTRIBUTING.md` Setup Steps|non-root
 Disk|wt `~/worktrees/<repo>/<branch>`|wt scratch `.project-toolkit/scratch/`|done: remove wt+branch
@@ -16,10 +16,10 @@ Skills|conflict->GitHub/merge-resolver|CI ladder|new cap buy-vs-build|agent-harn
 
 ## Maintainer review before settling
 
-Completed status proves nothing. Read the full thread and state its brief.
-List each outstanding item as done/dead with cited evidence or live. Create
-or verify and record each live item's successor before settling. Hold
-Richard-gated threads open and name each item to June. See `.project-toolkit/factory/protocol.md`.
+Completed status proves nothing. Read the full thread, state its brief, and
+list all outstanding items as done/dead with cited evidence or live. Before
+settling, create or verify and record each live successor. Hold Richard-gated
+threads open and name the item to June. See `.project-toolkit/factory/protocol.md`.
 
 ## Routing
 

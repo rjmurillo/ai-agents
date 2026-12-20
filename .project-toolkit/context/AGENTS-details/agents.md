@@ -1,12 +1,12 @@
 # AGENTS
 
-Memory|recall `memory-search`|retain/change `memory` (gate changes)|scoped tools or `.serena/memories/`|verify facts|no secrets
+Memory|recall `memory-search`|change `memory` (gate)|retain `memory`|scoped tools or `.serena/memories/`|verify facts|no secrets
 Serena|init once if available|`.mcp.json --project` startup|`using-serena-symbols` first, else local search
 Knowledge|C7/DW/Web/mem|gov constraints/generators|arch ADRs|.claude skills/rules
 Gates|S init/handoff/resume/memory/git|P `pre_pr.py`/no BLOCKING/security/style|E handoff/memory/lint/commit/check
-**Always**: Python ADR-042|branch/skills/PR/lint|SHA Actions|workflows|no manifest version (ADR-092)|skill/agent->page or Docs-Reviewed
+**Always**: Python ADR-042|branch/skills/PR/lint|SHA Actions|workflows|No manifest version (ADR-092)|skill/agent->page or Docs-Reviewed
 **Ask First**: architecture/ADR/breaking/security
-**Autonomy (ADR-112)**: tiers|irreversible->human|ambiguity->minimal+flag
+**Autonomy Guardrail**: ADR-112 tiers|irreversible->human|ambiguity->minimal+flag
 **Never**: Secrets|New bash scripts|YAML logic|Raw `gh`|Force-push|No-verify|Internal refs|Scratch
 Setup|one command, `CONTRIBUTING.md` Setup Steps|non-root
 Disk|wt `~/worktrees/<repo>/<branch>`|wt scratch `.project-toolkit/scratch/`|done: remove wt+branch
