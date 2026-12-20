@@ -48,6 +48,29 @@ The state record holds four things:
    by reason to fit one cycle's results in the state comment.
 4. Failures: the source (`gh` or `t3`), the time, and the error line.
 
+In live mode, keep an optional `attempt_receipt` with each finished entry.
+Capture the issue number, task class, T3 thread ID, and the relevant T3 run
+ID, timestamps, provider instance, selected model and explicit effort from
+the T3 run read. For a merge, include the delivered PR URL and full head SHA
+from the run's delivery evidence and confirm the same head on the merged PR.
+For an abandon or stall, include the evidence link and the condition that
+ended the attempt. Leave unavailable values null. When the terminal evidence
+cannot be tied to a single run, keep the thread outcome and leave the run ID
+null. Never use the dispatcher's current model defaults to fill an old run.
+The history archive copies the receipt with the existing finished entry.
+
+For each launch or nudge summarized in `dispatch_cycles`, retain the T3 run
+ID when acknowledged, its requested selection, and the verified result.
+Record a wave-killed run as a provider failure when there is provider evidence,
+with the reason kept separately from the worker's terminal outcome.
+
+If June has activated a quota policy for this runner, evaluate it before
+reserving a new launch. Use the model, effort and provider instance that
+June bound to the recommended route ID. A null recommendation defers the
+launch to June. Preserve the launch selection in `pending_launch` before
+calling T3 and keep it unchanged during retries of that request. See
+[Quota forecasts and route selection](../router/QUOTA.md).
+
 Every write replaces the whole record in one atomic step, so a reader never
 sees a half-written state. On a file system that is a temp file plus an atomic
 rename. Each runner states below how its store meets that rule.
