@@ -792,10 +792,9 @@ class _FakeCompleted:
         self.stderr = ""
 
 
-# The real child prints a human table to stdout. Any mock that returns JSON on
-# stdout encodes the imagined contract that shipped the first version of this
-# runner; keep the stub faithful to
-# `scripts/eval/eval-rule-activation.py:2657-2659`.
+# The real child prints a human table to stdout at
+# `scripts/eval/eval-rule-activation.py:3458` and reports the saved JSON path at
+# `scripts/eval/eval-rule-activation.py:3790-3792`. Keep the stub faithful to both.
 _CHILD_STDOUT = "universal  activation 4.2  citation 3.9\n\nWrote results: /tmp/x.json\n"
 
 

@@ -995,7 +995,8 @@ its regular reference files, and removes the temporary copy after the run.
 The checkout supplies the scenario file and any `--distractors`.
 The result's `skill_revision_by_arm` records the commit for each arm that uses
 the historical skill, `working-tree` for a current skill, and `null` for an
-unused arm. A failed harness arm reports `null` when loading cannot be confirmed.
+unused arm. A failed arm reports `null` when there is no evidence that the
+harness loaded the skill or that a skill-bearing text prompt got a response.
 `run.skill_ref` records the requested commit even if a run fails, while
 `run.git_commit` names the runner's checkout. With a `reference_path`, use
 the text arms so the eval can verify reference selection.

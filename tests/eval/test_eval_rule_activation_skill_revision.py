@@ -279,3 +279,54 @@ class TestSkillRevision:
             result["rules"]["spec"]["skill_revision_by_arm"],
             {"full": self._git("rev-parse", "HEAD^")},
         )
+
+    @pytest.mark.parametrize(
+        ("routing_reply", "distractors"),
+        [
+            (None, 0),
+            ("not JSON", 0),
+            ('{"selected_skill":"spec","selected_reference":"references/gate.md"}', 0),
+            ('{"selected_skill":"spec"}', 1),
+        ],
+    )
+    def test_text_attribution_preserves_only_answered_skill_prompts(
+        self, routing_reply: str | None, distractors: int
+    ) -> None:
+        scenarios = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))
+        scenarios["reference_path"] = ".claude/skills/spec/references/gate.md"
+        case = self._tmp_path / "reference.json"
+        case.write_text(json.dumps(scenarios), encoding="utf-8")
+        replies = iter((routing_reply,))
+
+        def reply_or_fail(*_args: str, **_kwargs: str | int | None) -> str:
+            if reply := next(replies, None):
+                return reply
+            message = "process launch failed"
+            raise RuntimeError(message)
+
+        self._patch.setattr(eval_mod, "_call_api", reply_or_fail)
+        self._patch.setattr(eval_mod, "select_distractors", lambda *_: [("other", "other skill")])
+        out = self._tmp_path / "text-failure.json"
+        options = [
+            "--scenarios",
+            str(case),
+            "--scenario-id",
+            "S1",
+            "--arms",
+            "description",
+            "full",
+            "--skill-ref",
+            "HEAD^",
+            "--distractors",
+            str(distractors),
+            "--output",
+            str(out),
+        ]
+        expect_equal(_run_main(self._patch, *options), 3)
+        result = json.loads(out.read_text(encoding="utf-8"))
+        revision = self._git("rev-parse", "HEAD^")
+        expect_equal(result["run"]["skill_ref"], revision)
+        expect_equal(
+            result["rules"]["spec"]["skill_revision_by_arm"],
+            {"description": revision if routing_reply else None, "full": None},
+        )

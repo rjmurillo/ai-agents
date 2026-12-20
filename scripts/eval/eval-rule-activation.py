@@ -1492,6 +1492,7 @@ def _route_with_distractors(
         )
 
     selection_text = ask(build_skill_selection_prompt(rule, scenario))
+    metadata["routing_response_received"] = True
     selection = _parse_json_object(selection_text)
     if selection is None:
         return None, _preview(selection_text)
@@ -1699,10 +1700,15 @@ def eval_one_scenario(
         except MalformedProviderMetadataError:
             raise
         except RuntimeError as e:
-            result["mechanisms"][mechanism] = {
+            error_cell: dict[str, str | dict[str, int] | bool] = {
                 "error": str(e),
                 "scores": {"activation_score": 0, "citation_score": 0, "behavior_score": 0},
             }
+            # The description arm may have received a routing reply before
+            # its next request failed. Keep that evidence without grading it.
+            if routing is not None or metadata.get("routing_response_received"):
+                error_cell["skill_prompt_answered"] = True
+            result["mechanisms"][mechanism] = error_cell
             continue
 
         time.sleep(RATE_LIMIT_SLEEP_SEC)
@@ -3375,7 +3381,12 @@ def _target_metadata(
             arm
             for cell in cells
             for arm, run in cell["mechanisms"].items()
-            if "declined" not in run and (arm != SKILL_ROUTED or "harness" in run)
+            if (
+                "harness" in run
+                if arm == SKILL_ROUTED
+                else "declined" not in run
+                and ("response_preview" in run or run.get("skill_prompt_answered"))
+            )
         }
         used_arms &= {"description", "full", SKILL_ROUTED}
         metadata["skill_revision_by_arm"] = {

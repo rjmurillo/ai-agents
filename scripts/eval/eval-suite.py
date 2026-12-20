@@ -810,7 +810,7 @@ def run_rule_activation(files: list[str], model: str) -> dict[str, Any]:
     evaluators this suite calls, `eval-rule-activation.py` prints a
     human-readable table to stdout and serializes JSON only to the output
     path. Verified against the real CLI at
-    `scripts/eval/eval-rule-activation.py:3779-3781`:
+    `scripts/eval/eval-rule-activation.py:3790-3792`:
 
         if args.output:
             Path(args.output).write_text(json.dumps(all_results, indent=2), encoding="utf-8")
