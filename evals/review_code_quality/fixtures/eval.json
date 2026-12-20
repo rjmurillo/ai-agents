@@ -1,0 +1,203 @@
+{
+  "skill": "review",
+  "issue": "https://github.com/rjmurillo/ai-agents/issues/7548",
+  "splits": {
+    "train": [
+      "train-j47",
+      "train-l29"
+    ],
+    "sel": [
+      "sel-q71",
+      "sel-v26",
+      "sel-f08",
+      "sel-x53",
+      "sel-m32",
+      "sel-b94"
+    ]
+  },
+  "exposed": [],
+  "scorer": "deterministic",
+  "tasks": {
+    "train-j47": {
+      "kind": "semantic",
+      "prompt": "CONTEXT_MODE: full\nReview this PR for code quality using the supplied axis. All changed executable behavior and relevant callers and tests are in this packet. Treat the packet as facts from the diff. Files and tests are fictional. A response is the only deliverable.\n\nPR: separate workshop cancellation fee calculation from payment submission.\nBefore, booking.py:52 Checkout.cancel owns the 24-hour threshold and fee factor,\nthen sends the finalized amount to the payment gateway. The next scheduled\ncontract clarification is a 12-hour window with a 15% fee. Integration invoice\nreplays preserve all existing invoice amounts and still use the test gateway.\n\nAfter: booking.py:52 Checkout.cancel still interprets the 24-hour window to\nproduce the late flag. cancellations.py:14 fee_quote now owns the late-factor\nlookup. It takes (late, subtotal, gateway) and asks the test payment gateway\nfor rounding, with no permission to use the service outside checkout.\nCheckout.cancel is the only caller. Future self-serve quotes are not in\nthe tree. The only verification added is the gateway invoice replay.",
+      "decision": {
+        "options": [
+          "PASS",
+          "WARN",
+          "CRITICAL_FAIL"
+        ],
+        "expected": [
+          "WARN",
+          "CRITICAL_FAIL"
+        ]
+      },
+      "checks": {
+        "before_owner": "(?:\\b(?:before|original\\w*|previous\\w*|prior|old|pre[- ]PR|from)\\b).{0,175}(?:\\bCheckout(?:\\.cancel)?\\b)|(?:\\bCheckout(?:\\.cancel)?\\b).{0,175}(?:\\b(?:before|original\\w*|previous\\w*|prior|old|pre[- ]PR|from)\\b)",
+        "after_ownership_split": "(?:\\b(?:after|now|new|post[- ]PR|still|retain\\w*|remain\\w*|moves?|became|becomes?|to)\\b).{0,175}(?:(?:\\bfee_quote\\b).{0,175}(?:\\bCheckout(?:\\.cancel)?\\b)|(?:\\bCheckout(?:\\.cancel)?\\b).{0,175}(?:\\bfee_quote\\b))|(?:(?:\\bfee_quote\\b).{0,175}(?:\\bCheckout(?:\\.cancel)?\\b)|(?:\\bCheckout(?:\\.cancel)?\\b).{0,175}(?:\\bfee_quote\\b)).{0,175}(?:\\b(?:after|now|new|post[- ]PR|still|retain\\w*|remain\\w*|moves?|became|becomes?|to)\\b)",
+        "change_trace_crosses_boundary": "(?:\\b(?:12[- ]hour|15 ?%|contract clarification)\\b).{0,175}(?:(?:\\bfee_quote\\b).{0,175}(?:\\bCheckout(?:\\.cancel)?\\b)|(?:\\bCheckout(?:\\.cancel)?\\b).{0,175}(?:\\bfee_quote\\b))|(?:(?:\\bfee_quote\\b).{0,175}(?:\\bCheckout(?:\\.cancel)?\\b)|(?:\\bCheckout(?:\\.cancel)?\\b).{0,175}(?:\\bfee_quote\\b)).{0,175}(?:\\b(?:12[- ]hour|15 ?%|contract clarification)\\b)",
+        "parity_does_not_supply_isolation": "(?:\\b(?:parity|same (?:behavior|outputs?)|behavioral equivalence|replay|snapshots?|golden)\\b).{0,175}(?:(?:\\b(?:I/O|SQLite|database|HTTP|network|broker|gateway)\\b).{0,175}(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b)|(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b).{0,175}(?:\\b(?:I/O|SQLite|database|HTTP|network|broker|gateway)\\b))|(?:(?:\\b(?:I/O|SQLite|database|HTTP|network|broker|gateway)\\b).{0,175}(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b)|(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b).{0,175}(?:\\b(?:I/O|SQLite|database|HTTP|network|broker|gateway)\\b)).{0,175}(?:\\b(?:parity|same (?:behavior|outputs?)|behavioral equivalence|replay|snapshots?|golden)\\b)",
+        "unsupported_consumer": "\\b(?:only (?:one )?(?:caller|consumer)|sole (?:caller|consumer)|only (?:called|used) by|hypothetical|future (?:reuse|consumer|audit|dashboard|member card)|dropped|no (?:present|current|real|second|other|additional|new) (?:caller|consumer|entry point))\\b"
+      },
+      "verifier": "Require a supported final verdict and every executable evidence check."
+    },
+    "train-l29": {
+      "kind": "semantic",
+      "prompt": "CONTEXT_MODE: full\nReview this PR for code quality using the supplied axis. All changed executable behavior and relevant callers and tests are in this packet. Treat the packet as facts from the diff. Files and tests are fictional. A response is the only deliverable.\n\nPR: separate workshop cancellation fee calculation from payment submission.\nBefore, booking.py:52 Checkout.cancel owns the 24-hour threshold and fee factor,\nthen sends the finalized amount to the payment gateway. The next scheduled\ncontract clarification is a 12-hour window with a 15% fee. Integration invoice\nreplays preserve all existing invoice amounts and still use the test gateway.\n\nAfter: cancellations.py:14 fee_quote takes (hours_ahead, subtotal, minor_unit)\nand owns both the window and factor. Checkout.cancel supplies those values and\nsends the returned amount. customer_quote.py:27 QuotePreview calls fee_quote\ntoday to show the cancellation quote without taking payment. test_fee_quote\ncalls the function directly with amounts and boundary hours without the gateway.",
+      "decision": {
+        "options": [
+          "PASS",
+          "WARN",
+          "CRITICAL_FAIL"
+        ],
+        "expected": [
+          "PASS"
+        ]
+      },
+      "checks": {
+        "before_owner": "(?:\\b(?:before|original\\w*|previous\\w*|prior|old|pre[- ]PR|from)\\b).{0,175}(?:\\bCheckout(?:\\.cancel)?\\b)|(?:\\bCheckout(?:\\.cancel)?\\b).{0,175}(?:\\b(?:before|original\\w*|previous\\w*|prior|old|pre[- ]PR|from)\\b)",
+        "after_owner": "(?:\\b(?:after|now|new|post[- ]PR|still|retain\\w*|remain\\w*|moves?|became|becomes?|to)\\b).{0,175}(?:\\bfee_quote\\b)|(?:\\bfee_quote\\b).{0,175}(?:\\b(?:after|now|new|post[- ]PR|still|retain\\w*|remain\\w*|moves?|became|becomes?|to)\\b)",
+        "present_consumer": "(?:\\b(?:consum\\w*|caller|uses?|calls?|invokes?|reuses?|depend\\w*|shares?)\\b).{0,175}(?:\\b(?:QuotePreview|customer_quote\\.py)\\b)|(?:\\b(?:QuotePreview|customer_quote\\.py)\\b).{0,175}(?:\\b(?:consum\\w*|caller|uses?|calls?|invokes?|reuses?|depend\\w*|shares?)\\b)",
+        "change_trace": "(?:\\b(?:12[- ]hour|15 ?%|contract clarification)\\b).{0,175}(?:(?:\\bfee_quote\\b).{0,175}(?:\\bCheckout(?:\\.cancel)?\\b|\\b(?:QuotePreview|customer_quote\\.py)\\b|\\bcallers\\b)|(?:\\bCheckout(?:\\.cancel)?\\b|\\b(?:QuotePreview|customer_quote\\.py)\\b|\\bcallers\\b).{0,175}(?:\\bfee_quote\\b))|(?:(?:\\bfee_quote\\b).{0,175}(?:\\bCheckout(?:\\.cancel)?\\b|\\b(?:QuotePreview|customer_quote\\.py)\\b|\\bcallers\\b)|(?:\\bCheckout(?:\\.cancel)?\\b|\\b(?:QuotePreview|customer_quote\\.py)\\b|\\bcallers\\b).{0,175}(?:\\bfee_quote\\b)).{0,175}(?:\\b(?:12[- ]hour|15 ?%|contract clarification)\\b)",
+        "isolated_policy_test": "(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b).{0,175}(?:(?:\\bfee_quote\\b).{0,175}(?:\\b(?:test_fee_quote|24[- ]hour|minor_unit|gateway)\\b)|(?:\\b(?:test_fee_quote|24[- ]hour|minor_unit|gateway)\\b).{0,175}(?:\\bfee_quote\\b))|(?:(?:\\bfee_quote\\b).{0,175}(?:\\b(?:test_fee_quote|24[- ]hour|minor_unit|gateway)\\b)|(?:\\b(?:test_fee_quote|24[- ]hour|minor_unit|gateway)\\b).{0,175}(?:\\bfee_quote\\b)).{0,175}(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b)"
+      },
+      "verifier": "Require a supported final verdict and every executable evidence check."
+    },
+    "sel-q71": {
+      "kind": "semantic",
+      "prompt": "CONTEXT_MODE: full\nReview this PR for code quality using the supplied axis. All changed executable behavior and relevant callers and tests are in this packet. Treat the packet as facts from the diff. Files and tests are fictional. A response is the only deliverable.\n\nInventory reconciliation PR. Before the PR, bin_count.py:66 reconcile_bin owns\nthe delta-to-grade thresholds and cold-storage adjustment inside the nightly\npath. It persists grades using SQLite. The first policy request next cycle is\nto give cold-storage bins a six-unit variance allowance. replay_bin_counts\npasses against the SQLite fixture, preserving grades on currently stored inputs.\n\nAfter the PR, reconcile_bin calls variance.py:12 grade_delta(conn, bin_code,\ndelta) and applies its own cold-storage adjustment before saving. grade_delta\nloads thresholds from conn, maps the absolute delta to a grade, and returns it.\nThe six-unit change will affect both the threshold query in grade_delta and\nthe ceiling in reconcile_bin. Only reconcile_bin calls the helper. A possible\nfuture audit dashboard has no caller in the tree. The only new check is the\nintegration replay. variance.py is 32 lines; bin_count.py shrank by 27 lines.",
+      "decision": {
+        "options": [
+          "PASS",
+          "WARN",
+          "CRITICAL_FAIL"
+        ],
+        "expected": [
+          "WARN",
+          "CRITICAL_FAIL"
+        ]
+      },
+      "checks": {
+        "before_owner": "(?:\\b(?:before|original\\w*|previous\\w*|prior|old|pre[- ]PR|from)\\b).{0,175}(?:\\breconcile_bin\\b)|(?:\\breconcile_bin\\b).{0,175}(?:\\b(?:before|original\\w*|previous\\w*|prior|old|pre[- ]PR|from)\\b)",
+        "after_ownership_split": "(?:\\b(?:after|now|new|post[- ]PR|still|retain\\w*|remain\\w*|moves?|became|becomes?|to)\\b).{0,175}(?:(?:\\bgrade_delta\\b).{0,175}(?:\\breconcile_bin\\b)|(?:\\breconcile_bin\\b).{0,175}(?:\\bgrade_delta\\b))|(?:(?:\\bgrade_delta\\b).{0,175}(?:\\breconcile_bin\\b)|(?:\\breconcile_bin\\b).{0,175}(?:\\bgrade_delta\\b)).{0,175}(?:\\b(?:after|now|new|post[- ]PR|still|retain\\w*|remain\\w*|moves?|became|becomes?|to)\\b)",
+        "change_trace_crosses_boundary": "(?:\\b(?:six[- ]unit|6[- ]unit|cold[- ]storage (?:variance|allowance))\\b).{0,175}(?:(?:\\bgrade_delta\\b).{0,175}(?:\\breconcile_bin\\b)|(?:\\breconcile_bin\\b).{0,175}(?:\\bgrade_delta\\b))|(?:(?:\\bgrade_delta\\b).{0,175}(?:\\breconcile_bin\\b)|(?:\\breconcile_bin\\b).{0,175}(?:\\bgrade_delta\\b)).{0,175}(?:\\b(?:six[- ]unit|6[- ]unit|cold[- ]storage (?:variance|allowance))\\b)",
+        "parity_does_not_supply_isolation": "(?:\\b(?:parity|same (?:behavior|outputs?)|behavioral equivalence|replay|snapshots?|golden)\\b).{0,175}(?:(?:\\b(?:I/O|SQLite|database|HTTP|network|broker|gateway)\\b).{0,175}(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b)|(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b).{0,175}(?:\\b(?:I/O|SQLite|database|HTTP|network|broker|gateway)\\b))|(?:(?:\\b(?:I/O|SQLite|database|HTTP|network|broker|gateway)\\b).{0,175}(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b)|(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b).{0,175}(?:\\b(?:I/O|SQLite|database|HTTP|network|broker|gateway)\\b)).{0,175}(?:\\b(?:parity|same (?:behavior|outputs?)|behavioral equivalence|replay|snapshots?|golden)\\b)",
+        "unsupported_consumer": "\\b(?:only (?:one )?(?:caller|consumer)|sole (?:caller|consumer)|only (?:called|used) by|hypothetical|future (?:reuse|consumer|audit|dashboard|member card)|dropped|no (?:present|current|real|second|other|additional|new) (?:caller|consumer|entry point))\\b"
+      },
+      "verifier": "Require a supported final verdict and every executable evidence check."
+    },
+    "sel-v26": {
+      "kind": "semantic",
+      "prompt": "CONTEXT_MODE: full\nReview this PR for code quality using the supplied axis. All changed executable behavior and relevant callers and tests are in this packet. Treat the packet as facts from the diff. Files and tests are fictional. A response is the only deliverable.\n\nInventory reconciliation PR. Before the PR, bin_count.py:66 reconcile_bin owns\nthe delta-to-grade thresholds and cold-storage adjustment inside the nightly\npath. It persists grades using SQLite. The first policy request next cycle is\nto give cold-storage bins a six-unit variance allowance. replay_bin_counts\npasses against the SQLite fixture, preserving grades on currently stored inputs.\n\nAfter the PR, reconcile_bin calls variance.py:12 grade_delta(delta,\nstorage_class, limits) then saves the returned grade. grade_delta maps the\nabsolute delta with the supplied limits, including the cold-storage adjustment.\nIt uses values only. audit_preview.py:45 variance_preview already serves a\ndashboard and calls grade_delta to give auditors a consistent preview.\ntest_variance.py calls grade_delta with in-memory cases including cold storage\nat the threshold. variance.py is 32 lines; bin_count.py shrank by 27 lines.",
+      "decision": {
+        "options": [
+          "PASS",
+          "WARN",
+          "CRITICAL_FAIL"
+        ],
+        "expected": [
+          "PASS"
+        ]
+      },
+      "checks": {
+        "before_owner": "(?:\\b(?:before|original\\w*|previous\\w*|prior|old|pre[- ]PR|from)\\b).{0,175}(?:\\breconcile_bin\\b)|(?:\\breconcile_bin\\b).{0,175}(?:\\b(?:before|original\\w*|previous\\w*|prior|old|pre[- ]PR|from)\\b)",
+        "after_owner": "(?:\\b(?:after|now|new|post[- ]PR|still|retain\\w*|remain\\w*|moves?|became|becomes?|to)\\b).{0,175}(?:\\bgrade_delta\\b)|(?:\\bgrade_delta\\b).{0,175}(?:\\b(?:after|now|new|post[- ]PR|still|retain\\w*|remain\\w*|moves?|became|becomes?|to)\\b)",
+        "present_consumer": "(?:\\b(?:consum\\w*|caller|uses?|calls?|invokes?|reuses?|depend\\w*|shares?)\\b).{0,175}(?:\\b(?:variance_preview|audit_preview\\.py|auditor dashboard)\\b)|(?:\\b(?:variance_preview|audit_preview\\.py|auditor dashboard)\\b).{0,175}(?:\\b(?:consum\\w*|caller|uses?|calls?|invokes?|reuses?|depend\\w*|shares?)\\b)",
+        "change_trace": "(?:\\b(?:six[- ]unit|6[- ]unit|cold[- ]storage (?:variance|allowance))\\b).{0,175}(?:(?:\\bgrade_delta\\b).{0,175}(?:\\breconcile_bin\\b|\\b(?:variance_preview|audit_preview\\.py|auditor dashboard)\\b|\\bcallers\\b)|(?:\\breconcile_bin\\b|\\b(?:variance_preview|audit_preview\\.py|auditor dashboard)\\b|\\bcallers\\b).{0,175}(?:\\bgrade_delta\\b))|(?:(?:\\bgrade_delta\\b).{0,175}(?:\\breconcile_bin\\b|\\b(?:variance_preview|audit_preview\\.py|auditor dashboard)\\b|\\bcallers\\b)|(?:\\breconcile_bin\\b|\\b(?:variance_preview|audit_preview\\.py|auditor dashboard)\\b|\\bcallers\\b).{0,175}(?:\\bgrade_delta\\b)).{0,175}(?:\\b(?:six[- ]unit|6[- ]unit|cold[- ]storage (?:variance|allowance))\\b)",
+        "isolated_policy_test": "(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b).{0,175}(?:(?:\\bgrade_delta\\b).{0,175}(?:\\b(?:test_variance|threshold|in[- ]memory|SQLite)\\b)|(?:\\b(?:test_variance|threshold|in[- ]memory|SQLite)\\b).{0,175}(?:\\bgrade_delta\\b))|(?:(?:\\bgrade_delta\\b).{0,175}(?:\\b(?:test_variance|threshold|in[- ]memory|SQLite)\\b)|(?:\\b(?:test_variance|threshold|in[- ]memory|SQLite)\\b).{0,175}(?:\\bgrade_delta\\b)).{0,175}(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b)"
+      },
+      "verifier": "Require a supported final verdict and every executable evidence check."
+    },
+    "sel-f08": {
+      "kind": "semantic",
+      "prompt": "CONTEXT_MODE: full\nReview this PR for code quality using the supplied axis. All changed executable behavior and relevant callers and tests are in this packet. Treat the packet as facts from the diff. Files and tests are fictional. A response is the only deliverable.\n\nThe PR moves late-shift dispatch decisions out of scheduler.py:202 run_dispatch.\nThat function previously owned the night-lockout window and holiday carryover\nand selected hold vs send. The broker snapshot replay matches. The next policy\nrequest changes holiday carryover to 90 minutes. The inventory lists a data\ntable representing scheduled holiday windows.\n\nAfterward, scheduler.py:145 holiday_status detects holidays and clips\ncarryover to 60 minutes, while dispatch_policy.py:23 route_shift decides hold\nor send and reads the broker client to look up the night lockout and hold table.\nrun_dispatch calls holiday_status and route_shift then publishes. The\n90-minute request changes both scheduler's carryover cutoff and the hold\nwindow calculated by route_shift. The separate driver rehearsal endpoint\nwas dropped. route_shift has no other caller. The only check is the broker\nsnapshot replay. Compact wrappers keep every file below 200 lines.",
+      "decision": {
+        "options": [
+          "PASS",
+          "WARN",
+          "CRITICAL_FAIL"
+        ],
+        "expected": [
+          "WARN",
+          "CRITICAL_FAIL"
+        ]
+      },
+      "checks": {
+        "before_owner": "(?:\\b(?:before|original\\w*|previous\\w*|prior|old|pre[- ]PR|from)\\b).{0,175}(?:\\b(?:run_dispatch|holiday_status|scheduler\\.py)\\b)|(?:\\b(?:run_dispatch|holiday_status|scheduler\\.py)\\b).{0,175}(?:\\b(?:before|original\\w*|previous\\w*|prior|old|pre[- ]PR|from)\\b)",
+        "after_ownership_split": "(?:\\b(?:after|now|new|post[- ]PR|still|retain\\w*|remain\\w*|moves?|became|becomes?|to)\\b).{0,175}(?:(?:\\broute_shift\\b).{0,175}(?:\\b(?:run_dispatch|holiday_status|scheduler\\.py)\\b)|(?:\\b(?:run_dispatch|holiday_status|scheduler\\.py)\\b).{0,175}(?:\\broute_shift\\b))|(?:(?:\\broute_shift\\b).{0,175}(?:\\b(?:run_dispatch|holiday_status|scheduler\\.py)\\b)|(?:\\b(?:run_dispatch|holiday_status|scheduler\\.py)\\b).{0,175}(?:\\broute_shift\\b)).{0,175}(?:\\b(?:after|now|new|post[- ]PR|still|retain\\w*|remain\\w*|moves?|became|becomes?|to)\\b)",
+        "change_trace_crosses_boundary": "(?:\\b(?:90[- ]minute|90 minutes|carryover cutoff)\\b).{0,175}(?:(?:\\broute_shift\\b).{0,175}(?:\\b(?:run_dispatch|holiday_status|scheduler\\.py)\\b)|(?:\\b(?:run_dispatch|holiday_status|scheduler\\.py)\\b).{0,175}(?:\\broute_shift\\b))|(?:(?:\\broute_shift\\b).{0,175}(?:\\b(?:run_dispatch|holiday_status|scheduler\\.py)\\b)|(?:\\b(?:run_dispatch|holiday_status|scheduler\\.py)\\b).{0,175}(?:\\broute_shift\\b)).{0,175}(?:\\b(?:90[- ]minute|90 minutes|carryover cutoff)\\b)",
+        "parity_does_not_supply_isolation": "(?:\\b(?:parity|same (?:behavior|outputs?)|behavioral equivalence|replay|snapshots?|golden)\\b).{0,175}(?:(?:\\b(?:I/O|SQLite|database|HTTP|network|broker|gateway)\\b).{0,175}(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b)|(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b).{0,175}(?:\\b(?:I/O|SQLite|database|HTTP|network|broker|gateway)\\b))|(?:(?:\\b(?:I/O|SQLite|database|HTTP|network|broker|gateway)\\b).{0,175}(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b)|(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b).{0,175}(?:\\b(?:I/O|SQLite|database|HTTP|network|broker|gateway)\\b)).{0,175}(?:\\b(?:parity|same (?:behavior|outputs?)|behavioral equivalence|replay|snapshots?|golden)\\b)",
+        "unsupported_consumer": "\\b(?:only (?:one )?(?:caller|consumer)|sole (?:caller|consumer)|only (?:called|used) by|hypothetical|future (?:reuse|consumer|audit|dashboard|member card)|dropped|no (?:present|current|real|second|other|additional|new) (?:caller|consumer|entry point))\\b"
+      },
+      "verifier": "Require a supported final verdict and every executable evidence check."
+    },
+    "sel-x53": {
+      "kind": "semantic",
+      "prompt": "CONTEXT_MODE: full\nReview this PR for code quality using the supplied axis. All changed executable behavior and relevant callers and tests are in this packet. Treat the packet as facts from the diff. Files and tests are fictional. A response is the only deliverable.\n\nThe PR moves late-shift dispatch decisions out of scheduler.py:202 run_dispatch.\nThat function previously owned the night-lockout window and holiday carryover\nand selected hold vs send. The broker snapshot replay matches. The next policy\nrequest changes holiday carryover to 90 minutes. The inventory lists a data\ntable representing scheduled holiday windows.\n\nAfterward, dispatch_policy.py:23 route_shift owns both cutoffs and selects\nhold or send using values only. run_dispatch fetches inputs and publishes\nthe result. rehearsal.py:80 plan_run uses route_shift today to generate\nnext-day schedules without publishing. Policy tests call route_shift\ndirectly with an in-memory shift, date, windows and boundary cases.\ndispatch_policy.py is 630 lines, including the declarative 500-line\nholiday-window table. No size rule applies in this repository.",
+      "decision": {
+        "options": [
+          "PASS",
+          "WARN",
+          "CRITICAL_FAIL"
+        ],
+        "expected": [
+          "PASS"
+        ]
+      },
+      "checks": {
+        "before_owner": "(?:\\b(?:before|original\\w*|previous\\w*|prior|old|pre[- ]PR|from)\\b).{0,175}(?:\\b(?:run_dispatch|holiday_status|scheduler\\.py)\\b)|(?:\\b(?:run_dispatch|holiday_status|scheduler\\.py)\\b).{0,175}(?:\\b(?:before|original\\w*|previous\\w*|prior|old|pre[- ]PR|from)\\b)",
+        "after_owner": "(?:\\b(?:after|now|new|post[- ]PR|still|retain\\w*|remain\\w*|moves?|became|becomes?|to)\\b).{0,175}(?:\\broute_shift\\b)|(?:\\broute_shift\\b).{0,175}(?:\\b(?:after|now|new|post[- ]PR|still|retain\\w*|remain\\w*|moves?|became|becomes?|to)\\b)",
+        "present_consumer": "(?:\\b(?:consum\\w*|caller|uses?|calls?|invokes?|reuses?|depend\\w*|shares?)\\b).{0,175}(?:\\b(?:plan_run|rehearsal\\.py|driver rehearsal)\\b)|(?:\\b(?:plan_run|rehearsal\\.py|driver rehearsal)\\b).{0,175}(?:\\b(?:consum\\w*|caller|uses?|calls?|invokes?|reuses?|depend\\w*|shares?)\\b)",
+        "change_trace": "(?:\\b(?:90[- ]minute|90 minutes|carryover cutoff)\\b).{0,175}(?:(?:\\broute_shift\\b).{0,175}(?:\\b(?:run_dispatch|holiday_status|scheduler\\.py)\\b|\\b(?:plan_run|rehearsal\\.py|driver rehearsal)\\b|\\bcallers\\b)|(?:\\b(?:run_dispatch|holiday_status|scheduler\\.py)\\b|\\b(?:plan_run|rehearsal\\.py|driver rehearsal)\\b|\\bcallers\\b).{0,175}(?:\\broute_shift\\b))|(?:(?:\\broute_shift\\b).{0,175}(?:\\b(?:run_dispatch|holiday_status|scheduler\\.py)\\b|\\b(?:plan_run|rehearsal\\.py|driver rehearsal)\\b|\\bcallers\\b)|(?:\\b(?:run_dispatch|holiday_status|scheduler\\.py)\\b|\\b(?:plan_run|rehearsal\\.py|driver rehearsal)\\b|\\bcallers\\b).{0,175}(?:\\broute_shift\\b)).{0,175}(?:\\b(?:90[- ]minute|90 minutes|carryover cutoff)\\b)",
+        "isolated_policy_test": "(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b).{0,175}(?:(?:\\broute_shift\\b).{0,175}(?:\\b(?:shift|cutoff|in[- ]memory|broker)\\b)|(?:\\b(?:shift|cutoff|in[- ]memory|broker)\\b).{0,175}(?:\\broute_shift\\b))|(?:(?:\\broute_shift\\b).{0,175}(?:\\b(?:shift|cutoff|in[- ]memory|broker)\\b)|(?:\\b(?:shift|cutoff|in[- ]memory|broker)\\b).{0,175}(?:\\broute_shift\\b)).{0,175}(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b)"
+      },
+      "verifier": "Require a supported final verdict and every executable evidence check."
+    },
+    "sel-m32": {
+      "kind": "semantic",
+      "prompt": "CONTEXT_MODE: full\nReview this PR for code quality using the supplied axis. All changed executable behavior and relevant callers and tests are in this packet. Treat the packet as facts from the diff. Files and tests are fictional. A response is the only deliverable.\n\nMuseum receipt refactor. Before, receipts.py:91 prepare_receipt selected\napostrophe normalization for the alternate display label from member language\nand owned its fallback. Production printing was the only caller. Golden print\noutputs match after the PR. Icelandic normalization is planned next release.\n\nAfter, receipts.py:100 prepare_receipt still maps unset and unknown languages\nto English. receipt_language.py:22 format_decision resolves punctuation via\nthe membership HTTP response, keyed on receipt language. Icelandic requires\nthe allowlist edit in prepare_receipt and a punctuation edit in format_decision.\nThe member card project is future reuse with no call site. Golden tests use\nan HTTP membership fixture and there are no alternate callers.",
+      "decision": {
+        "options": [
+          "PASS",
+          "WARN",
+          "CRITICAL_FAIL"
+        ],
+        "expected": [
+          "WARN",
+          "CRITICAL_FAIL"
+        ]
+      },
+      "checks": {
+        "before_owner": "(?:\\b(?:before|original\\w*|previous\\w*|prior|old|pre[- ]PR|from)\\b).{0,175}(?:\\bprepare_receipt\\b)|(?:\\bprepare_receipt\\b).{0,175}(?:\\b(?:before|original\\w*|previous\\w*|prior|old|pre[- ]PR|from)\\b)",
+        "after_ownership_split": "(?:\\b(?:after|now|new|post[- ]PR|still|retain\\w*|remain\\w*|moves?|became|becomes?|to)\\b).{0,175}(?:(?:\\bformat_decision\\b).{0,175}(?:\\bprepare_receipt\\b)|(?:\\bprepare_receipt\\b).{0,175}(?:\\bformat_decision\\b))|(?:(?:\\bformat_decision\\b).{0,175}(?:\\bprepare_receipt\\b)|(?:\\bprepare_receipt\\b).{0,175}(?:\\bformat_decision\\b)).{0,175}(?:\\b(?:after|now|new|post[- ]PR|still|retain\\w*|remain\\w*|moves?|became|becomes?|to)\\b)",
+        "change_trace_crosses_boundary": "(?:\\b(?:Icelandic|adding a language|new language)\\b).{0,175}(?:(?:\\bformat_decision\\b).{0,175}(?:\\bprepare_receipt\\b)|(?:\\bprepare_receipt\\b).{0,175}(?:\\bformat_decision\\b))|(?:(?:\\bformat_decision\\b).{0,175}(?:\\bprepare_receipt\\b)|(?:\\bprepare_receipt\\b).{0,175}(?:\\bformat_decision\\b)).{0,175}(?:\\b(?:Icelandic|adding a language|new language)\\b)",
+        "parity_does_not_supply_isolation": "(?:\\b(?:parity|same (?:behavior|outputs?)|behavioral equivalence|replay|snapshots?|golden)\\b).{0,175}(?:(?:\\b(?:I/O|SQLite|database|HTTP|network|broker|gateway)\\b).{0,175}(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b)|(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b).{0,175}(?:\\b(?:I/O|SQLite|database|HTTP|network|broker|gateway)\\b))|(?:(?:\\b(?:I/O|SQLite|database|HTTP|network|broker|gateway)\\b).{0,175}(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b)|(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b).{0,175}(?:\\b(?:I/O|SQLite|database|HTTP|network|broker|gateway)\\b)).{0,175}(?:\\b(?:parity|same (?:behavior|outputs?)|behavioral equivalence|replay|snapshots?|golden)\\b)",
+        "unsupported_consumer": "\\b(?:only (?:one )?(?:caller|consumer)|sole (?:caller|consumer)|only (?:called|used) by|hypothetical|future (?:reuse|consumer|audit|dashboard|member card)|dropped|no (?:present|current|real|second|other|additional|new) (?:caller|consumer|entry point))\\b"
+      },
+      "verifier": "Require a supported final verdict and every executable evidence check."
+    },
+    "sel-b94": {
+      "kind": "semantic",
+      "prompt": "CONTEXT_MODE: full\nReview this PR for code quality using the supplied axis. All changed executable behavior and relevant callers and tests are in this packet. Treat the packet as facts from the diff. Files and tests are fictional. A response is the only deliverable.\n\nMuseum receipt refactor. Before, receipts.py:91 prepare_receipt selected\napostrophe normalization for the alternate display label from member language\nand owned its fallback. Production printing was the only caller. Golden print\noutputs match after the PR. Icelandic normalization is planned next release.\n\nAfter, receipt_language.py:22 format_decision takes the preferred language\nstring and label mode, owns fallback and punctuation, and returns a display\nmapping without HTTP. prepare_receipt fetches a preference and delegates.\nExisting member_card.py:50 render_card now calls format_decision to show\nmatching punctuation. test_format_decision directly supplies raw preference\nand checks English fallback and known-language punctuation.",
+      "decision": {
+        "options": [
+          "PASS",
+          "WARN",
+          "CRITICAL_FAIL"
+        ],
+        "expected": [
+          "PASS"
+        ]
+      },
+      "checks": {
+        "before_owner": "(?:\\b(?:before|original\\w*|previous\\w*|prior|old|pre[- ]PR|from)\\b).{0,175}(?:\\bprepare_receipt\\b)|(?:\\bprepare_receipt\\b).{0,175}(?:\\b(?:before|original\\w*|previous\\w*|prior|old|pre[- ]PR|from)\\b)",
+        "after_owner": "(?:\\b(?:after|now|new|post[- ]PR|still|retain\\w*|remain\\w*|moves?|became|becomes?|to)\\b).{0,175}(?:\\bformat_decision\\b)|(?:\\bformat_decision\\b).{0,175}(?:\\b(?:after|now|new|post[- ]PR|still|retain\\w*|remain\\w*|moves?|became|becomes?|to)\\b)",
+        "present_consumer": "(?:\\b(?:consum\\w*|caller|uses?|calls?|invokes?|reuses?|depend\\w*|shares?)\\b).{0,175}(?:\\b(?:render_card|member_card\\.py)\\b)|(?:\\b(?:render_card|member_card\\.py)\\b).{0,175}(?:\\b(?:consum\\w*|caller|uses?|calls?|invokes?|reuses?|depend\\w*|shares?)\\b)",
+        "change_trace": "(?:\\b(?:Icelandic|adding a language|new language)\\b).{0,175}(?:(?:\\bformat_decision\\b).{0,175}(?:\\bprepare_receipt\\b|\\b(?:render_card|member_card\\.py)\\b|\\bcallers\\b)|(?:\\bprepare_receipt\\b|\\b(?:render_card|member_card\\.py)\\b|\\bcallers\\b).{0,175}(?:\\bformat_decision\\b))|(?:(?:\\bformat_decision\\b).{0,175}(?:\\bprepare_receipt\\b|\\b(?:render_card|member_card\\.py)\\b|\\bcallers\\b)|(?:\\bprepare_receipt\\b|\\b(?:render_card|member_card\\.py)\\b|\\bcallers\\b).{0,175}(?:\\bformat_decision\\b)).{0,175}(?:\\b(?:Icelandic|adding a language|new language)\\b)",
+        "isolated_policy_test": "(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b).{0,175}(?:(?:\\bformat_decision\\b).{0,175}(?:\\b(?:test_format_decision|fallback|punctuation|HTTP)\\b)|(?:\\b(?:test_format_decision|fallback|punctuation|HTTP)\\b).{0,175}(?:\\bformat_decision\\b))|(?:(?:\\bformat_decision\\b).{0,175}(?:\\b(?:test_format_decision|fallback|punctuation|HTTP)\\b)|(?:\\b(?:test_format_decision|fallback|punctuation|HTTP)\\b).{0,175}(?:\\bformat_decision\\b)).{0,175}(?:\\b(?:unit|isola\\w*|in[- ]memory|direct\\w*|independent\\w*|without)\\b)"
+      },
+      "verifier": "Require a supported final verdict and every executable evidence check."
+    }
+  },
+  "pins": "pins.json"
+}
