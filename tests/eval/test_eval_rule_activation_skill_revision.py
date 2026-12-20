@@ -198,13 +198,40 @@ class TestSkillRevision:
 
     def test_refuses_a_temporary_root_inside_the_checkout_skills(self) -> None:
         skills = self._repo / ".claude/skills"
-        self._patch.setattr("tempfile.tempdir", str(skills))
+        self._patch.setenv("TMPDIR", str(skills))
+        self._patch.setattr("tempfile.tempdir", None)
+        self._patch.setattr("tempfile.gettempdir", lambda: pytest.fail("temp root would be probed"))
         code = _run_main(
             self._patch, "--scenarios", str(SPEC_SCENARIOS), "--dry-run", "--skill-ref", "HEAD"
         )
         expect_equal(code, 2)
         expect("set TMPDIR outside" in self._capsys.readouterr().err, "staging was not refused")
         expect_equal({p.name for p in skills.iterdir()}, {"spec"})
+
+    def test_declined_arm_has_no_skill_revision(self) -> None:
+        skill = self._repo / "src/claude/skills/spec/SKILL.md"
+        skill.write_text("Body with no frontmatter description.\n", encoding="utf-8")
+        self._commit("no description")
+        self._patch.setattr(
+            eval_mod, "_call_api", lambda *_a, **_kw: pytest.fail("arm was invoked")
+        )
+        out = self._tmp_path / "declined.json"
+        code = _run_main(
+            self._patch,
+            "--scenarios",
+            str(SPEC_SCENARIOS),
+            "--scenario-id",
+            "S1",
+            "--arms",
+            "description",
+            "--skill-ref",
+            "HEAD",
+            "--output",
+            str(out),
+        )
+        expect_equal(code, 0)
+        result = json.loads(out.read_text(encoding="utf-8"))
+        expect_equal(result["rules"]["spec"]["skill_revision_by_arm"], {"description": None})
 
     def test_historical_reference_reaches_the_full_arm(self) -> None:
         scenarios = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))

@@ -1541,7 +1541,7 @@ def eval_one_scenario(
     control_instruction: str | None = None,
     arms: tuple[str, ...] | None = None,
     keep_response: bool = False,
-) -> dict[str, Any]:
+) -> _ScenarioResult:
     """Run all mechanisms on one scenario.
 
     A non-empty `control_instruction` adds a fourth cell, `control`, whose
@@ -3343,8 +3343,15 @@ def _load_scenarios_file(
     return scenarios_data, resolved
 
 
+_ScenarioResult = dict[str, Any]
+
+
 def _target_metadata(
-    primary: Path, reference: Path | None, args: argparse.Namespace, arms: tuple[str, ...]
+    primary: Path,
+    reference: Path | None,
+    args: argparse.Namespace,
+    arms: tuple[str, ...],
+    cells: list[_ScenarioResult],
 ) -> dict[str, str | dict[str, str | None]]:
     """Record logical target paths and the source of each skill-bearing arm.
 
@@ -3364,8 +3371,15 @@ def _target_metadata(
         metadata["reference_path"] = str(prefix / reference.relative_to(root))
     if primary.name == "SKILL.md":
         revision = source[0] if source else "working-tree"
+        used_arms = {
+            arm
+            for cell in cells
+            for arm, run in cell["mechanisms"].items()
+            if "declined" not in run
+        }
+        used_arms &= {"description", "full", SKILL_ROUTED}
         metadata["skill_revision_by_arm"] = {
-            arm: revision if arm in {"description", "full", SKILL_ROUTED} else None for arm in arms
+            arm: revision if arm in used_arms else None for arm in arms
         }
     return metadata
 
@@ -3404,7 +3418,7 @@ def _process_one_rule(
             )
         return rule_id, None, n_calls
 
-    scenario_results: list[dict[str, Any]] = []
+    scenario_results: list[_ScenarioResult] = []
     for sc in scenarios:
         preview = sc.get("desc", "")[:60]
         print(f"  scenario {sc['id']}: {preview}...", file=sys.stderr)
@@ -3439,7 +3453,7 @@ def _process_one_rule(
     return (
         rule_id,
         {
-            **_target_metadata(primary_path, reference_path, args, arms),
+            **_target_metadata(primary_path, reference_path, args, arms, scenario_results),
             "summary": summary,
             "scenarios": scenario_results,
         },
@@ -3554,7 +3568,7 @@ def _process_selected_scenario(
         )
         return rule_id, None, n_calls
 
-    repeats: list[dict[str, Any]] = []
+    repeats: list[_ScenarioResult] = []
     for index in range(args.repeats):
         print(f"  {scenario_id} repeat {index + 1}/{args.repeats}", file=sys.stderr)
         cell = eval_one_scenario(
@@ -3579,7 +3593,7 @@ def _process_selected_scenario(
     return (
         rule_id,
         {
-            **_target_metadata(primary_path, reference_path, args, arms),
+            **_target_metadata(primary_path, reference_path, args, arms, repeats),
             "selection": {"scenario_id": scenario_id, "repeats": args.repeats, "arms": list(arms)},
             "summary": summary,
             "repeats": repeats,
@@ -3669,6 +3683,23 @@ def _args_error(args: argparse.Namespace) -> str | None:
     return _selection_error(args)
 
 
+def _historical_temp_root() -> Path:
+    roots = [(REPO_ROOT / path).resolve() for path in _HISTORICAL_SKILL_ROOTS]
+    # gettempdir() probes configured directories for writability. Refuse an
+    # unsafe setting before that probe can write into a skill root.
+    message = "set TMPDIR outside the checkout's skill roots for --skill-ref"
+    configured = (tempfile.tempdir, *(os.environ.get(key) for key in ("TMPDIR", "TEMP", "TMP")))
+    for candidate in configured:
+        if candidate and any(
+            Path(os.fsdecode(candidate)).resolve().is_relative_to(root) for root in roots
+        ):
+            raise ValueError(message)
+    temp_root = Path(tempfile.gettempdir()).resolve()
+    if any(temp_root.is_relative_to(root) for root in roots):
+        raise ValueError(message)
+    return temp_root
+
+
 def main() -> int:
     args = _parse_args()
     if error := _args_error(args):
@@ -3678,13 +3709,14 @@ def main() -> int:
     skill_ref = getattr(args, "skill_ref", None)
     try:
         commit = _resolve_skill_commit(REPO_ROOT, skill_ref) if skill_ref is not None else None
+        temp_root = _historical_temp_root() if commit else None
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
-    return _run_with_api(args, commit)
+    return _run_with_api(args, commit, temp_root)
 
 
-def _run_with_api(args: argparse.Namespace, commit: str | None) -> int:
+def _run_with_api(args: argparse.Namespace, commit: str | None, temp_root: Path | None) -> int:
     if args.dry_run:
         api_key = ""
     else:
@@ -3702,14 +3734,6 @@ def _run_with_api(args: argparse.Namespace, commit: str | None) -> int:
 
     if commit is None:
         return _run_scenarios(args, api_key)
-    temp_root = Path(tempfile.gettempdir()).resolve()
-    if any(
-        temp_root.is_relative_to((REPO_ROOT / root).resolve()) for root in _HISTORICAL_SKILL_ROOTS
-    ):
-        print(
-            "ERROR: set TMPDIR outside the checkout's skill roots for --skill-ref", file=sys.stderr
-        )
-        return 2
     with tempfile.TemporaryDirectory(prefix="eval-skill-ref-", dir=temp_root) as directory:
         args.skill_revision = (commit, Path(directory))
         return _run_scenarios(args, api_key)
