@@ -201,9 +201,9 @@ class TestRunGit:
         assert result.returncode != 0
 
     @patch("subprocess.run", side_effect=FileNotFoundError())
-    def test_handles_missing_git(self, mock_run: MagicMock) -> None:
+    def test_handles_missing_git(self, mock_run: MagicMock, tmp_path: Path) -> None:
         with pytest.raises(FileNotFoundError):
-            _run_git(["status"], cwd=Path("/tmp"))
+            _run_git(["status"], cwd=tmp_path)
 
 
 class TestMain:

@@ -41,7 +41,7 @@ another agent already built it.
    workflows, following repository guidance and permissions. Green mocked
    tests do not prove the user experience works. State what remains
    unverified.
-6. **Finish.** When the requested finish includes a PR, use `push-pr` to file
+6. **Finish.** When the requested finish includes a PR, use `ship` to file
    a replacement PR. Push to the existing branch only when the user explicitly
    requested an in-place or stacked continuation. Do not stop at creation:
    follow checks with the `github` skill and answer review threads with

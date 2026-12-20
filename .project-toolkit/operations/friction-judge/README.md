@@ -48,6 +48,35 @@ refuses a verdict whose label is not in the table or whose `score` differs from
 its label's score. The label's score decides pass or fail. A verdict below the
 passing score becomes a finding that carries the score and the reason.
 
+## Factory director source
+
+During each judge cycle, read the live factory director schedule and its bound
+thread. Use T3 history to inspect director runs completed inside the same scan
+window. Count distinct completed runs in the window and verify the affected
+runs and failed operations from the linked cycle receipts and their tool
+outcomes. Skip mocked runs. Record the director source as unavailable when
+the task has no thread yet or when the window cannot be read completely.
+
+File verified recurring director friction using the [friction skill's
+`file_issue.py` gate](../../../.agents/skills/friction/SKILL.md). Use schema v1
+with source `t3:factory-director`, `failed_runs` and `total_runs`, links or run
+IDs for evidence, and a measured unit the loop recognizes such as
+`failed_tool_calls` or `iteration_cycles_events`. Use the fix target
+`factory definition: .project-toolkit/factory/director.md` when the evidence
+points to the charter. Search open friction issues for the same mechanism
+before filing. Keep a stable `friction-key` of `director:<mechanism>` for
+that mechanism across scans. Apply the standard milestone and measured-priority rules.
+Skip findings without verified cost. Never count an intentional observe-only
+cycle or an outage policy working as written as a failure.
+
+For a director fix that merged, post evidence to its original friction issue
+when a complete scan covers director runs after the merge. Include the key,
+post-merge UTC window, director mode and action, `failed_runs`, `total_runs`,
+and the T3 receipt links. Use the same mode and action and at least as many
+opportunities for that action as the original finding.
+Explicitly record a verified zero when warranted. An incomplete window or
+zero total runs leaves the fix waiting for evidence.
+
 ## Issue format
 
 Every issue the judge files follows friction schema v1. The `friction` skill
@@ -234,6 +263,10 @@ RUN=$(mktemp -d)
 STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 uv run --frozen python -m scripts.friction_judge scan --run-dir "$RUN"
 ```
+
+Scan the [factory director source](#factory-director-source) over this window
+and include its availability and findings in the cycle receipt. Continue
+scoring and filing the other sources when the director source is unavailable.
 
 For each row in `$RUN/samples.json`, the runner starts one judge agent on the
 row's `model`, gives it only the rubric file and the condensed session file,

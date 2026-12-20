@@ -75,7 +75,7 @@ revocation, and every irreversible deletion below.
    Check recent workflow runs and package versions for activity you did not
    start.
 3. **Remove it from the current tree.** Delete the value on a branch and open a
-   PR with the `push-pr` skill. That PR's diff still shows the old value in its
+   PR with the `ship` skill. That PR's diff still shows the old value in its
    removed lines, so this step does not end the exposure. Rotation does.
    For a PR body, issue body, or comment, editing the text is not enough: GitHub
    keeps the earlier revision in the edit history. Delete that revision from the
