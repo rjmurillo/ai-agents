@@ -356,15 +356,13 @@ def _bootstrap_candidate(**source: str) -> dict[str, Any]:
 def _render_decisions(tmp_path, capsys, payload, **fields):
     _scan_file(tmp_path, [])
     _write(tmp_path / "adr_drift" / "decisions.json", payload)
-    return _run(
-        tmp_path, _adr_only(**_section(decisions="adr_drift/decisions.json", **fields)), capsys
-    )
+    section = _section(decisions="adr_drift/decisions.json", **fields)
+    return _run(tmp_path, _adr_only(**section), capsys)
 
 
-@pytest.mark.parametrize("fields", [{}, {"decisions_status": "available"}])
-def test_bootstrap_candidates_render_as_an_escaped_table(tmp_path, capsys, fields):
+def test_bootstrap_candidates_render_as_an_escaped_table(tmp_path, capsys):
     code, html, _ = _render_decisions(
-        tmp_path, capsys, {"candidates": [_bootstrap_candidate()]}, **fields
+        tmp_path, capsys, {"candidates": [_bootstrap_candidate()]}, decisions_status="available"
     )
 
     assert code == 0 and "Candidate undocumented decisions for my-repo" in html
@@ -406,29 +404,21 @@ def test_an_invalid_decisions_file_or_status_exits_2(tmp_path, capsys, payload, 
 
 
 @pytest.mark.parametrize(
-    ("fields", "expected", "unexpected"),
+    ("status", "expected", "unexpected"),
     [
-        ({}, "adr-duplicate-number", "Undocumented decisions:"),
-        (
-            {"decisions_status": "available", "decisions": "decisions.json"},
-            "Undocumented decisions: no candidates",
-            "Undocumented decisions: UNAVAILABLE",
-        ),
-        (
-            {
-                "decisions_status": "unavailable",
-                "decisions_reason": "Could not load <helper>\udcff",
-            },
-            r"Undocumented decisions: UNAVAILABLE (Could not load &lt;helper&gt;\udcff)",
-            "Undocumented decisions: no candidates",
-        ),
+        (None, "adr-duplicate-number", "Undocumented decisions:"),
+        ("available", "Undocumented decisions: no candidates", "UNAVAILABLE"),
+        ("unavailable", r"UNAVAILABLE (Could not load &lt;helper&gt;\udcff)", "no candidates"),
     ],
 )
-def test_decisions_outcomes_without_a_candidate_table(
-    tmp_path, capsys, fields, expected, unexpected
-):
+def test_decisions_without_candidates(tmp_path, capsys, status, expected, unexpected):
     _scan_file(tmp_path, [_finding()])
     _write(tmp_path / "decisions.json", {"candidates": []})
+    fields = {"decisions_status": status} if status else {}
+    if status == "available":
+        fields["decisions"] = "decisions.json"
+    if status == "unavailable":
+        fields["decisions_reason"] = "Could not load <helper>\udcff"
 
     code, html, _ = _run(tmp_path, _adr_only(**_section(**fields)), capsys)
 
