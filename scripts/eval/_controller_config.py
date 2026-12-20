@@ -22,6 +22,8 @@ EXIT_CONFIG = 2
 EXIT_EXTERNAL = 3
 
 KINDS = ("agent", "rule", "hook")
+# ADR-087 Open Requirement 9. Match the skill path's selection budget.
+MAX_CONSULTATIONS = 3
 EVAL_DIR = Path(__file__).resolve().parent
 OPTIMIZER = EVAL_DIR / "optimize-artifact.py"
 REPO_ROOT = EVAL_DIR.parents[1]
@@ -150,6 +152,10 @@ def load_config(path: Path) -> Config:
     if not isinstance(data, dict):
         raise ControllerError("config must be a JSON object")
     _checked_strings(data)
+    max_consultations = _positive_int(data.get("max_consultations"), "max_consultations")
+    if max_consultations > MAX_CONSULTATIONS:
+        message = f"config `max_consultations` must be at most {MAX_CONSULTATIONS}"
+        raise ControllerError(message)
     max_p = data.get("max_p")
     codes = data.get("scorer_exit_codes", [0])
     if (
@@ -185,7 +191,7 @@ def load_config(path: Path) -> Config:
         proposer=_string_list(data, "proposer"),
         seed=data["seed"],
         sel_ratio=data.get("sel_ratio", "0.4"),
-        max_consultations=_positive_int(data.get("max_consultations"), "max_consultations"),
+        max_consultations=max_consultations,
         max_p=None if max_p is None else float(max_p),
         steps=_positive_int(data.get("steps"), "steps"),
         opt_task_files=data.get("opt_task_files"),
