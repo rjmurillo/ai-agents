@@ -72,6 +72,7 @@ scan files by path, so do not copy findings into `report.json`.
     {
       "repo": "<repo slug>",
       "scan": "adr_drift/<repo-slug>.json",
+      "decisions_status": "available",
       "decisions": "adr_drift/<repo-slug>-decisions.json"
     }
   ]
@@ -79,8 +80,15 @@ scan files by path, so do not copy findings into `report.json`.
 ```
 
 - `scan` is the file `adr_drift.py scan` wrote. Required for each repo.
-- `decisions` is optional: the file skill-bootstrap's `bootstrap_adr.py scan`
-  wrote, rendered as a candidate table without grading it.
+- `decisions_status` is the outcome of the undocumented-decisions scan for
+  this repo. Use `available` when the scan succeeds and set `decisions` to
+  the file skill-bootstrap's `bootstrap_adr.py scan` wrote. The report shows a
+  candidate table or says there were no candidates.
+- Use `unavailable` when the scan could not run or failed. Set
+  `decisions_reason` to a non-empty explanation and omit `decisions`. The
+  report shows the unavailable status and reason.
+- Older reports can omit `decisions_status`. The renderer still reads a
+  `decisions` file if named and shows any candidates it finds.
 
 Paths are relative to the folder that holds `report.json` and must resolve
 inside it. A path outside it, a missing or unreadable file, invalid JSON, or an
@@ -95,19 +103,28 @@ The `decisions` file is an object with a `candidates` list. The renderer reads
 these fields from each candidate and ignores the rest: `id`, `title`, `reason`,
 and from `source`, `sha`, `file`, and `pr_url` (or `url`). The Source column
 shows the commit, or the decision-log `file` when a candidate has no commit. A
-file with no `candidates` list makes `render_report.py` exit 2.
+file with no `candidates` list makes `render_report.py` exit 2. When the
+status is `available`, every candidate must be a JSON object.
 
 ### ADR-only report
 
 An ADR-only report has no scorecard. It needs `"mode": "adr_only"` and an
 `adr_drift` object. Without the marker, a report with no `scores.overall` exits
-with code 1. `title` and `generated_at` are optional. The smallest valid file:
+with code 1. `title` and `generated_at` are optional. This example records an
+unavailable decisions scan.
 
 ```json
 {
   "mode": "adr_only",
   "adr_drift": {
-    "repos": [{"repo": "my-repo", "scan": "adr_drift/my-repo.json"}]
+    "repos": [
+      {
+        "repo": "my-repo",
+        "scan": "adr_drift/my-repo.json",
+        "decisions_status": "unavailable",
+        "decisions_reason": "skill-bootstrap is not installed"
+      }
+    ]
   }
 }
 ```
