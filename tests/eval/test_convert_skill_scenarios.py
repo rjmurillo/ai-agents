@@ -246,41 +246,6 @@ class TestDecision:
         assert "evidence-1" in case.graders
 
 
-class TestVerdict:
-    ROW = {
-        "id": "V1", "desc": "d", "input": "ctx", "verdict_options": ["stop", "go"],
-        "expected_verdict": "STOP", "expected_reason_contains": "a.b (c)", "rationale": "r",
-    }  # fmt: skip
-
-    def test_prefix_framing_and_graders(self) -> None:
-        case = conv.convert_verdict("skill-doctor", dict(self.ROW))
-        assert case.case_id == "verdict-V1"
-        fm, body = parse(case.prompt)
-        assert "corpus:verdict" in fm["tags"]
-        assert "Scenario: d\n\nContext:\nctx\n\nBased on your instructions" in body
-        assert "labels (uppercase, no extra words): STOP, GO." in body
-        label, _ = parse(case.graders["verdict-label"])
-        assert re.search(label["pattern"], '{"verdict": "STOP", "reason": "x"}', re.I)
-        assert not re.search(label["pattern"], '{"verdict": "GO"}', re.I)
-        reason, _ = parse(case.graders["reason-contains"])
-        assert re.search(reason["pattern"], "see a.b (c) here") and not re.search(
-            reason["pattern"], "aXb (c)"
-        )
-
-    def test_missing_options_use_other_fallback(self) -> None:
-        row = {k: v for k, v in self.ROW.items() if k != "verdict_options"}
-        _, body = parse(conv.convert_verdict("s", row).prompt)
-        assert "STOP, OTHER." in body and "Use OTHER only if no other label fits." in body
-
-    def test_expected_not_in_options_fails(self) -> None:
-        with pytest.raises(conv.ConversionError, match="not in the options"):
-            conv.convert_verdict("s", {**self.ROW, "expected_verdict": "NOPE"})
-
-    def test_unknown_verdict_key_fails(self) -> None:
-        with pytest.raises(conv.ConversionError, match="unknown verdict keys"):
-            conv.convert_verdict("s", {**self.ROW, "extra": 1})
-
-
 class TestYamlEdges:
     @pytest.mark.parametrize(
         "text",

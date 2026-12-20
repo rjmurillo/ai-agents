@@ -12,31 +12,43 @@ from __future__ import annotations
 
 import ast
 import os
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from scripts.ci import mutation_harness_ciperms as harness
-from scripts.testing.mutation_workspace import mutation_child_env
+from scripts.testing.mutation_workspace import (
+    mutation_child_env,
+    run_mutation_child,
+    run_mutation_pytest,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PREFIX = "PYTHONPYCACHEPREFIX"
 NO_BYTECODE = "PYTHONDONTWRITEBYTECODE"
+# The env builder and the two launchers in mutation_workspace.py that call it.
+CHILD_ENV_ENTRY_POINTS = ("mutation_child_env", "run_mutation_child", "run_mutation_pytest")
 
 # Every harness that starts a python child for a mutant and must use the helper.
 HARNESS_SITES = (
     "scripts/ci/mutation_harness_ciperms.py",
     "tests/mutation/_adr_debate_harness.py",
+    "tests/mutation/mutation_harness_3791.py",
+    "tests/mutation/mutation_harness_3936.py",
     "tests/mutation/mutation_harness_4028.py",
     "tests/mutation/mutation_harness_4039.py",
     "tests/mutation/mutation_harness_4041.py",
+    "tests/mutation/mutation_harness_4190.py",
     "tests/mutation/mutation_harness_4198.py",
     "tests/mutation/mutation_harness_4251.py",
     "tests/mutation/mutation_harness_4324_4326_4333.py",
     "tests/mutation/test_mutate_baseline_ratchet_integrity.py",
     "tests/mutation/test_mutate_debate_log_path.py",
     "tests/mutation/test_mutate_lefthook_ratchet_wiring.py",
+    "tests/mutation/test_mutate_pr_description_what_changed.py",
+    "tests/mutation/test_mutate_validate_findings_scope.py",
     "tests/mutation/test_worktree_path_mutations.py",
     "tests/skills/memory/mutate_migrate_causal_version.py",
     "tests/test_push_policy_mutations.py",
@@ -44,20 +56,6 @@ HARNESS_SITES = (
 
 # Runs a fixture project's own pytest, not a mutant. No purge, no stale mutant.
 NOT_A_MUTANT_CHILD = {"tests/mutation/test_nested_pytest_basetemp.py"}
-
-# Still build the child env by hand. Each sits inside a block that scripts/validation/
-# check_duplicate_code.py records as duplicated (.jscpd-baseline.json). Editing a line in
-# a recorded block changes its fingerprint, and the gate then demands the block be
-# consolidated in the same change. Remove a file from this tuple when its block is
-# consolidated and it calls mutation_child_env(). Once a file is fixed, the test below
-# fails until you remove its entry. No test stops someone from adding an entry.
-CLONE_BLOCKED = (
-    "tests/mutation/mutation_harness_3791.py",
-    "tests/mutation/mutation_harness_3936.py",
-    "tests/mutation/mutation_harness_4190.py",
-    "tests/mutation/test_mutate_pr_description_what_changed.py",
-    "tests/mutation/test_mutate_validate_findings_scope.py",
-)
 
 
 LAUNCHER_CALLS = {"run", "Popen", "call", "check_call", "check_output"}
@@ -119,7 +117,7 @@ def find_unlisted_launchers(root: Path) -> list[str]:
     Returns:
         Sorted repo-relative paths, empty when every launcher is listed.
     """
-    listed = set(HARNESS_SITES) | set(CLONE_BLOCKED) | NOT_A_MUTANT_CHILD
+    listed = set(HARNESS_SITES) | NOT_A_MUTANT_CHILD
     found = {
         path.relative_to(root).as_posix()
         for pattern in LAUNCHER_GLOBS
@@ -185,15 +183,62 @@ def test_ciperms_child_does_not_receive_inherited_prefix(
     _check(ok=seen[0].get(NO_BYTECODE) == "1", message=f"{NO_BYTECODE} missing in child")
 
 
+PROBE_PREFIX_LEAKED = 3
+PROBE_NO_BYTECODE_MISSING = 4
+PROBE_SCRIPT = (
+    "import os, sys\n"
+    f"if {PREFIX!r} in os.environ:\n    sys.exit({PROBE_PREFIX_LEAKED})\n"
+    f"sys.exit(0 if os.environ.get({NO_BYTECODE!r}) == '1' else {PROBE_NO_BYTECODE_MISSING})\n"
+)
+
+
+def test_run_mutation_child_env_has_no_prefix_and_no_bytecode(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(PREFIX, str(tmp_path / "prefix"))
+    monkeypatch.setenv(NO_BYTECODE, "0")
+    result = run_mutation_child([sys.executable, "-c", PROBE_SCRIPT], tmp_path)
+    _check(
+        ok=result.returncode != PROBE_PREFIX_LEAKED, message=f"{PREFIX} reached the helper child"
+    )
+    _check(
+        ok=result.returncode != PROBE_NO_BYTECODE_MISSING,
+        message=f"{NO_BYTECODE} is not 1 in the helper child",
+    )
+    _check(ok=result.returncode == 0, message=f"probe exited {result.returncode}")
+
+
+def test_run_mutation_pytest_purges_bytecode_and_returns_exit_code(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(PREFIX, str(tmp_path / "prefix"))
+    stale = tmp_path / "pkg" / "__pycache__"
+    stale.mkdir(parents=True)
+    (tmp_path / "test_ok.py").write_text("def test_ok() -> None:\n    pass\n", encoding="utf-8")
+    (tmp_path / "test_bad.py").write_text(
+        "import os\n\n\ndef test_bad() -> None:\n"
+        f"    if {PREFIX!r} in os.environ:\n        raise SystemExit(1)\n",
+        encoding="utf-8",
+    )
+    ok_code = run_mutation_pytest(tmp_path, ["test_ok.py"])
+    bad_code = run_mutation_pytest(tmp_path, ["test_bad.py"])
+    _check(ok=not stale.exists(), message="stale __pycache__ survived the purge")
+    _check(ok=ok_code == 0, message=f"passing test exited {ok_code}")
+    _check(ok=bad_code == 0, message=f"{PREFIX} reached the pytest child (exit {bad_code})")
+
+
 @pytest.mark.parametrize("relative", HARNESS_SITES)
 def test_harness_site_uses_child_env_helper(relative: str) -> None:
     source = (REPO_ROOT / relative).read_text(encoding="utf-8")
-    _check(ok="mutation_child_env()" in source, message=f"{relative} must use the helper")
+    _check(
+        ok=any(name + "(" in source for name in CHILD_ENV_ENTRY_POINTS),
+        message=f"{relative} must use a child env helper: {', '.join(CHILD_ENV_ENTRY_POINTS)}",
+    )
     _check(ok=NO_BYTECODE not in source, message=f"{relative} sets {NO_BYTECODE} by hand")
 
 
 def test_no_new_harness_sets_bytecode_flag_by_hand() -> None:
-    exempt = NOT_A_MUTANT_CHILD | set(CLONE_BLOCKED)
+    exempt = NOT_A_MUTANT_CHILD
     offenders = [
         path.relative_to(REPO_ROOT).as_posix()
         for path in sorted((REPO_ROOT / "tests" / "mutation").glob("*.py"))
@@ -244,13 +289,4 @@ def test_scratch_launcher_with_aliased_import_is_reported(tmp_path: Path, source
     _check(
         ok=found == ["tests/mutation/aliased_launcher.py"],
         message=f"aliased launcher not reported: {found}",
-    )
-
-
-@pytest.mark.parametrize("relative", CLONE_BLOCKED)
-def test_clone_blocked_entry_still_needs_the_exception(relative: str) -> None:
-    source = (REPO_ROOT / relative).read_text(encoding="utf-8")
-    _check(
-        ok=NO_BYTECODE in source,
-        message=f"{relative} no longer sets {NO_BYTECODE} by hand: move it to HARNESS_SITES",
     )
