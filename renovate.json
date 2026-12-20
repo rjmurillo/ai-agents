@@ -28,6 +28,16 @@
       "description": "Hold the interpreter at 3.14, the project stack. Python 3.15.2 fails CI: pywin32 311 has no 3.15 wheel, and the dependency drift check rejects the 3.14 floor. PR #7796 produced 28 of the 100 latest failed runs (2026-12-17). A regex, not a range, because Docker versioning does not support ranges. Remove this rule in the PR that moves the project to 3.15."
     },
     {
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchDepNames": [
+        "/^((docker\\.io|index\\.docker\\.io|registry-1\\.docker\\.io|registry\\.hub\\.docker\\.com)\\.?(:0*443)?\\/)?(library\\/)?python$/i"
+      ],
+      "description": "Let Renovate check the PR status before merging Python runtime updates, including .python-version. GitHub native auto-merge let #7533 land while the Windows plugin checks were failing.",
+      "platformAutomerge": false
+    },
+    {
       "matchUpdateTypes": [
         "minor",
         "patch"
