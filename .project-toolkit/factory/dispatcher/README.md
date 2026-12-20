@@ -324,8 +324,8 @@ Record shape (`factory-dispatcher-state/v1`):
 ## T3 runner bindings
 
 The [factory director](../director.md) invokes this dispatch policy. Its T3
-task reads `dispatcher.md` and this whole README from
-`origin/main` with `git show origin/main:<path>` at the start of every cycle.
+task reads [the factory protocol](../protocol.md), `dispatcher.md`, and this
+whole README from `origin/main` at the start of every cycle.
 Use the T3 bindings below for reads in every director cycle, including the
 first observation and the live trial. This includes native T3 tools, the
 paginated queue read, and the GitHub ledger and archives. The director charter
@@ -352,8 +352,8 @@ a worker model for live dispatch.
 | Thread | Not bound to the thread that created it. The first run makes the task thread; later runs share it, each in a fresh session. |
 
 The task prompt holds a pointer to the director charter, which points here
-for dispatch. It holds no copy of the body. If `git fetch` fails, either
-`git show` read fails, or this README has no "T3 runner bindings", "State", or
+for dispatch. It holds no copy of the body. If `git fetch` fails, a required
+read fails, or this README has no "T3 runner bindings", "State", or
 "Cutover" section, the director reports the missing evidence in its task
 thread and stops before operational actions. It never falls back to the
 body's own bindings (June's state file).
@@ -427,9 +427,9 @@ launches and the reporting rule.
 
 ## Quota outage state
 
-Apply the quota outage rule in [dispatcher.md](dispatcher.md) before step 2
-in live cycles and re-evaluate as final outcomes arrive. Keep the last two
-cycles' launch and nudge run IDs and outcomes in
+Apply the [factory protocol's quota outage rule](../protocol.md#quota-outage-mode)
+before dispatcher step 2 in live cycles and re-evaluate as final outcomes
+arrive. Keep the last two cycles' launch and nudge run IDs and outcomes in
 `dispatch_cycles`. Check T3 run status and activity before classifying a
 failure. Require at least one launch or nudge in each cycle. An empty cycle
 or a run with an unknown outcome supplies no outage evidence. Check the
@@ -474,8 +474,8 @@ and PR or evidence link. Dispatch event lines cover the following:
 
 - A worker PR merged.
 - An attempt was abandoned.
-- A worker is blocked with no self-unblock left, and the decision is
-  irreversible (Richard's lights-out test). Expect this to be rare.
+- A worker meets the [lights-out escalation test](../protocol.md#lights-out-escalation).
+  Include the hard-block proof in the report to June.
 - The provider enters or leaves quota outage mode. Report once per transition,
   with the T3 evidence link and transition ID.
 
