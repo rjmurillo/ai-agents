@@ -83,6 +83,8 @@ class Config(TypedDict):
     schema_version: int
     repo: RepoConfig
     label: str
+    milestone_default: str
+    release_milestone: str
     ledger: LedgerConfig
     cadence: CadenceConfig
     window: WindowConfig
@@ -98,6 +100,9 @@ class IssueRow(TypedDict, total=False):
     title: str
     author: str
     state: str
+    assignees: list[str]
+    url: str
+    createdAt: str
 
 
 class CommentRow(TypedDict, total=False):
@@ -128,6 +133,8 @@ class ScriptData(TypedDict, total=False):
     body: str
     state: str
     issues: list[IssueRow]
+    truncated: bool
+    existing_pr_count: int
     comments: list[CommentRow]
     runs: list[RunRow]
     existing_issue: IssueRow
