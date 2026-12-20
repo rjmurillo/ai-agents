@@ -412,13 +412,15 @@ class MineOptions(TypedDict, total=False):
     excludes: tuple[str, ...]
 
 
+def _shallow(repo: Path) -> bool:
+    return git(repo, "rev-parse", "--is-shallow-repository").strip() == "true"
+
+
 def mine(
     repo: Path, rev: str, *, prs: Mapping[int, Payload], **options: Unpack[MineOptions]
 ) -> Payload:
     max_commits = options.get("max_commits", DEFAULT_MAX_COMMITS)
     history = read_history(repo, rev, max_commits + 1)
-    # A shallow clone ends the walk at its boundary, so a short list is not full history.
-    shallow = git(repo, "rev-parse", "--is-shallow-repository").strip() == "true"
     commits = history[:max_commits]
     by_pr = pr_to_sha(commits, prs)
     by_sha = _index_history(commits, by_pr)
@@ -493,6 +495,6 @@ def mine(
             **funnel,
             "candidates_emitted": len(candidates),
         },
-        "truncated": len(history) > max_commits or shallow,
-        "shallow": shallow,
+        "truncated": len(history) > max_commits or _shallow(repo),
+        "shallow": _shallow(repo),
     }

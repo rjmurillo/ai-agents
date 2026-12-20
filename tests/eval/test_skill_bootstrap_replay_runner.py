@@ -269,7 +269,7 @@ def test_run_refuses_a_read_only_output_file_before_any_provider_call(
     out = tmp_path / "rows.jsonl"
     out.write_text("", encoding="utf-8")
     out.chmod(0o444)
-    monkeypatch.setattr(os, "access", lambda path, mode: str(path) != str(out))
+    monkeypatch.setattr(os, "access", lambda path, _mode: str(path) != str(out))
     args = ["run", "--prompts", str(_one_prompt(tmp_path)), "--out", str(out)]
     verify_equal(runner.main(args), 2)
 
@@ -278,7 +278,7 @@ def test_dry_run_creates_no_output_directory(tmp_path: Path) -> None:
     out = tmp_path / "new" / "rows.jsonl"
     args = ["run", "--prompts", str(_one_prompt(tmp_path)), "--out", str(out), "--dry-run"]
     verify_equal(runner.main(args), 0)
-    verify_equal(out.parent.exists(), False)
+    verify(not out.parent.exists())
 
 
 def test_author_refuses_a_directory_output_before_the_provider_call(
@@ -297,7 +297,7 @@ def test_run_refuses_an_unwritable_directory_before_any_provider_call(
 ) -> None:
     monkeypatch.setattr(runner, "load_api_key_for_selected_provider", lambda: pytest.fail("key"))
     out = tmp_path / "rows.jsonl"
-    monkeypatch.setattr(os, "access", lambda path, mode: str(path) != str(tmp_path))
+    monkeypatch.setattr(os, "access", lambda path, _mode: str(path) != str(tmp_path))
     args = ["run", "--prompts", str(_one_prompt(tmp_path)), "--out", str(out)]
     verify_equal(runner.main(args), 2)
     verify("its directory is not writable" in capsys.readouterr().err)

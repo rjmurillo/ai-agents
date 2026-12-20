@@ -6,6 +6,7 @@ import json
 from typing import TYPE_CHECKING
 
 import bootstrap_forms
+import bootstrap_replay
 import pytest
 
 from tests.require_support import require_equal as verify_equal
@@ -74,8 +75,6 @@ def test_replay_decision(
 def test_replay_cli_reports_overdeep_json_as_a_config_error(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    import bootstrap_replay
-
     deep = tmp_path / "deep.json"
     deep.write_text("[" * 200_000 + "]" * 200_000, encoding="utf-8")
     code = bootstrap_replay.main(["validate", "--frozen", str(deep), "--repo", str(tmp_path)])

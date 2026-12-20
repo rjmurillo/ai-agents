@@ -355,8 +355,8 @@ def analyse(
         # Added after the 2026-12-13 registration. No archived report had an accept to change.
         for decision in (report["with_skill"], report["file_hit"]["with_skill"]):
             if decision["verdict"] == "accept":
-                decision["verdict"] = "inconclusive"
-                decision["reasons"].append("the null rerun gave no clean reference")
+                reasons = [*decision["reasons"], "the null rerun gave no clean reference"]
+                decision.update(verdict="inconclusive", reasons=reasons)
     if not verified:
         _mark_unverified(report)
     return report
