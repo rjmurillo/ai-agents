@@ -5,9 +5,12 @@ When the issue exists but a later step fails, an Actions caller must still see
 creation must write no ``issue_number``.
 """
 
+import json
 import subprocess
 
 import pytest
+
+from tests.lib.expectations import expect, expect_equal
 
 from .new_issue_harness import (
     FakeGh,
@@ -49,37 +52,47 @@ def test_label_failure_writes_issue_number(gh_output):
     assert _outputs(gh_output) == CREATED
 
 
-def test_label_timeout_writes_issue_number(gh_output):
-    gh = FakeGh(issue_edit=subprocess.TimeoutExpired(cmd="gh", timeout=30))
+@pytest.mark.parametrize(
+    ("failure", "kind"),
+    [
+        (subprocess.TimeoutExpired(cmd="gh", timeout=30), "Timeout"),
+        (FileNotFoundError("gh"), "ApiError"),
+    ],
+)
+def test_label_subprocess_failure_writes_issue_number(gh_output, capsys, failure, kind):
+    gh = FakeGh(extra_routes={("issue", "edit"): failure})
 
     rc, _ = _run([*BASE, "--labels", "bug"], gh)
 
     assert rc == 3
     assert _outputs(gh_output) == CREATED
+    assert json.loads(capsys.readouterr().out)["Error"]["Type"] == kind
 
 
-def test_milestone_failure_writes_issue_number(gh_output):
+def test_milestone_travels_in_create_so_a_label_failure_still_writes_number(gh_output):
     gh = FakeGh(
-        issue_edit=_make_proc(returncode=1, stderr="edit boom"),
+        issue_edit=_make_proc(returncode=1, stderr="label boom"),
+        extra_routes={MILESTONES: LIST_OK},
+    )
+
+    rc, gh = _run([*BASE, "--labels", "bug", "--milestone", "v0.7.0"], gh)
+
+    expect_equal(rc, 3)
+    expect("--milestone" in gh.find("issue", "create"), "the create call has no milestone")
+    expect_equal(_outputs(gh_output), CREATED)
+
+
+def test_create_failure_with_milestone_writes_no_issue_number(gh_output):
+    gh = FakeGh(
+        issue_create=_make_proc(returncode=1, stderr="authentication required"),
         extra_routes={MILESTONES: LIST_OK},
     )
 
     rc, _ = _run([*BASE, "--milestone", "v0.7.0"], gh)
 
-    assert rc == 3
-    assert _outputs(gh_output) == CREATED
-
-
-def test_milestone_auth_failure_writes_issue_number(gh_output):
-    gh = FakeGh(
-        issue_edit=_make_proc(returncode=1, stderr="authentication required"),
-        extra_routes={MILESTONES: LIST_OK},
-    )
-
-    rc, _ = _run([*BASE, "--milestone", "v0.7.0"], gh)
-
-    assert rc == 4
-    assert _outputs(gh_output) == CREATED
+    expect_equal(rc, 4)
+    written = gh_output.read_text(encoding="utf-8") if gh_output.exists() else ""
+    expect("issue_number" not in written, "a failed create published an issue number")
 
 
 def test_failure_writes_output_once(gh_output):
