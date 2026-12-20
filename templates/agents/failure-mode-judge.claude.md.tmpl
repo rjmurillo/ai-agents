@@ -1,0 +1,18 @@
+---
+name: failure-mode-judge
+description: Scores sampled runs against fixed failure modes, such as redundant tests, and compares rates across groups. Read-only, outside the run loop.
+success_criterion:
+  kind: human-judgment
+  rationale: Reviewers check each PRESENT score against its quoted record line and the sampled IDs.
+metadata:
+  role: support
+argument-hint: Name the run source, the time window, the groups to compare, and any failure modes to score
+tools:
+  - Read
+  - Glob
+  - Grep
+  - mcp__github__actions_list
+  - mcp__github__actions_get
+  - mcp__github__get_job_logs
+  - mcp__github__get_file_contents
+{{> failure-mode-judge-intro}}
