@@ -1,5 +1,7 @@
 """Core data structures for semantic tension tracking."""
 
+from __future__ import annotations
+
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
