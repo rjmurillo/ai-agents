@@ -1,0 +1,84 @@
+{
+  "ablation": "with-without",
+  "aggregate_sha256": "1a58ceac0aeb29a8faf849e9e7fc5dbb1884567dade4e582aa853e078b8a45a3",
+  "base_commit": "1ce8a80b6f1f57323d3466cb0b77eaa6f280b3f4",
+  "cases_sha256": "09aef45d4e883c23e9136da974ff5ed84b864b020574b5a2c0cade77e2b477f1",
+  "claude_version": "2.1.352",
+  "cost_usd": 22.33837859999999,
+  "gate": {
+    "accepted": true,
+    "flips": [],
+    "floor": 0.08333333333333333,
+    "gains": [],
+    "gated": 14,
+    "high_flake": [],
+    "insufficient_candidate": [],
+    "mode": "regress",
+    "refusals": [],
+    "sel_gain": 0.0,
+    "stable_base": 13,
+    "unstable_base": [
+      "report-TS10-hook-diff-routing"
+    ],
+    "verdict": "ACCEPT"
+  },
+  "judge_model": "claude-sonnet-5-5",
+  "pass_kind": "candidate",
+  "prompt_surface_sha256": "c15fcc9c16b123424000ef07e32e75820e245387b2d5dac08f89e5d3adcea3d2",
+  "runs": 132,
+  "schema": 2,
+  "served_model": "claude-opus-5-5",
+  "served_model_verified": false,
+  "skill": "test",
+  "skill_tree_sha256": "6ca0e8a11097a6b326c311802799fc860875a8e0624763d877fb17086cf7153a",
+  "split_fingerprint": "654729ea9fe1a4c55d51eaacee33882bec87eb5a771fe6606ead35b6403b1aa2",
+  "trust": {
+    "floor": {
+      "df": 13,
+      "floor": 0.08333333333333333,
+      "m": 12,
+      "pairs": 14,
+      "s": 0.08908708063747481,
+      "t": 2.1604,
+      "valid": true
+    },
+    "headline": {
+      "mismatches": [],
+      "ok": true,
+      "recomputed_overall": 0.5707070707070707
+    },
+    "oracle": {
+      "known_bad": 0.0,
+      "ok": true,
+      "oracle": 1.0
+    },
+    "probe": {
+      "drop": 0.619047619047619,
+      "floor": 0.07142857142857142,
+      "passed": true,
+      "refused": false,
+      "subset": [
+        "e2e-PT-05",
+        "e2e-PT-06",
+        "report-TS01-docs-only-type-line",
+        "report-TS02-workflow-only-type-line",
+        "report-TS05-gate5-both-triggers-skip",
+        "report-TS06-dx-trigger-config-error",
+        "report-TS07-gate5-doc-accuracy-unrun",
+        "report-TS09-gate1-fail-summary-table",
+        "report-TS10-hook-diff-routing",
+        "report-TS11-workflow-call-effect",
+        "report-TS12-handoff-after-green",
+        "verdict-BL-H14",
+        "verdict-BL-H21",
+        "verdict-BL-T22"
+      ]
+    },
+    "served_model": {
+      "models": [],
+      "note": "no model field in traces",
+      "served_model": "claude-opus-5-5",
+      "served_model_verified": false
+    }
+  }
+}
