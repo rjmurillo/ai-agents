@@ -47,3 +47,6 @@ After the review, the citation freshness check found that shortening the
 context moved the Open Requirement 6 line cited by ADR-132. The context now
 preserves that line position and explains where the enforcement obligations
 live. The decision and the cited text are unchanged.
+
+PR #8260 review identified two undated references to issue #7681 in the ADR.
+GitHub records the issue opening on 2026-11-26. Both references now give that date.

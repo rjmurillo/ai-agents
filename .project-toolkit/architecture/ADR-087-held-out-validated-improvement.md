@@ -614,7 +614,7 @@ first for that reason.
    [2026-12-19 amendment](#amendment-2026-12-19) records the decision and
    points to the implementation.
 4. **A governance document, per ADR-022's own matrix.** Addressed by the
-   [Held-out Optimization Policy](../../.agents/governance/HELD-OUT-OPTIMIZATION-POLICY.md) (#7681).
+   [Held-out Optimization Policy](../../.agents/governance/HELD-OUT-OPTIMIZATION-POLICY.md) for issue #7681 (2026-11-26).
 5. **A live rule-path validation run.** Done 2026-07-27 via GitHub Models; see
    Validation Status. It produced a false accept and the null control that
    caught it, which is what promoted requirement 6 from a suspicion to a
@@ -997,4 +997,4 @@ because no consumer needed a continuous score at the gate.
 The [scorer adapters](../../scripts/eval/_optimizer_adapters.py) emit booleans.
 The [optimizer CLI](../../scripts/eval/optimize-artifact.py) rejects non-boolean results in `_checked_verdicts`.
 
-The [governance companion](../../.agents/governance/HELD-OUT-OPTIMIZATION-POLICY.md) addresses Open Requirement 4 (#7681).
+The [governance companion](../../.agents/governance/HELD-OUT-OPTIMIZATION-POLICY.md) addresses Open Requirement 4 for issue #7681 (2026-11-26).
