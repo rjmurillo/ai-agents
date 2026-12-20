@@ -57,6 +57,10 @@ CLAIM_MARKER = "<!-- factory-loop:claim -->"
 NO_POSITION = -1
 
 _BLOCK = r"\s*```json[ \t]*\r?\n(.*?)\r?\n[ \t]*```"
+PUBLIC_RUN_ID: JsonObject = {
+    "type": "string",
+    "pattern": r"^run:thread:(?!import(?::|%3[Aa]))[A-Za-z0-9_.:%-]+:ordinal:[1-9][0-9]*(?![\s\S])",
+}
 
 RECORD_HEAD_SCHEMA: JsonObject = {
     "type": "object",
@@ -69,7 +73,11 @@ CLAIM_SCHEMA: JsonObject = {
     "properties": {"started_at": {"type": "string"}},
 }
 RECORD_RULES: JsonObject = {
-    "properties": {"cycle": {"minimum": 1}, "outcome": {"enum": list(CYCLE_OUTCOMES)}},
+    "properties": {
+        "cycle": {"minimum": 1},
+        "outcome": {"enum": list(CYCLE_OUTCOMES)},
+        "t3_run_id": PUBLIC_RUN_ID,
+    },
     "allOf": [
         {
             "if": {"properties": {"outcome": {"const": "pr"}}, "required": ["outcome"]},
@@ -138,6 +146,7 @@ def parse_record(body: str, marker: str) -> CycleRecord | None:
     """Read the CycleRecord json block that follows ``marker``, or None when unreadable.
 
     A ``resumed`` record with a non-empty list is unreadable: a resume attests no work.
+    Discard an invalid optional run reference while preserving the cycle record.
 
     Returns:
         The parsed record, or None.
@@ -145,6 +154,12 @@ def parse_record(body: str, marker: str) -> CycleRecord | None:
     data = _load_block(body, marker)
     if schema_errors(RECORD_HEAD_SCHEMA, data) or schema_errors(RESUMED_RULE, data):
         return None
+    if (
+        isinstance(data, dict)
+        and "t3_run_id" in data
+        and schema_errors(PUBLIC_RUN_ID, data["t3_run_id"])
+    ):
+        data.pop("t3_run_id")
     return cast("CycleRecord", data)
 
 
@@ -234,7 +249,7 @@ def claim_state(read: LedgerRead, now: datetime, cadence_minutes: int) -> JsonOb
 
 
 def validate_cycle_record(record: Json, types: Mapping[str, Mapping[str, str]]) -> list[str]:
-    """Check a record against ``types.CycleRecord`` plus the outcome rules.
+    """Check the cycle shape, optional run reference, and ledger outcome rules.
 
     Args:
         record: The parsed record.
@@ -248,6 +263,7 @@ def validate_cycle_record(record: Json, types: Mapping[str, Mapping[str, str]]) 
     """
     if "CycleRecord" not in types:
         return ["blueprint types.CycleRecord is missing"]
+    types = {**types, "CycleRecord": {"t3_run_id": "str?", **types["CycleRecord"]}}
     schema: JsonObject = {"allOf": [schema_for("CycleRecord", types), RECORD_RULES]}
     return [*schema_errors(schema, record), *entry_errors(record), *merged_at_errors(record)]
 
@@ -461,6 +477,17 @@ def cmd_ledger(args: argparse.Namespace) -> tuple[int, JsonObject]:
     if not args.append:
         now = utc_now()
         view = open_ledger(config, now)
+        if args.router_receipts:
+            receipts: list[Json] = [
+                {
+                    "asserted_run_id": record["t3_run_id"],
+                    "cycle": record["cycle"],
+                    "outcome": record["outcome"],
+                }
+                for record in view.read.records
+                if "t3_run_id" in record and record["outcome"] != RESUMED_OUTCOME
+            ]
+            return EXIT_OK, {"receipts": receipts}
         merges = reconcile_state(
             view.repo.owner, view.repo.repo, config["ledger_label"], view.read.records, now
         )
