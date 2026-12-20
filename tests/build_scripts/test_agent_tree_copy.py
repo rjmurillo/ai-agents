@@ -479,7 +479,8 @@ def test_committed_readonly_agents_are_exactly_the_read_only_ones() -> None:
         for p in (REPO_ROOT / "src" / "cursor" / "agents").glob("*.md")
         if "readonly: true" in p.read_text(encoding="utf-8").split("---")[1]
     }
-    assert readonly == {"analyst", "code-reviewer", "comment-analyzer", "failure-analyst"}
+    expected = {"analyst", "code-reviewer", "comment-analyzer"}
+    assert readonly == expected | {"failure-analyst", "failure-mode-judge"}
 
 
 @pytest.mark.parametrize("agent", ["analyst", "code-reviewer", "comment-analyzer"])

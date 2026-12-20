@@ -1,4 +1,4 @@
-"""Verify the installed failure analyst cannot execute commands or modify evidence."""
+"""Verify the installed read-only failure agents cannot execute commands or modify evidence."""
 
 from pathlib import Path
 
@@ -9,14 +9,19 @@ ROOT = Path(__file__).resolve().parents[2]
 GITHUB_READS = {"actions_list", "actions_get", "get_job_logs", "get_file_contents"}
 
 
-@pytest.mark.parametrize(
-    "path",
-    [
-        "src/claude/agents/failure-analyst.md",
-        "src/copilot-cli/agents/failure-analyst.agent.md",
-        "src/vs-code-agents/failure-analyst.agent.md",
-    ],
-)
+AGENTS = ("failure-analyst", "failure-mode-judge")
+PATHS = [
+    f"{root}/{name}{ext}"
+    for name in AGENTS
+    for root, ext in (
+        ("src/claude/agents", ".md"),
+        ("src/copilot-cli/agents", ".agent.md"),
+        ("src/vs-code-agents", ".agent.md"),
+    )
+]
+
+
+@pytest.mark.parametrize("path", PATHS)
 def test_only_local_reads_and_github_evidence_tools(path: str) -> None:
     """A shared toolset expansion must not introduce shell, delegation or write grants."""
     text = (ROOT / path).read_text(encoding="utf-8")
@@ -30,7 +35,8 @@ def test_only_local_reads_and_github_evidence_tools(path: str) -> None:
         pytest.fail(f"{path}: extra tools {actual - expected}, missing tools {expected - actual}")
 
 
-def test_hosts_without_tool_restrictions_omit_failure_analyst() -> None:
+@pytest.mark.parametrize("name", AGENTS)
+def test_hosts_without_tool_restrictions_omit_agent(name: str) -> None:
     for host in ("codex", "muse"):
-        for path in (ROOT / "src" / host / "agents").glob("failure-analyst.*"):
+        for path in (ROOT / "src" / host / "agents").glob(f"{name}.*"):
             pytest.fail(f"{path} would run without the required tool restrictions")
