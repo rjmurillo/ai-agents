@@ -2194,6 +2194,36 @@ def cmd_gate(args: argparse.Namespace) -> int:
         return _gate_decision(args, split)
 
 
+def cmd_gate_budget(args: argparse.Namespace) -> int:
+    """Read the remaining budget without consulting selection outcomes.
+
+    Returns:
+        The success exit code after printing the status.
+
+    Raises:
+        ConfigError: The split, cap, or ledger policy is invalid.
+    """
+    if args.max_consultations < 1:
+        message = "--max-consultations must be a positive integer"
+        raise ConfigError(message)
+    if args.max_p is not None:
+        _on_scale("--max-p", args.max_p, 0.0, 1.0)
+    split = _read_split(args.split)
+    if _split_drifted(split):
+        message = "split fingerprint does not match the split file's own contents"
+        raise ConfigError(message)
+    key = _holdout_key(split)
+    # The ledger is atomically replaced. A status read needs no sentinel file;
+    # the gate still locks and reloads it before charging.
+    with _digest_scrubbed(key):
+        try:
+            spent = _read_ledger(_ledger_path(key), key, args.max_consultations, args.max_p)
+        except LedgerMismatchError as exc:
+            raise ConfigError(str(exc)) from exc
+    _emit({"consultations_left": max(0, args.max_consultations - spent)})
+    return EXIT_OK
+
+
 def _refuse_unparseable_input(path: Path) -> None:
     """Refuse a report that is not a JSON document before any guard can rule.
 
@@ -3261,36 +3291,31 @@ def build_parser() -> argparse.ArgumentParser:
         "--candidate", type=Path, required=True, help="extract output for the proposed artifact"
     )
     gate_cmd.add_argument(
-        "--split",
-        type=Path,
-        required=True,
-        help="split output; the gate compares on the selection group",
-    )
-    # No --group. A gate reads the held-out group by definition, and offering
-    # the choice let a caller gate on the group it had already optimized against.
-    # No --ledger either: see _ledger_path for why the caller does not choose it.
-    gate_cmd.add_argument(
-        "--max-consultations",
-        type=_arith_int,
-        required=True,
-        help="how many comparisons this split may ever answer; fixed at the first gate",
-    )
-    gate_cmd.add_argument(
         "--incumbent-fingerprint",
         required=True,
         help="split fingerprint the incumbent was scored against; `score` reports it",
     )
-    gate_cmd.add_argument(
-        "--max-p",
-        type=float,
-        default=None,
-        help=(
-            "largest one-sided exact McNemar tail this gate accepts; "
-            "omit on a small held-out group, where no tail can clear a "
-            "conventional floor"
-        ),
-    )
     gate_cmd.set_defaults(func=cmd_gate)
+    budget_cmd = sub.add_parser("gate-budget", help="read the remaining selection budget")
+    budget_cmd.set_defaults(func=cmd_gate_budget)
+    # The budget is derived from the selection group, which fixes both the
+    # ledger key and the group the gate may compare.
+    for command in (gate_cmd, budget_cmd):
+        command.add_argument("--split", type=Path, required=True, help="selection split output")
+        command.add_argument(
+            "--max-consultations",
+            type=_arith_int,
+            required=True,
+            help="how many comparisons this split may ever answer; fixed at the first gate",
+        )
+        command.add_argument(
+            "--max-p",
+            type=float,
+            help=(
+                "largest one-sided exact McNemar tail this gate accepts; "
+                "omit on a small held-out group, where no tail can clear a conventional floor"
+            ),
+        )
 
     report_cmd = sub.add_parser("report", help="read the test group once, at the end")
     report_cmd.add_argument(
