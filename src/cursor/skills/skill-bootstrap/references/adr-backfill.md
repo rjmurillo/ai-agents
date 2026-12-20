@@ -11,7 +11,9 @@ A request for backfill without write permission grants proposals only. Approval 
 
 ## Find and present decisions
 
-Run from the target repository root. If the host has not resolved the initial plugin-root token or exported the loaded plugin root, set `CLAUDE_PLUGIN_ROOT` to the absolute plugin directory that contains `lib/ptk_run.py` and the loaded `skills/skill-bootstrap` directory. Set `PYTHONDONTWRITEBYTECODE=1` in the command environment. In PowerShell, set `$env:CLAUDE_PLUGIN_ROOT` to that directory and use `python "$env:CLAUDE_PLUGIN_ROOT/lib/ptk_run.py"` with the same `skills/skill-bootstrap/scripts/...` argument and subcommand. Use the PowerShell environment form for the arguments, such as `"$env:ADR_REPORT"`.
+Run from the target repository root. If the host has not resolved the initial plugin-root token or exported the loaded plugin root, set its root variable (`CLAUDE_PLUGIN_ROOT` or `COPILOT_PLUGIN_ROOT`) to the absolute plugin directory that contains `lib/ptk_run.py` and the loaded `skills/skill-bootstrap` directory. Set `PYTHONDONTWRITEBYTECODE=1` in the command environment.
+
+In PowerShell, assign that absolute directory to `$root` and use `python "$root/lib/ptk_run.py"` with the same `skills/skill-bootstrap/scripts/...` argument and subcommand. Use the PowerShell environment form for the arguments, such as `"$env:ADR_REPORT"`.
 
 Pass each value as a separate literal argument. If using a shell, set the variables from literal values and pass their quoted expansions as shown. Set `ADR_REPORT` to the new JSON path in the private run directory. For writing, set `ADR_FOLDER` to the authorized ADR folder and `ADR_ID` to the accepted candidate ID. `BOOTSTRAP_OUTPUT_ROOT` and `BOOTSTRAP_SNAPSHOT` are the output root and snapshot path from Phase 1. `ADR_FILE` is the path of the new draft relative to the repository. Keep paths, IDs, and other scan or command output out of shell source text.
 

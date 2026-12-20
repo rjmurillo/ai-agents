@@ -49,7 +49,7 @@ Exit code `0` means success and `1` means findings that need action, for every s
 
 **Write boundary.** The skill writes only inside the output root and paths you authorized. It runs no mutating git command, publication, or tracker change. If the repository generates skills from templates, it stops and asks you which canonical paths to authorize.
 
-**ADR backfill.** Off by default. Ask for ADR backfill proposals to scan local history and see decisions with their source and stated reason. To write drafts, authorize an existing ADR folder and approve individual decisions. Each draft uses the next ADR number and records its source. The skill verifies the new files against its original boundary snapshot with create-only grants. See the [ADR backfill procedure](../../src/claude/skills/skill-bootstrap/references/adr-backfill.md).
+**ADR backfill.** Off by default. Ask for ADR backfill proposals to scan local history and see decisions with their source and stated reason. To write drafts, authorize an existing ADR folder and approve individual decisions. Each draft uses the next ADR number and records its source. The skill verifies the new files against its original boundary snapshot with create-only grants and confirms each reported draft is readable. Rescans can omit decisions whose sources another ADR mentions, so the skill keeps the original approvals and draft paths. See the [ADR backfill procedure](../../src/claude/skills/skill-bootstrap/references/adr-backfill.md).
 
 From the root of a checkout of this repository:
 

@@ -162,9 +162,10 @@ def test_documented_capability_commands_fail_without_a_plugin_root(
 
 @pytest.fixture(params=["claude", "codex", "copilot-cli", "cursor", "hermes", "muse"])
 def adr_plugin(request: pytest.FixtureRequest, tmp_path: Path) -> Path:
-    pack = "hermes/project-toolkit-authoring" if request.param == "hermes" else request.param
+    host = str(request.param)
+    pack = "hermes/project-toolkit-authoring" if host == "hermes" else host
     source = REPO_ROOT / "src" / pack
-    install = tmp_path / "installed plugins" / request.param
+    install = tmp_path / "installed plugins" / host
     shutil.copytree(
         source / ADR_SKILL, install / ADR_SKILL, ignore=shutil.ignore_patterns("__pycache__")
     )
@@ -188,7 +189,9 @@ def _backfill_command(
         env["COPILOT_PLUGIN_ROOT"] = env.pop("CLAUDE_PLUGIN_ROOT")
     result = _bash(command, repo, {**env, **values, "PYTHONDONTWRITEBYTECODE": "1"})
     assert result.returncode == 0, result.stdout + result.stderr
-    return json.loads(result.stdout)
+    payload = json.loads(result.stdout)
+    assert isinstance(payload, dict)
+    return payload
 
 
 def _seed_adr_backfill(tmp_path: Path) -> tuple[Path, str, str]:
