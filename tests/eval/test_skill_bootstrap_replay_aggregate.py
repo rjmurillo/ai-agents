@@ -14,7 +14,8 @@ import pytest
 
 from scripts.eval import skill_bootstrap_replay_aggregate as agg
 from scripts.utils.resampling import sample_stream
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -33,54 +34,54 @@ NULL = _rates(1.0, 1.0, 0.0, 0.0, 0.2, 0.0)
 def test_gate_accepts_a_lift_above_the_floor() -> None:
     cand = _rates(1.0, 1.0, 1.0, 1.0, 1.0, 0.0)
     result = agg.gate(BASE, NULL, cand, SEL)
-    require_equal(result["verdict"], "accept")
-    require(result["delta"] > result["floor"])
+    verify_equal(result["verdict"], "accept")
+    verify(result["delta"] > result["floor"])
 
 
 def test_gate_floor_is_at_least_one_over_m() -> None:
     result = agg.gate(BASE, BASE, BASE, SEL)
-    require_equal(result["floor"], pytest.approx(1 / len(SEL), abs=1e-4))
-    require_equal(result["verdict"], "no_transfer")
+    verify_equal(result["floor"], pytest.approx(1 / len(SEL), abs=1e-4))
+    verify_equal(result["verdict"], "no_transfer")
 
 
 def test_gate_blocks_a_mean_drop_above_the_floor() -> None:
     base = _rates(1.0, 1.0, 0.0, 1.0, 1.0, 0.0)
     cand = _rates(0.6, 0.6, 0.0, 0.6, 0.6, 0.0)
     result = agg.gate(base, base, cand, SEL)
-    require_equal(result["verdict"], "regression")
-    require(not result["flips"])
+    verify_equal(result["verdict"], "regression")
+    verify(not result["flips"])
 
 
 def test_gate_blocks_a_stable_case_flip_even_with_a_mean_gain() -> None:
     cand = _rates(0.4, 1.0, 1.0, 1.0, 1.0, 1.0)
     result = agg.gate(BASE, NULL, cand, SEL)
-    require_equal(result["verdict"], "regression")
-    require_equal(result["flips"], ["C0"])
+    verify_equal(result["verdict"], "regression")
+    verify_equal(result["flips"], ["C0"])
 
 
 def test_gate_is_inconclusive_when_most_baselines_are_unstable() -> None:
     base = _rates(0.6, 0.7, 0.8, 0.9, 1.0, 0.0)
     result = agg.gate(base, base, base, SEL)
-    require_equal(result["verdict"], "inconclusive")
-    require_equal(result["stable_cases"], 2)
+    verify_equal(result["verdict"], "inconclusive")
+    verify_equal(result["stable_cases"], 2)
 
 
 def test_gate_is_inconclusive_when_a_case_has_no_rows() -> None:
     cand = dict(BASE)
     del cand["C5"]
-    require_equal(agg.gate(BASE, NULL, cand, SEL)["verdict"], "inconclusive")
+    verify_equal(agg.gate(BASE, NULL, cand, SEL)["verdict"], "inconclusive")
 
 
 def test_rates_reads_only_the_trial_window() -> None:
     graded = {("C0", "baseline"): {0: True, 1: True, 7: False}}
-    require_equal(agg.rates(graded, ["C0", "C1"], "baseline", range(7)), {"C0": 1.0})
+    verify_equal(agg.rates(graded, ["C0", "C1"], "baseline", range(7)), {"C0": 1.0})
 
 
 def test_lifted_raises_the_mean_by_the_lift() -> None:
     p = {"a": 0.0, "b": 0.5, "c": 1.0}
     out = agg.lifted(p, 0.2)
-    require_equal(sum(out.values()) / 3, pytest.approx(0.5 + 0.2))
-    require_equal(out["c"], 1.0)
+    verify_equal(sum(out.values()) / 3, pytest.approx(0.5 + 0.2))
+    verify_equal(out["c"], 1.0)
 
 
 def test_lifted_refuses_a_lift_above_the_headroom() -> None:
@@ -91,7 +92,7 @@ def test_lifted_refuses_a_lift_above_the_headroom() -> None:
 def test_permutation_with_identical_trials_never_accepts() -> None:
     pool = {c: [c in {"C0", "C1"}] * 14 for c in SEL}
     result = agg.permutation(pool, SEL, 50, sample_stream(1))
-    require_equal(result, {"no_transfer": 1.0})
+    verify_equal(result, {"no_transfer": 1.0})
 
 
 def _write(tmp_path: Path) -> tuple[Path, Path]:
@@ -126,7 +127,7 @@ def _write(tmp_path: Path) -> tuple[Path, Path]:
         head="a" * 40,
         frozen_at="2026-12-19T00:00:00Z",
     )
-    require_equal(record["splits"]["sel"], SEL)
+    verify_equal(record["splits"]["sel"], SEL)
     frozen.write_text(json.dumps(record), encoding="utf-8")
     rows = []
     for c in SEL:
@@ -163,11 +164,11 @@ def test_main_writes_the_report_and_accepts_a_planted_lift(tmp_path: Path) -> No
             "200",
         ]
     )
-    require_equal(code, 0)
+    verify_equal(code, 0)
     report = json.loads(out.read_text(encoding="utf-8"))
-    require_equal(report["with_skill"]["verdict"], "accept")
-    require_equal(report["null_as_candidate"]["verdict"], "no_transfer")
-    require_equal(report["trials_per_arm"], {"baseline": 42, "null_control": 42, "with_skill": 42})
+    verify_equal(report["with_skill"]["verdict"], "accept")
+    verify_equal(report["null_as_candidate"]["verdict"], "no_transfer")
+    verify_equal(report["trials_per_arm"], {"baseline": 42, "null_control": 42, "with_skill": 42})
 
 
 def test_main_exits_2_on_a_missing_file(tmp_path: Path) -> None:
@@ -181,7 +182,7 @@ def test_main_exits_2_on_a_missing_file(tmp_path: Path) -> None:
             str(tmp_path / "o.json"),
         ]
     )
-    require_equal(code, 2)
+    verify_equal(code, 2)
 
 
 @pytest.mark.parametrize("fault", ["missing", "error", "duplicate", "invalid-trial"])
@@ -201,7 +202,7 @@ def test_incomplete_or_ambiguous_arm_cannot_pass(tmp_path: Path, fault: str) -> 
         lines[0] = json.dumps(row)
     results.write_text("\n".join(lines), encoding="utf-8")
     out = tmp_path / "report.json"
-    require_equal(
+    verify_equal(
         agg.main(
             [
                 "--frozen",
@@ -216,7 +217,7 @@ def test_incomplete_or_ambiguous_arm_cannot_pass(tmp_path: Path, fault: str) -> 
         ),
         2,
     )
-    require(not out.exists())
+    verify(not out.exists())
 
 
 def test_file_match_alone_does_not_increase_strict_catches(tmp_path: Path) -> None:
@@ -228,7 +229,7 @@ def test_file_match_alone_does_not_increase_strict_catches(tmp_path: Path) -> No
             lines[i] = line.replace("logic-error", "edge-case")
     results.write_text("\n".join(lines), encoding="utf-8")
     out = tmp_path / "report.json"
-    require_equal(
+    verify_equal(
         agg.main(
             [
                 "--frozen",
@@ -244,9 +245,9 @@ def test_file_match_alone_does_not_increase_strict_catches(tmp_path: Path) -> No
         0,
     )
     report = json.loads(out.read_text(encoding="utf-8"))
-    require_equal(report["with_skill"]["verdict"], "no_transfer")
-    require_equal(report["file_hit"]["with_skill"]["delta"], pytest.approx(0.6667))
-    require_equal(report["file_hit"]["with_skill"]["floor"], pytest.approx(0.1667))
+    verify_equal(report["with_skill"]["verdict"], "no_transfer")
+    verify_equal(report["file_hit"]["with_skill"]["delta"], pytest.approx(0.6667))
+    verify_equal(report["file_hit"]["with_skill"]["floor"], pytest.approx(0.1667))
 
 
 @pytest.mark.parametrize("fault", ["exposed", "reassigned", "duplicate", "edited"])
@@ -265,8 +266,8 @@ def test_rejects_compromised_holdout(tmp_path: Path, fault: str) -> None:
     frozen.write_text(json.dumps(record), encoding="utf-8")
     out = tmp_path / "report.json"
     args = ["--frozen", str(frozen), "--results", str(results), "--out", str(out)]
-    require_equal(agg.main([*args, "--iterations", "50"]), 2)
-    require(not out.exists())
+    verify_equal(agg.main([*args, "--iterations", "50"]), 2)
+    verify(not out.exists())
 
 
 @pytest.mark.parametrize(
@@ -278,6 +279,6 @@ def test_exact_one_case_delta_ties_the_floor(before: list[int], after: list[int]
     base = {c: hits / 7 for c, hits in zip(ids, before + [0] * 7, strict=True)}
     cand = {c: hits / 7 for c, hits in zip(ids, after + [0] * 7, strict=True)}
     result = agg.gate(base, base, cand, ids)
-    require_equal(abs(result["delta"]), result["floor"])
-    require(not result["flips"])
-    require_equal(result["verdict"], "no_transfer")
+    verify_equal(abs(result["delta"]), result["floor"])
+    verify(not result["flips"])
+    verify_equal(result["verdict"], "no_transfer")

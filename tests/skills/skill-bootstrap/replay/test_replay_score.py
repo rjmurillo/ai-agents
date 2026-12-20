@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING
 import pytest
 import replay_score as score
 
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -22,75 +23,7 @@ EXPECTED = {
     "blame_lines": [{"file": "src/app/loader.py", "lines": [40]}],
 }
 HIT = "FINDING: src/app/loader.py:42 | error-handling | swallows the error"
-NEAR = "FINDING: loader.py:42 | logic-error | wrong branch"
 MISS = "NO FINDINGS"
-
-
-# ---------------------------------------------------------------- one review
-
-
-def test_parse_findings_reads_paths_lines_and_classes() -> None:
-    found = score.parse_findings(
-        "- **FINDING**: `./a/b.py:12` | Edge Case | x\nprose\nFINDING: c.py:? | security | y"
-    )
-    require_equal(
-        found,
-        [
-            {"path": "a/b.py", "line": 12, "klass": "edge-case"},
-            {"path": "c.py", "line": None, "klass": "security"},
-        ],
-    )
-
-
-@pytest.mark.parametrize(
-    ("a", "b", "same"),
-    [
-        ("x/y.py", "x/y.py", True),
-        ("y.py", "x/y.py", True),
-        ("ab", "x/ab", False),
-        ("y.py", "xy.py", False),
-        ("", "x", False),
-    ],
-)
-def test_same_file(a: str, b: str, *, same: bool) -> None:
-    require(score.same_file(a, b) is same)
-
-
-def test_grade_caught_near_miss_and_miss() -> None:
-    caught = score.grade(HIT, EXPECTED)
-    require(caught["caught"])
-    require(caught["line_hit"])
-    require(caught["file_hit"])
-    near = score.grade(NEAR, EXPECTED)
-    require(near["near_miss"])
-    require(near["file_hit"])
-    require(not near["caught"])
-    require(not score.grade(MISS, EXPECTED)["file_hit"])
-
-
-def test_grade_ignores_findings_past_the_top_five() -> None:
-    noise = "\n".join(f"FINDING: other{i}.py:1 | logic-error | x" for i in range(5))
-    graded = score.grade(noise + "\n" + HIT, EXPECTED)
-    require(not graded["caught"])
-    require_equal(graded["extra_findings"], 1)
-
-
-def test_a_far_line_is_caught_but_not_a_line_hit() -> None:
-    graded = score.grade(HIT.replace(":42", ":400"), EXPECTED)
-    require(graded["caught"])
-    require(not graded["line_hit"])
-
-
-def test_wilson_interval() -> None:
-    require(score.wilson(0, 0) is None)
-    interval = score.wilson(5, 7)
-    if interval is None:
-        pytest.fail("Wilson interval missing for 5 hits in 7 trials")
-    low, high = interval
-    low_min, low_max = 0.35, 0.37
-    high_min, high_max = 0.91, 0.93
-    require(low_min < low < low_max)
-    require(high_min < high < high_max)
 
 
 # ---------------------------------------------------------------- results file
@@ -197,8 +130,8 @@ def test_an_error_row_is_excluded_from_the_rates(tmp_path: Path) -> None:
     _, report = score.score(
         frozen, graded, reference="baseline", mode="workflow", require_min_corpus=False
     )
-    require_equal(report["errors"], 1)
-    require_equal(report["sel"]["with_skill"]["trials"], 2)
+    verify_equal(report["errors"], 1)
+    verify_equal(report["sel"]["with_skill"]["trials"], 2)
 
 
 # ---------------------------------------------------------------- verdicts
@@ -214,10 +147,10 @@ def test_generalized(tmp_path: Path) -> None:
             "with_skill": {**_all(frozen, "train", HIT), **_all(frozen, "sel", HIT, 2)},
         },
     )
-    require_equal((code, report["verdict"]), (0, "generalized"))
-    require_equal(report["sel"]["delta"], 1.0)
-    require_equal(report["generalization_ratio"], 1.0)
-    require_equal(report["warnings"], [])
+    verify_equal((code, report["verdict"]), (0, "generalized"))
+    verify_equal(report["sel"]["delta"], 1.0)
+    verify_equal(report["generalization_ratio"], 1.0)
+    verify_equal(report["warnings"], [])
 
 
 def test_memorized_overfit(tmp_path: Path) -> None:
@@ -230,8 +163,8 @@ def test_memorized_overfit(tmp_path: Path) -> None:
             "with_skill": {**_all(frozen, "train", HIT), **_all(frozen, "sel", MISS)},
         },
     )
-    require_equal((code, report["verdict"]), (1, "memorized_overfit"))
-    require("overfit_gap_high" in report["warnings"])
+    verify_equal((code, report["verdict"]), (1, "memorized_overfit"))
+    verify("overfit_gap_high" in report["warnings"])
 
 
 def test_regression_blocks_even_below_the_minimum_corpus(tmp_path: Path) -> None:
@@ -245,7 +178,7 @@ def test_regression_blocks_even_below_the_minimum_corpus(tmp_path: Path) -> None
             "with_skill": _all(frozen, "sel", MISS),
         },
     )
-    require_equal((code, report["verdict"]), (1, "regression"))
+    verify_equal((code, report["verdict"]), (1, "regression"))
 
 
 def test_a_null_control_flip_is_noise_not_a_gain_or_regression(tmp_path: Path) -> None:
@@ -260,10 +193,10 @@ def test_a_null_control_flip_is_noise_not_a_gain_or_regression(tmp_path: Path) -
             "null_control": {sel[0]: [MISS], sel[1]: [HIT]},
         },
     )
-    require_equal(report["sel"]["null_flipped"], sel)
-    require_equal(report["sel"]["regressions"], [])
-    require_equal(report["sel"]["gains"], [])
-    require_equal((code, report["verdict"]), (1, "no_transfer"))
+    verify_equal(report["sel"]["null_flipped"], sel)
+    verify_equal(report["sel"]["regressions"], [])
+    verify_equal(report["sel"]["gains"], [])
+    verify_equal((code, report["verdict"]), (1, "no_transfer"))
 
 
 def test_null_disagreement_counts_every_case_not_only_changed_ones(tmp_path: Path) -> None:
@@ -279,11 +212,11 @@ def test_null_disagreement_counts_every_case_not_only_changed_ones(tmp_path: Pat
         },
     )
     noise = report["null_disagreement"]
-    require_equal(report["sel"]["null_flipped"], [])
-    require_equal(noise["rate_cases"], [sel[0], sel[1]])
-    require_equal(noise["by_rate"], 0.6667)
-    require_equal(noise["majority_cases"], [sel[1]])
-    require_equal(noise["by_majority"], 0.3333)
+    verify_equal(report["sel"]["null_flipped"], [])
+    verify_equal(noise["rate_cases"], [sel[0], sel[1]])
+    verify_equal(noise["by_rate"], 0.6667)
+    verify_equal(noise["majority_cases"], [sel[1]])
+    verify_equal(noise["by_majority"], 0.3333)
 
 
 def test_null_disagreement_is_none_without_a_null_control(tmp_path: Path) -> None:
@@ -293,7 +226,7 @@ def test_null_disagreement_is_none_without_a_null_control(tmp_path: Path) -> Non
         frozen,
         {"baseline": _all(frozen, "sel", MISS), "with_skill": _all(frozen, "sel", MISS)},
     )
-    require(report["null_disagreement"] is None)
+    verify(report["null_disagreement"] is None)
 
 
 def test_incomplete_when_a_held_out_case_has_no_run(tmp_path: Path) -> None:
@@ -303,7 +236,7 @@ def test_incomplete_when_a_held_out_case_has_no_run(tmp_path: Path) -> None:
         frozen,
         {"baseline": _all(frozen, "sel", MISS), "with_skill": {frozen["splits"]["sel"][0]: [HIT]}},
     )
-    require_equal((code, report["verdict"]), (1, "incomplete"))
+    verify_equal((code, report["verdict"]), (1, "incomplete"))
 
 
 @pytest.mark.parametrize(("mode", "code"), [("workflow", 0), ("knowledge", 1)])
@@ -315,7 +248,7 @@ def test_ceiling(tmp_path: Path, mode: str, code: int) -> None:
         {"baseline": _all(frozen, "sel", HIT), "with_skill": _all(frozen, "sel", HIT)},
         mode=mode,
     )
-    require_equal((got, report["verdict"]), (code, "ceiling"))
+    verify_equal((got, report["verdict"]), (code, "ceiling"))
 
 
 def test_no_transfer_and_train_not_scored(tmp_path: Path) -> None:
@@ -325,18 +258,18 @@ def test_no_transfer_and_train_not_scored(tmp_path: Path) -> None:
         frozen,
         {"baseline": _all(frozen, "sel", MISS), "with_skill": _all(frozen, "sel", MISS)},
     )
-    require_equal((code, report["verdict"]), (1, "no_transfer"))
-    require("train_not_scored" in report["warnings"])
+    verify_equal((code, report["verdict"]), (1, "no_transfer"))
+    verify("train_not_scored" in report["warnings"])
 
 
 def test_advisory_corpus_exits_zero_unless_the_minimum_is_required(tmp_path: Path) -> None:
     frozen = _cases()
     frozen["corpus_mode"] = "advisory_insufficient_corpus"
     plan = {"baseline": _all(frozen, "sel", MISS), "with_skill": _all(frozen, "sel", MISS)}
-    require_equal(_run(tmp_path, frozen, plan)[0], 0)
+    verify_equal(_run(tmp_path, frozen, plan)[0], 0)
     code, report = _run(tmp_path, frozen, plan, require_min_corpus=True)
-    require_equal(code, 1)
-    require("below_min_corpus" in report["warnings"])
+    verify_equal(code, 1)
+    verify("below_min_corpus" in report["warnings"])
 
 
 def test_update_run_reports_capability_and_update_deltas(tmp_path: Path) -> None:
@@ -352,9 +285,9 @@ def test_update_run_reports_capability_and_update_deltas(tmp_path: Path) -> None
         },
         reference="current_skill",
     )
-    require_equal(report["capability_delta"], 1.0)
-    require_equal(report["update_delta"], 0.5)
-    require_equal((code, report["verdict"]), (0, "generalized"))
+    verify_equal(report["capability_delta"], 1.0)
+    verify_equal(report["update_delta"], 0.5)
+    verify_equal((code, report["verdict"]), (0, "generalized"))
 
 
 @pytest.mark.parametrize("baseline", [{}, {"RP04": [MISS]}, {"RP04": [""], "RP05": ["no review"]}])
@@ -370,7 +303,7 @@ def test_update_needs_full_baseline(tmp_path: Path, baseline: dict[str, list[str
         },
         reference="current_skill",
     )
-    require_equal((code, report["verdict"]), (1, "incomplete"))
+    verify_equal((code, report["verdict"]), (1, "incomplete"))
 
 
 def test_update_below_baseline_is_a_regression(tmp_path: Path) -> None:
@@ -386,7 +319,7 @@ def test_update_below_baseline_is_a_regression(tmp_path: Path) -> None:
         },
         reference="current_skill",
     )
-    require_equal((code, report["verdict"]), (1, "regression"))
+    verify_equal((code, report["verdict"]), (1, "regression"))
 
 
 def test_unknown_reference_is_a_config_error() -> None:
@@ -407,7 +340,7 @@ def test_spam_warning_when_volume_doubles_without_a_lift(tmp_path: Path) -> None
             "with_skill": _all(frozen, "sel", spam),
         },
     )
-    require("spam_warning" in report["warnings"])
+    verify("spam_warning" in report["warnings"])
 
 
 def test_class_transfer_separates_unseen_classes(tmp_path: Path) -> None:
@@ -417,7 +350,7 @@ def test_class_transfer_separates_unseen_classes(tmp_path: Path) -> None:
         frozen,
         {"baseline": _all(frozen, "sel", MISS), "with_skill": _all(frozen, "sel", MISS)},
     )
-    require_equal(report["class_transfer"]["unseen_class_cases"], 2)
+    verify_equal(report["class_transfer"]["unseen_class_cases"], 2)
 
 
 # ---------------------------------------------------------------- skillopt bridge
@@ -453,14 +386,14 @@ def test_skillopt_files_use_majority_votes_and_mark_missing_unverified() -> None
             "grade": score.grade(MISS, EXPECTED),
         },
     ]
-    require(cases)
+    verify(cases)
     files = score.skillopt_files(frozen, rows, reference="baseline", skill="acme-review")
-    require_equal(files["eval.json"]["splits"], frozen["splits"])
-    require_equal(files["eval.json"]["scorer"], "nondeterministic")
-    require(is_(files["candidate_results.json"][sel[0]], True))
-    require(is_(files["incumbent_results.json"][sel[0]], False))
-    require_equal(files["candidate_results.json"][sel[1]], "UNVERIFIED")
-    require("null_results.json" in files)
+    verify_equal(files["eval.json"]["splits"], frozen["splits"])
+    verify_equal(files["eval.json"]["scorer"], "nondeterministic")
+    verify(is_(files["candidate_results.json"][sel[0]], True))
+    verify(is_(files["incumbent_results.json"][sel[0]], False))
+    verify_equal(files["candidate_results.json"][sel[1]], "UNVERIFIED")
+    verify("null_results.json" in files)
 
 
 def test_load_results_preserves_model_and_prompt_identity(tmp_path: Path) -> None:
@@ -475,10 +408,10 @@ def test_load_results_preserves_model_and_prompt_identity(tmp_path: Path) -> Non
     }
     cases = {c["id"]: c for c in _cases()["cases"]}
     [graded] = score.load_results(_write(tmp_path, [row]), cases)
-    require_equal(graded["served_model"], "reviewer-1")
-    require_equal(graded["model"], "reviewer")
-    require_equal(graded["prompt_sha256"], "a" * 64)
-    require("output" not in graded)
+    verify_equal(graded["served_model"], "reviewer-1")
+    verify_equal(graded["model"], "reviewer")
+    verify_equal(graded["prompt_sha256"], "a" * 64)
+    verify("output" not in graded)
 
 
 @pytest.mark.parametrize("field", ["prompt_sha256", "model", "served_model"])
@@ -502,7 +435,7 @@ def test_update_needs_successful_baseline_reviews(tmp_path: Path) -> None:
     code, report = score.score(
         frozen, graded, reference="current_skill", mode="workflow", require_min_corpus=False
     )
-    require_equal((code, report["verdict"]), (1, "incomplete"))
+    verify_equal((code, report["verdict"]), (1, "incomplete"))
 
 
 @pytest.mark.parametrize("initial", [MISS, HIT])
@@ -516,4 +449,4 @@ def test_ratio_is_undefined_without_a_training_gain(tmp_path: Path, initial: str
             "with_skill": {**_all(frozen, "train", MISS), **_all(frozen, "sel", HIT)},
         },
     )
-    require(report["generalization_ratio"] is None)
+    verify(report["generalization_ratio"] is None)

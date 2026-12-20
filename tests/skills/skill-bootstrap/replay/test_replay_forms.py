@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import bootstrap_forms
 import pytest
 
-from tests.require_support import require_equal
+from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -67,5 +67,5 @@ def test_replay_decision(
     )
     code = bootstrap_forms.main(["check", "--plan", str(plan)])
     report = json.loads(capsys.readouterr().out)
-    require_equal(code, 1 if violation else 0)
-    require_equal([v["rule"] for v in report["violations"]], [violation] if violation else [])
+    verify_equal(code, 1 if violation else 0)
+    verify_equal([v["rule"] for v in report["violations"]], [violation] if violation else [])

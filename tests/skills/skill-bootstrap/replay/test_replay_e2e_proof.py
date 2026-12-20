@@ -26,7 +26,8 @@ from typing import TYPE_CHECKING
 import bootstrap_replay
 import pytest
 
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 from .replay_helpers import SURFACE, new_repo, planted_history, run_checked, vetted_from, write_json
 
@@ -67,10 +68,10 @@ def frozen(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Payload:
     planted = planted_history(repo, PAIRS)
     out = tmp_path / "work"
     code, mined = _cli(capsys, "mine", "--repo", str(repo), "--out", str(out / "mined.json"))
-    require_equal(code, 0)
-    require_equal(mined["examined"]["candidates_emitted"], PAIRS)
+    verify_equal(code, 0)
+    verify_equal(mined["examined"]["candidates_emitted"], PAIRS)
     candidates = json.loads((out / "mined.json").read_text(encoding="utf-8"))["candidates"]
-    require_equal({c["introducer"] for c in candidates}, {p["introducer"] for p in planted})
+    verify_equal({c["introducer"] for c in candidates}, {p["introducer"] for p in planted})
     vetted = write_json(tmp_path / "vetted.json", vetted_from(candidates))
     code, frozen_out = _cli(
         capsys,
@@ -90,13 +91,13 @@ def frozen(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Payload:
         "--train-out",
         str(out / "author" / "train.json"),
     )
-    require(code == 0, str(frozen_out))
+    verify(code == 0, str(frozen_out))
     cases = json.loads((out / "frozen.json").read_text(encoding="utf-8"))["cases"]
-    require_equal(
+    verify_equal(
         {c["introducer"]["diff_sha256"] for c in cases}, {c["diff_sha256"] for c in candidates}
     )
-    require_equal(frozen_out["corpus_mode"], "gated")
-    require_equal(frozen_out["splits"], {"sel": 7, "train": 14})
+    verify_equal(frozen_out["corpus_mode"], "gated")
+    verify_equal(frozen_out["splits"], {"sel": 7, "train": 14})
     return {
         "repo": repo,
         "out": out,
@@ -129,7 +130,7 @@ def _prompts(
     if skill:
         argv += ["--skill", str(skill)]
     code, payload = _cli(capsys, *argv)
-    require(code == 0, str(payload))
+    verify(code == 0, str(payload))
     return [json.loads(line) for line in target.read_text(encoding="utf-8").splitlines()]
 
 
@@ -160,11 +161,11 @@ def test_train_view_hides_every_held_out_case(frozen: Payload) -> None:
     view_text = (frozen["out"] / "author" / "train.json").read_text(encoding="utf-8")
     view = json.loads(view_text)
     held_out = [c for c in frozen["record"]["cases"] if c["split"] == "sel"]
-    require_equal(len(view["cases"]), 14)
+    verify_equal(len(view["cases"]), 14)
     for case in held_out:
-        require(case["introducer"]["sha"] not in view_text)
-        require(case["expected_finding"]["fix_sha"] not in view_text)
-        require(case["expected_finding"]["defect_files"][0] not in view_text)
+        verify(case["introducer"]["sha"] not in view_text)
+        verify(case["expected_finding"]["fix_sha"] not in view_text)
+        verify(case["expected_finding"]["defect_files"][0] not in view_text)
 
 
 def test_memorized_rule_fails_and_generalized_rule_passes(
@@ -190,18 +191,18 @@ def test_memorized_rule_fails_and_generalized_rule_passes(
     )
 
     code, report = _score(capsys, frozen, baseline + memorized, "memorized")
-    require_equal(code, 1)
-    require_equal(report["verdict"], "memorized_overfit")
-    require_equal(report["train"]["delta"], 1.0)
-    require_equal(report["sel"]["delta"], 0.0)
+    verify_equal(code, 1)
+    verify_equal(report["verdict"], "memorized_overfit")
+    verify_equal(report["train"]["delta"], 1.0)
+    verify_equal(report["sel"]["delta"], 0.0)
 
     code, report = _score(capsys, frozen, baseline + general, "general")
-    require_equal(code, 0)
-    require_equal(report["verdict"], "generalized")
-    require_equal(report["sel"]["with_skill"]["catch_rate"], 1.0)
-    require_equal(report["sel"]["reference"]["catch_rate"], 0.0)
-    require_equal(len(report["sel"]["gains"]), 7)
-    require_equal(report["sel"]["with_skill"]["line_hit_rate"], 1.0)
+    verify_equal(code, 0)
+    verify_equal(report["verdict"], "generalized")
+    verify_equal(report["sel"]["with_skill"]["catch_rate"], 1.0)
+    verify_equal(report["sel"]["reference"]["catch_rate"], 0.0)
+    verify_equal(len(report["sel"]["gains"]), 7)
+    verify_equal(report["sel"]["with_skill"]["line_hit_rate"], 1.0)
 
 
 @pytest.mark.parametrize("split", ["train", "sel"])
@@ -229,8 +230,8 @@ def test_a_rule_quoting_a_fix_is_refused(
             "--skill",
             str(leaky),
         )
-        require_equal(code, 2)
-        require(reason in payload["message"])
+        verify_equal(code, 2)
+        verify(reason in payload["message"])
 
 
 def test_historical_replay_rebuilds_prompts_before_accepting(
@@ -248,8 +249,8 @@ def test_historical_replay_rebuilds_prompts_before_accepting(
             context="worktree_at_introducer",
         )
         for prompt in prompts:
-            require("Historical source" in prompt["user"])
-            require("cannot read" not in prompt["user"])
+            verify("Historical source" in prompt["user"])
+            verify("cannot read" not in prompt["user"])
             held_out = prompt["split"] == "sel"
             n = 7 if held_out else 1
             for trial in range(n):
@@ -279,15 +280,15 @@ def test_historical_replay_rebuilds_prompts_before_accepting(
         str(skill),
     ]
     code, report = _cli(capsys, *argv)
-    require(code == 0, str(report))
-    require_equal(report["verdict"], "generalized")
-    require_equal(report["review_context"], "worktree_at_introducer")
-    require_equal(report["aggregate"]["with_skill"]["delta"], 1)
-    require_equal(report["aggregate"]["null_as_candidate"]["verdict"], "no_transfer")
+    verify(code == 0, str(report))
+    verify_equal(report["verdict"], "generalized")
+    verify_equal(report["review_context"], "worktree_at_introducer")
+    verify_equal(report["aggregate"]["with_skill"]["delta"], 1)
+    verify_equal(report["aggregate"]["null_as_candidate"]["verdict"], "no_transfer")
     skill.write_text("A different draft", encoding="utf-8")
     code, report = _cli(capsys, *argv)
-    require_equal(code, 2)
-    require("prompt digest mismatch" in report["message"])
+    verify_equal(code, 2)
+    verify("prompt digest mismatch" in report["message"])
 
 
 def test_export_runs_through_skillopt_pair_gate(
@@ -311,7 +312,7 @@ def test_export_runs_through_skillopt_pair_gate(
         "--out-dir",
         str(out),
     )
-    require(code == 0, str(report))
+    verify(code == 0, str(report))
     script = Path(__file__).resolve().parents[4] / ".claude/skills/skillopt/scripts/skillopt.py"
     digest = hashlib.sha256(b"").hexdigest()
     result = run_checked(
@@ -334,4 +335,4 @@ def test_export_runs_through_skillopt_pair_gate(
         ],
         timeout=30,
     )
-    require_equal(json.loads(result)["verdict"], "ACCEPT_PARETO")
+    verify_equal(json.loads(result)["verdict"], "ACCEPT_PARETO")

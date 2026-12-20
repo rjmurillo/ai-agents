@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.eval import skill_bootstrap_replay as runner
-from tests.require_support import require_equal
+from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -46,17 +46,17 @@ def test_parallel_totals(
                 "user": str(i),
             }
             print(json.dumps(prompt), file=stream)
-    require_equal(runner.main(["run", "--prompts", str(prompts), "--out", str(out)]), code)
+    verify_equal(runner.main(["run", "--prompts", str(prompts), "--out", str(out)]), code)
     stats = json.loads(capsys.readouterr().err.splitlines()[-1])
-    require_equal(stats, {"calls": 8, "errors": fail_count, "output_tokens": 11 * (8 - fail_count)})
+    verify_equal(stats, {"calls": 8, "errors": fail_count, "output_tokens": 11 * (8 - fail_count)})
     rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
-    require_equal(len({row["case_id"] for row in rows}), len(rows))
-    require_equal(len(rows), 8)
-    require_equal(sum("error" in row for row in rows), fail_count)
+    verify_equal(len({row["case_id"] for row in rows}), len(rows))
+    verify_equal(len(rows), 8)
+    verify_equal(sum("error" in row for row in rows), fail_count)
 
     default_model = import_module("_anthropic_api").DEFAULT_MODEL
     for row in rows:
         user = row["case_id"][1:]
         messages = json.dumps(["review", user], separators=(",", ":")).encode("utf-8")
-        require_equal(row["prompt_sha256"], hashlib.sha256(messages).hexdigest())
-        require_equal(row["model"], default_model)
+        verify_equal(row["prompt_sha256"], hashlib.sha256(messages).hexdigest())
+        verify_equal(row["model"], default_model)

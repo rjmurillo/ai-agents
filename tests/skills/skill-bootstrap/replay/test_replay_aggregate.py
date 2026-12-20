@@ -9,7 +9,8 @@ import replay_aggregate as aggregate
 import replay_score
 import replay_split
 
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from bootstrap_mine import Payload
@@ -73,13 +74,13 @@ def _score(frozen: Payload, rows: list[Payload], *, update: bool = False) -> tup
 def test_complete_win_keeps_per_case_diagnostics() -> None:
     frozen = _record()
     code, report = _score(frozen, _runs(frozen))
-    require_equal((code, report["verdict"]), (0, "generalized"))
-    require_equal(report["sel"]["with_skill"]["trials"], 49)
-    require_equal(report["train"]["reference"]["trials"], 14)
-    require_equal(report["aggregate"]["null_as_candidate"]["verdict"], "no_transfer")
-    require_equal(report["aggregate"]["with_skill"]["floor"], pytest.approx(1 / 7, abs=1e-4))
+    verify_equal((code, report["verdict"]), (0, "generalized"))
+    verify_equal(report["sel"]["with_skill"]["trials"], 49)
+    verify_equal(report["train"]["reference"]["trials"], 14)
+    verify_equal(report["aggregate"]["null_as_candidate"]["verdict"], "no_transfer")
+    verify_equal(report["aggregate"]["with_skill"]["floor"], pytest.approx(1 / 7, abs=1e-4))
     file_hit = report["aggregate"]["file_hit"]
-    require_equal(file_hit["with_skill"]["verdict"], "accept")
+    verify_equal(file_hit["with_skill"]["verdict"], "accept")
 
 
 @pytest.mark.parametrize(
@@ -105,16 +106,16 @@ def test_incomplete_or_bad_trials_cannot_pass(fault: str) -> None:
     else:
         rows[0]["grade"] = replay_score.grade("not a review", EXPECTED)
     code, report = _score(frozen, rows)
-    require_equal((code, report["verdict"]), (1, "incomplete"))
+    verify_equal((code, report["verdict"]), (1, "incomplete"))
 
 
 @pytest.mark.parametrize("size", [5, 12, 13])
 def test_a_short_corpus_never_passes_aggregate(size: int) -> None:
     frozen = _record(size, 6)
     code, report = _score(frozen, _runs(frozen))
-    require_equal(code, 1)
-    require_equal(report["verdict"], "inconclusive")
-    require("below_min_corpus" in report["warnings"])
+    verify_equal(code, 1)
+    verify_equal(report["verdict"], "inconclusive")
+    verify("below_min_corpus" in report["warnings"])
 
 
 def test_only_training_improves_when_candidate_finds_file_but_gets_class_wrong() -> None:
@@ -124,10 +125,10 @@ def test_only_training_improves_when_candidate_finds_file_but_gets_class_wrong()
         if row["case_id"].startswith("S") and row["condition"] == "with_skill":
             _grade(row, NEAR)
     code, report = _score(frozen, rows)
-    require_equal((code, report["verdict"]), (1, "memorized_overfit"))
+    verify_equal((code, report["verdict"]), (1, "memorized_overfit"))
     file_hit = report["aggregate"]["file_hit"]
-    require_equal(file_hit["with_skill"]["delta"], 1)
-    require_equal(report["aggregate"]["with_skill"]["delta"], 0)
+    verify_equal(file_hit["with_skill"]["delta"], 1)
+    verify_equal(report["aggregate"]["with_skill"]["delta"], 0)
 
 
 def test_control_that_would_win_invalidates_a_win() -> None:
@@ -137,8 +138,8 @@ def test_control_that_would_win_invalidates_a_win() -> None:
         if row["condition"] == "null_control":
             _grade(row, HIT)
     code, report = _score(frozen, rows)
-    require_equal((code, report["verdict"]), (1, "inconclusive"))
-    require_equal(report["aggregate"]["null_as_candidate"]["verdict"], "accept")
+    verify_equal((code, report["verdict"]), (1, "inconclusive"))
+    verify_equal(report["aggregate"]["null_as_candidate"]["verdict"], "accept")
 
 
 def test_spam_cannot_inflate_catch_rate() -> None:
@@ -148,8 +149,8 @@ def test_spam_cannot_inflate_catch_rate() -> None:
         if row["condition"] == "with_skill":
             _grade(row, "\n".join([HIT] * 6))
     code, report = _score(frozen, rows)
-    require_equal(code, 1)
-    require("spam_warning" in report["warnings"])
+    verify_equal(code, 1)
+    verify("spam_warning" in report["warnings"])
 
 
 @pytest.mark.parametrize("fault", ["none", "missing", "tie", "flip", "flat"])
@@ -167,11 +168,11 @@ def test_update_needs_no_skill_and_incumbent_comparisons(fault: str) -> None:
             _grade(row, HIT)
     code, report = _score(frozen, rows, update=True)
     if fault == "none":
-        require_equal(code, 0)
-        require(report["capability_delta"] == report["update_delta"] == 1)
+        verify_equal(code, 0)
+        verify(report["capability_delta"] == report["update_delta"] == 1)
     else:
-        require_equal(code, 1)
-        require(report["verdict"] != "generalized")
+        verify_equal(code, 1)
+        verify(report["verdict"] != "generalized")
 
 
 @pytest.mark.parametrize(
@@ -187,15 +188,15 @@ def test_update_needs_no_skill_and_incumbent_comparisons(fault: str) -> None:
     ],
 )
 def test_t_critical_values(df: int, expected: float) -> None:
-    require_equal(aggregate.critical_value(df), pytest.approx(expected))
+    verify_equal(aggregate.critical_value(df), pytest.approx(expected))
 
 
 def test_rate_floor_uses_the_sample_standard_deviation_of_paired_differences() -> None:
     base = {f"C{i}": 0.0 for i in range(7)}
     null = {**base, "C1": 1.0}
     result = aggregate.gate(base, null, null)
-    require_equal(result["floor"], pytest.approx(2.4469 / 7, abs=1e-4))
-    require_equal(result["verdict"], "no_transfer")
+    verify_equal(result["floor"], pytest.approx(2.4469 / 7, abs=1e-4))
+    verify_equal(result["verdict"], "no_transfer")
 
 
 @pytest.mark.parametrize(("a", "b"), [([1, 1, 2, 3], [7, 7, 0, 0]), ([1, 5, 5, 5], [6, 0, 0, 3])])
@@ -203,8 +204,8 @@ def test_floor_ties_are_not_directional(a: list[int], b: list[int]) -> None:
     base = _rates(a + [0] * 7)
     cand = _rates(b + [0] * 7)
     result = aggregate.gate(base, base, cand)
-    require_equal(abs(result["delta"]), result["floor"])
-    require_equal(result["verdict"], "no_transfer")
+    verify_equal(abs(result["delta"]), result["floor"])
+    verify_equal(result["verdict"], "no_transfer")
 
 
 def test_flip_blocks_even_a_clear_aggregate_gain() -> None:
@@ -214,9 +215,9 @@ def test_flip_blocks_even_a_clear_aggregate_gain() -> None:
         if row["case_id"] == "S0":
             _grade(row, MISS if row["condition"] == "with_skill" else HIT)
     code, report = _score(frozen, rows)
-    require_equal((code, report["verdict"]), (1, "regression"))
-    require_equal(report["aggregate"]["with_skill"]["flips"], ["S0"])
-    require(report["sel"]["delta"] > 0)
+    verify_equal((code, report["verdict"]), (1, "regression"))
+    verify_equal(report["aggregate"]["with_skill"]["flips"], ["S0"])
+    verify(report["sel"]["delta"] > 0)
 
 
 def test_spam_warning_blocks_a_candidate_inside_the_top_five() -> None:
@@ -228,8 +229,8 @@ def test_spam_warning_blocks_a_candidate_inside_the_top_five() -> None:
         elif row["case_id"] in {"S0", "S1", "S2"}:
             _grade(row, HIT)
     code, report = _score(frozen, rows)
-    require_equal((code, report["verdict"]), (1, "precision_regression"))
-    require("spam_warning" in report["warnings"])
+    verify_equal((code, report["verdict"]), (1, "precision_regression"))
+    verify("spam_warning" in report["warnings"])
 
 
 def _rates(hits: list[int]) -> dict[str, float]:
@@ -239,15 +240,15 @@ def _rates(hits: list[int]) -> dict[str, float]:
 def test_too_few_stable_cases_is_inconclusive() -> None:
     base = _rates([6, 6, 6, 6, 0, 0, 0])
     cand = _rates([7] * 7)
-    require_equal(aggregate.gate(base, base, cand)["verdict"], "inconclusive")
+    verify_equal(aggregate.gate(base, base, cand)["verdict"], "inconclusive")
 
 
 def test_large_drop_without_flips_is_still_a_regression() -> None:
     base = _rates([3] * 7)
     cand = _rates([0] * 7)
     result = aggregate.gate(base, base, cand)
-    require_equal(result["verdict"], "regression")
-    require(not result["flips"])
+    verify_equal(result["verdict"], "regression")
+    verify(not result["flips"])
 
 
 def test_no_transfer_without_training_gain() -> None:
@@ -256,12 +257,12 @@ def test_no_transfer_without_training_gain() -> None:
     for row in rows:
         _grade(row, MISS)
     code, report = _score(frozen, rows)
-    require_equal((code, report["verdict"]), (1, "no_transfer"))
+    verify_equal((code, report["verdict"]), (1, "no_transfer"))
 
 
 def test_custom_ratio_cannot_promote_with_too_few_held_out_cases() -> None:
     frozen = _record(30, 6)
-    require_equal(frozen["corpus_mode"], "gated")
+    verify_equal(frozen["corpus_mode"], "gated")
     code, report = _score(frozen, _runs(frozen))
-    require_equal((code, report["verdict"]), (1, "inconclusive"))
-    require("below_min_holdout" in report["warnings"])
+    verify_equal((code, report["verdict"]), (1, "inconclusive"))
+    verify("below_min_holdout" in report["warnings"])

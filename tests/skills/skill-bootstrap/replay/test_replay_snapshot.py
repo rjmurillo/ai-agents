@@ -8,7 +8,8 @@ import pytest
 import replay_mine as mine
 import replay_snapshot as snapshot
 
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 from .replay_helpers import commit, git, new_repo
 
@@ -22,12 +23,12 @@ def test_context_reads_only_the_introducer_and_leaves_source_untouched(tmp_path:
     fix = commit(repo, {"a.py": "corrected = 8\n"}, "fix")
     (repo / "a.py").write_text("dirty = 9\n", encoding="utf-8")
     context = snapshot.source_context(repo, {"sha": intro, "files_reviewed": ["a.py"]})
-    require("original = 7" in context)
-    require("corrected" not in context)
-    require("dirty" not in context)
-    require_equal(git(repo, "rev-parse", "HEAD").strip(), fix)
-    require_equal((repo / "a.py").read_text(encoding="utf-8"), "dirty = 9\n")
-    require_equal(list(tmp_path.iterdir()), [repo])
+    verify("original = 7" in context)
+    verify("corrected" not in context)
+    verify("dirty" not in context)
+    verify_equal(git(repo, "rev-parse", "HEAD").strip(), fix)
+    verify_equal((repo / "a.py").read_text(encoding="utf-8"), "dirty = 9\n")
+    verify_equal(list(tmp_path.iterdir()), [repo])
 
 
 def test_guard_rejects_the_live_checkout_even_at_introducer(tmp_path: Path) -> None:
@@ -42,9 +43,9 @@ def test_guard_rejects_the_live_checkout_even_at_introducer(tmp_path: Path) -> N
 def test_prompt_digest_binds_both_messages_and_ignores_arm_label() -> None:
     prompt = {"condition": "baseline", "system": "review", "user": "diff"}
     digest = snapshot.prompt_digest(prompt)
-    require_equal(snapshot.prompt_digest(dict(prompt, condition="null_control")), digest)
-    require(snapshot.prompt_digest(dict(prompt, system="other")) != digest)
-    require(snapshot.prompt_digest(dict(prompt, user="other")) != digest)
+    verify_equal(snapshot.prompt_digest(dict(prompt, condition="null_control")), digest)
+    verify(snapshot.prompt_digest(dict(prompt, system="other")) != digest)
+    verify(snapshot.prompt_digest(dict(prompt, user="other")) != digest)
 
 
 @pytest.mark.parametrize("model", [None, "other", ""])
