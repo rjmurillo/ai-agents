@@ -596,7 +596,8 @@ class TestSelfBranchSuppression:
 class TestCheckExistingMain:
     """End-to-end main() behavior for the detached-HEAD fix (#4965)."""
 
-    def test_include_current_branch_reports_own_pr(self, capsys):
+    @staticmethod
+    def test_include_current_branch_reports_own_pr(capsys):
         prs = [_owner_pr(10, "work", "alice", issue=5)]
         run = _gh_dispatch(user=_proc(0, "alice\n"), pulls=_proc(0, json.dumps([prs])))
         with (
@@ -658,6 +659,7 @@ class TestCheckExistingMain:
         [
             ("gh api pulls failed", 3, "ApiError"),
             ("gh: Bad credentials (HTTP 401)", 4, "AuthError"),
+            ("gh: Resource not accessible by personal access token (HTTP 403)", 4, "AuthError"),
         ],
     )
     def test_pulls_failure_is_not_reported_as_no_pr(self, capsys, message, code, kind):

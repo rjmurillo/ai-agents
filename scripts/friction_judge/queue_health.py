@@ -17,6 +17,7 @@ own an issue without either signal. The scheduled agent checks those.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from statistics import median
 from typing import TYPE_CHECKING, NamedTuple, TypedDict
@@ -185,10 +186,11 @@ def health_line(
 
 def _reads(gh: GitHub, now: datetime, release_milestone: str) -> dict[str, Listing]:
     since = _stamp(now - timedelta(days=WINDOW_DAYS))
+    milestone_query = json.dumps(release_milestone, ensure_ascii=False)
     queries = {
         "open": ("--state", "open"),
         "unmilestoned": ("--search", "is:issue is:open no:milestone"),
-        "release": ("--state", "open", f"--milestone={release_milestone}"),
+        "release": ("--search", f"is:issue is:open milestone:{milestone_query}"),
         "opened": ("--state", "all", "--search", f"is:issue created:>={since}"),
         "closed": ("--state", "all", "--search", f"is:issue closed:>={since}"),
     }
