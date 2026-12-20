@@ -26,6 +26,8 @@ if TYPE_CHECKING:
         "refusal",
         "unknown",
         "invalid_header",
+        "timeout",
+        "rate_limit",
         "http:length",
         "http:max_tokens",
         "http:refusal",
@@ -51,6 +53,12 @@ def test_provider_termination(
         if termination == "invalid_header":
             message = "Invalid header value: private-sentinel"
             raise ValueError(message)
+        if termination == "timeout":
+            message = "Anthropic API request timed out after 120s. private-sentinel"
+            raise RuntimeError(message)
+        if termination == "rate_limit":
+            message = "Anthropic API returned HTTP 429: error=rate_limit; private-sentinel"
+            raise RuntimeError(message)
         metadata["termination"] = termination
         if termination.startswith("http:"):
             metadata["termination"] = "unknown"
@@ -80,7 +88,11 @@ def test_provider_termination(
     verify("private-sentinel" not in str(result))
     verify_equal(runner.main(["author", "--train-view", str(view), "--out", str(draft)]), expected)
     verify_equal(draft.exists(), allowed)
-    verify("private-sentinel" not in str(capsys.readouterr()))
+    captured = capsys.readouterr()
+    verify("private-sentinel" not in str(captured))
+    if termination in {"timeout", "rate_limit"}:
+        verify(termination in result["error"])
+        verify(termination in captured.err)
 
 
 @pytest.mark.parametrize(("fail_count", "code"), [(0, 0), (1, 0), (8, 3)])

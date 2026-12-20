@@ -108,6 +108,16 @@ def author_prompt(view: Payload, classes: list[str]) -> tuple[str, str]:
     return AUTHOR_SYSTEM.format(classes=", ".join(classes)), user
 
 
+def _failure_kind(exc: Exception) -> str:
+    # Only emit fixed labels. Headers and provider text can contain credentials.
+    detail = str(exc)
+    if isinstance(exc, TimeoutError) or "timed out" in detail or "error=timeout;" in detail:
+        return "timeout"
+    if "error=rate_limit;" in detail:
+        return "rate_limit"
+    return type(exc).__name__
+
+
 def _call(api_key: str, model: str, system: str, user: str, max_tokens: int) -> tuple[str, Payload]:
     metadata: Payload = {}
     try:
@@ -120,8 +130,7 @@ def _call(api_key: str, model: str, system: str, user: str, max_tokens: int) -> 
             metadata=metadata,
         )
     except (OSError, RuntimeError, ValueError, KeyError, TypeError) as exc:
-        # A rejected header can include the credential in the exception text.
-        message = f"provider request failed ({type(exc).__name__})"
+        message = f"provider request failed ({_failure_kind(exc)})"
         raise RuntimeError(message) from None
     termination = metadata.get("termination")
     if termination in NON_SCOREABLE_TERMINATIONS:
