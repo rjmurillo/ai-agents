@@ -136,13 +136,14 @@ cap. It runs in the CI check `Run Python Tests`.
 
 | Count | How it is taken | Measured | Cap |
 |---|---|---|---|
-| Pre-PR gates | Rows of `pre_pr_sequence._SEQUENCE`, the `Total Validations` figure that `pre_pr.py` prints | 137 at `9855c58d7d` (2026-12-15) | 137 |
+| Pre-PR gates | Rows of `pre_pr_sequence._SEQUENCE`, the `Total Validations` figure that `pre_pr.py` prints | 138 at `e9cd3daffa` (2026-12-20 UTC) | 138 |
 | lefthook jobs | Every named job in `lefthook.yml`, in every hook and at every group depth | 77 at `9855c58d7d` (2026-12-15) | 77 |
 
 The hook gained three file patterns in each of two smoke jobs between
 `9855c58d7d` (2026-12-15) and arm A at `b3b27f5940` (2026-12-17).
-The gate registry did not change. Arm B changed the worker option
-and comments in the hook. All three revisions had 77 named jobs.
+The gate registry did not change between those earlier commits. Arm B
+changed the worker option and comments in the hook. All three revisions
+had 77 named jobs.
 
 On 2026-12-18 the 21 cap tests passed at `b32da99dd9`, the merge of
 `origin/main`. The live counts there on 2026-12-18 were 137 gates and
@@ -155,8 +156,13 @@ passed again with the live inputs. The suite also rejects unnamed jobs
 and entries in the legacy `commands` and `scripts` maps, which the
 named job count would miss.
 
+Before the count limit landed, PR #8249 added the Skill Reference Review
+Dates advisory to main. Importing `e9cd3daffa` (2026-12-20 UTC) with the
+original cap made the live count test report 138 against 137. The cap now
+matches the 138 gates on main. The hook cap stays at 77.
+
 Each cap equals the measured count, so a new validator fails the test until
 one is removed or merged, or the cap is raised in the same change with its
-reason. The cap is a ratchet. It does not say that 137 or 77 is the right
-size, and it does not see a validator swapped for a slower one. The per-stage
+reason. The caps track the registry sizes and do not measure the cost of
+individual gates. The per-stage
 tables in `gate-latency-w8-stages.md` are the record of that cost.

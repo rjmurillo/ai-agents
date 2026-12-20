@@ -70,9 +70,9 @@ if str(_VALIDATION_DIR) not in sys.path:
 
 import pre_pr_jobs
 
-#: Pre-PR gates. Measured 137 at 9855c58d7d (2026-12-15), a commit of ``main``
-#: that the change that added this cap contains.
-PRE_PR_GATE_CAP = 137
+#: Pre-PR gates. Measured 138 at e9cd3daffa (2026-12-20 UTC). PR #8249 added
+#: Skill Reference Review Dates to main before this count limit landed.
+PRE_PR_GATE_CAP = 138
 
 #: Named lefthook jobs over all hooks. Measured 77 at 9855c58d7d (2026-12-15):
 #: commit-msg 1, pre-merge-commit 2, pre-commit 49, pre-push 25.
