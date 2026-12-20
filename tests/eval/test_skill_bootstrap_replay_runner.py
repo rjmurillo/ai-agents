@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from importlib import import_module
+from operator import itemgetter
 from typing import TYPE_CHECKING
 
 import pytest
@@ -60,3 +61,16 @@ def test_parallel_totals(
         messages = json.dumps(["review", user], separators=(",", ":")).encode("utf-8")
         verify_equal(row["prompt_sha256"], hashlib.sha256(messages).hexdigest())
         verify_equal(row["model"], default_model)
+
+    # Resume an interrupted batch without silently resampling failed trials.
+    retained = sorted(rows, key=itemgetter("case_id"))[:4]
+    suffix = "" if fail_count == 1 else "\n"
+    out.write_text("\n".join(map(json.dumps, retained)) + suffix, encoding="utf-8")
+    verify_equal(runner.main(["run", "--prompts", str(prompts), "--out", str(out)]), code)
+    stats = json.loads(capsys.readouterr().err.splitlines()[-1])
+    verify_equal(stats["calls"], 4)
+    resumed = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    verify_equal(resumed[:4], retained)
+    verify_equal(sorted(row["case_id"] for row in resumed), [f"C{i}" for i in range(8)])
+    verify_equal(runner.main(["run", "--prompts", str(prompts), "--out", str(out)]), 0)
+    verify_equal(json.loads(capsys.readouterr().err.splitlines()[-1])["calls"], 0)

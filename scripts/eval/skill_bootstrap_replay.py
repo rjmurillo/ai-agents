@@ -11,7 +11,8 @@ bootstrap run hands to an agent, so the stage can be measured end to end here:
              one model call with no tools, whose whole input is the train view,
              so it cannot read a held-out case: isolation by construction.
     run      Send every prompt from one or more `build-prompts` files to the model
-             and append one JSON line per (case, condition, trial). Resumable.
+             and append one JSON line per (case, condition, trial). Resume only
+             missing trials. Keep errors as evidence. Retry in a separate file.
 
 Method and results: evals/skill-bootstrap-replay/README.md.
 
@@ -123,10 +124,19 @@ def _completed(out: Path) -> set[tuple[str, str, int]]:
     done: set[tuple[str, str, int]] = set()
     if out.exists():
         for line in out.read_text(encoding="utf-8").split("\n"):
+            if not line.strip():
+                continue
             row = json.loads(line)
-            if "error" not in row:
-                done.add((row["case_id"], row["condition"], row["trial"]))
+            done.add((row["case_id"], row["condition"], row["trial"]))
     return done
+
+
+def _terminate_last_row(out: Path) -> None:
+    if out.exists() and out.stat().st_size:
+        with out.open("rb+") as stream:
+            stream.seek(-1, 2)
+            if stream.read() != b"\n":
+                stream.write(b"\n")
 
 
 def run(args: argparse.Namespace) -> int:
@@ -147,7 +157,11 @@ def run(args: argparse.Namespace) -> int:
     print(json.dumps({"jobs": len(jobs), "already_done": len(done)}), file=sys.stderr)
     if args.dry_run:
         return 0
+    if not jobs:
+        print(json.dumps({"calls": 0, "errors": 0, "output_tokens": 0}), file=sys.stderr)
+        return 0
     api_key = load_api_key_for_selected_provider()
+    _terminate_last_row(out)
     lock = threading.Lock()
     errors = output_tokens = 0
 
