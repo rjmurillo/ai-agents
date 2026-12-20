@@ -87,6 +87,16 @@ of a specified report protocol remain contract checks.
   generation probes. Local controls cover the edits. No fresh model or
   judge results were inferred from historical totals.
 
+## Post-hoc review corrections
+
+Two saved A003 replies describe conditional dispatch and a plugin registry.
+Both regain credit. A003 leaves the unstable list and the run still halts.
+Neither form comparison changes. A merge block alone cannot satisfy a
+human escalation requirement. F012 retains a leading rejection as evidence.
+The decision parser ignores introductory sentences mentioning a choice.
+Resume checks saved successful replies against current fixture hashes and
+grades before any new calls. A mismatch requires a fresh run.
+
 ## Spike replay
 
 Run `python scripts/replay_spike_grades.py` from the repository root.
@@ -108,7 +118,7 @@ agent minus skill recall.
 | analyst-spike | 20260528T045032Z-d5b2eeb5 | 108 | - | F003, F008, F016 | F003, F008, F016 | unissued to manual review |
 | analyst-spike | 20260528T050708Z-91be1106 | 144 | - | F008, F019, F020, F022 | F008, F019, F020, F022 | unissued to manual review |
 | architect-spike | 20260528T051601Z-70c6ae97 | 48 | A001 x6, A002 x5, A003 x6, A004 x6, A006 x5, A007 x6, A008 x4 | A006 | A002, A008 | unissued to manual review |
-| architect-spike | 20260528T055934Z-5f4d8ad4 | 48 | A001 x3, A003 x2 | A002, A004, A007, A008 | A002, A003, A004, A007, A008 | halt-due-to-flakiness to halt |
+| architect-spike | 20260528T055934Z-5f4d8ad4 | 48 | A001 x3 | A002, A004, A007, A008 | A002, A004, A007, A008 | halt-due-to-flakiness to halt |
 | backlog-generator-spike | 20260528T062947Z-8fde7625 | 48 | B004 x2 | B003, B005 | B003, B004, B005 | unissued to manual review |
 | critic-spike | 20260528T051928Z-4100a34b | 48 | C002 x1, C003 x3 | C002, C004 | C002, C003, C004 | unissued to manual review |
 | devops-spike | 20260528T052250Z-1dff3514 | 48 | D001 x4, D002 x6, D003 x4, D004 x6, D005 x6, D006 x6, D007 x6, D008 x6 | D003, D006 | D001, D003, D006 | unissued to manual review |

@@ -38,7 +38,7 @@ if str(_EVAL_DIR) not in sys.path:
     sys.path.insert(0, str(_EVAL_DIR))
 
 from _eval_api_adapter import AnthropicAPIAdapter  # noqa: E402
-from _scoring_engine import expected_verdicts, extract_verdict  # noqa: E402
+from _scoring_engine import extract_verdict, verdict_matches  # noqa: E402
 
 DEFAULT_MODEL = "claude-sonnet-4-6"
 DEFAULT_REPS = 20
@@ -152,8 +152,7 @@ def pass_rate_variance(verdicts: list[str | None], expected: str) -> dict:
     with fewer samples, variance is reported as 0.0.
     """
     expected_upper = expected.upper()
-    accepted = expected_verdicts(expected)
-    passes = [1 if (v is not None and v.upper() in accepted) else 0 for v in verdicts]
+    passes = [int(verdict_matches(expected, v.upper() if v else None)) for v in verdicts]
     rep_count = len(passes)
     return {
         "expected": expected_upper,

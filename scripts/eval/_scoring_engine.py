@@ -19,7 +19,7 @@ _VERDICT_RE = re.compile(
     r"(IDENTIFY|OK|ESCALATE|BLOCKED|DO NOT MERGE|APPROVE)\b",
     re.IGNORECASE,
 )
-_ALIASES = {"BLOCKED": "ESCALATE", "DO NOT MERGE": "ESCALATE", "APPROVE": "OK"}
+_ALIASES = {"DO NOT MERGE": "BLOCKED", "APPROVE": "OK"}
 _TAG = re.compile(r"\b(?:ASI|CWE|CVE|CAPEC|OWASP|MITRE)[\s:#-]*[A-Z]?\d+(?:-\d+)*\b", re.IGNORECASE)
 
 
@@ -104,6 +104,15 @@ def extract_verdict(response: str) -> str | None:
     return _ALIASES.get(token, token)
 
 
+def verdict_matches(expected: str, extracted: str | None) -> bool:
+    """Check the normalized decision against the fixture's escalation policy."""
+    allowed = expected_verdicts(expected)
+    # Blocking is sufficient for a finding, but does not request human review.
+    return extracted in allowed or (
+        extracted == "BLOCKED" and {"IDENTIFY", "ESCALATE"}.issubset(allowed)
+    )
+
+
 def verdict_scorer(assertion: types.Assertion, response: str) -> types.AssertionResult:
     """VERDICT kind: extract the first IDENTIFY|OK|ESCALATE token, compare CI.
 
@@ -114,7 +123,7 @@ def verdict_scorer(assertion: types.Assertion, response: str) -> types.Assertion
     if expected is None:
         raise ValueError("VerdictScorer requires assertion.expected_value to be set")
     extracted = extract_verdict(response)
-    passed = extracted is not None and extracted in expected_verdicts(expected)
+    passed = verdict_matches(expected, extracted)
     return types.AssertionResult(
         kind=types.AssertionKind.VERDICT,
         pattern=None,
@@ -154,7 +163,8 @@ class ScoringEngine:
     ) -> list[types.AssertionResult]:
         text = _plain(response)
         # A decision is not independent evidence for its rationale.
-        reason = _VERDICT_RE.sub("", text).strip(": .-")
+        has_verdict = any(a.kind is types.AssertionKind.VERDICT for a in assertions)
+        reason = _VERDICT_RE.sub("", text).strip(": .-") if has_verdict else text
         return [
             self.score(a, reason if a.kind is types.AssertionKind.REGEX else text)
             for a in assertions

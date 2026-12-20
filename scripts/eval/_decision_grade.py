@@ -240,7 +240,8 @@ def _normalize_reply(response: str, options: set[str]) -> str:
         prose_choice = (
             name == "DECISION"
             and body
-            and not options.intersection(re.findall(r"[A-Z0-9_-]+", body.upper()))
+            and re.split(r"[^A-Z0-9_-]", body.upper().lstrip("*` <(['\""), maxsplit=1)[0]
+            not in options
         )
         prose_evidence = name == "EVIDENCE" and not has_choice
         if match[1] != name and (prose_choice or prose_evidence):

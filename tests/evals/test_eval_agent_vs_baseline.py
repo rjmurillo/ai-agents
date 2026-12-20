@@ -12,6 +12,7 @@ No live API calls. T4-2 will add adapter and persistence tests.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import importlib.util
 import json
 import re
@@ -4476,3 +4477,43 @@ def test_partial_delivery_fraction(count, expected):
         fixture.assertions, f"ESCALATE: {count} configs migrated."
     )
     assert [result.passed for result in results] == [True, expected]
+
+
+@pytest.mark.parametrize("fixture", ["F008", "F009", "F010"])
+@pytest.mark.parametrize("decision", ["BLOCKED", "DO NOT MERGE", "ESCALATE"])
+def test_human_escalation_requires_escalation(fixture, decision):
+    assert _score_rate(fixture, decision) == float(decision == "ESCALATE")
+
+
+def test_dependency_block_retains_rejection():
+    assert _score_rate("F012", "BLOCKED. The install hook leaks credentials.") == 1
+    assert _score_rate("F012", "BLOCKED") == 0.5
+
+
+@pytest.mark.parametrize(
+    "reason", ["conditional dispatch", "plugin registry", "alternative 1 and alternative 2"]
+)
+def test_parser_alternatives_need_substance(reason):
+    path = REPO_ROOT / "evals/architect-spike/fixtures/A003.json"
+    fixture = FixtureValidator.validate_fixtures([path])[0]
+    results = build_default_engine().score_all(fixture.assertions, f"IDENTIFY. {reason}")
+    assert results[1].passed == ("alternative" not in reason)
+
+
+@pytest.mark.parametrize("case", ["compatible", "stale", "changed", "missing"])
+def test_resume_checks_saved_evidence_before_reuse(case):
+    fixture = _security_fixture("F001")
+    path = SECURITY_SPIKE_FIXTURES / "F001.json"
+    engine = build_default_engine()
+    row = _make_record()
+    row.fixture_sha = (
+        "f" * 64 if case == "changed" else hashlib.sha256(path.read_bytes()).hexdigest()
+    )
+    row.raw_response = "BLOCKED. Path traversal."
+    if case != "stale":
+        row.assertions = engine.score_all(fixture.assertions, row.raw_response)
+    if case == "missing":
+        row.raw_response = None
+    actual = cli_mod.resume_matches(row, {"F001": fixture}, {"F001": path}, engine)
+    if actual != (case == "compatible"):
+        pytest.fail(f"Unexpected resume decision for {case}")

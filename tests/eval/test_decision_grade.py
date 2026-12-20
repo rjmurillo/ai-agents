@@ -439,3 +439,9 @@ def test_wrong_choice_is_not_a_protocol_failure(ending):
     result = dg.grade_decision(SPEC, "DECISION: ESTIMATE\nEVIDENCE: rg foo" + ending)
     if result.reason != dg.REASON_WRONG_DECISION or result.protocol_failure is not None:
         pytest.fail(f"Wrong choice classified as a protocol failure: {result!r}")
+
+
+def test_introductory_sentence_can_mention_an_option():
+    text = "Decision: I would measure this.\nDECISION: MEASURE\nEVIDENCE: rg foo"
+    if not dg.grade_decision(SPEC, text).passed:
+        pytest.fail("Introductory prose changed the grade")

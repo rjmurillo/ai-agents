@@ -724,6 +724,23 @@ def _make_failed_assertion_result(assertion: Assertion) -> AssertionResult:
     )
 
 
+def resume_matches(
+    record: RunRecord,
+    fixtures: dict[str, Fixture],
+    paths: dict[str, Path],
+    engine: _scoring_engine.ScoringEngine,
+) -> bool:
+    """Reject incompatible saved grades before spending on remaining calls."""
+    key = record.fixture_id
+    return record.outcome != "success" or (
+        key in fixtures
+        and bool(record.raw_response)
+        and record.fixture_sha == _fixture_sha(paths[key])
+        and record.assertions
+        == engine.score_all(fixtures[key].assertions, record.raw_response or "")
+    )
+
+
 def _run_live(
     *,
     args: argparse.Namespace,
@@ -781,8 +798,17 @@ def _run_live(
         return EXIT_CONFIG
 
     fixture_path_by_id = {f.id: p for f, p in zip(fixtures, fixture_paths, strict=True)}
-    adapter = AnthropicAPIAdapter(seed=args.seed)
     engine = _scoring_engine.build_default_engine()
+    if args.resume:
+        by_id = {f.id: f for f in fixtures}
+        for saved in persistence.iter_records():
+            if not resume_matches(saved, by_id, fixture_path_by_id, engine):
+                print(
+                    f"error: incompatible saved grade for {saved.fixture_id}, start a new run",
+                    file=sys.stderr,
+                )
+                return EXIT_CONFIG
+    adapter = AnthropicAPIAdapter(seed=args.seed)
 
     import time as _time
 
