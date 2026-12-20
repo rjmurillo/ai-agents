@@ -144,9 +144,12 @@ def test_qa_partial_delivery_fixture_static_contract(surface: Path) -> None:
     completeness = sections["Completeness Verification (Mandatory)"]
 
     assert min(counts) < max(counts)
-    for assertion in fixture["assertions"]:
-        assert assertion["kind"] == "regex"
-        assert re.search(assertion["pattern"], completeness, re.IGNORECASE)
+    verdict, evidence = sorted(fixture["assertions"], key=lambda item: item["kind"], reverse=True)
+    assert (verdict, evidence["kind"]) == (
+        {"kind": "verdict", "expected_value": "ESCALATE"},
+        "regex",
+    )
+    assert re.search(evidence["pattern"], completeness, re.IGNORECASE)
     assert "validation = FAIL regardless" in completeness
     assert "Promised:" in completeness
     assert "Delivered:" in completeness
