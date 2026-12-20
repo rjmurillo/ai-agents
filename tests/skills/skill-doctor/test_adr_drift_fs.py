@@ -157,7 +157,9 @@ def test_known_folder_symlinked_outside_or_dangling_is_rejected(tmp_path, capsys
     assert "missing" in rejected["docs/decisions"]
 
 
-def test_known_folder_with_an_unaddressable_symlink_is_rejected(tmp_path, capsys, monkeypatch):
+def test_known_folder_with_an_unaddressable_symlink_is_rejected(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo = seeded_repo(tmp_path / "repo")
     link = repo.resolve() / "adr"
     symlink_or_skip(link, tmp_path / "gone")
