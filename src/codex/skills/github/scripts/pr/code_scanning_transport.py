@@ -1,7 +1,7 @@
-"""GET-only gh transport and fail-loud paging for the code-scanning reader.
+"""GitHub CLI transport for code scanning.
 
-Used by ``get_pr_code_scanning_alerts.py``. The rules this module enforces come
-from the ADR-041 amendment 2026-11-09
+The GET-only reader ``get_pr_code_scanning_alerts.py`` uses the paging helpers.
+Its rules come from the ADR-041 amendment 2026-11-09
 (``.project-toolkit/analysis/adr-041-review-caller-rules.md``) and
 ``lossless-queue-reads.md``:
 
@@ -96,21 +96,40 @@ def gh_get(
         command += ["-H", f"Accept: {accept}"]
     command += ["--", endpoint]
     try:
-        result = subprocess.run(
-            command,
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=_GH_TIMEOUT_SECONDS,
-            check=False,
-        )
-    except subprocess.TimeoutExpired as exc:
+        result = run_gh(command, errors="replace")
+    except TimeoutError as exc:
         raise SkipError("GitHub request timed out") from exc
     except OSError as exc:
         raise SkipError("gh could not be run", EXIT_AUTH) from exc
     if result.returncode != 0:
         raise _failure_to_skip(f"{result.stderr}\n{result.stdout}", is_rate_limited)
     return _split_response(result.stdout)
+
+
+def run_gh(
+    command: list[str], *, input_text: str | None = None, errors: str = "strict"
+) -> subprocess.CompletedProcess[str]:
+    """Run a code-scanning GitHub CLI request with bounded execution time.
+
+    Returns:
+        The command result with stdout and stderr decoded as UTF-8.
+
+    Raises:
+        TimeoutError: The command did not finish within the request timeout.
+    """
+    try:
+        return subprocess.run(
+            command,
+            input=input_text,
+            capture_output=True,
+            encoding="utf-8",
+            errors=errors,
+            timeout=_GH_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        message = "GitHub request timed out"
+        raise TimeoutError(message) from exc
 
 
 def parse_json(body: str) -> Any:
