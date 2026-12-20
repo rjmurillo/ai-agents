@@ -61,7 +61,7 @@ python (Join-Path $SKILL_ROOT 'scripts\adr_drift.py') scan --repo $REPO `
 Exit codes: 0 ok, 2 bad arguments, unreadable input, `--out` not allowed, a
 result over 5,000,000 bytes, or not a git repository, 3 a git command failed,
 timed out, or could not run. Every subcommand accepts `--help`. Each git call
-has a 120 s timeout, and a scan makes at most six calls.
+has a 120 s timeout.
 
 `scan` reads the last 300 commits from `HEAD` (`--max-commits`, `--since`) and
 the ADR files in the working tree. It uses no network: git runs with
@@ -76,10 +76,15 @@ or later, for `git log --diff-merges=first-parent`. Older git fails with exit 3.
 A result larger than 5,000,000 bytes exits 2 and writes nothing, because the
 renderer refuses larger files. Narrow it with `--since` or `--max-commits`.
 
-The result carries `head`, `examined`, `truncated`, `read_errors`, `findings`,
-`counts`, and `locate`. Report these:
+The result carries `head`, `examined`, `truncated`, `shallow`,
+`commit_limit_reached`, `read_errors`, `findings`, `counts`, and `locate`.
+Report these:
 
-- When `truncated` is true, say so: older history was not read.
+- When `truncated` is true, disclose each reason. `shallow` marks a shallow
+  repository even if the scan is below the limit or the date window is empty.
+  `commit_limit_reached` means there were more matching commits than
+  `--max-commits` allowed. Older scan files used `truncated` for the commit
+  limit alone.
 - When `read_errors` is not empty, name the paths that were not checked. A file
   that could not be read, or a folder that could not be listed, is listed there.
 - When `locate.rejected` is not empty, name those paths too, with each reason.

@@ -127,14 +127,16 @@ def _no_directory_finding() -> Finding:
 
 
 def _history(repo: Path, args: argparse.Namespace, docs: Sequence[AdrDoc]) -> dict[str, Any]:
+    shallow = run_git(repo, ["rev-parse", "--is-shallow-repository"]).strip() == "true"
     head = head_commit(repo)
-    if head is None:
-        return {"head": None, "examined": 0, "truncated": False, "findings": []}
-    commits, truncated = read_commits(repo, args.max_commits, args.since)
+    commits, commit_limit_reached = (
+        read_commits(repo, args.max_commits, args.since) if head is not None else ([], False)
+    )
     return {
         "head": head,
         "examined": len(commits),
-        "truncated": truncated,
+        "shallow": shallow,
+        "commit_limit_reached": commit_limit_reached,
         "findings": history_findings(commits, docs),
     }
 
@@ -183,7 +185,9 @@ def run_scan(args: argparse.Namespace) -> int:
         "repo": str(repo),
         "head": history["head"],
         "examined": history["examined"],
-        "truncated": history["truncated"],
+        "truncated": history["shallow"] or history["commit_limit_reached"],
+        "shallow": history["shallow"],
+        "commit_limit_reached": history["commit_limit_reached"],
         "max_commits": args.max_commits,
         "since": args.since,
         "locate": locate(repo, survey),
