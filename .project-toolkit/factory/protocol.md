@@ -1,0 +1,76 @@
+# Factory protocol
+
+June recorded these rules on 2026-12-19 after Richard's audit found that a
+status-based sweep settled threads with outstanding work. Every factory
+harness reads this protocol from the same checked-in revision as its charter.
+The charter and runner bindings govern which actions a cycle may take.
+
+## Maintainer review before settling
+
+1. Read the full thread, including its messages and activity. Follow every
+   page and truncated item through to the end. State the thread's brief in
+   the settlement record. A completed status alone supplies no settlement
+   evidence. Leave the thread open if a required read is incomplete.
+2. Inventory every outstanding item. Check for unfinished steps, hand-backs
+   owed to another thread, unfiled findings, open PRs, and local-only artifacts.
+   Verify current PR state and inspect the thread's checkout, if it used one,
+   for unpushed commits and local files. Read the evidence for each item. Hold
+   the thread if the evidence needed to account for its work is unavailable.
+   Record an empty inventory explicitly if review finds no outstanding items.
+3. Record a disposition for each item. Classify it as **done** with evidence
+   of completion, **dead** with evidence of abandonment or supersession, or
+   **live** with the remaining work named. If an item is gated on Richard under
+   the lights-out test, hold the original thread open and name the thread,
+   item, and evidence in June's report.
+4. For each live item on a thread eligible to settle, create a GitHub issue or
+   launch a successor thread to complete it. Verify the successor and record
+   its link and the work it owns. If a successor already exists, verify its
+   ownership and record that link. If the current cycle cannot create a needed
+   successor, leave the original thread open.
+5. Settle only after every live item has a verified successor.
+   Before settling, confirm the thread has no active or queued work and account
+   for any work added since the review. Reread it after settlement to verify
+   the result and keep the disposition record and links.
+
+## Lights-out escalation
+
+Route unsettled choices to June. A thread is blocked on Richard only when it
+has no remaining self-unblock or the decision is irreversible. Apply the hard
+block standard below in the same report and route qualifying escalations through
+June. Decide reversible choices within the checked-in policy.
+
+The director rules on merge approvals, including green PRs and PRs held only
+by a stale bot review. Keep required checks, current review, and exact-head
+verification in force. If the forge or harness enforces a human approval,
+route it to June for disposition. Keep merge-approval requests away from Richard.
+
+## Hard block proof
+
+Name the exact action and include proof of irreversibility or impossibility in
+the report that declares the hard block. For impossibility, cite the dependency
+or enforced constraint and show which self-unblock paths were attempted or ruled
+out. For irreversibility, cite the consequence and why no rollback exists.
+Reset exhaustion, reviewer findings, failing checks, process states, and
+artifacts that still need to be created remain work to resolve. A hard block
+requires separate proof that meets this test.
+
+## Quota outage mode
+
+Richard ordered this rule on 2026-12-19 after a night of manual restarts.
+Before ordinary worker handling, evaluate prior run outcomes and any active
+outage. A failed run with `startedAt` null and no output is a
+never-started failure. Retain slots for workers with these failures while
+checking for an outage. A never-started nudge can be retried in the next cycle
+and does not count as the worker's stall nudge.
+
+Enter quota outage mode when both the latest and preceding dispatch cycles
+have at least one launch or nudge, and every launch and nudge in each failed
+never-started. Park all active workers, retain their slots, and suspend normal
+launches, nudges, and stall handling. Send at most one canary resume per cycle
+to the first parked thread. Report the outage once on entry.
+
+When a canary run starts, count it as that worker's recovery resume. Nudge each
+still-parked worker once, report recovery once, and resume the normal cycle.
+Use the [dispatcher runner's quota state](dispatcher/README.md#quota-outage-state)
+to preserve these decisions across T3 cycles. Quota recovery runs without
+Richard's intervention.

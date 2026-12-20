@@ -31,6 +31,8 @@ They are stored in the `Friction judge cycle` task prompt as of 2026-12-19.
 ## Standing rulings
 
 Each ruling binds every factory thread and every worker those threads start.
+Read the [factory protocol](protocol.md) for settlement, escalation,
+hard-block proof, and quota outage handling.
 
 ### Queue governor (Richard, 2026-12-18)
 
@@ -53,8 +55,8 @@ Each ruling binds every factory thread and every worker those threads start.
 
 ### Lights-out escalation (Richard, 2026-12-17)
 
-- Escalate to Richard only when a thread is truly stuck with no self-unblock
-  left, or the decision is irreversible.
+- Apply the [lights-out escalation test](protocol.md#lights-out-escalation)
+  and route qualifying reports through June.
 - Never surface attestation asks, keyring unlocks, or reversible config
   decisions. Decide reversible choices in the thread and record them.
 
