@@ -46,13 +46,23 @@ Apply the focus areas below when the diff adds or changes executable code (funct
 
 ## Reference Material
 
-Ground findings in the project's code-quality artifacts. All paths are under `.claude/` and ship with vendored installs:
+Ground findings in the project's code-quality artifacts. All paths are under `.claude/` and ship with vendored installs. A file named with its skill is in that skill; skip it when that skill is not installed:
 
 - `code-qualities-assessment` skill: scores maintainability through five foundational qualities (cohesion, coupling, encapsulation, testability, non-redundancy) with quantifiable rubrics. `/review` can select it or pin it always-on; use this canonical axis to read the same change with the same lens before the skill runs, and defer to the skill's scored output when the two disagree.
-- `.claude/skills/chestertons-fence/references/boy-scout-rule.md`: the Boy Scout Rule reference. Leave the codebase cleaner than you found it, scoped only to the code you touch. Use it to check that unrequested cleanup in the diff stays small, safe, and inside files it already changes. Cleanup the author did not make is not a finding.
-- `.claude/skills/decision-critic/references/quality-boy-scout-rule.md` and `.claude/skills/analyze/references/quality-boy-scout-rule.md`: the same Boy Scout Rule expressed for the decision-critic and analyze workflows. Either restates the scoped-improvement contract if the chestertons-fence copy is unavailable in a given install.
+- The `chestertons-fence` skill's `references/boy-scout-rule.md`: the Boy Scout Rule reference. Leave the codebase cleaner than you found it, scoped only to the code you touch. Use it to check that unrequested cleanup in the diff stays small, safe, and inside files it already changes. Cleanup the author did not make is not a finding.
+- The `decision-critic` skill's `references/quality-boy-scout-rule.md` and `.claude/skills/analyze/references/quality-boy-scout-rule.md`: the same Boy Scout Rule expressed for the decision-critic and analyze workflows. Either restates the scoped-improvement contract if the chestertons-fence copy is unavailable in a given install.
 
 ## Analysis Focus Areas
+
+### Evidence for a refactor's design claim
+
+When reviewing a refactor, put this evidence together in the assessment before you endorse a design improvement:
+
+- **Policy ownership and change trace.** Name who owns each decision before and after. Trace a specific likely policy change from the entry point through each affected boundary in both versions. Say what code and tests would change and which callers can stay as they are.
+- **Present consumer.** Name the caller using the new seam today and why it needs the new boundary. A future caller or a forwarding method with no separate need leaves the seam unsupported.
+- **Independent test.** Name the policy test and what it can exercise without unrelated callers, I/O, or setup. Passing parity tests establish preserved behavior. A replay through the same entry point cannot by itself demonstrate isolation.
+
+State whether these facts demonstrate an improvement. Withhold endorsement when the evidence is missing or when the same policy still spans the same responsibilities. Identify the gap even if the file got smaller. Endorse a boundary with a demonstrated gain even if a file remains large. Use the existing severity rules for any demonstrated defect.
 
 ### 1. Cohesion
 

@@ -5,7 +5,7 @@ Runs GitHub operations through Python scripts instead of raw `gh`. You get pull 
 ## When to use it
 
 - You work with pull requests, issues, review comments, CI checks, or milestones.
-- You say `create a PR`, `add label to issue`, `check CI status`, `respond to review comments`, or `close issue`.
+- You say `add label to issue`, `check CI status`, `respond to review comments`, or `close issue`.
 - You paste a `github.com` or gist URL, or say `analyze this PR`. The skill reads the link through the API, never as a web page. The procedure is in `references/url-intercept.md`.
 
 ## When not to use it
@@ -136,7 +136,7 @@ uv run python .claude/skills/github/scripts/test_workflow_locally.py --help
 ## Related
 
 - [pr](pr.md): works review threads using these scripts.
-- [`push-pr`](push-pr.md): commits, pushes, and opens a PR.
+- [`ship`](ship.md) checks the branch, pushes it and opens a PR.
 - [`autoplan`](autoplan.md): routes PR, issue, label, and milestone requests here.
 - Source: [`SKILL.md`](../../src/claude/skills/github/SKILL.md)
 - Reference: [`api-reference.md`](../../src/claude/skills/github/references/api-reference.md)

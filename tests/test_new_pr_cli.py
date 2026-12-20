@@ -440,7 +440,7 @@ class TestMain:
         assert "placeholder" in capsys.readouterr().err
 
     def test_body_arg_skips_allocator_and_streams_to_gh_stdin(self, tmp_path):
-        """Pin the Windows fallback that push-pr documents (issue #6571)."""
+        """Pin the Windows PR body fallback (issue #6571)."""
         create_call = None
 
         def _run(command, **kwargs):

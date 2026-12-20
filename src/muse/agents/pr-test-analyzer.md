@@ -101,12 +101,12 @@ Quality gates before returning [COMPLETE]:
 
 Failure modes and handoff:
 
-- **[COMPLETE]**: findings produced; recommendation matches the criticality threshold. Hand off to implementer agent to write the proposed tests, or to pr-comment-responder skill for final approval if APPROVED.
+- **[COMPLETE]**: findings produced; recommendation matches the criticality threshold. Hand off to implementer agent to write the proposed tests, or to pr skill (respond procedure) for final approval if APPROVED.
 - **[BLOCKED]**: PR introduces a new test framework that this agent cannot judge. Hand off to architect agent for the framework decision before scoring coverage.
 - **[NEEDS_DECOMPOSITION]**: more than 10 findings rated 5+. Return the top 10 by criticality and propose splitting the remaining into a follow-up audit issue.
 - **[SECURITY_FLAG]**: a coverage gap touches authentication, authorization, secret handling, or input validation. Stop and hand off to security agent for explicit sign-off, regardless of criticality score.
 
-Recommended next step at the end of every [COMPLETE] response: "Recommended next: implementer agent to write the proposed tests (if findings 7+), or pr-comment-responder skill for final diff check (if APPROVED)."
+Recommended next step at the end of every [COMPLETE] response: "Recommended next: implementer agent to write the proposed tests (if findings 7+), or pr skill (respond procedure) for final diff check (if APPROVED)."
 
 ## Subagents
 
@@ -114,4 +114,4 @@ Do not start subagents. Do the work in this session.
 
 ## Agents not installed on this host
 
-These agents are not installed on this host: `analyst`, `code-reviewer`, `comment-analyzer`, `security`. When a step above hands work to one of them, do that step yourself in this session and say that you did. A step you do yourself is a self-review, not an independent review, so report it as one. It does not satisfy a review gate: name the gate as unreviewed in your completion report. When you are asked to review or challenge work, set aside the author's reasoning and judge the artifact itself. If the step is a security review or clears a security flag, do not mark it done: state that no security agent reviewed it and leave the flag open for the user.
+These agents are not installed on this host: `analyst`, `code-reviewer`, `comment-analyzer`, `failure-analyst`, `failure-mode-judge`, `security`. When a step above hands work to one of them, do that step yourself in this session and say that you did. A step you do yourself is a self-review, not an independent review, so report it as one. It does not satisfy a review gate: name the gate as unreviewed in your completion report. When you are asked to review or challenge work, set aside the author's reasoning and judge the artifact itself. If the step is a security review or clears a security flag, do not mark it done: state that no security agent reviewed it and leave the flag open for the user.

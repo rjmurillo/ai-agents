@@ -7,6 +7,7 @@ block classifiers live in ``copilot_hook_probe``; this module imports them.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -15,6 +16,8 @@ from pathlib import Path
 from typing import Literal, NoReturn
 
 import pytest
+
+from scripts.validation.lefthook_failure_report import CLAUDE_AUTH_SKIP_PREFIX
 
 # tests/e2e is not on sys.path under --import-mode=importlib (no __init__.py).
 _original_sys_path = sys.path.copy()
@@ -100,6 +103,7 @@ CLAUDE_AUTH_BLOCK_PATTERNS: tuple[str, ...] = (
     "failed to authenticate",
     "could not be refreshed",
 )
+_CLAUDE_SIGN_OUT_MESSAGES = {"not logged in", "not logged in · please run /login"}
 CLAUDE_QUOTA_BLOCK_PATTERNS: tuple[str, ...] = (
     "monthly spend limit",
     "weekly limit resets",
@@ -110,10 +114,53 @@ CLAUDE_QUOTA_BLOCK_PATTERNS: tuple[str, ...] = (
 ClaudeBlockReason = Literal["auth", "quota"]
 
 
+def _claude_sign_out_message(value: str) -> bool:
+    return value.strip().casefold() in _CLAUDE_SIGN_OUT_MESSAGES
+
+
+def _claude_sign_out_result(output: str) -> bool:
+    """Recognize a terminal sign-out result with only startup events before it.
+
+    Returns:
+        True when the stream contains a startup authentication failure.
+    """
+    try:
+        events = [json.loads(line) for line in output.splitlines() if line.strip()]
+    except (ValueError, RecursionError):
+        return False
+    for event in events[:-1]:
+        match event:
+            case {"type": "system", "subtype": "init" | "ui_invalidate"} | {
+                "type": "assistant",
+                "error": "authentication_failed",
+            }:
+                continue
+            case _:
+                return False
+    match events[-1:]:
+        case [
+            {"type": "result", "subtype": "success", "is_error": True, "result": str() as message}
+        ]:
+            return _claude_sign_out_message(message)
+        case _:
+            return False
+
+
+def _claude_signed_out(run: subprocess.CompletedProcess[str]) -> bool:
+    if run.returncode != 1:
+        return False
+    stdout, stderr = (run.stdout or "").strip(), (run.stderr or "").strip()
+    if stderr:
+        return not stdout and _claude_sign_out_message(stderr)
+    return _claude_sign_out_message(stdout) or _claude_sign_out_result(stdout)
+
+
 def claude_block_reason(run: subprocess.CompletedProcess[str]) -> ClaudeBlockReason | None:
     """Classify a failed Claude run; a successful run is never blocked."""
     if run.returncode == 0:
         return None
+    if _claude_signed_out(run):
+        return "auth"
     haystack = f"{run.stderr or ''}\n{run.stdout or ''}".lower()
     if any(re.search(pattern, haystack) for pattern in CLAUDE_AUTH_BLOCK_PATTERNS):
         return "auth"
@@ -135,6 +182,6 @@ def skip_or_fail_on_claude_block(run: subprocess.CompletedProcess[str], subject:
             "budget. Re-run after the budget resets or the rate limit clears."
         )
     skip_or_fail_unmarked(
-        f"Claude OAuth session expired or could not authenticate for {subject}; "
-        "rotate the credential."
+        f"{CLAUDE_AUTH_SKIP_PREFIX}{subject}. "
+        "Check that the probe has a valid login. Renew it if expired."
     )

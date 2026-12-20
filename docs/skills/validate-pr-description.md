@@ -9,7 +9,7 @@ Checks a PR title and body before you submit. It always checks the conventional-
 
 ## When not to use it
 
-- You want to open, update, or push a PR: use [`github`](github.md) or [`push-pr`](push-pr.md).
+- You want to open, update, or push a PR: use [`github`](github.md) or [`ship`](ship.md).
 - You want to review the code diff: use [`review`](review.md).
 
 ## Quick start
@@ -86,7 +86,6 @@ The keyword list is GitHub and GitLab behavior. On Azure DevOps and Bitbucket th
 
 ## Related
 
-- [`push-pr`](push-pr.md): opens the PR after your description passes.
 - [`ship`](ship.md): runs this skill before it pushes.
 - [`review`](review.md): reviews the code diff.
 - Source: [`SKILL.md`](../../src/claude/skills/validate-pr-description/SKILL.md)

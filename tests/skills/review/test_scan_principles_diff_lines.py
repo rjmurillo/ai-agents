@@ -144,7 +144,7 @@ class TestGetDiffLineNumbers:
             "+bad\n"
         )
         with (
-            patch.object(core, "_git_root", return_value="/repo"),
+            patch.object(core, "git_root", return_value="/repo"),
             patch.object(core, "_run_git_diff", return_value=diff_text),
         ):
             result = get_diff_line_numbers("main")
@@ -162,7 +162,7 @@ class TestGetDiffLineNumbers:
             "+added\n"
         )
         with (
-            patch.object(core, "_git_root", return_value="/repo"),
+            patch.object(core, "git_root", return_value="/repo"),
             patch.object(core, "_run_git_diff", return_value=diff_text),
             patch.object(core, "is_safe_path", return_value=True),
         ):
@@ -184,7 +184,7 @@ class TestGetDiffLineNumbers:
             "+line10\n"
         )
         with (
-            patch.object(core, "_git_root", return_value="/repo"),
+            patch.object(core, "git_root", return_value="/repo"),
             patch.object(core, "_run_git_diff", return_value=diff_text),
             patch.object(core, "is_safe_path", return_value=True),
         ):

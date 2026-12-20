@@ -21,8 +21,9 @@ ADR-057's prompt-change scenarios answer a different question than the agent-vs-
 | Directory | Purpose | Driven by |
 |---|---|---|
 | `tests/evals/*-scenarios.json` | Prompt-change before/after (ADR-057) | `scripts/eval/eval-prompt-change.py` |
-| `evals/agents/<agent>/verdict-<id>/` | Agent verdict cases for `claude plugin eval` (11 agents, 132 cases). Source JSON is archived in `evals/_archive/agent-scenarios-v1/` (frozen), and cases authored later live in `evals/agent-verdict-sources/<agent>.json`; contract tests read the cases through `tests/agent_cases.py` | `evals/agents/run.py` (loads `evals/agents/run_aggregate.py`, `evals/agents/run_args.py`, `evals/agents/run_guards.py`, and `evals/agents/run_probe.py`), `scripts/eval/convert_agent_scenarios.py --check` |
+| `evals/agents/<agent>/verdict-<id>/` | Agent verdict cases for `claude plugin eval` (11 agents, 145 cases). Source JSON is archived in `evals/_archive/agent-scenarios-v1/` (frozen), and cases authored later live in `evals/agent-verdict-sources/<agent>.json`; contract tests read the cases through `tests/agent_cases.py` | `evals/agents/run.py` (loads `evals/agents/run_aggregate.py`, `evals/agents/run_args.py`, `evals/agents/run_guards.py`, and `evals/agents/run_probe.py`), `scripts/eval/convert_agent_scenarios.py --check` |
 | `evals/security-spike/fixtures/` | Held-out agent-vs-baseline corpus | `scripts/eval/eval-agent-vs-baseline.py` |
+| `evals/factory-intake/` | Frozen friction-issue snapshot run through the factory loop queue; counts per status and statuses read from comments | `scripts/eval/eval_factory_intake.py` |
 | `evals/adr-review-catch-rate/` | Seeded-defect corpus and results for the adr-review per-role catch rate (#5248) | `scripts/eval/eval_adr_review_catch_rate.py` |
 | `evals/code-review-catch-rate/` | Historical-bug corpus and results for the `code-reviewer` top-5 catch rate (#7149) | `scripts/eval/eval_code_review_catch_rate.py` |
 | `evals/third-party-review-gap/` | Defects third-party review bots caught after the author pipeline passed (PRs #6110 to #7380), a deterministic-check corpus, and a reviewer replay corpus | `scripts/eval/eval_io_portability_gap.py`, `scripts/eval/eval_third_party_gap_replay.py` |
@@ -31,6 +32,10 @@ ADR-057's prompt-change scenarios answer a different question than the agent-vs-
 | `evals/skill-cases/<skill>/cases.json` | Draft test cases (prompt plus expected output, no grader) for `skillopt`, `skillify`, `skillforge`. Graders wait for an observed run | `src/claude/skills/skill-bootstrap/scripts/bootstrap_eval.py check` |
 | `evals/ci-cost-guidance/` | Base and after probes for CI cost guidance in the devops agent and the review devops axis (2026-12-04) | `claudex -p` probes (command in its README), `scripts/eval/eval-prompt-change.py` |
 | `evals/longitudinal-pilot/fixtures/` | Frozen five-task sequence, vendor-only vs vendor plus validated local context, with a stale-fact trap (#6993); live runs need an explicit `--ceiling-usd` | `scripts/eval/eval_longitudinal_pilot.py` |
+| `evals/workflow_value/` | Paired workflow-value harness: base against the installed toolkit on daily non-bug-fix tasks, on Claude Code and Codex, with frozen fixtures and a stand-in forge (protocol in `protocol.json`, method in its `README.md`) | `evals/workflow_value/wv_run.py`, `wv_pipeline.py`, `wv_report.py` |
+| `evals/reports/workflow-value-paired-2026-12-15/` | Result of the paired workflow-value experiment. `report.md` is the replication summary of the two runs: verdict and ratio of each run side by side, with no pooled table. `run-2/` is the run of record (freeze commit `761938d122`, 2026-12-15) and `run-1/` is the prior run under the earlier freeze (freeze commit `110cf2e144`, 2026-12-15). Each run folder holds `report.md`, `splits.md`, `claude.md`, `codex.md`, `record.md`, `registration.md`, `runs.jsonl`, `tasks.csv`, and the `protocol.json` of its freeze | `evals/workflow_value/wv_report.py`, `wv_replicate.py` |
+| `evals/who-drives/` | Five-condition "Who drives?" tasks (`no_skill`, `map`, `gps`, `agent_hybrid`, `pipeline_hybrid`; gold at `base_commit` `9b0da792a1`, 2026-12-17). Live runs need an explicit `--ceiling-usd` and refuse a set `ANTHROPIC_API_KEY` | `scripts/eval/eval_who_drives.py` |
+| `evals/reviewer-isolation/` | Before and after counts of outside-context channels (hooks, MCP servers, extra tools, auto-memory, skills) and planted-canary leaks for the `/review` path 2 `claude -p` reviewer command (#7872, 2026-12-18) | `scripts/eval/eval_reviewer_isolation.py` |
 | `evals/agent-slimming-spike/reports/` | Legacy agent-slimming experiment outputs from 2026-04 | `scripts/eval/eval-agents.py`, `scripts/eval/eval-knowledge-integration.py` |
 
 A fixture in `evals/security-spike/fixtures/` MUST NOT duplicate a case in `evals/agents/security/` (source: `evals/_archive/agent-scenarios-v1/security-scenarios.json`) verbatim. Where prior public material is reused, it is paraphrased substantially and tagged `provenance: paraphrased-from-public` (REQ-004 AC-4).
@@ -92,3 +97,24 @@ evals/
 `evals/skill-cases/` holds 9 draft cases, 3 each for `skillopt`, `skillify`, and `skillforge` (counted at commit time of this change). Each `source` is `outcome:<ref>` for a defect the repo already fixed, or `lens:<name>` for a documented rule. The `outcome` prompts come from the quoted repro in the fixing PR or its test. No case has a `grader`: no model run has produced an output to read yet, so none is written. After a run, read the outputs, add a grader for each case from what the repository says is true, then `bootstrap_eval.py freeze`.
 
 Cost and command for a live run, by another session: 9 cases times 2 conditions times at least 2 reps is 36 CLI runs. Use `scripts/eval/_claude_skill_harness.py` for the skill-installed arm and its bare control (map those outputs to `bootstrap_eval.py` conditions `with_skill` and `baseline`). The skillforge cases depend on which skills are installed, so the run workspace must carry the repo's skill catalog or the grader must be written for the catalog actually present. This session ran none.
+
+## Plugin eval cases (`evals/skills/`)
+
+`evals/skills/<skill>/` holds the cases that `claude plugin eval` runs for the skill evidence gate (ADR-057 and ADR-127). This tree is separate from `evals/skill-cases/` above.
+
+### Design rule for a new case
+
+The mechanism probe (`mechanism_probe` in `src/claude/skills/skillopt/scripts/_skillopt_trust.py`) runs each case with the skill and with a plugin copy that does not hold the skill. It scores only the deterministic graders that are not route graders (`probe_subset`, `route_only`). The with-skill score must be higher than the no-skill score by more than the probe floor, or the gate refuses the result.
+
+A case belongs in a corpus only if a deterministic, non-route grader can tell a with-skill run from a no-skill run.
+
+A case that follows this rule carries the tag `corpus:report`. `load_cases` in `scripts/eval/skill_cases.py` returns a report case only when the caller passes no `verdict` filter, so a caller that asks for the route scenarios or for the verdict corpus does not get it. `scripts/validation/check_route_scenario_coverage.py` does not use `load_cases`: it reads every `prompt.md` under `evals/skills/autoplan/`, report cases included.
+
+1. The prompt states a situation as facts, names the skill the way a user does, and asks for output that the skill contract defines.
+2. The prompt gives no allowed labels, no answer tokens, and no output template. A reader who does not know the skill cannot guess the graded token from the prompt.
+3. Each case has one or more `regex` graders on `last_message` that match exact contract tokens that only the `SKILL.md` body of the skill defines: a report line key, a status word in a fixed line shape, a gate ID, a STOP reason. A token that general knowledge produces (`PASS`, `PROCEED`, a CWE number) does not count. A case may hold more `regex` graders that check a value the prompt gives, such as a URL or a title. Those are correctness checks and do not count for this rule.
+4. The expected answer is correct per the skill text. If two parts of the skill disagree for the situation, the case does not go in; report the disagreement.
+5. A route grader (`tool_used` with tool `Skill`, or a grader whose name starts with `route` or `forbidden`) does not count for this rule.
+6. Before adding a new case set, screen each draft without tools: 3 runs with the skill text and 3 runs without it, one fixed model. Keep a case only if it passes every with-skill run and no no-skill run. Label the result a proxy. A proxy result is not gate evidence.
+
+Why: a case that gives the facts and the allowed labels in the prompt measures the model, not the skill. Paid probes showed this result three times: `ship` on its first corpus (see `.serena/memories/decision-ship-verdict-corpus-does-not-need-the-skill.md`), then `autoplan` (drop 0.0, probe floor 0.04, 2026-12-15) and `build` (drop -0.118, probe floor 0.059, 2026-12-15); see `.serena/memories/decision-verdict-corpora-fail-the-mechanism-probe-on-autoplan-and-build.md`. The `ship` `report-C*` cases follow this rule and passed the probe (drop 0.531, probe floor 0.042, 2026-12-12; `trust.probe` in `evals/skill-rewrites/ship/2026-12-12-baseline-1/receipt.json`).

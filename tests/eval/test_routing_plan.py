@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import socket
-import subprocess
 from typing import Any
 
 import pytest
@@ -234,8 +233,8 @@ def test_planning_makes_zero_model_calls_and_starts_no_process(
     def forbidden(*args: object, **kwargs: object) -> None:
         raise AssertionError("dry-run plan reached a process or network boundary")
 
-    monkeypatch.setattr(subprocess, "run", forbidden)
-    monkeypatch.setattr(subprocess, "Popen", forbidden)
+    monkeypatch.setattr("subprocess.run", forbidden)
+    monkeypatch.setattr("subprocess.Popen", forbidden)
     monkeypatch.setattr(socket, "socket", forbidden)
     import _providers
 

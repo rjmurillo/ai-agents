@@ -42,22 +42,16 @@ MAX_PARTIAL_BYTES = 3_000
 # include.
 DEFERRED = frozenset(
     {
-        "ai-agents-external-claims",
         "autoplan",
         "build",
         "chestertons-fence",
-        "code-qualities-assessment",
         "orphan-ref-validator",
-        "push-pr",
         "review",
         "security-review",
-        "ship",
         "skill-bootstrap",
         "skill-doctor",
         "skillforge",
         "skillopt",
-        "test",
-        "threat-modeling",
     }
 )
 

@@ -55,9 +55,11 @@ def _is_escaped(line: str, i: int) -> bool:
 
 def _starts_word(line: str, i: int) -> bool:
     """True when a shell word can begin at `i`: line start, whitespace, or `;&|(<>` before it."""
-    if i == 0 or line[i - 1].isspace():
-        return True
-    return line[i - 1] in _COMMENT_LEADERS and not _is_escaped(line, i - 1)
+    return (
+        i == 0
+        or line[i - 1].isspace()
+        or (line[i - 1] in _COMMENT_LEADERS and not _is_escaped(line, i - 1))
+    )
 
 
 def _starts_comment(line: str, i: int) -> bool:
@@ -103,14 +105,24 @@ def _step_double(line: str, i: int, out: list[str], stack: list[str]) -> int:
     double quotes, bash strips the backslash from `\\"`, so a `\\"` that opened a
     nested double quote here closes it.
     """
-    ch = line[i]
-    if ch == "\\":
-        if line.startswith('"', i + 1) and _in_double_in_tick_in_double(stack):
-            stack.pop()
-            out.append(' "')
-            return i + 2
+    if line[i] == "\\":
+        return _escape_in_double(line, i, out, stack)
+    return _step_double_text(line, i, out, stack)
+
+
+def _escape_in_double(line: str, i: int, out: list[str], stack: list[str]) -> int:
+    """Consume a backslash pair inside double quotes; return the next index."""
+    if line.startswith('"', i + 1) and _in_double_in_tick_in_double(stack):
+        stack.pop()
+        out.append(' "')
+    else:
         out.append(_blank_run(line, i, 2))
-        return i + 2
+    return i + 2
+
+
+def _step_double_text(line: str, i: int, out: list[str], stack: list[str]) -> int:
+    """Consume a closing quote, an opener that nests, or one blanked character."""
+    ch = line[i]
     if ch == '"':
         stack.pop()
         out.append('"')
@@ -158,7 +170,7 @@ def _close_paren(line: str, i: int, out: list[str], stack: list[str]) -> int:
     closes nothing: the substitution stays open until the `)` after `esac`.
     """
     closed = _MODE_GROUP
-    if stack and stack[-1] in (_MODE_SUB, _MODE_GROUP):
+    if stack and stack[-1] in {_MODE_SUB, _MODE_GROUP}:
         closed = stack.pop()
     out.append(")")
     if closed == _MODE_GROUP and line.startswith("#", i + 1):
@@ -199,9 +211,9 @@ def _keyword_at(line: str, i: int, word: str, closers: str) -> bool:
     end = i + len(word)
     if not line.startswith(word, i) or not _starts_word(line, i):
         return False
-    if not (end == len(line) or line[end].isspace() or line[end] in closers):
-        return False
-    return _COMMAND_POSITION_RE.search(line[:i]) is not None
+    return (
+        end == len(line) or line[end].isspace() or line[end] in closers
+    ) and _COMMAND_POSITION_RE.search(line[:i]) is not None
 
 
 def _step_case_keyword(line: str, i: int, out: list[str], stack: list[str]) -> int:
@@ -238,18 +250,18 @@ def _step_lead(line: str, i: int, out: list[str], stack: list[str]) -> int:
     if _starts_comment(line, i):
         return _comment_end(line, i, stack)
     if ch in "ce":
-        advanced = _step_case_keyword(line, i, out, stack)
-        if advanced:
-            return advanced
+        return _step_case_keyword(line, i, out, stack) or _open_dollar_form(line, i, out, stack)
     return _open_dollar_form(line, i, out, stack)
 
 
 def _step_command(line: str, i: int, out: list[str], stack: list[str]) -> int:
     """Consume one character of unquoted shell text or a substitution body."""
+    return _step_lead(line, i, out, stack) or _step_plain(line, i, out, stack)
+
+
+def _step_plain(line: str, i: int, out: list[str], stack: list[str]) -> int:
+    """Consume one plain character of shell text; open or close the mode it starts."""
     ch = line[i]
-    advanced = _step_lead(line, i, out, stack)
-    if advanced:
-        return advanced
     if ch == "`":
         if stack and stack[-1] == _MODE_TICK:
             stack.pop()
@@ -278,6 +290,9 @@ def _step_arith(line: str, i: int, out: list[str], stack: list[str]) -> int:
     A bare `(` opens `_MODE_ARITH_GROUP`, so `<<` in `(( f |= (1 << n) ))` stays a shift.
     A `#` right after the `))` of a `((...))` command is a comment. After the
     `))` of `$((...))` it is part of the word.
+
+    Returns:
+        The index of the next character to read.
     """
     if stack[-1] == _MODE_ARITH_GROUP:
         if line[i] == ")":
@@ -302,6 +317,9 @@ def _step_param(line: str, i: int, out: list[str], stack: list[str]) -> int:
 
     Parentheses and `#` are pattern text here, not substitutions or comments.
     Quotes, backticks, and `$( )` nest as usual.
+
+    Returns:
+        The index of the next character to read.
     """
     ch = line[i]
     if ch == "}":
@@ -328,6 +346,9 @@ def _step_dq_param(line: str, i: int, out: list[str], stack: list[str]) -> int:
     The text is quoted, so it is blanked. A `"` opens a nested double quote, and
     a `'` is a literal character. `$( )`, `$(( ))`, backticks, and a nested `${`
     nest as usual.
+
+    Returns:
+        The index of the next character to read.
     """
     ch = line[i]
     if ch == "}":
@@ -370,6 +391,9 @@ def _lex_line(line: str, stack: list[str], pending: deque[Heredoc]) -> str:
     Here-document openers are recognised in shell text, at top level or inside
     `$( )` and backticks, so `x=$(cat <<EOF` is seen. A `<<` inside quotes or
     inside arithmetic (`$((1<<n))`) is left alone.
+
+    Returns:
+        The scrubbed text of the line.
     """
     out: list[str] = []
     i = 0
@@ -395,6 +419,9 @@ def scrub_bash_line(line: str) -> str:
     string or closing one, and it cannot tell which. It returns the raw line
     then, so code after a closing quote is never hidden. Use `scrub_bash_lines`
     to scrub a whole file with state carried across lines.
+
+    Returns:
+        The scrubbed line, or the raw line when a quote or substitution is still open.
     """
     stack: list[str] = []
     text = _lex_line(line, stack, deque())
@@ -431,6 +458,9 @@ def scrub_bash_lines(lines: Sequence[str]) -> list[str]:
     here-document delimiters, `${...}` bodies (nested quotes inside double
     quotes), `\\"` in a backtick body in double quotes, backtick bodies, grouped
     arithmetic (`(1 << n)`), and `case` patterns inside a substitution or group.
+
+    Returns:
+        The scrubbed lines, one entry per input line.
     """
     result: list[str] = []
     stack: list[str] = []
@@ -457,7 +487,7 @@ def scrub_bash_lines(lines: Sequence[str]) -> list[str]:
         if pending:
             queue.extend(pending)
             active = queue.popleft()
-            body_from = index + 1 if body_from is None else body_from
+            body_from = body_from if body_from is not None else index + 1
     if stack or active is not None:
         marks = [m for m in (quote_from, body_from) if m is not None]
         start = min(marks) if marks else 0

@@ -2,7 +2,8 @@
 
 CWE-829 applies because npm package lifecycle scripts execute third-party code.
 The install step must use reviewed versions without access to credentials. The
-workflow has three CLI legs (Codex, Claude hook discovery, Pi). None runs in an
+workflow has seven CLI legs (Codex, Claude hook discovery, Pi, Copilot, Claude plugin
+discovery, Hermes, Grok). None runs in an
 environment or reads a secret, because the Claude and Copilot prompt legs were
 deleted with their agent-* environments. This file covers the environment and
 install pins; credential scope and gate wiring live in the

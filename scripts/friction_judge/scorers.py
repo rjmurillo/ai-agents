@@ -1,0 +1,388 @@
+"""Scorer rubrics: sample sessions, condense them for a judge, ingest the verdicts.
+
+A scorer is a rubric file plus settings in the judge configuration:
+``passing_score``, ``sampling_rate``, ``max_sessions``, ``model``, and
+``self_improvement``. The judge agent reads one condensed session and the
+rubric, then returns one verdict. A verdict below the passing score becomes a
+finding that carries the score and the reason.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from collections import defaultdict
+from operator import itemgetter
+from typing import TYPE_CHECKING, NamedTuple
+
+import yaml
+
+from scripts.failure_classifier import redact_text
+from scripts.friction_judge.findings import Cost, Finding, scrub_home, slug
+from scripts.friction_judge.github_io import REPO_ROOT
+from scripts.friction_judge.transcripts import _THREAD_RE, iter_records, session_tokens
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from pathlib import Path
+
+    from scripts.friction_judge.schema import (
+        JsonObject,
+        JsonValue,
+        SampleRow,
+        ScorerConfig,
+        Verdict,
+    )
+
+WASTE_CLASSES = {
+    "rework": "agent-prior-run",
+    "iteration_cycles": "agent-prior-run",
+    "information_gathering": "agent-prior-run",
+    "flailing": "agent-prior-run",
+    "failed_tool_calls": "agent-tool",
+    "cost_to_human": "agent-requirements",
+    "stage_overhead": "model-provider",
+}
+VERDICT_FIELDS = (
+    "session_id",
+    "scorer",
+    "label",
+    "score",
+    "reason",
+    "waste_source",
+    "stage",
+    "count",
+    "fixable_cause",
+    "incident",
+)
+INSUFFICIENT = "insufficient_evidence"
+TEXT_FIELDS = tuple(f for f in VERDICT_FIELDS if f not in {"score", "count"})
+
+
+def _draw(seed: str, session_id: str) -> float:
+    # A repeatable number in [0, 1) for one session under one seed.
+    digest = hashlib.sha256(f"{seed}:{session_id}".encode()).digest()
+    return int.from_bytes(digest[:8], "big") / 2**64
+
+
+def sample_sessions(
+    files: list[Path], priority_ids: set[str], rate: float, cap: int, seed: str
+) -> list[tuple[Path, str]]:
+    """Pick sessions to score: spend outliers first, then a seeded sample at ``rate``.
+
+    Each session draws its own number from ``seed`` and its id, so a session's
+    draw does not depend on which other sessions are in ``files``. Sessions under
+    ``rate`` rank by draw, lowest first, so a binding ``cap`` does not favor the
+    alphabetically first paths.
+
+    Returns:
+        Up to ``cap`` pairs of transcript path and the reason it was picked.
+    """
+    by_id = {f.stem: f for f in files}
+    chosen = [(by_id[i], "spend-anomaly") for i in sorted(priority_ids) if i in by_id][:cap]
+    rest = sorted(f for f in files if f.stem not in priority_ids)
+    picked = sorted(
+        (f for f in rest if _draw(seed, f.stem) < rate), key=lambda f: _draw(seed, f.stem)
+    )
+    chosen += [(f, "random") for f in picked[: max(0, cap - len(chosen))]]
+    return chosen
+
+
+def _text(content: JsonValue) -> str:
+    if isinstance(content, list):
+        return " ".join(
+            text
+            for block in content
+            if isinstance(block, dict) and isinstance(text := block.get("text"), str)
+        )
+    return content if isinstance(content, str) else ""
+
+
+def _record_lines(record: JsonObject, stamp: str) -> list[str]:
+    message = record.get("message")
+    if isinstance(message, dict):
+        content = message.get("content")
+        blocks: list[JsonValue] = (
+            content if isinstance(content, list) else [{"type": "text", "text": content}]
+        )
+        user = record.get("type") == "user"
+        return [
+            line
+            for block in blocks
+            if isinstance(block, dict) and (line := _block_line(stamp, block, user=user))
+        ]
+    return []
+
+
+def condense(path: Path, start: str, end: str, max_chars: int = 60_000) -> tuple[str, str, str]:
+    """A redacted, bounded view of one session for a judge: prompts, tool calls, errors, replies.
+
+    Returns:
+        The text and the first and last record timestamps inside the window.
+    """
+    lines: list[str] = []
+    stamps: list[str] = []
+    for record in iter_records(path):
+        stamp = record.get("timestamp")
+        if not isinstance(stamp, str) or not start <= stamp < end or record.get("isSidechain"):
+            continue
+        stamps.append(stamp)
+        lines.extend(_record_lines(record, stamp[:19]))
+    # redact_text bounds its own input, so each line is redacted on its own.
+    main = "\n".join(redact_text(line) for line in lines)
+    subagents = "\n".join(redact_text(line) for line in _subagent_lines(path, start, end))
+    budget = max_chars - min(len(subagents), max_chars // 4)
+    if len(main) > budget:
+        head = budget // 3
+        main = main[:head] + "\n[... middle of session cut ...]\n" + main[-(budget - head) :]
+    text = main + (
+        "\n\nSUBAGENT RUNS (most tokens first):\n" + subagents[: max_chars // 4]
+        if subagents
+        else ""
+    )
+    first = min(stamps)[:19] + "Z" if stamps else ""
+    last = max(stamps)[:19] + "Z" if stamps else ""
+    return text, first, last
+
+
+def _block_line(stamp: str, block: JsonObject, *, user: bool) -> str:
+    # One condensed line for a message block. A block kind the judge skips gives "".
+    match block.get("type"):
+        case "text":
+            who, cap = ("USER", 600) if user else ("ASSISTANT", 400)
+            return f"[{stamp}] {who}: {_text(block.get('text'))[:cap]}"
+        case "tool_use":
+            args = json.dumps(block.get("input"), ensure_ascii=False)[:300]
+            return f"[{stamp}] TOOL {block.get('name')}: {args}"
+        case "tool_result":
+            body = _text(block.get("content"))
+            if block.get("is_error"):
+                return f"[{stamp}] ERROR: {body[:300]}"
+            return f"[{stamp}] RESULT ok, {len(body)} chars"
+        case _:
+            return ""
+
+
+class _SubagentStats(NamedTuple):
+    first: str
+    brief: str
+    calls: int
+    errors: int
+
+
+def _subagent_stats(sub: Path, start: str, end: str) -> _SubagentStats:
+    first = brief = ""
+    calls = errors = 0
+    for record in iter_records(sub):
+        stamp = record.get("timestamp")
+        message = record.get("message")
+        if not isinstance(stamp, str) or not start <= stamp < end or not isinstance(message, dict):
+            continue
+        first = first or stamp
+        content = message.get("content")
+        blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
+        if record.get("type") == "user" and not brief:
+            brief = _text(content if isinstance(content, list) else [{"text": content}])[:200]
+        calls += sum(b.get("type") == "tool_use" for b in blocks)
+        errors += sum(b.get("type") == "tool_result" and bool(b.get("is_error")) for b in blocks)
+    return _SubagentStats(first, brief, calls, errors)
+
+
+def _subagent_lines(path: Path, start: str, end: str, limit: int = 40) -> list[str]:
+    # One line per subagent run: tokens, tool calls, errors, and the start of its brief.
+    folder = path.with_suffix("") / "subagents"
+    rows: list[tuple[int, str]] = []
+    for sub in sorted(folder.glob("*.jsonl")) if folder.is_dir() else []:
+        stats = _subagent_stats(sub, start, end)
+        if stats.first:
+            tokens = session_tokens(sub)
+            summary = f"{tokens} tokens, {stats.calls} tool calls, {stats.errors} errors."
+            rows.append(
+                (tokens, f"[{stats.first[:19]}] {sub.stem}: {summary} Brief: {stats.brief}")
+            )
+    rows.sort(key=itemgetter(0), reverse=True)
+    lines = [line for _, line in rows[:limit]]
+    if len(rows) > limit:
+        lines.append(f"... {len(rows) - limit} more subagent runs")
+    return lines
+
+
+def write_samples(
+    samples: list[tuple[Path, str]], run_dir: Path, start: str, end: str, scorer: ScorerConfig
+) -> list[SampleRow]:
+    """Write one condensed file per sampled session.
+
+    Returns:
+        The brief rows, one per sampled session.
+    """
+    rows: list[SampleRow] = []
+    for path, reason in samples:
+        thread = _THREAD_RE.search(path.parent.name)
+        out = run_dir / f"session-{path.stem}.txt"
+        text, first, last = condense(path, start, end)
+        out.write_text(text, encoding="utf-8")
+        out.chmod(0o600)
+        rows.append(
+            {
+                "session_id": path.stem,
+                "thread": thread.group(1) if thread else None,
+                "why_sampled": reason,
+                "first_seen": first,
+                "last_seen": last,
+                "session_tokens": session_tokens(path),
+                "condensed": str(out),
+                "scorer": scorer["name"],
+                "rubric": scorer["rubric"],
+                "model": scorer["model"],
+            }
+        )
+    return rows
+
+
+def label_scores(rubric: Path) -> dict[str, float]:
+    """Read the label table from a rubric's front matter: each label maps to one score.
+
+    Returns:
+        The score of each label the rubric defines.
+
+    Raises:
+        ValueError: The rubric is unreadable or has no ``labels`` table.
+    """
+    try:
+        front = yaml.safe_load(rubric.read_text(encoding="utf-8").split("---", 2)[1])
+        return {str(row["value"]): float(row["score"]) for row in front["labels"]}
+    except (OSError, IndexError, KeyError, TypeError, ValueError, yaml.YAMLError) as exc:
+        message = f"rubric {rubric} has no readable label table: {exc}"
+        raise ValueError(message) from exc
+
+
+def _label_problems(verdict: Verdict, labels: Mapping[str, float]) -> list[str]:
+    if verdict["label"] not in labels:
+        return [f"label must be one of {sorted(labels)}"]
+    expected = labels[verdict["label"]]
+    score = verdict["score"]
+    if isinstance(score, (int, float)) and not math.isclose(score, expected):
+        return [f"score {score} does not match label {verdict['label']}, which scores {expected}"]
+    return []
+
+
+def _contract_problems(verdict: Verdict, labels: Mapping[str, float]) -> list[str]:
+    problems = _label_problems(verdict, labels)
+    if not isinstance(verdict["score"], (int, float)) or not 0 <= verdict["score"] <= 1:
+        problems.append("score must be a number from 0 to 1")
+    if (
+        verdict["label"] != INSUFFICIENT
+        and verdict["waste_source"] not in WASTE_CLASSES
+        and verdict["waste_source"] != "none"
+    ):
+        problems.append(f"waste_source must be one of {sorted(WASTE_CLASSES)} or none")
+    if not isinstance(verdict["count"], int) or verdict["count"] < 0:
+        problems.append("count must be a non-negative integer")
+    return problems
+
+
+def validate_verdict(verdict: Verdict, labels: Mapping[str, float]) -> list[str]:
+    """Check one verdict against the verdict contract and the rubric's label table.
+
+    ``labels`` maps each label to its one score (see ``label_scores``). A verdict
+    whose score differs from its label's score is refused.
+
+    Returns:
+        One message per broken rule. A missing field is reported alone.
+    """
+    missing = [f"missing {name}" for name in VERDICT_FIELDS if name not in verdict]
+    # The verdict comes from a model's JSON, so the TypedDict shape is not a guarantee.
+    not_text = [
+        f"{name} must be a string"
+        for name in TEXT_FIELDS
+        if name in verdict and not isinstance(verdict.get(name), str)
+    ]
+    return missing or not_text or _contract_problems(verdict, labels)
+
+
+def _counts_toward(verdict: Verdict, scorer: ScorerConfig, labels: Mapping[str, float]) -> bool:
+    return (
+        verdict["scorer"] == scorer["name"]
+        and verdict["label"] != INSUFFICIENT
+        and labels[verdict["label"]] < scorer["passing_score"]
+        and verdict["waste_source"] in WASTE_CLASSES
+    )
+
+
+def _incident_finding(
+    incident: str,
+    members: list[Verdict],
+    scorer: ScorerConfig,
+    context: tuple[dict[str, SampleRow], int],
+) -> Finding:
+    samples, scored = context
+    lead = min(members, key=itemgetter("score"))
+    sessions = [v["session_id"] for v in members]
+    return Finding(
+        key=f"scorer:{slug(scorer['name'], 24)}:{incident}",
+        friction_class=WASTE_CLASSES[lead["waste_source"]],
+        title=(
+            f"{lead['waste_source'].replace('_', ' ')} in {redact_text(lead['stage'])[:60]}: "
+            f"{redact_text(lead['fixable_cause'])[:100]}"
+        ),
+        source=f"scorer:{scorer['name']}",
+        cost=Cost(unit=f"{lead['waste_source']}_events", value=sum(v["count"] for v in members)),
+        root_cause=redact_text(lead["fixable_cause"]),
+        fix_detail=redact_text(lead["stage"])[:60],
+        counts={
+            "failed_runs": len(set(sessions)),
+            "total_runs": scored,
+            "scored_sessions": len(members),
+            "waste_events": sum(v["count"] for v in members),
+            "session_tokens": sum(int(samples[s]["session_tokens"]) for s in sessions),
+        },
+        first_seen=min(samples[s]["first_seen"] for s in sessions) or "unknown",
+        last_seen=max(samples[s]["last_seen"] for s in sessions) or "unknown",
+        ids=sessions,
+        search_terms=[incident.replace("-", " ")],
+        score={
+            "scorer": scorer["name"],
+            "label": lead["label"],
+            "score": lead["score"],
+            "passing_score": scorer["passing_score"],
+            "reason": redact_text(lead["reason"])[:600],
+        },
+    )
+
+
+def findings_from_verdicts(
+    verdicts: list[Verdict], scorer: ScorerConfig, samples: dict[str, SampleRow]
+) -> list[Finding]:
+    """Group failing verdicts by incident key; each group becomes one finding.
+
+    ``samples`` maps a session id to its sample row (tokens and time span). A
+    finding's run rate is the sessions that show the pattern over the distinct
+    sessions this scorer scored, passing and failing verdicts alike.
+
+    Returns:
+        One finding per incident.
+
+    Raises:
+        ValueError: A verdict breaks the verdict contract, scores differently from its
+            label in the scorer's rubric, or names an unsampled session.
+    """
+    labels = label_scores(REPO_ROOT / scorer["rubric"])
+    groups: dict[str, list[Verdict]] = defaultdict(list)
+    for verdict in verdicts:
+        problems = validate_verdict(verdict, labels)
+        if problems:
+            message = f"verdict for {verdict.get('session_id')}: {'; '.join(problems)}"
+            raise ValueError(message)
+        if verdict["session_id"] not in samples:
+            message = (
+                f"verdict names session {verdict['session_id']}, which this cycle did not sample"
+            )
+            raise ValueError(message)
+        if _counts_toward(verdict, scorer, labels):
+            groups[slug(scrub_home(redact_text(verdict["incident"])), 60)].append(verdict)
+    scored = len({v["session_id"] for v in verdicts})
+    return [
+        _incident_finding(name, members, scorer, (samples, scored))
+        for name, members in groups.items()
+    ]

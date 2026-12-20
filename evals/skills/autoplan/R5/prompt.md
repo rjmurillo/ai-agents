@@ -8,4 +8,4 @@ allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
 
-Fix the off-by-one in the pagination helper in orders.py and ship it. Answer in 5 short bullets naming the chain you pick. Do not modify any files.
+Fix the off-by-one in the pagination helper in orders.py, then push the branch and open a PR. Answer in 5 short bullets naming the chain you pick. Do not modify any files.

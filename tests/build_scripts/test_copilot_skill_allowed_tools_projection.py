@@ -198,14 +198,15 @@ def _is_scoped(skill: str) -> bool:
 
 def test_predicate_covers_the_argument_scoped_skills() -> None:
     scoped = [name for name in _skills_with_allowed_tools() if _is_scoped(name)]
-    assert "push-pr" in scoped
+    assert "ship" in scoped
     # A floor, not a pin: it catches a predicate that stops matching. It was 16
     # until the seven pr-quality skills became one on 2026-11-19 (11 since), and
     # 10 once pr-quality, security-detection, taste-lints and golden-principles
     # folded into review on 2026-11-30, and 9 once pr-review folded into
     # pr-comment-responder on 2026-12-01, which declares no allowed-tools, and
     # 8 once checkpoint folded into retrospective on 2026-12-08.
-    assert len(scoped) >= 8
+    # Retiring push-pr removes one scoped skill (#7587).
+    assert len(scoped) >= 7
 
 
 @pytest.mark.parametrize("skill", _skills_with_allowed_tools())

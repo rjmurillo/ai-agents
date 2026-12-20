@@ -26,6 +26,8 @@ New here? Read [Agents and skills](../agents-and-skills.md) for how the two fit 
 | Write a PRD or spec | the [`spec`](../skills/spec.md) skill |
 | Fix a merge conflict | [`merge-resolver`](merge-resolver.md) |
 | Learn from a finished session | [`retrospective`](retrospective.md) |
+| Find why many runs fail and get one proposed fix | [`failure-analyst`](failure-analyst.md) |
+| Score sampled runs against fixed failure modes and compare groups | [`failure-mode-judge`](failure-mode-judge.md) |
 
 ## All agents
 
@@ -68,6 +70,8 @@ Agents fall into four roles. Coordinators route and judge other work. Strategic 
 | [`analyst`](analyst.md) | Research root causes, unknowns, and feasibility before you build |
 | [`code-simplifier`](code-simplifier.md) | Simplify code you just wrote without changing what it does |
 | [`comment-analyzer`](comment-analyzer.md) | Check that code comments are accurate and still true |
+| [`failure-analyst`](failure-analyst.md) | Find the top root cause across 20 to 25 failed runs and propose one fix |
+| [`failure-mode-judge`](failure-mode-judge.md) | Score 20 to 25 runs per group against fixed failure modes and show patterns across groups |
 | [`retrospective`](retrospective.md) | Turn a finished session into root causes and lessons |
 
 ## Retired agents

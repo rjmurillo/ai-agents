@@ -1,7 +1,7 @@
 ---
 id: ADR-127
 status: accepted
-date: 2026-11-25
+date: 2026-12-12
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -69,7 +69,9 @@ Decisions 2 to 6 and 8 bind `driver` skills.
 
 A driver is an ordered list of phases. Each phase names one script call.
 The driver states its call budget for one clean pass.
-The driver is at most 12 KiB, the existing warning line at `scripts/validation/skill_size.py:72`.
+The driver's skill-owned bytes are at most 12 KiB (12,288 B), the value of `SKILL_BYTE_WARNING` at `scripts/validation/skill_size.py:72`.
+Skill-owned bytes exclude expanded shared partials. The rendered `SKILL.md` has its own, higher ceiling.
+Amendment 2026-12-12 defines both measures.
 Detail lives in `references/`. The model reads a reference only when a phase or a STOP sends it there.
 
 ### 3. Scripts own the fixed steps
@@ -194,6 +196,7 @@ The prompt surface is the rendered `SKILL.md` plus every `references/*.md` besid
    A base is unstable when it passes some runs and fails others, or has fewer than three scored runs.
    Each scenario of either kind must pass every scored run on the after side. Otherwise the change does not merge.
    The runner does not compute this floor. The decision 9 check recomputes it from the after results.
+   Off the security tier, ADR-057 Amendments 2026-12-08 (agents) and 2026-12-12 (skills, `../analysis/ADR-057-amendment-2026-12-12-noise-aware-skill-regression.md`) make this item a report-only note.
 8. **Scenario commit.** Scenarios land in their own commit, before any template edit.
    The author runs the scenarios against `origin/main` first. A scenario with an unstable base is rewritten or removed before the freeze.
    That base run's output is committed with the scenario commit.
@@ -217,7 +220,7 @@ Each driver skill has these tests under `tests/skills/<name>/`:
 - every STOP anchor resolves to a real heading;
 - every script the driver names exists, and `allowed-tools` names no other script;
 - every declared `STOP:` reason has a row in the driver's table, and no row lacks a reason;
-- the driver is within its byte budget;
+- the driver is within its byte budget, measured as Amendment 2026-12-12 defines;
 - the phase list makes no more calls than the stated budget;
 - each script's last stdout line is `NEXT:` or `STOP:` on every tested path, and it agrees with the exit code;
 - `--output-format json` emits a valid ADR-103 envelope with the same keys and exit code;
@@ -314,6 +317,27 @@ Decision 9 says: "A change gets at most three first runs. After the third, the o
 3. **Fail closed.** A malformed file, a repeated JSON key, an unknown or missing field, a bad date or `decision_id`, a `tree_key` that is not the head tree, a `pass` that is not the deciding pass, an `aggregate_sha256` that the deciding pass does not record, two added entries for the head tree, or an entry added with fewer than three first passes is a finding. A deleted record or a changed merge-base entry is a finding. The gate reads the record only for a gated skill, as it does the stored aggregates.
 4. **Append-only.** Entries at the merge base are history. The gate judges only entries the branch adds, so a merged record does not fail the next change to the same skill. Each entry binds one tree key, so it cannot approve a later tree. The cap counts passes the branch adds, so a new branch starts a new count. That limit existed before this amendment.
 5. **Limit.** Git identity cannot prove a human wrote the record (universal rule 8). The gate does not prove human authorship. The record is an audit trail, not an authorization. It is valid only with an owner decision cited in the PR body, and reviewers check that citation. `.github/CODEOWNERS` routes the file to the owner, which helps only where branch protection requires code owner review. The gate checks the head commit against the merge base, not the merged result. The gate-code change goes in its own PR, because a gated change may not also change the modules the check imports (`JUDGE_PATHS`).
+
+## Amendment 2026-12-12
+
+Decision 2 capped the driver at 12 KiB but did not say what the cap measures. Read as the rendered `SKILL.md`, the cap cannot be met by `ship`, the only driver measured so far. The owner ruled in owner decision D18, Option C, on 2026-12-12 (issue #7581): the 12 KiB (12,288 B) cap excludes shared partials. The debate is `.project-toolkit/critique/ADR-127-debate-log-8.md`.
+
+The evidence is the `ship` pilot (issue #7586, branch `refactor/adr-127-ship-driver-v2`, commit `b532302996`, 2026-12-12). The build renderer `render` in `build/scripts/skill_template_grammar.py` produced these numbers:
+
+- The rendered `src/claude/skills/ship/SKILL.md` is 18,551 B.
+- Four shared partials expand into it: `claude-model-patches` (4,731 B source, restored in PR #8107), `always-on-preamble` (2,985 B, added in PR #7906 on 2026-11-29, after this record merged), `boil-the-lake` (614 B, added in PR #7995 on 2026-12-03), and `completion-tail-audit` (183 B). The source files total 8,513 B. The renderer drops their `{{! }}` comment lines, so they add 8,038 B to the rendered file.
+- The template `templates/skills/ship.SKILL.md.tmpl` is 10,613 B. Without its four partial tag lines it renders to 10,513 B. 10,513 B plus 8,038 B is 18,551 B.
+- The part of the driver that is not prose is 4,121 B: frontmatter 924 B, six ADR-121 locator blocks 2,036 B, and the STOP table (a header, a separator, and 11 rows) 1,161 B.
+- So the shared partials and that skeleton take 12,159 B of the 12,288 B cap. That leaves 129 B for every phase's prose. Partials the driver does not own fill most of the cap, and they grow on their own schedule.
+
+1. **Shared partial.** A shared partial is a file under `templates/skills/partials/` that the templates of at least two skills (`templates/skills/*.SKILL.md.tmpl`) include by a direct `{{> slug}}` tag. A partial that only one skill's template includes is not shared. Its bytes count as skill-owned. An include from an agent template under `templates/agents/` does not count.
+2. **Skill-owned bytes.** Take the driver's template. Remove each line that holds a standalone tag for a shared partial, with its line ending. A standalone tag is one that `_PARTIAL_TAG_RE` and `_is_standalone` in `build/scripts/skill_template_grammar.py` accept. Write the result to a temporary file and render it with `render` from the same module, against `templates/skills/partials/`. The UTF-8 byte length of the output is the skill-owned bytes. A single-use partial still expands and counts. A template comment still drops, as it does in the shipped file. A template with no shared partial has skill-owned bytes equal to its rendered bytes. A repository-local driver with no template measures its whole `SKILL.md`. On `b532302996` the `ship` driver has 10,513 skill-owned bytes.
+3. **The cap.** Skill-owned bytes are at most the value of `SKILL_BYTE_WARNING` (12,288 B) in `scripts/validation/skill_size.py`.
+4. **The rendered ceiling.** Each rendered host file of the driver, `src/claude/skills/<name>/SKILL.md` and `src/copilot-cli/skills/<name>/SKILL.md`, is at most the value of `SKILL_BYTE_TARGET` (20,480 B) in the same module. On `b532302996` the two `ship` files are 18,551 B and 18,669 B, so 1,929 B and 1,811 B of headroom. The ceiling bounds what the exclusion lets through: a shared partial that grows, or prose moved into a new shared partial, still counts against it. A change to `SKILL_BYTE_TARGET` moves this ceiling, so it needs an amendment to this record.
+5. **No escape, no duplication, no nesting.** A driver's frontmatter declares no `size-exception`. The driver's template names each partial at most once. A partial the driver includes includes no other partial. No partial under `templates/skills/partials/` includes another on `bf608a7ba5` (2026-12-12), so nesting has no rule yet. A driver that needs one amends this record first.
+6. **The decision 8 test.** The byte-budget test under `tests/skills/<name>/` asserts items 3, 4, and 5. It imports `SKILL_BYTE_WARNING` and `SKILL_BYTE_TARGET` from `scripts/validation/skill_size.py` and copies no number. It finds partial tags with the grammar module's own `_PARTIAL_TAG_RE` and `_is_standalone`, not a copy. It reads the shared set from the templates on disk. So a partial that loses its second user becomes skill-owned in the next run, which can fail a driver that the change did not touch. The change that removes the second user fixes the driver or keeps the user. The first such test lands with the `ship` driver (issue #7586). Until a driver has it, review enforces items 3 to 5.
+7. **What does not change.** `skill_size.py` scans `.claude/skills` and `src/copilot-cli/skills` (`_SKILL_TREE_PREFIXES`). It does not scan `src/claude/skills`. It still warns above 12,288 B and fails above `SKILL_BYTE_LIMIT` (24,576 B) on each whole file it scans, so the Copilot mirror of `ship` still prints the warning. The warning is advisory and measures a different quantity with the same number. Decision 7 is unchanged: the prompt surface is still the rendered `SKILL.md` plus its references, partial text included. This amendment changes no script. The decision 8 test, not a validator, enforces items 3 to 5.
+8. **Residual.** An author can move prose into a new partial and include it from a second skill to take it out of the cap. The rendered ceiling bounds that, and only review catches the move. A driver with few shared partials can hold more than 12,288 B of partial text under the ceiling. Shared-partial growth now pushes every driver toward the ceiling, not toward the cap. That pressure lands on the partial's author, who already measures with `scripts/validation/instruction_bytes.py`.
 
 ## Prior Art Investigation
 

@@ -46,13 +46,13 @@ Apply the focus areas below when the diff stages an ADR (an `ADR-*.md` file) or 
 
 ## Reference Material
 
-Ground findings in the project's decision artifacts. All paths are under `.claude/` and ship with vendored installs:
+Ground findings in the project's decision artifacts. All paths are under `.claude/` and ship with vendored installs. A file named with its skill is in that skill; skip it when that skill is not installed:
 
 - `decision-critic` skill: stress-tests reasoning before commitment by surfacing hidden assumptions, verifying claims, and generating adversarial perspectives. Invoke when an ADR or design review is staged.
 - `pre-mortem` skill: prospective hindsight. Imagine the decision has failed, then work backward to the causes. Invoke when the change commits to a path that is expensive to reverse.
-- `.claude/skills/decision-critic/references/critical-thinking-survivorship-bias.md`: the survivorship-bias reference. Use it to check that a decision citing success evidence has also examined the failures that used the same approach but are not visible.
-- `.claude/skills/decision-critic/references/decision-pre-committed-metrics.md`: the pre-committed-metrics reference. Use it when the diff stages acceptance criteria, an eval target, or a success metric. Check that the threshold and its consequence are written down before the work, not read off whatever number looks good after.
-- `.claude/skills/decision-critic/references/mental-models-galls-law.md`: the Gall's Law reference. A complex system that works evolved from a simple system that worked. Use it when a decision proposes a new system or major redesign: check that it starts from a working simple version and evolves, rather than a big-bang cutover designed from scratch.
+- The `decision-critic` skill's `references/critical-thinking-survivorship-bias.md`: the survivorship-bias reference. Use it to check that a decision citing success evidence has also examined the failures that used the same approach but are not visible.
+- The `decision-critic` skill's `references/decision-pre-committed-metrics.md`: the pre-committed-metrics reference. Use it when the diff stages acceptance criteria, an eval target, or a success metric. Check that the threshold and its consequence are written down before the work, not read off whatever number looks good after.
+- The `decision-critic` skill's `references/mental-models-galls-law.md`: the Gall's Law reference. A complex system that works evolved from a simple system that worked. Use it when a decision proposes a new system or major redesign: check that it starts from a working simple version and evolves, rather than a big-bang cutover designed from scratch.
 
 ## Analysis Focus Areas
 

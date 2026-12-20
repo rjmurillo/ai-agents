@@ -18,11 +18,19 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CLAUDE_AGENTS = REPO_ROOT / "src" / "claude" / "agents"
 CODEX_AGENTS = REPO_ROOT / "src" / "codex" / "agents"
-NOT_SHIPPED = ["analyst", "code-reviewer", "comment-analyzer", "security"]
+NOT_SHIPPED = [
+    "analyst",
+    "code-reviewer",
+    "comment-analyzer",
+    "failure-analyst",
+    "failure-mode-judge",
+    "security",
+]
 PARAGRAPH = (
     "\n\n## Agents not installed on this host\n\n"
     "These agents are not installed on this host: "
-    "`analyst`, `code-reviewer`, `comment-analyzer`, `security`. "
+    "`analyst`, `code-reviewer`, `comment-analyzer`, `failure-analyst`, "
+    "`failure-mode-judge`, `security`. "
     "When a step above hands work to one of them, do that step yourself "
     "in this session and say that you did. "
     "A step you do yourself is a self-review, not an independent review, so report it as one. "

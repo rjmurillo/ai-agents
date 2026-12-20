@@ -109,7 +109,7 @@ REQ-11. Served-model check. Read the model of every assistant message from the t
 REQ-12. Failure classes. Each task run gets one ADR-057 class (see Failure classes). The report prints class counts per arm.
 REQ-13. Controls. Each window holds an A/A check and a known-bad arm (see Controls).
 REQ-14. Isolation. The test container has no network. A scan of every shell command in every transcript looks for fetches of the fix (clone, fetch, download, URL, `gh` calls). A run with a match is invalid.
-REQ-15. Entry conditions. A pre-check tests availability and activation before registration closes. A failed pre-check makes the evaluation a measurement with no verdict.
+REQ-15. Check availability before registration closes. If availability fails, report measurements without a verdict. Record activation on the gate runs for diagnosis only.
 REQ-16. Slices. One held-out slice decides the verdict. The two used slices are diagnostics.
 REQ-17. Counter-metric. Until a review and PR counter-metric runs, the report's first paragraph states that a pass covers bug-fix tasks only.
 REQ-18. Harness. The runner lives in the repository, in Python, in the existing eval structure, and reuses the parts named in Integrations.
@@ -118,12 +118,12 @@ REQ-20. Spend. The registration states task runs and estimated dollars. The repo
 
 ## Decision table
 
-Every threshold is "provisional default, owner sets" unless a row says otherwise. Precedence: validity, entry conditions, grid. Each result lands in one row.
+Every threshold is "provisional default, owner sets" unless a row says otherwise. Check validity first, then availability, then the grid. Each result lands in one row.
 
 | Step | Test | Result |
 |---|---|---|
 | 1 | After allowed reruns, invalid task runs exceed the invalid-run cap; or the REQ-10 two-way check reaches different cells; or the A/A check fails twice; or either known-bad control fails to show its expected failure | Inconclusive. No verdict. Cap: not set, owner sets. |
-| 2 | An entry condition fails, or activation on the gate runs is below its threshold | Measurement only. The report may print R and the grid cell it would fall in. No verdict. |
+| 2 | The availability check fails | Measurement only. The report may print R and the grid cell it would fall in. No verdict. |
 | 3 | Otherwise | The grid cell |
 
 Pass-rate outcome, from the run ranges of `r` runs:
@@ -203,18 +203,25 @@ A control failure means no verdict from that window.
 
 ## Entry conditions
 
-Both are measured before registration closes. The decision table also needs activation on the gate runs themselves.
+The owner decision D8 B2 (2026-12-06) supersedes the original PRD's activation requirement for this gate.
+The [H1 registration](../../evals/reports/swe-bench-paired-ab-h1-2026-12-06/registration.md) and
+[H2 registration](../../evals/reports/swe-bench-paired-ab-h2-2026-12-09/registration.md) both apply this rule.
+Step 2 checks availability alone. Once validity and availability checks pass, the grid uses pass rate and R even when no skill starts.
+H2 defines availability for its lean arm in D14. The table below describes the full toolkit.
 
 | Condition | Test | Last measured |
 |---|---|---|
 | Availability: every shipped skill has a description in the listing | Compare the shipped skill-name set of the candidate tree with the toolkit entries in the `skill_listing` attachment. Every shipped skill must appear exactly once with a non-empty description. Missing entries, duplicates, or name-only entries fail. Record client version, context window, and candidate tree hash. | 67 of 104 at `26bcb3c068` (2026-11-29). Not measured at `df26bfb752` (2026-11-29). |
-| Activation: the model starts a skill on a plain task prompt | Share of toolkit-arm runs, served only by the requested model, with a model-started `Skill` call before the first edit. Provisional default, owner sets: at least 80 percent. Pre-check run count: not set. | 0 of 330 Sonnet-only runs (2026-11-28). The other model called a skill in 51 of 54 runs (2026-11-28). Those do not count. |
 
 The catalog spec owns availability. It states "a description for every shipped skill". (`.project-toolkit/specs/SPEC-skill-catalog-listing-caps.md:118`)
 It asks the catalog thread to "report ListingChars per tree". (`.project-toolkit/specs/SPEC-skill-catalog-listing-caps.md:139`)
 REQ-6 of the catalog spec asks for the measured Claude Code budget per context window.
-The activation spec owns activation. This spec restates neither.
-When a condition fails, the evaluation may run as a measurement. The report prints R and the cell it would fall in, and states "no verdict".
+
+### Activation as a diagnostic
+
+For plain task prompts, report the share of toolkit-arm task runs in which the model starts a `Skill` call before the first edit.
+Count only runs served entirely by the requested model. The target in the activation spec does not affect this verdict.
+On 2026-11-28, Sonnet started a skill in 0 of 330 Sonnet-only runs. Another model started a skill in 51 of 54 runs. Exclude those runs from the Sonnet share.
 
 ## Slices
 
@@ -283,7 +290,7 @@ The verdict report lives in `evals/reports/`. Contents:
 2. Method block: harness, model, effort, client version, plugin tree SHA, registration commit with SHA-256 and ISO date, slices, `r`, base commit, window, arms.
 3. Per-arm, per-run table: resolved, pass rate, median tokens per task, four token parts, dollars, class counts, invalid count.
 4. Median and range per arm, R, the grid cell, and every discordant pair.
-5. Control results and entry condition results, with the activation share.
+5. Control results, the availability result, and the activation share as a separate diagnostic.
 6. Tokens, dollars, and actual task runs against the registered count.
 7. Limits: one model, one effort level, headless, single prompt, bug-fix tasks only, the detectable effect.
 8. Deviations from the registered plan, one line each, or "none".

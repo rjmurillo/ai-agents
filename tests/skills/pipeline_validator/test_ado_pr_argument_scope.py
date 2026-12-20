@@ -125,11 +125,7 @@ SKILL_PATHS = (
 # Files known to document an `az repos pr` call today. Asserted to still be covered so a
 # rename or deletion is noticed, but the scan itself is repo-wide (see `ado_doc_paths`):
 # pinning the guard to a fixed tuple would leave any newly added skill or runbook unguarded.
-KNOWN_ADO_DOC_PATHS = (
-    *SKILL_PATHS,
-    Path("src/claude/skills/ship/SKILL.md"),
-    Path("src/copilot-cli/skills/ship/SKILL.md"),
-)
+KNOWN_ADO_DOC_PATHS = SKILL_PATHS
 
 # The test tree carries deliberate offender strings as fixtures, so it is never scanned.
 _SCAN_EXCLUDED_DIRS = frozenset({"tests"})
@@ -302,18 +298,6 @@ class TestIdScopedCommandsRejectProjectFlags:
         assert shows, "pipeline-validator Step 2 must still fetch PR details"
         assert all(c.scope_flags == [] for c in shows)
         assert all("--id" in c.arguments for c in shows)
-
-    def test_policy_list_invocation_is_clean(self) -> None:
-        """The exact command named in issue #5077, in the file this repo does ship."""
-        for path in (
-            Path("src/claude/skills/ship/SKILL.md"),
-            Path("src/copilot-cli/skills/ship/SKILL.md"),
-        ):
-            policy_calls = [c for c in parse_calls(read(path)) if c.subcommand == "policy list"]
-            assert policy_calls, f"{path} must keep its build-policy check"
-            assert all(c.scope_flags == [] for c in policy_calls), (
-                f"{path}: `az repos pr policy list` accepts only --id/--detect/--org/--skip/--top"
-            )
 
 
 class TestCollectionScopedCommandsKeepProjectFlags:

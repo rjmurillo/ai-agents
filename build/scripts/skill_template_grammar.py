@@ -188,6 +188,14 @@ def _is_standalone(text: str, match: re.Match[str]) -> bool:
     return text[line_start:line_end].strip() == match.group(0)
 
 
+# Public names for callers outside the build package. ADR-127 Amendment
+# 2026-12-12 item 6 makes the driver byte-budget test find partial tags with
+# this module's own scanner, so these are the same objects, not copies.
+PARTIAL_TAG_RE = _PARTIAL_TAG_RE
+iter_tags = _iter_tags
+is_standalone = _is_standalone
+
+
 def check_grammar(text: str) -> list[str]:
     """Return every tag in ``text`` outside the restricted grammar.
 

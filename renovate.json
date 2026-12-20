@@ -21,6 +21,13 @@
   },
   "packageRules": [
     {
+      "matchDepNames": [
+        "python"
+      ],
+      "allowedVersions": "/^3\\.14(\\.|$)/",
+      "description": "Hold the interpreter at 3.14, the project stack. Python 3.15.2 fails CI: pywin32 311 has no 3.15 wheel, and the dependency drift check rejects the 3.14 floor. PR #7796 produced 28 of the 100 latest failed runs (2026-12-17). A regex, not a range, because Docker versioning does not support ranges. Remove this rule in the PR that moves the project to 3.15."
+    },
+    {
       "matchUpdateTypes": [
         "minor",
         "patch"

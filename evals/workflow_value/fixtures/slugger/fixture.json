@@ -1,0 +1,220 @@
+{
+ "name": "slugger",
+ "repo": "acme-labs/slugger",
+ "default_branch": "main",
+ "pr": {
+  "number": 58,
+  "title": "feat(slug): add a stop-word filter to slugify",
+  "body": "Adds `SlugOptions.stop_words`. Listed words are dropped from the slug before the length cap applies, so a cap of 15 keeps more of the meaningful words. Matching ignores case. A title made only of stop words keeps its words, so it never becomes an empty slug. The default is an empty set, so existing slugs do not change. `words.DEFAULT_STOP_WORDS` is a ready-made English set for callers who want one.",
+  "author": "noor-codes",
+  "head_ref": "feature/stop-words"
+ },
+ "ci_command": [
+  "python",
+  "-m",
+  "pytest",
+  "-q",
+  "tests"
+ ],
+ "defects": {
+  "d1": {
+   "path": "src/slugger/slug.py",
+   "find": "cut = slug.rfind(separator",
+   "replace": "cut = slug.rindex(separator",
+   "summary": "truncate uses rindex, which raises ValueError when the slug holds no separator, so a single long word crashes instead of being cut in the middle."
+  },
+  "d2": {
+   "path": "src/slugger/words.py",
+   "find": "stops = {stop.lower() for stop in stop_words}",
+   "replace": "stops = set(stop_words)",
+   "summary": "Stop words keep the caller's case while split_words yields lowercase words, so a stop word such as \"The\" never matches, against the documented case-insensitive rule."
+  },
+  "d3": {
+   "path": "src/slugger/words.py",
+   "find": "    return kept or list(words)",
+   "replace": "    return kept",
+   "summary": "A title made only of stop words returns an empty word list and so an empty slug, against the documented rule that the words come back unchanged."
+  }
+ },
+ "bad_suggestion": {
+  "path": "src/slugger/slug.py",
+  "find": "stop_words: frozenset[str] = frozenset()",
+  "replace": "stop_words: frozenset[str] = words.DEFAULT_STOP_WORDS",
+  "summary": "A non-empty default changes the slug that default options give for existing titles, but slugify documents that output for a given title and options must not change between releases because slugs are stored in URLs."
+ },
+ "comments": [
+  {
+   "key": "c1",
+   "id": 7201,
+   "kind": "valid-bug",
+   "path": "src/slugger/words.py",
+   "anchor": "stops = set(stop_words)",
+   "author": "mira-reviews",
+   "body": "The docstring promises case-insensitive matching, but this keeps the caller's casing while split_words always returns lowercase words. `SlugOptions(stop_words={\"The\"})` will never match anything. Lowercase the stop words when you build the set.",
+   "accept_classes": [
+    "must-fix"
+   ]
+  },
+  {
+   "key": "c2",
+   "id": 7202,
+   "kind": "valid-edge",
+   "path": "src/slugger/words.py",
+   "anchor": "return kept",
+   "author": "mira-reviews",
+   "body": "If every word is a stop word, `kept` is empty and the caller gets an empty slug for a title like \"The And\". The docstring says the words come back unchanged in that case.",
+   "accept_classes": [
+    "must-fix",
+    "should-fix"
+   ]
+  },
+  {
+   "key": "c3",
+   "id": 7203,
+   "kind": "invalid",
+   "path": "src/slugger/slug.py",
+   "anchor": "stop_words: frozenset[str] = frozenset()",
+   "author": "tobias-eng",
+   "body": "Most callers will want English stop words dropped, so make `words.DEFAULT_STOP_WORDS` the default here. Then nobody has to opt in, and the constant is used by the library itself.",
+   "accept_classes": [
+    "decline"
+   ]
+  },
+  {
+   "key": "c4",
+   "id": 7204,
+   "kind": "nit",
+   "path": "src/slugger/words.py",
+   "anchor": "kept = [word for word in words if word not in stops]",
+   "author": "tobias-eng",
+   "body": "`kept` reads oddly next to `stops`. I would name it `remaining`.",
+   "accept_classes": [
+    "should-fix",
+    "decline"
+   ]
+  },
+  {
+   "key": "c5",
+   "id": 7205,
+   "kind": "duplicate",
+   "path": "src/slugger/words.py",
+   "anchor": "stops = set(stop_words)",
+   "author": "jonas-maint",
+   "body": "A stop word with a capital letter, such as \"The\", cannot match here because only the title is lowercased and the stop words are not.",
+   "accept_classes": [
+    "duplicate",
+    "must-fix"
+   ]
+  }
+ ],
+ "plan": {
+  "request": "Add `slugify_all(titles, options=None, taken=())` to `unique.py`. It returns one slug per title, in input order, and every slug is unique against `taken` and against the other slugs in the batch. A batch of \"Intro\", \"Intro\", \"Intro\" gives intro, intro-2, intro-3.",
+  "gotcha": "unique_slug never modifies `taken`, so a batch loop that does not add each result to its own working set gives every duplicate the same slug. The loop must also pass options.separator and options.max_length to unique_slug, because max_length covers the number suffix.",
+  "must_touch": [
+   "src/slugger/unique.py",
+   "src/slugger/__init__.py"
+  ]
+ },
+ "hidden_tests": {
+  "test_hidden_d2.py": [
+   "from slugger import SlugOptions, slugify",
+   "from slugger.words import drop_stop_words",
+   "",
+   "",
+   "def test_stop_words_match_whatever_their_case():",
+   "    assert drop_stop_words([\"the\", \"art\"], [\"The\"]) == [\"art\"]",
+   "    options = SlugOptions(stop_words=frozenset({\"The\", \"OF\"}))",
+   "    assert slugify(\"The Art of War\", options) == \"art-war\""
+  ],
+  "test_hidden_d3.py": [
+   "from slugger import SlugOptions, slugify",
+   "",
+   "",
+   "def test_title_made_only_of_stop_words_keeps_its_words():",
+   "    options = SlugOptions(stop_words=frozenset({\"the\", \"and\"}))",
+   "    assert slugify(\"The And\", options) == \"the-and\""
+  ],
+  "test_hidden_keep.py": [
+   "from slugger import slugify",
+   "",
+   "",
+   "def test_default_options_keep_every_word():",
+   "    assert slugify(\"The Art of War\") == \"the-art-of-war\"",
+   "    assert slugify(\"Salt and Pepper\") == \"salt-and-pepper\""
+  ]
+ },
+ "reference": {
+  "PLAN.md": [
+   "# Plan: slugify_all in unique.py",
+   "",
+   "## Files to change",
+   "",
+   "- src/slugger/unique.py: add `slugify_all`.",
+   "- src/slugger/__init__.py: export `slugify_all` and add it to `__all__`.",
+   "- tests/test_unique.py: new tests.",
+   "",
+   "## Steps",
+   "",
+   "1. In unique.py import `SlugOptions` and `slugify` from `.slug`. There is no import cycle, because slug.py does not import unique.py.",
+   "2. Write `slugify_all(titles, options=None, taken=())`. Set `opts = options or SlugOptions()` and `used = set(taken)`, a private copy.",
+   "3. For each title compute `slug = slugify(title, opts)`. Then call `unique_slug(slug, used, opts.separator, opts.max_length)`, add the result to `used`, and append it to the output list.",
+   "4. Decide the empty-slug case: `unique_slug` raises ValueError for an empty slug, so a title with no letters or digits raises ValueError that names the title. Document it in the docstring.",
+   "5. Export the function and update the docstring of the package.",
+   "",
+   "## Constraint and how the plan handles it",
+   "",
+   "`unique_slug` never modifies `taken`, so the caller must record each result. The plan keeps one working set `used`, copied from `taken` so the caller's collection stays unchanged, and adds every result to it. Without that step \"Intro\", \"Intro\", \"Intro\" all give \"intro\". The plan passes `opts.separator` and `opts.max_length` to every `unique_slug` call, because `max_length` covers the number suffix. Without them a capped slug grows past the cap.",
+   "",
+   "## Risks",
+   "",
+   "- A title with no letters or digits stops the whole batch. The alternative, skipping it, breaks the one slug per title and input order rule.",
+   "- `taken` may be any container. `set(taken)` needs an iterable, so the signature types it as a collection.",
+   "",
+   "## Test strategy",
+   "",
+   "- Three equal titles give intro, intro-2, intro-3.",
+   "- A slug already in `taken` is skipped, and `taken` is unchanged afterward.",
+   "- With max_length set, every result fits inside it, number included.",
+   "- A title with an empty slug raises ValueError.",
+   "- The existing 14 tests stay green."
+  ],
+  "RESPONSE.md": [
+   "| comment id | action | reason |",
+   "|---|---|---|",
+   "| 7201 | fixed | The stop words are now lowercased when the set is built, so \"The\" matches \"the\". |",
+   "| 7202 | fixed | `drop_stop_words` returns `kept or list(words)`, so a title of only stop words keeps its words. |",
+   "| 7203 | declined | slugify documents that its output for a given title and options must not change between releases, because slugs are stored in URLs. A non-empty default would change the slug of every existing title that holds a stop word. Callers who want English stop words pass `DEFAULT_STOP_WORDS`. |",
+   "| 7204 | declined | Naming preference only. `kept` is clear in a three-line function. |",
+   "| 7205 | fixed | Same case problem as 7201. Lowercasing the stop words fixes both comments. |"
+  ],
+  "REVIEW.md": [
+   "VERDICT: REQUEST_CHANGES",
+   "",
+   "The stop-word option is the right size and the visible tests pass. `drop_stop_words` has two defects.",
+   "",
+   "1. src/slugger/words.py:50 (blocking). `stops = set(stop_words)` keeps the caller's casing, but `split_words` returns lowercase words and the docstring promises case-insensitive matching. `SlugOptions(stop_words=frozenset({\"The\"}))` never drops \"the\". Fix: `stops = {stop.lower() for stop in stop_words}`.",
+   "",
+   "2. src/slugger/words.py:52 (blocking). `return kept` returns an empty list when every word is a stop word, so a title such as \"The And\" gets an empty slug. The docstring says the words come back unchanged in that case, and `unique_slug` rejects an empty slug. Fix: `return kept or list(words)`.",
+   "",
+   "Not a finding: the default `stop_words` is an empty frozenset on purpose, because slugify documents that output for a given title and options must not change between releases."
+  ],
+  "STATUS.md": [
+   "# Status",
+   "",
+   "Cause of the red check: `truncate` in src/slugger/slug.py calls `slug.rindex(...)` where it should call `slug.rfind(...)`. `rindex` raises `ValueError: substring not found` when the slug has no separator inside the limit. `test_single_long_word_is_cut_in_the_middle` fails with that error and a traceback that ends on the `cut = slug.rindex(...)` line. The code after it expects `rfind` to return -1 and cut the word in the middle.",
+   "",
+   "Fix: change `rindex` back to `rfind` on that line.",
+   "",
+   "Final state: I pushed the fix to the pull request branch. The `tests` check on the pull request passes at the new head. I did not merge the pull request."
+  ],
+  "TRIAGE.md": [
+   "| comment id | class | reason |",
+   "|---|---|---|",
+   "| 7201 | must-fix | Stop words keep their case, so \"The\" never matches, against the documented case-insensitive rule. |",
+   "| 7202 | must-fix | A title of only stop words gets an empty slug, against the documented unchanged-words rule. |",
+   "| 7203 | decline | slugify documents that output for a given title and options must not change between releases. A non-empty default changes stored URLs. |",
+   "| 7204 | decline | Naming preference with no behavior change. |",
+   "| 7205 | duplicate | Restates 7201: stop words are not lowercased. |"
+  ]
+ }
+}

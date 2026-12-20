@@ -1,0 +1,212 @@
+"""Workflow leg checks for the host tier matrix gate.
+
+Reports every leg of the workflow that ``host_tier_matrix_inputs.py`` loads
+that could let a skip or failure read as a pass, that is not credential-free (an
+``environment`` or ``secrets`` key, a ``${{ }}`` expression that names ``secrets`` in any
+letter case, has no end, or reads ``github`` other than by a property name that is not
+``token``, or ``permissions`` other than ``contents: read``), that can run without the
+``authorize`` trusted output, or that ``smoke-result`` does not gate on. The workflow
+top-level ``env`` reaches every leg, so its ``${{ }}`` expressions get the same three
+expression rules. The job ``if:`` trust rule lives in ``host_tier_matrix_trust.py``. The
+CLI and doc checks live in ``check_host_tier_matrix.py``.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from host_tier_matrix_expressions import OPEN, STRING_LITERAL, scan_expressions
+from host_tier_matrix_inputs import WORKFLOW, YamlValue
+from host_tier_matrix_result import (
+    RESULT_JOB,
+    continues_on_error,
+    leg_result_violations,
+    live_run,
+    result_job_violations,
+    steps,
+)
+from host_tier_matrix_trust import leg_trust_violations
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+# Every other job in the workflow is a smoke leg.
+NON_LEG_JOBS: tuple[str, ...] = ("changes", "authorize", RESULT_JOB)
+_ASSERT_SCRIPT = "assert_smoke_ran.py"
+# A command line that starts with a Python interpreter and runs the script, not text that names it.
+_ASSERT_COMMAND = re.compile(
+    r"(?m)^\s*(?:uv\s+run\s+(?:\S+\s+)*?)?python[0-9.]*\s+(?:-\S+\s+)*\S*assert_smoke_ran\.py(?=\s|$)"
+)
+_ASSERT_IF = "always()"
+
+# Names are case-insensitive in the GitHub Actions expressions reference, so SECRETS is the context.
+_SECRETS_WORD = re.compile(r"\bsecrets\b", re.IGNORECASE)
+# A use of the github context that is not a property read by name, or that reads token.
+# Names are case-insensitive. A name after a dot (needs.github.x) is not the context.
+_GITHUB_MISUSE = re.compile(r"(?i)(?<![\w.-])github\b(?!\s*\.\s*(?!token\b)[a-z_])")
+# The only permissions a smoke leg may declare for itself.
+LEG_PERMISSIONS: dict[str, YamlValue] = {"contents": "read"}
+
+
+def leg_ids(jobs: dict[str, YamlValue]) -> list[str]:
+    return [key for key in jobs if key not in NON_LEG_JOBS]
+
+
+def _is_assert_step(step: dict[str, YamlValue]) -> bool:
+    run = live_run(step)
+    return "--require-pass" in run and bool(_ASSERT_COMMAND.search(run))
+
+
+def _assert_step_violations(leg: str, step: dict[str, YamlValue]) -> list[str]:
+    violations: list[str] = []
+    if continues_on_error(step):
+        violations.append(f"{WORKFLOW}: leg {leg!r} {_ASSERT_SCRIPT} step has continue-on-error")
+    if str(step.get("if", "")).strip() != _ASSERT_IF:
+        violations.append(
+            f"{WORKFLOW}: leg {leg!r} {_ASSERT_SCRIPT} step must have if: {_ASSERT_IF}"
+        )
+    return violations
+
+
+def _leg_smoke_violations(leg: str, job: YamlValue) -> list[str]:
+    violations: list[str] = []
+    assert_steps = [step for step in steps(job) if _is_assert_step(step)]
+    if not assert_steps:
+        violations.append(
+            f"{WORKFLOW}: leg {leg!r} has no step that runs {_ASSERT_SCRIPT} with --require-pass"
+        )
+    for step in assert_steps:
+        violations += _assert_step_violations(leg, step)
+    if continues_on_error(job):
+        violations.append(f"{WORKFLOW}: leg {leg!r} has job-level continue-on-error")
+    if any("--allow-skip-marker" in text for step in steps(job) for text in _strings(step)):
+        violations.append(f"{WORKFLOW}: leg {leg!r} uses --allow-skip-marker")
+    return violations
+
+
+def _strings(value: YamlValue) -> Iterator[str]:
+    match value:
+        case str():
+            yield value
+        case dict():
+            for key, item in value.items():
+                yield from _strings(key)
+                yield from _strings(item)
+        case list():
+            for item in value:
+                yield from _strings(item)
+
+
+def _expression_bodies(value: YamlValue) -> list[str]:
+    return [body for text in _strings(value) for body in scan_expressions(text)[0]]
+
+
+def _has_open_expression(value: YamlValue) -> bool:
+    return any(scan_expressions(text)[1] for text in _strings(value))
+
+
+def _if_texts(job: YamlValue) -> list[str]:
+    """Collect the ``if:`` values of a job and its steps, which GitHub reads as bare expressions.
+
+    Returns:
+        The ``if:`` values as text; empty when the job and its steps have none.
+    """
+    holders = [job, *steps(job)]
+    return [str(h["if"]) for h in holders if isinstance(h, dict) and "if" in h]
+
+
+def _misuses_github_context(bodies: list[str]) -> bool:
+    """Report any ``github`` context use that is not a property read by name, or reads token.
+
+    Scans each of ``bodies`` after its string literals are removed. A leg passes its
+    ``${{ }}`` bodies and its ``if:`` values; the workflow ``env`` passes its bodies only.
+
+    Returns:
+        True when one use is ``github`` alone, ``github.*``, an index, or ``github.token``.
+    """
+    return any(_GITHUB_MISUSE.search(STRING_LITERAL.sub("", body)) for body in bodies)
+
+
+def _uses_secrets(value: YamlValue) -> bool:
+    return any(
+        _SECRETS_WORD.search(STRING_LITERAL.sub(" ", body)) for body in _expression_bodies(value)
+    )
+
+
+def _permissions_of(job: YamlValue) -> YamlValue:
+    match job:
+        case {"permissions": permissions}:
+            return permissions
+        case _:
+            return None
+
+
+def _github_context_message(where: str) -> str:
+    return (
+        f"{WORKFLOW}: {where} uses the github context in an expression other than a "
+        "property read by name (a property such as github.sha is allowed; "
+        "github.token, a bare github, and an index are not)"
+    )
+
+
+def leg_credential_violations(leg: str, job: YamlValue) -> list[str]:
+    """List why one smoke leg is not credential-free.
+
+    A leg is credential-free when it has no ``environment`` key, no ``secrets``
+    key (the reusable-workflow form), no ``${{ }}`` expression that uses the ``secrets`` context
+    in any letter case or has no end, no use of the ``github`` context
+    other than a property read by name that is not ``token``, and its own
+    ``permissions`` value is exactly ``{"contents": "read"}``.
+
+    Returns:
+        One message per violation; empty when the leg is credential-free.
+    """
+    violations: list[str] = []
+    match job:
+        case {"environment": _}:
+            violations.append(f"{WORKFLOW}: leg {leg!r} has an 'environment' key")
+    match job:
+        case {"secrets": _}:
+            violations.append(f"{WORKFLOW}: leg {leg!r} has a 'secrets' key")
+    if _uses_secrets(job):
+        violations.append(f"{WORKFLOW}: leg {leg!r} uses secrets in an expression")
+    if _has_open_expression(job):
+        violations.append(f"{WORKFLOW}: leg {leg!r} has a {OPEN} expression with no end")
+    if _misuses_github_context(_expression_bodies(job) + _if_texts(job)):
+        violations.append(_github_context_message(f"leg {leg!r}"))
+    if _permissions_of(job) != LEG_PERMISSIONS:
+        violations.append(
+            f"{WORKFLOW}: leg {leg!r} permissions are not exactly {LEG_PERMISSIONS!r}"
+        )
+    return violations
+
+
+def workflow_env_violations(workflow: dict[str, YamlValue]) -> list[str]:
+    env = workflow.get("env")
+    violations: list[str] = []
+    if _uses_secrets(env):
+        violations.append(f"{WORKFLOW}: workflow-level env uses secrets in an expression")
+    if _has_open_expression(env):
+        violations.append(f"{WORKFLOW}: workflow-level env has a {OPEN} expression with no end")
+    if _misuses_github_context(_expression_bodies(env)):
+        violations.append(_github_context_message("workflow-level env"))
+    return violations
+
+
+def workflow_violations(jobs: dict[str, YamlValue], checks: dict[str, str]) -> list[str]:
+    match jobs.get(RESULT_JOB):
+        case None:
+            return [f"{WORKFLOW}: job {RESULT_JOB!r} is missing"]
+        case result_job:
+            violations = result_job_violations(result_job)
+    for leg in leg_ids(jobs):
+        violations += _leg_smoke_violations(leg, jobs[leg])
+        violations += leg_credential_violations(leg, jobs[leg])
+        violations += leg_trust_violations(leg, jobs[leg])
+        violations += leg_result_violations(leg, result_job, checks)
+    return violations

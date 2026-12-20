@@ -352,7 +352,6 @@ def test_negative_control_entrypoints_after_prefixes_recreates_the_shadowing() -
 CONVERTED_COMMAND_SKILLS = [
     "build",
     "plan",
-    "push-pr",
     "research",
     "ship",
     "spec",
