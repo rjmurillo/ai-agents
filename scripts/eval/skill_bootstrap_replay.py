@@ -104,6 +104,16 @@ def _call(
     return text, metadata
 
 
+def _completed(out: Path) -> set[tuple[str, str, int]]:
+    done: set[tuple[str, str, int]] = set()
+    if out.exists():
+        for line in out.read_text(encoding="utf-8").splitlines():
+            row = json.loads(line)
+            if "error" not in row:
+                done.add((row["case_id"], row["condition"], row["trial"]))
+    return done
+
+
 def run(args: argparse.Namespace) -> int:
     prompts = []
     for path in args.prompts:
@@ -111,12 +121,7 @@ def run(args: argparse.Namespace) -> int:
             if line.strip():
                 prompts.append(json.loads(line))
     out = Path(args.out)
-    done: set[tuple[str, str, int]] = set()
-    if out.exists():
-        for line in out.read_text(encoding="utf-8").splitlines():
-            row = json.loads(line)
-            if "error" not in row:
-                done.add((row["case_id"], row["condition"], row["trial"]))
+    done = _completed(out)
     jobs = []
     for prompt in prompts:
         trials = args.sel_trials if prompt["split"] == "sel" else args.train_trials
