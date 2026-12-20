@@ -18,7 +18,11 @@ Replay the original changes after the ordinary capability eval.
 
 In Phase 3 record `replay_eval` per plan item. Count only independently
 confirmed pairs in scope by affected path or defect class. Use the whole
-repository for a general review skill or review rules file.
+repository for a general review skill or review rules file. The thresholds
+count **all confirmed pairs**, training plus held-out. A held-out count
+alone cannot tell you whether the corpus meets the threshold. If the
+training count is unknown, report the verdict pattern and leave total
+eligibility open.
 
 | Lens | When to replay |
 | --- | --- |

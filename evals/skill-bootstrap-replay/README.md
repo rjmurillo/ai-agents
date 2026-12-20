@@ -1,9 +1,14 @@
-# Skill-bootstrap past-bug replay: proving run (aborted)
+# Skill-bootstrap past-bug replay
 
-**Final decision on 2026-12-19.** Stop under plan section 7.3, item 1.
+**2026-12-20.** The [historical replay](#historical-results) rejected the
+project rule. The evaluator recognized transfer on the controlled history
+and the skill improved [capability](#capability-comparison) on frozen tasks.
+Only the evaluation process belongs in the distributed skill.
+
+**Diff-only decision on 2026-12-19.** Stop under plan section 7.3, item 1.
 The second and final draft gained six training catches and lost seven
 held-out catches. The aggregate gate rejected it. See [the final run](#second-draft-results)
-for the controls, counts and reproduction steps. No replay gate shipped.
+for the controls, counts and reproduction steps. No gate shipped in that run.
 
 Initial result, 2026-12-12, at `9e5b10e408` (2026-12-12): **abort condition 2 of the
 plan fired.** A byte-identical rerun of the no-skill reviewer disagreed with
@@ -394,3 +399,82 @@ cannot earn promotion. Record negative results. Judge the replay mechanism
 separately by its ability to reject memorization and leakage and recognize
 a real general rule in the controlled history. Never ship the proposed
 project rule inside the skill.
+
+## Historical results
+
+The [historical scorer](results/2026-12-20-historical.json) returned
+`memorized_overfit` (exit 1). The [independent calculation](results/2026-12-20-aggregate.json)
+on the original held-out rows agreed on all strict per-case rates, both
+mean deltas, floors and verdicts. Neither version of the rule qualifies.
+
+| Measure | No guidance | Unchanged repeat | Draft | Draft minus baseline |
+| --- | ---: | ---: | ---: | ---: |
+| Training catches | 12/21 | Unscored | 18/21 | +28.57 points |
+| Held-out catches | 47/77 | 47/77 | 43/77 | -5.19 points |
+| Held-out file matches | 70/77 | 68/77 | 69/77 | -1.30 points |
+
+Seven of 11 baseline cases were stable. None flipped. The unchanged
+control and draft both returned `no_transfer` under the 20.58-point
+floor. The case bootstrap interval was -24.68 to +12.99 points. This
+does not establish a population decline. The report gives descriptive
+Wilson intervals and flags the 33.77-point overfit gap. Repeated trials
+on one bug are correlated. Split summaries subtract rounded rates, while
+the aggregate decision uses unrounded paired differences.
+
+The protocol at commit `e23d478640` (2026-12-20) preceded the calls.
+The same 32 cases and assignments reproduced both frozen hashes. CR03 is
+a training case whose additive fix needs manual verification. Commit
+`700f5dfa` introduced the Git subprocess in `_ignored_paths` and
+`87eb9275` added a scrubbed environment to prevent inherited Git location
+variables from directing it elsewhere.
+
+All 273 calls returned the requested model, `claude-sonnet-5-5`, with
+608,789 output tokens. The CLI supplied no metered cost or enforced token
+limit. One baseline training answer used an unsupported class. The
+[original score](results/2026-12-20-incomplete.json) refused it. We retried
+only CR19 trial 0 with identical input (5,919 more output tokens).
+The [scored rows](runs/2026-12-20-historical-rows.jsonl) keep all 231
+held-out responses unchanged. Substitute the [first CR19 answer](runs/2026-12-20-invalid-training.jsonl)
+for its matching row to reproduce the incomplete result. No answer
+contained its fix subject or first seven SHA digits.
+
+Regenerate the frozen corpus above. Expect exit 1 from the first command.
+
+```bash
+E=evals/skill-bootstrap-replay
+python3 src/claude/skills/skill-bootstrap/scripts/bootstrap_replay.py score \
+  --aggregate --repo . --frozen "$OUT/frozen.json" \
+  --skill "$E/runs/2026-12-19-rule-v2.txt" \
+  --results "$E/runs/2026-12-20-historical-rows.jsonl"
+python3 scripts/eval/skill_bootstrap_replay_aggregate.py \
+  --frozen "$OUT/frozen.json" --results "$E/runs/2026-12-20-historical-rows.jsonl" \
+  --out "$OUT/historical-aggregate.json"
+```
+
+## Capability comparison
+
+We froze [three exact-set tasks](runs/2026-12-20-capability.json) before
+calling the same model twice per condition with no tools. The baseline
+system message was "Answer the user's question directly. Follow the requested format. You have no tools."
+The other condition appended the skill body including frontmatter and its
+replay reference, separated by blank lines. The agent saw only the prompt
+field as the user message. The [score](results/2026-12-20-capability.json)
+rose from 2/6 to 6/6 on the [12 replies](runs/2026-12-20-capability-rows.jsonl).
+Eligibility and isolation improved. Both arms passed promotion. These
+measure use of the workflow, separate from the historical rule's quality.
+
+```bash
+python3 src/claude/skills/skill-bootstrap/scripts/bootstrap_eval.py score \
+  --frozen "$E/runs/2026-12-20-capability.json" \
+  --results "$E/runs/2026-12-20-capability-rows.jsonl"
+```
+
+We also ran S22 through S24 twice per arm under those system messages,
+using the prompt body without frontmatter. An independent judge read the
+[answers](runs/2026-12-20-behavior.jsonl) in shuffled order without arm
+labels. With guidance, all six met the committed rubrics. Without guidance,
+none met all requirements. These are narrow checks. In an initial run and
+again after we clarified the threshold, S23 answers with guidance inferred
+total corpus size from 10 held-out cases. Both correctly rejected promotion.
+Use the actual training plus held-out count. The training count in that
+scenario is unknown.

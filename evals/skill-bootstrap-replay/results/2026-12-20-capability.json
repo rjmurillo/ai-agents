@@ -1,0 +1,114 @@
+{
+  "mode": "workflow",
+  "failing_cases": [],
+  "flat_skills": [],
+  "cases": [
+    {
+      "id": "eligibility",
+      "skill": "skill-bootstrap",
+      "baseline_pass_rate": 0.0,
+      "with_skill_pass_rate": 1.0,
+      "delta": 1.0,
+      "status": "gain",
+      "ungraded_runs": 0,
+      "baseline_runs": 2,
+      "with_skill_runs": 2,
+      "signals": []
+    },
+    {
+      "id": "isolation",
+      "skill": "skill-bootstrap",
+      "baseline_pass_rate": 0.0,
+      "with_skill_pass_rate": 1.0,
+      "delta": 1.0,
+      "status": "gain",
+      "ungraded_runs": 0,
+      "baseline_runs": 2,
+      "with_skill_runs": 2,
+      "signals": []
+    },
+    {
+      "id": "promotion",
+      "skill": "skill-bootstrap",
+      "baseline_pass_rate": 1.0,
+      "with_skill_pass_rate": 1.0,
+      "delta": 0.0,
+      "status": "no_gap",
+      "ungraded_runs": 0,
+      "baseline_runs": 2,
+      "with_skill_runs": 2,
+      "signals": []
+    }
+  ],
+  "skills": {
+    "skill-bootstrap": {
+      "baseline": 0.3333,
+      "with_skill": 1.0,
+      "capability_delta": 0.6667,
+      "statuses": {
+        "gain": 2,
+        "no_gap": 1,
+        "regression": 0,
+        "flat": 0,
+        "incomplete": 0
+      }
+    }
+  },
+  "overall": {
+    "baseline": 0.3333,
+    "with_skill": 1.0,
+    "capability_delta": 0.6667,
+    "statuses": {
+      "gain": 2,
+      "no_gap": 1,
+      "regression": 0,
+      "flat": 0,
+      "incomplete": 0
+    }
+  },
+  "benchmark": {
+    "baseline": {
+      "pass_rate": {
+        "n": 3,
+        "mean": 0.3333,
+        "stdev": 0.5774
+      },
+      "duration_ms": {
+        "n": 6,
+        "mean": 2520.6667,
+        "stdev": 957.9137
+      },
+      "total_tokens": {
+        "n": 0,
+        "mean": null,
+        "stdev": null
+      }
+    },
+    "with_skill": {
+      "pass_rate": {
+        "n": 3,
+        "mean": 1.0,
+        "stdev": 0.0
+      },
+      "duration_ms": {
+        "n": 6,
+        "mean": 1790.5,
+        "stdev": 345.2488
+      },
+      "total_tokens": {
+        "n": 0,
+        "mean": null,
+        "stdev": null
+      }
+    },
+    "delta": {
+      "pass_rate": 0.6667,
+      "duration_ms": -730.1667,
+      "total_tokens": null
+    }
+  },
+  "examined": {
+    "cases": 3,
+    "results": 12
+  }
+}

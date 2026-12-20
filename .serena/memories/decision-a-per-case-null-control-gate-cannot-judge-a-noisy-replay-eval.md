@@ -45,9 +45,10 @@ failed 12 of 12 same-agent pairs).
 ## Decision
 
 The past-bug replay eval does not ship as a per-case gate in skill-bootstrap.
-The mining, freeze, leak check, and scoring scripts stay on branch
-`feat/skill-bootstrap-past-bug-replay`, unshipped, with the evidence in
-`evals/skill-bootstrap-replay/README.md`. An aggregate verifier (the ADR-057 floor plus the `compare_noise_aware`
+On 2026-12-20 we integrated historical replay with a paired aggregate
+gate for model reviews. The unchanged control tied the baseline. The
+candidate gained six training catches and lost four held-out catches,
+so the gate rejected it. See `evals/skill-bootstrap-replay/README.md`. An aggregate verifier (the ADR-057 floor plus the `compare_noise_aware`
 blocks) was tested live on 2026-12-14 (165 calls): it holds false verdicts
 near 2% accept and 5% block for a no-op skill, but returns `inconclusive` on
 this corpus (5 of 11 stable baselines, 6 needed) and accepts a 0.15 lift only

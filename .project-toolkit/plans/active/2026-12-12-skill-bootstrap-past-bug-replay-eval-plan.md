@@ -4,7 +4,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Status** | Ready for Implementation |
+| **Status** | Implemented, project rule rejected |
 | **Created** | 2026-12-12 |
 | **Owner** | Planning seat (Gemini 4 Neon); Implementation handoff to Opus |
 | **Complexity** | High |
@@ -14,12 +14,12 @@
 
 ## Objectives
 
-- [ ] Add repo-agnostic, stdlib-only past-bug replay mining, splitting, freezing, leak-checking, and scoring scripts to `skill-bootstrap`.
-- [ ] Integrate past-bug replay evaluation cleanly into Phases 2, 3, 4, 5, and 6 of `skill-bootstrap` while honoring the 2026-11-08 durable-mechanics vs project-layer boundary.
-- [ ] Enforce `skillopt`-grade held-out isolation (`train_view.json` vs `frozen_replay.json`, `split_fingerprint`, `exposed` refusal, 3-layer fix-leak check).
-- [ ] Gate generalized vs memorized rules against `baseline` (and `current_skill` for `--update`) with precision-spam and noise-floor diagnostics.
-- [ ] Define and enforce the deterministic eligibility rule across all 17 `skill-bootstrap` lenses.
-- [ ] Prove the new stage end to end with deterministic unit/integration tests, behavioral scenarios (`S22`-`S24`), and a live proving run on `rjmurillo/ai-agents`.
+- [x] Add repo-agnostic, stdlib-only past-bug replay mining, splitting, freezing, leak-checking, and scoring scripts to `skill-bootstrap`.
+- [x] Integrate past-bug replay evaluation cleanly into Phases 2, 3, 4, 5, and 6 of `skill-bootstrap` while honoring the 2026-11-08 durable-mechanics vs project-layer boundary.
+- [x] Enforce `skillopt`-grade held-out isolation (`train_view.json` vs `frozen_replay.json`, `split_fingerprint`, `exposed` refusal, 3-layer fix-leak check).
+- [x] Gate generalized vs memorized rules against `baseline` (and `current_skill` for `--update`) with precision-spam and noise-floor diagnostics.
+- [x] Define and enforce the deterministic eligibility rule across all 17 `skill-bootstrap` lenses.
+- [x] Prove the new stage end to end with deterministic unit/integration tests, behavioral scenarios (`S22`-`S24`), and a live proving run on `rjmurillo/ai-agents`.
 
 ## 1. Architecture, Canonical Locations, and Integration Point
 
@@ -479,12 +479,14 @@ Stop implementation or demote from a blocking Phase 5 gate to an optional diagno
 | 2026-12-13 | Full send received. Plan thread checked: one completed run, plan file unchanged. Abort 2 escape clause (lower-variance verifier) checked for per-case verdicts by Monte Carlo from the measured no-skill rows: 7 of 11 sel cases mixed at `3b7373e7c3` (2026-12-13); a no-op skill gets a `regression` verdict with probability 0.38 and is accepted with probability 0.15 even at 15 trials per case. Aggregate verifier not tested. Abort stands. | Opus 5.5 (implementation seat) |
 | 2026-12-14 | Owner asked for a live test of an aggregate mean-delta gate. Pre-registered at `23a62b3ee6` (2026-12-14T05:39:17Z, 19 s before the first call), then 165 calls (0 errors, 334,314 output tokens). Registered verdict `inconclusive` for null and rule v1: 5 of 11 stable baselines on this draw (2026-12-14), 6 needed; simulated no-op runs end `inconclusive` 17% of the time. Without that rule: null D -0.052, v1 D 0.000, floor 0.144. Simulated no-op accept 0.021, accept at a 0.15 lift 0.521. Evidence: `evals/skill-bootstrap-replay/README.md`. | Opus 5.5 (implementation seat) |
 | 2026-12-19 | Final train-only draft, protocol `f170439439` (2026-12-19). Separate fresh controls, complete trial checks and separate file scoring guard against mixing runs and misreading file hits. The build trigger found no validation target for the analysis script. Training catches rose from 12 to 18 of 21. Held-out catches fell from 48 to 41 of 77 and file matches from 74 to 69. Null verdict `no_transfer`, draft verdict `regression` on CR26. Abort 1 after both drafts. Stop without shipping under the original brief. See `evals/skill-bootstrap-replay/README.md`. | Codex |
+| 2026-12-20 | On renewed owner direction, used the section 7.3 historical alternative. Finished M4 and M5. Confirmed the aggregate gate rejects the second draft on the same 11 held-out cases with historical context. No third draft. Frozen workflow capability improved from 2 to 6 of 6. Evidence in `evals/skill-bootstrap-replay/README.md`. | Codex |
 
 ## Deviations From This Plan (Implementation Seat)
 
 - `sel_ratio` uses `Fraction(str(value))`, not skillopt's decimal-only `_ratio`: `1/3` is not a decimal. Same `n/d` text for any decimal input; a test pins parity with skillopt.
 - The null-control filter removes noisy cases from regressions as well as gains (memory E014: 14 of 81 defects disagreed between identical baselines). `null_disagreement` reports the rerun disagreement over every sel case.
-- Not built: Tier 3 linked-issue and post-merge review-thread bridges, `clean_controls`, `worktree_at_introducer` mode. Each was optional in the plan and had no consumer before the abort.
+- Tier 3 linked-issue and post-merge thread bridges and clean controls remain optional. The vetted corpus already met the size requirement.
+- For model reviews use seven trials per held-out arm and a paired noise floor with a separate null. Historical prompts use bounded regular file content from an isolated shallow repository. The reviewer has no checkout tools. Per-case results cannot approve model reviews.
 
 ## Related
 
