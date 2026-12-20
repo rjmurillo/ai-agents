@@ -432,6 +432,17 @@ def _write(tmp_path: Path, name: str, payload: object) -> Path:
     return path
 
 
+def _rule_report_pair(path: Path) -> tuple[Path, Path]:
+    """Give extraction two legacy test reports with the same scenario scores.
+
+    Returns:
+        The source fixture and the path to its replica.
+    """
+    replica = path.with_suffix(".replica.json")
+    replica.write_bytes(path.read_bytes())
+    return path, replica
+
+
 def _results(passing: int, failing: int) -> dict:
     out = {f"p{i}": True for i in range(passing)}
     out.update({f"f{i}": False for i in range(failing)})
@@ -584,7 +595,9 @@ class TestExtract:
                 }
             ],
         )
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", scenarios)
+        code, out = _run(
+            capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(scenarios)
+        )
         assert code == EXIT_OK
         assert out["results"] == {"S1": True}
 
@@ -609,7 +622,9 @@ class TestExtract:
                 }
             ],
         )
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", scenarios)
+        code, out = _run(
+            capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(scenarios)
+        )
         assert code == EXIT_CONFIG
         assert "degraded rule report" in out["error"]
         assert "S1" in out["error"]
@@ -631,7 +646,9 @@ class TestExtract:
                 }
             ],
         )
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", scenarios)
+        code, out = _run(
+            capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(scenarios)
+        )
         assert code == EXIT_CONFIG
         assert "degraded rule report" in out["error"]
         assert "S1" in out["error"]
@@ -649,7 +666,9 @@ class TestExtract:
                 }
             ],
         )
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", scenarios)
+        code, out = _run(
+            capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(scenarios)
+        )
         assert code == EXIT_CONFIG
         assert "degraded rule report" in out["error"]
         assert "S1" in out["error"]
@@ -674,7 +693,9 @@ class TestExtract:
                 }
             ],
         )
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", scenarios)
+        code, out = _run(
+            capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(scenarios)
+        )
         assert code == EXIT_OK
         assert out["results"] == {"S2": True}
 
@@ -718,7 +739,9 @@ class TestExtract:
                 }
             ],
         )
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", scenarios)
+        code, out = _run(
+            capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(scenarios)
+        )
         assert code == EXIT_OK
         assert out["schema"] == "optimizer-results/1"
         assert out["corpus"] is None
@@ -759,7 +782,9 @@ class TestExtract:
                 }
             ],
         )
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", scenarios)
+        code, out = _run(
+            capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(scenarios)
+        )
         assert code == EXIT_CONFIG
         assert "degraded rule report" in out["error"]
         assert "S1" in out["error"]
@@ -791,7 +816,9 @@ class TestExtract:
                 }
             ],
         )
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", scenarios)
+        code, out = _run(
+            capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(scenarios)
+        )
         assert code == EXIT_CONFIG
         assert "behavior_score" in out["error"]
 
@@ -820,7 +847,7 @@ class TestExtract:
             }
         }
         path = _write(tmp_path, "rules.json", envelope)
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_CONFIG
         assert "refactoring::S3" in out["error"]
 
@@ -845,7 +872,9 @@ class TestExtract:
                 }
             ],
         )
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", scenarios)
+        code, out = _run(
+            capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(scenarios)
+        )
         assert code == EXIT_CONFIG
         assert "S4" in out["error"]
 
@@ -875,7 +904,7 @@ class TestExtract:
             "--kind",
             "rule",
             "--input",
-            scenarios,
+            *_rule_report_pair(scenarios),
             "--min-score",
             "6",
         )
@@ -891,7 +920,9 @@ class TestExtract:
         malformed array should be caught.
         """
         scenarios = _write(tmp_path, "scen.json", ["not-an-object"])
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", scenarios)
+        code, out = _run(
+            capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(scenarios)
+        )
         assert code == EXIT_CONFIG
         assert "degraded" not in out["error"]
 
@@ -903,7 +934,9 @@ class TestExtract:
         measurement that does not exist.
         """
         scenarios = _write(tmp_path, "scen.json", [{"id": "S9", "negative_case": False}])
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", scenarios)
+        code, out = _run(
+            capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(scenarios)
+        )
         assert code == EXIT_CONFIG
         assert "degraded rule report" in out["error"]
         assert "S9" in out["error"]
@@ -940,7 +973,7 @@ class TestExtract:
             }
         }
         path = _write(tmp_path, "rules.json", envelope)
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_CONFIG
         assert "refactoring::<FAIL_JUDGE_ERRORS>" in out["error"]
 
@@ -967,7 +1000,9 @@ class TestExtract:
                 ]
             },
         )
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", scenarios)
+        code, out = _run(
+            capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(scenarios)
+        )
         assert code == EXIT_OK
         assert out["results"] == {"S1": True}
 
@@ -1006,7 +1041,9 @@ class TestExtract:
                 ]
             },
         )
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", scenarios)
+        code, out = _run(
+            capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(scenarios)
+        )
         assert code == EXIT_OK
         assert out["results"] == {"S1": False}
 
@@ -1045,7 +1082,9 @@ class TestExtract:
 
     def test_non_array_rule_input_is_a_config_error(self, tmp_path, capsys):
         scenarios = _write(tmp_path, "scen.json", {"scenarios": "not a list"})
-        code, _ = _run(capsys, "extract", "--kind", "rule", "--input", scenarios)
+        code, _ = _run(
+            capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(scenarios)
+        )
         assert code == EXIT_CONFIG
 
 
@@ -1092,13 +1131,13 @@ class TestExtractRealRuleEnvelope:
 
     def test_accepts_the_rules_envelope(self, tmp_path, capsys):
         path = _write(tmp_path, "rules.json", self._envelope())
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_OK
         assert len(out["results"]) == 3
 
     def test_namespaces_scenario_ids_by_rule(self, tmp_path, capsys):
         path = _write(tmp_path, "rules.json", self._envelope())
-        _, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        _, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert out["results"] == {
             "clean-architecture::S1": True,
             "clean-architecture::S2": False,
@@ -1113,28 +1152,28 @@ class TestExtractRealRuleEnvelope:
         """
         envelope = {"rules": {"refactoring": {"scenarios": [self._scenario("S1", 5)]}}}
         path = _write(tmp_path, "rules.json", envelope)
-        _, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        _, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert out["results"] == {"refactoring::S1": True}
 
     def test_a_non_mapping_rules_value_is_a_config_error(self, tmp_path, capsys):
         path = _write(tmp_path, "rules.json", {"rules": ["not", "a", "mapping"]})
-        code, _ = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, _ = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_CONFIG
 
     def test_a_rule_entry_without_scenarios_is_a_config_error(self, tmp_path, capsys):
         """Fail closed. Skipping the rule would shrink the denominator."""
         path = _write(tmp_path, "rules.json", {"rules": {"refactoring": {"summary": {}}}})
-        code, _ = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, _ = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_CONFIG
 
     def test_a_non_mapping_rule_entry_is_a_config_error(self, tmp_path, capsys):
         path = _write(tmp_path, "rules.json", {"rules": {"refactoring": "oops"}})
-        code, _ = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, _ = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_CONFIG
 
     def test_an_empty_rules_envelope_is_a_config_error(self, tmp_path, capsys):
         path = _write(tmp_path, "rules.json", {"rules": {}})
-        code, _ = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, _ = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_CONFIG
 
 
@@ -7987,7 +8026,7 @@ class TestDegradedInputIsNotAMeasurementOfZero:
                 },
             ],
         )
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", scen)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(scen))
         assert code == EXIT_CONFIG
         assert "results" not in out
         assert "S2" in out["error"]
@@ -8297,7 +8336,7 @@ class TestOneNameForEachFlagDefaultAndChoiceSet:
                 "--kind",
                 "rule",
                 "--input",
-                report,
+                *_rule_report_pair(report),
                 "--mechanism",
                 "full",
                 "--reduce",
@@ -9482,7 +9521,9 @@ class TestACrashOnAHugeNumberIsNotARejectVerdict:
                 }
             ],
         )
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", scenarios)
+        code, out = _run(
+            capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(scenarios)
+        )
         assert code == 2
         assert out["type"] == "ConfigError"
         assert "S1" in out["error"]
@@ -9767,7 +9808,7 @@ class TestABarOutsideItsScaleIsRefusedLikeAScoreOutsideIts:
             "--kind",
             "rule",
             "--input",
-            self._scen(tmp_path),
+            *_rule_report_pair(self._scen(tmp_path)),
             f"--min-score={bad}",
         )
         assert code == EXIT_CONFIG
@@ -9781,7 +9822,7 @@ class TestABarOutsideItsScaleIsRefusedLikeAScoreOutsideIts:
             "--kind",
             "rule",
             "--input",
-            self._scen(tmp_path),
+            *_rule_report_pair(self._scen(tmp_path)),
             "--min-score",
             "6",
         )
@@ -9832,7 +9873,7 @@ class TestABarOutsideItsScaleIsRefusedLikeAScoreOutsideIts:
             "--kind",
             "rule",
             "--input",
-            self._scen(tmp_path),
+            *_rule_report_pair(self._scen(tmp_path)),
             "--min-score",
             good,
         )
@@ -9858,11 +9899,11 @@ class TestABarOutsideItsScaleIsRefusedLikeAScoreOutsideIts:
 
     def test_the_defaults_are_inside_their_own_scales(self, capsys, tmp_path):
         """Control: neither default may be refused by the check guarding it."""
-        for kind, path in (
-            ("agent", self._report(tmp_path)),
-            ("rule", self._scen(tmp_path)),
+        for kind, paths in (
+            ("agent", (self._report(tmp_path),)),
+            ("rule", _rule_report_pair(self._scen(tmp_path))),
         ):
-            code, _ = _run(capsys, "extract", "--kind", kind, "--input", path)
+            code, _ = _run(capsys, "extract", "--kind", kind, "--input", *paths)
             assert code == EXIT_OK
 
     def test_max_p_still_reports_its_own_scale_unchanged(self, capsys, tmp_path):
@@ -9922,19 +9963,28 @@ class TestAnIncompleteScoreMappingIsRefusedBeforeItIsReduced:
             "partial.json",
             [self._scen({"activation_score": 5, "citation_score": 5})],
         )
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path, "--min-score", "3.0")
+        code, out = _run(
+            capsys,
+            "extract",
+            "--kind",
+            "rule",
+            "--input",
+            *_rule_report_pair(path),
+            "--min-score",
+            "3.0",
+        )
         assert code == EXIT_CONFIG
         assert out.get("results") is None
 
     def test_the_refusal_names_the_incomplete_scenario(self, tmp_path, capsys):
         path = _write(tmp_path, "partial.json", [self._scen({"activation_score": 5}, sid="S9")])
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_CONFIG
         assert "S9" in out["error"]
 
     def test_an_empty_mapping_is_still_refused(self, tmp_path, capsys):
         path = _write(tmp_path, "empty.json", [self._scen({})])
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_CONFIG
 
     def test_a_complete_report_still_extracts(self, tmp_path, capsys):
@@ -9951,7 +10001,7 @@ class TestAnIncompleteScoreMappingIsRefusedBeforeItIsReduced:
                 )
             ],
         )
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_OK
         assert out["results"] == {"S1": True}
 
@@ -9966,7 +10016,7 @@ class TestAnIncompleteScoreMappingIsRefusedBeforeItIsReduced:
                 self._scen({"behavior_score": 5}, sid="S3"),
             ],
         )
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_CONFIG
         for sid in ("S1", "S2", "S3"):
             assert sid in out["error"]
@@ -9987,7 +10037,7 @@ class TestAnIncompleteScoreMappingIsRefusedBeforeItIsReduced:
                 self._scen({"activation_score": 5}, sid="BAD"),
             ],
         )
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_CONFIG
         assert "BAD" in out["error"]
         assert "GOOD" not in out["error"]
@@ -10002,7 +10052,7 @@ class TestAnIncompleteScoreMappingIsRefusedBeforeItIsReduced:
             }
         }
         path = _write(tmp_path, "envelope.json", envelope)
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_CONFIG
         assert "refactoring::S1" in out["error"]
 
@@ -10021,7 +10071,7 @@ class TestAnIncompleteScoreMappingIsRefusedBeforeItIsReduced:
             }
         }
         path = _write(tmp_path, "two.json", envelope)
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_CONFIG
         assert "alpha::S1" in out["error"]
         assert "beta::S1" in out["error"]
@@ -10029,7 +10079,7 @@ class TestAnIncompleteScoreMappingIsRefusedBeforeItIsReduced:
     def test_a_judge_failure_is_still_reported_as_a_judge_failure(self, tmp_path, capsys):
         """Ordering control: a broken judge must not be renamed a bad shape."""
         path = _write(tmp_path, "judge.json", [self._scen({"judge_failed": True}, sid="S5")])
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_CONFIG
         assert "S5" in out["error"]
 
@@ -10773,11 +10823,47 @@ class TestExtractingARulePathAcrossRepeatedRuns:
             },
         }
 
-    def test_one_input_still_behaves_exactly_as_before(self, tmp_path, capsys):
+    def test_two_equal_runs_preserve_the_result(self, tmp_path, capsys):
         path = _write(tmp_path, "r1.json", [self._scen("S1", (4, 4, 4))])
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_OK
         assert out["results"] == {"S1": True}
+
+    @pytest.mark.skipif(os.name == "nt", reason="Windows cannot replace a file opened by Path.open")
+    def test_file_identity_follows_the_opened_report(self, tmp_path, capsys, monkeypatch):
+        scenarios = [self._scen("S1", (4, 4, 4))]
+        first = _write(tmp_path, "first.json", scenarios)
+        replacement = _write(tmp_path, "replacement.json", scenarios)
+        alias = tmp_path / "alias.json"
+        alias.hardlink_to(first)
+        open_report = Path.open
+
+        def open_and_replace(path, *args, **kwargs):
+            stream = open_report(path, *args, **kwargs)
+            if path == alias and replacement.exists():
+                replacement.replace(alias)
+            return stream
+
+        monkeypatch.setattr(Path, "open", open_and_replace)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", first, alias)
+
+        if replacement.exists():
+            pytest.fail("the second path was not replaced during extraction")
+        assert code == EXIT_CONFIG, out
+        if "duplicate rule report" not in out["error"]:
+            pytest.fail(f"expected an alias diagnostic: {out}")
+
+    def test_file_identity_error_refuses_extraction(self, tmp_path, capsys, monkeypatch):
+        path = _write(tmp_path, "r1.json", [self._scen("S1", (4, 4, 4))])
+        paths = _rule_report_pair(path)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(oa.os, "fstat", _boom)
+            code, out = _run(capsys, "extract", "--kind", "rule", "--input", *paths)
+
+        assert (code, out["type"]) == (EXIT_CONFIG, "ConfigError"), out
+        if str(path) not in out["error"] or "disk full" not in out["error"] or "results" in out:
+            pytest.fail(f"expected only an I/O diagnostic for {path}: {out}")
 
     def test_two_runs_are_reduced_before_the_bar_is_applied(self, tmp_path, capsys):
         """3.0 and 4.0 reduce to 3.5, which clears the inclusive floor.
@@ -10867,37 +10953,8 @@ class TestExtractingARulePathAcrossRepeatedRuns:
         assert code == EXIT_OK
         assert out["results"] == {"S1": False}
 
-    def test_the_rule_reduce_flag_reaches_the_single_input_path_too(self, tmp_path, capsys):
-        """`extract` has two rule paths and only one is the multi-run one.
-
-        A single `--input` takes the plain branch, which forwards the flag
-        separately. Pinning both stops a fix to one from leaving the other
-        reading its own default.
-        """
-        one = _write(tmp_path, "s1.json", [self._sampled("S1", (5, 5, 5), (5, 5, 5), (0, 0, 0))])
-        assert _run(
-            capsys,
-            "extract",
-            "--kind",
-            "rule",
-            "--input",
-            one,
-            "--rule-reduce",
-            "median",
-        )[1]["results"] == {"S1": True}
-        assert _run(
-            capsys,
-            "extract",
-            "--kind",
-            "rule",
-            "--input",
-            one,
-            "--rule-reduce",
-            "mean",
-        )[1]["results"] == {"S1": False}
-
     def test_the_rule_reduce_flag_reaches_the_envelope_path(self, tmp_path, capsys):
-        """`extract --kind rule` has a third rule path, and it forwards alone.
+        """`extract --kind rule` accepts envelopes and forwards the reducer there too.
 
         The multi-rule envelope, `{"rules": {...}}`, produces `<rule>::<id>`
         task ids through its own `rule_results_multi` call. Hardcoding the
@@ -10944,7 +11001,7 @@ class TestExtractingARulePathAcrossRepeatedRuns:
                 "--kind",
                 "rule",
                 "--input",
-                path,
+                *_rule_report_pair(path),
                 "--rule-reduce",
                 r,
             )[1]["results"]["S1"]
@@ -11097,7 +11154,7 @@ class TestTwoRulesCannotCollapseIntoOneTaskId:
         """Without the guard this returns one task and reports ACCEPT-able data."""
         payload = self._envelope([("a", "b::c", 5), ("a::b", "c", 0)])
         path = _write(tmp_path, "e.json", payload)
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_CONFIG
         assert "a::b::c" in out["error"]
 
@@ -11105,7 +11162,7 @@ class TestTwoRulesCannotCollapseIntoOneTaskId:
         """A reader has to know which two rules to rename, not just that two exist."""
         payload = self._envelope([("a", "b::c", 5), ("a::b", "c", 0)])
         path = _write(tmp_path, "e.json", payload)
-        _, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        _, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert "'a'" in out["error"]
         assert "'a::b'" in out["error"]
 
@@ -11113,7 +11170,7 @@ class TestTwoRulesCannotCollapseIntoOneTaskId:
         """The guard fires on an actual collision, not on the separator."""
         payload = self._envelope([("alpha", "S1", 5), ("beta", "S1", 5)])
         path = _write(tmp_path, "e.json", payload)
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_OK
         assert out["results"] == {"alpha::S1": True, "beta::S1": True}
 
@@ -11125,7 +11182,7 @@ class TestTwoRulesCannotCollapseIntoOneTaskId:
         """
         payload = self._envelope([("a::b", "S1", 5), ("c", "S1", 5)])
         path = _write(tmp_path, "e.json", payload)
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_OK
         assert out["results"] == {"a::b::S1": True, "c::S1": True}
 
@@ -11138,7 +11195,7 @@ class TestTwoRulesCannotCollapseIntoOneTaskId:
         """
         payload = self._envelope([("a", "b::c", 5), ("a::b", "c", 5)])
         path = _write(tmp_path, "e.json", payload)
-        code, _ = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, _ = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_CONFIG
 
 
@@ -11436,7 +11493,7 @@ class TestAStdoutThatCannotBeWrittenIsNotARejectVerdict:
         """The old handler answered a failed write with a second write."""
         missing = tmp_path / "nope.json"
         monkeypatch.setattr(sys, "stdout", self._Broken())
-        assert oa.main(["extract", "--kind", "rule", "--input", str(missing)]) == (EXIT_CONFIG)
+        assert oa.main(["extract", "--kind", "hook", "--input", str(missing)]) == EXIT_CONFIG
 
     def test_a_gate_that_cannot_report_does_not_report_reject(self, tmp_path, capsys, monkeypatch):
         """The impact. EXIT_LOGIC here would be a verdict nobody computed."""
@@ -12351,13 +12408,13 @@ class TestRuleUpstreamProvenance:
 
     def test_records_the_model_the_report_names(self, tmp_path, capsys):
         path = _write(tmp_path, "rules.json", self._envelope(model_id="openai/gpt-4o-mini"))
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_OK
         assert out["provenance"]["upstream_model"] == "openai/gpt-4o-mini"
 
     def test_records_the_seed_the_report_names(self, tmp_path, capsys):
         path = _write(tmp_path, "rules.json", self._envelope(model_id="m", seed=7))
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_OK
         assert out["provenance"]["upstream_seed"] == "7"
 
@@ -12368,7 +12425,7 @@ class TestRuleUpstreamProvenance:
         string instead of the seed the run actually used.
         """
         path = _write(tmp_path, "rules.json", self._envelope(model_id="m", seed=0))
-        _, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        _, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert out["provenance"]["upstream_seed"] == "0"
 
     def test_a_legacy_report_records_unknown_not_not_applicable(self, tmp_path, capsys):
@@ -12379,7 +12436,7 @@ class TestRuleUpstreamProvenance:
         compare equal.
         """
         path = _write(tmp_path, "rules.json", self._envelope())
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_OK
         assert out["provenance"]["upstream_model"] == "unknown-model"
         assert out["provenance"]["upstream_seed"] == "unseeded"
@@ -12419,7 +12476,7 @@ class TestRuleUpstreamProvenance:
             "--kind",
             "rule",
             "--input",
-            path,
+            *_rule_report_pair(path),
             "--upstream-model",
             "from-flag",
         )
@@ -12427,7 +12484,7 @@ class TestRuleUpstreamProvenance:
 
     def test_a_non_scalar_model_id_is_a_config_error(self, tmp_path, capsys):
         path = _write(tmp_path, "rules.json", self._envelope(model_id={"nested": "no"}))
-        code, _ = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, _ = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_CONFIG
 
     def test_cross_model_rule_extractions_no_longer_compare(self, tmp_path, capsys):
@@ -12439,8 +12496,8 @@ class TestRuleUpstreamProvenance:
         """
         a = _write(tmp_path, "a.json", self._envelope(model_id="claude-sonnet-4-6"))
         b = _write(tmp_path, "b.json", self._envelope(model_id="openai/gpt-4o-mini"))
-        _, out_a = _run(capsys, "extract", "--kind", "rule", "--input", a)
-        _, out_b = _run(capsys, "extract", "--kind", "rule", "--input", b)
+        _, out_a = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(a))
+        _, out_b = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(b))
         mismatch = oa._provenance_mismatch(out_a["provenance"], out_b["provenance"])
         assert mismatch is not None
         assert "upstream_model" in mismatch
@@ -12452,6 +12509,6 @@ class TestRuleUpstreamProvenance:
         the bare array is a documented input for gating one rule by hand.
         """
         path = _write(tmp_path, "scen.json", [self._scenario("S1", 5)])
-        code, out = _run(capsys, "extract", "--kind", "rule", "--input", path)
+        code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_OK
         assert out["provenance"]["upstream_model"] == "unknown-model"

@@ -1,47 +1,48 @@
-# ADR-087 debate log 5 for the initial consultation cap
+# ADR-087 Debate Log 5
 
-## Summary
+## Scope
 
-- Issue #7686. The trusted controller owns the maximum cap. Three matches the default selection budget in the skill path.
-- [ADR-087 debate log 4](ADR-087-debate-log-4.md) records the governance companion. This review followed the boolean verdict decision in [debate log 3](ADR-087-debate-log-3.md). Factual checks are in the [claims ledger](ADR-087-claims-ledger.md#initial-consultation-cap-2026-12-19).
-- The amendment covers each controller run under launcher-applied isolation. Open Requirement 10 covers ledger custody across runs.
+The rule extraction run floor in the 2026-12-19 amendment closes Open
+Requirement 6 through the minimum run count option in #7683. This round
+reviews that requirement. ADR-087 remains proposed. The earlier reviews cover
+the [boolean verdict](ADR-087-debate-log-3.md) and the
+[governance companion](ADR-087-debate-log-4.md).
 
-## CLI eval
+## Panel
 
-The frozen eval used the scorer and proposer fixtures in `tests/eval/test_eval_controller.py`. Each arm ran `uv run --frozen python scripts/eval/eval_controller.py policy --config <config>` and the corresponding `run` command with eight caps. Cases 1, 2, and 3 had to succeed, with `run` spending exactly the configured cap over five offered candidates. Caps 4, `10**30`, zero, `true`, and an omitted cap had to return exit 2, name `max_consultations` in the JSON error, and leave the artifact, controller state, and proposer transcript untouched.
-
-| Arm | Cases passed | Observation |
+| Reviewer | Verdict | Rationale |
 | --- | --- | --- |
-| Base `d5539c80a3e5109b90290aff3579bdb8b8c29ab2` | 12/16 | Both commands accepted 4 and `10**30`. |
-| Shared config rejection | 16/16 | Both commands refused oversized values before scoring. |
-| Silent clamp | 12/16 | Both commands accepted oversized values. Clamping would also change the per-comparison threshold when the launcher sets `max_p`. |
-| Reject only in `run` | 14/16 | `policy` accepted a config that `run` refused. |
-
-Two consecutive alternatives fell short of the shared check. The eval measures the CLI contract.
-
-## Round 1
-
-The six seats reviewed the amendment and its executable policy. A separate analyst checked the factual claims against the source and reproduced the before and after scores.
-
-| Agent | Vote | Finding or evidence |
-| --- | --- | --- |
-| Architect | Accept | Qualified the earlier ADR discussion to refer to the standalone gate. Reproduced 16/16 and asked for the measured alternatives above. |
-| Critic | Accept | Added assertions on the ledger's recorded cap and spend for each valid limit. Independently verified a standalone cap of five and refusal of a later change. |
-| Independent-thinker | Accept | Clarified that three is the skill path's default. Preserved the same threshold and lower-cap behavior for accepted configs. |
-| Security | Accept | Verified shared validation and scoped the README's cross-run wording to Open Requirement 10. |
-| Analyst | Accept | Checked the live issue, the validation and ledger paths, and 41 focused tests. |
-| High-level-advisor | Accept | Clarified that the range applies to the configured cap. The standalone gate applies its own cap validation before it pins the value. |
-
-## Citation check
-
-The reverse citation check found that shortening the earlier standalone-cap paragraph moved a line ADR-132 cites. The paragraph now keeps its original line count while describing the standalone pin and the controller ceiling. The change preserves the cited text at line 622.
-
-The merge with #8261 keeps its boolean verdict amendment and debate log intact. Open Requirement 9 records the cap directly to keep the ADR within its existing size limit.
-
-The architect and critic accepted the merge resolution after confirming both decisions, both claims-ledger entries, and the unchanged controller and test files.
-
-The merge with #8260 preserves the governance companion and its debate log. The consultation cap record moved to debate log 5, with its ADR and claims-ledger links updated. The architect and critic accepted the resolution after checking both requirements and the ADR-132 citation.
+| Architect | Accept | Two reports meet the enforcement option. The controller already sends the collected inputs through `extract`. Legacy inputs have no timestamp to identify a run. |
+| Critic | Accept | The CLI eval passed 10 cases. Two report files alone cannot establish separate evaluator invocations for legacy input, and the amendment states the operator's role. The size of the noise reduction remains unmeasured. |
+| Analyst | Accept | The change uses the existing reducer. The evaluator supplies the declared run timestamp. The inherited short commit references were dropped because they could not be resolved. |
+| Independent thinker | Disagree-and-Commit | The design meets the issue. The first implementation observed identity and scores from separate file lookups. The revision identifies the open file and tests both replacement and identity lookup failure. |
+| Security | Accept | Repeated file identities and declared timestamps are refused. Independent execution remains the operator's responsibility. |
+| High-level advisor | Accept | Two reports provide the smallest repeat measurement. Keep the contract scores and alternatives in the review record. |
 
 ## Outcome
 
-The panel reached consensus on the amendment. The ADR remains proposed.
+Panel consensus for the amendment only. The architect and critic identified
+the controller migration detail. The eval README now specifies a scorer
+wrapper that invokes the rule evaluator separately for each report, writes
+separate files, and checks the exit statuses. Fresh QA passed both file identity
+regressions. The architecture review also identified stale guidance tying the
+ADR status to the open rule requirement. The revision retains the null control
+guidance and updates the status of the rule requirement throughout the ADR.
+The README also gives the trusted launcher operator a way to retrieve the
+extraction diagnostic while keeping scorer reports in private state.
+
+On base `59c1ef7ea0d39646bf296620e033682ff75be69f`, the paired CLI eval passed
+2 of 10 cases. The same 2 of 10 passed on `84dd8eed1ca6a0133a1939de50b1b7de5a35e1c8`.
+The count check alone passed 5 of 10. Checking file
+identity raised that to 8 of 10. Checking timestamps raised it to 10 of 10.
+Requiring three reports scored 1 of 10 against the two-report contract.
+Rejecting equal legacy payloads scored 9 of 10. The paired cases measure CLI
+contract coverage. They do not estimate the effect on judge noise.
+
+## Merge resolution
+
+PR #8261 recorded the boolean verdict decision in Debate Log 3. PR #8260
+recorded the governance companion in Debate Log 4. All three decisions share
+the date heading and retain their review records.
+The rule extraction subsection has its own anchor. Open Requirement 6 still
+starts at line 622 for ADR-132's citation.
