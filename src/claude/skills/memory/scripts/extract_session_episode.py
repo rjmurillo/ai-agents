@@ -616,7 +616,7 @@ def _commit_datetime(sha: str) -> datetime | None:
     env["LC_ALL"] = "C"
     try:
         result = subprocess.run(
-            ["git", "show", "-s", "--format=%cI", f"{sha}^{{commit}}"],
+            ["git", "show", "-s", "--no-show-signature", "--format=%cI", f"{sha}^{{commit}}"],
             capture_output=True,
             encoding="utf-8",
             errors="replace",
@@ -2151,7 +2151,7 @@ def _git_commit_timestamp(sha: str) -> str | None:
     env = os.environ.copy()
     env["LC_ALL"] = "C"
     result = subprocess.run(
-        ["git", "-C", str(repo), "show", "-s", "--format=%cI", sha],
+        ["git", "-C", str(repo), "show", "-s", "--no-show-signature", "--format=%cI", sha],
         capture_output=True,
         encoding="utf-8",
         errors="replace",
