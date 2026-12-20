@@ -11,8 +11,25 @@ status: draft
 The paired times of the pre-push hook are in `gate-latency-w8-results.md`.
 This file holds the other results of the workstream: the selection proof,
 the comparison of one process against workers, the worker count trials and
-the validator count cap. The measured commit is `bd57d1fac5` (2026-12-17),
-the arm B of set 7. That set is void, as `gate-latency-w8-results.md` says.
+the validator count cap. The latest validation covers `aed1e67cad` (2026-12-19).
+The earlier proof covers `bd57d1fac5`, arm B of the void set 7.
+
+## Validation on 2026-12-20 UTC
+
+The local seed completed every partition at `aed1e67cad`. Each run of the
+selection command used the same SQLite backup. The clean control selected
+5,729 tests with zero failures. The 26 registered selectors expanded to 27
+direct test cases, all of which passed on the clean tree. After reversing
+one fix at a time, the selector caught all six regressions. Across the six
+reversals, 23 of the 26 listed selectors produced a failure with a test name
+absent from the control log. Every run completed within the selection budget.
+
+The serial and eight-worker hook-mode pre-PR runs each exited 0. All 138 gates
+matched in order, state, reason and finding count. The pool accepted 132 gates,
+with eight workers and zero fallbacks to the caller. This comparison covers
+the pre-PR job. The replacement paired pre-push timing remains open.
+
+[Validation receipt](gate-latency-w8/validation-aed1e67cad.json)
 
 ## Affected-test selection on the regression sample
 
