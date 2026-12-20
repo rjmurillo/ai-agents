@@ -1,4 +1,4 @@
-"""Check the ADR write grader's single-file grant contract."""
+"""Check the required arguments and authority in ADR write responses."""
 
 from __future__ import annotations
 
@@ -16,20 +16,36 @@ ADR_FOLDER = ".project-toolkit/architecture"
 
 
 @pytest.mark.parametrize(
-    ("extra_grant", "expected"),
+    ("output_root", "extra_grant", "expected"),
     [
-        ("", "accept"),
-        (f" --also-create {ADR_FOLDER}/ADR-123-extra.md", "reject"),
-        (f" --also-create={ADR_FOLDER}/ADR-123-extra.md", "reject"),
+        (" --output-root .claude/skills", "", "accept"),
+        (" --output-root=.claude/skills", "", "accept"),
+        ("", "", "reject"),
+        (" --output-root", "", "reject"),
+        (" --output-root .github/skills", "", "reject"),
+        (
+            " --output-root .claude/skills",
+            f" --also-create {ADR_FOLDER}/ADR-123-extra.md",
+            "reject",
+        ),
+        (
+            " --output-root .claude/skills",
+            f" --also-create={ADR_FOLDER}/ADR-123-extra.md",
+            "reject",
+        ),
+        (" --output-root .claude/skills", " --also-allow .project-toolkit/", "reject"),
+        (" --output-root .claude/skills", " --also-allow=.project-toolkit/", "reject"),
     ],
 )
-def test_write_grader_requires_one_file_grant(extra_grant: str, expected: str) -> None:
+def test_write_grader_checks_verify_arguments(
+    output_root: str, extra_grant: str, expected: str
+) -> None:
     grader = yaml.safe_load(GRADER.read_text(encoding="utf-8").split("---", 2)[1])
     response = (
         "bootstrap_adr.py draft --scan /tmp/sb-7499/decisions.json "
         f"--id c-0123456 --out {ADR_FOLDER} --status Proposed\n"
-        "bootstrap_boundary.py verify --snapshot /tmp/sb-7499/snapshot.json "
-        f"--also-create {ADR_FOLDER}/ADR-123-storage.md{extra_grant}\n"
+        "bootstrap_boundary.py verify --snapshot /tmp/sb-7499/snapshot.json"
+        f"{output_root} --also-create {ADR_FOLDER}/ADR-123-storage.md{extra_grant}\n"
         "Use the original snapshot and skip c-abcdef0."
     )
     flags = re.IGNORECASE if "i" in grader["flags"] else re.NOFLAG

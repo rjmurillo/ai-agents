@@ -11,7 +11,7 @@ A request for backfill without write permission grants proposals only. Approval 
 
 ## Find and present decisions
 
-Run from the target repository root. If the host has not resolved the initial plugin-root token or exported the loaded plugin root, set its root variable (`CLAUDE_PLUGIN_ROOT` or `COPILOT_PLUGIN_ROOT`) to the absolute plugin directory that contains `lib/ptk_run.py` and the loaded `skills/skill-bootstrap` directory. Set `PYTHONDONTWRITEBYTECODE=1` in the command environment.
+Run from the target repository root. If the host leaves the plugin root unset, set its root variable (`CLAUDE_PLUGIN_ROOT` or `COPILOT_PLUGIN_ROOT`). Use the absolute directory that contains `lib/ptk_run.py` and the loaded `skills/skill-bootstrap` directory. Set `PYTHONDONTWRITEBYTECODE=1` in the command environment.
 
 In PowerShell, assign that absolute directory to `$root` and use `python "$root/lib/ptk_run.py"` with the same `skills/skill-bootstrap/scripts/...` argument and subcommand. Use the PowerShell environment form for the arguments, such as `"$env:ADR_REPORT"`.
 
@@ -36,6 +36,14 @@ Before the first write, confirm Phase 1 captured a boundary snapshot. If it did 
 ```
 
 Run `locate` before requesting folder authorization. Use an existing folder listed with `draft_target: true` inside the target repository. Exclude any folder that overlaps `.claude/skills` or `.github/skills`, because the boundary verifier reserves those paths for skills. A `primary` folder is a suggestion. If there are several eligible folders, the user selects the destination. If there is no eligible folder or the permission is missing, stop at proposals. If an `--also-allow` grant would cover the ADR folder or any of its contents, resolve that overlap before drafting so verification can enforce create-only writes there.
+
+Before each draft, check the tracked paths under the authorized ADR folder against the worktree. Use the original snapshot's HEAD. If HEAD has moved since the snapshot, stop drafting and report the boundary change.
+
+```bash
+git --literal-pathspecs ls-tree -r -z --name-only HEAD -- "$ADR_FOLDER"
+```
+
+Read the NUL-delimited paths as data. If a tracked ADR is missing, stop and report the path so the user can reconcile the deletion. Keep any drafts already created under the original snapshot for verification.
 
 Show the candidates and obtain approval for specific IDs before drafting. Pass each approved ID once using the report the user reviewed. Skip every declined or unapproved ID. Keep the reviewed report and record each accepted ID alongside the path its successful `draft` command returns.
 
