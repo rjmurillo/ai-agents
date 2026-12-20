@@ -18,9 +18,10 @@ metadata:
 This repo's rules are fossils of incidents. Before you challenge a gate, weaken
 a guard, or propose a "simpler" approach, check whether that battle was already
 fought and what it cost. The canon lives in `.project-toolkit/retrospective/` and
-`.serena/memories/`; `corpus_index.py` (Scripts section) counts both. Full local history is present, but some retro-cited short SHAs (e.g.
-`ddb76e0`) do not resolve locally, so archaeology still routes through the
-retros and memories as primary sources, not `git log`.
+`.serena/memories/`; `corpus_index.py` (Scripts section) counts both.
+For a commit cited in a retro, run `git cat-file -t <sha>` in this checkout.
+If it returns `commit`, inspect the change with `git show <sha>`. If the check
+fails or returns another object type, use the cited retro and memories.
 
 Depth per incident lives in `references/incidents.md` (read it when a table row
 below is not enough). This file is the index and the verdict list.
@@ -116,9 +117,9 @@ When the tables above do not answer the question:
    but the shipped ADR is `ADR-071-plugin-hook-runtime-contract-verification.md`;
    the real ADR-063 is memory-skill decomposition. Use
    `grep -rl "<topic>" .project-toolkit/architecture/`.
-4. **Do not lean on `git log` for incident history.** Full local history is
-   present, but squash-merged PR-branch SHAs cited in retros (e.g. `ddb76e0`)
-   may not resolve locally. Check with the `sha-resolve` instrument; look
+4. **Check the cited commit in this checkout.** Squash merging can leave
+   the original PR-branch commit outside the target branch's history, so it
+   may not resolve locally. Use the object check above. Look
    unresolved ones up on GitHub and treat retros and memories as the primary
    record.
 5. **Auto-retros are shallow.** Files named `*-auto-retro.md` are unfilled
@@ -141,7 +142,7 @@ When the tables above do not answer the question:
 | Citing an ADR by number from an old document | Numbers collided and moved (ADR-063 vs ADR-071) | Grep architecture dir by topic, verify the title |
 | Shipping a detector with an intuition-chosen threshold | The recursive-failure M4 threshold could never fire on real PRs | Calibrate against the last ~5 merged PRs, show the table |
 | Adding a quick env-var bypass to reduce friction | Session 1187: abused 3x within hours; ended in a trust failure | Route new flags through `ai-agents-config-catalog` (define semantics, guard, telemetry) |
-| Mining `git log` for incident history | Some retro-cited SHAs do not resolve locally even with full history present | Retros + memories + GitHub |
+| Using `git log` to check whether a retro-cited SHA is available | The log can omit a local object outside the history it walks | Probe the cited SHA as described above |
 
 ## Verification
 
