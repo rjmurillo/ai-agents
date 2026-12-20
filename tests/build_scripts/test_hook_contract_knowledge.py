@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -18,6 +19,7 @@ COPILOT_OFFICIAL_SOURCES = (
     COPILOT_SKILL_ROOT / "agent-harness-reference" / "references" / "official-hook-contracts.md"
 )
 SERENA_HOOK_MEMORY = REPO_ROOT / ".serena" / "memories" / "copilot-hooks-observations.md"
+BASH_WEDGE_RCA = REPO_ROOT / ".serena" / "memories" / "root-cause-pretooluse-bash-hook-wedge.md"
 HOOK_REQUIREMENT = (
     REPO_ROOT
     / ".project-toolkit"
@@ -328,6 +330,55 @@ def test_reference_versions_matcher_and_timeout_evidence() -> None:
     probe = (SKILL_ROOT / "references" / "probe-evidence.md").read_text(encoding="utf-8")
     assert "Manual `/compact` is therefore a negative control" in probe
     assert "Automatic-compaction delivery remains unmeasured" in probe
+
+
+@pytest.mark.parametrize(
+    ("expected", "forbidden"),
+    [
+        pytest.param(
+            (
+                "2026-07-07",
+                'Denied by preToolUse hook from "repo settings" (hook errored)',
+                "Copilot CLI version was not recorded",
+            ),
+            (
+                "fail-closed on host timeout",
+                'a host SIGKILL turns a fail-open hook into a hard "hook errored" deny',
+            ),
+            id="earlier-incident",
+        ),
+        pytest.param(
+            ("could not confirm the exact hook failure",),
+            (),
+            id="unconfirmed-original-cause",
+        ),
+        pytest.param(
+            (
+                "Copilot CLI 1.0.72-1 failed open.",
+                "The tool ran after the host's PreToolUse hook timeout.",
+                "probe-evidence.md#4-copilot-cli-1072-1-contract-correction",
+            ),
+            (),
+            id="versioned-probe",
+        ),
+        pytest.param(
+            (
+                "trials covered 2 and 5 seconds.",
+                "Timeouts of 35 seconds or longer remained unmeasured.",
+            ),
+            (),
+            id="probe-limits",
+        ),
+    ],
+)
+def test_bash_wedge_rca_preserves_evidence(
+    expected: tuple[str, ...], forbidden: tuple[str, ...]
+) -> None:
+    rca = _normalized_text(BASH_WEDGE_RCA)
+    missing = [passage for passage in expected if passage not in rca]
+    if missing:
+        pytest.fail(f"{BASH_WEDGE_RCA} is missing evidence: {missing!r}")
+    _refute(rca, *forbidden, source=BASH_WEDGE_RCA)
 
 
 def test_reference_labels_unstable_fields_and_cloud_limits() -> None:

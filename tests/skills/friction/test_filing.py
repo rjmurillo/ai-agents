@@ -9,8 +9,11 @@ import pytest
 
 from tests.lib.expectations import expect, expect_equal
 from tests.skills.friction.fake_runner import (
+    MILESTONE,
+    TEST_MILESTONE,
     FakeRunner,
     file_with,
+    write_body,
 )
 from tests.skills.friction.friction_bodies import (
     ISSUE_8207,
@@ -171,7 +174,8 @@ def test_relation_failure_reports_created_number(
 
 def test_unreadable_body_is_usage_error(tmp_path: Path) -> None:
     code = file_issue.main(
-        ["--title", "T", "--body-file", str(tmp_path / "absent.md")], runner=FakeRunner()
+        ["--title", "T", "--body-file", str(tmp_path / "absent.md"), *MILESTONE],
+        runner=FakeRunner(),
     )
     expect_equal(code, 2)
 
@@ -241,3 +245,99 @@ def test_positive_relationship_numbers_still_pass_a_dry_run(
     expect_equal(file_with(tmp_path, runner, "--blocked-by", "1", "--parent", "9", "--dry-run"), 0)
     expect_equal(runner.calls, [])
     expect(json.loads(capsys.readouterr().out)["dry_run"], "dry run flag missing")
+
+
+def _main_without_milestone(tmp_path: Path, runner: FakeRunner, *milestone: str) -> int:
+    body = write_body(tmp_path, VALID_MEASURED)
+    return file_issue.main(["--title", "T", "--body-file", body, *milestone], runner=runner)
+
+
+@pytest.mark.parametrize("milestone", [[], ["--milestone", ""], ["--milestone", "   "]])
+def test_a_missing_or_blank_milestone_is_a_usage_error_and_creates_nothing(
+    tmp_path: Path, milestone: list[str]
+) -> None:
+    runner = FakeRunner()
+    expect_equal(_main_without_milestone(tmp_path, runner, *milestone), 2)
+    expect_equal(runner.calls, [])
+
+
+def test_a_missing_milestone_fails_a_dry_run_too(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    body = write_body(tmp_path, VALID_MEASURED)
+    expect_equal(
+        file_issue.main(["--title", "T", "--body-file", body, "--dry-run"], runner=runner), 2
+    )
+    expect_equal(runner.calls, [])
+
+
+def test_the_milestone_reaches_new_issue_argv(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    expect_equal(file_with(tmp_path, runner), 0)
+    expect(f"--milestone={TEST_MILESTONE}" in runner.args_for("new_issue.py"), "missing milestone")
+
+
+def test_the_milestone_title_is_trimmed_before_it_reaches_new_issue(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    expect_equal(_main_without_milestone(tmp_path, runner, "--milestone", " Future "), 0)
+    expect("--milestone=Future" in runner.args_for("new_issue.py"), "missing trimmed milestone")
+
+
+def test_dash_prefixed_milestone_is_forwarded_as_one_argument(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    expect_equal(_main_without_milestone(tmp_path, runner, "--milestone=-roadmap"), 0)
+    expect("--milestone=-roadmap" in runner.args_for("new_issue.py"), "missing milestone")
+
+
+def test_a_nonexistent_milestone_creates_nothing_and_returns_the_new_issue_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runner = FakeRunner()
+    error = {"Message": "Milestone 'v9' does not exist. No issue was created.", "Type": "NotFound"}
+    envelope = {"Success": False, "Data": {"milestone": "v9"}, "Error": error}
+    runner.fail["new_issue.py"] = gh_runner.RunResult(3, json.dumps(envelope), "")
+    expect_equal(file_with(tmp_path, runner, "--milestone", "v9"), 3)
+    expect_equal(runner.scripts(), ["new_issue.py"])
+    stderr = capsys.readouterr().err
+    expect("No issue was created" in stderr, stderr)
+    expect("create outcome is unknown" not in stderr, stderr)
+
+
+def _post_create_failure(data: dict | None) -> gh_runner.RunResult:
+    # new_issue.py exits 3 with the issue number when labeling fails after creation.
+    error = {"Message": "Issue #77 created but label application failed", "Code": 3}
+    return gh_runner.RunResult(3, json.dumps({"Success": False, "Data": data, "Error": error}), "")
+
+
+def test_a_post_create_failure_exits_one_with_the_created_number(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runner = FakeRunner()
+    data = {"issue_number": 77, "url": "https://example/77"}
+    runner.fail["new_issue.py"] = _post_create_failure(data)
+    expect_equal(file_with(tmp_path, runner), 1)
+    out = json.loads(capsys.readouterr().out)
+    expect_equal(out["created"], 77)
+    expect("label application failed" in out["error"], str(out))
+    expect_equal(runner.scripts(), ["new_issue.py"])
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        None,
+        {},
+        {"url": "https://example/x"},
+        {"issue_number": None},
+        {"issue_number": True},
+        {"issue_number": 0},
+        {"issue_number": "77"},
+        {"issue_number": 7.5},
+    ],
+)
+def test_a_create_failure_without_a_usable_created_number_still_exits_external(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], data: dict | None
+) -> None:
+    runner = FakeRunner()
+    runner.fail["new_issue.py"] = _post_create_failure(data)
+    expect_equal(file_with(tmp_path, runner), 3)
+    expect_equal(capsys.readouterr().out, "")
