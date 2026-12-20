@@ -1,7 +1,7 @@
 # ai-agents software factory | Implementation plan
 
 Status: Proposed, 2026-12-19. Owner: Richard Murillo. [Specification and acceptance tests](spec.md)
-Scope: build the recording, storage, observer, judge, labeler, measurement, improvement and router components, in dependency order. Then attach release evidence and consumer registration. Instance one (the private enterprise pilot) is the first consumer workload the loop observes. Validate on internal records and add the pilot at M4.5 once its private recordings exist. Pilot data stays outside this repository.
+Scope: build the recording, storage, observer, judge, labeler, measurement, improvement and router components, in dependency order. Then attach release evidence and consumer registration. Instance one (the private enterprise pilot) is the first consumer workload the loop observes. Validate on internal records and add the pilot in M4 step 5 once its private recordings exist. Pilot data stays outside this repository.
 
 Recording and the ClickHouse schema come first. Observers, judges, labelers, measurement and the router all read recorded runs. The harvest and the schema land before any router training.
 
@@ -20,7 +20,7 @@ Recording and the ClickHouse schema come first. Observers, judges, labelers, mea
 | M8. Model router | M3 (training data), M5 (judge triggers), M6 (arm comparison). Live steps need D3. | Shadow week, then one canary class, graded by the loop | AC10, AC11, AC12, AC13 |
 | M9. Release evidence and consumer registration | M3 for manifest, M6 for upgrade replay, M7 and M8 metrics when available. | A release manifest with digests and evidence. Instance one registers and upgrades. | AC14, AC15 |
 
-M4 and M6 can run in parallel after M2. Router inventory and envelope work (M8.1, M8.2) can start after M1, because neither one trains on data. M9 can start after M3 and fill in numbers as later milestones produce them.
+M4 and M6 can run in parallel after M2. Router inventory and envelope work (M8 steps 1 and 2) can start after M1, because neither one trains on data. M9 can start after M3 and fill in numbers as later milestones produce them.
 
 Size labels describe integration complexity. S is bounded to one interface. M crosses one component boundary. L needs end-to-end proof across systems. These are not calendar estimates.
 
@@ -132,7 +132,7 @@ This milestone produces the baseline that M7 and M8 compare against.
 | Judges disagree with humans | Plausible, high | The M5 calibration shows low agreement. The criterion stays diagnostic. Gates use verifiers only. |
 | Payload text leaks into a public file or PR | Plausible, high | AC02 and a pre-commit scan catch it. Quarantine the record, rewrite the file, and report to the owner. |
 | The loop proposes changes that pass evals but do not hold live | Plausible, medium | The M7 live check fails. The loop proposes a revert. Two counted cycles without a qualifying PR trigger the existing abort. |
-| T3 Code hooks are not available | Plausible, medium | M8.5 blocks. The router stays in shadow and logs its decisions. Measurement still runs. |
+| T3 Code hooks are not available | Plausible, medium | M8 step 5 cannot proceed. The router stays in shadow and logs its decisions. Measurement still runs. |
 | Hub access interrupted | Possible, medium | Record the gap and retry through the read-only gateway. Incomplete coverage blocks promotion. |
 | A cheaper route loses quality without detection | Plausible, high | The M8 live check reads pass rate first. A regression reverts even when cost fell. |
 

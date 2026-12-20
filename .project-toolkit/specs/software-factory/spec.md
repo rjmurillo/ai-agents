@@ -433,7 +433,7 @@ Extend the loop scoreboard with these ClickHouse views. Show missing inputs as u
 | Router decides starting model per task type | The orchestrator policy says no model/task table is authoritative | Shadow only until an ADR decision (9.2). |
 | The How I AI note at the named vault path | Not found at that path | Views come from the Warp talk and article (11). |
 | Autonomous reversible improvements | Existing judge and ship grants cover specific shared actions. | Preserve those grants. New deployments default to local work (10). |
-| Instance one is the first workload | Internal runs already feed the judge. Pilot recordings were unavailable at design time. | Use internal records for validation. Observe instance one first among consumers in M4.5. |
+| Instance one is the first workload | Internal runs already feed the judge. Pilot recordings were unavailable at design time. | Use internal records for validation. Observe instance one first among consumers in M4 step 5. |
 | No model routing exists | `eval_model_routing.py` and `evals/model-routing/REPORT.md` already pick the lightest sufficient model per agent and skill on fixtures | Policy v1 builds on that rule (9.2). |
 
 ## 14. Remaining dependencies and evidence gaps
