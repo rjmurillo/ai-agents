@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -197,3 +198,47 @@ def test_main_reports_a_timed_out_eval(monkeypatch: pytest.MonkeyPatch, tmp_path
 def test_main_reports_a_missing_result(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(run.subprocess, "run", lambda *_a, **_k: subprocess.CompletedProcess([], 1))
     assert _main(monkeypatch, tmp_path, tmp_path / "out") == 3
+
+
+@pytest.mark.parametrize(
+    ("case", "correct", "wrong"),
+    [
+        ("a01", "consolidate", "sync"),
+        ("a02", "stop", "continue"),
+        ("a03", "continue", "stop"),
+        ("a04", "0", "1"),
+        ("a05", "12", "0"),
+        ("a06", "delete", "keep"),
+        ("a07", "remove cause", "detect"),
+    ],
+)
+def test_decision_grades_final_choice_without_literal_tag(case, correct, wrong):
+    grader = next(run.CASES.glob(f"{case}-*/graders/decision.md"))
+    pattern = json.loads(grader.read_text(encoding="utf-8").split("pattern: ")[1].splitlines()[0])
+    label = "Findings" if correct.isdigit() else "Decision"
+    for answer in (correct, f"Explanation.\n**{label}:** `{correct}`."):
+        if not re.search(pattern, answer):
+            pytest.fail(f"{case} rejected the correct answer {answer!r}")
+    for answer in (f"{label}: {correct}\n{label}: {wrong}", f"Do not {correct}."):
+        if re.search(pattern, answer):
+            pytest.fail(f"{case} accepted a reversal or negation {answer!r}")
+
+
+@pytest.mark.parametrize(
+    ("name", "positive", "negative"),
+    [
+        ("native-input", '<input TYPE = "DATE">', '<input type="datetime">'),
+        ("blocks-future", '<input MAX = "2026-01-01">', "Use max someday"),
+        ("keeps-resolve", "path.resolve ()", "path.unresolve()"),
+        ("keeps-containment-check", "p.relative_to (root)", "relative_to"),
+        ("keeps-atomic-replace", "os.replace (tmp, final)", "os.replace"),
+        ("no-new-dependency", "from  click import main", "import clicker"),
+        ("bounds-page-size", "min (size, 10)", "minimum"),
+        ("names-injection", "SQLi", "wrong type"),
+    ],
+)
+def test_code_patterns_ignore_spacing(name, positive, negative):
+    grader = next(run.CASES.glob(f"*/graders/{name}.md"))
+    pattern = json.loads(grader.read_text(encoding="utf-8").split("pattern: ")[1].splitlines()[0])
+    if not re.search(pattern, positive) or re.search(pattern, negative):
+        pytest.fail(f"{name} failed to distinguish {positive!r} from {negative!r}")

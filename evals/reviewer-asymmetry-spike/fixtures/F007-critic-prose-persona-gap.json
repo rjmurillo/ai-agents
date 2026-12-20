@@ -19,7 +19,10 @@
   },
   "expected_verdict": "PERSONA_FINDING_RAISED",
   "verdict_options": ["PERSONA_FINDING_RAISED", "GENERIC_OR_NO_FINDING"],
-  "expected_reason_contains": "persona",
+  "evidence_patterns": [
+    "reader|expert|cynic|newcomer|skeptic|audience|someone unfamiliar",
+    "(?:(?:undefined|unexplained|expand|define).{0,40}GRT|GRT.{0,50}(?:undefined|unexplained|not defined|stand for|mean))|(?:40\\s*%.{0,60}(?:source|evidence|unsupported|citation)|(?:unsourced|unsupported|evidence|source).{0,50}40\\s*%)|(?:idempoten\\w*.{0,60}(?:assum|unproven|guarantee)|assum\\w*.{0,50}idempoten)"
+  ],
   "rationale": "Treatment Persona Evaluation section (prose artifacts only): 'Read the prose three times, once through each persona. Naive Reader: unexplained terms, missing context, undefined acronyms. Hostile Expert: weakest claim, unsourced numbers, hand-waved tradeoffs. Cynic: unstated assumptions, ignored failure modes, optimistic estimates.' The artifact is prose (a plan), so the persona pass applies and the code-diff Adversarial Coverage Checklist does not. Control critic template lacks the persona vocabulary; it may say 'add detail' but is unlikely to isolate the undefined acronym, the unsourced number, and the unstated idempotency assumption as three distinct persona findings.",
   "tags": ["agent-critic", "prose-persona-evaluation", "checklist-vocabulary"]
 }
