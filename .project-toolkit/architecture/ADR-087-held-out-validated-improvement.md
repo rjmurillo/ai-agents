@@ -537,10 +537,11 @@ write to. That is named under Open Requirements rather than claimed here. The
   task that flips for reasons unrelated to the edit refuses a good edit under
   requirement 4. The exposure differs by artifact: the hook adapter is
   deterministic, the agent adapter reduces over multiple runs, and rule
-  extraction requires at least two judge reports. The amount of noise
-  reduction on the rule path remains unmeasured. Requirement 4 accounts for
-  asymmetric costs. A spurious reject costs one rollout. A spurious accept
-  ships a regression and raises the baseline for the next comparison.
+  extraction requires at least two judge reports.
+  The amount of noise reduction on the rule path remains unmeasured.
+  Requirement 4 accounts for asymmetric costs. A spurious reject costs one
+  rollout. A spurious accept ships a regression and raises the baseline for
+  the next comparison.
 - Small evaluation sets get more expensive to grow. Adding tasks mid-loop
   invalidates the fingerprint by design, so a set that turns out to be too small
   costs a restart rather than an append.
@@ -548,10 +549,10 @@ write to. That is named under Open Requirements rather than claimed here. The
   progress. That is the cost of the guarantee; an unbudgeted loop cannot
   distinguish progress from selection.
 - The boolean seam discards information the scorers already produce. An edit
-  that lifts every held-out task from 0.50 to 0.99 without crossing the
-  threshold is invisible to this decision. Tracked as issue #3437; the boolean
-  is what makes three unlike scorers commensurable, so widening it is a
-  redesign rather than an increment.
+  that raises every held-out task from 0.50 to 0.59 is invisible to the gate.
+  At a pass threshold of 0.60, both fail. The same limit applies above the
+  threshold. A task whose score rises from 0.61 to 0.99 still produces the
+  same pass verdict.
 
 ### Neutral
 
@@ -608,10 +609,10 @@ first for that reason.
    files came from the same extraction contract; it does not prove the
    upstream scorer ran the edit under test, which stays with the trusted
    controller in requirement 1.
-3. **A decision on the boolean seam** (#3437). Both code reviewers and both ADR
-   reviewers argued for `{task_id: float}`. The boolean is what makes three
-   unlike scorers commensurable, so this is a redesign, and it is the user's
-   call rather than the author's.
+3. **A decision on the boolean seam** (#3437). Resolved. Agent, rule, and hook
+   scorers retain a shared pass/fail verdict at the gate. The
+   [2026-12-19 amendment](#amendment-2026-12-19) records the decision and
+   points to the implementation.
 4. **A governance document, per ADR-022's own matrix.** This ADR carries an
    enforcement obligation, and ADR-022 asks for both halves in that case.
 5. **A live rule-path validation run.** Done 2026-07-27 via GitHub Models; see
@@ -620,7 +621,7 @@ first for that reason.
    measurement.
 6. **Multi-run reduction for the rule adapter** (#3445, #7683). The agent
    adapter already averaged over runs while the rule adapter used one LLM judge
-   run. The 2026-12-19 amendment closes this requirement with a run floor.
+   run. The [rule extraction run floor](#rule-extraction-run-floor) closes it.
    Now measured rather than assumed: scoring identical rule text twice moved
    13 of 24 tasks, 5 of them across the pass threshold, with mean absolute
    movement of 0.49 points on the five-point judge scale. The two held-out
@@ -756,8 +757,7 @@ The mechanism ships in PR #3430:
 Documented in `scripts/eval/README.md`.
 
 Open follow-ups: #3436 (bind extraction provenance into the compared
-artifacts), #3437 (widen the seam past booleans), #3438 (exact ratio
-arithmetic), #3439 (rejection buffer lifetime).
+artifacts), #3438 (exact ratio arithmetic), #3439 (rejection buffer lifetime).
 
 ## Validation Status
 
@@ -965,6 +965,14 @@ Negative: the budget is a file in git, so a determined editor resets it and a re
 Positive: every pass refuses when the manifest and the case tree it ran disagree, so a hand-edited membership list or an edited case does not pass silently.
 
 ## Amendment 2026-12-19
+
+The artifact optimizer retains `{task_id: bool}` at the scorer-to-gate seam.
+[#3437 closed as not planned](https://github.com/rjmurillo/ai-agents/issues/3437#issuecomment-5093860509)
+because no consumer needed a continuous score at the gate.
+The [scorer adapters](../../scripts/eval/_optimizer_adapters.py) emit booleans.
+The [optimizer CLI](../../scripts/eval/optimize-artifact.py) rejects non-boolean results in `_checked_verdicts`.
+
+### Rule extraction run floor
 
 Open Requirement 6 is implemented by `extract --kind rule` in
 `scripts/eval/optimize-artifact.py` (#7683). Two reports are the smallest repeat
