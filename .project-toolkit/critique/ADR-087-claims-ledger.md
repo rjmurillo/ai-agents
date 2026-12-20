@@ -1,11 +1,11 @@
 # ADR-087 claims ledger
 
-## Amendment 2026-12-19
+## Initial consultation cap (2026-12-19)
 
 | Claim | Kind | Check | Result |
 | --- | --- | --- | --- |
 | Three matches the skill path's selection budget. | Quote | ADR-087 Amendment 2026-11-28, item 3 | `sel_budget` defaults to three candidate consultations per skill. VERIFIED |
-| The controller accepts only integers from one to three. Both commands share the check. | Behavior | `scripts/eval/_controller_config.py`, `_positive_int` and `load_config`. `scripts/eval/eval_controller.py`, `cmd_policy` and `cmd_run`. | Both commands call `load_config`. See the [CLI eval](ADR-087-debate-log-3.md#cli-eval). VERIFIED |
+| The controller accepts only integers from one to three. Both commands share the check. | Behavior | `scripts/eval/_controller_config.py`, `_positive_int` and `load_config`. `scripts/eval/eval_controller.py`, `cmd_policy` and `cmd_run`. | Both commands call `load_config`. See the [CLI eval](ADR-087-debate-log-4.md#cli-eval). VERIFIED |
 | The validated cap controls the loop and the gate's first ledger pin. | Behavior | `scripts/eval/eval_controller.py`, `Controller._run` and `Controller._gate`. `scripts/eval/optimize-artifact.py`, `_gate_decision` and `_write_ledger`. | The controller stops at the cap and passes the same value to `gate`. The gate records the supplied cap on the first charge. VERIFIED |
 | The ceiling applies per controller run. The standalone gate and its ledger retain their caller-supplied cap. | Behavior | `scripts/eval/eval_controller.py`, `Controller._gate` and `Controller.run`. `scripts/eval/optimize-artifact.py`, gate parser and `_write_ledger`. | The controller sets `EVAL_LEDGER_DIR` under its state directory. The standalone gate pins its supplied cap on the first charge. VERIFIED |
 
@@ -102,3 +102,12 @@ Claims in ADR-087 Amendment 2026-11-28, read from the working tree on 2026-11-28
 | ADR-127 decision 7 item 8 freezes scenarios before the first skill edit. | Quote | `sed -n 138,212p ADR-127-...md` | Item 8, "After that commit the scenario file is frozen until the change merges." VERIFIED |
 | `skillopt traces --split sel` exits 2 in a proposer context. | Behavior | plan task B6 | Plan text only. NOT RUN, stated as a decision with PR B named |
 | The tag check exists. | Absence | plan task C2.3 names "The tag check passes" | Names a check, no script exists yet. The ADR says "named in the plan". NOT RUN |
+
+## Amendment 2026-12-19
+
+| Claim | Kind | Check | Result |
+| --- | --- | --- | --- |
+| #3437 kept the binary contract and closed as not planned. | Decision | [Maintainer triage](https://github.com/rjmurillo/ai-agents/issues/3437#issuecomment-5093860509) | The maintainer described the result as expected and cited the absence of a consumer for a continuous contract. Verified. |
+| Agent, rule, and hook adapters share boolean verdicts. | Behavior | `rg -n 'dict\[str, bool\]' scripts/eval/_optimizer_adapters.py` | `agent_results`, `rule_results`, `rule_results_multi`, and `pytest_results` return `dict[str, bool]`. Verified. |
+| The optimizer CLI refuses non-boolean verdicts before comparison. | Behavior | `rg -n '_checked_verdicts' scripts/eval/optimize-artifact.py` | `_read_results_envelope` calls `_checked_verdicts`, which rejects values that fail `isinstance(v, bool)`. Verified. |
+| Both 0.50 and 0.59 fail at the example pass threshold of 0.60. | Behavior | `rg -n 'reducer\(values\) >= pass_threshold' scripts/eval/_optimizer_adapters.py` and [closure measurement](https://github.com/rjmurillo/ai-agents/issues/3437#issuecomment-5094477149) | The threshold is inclusive. The measured verdicts at 0.50, 0.59, and 0.60 were false, false, and true. Verified. |

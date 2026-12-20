@@ -230,9 +230,9 @@ is bookkeeping hygiene, not a boundary: as the next section records, membership
 is recoverable by subtraction regardless.
 
 The standalone gate pins the valid cap supplied on the first charge. Later
-charges must use the same cap. The trusted controller applies a ceiling when
-it loads the launcher config. The 2026-12-19 amendment below describes the
-controller policy.
+charges must use the same cap. Under the launcher boundary, the trusted
+controller accepts a cap of one to three before scoring. Open Requirement 9
+records the controller policy.
 
 `$EVAL_LEDGER_DIR` relocates the ledger root. It exists so tests do not write to
 a real user state directory, and it reopens the reset for anyone who sets it.
@@ -549,10 +549,10 @@ write to. That is named under Open Requirements rather than claimed here. The
   progress. That is the cost of the guarantee; an unbudgeted loop cannot
   distinguish progress from selection.
 - The boolean seam discards information the scorers already produce. An edit
-  that lifts every held-out task from 0.50 to 0.99 without crossing the
-  threshold is invisible to this decision. Tracked as issue #3437; the boolean
-  is what makes three unlike scorers commensurable, so widening it is a
-  redesign rather than an increment.
+  that raises every held-out task from 0.50 to 0.59 is invisible to the gate.
+  At a pass threshold of 0.60, both fail. The same limit applies above the
+  threshold. A task whose score rises from 0.61 to 0.99 still produces the
+  same pass verdict.
 
 ### Neutral
 
@@ -609,10 +609,10 @@ first for that reason.
    files came from the same extraction contract; it does not prove the
    upstream scorer ran the edit under test, which stays with the trusted
    controller in requirement 1.
-3. **A decision on the boolean seam** (#3437). Both code reviewers and both ADR
-   reviewers argued for `{task_id: float}`. The boolean is what makes three
-   unlike scorers commensurable, so this is a redesign, and it is the user's
-   call rather than the author's.
+3. **A decision on the boolean seam** (#3437). Resolved. Agent, rule, and hook
+   scorers retain a shared pass/fail verdict at the gate. The
+   [2026-12-19 amendment](#amendment-2026-12-19) records the decision and
+   points to the implementation.
 4. **A governance document, per ADR-022's own matrix.** This ADR carries an
    enforcement obligation, and ADR-022 asks for both halves in that case.
 5. **A live rule-path validation run.** Done 2026-07-27 via GitHub Models; see
@@ -675,8 +675,10 @@ first for that reason.
    Alternatives Considered. `Thresholdout` is not rejected on merit; it is
    unadopted because nobody has chosen its parameters for the held-out sizes
    this loop actually produces.
-9. **A policy for the initial cap.** Resolved for controller-run loops by
-   issue #7686. See the 2026-12-19 amendment for the ceiling and its scope.
+9. **A policy for the initial cap.** Resolved for controller-run loops (#7686).
+   Both `policy` and `run` reject caps above three at config load. Three matches
+   the skill path's default selection budget. See the [debate log](../critique/ADR-087-debate-log-4.md).
+   Open Requirement 10 covers ledger custody across runs.
 10. **A ledger root the loop cannot relocate.** `$EVAL_LEDGER_DIR` moves the
     state directory, which is how the tests stay isolated and also how anyone
     who sets it starts over. `$XDG_STATE_HOME` moves it too, and so does
@@ -781,8 +783,7 @@ The mechanism ships in PR #3430:
 Documented in `scripts/eval/README.md`.
 
 Open follow-ups: #3436 (bind extraction provenance into the compared
-artifacts), #3437 (widen the seam past booleans), #3438 (exact ratio
-arithmetic), #3439 (rejection buffer lifetime).
+artifacts), #3438 (exact ratio arithmetic), #3439 (rejection buffer lifetime).
 
 ## Validation Status
 
@@ -992,9 +993,8 @@ Positive: every pass refuses when the manifest and the case tree it ran disagree
 
 ## Amendment 2026-12-19
 
-Under the launcher boundary above, `eval_controller.py` accepts a per-run cap
-from one to three (#7686). Three is the skill path's default selection budget.
-Both `policy` and `run` refuse higher values at config load. The validated cap
-bounds the loop and sets the first ledger pin. The standalone gate still pins
-the caller's cap. Open Requirement 10 covers ledger custody across runs.
-See the [debate log](../critique/ADR-087-debate-log-3.md) for the measured alternatives.
+The artifact optimizer retains `{task_id: bool}` at the scorer-to-gate seam.
+[#3437 closed as not planned](https://github.com/rjmurillo/ai-agents/issues/3437#issuecomment-5093860509)
+because no consumer needed a continuous score at the gate.
+The [scorer adapters](../../scripts/eval/_optimizer_adapters.py) emit booleans.
+The [optimizer CLI](../../scripts/eval/optimize-artifact.py) rejects non-boolean results in `_checked_verdicts`.
