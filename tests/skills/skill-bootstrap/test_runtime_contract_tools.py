@@ -1,7 +1,7 @@
 """Run the capability-script command lines SKILL.md documents, under the host contract.
 
 Companion to test_runtime_contract.py, which runs the `bootstrap_boundary.py` lines.
-This file runs the lines for the mine, forms, drift, and eval scripts.
+This file runs the mine, forms, drift, eval, and ADR backfill commands.
 """
 
 from __future__ import annotations
@@ -11,20 +11,32 @@ import re
 import shutil
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+import pytest
+from adr_helpers import commit, git, new_repo
 from bootstrap_helpers import write
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_runtime_contract import (
     LINE_RE,
     PLUGIN_ROOT,
+    REPO_ROOT,
     SKILL_MD,
     SKILL_NAME,
     _bash,
     _host_env,
+    find_locators,
 )
 
+if TYPE_CHECKING:
+    from adr_helpers import AdrCliPayload
+
 CAPABILITY_LINE_RE = re.compile(r"bootstrap_(mine|forms|drift|eval)\.py (\w+)")
+ADR_DIR = ".project-toolkit/architecture"
+EXISTING_ADR = f"{ADR_DIR}/ADR-122-storage.md"
+DRAFT_ADR = f"{ADR_DIR}/ADR-123-store-events-in-sqlite.md"
+ADR_SKILL = Path("skills/skill-bootstrap")
 
 
 def _capability_commands(files: dict[str, Path]) -> list[tuple[str, str]]:
@@ -134,8 +146,7 @@ def test_documented_capability_commands_run_from_a_consumer_repo(
     results = [(name, _bash(command, repo, env)) for name, command in _capability_commands(files)]
 
     failed = [(name, r.returncode, r.stdout + r.stderr) for name, r in results if r.returncode]
-    assert failed == [], failed
-    assert files["frozen"].is_file()
+    assert (failed, files["frozen"].is_file()) == ([], True)
 
 
 def test_documented_capability_commands_fail_without_a_plugin_root(
@@ -147,3 +158,108 @@ def test_documented_capability_commands_fail_without_a_plugin_root(
     results = [_bash(command, repo, _host_env(None)) for _, command in _capability_commands(files)]
 
     assert all(r.returncode != 0 for r in results)
+
+
+@pytest.fixture(params=["claude", "codex", "copilot-cli", "cursor", "hermes", "muse"])
+def adr_plugin(request: pytest.FixtureRequest, tmp_path: Path) -> Path:
+    host = str(request.param)
+    pack = "hermes/project-toolkit-authoring" if host == "hermes" else host
+    source = REPO_ROOT / "src" / pack
+    install = tmp_path / "installed plugins" / host
+    shutil.copytree(
+        source / ADR_SKILL, install / ADR_SKILL, ignore=shutil.ignore_patterns("__pycache__")
+    )
+    (install / "lib").mkdir()
+    shutil.copyfile(source / "lib/ptk_run.py", install / "lib/ptk_run.py")
+    return install
+
+
+def _backfill_command(
+    plugin: Path, repo: Path, subcommand: str, values: dict[str, str]
+) -> AdrCliPayload:
+    reference = (plugin / ADR_SKILL / "references/adr-backfill.md").read_text(encoding="utf-8")
+    [command] = [
+        line
+        for line in LINE_RE.findall(reference)
+        for locator in find_locators(line)
+        if locator.args.startswith(f"{subcommand} ")
+    ]
+    env = _host_env(plugin)
+    if plugin.name == "copilot-cli":
+        env["COPILOT_PLUGIN_ROOT"] = env.pop("CLAUDE_PLUGIN_ROOT")
+    result = _bash(command, repo, {**env, **values, "PYTHONDONTWRITEBYTECODE": "1"})
+    if result.returncode:
+        pytest.fail(f"{subcommand} exited {result.returncode}: {result.stdout}{result.stderr}")
+    payload = json.loads(result.stdout)
+    if not isinstance(payload, dict):
+        pytest.fail(f"{subcommand} returned a non-object response: {result.stdout}")
+    return payload
+
+
+def _seed_adr_backfill(tmp_path: Path) -> tuple[Path, str, str]:
+    repo = new_repo(tmp_path / "consumer repo")
+    git(repo, "remote", "add", "origin", "https://github.com/example/consumer.git")
+    write(repo, EXISTING_ADR, "# ADR-122: Storage\n\n## Status\n\nAccepted\n")
+    commit(repo, "docs: record the storage ADR")
+    approved = commit(
+        repo,
+        "feat(storage)!: Store events in SQLite\n\n"
+        "We chose SQLite because replay must run offline.",
+    )
+    declined = commit(repo, "feat(api)!: Replace the v1 endpoint")
+    return repo, approved, declined
+
+
+def test_scan_then_draft_only_the_approved_decision(adr_plugin: Path, tmp_path: Path) -> None:
+    repo, approved, declined = _seed_adr_backfill(tmp_path)
+    original = (repo / EXISTING_ADR).read_bytes()
+    values = {
+        "BOOTSTRAP_OUTPUT_ROOT": ".claude/skills",
+        "BOOTSTRAP_SNAPSHOT": str(tmp_path / "snapshot.json"),
+        "ADR_REPORT": str(tmp_path / "scan.json"),
+        "ADR_ID": f"c-{approved[:7]}",
+        "ADR_FOLDER": ADR_DIR,
+    }
+    before = git(repo, "status", "--porcelain", "-uall")
+    _backfill_command(adr_plugin, repo, "snapshot", values)
+    located = _backfill_command(adr_plugin, repo, "locate", values)
+    scan = _backfill_command(adr_plugin, repo, "scan", values)
+    observed = {
+        "folder": located["primary"],
+        "next_number": located["next_number"],
+        "proposals": sorted(candidate["id"] for candidate in scan["candidates"]),
+        "proposal_status": git(repo, "status", "--porcelain", "-uall"),
+    }
+
+    draft = Path(_backfill_command(adr_plugin, repo, "draft", values)["path"])
+    values["ADR_FILE"] = draft.relative_to(repo).as_posix()
+    text = draft.read_text(encoding="utf-8")
+    verified = _backfill_command(adr_plugin, repo, "verify", values)
+    values["ADR_REPORT"] = str(tmp_path / "rescan.json")
+    rescan = _backfill_command(adr_plugin, repo, "scan", values)
+    observed.update(
+        title=text.splitlines()[0],
+        status=text.partition("## Status\n\n")[2].split("\n", 1)[0],
+        source_quoted="> We chose SQLite because replay must run offline." in text,
+        source_linked=f"https://github.com/example/consumer/commit/{approved}" in text,
+        original_adr=(repo / EXISTING_ADR).read_bytes(),
+        draft_writes=verified["changed"],
+        violations=verified["violations"],
+        remaining=[candidate["id"] for candidate in rescan["candidates"]],
+        bytecode=[path.name for path in adr_plugin.rglob("__pycache__")],
+    )
+    assert observed == {
+        "folder": ADR_DIR,
+        "next_number": 123,
+        "proposals": sorted([f"c-{approved[:7]}", f"c-{declined[:7]}"]),
+        "proposal_status": before,
+        "title": "# ADR-123: Store events in SQLite",
+        "status": "Proposed",
+        "source_quoted": True,
+        "source_linked": True,
+        "original_adr": original,
+        "draft_writes": [DRAFT_ADR],
+        "violations": [],
+        "remaining": [f"c-{declined[:7]}"],
+        "bytecode": [],
+    }
