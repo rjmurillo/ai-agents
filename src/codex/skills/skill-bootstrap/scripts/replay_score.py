@@ -179,7 +179,7 @@ def wilson(successes: int, total: int) -> list[float] | None:
 def _per_case(rows: list[Payload]) -> dict[tuple[str, str], list[Payload]]:
     table: dict[tuple[str, str], list[Payload]] = {}
     for row in rows:
-        if row["grade"] is not None:
+        if row["grade"] is not None and row["grade"]["valid_review"]:
             table.setdefault((row["case_id"], row["condition"]), []).append(row["grade"])
     return table
 
@@ -313,6 +313,7 @@ def score(
     report: Payload = {
         "corpus_mode": frozen["corpus_mode"],
         "reference_condition": reference,
+        "errors": sum(r["grade"] is None for r in rows),
         "train": _split_report(table, splits["train"], reference),
         "sel": _split_report(table, splits["sel"], reference),
         "null_disagreement": null_disagreement(table, splits["sel"], reference),
@@ -339,7 +340,8 @@ def score(
     warnings = []
     gap = _delta(report["train"]["delta"], report["sel"]["delta"])
     report["overfit_gap"] = gap
-    if report["train"]["delta"] and report["sel"]["delta"] is not None:
+    report["generalization_ratio"] = None
+    if (report["train"]["delta"] or 0) > 0 and report["sel"]["delta"] is not None:
         report["generalization_ratio"] = round(report["sel"]["delta"] / report["train"]["delta"], 4)
     if gap is not None and gap > OVERFIT_GAP_WARN:
         warnings.append("overfit_gap_high")

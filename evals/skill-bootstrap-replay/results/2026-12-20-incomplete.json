@@ -1,6 +1,7 @@
 {
   "cases_sha256": "977f82f051b099245bf0a2f6d9f79f2138e89f38cad5d372c837953fe02b9799",
   "corpus_mode": "gated",
+  "errors": 0,
   "examined": {
     "cases": 32,
     "runs": 273

@@ -151,6 +151,7 @@ def score(
         "corpus_mode": frozen["corpus_mode"],
         "reference_condition": reference,
         "warnings": [],
+        "errors": sum(r["grade"] is None for r in rows),
     }
     if frozen["corpus_mode"] != "gated" or len(frozen["cases"]) < replay_split.GATED_MIN:
         report.update(verdict="inconclusive", reason="aggregate scoring requires a gated corpus")

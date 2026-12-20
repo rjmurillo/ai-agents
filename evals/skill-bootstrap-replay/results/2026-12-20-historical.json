@@ -117,6 +117,7 @@
     "unseen_class_sel": null
   },
   "corpus_mode": "gated",
+  "errors": 0,
   "examined": {
     "cases": 32,
     "runs": 273

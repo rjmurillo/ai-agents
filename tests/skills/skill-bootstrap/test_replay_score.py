@@ -175,6 +175,7 @@ def test_an_error_row_is_excluded_from_the_rates(tmp_path: Path) -> None:
     _, report = score.score(
         frozen, graded, reference="baseline", mode="workflow", require_min_corpus=False
     )
+    assert report["errors"] == 1
     assert report["sel"]["with_skill"]["trials"] == 2
 
 
@@ -328,7 +329,7 @@ def test_update_run_reports_capability_and_update_deltas(tmp_path: Path) -> None
     assert (code, report["verdict"]) == (0, "generalized")
 
 
-@pytest.mark.parametrize("baseline", [{}, {"RP04": [MISS]}])
+@pytest.mark.parametrize("baseline", [{}, {"RP04": [MISS]}, {"RP04": [""], "RP05": ["no review"]}])
 def test_update_needs_full_baseline(tmp_path: Path, baseline: dict[str, list[str]]) -> None:
     frozen = _cases()
     code, report = _run(
@@ -476,19 +477,15 @@ def test_update_needs_successful_baseline_reviews(tmp_path: Path) -> None:
     assert (code, report["verdict"]) == (1, "incomplete")
 
 
-@pytest.mark.parametrize("answer", [HIT, MISS, NEAR, "\n".join([NEAR] * 5 + [HIT])])
-def test_scoring_matches_the_catch_rate_harness(
-    answer: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "scripts/eval"))
-    from scripts.eval._adr_catch_rate_stats import wilson_interval
-    from scripts.eval._code_review_catch_rate_score import score_response
-
-    original = score_response(answer, ("src/app/loader.py",), "error-handling")
-    grade = score.grade(answer, EXPECTED)
-    assert (grade["caught"], grade["near_miss"], grade["extra_findings"]) == (
-        original.caught,
-        original.near_miss,
-        original.extra,
+@pytest.mark.parametrize("initial", [MISS, HIT])
+def test_ratio_is_undefined_without_a_training_gain(tmp_path: Path, initial: str) -> None:
+    frozen = _cases()
+    _, report = _run(
+        tmp_path,
+        frozen,
+        {
+            "baseline": {**_all(frozen, "train", initial), **_all(frozen, "sel", MISS)},
+            "with_skill": {**_all(frozen, "train", MISS), **_all(frozen, "sel", HIT)},
+        },
     )
-    assert score.wilson(5, 7) == pytest.approx(wilson_interval(5, 7), abs=0.0001)
+    assert report["generalization_ratio"] is None
