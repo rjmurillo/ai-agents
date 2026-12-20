@@ -140,7 +140,7 @@ def is_unparseable_name(name: str) -> bool:
     stem = name.lower().removesuffix(".md")
     if is_template_name(name) or stem in INDEX_STEMS:
         return False
-    return re.match(r"(?i)^(adr|\d)", name) is not None
+    return re.match(r"(?:adr(?:[-_. ]|$)|(?:adr)?[0-9]+[-_])", stem) is not None
 
 
 def within(path: Path, root: Path) -> bool:

@@ -361,7 +361,7 @@ def _deny_stat(monkeypatch, path: Path) -> None:
     monkeypatch.setattr(Path, "stat", stat)
 
 
-@pytest.mark.parametrize("name", ["ADR-1234567-choice.md", "1234567-choice.md"])
+@pytest.mark.parametrize("name", ["ADR-1234567-choice.md", "1234567-choice.md", "ADR001-choice.md"])
 def test_adr_discovery_eval_malformed_only_folder_yields_a_naming_finding(tmp_path, capsys, name):
     path = f"docs/adr/{name}"
     repo = seeded_repo(tmp_path / "repo", {path: "# Choice\n"})
@@ -372,13 +372,15 @@ def test_adr_discovery_eval_malformed_only_folder_yields_a_naming_finding(tmp_pa
     _expect_equal(kinds(result, "no-adr-directory"), [])
 
 
-def test_adr_discovery_eval_unrelated_markdown_does_not_make_an_adr_folder(tmp_path, capsys):
-    repo = seeded_repo(tmp_path / "repo", {"docs/adr/notes.md": "# Notes\n"})
+@pytest.mark.parametrize("path", ["docs/adr/notes.md", "docs/architecture/3d-renderer.md"])
+def test_adr_discovery_eval_unrelated_markdown_does_not_make_an_adr_folder(tmp_path, capsys, path):
+    repo = seeded_repo(tmp_path / "repo", {path: "# Notes\n"})
 
     result = scan(capsys, repo)
 
     _expect_equal(result["locate"]["adr_dirs"], [])
     _expect_equal(result["read_errors"], [])
+    _expect_equal(kinds(result, "adr-unparseable-name"), [])
     _expect_equal(len(kinds(result, "no-adr-directory")), 1)
 
 

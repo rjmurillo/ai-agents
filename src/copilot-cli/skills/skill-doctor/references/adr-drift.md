@@ -105,7 +105,9 @@ The summary line on stdout repeats the finding count, the commits examined,
    `doc/decisions`, `adr`, `docs/adrs`, `src/docs/adrs`, `src/docs/adr`,
    `docs/architecture/adr`, `docs/architecture/decisions`, and the RFC folders
    `docs/rfcs`, `docs/rfc`, `rfcs`, `rfc`. A folder counts when it holds a
-   numbered ADR, an unparseable ADR name, or a template.
+   numbered ADR, an unparseable ADR name, or a template. An unparseable name
+   starts with an `ADR` token or digits followed by a hyphen or underscore.
+   The digits may immediately follow `ADR`.
 3. Filename convention per folder: `ADR-NNN-slug.md` or `NNNN-slug.md`, with one
    to six digits. The prefix may be any case, and `_` may stand for the `-` after
    the number, as skill-bootstrap reads them. `ADR-N` references and bare frontmatter numbers read the same
