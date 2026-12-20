@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from importlib import import_module
 from operator import itemgetter
 from typing import TYPE_CHECKING
@@ -268,7 +269,7 @@ def test_run_refuses_a_read_only_output_file_before_any_provider_call(
     out = tmp_path / "rows.jsonl"
     out.write_text("", encoding="utf-8")
     out.chmod(0o444)
-    monkeypatch.setattr(runner.os, "access", lambda path, mode: str(path) != str(out))
+    monkeypatch.setattr(os, "access", lambda path, mode: str(path) != str(out))
     args = ["run", "--prompts", str(_one_prompt(tmp_path)), "--out", str(out)]
     verify_equal(runner.main(args), 2)
 
@@ -296,7 +297,7 @@ def test_run_refuses_an_unwritable_directory_before_any_provider_call(
 ) -> None:
     monkeypatch.setattr(runner, "load_api_key_for_selected_provider", lambda: pytest.fail("key"))
     out = tmp_path / "rows.jsonl"
-    monkeypatch.setattr(runner.os, "access", lambda path, mode: str(path) != str(tmp_path))
+    monkeypatch.setattr(os, "access", lambda path, mode: str(path) != str(tmp_path))
     args = ["run", "--prompts", str(_one_prompt(tmp_path)), "--out", str(out)]
     verify_equal(runner.main(args), 2)
     verify("its directory is not writable" in capsys.readouterr().err)

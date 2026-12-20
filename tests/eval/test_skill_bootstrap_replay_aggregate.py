@@ -183,7 +183,9 @@ def test_candidate_accept_needs_a_reproduced_null(
     frozen, results = _write(tmp_path)
     real = agg.gate
 
-    def gate(base: object, floor_arm: object, cand: object, sel: list[str]) -> dict[str, object]:
+    def gate(
+        base: dict[str, float], floor_arm: dict[str, float], cand: dict[str, float], sel: list[str]
+    ) -> dict[str, object]:
         verdict = real(base, floor_arm, cand, sel)
         if cand is floor_arm:
             verdict["verdict"] = null
@@ -205,7 +207,9 @@ def test_a_candidate_regression_survives_a_bad_null(
     frozen, results = _write(tmp_path)
     real = agg.gate
 
-    def gate(base: object, floor_arm: object, cand: object, sel: list[str]) -> dict[str, object]:
+    def gate(
+        base: dict[str, float], floor_arm: dict[str, float], cand: dict[str, float], sel: list[str]
+    ) -> dict[str, object]:
         verdict = real(base, floor_arm, cand, sel)
         verdict["verdict"] = "accept" if cand is floor_arm else "regression"
         return verdict
