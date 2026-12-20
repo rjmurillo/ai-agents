@@ -100,7 +100,9 @@ def _load_repo(base: Path, entry: Mapping[str, Any]) -> dict[str, Any]:
         "repo": entry.get("repo") or scan.get("repo") or "",
         "head": scan.get("head"),
         "examined": scan.get("examined") or 0,
-        "truncated": bool(scan.get("truncated")),
+        "shallow": bool(scan.get("shallow")),
+        # Older scans used truncated only for the commit limit.
+        "commit_limit_reached": bool(scan.get("commit_limit_reached", scan.get("truncated"))),
         "findings": _dicts(scan["findings"]),
         "read_errors": _dicts(scan.get("read_errors")),
         "rejected": _dicts(locate.get("rejected")) if isinstance(locate, dict) else [],
@@ -234,7 +236,9 @@ def _counts_line(repo: Mapping[str, Any]) -> str:
         f"{sum(1 for f in findings if f.get('group') == group)} {group.lower()}" for group in GROUPS
     ]
     scope = f"{repo.get('examined', 0)} commits examined"
-    if repo.get("truncated"):
+    if repo.get("shallow"):
+        scope += " (history incomplete in this shallow clone)"
+    if repo.get("commit_limit_reached"):
         scope += " (history truncated at the commit limit)"
     return f"{len(findings)} findings: " + ", ".join(parts) + f". {scope}."
 

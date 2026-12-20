@@ -95,9 +95,11 @@ inside it. A path outside it, a missing or unreadable file, invalid JSON, or an
 unexpected shape makes `render_report.py` exit 2.
 
 From the scan file the renderer reads `findings` (a list, required), `head`,
-`examined`, `truncated`, `read_errors`, and `locate.rejected`. A truncated scan,
-any unreadable paths, and any refused paths are shown in the report. Each
-finding needs a non-empty `suggested_fix`, or `render_report.py` exits 1.
+`examined`, `shallow`, `commit_limit_reached`, `read_errors`, and
+`locate.rejected`. The report shows shallow history and a reached commit limit
+beside the history findings, as well as any unreadable or refused paths. Older
+scans use `truncated` to mark a reached commit limit. Each finding needs a
+non-empty `suggested_fix`, or `render_report.py` exits 1.
 
 The `decisions` file is an object with a `candidates` list. The renderer reads
 these fields from each candidate and ignores the rest: `id`, `title`, `reason`,

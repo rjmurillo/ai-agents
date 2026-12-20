@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from adr_drift_helpers import adr_path, adr_text, commit, git, kinds, scan, seeded_repo
 
 
@@ -11,26 +12,39 @@ def _repo(tmp_path: Path, adrs: dict[str, str] | None = None) -> Path:
     return seeded_repo(tmp_path / "repo", adrs)
 
 
-def test_truncated_is_true_when_max_commits_stops_the_walk(tmp_path, capsys):
-    repo = _repo(tmp_path)
-    for index in range(3):
-        commit(repo, {f"f{index}.txt": "1"}, f"chore: step {index}")
-
-    short = scan(capsys, repo, "--max-commits", "2", name="short.json")
-    full = scan(capsys, repo, "--max-commits", "50", name="full.json")
-
-    assert (short["examined"], short["truncated"]) == (2, True)
-    assert (full["examined"], full["truncated"]) == (4, False)
-    assert full["head"] == git(repo, "rev-parse", "HEAD")
-
-
-def test_exactly_max_commits_of_history_is_not_truncated(tmp_path, capsys):
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param((2, 3, 2, False), id="shallow-under-limit"),
+        pytest.param((2, 2, 2, False), id="shallow-at-limit"),
+        pytest.param((2, 1, 1, True), id="shallow-over-limit"),
+        pytest.param((None, 4, 3, False), id="full-under-limit"),
+        pytest.param((None, 3, 3, False), id="full-at-limit"),
+        pytest.param((None, 2, 2, True), id="full-over-limit"),
+    ],
+)
+def test_history_truncation(tmp_path, capsys, monkeypatch, case):
+    depth, limit, examined, limited = case
     repo = _repo(tmp_path)
     commit(repo, {"a.txt": "1"}, "chore: one")
+    commit(repo, {"b.txt": "1"}, "chore: two")
+    if depth is not None:
+        clone = tmp_path / "shallow"
+        git(repo, "clone", f"--depth={depth}", repo.as_uri(), str(clone))
+        repo = clone
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "")
 
-    result = scan(capsys, repo, "--max-commits", "2")
+    result = scan(capsys, repo, "--max-commits", str(limit))
 
-    assert (result["examined"], result["truncated"]) == (2, False)
+    shallow = depth is not None
+    expected = {
+        "examined": examined,
+        "shallow": shallow,
+        "commit_limit_reached": limited,
+        "truncated": shallow or limited,
+        "head": git(repo, "rev-parse", "HEAD"),
+    }
+    assert {key: result[key] for key in expected} == expected
 
 
 def test_since_limits_the_window(tmp_path, capsys):

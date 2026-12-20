@@ -32,7 +32,7 @@ def _resolved(findings: list[dict[str, Any]], **repo_extra: Any) -> dict[str, An
         "repo": "my-repo",
         "head": "abc",
         "examined": 300,
-        "truncated": False,
+        "commit_limit_reached": False,
         "findings": findings,
         **repo_extra,
     }
@@ -194,10 +194,21 @@ def test_a_skipped_section_needs_no_scan_file(tmp_path, capsys):
     assert code == 0 and "ADR drift was not run" in html
 
 
-def test_truncated_history_is_disclosed():
-    html = report_adr.render_adr_drift({"adr_drift": _resolved([], truncated=True)}, esc)
+@pytest.mark.parametrize(
+    ("shallow", "limited"),
+    [(False, True), (True, False), (True, True)],
+    ids=["commit-limit", "shallow-only", "shallow-and-limited"],
+)
+def test_truncation_reasons_are_disclosed_from_the_scan_file(tmp_path, capsys, shallow, limited):
+    _scan_file(tmp_path, [], truncated=True, shallow=shallow, commit_limit_reached=limited)
 
-    assert "history truncated at the commit limit" in html
+    code, html, _ = _run(tmp_path, _adr_only(), capsys)
+
+    disclosed = (
+        "history incomplete in this shallow clone" in html,
+        "history truncated at the commit limit" in html,
+    )
+    assert (code, disclosed) == (0, (shallow, limited))
 
 
 def test_truncation_and_read_errors_flow_from_the_scan_file(tmp_path, capsys):
