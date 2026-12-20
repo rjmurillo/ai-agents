@@ -64,7 +64,7 @@ class FakeQueue:
         if self.list_fails:
             return Completed(self.list_exit, json.dumps({"Success": False, "Error": "api down"}))
         search = args[args.index("--search") + 1] if "--search" in args else ""
-        if "--milestone" in args:
+        if any(arg.startswith("--milestone=") for arg in args):
             name, rows = "release", self.release
         elif "no:milestone" in search:
             name, rows = "unmilestoned", self.unmilestoned
@@ -409,10 +409,9 @@ def test_a_blank_or_non_string_milestone_default_is_a_config_error(
 def test_the_release_milestone_is_read_from_the_report_argument() -> None:
     queue = FakeQueue()
     queue.release = [issue(1), issue(2)]
-    result = queue_health.report(queue.github(), NOW, "v0.8.0")
-    asked = [c[c.index("--milestone") + 1] for c in queue.calls if "--milestone" in c]
-    expect_equal(asked, ["v0.8.0"])
-    expect("v0.8.0=2" in result["health_line"], result["health_line"])
+    result = queue_health.report(queue.github(), NOW, "-roadmap")
+    expect(any("--milestone=-roadmap" in call for call in queue.calls), "missing release milestone")
+    expect("-roadmap=2" in result["health_line"], result["health_line"])
     expect_equal(result["counts"]["release"], 2)
 
 
@@ -423,8 +422,7 @@ def test_the_cli_passes_the_configured_release_milestone(
     monkeypatch.setattr(cli, "GitHub", lambda _owner, _repo, **_kw: queue.github())
     path = _config_without(tmp_path, milestone_default="Future", release_milestone="v0.9.0")
     expect_equal(cli.main(["--config", str(path), "queue"]), 0)
-    asked = [c[c.index("--milestone") + 1] for c in queue.calls if "--milestone" in c]
-    expect_equal(asked, ["v0.9.0"])
+    expect(any("--milestone=v0.9.0" in call for call in queue.calls), "missing release milestone")
 
 
 def test_a_config_without_release_milestone_uses_v070(tmp_path: Path) -> None:

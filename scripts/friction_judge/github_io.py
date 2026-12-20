@@ -199,7 +199,7 @@ class GitHub:
                 carry the marker and so cannot be shown to be this issue.
         """
         scrubbed = _scrubbed(body_file)
-        milestone_args = ["--milestone", self.milestone] if self.milestone else []
+        milestone_args = [f"--milestone={self.milestone}"] if self.milestone else []
         try:
             created = self.call(
                 "issue/new_issue.py",

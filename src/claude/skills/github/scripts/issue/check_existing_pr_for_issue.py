@@ -38,6 +38,7 @@ from github_core import (
     write_skill_error,
     write_skill_output,
 )
+from github_core.api import is_auth_failure_text
 
 if __doc__ is not None:
     __doc__ += STANDARD_FAILURE_EXIT_CODES
@@ -436,14 +437,16 @@ def main(argv: list[str] | None = None) -> int:
             current_user_login="" if args.include_current_branch else current_login(),
         )
     except RuntimeError as err:
+        message = str(err)
+        code, error_type = (4, "AuthError") if is_auth_failure_text(message) else (3, "ApiError")
         write_skill_error(
-            str(err),
-            3,
-            error_type="ApiError",
+            message,
+            code,
+            error_type=error_type,
             output_format=fmt,
             script_name="check_existing_pr_for_issue.py",
         )
-        raise SystemExit(3) from err
+        raise SystemExit(code) from err
 
     data = {
         "issue": args.issue,

@@ -318,11 +318,16 @@ def _apply_labels(
             check=False,
             timeout=30,
         )
-    except subprocess.TimeoutExpired:
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        message, kind = (
+            ("gh issue edit timed out after 30s", "Timeout")
+            if isinstance(exc, subprocess.TimeoutExpired)
+            else (f"Could not run gh issue edit: {exc}", "ApiError")
+        )
         write_skill_error(
-            "gh issue edit timed out after 30s",
+            message,
             3,
-            error_type="Timeout",
+            error_type=kind,
             output_format=fmt,
             script_name="new_issue.py",
             extra={"issue_number": issue_number, "url": url},

@@ -101,15 +101,15 @@ def test_labels_are_applied_after_creation_by_the_script_that_creates_them(body:
 
 def test_the_client_milestone_goes_to_the_create_call(body: Path) -> None:
     run = RecordingRunner({"new_issue.py": _ok({"number": 7})})
-    _new_issue(GitHub("o", "r", cast("Runner", run), milestone="Future"), body, [])
+    _new_issue(GitHub("o", "r", cast("Runner", run), milestone="-roadmap"), body, [])
     [create] = run.calls
-    expect_equal(create[create.index("--milestone") + 1], "Future")
+    expect("--milestone=-roadmap" in create, f"milestone arguments: {create}")
 
 
 def test_a_client_without_a_milestone_sends_no_milestone_flag(body: Path) -> None:
     run = RecordingRunner({"new_issue.py": _ok({"number": 7})})
     _new_issue(_github(run), body, [])
-    expect("--milestone" not in run.calls[0], "the create call carried --milestone")
+    expect(not any(arg.startswith("--milestone") for arg in run.calls[0]), "unexpected milestone")
 
 
 def test_a_bad_milestone_creates_no_issue_and_no_label_call(body: Path) -> None:

@@ -5,6 +5,7 @@ When the issue exists but a later step fails, an Actions caller must still see
 creation must write no ``issue_number``.
 """
 
+import json
 import subprocess
 
 import pytest
@@ -51,13 +52,21 @@ def test_label_failure_writes_issue_number(gh_output):
     assert _outputs(gh_output) == CREATED
 
 
-def test_label_timeout_writes_issue_number(gh_output):
-    gh = FakeGh(issue_edit=subprocess.TimeoutExpired(cmd="gh", timeout=30))
+@pytest.mark.parametrize(
+    ("failure", "kind"),
+    [
+        (subprocess.TimeoutExpired(cmd="gh", timeout=30), "Timeout"),
+        (FileNotFoundError("gh"), "ApiError"),
+    ],
+)
+def test_label_subprocess_failure_writes_issue_number(gh_output, capsys, failure, kind):
+    gh = FakeGh(extra_routes={("issue", "edit"): failure})
 
     rc, _ = _run([*BASE, "--labels", "bug"], gh)
 
     assert rc == 3
     assert _outputs(gh_output) == CREATED
+    assert json.loads(capsys.readouterr().out)["Error"]["Type"] == kind
 
 
 def test_milestone_travels_in_create_so_a_label_failure_still_writes_number(gh_output):

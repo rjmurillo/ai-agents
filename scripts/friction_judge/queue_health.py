@@ -188,7 +188,7 @@ def _reads(gh: GitHub, now: datetime, release_milestone: str) -> dict[str, Listi
     queries = {
         "open": ("--state", "open"),
         "unmilestoned": ("--search", "is:issue is:open no:milestone"),
-        "release": ("--state", "open", "--milestone", release_milestone),
+        "release": ("--state", "open", f"--milestone={release_milestone}"),
         "opened": ("--state", "all", "--search", f"is:issue created:>={since}"),
         "closed": ("--state", "all", "--search", f"is:issue closed:>={since}"),
     }
