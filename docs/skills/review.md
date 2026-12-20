@@ -71,7 +71,7 @@ A passing review writes an empty commit. Its body holds the review report. Its t
 
 ### Scripts
 
-Run these from the root of a checkout of this repository:
+See the [script purposes and exit codes](../../src/claude/skills/review/resources/review-reference-notes.md). Run the following commands from the repository root.
 
 ```bash
 uv run python .claude/skills/review/scripts/select_axes.py --help
@@ -92,7 +92,7 @@ uv run python .claude/skills/review/scripts/claim_fresh_invocation.py --help
 | `validate_findings_scope.py` | Marks findings outside the PR diff. Flags: `--worktree`, `--base-branch` (`main` or `origin/main`), `--text`, `--emit-adjusted-text`, `--frozen`. | `0` all in scope, or diff empty or unavailable, `1` some out of scope, `2` no input, or `--base-branch` names no commit (scope check did not run) |
 | `detect_infrastructure.py` | Lists security-critical and high-risk changed files. See [Security-critical file detection](#security-critical-file-detection). | `0` finished, `1` blocked under `--require-security-review`, `3` git unreadable under that flag |
 | `taste_lints.py` | Taste lints with remediation text. See [Taste lints](#taste-lints). | see that section |
-| `claim_fresh_invocation.py` | Records the one fresh invocation per brief as a file in the git common directory. Actions: `claim`, `reset` (human checkpoint only). Flags: `--key`, `--repo`. | `0` claimed or reset, `1` already used, `2` not a repository or no key, `3` record unreadable or unwritable |
+| [`claim_fresh_invocation.py`](../../src/claude/skills/review/scripts/claim_fresh_invocation.py) | Records the one fresh invocation per brief as a file in the git common directory. Actions: `claim`, `reset` (human checkpoint only). Flags: `--key`, `--repo`. | `0` claimed or reset, `1` already used, `2` not a repository or no key, `3` record unreadable or unwritable |
 | `scan_principles.py` | Golden principle scan. See [Golden principles](#golden-principles). | `0` clean, `1` script error, `10` violations |
 
 The skill also ships `codeql_local_scan.py`, `codeql_prestep.py`, and `codeql_scanner_guard.py` for the CodeQL pre-step of the `security` axis.
@@ -472,6 +472,5 @@ Cost: `pr-quality` ran under a read-only `allowed-tools` list of five git comman
 - [`analyst`](../agents/analyst.md): the axis that always runs.
 - Source: [`SKILL.md`](../../src/claude/skills/review/SKILL.md)
 - Axis prompts: [`spec-compliance.md`](../../src/claude/skills/review/references/spec-compliance.md)
-- Script purposes and exit codes: [`review-reference-notes.md`](../../src/claude/skills/review/resources/review-reference-notes.md)
 - Folded procedures: [`pr-quality.md`](../../src/claude/skills/review/resources/pr-quality.md), [`security-detection.md`](../../src/claude/skills/review/resources/security-detection.md), [`taste-lints.md`](../../src/claude/skills/review/resources/taste-lints.md), [`golden-principles.md`](../../src/claude/skills/review/resources/golden-principles.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)
