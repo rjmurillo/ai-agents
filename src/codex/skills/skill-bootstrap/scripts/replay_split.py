@@ -379,10 +379,10 @@ def train_view(record: Payload) -> Payload:
         else:
             hidden.update((case["introducer"]["sha"], case["expected_finding"]["fix_sha"]))
     # A summary or link can also name a held-out revision.
-    for run in _HEX_RUN.findall(json.dumps(cases)):
-        if any(sha.startswith(run.lower()) for sha in hidden):
-            message = "training evidence references a held-out commit"
-            raise ConfigError(message)
+    evidence = json.dumps(cases).lower()
+    if any(sha[:7] in evidence for sha in hidden):
+        message = "training evidence references a held-out commit"
+        raise ConfigError(message)
     return {
         "schema": TRAIN_SCHEMA,
         "split_fingerprint": record["split_fingerprint"],
@@ -483,14 +483,16 @@ def leak_reasons(prompt: str, case: Payload, fix_patch: str, intro_patch: str) -
         reasons.append("fix subject")
     if expected["defect_summary"] in prompt:
         reasons.append("defect summary")
-    additions = sorted(
-        raw[1:].strip()
-        for raw in fix_patch.splitlines()
-        if raw.startswith("+") and not raw.startswith(("+++ b/", '+++ "b/', "+++ /dev/null"))
-    )
+    additions = []
+    in_hunk = False
+    for raw in fix_patch.split("\n"):
+        if raw.startswith(("diff --git ", "@@ ")):
+            in_hunk = raw.startswith("@@ ")
+        elif raw.startswith("+") and (in_hunk or not raw.startswith("+++ ")):
+            additions.append(raw[1:].strip())
     reasons.extend(
         f"fix line {line[:60]!r}"
-        for line in additions
+        for line in sorted(additions)
         if len(line) >= _LEAK_LINE_MIN and line in prompt and line not in intro_patch
     )
     return reasons

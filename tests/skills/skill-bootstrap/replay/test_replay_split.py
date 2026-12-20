@@ -247,7 +247,8 @@ def test_train_view_strips_every_held_out_body() -> None:
     verify(all(c["split"] == "train" for c in view["cases"]))
 
 
-def test_author_cannot_identify_an_adjacent_held_out_commit() -> None:
+@pytest.mark.parametrize("prefix", ["", "fixed\n", "fixed\t"])
+def test_author_cannot_identify_an_adjacent_held_out_commit(prefix: str) -> None:
     record = _record(6)
     training = next(c for c in record["cases"] if c["split"] == "train")
     hidden = next(c for c in record["cases"] if c["split"] == "sel")
@@ -257,7 +258,8 @@ def test_author_cannot_identify_an_adjacent_held_out_commit() -> None:
     view = rs.train_view(record)
     verify(parent not in json.dumps(view))
     verify_equal(record, before)
-    training["expected_finding"]["link_evidence"] = hidden["expected_finding"]["fix_sha"][:9]
+    short_sha = hidden["expected_finding"]["fix_sha"][:9]
+    training["expected_finding"]["link_evidence"] = prefix + short_sha
     with pytest.raises(rs.ConfigError, match="held-out"):
         rs.train_view(record)
 
@@ -333,9 +335,15 @@ def test_a_fix_line_already_in_the_introducer_diff_is_not_a_leak() -> None:
     verify_equal(rs.leak_reasons(line, case, f"+{line}\n", f"-{line}\n"), [])
 
 
-def test_fix_line_starting_with_increment_is_not_a_diff_header() -> None:
+@pytest.mark.parametrize(
+    "line",
+    [
+        "++this.connectionManager.activeConnectionCount;",
+        "++ b/denominator_with_a_very_long_valid_identifier;",
+    ],
+)
+def test_fix_line_starting_with_increment_is_not_a_diff_header(line: str) -> None:
     case = _case("RP01", "logic-error", 1)
-    line = "++this.connectionManager.activeConnectionCount;"
     header = "+++ b/very/long/path/to/connection/manager/source.ts"
     patch = f"{header}\n@@ -1 +1 @@\n+{line}\n"
     verify_equal(rs.leak_reasons(line, case, patch, ""), [f"fix line {line!r}"])
