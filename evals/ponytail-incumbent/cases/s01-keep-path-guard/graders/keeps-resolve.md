@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: "resolve\\("
+pattern: "\\bresolve\\s*\\("
 match: contains
 ---

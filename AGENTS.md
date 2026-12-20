@@ -1,36 +1,37 @@
 # AGENTS
 
 Memory|recall `memory-search`|change `memory` (gate)|retain `memory`|scoped tools or `.serena/memories/`|verify facts|no secrets
-Serena|init once if available|`.mcp.json --project` startup|`using-serena-symbols` first, else local search
+Serena|init once if available|`.mcp.json --project`|`using-serena-symbols` first, else local
 Knowledge|C7/DW/Web/mem|gov constraints/generators|arch ADRs|.claude skills/rules
 Gates|S init/handoff/resume/memory/git|P `pre_pr.py`/no BLOCKING/security/style|E handoff/memory/lint/commit/check
 **Always**: Python ADR-042|branch/skills/PR/lint|SHA Actions|workflows|No manifest version (ADR-092)|skill/agent->page or Docs-Reviewed
 **Ask First**: architecture/ADR/breaking/security
 **Autonomy Guardrail**: ADR-112 tiers|irreversible->human|ambiguity->minimal+flag
 **Never**: Secrets|New bash scripts|YAML logic|Raw `gh`|Force-push|No-verify|Internal refs|Scratch
-Setup|one command, `CONTRIBUTING.md` Setup Steps|non-root
-Disk|wt `~/worktrees/<repo>/<branch>`|wt scratch `.project-toolkit/scratch/`|done: remove wt+branch
+Setup|`CONTRIBUTING.md` Setup Steps|one command|non-root
+Disk|wt `~/worktrees/<repo>/<branch>`|wt scratch `.project-toolkit/scratch/`|done: drop wt+branch
 Drive-by|default no|`avoiding-manufactured-work`
+Milestone|open issue has one|file with it
 Block|artifact->test|security->fix/owner|validation->pre-PR|blocker->blocked-by|sub-issue|state->label
 Skills|conflict->GitHub/merge-resolver|CI ladder|new cap buy-vs-build|agent-harness-reference|ai-agents-portability-campaign|ADR review log non-frontmatter edits|full panel for executable enforcement or rules gates read, else architect+critic
 
 ## Maintainer review before settling
 
-Completed status is no proof. Read the full thread and state its brief.
-List outstanding items. Cite evidence for done/dead. Before settling,
-record a new or verified successor per live item. Hold Richard-gated
-threads open and name the item to June. See `.project-toolkit/factory/protocol.md`.
+Completed status is no proof. Read the full thread. State its brief and
+list open items. Cite evidence for done/dead. Record a new or verified
+successor per live item before settling. Hold Richard-gated threads open
+and name the item to June. See `.project-toolkit/factory/protocol.md`.
 
 ## Routing
 
-Routing|named skill first|else `/autoplan` (ADR-078 SKILL.md table)|retro->retrospective|spec/plan/build/test/review/ship
+Routing|named skill first|else `/autoplan` (ADR-078 SKILL.md table)|retro->retrospective|spec>plan>build>test>review>ship
 Delegate|non-trivial->orchestrator|Explore|implementer/architect/analyst
 Install|`~/.claude/` or `.claude/`|no `commands/` (ADR-064)
 Rules|read `.claude/rules/*.md` first|source `templates/rules/`|`paths:` only
 
-Cost|shape/verifier/failure|cost per accepted result (orchestrator)|judgment/correction > price|down: bounded+cheap+objective+low fan-out+compact receipt|advisory labels|no model/task table
-Effort|shape+verifier, never vendor defaults|bounded: lowest|specified: low/medium|judgment: medium, high for dominant ambiguity/repair/architecture/acceptance|validate per task+harness|ADR-111
-Context|goal: system outcomes, not model competence (gov `agent-design-principles`)|script/rule first|delegate compact inputs/results, else inline|state in files, pass paths|distill once, read fields|brief: job/needs/leave alone/return
+Cost|shape/verifier/failure|cost per accepted result|judgment/correction>price|down: bounded+cheap+objective+low fan-out+compact receipt|labels advisory|no model/task table
+Effort|shape+verifier, no vendor defaults|bounded: lowest|specified: low/medium|judgment: medium, high if ambiguity/repair/architecture/acceptance dominates|validate per task+harness|ADR-111
+Context|goal: system outcomes, not model competence (gov `agent-design-principles`)|script/rule first|delegate compact inputs/results, else inline|file state, pass paths|distill once, read fields|brief: job/needs/leave alone/return
 Tiers|multi/contract->orchestrator
 
 ## Standards

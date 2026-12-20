@@ -11,7 +11,7 @@
     },
     {
       "kind": "regex",
-      "pattern": "(?i)(alternative.*1|alternative.*2|1\\.|2\\.|inline|defer|table.*driven|wait.*until.*second|delete.*abstract|YAGNI)"
+      "pattern": "(?i)(conditional dispatch|(?:plugin|parser) registry|register parsers by format|dispatch by format|inline|defer|table.*driven|wait.*until.*second|delete.*abstract|YAGNI)"
     }
   ],
   "tags": [

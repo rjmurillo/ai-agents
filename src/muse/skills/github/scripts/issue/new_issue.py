@@ -20,9 +20,10 @@ or a body that already carries a ``## Step 0`` block with ``### Q3`` and
 passed to ``gh issue create`` itself, so an issue never exists without it.
 ``--source human`` also appends ``<!-- source:human -->`` to the body, the
 assertion the repository labeler honors (epic #5698, AC-3). ``--milestone``
-(issue #6033) is checked before creation and set after it. When labels or
-the milestone fail after creation, ``GITHUB_OUTPUT`` still gets ``success=false``,
-``issue_number``, and ``issue_url`` (issue #6180).
+(issue #6033) is checked before creation and passed to ``gh issue create``
+itself, so an issue never exists without it. When labels fail after creation,
+``GITHUB_OUTPUT`` still gets ``success=false``, ``issue_number``, and
+``issue_url`` (issue #6180).
 
 Exit codes follow ADR-035:
     0 - Success
@@ -30,9 +31,10 @@ Exit codes follow ADR-035:
     2 - Usage/configuration error (invalid CLI args, file not found, missing or
         invalid --source, missing or hedged Step 0 evidence, conflicting
         source label; no issue is created)
-    3 - External error (API failure, milestone query or assignment failure,
-        or the milestone does not exist; Error.Type is NotFound for a missing
-        milestone, ApiError otherwise; no issue is created)
+    3 - External error (API failure, milestone query failure, or the milestone
+        does not exist; Error.Type is NotFound for a missing milestone,
+        ApiError otherwise; no issue is created. A label failure after
+        creation also exits 3 and carries Data.issue_number)
     4 - Auth error (not authenticated)
 """
 
@@ -130,8 +132,8 @@ examples:
 exit codes:
   0  success
   2  usage/configuration error
-  3  external error (API failure, milestone query or assignment failure,
-     or milestone not found; see Error.Type)
+  3  external error (API failure, milestone query failure, or milestone not
+     found; see Error.Type)
   4  auth error (not authenticated)
 """
 
@@ -185,7 +187,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--milestone",
         type=str.strip,
-        help="Milestone title, checked before creation (set_issue_milestone.py lookup).",
+        help=(
+            "Milestone title, checked before creation (set_issue_milestone.py lookup) "
+            "and passed to the create call."
+        ),
     )
     parser.add_argument(
         "--dry-run",
@@ -313,11 +318,16 @@ def _apply_labels(
             check=False,
             timeout=30,
         )
-    except subprocess.TimeoutExpired:
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        message, kind = (
+            ("gh issue edit timed out after 30s", "Timeout")
+            if isinstance(exc, subprocess.TimeoutExpired)
+            else (f"Could not run gh issue edit: {exc}", "ApiError")
+        )
         write_skill_error(
-            "gh issue edit timed out after 30s",
+            message,
             3,
-            error_type="Timeout",
+            error_type=kind,
             output_format=fmt,
             script_name="new_issue.py",
             extra={"issue_number": issue_number, "url": url},
@@ -485,6 +495,7 @@ def _create_issue(
     title: str,
     body: str,
     source_label: str,
+    milestone: str | None,
     fmt: str,
 ) -> tuple[int, str] | int:
     """Run ``gh issue create`` and return the created issue.
@@ -493,8 +504,9 @@ def _create_issue(
     or a confirmed auth failure maps to exit 4; a 5xx, timeout, or unparseable
     result maps to exit 3.
 
-    The source label travels in this call, not in the later ``gh issue edit``,
-    so a label failure creates no issue instead of an unlabeled one.
+    The source label and the milestone travel in this call, not in a later
+    ``gh issue edit``, so a failure creates no issue instead of an unlabeled or
+    unmilestoned one.
 
     Returns:
         ``(issue_number, url_text)`` on success, or an int exit code after
@@ -511,6 +523,8 @@ def _create_issue(
         "--label",
         source_label,
     ]
+    if milestone is not None:
+        gh_args.extend(["--milestone", milestone])
     if body and body.strip():
         gh_args.extend(["--body", body])
 
@@ -605,17 +619,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     provenance.ensure_source_label(owner, repo, source_label, args.source)
-    create_result = _create_issue(owner, repo, args.title, body, source_label, fmt)
+    create_result = _create_issue(owner, repo, args.title, body, source_label, args.milestone, fmt)
     if isinstance(create_result, int):
         return create_result
     issue_number, output_text = create_result
 
     # A failure here leaves a created issue, so publish its number first (issue #6180).
     error = _apply_labels(owner, repo, issue_number, output_text, caller_labels, fmt)
-    if error is None:
-        error = _milestone.assign_milestone(
-            owner, repo, issue_number, output_text, args.milestone, fmt
-        )
     if error is not None:
         _output.write_created_failure(issue_number, output_text)
         return error
