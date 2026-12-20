@@ -99,6 +99,29 @@ def test_reads_existing_ledger(
     check_flag(out["claim_active"], "claim_active", expected=False)
 
 
+@pytest.mark.parametrize(
+    "unusable_run_id",
+    ["run:thread:import%3Acodex%3Aprivate:ordinal:1", "run:thread:example:ordinal:2\n"],
+)
+def test_exports_outcomes_for_trusted_public_router_run_ids(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], unusable_run_id: str
+) -> None:
+    tracked = record(1, "no-pr")
+    tracked["t3_run_id"] = "run:thread:example:ordinal:1"
+    unlinked = record(2, "no-pr")
+    unlinked["t3_run_id"] = unusable_run_id
+    FakeGitHub(monkeypatch, [cycle_comment(tracked, 1), cycle_comment(unlinked, 2)])
+    code, out = _run(capsys, "ledger", "--router-receipts")
+    check_equal(code, EXIT_OK, "exit code")
+    check_equal(
+        out,
+        {"receipts": [{"asserted_run_id": tracked["t3_run_id"], "cycle": 1, "outcome": "no-pr"}]},
+        "trusted receipts",
+    )
+    _, state = _run(capsys, "ledger")
+    check_equal(state["last_cycle"], 2, "cycle with an invalid optional run reference")
+
+
 def test_reports_an_active_claim(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -257,6 +280,24 @@ def test_output_includes_the_ledger_state_after_the_append(
     check_equal(
         out["ledger"], {"last_cycle": 2, "streak_without_pr": 2, "abort": True}, "ledger state"
     )
+
+
+def test_append_keeps_run_receipt_with_older_pinned_blueprint(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, blueprint_dir: Path
+) -> None:
+    blueprint = blueprint_dir / "blueprint.yaml"
+    text = blueprint.read_text(encoding="utf-8")
+    blueprint.write_text(text.replace("    t3_run_id: str?\n", ""), encoding="utf-8")
+    entry = record(1, "no-pr")
+    entry["t3_run_id"] = "run:thread:example:ordinal:1"
+    path = write_record(tmp_path, entry)
+    fake = FakeGitHub(monkeypatch, [claim_comment(CLAIM_ISO)])
+    code = cli.main(
+        ["ledger", "--blueprint", str(blueprint), "--append", str(path), "--claim-at", CLAIM_ISO]
+    )
+    check_equal(code, EXIT_OK, "exit code")
+    [(_, body)] = fake.posted
+    check_equal(_payload(body)["t3_run_id"], entry["t3_run_id"], "persisted run receipt")
 
 
 def test_claim_posts_a_claim_comment(
