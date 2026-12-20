@@ -1044,12 +1044,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The only job that publishes the required "Run Python Tests" context. It
-  # replaces a same-named pair (this job plus a skip-tests pass-through that
-  # answered when a path filter said no Python inputs changed). ADR-101
-  # requirement 1: the verdict comes from the chain's own results, and every
-  # dependency must have succeeded. A skipped dependency is a failure here, so
-  # nothing can turn the context green without the tests having run.
+  # The sole publisher of the required "Run Python Tests" context. It replaces
+  # the test-result and skip-tests pair that answered based on changed paths.
+  # ADR-101 requirement 1: every dependency must succeed. A skipped dependency
+  # fails this context so it can only pass once verification has run.
   test-result:
     name: Run Python Tests
     needs:
@@ -1060,10 +1058,10 @@ jobs:
       - context-output-guard
       - count-ratchet-guard
       - mutation-harness-guard
-    # !cancelled() rather than always(): a superseded run leaves its
-    # dependencies 'cancelled', and always() would turn that into a red
-    # required check on the PR head (Issue #5097). !cancelled() still runs on
-    # failed and skipped dependencies, so the real failure signal survives.
+      - semantic-hooks-import
+    # !cancelled() keeps superseded runs from leaving a red required check
+    # on the PR head (issue #5097). Failed and skipped dependencies still
+    # reach this job so it can report the failure.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 2
@@ -1093,6 +1091,7 @@ jobs:
           CONTEXT_OUTPUT_RESULT: ${{ needs.context-output-guard.result }}
           COUNT_RATCHET_RESULT: ${{ needs.count-ratchet-guard.result }}
           MUTATION_HARNESS_RESULT: ${{ needs.mutation-harness-guard.result }}
+          SEMANTIC_HOOKS_IMPORT_RESULT: ${{ needs.semantic-hooks-import.result }}
         run: >-
           python scripts/ci/require_job_results.py
           --check TEST_RESULT success "test job failed or was cancelled: {value}"
@@ -1102,6 +1101,7 @@ jobs:
           --check CONTEXT_OUTPUT_RESULT success "context-output-guard failed or was cancelled: {value}"
           --check COUNT_RATCHET_RESULT success "count-ratchet-guard failed or was cancelled: {value}"
           --check MUTATION_HARNESS_RESULT success "mutation-harness-guard failed or was cancelled: {value}"
+          --check SEMANTIC_HOOKS_IMPORT_RESULT success "semantic-hooks-import failed or was cancelled: {value}"
 
       # ADR-113 decision 2: persist this job's typed result for the promotion gate.
       - name: Upload promotion evidence
@@ -1282,3 +1282,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NEEDS_JSON: ${{ toJSON(needs) }}
         run: python scripts/ci/main_pytest_failure_alert.py
+
+  semantic-hooks-import:
+    name: Import semantic-hooks (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # Python 3.14 defers annotations and can hide import failures here.
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Import semantic_hooks.core
+        env:
+          PYTHONPATH: packages/semantic-hooks/src
+          PYTHON_VERSION: ${{ matrix.python-version }}
+        run: uv run --no-project --python "$PYTHON_VERSION" python -c 'import semantic_hooks.core'
