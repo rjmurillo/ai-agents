@@ -126,22 +126,17 @@ rate above.
 | 7 | 231 | 0.47 | 0.17 | 0.65 | 0.15 |
 | 15 | 495 | 0.38 | 0.15 | 0.54 | 0.15 |
 
-Result: with a per-case verdict, no trial count inside the spend limit
-(plan 7.3 item 4) makes the gate usable. A skill that changes nothing is
-accepted about 15% of the time, and a real lift is blocked by a noise
-regression 38% to 74% of the time. More trials do not settle a case whose
-true rate is near 50%. The per-case route of the escape clause fails, and the
-abort stands. The live 5-trial rerun was not run, because the projection from
-measured rows already fails.
+Across the two gates and four trial counts, a simulated no-op skill earned
+acceptance in 15% to 18% of runs and a regression verdict in 38% to 74%.
+These simulations cannot estimate how often a real improvement would fail.
+We stopped the per-case experiment and skipped the live 5-trial rerun.
+We later tested the [aggregate gate](#aggregate-gate-test-pre-registered-2026-12-13-before-any-model-call).
 
-Not tested: an aggregate verifier (see the owner options). The escape clause
-is closed only for per-case verdicts.
+Each input rate came from 4 to 6 trials. With independent trials the
+estimated rate converges, but near 50% a few outcomes can change a
+majority vote at the counts we tested.
 
-Limit of this check: each case rate comes from 4 to 6 trials, so each rate is
-an estimate. The seven mixed cases are observed facts, not estimates, and any
-case whose true rate is near 50% keeps a per-case gate unstable.
-
-## Owner options (not taken)
+## Options considered on 2026-12-13
 
 - A larger held-out set: needs a second vetted corpus; the miner found 35
   blame-confirmed candidates in the last 600 commits alone (2026-12-12).
@@ -151,9 +146,8 @@ case whose true rate is near 50% keeps a per-case gate unstable.
   standard deviation of 0.059 (sqrt(2 * sum(p(1-p)) / k) / 11 over the rates
   above), so it detects a lift of about 0.12 at best.
 
-The shipped-skill scripts (`replay_mine.py`, `replay_split.py`,
-`replay_score.py`, `bootstrap_replay.py`) and their 109 tests are on this
-branch, unshipped: SKILL.md does not name them.
+At that point the replay scripts and 109 tests were on the branch.
+The skill first integrated historical replay on 2026-12-20.
 
 ## Aggregate gate test (pre-registered 2026-12-13, before any model call)
 

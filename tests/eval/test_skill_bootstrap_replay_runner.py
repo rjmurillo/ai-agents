@@ -11,10 +11,50 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.eval import skill_bootstrap_replay as runner
+from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+@pytest.mark.parametrize(
+    "termination", ["token_limit", "incomplete", "refusal", "unknown", "invalid_header"]
+)
+def test_provider_termination(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    termination: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def partial(*_args: object, metadata: dict[str, str], **_kwargs: object) -> str:
+        if termination == "invalid_header":
+            message = "Invalid header value: private-sentinel"
+            raise ValueError(message)
+        metadata["termination"] = termination
+        return "FINDING: app.py:4 | logic-error | wrong count"
+
+    monkeypatch.setattr(import_module("_anthropic_api"), "call_api", partial)
+    monkeypatch.setattr(runner, "load_api_key_for_selected_provider", lambda: "")
+    prompt = tmp_path / "prompt.jsonl"
+    rows = tmp_path / "rows.jsonl"
+    view = tmp_path / "view.json"
+    draft = tmp_path / "draft.md"
+    data = {"case_id": "C1", "condition": "baseline", "split": "train", "system": "", "user": "x"}
+    prompt.write_text(json.dumps(data), encoding="utf-8")
+    view.write_text(
+        json.dumps({"schema": "skill-bootstrap-replay-train-view/1", "cases": []}), encoding="utf-8"
+    )
+    allowed = termination == "unknown"
+    expected = 0 if allowed else 3
+    verify_equal(runner.main(["run", "--prompts", str(prompt), "--out", str(rows)]), expected)
+    result = json.loads(rows.read_text(encoding="utf-8"))
+    verify_equal("output" in result, allowed)
+    verify_equal("error" in result, not allowed)
+    verify("private-sentinel" not in str(result))
+    verify_equal(runner.main(["author", "--train-view", str(view), "--out", str(draft)]), expected)
+    verify_equal(draft.exists(), allowed)
+    verify("private-sentinel" not in str(capsys.readouterr()))
 
 
 @pytest.mark.parametrize(("fail_count", "code"), [(0, 0), (1, 0), (8, 3)])

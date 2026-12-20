@@ -20,7 +20,8 @@ Subcommands:
     build-prompts  --frozen FILE --repo DIR --condition NAME --out FILE [--skill FILE]
                    [--system FILE] [--split all|train|sel] [--allow-in-repo]
                    [--context diff_only|worktree_at_introducer]
-                   Write one JSON line per case with the messages and prompt_sha256.
+                   Write one JSON line per case with the messages. Historical
+                   prompts also include prompt_sha256.
     score          --frozen FILE --results FILE [--reference-condition baseline|current_skill]
                    [--mode workflow|knowledge] [--require-min-corpus] [--detail]
                    [--aggregate --repo DIR --skill FILE [--current-skill FILE] [--system FILE]]
@@ -31,11 +32,10 @@ Subcommands:
 
 Exit codes:
 
-    0  Success. For `score`: the verdict passes, or the corpus is below 20 pairs
-       and nothing regressed.
-    1  Findings: `score` verdict regression, memorized_overfit, no_transfer, or
-       incomplete (and ceiling with --mode knowledge, and any verdict below 20
-       pairs with --require-min-corpus); `freeze` with fewer than 6 pairs.
+    0  Success. Aggregate scoring requires generalized. Per-case scoring passes
+       generalized or a workflow ceiling. Below 20 pairs, complete per-case
+       runs without regression also pass unless --require-min-corpus is set.
+    1  Any other scoring verdict or `freeze` with fewer than 6 pairs.
     2  Configuration error: bad arguments or input, an edited frozen file, an
        exposed case in `sel`, an occupied or in-repository output path, or fix
        content in a replay prompt.
@@ -79,7 +79,7 @@ def _read_text(path: str | None, what: str) -> str:
         return ""
     try:
         return Path(path).read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeError) as exc:
         message = f"cannot read {what} {path}: {exc}"
         raise mine.ConfigError(message) from exc
 
@@ -142,8 +142,11 @@ def cmd_freeze(args: argparse.Namespace) -> tuple[int, Payload]:
             f"need {replay_split.GATED_MIN})",
             "examined": {"pairs": len(pairs)},
         }
-    for path in (args.out, args.train_out):
-        bootstrap_eval.check_out_path(Path(path), args.allow_in_repo)
+    target = bootstrap_eval.check_out_path(Path(args.out), args.allow_in_repo)
+    author = bootstrap_eval.check_out_path(Path(args.train_out), args.allow_in_repo)
+    if target == author or target in author.parents or author in target.parents:
+        message = "--out and --train-out must name separate files"
+        raise mine.ConfigError(message)
     cases = [
         replay_split.enrich(
             repo,
@@ -165,10 +168,11 @@ def cmd_freeze(args: argparse.Namespace) -> tuple[int, Payload]:
         head=head,
         frozen_at=stamp,
     )
-    frozen = _write_once(args.out, _dump(record), allow_in_repo=args.allow_in_repo)
+    # Write the redacted view first so even filesystem aliases cannot expose held-out cases.
     view = _write_once(
-        args.train_out, _dump(replay_split.train_view(record)), allow_in_repo=args.allow_in_repo
+        str(author), _dump(replay_split.train_view(record)), allow_in_repo=args.allow_in_repo
     )
+    frozen = _write_once(str(target), _dump(record), allow_in_repo=args.allow_in_repo)
     return 0, {
         "frozen": frozen,
         "train_view": view,

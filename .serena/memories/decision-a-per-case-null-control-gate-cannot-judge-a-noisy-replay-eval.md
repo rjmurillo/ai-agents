@@ -18,11 +18,10 @@ model.
 
 ## First-principles position
 
-No, not when many cases sit near a 50% catch rate. A majority vote or a pass
-rate on such a case does not settle as trials grow, so each noisy case adds a
-fresh chance of a false regression and a false gain. With several of them, a
-per-case verdict fails a real lift and accepts a no-op skill at rates that no
-affordable trial count fixes.
+At the trial counts we tested, both gates frequently reported gains or
+regressions for a simulated no-op skill. Near a 50% catch rate a few
+outcomes can change the majority vote even as the rate estimate improves.
+This simulation did not measure the rejection rate for a real improvement.
 
 ## Evidence
 

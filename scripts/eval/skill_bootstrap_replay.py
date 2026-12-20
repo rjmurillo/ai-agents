@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     from bootstrap_mine import Payload
 
 _anthropic_api = import_module("_anthropic_api")
+NON_SCOREABLE_TERMINATIONS = import_module("_anthropic_response").NON_SCOREABLE_TERMINATIONS
 DEFAULT_MODEL: str = _anthropic_api.DEFAULT_MODEL
 
 load_api_key_for_selected_provider = _anthropic_api.load_api_key_for_selected_provider
@@ -109,14 +110,23 @@ def author_prompt(view: Payload, classes: list[str]) -> tuple[str, str]:
 
 def _call(api_key: str, model: str, system: str, user: str, max_tokens: int) -> tuple[str, Payload]:
     metadata: Payload = {}
-    text = _anthropic_api.call_api(
-        api_key,
-        [{"role": "user", "content": user}],
-        system=system,
-        model=model,
-        max_tokens=max_tokens,
-        metadata=metadata,
-    )
+    try:
+        text = _anthropic_api.call_api(
+            api_key,
+            [{"role": "user", "content": user}],
+            system=system,
+            model=model,
+            max_tokens=max_tokens,
+            metadata=metadata,
+        )
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError) as exc:
+        # A rejected header can include the credential in the exception text.
+        message = f"provider request failed ({type(exc).__name__})"
+        raise RuntimeError(message) from None
+    termination = metadata.get("termination")
+    if termination in NON_SCOREABLE_TERMINATIONS:
+        message = f"unusable model response: {termination}"
+        raise RuntimeError(message)
     return text, metadata
 
 
@@ -224,6 +234,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return _dispatch(args)
+    except RuntimeError as exc:
+        print(json.dumps({"error": "provider", "message": str(exc)}), file=sys.stderr)
+        return 3
     except (OSError, ValueError, KeyError) as exc:
         print(json.dumps({"error": "config", "message": str(exc)}), file=sys.stderr)
         return 2

@@ -157,6 +157,50 @@ def _rows(
     ]
 
 
+def test_freeze_rejects_aliased_outputs_before_writing(
+    frozen: Payload, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    target = tmp_path / "author.json"
+    code, result = _cli(
+        capsys,
+        "freeze",
+        "--vetted",
+        str(tmp_path / "vetted.json"),
+        "--repo",
+        str(frozen["repo"]),
+        "--seed",
+        "proof",
+        "--out",
+        str(tmp_path / "work" / ".." / target.name),
+        "--train-out",
+        str(target),
+    )
+    verify_equal(code, 2)
+    verify(not target.exists())
+    verify("--train-out" in result["message"])
+
+
+def test_invalid_guidance_encoding_is_a_configuration_error(
+    frozen: Payload, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    invalid = tmp_path / "invalid.md"
+    invalid.write_bytes(b"\xff")
+    for option in ("--skill", "--system"):
+        code, result = _cli(
+            capsys,
+            "validate",
+            "--frozen",
+            str(frozen["out"] / "frozen.json"),
+            "--repo",
+            str(frozen["repo"]),
+            option,
+            str(invalid),
+        )
+        verify_equal(code, 2)
+        verify_equal(result["error"], "config")
+        verify(option in result["message"])
+
+
 def test_train_view_hides_every_held_out_case(frozen: Payload) -> None:
     view_text = (frozen["out"] / "author" / "train.json").read_text(encoding="utf-8")
     view = json.loads(view_text)
