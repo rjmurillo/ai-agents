@@ -1859,8 +1859,8 @@ them on the one shape the gate reads.
 | `--kind` | Input | Task id | Corpus identity |
 |----------|-------|---------|-----------------|
 | `agent` | An agent eval `report.json` | Fixture id | `fixture_set_sha` |
-| `rule` | `eval-rule-activation.py` scenario output | Scenario id | none published |
-| `hook` | `pytest --junitxml` output | Test node id | none published |
+| `rule` | `eval-rule-activation.py` scenario output | Scenario id | `fixture_set_sha` |
+| `hook` | `eval_hook.py` JSON with pytest JUnit results | JUnit case id | `fixture_set_sha` |
 
 `extract` writes an envelope, not a bare mapping:
 
@@ -1878,10 +1878,23 @@ it. The reader accepts exactly sixty-four lowercase hex characters, or `null`;
 a truncated, upper-case, or otherwise short value is a config error and exits
 2, because a value that is not a whole digest cannot be compared and would
 report a verified match it never made. `split` pins the value it was drawn from
-so the answer cannot be stripped back out. Only the agent path has a source for
-it today, so the other two write `null` and the gate reports the comparison as
-unverified rather than pretending it checked. A bare `{task_id: bool}` file
-still reads, as an unknown corpus.
+so an extraction that omits the identity conflicts with the pin. Older rule
+reports and plain pytest JUnit reports carry an unknown corpus. Repeated rule
+runs have to agree on the corpus before their scores can be reduced.
+
+The rule scorer hashes the loaded scenario definitions and target references.
+For routed skill evals, it also hashes the competing descriptions and the
+effective distractor count. The evaluated skill's description can change
+between runs over the same benchmark.
+The hook scorer hashes collected test IDs, their test modules, loaded
+`conftest.py` files, and the pytest configuration file. Declare additional
+fixture data and helper modules with repeatable `--source` arguments. Source
+files must be under the pytest root. Keep the artifact under optimization
+out of the source list. Run the complete selected suite in one pytest process.
+
+```bash
+uv run python scripts/eval_hook.py --output hook-results.json -- tests/hooks/test_memory_recall_shim_text_link.py
+```
 
 Adapters fail closed. By default a fixture the variant never ran and a skipped
 test both score as failures rather than being dropped; `extract --kind hook
@@ -2335,6 +2348,7 @@ The config is launcher-owned JSON:
 | `collect` | Paths the scorer writes outside `{run_dir}`. Each is moved to `{run_dir}/<index>`, every one attempted even if another is missing. A report already at a `collect` path before scoring stops the run, so include `{run_id}` in fixed paths. Anything already at `{run_dir}/<index>` also fails the run; a link there is removed first, so a report never moves through it. The proposer must not read them meanwhile: `policy` prints them as `deny_read_write_collect`; deny the directory each names. |
 | `inputs` | `extract --input` paths. For `rule`, collect at least two reports from separate evaluator invocations. Each path must start with `{run_dir}`. A report written elsewhere is named in `collect` and read from `{run_dir}/<index>`. |
 | `extract_args` | Extra `extract` flags, such as `--variant agent`. |
+| `task_ids` | Launcher-owned list of expected task IDs. Required for rule and hook reports with a corpus identity. Use `<rule-id>::<scenario-id>` for rules, JUnit `<classname>::<name>` for hooks (just `<name>` when there is no classname), and fixture IDs for agents. The controller refuses missing or extra results before using a run. |
 | `proposer` | argv. `{feedback}`, `{artifact}`, `{workspace}`, and `{step}` are filled in. |
 | `proposer_env` | Required allowlist of environment variable names for the proposer (`[]` for none), plus `PATH`. Scorer credentials never pass unless named. `EVAL_LEDGER_DIR` never passes. |
 | `seed`, `sel_ratio` | Passed to `split`. |
@@ -2689,9 +2703,8 @@ and that counts as a value like any other, so a known corpus beside a null one
 is a disagreement. A split with no `corpus` key at all names nothing and is
 dropped before counting, which is why a pinless split beside two files agreeing
 on one corpus is not refused. Null everywhere is one value rather than two, so
-it is reported as `corpus_verified: false` instead of refused, which is what
-keeps the gate usable on the rule and hook paths that publish no corpus
-identity:
+it is reported as `corpus_verified: false`. This preserves comparisons between
+legacy reports. A detected mismatch looks like this:
 
 ```text
 decision: REJECT   compared: false   consultations: 0
@@ -2751,11 +2764,8 @@ Seven properties, each chosen against a specific failure:
 - **It leaks nothing.** The reason names neither task ids nor the holdout key,
   so a caller cannot use repeated mismatches to probe the held-out group. The
   preflight runs under the same digest scrubber as the ledger paths.
-- **Unknown everywhere is reported, not refused.** Only the agent path publishes
-  a corpus identity. Refusing unknown on all three would disable the gate for
-  rules and hooks to guard a case it cannot detect there anyway, so the verdict
-  carries `corpus_verified` instead. `false` means the check never ran. A real
-  mismatch never reaches a verdict at all.
+- **Unknown everywhere keeps legacy reports usable.** The verdict carries
+  `corpus_verified: false` when neither report names a corpus.
 
 A corpus identity has to look like one: 64 lowercase hex characters, the form
 `hexdigest()` emits. An unchecked string reports success on values that identify
@@ -2776,9 +2786,9 @@ needs authenticated provenance, which this does not have. What it defends agains
 omission: a field going unread, an envelope getting stripped, a pair being
 eyeballed instead of checked. That is the failure that actually happened.
 
-The remaining gap is that two of the three paths have no corpus source to read.
-That is ADR-087 open requirement 12: an identity derived from task contents,
-which needs a seam that carries them.
+The consultation ledger keys on held-out membership under its ledger root.
+Distinct corpora with exactly the same held-out task IDs share the budget.
+ADR-087 accepts that collision so a missing corpus field cannot reset spend.
 
 ## Agent Verdict Cases
 

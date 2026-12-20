@@ -211,26 +211,19 @@ def _no_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 _JsonValue: TypeAlias = "str | int | float | bool | list[_JsonValue] | dict[str, _JsonValue] | None"
 
 
-def _read_json(path: Path, *, check_file: Callable[[Path, int], None] | None = None) -> object:
+def _read_json(path: Path, *, check_file: Callable[[Path, int], None] | None = None) -> _JsonValue:
+    return _decode_json(path, _read_text(path, check_file=check_file))
+
+
+def _decode_json(path: Path, text: str) -> _JsonValue:
     try:
-        with path.open(encoding="utf-8") as stream:
-            if check_file is not None:
-                check_file(path, stream.fileno())
-            return json.load(stream, object_pairs_hook=_no_duplicate_keys)
+        return cast("_JsonValue", json.loads(text, object_pairs_hook=_no_duplicate_keys))
     except _DuplicateKeyError as exc:
         raise ConfigError(
             f"{path} repeats the key(s) {', '.join(repr(k) for k in exc.keys)} "
             "inside one object; the decoder would keep only the last value, so "
             "the document states more than one thing and cannot be measured"
         ) from exc
-    except FileNotFoundError as exc:
-        raise ConfigError(f"no such file: {path}") from exc
-    except UnicodeDecodeError as exc:
-        # UnicodeDecodeError subclasses ValueError, so `main` caught it and the
-        # loop kept running, but the error document named the decoder's class
-        # instead of ConfigError. `_read_text` already wraps it; two readers of
-        # the same bytes reported the same failure two ways.
-        raise ConfigError(f"{path} is not valid UTF-8: {exc}") from exc
     except json.JSONDecodeError as exc:
         raise ConfigError(f"{path} is not valid JSON: {exc}") from exc
     except RecursionError as exc:
@@ -240,8 +233,6 @@ def _read_json(path: Path, *, check_file: Callable[[Path, int], None] | None = N
         # cannot raise on content; leaving this uncaught let a nested file
         # crash the run ahead of an exhausted-budget refusal.
         raise ConfigError(f"{path} is nested too deeply to parse") from exc
-    except OSError as exc:
-        raise ConfigError(f"could not read {path}: {exc}") from exc
 
 
 def _absent(path: Path) -> bool:
@@ -289,9 +280,12 @@ def _absent(path: Path) -> bool:
     return False
 
 
-def _read_text(path: Path) -> str:
+def _read_text(path: Path, *, check_file: Callable[[Path, int], None] | None = None) -> str:
     try:
-        return path.read_text(encoding="utf-8")
+        with path.open(encoding="utf-8") as stream:
+            if check_file is not None:
+                check_file(path, stream.fileno())
+            return stream.read()
     except FileNotFoundError as exc:
         raise ConfigError(f"no such file: {path}") from exc
     except UnicodeDecodeError as exc:
@@ -325,11 +319,9 @@ def _covers_holdout(results: Mapping[str, Any], sel_ids: list[str]) -> bool:
 class ResultsFile(NamedTuple):
     """A scored task set plus the identity of the corpus it was scored against.
 
-    The two travel together because a verdict about the first is meaningless
-    without the second. `corpus` is None when the upstream scorer publishes no
-    corpus identity, which is the honest answer for the rule and hook paths
-    today; it is never synthesized from the task ids, because ids matching is
-    exactly the condition under which a mismatched pair slips through.
+    `corpus` is None for reports that predate scorer-derived identities.
+    Legacy JUnit reports also use None. Extract preserves the upstream value
+    because different test definitions can share the same task IDs.
     """
 
     results: dict[str, bool]
@@ -1046,7 +1038,7 @@ def _read_rule_runs(paths: Sequence[Path]) -> list[_JsonValue]:
             raise ConfigError(message)
         seen_files[file_id] = path
 
-    reports = [cast("_JsonValue", _read_json(path, check_file=check_file)) for path in paths]
+    reports = [_read_json(path, check_file=check_file) for path in paths]
     seen_runs: dict[str, Path] = {}
     for path, report in zip(paths, reports, strict=True):
         run = report.get("run") if isinstance(report, Mapping) else None
@@ -1241,9 +1233,9 @@ def cmd_extract(args: argparse.Namespace) -> int:
     corpus: str | None = None
     report: Mapping[str, Any] | None = None
     if args.kind == "hook":
-        results = pytest_results(
-            _read_text(_single_input(args.input, "hook")), on_skip=args.on_skip
-        )
+        path = _single_input(args.input, "hook")
+        junit, corpus = _hook_report(path)
+        results = pytest_results(junit, on_skip=args.on_skip)
     elif args.kind == "agent":
         path = _single_input(args.input, "agent")
         raw_report = _read_json(path)
@@ -1262,6 +1254,7 @@ def cmd_extract(args: argparse.Namespace) -> int:
         )
     else:
         payloads = _read_rule_runs(args.input)
+        corpus = _rule_report_corpus(args.input, payloads)
         results = _extract_rule(payloads, args)
         report = _rule_upstream_metadata(payloads)
     split = None
@@ -1324,6 +1317,31 @@ def _rule_upstream_metadata(payloads: Sequence[object]) -> dict[str, Any]:
             )
         metadata[key] = values[0] if values else None
     return metadata
+
+
+def _hook_report(path: Path) -> tuple[str, str | None]:
+    text = _read_text(path)
+    if not text.lstrip().startswith("{"):
+        return text, None
+    report = _decode_json(path, text)
+    if isinstance(report, Mapping):
+        identity = _non_empty_string_field(path, report, "fixture_set_sha")
+        return _non_empty_string_field(path, report, "junit_xml"), _checked_corpus(path, identity)
+    message = f"{path} must contain a hook scorer report or JUnit XML"
+    raise ConfigError(message)
+
+
+def _rule_report_corpus(paths: Sequence[Path], payloads: Sequence[_JsonValue]) -> str | None:
+    identities = {
+        _checked_corpus(
+            path, payload.get("fixture_set_sha") if isinstance(payload, Mapping) else None
+        )
+        for path, payload in zip(paths, payloads, strict=True)
+    }
+    if len(identities) == 1:
+        return identities.pop()
+    message = "every rule run must share the same corpus identity before reduction"
+    raise ConfigError(message)
 
 
 def _report_corpus(path: Path, report: Mapping[str, Any]) -> str | None:
@@ -1552,14 +1570,10 @@ def _holdout_key(split: dict[str, Any], group: str = _GATE_GROUP) -> str:
     deliberate: the ranking is a function of the seed, and two seeds that
     happen to hold out the same set are still selecting on the same set.
 
-    No corpus namespace is mixed in, though a collision is possible in
-    principle: two unrelated eval sets whose task ids and held-out membership
-    both coincide would share a budget. A namespace would have to come from the
-    caller, and a caller-supplied key is the exact defect this function exists
-    to close. A namespace derived from task contents or from trusted corpus
-    provenance would work and needs a seam that carries one; the seam here
-    carries task ids and pass booleans. Sharing is the conservative direction,
-    so the collision is accepted rather than reopened.
+    Different corpora with the same held-out membership share a budget.
+    Scorer-derived corpus identities protect the comparison. Keeping them
+    out of the ledger key prevents a legacy report without an identity from
+    resetting consultations already spent on the same tasks.
 
     `group` is a parameter because there are two withheld groups and each has
     its own budget: the gate spends consultations against `sel`, and `report`
@@ -2272,11 +2286,8 @@ def _corpus_conflict(pin: object, incumbent: str | None, candidate: str | None) 
     unknown one conflicts for the same reason even with no pin at all, because
     a pair scored on one corpus does not have one side that forgot.
 
-    Unknown everywhere is not a conflict. The rule and hook paths publish no
-    corpus identity, so refusing there would disable the gate for two of the
-    three artifact classes to guard a case it cannot detect there anyway. The
-    verdict reports `corpus_verified` instead, which is the difference between
-    a check that passed and a check that never ran.
+    Two legacy reports with unknown identities can still be compared against
+    an unpinned split. The verdict reports `corpus_verified: false`.
     """
     declared = (pin, incumbent, candidate)
     return len({d for d in declared if d is not _UNPINNED}) > 1

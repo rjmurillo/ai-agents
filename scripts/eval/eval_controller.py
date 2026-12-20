@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """Trusted controller for the held-out-gated optimization loop (ADR-087).
 
-The launcher owns run state and the persistent consultation ledger. The
-controller runs the evaluator and gives the child proposer only the feedback
-and task files for the optimize group. The launcher applies the rules printed
-by `policy --config C` before invoking `run --config C`. See README.md for
-the isolation contract, hook scorer limitations, and exit codes.
+The launcher owns run state and the persistent consultation ledger. It applies
+the rules printed by `policy --config C` before invoking `run --config C`.
+See README.md for the proposer feedback contract, isolation rules, and exit codes.
 """
 
 from __future__ import annotations
@@ -107,8 +105,7 @@ class Controller:
             args += ["--max-consultations", str(self.config.max_consultations)]
             if self.config.max_p is not None:
                 args += ["--max-p", str(self.config.max_p)]
-        # A fresh private cache per call, so neither a cache planted in
-        # `scripts/eval/__pycache__` nor one left in state is ever read.
+        # A fresh cache excludes bytecode planted in the repo or earlier state.
         with tempfile.TemporaryDirectory(prefix="pycache-", dir=self.state) as cache:
             env = {
                 **os.environ,
@@ -174,8 +171,7 @@ class Controller:
         run_dir.mkdir(parents=True)
         values = {"run_id": run_id, "run_dir": str(run_dir)}
         collect_args = (self.config.collect, values, run_dir, self.state, f"quarantine-{run_id}-")
-        # The candidate's code may run inside the scorer. Everything already in
-        # state must be exactly as the controller left it when the scorer ends.
+        # Candidate code can run inside the scorer, so protect earlier state and the ledger.
         before = tree_digest([self.state], exclude=run_dir), self._ledger_digest()
         refuse_stale_reports(self.config.collect, values, label)
         scorer_env = {**os.environ, "PYTHONPYCACHEPREFIX": str(run_dir / "pycache")}
@@ -199,7 +195,8 @@ class Controller:
         landed, problems = collect_or_quarantine(*collect_args)
         if landed != run_dir:
             status = "; ".join([f"reports moved to {landed}", *problems])
-            raise ControllerError(f"{run_dir} was replaced while {label} was scored; {status}")
+            message = f"{run_dir} was replaced while {label} was scored; {status}"
+            raise ControllerError(message)
         self._require_run_dir(run_dir, label)
         self._check_score_state(run_dir, before, label)
         if problems:
@@ -216,11 +213,14 @@ class Controller:
             ["extract", "--kind", self.config.kind, "--input", *inputs, *self.config.extract_args]
         )
         if code != 0:
-            raise ControllerError(f"extract refused the {label} scorer output", EXIT_EXTERNAL)
+            message = f"extract refused the {label} scorer output"
+            raise ControllerError(
+                message, EXIT_EXTERNAL, detail=str(payload.get("error", ""))[-400:]
+            )
+        self.config.check_inventory(payload["results"], payload.get("corpus"))
         self._require_run_dir(run_dir, label)
         results: Path = run_dir / "results.json"
-        # Exclusive create: the scorer ran in this directory and could have
-        # planted `results.json` as a link into state.
+        # Exclusive create protects against a scorer-planted link.
         write_private(results, json.dumps(payload, indent=2, sort_keys=True) + "\n")
         return results
 
@@ -302,7 +302,7 @@ class Controller:
         tasks = self.state / "tasks.txt"
         with contextlib.suppress(FileNotFoundError):
             tasks.unlink()
-        write_private(tasks, "\n".join(sorted(document["results"])) + "\n")
+        write_private(tasks, "\n".join(sorted(config.task_ids or document["results"])) + "\n")
         args = ["split", "--tasks", str(tasks), "--seed", config.seed]
         args += ["--sel-ratio", config.sel_ratio, "--out", str(self.state / "split.json")]
         if document.get("corpus"):
