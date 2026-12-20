@@ -155,12 +155,17 @@ The read is by inspection. It did not run each branch.
 
 - **Pool files.** One run makes one `tempfile` directory with the prefix
   `pre-pr-`. The standard error file and the child record of a gate carry the
-  index of that gate (`<index>.stderr`, `<index>.children`), so each has one
-  writer. The pytest root of a worker has the pid of the worker in its name.
+  number of its submission to the pool (`<number>.stderr`,
+  `<number>.children`), so each has one writer. The pytest root of a worker has the pid of the worker in its name.
 - **The fetch lock.** A worker sets it when it adopts the state of the caller
   (`pre_pr_jobs.adopt_base_ref_state`). The lock belongs to the gate process:
   a script that a gate starts and that fetches by itself would not hold it.
   The trace has no such fetch: each of the 7 fetches on 2026-12-19 came from the gate process, after the lock.
+  Two more gates can fetch and did not in the trace: `ADR Lifecycle
+  Frontmatter (ratchet)` (`check_adr_lifecycle.py`) and `NL Structural Debt
+  Ratchet` (`nl_debt_ceiling.py`). Each calls
+  `checks_common._refresh_remote_base` in the gate process, so each takes the
+  same lock.
 - **A fetch with no lock.** After `base_fetch_lock.WAIT_SECONDS` a fetch runs
   without the lock and prints a note. When the caller cannot compute the
   state, a worker sets no lock (`pre_pr_pool._computed`). Git's own lock then

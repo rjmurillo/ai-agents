@@ -14,8 +14,8 @@ the per-stage record shows that cost.
 
 How the count is taken, so a later reader counts the same things:
 
-- pre-PR gates: the rows of ``pre_pr_jobs.gates()``, which is the
-  ``Total Validations`` figure ``pre_pr.py`` prints.
+- pre-PR gates: the rows of ``pre_pr_jobs.gates()``, which equals the
+  ``Total Validations`` figure that a full ``pre_pr.py`` run prints.
 - lefthook jobs: every named job in ``lefthook.yml``, in every hook and at
   every group depth. Both are counted because a gate moved from the sequence
   into a hook job is still a validator. ``uncounted_jobs`` lists the jobs this

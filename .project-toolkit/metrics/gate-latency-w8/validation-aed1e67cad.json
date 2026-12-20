@@ -149,11 +149,12 @@
         "pytest partition tests: exit 1 in 64.7s"
       ],
       "caught_by": [
-        "tests/ci/test_verify_dispatch_closure_exempt_links.py::TestExemptInstallLinks::test_new_rule_and_instruction_links_exit_zero"
+        "tests/ci/test_verify_dispatch_closure_exempt_links.py::TestExemptInstallLinks::test_new_rule_and_instruction_links_exit_zero",
+        "tests/ci/test_verify_dispatch_closure_exempt_links.py::test_the_live_closure_stays_clear_of_every_exempt_install_tree"
       ],
       "listed_count": 2,
-      "listed_selected": 1,
-      "listed_failed": 1,
+      "listed_selected": 2,
+      "listed_failed": 2,
       "also_in_control": []
     },
     "S5": {
@@ -262,5 +263,6 @@
       "gates_offered": 132,
       "gates_run_in_caller": []
     }
-  }
+  },
+  "selector_rule": "A listed selector matches a result id equal to it, or one that starts with it and '['."
 }

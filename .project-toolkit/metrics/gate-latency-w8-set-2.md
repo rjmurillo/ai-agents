@@ -1,9 +1,9 @@
 ---
 type: metrics
 id: gate-latency-w8-set-2
-title: Second set of the paired pre-push latency runs for workstream W8
+title: Registrations of the second and later sets of the paired pre-push latency runs for workstream W8
 created: 2026-12-15
-status: superseded
+status: draft
 ---
 
 # Second set of runs for workstream W8

@@ -15,11 +15,13 @@ test is `pre_pr.py --jobs 8` in the pre-push `pre-pr-validation` job
 processes and reported in sequence order. No gate is retired, cached, or moved.
 
 The method below was committed before any scored run. The results are in
-`gate-latency-w8-results.md`. They were added after the runs. Two dated
-notes changed the method text after that: the correction of 2026-12-17 in
-"The one job left out" and the note of 2026-12-18 in "What makes the numbers
-void". The original text stays beside each. "Results" in this file means
-that file.
+`gate-latency-w8-results.md`. They were added after the runs. Dated changes
+to the method text came after that: the correction of 2026-12-17 in "The one
+job left out", the note of 2026-12-18 in "What makes the numbers void", the
+section "Arm B runs that fall back from the workers", added on 2026-12-18
+before any run of the eighth set, and the two notes of 2026-12-20, in
+"Method" and in that section. The original text stays beside each.
+"Results" in this file means that file.
 
 ## Method
 
@@ -85,6 +87,14 @@ Every other job runs as it ships. The host headroom wait of `pre-pr-validation`
 (`scripts/validation/host_headroom.py`: up to 300 s for a free heavy-stage slot
 and for CPU pressure to fall) is inside the measured time in both arms, because
 a developer on this host pays it too.
+
+**Note, 2026-12-20.** The wait is at most 60 s from main commit `e7ca05ddba`
+(2026-12-20): `pre_pr_headroom.HEADROOM_WAIT_SECONDS`. When every heavy-stage
+slot is still busy at the end of the wait, the job exits 3. The earlier sets
+ran with the 300 s wait. The eighth set runs both arms with the 60 s wait:
+its arm A is a main commit that holds that change. A run that exits 3 for
+this reason is a run that does not exit 0, and the rules of "Runs that do
+not exit 0" apply to it in each arm.
 
 ### The one job left out
 
@@ -192,6 +202,20 @@ is a defect to find, not a run to drop. Results list every such stop. The
 earlier sets could not apply this rule: the measured commit of the seventh
 set, `bd57d1fac5` (2026-12-17), writes no `worker_pool` key. Arm A is the
 tree before this branch and writes no such key, so nothing is read there.
+
+**Note, 2026-12-20.** Three additions, made before any run of the eighth set.
+
+- The three conditions are read only for a run that exits 0. A run whose
+  pool ran out of time can hold all three and still fail. The rule for a run
+  that does not exit 0 stops the session first.
+- The evidence is tracked. The session copies the `worker_pool` object of
+  every arm B run into `gate-latency-w8/worker-pool-set8.json`: one entry
+  per run, with the sample, the position of the run, whether the run was
+  scored, and the hook exit code. Results cite that file.
+- `worker_pool` holds no time. The caller's work before the first gate
+  starts and the shutdown of the workers are inside the job time of the hook
+  record, and in no gate row. A shutdown wait that reaches the pool time
+  limit prints a note with its seconds on standard error.
 
 ### Merge of the runs
 
