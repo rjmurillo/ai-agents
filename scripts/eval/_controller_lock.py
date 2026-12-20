@@ -1,10 +1,10 @@
-"""Cross-process locks that keep two controllers off one state_dir or artifact.
+"""Cross-process locks for controller state, ledgers, and artifacts.
 
 Two controllers on one `state_dir` each read the other's writes as tampering,
 and both can pass the fresh-session check before either writes `split.json`.
 Two controllers on one artifact, each with its own `state_dir`, restore over
-each other's accepted bytes. So a run holds two locks for its whole life: one
-on `state_dir`, and one on the artifact's real path.
+each other's accepted bytes. Controllers using one ledger serialize so their
+budget feedback and scoring integrity checks agree with its contents.
 
 Both are operating-system file locks: `fcntl.flock` on POSIX, `msvcrt.locking`
 on Windows. The system drops either when the holder exits, so a killed run
@@ -28,9 +28,12 @@ import os
 import stat
 import sys
 import unicodedata
-from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Generator, Iterator
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -166,4 +169,12 @@ def artifact_lock(artifact: Path) -> Iterator[None]:
         "run one controller per artifact, whatever its state_dir"
     )
     with exclusive(artifact_lock_path(artifact), busy):
+        yield
+
+
+@contextlib.contextmanager
+def controller_locks(state: Path, artifact: Path, ledger: Path) -> Generator[None, None, None]:
+    """Hold the session, artifact, and persistent budget locks for one run."""
+    busy = f"another controller is running against ledger_dir {ledger}; wait for it to finish"
+    with state_lock(state), artifact_lock(artifact), exclusive(ledger / STATE_LOCK, busy):
         yield
