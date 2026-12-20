@@ -263,6 +263,14 @@ def pr_to_sha(commits: list[Payload], prs: Mapping[int, Payload]) -> dict[int, s
     return index
 
 
+def _index_history(commits: list[Payload], by_pr: dict[int, str]) -> dict[str, Payload]:
+    # Prefer the parsed squash suffix. Never guess between shared merge SHAs.
+    numbers: dict[str, int | None] = {}
+    for number, sha in by_pr.items():
+        numbers[sha] = None if sha in numbers else number
+    return {c["sha"]: {**c, "pr": c["pr"] or numbers.get(c["sha"])} for c in commits}
+
+
 # ---------------------------------------------------------------- link extraction
 
 
@@ -398,7 +406,7 @@ def mine(
     max_commits = options.get("max_commits", DEFAULT_MAX_COMMITS)
     commits = read_history(repo, rev, max_commits)
     by_pr = pr_to_sha(commits, prs)
-    by_sha = {c["sha"]: c for c in commits}
+    by_sha = _index_history(commits, by_pr)
     funnel = {
         "links_found": 0,
         "unresolved_links": 0,
@@ -419,7 +427,7 @@ def mine(
 
     candidates: list[Payload] = []
     fix_commits = 0
-    for commit in commits:
+    for commit in by_sha.values():
         links = extract_links(commit, prs)
         if not links:
             continue

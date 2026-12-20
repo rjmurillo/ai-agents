@@ -41,7 +41,13 @@ def test_provider_termination(
     termination: str,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    def partial(*_args: object, metadata: dict[str, object], **_kwargs: object) -> str:
+    def partial(
+        _key: str,
+        _messages: list[dict[str, str]],
+        *,
+        metadata: dict[str, str | bool],
+        **_kwargs: str | int,
+    ) -> str:
         if termination == "invalid_header":
             message = "Invalid header value: private-sentinel"
             raise ValueError(message)

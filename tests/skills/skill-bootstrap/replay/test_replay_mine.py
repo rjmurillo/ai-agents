@@ -173,6 +173,20 @@ def test_mine_resolves_a_pr_through_the_host_export_merge_sha(tmp_path: Path) ->
     verify_equal([c["introducer"] for c in result["candidates"]], [intro])
 
 
+def test_host_export_identifies_a_fix_without_a_squash_suffix(tmp_path: Path) -> None:
+    repo = new_repo(tmp_path / "repo")
+    intro = commit(repo, {"a.py": loader("a", SWALLOW)}, "feat(a): add")
+    fix = commit(repo, {"a.py": loader("a", SURFACE)}, "Merge pull request #8 from develop")
+    prs: dict[int, Payload] = {
+        7: {"number": 7, "merge_commit_sha": intro},
+        8: {"number": 8, "merge_commit_sha": fix, "introduced_by": [7]},
+    }
+    result = mine.mine(repo, "HEAD", prs=prs)
+    verify_equal([(c["introducer_pr"], c["fix_pr"]) for c in result["candidates"]], [(7, 8)])
+    prs[9] = {"number": 9, "merge_commit_sha": fix}
+    verify_equal(mine.mine(repo, "HEAD", prs=prs)["candidates"], [])
+
+
 def test_blame_through_a_merge_counts_commits_it_brought_in(tmp_path: Path) -> None:
     repo = new_repo(tmp_path / "repo")
     git(repo, "checkout", "-q", "-b", "topic")

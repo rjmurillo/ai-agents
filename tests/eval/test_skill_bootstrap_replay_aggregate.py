@@ -185,7 +185,9 @@ def test_main_exits_2_on_a_missing_file(tmp_path: Path) -> None:
     verify_equal(code, 2)
 
 
-@pytest.mark.parametrize("fault", ["missing", "error", "duplicate", "invalid-trial"])
+@pytest.mark.parametrize(
+    "fault", ["missing", "error", "duplicate", "invalid-trial", "malformed", "implicit"]
+)
 def test_incomplete_or_ambiguous_arm_cannot_pass(tmp_path: Path, fault: str) -> None:
     frozen, results = _write(tmp_path)
     lines = results.read_text(encoding="utf-8").splitlines()
@@ -197,6 +199,10 @@ def test_incomplete_or_ambiguous_arm_cannot_pass(tmp_path: Path, fault: str) -> 
         row = json.loads(lines[0])
         if fault == "error":
             row["error"] = "timeout"
+        elif fault == "malformed":
+            row["output"] = "provider stalled"
+        elif fault == "implicit":
+            del row["trial"]
         else:
             row["trial"] = False
         lines[0] = json.dumps(row)

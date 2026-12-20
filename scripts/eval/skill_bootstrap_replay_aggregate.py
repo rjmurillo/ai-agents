@@ -72,8 +72,11 @@ def trial_flags(rows: list[Payload], sel: list[str], metric: str) -> Graded:
     flags: Graded = {(case, arm): {} for case in sel for arm in ARMS}
     for row in rows:
         key = row["case_id"], row["condition"]
-        if key in flags and row["grade"] is not None and row["trial"] in range(TRIALS):
-            flags[key][row["trial"]] = row["grade"][metric]
+        if key not in flags or row["trial"] not in range(TRIALS):
+            continue
+        grade = row["grade"] or {}
+        if grade.get("valid_review") and not row.get("implicit_trial"):
+            flags[key][row["trial"]] = grade[metric]
     for key, trials in flags.items():
         if len(trials) != TRIALS:
             message = f"{key}: expected {TRIALS} valid trials, got {len(trials)}"
