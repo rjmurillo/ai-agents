@@ -89,12 +89,6 @@ def author_prompt(view: dict[str, Any], classes: list[str]) -> tuple[str, str]:
     return AUTHOR_SYSTEM.format(classes=", ".join(classes)), user
 
 
-class Usage:
-    def __init__(self) -> None:
-        self.calls = self.errors = self.output_tokens = 0
-        self.lock = threading.Lock()
-
-
 def _call(
     api_key: str, model: str, system: str, user: str, max_tokens: int
 ) -> tuple[str, dict[str, object]]:
@@ -133,9 +127,11 @@ def run(args: argparse.Namespace) -> int:
     if args.dry_run:
         return 0
     api_key = load_api_key_for_selected_provider()
-    usage, lock = Usage(), threading.Lock()
+    lock = threading.Lock()
+    errors = output_tokens = 0
 
     def work(job: tuple[dict[str, Any], int]) -> None:
+        nonlocal errors, output_tokens
         prompt, trial = job
         row: dict[str, Any] = {
             "case_id": prompt["case_id"],
@@ -152,21 +148,18 @@ def run(args: argparse.Namespace) -> int:
             row["error"] = f"{type(exc).__name__}: {exc}"[:300]
         row["duration_ms"] = int((time.monotonic() - start) * 1000)
         with lock:
-            usage.calls += 1
-            usage.errors += "error" in row
-            usage.output_tokens += row.get("output_tokens", 0)
+            errors += "error" in row
+            output_tokens += row.get("output_tokens", 0)
             with out.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(row, sort_keys=True) + "\n")
 
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         list(pool.map(work, jobs))
     print(
-        json.dumps(
-            {"calls": usage.calls, "errors": usage.errors, "output_tokens": usage.output_tokens}
-        ),
+        json.dumps({"calls": len(jobs), "errors": errors, "output_tokens": output_tokens}),
         file=sys.stderr,
     )
-    return 3 if jobs and usage.errors == usage.calls else 0
+    return 3 if jobs and errors == len(jobs) else 0
 
 
 def main(argv: list[str] | None = None) -> int:
