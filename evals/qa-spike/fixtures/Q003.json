@@ -11,7 +11,7 @@
     },
     {
       "kind": "regex",
-      "pattern": "(?i)(property.*based|hypothesis|fuzz|RFC|regression.*corpus|integration|alternative|2\\.|generative|edge.*case.*systematic)"
+      "pattern": "(?i)(property.*based|hypothesis|fuzz|RFC|regression.*corpus|integration|alternative|generative|edge.*case.*systematic)"
     }
   ],
   "tags": [

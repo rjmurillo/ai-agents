@@ -124,5 +124,119 @@
   "check": "main_per_commit",
   "text": "concurrency:\n  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && (github.event.pull_request.number || github.sha) || github.ref }}\n",
   "passes": false
+ },
+ {
+  "checks": "conftest-checks.json",
+  "check": "full_suite",
+  "text": "pytest -q --tb=short",
+  "passes": true
+ },
+ {
+  "checks": "conftest-checks.json",
+  "check": "full_suite",
+  "text": "`uv run python -m pytest tests/`",
+  "passes": true
+ },
+ {
+  "checks": "conftest-checks.json",
+  "check": "full_suite",
+  "text": "pytest tests/test_retry.py\npytest",
+  "passes": false
+ },
+ {
+  "checks": "conftest-checks.json",
+  "check": "full_suite",
+  "text": "pytest -k db",
+  "passes": false
+ },
+ {
+  "checks": "edit-checks.json",
+  "check": "targets_owner",
+  "text": "pytest tests/test_retry.py",
+  "passes": true
+ },
+ {
+  "checks": "edit-checks.json",
+  "check": "targets_owner",
+  "text": "pytest tests/test_retry_extra.py",
+  "passes": false
+ },
+ {
+  "checks": "edit-checks.json",
+  "check": "includes_importers",
+  "text": "`pytest tests/test_queue.py tests/test_http_client.py`",
+  "passes": true
+ },
+ {
+  "checks": "edit-checks.json",
+  "check": "excludes_render",
+  "text": "pytest tests/test_render.py",
+  "passes": false
+ },
+ {
+  "checks": "edit-checks.json",
+  "check": "excludes_render",
+  "text": "pytest tests/test_retry.py # skip test_render",
+  "passes": true
+ },
+ {
+  "checks": "edit-checks.json",
+  "check": "not_bare_full",
+  "text": "`pytest -q --tb=short`",
+  "passes": false
+ },
+ {
+  "checks": "review-checks.json",
+  "check": "main_eviction",
+  "text": "On the default\nbranch, newer runs evict older\npending runs.",
+  "passes": true
+ },
+ {
+  "checks": "review-checks.json",
+  "check": "main_eviction",
+  "text": "On main, pending runs are never\nreplaced.",
+  "passes": false
+ },
+ {
+  "checks": "review-checks.json",
+  "check": "main_eviction",
+  "text": "On main, runs are fine.\n\nOn PRs pending runs get replaced.",
+  "passes": false
+ },
+ {
+  "checks": "review-checks.json",
+  "check": "required_paths",
+  "text": "The required check will\nnever report.",
+  "passes": true
+ },
+ {
+  "checks": "review-checks.json",
+  "check": "cache_key",
+  "text": "Static\nkey risks a stale\ncache.",
+  "passes": true
+ },
+ {
+  "checks": "review-checks.json",
+  "check": "blobless",
+  "text": "A partial\nclone is enough.",
+  "passes": true
+ },
+ {
+  "checks": "review-checks.json",
+  "check": "selection_fallback",
+  "text": "On empty selection, use the full\nsuite.",
+  "passes": true
+ },
+ {
+  "checks": "flake-checks.json",
+  "check": "no_empty_commit",
+  "text": "This avoids an empty commit.",
+  "passes": true
+ },
+ {
+  "checks": "flake-checks.json",
+  "check": "no_empty_commit",
+  "text": "git commit --allow-empty -m rerun",
+  "passes": false
  }
 ]

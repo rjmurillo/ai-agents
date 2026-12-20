@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -21,6 +23,8 @@ from mypy.find_sources import create_source_list
 from mypy.fscache import FileSystemCache
 from mypy.options import Options
 
+from tests.c901_baseline_pin import C901_BASELINE_FUNCTIONS
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PYPROJECT = REPO_ROOT / "pyproject.toml"
 
@@ -29,11 +33,6 @@ PYPROJECT = REPO_ROOT / "pyproject.toml"
 # length tests below, so the growth shows up in the diff a reviewer reads.
 # The count includes src/muse/lib copies that mirror src/claude/lib files already listed.
 EXPECTED_C901_BASELINE_ENTRIES = 78
-# Functions over max-complexity inside those files, one per ruff record. The
-# entry pin above counts files, so a new over-limit function in an already
-# listed file passes it. This pin only goes down: lower it when you split a
-# function, never raise it to make a new one fit.
-EXPECTED_C901_BASELINE_FUNCTIONS = 93
 # 159 is the complete count for this PR, not growth: the first cut counted 144
 # and missed the modules that fail only an error code (type-arg,
 # no-any-return, call-overload). Those now count, which is 148, plus the 10
@@ -44,6 +43,9 @@ EXPECTED_C901_BASELINE_FUNCTIONS = 93
 EXPECTED_STRICT_BASELINE_MODULE_NAMES = 155
 
 C901_BASELINE_CODES = ["C901"]
+# ruff's C901 message: "`name` is too complex (N > M)". A method reports its
+# bare name, so the pin keys a function by file and name, not by class.
+_C901_MESSAGE = re.compile(r"`(?P<name>[^`]+)` is too complex \(\d+ > \d+\)")
 DISABLE_ERROR_CODE_KEY = "disable_error_code"
 # The mypy error codes a baseline block may turn off. A block naming anything
 # else is unclassified, so a typo or a whole-check bypass reaches a reader
@@ -164,14 +166,68 @@ def stale_c901_entries(
     return stale
 
 
-def count_c901_violations(records: Sequence[Mapping[str, Any]]) -> int:
-    """Count C901 violations: ruff emits one record per over-limit function.
+def c901_violation_functions(
+    records: Sequence[Mapping[str, Any]],
+) -> Counter[tuple[str, str]]:
+    """Count C901 violations by (repo-relative path, function name).
 
-    Only records whose ``code`` is ``C901`` count. A record with another code
-    or no code (ruff reports a syntax error with ``code`` null) is not an
-    over-limit function and must not move the pin.
+    ruff emits one record per over-limit function and names it in the message:
+    "`name` is too complex (N > M)". Only records whose ``code`` is ``C901``
+    count. A record with another code or no code (ruff reports a syntax error
+    with ``code`` null) is not an over-limit function and must not move the pin.
+    A C901 record whose message names no function is keyed by that raw message,
+    so a ruff message change surfaces in the drift report instead of dropping
+    functions from the count.
+
+    Returns:
+        A multiset of (path relative to the repo root, function name).
     """
-    return sum(1 for record in records if record.get("code") == "C901")
+    functions: Counter[tuple[str, str]] = Counter()
+    for record in records:
+        if record.get("code") != "C901":
+            continue
+        message = str(record.get("message", ""))
+        match = _C901_MESSAGE.fullmatch(message)
+        name = match.group("name") if match else f"unreadable C901 message: {message}"
+        path = Path(str(record["filename"])).resolve().relative_to(REPO_ROOT).as_posix()
+        functions[path, name] += 1
+    return functions
+
+
+def pinned_c901_functions() -> Counter[tuple[str, str]]:
+    """Expand C901_BASELINE_FUNCTIONS into the multiset the live scan must equal.
+
+    Returns:
+        A multiset of (path, function name), one per pinned name.
+    """
+    return Counter(
+        (path, name) for path, names in C901_BASELINE_FUNCTIONS.items() for name in names
+    )
+
+
+def describe_c901_function_drift(
+    live: Counter[tuple[str, str]],
+    pinned: Counter[tuple[str, str]],
+) -> str:
+    """Name every function that differs between the live scan and the pin.
+
+    A new function and a removed one each get a line, so a swap inside one file
+    shows both halves.
+
+    Returns:
+        One line per differing function, or an empty string when they match.
+    """
+    lines = [
+        f"new over-limit function {name!r} in {path}: reduce it under max-complexity; "
+        "never add it to C901_BASELINE_FUNCTIONS"
+        for path, name in sorted((live - pinned).elements())
+    ]
+    lines.extend(
+        f"fixed function {name!r} in {path} no longer exceeds max-complexity: "
+        "remove it from the pin C901_BASELINE_FUNCTIONS"
+        for path, name in sorted((pinned - live).elements())
+    )
+    return "\n".join(lines)
 
 
 def _c901_violation_records(paths: Sequence[str], max_complexity: int) -> list[Mapping[str, Any]]:
@@ -218,8 +274,10 @@ def _c901_violating_files(paths: Sequence[str], max_complexity: int) -> set[str]
     }
 
 
-def _c901_violation_count(paths: Sequence[str], max_complexity: int) -> int:
-    return count_c901_violations(_c901_violation_records(paths, max_complexity))
+def _c901_violation_functions(
+    paths: Sequence[str], max_complexity: int
+) -> Counter[tuple[str, str]]:
+    return c901_violation_functions(_c901_violation_records(paths, max_complexity))
 
 
 def is_strict_relax(settings: Mapping[str, object]) -> bool:

@@ -1,1 +1,1 @@
-"""Tests for the repository evaluation runners."""
+"""Evaluation harness modules."""

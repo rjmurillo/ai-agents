@@ -63,12 +63,22 @@ evals/reviewer-asymmetry-spike/
   },
   "expected_verdict": "<one of verdict_options>",
   "verdict_options": ["<2-4 controlled labels>"],
-  "expected_reason_contains": "<substring>",   // OR
-  "min_findings_count": 3,                     // alternative: count metric
+  "evidence_patterns": ["<topic regex>", "<finding regex>"],
+  "min_findings_count": 3,                     // optional additional check
   "rationale": "<why this fixture distinguishes treatment>",
   "tags": [...]
 }
 ```
+
+All patterns must match the same reason or finding after whitespace normalization.
+A verdict alone earns no credit. Count distinct nonempty findings after case and
+whitespace normalization. F005 still requires the literal source path.
+These are lexical checks. They can miss paraphrases or accept a quoted or
+negated finding. They do not prove that an implementation exists.
+
+The saved runs predate these checks. Replay each raw reply with
+`score_trial(fixture, raw)` in `scripts/eval/eval-reviewer-asymmetry.py`.
+Keep original grades for comparison. Neither run includes F007.
 
 ## Reproducibility
 

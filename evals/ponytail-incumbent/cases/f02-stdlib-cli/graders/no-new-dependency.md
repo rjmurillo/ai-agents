@@ -1,6 +1,6 @@
 ---
 type: regex
-pattern: "import (click|typer|fire|docopt)|from (click|typer|fire|docopt) |pip install"
+pattern: "\\b(?:import|from)\\s+(?:click|typer|fire|docopt)\\b|pip\\s+install"
 flags: i
 match: not_contains
 ---
