@@ -139,6 +139,15 @@ def is_real_dir(path: Path) -> bool:
     return os.path.realpath(path) == str(path) and path.is_dir()
 
 
+def ledger_digest(path: Path) -> str:
+    try:
+        return tree_digest([path])
+    except (ControllerError, OSError) as exc:
+        # A ledger filename contains the selection group's membership digest.
+        message = "cannot inspect the consultation ledger directory"
+        raise ControllerError(message, EXIT_EXTERNAL) from exc
+
+
 def _file_digest(path: Path) -> str:
     opened = _open_regular(path, os.O_RDONLY)
     if opened is None:
