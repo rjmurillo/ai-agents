@@ -5,7 +5,7 @@ like the rule. A response can recite the rule's vocabulary and still make the
 wrong call. This module grades the call itself.
 
 A scenario opts in with a `decision` object. The prompt asks the model to end
-with two lines (labels in uppercase, matched case-sensitively; the token is not):
+with two lines. Report strict protocol failures separately from the judgment.
 
     DECISION: <one token from decision.options>
     EVIDENCE: <one line>
@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 # A leading list marker (bullet, quote, or number such as "1." or "2)") and
@@ -91,6 +91,7 @@ class DecisionResult:
     reason: str
     decision: str | None = None
     evidence: str | None = None
+    protocol_failure: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -98,6 +99,7 @@ class DecisionResult:
             "reason": self.reason,
             "decision": self.decision,
             "evidence": self.evidence,
+            "protocol_failure": self.protocol_failure,
         }
 
 
@@ -199,6 +201,62 @@ def grade_decision(spec: Mapping[str, Any], response: str) -> DecisionResult:
     if error is not None:
         raise ValueError(error)
     options = {item.strip().upper() for item in spec["options"]}
+    strict = _grade_contract(spec, response, options)
+    normalized = _normalize_reply(response, options)
+    result = _grade_contract(spec, normalized, options)
+    semantic = {REASON_PASS, REASON_WRONG_DECISION, REASON_EVIDENCE_MISMATCH}
+    return replace(result, protocol_failure=None if strict.reason in semantic else strict.reason)
+
+
+def _normalize_reply(response: str, options: set[str]) -> str:
+    """Accept a standalone choice and its supporting line without requiring field labels.
+
+    Returns:
+        Reply with decision and evidence labels restored where unambiguous.
+    """
+    lines = response.splitlines()
+    label_pattern = re.compile(
+        _LINE_PREFIX + r"(decision|evidence)[ *_`]*:[ *_`]*(.*)", re.IGNORECASE
+    )
+    has_evidence = any(m and m[1].upper() == "EVIDENCE" for m in map(label_pattern.match, lines))
+    has_choice = False
+    normalized: list[str] = []
+    source = iter(enumerate(lines))
+    for index, original in source:
+        line = original
+        match = label_pattern.match(line)
+        if not match:
+            value = re.sub(_LINE_PREFIX, "", line).strip(" \t*`.")
+            if value.upper() in options:
+                line = f"DECISION: {value}"
+                has_choice = True
+            elif has_choice and not has_evidence and value and line.strip() not in _FENCE_LINES:
+                line = f"EVIDENCE: {line.strip()}"
+                has_evidence = True
+            normalized.append(line)
+            continue
+        name, body = match[1].upper(), match[2].strip()
+        # Leave introductory prose alone. A recognized choice is still binding.
+        prose_choice = (
+            name == "DECISION"
+            and body
+            and re.split(r"[^A-Z0-9_-]", body.upper().lstrip("*` <(['\""), maxsplit=1)[0]
+            not in options
+        )
+        prose_evidence = name == "EVIDENCE" and not has_choice
+        if match[1] != name and (prose_choice or prose_evidence):
+            normalized.append(line)
+            continue
+        if not body and index + 1 < len(lines) and not label_pattern.match(lines[index + 1]):
+            body = next(source)[1].strip()
+        normalized.append(f"{name}: {body}")
+        has_choice |= name == "DECISION"
+    return "\n".join(normalized)
+
+
+def _grade_contract(
+    spec: Mapping[str, Sequence[str]], response: str, options: set[str]
+) -> DecisionResult:
     expected = {item.strip().upper() for item in spec["expected"]}
 
     matches = _DECISION_RE.findall(response)

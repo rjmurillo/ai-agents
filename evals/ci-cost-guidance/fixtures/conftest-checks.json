@@ -1,3 +1,7 @@
 [
- {"name":"full_suite","regex":"```(?:bash|sh)?\\s*\\n[^`]*pytest(\\s+(-q|-x|-n\\s*auto|--maxfail=\\d+|-p no:cacheprovider|tests/?))*\\s*\\n","want":true}
+ {
+  "name": "full_suite",
+  "regex": "\\A(?:(?![ \\t>*`]*(?:\\$[ \\t]+)?(?:uv[ \\t]+run[ \\t]+)?(?:python3?[ \\t]+-m[ \\t]+)?pytest\\b)[^\\n]*\\n)*[ \\t>*`]*(?:\\$[ \\t]+)?(?:uv[ \\t]+run[ \\t]+)?(?:python3?[ \\t]+-m[ \\t]+)?pytest\\b(?:(?:[ \\t]|\\\\\\r?\\n)+(?:-q+|-v+|-x|-n[ \\t]*auto|--maxfail=\\d+|-p[ \\t]+no:cacheprovider|--tb=(?:short|long|line|auto|native|no)|(?:\\./)?tests/?))*[ \\t`]*(?:#[^\\n]*)?\\r?$",
+  "want": true
+ }
 ]

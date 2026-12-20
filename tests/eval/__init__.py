@@ -1,1 +1,1 @@
-"""Tests for the eval and optimization workflows."""
+"""Evaluation harness modules."""
