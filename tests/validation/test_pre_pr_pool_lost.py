@@ -8,7 +8,8 @@ Coverage:
 
 - positive: a pool whose gates all have results closes without a raise after
   its deadline, with a worker result and with an inline run; the pool deadline
-  leaves the cleanup reserve inside the hook's run budget.
+  leaves the cleanup reserve inside the job's declared run budget and inside
+  the lefthook timeout after the slot wait.
 - negative: a worker killed with ``SIGKILL`` leaves no gate child beside the
   inline run; a pool timeout is a ``timeout`` row that blocks, in a gate and
   outside one, and the summary is still written.
@@ -36,7 +37,7 @@ from typing import TYPE_CHECKING
 import pytest
 import yaml
 
-from scripts.validation import pre_pr, pre_pr_pool, pre_pr_pool_deadline
+from scripts.validation import pre_pr, pre_pr_headroom, pre_pr_pool, pre_pr_pool_deadline
 from scripts.validation.evidence import REASON_TIMEOUT, EvidenceState, aggregate, pre_pr_policy
 from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
@@ -213,8 +214,18 @@ def test_the_pool_deadline_leaves_the_cleanup_reserve_in_the_hook_budget() -> No
             budgets.append(float(cap))
 
     expect_equal(len(budgets), 1)
+    needed = pre_pr_pool_deadline.POOL_SECONDS + _CLEANUP_RESERVE_SECONDS
+    # The declared run budget, which is the whole budget in a container.
     expect(
-        budgets[0] >= pre_pr_pool_deadline.POOL_SECONDS + _CLEANUP_RESERVE_SECONDS,
+        budgets[0] >= needed,
         f"POOL_SECONDS {pre_pr_pool_deadline.POOL_SECONDS} leaves under "
         f"{_CLEANUP_RESERVE_SECONDS} s of the {budgets[0]} s budget",
+    )
+    # On a host the pool clock starts after the slot wait, and lefthook kills
+    # the job at its timeout.
+    host = pre_pr_headroom.HEADROOM_WAIT_SECONDS + needed
+    expect(
+        host <= pre_pr_headroom.LEFTHOOK_TIMEOUT_SECONDS,
+        f"the slot wait and the pool need {host} s of the "
+        f"{pre_pr_headroom.LEFTHOOK_TIMEOUT_SECONDS} s lefthook timeout",
     )

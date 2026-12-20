@@ -1,14 +1,28 @@
 """The one time limit of a ``pre_pr_pool`` run: startup, result waits and shutdown.
 
 A gate worker can stall: in startup, inside a gate, or in shutdown. The hook
-that runs ``pre_pr.py`` has a time limit of its own (``PRE_PR_OUTER_CAP_SECONDS``
-in ``lefthook.yml``), and a run that the hook kills reports nothing. So one
-:class:`PoolDeadline` covers the whole pool, and a wait that passes it raises
-:class:`PoolTimeoutError`, which fails validation while the run can still
-report. The limit also covers the caller's work before the pool exists
-(``count_from``): that work can wait on the base-ref fetch.
-``tests/validation/test_pre_pr_pool_lost.py`` checks that ``POOL_SECONDS``
-leaves the reserve that the comment below names.
+that runs ``pre_pr.py`` has a time limit of its own, and a run that the hook
+kills reports nothing. So one :class:`PoolDeadline` covers the whole pool, and
+a wait that passes it raises :class:`PoolTimeoutError`, which fails validation
+while the run can still report.
+
+The clock starts when ``pre_pr_pool.open_gate_pool`` begins (``count_from``),
+after the wait for a heavy-stage slot (``pre_pr_headroom``). So it covers the
+caller's work for the workers, which can wait on the base-ref fetch, and not
+the slot wait.
+
+``POOL_SECONDS`` fits the two budgets of the ``pre-pr-validation`` job in
+``lefthook.yml``, and ``tests/validation/test_pre_pr_pool_lost.py`` checks both:
+
+- On a host, lefthook kills the job at ``pre_pr_headroom.LEFTHOOK_TIMEOUT_SECONDS``.
+  The slot wait takes at most ``HEADROOM_WAIT_SECONDS`` of that.
+- In a container the slot wait is zero, and the job's declared run budget is
+  ``PRE_PR_OUTER_CAP_SECONDS`` (``tests/ci/test_lefthook_container_bound.py``
+  reads it). That budget is the smaller one, and ``POOL_SECONDS`` comes from it.
+
+The cost: a run with workers that needs more than ``POOL_SECONDS`` fails with a
+timeout row, and a run without workers has no such limit. The measured times of
+both are in ``.project-toolkit/metrics/gate-latency-w8.md``.
 """
 
 from __future__ import annotations
@@ -23,7 +37,7 @@ if TYPE_CHECKING:
     from concurrent.futures import Future
     from types import FrameType
 
-# Reserve 30 s of the hook's 240 s run budget for cleanup and reporting.
+# The job's declared run budget (240 s) less 30 s for cleanup and reporting.
 POOL_SECONDS = 210.0
 START_SECONDS = 30.0
 _T = TypeVar("_T")
