@@ -1794,18 +1794,22 @@ class TestSequentialEventLinks:
                 assert ref in ids, f"dangling reference {ref} in {e['id']}"
 
 
-def _git(repo, *args, when=None):
-    env = None
-    if when is not None:
-        env = {**os.environ, "GIT_COMMITTER_DATE": when, "GIT_AUTHOR_DATE": when}
+def _run_command(command, *, env=None):
     return subprocess.run(
-        ["git", "-C", str(repo), *args],
+        command,
         capture_output=True,
         encoding="utf-8",
         errors="replace",
         env=env,
         check=True,
     ).stdout.strip()
+
+
+def _git(repo, *args, when=None):
+    env = None
+    if when is not None:
+        env = {**os.environ, "GIT_COMMITTER_DATE": when, "GIT_AUTHOR_DATE": when}
+    return _run_command(["git", "-C", str(repo), *args], env=env)
 
 
 def _commit(repo, name, body, when=None):
@@ -1955,11 +1959,7 @@ class TestCausalCommitOrdering:
             pytest.skip("ssh-keygen not installed")
         repo = self._repo(tmp_path)
         key = tmp_path / "signing-key"
-        subprocess.run(
-            [ssh_keygen, "-q", "-t", "ed25519", "-N", "", "-f", str(key)],
-            check=True,
-            capture_output=True,
-        )
+        _run_command([ssh_keygen, "-q", "-t", "ed25519", "-N", "", "-f", str(key)])
         allowed_signers = tmp_path / "allowed-signers"
         public_key = key.with_suffix(".pub").read_text(encoding="utf-8")
         allowed_signers.write_text(f"t@example.com {public_key}", encoding="utf-8")
@@ -1974,28 +1974,35 @@ class TestCausalCommitOrdering:
         monkeypatch.setenv("GIT_CONFIG_COUNT", str(config_index + 1))
         monkeypatch.setenv(f"GIT_CONFIG_KEY_{config_index}", "log.showSignature")
         monkeypatch.setenv(f"GIT_CONFIG_VALUE_{config_index}", request.param)
-        raw_output = _git(repo, "show", "-s", "--format=%cI", sha)
-        assert raw_output.splitlines()[-1] == self.SIGNED_COMMIT_DATE
-        assert (raw_output != self.SIGNED_COMMIT_DATE) == (request.param == "true")
+        output_lines = _git(repo, "show", "-s", "--format=%cI", sha).splitlines()
+        if output_lines[-1:] != [self.SIGNED_COMMIT_DATE]:
+            pytest.fail(f"Git did not print the fixture's committer date: {output_lines!r}")
+        if (len(output_lines) > 1) != (request.param == "true"):
+            pytest.fail(f"Git output for log.showSignature={request.param}: {output_lines!r}")
 
         monkeypatch.chdir(repo)
         monkeypatch.setenv(extract_session_episode.REPO_ROOT_ENV, str(repo))
         return sha
 
-    def test_old_signed_commit_cited_in_prose_does_not_count(self, signed_commit):
+    @staticmethod
+    def test_old_signed_commit_cited_in_prose_does_not_count(signed_commit):
         log = _json_log([{"task": "Consult history", "summary": f"Reviewed {signed_commit}"}])
         log["endingCommit"] = ""
 
-        assert extract_session_episode.json_metrics(log)["commits"] == 0
+        count = extract_session_episode.json_metrics(log)["commits"]
+        if count != 0:
+            pytest.fail(f"Expected zero session commits, counted {count}")
 
-    def test_signed_commit_event_uses_its_committer_timestamp(self, signed_commit):
+    @staticmethod
+    def test_signed_commit_event_uses_its_committer_timestamp(signed_commit):
         log = _json_log([], committed=f"Commit {signed_commit}")
         log["endingCommit"] = signed_commit
 
         events = extract_session_episode.json_events(log, "2026-05-31T00:00:00+00:00")
 
-        assert len(events) == 1
-        assert events[0]["timestamp"] == "2026-05-20T12:12:11+00:00"
+        timestamps = [event["timestamp"] for event in events]
+        if timestamps != ["2026-05-20T12:12:11+00:00"]:
+            pytest.fail(f"Expected the signed commit's UTC timestamp, got {timestamps!r}")
 
     def test_episode_validation_rejects_signature_text_before_timestamp(self):
         event = self._evt("e001")
