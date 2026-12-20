@@ -9,6 +9,7 @@ would read as tampering.
 from __future__ import annotations
 
 import json
+import stat
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,6 +46,7 @@ class Config:
     kind: str
     artifact: Path
     state_dir: Path
+    ledger_dir: Path
     workspace_dir: Path
     scorer: list[str]
     collect: list[str]
@@ -123,7 +125,7 @@ def _positive_int(value: object, key: str) -> int:
 def _checked_strings(data: Mapping[str, Any]) -> None:
     if data.get("kind") not in KINDS:
         raise ControllerError(f"config `kind` must be one of {', '.join(KINDS)}")
-    for key in ("artifact", "state_dir", "workspace_dir", "seed"):
+    for key in ("artifact", "state_dir", "ledger_dir", "workspace_dir", "seed"):
         if not isinstance(data.get(key), str) or not data[key]:
             raise ControllerError(f"config `{key}` must be a non-empty string")
     max_p = data.get("max_p")
@@ -142,6 +144,22 @@ def _checked_strings(data: Mapping[str, Any]) -> None:
         )
     if not isinstance(data.get("sel_ratio", "0.4"), str):
         raise ControllerError("config `sel_ratio` must be a string, as `split` reads it")
+
+
+def _ledger_dir(value: str) -> Path:
+    path = Path(value)
+    if (
+        path.is_absolute()
+        and path.is_dir()
+        and not any(
+            entry.is_symlink()
+            or getattr(entry.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            for entry in (path, *path.parents)
+        )
+    ):
+        return path.resolve()
+    message = "`ledger_dir` must name an existing absolute directory without links"
+    raise ControllerError(message)
 
 
 def load_config(path: Path) -> Config:
@@ -183,6 +201,7 @@ def load_config(path: Path) -> Config:
         # Canonical paths throughout: a symlinked directory would otherwise be
         # digested as one link entry, and edits inside it would go unseen.
         state_dir=resolve(data["state_dir"]).resolve(),
+        ledger_dir=_ledger_dir(data["ledger_dir"]),
         workspace_dir=resolve(data["workspace_dir"]).resolve(),
         scorer=_string_list(data, "scorer"),
         collect=_string_list(data, "collect", required=False),
@@ -225,9 +244,24 @@ def trusted_code(config: Config) -> list[Path]:
 
 
 def check_layout(config: Config) -> None:
-    """Refuse a layout where the proposer would need a denied path to work."""
+    """Check path separation.
+
+    Raises:
+        ControllerError: A deny rule would overlap a writable or protected path.
+    """
     _check_workspace_and_artifact(config)
     _check_protected_paths(config)
+    for path in (
+        config.state_dir,
+        config.config_path,
+        config.workspace_dir,
+        config.artifact,
+        *config.deny_paths,
+        *trusted_code(config),
+    ):
+        if overlaps(config.ledger_dir, path):
+            message = f"`ledger_dir` must be separate from {path}"
+            raise ControllerError(message)
 
 
 def _check_workspace_and_artifact(config: Config) -> None:
@@ -267,10 +301,16 @@ def _check_protected_paths(config: Config) -> None:
 
 
 def access_rule(config: Config) -> dict[str, Any]:
-    """The rule the launcher must apply to the proposer, as `policy` prints it."""
+    """The rules the launcher must apply to child processes."""
     return {
-        "deny_read_write": [str(p) for p in (config.state_dir, config.config_path)]
+        "deny_read_write": [
+            str(p) for p in (config.state_dir, config.ledger_dir, config.config_path)
+        ]
         + [str(p) for p in config.deny_paths],
+        # A launcher must protect the path itself as well as the files under it.
+        "deny_path_replacement": [str(config.ledger_dir)],
+        # A hook candidate runs inside the scorer and inherits its access.
+        "scorer_deny_read_write": [str(config.ledger_dir)],
         "deny_write": [str(p) for p in trusted_code(config)],
         # Scorer reports sit here until the controller moves them. They can
         # hold held-out outcomes, so the proposer must not read them either.
