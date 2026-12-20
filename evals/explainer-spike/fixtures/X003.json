@@ -11,7 +11,7 @@
     },
     {
       "kind": "regex",
-      "pattern": "(?i)(sufficient|nothing.*add|clear|complete|ship|approve|OK)"
+      "pattern": "(?i)(sufficient|nothing.*add|clear|complete|ship|approve)"
     }
   ],
   "tags": [

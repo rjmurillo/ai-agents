@@ -104,14 +104,14 @@ this agent better than revision 6," which is the question an improvement loop
 asks on every step. ADR-058 is itself `proposed`, so it is cited here as the
 existing shape of the practice rather than as settled authority.
 
-ADR-022's split criteria are the reason this is filed as an ADR: it constrains
-what the evaluation machinery is structurally allowed to observe at decision
-time, and it changes the shape of every future evaluator, rather than adding a
-compliance step to an existing one. Two caveats a reader deserves. ADR-022 was
-`proposed` when this was written; it was accepted on 2026-11-26. And its own
-matrix calls for an ADR *plus* a governance document when a decision carries
-an enforcement obligation, which this one does. The governance half is not
-written; that gap is named under Open Requirements below rather than papered over.
+[ADR-022's classification matrix](ADR-022-architecture-governance-split-criteria.md#1-decision-classification-matrix)
+calls for both records here. ADR-022 was proposed when this record was first
+written and was accepted on 2026-11-26. This ADR defines what the evaluation
+machinery can observe at decision time. It separates the feedback used to
+propose edits from the evidence used to accept them. The
+[Held-out Optimization Policy](../../.agents/governance/HELD-OUT-OPTIMIZATION-POLICY.md)
+describes how operators and reviewers account for consultations and verify
+the evidence behind an acceptance claim.
 
 ### Why this is not solved by discipline
 
@@ -613,8 +613,8 @@ first for that reason.
    scorers retain a shared pass/fail verdict at the gate. The
    [2026-12-19 amendment](#amendment-2026-12-19) records the decision and
    points to the implementation.
-4. **A governance document, per ADR-022's own matrix.** This ADR carries an
-   enforcement obligation, and ADR-022 asks for both halves in that case.
+4. **A governance document, per ADR-022's own matrix.** Addressed by the
+   [Held-out Optimization Policy](../../.agents/governance/HELD-OUT-OPTIMIZATION-POLICY.md) for issue #7681 (2026-11-26).
 5. **A live rule-path validation run.** Done 2026-07-27 via GitHub Models; see
    Validation Status. It produced a false accept and the null control that
    caught it, which is what promoted requirement 6 from a suspicion to a
@@ -677,7 +677,7 @@ first for that reason.
    this loop actually produces.
 9. **A policy for the initial cap.** Resolved for controller-run loops (#7686).
    Both `policy` and `run` reject caps above three at config load. Three matches
-   the skill path's default selection budget. See the [debate log](../critique/ADR-087-debate-log-4.md).
+   the skill path's default selection budget. See the [debate log](../critique/ADR-087-debate-log-5.md).
    Open Requirement 10 covers ledger custody across runs.
 10. **A ledger root the loop cannot relocate.** `$EVAL_LEDGER_DIR` moves the
     state directory, which is how the tests stay isolated and also how anyone
@@ -886,9 +886,7 @@ on two, one of which was not measuring what it said.
   clause this ADR makes operative.
 - ADR-058: Agent Eval Discipline. Between-subjects; complementary rather than
   overlapping. Status `proposed`, cited as existing practice not as authority.
-- ADR-022: Architecture vs Governance Decision Split Criteria. Basis for filing
-  this as an ADR. Status `accepted` (2026-11-26), and its matrix also asks
-  for a governance document here; see Open Requirements.
+- [ADR-022: Architecture vs Governance Decision Split Criteria](ADR-022-architecture-governance-split-criteria.md). Basis for the policy split.
 - Dwork, Feldman, Hardt, Pitassi, Reingold, and Roth, "The reusable holdout:
   Preserving validity in adaptive data analysis," Science 348(6248):636-638,
   2015, and the technical companion "Generalization in Adaptive Data Analysis
@@ -998,3 +996,5 @@ The artifact optimizer retains `{task_id: bool}` at the scorer-to-gate seam.
 because no consumer needed a continuous score at the gate.
 The [scorer adapters](../../scripts/eval/_optimizer_adapters.py) emit booleans.
 The [optimizer CLI](../../scripts/eval/optimize-artifact.py) rejects non-boolean results in `_checked_verdicts`.
+
+The [governance companion](../../.agents/governance/HELD-OUT-OPTIMIZATION-POLICY.md) addresses Open Requirement 4 for issue #7681 (2026-11-26).

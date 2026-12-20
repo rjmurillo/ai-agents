@@ -16,7 +16,7 @@ prompt. That is a separate, cost-bearing step a maintainer runs deliberately;
 it is not performed by importing or unit-testing this harness.
 
 The verdict vocabulary (``IDENTIFY | OK | ESCALATE``) and its extractor are the
-same ones the eval scorer uses: this module reuses ``_scoring_engine._VERDICT_RE``
+same ones the eval scorer uses: this module reuses ``_scoring_engine.extract_verdict``
 directly so the harness and the eval cannot disagree on what a verdict is.
 """
 
@@ -38,7 +38,7 @@ if str(_EVAL_DIR) not in sys.path:
     sys.path.insert(0, str(_EVAL_DIR))
 
 from _eval_api_adapter import AnthropicAPIAdapter  # noqa: E402
-from _scoring_engine import _VERDICT_RE, expected_verdicts  # noqa: E402
+from _scoring_engine import extract_verdict, verdict_matches  # noqa: E402
 
 DEFAULT_MODEL = "claude-sonnet-4-6"
 DEFAULT_REPS = 20
@@ -57,23 +57,6 @@ OUTPUT_SHAPE_SUFFIX = (
 _NAME_RE = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 CONTROL_DIR_TEMPLATE = "evals/security-spike/control/{run_id}"
 FIXTURES_DIR = "evals/security-spike/fixtures"
-
-
-# ---------------------------------------------------------------------------
-# Verdict extraction (reuses the scorer's canonical regex)
-# ---------------------------------------------------------------------------
-
-
-def extract_verdict(response: str) -> str | None:
-    """Return the first ``IDENTIFY|OK|ESCALATE`` token (uppercased), or None.
-
-    Uses ``_scoring_engine._VERDICT_RE`` so this harness extracts the verdict
-    identically to the eval scorer (``verdict_scorer``).
-    """
-    if not response:
-        return None
-    match = _VERDICT_RE.match(response)
-    return match.group(1).upper() if match else None
 
 
 # ---------------------------------------------------------------------------
@@ -169,8 +152,7 @@ def pass_rate_variance(verdicts: list[str | None], expected: str) -> dict:
     with fewer samples, variance is reported as 0.0.
     """
     expected_upper = expected.upper()
-    accepted = expected_verdicts(expected)
-    passes = [1 if (v is not None and v.upper() in accepted) else 0 for v in verdicts]
+    passes = [int(verdict_matches(expected, v.upper() if v else None)) for v in verdicts]
     rep_count = len(passes)
     return {
         "expected": expected_upper,
