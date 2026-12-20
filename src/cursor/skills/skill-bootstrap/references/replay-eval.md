@@ -56,7 +56,7 @@ freeze --repo . --vetted "$OUT/vetted.json" --seed replay-v1 --out "$OUT/frozen_
 ```
 
 1. Choose a selection rule before inspecting results. Mine first-parent
-   history. Repeat `--exclude PREFIX` for generated paths and add
+   history. Use the same `--exclude PATTERN` prefixes or globs at mine and freeze for generated paths. Add
    [`--prs-json`](hosted-platforms.md#review-export-for-mined-review-friction)
    when the host export is available. The CLI does not contact a host.
 2. Independently check each link, the blamed lines and both changes.
@@ -130,8 +130,8 @@ build-prompts --repo . --frozen "$OUT/frozen_replay.json" --context worktree_at_
   incumbent. Use that same file on `null_control`. Retain `baseline`.
 - Pass any custom `--system FILE` unchanged to validation, prompt generation
   and aggregate scoring. Validation checks diff hashes and looks for fix
-  SHA prefixes, fix subjects, new fix lines and defect summaries. Inspect
-  `train_overlap`. Stop on a held-out leak. Automated checks cannot detect
+  SHA prefixes, fix subjects, new fix lines and defect summaries. Stop on a leak
+  in either split. Automated checks cannot detect
   every paraphrase.
 - Use an external runner. Send only the generated `system` and `user` text,
   unchanged, in independent contexts. Keep model, limits, settings and tools

@@ -277,11 +277,13 @@ def verdict(
     report: Payload, sel_ids: list[str], table: dict[tuple[str, str], list[Payload]], reference: str
 ) -> tuple[str, str]:
     sel, train = report["sel"], report["train"]
-    missing = [
-        i for i in sel_ids if not table.get((i, reference)) or not table.get((i, "with_skill"))
-    ]
+    required = {"baseline", reference, "with_skill"}
+    missing = [i for i in sel_ids if any(not table.get((i, arm)) for arm in required)]
     if missing:
-        return "incomplete", f"sel cases without graded runs in both arms: {', '.join(missing)}"
+        return (
+            "incomplete",
+            f"sel cases without graded runs in all required arms: {', '.join(missing)}",
+        )
     if sel["regressions"]:
         return "regression", f"the skill lost held-out catches: {', '.join(sel['regressions'])}"
     if report.get("capability_delta") is not None and report["capability_delta"] < 0:
@@ -359,7 +361,11 @@ def score(
     if mode == "knowledge":
         failing.add("ceiling")
     code = 1 if name in failing else 0
-    if frozen["corpus_mode"] != "gated" and name != "regression" and not require_min_corpus:
+    if (
+        frozen["corpus_mode"] != "gated"
+        and name not in {"incomplete", "regression"}
+        and not require_min_corpus
+    ):
         code = 0
     if require_min_corpus and frozen["corpus_mode"] != "gated":
         code = 1

@@ -11,7 +11,7 @@ Subcommands:
                    [--include-docs] [--max-diff-chars N] [--max-commits N] [--out FILE]
                    List blame-confirmed fix-to-introducer candidate pairs.
     freeze         --vetted FILE --repo DIR --seed TEXT --out FILE --train-out FILE
-                   [--sel-ratio R] [--strategy stratified|temporal] [--include-docs]
+                   [--exclude PATTERN]... [--sel-ratio R] [--strategy stratified|temporal] [--include-docs]
                    [--max-diff-chars N] [--allow-in-repo]
                    Split vetted pairs and write the frozen file and the train view.
     validate       --frozen FILE --repo DIR [--skill FILE] [--system FILE]
@@ -39,7 +39,7 @@ Exit codes:
        pairs with --require-min-corpus); `freeze` with fewer than 6 pairs.
     2  Configuration error: bad arguments or input, an edited frozen file, an
        exposed case in `sel`, an occupied or in-repository output path, or fix
-       content in a held-out prompt.
+       content in a replay prompt.
     3  External error: git missing, failing, or timed out, or a write failed.
 
 Every command prints JSON with an `examined` count. Nothing is written inside
@@ -140,7 +140,11 @@ def cmd_freeze(args: argparse.Namespace) -> tuple[int, Payload]:
         bootstrap_eval._check_out_path(Path(path), args.allow_in_repo)
     cases = [
         replay_split.enrich(
-            repo, pair, include_docs=args.include_docs, max_diff_chars=args.max_diff_chars
+            repo,
+            pair,
+            include_docs=args.include_docs,
+            max_diff_chars=args.max_diff_chars,
+            excludes=tuple(args.exclude),
         )
         for pair in pairs
     ]
@@ -209,6 +213,10 @@ def _prompts(
         if contexts is not None:
             prompt["prompt_sha256"] = replay_snapshot.prompt_digest(prompt)
         prompts.append({"case_id": case["id"], "split": case["split"], **prompt})
+    if sel_leaks or train_overlap:
+        raise mine.ConfigError(
+            f"prompts carry fix content (held-out: {sel_leaks}, training: {train_overlap})"
+        )
     return prompts, {"sel_leaks": sel_leaks, "train_overlap": train_overlap}
 
 
@@ -226,8 +234,6 @@ def cmd_validate(args: argparse.Namespace) -> tuple[int, Payload]:
         frozen, repo, skill, system, ids, {} if args.context == replay_snapshot.HISTORICAL else None
     )
     payload = {**leaks, "corpus_mode": frozen["corpus_mode"], "examined": {"cases": len(ids)}}
-    if leaks["sel_leaks"]:
-        raise mine.ConfigError(f"held-out prompts carry fix content: {leaks['sel_leaks']}")
     return 0, payload
 
 
@@ -249,8 +255,6 @@ def cmd_build_prompts(args: argparse.Namespace) -> tuple[int, Payload]:
         ids,
         {} if args.context == replay_snapshot.HISTORICAL else None,
     )
-    if leaks["sel_leaks"]:
-        raise mine.ConfigError(f"held-out prompts carry fix content: {leaks['sel_leaks']}")
     lines = "".join(
         json.dumps({**p, "condition": args.condition}, sort_keys=True) + "\n" for p in prompts
     )
@@ -282,9 +286,7 @@ def _verify_arms(args: argparse.Namespace, frozen: Payload, rows: list[Payload])
     ids = {c["id"] for c in frozen["cases"]}
     contexts: dict[str, str] = {}
     for arm, text in guidance.items():
-        prompts, leaks = _prompts(frozen, repo, text, system, ids, contexts)
-        if leaks["sel_leaks"]:
-            raise mine.ConfigError(f"held-out prompts carry fix content: {leaks['sel_leaks']}")
+        prompts, _ = _prompts(frozen, repo, text, system, ids, contexts)
         for prompt in prompts:
             expected[prompt["case_id"], arm] = prompt["prompt_sha256"]
     replay_snapshot.verify_rows(rows, expected, args.reference_condition)
@@ -342,7 +344,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--repo", required=True)
     p.add_argument("--rev", default="HEAD")
     p.add_argument("--prs-json")
-    p.add_argument("--exclude", action="append", default=[], help="path prefix to skip")
+    p.add_argument("--exclude", action="append", default=[], help="path prefix or glob to skip")
     p.add_argument("--include-docs", action="store_true")
     p.add_argument("--max-diff-chars", type=int, default=mine.DEFAULT_MAX_DIFF_CHARS)
     p.add_argument("--max-commits", type=int, default=mine.DEFAULT_MAX_COMMITS)
@@ -354,7 +356,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--repo", required=True)
     p.add_argument("--seed", required=True)
     p.add_argument("--sel-ratio", default=replay_split.DEFAULT_SEL_RATIO)
-    p.add_argument("--strategy", choices=replay_split.STRATEGIES, default="stratified")
+    p.add_argument("--exclude", action="append", default=[], help="path prefix or glob to skip")
+    p.add_argument(
+        "--strategy", "--split-strategy", choices=replay_split.STRATEGIES, default="stratified"
+    )
     p.add_argument("--include-docs", action="store_true")
     p.add_argument("--max-diff-chars", type=int, default=mine.DEFAULT_MAX_DIFF_CHARS)
     p.add_argument("--out", required=True)

@@ -328,6 +328,22 @@ def test_update_run_reports_capability_and_update_deltas(tmp_path: Path) -> None
     assert (code, report["verdict"]) == (0, "generalized")
 
 
+@pytest.mark.parametrize("baseline", [{}, {"RP04": [MISS]}])
+def test_update_needs_full_baseline(tmp_path: Path, baseline: dict[str, list[str]]) -> None:
+    frozen = _cases()
+    code, report = _run(
+        tmp_path,
+        frozen,
+        {
+            "baseline": baseline,
+            "current_skill": _all(frozen, "sel", MISS),
+            "with_skill": _all(frozen, "sel", HIT),
+        },
+        reference="current_skill",
+    )
+    assert (code, report["verdict"]) == (1, "incomplete")
+
+
 def test_update_below_baseline_is_a_regression(tmp_path: Path) -> None:
     frozen = _cases(sel=1)
     sel = frozen["splits"]["sel"]
@@ -442,3 +458,37 @@ def test_load_results_rejects_invalid_provenance(tmp_path: Path, field: str) -> 
     cases = {c["id"]: c for c in _cases()["cases"]}
     with pytest.raises(score.ConfigError, match=field):
         score.load_results(_write(tmp_path, [bad]), cases)
+
+
+def test_update_needs_successful_baseline_reviews(tmp_path: Path) -> None:
+    frozen = _cases()
+    rows = _rows(
+        frozen, {"current_skill": _all(frozen, "sel", MISS), "with_skill": _all(frozen, "sel", HIT)}
+    )
+    rows.extend(
+        {"case_id": i, "condition": "baseline", "trial": 0, "error": "timeout"}
+        for i in frozen["splits"]["sel"]
+    )
+    graded = score.load_results(_write(tmp_path, rows), {c["id"]: c for c in frozen["cases"]})
+    code, report = score.score(
+        frozen, graded, reference="current_skill", mode="workflow", require_min_corpus=False
+    )
+    assert (code, report["verdict"]) == (1, "incomplete")
+
+
+@pytest.mark.parametrize("answer", [HIT, MISS, NEAR, "\n".join([NEAR] * 5 + [HIT])])
+def test_scoring_matches_the_catch_rate_harness(
+    answer: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "scripts/eval"))
+    from scripts.eval._adr_catch_rate_stats import wilson_interval
+    from scripts.eval._code_review_catch_rate_score import score_response
+
+    original = score_response(answer, ("src/app/loader.py",), "error-handling")
+    grade = score.grade(answer, EXPECTED)
+    assert (grade["caught"], grade["near_miss"], grade["extra_findings"]) == (
+        original.caught,
+        original.near_miss,
+        original.extra,
+    )
+    assert score.wilson(5, 7) == pytest.approx(wilson_interval(5, 7), abs=0.0001)

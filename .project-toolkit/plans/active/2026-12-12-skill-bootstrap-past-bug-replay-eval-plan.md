@@ -488,6 +488,9 @@ Stop implementation or demote from a blocking Phase 5 gate to an optional diagno
 - Tier 3 linked-issue and post-merge thread bridges and clean controls remain optional. The vetted corpus already met the size requirement.
 - For model reviews use seven trials per held-out arm and a paired noise floor with a separate null. Historical prompts use bounded regular file content from an isolated shallow repository. The reviewer has no checkout tools. Per-case results cannot approve model reviews.
 
+- Mining and splitting exceed the 450-line target to keep their validation near the data each owns. Both remain below 500 lines. Separate helpers isolate historical snapshots and aggregate scoring. Freeze accepts the same exclusion globs or prefixes as mine.
+- An incomplete trial grid exits 1 even for an advisory corpus. Missing baseline rows cannot authorize an update.
+
 ## Related
 
 - Canonical skill template: `templates/skills/skill-bootstrap.SKILL.md.tmpl`

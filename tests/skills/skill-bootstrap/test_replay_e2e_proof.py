@@ -16,15 +16,18 @@ with `memorized_overfit`; generalized catches held-out bugs and passes.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import bootstrap_replay
 import pytest
-from replay_helpers import new_repo, planted_history, vetted_from, write_json
+from replay_helpers import SURFACE, new_repo, planted_history, vetted_from, write_json
 
 PAIRS = 21
 
@@ -70,6 +73,10 @@ def frozen(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> dict[str, Any]
         str(vetted),
         "--repo",
         str(repo),
+        "--split-strategy",
+        "stratified",
+        "--exclude",
+        "*.generated.py",
         "--seed",
         "proof",
         "--out",
@@ -78,6 +85,8 @@ def frozen(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> dict[str, Any]
         str(out / "author" / "train.json"),
     )
     assert code == 0, frozen_out
+    cases = json.loads((out / "frozen.json").read_text())["cases"]
+    assert {c["introducer"]["diff_sha256"] for c in cases} == {c["diff_sha256"] for c in candidates}
     assert frozen_out["corpus_mode"] == "gated"
     assert frozen_out["splits"] == {"sel": 7, "train": 14}
     return {
@@ -187,24 +196,33 @@ def test_memorized_rule_fails_and_generalized_rule_passes(
     assert report["sel"]["with_skill"]["line_hit_rate"] == 1.0
 
 
-def test_a_rule_quoting_a_held_out_fix_is_refused(
-    frozen: dict[str, Any], capsys: pytest.CaptureFixture[str], tmp_path: Path
+@pytest.mark.parametrize("split", ["train", "sel"])
+def test_a_rule_quoting_a_fix_is_refused(
+    split: str, frozen: dict[str, Any], capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    held_out = next(c for c in frozen["record"]["cases"] if c["split"] == "sel")
+    case = next(c for c in frozen["record"]["cases"] if c["split"] == split)
     leaky = tmp_path / "leaky.md"
-    leaky.write_text(f"Remember {held_out['expected_finding']['fix_sha'][:9]}.", "utf-8")
-    code, payload = _cli(
-        capsys,
-        "validate",
-        "--frozen",
-        str(frozen["out"] / "frozen.json"),
-        "--repo",
-        str(frozen["repo"]),
-        "--skill",
-        str(leaky),
-    )
-    assert code == 2
-    assert "fix sha" in payload["message"]
+    expected = case["expected_finding"]
+    checks = {
+        "fix sha": expected["fix_sha"][:9],
+        "fix subject": expected["fix_subject"],
+        "defect summary": expected["defect_summary"],
+        "fix line": SURFACE.splitlines()[-1],
+    }
+    for reason, content in checks.items():
+        leaky.write_text(content, "utf-8")
+        code, payload = _cli(
+            capsys,
+            "validate",
+            "--frozen",
+            str(frozen["out"] / "frozen.json"),
+            "--repo",
+            str(frozen["repo"]),
+            "--skill",
+            str(leaky),
+        )
+        assert code == 2
+        assert reason in payload["message"]
 
 
 def test_historical_replay_rebuilds_prompts_before_accepting(
@@ -261,3 +279,53 @@ def test_historical_replay_rebuilds_prompts_before_accepting(
     code, report = _cli(capsys, *argv)
     assert code == 2
     assert "prompt digest mismatch" in report["message"]
+
+
+def test_export_runs_through_skillopt_pair_gate(
+    frozen: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    prompts = _prompts(capsys, frozen, "baseline")
+    rows = _rows(prompts, _generalized, "with_skill")
+    for arm in ("baseline", "null_control"):
+        rows.extend(_rows(prompts, lambda p: "NO FINDINGS", arm))
+    out = frozen["out"]
+    _score(capsys, frozen, rows, "bridge")
+    code, report = _cli(
+        capsys,
+        "export-skillopt",
+        "--frozen",
+        str(out / "frozen.json"),
+        "--results",
+        str(out / "results-bridge.jsonl"),
+        "--skill",
+        "review",
+        "--out-dir",
+        str(out),
+    )
+    assert code == 0, report
+    script = Path(__file__).resolve().parents[3] / ".claude/skills/skillopt/scripts/skillopt.py"
+    digest = hashlib.sha256(b"").hexdigest()
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "pair-gate",
+            "--eval",
+            str(out / "eval.json"),
+            "--incumbent-results",
+            str(out / "incumbent_results.json"),
+            "--candidate-results",
+            str(out / "candidate_results.json"),
+            "--null-results",
+            str(out / "null_results.json"),
+            "--incumbent-sha256",
+            digest,
+            "--null-sha256",
+            digest,
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert json.loads(result.stdout)["verdict"] == "ACCEPT_PARETO"

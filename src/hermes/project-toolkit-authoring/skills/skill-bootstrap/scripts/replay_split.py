@@ -169,7 +169,14 @@ def validate_vetted(raw: Any) -> tuple[Payload, list[Payload]]:
     return dict(selection), checked
 
 
-def enrich(repo: Path, pair: Payload, *, include_docs: bool, max_diff_chars: int) -> Payload:
+def enrich(
+    repo: Path,
+    pair: Payload,
+    *,
+    include_docs: bool,
+    max_diff_chars: int,
+    excludes: tuple[str, ...] = (),
+) -> Payload:
     """Build one frozen case from a vetted pair, reading git for every derived field."""
     introducer, fix = pair["introducer"], pair["fix"]
     for sha in (introducer, fix):
@@ -181,7 +188,7 @@ def enrich(repo: Path, pair: Payload, *, include_docs: bool, max_diff_chars: int
     fix_parents, fix_date, fix_subject = fix_meta.strip("\n").split("\x1f", 2)
     if not fix_parents or not mine.is_ancestor(repo, introducer, fix_parents.split()[0]):
         raise ConfigError(f"{pair['id']}: introducer is not an ancestor of the fix's first parent")
-    files = mine.reviewable(mine.changed_files(repo, introducer), include_docs, ())
+    files = mine.reviewable(mine.changed_files(repo, introducer), include_docs, excludes)
     if not all(_safe_path(name) for name in files):
         raise ConfigError(f"{pair['id']}: unsafe path in the reviewable diff")
     missing = [f for f in pair["defect_files"] if f not in files]

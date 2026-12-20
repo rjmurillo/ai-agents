@@ -425,3 +425,16 @@ def test_load_frozen_rejects_malformed_blame(blame: object) -> None:
     record["cases_sha256"] = rs.cases_digest(record["cases"])
     with pytest.raises(rs.ConfigError, match="blame"):
         rs.load_frozen(record, "f")
+
+
+def test_freeze_respects_mining_globs_and_prefixes(tmp_path: Path) -> None:
+    from replay_helpers import commit, new_repo
+
+    repo = new_repo(tmp_path / "repo")
+    intro = commit(repo, {"app.py": "bad", "gen/app.py": "copy", "a.generated.py": "copy"}, "intro")
+    fix = commit(repo, {"app.py": "good"}, "fix")
+    pair = _vetted(id="RP01", introducer=intro, fix=fix, defect_files=["app.py"])["pairs"][0]
+    case = rs.enrich(
+        repo, pair, include_docs=False, max_diff_chars=9999, excludes=("gen/", "*.generated.py")
+    )
+    assert case["introducer"]["files_reviewed"] == ["app.py"]

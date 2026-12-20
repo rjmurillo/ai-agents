@@ -22,6 +22,7 @@ parent chain, or through `merge_commit_sha` in the export. Stdlib only.
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import os
 import re
@@ -167,7 +168,9 @@ def reviewable(names: Iterable[str], include_docs: bool, excludes: tuple[str, ..
             continue
         if not include_docs and DOC_PATHS.search(name):
             continue
-        if any(name.startswith(prefix) for prefix in excludes):
+        if any(
+            name.startswith(pattern) or fnmatch.fnmatchcase(name, pattern) for pattern in excludes
+        ):
             continue
         kept.append(name)
     return kept
@@ -453,6 +456,7 @@ def mine(
                     "blame_lines": hits,
                     "files_reviewed": intro_files,
                     "diff_chars": len(patch),
+                    "diff_sha256": digest(patch),
                 }
             )
     candidates.sort(key=lambda c: (c["link_tier"], c["fix_date"], c["fix"], c["introducer"]))
