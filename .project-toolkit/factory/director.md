@@ -50,10 +50,13 @@ permission from a missing or invalid ledger.
 4. Review finished factory worker threads with a verified merge or evidenced
    abandon. Follow the [maintainer review](protocol.md#maintainer-review-before-settling)
    in full. Leave any thread with a Richard-gated item open, even when it has
-   verified successor links. For an eligible thread, record the review and
-   successor links in the task thread before calling `t3_thread_organize` with
-   `action: settle`. Append the settlement verification after rereading the
-   thread.
+   verified successor links. Successor launches use the dispatch path and
+   share its worker slots and per-cycle launch budget. Where mode permits,
+   file a GitHub issue for the handoff. During quota outage and recovery,
+   leave worker settlements pending. For an eligible thread, record the
+   review and successor links in the task thread before calling
+   `t3_thread_organize` with `action: settle`. Append the settlement verification
+   after rereading the thread.
    Preserve the worker's merge or abandon evidence in dispatcher history.
    Leave interrupted, blocked, stalled, and ambiguous threads available for
    recovery. Leave the recurring director, judge, improvement, and router

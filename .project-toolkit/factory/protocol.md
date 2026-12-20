@@ -24,11 +24,14 @@ The charter and runner bindings govern which actions a cycle may take.
    item, and evidence in June's report. End this thread's settlement review
    here. A successor link cannot clear the hold. Resume settlement review only
    after evidence shows the Richard gate has cleared.
-4. For each live item on a thread that passed step 3, create a GitHub issue or
-   launch a successor thread to complete it. Verify the successor and record
-   its link and the work it owns. If a successor already exists, verify its
-   ownership and record that link. If the current cycle cannot create a needed
-   successor, leave the original thread open.
+4. For each live item on a thread that passed step 3, verify an existing
+   successor or file a GitHub issue when the current mode permits it. Launch
+   successor threads through ordinary dispatch, with the same queue, routing,
+   quota gate, worker-slot limit, and per-cycle launch limit. Use the dispatch
+   runner's reservation and outcome tracking for those launches. Record the
+   verified successor link and the work it owns. If a needed successor is
+   unavailable and the current cycle cannot create one, leave the original
+   thread open.
 5. Settle only when the review confirms that no item is gated on Richard,
    every live item has a verified successor, and the thread has no active or
    queued work. Account for any work added since the review before settling.
@@ -68,9 +71,11 @@ and does not count as the worker's stall nudge.
 
 Enter quota outage mode when both the latest and preceding dispatch cycles
 have at least one launch or nudge, and every launch and nudge in each cycle
-failed never-started. Park all active workers, retain their slots, and suspend
-normal launches, nudges, and stall handling. Send at most one canary resume
-per cycle to the first parked thread. Report the outage once on entry.
+failed never-started. Park all active workers and retain their slots. Suspend
+all new thread launches, including successors, ordinary nudges, and stall
+handling. Keep worker settlements pending through recovery. Send at most one
+canary resume per cycle to the first parked thread. Report the outage once on
+entry.
 
 When a canary run starts, count it as that worker's recovery resume. Nudge each
 still-parked worker once, report recovery once, and resume the normal cycle.
