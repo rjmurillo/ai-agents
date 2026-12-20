@@ -6,8 +6,11 @@ Run from the repository root:
     uv run --frozen python -m scripts.friction_judge ingest --run-dir DIR --verdicts FILE
     uv run --frozen python -m scripts.friction_judge file --run-dir DIR [--dry-run]
     uv run --frozen python -m scripts.friction_judge record --run-dir DIR --scan-started ISO
+    uv run --frozen python -m scripts.friction_judge queue
 
-Each step prints one JSON object on stdout.
+Each step prints one JSON object on stdout. ``queue`` is read-only: it prints the issue
+queue health line, the drift findings, the unmilestoned issues, and the orphan candidates.
+Drift is a finding in the JSON, not an exit code.
 
 EXIT CODES (ADR-035):
     0 - Success. ``record`` exits 0 for every decision, abort included; read ``decision.action``.
@@ -29,13 +32,14 @@ from typing import TYPE_CHECKING
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from scripts.friction_judge import cycle
+from scripts.friction_judge import cycle, queue_health
 from scripts.friction_judge.filing_gate import FilingGateError
 from scripts.friction_judge.findings import FindingCountsError, FindingsVersionError
 from scripts.friction_judge.github_io import GitHub
 from scripts.friction_judge.transcripts import run_tokens
 
 if TYPE_CHECKING:
+    from scripts.friction_judge.queue_health import QueueReport
     from scripts.friction_judge.schema import CycleRecord, FilingPlan, IngestResult, ScanResult
 
 
@@ -82,13 +86,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="this run's transcript; default: the one written since --scan-started",
     )
     rec.add_argument("--dry-run", action="store_true")
+    sub.add_parser("queue", help="read the issue queue and report its health and drift")
     return parser
 
 
-def _dispatch(args: argparse.Namespace) -> ScanResult | IngestResult | FilingPlan | CycleRecord:
+def _dispatch(
+    args: argparse.Namespace,
+) -> ScanResult | IngestResult | FilingPlan | CycleRecord | QueueReport:
     config = cycle.load_config(args.config)
-    gh = GitHub(config["repo"]["owner"], config["repo"]["name"])
+    gh = GitHub(
+        config["repo"]["owner"], config["repo"]["name"], milestone=config["milestone_default"]
+    )
     now = datetime.now(UTC)
+    if args.command == "queue":
+        return queue_health.report(gh, now, config["release_milestone"])
     if args.command == "scan":
         env = cycle.environment()
         return cycle.scan(config, gh, cycle.prepare_run_dir(args.run_dir), now, env)

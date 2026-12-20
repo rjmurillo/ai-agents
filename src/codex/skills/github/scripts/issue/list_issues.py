@@ -250,11 +250,12 @@ def _verify_empty_issue_result(fmt: str) -> None:
                 fmt,
                 "RateLimitError",
             )
+        code, error_type = (4, "AuthError") if is_auth_failure_text(detail) else (3, "ApiError")
         _exit_with_error(
             f"Could not verify empty issue list: GraphQL probe failed: {detail}",
-            3,
+            code,
             fmt,
-            "ApiError",
+            error_type,
         )
 
 

@@ -109,7 +109,7 @@ def test_the_cli_exits_1_for_a_repeated_key(
     found, meta = read_findings(run_dir / "findings.json")
     write_findings(run_dir / "findings.json", [*found, make_finding(REPEATED_KEY, ["twin"])], meta)
     gh = FakeGitHub()
-    monkeypatch.setattr(judge_main, "GitHub", lambda *_args: gh)
+    monkeypatch.setattr(judge_main, "GitHub", lambda *_args, **_kwargs: gh)
     expect_equal(judge_main.main(["file", "--run-dir", str(run_dir)]), 1)
     error = json.loads(capsys.readouterr().err)
     expect(REPEATED_KEY in error["findings"], str(error))

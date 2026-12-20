@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Milestone checks and assignment for new_issue.py (issue #6033).
+"""Milestone check for new_issue.py (issue #6033).
 
 ``check_milestone`` runs before the issue exists. It confirms the milestone
 with the lookup in ``set_issue_milestone.py``, so a misspelled milestone exits
 3 with Type NotFound and creates nothing; a retry after fixing the argument is safe.
 
-``assign_milestone`` runs after creation and calls ``gh issue edit
---milestone``. Its failure envelope carries the created issue number, so
-automation repairs the milestone with set_issue_milestone.py instead of
-re-creating the issue.
+new_issue.py passes the checked milestone to ``gh issue create`` itself, so no
+issue exists without it and no post-create edit can fail and orphan the issue.
 
 ``set_issue_milestone.py`` puts the plugin ``lib`` directory on ``sys.path``
 when it loads, so this module reuses its ``write_skill_error`` rather than
@@ -19,7 +17,6 @@ from __future__ import annotations
 
 import importlib.util
 import os
-import subprocess
 import sys
 
 
@@ -87,53 +84,3 @@ def check_milestone(owner: str, repo: str, milestone: str | None, fmt: str) -> i
         return None
     message = f"Milestone '{milestone}' does not exist in {owner}/{repo}. No issue was created."
     return _error(message, 3, "NotFound", fmt, extra)
-
-
-def assign_milestone(
-    owner: str,
-    repo: str,
-    issue_number: int,
-    url: str,
-    milestone: str | None,
-    fmt: str,
-) -> int | None:
-    """Assign a checked milestone to an already-created issue.
-
-    Every failure envelope carries the issue number, URL, and milestone so
-    automation can repair the milestone rather than re-create the issue.
-
-    Returns:
-        ``None`` on success (or when no milestone was requested), otherwise the
-        exit code to return from ``main``.
-    """
-    if milestone is None:
-        return None
-    extra: dict[str, object] = {"issue_number": issue_number, "url": url, "milestone": milestone}
-    prefix = f"Issue #{issue_number} created but milestone assignment"
-    timeout = _lookup.GH_TIMEOUT_SECONDS
-    gh_args = [
-        "gh",
-        "issue",
-        "edit",
-        str(issue_number),
-        "--repo",
-        f"{owner}/{repo}",
-        "--milestone",
-        milestone,
-    ]
-    try:
-        result = subprocess.run(
-            gh_args,
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-            timeout=timeout,
-        )
-    except subprocess.TimeoutExpired:
-        return _error(f"{prefix} timed out after {timeout}s", 3, "Timeout", fmt, extra)
-    if result.returncode == 0:
-        return None
-    error_str = result.stderr.strip() or result.stdout.strip()
-    code, error_type = _failure_kind(error_str)
-    return _error(f"{prefix} failed: {error_str}", code, error_type, fmt, extra)
