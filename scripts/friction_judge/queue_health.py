@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from scripts.friction_judge.cycle import CycleError
 from scripts.friction_judge.github_io import GitHubError
+from scripts.github_core.api import is_rate_limit_refusal
 
 if TYPE_CHECKING:
     from scripts.friction_judge.github_io import GitHub
@@ -219,8 +220,13 @@ def report(
         lists = _reads(gh, now, release_milestone)
         orphans = orphan_candidates(gh, lists["release"].issues)
     except GitHubError as exc:
-        message = f"GitHub failed while reading the queue: {exc}"
-        raise CycleError(message, AUTH_EXIT if exc.exit_code == AUTH_EXIT else 3) from exc
+        detail = str(exc)
+        token_denied = "resource not accessible by personal access token" in detail.lower()
+        auth_failure = exc.exit_code == AUTH_EXIT or (
+            token_denied and not is_rate_limit_refusal(detail)
+        )
+        message = f"GitHub failed while reading the queue: {detail}"
+        raise CycleError(message, AUTH_EXIT if auth_failure else 3) from exc
     counts: Counts = {
         "open": lists["open"].size,
         "unmilestoned": lists["unmilestoned"].size,

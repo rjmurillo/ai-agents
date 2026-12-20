@@ -56,6 +56,7 @@ class FakeQueue:
         self.with_pr: set[int] = set()
         self.pr_check_fails = False
         self.pr_exit = 3
+        self.pr_error = "api down"
         self.list_fails = False
         self.list_exit = 3
         self.calls: list[list[str]] = []
@@ -83,7 +84,7 @@ class FakeQueue:
         clear = {"existing_pr_count": 0, "existing_prs": []}
         code, envelope = 0, {"Success": True, "Data": clear, "Error": None}
         if self.pr_check_fails:
-            code, envelope = self.pr_exit, {"Success": False, "Error": "api down"}
+            code, envelope = self.pr_exit, {"Success": False, "Error": self.pr_error}
         elif number in self.with_pr:
             code, envelope = 1, {"Success": False, "Error": "has PR", "Data": claimed}
         return Completed(code, json.dumps(envelope))
@@ -355,14 +356,25 @@ def test_the_queue_command_exits_4_when_github_rejects_the_credentials(
     expect("GitHub failed" in capsys.readouterr().err, "stderr misses the failure")
 
 
-def test_an_auth_failure_in_the_pr_lookup_is_exit_4() -> None:
+@pytest.mark.parametrize(
+    ("script_exit", "detail", "expected_exit"),
+    [
+        (4, "Bad credentials (HTTP 401)", 4),
+        (3, "Resource not accessible by personal access token (HTTP 403)", 4),
+        (3, "Resource not accessible by personal access token. API rate limit exceeded", 3),
+    ],
+)
+def test_the_queue_distinguishes_pr_lookup_auth_failures(
+    script_exit: int, detail: str, expected_exit: int
+) -> None:
     queue = FakeQueue()
     queue.release = [issue(1)]
     queue.pr_check_fails = True
-    queue.pr_exit = 4
+    queue.pr_exit = script_exit
+    queue.pr_error = detail
     with pytest.raises(cycle.CycleError) as caught:
         queue_health.report(queue.github(), NOW)
-    expect_equal(caught.value.code, 4)
+    expect_equal(caught.value.code, expected_exit)
 
 
 def test_the_queue_command_exits_2_for_an_unreadable_config(

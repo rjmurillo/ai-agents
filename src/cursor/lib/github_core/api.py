@@ -285,13 +285,10 @@ AUTH_ERROR_MARKERS = (
 )
 
 
-# GitHub's permission-denial wording for installations and fine-grained tokens (HTTP 403 but NOT
+# GitHub's permission-denial wording for installations/apps (HTTP 403 but NOT
 # rate-limit).  Checked separately from AUTH_ERROR_MARKERS because it must not
 # match when the 403 is a rate-limit response (issue #4951, PR #5011).
-_PERMISSION_DENIED_MARKERS = (
-    "resource not accessible by integration",
-    "resource not accessible by personal access token",
-)
+_PERMISSION_DENIED_MARKER = "resource not accessible by integration"
 
 # Patterns that identify a 403 as a rate-limit response rather than a
 # permission denial.  When present, the text is NOT an auth failure.
@@ -323,7 +320,7 @@ def is_auth_failure_text(text: str) -> bool:
     if any(marker in lowered for marker in AUTH_ERROR_MARKERS):
         return True
     # Permission denial marker, but only when NOT a rate-limit response.
-    if any(marker in lowered for marker in _PERMISSION_DENIED_MARKERS):
+    if _PERMISSION_DENIED_MARKER in lowered:
         if any(rl in lowered for rl in _RATE_LIMIT_MARKERS):
             return False
         return True
