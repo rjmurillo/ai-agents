@@ -159,7 +159,7 @@ named job count would miss.
 Before the count limit landed, PR #8249 added the Skill Reference Review
 Dates advisory to main. Importing `e9cd3daffa` (2026-12-20 UTC) with the
 original cap made the live count test report 138 against 137. The cap now
-matches the 138 gates on main. The hook cap stays at 77.
+matches the gate count at that commit. The hook cap stays at 77.
 
 Each cap equals the measured count, so a new validator fails the test until
 one is removed or merged, or the cap is raised in the same change with its

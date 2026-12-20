@@ -89,10 +89,9 @@ def _running_in_ci() -> bool:
 
     No shared CI helper exists in ``scripts/validation/`` (searched
     ``def is_ci``, ``def _is_ci``, ``def in_ci``, ``def running_in_ci``,
-    ``def is_github_actions``). This mirrors the inline test that
-    ``checks_common._refresh_remote_base`` applies at
-    ``checks_common.py:403-405``: ``os.environ.get("CI", "").lower() in
-    ("true", "1")`` or the same test on ``GITHUB_ACTIONS``.
+    ``def is_github_actions``). The names and true values follow
+    ``checks_common._refresh_remote_base``. This check also strips surrounding
+    whitespace before comparing the values.
     """
     return any(
         os.environ.get(name, "").strip().lower() in ("true", "1")
