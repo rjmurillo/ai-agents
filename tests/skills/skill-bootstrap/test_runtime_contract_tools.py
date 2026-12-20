@@ -8,14 +8,13 @@ from __future__ import annotations
 
 import json
 import re
-import shlex
 import shutil
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from adr_helpers import commit, git, new_repo, run_cli
+from adr_helpers import commit, git, new_repo
 from bootstrap_helpers import write
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -27,6 +26,7 @@ from test_runtime_contract import (
     SKILL_NAME,
     _bash,
     _host_env,
+    find_locators,
 )
 
 if TYPE_CHECKING:
@@ -36,10 +36,7 @@ CAPABILITY_LINE_RE = re.compile(r"bootstrap_(mine|forms|drift|eval)\.py (\w+)")
 ADR_DIR = ".project-toolkit/architecture"
 EXISTING_ADR = f"{ADR_DIR}/ADR-122-storage.md"
 DRAFT_ADR = f"{ADR_DIR}/ADR-123-store-events-in-sqlite.md"
-ADR_COMMAND_RE = re.compile(
-    r'^python3((?: -[A-Za-z]+)*) "\$SKILL_ROOT/scripts/([^"\n]+)" (\w+)([^\n]*)$', re.MULTILINE
-)
-LOCAL_ADR_SKILL = Path(".claude/skills/skill-bootstrap")
+ADR_SKILL = Path("skills/skill-bootstrap")
 
 
 def _capability_commands(files: dict[str, Path]) -> list[tuple[str, str]]:
@@ -164,29 +161,37 @@ def test_documented_capability_commands_fail_without_a_plugin_root(
 
 
 @pytest.fixture(params=["claude", "codex", "copilot-cli", "cursor", "hermes", "muse"])
-def adr_scripts(request: pytest.FixtureRequest) -> Path:
+def adr_plugin(request: pytest.FixtureRequest, tmp_path: Path) -> Path:
     pack = "hermes/project-toolkit-authoring" if request.param == "hermes" else request.param
-    return REPO_ROOT / "src" / pack / "skills" / "skill-bootstrap" / "scripts"
+    source = REPO_ROOT / "src" / pack
+    install = tmp_path / "installed plugins" / request.param
+    shutil.copytree(
+        source / ADR_SKILL, install / ADR_SKILL, ignore=shutil.ignore_patterns("__pycache__")
+    )
+    (install / "lib").mkdir()
+    shutil.copyfile(source / "lib/ptk_run.py", install / "lib/ptk_run.py")
+    return install
 
 
 def _backfill_command(
-    scripts: Path, repo: Path, subcommand: str, values: dict[str, str]
+    plugin: Path, repo: Path, subcommand: str, values: dict[str, str]
 ) -> AdrCliPayload:
-    reference = (scripts.parent / "references" / "adr-backfill.md").read_text(encoding="utf-8")
-    [example] = [entry for entry in ADR_COMMAND_RE.findall(reference) if entry[2] == subcommand]
-    flags, cli, _, command_args = example
-    args = [
-        values[token[1:]] if token.startswith("$") else token for token in shlex.split(command_args)
+    reference = (plugin / ADR_SKILL / "references/adr-backfill.md").read_text(encoding="utf-8")
+    [command] = [
+        line
+        for line in LINE_RE.findall(reference)
+        for locator in find_locators(line)
+        if locator.args.startswith(f"{subcommand} ")
     ]
-    code, payload = run_cli(
-        subcommand, *args, cwd=repo, script=scripts / cli, python_flags=tuple(flags.split())
-    )
-    if code:
-        pytest.fail(f"{cli} {subcommand} exited {code}: {payload}")
-    return payload
+    env = _host_env(plugin)
+    if plugin.name == "copilot-cli":
+        env["COPILOT_PLUGIN_ROOT"] = env.pop("CLAUDE_PLUGIN_ROOT")
+    result = _bash(command, repo, {**env, **values, "PYTHONDONTWRITEBYTECODE": "1"})
+    assert result.returncode == 0, result.stdout + result.stderr
+    return json.loads(result.stdout)
 
 
-def _seed_adr_backfill(tmp_path: Path, adr_scripts: Path) -> tuple[Path, str, str]:
+def _seed_adr_backfill(tmp_path: Path) -> tuple[Path, str, str]:
     repo = new_repo(tmp_path / "consumer repo")
     git(repo, "remote", "add", "origin", "https://github.com/example/consumer.git")
     write(repo, EXISTING_ADR, "# ADR-122: Storage\n\n## Status\n\nAccepted\n")
@@ -197,15 +202,11 @@ def _seed_adr_backfill(tmp_path: Path, adr_scripts: Path) -> tuple[Path, str, st
         "We chose SQLite because replay must run offline.",
     )
     declined = commit(repo, "feat(api)!: Replace the v1 endpoint")
-    shutil.copytree(
-        adr_scripts.parent, repo / LOCAL_ADR_SKILL, ignore=shutil.ignore_patterns("__pycache__")
-    )
     return repo, approved, declined
 
 
-def test_scan_then_draft_only_the_approved_decision(adr_scripts: Path, tmp_path: Path) -> None:
-    repo, approved, declined = _seed_adr_backfill(tmp_path, adr_scripts)
-    adr_scripts = repo / LOCAL_ADR_SKILL / "scripts"
+def test_scan_then_draft_only_the_approved_decision(adr_plugin: Path, tmp_path: Path) -> None:
+    repo, approved, declined = _seed_adr_backfill(tmp_path)
     original = (repo / EXISTING_ADR).read_bytes()
     values = {
         "BOOTSTRAP_OUTPUT_ROOT": ".claude/skills",
@@ -215,9 +216,9 @@ def test_scan_then_draft_only_the_approved_decision(adr_scripts: Path, tmp_path:
         "ADR_FOLDER": ADR_DIR,
     }
     before = git(repo, "status", "--porcelain", "-uall")
-    _backfill_command(adr_scripts, repo, "snapshot", values)
-    located = _backfill_command(adr_scripts, repo, "locate", values)
-    scan = _backfill_command(adr_scripts, repo, "scan", values)
+    _backfill_command(adr_plugin, repo, "snapshot", values)
+    located = _backfill_command(adr_plugin, repo, "locate", values)
+    scan = _backfill_command(adr_plugin, repo, "scan", values)
     observed = {
         "folder": located["primary"],
         "next_number": located["next_number"],
@@ -225,12 +226,12 @@ def test_scan_then_draft_only_the_approved_decision(adr_scripts: Path, tmp_path:
         "proposal_status": git(repo, "status", "--porcelain", "-uall"),
     }
 
-    draft = Path(_backfill_command(adr_scripts, repo, "draft", values)["path"])
+    draft = Path(_backfill_command(adr_plugin, repo, "draft", values)["path"])
     values["ADR_FILE"] = draft.relative_to(repo).as_posix()
     text = draft.read_text(encoding="utf-8")
-    verified = _backfill_command(adr_scripts, repo, "verify", values)
+    verified = _backfill_command(adr_plugin, repo, "verify", values)
     values["ADR_REPORT"] = str(tmp_path / "rescan.json")
-    rescan = _backfill_command(adr_scripts, repo, "scan", values)
+    rescan = _backfill_command(adr_plugin, repo, "scan", values)
     observed.update(
         title=text.splitlines()[0],
         status=text.partition("## Status\n\n")[2].split("\n", 1)[0],
@@ -240,7 +241,7 @@ def test_scan_then_draft_only_the_approved_decision(adr_scripts: Path, tmp_path:
         draft_writes=verified["changed"],
         violations=verified["violations"],
         remaining=[candidate["id"] for candidate in rescan["candidates"]],
-        bytecode=[path.name for path in adr_scripts.rglob("__pycache__")],
+        bytecode=[path.name for path in adr_plugin.rglob("__pycache__")],
     )
     assert observed == {
         "folder": ADR_DIR,
