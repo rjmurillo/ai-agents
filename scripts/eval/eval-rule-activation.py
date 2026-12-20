@@ -3840,6 +3840,36 @@ class _RunState:
         self.corpus: dict[str, str] = {}
 
 
+def _logical_skill_corpus_path(spelling: str, fallback: str) -> str:
+    path = Path(os.path.normpath(REPO_ROOT / spelling.strip()))
+    for root in _HISTORICAL_SKILL_ROOTS:
+        absolute_root = REPO_ROOT / root
+        if path.is_relative_to(absolute_root):
+            return (_HISTORICAL_SKILLS_PATH / path.relative_to(absolute_root)).as_posix()
+    return fallback
+
+
+def _target_corpus(definition: _ScenarioResult, result: _ScenarioResult) -> str:
+    target = result["target_path"]
+    reference = result.get("reference_path")
+    if "skill_revision_by_arm" in result:
+        # A shipped link and its staged Git copy name the same scenario target.
+        # Target content can change between reports without changing the tasks.
+        target = _logical_skill_corpus_path(definition["skill_path"], target)
+        if reference is not None:
+            reference = _logical_skill_corpus_path(definition["reference_path"], reference)
+    task_definitions = {
+        "target": target,
+        "reference": reference,
+        "load_bearing": definition.get("load_bearing"),
+        "scenarios": sorted(definition["scenarios"], key=itemgetter("id")),
+    }
+    if distractor_corpus := result.get("distractor_corpus"):
+        task_definitions["distractor_corpus"] = distractor_corpus
+    encoded = json.dumps(task_definitions, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
 def _process_scenario_file(
     scenario_file: str,
     api_key: str,
@@ -3881,18 +3911,7 @@ def _process_scenario_file(
     if result is not None:
         all_results["rules"][rule_id] = result
         if "scenarios" in result:
-            # Use the definitions already loaded for scoring. The earlier run
-            # metadata reads files separately and only records a short hash.
-            task_definitions = {
-                "target": result["target_path"],
-                "reference": result.get("reference_path"),
-                "load_bearing": scenarios_data.get("load_bearing"),
-                "scenarios": sorted(scenarios_data["scenarios"], key=itemgetter("id")),
-            }
-            if distractor_corpus := result.get("distractor_corpus"):
-                task_definitions["distractor_corpus"] = distractor_corpus
-            encoded = json.dumps(task_definitions, sort_keys=True, separators=(",", ":"))
-            state.corpus[rule_id] = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+            state.corpus[rule_id] = _target_corpus(scenarios_data, result)
         state.worst_exit = max(state.worst_exit, _classify_verdict(result["summary"]["verdict"]))
         contract = result["summary"].get("load_bearing")
         if contract is not None:
