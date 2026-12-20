@@ -365,5 +365,6 @@ python3 scripts/eval/skill_bootstrap_replay_aggregate.py \
   --out "$OUT/v2-aggregate.json"
 ```
 
-The [draft](runs/2026-12-19-rule-v2.md), [per-case report](results/2026-12-19-v2-score.json)
-and [aggregate report](results/2026-12-19-v2-aggregate.json) accompany the rows.
+The [exact draft](runs/2026-12-19-rule-v2.txt), [per-case report](results/2026-12-19-v2-score.json)
+and [aggregate report](results/2026-12-19-v2-aggregate.json) accompany the rows. The text extension preserves the authored whitespace.
+The draft SHA-256 is `12c2137ee89d7d25a57a8b2e2745307795d93799306bf88d6b5d1aed0e862712`.
