@@ -1,7 +1,5 @@
 """Freeze a vetted past-bug corpus into a train and held-out (`sel`) split.
 
-Stdlib helpers for `bootstrap_replay.py freeze`, `validate`, and `build-prompts`.
-
 The runner keeps the full frozen record. The author sees only training cases
 and bare held-out ids. Cluster related cases before assigning either split
 so shared commits or related defects cannot cross the train/sel boundary.

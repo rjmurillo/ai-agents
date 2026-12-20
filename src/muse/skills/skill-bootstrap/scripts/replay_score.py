@@ -93,11 +93,11 @@ def grade(output: str, expected: Payload) -> Payload:
     findings = parse_findings(output)
     lines_found = sum(bool(line.strip()) for line in output.splitlines())
     valid = (
-        0 < lines_found <= TOP_N
+        bool(findings)
         and len(findings) == lines_found
         and all(f["path"] and f["klass"] in replay_split.DEFECT_CLASSES for f in findings)
     )
-    top = findings if valid else []
+    top = findings[:TOP_N] if valid else []
     files, klass = expected["defect_files"], expected["defect_class"]
     blamed = {b["file"]: b["lines"] for b in expected.get("blame_lines", ())}
     caught = file_hit = line_hit = False

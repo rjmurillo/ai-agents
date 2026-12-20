@@ -483,6 +483,7 @@ Stop implementation or demote from a blocking Phase 5 gate to an optional diagno
 
 ## Deviations From This Plan (Implementation Seat)
 
+- Whole clusters and the held-out case count take priority over class quotas and chronology. The temporal strategy favors recent fixes and breaks date ties by case ID. Uneven clusters can leave more recent cases in training, so this does not establish a strict time cutoff. If the first selection falls short, the splitter searches reachable sizes up to the target, keeping the first combination for each size.
 - `sel_ratio` uses `Fraction(str(value))`, not skillopt's decimal-only `_ratio`: `1/3` is not a decimal. Same `n/d` text for any decimal input; a test pins parity with skillopt.
 - The null-control filter removes noisy cases from regressions as well as gains (memory E014: 14 of 81 defects disagreed between identical baselines). `null_disagreement` reports the rerun disagreement over every sel case.
 - Tier 3 linked-issue and post-merge thread bridges and clean controls remain optional. The vetted corpus already met the size requirement.

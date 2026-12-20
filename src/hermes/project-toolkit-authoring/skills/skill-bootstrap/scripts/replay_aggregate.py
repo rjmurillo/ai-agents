@@ -192,8 +192,6 @@ def score(
         arms.append(reference)
     problem = _incomplete(rows, splits, arms)
     if problem or not splits["train"]:
-        if any((row.get("grade") or {}).get("extra_findings") for row in rows):
-            report["warnings"].append("spam_warning")
         report.update(
             verdict="incomplete", reason=problem or "need training and paired holdout cases"
         )
@@ -208,6 +206,11 @@ def score(
     comparison["per_case"] = {c: {a: strict[a][c] for a in arms} for c in sel}
     if reference == "current_skill":
         comparison["baseline_flips"] = _flips(strict["baseline"], strict["with_skill"])
+    if (
+        any(row["grade"]["extra_findings"] for row in rows)
+        and "spam_warning" not in report["warnings"]
+    ):
+        report["warnings"].append("spam_warning")
     report["aggregate"] = comparison
     report["verdict"], report["reason"] = _decision(report)
     return int(report["verdict"] != "generalized"), report
