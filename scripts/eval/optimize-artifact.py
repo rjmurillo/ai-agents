@@ -2157,11 +2157,14 @@ def cmd_gate_budget(args: argparse.Namespace) -> int:
     Raises:
         ConfigError: The split, cap, or ledger policy is invalid.
     """
+    if args.max_consultations < 1:
+        message = "--max-consultations must be a positive integer"
+        raise ConfigError(message)
     if args.max_p is not None:
         _on_scale("--max-p", args.max_p, 0.0, 1.0)
     split = _read_split(args.split)
-    if args.max_consultations < 1 or _split_drifted(split):
-        message = "gate-budget requires a valid split fingerprint and a positive cap"
+    if _split_drifted(split):
+        message = "split fingerprint does not match the split file's own contents"
         raise ConfigError(message)
     key = _holdout_key(split)
     # The ledger is atomically replaced. A status read needs no sentinel file;

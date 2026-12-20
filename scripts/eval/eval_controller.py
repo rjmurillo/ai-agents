@@ -134,14 +134,20 @@ class Controller:
             message = "the consultation ledger directory was replaced"
             raise ControllerError(message)
 
-    def _score_state(self, run_dir: Path) -> tuple[str, str]:
+    def _ledger_digest(self) -> str:
         self._check_ledger()
-        return tree_digest([self.state], exclude=run_dir), ledger_digest(self.config.ledger_dir)
+        digest: str = ledger_digest(self.config.ledger_dir)
+        return digest
 
     def _check_score_state(self, run_dir: Path, before: tuple[str, str], label: str) -> None:
-        if self._score_state(run_dir) != before:
-            message = f"controller state changed while {label} was scored"
-            raise ControllerError(message)
+        if tree_digest([self.state], exclude=run_dir) != before[0]:
+            changed = "controller state"
+        elif self._ledger_digest() != before[1]:
+            changed = "consultation ledger"
+        else:
+            return
+        message = f"{changed} changed while {label} was scored"
+        raise ControllerError(message)
 
     def _check_integrity(self) -> None:
         if tree_digest(self._protected()) != self.integrity:
@@ -170,9 +176,8 @@ class Controller:
         collect_args = (self.config.collect, values, run_dir, self.state, f"quarantine-{run_id}-")
         # The candidate's code may run inside the scorer. Everything already in
         # state must be exactly as the controller left it when the scorer ends.
-        before = self._score_state(run_dir)
+        before = tree_digest([self.state], exclude=run_dir), self._ledger_digest()
         refuse_stale_reports(self.config.collect, values, label)
-        # Keep the scorer's caches inside the run directory.
         scorer_env = {**os.environ, "PYTHONPYCACHEPREFIX": str(run_dir / "pycache")}
         argv = [fill(part, values) for part in self.config.scorer]
         try:
@@ -295,7 +300,6 @@ class Controller:
             raise
         document = self._results(self.incumbent)
         tasks = self.state / "tasks.txt"
-        # A refused split leaves this behind with no split.json; replace it.
         with contextlib.suppress(FileNotFoundError):
             tasks.unlink()
         write_private(tasks, "\n".join(sorted(document["results"])) + "\n")
