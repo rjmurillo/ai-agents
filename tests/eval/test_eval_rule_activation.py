@@ -25,6 +25,8 @@ from typing import Any
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EVAL_DIR = REPO_ROOT / "scripts" / "eval"
 
@@ -98,6 +100,21 @@ def _valid_scenarios(gate: str = "apply-rule") -> list[dict[str, str]]:
         {"id": "S1", "input": "x", "expected_gate": gate},
         {"id": "N1", "input": "y", "expected_gate": eval_mod.NEGATIVE_GATE},
     ]
+
+
+def test_dry_run_refuses_two_scenario_files_sharing_one_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    files = [tmp_path / name for name in ("before.json", "after.json")]
+    for path in files:
+        path.write_text(
+            json.dumps({"rule_path": ".claude/rules/core.md", "scenarios": _valid_scenarios()}),
+            encoding="utf-8",
+        )
+    monkeypatch.setattr(sys, "argv", ["eval", "--dry-run", "--scenarios", *map(str, files)])
+    config_error = 2
+    expect_equal(eval_mod.main(), config_error)
+    expect("target id 'core' is shared" in capsys.readouterr().err, "missing duplicate error")
 
 
 # ---------------------------------------------------------------------------

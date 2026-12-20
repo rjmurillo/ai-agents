@@ -33,6 +33,8 @@ from typing import Any
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal
+
 _SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "eval" / "eval_controller.py"
 _spec = importlib.util.spec_from_file_location("eval_controller", _SCRIPT)
 assert _spec is not None and _spec.loader is not None
@@ -198,6 +200,36 @@ def test_unchanged_artifact_spends_no_consultation(tmp_path: Path) -> None:
     feedback = _transcript(tmp_path)[1]["feedback"]
     assert feedback["last_decision"] == "NO_CHANGE"
     assert feedback["consultations_left"] == 1
+
+
+@pytest.mark.parametrize("inventory", ["matches", "omitted", "unconfigured"])
+def test_launcher_inventory_controls_baseline_split(tmp_path: Path, inventory: str) -> None:
+    initial = _all_true()
+    if inventory == "omitted":
+        del initial[TASKS[-1]]
+    config, _ = _setup(tmp_path, {}, steps=1, initial=initial)
+    scorer = tmp_path / "scripts" / "scorer.py"
+    scorer.write_text(
+        _SCORER
+        + """
+junit = open(out).read()
+json.dump({"fixture_set_sha": "a" * 64, "junit_xml": junit}, open(out, "w"))
+""",
+        encoding="utf-8",
+    )
+    data = json.loads(config.read_text(encoding="utf-8"))
+    if inventory != "unconfigured":
+        data["task_ids"] = [f"suite::{task}" for task in TASKS]
+    config.write_text(json.dumps(data), encoding="utf-8")
+
+    codes = {"matches": 0, "omitted": ec.EXIT_EXTERNAL, "unconfigured": ec.EXIT_CONFIG}
+    expect_equal(ec.main(["run", "--config", str(config)]), codes[inventory])
+    if inventory == "matches":
+        split = _split(tmp_path)
+        expect_equal(set(split["opt"] + split["sel"] + split["test"]), set(data["task_ids"]))
+    else:
+        expect(not (tmp_path / "state" / "split.json").exists(), "refused baseline wrote a split")
+        expect(not (tmp_path / "transcript.jsonl").exists(), "refused baseline ran the proposer")
 
 
 def test_loop_stops_when_the_cap_is_spent(

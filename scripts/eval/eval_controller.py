@@ -156,13 +156,10 @@ class Controller:
         run_dir.mkdir(parents=True)
         values = {"run_id": run_id, "run_dir": str(run_dir)}
         collect_args = (self.config.collect, values, run_dir, self.state, f"quarantine-{run_id}-")
-        # The candidate's code may run inside the scorer. Everything already in
-        # state must be exactly as the controller left it when the scorer ends.
+        # Candidate code can run inside the scorer, so protect earlier state.
         before = tree_digest([self.state], exclude=run_dir)
         refuse_stale_reports(self.config.collect, values, label)
-        # The scorer's bytecode cache goes inside its own run directory, so a
-        # cache planted beside the scorer's code is never read and the state
-        # digest above still excludes everything the scorer may write.
+        # Keep scorer bytecode inside the run directory, outside the digest.
         scorer_env = {**os.environ, "PYTHONPYCACHEPREFIX": str(run_dir / "pycache")}
         argv = [fill(part, values) for part in self.config.scorer]
         try:
@@ -184,7 +181,8 @@ class Controller:
         landed, problems = collect_or_quarantine(*collect_args)
         if landed != run_dir:
             status = "; ".join([f"reports moved to {landed}", *problems])
-            raise ControllerError(f"{run_dir} was replaced while {label} was scored; {status}")
+            message = f"{run_dir} was replaced while {label} was scored; {status}"
+            raise ControllerError(message)
         self._require_run_dir(run_dir, label)
         if tree_digest([self.state], exclude=run_dir) != before:
             raise ControllerError(f"controller state changed while {label} was scored")
@@ -202,11 +200,14 @@ class Controller:
             ["extract", "--kind", self.config.kind, "--input", *inputs, *self.config.extract_args]
         )
         if code != 0:
-            raise ControllerError(f"extract refused the {label} scorer output", EXIT_EXTERNAL)
+            message = f"extract refused the {label} scorer output"
+            raise ControllerError(
+                message, EXIT_EXTERNAL, detail=str(payload.get("error", ""))[-400:]
+            )
+        self.config.check_inventory(payload["results"], payload.get("corpus"))
         self._require_run_dir(run_dir, label)
         results: Path = run_dir / "results.json"
-        # Exclusive create: the scorer ran in this directory and could have
-        # planted `results.json` as a link into state.
+        # Exclusive create protects against a scorer-planted link.
         write_private(results, json.dumps(payload, indent=2, sort_keys=True) + "\n")
         return results
 
@@ -297,7 +298,7 @@ class Controller:
         # A refused split leaves this behind with no split.json; replace it.
         with contextlib.suppress(FileNotFoundError):
             tasks.unlink()
-        write_private(tasks, "\n".join(sorted(document["results"])) + "\n")
+        write_private(tasks, "\n".join(sorted(config.task_ids or document["results"])) + "\n")
         args = ["split", "--tasks", str(tasks), "--seed", config.seed]
         args += ["--sel-ratio", config.sel_ratio, "--out", str(self.state / "split.json")]
         if document.get("corpus"):

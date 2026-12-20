@@ -65,6 +65,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
+from operator import itemgetter
 from pathlib import Path
 from typing import Any, cast
 
@@ -103,8 +104,7 @@ from scripts.hook_utilities.frontmatter_block import split_frontmatter  # noqa: 
 
 RATE_LIMIT_SLEEP_SEC = 1.0
 MECHANISMS = ("baseline", "description", "full")
-# Opt-in contrast arm (#5405). Not a member of MECHANISMS: no gate, ranking, or
-# decision check reads it, so declaring one cannot move an existing verdict.
+# Opt-in contrast arm (#5405), excluded from gate decisions and rankings.
 CONTROL_MECHANISM = "control"
 # Opt-in harness arms (#6737), selectable only with --scenario-id. Both run the
 # Claude Code CLI itself through `_claude_skill_harness`: `skill-routed`
@@ -3195,6 +3195,11 @@ def _load_scenarios_file(
     return scenarios_data, resolved
 
 
+def _target_id(primary_path: Path, declared_id: str | None) -> str:
+    default_id = primary_path.parent.name if primary_path.name == "SKILL.md" else primary_path.stem
+    return declared_id or default_id
+
+
 def _process_one_rule(
     api_key: str,
     scenarios_data: dict[str, Any],
@@ -3203,8 +3208,9 @@ def _process_one_rule(
 ) -> tuple[str, dict[str, Any] | None, int]:
     """Run all scenarios for one rule or skill. Return (target_id, result_or_none, n_calls)."""
     primary_path, reference_path = target_paths
-    default_id = primary_path.parent.name if primary_path.name == "SKILL.md" else primary_path.stem
-    rule_id = scenarios_data.get("rule_id") or scenarios_data.get("skill_id") or default_id
+    rule_id = _target_id(
+        primary_path, scenarios_data.get("rule_id") or scenarios_data.get("skill_id")
+    )
     rule = _load_target(primary_path, reference_path, args)
     scenarios = scenarios_data.get("scenarios", [])
     route_calls = len(scenarios) if reference_path is not None else 0
@@ -3363,8 +3369,9 @@ def _process_selected_scenario(
         return 2
     scenario = matches[0]
     arms = tuple(args.arms) if args.arms else MECHANISMS
-    default_id = primary_path.parent.name if primary_path.name == "SKILL.md" else primary_path.stem
-    rule_id = scenarios_data.get("rule_id") or scenarios_data.get("skill_id") or default_id
+    rule_id = _target_id(
+        primary_path, scenarios_data.get("rule_id") or scenarios_data.get("skill_id")
+    )
     rule = _load_target(primary_path, reference_path, args)
     if SKILL_ROUTED in arms:
         harness_fields = _harness_target(primary_path, rule, reference_path)
@@ -3553,6 +3560,9 @@ def main() -> int:
         return state.worst_exit
 
     if args.output:
+        if state.corpus:
+            corpus = json.dumps(state.corpus, sort_keys=True, separators=(",", ":"))
+            all_results["fixture_set_sha"] = hashlib.sha256(corpus.encode("utf-8")).hexdigest()
         Path(args.output).write_text(json.dumps(all_results, indent=2), encoding="utf-8")
         print(f"\nWrote results: {args.output}")
 
@@ -3572,6 +3582,7 @@ class _RunState:
         # plain dict, so without this a second file claiming a taken id would
         # overwrite the first and publish one entry for two measured targets.
         self.claimed_ids: dict[str, str] = {}
+        self.corpus: dict[str, str] = {}
 
 
 def _process_scenario_file(
@@ -3587,6 +3598,18 @@ def _process_scenario_file(
         return loaded
     scenarios_data, target_paths = loaded
 
+    target_id = _target_id(
+        target_paths[0], scenarios_data.get("rule_id") or scenarios_data.get("skill_id")
+    )
+    if target_id in state.claimed_ids:
+        print(
+            f"ERROR: target id {target_id!r} is shared by {state.claimed_ids[target_id]} "
+            f"and {scenario_file}",
+            file=sys.stderr,
+        )
+        return 2
+    state.claimed_ids[target_id] = scenario_file
+
     if getattr(args, "scenario_id", None) is not None:
         selected = _process_selected_scenario(api_key, scenarios_data, target_paths, args)
         if isinstance(selected, int):
@@ -3598,6 +3621,17 @@ def _process_scenario_file(
 
     if result is not None:
         all_results["rules"][rule_id] = result
+        if "scenarios" in result:
+            # Use the definitions already loaded for scoring. The earlier run
+            # metadata reads files separately and only records a short hash.
+            task_definitions = {
+                "target": result["target_path"],
+                "reference": result.get("reference_path"),
+                "load_bearing": scenarios_data.get("load_bearing"),
+                "scenarios": sorted(scenarios_data["scenarios"], key=itemgetter("id")),
+            }
+            encoded = json.dumps(task_definitions, sort_keys=True, separators=(",", ":"))
+            state.corpus[rule_id] = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
         state.worst_exit = max(state.worst_exit, _classify_verdict(result["summary"]["verdict"]))
         contract = result["summary"].get("load_bearing")
         if contract is not None:
