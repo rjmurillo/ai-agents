@@ -270,7 +270,11 @@ def _run_lefthook(
     stdin_bytes: bytes | None,
     child_arguments: list[str],
 ) -> int:
-    """Run Lefthook once, with the failure report when the caller wants it."""
+    """Run Lefthook once, with the failure report when the caller wants it.
+
+    Returns:
+        Lefthook's exit status, or 3 when Lefthook cannot start.
+    """
     if should_report(arguments):
         try:
             reported: int = run_hook_with_report(

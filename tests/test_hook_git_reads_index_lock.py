@@ -17,21 +17,27 @@ from __future__ import annotations
 
 import importlib
 import os
-import subprocess
+import shlex
+import signal
 import sys
 import textwrap
-from dataclasses import dataclass
 from pathlib import Path
 from unittest import mock
 
 import pytest
 
+from scripts.ci.merge_tree_materialization import run_git
 from scripts.maintenance import gc_worktrees
 from scripts.validation import check_serena_memory_worktree_scope as scope_scan
 from scripts.validation import lefthook_runner as runner
+from tests.lib.expectations import expect, expect_equal
 
 # The runner imports its sibling by bare name; read the constant from that module.
 _OUTPUT_ENV = importlib.import_module(runner.run_hook_with_report.__module__).OUTPUT_ENV
+# subprocess reports a child killed by a signal as the negative signal number.
+_KILLED = -signal.SIGKILL
+# The hook job below exits with the signal number that killed its git.
+_JOB_STATUS = int(signal.SIGKILL)
 
 pytestmark = pytest.mark.skipif(
     not Path("/proc/self/stat").exists(), reason="the kill filter walks /proc"
@@ -69,39 +75,22 @@ _KILL_FILTER = textwrap.dedent(
 )
 
 
-@dataclass(frozen=True)
-class KillRig:
-    """An outer worktree whose next ``git status`` is killed while it collects."""
-
-    outer: Path
-    mark: Path
-
-    @property
-    def lock(self) -> Path:
-        return self.outer / ".git" / "index.lock"
-
-    def arm(self) -> None:
-        """Make the submodule file stat-dirty so the next status runs the filter."""
-        self.mark.unlink(missing_ok=True)
-        self.lock.unlink(missing_ok=True)
-        os.utime(self.outer / ".serena/memories/sub/f", (978_307_200, 978_307_200))
-
-    def observed(self) -> str:
-        """Return what the filter saw: the lock state, then whether it killed git."""
-        return self.mark.read_text(encoding="utf-8").strip()
-
-
 def _git(cwd: Path, *args: str) -> None:
-    subprocess.run(
-        ["git", "-c", "protocol.file.allow=always", *args],
-        cwd=cwd,
-        check=True,
-        capture_output=True,
-    )
+    result = run_git(cwd, "-c", "protocol.file.allow=always", *args)
+    expect(result.returncode == 0, result.stderr)
+
+
+def _lock(outer: Path) -> Path:
+    return outer / ".git" / "index.lock"
+
+
+def _observed(outer: Path) -> str:
+    # What the filter saw: the lock state, then whether it killed git.
+    return (outer.parent / "mark").read_text(encoding="utf-8").strip()
 
 
 @pytest.fixture
-def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> KillRig:
+def outer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     # A hook-launched pytest inherits GIT_OPTIONAL_LOCKS=0 from the runner.
     monkeypatch.delenv(runner.OPTIONAL_LOCKS_ENV, raising=False)
     sub = tmp_path / "sub"
@@ -112,50 +101,50 @@ def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> KillRig:
     _git(sub, "add", ".")
     _git(sub, "commit", "-qm", "sub")
 
-    outer = tmp_path / "outer"
-    outer.mkdir()
-    _git(outer, "init", "-q")
-    (outer / "a").write_text("y\n", encoding="utf-8")
-    _git(outer, "add", "a")
-    _git(outer, "commit", "-qm", "a")
-    _git(outer, "submodule", "add", "-q", str(sub), ".serena/memories/sub")
-    _git(outer, "commit", "-qm", "sub")
+    repo = tmp_path / "outer"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    (repo / "a").write_text("y\n", encoding="utf-8")
+    _git(repo, "add", "a")
+    _git(repo, "commit", "-qm", "a")
+    _git(repo, "submodule", "add", "-q", str(sub), ".serena/memories/sub")
+    _git(repo, "commit", "-qm", "sub")
+    # A linked worktree lets the scope scan reach the outer checkout as a sibling.
+    _git(repo, "worktree", "add", "-q", str(tmp_path / "current"))
 
     script = tmp_path / "kill_filter.py"
     script.write_text(_KILL_FILTER, encoding="utf-8")
-    mark = tmp_path / "mark"
-    clean = f"{sys.executable} {script} {outer} {outer / '.git' / 'index.lock'} {mark}"
-    _git(outer / ".serena/memories/sub", "config", "filter.kill.clean", clean)
-    built = KillRig(outer=outer, mark=mark)
-    built.arm()
-    return built
+    argv = [sys.executable, script, repo, _lock(repo), tmp_path / "mark"]
+    clean = shlex.join(str(part) for part in argv)
+    _git(repo / ".serena/memories/sub", "config", "filter.kill.clean", clean)
+    # A stat-dirty file makes the submodule's status run the clean filter.
+    os.utime(repo / ".serena/memories/sub/f", (978_307_200, 978_307_200))
+    return repo
 
 
-def test_a_plain_status_killed_mid_collect_leaves_the_lock(rig: KillRig) -> None:
+def test_a_plain_status_killed_mid_collect_leaves_the_lock(outer: Path) -> None:
     """Negative control: the rig reproduces the stale lock from the issue."""
-    result = subprocess.run(
-        ["git", "status", "--porcelain"], cwd=rig.outer, capture_output=True, check=False
-    )
+    result = run_git(outer, "status", "--porcelain")
 
-    assert result.returncode == -9
-    assert rig.observed() == "held killed"
-    assert rig.lock.exists()
+    expect_equal(result.returncode, _KILLED)
+    expect_equal(_observed(outer), "held killed")
+    expect(_lock(outer).exists(), "the killed status left no lock")
 
 
-def test_the_serena_scope_scan_killed_mid_collect_leaves_no_lock(rig: KillRig) -> None:
-    stray, unreadable = scope_scan._stray_files_in(str(rig.outer))
+def test_the_serena_scope_scan_killed_mid_collect_leaves_no_lock(outer: Path) -> None:
+    report = scope_scan.build_scope_report(outer.parent / "current")
 
-    assert (stray, unreadable) == ([], True)
-    assert rig.observed() == "free killed"
-    assert not rig.lock.exists()
+    expect_equal(report.unreadable_worktrees, 1)
+    expect_equal(_observed(outer), "free killed")
+    expect(not _lock(outer).exists(), "the killed scan left a stale lock")
 
 
-def test_the_worktree_gc_status_killed_mid_collect_leaves_no_lock(rig: KillRig) -> None:
+def test_the_worktree_gc_status_killed_mid_collect_leaves_no_lock(outer: Path) -> None:
     with pytest.raises(RuntimeError):
-        gc_worktrees.has_uncommitted_changes(str(rig.outer))
+        gc_worktrees.has_uncommitted_changes(str(outer))
 
-    assert rig.observed() == "free killed"
-    assert not rig.lock.exists()
+    expect_equal(_observed(outer), "free killed")
+    expect(not _lock(outer).exists(), "the killed status left a stale lock")
 
 
 _JOB = "import subprocess, sys; sys.exit(-subprocess.run(['git', 'status']).returncode)"
@@ -167,7 +156,7 @@ _JOB = "import subprocess, sys; sys.exit(-subprocess.run(['git', 'status']).retu
     ids=["report", "plain", "pre-push-report"],
 )
 def test_a_hook_job_status_killed_mid_collect_leaves_no_lock(
-    rig: KillRig,
+    outer: Path,
     monkeypatch: pytest.MonkeyPatch,
     hook: str,
     lefthook_output: str | None,
@@ -179,7 +168,7 @@ def test_a_hook_job_status_killed_mid_collect_leaves_no_lock(
     is a separate case. The caller's ``GIT_OPTIONAL_LOCKS=1`` is overridden for
     the job and restored afterwards.
     """
-    monkeypatch.chdir(rig.outer)
+    monkeypatch.chdir(outer)
     monkeypatch.setenv(runner.OPTIONAL_LOCKS_ENV, "1")
     if lefthook_output is None:
         monkeypatch.delenv(_OUTPUT_ENV, raising=False)
@@ -192,10 +181,10 @@ def test_a_hook_job_status_killed_mid_collect_leaves_no_lock(
     ):
         status = runner.main(["run", hook])
 
-    assert status == 9
-    assert rig.observed() == "free killed"
-    assert not rig.lock.exists()
-    assert os.environ[runner.OPTIONAL_LOCKS_ENV] == "1"
+    expect_equal(status, _JOB_STATUS)
+    expect_equal(_observed(outer), "free killed")
+    expect(not _lock(outer).exists(), "the killed job left a stale lock")
+    expect_equal(os.environ[runner.OPTIONAL_LOCKS_ENV], "1")
 
 
 def test_the_runner_removes_the_setting_when_the_caller_had_none(
@@ -204,7 +193,7 @@ def test_the_runner_removes_the_setting_when_the_caller_had_none(
     monkeypatch.delenv(runner.OPTIONAL_LOCKS_ENV, raising=False)
     seen: list[str | None] = []
 
-    def _record(*_args: object, **_kwargs: object) -> int:
+    def _record(*_args: list[str] | bytes | None) -> int:
         seen.append(os.environ.get(runner.OPTIONAL_LOCKS_ENV))
         return 0
 
@@ -212,7 +201,7 @@ def test_the_runner_removes_the_setting_when_the_caller_had_none(
         mock.patch.object(runner, "resolve_command", return_value=["lefthook"]),
         mock.patch.object(runner, "_run_lefthook", side_effect=_record),
     ):
-        assert runner.main(["run", "pre-commit"]) == 0
+        expect_equal(runner.main(["run", "pre-commit"]), 0)
 
-    assert seen == ["0"]
-    assert runner.OPTIONAL_LOCKS_ENV not in os.environ
+    expect_equal(seen, ["0"])
+    expect(runner.OPTIONAL_LOCKS_ENV not in os.environ, "the runner leaked the setting")
