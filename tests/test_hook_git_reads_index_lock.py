@@ -76,7 +76,9 @@ _KILL_FILTER = textwrap.dedent(
 
 
 def _git(cwd: Path, *args: str) -> None:
-    result = run_git(cwd, "-c", "protocol.file.allow=always", *args)
+    # CI runners have no git identity, so the rig's commits name one.
+    identity = ("-c", "user.name=Lock Rig", "-c", "user.email=lock-rig@example.invalid")
+    result = run_git(cwd, *identity, "-c", "protocol.file.allow=always", *args)
     expect(result.returncode == 0, result.stderr)
 
 
