@@ -20,10 +20,13 @@ PR = "https://github.com/o/r/pull/7"
 
 def _repo(tmp_path: Path) -> Path:
     (tmp_path / "rules.md").write_text("# Rules\n\n## Lights-out escalation\n", encoding="utf-8")
-    (tmp_path / "check.py").write_text("print('ok')\n", encoding="utf-8")
+    (tmp_path / "check.py").write_text("# Enforces V001.\nprint('ok')\n", encoding="utf-8")
+    (tmp_path / "untied.py").write_text("print('ok')\n", encoding="utf-8")
+    (tmp_path / "link.py").symlink_to(tmp_path / "notes.md")
+    (tmp_path / ".pre-commit-config.yaml").write_text("# V001\nrepos: []\n", encoding="utf-8")
     (tmp_path / "notes.md").write_text("prose\n", encoding="utf-8")
     (tmp_path / ".github/workflows").mkdir(parents=True)
-    (tmp_path / ".github/workflows/gate.yml").write_text("on: push\n", encoding="utf-8")
+    (tmp_path / ".github/workflows/gate.yml").write_text("# V001\non: push\n", encoding="utf-8")
     (tmp_path / "data.yaml").write_text("a: 1\n", encoding="utf-8")
     return tmp_path
 
@@ -81,7 +84,9 @@ def test_open_entry_with_prose_fix_is_valid(tmp_path: Path) -> None:
     check_equal(_errors(tmp_path), [], "errors")
 
 
-@pytest.mark.parametrize("enforcement", ["check.py", ".github/workflows/gate.yml"])
+@pytest.mark.parametrize(
+    "enforcement", ["check.py", ".github/workflows/gate.yml", ".pre-commit-config.yaml"]
+)
 def test_closed_entry_with_executable_check_is_valid(tmp_path: Path, enforcement: str) -> None:
     check_equal(_errors(tmp_path, _closed([enforcement])), [], "errors")
 
@@ -121,9 +126,62 @@ def test_open_entry_must_not_carry_closed_by(tmp_path: Path) -> None:
 
 def test_missing_paths_are_refused(tmp_path: Path) -> None:
     errors = _errors(tmp_path, _closed(["gone.py"]), _entry(id="V002", prose_fix=["gone.md"]))
-    check_equal(
-        errors, ["V001: path gone.py does not exist", "V002: path gone.md does not exist"], "errors"
+    expected = [
+        "V001: path gone.py is not a regular file inside the checkout",
+        "V002: path gone.md is not a regular file inside the checkout",
+    ]
+    check_equal(errors, expected, "errors")
+
+
+@pytest.mark.parametrize(
+    "path", ["../outside.py", "a/../check.py", ".github/workflows/../../check.py", "./check.py"]
+)
+def test_traversal_paths_are_refused_by_the_schema(tmp_path: Path, path: str) -> None:
+    errors = _errors(tmp_path, _closed([path]))
+    check_true(f"{path} is refused", holds=_reports(errors, "does not match"))
+
+
+def test_symlink_to_prose_is_refused(tmp_path: Path) -> None:
+    errors = _errors(tmp_path, _closed(["link.py"]))
+    check_equal(errors, ["V001: path link.py is not a regular file inside the checkout"], "errors")
+
+
+def test_check_must_name_the_violation(tmp_path: Path) -> None:
+    errors = _errors(tmp_path, _closed(["untied.py"]))
+    expected = (
+        "V001: enforcement path untied.py does not name V001, so it is not tied to this violation"
     )
+    check_equal(errors, [expected], "errors")
+
+
+def test_ledger_checker_cannot_enforce_itself() -> None:
+    entry = _closed(["tests/factory/test_violations_ledger.py"])
+    entry["rule"] = ".project-toolkit/factory/protocol.md#lights-out-escalation"
+    entry["prose_fix"] = []
+    errors = ledger_mod.validate(_ledger(entry), SCHEMA)
+    check_true("self check is refused", holds=_reports(errors, "is prose or data"))
+
+
+def test_closed_by_with_trailing_newline_is_refused(tmp_path: Path) -> None:
+    errors = _errors(tmp_path, _closed(["check.py"], PR + "\n"))
+    check_true("trailing newline is refused", holds=_reports(errors, "closed_by"))
+
+
+def test_unreadable_rule_file_exits_config(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo(tmp_path)
+    (repo / "rules.md").write_bytes(b"\xff\xfe# bad")
+    ledger = tmp_path / "ledger.yaml"
+    ledger.write_text(
+        "schema: factory-violations/v1\nviolations:\n"
+        "  - {id: V001, title: t, rule: rules.md, status: open, prose_fix: [], enforcement: [],\n"
+        "     occurrences: [{date: '2026-12-19', evidence: e, refs: ['https://x.test']}]}\n",
+        encoding="utf-8",
+    )
+    code = ledger_mod.main(["--ledger", str(ledger), "--repo-root", str(repo)])
+    check_equal(code, ledger_mod.EXIT_CONFIG, "exit code")
+    check_in("cannot read", capsys.readouterr().err, "error output")
 
 
 @pytest.mark.parametrize(
