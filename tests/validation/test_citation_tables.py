@@ -392,21 +392,21 @@ def test_one_file_is_classified_once(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_a_long_whitespace_run_after_a_break_marker_scans_in_linear_time(marker: str) -> None:
     """Trailing whitespace has one regex owner, so a hostile line cannot backtrack."""
     lines = ["| a |", "|---|", marker + " " * 200_000 + "x"]
-    started = time.perf_counter()
+    started = time.process_time()
     assert table_row(lines, 2)
     # Clock kept: a regex that rescans the blank run. No count sees it: 3,144 to 3,153 steps on a
     # 200,000 blank input, flat from 20,000 up, the cost is inside one regex call. A nested blank
     # repeat in _CELL_PIPE ran past 30 s here, so the clock fails it and a step count cannot.
-    assert time.perf_counter() - started < 1.0
+    assert time.process_time() - started < 1.0
 
 
 def _assert_linear(lines: list[str], index: int) -> None:
-    started = time.perf_counter()
+    started = time.process_time()
     table_row(lines, index)
     # Clock kept: a regex that rescans a hostile line. No count sees it: 3,587 to 6,168 steps on
     # a 100,000 to 200,000 character line, the cost is inside one regex call. A nested blank
     # repeat in the HTML tag pattern ran past 30 s on the whitespace line, so the clock fails it.
-    assert time.perf_counter() - started < 1.0
+    assert time.process_time() - started < 1.0
 
 
 @pytest.mark.parametrize(

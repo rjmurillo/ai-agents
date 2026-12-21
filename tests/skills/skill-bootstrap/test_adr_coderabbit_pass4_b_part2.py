@@ -111,9 +111,9 @@ def test_the_bare_id_patterns_stay_linear_on_long_dotted_runs() -> None:
     # so it cannot tell it from a broken one. No mutant slowed this input: a doubled repeat and
     # (?:[.0-9]+)* ran in 0.01 s and 0.00 s, so this clock guards only what it runs today.
     line = "D-1" + ".1" * 32_768 + "x"
-    started = time.perf_counter()
+    started = time.process_time()
     adr_log.split_decision_log(f"{line}\n## {line}\n")
-    assert time.perf_counter() - started < 0.5
+    assert time.process_time() - started < 0.5
 
 
 # ---------------------------------------------------------------------------
@@ -350,9 +350,9 @@ def _fence_calls(text: str) -> str:
     ids=["text0", "text1", "text2"],
 )
 def test_the_fence_tracker_is_linear_on_hostile_input(text: str) -> None:
-    started = time.perf_counter()
+    started = time.process_time()
     _fence_calls(text)
-    assert time.perf_counter() - started < 0.5
+    assert time.process_time() - started < 0.5
 
 
 # Clock kept: _RELEASE_HEADING and _VERSIONED_RELEASE_HEADING on 64 KiB headings. No count sees
@@ -360,10 +360,10 @@ def test_the_fence_tracker_is_linear_on_hostile_input(text: str) -> None:
 # first ^, _RELEASE_HEADING does not finish in 4 s here, and a check for a nested unbounded
 # repeat passes it.
 def test_the_release_heading_pattern_is_linear_on_long_digit_runs() -> None:
-    started = time.perf_counter()
+    started = time.process_time()
     adr_docs.is_rule_section("changelog", "v" + "9" * 65_536 + "x policy", "x")
     adr_docs.is_rule_section("changelog", "[" + "9." * 32_768 + "policy", "x")
-    assert time.perf_counter() - started < 0.5
+    assert time.process_time() - started < 0.5
 
 
 def _identity_calls(text: str) -> str:
@@ -386,9 +386,9 @@ def _identity_calls(text: str) -> str:
     ids=["text0", "text1", "text3"],
 )
 def test_the_id_and_url_identity_patterns_are_linear(text: str) -> None:
-    started = time.perf_counter()
+    started = time.process_time()
     _identity_calls(text)
-    assert time.perf_counter() - started < 0.5
+    assert time.process_time() - started < 0.5
 
 
 def test_a_scan_hides_a_pr_whose_export_url_has_a_query(tmp_path: Path) -> None:
