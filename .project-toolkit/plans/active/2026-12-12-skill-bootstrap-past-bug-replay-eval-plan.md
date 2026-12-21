@@ -298,7 +298,7 @@ Let `reference` be `current_skill` for `--update` runs and `baseline` for new sk
 | `no_transfer` | `train_delta <= 0` AND `sel_delta <= 0` AND `sel_reference_rate < 1.0` | `1` | Flat skill (`bootstrap_eval.py` parity); does not move catch rate. |
 | `generalized` | `len(sel_regressions) == 0` AND `len(genuine_sel_gains) >= 1` AND `sel_delta > 0` | `0` | Pass. If `overfit_gap > 0.25`, attach `warnings: ["overfit_gap_high"]` for Phase 6 human/independent review. |
 
-In `advisory_insufficient_corpus` mode (`6 <= N <= 19`), `score` computes the identical JSON report and verdict, prints `corpus_mode: "advisory_insufficient_corpus"`, and exits `0` unless `--require-min-corpus` is set or a `regression` occurred (regressions remain blocking even on small corpora).
+In `advisory_insufficient_corpus` mode (`6 <= N <= 19`), `score` computes the identical JSON report and verdict, prints `corpus_mode: "advisory_insufficient_corpus"`, and exits `0` unless `--require-min-corpus` is set, a `regression` occurred, or the trial grid is incomplete. Regressions remain blocking even on small corpora.
 
 ### 4.4 Precision and Finding-Spam Guard
 
