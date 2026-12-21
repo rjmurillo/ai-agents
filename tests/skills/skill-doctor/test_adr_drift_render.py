@@ -353,15 +353,17 @@ def _bootstrap_candidate(**source: str) -> dict[str, Any]:
     }
 
 
-def _render_decisions(tmp_path, capsys, payload):
+def _render_decisions(tmp_path, capsys, payload, **fields):
     _scan_file(tmp_path, [])
     _write(tmp_path / "adr_drift" / "decisions.json", payload)
-    entry = _section(decisions="adr_drift/decisions.json")["repos"][0]
-    return _run(tmp_path, _adr_only(repos=[entry]), capsys)
+    section = _section(decisions="adr_drift/decisions.json", **fields)
+    return _run(tmp_path, _adr_only(**section), capsys)
 
 
 def test_bootstrap_candidates_render_as_an_escaped_table(tmp_path, capsys):
-    code, html, _ = _render_decisions(tmp_path, capsys, {"candidates": [_bootstrap_candidate()]})
+    code, html, _ = _render_decisions(
+        tmp_path, capsys, {"candidates": [_bootstrap_candidate()]}, decisions_status="available"
+    )
 
     assert code == 0 and "Candidate undocumented decisions for my-repo" in html
     assert "switch &lt;b&gt;to&lt;/b&gt; uv" in html and "<b>to</b>" not in html
@@ -386,19 +388,41 @@ def test_a_null_reason_renders_empty_not_none(tmp_path, capsys):
     assert ">None<" not in html
 
 
-@pytest.mark.parametrize("payload", [{"count": 0}, [_bootstrap_candidate()]])
-def test_a_decisions_file_without_a_candidates_object_exits_2(tmp_path, capsys, payload):
-    code, _, err = _render_decisions(tmp_path, capsys, payload)
+@pytest.mark.parametrize(
+    ("payload", "fields", "error"),
+    [
+        ({"count": 0}, {}, "has no `candidates` list"),
+        ([_bootstrap_candidate()], {}, "has no `candidates` list"),
+        ({"candidates": [None]}, {"decisions_status": "available"}, "non-object candidate"),
+        ({"candidates": []}, {"decisions_status": None}, "must be available or unavailable"),
+    ],
+)
+def test_an_invalid_decisions_file_or_status_exits_2(tmp_path, capsys, payload, fields, error):
+    code, _, err = _render_decisions(tmp_path, capsys, payload, **fields)
 
-    assert code == 2 and "has no `candidates` list" in err
+    assert code == 2 and error in err
 
 
-def test_a_repo_without_decisions_renders_no_candidate_table(tmp_path, capsys):
+@pytest.mark.parametrize(
+    ("status", "expected", "unexpected"),
+    [
+        (None, "adr-duplicate-number", "Undocumented decisions:"),
+        ("available", "Undocumented decisions: no candidates", "UNAVAILABLE"),
+        ("unavailable", r"UNAVAILABLE (Could not load &lt;helper&gt;\udcff)", "no candidates"),
+    ],
+)
+def test_decisions_without_candidates(tmp_path, capsys, status, expected, unexpected):
     _scan_file(tmp_path, [_finding()])
+    _write(tmp_path / "decisions.json", {"candidates": []})
+    fields = {"decisions_status": status} if status else {}
+    if status == "available":
+        fields["decisions"] = "decisions.json"
+    if status == "unavailable":
+        fields["decisions_reason"] = "Could not load <helper>\udcff"
 
-    _, html, _ = _run(tmp_path, _adr_only(), capsys)
+    code, html, _ = _run(tmp_path, _adr_only(**_section(**fields)), capsys)
 
-    assert "Candidate undocumented decisions" not in html
+    assert (code, expected in html, unexpected in html) == (0, True, False)
 
 
 def test_a_history_finding_renders_its_commit_and_subject(tmp_path, capsys):
