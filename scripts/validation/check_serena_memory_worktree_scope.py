@@ -290,10 +290,25 @@ def _stray_files_in(worktree_path: str) -> tuple[list[str], bool]:
     collapses a brand-new ``.serena/memories/<tier>/`` directory to a single
     directory line, which fails the ``.md`` suffix filter. A write into a tier
     the sibling's branch does not carry is precisely the issue #5061 symptom.
+
+    ``--no-optional-locks`` keeps this read from taking the sibling's
+    ``index.lock``. The timeout kills git with SIGKILL, and a killed status
+    that held the lock leaves it stale, which blocks the next write in a
+    worktree another agent owns (issue #7846). It is a flag, not
+    ``GIT_OPTIONAL_LOCKS``, because :func:`_git_environment` removes every
+    ``GIT_*`` variable.
     """
     try:
         exit_code, stdout, _stderr = _run_subprocess(
-            ["git", "status", "--porcelain", "--untracked-files=all", "--", ".serena/memories"],
+            [
+                "git",
+                "--no-optional-locks",
+                "status",
+                "--porcelain",
+                "--untracked-files=all",
+                "--",
+                ".serena/memories",
+            ],
             cwd=worktree_path,
             timeout=_GIT_TIMEOUT_SECONDS,
             env=_git_environment(),
