@@ -21,8 +21,12 @@ selection command used the same SQLite backup. The clean control selected
 5,729 tests with zero failures. The 26 registered selectors expanded to 27
 direct test cases, all of which passed on the clean tree. After reversing
 one fix at a time, the selector caught all six regressions. Across the six
-reversals, 23 of the 26 listed selectors produced a failure with a test name
-absent from the control log. Every run completed within the selection budget.
+reversals, 24 of the 26 listed selectors produced a failure with a test name
+absent from the control log at `aed1e67cad` (2026-12-19). One selector of S4
+names a parametrized test, and its two cases failed. The first count of this
+receipt matched whole names only and gave 23 of 26 on 2026-12-20; the receipt
+now holds the rule it counts by (`selector_rule`). The 2 selectors with no
+failure are in S6. Every run completed within the selection budget.
 
 The serial and eight-worker hook-mode pre-PR runs each exited 0. All 138 gates
 matched in order, state, reason and finding count. The pool accepted 132 gates,
@@ -123,9 +127,13 @@ Two gates that CI also runs still run in the hook: Tracked Conflict Markers
 (`pr-validation.yml`) and Index Line Endings (`pytest.yml`, job
 `line-endings-guard`). They are candidates for a move, not moved here.
 
-No ADR records this change. ADR-104 holds the gate tiers and budgets. Its
-list of gates does not change, and no sentence in it says that the gates run
-one at a time.
+ADR-133 (`.project-toolkit/architecture/ADR-133-pre-push-gate-worker-pool.md`)
+records this change: the worker pool, its invariant and guards, the time
+limit, the fetch lock, and the designs that were not chosen. Those include
+three more than the table above: threads in one process, several Lefthook
+jobs, and a pool with no deadline. None of the three was measured, and the
+ADR gives the reason from the code for each. ADR-104 holds the gate tiers and
+budgets. Its list of gates does not change.
 
 ## Historical worker count trials
 
@@ -153,7 +161,7 @@ cap. It runs in the CI check `Run Python Tests`.
 
 | Count | How it is taken | Measured | Cap |
 |---|---|---|---|
-| Pre-PR gates | Rows of `pre_pr_sequence._SEQUENCE`, the `Total Validations` figure that `pre_pr.py` prints | 138 at `e9cd3daffa` (2026-12-20 UTC) | 138 |
+| Pre-PR gates | Rows of `pre_pr_sequence._SEQUENCE`, which equals the `Total Validations` figure that a full `pre_pr.py` run prints | 138 at `e9cd3daffa` (2026-12-20 UTC) | 138 |
 | lefthook jobs | Every named job in `lefthook.yml`, in every hook and at every group depth | 77 at `9855c58d7d` (2026-12-15) | 77 |
 
 The hook gained three file patterns in each of two smoke jobs between
