@@ -149,8 +149,14 @@ def _run_git(args: list[str], cwd: str | None = None) -> str:
 
 
 def has_uncommitted_changes(path: str) -> bool:
-    """Return True when the worktree has staged or unstaged changes."""
-    return bool(_run_git(["status", "--porcelain"], cwd=path))
+    """Return True when the worktree has staged or unstaged changes.
+
+    ``--no-optional-locks`` keeps this read from taking the worktree's
+    ``index.lock``. The git timeout kills git with SIGKILL, and a killed status
+    that held the lock leaves it stale in a worktree another agent owns
+    (issue #7846).
+    """
+    return bool(_run_git(["--no-optional-locks", "status", "--porcelain"], cwd=path))
 
 
 def has_unpushed_commits(path: str) -> bool:
