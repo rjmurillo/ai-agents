@@ -5,6 +5,7 @@ title: Paired pre-push latency, serial gates against 8 gate workers
 created: 2026-12-15
 status: draft
 ---
+<!-- # taste-lint: ignore file-size, the registered method with its dated corrections; the run records cite its sections by name, so splitting breaks those references. -->
 
 # Paired pre-push latency for workstream W8
 

@@ -11,7 +11,7 @@ status: draft
 The paired times of the pre-push hook are in `gate-latency-w8-results.md`.
 This file holds the other results of the workstream: the selection proof,
 the comparison of one process against workers, the worker count trials and
-the validator count cap. The latest validation covers `aed1e67cad` (2026-12-19).
+the validator count cap. The latest validation covers `aed1e67cad` (2026-12-20 UTC).
 The earlier proof covers `bd57d1fac5`, arm B of the void set 7.
 
 ## Validation on 2026-12-20 UTC
@@ -22,7 +22,7 @@ selection command used the same SQLite backup. The clean control selected
 direct test cases, all of which passed on the clean tree. After reversing
 one fix at a time, the selector caught all six regressions. Across the six
 reversals, 24 of the 26 listed selectors produced a failure with a test name
-absent from the control log at `aed1e67cad` (2026-12-19). One selector of S4
+absent from the control log at `aed1e67cad` (2026-12-20 UTC). One selector of S4
 names a parametrized test, and its two cases failed. The first count of this
 receipt matched whole names only and gave 23 of 26 on 2026-12-20; the receipt
 now holds the rule it counts by (`selector_rule`). The 2 selectors with no
@@ -153,6 +153,26 @@ One process took 141.7 s in the same mode at `1e38b3c41e` on 2026-12-15. From 8 
 workers the run gains about 5 s and holds twice the processes on a host that
 other work shares, so the hook passes 8. `pre_pr_jobs.requested_jobs` holds
 the count to the CPUs of the host.
+
+## Runs with the CPUs limited, 2026-12-21 UTC
+
+One run of the `pre-pr-validation` job command per row at `84762e298d`
+(2026-12-21 UTC), with the environment of the job, under `taskset`. The host
+is the 48-CPU measurement host with its CPUs limited by affinity. It is not a
+host with few CPUs: memory, disk and CPU speed are those of the large host.
+The runs are not paired and not part of a scored sample. The record is
+`gate-latency-w8/cpu-limited-84762e298d.json`.
+
+| CPUs allowed | Workers | Job (s) | Exit | 1-minute load at start | Pool timeout rows |
+|---|---|---|---|---|---|
+| 4 | 4 | 64.6 | 0 | 33.12 | 0 |
+| 2 | 2 | 108.8 | 0 | 24.08 | 0 |
+
+Both runs end under the pool deadline of 210 s
+(`pre_pr_pool_deadline.POOL_SECONDS`), the run with 2 workers by 101.2 s. Both
+started above 16.0, the start limit of the paired method. With one CPU,
+`pre_pr_jobs.requested_jobs` returns 1, no pool opens and no pool deadline
+applies, so 2 workers is the smallest pool.
 
 ## Validator count and its cap
 

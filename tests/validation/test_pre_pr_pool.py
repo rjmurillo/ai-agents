@@ -22,6 +22,8 @@ Other files:
   ``run_gate`` called in this process, with no worker.
 - ``test_pre_pr_pool_fallback.py``: a gate with no result from its worker, a
   pool that does not start, and a block that raises.
+- ``test_pre_pr_pool_lost_causes.py``: what separates two causes of a lost
+  result, and the count note of a pool whose shutdown raises.
 - ``test_pre_pr_pool_kill.py``: a caller that is killed in the middle of a run.
 - ``test_pre_pr_jobs.py``: which gates start.
 - ``test_pre_pr_jobs_worker_count.py``: the worker count.

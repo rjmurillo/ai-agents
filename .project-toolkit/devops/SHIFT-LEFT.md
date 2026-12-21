@@ -46,7 +46,8 @@ count of one or less runs the gates in the caller without a pool or a
 worker-count notice. This includes a one-CPU cap. The runner reports gates
 in sequence order. If a worker dies or cannot send the result,
 the main process runs that gate. It prints a note for the first gate that
-a cause cost its result. When one cause cost more gates, one more note at
+a cause cost its result. A cause is an error type with the first line of
+its message. When one cause cost more gates, one more note at
 the end of the pool gives the count. When the pool refuses
 a gate, it stops taking work. The main process runs the remaining gates.
 The pool starts only where `/proc` gives a process its child list and a
@@ -79,6 +80,11 @@ citation and review enforcement settings. Workers set `SKIP_AUTOFIX=1`.
 Startup, result waits and shutdown share a 210 s deadline. It also counts
 the caller's base-ref work before the pool starts. Each submission has at
 most 30 s to start. A timeout while a gate has no result fails validation.
+A push that fails this way can be pushed again: the deadline counts one run.
+With the CPUs limited to 2, the job took 108.8 s at `84762e298d` (2026-12-21
+UTC, `.project-toolkit/metrics/gate-latency-w8-proofs.md`). A failure on the
+deadline at a start load under 16.0 is a re-evaluation trigger of ADR-133,
+which also gives the way back to the serial run.
 When every gate has its result and a worker has not ended at the deadline,
 the caller removes the pool directory, which stops that worker, and the run
 goes on. Startup uses a temporary

@@ -1,0 +1,84 @@
+{
+  "commit": "84762e298d61434ea68bd133a7857ce0387063f9",
+  "host_cpus": 48,
+  "method": "One run per row of the pre-pr-validation job command with its lefthook environment (SKIP_AUTOFIX=1, AI_AGENTS_PRE_PR_FAST_STAGE_RAN=1, PRE_PR_OUTER_CAP_SECONDS=240), under taskset. Not paired and not part of a scored sample. The host is the 48-CPU measurement host with its CPUs limited by affinity; it is not a host with few CPUs.",
+  "pool_deadline_seconds": 210.0,
+  "runs": [
+    {
+      "cpus_allowed": 4,
+      "command": "taskset -c 0-3 uv run --frozen python scripts/validation/pre_pr.py --compact --jobs 8",
+      "ended_utc": "2026-12-21T01:30:21Z",
+      "exit_code": 0,
+      "wall_seconds": 64.6,
+      "summary_duration_seconds": 64.4,
+      "load_1m_start": 33.12,
+      "load_1m_end": 24.08,
+      "worker_pool": {
+        "workers": 4,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      },
+      "counts": {
+        "PASS": 127,
+        "FAIL": 3,
+        "SKIP": 8,
+        "BLOCKED": 0,
+        "UNKNOWN": 0
+      },
+      "advisory_count": 3,
+      "timeout_rows": [],
+      "slowest_gates": [
+        [
+          17.2,
+          "Plugin-Root Interpreter"
+        ],
+        [
+          15.7,
+          "Doc Accuracy Same-PR (advisory)"
+        ],
+        [
+          13.5,
+          "Duplicate Test Helper Detection"
+        ]
+      ]
+    },
+    {
+      "cpus_allowed": 2,
+      "command": "taskset -c 0-1 uv run --frozen python scripts/validation/pre_pr.py --compact --jobs 8",
+      "ended_utc": "2026-12-21T01:32:10Z",
+      "exit_code": 0,
+      "wall_seconds": 108.8,
+      "summary_duration_seconds": 108.5,
+      "load_1m_start": 24.08,
+      "load_1m_end": 14.72,
+      "worker_pool": {
+        "workers": 2,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      },
+      "counts": {
+        "PASS": 127,
+        "FAIL": 3,
+        "SKIP": 8,
+        "BLOCKED": 0,
+        "UNKNOWN": 0
+      },
+      "advisory_count": 3,
+      "timeout_rows": [],
+      "slowest_gates": [
+        [
+          16.4,
+          "Plugin-Root Interpreter"
+        ],
+        [
+          15.7,
+          "Doc Accuracy Same-PR (advisory)"
+        ],
+        [
+          11.2,
+          "Python Syntax (compile gate)"
+        ]
+      ]
+    }
+  ]
+}
