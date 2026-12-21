@@ -193,6 +193,38 @@ def test_resume_validates_rows_before_scheduling(
     verify_equal(out.read_text(encoding="utf-8"), stored)
 
 
+def test_resume_rejects_a_row_without_a_terminal_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runner, "load_api_key_for_selected_provider", lambda: pytest.fail("key"))
+    prompts = tmp_path / "prompts.jsonl"
+    out = tmp_path / "rows.jsonl"
+    prompt = {"case_id": "C1", "condition": "baseline", "split": "sel", "system": "", "user": "x"}
+    row = {
+        "case_id": "C1",
+        "condition": "baseline",
+        "model": runner.DEFAULT_MODEL,
+        "prompt_sha256": import_module("replay_snapshot").prompt_digest(prompt),
+        "trial": 0,
+    }
+    prompts.write_text(json.dumps(prompt), encoding="utf-8")
+    out.write_text(json.dumps(row), encoding="utf-8")
+    args = ["run", "--prompts", str(prompts), "--out", str(out)]
+    verify_equal(runner.main(args), 2)
+    verify_equal(out.read_text(encoding="utf-8"), json.dumps(row))
+
+
+@pytest.mark.parametrize("command", ["convert", "author"])
+def test_non_object_input_file_is_a_config_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str
+) -> None:
+    source = tmp_path / "in.json"
+    source.write_text("[]", encoding="utf-8")
+    flag = "--corpus" if command == "convert" else "--train-view"
+    verify_equal(runner.main([command, flag, str(source), "--out", str(tmp_path / "o")]), 2)
+    verify_equal(json.loads(capsys.readouterr().err)["error"], "config")
+
+
 @pytest.mark.parametrize("user", ["x", "changed"])
 def test_overlapping_prompt_files_cannot_schedule_a_trial_twice(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, user: str

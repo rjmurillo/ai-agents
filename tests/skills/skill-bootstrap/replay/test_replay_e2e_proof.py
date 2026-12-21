@@ -380,3 +380,22 @@ def test_export_runs_through_skillopt_pair_gate(
         timeout=30,
     )
     verify_equal(json.loads(result)["verdict"], "ACCEPT_PARETO")
+
+
+def test_freeze_reports_the_advisory_entry_threshold(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = new_repo(tmp_path / "repo")
+    planted_history(repo, 5)
+    mined = tmp_path / "mined.json"
+    _cli(capsys, "mine", "--repo", str(repo), "--out", str(mined))
+    candidates = json.loads(mined.read_text(encoding="utf-8"))["candidates"]
+    vetted = write_json(tmp_path / "vetted.json", vetted_from(candidates))
+    out = tmp_path / "frozen.json"
+    train = tmp_path / "train" / "train.json"
+    code, report = _cli(
+        capsys, "freeze", "--vetted", str(vetted), "--repo", str(repo), "--seed", "s",
+        "--out", str(out), "--train-out", str(train),
+    )  # fmt: skip
+    verify_equal(code, 1)
+    verify_equal(report["replay"], "NOT RUN (insufficient confirmed pairs: n=5, need 6)")

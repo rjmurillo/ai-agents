@@ -149,7 +149,7 @@ Every rejected candidate is recorded in `selection.candidates_rejected` with `{"
 |-----------------------|------------------------------------|------|---------------|
 | `N >= 20` | `>= 7` (7 at `N=20`; 11 at `N=32`) | `gated` | Full held-out replay gate. `score` exits 1 on `memorized_overfit`, `regression`, `no_transfer`, or `incomplete`. |
 | `6 <= N <= 19` | `2` to `6` | `advisory_insufficient_corpus` | Split and score for directional signal. Report `BELOW MIN CORPUS (n=N/20)`. Never claim statistical generalization. Exit 1 in three cases: `--require-min-corpus` is passed, a `regression` occurs, or the trial grid is incomplete. |
-| `0 <= N <= 5` | `0` | `not_run` | Do not fabricate a replay split. Report `replay: NOT RUN (insufficient confirmed pairs: n=N, need 20)` and rely on `bootstrap_eval.py`. |
+| `0 <= N <= 5` | `0` | `not_run` | Do not fabricate a replay split. Report `replay: NOT RUN (insufficient confirmed pairs: n=N, need 6)` and rely on `bootstrap_eval.py`. |
 
 Rationale for the `N >= 20` (`sel >= 7`) floor: matches Claude Code `/eval-builder` precedent and avoids vacuous intervals. At `sel = 7`, a single case flip moves the rate by 14.3 percentage points and a 5/7 catch rate has a 95% Wilson CI of `[36%, 92%]`; below 7 held-out cases, a 1-case flip shifts rates by 20-33 points and cannot separate generalization from noise.
 
@@ -363,7 +363,7 @@ Each milestone is independently shippable and verifiable. Keep every new Python 
 | M1.3 Add `bootstrap_replay.py` CLI skeleton with `mine` subcommand | S | `src/claude/skills/skill-bootstrap/scripts/bootstrap_replay.py` | Implements `mine --repo --rev --prs-json --exclude --include-docs --max-diff-chars --max-commits --out`. Enforces outside-repo `--out` (`open("x")`). Exit codes: 0 ok, 2 config, 3 git/io. |
 | M1.4 Unit and `tmp_path` git integration tests for mining | M | `tests/skills/skill-bootstrap/replay/test_replay_mine.py` | Positive, negative, edge, and error-branch coverage: squash PR resolution, blame match vs blame miss, non-ancestor rejection, oversize cap, `--prs-json` linked-issue/post-merge bridges, `--include-docs`, `--out` in-repo refusal, git timeout/missing exit 3. `uv run pytest tests/skills/skill-bootstrap/replay/test_replay_mine.py -x` passes with >=80% (100% on validation/boundary paths) coverage. |
 
-**Milestone 1 Exit Gate:** `uv run python src/claude/skills/skill-bootstrap/scripts/bootstrap_replay.py mine --repo . --max-commits 5000 --out /tmp/test-mine.json` runs read-only against `rjmurillo/ai-agents` with zero working-tree changes and reports >=100 blame-confirmed candidates.
+**Milestone 1 Exit Gate:** `uv run python src/claude/skills/skill-bootstrap/scripts/bootstrap_replay.py mine --repo . --max-commits 5000 --out "$(mktemp -d)/test-mine.json"` runs read-only against `rjmurillo/ai-agents` with zero working-tree changes and reports >=100 blame-confirmed candidates.
 
 ### Milestone 2: Splitting, Freezing, Redaction, and Leak Checking (`replay_split.py`)
 

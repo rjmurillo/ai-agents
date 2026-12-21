@@ -171,7 +171,7 @@ def _review(row: Payload, expected: Payload, where: str) -> Payload:
 def _result_row(line: str, where: str) -> Payload:
     try:
         row = json.loads(line)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         message = f"{where}: not JSON: {exc}"
         raise ConfigError(message) from exc
     if not isinstance(row, dict):

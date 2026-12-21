@@ -190,6 +190,9 @@ def _completed(
         if not replay_score.valid_trial(row.get("trial")):
             message = f"{key}: invalid stored trial"
             raise ValueError(message)
+        if not any(isinstance(row.get(field), str) for field in ("output", "error")):
+            message = f"{key}: stored row has neither output nor error"
+            raise ValueError(message)
         identity = (*key, row["trial"])
         if identity in done:
             message = f"duplicate stored trial {identity}"
@@ -334,13 +337,23 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
 
+def _load_object(path: str) -> Payload:
+    value = json.loads(Path(path).read_text(encoding="utf-8"))
+    match value:
+        case dict():
+            return value
+        case _:
+            message = f"{path}: expected a JSON object"
+            raise ValueError(message)
+
+
 def _dispatch(args: argparse.Namespace) -> int:
     if args.command == "convert":
-        corpus = json.loads(Path(args.corpus).read_text(encoding="utf-8"))
+        corpus = _load_object(args.corpus)
         Path(args.out).write_text(json.dumps(convert(corpus), indent=2) + "\n", "utf-8")
         return 0
     if args.command == "author":
-        view = json.loads(Path(args.train_view).read_text(encoding="utf-8"))
+        view = _load_object(args.train_view)
         classes = sorted(
             {c["expected_finding"]["defect_class"] for c in view["cases"]}
             | {

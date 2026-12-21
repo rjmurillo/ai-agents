@@ -236,6 +236,7 @@ def test_repo_root_and_resolve_commit_reject_bad_input(tmp_path: Path) -> None:
         [{"number": True}],
         [{"number": -1}],
         [{"number": 1, "introduced_by": [True]}],
+        [{"number": 1, "labels": [{"name": "bug"}]}],
         [{"number": 1}, {"number": 1}],
     ],
 )
@@ -382,6 +383,15 @@ def test_patch_fingerprint_ignores_blank_context_setting(tmp_path: Path) -> None
     sha = commit(repo, {"a.py": "A = 1\n\nB = 2\n"}, "fix: change (#2)")
     before = mine.digest(mine.commit_patch(repo, sha, ["a.py"]))
     git(repo, "config", "diff.suppressBlankEmpty", "true")
+    verify_equal(mine.digest(mine.commit_patch(repo, sha, ["a.py"])), before)
+
+
+def test_patch_fingerprint_ignores_indent_heuristic_setting(tmp_path: Path) -> None:
+    repo = new_repo(tmp_path / "repo")
+    commit(repo, {"a.py": "a\n    return x\n    return x\n    }\n"}, "feat: add (#1)")
+    sha = commit(repo, {"a.py": "a\na\n    return x\n    return x\n    }\n"}, "fix: dup (#2)")
+    before = mine.digest(mine.commit_patch(repo, sha, ["a.py"]))
+    git(repo, "config", "diff.indentHeuristic", "false")
     verify_equal(mine.digest(mine.commit_patch(repo, sha, ["a.py"])), before)
 
 

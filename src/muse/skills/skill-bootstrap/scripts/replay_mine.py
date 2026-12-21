@@ -86,20 +86,15 @@ def run_git(repo: Path, *args: str) -> bootstrap_mine.GitResult:
     # A caller running in a hook can point git at a different repository.
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     env["GIT_NO_LAZY_FETCH"] = "1"
-    base = [
-        "--no-replace-objects",
-        "--literal-pathspecs",
-        "-c",
+    pins = (
         "color.ui=false",
-        "-c",
         "core.quotePath=false",
-        "-c",
         "log.showSignature=false",
-        "-c",
         "diff.context=3",
-        "-c",
         "diff.suppressBlankEmpty=false",
-    ]
+        "diff.indentHeuristic=true",
+    )
+    base = ["--no-replace-objects", "--literal-pathspecs", *(a for p in pins for a in ("-c", p))]
     if args[0] == "show":
         # Pin rendering so user diff configuration cannot change the frozen evidence.
         args = (
@@ -249,6 +244,9 @@ def load_prs(raw: JsonValue) -> dict[int, Payload]:
         require(
             all(map(positive_integer, item.get("introduced_by", ()))),
             f"{where} introduced_by needs positive PR numbers",
+        )
+        require(
+            all(isinstance(x, str) for x in item.get("labels", ())), f"{where} labels need strings"
         )
         index[item["number"]] = dict(item)
     return index

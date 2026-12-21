@@ -99,6 +99,7 @@ def _all(frozen: Payload, split: str, output: str, trials: int = 1) -> dict[str,
     [
         ("nope", "not JSON"),
         ("[]", "an object"),
+        ("[" * 200_000 + "]" * 200_000, "not JSON"),
         ('{"case_id": "X", "condition": "baseline"}', "unknown case_id"),
         ('{"case_id": "RP00", "condition": "other"}', "condition"),
         ('{"case_id": "RP00", "condition": "baseline", "trial": -1, "output": ""}', "whole number"),

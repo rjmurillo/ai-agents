@@ -139,7 +139,7 @@ def cmd_freeze(args: argparse.Namespace) -> tuple[int, Payload]:
     if replay_split.corpus_mode(len(pairs)) == "not_run":
         return 1, {
             "replay": f"NOT RUN (insufficient confirmed pairs: n={len(pairs)}, "
-            f"need {replay_split.GATED_MIN})",
+            f"need {replay_split.ADVISORY_MIN})",
             "examined": {"pairs": len(pairs)},
         }
     target = bootstrap_eval.check_out_path(Path(args.out), args.allow_in_repo)
