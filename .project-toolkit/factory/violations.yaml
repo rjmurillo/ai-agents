@@ -1,0 +1,92 @@
+# Factory violation ledger.
+#
+# A violation is a factory run that broke a checked-in rule or standing
+# ruling, or a repeated failure that needed a human to restart or correct the
+# factory. Each entry records where the rule lives, every dated occurrence
+# with its evidence, the prose that states the fix, and the executable checks
+# that enforce it.
+#
+# Closure rule: a fix that lives only in prose does not close a violation.
+# An entry can move to `closed` only when `enforcement` names at least one
+# executable check in this repository (a test, a script, a workflow, or a
+# hook), with no Markdown or other prose file in that list, and
+# `closed_by` names the PR that added it. `scripts/factory/violations_ledger.py`
+# checks these rules, and `tests/factory/test_violations_ledger.py` runs that
+# check on this file in CI.
+#
+# A recurrence after closure reopens the entry: append the occurrence and set
+# `status` back to `open`.
+schema: factory-violations/v1
+violations:
+  - id: V001
+    title: A status-only sweep settled threads with outstanding work
+    rule: .project-toolkit/factory/protocol.md#maintainer-review-before-settling
+    status: open
+    occurrences:
+      - date: "2026-12-19"
+        count: 57
+        evidence: >-
+          One settlement sweep settled 57 top-level ai-agents T3 threads
+          from 23:51:37 to 23:53:45 UTC on finished status alone. Richard
+          audited it and June ordered a retro-review.
+        refs:
+          - https://github.com/rjmurillo/ai-agents/issues/8278
+    prose_fix:
+      - .project-toolkit/factory/protocol.md
+      - .project-toolkit/factory/director.md
+    enforcement: []
+
+  - id: V002
+    title: A merge approval was routed to Richard
+    rule: .project-toolkit/factory/protocol.md#lights-out-escalation
+    status: open
+    occurrences:
+      - date: "2026-12-20"
+        count: 2
+        evidence: >-
+          The factory-as-code thread returned PR 8279 to Richard's inbox
+          for direct approval after an automatic approval review refused
+          the squash merge. After June routed the decision back, the same
+          thread asked Richard again with the harness question tool. June
+          merged PR 8279 herself at head 5c05594e4548.
+        refs:
+          - https://github.com/rjmurillo/ai-agents/pull/8279
+    prose_fix:
+      - .project-toolkit/factory/protocol.md
+      - .project-toolkit/factory/threads.md
+    enforcement: []
+
+  - id: V003
+    title: Quota and provider outages needed manual restarts
+    rule: .project-toolkit/factory/protocol.md#quota-outage-mode
+    status: open
+    occurrences:
+      - date: "2026-12-19"
+        evidence: >-
+          Richard ordered quota outage mode after a night of manual
+          restarts. Runs on the factory-as-code thread then failed with
+          "Credit balance is too low" from the CLI proxy routing fault, and
+          June nudged the thread to resume by hand.
+        refs:
+          - https://github.com/rjmurillo/ai-agents/pull/8279
+    prose_fix:
+      - .project-toolkit/factory/protocol.md
+      - .project-toolkit/factory/dispatcher/README.md
+    enforcement: []
+
+  - id: V004
+    title: Every merge to main forced active workers to integrate and verify again
+    rule: .project-toolkit/factory/threads.md#standing-rulings
+    status: open
+    occurrences:
+      - date: "2026-12-20"
+        count: 9
+        evidence: >-
+          PR 8279 merged origin/main into its branch 9 times before it
+          merged, and each refresh reran the targeted tests and the push
+          hooks. Main took 36 first-parent commits on 2026-12-20 (UTC).
+          Richard ruled the posture not token sustainable.
+        refs:
+          - https://github.com/rjmurillo/ai-agents/pull/8279
+    prose_fix: []
+    enforcement: []
