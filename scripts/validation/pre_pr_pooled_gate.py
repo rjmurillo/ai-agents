@@ -131,9 +131,9 @@ class PooledGate:
     worker had no result. The summary JSON names those gates
     (``pre_pr_jobs.PoolUse``).
 
-    ``lost`` counts the gates that a cause cost their result. A pool gives its
-    gates one shared count (``pre_pr_pool.GatePool.submit``), so only the first
-    gate of a cause prints the note for it.
+    ``count_in`` gives the gate the count of lost results that the gates of
+    one pool share (``pre_pr_pool.GatePool.submit``), so only the first gate of
+    a cause prints the note for it. A gate on its own counts for itself.
     """
 
     def __init__(
@@ -144,7 +144,7 @@ class PooledGate:
         deadline: PoolDeadline | None = None,
         stderr: Path | None = None,
     ) -> None:
-        self.lost = LostResults()
+        self._lost = LostResults()
         self._deadline = deadline or PoolDeadline()
         self._stderr = stderr
         self._future = future
@@ -152,6 +152,10 @@ class PooledGate:
         self._name = name
         self.measured_seconds: float | None = None
         self._ran_in_caller = False
+
+    def count_in(self, lost: LostResults) -> None:
+        """Count this gate's lost result in ``lost``, the count of its pool."""
+        self._lost = lost
 
     @property
     def ran_in_caller(self) -> bool:
@@ -183,7 +187,7 @@ class PooledGate:
                 # still ran would overlap the run below, with no time limit.
                 if stopped := stop_recorded(self._stderr.with_suffix(".children")):
                     note(f"{self._name}: stopped {stopped} child process(es) of the lost worker.")
-            if self.lost.first(type(lost).__name__):
+            if self._lost.first(type(lost).__name__):
                 why = f"{type(lost).__name__}: {lost}".splitlines()[0].removesuffix(": ")
                 note(
                     f"{self._name}: no result from its worker ({why}); "

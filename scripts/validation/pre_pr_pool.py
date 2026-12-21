@@ -204,7 +204,7 @@ class GatePool:
         self._submitted += 1
         self._futures.append(future)
         gate = PooledGate(future, inline, name or f"gate {index}", self._deadline, stderr)
-        gate.lost = self.lost
+        gate.count_in(self.lost)
         return gate
 
 

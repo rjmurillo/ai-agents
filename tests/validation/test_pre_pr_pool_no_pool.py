@@ -200,7 +200,7 @@ class TestPooledGateWithoutAProcess:
             future: Future[pre_pr_pool_worker.GateRun] = Future()
             future.cancel()
             gate = PooledGate(future, _inline, name)
-            gate.lost = lost
+            gate.count_in(lost)
             expect(gate() is _INLINE_VALUE, f"{name} did not run in the caller")
         lost.report()
 
