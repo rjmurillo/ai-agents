@@ -1,14 +1,14 @@
 ---
 id: ADR-122
 status: accepted
-date: 2026-11-22
+date: 2026-12-21
 decision-makers:
   - rjmurillo
 supersedes: []
 superseded-by: null
 explainer: null
 implemented: true
-review-by: 2026-12-20
+review-by: null
 ---
 
 # ADR-122: Admit the C# Parser Dependencies Without Hiding Their Coupling
@@ -25,6 +25,10 @@ A fourth 2026-11-18 amendment recorded PowerShell's subprocess parser in item 7.
 A 2026-11-20 amendment added item 10, eight change-scoped admissions for issue #7493.
 Item 10 reaches past the C# parser named in the title: it admits cohesion and coupling drops in six non-scanner files.
 The debate for item 10 appears in `.project-toolkit/critique/ADR-122-debate-log-2.md`.
+A 2026-12-21 amendment recorded the outcome of the item 10 review window and cleared the `review-by` date.
+PR #7523 merged issue #7493 on 2026-11-23, before the 2026-12-20 date, so item 10 is not reviewed again.
+The eight item 10 records are still in the code on 2026-12-21 (commit 2468595eca), and their removal is open work.
+The debate for that amendment appears in `.project-toolkit/critique/ADR-122-debate-log-6.md`.
 
 ## Context
 
@@ -161,8 +165,11 @@ Item 10 admits eight score drops in issue #7493, outside the scanner file and be
    A branch whose base predates a later change to these files matches no record and stays blocked.
    This item admits no other file, quality, or transition. A later drop needs its own decision.
    Validity: the records apply only to the #7493 pull request. Reversibility names their removal after it merges.
-   The frontmatter `review-by` date, 2026-12-20, bounds that window. If #7493 has not merged by then, item 10 is reviewed again.
-   The follow-up pull request that removes the records also removes the `review-by` field.
+   The frontmatter `review-by` date was 2026-12-20. It bounded that window: if #7493 had not merged by then, item 10 would be reviewed again.
+   Amendment 2026-12-21: PR #7523 merged #7493 on 2026-11-23, so that condition did not occur and item 10 is not reviewed again.
+   The `review-by` field is now null. The review question is answered, and a new date would set a deadline the owner did not choose.
+   The eight records remain on 2026-12-21 (commit 2468595eca) in `.qualityrc.json` (`changeAdmissions`, line 7), `src/claude/skills/code-qualities-assessment/scripts/assess.py` (`_CHANGE_ADMISSIONS`, line 145), and `scripts/ai_review_common/verdict.py` (`_CHANGE_ADMISSIONS`, line 332).
+   Removing them is open work with no date. This amendment removes no record and changes no enforcement.
 
 ## Prior Art Investigation
 

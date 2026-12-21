@@ -120,3 +120,23 @@ VERIFIED with one stated conflict. Item 5 says not to extend admission to anothe
 | D13 sets search.py cohesion to 2.0. | Quote | Read issue #7493 comment 7121992178. | VERIFIED. It names blob 9128445e2488 and the scores. |
 | All eight admissions match file content. | Behavior | Run `git hash-object` on both renewed files. | VERIFIED. Both match their pins. |
 | The assessor admits exactly eight drops. | Behavior | Run `assess.py --target . --changed-only --base origin/main --format json`. | VERIFIED. Exit zero, eight admissions, none unadmitted. |
+
+## Item 10 review-by outcome (2026-12-21, issue #7493)
+
+Evidence date: 2026-12-21. Base revision: `2468595eca` (origin/main).
+
+| Claim | Kind | Command or source | Result |
+| --- | --- | --- | --- |
+| The frontmatter `review-by` was 2026-12-20 and the check rule is zero-tolerance. | Behavior | Read `check_adr_lifecycle.py` rule `review-by-past-due`; run `uv run python scripts/validation/check_adr_lifecycle.py` before the edit. | VERIFIED. The parent measured the failure; the rule docstring names `accepted` with `review-by: null` as a clearing state. |
+| Issue #7493 is closed. | Behavior | Run `get_issue_context.py --owner rjmurillo --repo ai-agents --issue 7493 --output-format json` on 2026-12-21. | VERIFIED. `Data.state` is `CLOSED`. The script returns no close timestamp, so the 2026-11-24 close time is not re-measured here. |
+| PR #7523 merged #7493 on 2026-11-23, before 2026-12-20. | Behavior | Run `git log -1 --format='%H %cI %s' a6ccc9e6ff`; `git branch -r --contains a6ccc9e6ff`. | VERIFIED. Commit `a6ccc9e6ff` is dated 2026-11-23T23:14:43-08:00, subject ends `(#7523)`, and is contained in `origin/main`. |
+| The merge commit body closes #7493. | Quote | Run `git log -1 --format=%B a6ccc9e6ff` and search for `7493`. | VERIFIED. Line 21 of the body reads `Closes #7493`. |
+| The eight item 10 records are still in `.qualityrc.json`. | Count | Parse `.qualityrc.json`; count `changeAdmissions`. | VERIFIED. 8 records, all issue 7493, key at line 7, on 2026-12-21 at `2468595eca`. |
+| The records are still in the scanner at `assess.py` line 145. | Path | Read `src/claude/skills/code-qualities-assessment/scripts/assess.py` line 145. | VERIFIED. The line reads `_CHANGE_ADMISSIONS = tuple(`. |
+| The records are still in the review adapter at `verdict.py` line 332. | Path | Read `scripts/ai_review_common/verdict.py` line 332. | VERIFIED. The line reads `_CHANGE_ADMISSIONS: tuple[dict[str, object], ...] = tuple(`. |
+| No other hand-written source holds the record literals. | Absence | Run `git grep -l -i 'changeAdmissions\|change_admission\|7477415f3dd7' -- . ':!.project-toolkit' ':!docs'` on 2026-12-21; the refuting seat then searched the whole tree including `docs/` and `.project-toolkit/` for blob prefixes. | VERIFIED for the scope searched. Record literals sit in `.qualityrc.json`, `scripts/ai_review_common/verdict.py:332`, and `src/claude/skills/code-qualities-assessment/scripts/assess.py:145`. The same text is in the generated copies `src/claude/lib/ai_review_common/verdict.py:332` (compiled from `scripts/<pkg>/*.py` per `build/scripts/lib_mirror.py:16`) and the copies under `src/codex`, `src/copilot-cli`, `src/cursor`, `src/hermes`, and `src/muse`. Tests that name the symbol hold no record literals: `tests/skills/code-qualities-assessment/test_change_admission.py`, `tests/skills/code-qualities-assessment/test_change_admission_blobs.py`, `tests/test_verdict.py`, `tests/test_verdict_change_admission.py`. `src/muse` is tracked and is not ignored; its generated status is inferred, not confirmed. |
+| The amendment removes no record and changes no enforcement. | Behavior | Run `git diff --stat origin/main` after the edit and before commit. | VERIFIED at commit time: the diff touches only ADR-122, its ledger, debate log 6, and the regenerated index files; no `.qualityrc.json`, `assess.py`, or `verdict.py` hunk. See the commit diff. |
+
+## Item 10 amendment self-consistency (2026-12-21)
+
+VERIFIED by the authoring agent. Item 10 now says the `review-by` date bounded the window and that it is null. Status, item 10, and Reversibility agree: the records stay until a separate removal pull request. Item 10 no longer promises that the removal pull request removes the `review-by` field. Reversibility (the follow-up removal at the end of the ADR) is unchanged and does not mention `review-by`.
