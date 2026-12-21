@@ -63,14 +63,18 @@ def _text(value: Any) -> str:
     return "" if value is None else str(value)
 
 
-def _load_decisions(base: Path, name: Any) -> list[dict[str, str]]:
+def _load_decisions(base: Path, name: Any, *, strict: bool = False) -> list[dict[str, str]]:
     """Load skill-bootstrap's `bootstrap_adr.py scan` output: an object with a `candidates` list."""
     data = _read_json(base, name, "adr_drift decisions")
     items = data.get("candidates") if isinstance(data, dict) else None
     if not isinstance(items, list):
         raise AdrInputError(f"adr_drift decisions {name} has no `candidates` list")
+    objects = _dicts(items)
+    if strict and len(objects) != len(items):
+        message = f"adr_drift decisions {name} has a non-object candidate"
+        raise AdrInputError(message)
     candidates = []
-    for item in _dicts(items):
+    for item in objects:
         raw = item.get("source")
         source: Mapping[str, Any] = raw if isinstance(raw, dict) else {}
         candidates.append(
@@ -103,8 +107,29 @@ def _load_repo(base: Path, entry: Mapping[str, Any]) -> dict[str, Any]:
         "read_errors": _dicts(scan.get("read_errors")),
         "rejected": _dicts(locate.get("rejected")) if isinstance(locate, dict) else [],
     }
-    if entry.get("decisions") is not None:
-        repo["decisions"] = _load_decisions(base, entry["decisions"])
+    path = entry.get("decisions")
+    match entry.get("decisions_status"):
+        case None if "decisions_status" not in entry:
+            if path is not None:
+                repo["decisions"] = _load_decisions(base, path)
+        case "available":
+            repo["decisions_status"] = "available"
+            repo["decisions"] = _load_decisions(base, path, strict=True)
+        case "unavailable":
+            reason = entry.get("decisions_reason")
+            if not (isinstance(reason, str) and reason.strip() and path is None):
+                message = (
+                    "adr_drift unavailable decisions scan needs a decisions_reason and no file"
+                )
+                raise AdrInputError(message)
+            # A subprocess diagnostic can contain a surrogateescaped filename.
+            repo["decisions_reason"] = (
+                reason.strip().encode("utf-8", errors="backslashreplace").decode()
+            )
+            repo["decisions_status"] = "unavailable"
+        case _:
+            message = "adr_drift decisions_status must be available or unavailable"
+            raise AdrInputError(message)
     return repo
 
 
@@ -179,11 +204,17 @@ def _decision_source(row: Mapping[str, Any]) -> str:
 
 
 def _decision_table(esc: Escape, repo: Mapping[str, Any]) -> str:
+    status = repo.get("decisions_status")
+    if status == "unavailable":
+        message = f"Undocumented decisions: UNAVAILABLE ({repo['decisions_reason']})"
+        return f'<p class="empty">{esc(message)}</p>'
     rows = [
         [row["title"], Code(row["id"]), Code(_decision_source(row)), row["url"], row["reason"]]
         for row in _dicts(repo.get("decisions"))
     ]
     if not rows:
+        if status == "available":
+            return '<p class="empty">Undocumented decisions: no candidates</p>'
         return ""
     headers = ["Title", "Candidate", "Source", "Source URL", "Reason"]
     title = f"Candidate undocumented decisions for {repo.get('repo', '')}"
