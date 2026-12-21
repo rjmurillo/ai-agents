@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import copy
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -12,6 +11,11 @@ from tests.factory.factory_helpers import check_equal, check_in, check_true
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from scripts.factory.loop_core import Json, JsonObject
+
+SCHEMA: Json = ledger_mod.load(ledger_mod.SCHEMA_PATH)
+PR = "https://github.com/o/r/pull/7"
 
 
 def _repo(tmp_path: Path) -> Path:
@@ -24,35 +28,47 @@ def _repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def _ledger(**changes: Any) -> dict[str, Any]:
-    entry: dict[str, Any] = {
+def _occurrence(**changes: Json) -> JsonObject:
+    base: JsonObject = {
+        "date": "2026-12-19",
+        "count": 2,
+        "evidence": "Two runs broke it.",
+        "refs": ["https://example.test/1"],
+    }
+    return base | changes
+
+
+def _entry(**changes: Json) -> JsonObject:
+    base: JsonObject = {
         "id": "V001",
         "title": "A rule broke twice",
         "rule": "rules.md#lights-out-escalation",
         "status": "open",
-        "occurrences": [
-            {
-                "date": "2026-12-19",
-                "count": 2,
-                "evidence": "Two runs broke it.",
-                "refs": ["https://example.test/1"],
-            },
-        ],
+        "occurrences": [_occurrence()],
         "prose_fix": ["notes.md"],
         "enforcement": [],
     }
-    entry.update(changes)
-    return {"schema": ledger_mod.SCHEMA, "violations": [entry]}
+    return base | changes
 
 
-def _closed(
-    enforcement: list[str], closed_by: object = "https://github.com/o/r/pull/7"
-) -> dict[str, Any]:
-    return _ledger(status="closed", enforcement=enforcement, closed_by=closed_by)
+def _ledger(*entries: JsonObject) -> JsonObject:
+    return {"schema": "factory-violations/v1", "violations": list(entries) or [_entry()]}
+
+
+def _errors(tmp_path: Path, *entries: JsonObject) -> list[str]:
+    return ledger_mod.validate(_ledger(*entries), SCHEMA, _repo(tmp_path))
+
+
+def _closed(enforcement: list[Json], closed_by: Json = PR) -> JsonObject:
+    return _entry(status="closed", enforcement=enforcement, closed_by=closed_by)
+
+
+def _reports(errors: list[str], needle: str) -> bool:
+    return any(needle in message for message in errors)
 
 
 def test_checked_in_ledger_is_valid() -> None:
-    errors = ledger_mod.validate(ledger_mod.load(ledger_mod.DEFAULT_LEDGER))
+    errors = ledger_mod.validate(ledger_mod.load(ledger_mod.DEFAULT_LEDGER), SCHEMA)
     check_equal(errors, [], "errors in the checked-in ledger")
 
 
@@ -62,111 +78,129 @@ def test_checked_in_ledger_main_exits_zero(capsys: pytest.CaptureFixture[str]) -
 
 
 def test_open_entry_with_prose_fix_is_valid(tmp_path: Path) -> None:
-    check_equal(ledger_mod.validate(_ledger(), _repo(tmp_path)), [], "errors")
+    check_equal(_errors(tmp_path), [], "errors")
 
 
-@pytest.mark.parametrize("enforcement", [["check.py"], [".github/workflows/gate.yml"]])
-def test_closed_entry_with_executable_check_is_valid(
-    tmp_path: Path, enforcement: list[str]
-) -> None:
-    check_equal(ledger_mod.validate(_closed(enforcement), _repo(tmp_path)), [], "errors")
+@pytest.mark.parametrize("enforcement", ["check.py", ".github/workflows/gate.yml"])
+def test_closed_entry_with_executable_check_is_valid(tmp_path: Path, enforcement: str) -> None:
+    check_equal(_errors(tmp_path, _closed([enforcement])), [], "errors")
 
 
 def test_prose_only_fix_cannot_close(tmp_path: Path) -> None:
-    errors = ledger_mod.validate(_closed([]), _repo(tmp_path))
-    check_true(
-        "an empty enforcement list is refused",
-        holds=any("needs at least one executable check" in e for e in errors),
-    )
+    errors = _errors(tmp_path, _closed([]))
+    check_true("an empty enforcement list is refused", holds=_reports(errors, "enforcement"))
 
 
 @pytest.mark.parametrize("prose", ["notes.md", "data.yaml"])
 def test_prose_or_data_path_is_not_enforcement(tmp_path: Path, prose: str) -> None:
-    errors = ledger_mod.validate(_closed(["check.py", prose]), _repo(tmp_path))
-    check_true(
-        f"{prose} is refused as enforcement", holds=any("prose or data" in e for e in errors)
+    errors = _errors(tmp_path, _closed(["check.py", prose]))
+    check_equal(
+        errors,
+        [f"V001: enforcement path {prose} is prose or data, not an executable check"],
+        "errors",
     )
 
 
-@pytest.mark.parametrize("closed_by", [None, "", "PR 7", "https://github.com/o/r/issues/7"])
-def test_closed_entry_needs_pr_url(tmp_path: Path, closed_by: object) -> None:
-    errors = ledger_mod.validate(_closed(["check.py"], closed_by), _repo(tmp_path))
+@pytest.mark.parametrize("closed_by", ["", "PR 7", "https://github.com/o/r/issues/7"])
+def test_closed_entry_needs_pr_url(tmp_path: Path, closed_by: str) -> None:
+    errors = _errors(tmp_path, _closed(["check.py"], closed_by))
+    check_true("closed_by must be a PR URL", holds=_reports(errors, "closed_by"))
+
+
+def test_closed_entry_without_closed_by_is_refused(tmp_path: Path) -> None:
+    errors = _errors(tmp_path, _entry(status="closed", enforcement=["check.py"]))
     check_true(
-        "closed_by must be a PR URL", holds=any("closed_by set to the PR URL" in e for e in errors)
+        "missing closed_by is refused", holds=_reports(errors, "'closed_by' is a required property")
     )
 
 
 def test_open_entry_must_not_carry_closed_by(tmp_path: Path) -> None:
-    errors = ledger_mod.validate(
-        _ledger(closed_by="https://github.com/o/r/pull/7"), _repo(tmp_path)
-    )
-    check_true(
-        "open entry with closed_by is refused",
-        holds=any("must not carry closed_by" in e for e in errors),
-    )
+    errors = _errors(tmp_path, _entry(closed_by=PR))
+    check_true("open entry with closed_by is refused", holds=_reports(errors, "violations/0"))
 
 
-def test_missing_enforcement_path_is_refused(tmp_path: Path) -> None:
-    errors = ledger_mod.validate(_closed(["gone.py"]), _repo(tmp_path))
-    check_true(
-        "a missing check file is refused", holds=any("gone.py does not exist" in e for e in errors)
+def test_missing_paths_are_refused(tmp_path: Path) -> None:
+    errors = _errors(tmp_path, _closed(["gone.py"]), _entry(id="V002", prose_fix=["gone.md"]))
+    check_equal(
+        errors, ["V001: path gone.py does not exist", "V002: path gone.md does not exist"], "errors"
     )
 
 
 @pytest.mark.parametrize(
     ("rule", "needle"),
     [
-        ("missing.md", "does not exist"),
+        ("missing.md", "rule file missing.md does not exist"),
         ("rules.md#no-such-heading", "is not a heading"),
-        ("", "must name"),
+        ("", "does not match"),
     ],
 )
 def test_rule_must_resolve(tmp_path: Path, rule: str, needle: str) -> None:
-    errors = ledger_mod.validate(_ledger(rule=rule), _repo(tmp_path))
-    check_true(f"rule {rule!r} is refused", holds=any(needle in e for e in errors))
+    check_true(
+        f"rule {rule!r} is refused", holds=_reports(_errors(tmp_path, _entry(rule=rule)), needle)
+    )
 
 
 @pytest.mark.parametrize(
     ("field", "value", "needle"),
     [
-        ("date", "Dec 19", "ISO date"),
-        ("count", 0, "positive integer"),
-        ("count", True, "positive integer"),
-        ("evidence", " ", "evidence must be"),
-        ("refs", [], "refs must list"),
+        ("date", "Dec 19", "does not match"),
+        ("date", "2026-02-30", "is not a calendar date"),
+        ("count", 0, "less than the minimum"),
+        ("count", True, "is not of type 'integer'"),
+        ("evidence", " ", "does not match"),
+        ("refs", [], "should be non-empty"),
     ],
 )
-def test_bad_occurrence_is_refused(tmp_path: Path, field: str, value: object, needle: str) -> None:
-    ledger = _ledger()
-    ledger["violations"][0]["occurrences"][0][field] = value
-    errors = ledger_mod.validate(ledger, _repo(tmp_path))
-    check_true(f"{field}={value!r} is refused", holds=any(needle in e for e in errors))
-
-
-def test_empty_occurrences_and_bad_status_and_id(tmp_path: Path) -> None:
-    errors = ledger_mod.validate(_ledger(occurrences=[], status="fixed", id="7"), _repo(tmp_path))
-    for needle in ("occurrences must be", "status must be", "id must match"):
-        check_true(f"{needle} reported", holds=any(needle in e for e in errors))
-
-
-def test_duplicate_id_is_refused(tmp_path: Path) -> None:
-    ledger = _ledger()
-    ledger["violations"].append(copy.deepcopy(ledger["violations"][0]))
-    errors = ledger_mod.validate(ledger, _repo(tmp_path))
-    check_true("duplicate id reported", holds=any("duplicate id" in e for e in errors))
+def test_bad_occurrence_is_refused(tmp_path: Path, field: str, value: Json, needle: str) -> None:
+    entry = _entry(occurrences=[_occurrence(**{field: value})])
+    check_true(f"{field}={value!r} is refused", holds=_reports(_errors(tmp_path, entry), needle))
 
 
 @pytest.mark.parametrize(
-    ("ledger", "needle"),
+    ("changes", "needle"),
     [
-        ([], "top level"),
-        ({"schema": "x", "violations": []}, "schema must be"),
-        ({"schema": ledger_mod.SCHEMA}, "must be a list"),
+        ({"occurrences": []}, "should be non-empty"),
+        ({"status": "fixed"}, "is not one of"),
+        ({"id": "7"}, "does not match"),
+        ({"extra": 1}, "Additional properties"),
     ],
 )
-def test_bad_top_level_is_refused(ledger: object, needle: str) -> None:
-    errors = ledger_mod.validate(ledger)
-    check_true(f"{needle} reported", holds=any(needle in e for e in errors))
+def test_bad_entry_fields_are_refused(tmp_path: Path, changes: JsonObject, needle: str) -> None:
+    check_true(
+        f"{changes} is refused", holds=_reports(_errors(tmp_path, _entry(**changes)), needle)
+    )
+
+
+def test_duplicate_id_is_refused(tmp_path: Path) -> None:
+    check_equal(_errors(tmp_path, _entry(), _entry()), ["V001: duplicate id"], "errors")
+
+
+@pytest.mark.parametrize(
+    ("document", "needle"),
+    [
+        ([], "is not of type 'object'"),
+        ({"schema": "x", "violations": []}, "was expected"),
+        ({"schema": "factory-violations/v1"}, "'violations' is a required property"),
+    ],
+)
+def test_bad_top_level_is_refused(document: Json, needle: str) -> None:
+    check_true(f"{needle} reported", holds=_reports(ledger_mod.validate(document, SCHEMA), needle))
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("tests/factory/test_x.py", True),
+        ("scripts/x.ps1", True),
+        ("lefthook.yml", True),
+        (".github/workflows/x.yml", True),
+        ("config/x.yaml", False),
+        ("docs/x.md", False),
+        ("data.json", False),
+    ],
+)
+def test_is_executable(path: str, *, expected: bool) -> None:
+    check_equal(ledger_mod.is_executable(path), expected, path)
 
 
 def test_main_exit_codes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -178,11 +212,10 @@ def test_main_exit_codes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     broken = tmp_path / "broken.yaml"
     broken.write_text("violations: [\n", encoding="utf-8")
     check_equal(
-        ledger_mod.main(["--ledger", str(broken)]), ledger_mod.EXIT_CONFIG, "unparsable ledger exit"
+        ledger_mod.main(["--ledger", str(broken)]), ledger_mod.EXIT_CONFIG, "unparsable exit"
     )
+    missing = str(tmp_path / "none.yaml")
     check_equal(
-        ledger_mod.main(["--ledger", str(tmp_path / "none.yaml")]),
-        ledger_mod.EXIT_CONFIG,
-        "missing ledger exit",
+        ledger_mod.main(["--ledger", missing]), ledger_mod.EXIT_CONFIG, "missing ledger exit"
     )
     check_in("ERROR:", capsys.readouterr().err, "error output")

@@ -10,9 +10,9 @@
 # An entry can move to `closed` only when `enforcement` names at least one
 # executable check in this repository (a test, a script, a workflow, or a
 # hook), with no Markdown or other prose file in that list, and
-# `closed_by` names the PR that added it. `scripts/factory/violations_ledger.py`
-# checks these rules, and `tests/factory/test_violations_ledger.py` runs that
-# check on this file in CI.
+# `closed_by` names the PR that added it. `violations.schema.json` and
+# `scripts/factory/violations_ledger.py` check these rules, and
+# `tests/factory/test_violations_ledger.py` runs that check on this file in CI.
 #
 # A recurrence after closure reopens the entry: append the occurrence and set
 # `status` back to `open`.
