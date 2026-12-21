@@ -44,6 +44,17 @@ _STATE = 0
 _START_TIME = 19
 _ZOMBIE = "Z"
 _PROC = Path("/proc")
+#: In the directory of a thread (:func:`task_dir`), the file that lists its children.
+CHILDREN = "children"
+
+
+def task_dir(pid: int) -> Path:
+    """Where ``/proc`` lists the threads of ``pid``, one directory for each.
+
+    Returns:
+        The path; it exists only while ``pid`` runs on a host with ``/proc``.
+    """
+    return _PROC / str(pid) / "task"
 
 
 def start_time(pid: int) -> str | None:
@@ -74,7 +85,7 @@ def can_track() -> bool:
     """
     pid = os.getpid()
     try:
-        (_PROC / str(pid) / "task" / str(threading.get_native_id()) / "children").read_bytes()
+        (task_dir(pid) / str(threading.get_native_id()) / CHILDREN).read_bytes()
     except OSError:
         return False
     return start_time(pid) is not None

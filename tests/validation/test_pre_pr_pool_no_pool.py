@@ -15,6 +15,7 @@ Coverage:
 - edge: ``--jobs 1`` opens no pool, prints nothing, and never computes worker
   state; a platform that cannot start workers opens no pool and says so, and
   so does one where ``/proc`` gives no start time or no child list; the
+  worker reads its children under the path that check reads; the
   inline run time is recorded when the inline gate raises; gates that one
   cause cost their result share one note for it and one count.
 """
@@ -32,7 +33,12 @@ from typing import TYPE_CHECKING, Never
 
 import pytest
 
-from scripts.validation import pre_pr_pool, pre_pr_pool_children, pre_pr_pool_worker
+from scripts.validation import (
+    pre_pr_pool,
+    pre_pr_pool_children,
+    pre_pr_pool_stop,
+    pre_pr_pool_worker,
+)
 from scripts.validation.pre_pr_pooled_gate import LostResults, PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
@@ -117,6 +123,19 @@ class TestNoPool:
 
         expect(pre_pr_pool_children.start_time(os.getpid()) == "1", "the stand-in has a start time")
         expect(not pre_pr_pool_children.can_track(), "can_track() with no child list")
+
+    @staticmethod
+    def test_the_worker_reads_its_children_where_can_track_looks(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        # One owner of the path: a stand-in /proc moves the reader and the check together.
+        for thread, children in (("7", "41 42\n"), ("8", "43"), ("9", "")):
+            task = tmp_path / str(os.getpid()) / "task" / thread
+            task.mkdir(parents=True)
+            (task / "children").write_text(children, encoding="utf-8")
+        monkeypatch.setattr(pre_pr_pool_children, "_PROC", tmp_path)
+
+        expect_equal(sorted(pre_pr_pool_stop.child_pids()), [41, 42, 43])
 
     @staticmethod
     @pytest.mark.skipif(not Path("/proc/self/stat").exists(), reason="requires /proc")

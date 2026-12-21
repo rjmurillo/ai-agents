@@ -22,7 +22,7 @@ the slot wait.
 
 The cost: a run with workers that needs more than ``POOL_SECONDS`` fails with a
 timeout row, and a run without workers has no such limit. The measured times of
-both are in ``.project-toolkit/metrics/gate-latency-w8.md``.
+both are in ``.project-toolkit/metrics/gate-latency-w8-proofs.md``.
 """
 
 from __future__ import annotations

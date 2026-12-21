@@ -90,10 +90,10 @@ def child_pids() -> list[int]:
     """
     found: list[int] = []
     with contextlib.suppress(OSError):
-        for task in Path(f"/proc/{os.getpid()}/task").iterdir():
+        for task in pre_pr_pool_children.task_dir(os.getpid()).iterdir():
             # A thread can exit between listing its directory and reading it.
             with contextlib.suppress(OSError, ValueError):
-                children = (task / "children").read_text(encoding="utf-8")
+                children = (task / pre_pr_pool_children.CHILDREN).read_text(encoding="utf-8")
                 found.extend(int(pid) for pid in children.split())
     return found
 

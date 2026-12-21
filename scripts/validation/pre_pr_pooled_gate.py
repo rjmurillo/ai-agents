@@ -83,7 +83,8 @@ class LostResults:
 
     A broken pool loses every gate it still holds, for one cause. The first
     gate of a cause gets the full note; :meth:`report` then gives the count,
-    so the cause is on standard error once and not once for each gate.
+    so the cause is on standard error once and not once for each gate. A
+    cause is an error type with the first line of its message.
     """
 
     def __init__(self) -> None:
@@ -187,8 +188,10 @@ class PooledGate:
                 # still ran would overlap the run below, with no time limit.
                 if stopped := stop_recorded(self._stderr.with_suffix(".children")):
                     note(f"{self._name}: stopped {stopped} child process(es) of the lost worker.")
-            if self._lost.first(type(lost).__name__):
-                why = f"{type(lost).__name__}: {lost}".splitlines()[0].removesuffix(": ")
+            # The cause is the type and the first line of the message: two
+            # errors of one type with two messages are two causes.
+            why = f"{type(lost).__name__}: {lost}".splitlines()[0].removesuffix(": ")
+            if self._lost.first(why):
                 note(
                     f"{self._name}: no result from its worker ({why}); "
                     "running the gate in this process."

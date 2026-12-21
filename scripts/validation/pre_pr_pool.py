@@ -291,10 +291,10 @@ def open_gate_pool(
             return
         pool = GatePool(executor, registry, repo_root, args, Path(directory))
         pool.count_from(began)
+        stack.callback(pool.lost.report)  # The counts print when ``close`` raises too.
         raised = True
         try:
             yield pool
             raised = False
         finally:
             pool.close(abort=raised)
-            pool.lost.report()
