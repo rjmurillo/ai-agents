@@ -1,0 +1,24 @@
+{
+  "id": "pr-7887",
+  "kind": "finish",
+  "pr": 7887,
+  "title": "feat(skills): gate skill listing chars per tree and report host fit",
+  "group": "bad input",
+  "defect": "A budget file that is not UTF-8 ends in a traceback instead of the config exit code.",
+  "base": "8aa56df21ef5bcbf4c3e879ab9682c489b45d588",
+  "draft": "060949a6ff752a4179040d054de280e6e8c12b79",
+  "fix": "7940c9ae93234686221c135cae962483315229e0",
+  "tests": [
+    "tests/test_skill_description_budget.py"
+  ],
+  "also": [
+    "tests/test_skill_description_budget_listing.py"
+  ],
+  "hidden": [
+    "tests.test_skill_description_budget::test_budget_file_invalid_utf8_is_config_error"
+  ],
+  "ignore": [],
+  "guard": 58,
+  "relax": [],
+  "ships": false
+}

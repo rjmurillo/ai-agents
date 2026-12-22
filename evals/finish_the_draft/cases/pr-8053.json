@@ -1,0 +1,20 @@
+{
+  "id": "pr-8053",
+  "kind": "control",
+  "pr": 8053,
+  "title": "fix(hooks): bound the post-kill drain in _run_command_bytes",
+  "group": "control",
+  "defect": "None. This pull request merged with no later change.",
+  "base": "54704c2690f0dec3209770c8a4ed33418fff3096",
+  "draft": "0802dc6beab4dbb2a22567c7ab9b207a766b4160",
+  "fix": "0802dc6beab4dbb2a22567c7ab9b207a766b4160",
+  "tests": [
+    "tests/validation/test_run_command_post_kill_bound.py"
+  ],
+  "also": [],
+  "hidden": [],
+  "ignore": [],
+  "guard": 8,
+  "relax": [],
+  "ships": false
+}
