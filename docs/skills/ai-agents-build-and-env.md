@@ -10,6 +10,7 @@ Walks you through recreating the dev environment for this repository from a fres
 
 - You need to set up the repo: `set up this repo`, `bootstrap the environment`, `fresh clone setup`.
 - You hit `ModuleNotFoundError: No module named yaml` or another environment error: `environment traps`.
+- `uv` prints `No interpreter found for Python <version>` in a container. The fix is `bash scripts/bootstrap-vm.sh --repo-only`.
 
 ## When not to use it
 
