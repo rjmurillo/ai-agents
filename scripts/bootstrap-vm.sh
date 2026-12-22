@@ -69,8 +69,8 @@ install_gate_deps() {
     local dir
     for dir in . scripts/ci/anti_slop_ts; do
         [[ -f "$dir/package-lock.json" ]] || continue
-        # npm ci always rebuilds, so skip an install newer than its lockfile.
-        if [[ "$dir/node_modules/.package-lock.json" -nt "$dir/package-lock.json" ]]; then
+        # npm ci always rebuilds. Skip a newer install, if npm ls finds the tools.
+        if [[ "$dir/node_modules/.package-lock.json" -nt "$dir/package-lock.json" ]] && npm ls --prefix "$dir" --include=dev &>/dev/null; then
             echo "$dir/node_modules is current; skipping"
             continue
         fi

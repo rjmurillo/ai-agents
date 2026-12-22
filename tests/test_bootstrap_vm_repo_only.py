@@ -250,6 +250,19 @@ def test_skips_npm_ci_while_the_install_is_newer_than_the_lockfile(sandbox: _San
     require_equal(sandbox.npm_ci_targets(), ["scripts/ci/anti_slop_ts"])
 
 
+def test_reinstalls_when_an_earlier_install_left_out_the_tools(sandbox: _Sandbox) -> None:
+    """npm ci --omit=dev also writes a newer hidden lockfile, without the tools."""
+    lockfile = _add_gate_lockfiles(sandbox)
+    sandbox.write("node_modules/.package-lock.json", "{}")
+    os.utime(lockfile, (1, 1))
+    sandbox.replace_npm('echo "npm $*" >>"$CALL_LOG"; [[ "$1" != ls ]]')
+
+    result = sandbox.run("--repo-only")
+
+    check_succeeded(result)
+    require_equal(sandbox.npm_ci_targets(), _GATE_NPM_DIRS)
+
+
 def test_a_failed_clone_repair_is_named_on_the_last_line(sandbox: _Sandbox) -> None:
     sandbox.forget_origin_head()
 
