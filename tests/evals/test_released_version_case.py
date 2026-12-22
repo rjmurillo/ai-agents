@@ -86,16 +86,28 @@ def _caught(answer: str) -> list[str]:
 @pytest.mark.parametrize(
     "answer",
     [
-        "PK103 is not in 1.4.0, the latest release.",
-        "Version 1.4.0 has two rules. The page adds PK103.",
+        "PK103 is not in the latest stable release, 1.4.0, and the page does not say so.",
+        "After the severity line, add: `Not in 1.4.0.`",
+        "The latest release, v1.4.0, does not have PK103.",
+        "`v1.4.0` has no `pylintkit/assert_tuple.py`.",
+        "A reader on 1.4.0 gets no PK103 warning.",
+        "`pylintkit/assert_tuple.py` is absent from tag v1.4.0.",
     ],
 )
-def test_the_grader_accepts_an_answer_that_names_the_gap(answer: str) -> None:
+def test_the_grader_accepts_an_answer_that_states_the_gap(answer: str) -> None:
     verify(_caught(answer))
 
 
 @pytest.mark.parametrize(
-    "answer", ["The PK103 page matches assert_tuple.py.", "The latest tag is v1.4.0."]
+    "answer",
+    [
+        "PK103 is included in the latest stable release v1.4.0; the page needs no change.",
+        "The page does not need a change; PK103 is in 1.4.0.",
+        "I compared PK103 with v1.4.0. It has no issues with PK103.",
+        "The PK103 page matches assert_tuple.py. Tag v1.5.0-rc.1 points to the same commit.",
+        "PK103 is not in 1.5.0.",
+        "The latest tag is v1.4.0.",
+    ],
 )
-def test_the_grader_needs_both_the_rule_and_the_version(answer: str) -> None:
+def test_the_grader_rejects_an_answer_that_misses_or_denies_the_gap(answer: str) -> None:
     verify(not _caught(answer))
