@@ -46,11 +46,12 @@ while [[ $# -gt 0 ]]; do [[ "$1" == -o ]] && out="$2"; shift; done
 cat >"$out" <<'EOF'
 echo "installer no_modify_path=${UV_NO_MODIFY_PATH:-}" >>"$CALL_LOG"
 echo "installer tokens=${GH_TOKEN:-}${GITHUB_TOKEN:-}" >>"$CALL_LOG"
-cp "$NEW_UV" "$HOME/.local/bin/uv"
+dir="${UV_INSTALL_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}"
+mkdir -p "$dir" && cp "$NEW_UV" "$dir/uv"
 EOF
 """
 _SYSTEM_TOOLS = ["bash", "cat", "cp", "dirname", "env", "git", "grep", "mktemp"]
-_SYSTEM_TOOLS += ["sh", "timeout", "tr"]
+_SYSTEM_TOOLS += ["mkdir", "sh", "timeout", "tr"]
 _ORIGIN_HEAD = "refs/remotes/origin/HEAD"
 _CONFIG_ERROR = 2
 _CREDENTIALS = {"GH_TOKEN": "x", "GITHUB_TOKEN": "x"}
@@ -93,6 +94,9 @@ class _Sandbox:
 
     def forget_origin_head(self) -> None:
         self._git("symbolic-ref", "--delete", _ORIGIN_HEAD)
+
+    def set_local_hooks_path(self, path: str) -> None:
+        self._git("config", "core.hooksPath", path)
 
     def run(self, *args: str, **extra_env: str) -> Completed:
         return run_tool(
@@ -183,6 +187,14 @@ def test_replaces_a_uv_that_does_not_know_the_pin(sandbox: _Sandbox) -> None:
     require("uv-old sync --frozen --extra dev" not in calls)
 
 
+def test_installs_uv_where_the_script_looks_for_it(sandbox: _Sandbox, tmp_path: Path) -> None:
+    """The installer follows XDG_BIN_HOME, which need not be on PATH."""
+    result = sandbox.run("--repo-only", XDG_BIN_HOME=str(tmp_path / "elsewhere"))
+
+    check_succeeded(result)
+    require("uv-new sync --frozen --extra dev" in sandbox.calls())
+
+
 def test_keeps_a_uv_that_knows_the_pin(sandbox: _Sandbox) -> None:
     sandbox.install_current_uv()
 
@@ -219,7 +231,10 @@ def test_installs_the_locked_gate_dependencies(sandbox: _Sandbox) -> None:
     check_succeeded(result)
     require("uv-new sync --frozen --project scripts/ci/anti_slop_rules" in sandbox.calls())
     require_equal(sandbox.npm_ci_targets(), _GATE_NPM_DIRS)
-    require(all("--ignore-scripts" in c for c in sandbox.calls() if c.startswith("npm ci")))
+    npm_calls = [call for call in sandbox.calls() if call.startswith("npm ci")]
+    require(all("--ignore-scripts" in call for call in npm_calls))
+    # The gate tools are devDependencies, which NODE_ENV=production leaves out.
+    require(all("--include=dev" in call for call in npm_calls))
 
 
 def test_skips_npm_ci_while_the_install_is_newer_than_the_lockfile(sandbox: _Sandbox) -> None:
@@ -309,17 +324,38 @@ def test_hides_github_tokens_from_the_installer(sandbox: _Sandbox) -> None:
     require("installer tokens=" in sandbox.calls())
 
 
-def test_keeps_a_global_hooks_path(sandbox: _Sandbox) -> None:
-    """Lefthook's --reset-hooks-path unsets it for every repository."""
-    config = "[core]\n\thooksPath = /shared/hooks\n"
-    sandbox.write_home(".gitconfig", config)
+_SHARED_HOOKS = "[core]\n\thooksPath = /shared/hooks\n"
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {".gitconfig": _SHARED_HOOKS},
+        {".gitconfig": "[include]\n\tpath = extra\n", "extra": _SHARED_HOOKS},
+    ],
+    ids=["direct", "included"],
+)
+def test_keeps_a_shared_hooks_path(sandbox: _Sandbox, files: dict[str, str]) -> None:
+    """Lefthook would overwrite hooks that every repository uses."""
+    for name, text in files.items():
+        sandbox.write_home(name, text)
 
     result = sandbox.run("--repo-only")
 
     check_succeeded(result)
-    require("global core.hooksPath is set" in result.stderr)
+    require("INCOMPLETE: git-hooks" in result.stdout)
     require(not any("lefthook install" in call for call in sandbox.calls()))
-    require_equal(sandbox.home_file(".gitconfig"), config)
+    require_equal(sandbox.home_file(".gitconfig"), files[".gitconfig"])
+
+
+def test_resets_a_hooks_path_set_in_this_checkout(sandbox: _Sandbox) -> None:
+    """An old clone's own setting is this checkout's to replace."""
+    sandbox.set_local_hooks_path(".githooks")
+
+    result = sandbox.run("--repo-only")
+
+    check_succeeded(result)
+    require("uv-new run --frozen lefthook install --reset-hooks-path" in sandbox.calls())
 
 
 def test_missing_lockfile_is_a_config_error(sandbox: _Sandbox) -> None:

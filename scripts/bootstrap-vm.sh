@@ -36,7 +36,8 @@ install_uv() {
     local installer
     installer="$(mktemp)"
     curl "${CURL_RETRY_OPTS[@]}" -LsSf https://astral.sh/uv/install.sh -o "$installer"
-    sh "$installer"
+    # Pin the target: the installer would follow XDG_BIN_HOME, off our PATH.
+    UV_INSTALL_DIR="$HOME/.local/bin" sh "$installer"
     rm -f "$installer"
 }
 
@@ -76,7 +77,7 @@ install_gate_deps() {
             warn_incomplete "npm:$dir" "npm not found; pre_pr.py gates that need $dir/node_modules will fail"
             continue
         fi
-        timeout "$GATE_DEPS_TIMEOUT" npm ci --prefix "$dir" --ignore-scripts --no-audit --no-fund \
+        timeout "$GATE_DEPS_TIMEOUT" npm ci --prefix "$dir" --include=dev --ignore-scripts --no-audit --no-fund \
             || warn_incomplete "npm:$dir" "npm ci in $dir failed or passed ${GATE_DEPS_TIMEOUT}s; pre_pr.py gates that need its packages will fail"
     done
 }
@@ -312,9 +313,9 @@ if [[ -f "uv.lock" ]]; then
     uv sync --frozen --extra dev
     echo "✓ Python dependencies synced into .venv (uv sync --frozen --extra dev)"
 
-    if [[ "$REPO_ONLY" == true ]] && git config --global core.hooksPath >/dev/null; then
-        # --reset-hooks-path would unset this for every sibling repository.
-        warn_incomplete git-hooks "global core.hooksPath is set, so the Git hooks were NOT installed. Ask the user first: unsetting it affects every repository. Then run: uv run --frozen lefthook install --reset-hooks-path"
+    if [[ "$REPO_ONLY" == true ]] && git config --show-scope --get-all core.hooksPath | grep -qvE '^(local|worktree)'; then
+        # Other repositories use that folder too. An unscoped read sees includes.
+        warn_incomplete git-hooks "core.hooksPath is set outside this repository, so the Git hooks were NOT installed. Ask the user first: removing it affects every repository. After it is removed, run: uv run --frozen lefthook install --reset-hooks-path"
     elif [[ -f "lefthook.yml" ]]; then
         uv run --frozen lefthook install --reset-hooks-path
         uv run --frozen lefthook check-install
