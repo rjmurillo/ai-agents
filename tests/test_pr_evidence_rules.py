@@ -21,6 +21,8 @@ _PR_SCRIPTS = Path(__file__).resolve().parents[1] / "src/claude/skills/github/sc
 _SPEC = importlib.util.spec_from_file_location(
     "pr_evidence_rules", _PR_SCRIPTS / "pr_evidence_rules.py"
 )
+if _SPEC is None or _SPEC.loader is None:
+    raise ImportError(_PR_SCRIPTS)
 _EVIDENCE = importlib.util.module_from_spec(_SPEC)
 sys.modules["pr_evidence_rules"] = _EVIDENCE
 _SPEC.loader.exec_module(_EVIDENCE)
@@ -39,13 +41,17 @@ _LIST_RULE = """- **Evidence Required:**
 """
 
 
-def _git(root: Path, *args: str) -> None:
+def _git(root: Path, *args: str) -> str:
     identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
-    subprocess.run(
+    completed = subprocess.run(
         ["git", *identity, "-c", "commit.gpgsign=false", "-C", str(root), *args],
         capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
         check=True,
     )
+    return completed.stdout.strip()
 
 
 def _commit(root: Path, files: dict[str, str]) -> None:
@@ -240,11 +246,17 @@ def test_the_same_rule_in_two_docs_is_listed_once(repo) -> None:
     verify_equal([rule.places for rule in rules], [("AGENTS.md:1", "CLAUDE.md:2")])
 
 
-def test_symlinked_and_oversize_docs_are_skipped(repo, tmp_path: Path) -> None:
-    (tmp_path / "AGENTS.md").symlink_to("real.txt")
+def test_symlinked_and_oversize_docs_are_skipped(repo) -> None:
     big = "PRs must include logs.\n" + "x" * _EVIDENCE._MAX_DOC_BYTES
-    root = repo({"real.txt": "PRs must include logs.\n", "CONTRIBUTING.md": big})
+    root = repo({"CONTRIBUTING.md": big, "docs/CONTRIBUTING.md": "PRs must include logs.\n"})
+    # Mark the blob as a symlink in the index, so the test needs no symlink support.
+    blob = _git(root, "rev-parse", "HEAD:docs/CONTRIBUTING.md")
+    _git(root, "rm", "-q", "docs/CONTRIBUTING.md")
+    _git(root, "update-index", "--add", "--cacheinfo", f"120000,{blob},AGENTS.md")
+    _git(root, "commit", "-q", "-m", "symlink")
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
 
+    verify("120000" in _git(root, "ls-tree", "origin/main", "AGENTS.md"))
     verify_equal(_EVIDENCE.find_rules(root, "origin/main").rules, ())
 
 
