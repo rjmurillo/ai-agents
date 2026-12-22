@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import os
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
+
+from tests.run_tool_support import Completed, run_tool
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 VM_BOOTSTRAP_PATH = REPO_ROOT / "scripts" / "bootstrap-vm.sh"
@@ -31,14 +32,7 @@ _GIT_ENV = {
 
 
 def _git(cwd: Path, *args: str) -> str:
-    result = subprocess.run(
-        ["git", *args],
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        check=True,
-        env={**os.environ, **_GIT_ENV},
-    )
+    result = run_tool("git", *args, cwd=cwd, check=True, env={**os.environ, **_GIT_ENV})
     return result.stdout.strip()
 
 
@@ -49,18 +43,10 @@ def _extract() -> str:
     return text[start:end]
 
 
-def _run(repo: Path) -> subprocess.CompletedProcess[str]:
+def _run(repo: Path) -> Completed:
     """Run the function under the bootstrap's own ``set -euo pipefail``."""
     script = f"set -euo pipefail\n{_extract()}\nrepair_clone_defaults\necho reached-end\n"
-    return subprocess.run(
-        ["bash", "-c", script],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-        env={**os.environ, **_GIT_ENV},
-    )
+    return run_tool("bash", "-c", script, cwd=repo, env={**os.environ, **_GIT_ENV})
 
 
 @pytest.fixture
@@ -87,11 +73,12 @@ def _is_shallow(repo: Path) -> bool:
 
 
 def _has_origin_head(repo: Path) -> bool:
-    result = subprocess.run(
-        ["git", "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"],
+    result = run_tool(
+        "git",
+        "symbolic-ref",
+        "--quiet",
+        "refs/remotes/origin/HEAD",
         cwd=repo,
-        capture_output=True,
-        check=False,
         env={**os.environ, **_GIT_ENV},
     )
     return result.returncode == 0
