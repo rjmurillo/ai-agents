@@ -54,7 +54,8 @@ report_done() {
 }
 
 # Seconds per install. Keep three stalls short: the SessionStart hook has 900
-# seconds and saves PATH for later shells only after this script returns.
+# seconds and saves PATH for later shells only after this script returns. A
+# stalled npm ignores SIGTERM, so the installs below use -k to send SIGKILL.
 GATE_DEPS_TIMEOUT="${GATE_DEPS_TIMEOUT:-60}"
 
 install_gate_deps() {
@@ -62,7 +63,7 @@ install_gate_deps() {
     # skip, but other work can go on, so a failure warns.
     echo "=== Gate Dependencies ==="
     if [[ -f scripts/ci/anti_slop_rules/uv.lock ]]; then
-        timeout "$GATE_DEPS_TIMEOUT" uv sync --frozen --project scripts/ci/anti_slop_rules \
+        timeout -k 5 "$GATE_DEPS_TIMEOUT" uv sync --frozen --project scripts/ci/anti_slop_rules \
             || warn_incomplete anti-slop-rules "syncing scripts/ci/anti_slop_rules failed or passed ${GATE_DEPS_TIMEOUT}s; the anti-slop gate will fail"
     fi
     local dir
@@ -77,7 +78,7 @@ install_gate_deps() {
             warn_incomplete "npm:$dir" "npm not found; pre_pr.py gates that need $dir/node_modules will fail"
             continue
         fi
-        timeout "$GATE_DEPS_TIMEOUT" npm ci --prefix "$dir" --include=dev --ignore-scripts --no-audit --no-fund \
+        timeout -k 5 "$GATE_DEPS_TIMEOUT" npm ci --prefix "$dir" --include=dev --ignore-scripts --no-audit --no-fund \
             || warn_incomplete "npm:$dir" "npm ci in $dir failed or passed ${GATE_DEPS_TIMEOUT}s; pre_pr.py gates that need its packages will fail"
     done
 }

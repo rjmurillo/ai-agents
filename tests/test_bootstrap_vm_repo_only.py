@@ -30,7 +30,7 @@ pytestmark = pytest.mark.skipif(
 _FAKE_UV = """#!/usr/bin/env bash
 echo "uv-{build} $*" >>"$CALL_LOG"
 if [[ "$*" == *--project* ]]; then
-    [[ -z "${PROJECT_SYNC_STALLS:-}" ]] || exec sleep 50
+    [[ -z "${PROJECT_SYNC_STALLS:-}" ]] || { trap '' TERM; sleep 90; }
     exit "${PROJECT_SYNC_EXIT:-0}"
 fi
 case "$1 $2" in
@@ -95,8 +95,9 @@ class _Sandbox:
     def forget_origin_head(self) -> None:
         self._git("symbolic-ref", "--delete", _ORIGIN_HEAD)
 
-    def set_local_hooks_path(self, path: str) -> None:
-        self._git("config", "core.hooksPath", path)
+    def set_hooks_path(self, scope: str, path: str) -> None:
+        self._git("config", "extensions.worktreeConfig", "true")
+        self._git("config", scope, "core.hooksPath", path)
 
     def run(self, *args: str, **extra_env: str) -> Completed:
         return run_tool(
@@ -184,6 +185,7 @@ def test_replaces_a_uv_that_does_not_know_the_pin(sandbox: _Sandbox) -> None:
     require("installer no_modify_path=1" in calls)
     require("uv-new sync --frozen --extra dev" in calls)
     require("uv-new run --frozen lefthook install --reset-hooks-path" in calls)
+    require("uv-new run --frozen lefthook check-install" in calls)
     require("uv-old sync --frozen --extra dev" not in calls)
 
 
@@ -299,7 +301,8 @@ def test_a_missing_npm_warns_and_does_not_abort(sandbox: _Sandbox) -> None:
 def test_a_stalled_npm_ci_is_cut_off(sandbox: _Sandbox) -> None:
     """A hang must not eat the SessionStart hook budget."""
     _add_gate_lockfiles(sandbox)
-    sandbox.replace_npm("exec sleep 50")
+    # Real npm outlives SIGTERM while a registry request hangs.
+    sandbox.replace_npm("trap '' TERM; sleep 90")
 
     result = sandbox.run("--repo-only", GATE_DEPS_TIMEOUT="1")
 
@@ -348,9 +351,10 @@ def test_keeps_a_shared_hooks_path(sandbox: _Sandbox, files: dict[str, str]) -> 
     require_equal(sandbox.home_file(".gitconfig"), files[".gitconfig"])
 
 
-def test_resets_a_hooks_path_set_in_this_checkout(sandbox: _Sandbox) -> None:
+@pytest.mark.parametrize("scope", ["--local", "--worktree"])
+def test_resets_a_hooks_path_set_in_this_checkout(sandbox: _Sandbox, scope: str) -> None:
     """An old clone's own setting is this checkout's to replace."""
-    sandbox.set_local_hooks_path(".githooks")
+    sandbox.set_hooks_path(scope, ".githooks")
 
     result = sandbox.run("--repo-only")
 
