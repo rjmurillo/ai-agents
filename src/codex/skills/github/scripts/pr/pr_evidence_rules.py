@@ -64,6 +64,8 @@ _ASK_RE = re.compile(
     re.IGNORECASE,
 )
 _WAIVED_RE = re.compile(r"\b(?:no need|not required|optional(?:ly)?)\b", re.IGNORECASE)
+_CLAUSE_RE = re.compile(r"[,;]|\bbut\b", re.IGNORECASE)
+_MUST_RE = re.compile(r"\bmust\b", re.IGNORECASE)
 # A ban runs to the end of its clause: "must include test results; never paste secrets".
 _BAN_RE = re.compile(
     r"\b(?:(?:must|shall|should|may|can|do) ?not|don't|never)\b"
@@ -72,8 +74,8 @@ _BAN_RE = re.compile(
 )
 # "Attach a log section titled `## Validation Log`" names no PR, but only a PR body has headings.
 _TITLED_RE = re.compile(
-    r"\b(?:attach|paste|add|include|provide)\b[^.]*\b(?:section|heading|titled|under)\b"
-    r"[^.`]*`#{1,4} [^`]+`",
+    r"\b(?:attach|paste|add|include|provide)\b[^.]{0,200}\b(?:section|heading|titled|under)\b"
+    r"[^.`]{0,200}`#{1,4} [^`]+`",
     re.IGNORECASE,
 )
 _ELSEWHERE_RE = re.compile(
@@ -84,11 +86,14 @@ _ELSEWHERE_RE = re.compile(
 _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z*`])")
 
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
-_FENCE_RE = re.compile(r"\s*(```+|~~~+)")
+# A fence may open right after a list marker, but it closes on a line of its own.
+_FENCE_RE = re.compile(r"\s*(?:(?:[-*+]|\d+[.)])\s+)*(```+(?=[^`]*$)|~~~+)")
 _ITEM_RE = re.compile(r"(\s*)(?:[-*+]|\d+[.)])\s+(.*)")
 # A code span: a run of backticks, text that neither starts nor ends with one, the same run.
 _CODE_RE = re.compile(r"(?<![\\`])((`+)(?:[^`]|[^`].*?[^`])\2)(?=[^`]|$)")
-_LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)\s]*(?:\s+\"[^\"]*\")?\)")
+# The length limits keep a match attempt short on a line full of brackets.
+_LINK_RE = re.compile(r"!?\[([^\]]{0,300})\]\([^)\s]{0,500}(?:\s+\"[^\"]{0,300}\")?\)")
+_CODE_OR_LINK_RE = re.compile(f"{_CODE_RE.pattern}|{_LINK_RE.pattern}")
 _URL_RE = re.compile(r"<?https?://[^\s>)]+>?")
 _SCOPE_RE = re.compile(
     r"""^applyTo:[ \t]*(?:"([^"\n]+)"|'([^'\n]+)'|([^\s#>|\[][^\n]*?))[ \t]*(?:[ \t]#[^\n]*)?\r?$""",
@@ -142,14 +147,15 @@ def _blocks(text: str) -> list[Block]:
     fence = ""
     open_block = False
     for number, raw in enumerate(text.splitlines(), 1):
-        marker = _FENCE_RE.match(raw)
-        if marker and (not fence or marker.group(1).startswith(fence)):
-            fence = "" if fence else marker.group(1)
-            open_block = False
-            continue
         line = raw.strip()
-        if fence or not line:
-            open_block = open_block and bool(fence)
+        if fence:
+            closes = line.startswith(fence) and not line.strip(fence[0])
+            fence = "" if closes else fence
+            continue
+        marker = _FENCE_RE.match(raw)
+        if marker or not line:
+            fence = marker.group(1) if marker else ""
+            open_block = False
             continue
         item = _ITEM_RE.match(raw)
         if open_block and not item and not line.startswith(("#", "|", ">")):
@@ -161,10 +167,13 @@ def _blocks(text: str) -> list[Block]:
     return blocks
 
 
+def _is_waived(clause: str) -> bool:
+    return bool(_WAIVED_RE.search(clause)) and not _MUST_RE.search(clause)
+
+
 def _is_rule(sentence: str) -> bool:
-    if _WAIVED_RE.search(sentence) and not re.search(r"\bmust\b", sentence, re.IGNORECASE):
-        return False
-    asked = _BAN_RE.sub("", sentence)
+    clauses = _CLAUSE_RE.split(_BAN_RE.sub("", sentence))
+    asked = " ".join(clause for clause in clauses if not _is_waived(clause))
     names_pr = _PR_RE.search(asked) or (
         _TITLED_RE.search(asked) and not _ELSEWHERE_RE.search(asked)
     )
@@ -222,7 +231,8 @@ def safe_text(text: str) -> str:
     Returns:
         One line of at most ``MAX_RULE_CHARS`` characters.
     """
-    text = _CONTROL_RE.sub(" ", _LINK_RE.sub(r"\1", text))
+    text = _CODE_OR_LINK_RE.sub(lambda match: match.group(1) or match.group(3), text)
+    text = _CONTROL_RE.sub(" ", text)
     text = re.sub(r"<!--|-->", "", _DASH_RE.sub(", ", text))
     text = re.sub(r"^\s*\[[ xX]\]\s*", "", text)
     # The pattern has two groups, so a split yields prose, span, run, prose, ...

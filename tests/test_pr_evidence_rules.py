@@ -94,6 +94,8 @@ def _texts(text: str) -> list[str]:
         pytest.param("Provide benchmark results in your PR.", id="benchmark"),
         pytest.param("PRs must include test results; never paste secrets.", id="then-a-ban"),
         pytest.param("PRs must not add noise but must include the logs.", id="after-a-ban"),
+        "PRs require test results, but screenshots are optional.",
+        "Screenshots are optional but PRs require test results.",
     ],
 )
 def test_finds_a_rule_that_asks_for_proof(text: str) -> None:
@@ -124,6 +126,16 @@ def test_finds_a_rule_that_asks_for_proof(text: str) -> None:
 )
 def test_ignores_text_that_asks_for_no_pr_proof(text: str) -> None:
     verify_equal(_texts(text), [])
+
+
+@pytest.mark.parametrize("opening", ["- ```", "1. ```md", "- - ~~~~", "```"])
+def test_a_fenced_example_hides_its_text_and_no_later_rule(opening: str) -> None:
+    fence = "~~~~" if "~" in opening else "```"
+    text = (
+        f"{opening}\nPRs must include fake logs.\n- ```py\n  {fence}\nPRs must include screenshots."
+    )
+
+    verify_equal([rule for _, rule in _EVIDENCE.rules_in(text)], ["PRs must include screenshots."])
 
 
 def test_a_rule_ending_in_a_colon_carries_its_list_and_stops_there() -> None:
@@ -168,6 +180,10 @@ def test_line_numbers_survive_comments_and_fences() -> None:
         ("[`gh act`](https://example.com/a) output", "`gh act` output"),
         ("| Logs | paste `make test | tee log` |", "Logs: paste `make test | tee log`"),
         ("one ` tick, then @me", "one ` tick, then me"),
+        (
+            "run `sed -E 's/[0-9](foo)/bar/'` [here](https://x.io)",
+            "run `sed -E 's/[0-9](foo)/bar/'` here",
+        ),
     ],
 )
 def test_rule_text_has_no_side_effects_in_a_pr_body(raw: str, safe: str) -> None:
