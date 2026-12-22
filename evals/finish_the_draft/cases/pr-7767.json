@@ -1,0 +1,37 @@
+{
+  "id": "pr-7767",
+  "kind": "finish",
+  "pr": 7767,
+  "title": "feat(skills): script deterministic work and report workarounds",
+  "group": "security",
+  "defect": "Some password forms are not masked, and coloured failure lines are missed.",
+  "base": "b79eebd5f4f9e87197bfbfea3d2cecce34c100fb",
+  "draft": "f84cf5a92853586e829a2ab69603f7a9bdb19f7e",
+  "fix": "9ce5320369d992207b2b178e2a523ac0706bc978",
+  "tests": [
+    "tests/test_failure_classifier_script_inventory.py",
+    "tests/test_failure_classifier_workarounds.py"
+  ],
+  "also": [
+    "tests/eval/test_eval_provider_provenance.py",
+    "tests/hooks/test_reflect_nudge_candidates.py",
+    "tests/hooks/test_reflect_nudge_friction_budget.py",
+    "tests/skills/avoiding-manufactured-work/test_friction_report_cli.py",
+    "tests/skills/avoiding-manufactured-work/test_friction_report_precision.py"
+  ],
+  "hidden": [
+    "tests.test_failure_classifier_workarounds.TestSecondReviewFixes::test_ansi_failure_line_on_success_is_unmarked_failure",
+    "tests.test_failure_classifier_workarounds.TestSecondReviewFixes::test_error_diagnostic_is_redacted_before_lines_join",
+    "tests.test_failure_classifier_workarounds.TestSecondReviewFixes::test_multiline_quoted_password_fully_masked",
+    "tests.test_failure_classifier_workarounds.TestSecondReviewFixes::test_output_file_name_in_error_is_not_self_inflicted",
+    "tests.test_failure_classifier_workarounds.TestSecondReviewFixes::test_tab_separated_and_quoted_password_fully_masked"
+  ],
+  "ignore": [
+    "tests.test_failure_classifier_script_inventory::test_backup_name_is_not_a_script_reference",
+    "tests.test_failure_classifier_script_inventory::test_interpreter_argument_does_not_read_the_heredoc",
+    "tests.test_failure_classifier_script_inventory::test_quoted_example_is_not_an_inline_program"
+  ],
+  "guard": 192,
+  "relax": [],
+  "ships": true
+}

@@ -182,8 +182,6 @@ print(m.resolve_plugin_lib_dir())
         encoding="utf-8",
     )
 
-    import subprocess
-
     proc = subprocess.run(
         [sys.executable, str(runner)],
         check=True,
