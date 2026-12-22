@@ -8,6 +8,7 @@ import signal
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 from pathlib import Path
 
@@ -127,6 +128,44 @@ def test_the_ceiling_holds_a_full_cap_for_each_cell(
     verify("ceiling" in str(reason), str(reason))
     verify_equal(len(_attempts(setup)), 3)
     verify_equal(fd_run.spent(setup.out, CAP), 9.0)
+
+
+def test_a_cell_waits_when_the_cells_in_flight_hold_the_ceiling(
+    setup: fd_run.Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Room for two caps, four cheap cells, four workers: all four run, never three at once."""
+    cheap, pair, gate = fake_attempt(None, 0.05), threading.Barrier(2), threading.Lock()
+    flying, peak, started = 0, 0, 0
+
+    def slow(one: fd_run.Setup, cell: fd_run.Cell, folder: Path) -> Doc:
+        nonlocal flying, peak, started
+        with gate:
+            flying, started = flying + 1, started + 1
+            peak, first = max(peak, flying), started <= pair.parties
+        if first:
+            pair.wait(timeout=20)
+        time.sleep(0.1)
+        with gate:
+            flying -= 1
+        return cheap(one, cell, folder)
+
+    monkeypatch.setattr(fd_run, "attempt", slow)
+    small = setup._replace(ceiling=2 * CAP)
+    reason = fd_run.drive(small, fd_run.cells(setup.corpus.cases[:2], 1), workers=4)
+    verify_equal((reason, peak), (None, pair.parties))
+    verify_equal(round(fd_run.spent(setup.out, CAP), 2), 0.2)
+
+
+def test_a_halt_releases_a_cell_that_waits() -> None:
+    budget = fd_run.Budget(ceiling=CAP, cap=CAP, used=0.0)
+    verify(budget.admit())
+    with ThreadPoolExecutor(1) as pool:
+        waiting = pool.submit(budget.admit)
+        time.sleep(0.1)
+        verify(not waiting.done())
+        budget.halt("interrupted")
+        verify(not waiting.result(timeout=20))
+    verify_equal(budget.stop, ["interrupted"])
 
 
 def test_a_streak_of_void_runs_stops_the_run(

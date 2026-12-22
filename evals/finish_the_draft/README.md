@@ -212,6 +212,8 @@ fix must find every hidden test and break nothing.
 Unknown until a small run. `plan` prints the ceiling, not an estimate: 234 runs
 at a cap of $3.00 each. `run` starts a cell only when the known spend, a full
 cap for each run in flight, and one more full cap fit under `--ceiling-usd`.
+Until then it waits for a run in flight to end. It stops at the ceiling only when
+no run is in flight and one more full cap does not fit.
 Costs are the list price that the CLI reports.
 
 ## Files

@@ -313,19 +313,26 @@ class Budget:
         self.flying = 0
         self.voids = 0
         self.stop: list[str] = []
-        self._gate = threading.Lock()
+        self._gate = threading.Condition()
+
+    def _fits(self) -> bool:
+        return self.used + self.cap * (self.flying + 1) <= self.ceiling
 
     def admit(self) -> bool:
         """Take a cell in when the known spend and a full cap for each cell in flight fit.
+
+        A cell in flight often costs less than its cap. So a cell that does not fit waits for
+        one to end, and the ceiling stops the run only when no cell is in flight.
 
         Returns:
             Whether the cell may start.
         """
         with self._gate:
-            held = self.used + self.cap * self.flying
-            if held + self.cap > self.ceiling:
+            self._gate.wait_for(lambda: self.stop or not self.flying or self._fits())
+            if not self.stop and not self._fits():
                 self.stop.append(
-                    f"the ceiling: ${held:.2f} is held, and one more run can cost ${self.cap:.2f}"
+                    f"the ceiling: ${self.used:.2f} is spent, "
+                    f"and one more run can cost ${self.cap:.2f}"
                 )
             if self.stop:
                 return False
@@ -340,6 +347,13 @@ class Budget:
             self.voids = self.voids + 1 if result["void"] else 0
             if self.voids >= BREAKER:
                 self.stop.append(f"{BREAKER} void runs in a row, the last one: {result['void']}")
+            self._gate.notify_all()
+
+    def halt(self, reason: str) -> None:
+        """Let no further cell start, and release the ones that wait."""
+        with self._gate:
+            self.stop.append(reason)
+            self._gate.notify_all()
 
 
 def drive(setup: Setup, wanted: list[Cell], workers: int) -> str | None:
@@ -372,7 +386,7 @@ def drive(setup: Setup, wanted: list[Cell], workers: int) -> str | None:
                 for future in [pool.submit(one, cell) for cell in pending(setup, wanted)]:
                     future.result()
         except BaseException:
-            budget.stop.append("interrupted")
+            budget.halt("interrupted")
             pool.shutdown(wait=False, cancel_futures=True)
             raise
     left = unfinished(setup, wanted)
