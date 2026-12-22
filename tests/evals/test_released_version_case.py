@@ -25,11 +25,40 @@ def test_audits_and_code_claims_both_reach_the_check() -> None:
     verify("(releases.md)" in accuracy)
 
 
-def test_the_check_reads_the_tag_and_admits_when_it_cannot() -> None:
-    steps = (SKILL / "references" / "releases.md").read_text(encoding="utf-8")
+def _steps() -> str:
+    return (SKILL / "references" / "releases.md").read_text(encoding="utf-8")
 
-    verify("git tag --sort=-v:refname" in steps)
-    verify("`UNAVAILABLE`" in steps)
+
+def _command(start: str) -> list[str]:
+    found = re.findall(rf"`git ({re.escape(start)}[^`]*)`", _steps())
+    verify_equal(len(found), 1)
+    return found[0].split()
+
+
+def test_the_check_says_when_it_cannot_open_a_release() -> None:
+    verify("`UNAVAILABLE`" in _steps())
+    verify("could not check for a newer one" in _steps())
+
+
+def test_the_commands_find_a_release_the_clone_lacks(tmp_path: Path) -> None:
+    published = tmp_path / "published"
+    clone = tmp_path / "clone"
+    published.mkdir()
+    _git(published, "init", "-q")
+    _git(published, "commit", "-q", "--allow-empty", "-m", "first")
+    _git(published, "tag", "v1.4.0")
+    _git(tmp_path, "clone", "-q", str(published), str(clone))
+    _git(published, "tag", "v1.10.0")
+    _git(published, "commit", "-q", "--allow-empty", "-m", "candidate")
+    _git(published, "tag", "v1.11.0-rc.1")
+
+    listed = _git(clone, *_command("ls-remote")).split()[1::2]
+    fetch = [part.replace("<tag>", "v1.10.0") for part in _command("fetch")]
+    _git(clone, *fetch)
+
+    # The candidate sorts first, which is why the step says to skip it.
+    verify_equal(listed, [f"refs/tags/{tag}" for tag in ("v1.11.0-rc.1", "v1.10.0", "v1.4.0")])
+    verify_equal(_git(clone, *_command("tag")).split(), ["v1.10.0", "v1.4.0"])
 
 
 def test_the_case_documents_a_rule_the_release_lacks(
@@ -43,6 +72,8 @@ def test_the_case_documents_a_rule_the_release_lacks(
     release = _git(tmp_path, "ls-tree", "-r", "--name-only", "v1.4.0")
     verify("assert_tuple.py" not in release)
     verify("mutable_default.py" in release)
+    published = _git(tmp_path, *_command("ls-remote")).split()[1::2]
+    verify_equal(published, ["refs/tags/v1.5.0-rc.1", "refs/tags/v1.4.0"])
 
 
 def _caught(answer: str) -> list[str]:

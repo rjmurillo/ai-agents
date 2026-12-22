@@ -2,6 +2,7 @@
 "exec" "python3" "$0" "$@"
 # Case data for the shared builder in ../../_e2e/git_scaffold, which explains this file.
 # The first commit is the v1.4.0 release. The second adds rule PK103, which 1.4.0 lacks.
+# It has a release candidate tag, which sorts above the latest stable release.
 import json
 import runpy
 import subprocess
@@ -14,3 +15,5 @@ LATER = json.loads('{"message": "Add PK103 for assert on a tuple", "files": {"py
 BUILDER = Path(__file__).resolve().parents[2] / "_e2e" / "git_scaffold"
 runpy.run_path(str(BUILDER))["build"](FILES, FIRST_MESSAGE, LATER)
 subprocess.run(["git", "tag", "v1.4.0", "HEAD~1"], check=True)
+subprocess.run(["git", "tag", "v1.5.0-rc.1", "HEAD"], check=True)
+subprocess.run(["git", "push", "-q", "origin", "--tags"], check=True)

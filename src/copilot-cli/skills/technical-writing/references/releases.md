@@ -3,8 +3,14 @@
 Readers run the latest release, not your branch. In a repository that ships
 versioned releases, code on your branch can be right and still wrong for them.
 
-1. Find the latest stable tag: `git tag --sort=-v:refname`. With no tags, fetch
-   them or read the changelog. Report `UNAVAILABLE` when neither names a release.
+1. Find the latest stable tag. Your clone can lack new tags, so ask the remote:
+   `git ls-remote --tags --refs --sort=-v:refname origin`. In a fork, use the
+   upstream remote. Skip pre-releases such as `v2.4.0-rc.1`, which sort first.
+   Get a tag you lack with `git fetch origin tag <tag>`.
+   - The remote does not answer, or lists no tags: use the newest stable tag in
+     `git tag --sort=-v:refname`, and say you could not check for a newer one.
+   - You have no tag to open: report the comparison as `UNAVAILABLE`, even when
+     a changelog names a version.
 2. List what the release lacks. `git diff --name-status <tag> -- <source> <docs>`
    marks each new file `A`, and `git diff <tag> -- <source file>` shows new
    options, messages, and defaults. Search the page for each new name, in links
