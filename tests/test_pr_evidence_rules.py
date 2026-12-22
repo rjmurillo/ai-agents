@@ -6,26 +6,22 @@ contributor docs. Reviewers asked for the proof they name on real pull requests.
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import subprocess
-import sys
+import runpy
+from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
+from tests.test_prepare_pr_body import _git
 
-_PR_SCRIPTS = Path(__file__).resolve().parents[1] / "src/claude/skills/github/scripts/pr"
-_SPEC = importlib.util.spec_from_file_location(
-    "pr_evidence_rules", _PR_SCRIPTS / "pr_evidence_rules.py"
+_SCRIPT = (
+    Path(__file__).resolve().parents[1] / "src/claude/skills/github/scripts/pr/pr_evidence_rules.py"
 )
-if _SPEC is None or _SPEC.loader is None:
-    raise ImportError(_PR_SCRIPTS)
-_EVIDENCE = importlib.util.module_from_spec(_SPEC)
-sys.modules["pr_evidence_rules"] = _EVIDENCE
-_SPEC.loader.exec_module(_EVIDENCE)
+_EVIDENCE = SimpleNamespace(**runpy.run_path(str(_SCRIPT)))
 
 _WORKFLOW_RULE = (
     "**PR evidence requirement:** Include the actionlint output and `gh act` dry-run summary "
@@ -39,19 +35,6 @@ _LIST_RULE = """- **Evidence Required:**
 - **No Received Files:**
   Remove any received files before committing.
 """
-
-
-def _git(root: Path, *args: str) -> str:
-    identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
-    completed = subprocess.run(
-        ["git", *identity, "-c", "commit.gpgsign=false", "-C", str(root), *args],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=True,
-    )
-    return completed.stdout.strip()
 
 
 def _commit(root: Path, files: dict[str, str]) -> None:
@@ -82,6 +65,12 @@ def repo(tmp_path: Path):
     return build
 
 
+# The report for root against origin/main, read with the shared git helper.
+def _rules(root: Path):
+    prepare = runpy.run_path(str(_SCRIPT.with_name("prepare_pr_body.py")))
+    return _EVIDENCE.find_rules(partial(prepare["_git"], root), "origin/main")
+
+
 def _texts(text: str) -> list[str]:
     return [rule for _line, rule in _EVIDENCE.rules_in(text)]
 
@@ -103,6 +92,8 @@ def _texts(text: str) -> list[str]:
             "Every pull request that changes the UI\nmust attach a screenshot.", id="wrapped"
         ),
         pytest.param("Provide benchmark results in your PR.", id="benchmark"),
+        pytest.param("PRs must include test results; never paste secrets.", id="then-a-ban"),
+        pytest.param("PRs must not add noise but must include the logs.", id="after-a-ban"),
     ],
 )
 def test_finds_a_rule_that_asks_for_proof(text: str) -> None:
@@ -116,6 +107,10 @@ def test_finds_a_rule_that_asks_for_proof(text: str) -> None:
         pytest.param("Read the CI logs before you open an issue.", id="no-pr"),
         pytest.param("The PR job writes its logs to the artifacts tab.", id="no-obligation"),
         pytest.param("Do not paste logs in the PR description.", id="forbidden"),
+        pytest.param("PR descriptions must not include production logs.", id="must-not"),
+        pytest.param("PRs must add a test and must never paste raw logs.", id="ask-then-ban"),
+        pytest.param("Add a section titled `## Setup` to the README.", id="readme-section"),
+        pytest.param("Add a section titled `## Log format` to the README.", id="readme-log"),
         pytest.param("Screenshots in the PR are optional; add one if it helps.", id="optional"),
         pytest.param("PR #12 must keep the log output stable.", id="numbered-pr"),
         pytest.param("```text\nPRs must include logs\n```", id="fenced"),
@@ -129,10 +124,6 @@ def test_finds_a_rule_that_asks_for_proof(text: str) -> None:
 )
 def test_ignores_text_that_asks_for_no_pr_proof(text: str) -> None:
     verify_equal(_texts(text), [])
-
-
-def test_a_ban_that_also_demands_proof_is_a_rule() -> None:
-    verify_equal(len(_texts("PRs must include test results; never paste secrets.")), 1)
 
 
 def test_a_rule_ending_in_a_colon_carries_its_list_and_stops_there() -> None:
@@ -170,6 +161,11 @@ def test_line_numbers_survive_comments_and_fences() -> None:
         ("[ ] boxed **bold**", "boxed bold"),
         ("closes GH-12", "closes no. 12"),
         ("paste logs <!-- unclosed", "paste logs unclosed"),
+        ("run `pytest tests/test_a__b.py`", "run `pytest tests/test_a__b.py`"),
+        ("ask @me, run `npm test -w @acme/web #1`", "ask me, run `npm test -w @acme/web #1`"),
+        ("``a ` @b`` then @c", "``a ` @b`` then c"),
+        (r"literal \`@octocat\`", r"literal \`octocat\`"),
+        ("[`gh act`](https://example.com/a) output", "`gh act` output"),
     ],
 )
 def test_rule_text_has_no_side_effects_in_a_pr_body(raw: str, safe: str) -> None:
@@ -183,22 +179,39 @@ def test_long_rule_text_is_cut_without_an_open_code_span() -> None:
     verify_equal(text.count("`"), 2)
 
 
+def _covers(scope: str, path: str) -> bool:
+    return _EVIDENCE.applies_to(f"---\napplyTo: {scope}\n---\nbody\n", [path])
+
+
 @pytest.mark.parametrize(
-    ("scope", "path", "covered"),
+    ("scope", "path"),
     [
-        ("'**/*.{yml,yaml}'", ".github/workflows/ci.yaml", True),
-        ("'**/*.{yml,yaml}'", "docs/ci.md", False),
-        ("**/*.cs, docs/**", "docs/a/b.md", True),
-        ('".gitignore"', "sub/.gitignore", True),
-        ("src/*.py", "src/a/b.py", False),
-        ("src/?.py", "src/a.py", True),
-        ("**", "anything/at.all", True),
+        ("'**/*.{yml,yaml}'", ".github/workflows/ci.yaml"),
+        ("**/*.cs, docs/**", "docs/a/b.md"),
+        ('".gitignore"', "sub/.gitignore"),
+        ("src/?.py", "src/a.py"),
+        ("**", "anything/at.all"),
+        ("'**/*.yml' # Workflow files", ".github/workflows/ci.yml"),
+        ("**/*.yml # Workflow files", "a/ci.yml"),
+        pytest.param(">-\n  **/*.yml", "docs/ci.md", id="unread-block"),
+        pytest.param("\n  - '**/*.yml'", "docs/ci.md", id="unread-list"),
+        pytest.param("['**/*.yml']", "docs/ci.md", id="unread-flow-list"),
     ],
 )
-def test_apply_to_scope(scope: str, path: str, covered: bool) -> None:
-    text = f"---\napplyTo: {scope}\n---\nbody\n"
+def test_scope_covers(scope: str, path: str) -> None:
+    verify(_covers(scope, path))
 
-    verify_equal(_EVIDENCE.applies_to(text, [path]), covered)
+
+@pytest.mark.parametrize(
+    ("scope", "path"),
+    [
+        ("'**/*.{yml,yaml}'", "docs/ci.md"),
+        ("src/*.py", "src/a/b.py"),
+        ("'**/*.yml' # Workflow files", "docs/ci.md"),
+    ],
+)
+def test_scope_does_not_cover(scope: str, path: str) -> None:
+    verify(not _covers(scope, path))
 
 
 def test_a_doc_without_a_scope_covers_every_change() -> None:
@@ -218,7 +231,7 @@ def test_scoped_docs_follow_the_branch_diff(repo) -> None:
         {"ci.yml": "on: push\n"},
     )
 
-    report = _EVIDENCE.find_rules(root, "origin/main")
+    report = _rules(root)
 
     verify(report.scoped)
     verify_equal(len(report.rules), 1)
@@ -231,7 +244,7 @@ def test_a_branch_cannot_remove_or_add_its_own_rules(repo) -> None:
         {"CONTRIBUTING.md": "", "AGENTS.md": "PRs must include planted logs.\n"},
     )
 
-    rules = _EVIDENCE.find_rules(root, "origin/main").rules
+    rules = _rules(root).rules
 
     verify_equal([rule.places for rule in rules], [("CONTRIBUTING.md:1",)])
 
@@ -241,13 +254,13 @@ def test_the_same_rule_in_two_docs_is_listed_once(repo) -> None:
         {"AGENTS.md": "PRs must include logs.\n", "CLAUDE.md": "\nPRs must include logs.\n"}
     )
 
-    rules = _EVIDENCE.find_rules(root, "origin/main").rules
+    rules = _rules(root).rules
 
     verify_equal([rule.places for rule in rules], [("AGENTS.md:1", "CLAUDE.md:2")])
 
 
 def test_symlinked_and_oversize_docs_are_skipped(repo) -> None:
-    big = "PRs must include logs.\n" + "x" * _EVIDENCE._MAX_DOC_BYTES
+    big = "PRs must include logs.\n" + "x" * _EVIDENCE.MAX_DOC_BYTES
     root = repo({"CONTRIBUTING.md": big, "docs/CONTRIBUTING.md": "PRs must include logs.\n"})
     # Mark the blob as a symlink in the index, so the test needs no symlink support.
     blob = _git(root, "rev-parse", "HEAD:docs/CONTRIBUTING.md")
@@ -257,7 +270,7 @@ def test_symlinked_and_oversize_docs_are_skipped(repo) -> None:
     _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
 
     verify("120000" in _git(root, "ls-tree", "origin/main", "AGENTS.md"))
-    verify_equal(_EVIDENCE.find_rules(root, "origin/main").rules, ())
+    verify_equal(_rules(root).rules, ())
 
 
 def test_unrelated_history_skips_scoped_docs_and_says_so(repo, capsys) -> None:
@@ -284,7 +297,7 @@ def test_section_lists_each_rule_with_its_place_and_caps_the_list(repo) -> None:
     lines = "".join(f"PRs must include log {n}.\n\n" for n in range(_EVIDENCE.MAX_RULES + 2))
     root = repo({"CONTRIBUTING.md": lines})
 
-    section = _EVIDENCE.render_section(_EVIDENCE.find_rules(root, "origin/main"))
+    section = _EVIDENCE.render_section(_rules(root))
 
     verify(section.startswith("## Required evidence\n\n<!-- "))
     verify("- [ ] PRs must include log 0. (`CONTRIBUTING.md:1`)\n" in section)
@@ -293,7 +306,7 @@ def test_section_lists_each_rule_with_its_place_and_caps_the_list(repo) -> None:
 
 
 def test_no_rules_render_no_section() -> None:
-    verify_equal(_EVIDENCE.render_section(_EVIDENCE.Report((), True)), "")
+    verify_equal(_EVIDENCE.render_section(_EVIDENCE.Report((), scoped=True)), "")
 
 
 def test_cli_prints_json_and_defaults_to_origin(repo, capsys) -> None:
@@ -304,7 +317,7 @@ def test_cli_prints_json_and_defaults_to_origin(repo, capsys) -> None:
 
     verify_equal(code, 0)
     verify_equal(report["base"], "origin/main")
-    verify_equal(report["scoped_docs_read"], True)
+    verify(report["scoped_docs_read"])
     verify_equal(report["rules"][0]["places"], ["CONTRIBUTING.md:1"])
 
 
@@ -313,25 +326,29 @@ def test_an_unusable_base_exits_2(repo, capsys, base: str) -> None:
     root = repo({})
 
     verify_equal(_EVIDENCE.main(["--repo-root", str(root), f"--base={base}"]), 2)
-    verify("is not a commit in this clone" in capsys.readouterr().err)
+    verify("base ref" in capsys.readouterr().err)
 
 
 @pytest.mark.parametrize(
     ("verb", "message"), [("ls-tree", "cannot list"), ("cat-file", "cannot read CONTRIBUTING.md")]
 )
-def test_a_failed_git_read_exits_3(repo, capsys, monkeypatch, verb: str, message: str) -> None:
-    root = repo({"CONTRIBUTING.md": _WORKFLOW_RULE})
-    real_git = _EVIDENCE._git
+def test_a_failed_git_read_names_what_it_could_not_read(verb: str, message: str) -> None:
+    entry = b"100644 blob abc 9\tCONTRIBUTING.md\0"
 
-    def fail_verb(cwd: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
-        if verb in args:
-            return subprocess.CompletedProcess(args, 128, b"", b"fatal: unreadable")
-        return real_git(cwd, *args)
+    def fail_verb(*args: str) -> SimpleNamespace:
+        code = 128 if args[0] == verb else 0
+        return SimpleNamespace(returncode=code, stdout=entry, stderr=b"fatal: unreadable")
 
-    monkeypatch.setattr(_EVIDENCE, "_git", fail_verb)
+    with pytest.raises(_EVIDENCE.EvidenceRulesError, match=f"{message}.*fatal: unreadable"):
+        _EVIDENCE.find_rules(fail_verb, "origin/main")
 
-    verify_equal(_EVIDENCE.main(["--repo-root", str(root)]), 3)
-    verify(message in capsys.readouterr().err)
+
+def test_a_failed_read_exits_3(repo, capsys, monkeypatch) -> None:
+    missing_blob = [("AGENTS.md", "0" * 40)]
+    monkeypatch.setitem(_EVIDENCE.main.__globals__, "_docs", lambda *_args: missing_blob)
+
+    verify_equal(_EVIDENCE.main(["--repo-root", str(repo({}))]), 3)
+    verify("cannot read AGENTS.md at" in capsys.readouterr().err)
 
 
 def test_missing_git_exits_3(repo, capsys, monkeypatch) -> None:

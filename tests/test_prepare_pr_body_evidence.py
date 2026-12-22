@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 from tests.test_prepare_pr_body import _MODULE, _TEMPLATE, _body_text, _commit_to_base, _git
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 @pytest.fixture(autouse=True)
@@ -43,15 +46,16 @@ def test_an_evidence_read_failure_is_a_prepare_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _commit_to_base(tmp_path, {"AGENTS.md": b"PRs must attach a screenshot.\n"})
-    evidence = _MODULE._load_evidence_rules()
+    helper = tmp_path / "failing_helper.py"
+    helper.write_text(
+        "class EvidenceRulesError(RuntimeError): ...\n"
+        "render_section = None\n"
+        "def find_rules(_git, _ref): raise EvidenceRulesError('cannot read the docs')\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(_MODULE, "_EVIDENCE_HELPER", helper)
 
-    def fail(_root: Path, _ref: str) -> None:
-        raise evidence.EvidenceRulesError("cannot read AGENTS.md", 3)
-
-    monkeypatch.setattr(evidence, "find_rules", fail)
-    monkeypatch.setattr(_MODULE, "_load_evidence_rules", lambda: evidence)
-
-    with pytest.raises(_MODULE.PreparePrBodyError, match="cannot read AGENTS.md"):
+    with pytest.raises(_MODULE.PreparePrBodyError, match="cannot read the docs"):
         _MODULE.prepare_pr_body(tmp_path)
 
 
@@ -61,7 +65,7 @@ def test_a_missing_evidence_helper_is_a_prepare_error(
     _commit_to_base(tmp_path, {"AGENTS.md": b"PRs must attach a screenshot.\n"})
     monkeypatch.setattr(_MODULE, "_EVIDENCE_HELPER", tmp_path / "pr_evidence_rules.py")
 
-    with pytest.raises(_MODULE.PreparePrBodyError, match="evidence helper not found"):
+    with pytest.raises(_MODULE.PreparePrBodyError, match="cannot load the evidence helper"):
         _MODULE.prepare_pr_body(tmp_path)
 
 

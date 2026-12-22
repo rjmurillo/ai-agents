@@ -9,7 +9,8 @@ The docs are read from the base ref, never the working tree, so a PR cannot
 edit the rules that it is held to (#6506). Read ``path:line`` for the full rule.
 
 Stdlib only. ``prepare_pr_body.py`` loads this file by path and seeds a
-``## Required evidence`` section from it.
+``## Required evidence`` section from it. The command line below loads that
+script the same way for its git helper and base ref checks.
 
 Exit codes (ADR-035): 0 done, with or without rules; 2 the base ref is missing
 or invalid; 3 git failed.
@@ -20,10 +21,17 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import subprocess
+import runpy
 import sys
+from functools import partial
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
+
+if TYPE_CHECKING:
+    import subprocess
+    from collections.abc import Callable, Iterator
+
+    Git = Callable[..., subprocess.CompletedProcess[bytes]]
 
 EXIT_OK = 0
 EXIT_CONFIG = 2
@@ -32,9 +40,7 @@ EXIT_EXTERNAL = 3
 MAX_RULES = 12
 MAX_RULE_CHARS = 300
 MAX_LIST_ITEMS = 8
-_MAX_DOC_BYTES = 256 * 1024
-_GIT_TIMEOUT_SECONDS = 30
-_FALLBACK_BASE_REF = "origin/main"
+MAX_DOC_BYTES = 256 * 1024
 _REGULAR_BLOB_MODES = frozenset({"100644", "100755"})
 _LS_TREE_FIELDS = 4
 
@@ -57,8 +63,12 @@ _ASK_RE = re.compile(
     r"\b(?:must|shall|requires?|required|requirement|includes?|attach|paste|provide|add|post)\b",
     re.IGNORECASE,
 )
-_WAIVED_RE = re.compile(
-    r"\b(?:do not|don't|never|no need|not required|optional(?:ly)?)\b", re.IGNORECASE
+_WAIVED_RE = re.compile(r"\b(?:no need|not required|optional(?:ly)?)\b", re.IGNORECASE)
+# A ban runs to the end of its clause: "must include test results; never paste secrets".
+_BAN_RE = re.compile(
+    r"\b(?:(?:must|shall|should|may|can|do) ?not|don't|never)\b"
+    r".*?(?=;|\b(?:and|but) (?:must|include|attach|paste|provide|add|post)\b|$)",
+    re.IGNORECASE,
 )
 # "Attach a log section titled `## Validation Log`" names no PR, but only a PR body has headings.
 _TITLED_RE = re.compile(
@@ -66,13 +76,23 @@ _TITLED_RE = re.compile(
     r"[^.`]*`#{1,4} [^`]+`",
     re.IGNORECASE,
 )
+_ELSEWHERE_RE = re.compile(
+    r"\b(?:to|in|into|of) (?:the |your |each |every )?(?:\S+ )?"
+    r"(?:README|CHANGELOG|docs?|documentation|files?|pages?|issues?|ADRs?)\b",
+    re.IGNORECASE,
+)
 _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z*`])")
 
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _FENCE_RE = re.compile(r"\s*(```+|~~~+)")
 _ITEM_RE = re.compile(r"(\s*)(?:[-*+]|\d+[.)])\s+(.*)")
+_CODE_RE = re.compile(r"(?<![\\`])((`+)(?!`).+?(?<!`)\2(?!`))")
 _LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)\s]*(?:\s+\"[^\"]*\")?\)")
 _URL_RE = re.compile(r"<?https?://[^\s>)]+>?")
+_SCOPE_RE = re.compile(
+    r"""^applyTo:[ \t]*(?:"([^"\n]+)"|'([^'\n]+)'|([^\s#>|\[][^\n]*?))[ \t]*(?:[ \t]#[^\n]*)?\r?$""",
+    re.MULTILINE,
+)
 _DASH_RE = re.compile(f"\\s*[{chr(0x2013)}{chr(0x2014)}]\\s*")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 
@@ -85,11 +105,10 @@ _SECTION_NOTE = (
 
 
 class EvidenceRulesError(RuntimeError):
-    """The base ref is unusable, or git failed."""
+    """Git could not read the contributor docs."""
 
-    def __init__(self, message: str, code: int) -> None:
-        super().__init__(message)
-        self.code = code
+    def __init__(self, purpose: str, detail: str) -> None:
+        super().__init__(f"cannot {purpose}: {detail}")
 
 
 class Block(NamedTuple):
@@ -115,8 +134,8 @@ class Report(NamedTuple):
     scoped: bool
 
 
+# Fenced code and HTML comments are not rules, so they yield no block.
 def _blocks(text: str) -> list[Block]:
-    """Split Markdown into blocks; drop fenced code and HTML comments."""
     text = _COMMENT_RE.sub(lambda match: "\n" * match.group().count("\n"), text)
     blocks: list[Block] = []
     fence = ""
@@ -141,19 +160,22 @@ def _blocks(text: str) -> list[Block]:
     return blocks
 
 
+def _is_rule(sentence: str) -> bool:
+    if _WAIVED_RE.search(sentence) and not re.search(r"\bmust\b", sentence, re.IGNORECASE):
+        return False
+    asked = _BAN_RE.sub("", sentence)
+    names_pr = _PR_RE.search(asked) or (
+        _TITLED_RE.search(asked) and not _ELSEWHERE_RE.search(asked)
+    )
+    return bool(names_pr and _PROOF_RE.search(asked) and _ASK_RE.search(asked))
+
+
 def _asks_for_proof(text: str) -> bool:
-    for sentence in _SENTENCE_RE.split(text):
-        if _WAIVED_RE.search(sentence) and not re.search(r"\bmust\b", sentence, re.IGNORECASE):
-            continue
-        if _TITLED_RE.search(sentence):
-            return True
-        if all(rx.search(sentence) for rx in (_PR_RE, _PROOF_RE, _ASK_RE)):
-            return True
-    return False
+    return any(_is_rule(sentence) for sentence in _SENTENCE_RE.split(text))
 
 
+# The list a rule ending in a colon introduces, up to MAX_LIST_ITEMS items.
 def _list_after(blocks: list[Block], index: int) -> list[str]:
-    """The list a rule ending in a colon introduces, at most ``MAX_LIST_ITEMS`` items."""
     rule = blocks[index]
     items: list[Block] = []
     for block in blocks[index + 1 :]:
@@ -169,21 +191,32 @@ def _list_after(blocks: list[Block], index: int) -> list[str]:
     return [*shown, f"and {len(items) - len(shown)} more"] if len(items) > len(shown) else shown
 
 
+def _safe_prose(text: str) -> str:
+    text = _URL_RE.sub("(link)", text)
+    text = re.sub(r"#(?=\d)|\bGH-(?=\d)", "no. ", text)
+    text = re.sub(r"@(?=[\w-])", "", text)
+    return text.replace("**", "").replace("__", "")
+
+
 def safe_text(text: str) -> str:
-    """One line that can sit in a PR body without side effects.
+    """Make rule text safe to paste into a PR body.
 
     A mention would notify someone, ``Fixes #1`` would close an issue, a link
     would create a cross-reference, an unclosed comment would hide the rest of the
-    body, and an em or en dash fails the ship body check.
+    body, and an em or en dash fails the ship body check. GitHub acts on none of
+    the first three inside a code span, so a command there keeps its exact text.
+
+    Returns:
+        One line of at most ``MAX_RULE_CHARS`` characters.
     """
     text = _CONTROL_RE.sub(" ", _LINK_RE.sub(r"\1", text))
-    text = _URL_RE.sub("(link)", text)
-    text = _DASH_RE.sub(", ", text)
-    text = re.sub(r"<!--|-->", "", text)
-    text = re.sub(r"#(?=\d)|\bGH-(?=\d)", "no. ", text)
-    text = re.sub(r"@(?=[\w-])", "", text)
-    text = re.sub(r"^\[[ xX]\]\s*", "", text.replace("**", "").replace("__", ""))
-    text = " ".join(text.strip("| ").replace(" | ", ": ").split())
+    text = re.sub(r"<!--|-->", "", _DASH_RE.sub(", ", text))
+    text = re.sub(r"^\[[ xX]\]\s*", "", text)
+    # The pattern has two groups, so a split yields prose, code span, fence, prose, ...
+    parts = _CODE_RE.split(text)
+    parts[::3] = map(_safe_prose, parts[::3])
+    del parts[2::3]
+    text = " ".join("".join(parts).strip("| ").replace(" | ", ": ").split())
     if len(text) <= MAX_RULE_CHARS:
         return text
     text = text[: MAX_RULE_CHARS - 3].rstrip()
@@ -192,7 +225,11 @@ def safe_text(text: str) -> str:
 
 
 def rules_in(text: str) -> list[tuple[int, str]]:
-    """``(line, rule)`` for each block that asks for proof in a PR description."""
+    """Find the blocks that ask for proof in a PR description.
+
+    Returns:
+        ``(line, rule)`` for each one, in file order.
+    """
     blocks = _blocks(text)
     found: list[tuple[int, str]] = []
     for index, block in enumerate(blocks):
@@ -203,64 +240,59 @@ def rules_in(text: str) -> list[tuple[int, str]]:
     return found
 
 
+# A comma inside {a,b} does not separate globs.
 def _split_globs(value: str) -> list[str]:
-    """Split a comma list, but not inside ``{a,b}``."""
     return [part.strip() for part in re.split(r",(?![^{}]*\})", value) if part.strip()]
 
 
-def _glob_regex(glob: str) -> re.Pattern[str]:
-    out = []
-    tokens = re.split(r"(\*\*/|\*\*|\*|\?|\{[^{}]*\})", glob)
+def _token_regex(token: str) -> str:
     fixed = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]"}
-    for token in tokens:
-        if token in fixed:
-            out.append(fixed[token])
-        elif token.startswith("{") and token.endswith("}"):
-            out.append("(?:" + "|".join(re.escape(part) for part in token[1:-1].split(",")) + ")")
-        else:
-            out.append(re.escape(token))
-    return re.compile("".join(out))
+    if token.startswith("{") and token.endswith("}"):
+        return "(?:" + "|".join(re.escape(part) for part in token[1:-1].split(",")) + ")"
+    return fixed.get(token, re.escape(token))
+
+
+def _glob_regex(glob: str) -> re.Pattern[str]:
+    tokens = re.split(r"(\*\*/|\*\*|\*|\?|\{[^{}]*\})", glob)
+    return re.compile("".join(map(_token_regex, tokens)))
+
+
+def _covers(glob: str, changed: list[str]) -> bool:
+    pattern = _glob_regex(glob)
+    names = changed if "/" in glob else [path.rsplit("/", 1)[-1] for path in changed]
+    return any(map(pattern.fullmatch, names))
 
 
 def applies_to(text: str, changed: list[str]) -> bool:
-    """Whether a path-scoped instruction file covers a changed path. No ``applyTo`` covers all."""
+    """Match a path-scoped instruction file against the changed paths.
+
+    A file with no ``applyTo``, or with one written as a YAML list or block that
+    this does not read, covers every change: an extra rule costs one line, and a
+    dropped one costs a review round.
+
+    Returns:
+        Whether the file covers at least one changed path.
+    """
     front = re.match(r"\ufeff?---\r?\n(.*?)\r?\n---", text, re.DOTALL)
-    scope = (
-        re.search(r"^applyTo:[ \t]*(.+?)[ \t]*$", front.group(1), re.MULTILINE) if front else None
-    )
-    if scope is None:
-        return True
-    for glob in _split_globs(scope.group(1).strip("'\"")):
-        pattern = _glob_regex(glob.strip("'\""))
-        names = changed if "/" in glob else [path.rsplit("/", 1)[-1] for path in changed]
-        if any(pattern.fullmatch(name) for name in names):
-            return True
-    return False
+    scope = _SCOPE_RE.search(front.group(1) if front else "")
+    globs = _split_globs(next(filter(None, scope.groups()))) if scope else ["**"]
+    return any(_covers(glob.strip("'\""), changed) for glob in globs)
 
 
-def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
-    try:
-        return subprocess.run(
-            ["git", "-C", str(root), *args],
-            capture_output=True,
-            check=False,
-            timeout=_GIT_TIMEOUT_SECONDS,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise EvidenceRulesError(
-            f"cannot run git to read the contributor docs: {exc}", EXIT_EXTERNAL
-        ) from exc
+def _read(git: Git, purpose: str, *args: str) -> bytes:
+    result = git(*args)
+    if result.returncode != 0:
+        detail = result.stderr.decode("utf-8", "replace").strip()
+        raise EvidenceRulesError(purpose, detail)
+    return result.stdout
 
 
-def _docs(root: Path, base_ref: str) -> list[tuple[str, str]]:
-    """``(path, sha)`` for each contributor doc that is a regular file at ``base_ref``."""
+# (path, sha) for each contributor doc that is a regular file at base_ref.
+def _docs(git: Git, base_ref: str) -> list[tuple[str, str]]:
     entries: list[bytes] = []
     for args in ((base_ref,), ("-r", base_ref, "--", ".github", "docs")):
-        listing = _git(root, "ls-tree", "--full-tree", "--long", "-z", *args)
-        if listing.returncode != 0:
-            detail = listing.stderr.decode("utf-8", "replace").strip()
-            raise EvidenceRulesError(f"cannot list {base_ref!r}: {detail}", EXIT_EXTERNAL)
-        entries += listing.stdout.split(b"\0")
+        listing = _read(git, f"list {base_ref!r}", "ls-tree", "--full-tree", "--long", "-z", *args)
+        entries += listing.split(b"\0")
     docs = []
     for entry in entries:
         meta, _, name = entry.decode("utf-8", "replace").partition("\t")
@@ -268,45 +300,56 @@ def _docs(root: Path, base_ref: str) -> list[tuple[str, str]]:
         if len(fields) != _LS_TREE_FIELDS or not _DOC_RE.fullmatch(name):
             continue
         mode, _kind, sha, size = fields
-        if mode in _REGULAR_BLOB_MODES and size.isdigit() and int(size) <= _MAX_DOC_BYTES:
+        if mode in _REGULAR_BLOB_MODES and size.isdigit() and int(size) <= MAX_DOC_BYTES:
             docs.append((name, sha))
     return docs
 
 
-def _changed_paths(root: Path, base_ref: str) -> list[str] | None:
-    """Paths the branch changes, or None when git cannot compare it to the base."""
-    diff = _git(root, "diff", "--name-only", "--no-renames", "-z", f"{base_ref}...HEAD")
+# None when git cannot compare the branch to the base.
+def _changed_paths(git: Git, base_ref: str) -> list[str] | None:
+    diff = git("diff", "--name-only", "--no-renames", "-z", f"{base_ref}...HEAD")
     if diff.returncode != 0:
         return None
     return [path for path in diff.stdout.decode("utf-8", "replace").split("\0") if path]
 
 
-def find_rules(root: Path, base_ref: str) -> Report:
-    """Read the contributor docs at ``base_ref`` and return the proof they ask for.
-
-    A path-scoped instruction file counts only when it covers a changed path.
-    When git cannot name the changed paths, those files are skipped and
-    ``Report.scoped`` is False.
-    """
-    places: dict[str, list[str]] = {}
-    changed = _changed_paths(root, base_ref)
-    for path, sha in _docs(root, base_ref):
-        blob = _git(root, "cat-file", "blob", sha)
-        if blob.returncode != 0:
-            raise EvidenceRulesError(f"cannot read {path} at {base_ref!r}", EXIT_EXTERNAL)
-        text = blob.stdout.decode("utf-8", "replace")
+# (rule, path:line) for each rule in a doc that covers the change, in reading order.
+def _found(git: Git, base_ref: str, changed: list[str] | None) -> Iterator[tuple[str, str]]:
+    for path, sha in _docs(git, base_ref):
+        blob = _read(git, f"read {path} at {base_ref!r}", "cat-file", "blob", sha)
+        text = blob.decode("utf-8", "replace")
         if path.startswith(_SCOPED_DOC_PREFIX) and (
             changed is None or not applies_to(text, changed)
         ):
             continue
-        for line, rule in rules_in(text):
-            places.setdefault(rule, []).append(f"{path}:{line}")
-    rules = tuple(Rule(text, tuple(where)) for text, where in places.items())
+        yield from ((rule, f"{path}:{line}") for line, rule in rules_in(text))
+
+
+def find_rules(git: Git, base_ref: str) -> Report:
+    """Read the proof that the contributor docs at ``base_ref`` ask for.
+
+    ``git`` runs one git command in the checkout. A path-scoped instruction file
+    counts only when it covers a changed path. When git cannot name the changed
+    paths, those files are skipped and ``Report.scoped`` is False.
+
+    Returns:
+        Each distinct rule once, with every place that states it.
+    """
+    changed = _changed_paths(git, base_ref)
+    found = list(_found(git, base_ref, changed))
+    rules = tuple(
+        Rule(text, tuple(place for other, place in found if other == text))
+        for text in dict.fromkeys(rule for rule, _place in found)
+    )
     return Report(rules, changed is not None)
 
 
 def render_section(report: Report) -> str:
-    """The ``## Required evidence`` section for a PR body, or "" when no rule was found."""
+    """Write the ``## Required evidence`` section for a PR body.
+
+    Returns:
+        The section, or "" when the report holds no rule.
+    """
     if not report.rules:
         return ""
     lines = [SECTION_HEADING, "", _SECTION_NOTE, ""]
@@ -319,19 +362,6 @@ def render_section(report: Report) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _resolve_base(root: Path, base: str | None) -> str:
-    if base is None:
-        head = _git(root, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
-        base = head.stdout.decode("utf-8", "replace").strip() or _FALLBACK_BASE_REF
-    known = not base.startswith("-") and base.strip()
-    if not known or _git(root, "rev-parse", "--verify", "-q", f"{base}^{{commit}}").returncode:
-        raise EvidenceRulesError(
-            f"base ref {base!r} is not a commit in this clone; fetch it or pass --base <ref>",
-            EXIT_CONFIG,
-        )
-    return base
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="List the proof this repository's contributor docs ask for in a PR description."
@@ -340,12 +370,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo-root", type=Path, default=Path(), help="checkout to read")
     parser.add_argument("--json", action="store_true", help="print one JSON object")
     args = parser.parse_args(argv)
+    prepare = runpy.run_path(str(Path(__file__).with_name("prepare_pr_body.py")))
+    failure = EXIT_EXTERNAL
     try:
-        base = _resolve_base(args.repo_root, args.base)
-        report = find_rules(args.repo_root, base)
-    except EvidenceRulesError as exc:
+        base = prepare["_default_base_ref"](args.repo_root)
+        if args.base is not None:
+            base = args.base
+        failure = EXIT_CONFIG
+        prepare["_require_base_ref"](args.repo_root, base)
+    except prepare["PreparePrBodyError"] as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
-        return exc.code
+        return failure
+    try:
+        report = find_rules(partial(prepare["_git"], args.repo_root), base)
+    except (EvidenceRulesError, prepare["PreparePrBodyError"]) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return EXIT_EXTERNAL
     if args.json:
         rules = [{"text": rule.text, "places": list(rule.places)} for rule in report.rules]
         print(json.dumps({"base": base, "scoped_docs_read": report.scoped, "rules": rules}))
