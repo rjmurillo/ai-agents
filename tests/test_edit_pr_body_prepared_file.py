@@ -41,7 +41,8 @@ def _run(tmp_path: Path, body_file: str, *extra: str) -> tuple[int, MagicMock, M
         patch.object(_edit, "assert_gh_authenticated"),
         patch.object(_edit, "resolve_repo_params", return_value=_MOCK_REPO),
         patch.object(_edit, "get_repo_root", return_value=tmp_path),
-        patch.object(_edit, "fetch_current_body", return_value="old body") as fetch,
+        patch.object(_edit, "fetch_pull_request", return_value={"body": "old body"}) as fetch,
+        patch.object(_edit, "_validate_diff", return_value=(0, "")),
         patch.object(_edit, "update_body") as update,
     ):
         rc = _edit.main(argv)
@@ -183,7 +184,8 @@ def test_unresolvable_repo_root_still_reads_an_absolute_path(tmp_path: Path) -> 
         patch.object(_edit, "assert_gh_authenticated"),
         patch.object(_edit, "resolve_repo_params", return_value=_MOCK_REPO),
         patch.object(_edit, "get_repo_root", return_value=None),
-        patch.object(_edit, "fetch_current_body", return_value="old"),
+        patch.object(_edit, "fetch_pull_request", return_value={"body": "old"}),
+        patch.object(_edit, "_validate_diff", return_value=(0, "")),
         patch.object(_edit, "update_body") as update,
     ):
         rc = _edit.main(argv)
@@ -220,7 +222,8 @@ def test_inline_body_still_needs_no_prepared_file() -> None:
         patch.object(_edit, "assert_gh_authenticated"),
         patch.object(_edit, "resolve_repo_params", return_value=_MOCK_REPO),
         patch.object(_edit, "get_repo_root") as root,
-        patch.object(_edit, "fetch_current_body", return_value="old"),
+        patch.object(_edit, "fetch_pull_request", return_value={"body": "old"}),
+        patch.object(_edit, "_validate_diff", return_value=(0, "")),
         patch.object(_edit, "update_body") as update,
     ):
         rc = _edit.main(["--pull-request", "42", "--body", "inline", "--output-format", "json"])

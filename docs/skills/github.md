@@ -52,6 +52,8 @@ Some scripts add their own meaning to a code. For example, `triage_red_check.py`
 
 ## Advanced use
 
+**Edit a PR body.** Run `edit_pr_body.py` from a checkout of the PR head with its base branch fetched. The editor checks the proposed text against GitHub's PR file list with the base branch's description validator before writing, as CI does. It exits `1` with the findings when the body claims files outside the PR diff, `1` when the PR base, head, or body changed during the check, or `2` when validation cannot run. The current body stays in place in either case.
+
 **Pick a transport first.** `gh` can be installed and hold a token, yet be refused for a whole session (agent sandboxes that proxy egress do this). Run the preflight once, before the first GitHub call. From the root of a checkout of this repository:
 
 ```bash

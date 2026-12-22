@@ -23,6 +23,10 @@ Safety behavior:
     random name.
   - Rejects a body whose hash differs from the caller's expected hash.
   - No-ops when the new body equals the current body.
+  - Checks the proposed body against GitHub's PR file list with the base
+    branch's description validator before writing. Fetch the base and check
+    out the PR head. Refuses the write when the PR base, head, or body changed
+    during the check.
   - Warns when the resulting body contains em/en dashes, including retained
     bytes that were already present in the current body.
   - Warns when one closing keyword has multiple bare issue references. GitHub
@@ -145,8 +149,8 @@ def validate_body(new_body: str) -> list[str]:
     return warnings
 
 
-def fetch_current_body(owner: str, repo: str, pr: int) -> str | None:
-    """Return the current PR body, or None if not found."""
+def fetch_pull_request(owner: str, repo: str, pr: int) -> dict | None:
+    """Return the current PR payload, or None if not found."""
     result = subprocess.run(
         [
             "gh",
@@ -189,7 +193,9 @@ def fetch_current_body(owner: str, repo: str, pr: int) -> str | None:
         payload = json.loads(result.stdout)
     except json.JSONDecodeError as exc:
         raise RuntimeError(f"Failed to decode PR response: {exc}") from exc
-    return payload.get("body") or ""
+    if not isinstance(payload, dict):
+        raise RuntimeError("Expected a JSON object in the PR response")
+    return payload
 
 
 def update_body(owner: str, repo: str, pr: int, new_body: str) -> None:
@@ -214,7 +220,7 @@ def update_body(owner: str, repo: str, pr: int, new_body: str) -> None:
         check=False,
     )
     if result.returncode != 0:
-        # See the matching comment in fetch_current_body above: an empty
+        # See the matching comment in fetch_pull_request above: an empty
         # stderr must not produce an empty RuntimeError message, or the
         # write_skill_error caller below crashes uncaught instead of
         # emitting an error envelope with exit code 3. Fall back to
@@ -242,6 +248,41 @@ def _read_new_body(args: argparse.Namespace) -> tuple[str, str | None]:
     return body, None
 
 
+def _validate_diff(owner: str, repo: str, pr: int, payload: dict, body: str) -> tuple[int, str]:
+    """Invoke the base validator runner bundled with the ship skill."""
+    path = Path(__file__).resolve().parents[3] / "ship" / "scripts" / "ship_pr_checks.py"
+    spec = importlib.util.spec_from_file_location("_edit_pr_body_checks", path)
+    if spec is None or spec.loader is None:
+        return 2, "Cannot load PR description validator runner"
+    try:
+        result = subprocess.run(
+            ["gh", "api", f"repos/{owner}/{repo}/pulls/{pr}/files", "--paginate", "--slurp"],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        if result.returncode:
+            detail = result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
+            return 2, f"Cannot read PR files for description validation: {detail}"
+        files = [item for page in json.loads(result.stdout) for item in page]
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.validate_edit_paths(pr, payload, body, files)
+    except (ImportError, OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
+        return 2, f"Cannot run PR description validator: {exc}"
+
+
+def _edit_snapshot(payload: dict) -> tuple:
+    return (
+        (payload.get("base") or {}).get("ref"),
+        (payload.get("base") or {}).get("sha"),
+        (payload.get("head") or {}).get("sha"),
+        body_hash(payload.get("body") or ""),
+    )
+
+
 _HELP_EPILOG = """\
 examples:
   %(prog)s --pull-request 123 --body-file pr-body.md
@@ -258,7 +299,7 @@ exit codes:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        description="Edit a PR body with a stale-write guard.",
+        description="Edit a PR body with a stale-write guard and a PR diff check.",
         epilog=_HELP_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -320,7 +361,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        current_body = fetch_current_body(owner, repo, pr)
+        payload = fetch_pull_request(owner, repo, pr)
     except (RuntimeError, subprocess.SubprocessError, OSError) as exc:
         write_skill_error(
             str(exc),
@@ -331,7 +372,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 3
 
-    if current_body is None:
+    if payload is None:
         write_skill_error(
             f"PR #{pr} not found",
             3,
@@ -341,6 +382,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 3
 
+    current_body = payload.get("body") or ""
     current_hash = body_hash(current_body)
 
     # Stale-write guard: abort if the current body has changed since capture.
@@ -397,7 +439,28 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
+    validation_exit, message = _validate_diff(owner, repo, pr, payload, new_body)
+    if validation_exit:
+        write_skill_error(
+            message,
+            validation_exit,
+            error_type="VerificationFailed" if validation_exit == 1 else "InvalidParams",
+            output_format=fmt,
+            script_name=_SCRIPT_NAME,
+        )
+        return validation_exit
+
     try:
+        latest = fetch_pull_request(owner, repo, pr)
+        if latest is None or _edit_snapshot(latest) != _edit_snapshot(payload):
+            write_skill_error(
+                f"PR #{pr} base, head, or body changed during description validation; retry",
+                1,
+                error_type="VerificationFailed",
+                output_format=fmt,
+                script_name=_SCRIPT_NAME,
+            )
+            return 1
         update_body(owner, repo, pr, new_body)
     except (RuntimeError, subprocess.SubprocessError, OSError) as exc:
         write_skill_error(

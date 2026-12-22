@@ -1105,7 +1105,7 @@ class TestEditPrBodyStaleWriteGuard:
         with (
             patch(f"{_edit_mod.__name__}.assert_gh_authenticated"),
             patch(f"{_edit_mod.__name__}.resolve_repo_params", return_value=_MOCK_REPO),
-            patch(f"{_edit_mod.__name__}.fetch_current_body", return_value=current),
+            patch(f"{_edit_mod.__name__}.fetch_pull_request", return_value={"body": current}),
         ):
             rc = _edit_mod.main(
                 [
@@ -1133,7 +1133,8 @@ class TestEditPrBodyStaleWriteGuard:
         with (
             patch(f"{_edit_mod.__name__}.assert_gh_authenticated"),
             patch(f"{_edit_mod.__name__}.resolve_repo_params", return_value=_MOCK_REPO),
-            patch(f"{_edit_mod.__name__}.fetch_current_body", return_value=old_body),
+            patch(f"{_edit_mod.__name__}.fetch_pull_request", return_value={"body": old_body}),
+            patch(f"{_edit_mod.__name__}._validate_diff", return_value=(0, "")),
             patch(f"{_edit_mod.__name__}.update_body") as mock_update,
             patch(f"{_edit_mod.__name__}.write_skill_output"),
         ):
@@ -1154,7 +1155,9 @@ class TestEditPrBodyStaleWriteGuard:
         with (
             patch(f"{_edit_mod.__name__}.assert_gh_authenticated"),
             patch(f"{_edit_mod.__name__}.resolve_repo_params", return_value=_MOCK_REPO),
-            patch(f"{_edit_mod.__name__}.fetch_current_body", return_value="current body"),
+            patch(
+                f"{_edit_mod.__name__}.fetch_pull_request", return_value={"body": "current body"}
+            ),
             patch(f"{_edit_mod.__name__}.update_body") as mock_update,
         ):
             rc = _edit_mod.main(
@@ -1187,7 +1190,7 @@ class TestEditPrBodyStaleWriteGuard:
         with (
             patch(f"{_edit_mod.__name__}.assert_gh_authenticated"),
             patch(f"{_edit_mod.__name__}.resolve_repo_params", return_value=_MOCK_REPO),
-            patch(f"{_edit_mod.__name__}.fetch_current_body", return_value=body),
+            patch(f"{_edit_mod.__name__}.fetch_pull_request", return_value={"body": body}),
             patch(f"{_edit_mod.__name__}.update_body") as mock_update,
             patch(f"{_edit_mod.__name__}.write_skill_output"),
         ):
@@ -1212,7 +1215,8 @@ class TestEditPrBodyStaleWriteGuard:
         with (
             patch(f"{_edit_mod.__name__}.assert_gh_authenticated"),
             patch(f"{_edit_mod.__name__}.resolve_repo_params", return_value=_MOCK_REPO),
-            patch(f"{_edit_mod.__name__}.fetch_current_body", return_value=old_body),
+            patch(f"{_edit_mod.__name__}.fetch_pull_request", return_value={"body": old_body}),
+            patch(f"{_edit_mod.__name__}._validate_diff", return_value=(0, "")),
             patch(f"{_edit_mod.__name__}.update_body") as mock_update,
             patch(f"{_edit_mod.__name__}.write_skill_output"),
         ):
@@ -1233,7 +1237,7 @@ class TestEditPrBodyStaleWriteGuard:
         with (
             patch(f"{_edit_mod.__name__}.assert_gh_authenticated"),
             patch(f"{_edit_mod.__name__}.resolve_repo_params", return_value=_MOCK_REPO),
-            patch(f"{_edit_mod.__name__}.fetch_current_body", return_value=None),
+            patch(f"{_edit_mod.__name__}.fetch_pull_request", return_value=None),
             patch(f"{_edit_mod.__name__}.write_skill_error") as mock_error,
         ):
             rc = _edit_mod.main(
@@ -1253,7 +1257,7 @@ class TestEditPrBodyStaleWriteGuard:
             patch(f"{_edit_mod.__name__}.assert_gh_authenticated"),
             patch(f"{_edit_mod.__name__}.resolve_repo_params", return_value=_MOCK_REPO),
             patch(
-                f"{_edit_mod.__name__}.fetch_current_body",
+                f"{_edit_mod.__name__}.fetch_pull_request",
                 side_effect=RuntimeError("HTTP 502 Bad Gateway"),
             ),
             patch(f"{_edit_mod.__name__}.write_skill_error") as mock_error,
@@ -1266,7 +1270,7 @@ class TestEditPrBodyStaleWriteGuard:
         with (
             patch(f"{_edit_mod.__name__}.assert_gh_authenticated"),
             patch(f"{_edit_mod.__name__}.resolve_repo_params", return_value=_MOCK_REPO),
-            patch(f"{_edit_mod.__name__}.fetch_current_body", return_value="old body"),
+            patch(f"{_edit_mod.__name__}.fetch_pull_request", return_value={"body": "old body"}),
             patch(f"{_edit_mod.__name__}.update_body") as mock_update,
             patch(f"{_edit_mod.__name__}.write_skill_output"),
         ):
@@ -1282,25 +1286,25 @@ class TestEditPrBodyStaleWriteGuard:
         assert rc == 0
         mock_update.assert_not_called()
 
-    def test_fetch_current_body_preserves_trailing_newlines(self):
+    def test_fetch_pull_request_preserves_trailing_newlines(self):
         body = "Body with trailing newlines\n\n"
         with patch(
             f"{_edit_mod.__name__}.subprocess.run",
             return_value=_completed(stdout=json.dumps({"body": body})),
         ):
-            result = _edit_mod.fetch_current_body("owner", "repo", 42)
+            result = _edit_mod.fetch_pull_request("owner", "repo", 42)
 
-        assert result == body
+        assert result == {"body": body}
 
     @pytest.mark.parametrize("stderr", ["gh: Not Found (HTTP 404)", "HTTP 404: Not Found"])
-    def test_fetch_current_body_returns_none_for_missing_pr(self, stderr):
+    def test_fetch_pull_request_returns_none_for_missing_pr(self, stderr):
         with patch(
             f"{_edit_mod.__name__}.subprocess.run",
             return_value=_completed(rc=1, stderr=stderr),
         ):
-            assert _edit_mod.fetch_current_body("owner", "repo", 42) is None
+            assert _edit_mod.fetch_pull_request("owner", "repo", 42) is None
 
-    def test_fetch_current_body_raises_on_other_failure(self):
+    def test_fetch_pull_request_raises_on_other_failure(self):
         with (
             patch(
                 f"{_edit_mod.__name__}.subprocess.run",
@@ -1308,7 +1312,7 @@ class TestEditPrBodyStaleWriteGuard:
             ),
             pytest.raises(RuntimeError),
         ):
-            _edit_mod.fetch_current_body("owner", "repo", 42)
+            _edit_mod.fetch_pull_request("owner", "repo", 42)
 
     def test_update_body_sends_body_via_stdin(self):
         body = "@/path/that/must/not/be/read"
@@ -1352,9 +1356,11 @@ class TestEditPrBodyStaleWriteGuard:
         with (
             patch(f"{_edit_mod.__name__}.assert_gh_authenticated"),
             patch(f"{_edit_mod.__name__}.resolve_repo_params", return_value=_MOCK_REPO),
+            patch(f"{_edit_mod.__name__}._validate_diff", return_value=(0, "")),
             patch(
                 f"{_edit_mod.__name__}.subprocess.run",
                 side_effect=[
+                    _completed(stdout=json.dumps({"body": "old body"})),
                     _completed(stdout=json.dumps({"body": "old body"})),
                     subprocess.TimeoutExpired(["gh", "api"], 30),
                 ],
@@ -1404,13 +1410,13 @@ class TestEditPrBodyStaleWriteGuard:
     def test_fetch_blank_stderr_does_not_crash(self, capsys):
         """gh can exit non-zero with empty stderr (a signal kill, or a
         failure mode that writes to stdout instead), and
-        fetch_current_body's original `raise RuntimeError(result.stderr
+        fetch_pull_request's original `raise RuntimeError(result.stderr
         .strip())` had no fallback, so str(exc) was "" for this case.
         write_skill_error's message guard (ADR-103 Round 5) rejects an
         empty message with ValueError; unguarded, main() would crash
         uncaught with exit 1 and no envelope, instead of the intended
         exit 3 with a parseable error envelope. Proven to discriminate:
-        reverting fetch_current_body's fallback in a scratch copy
+        reverting fetch_pull_request's fallback in a scratch copy
         reproduces exactly that crash (adr-review independent-thinker
         seat, ADR-103 Round 5 convergence check).
         """
@@ -1443,7 +1449,7 @@ class TestEditPrBodyStaleWriteGuard:
         update_body's raise site.
 
         Dispatches the subprocess.run fake on the actual argv rather than
-        call order: fetch_current_body's `gh api pulls/<n>` carries no
+        call order: fetch_pull_request's `gh api pulls/<n>` carries no
         `--method` flag, update_body's PATCH always does. A position-keyed
         side_effect list would silently pass the fetch's response to the
         update call (or vice versa) if a caller ever adds or removes a
@@ -1461,6 +1467,7 @@ class TestEditPrBodyStaleWriteGuard:
         with (
             patch(f"{_edit_mod.__name__}.assert_gh_authenticated"),
             patch(f"{_edit_mod.__name__}.resolve_repo_params", return_value=_MOCK_REPO),
+            patch(f"{_edit_mod.__name__}._validate_diff", return_value=(0, "")),
             patch(f"{_edit_mod.__name__}.subprocess.run", side_effect=_dispatch),
         ):
             rc = _edit_mod.main(
@@ -1483,7 +1490,7 @@ class TestEditPrBodyStaleWriteGuard:
         """When gh exits non-zero with blank stderr but a diagnostic on
         stdout, the raised message must carry that diagnostic, not jump
         straight past it to the generic fallback. Before this fix,
-        fetch_current_body's `result.stderr.strip() or "<generic>"`
+        fetch_pull_request's `result.stderr.strip() or "<generic>"`
         fallback discarded result.stdout entirely, even when it held
         gh's actual failure text (Copilot review on PR #5283, following
         the ADR-103 Round 5 convergence check). Proven to discriminate:
@@ -1529,6 +1536,7 @@ class TestEditPrBodyStaleWriteGuard:
         with (
             patch(f"{_edit_mod.__name__}.assert_gh_authenticated"),
             patch(f"{_edit_mod.__name__}.resolve_repo_params", return_value=_MOCK_REPO),
+            patch(f"{_edit_mod.__name__}._validate_diff", return_value=(0, "")),
             patch(f"{_edit_mod.__name__}.subprocess.run", side_effect=_dispatch),
         ):
             rc = _edit_mod.main(

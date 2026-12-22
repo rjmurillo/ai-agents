@@ -33,6 +33,7 @@ repository's own ``scripts/validation/pr_description.py`` on its base branch.
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import re
 import sys
@@ -59,6 +60,23 @@ BASE_VALIDATOR = "scripts/validation/pr_description.py"
 BASE_CLOSURE_FILES = ("scripts/__init__.py",)
 BASE_CLOSURE_DIRS = ("scripts/github_core",)
 VALIDATOR_TIMEOUT_SECONDS = 300
+# Run the base validator's file checks with the REST paths CI uses. The base
+# version can predate the editor, so pass its inputs through a small adapter.
+_EDIT_VALIDATOR = """\
+import json
+import runpy
+import sys
+
+validator = runpy.run_path(sys.argv[1])
+body, pull, files = json.load(sys.stdin)
+paths = validator['_complete_truncated_files'](pull, [{'path': f['filename']} for f in files])
+findings = validator['validate_pr_description'](
+    [f['path'] for f in paths],
+    validator['extract_mentioned_files'](body),
+    all_mentioned_files=validator['extract_all_mentioned_files'](body),
+)
+raise SystemExit(validator['print_results'](findings, ci=True))
+"""
 # The same rule as validate_pr_description.py's _CONVENTIONAL_COMMIT_PATTERN;
 # test_ship_review_findings.py fails if the two drift apart.
 _CONVENTIONAL_RE = re.compile(
@@ -107,27 +125,27 @@ def _not_run(result: common.Result, reason: str) -> None:
     result.add("CHECK", f"paths=NOT-RUN {reason}; compare the body to the diff by hand")
 
 
-def _base_files(ctx: Context, ref: str) -> list[str] | None:
+def _base_files(root: Path, ref: str) -> list[str] | None:
     """Repository paths to copy from ``ref``, or None when it has no validator.
 
     Returns:
         The repository paths, or None when ``ref`` has no validator.
     """
-    if common.git(["cat-file", "-e", f"{ref}:{BASE_VALIDATOR}"], cwd=ctx.root).returncode != 0:
+    if common.git(["cat-file", "-e", f"{ref}:{BASE_VALIDATOR}"], cwd=root).returncode != 0:
         return None
     files = [BASE_VALIDATOR]
     files += [
         f
         for f in BASE_CLOSURE_FILES
-        if common.git(["cat-file", "-e", f"{ref}:{f}"], cwd=ctx.root).returncode == 0
+        if common.git(["cat-file", "-e", f"{ref}:{f}"], cwd=root).returncode == 0
     ]
     for directory in BASE_CLOSURE_DIRS:
-        listing = common.git(["ls-tree", "-r", "--name-only", ref, "--", directory], cwd=ctx.root)
+        listing = common.git(["ls-tree", "-r", "--name-only", ref, "--", directory], cwd=root)
         files += [line for line in listing.stdout.splitlines() if line.endswith(".py")]
     return files
 
 
-def _write_private_tree(ctx: Context, ref: str, files: list[str], tree: Path) -> str | None:
+def _write_private_tree(root: Path, ref: str, files: list[str], tree: Path) -> str | None:
     """Copy each base file into ``tree`` with owner-only modes; the failure cause, or None.
 
     Returns:
@@ -137,7 +155,7 @@ def _write_private_tree(ctx: Context, ref: str, files: list[str], tree: Path) ->
         parts = Path(rel).parts
         if not parts or parts[0] != "scripts" or ".." in parts or Path(rel).is_absolute():
             return f"{rel}: path outside scripts/"
-        shown = common.git(["show", f"{ref}:{rel}"], cwd=ctx.root)
+        shown = common.git(["show", f"{ref}:{rel}"], cwd=root)
         if shown.returncode != 0:
             return f"{rel}: " + common.cause_line(shown.stderr, f"git show exit {shown.returncode}")
         target = tree.joinpath(*parts)
@@ -182,7 +200,19 @@ def _check_paths(ctx: Context, body_file: Path, base: str, result: common.Result
     if located is None:
         return None
     ref, shown = located
-    files = _base_files(ctx, ref)
+    return _check_paths_at_ref(ctx.root, ref, shown, result, body_file=body_file)
+
+
+def _check_paths_at_ref(
+    root: Path,
+    ref: str,
+    shown: str,
+    result: common.Result,
+    *,
+    body_file: Path | None = None,
+    edit_input: str | None = None,
+) -> bool | None:
+    files = _base_files(root, ref)
     if files is None:
         _not_run(result, f"{shown} has no path validator")
         return None
@@ -193,23 +223,17 @@ def _check_paths(ctx: Context, body_file: Path, base: str, result: common.Result
         return None
     with holder as directory:
         tree = Path(directory)
-        failure = _write_private_tree(ctx, ref, files, tree)
+        failure = _write_private_tree(root, ref, files, tree)
         if failure:
             _not_run(result, f"could not copy the validator from {shown} ({failure})")
             return None
-        done = common.run(
-            [
-                sys.executable,
-                "-I",
-                str(tree / BASE_VALIDATOR),
-                "--body-file",
-                str(body_file),
-                "--base",
-                ref,
-            ],
-            cwd=ctx.root,
-            timeout=VALIDATOR_TIMEOUT_SECONDS,
-        )
+        validator = str(tree / BASE_VALIDATOR)
+        argv = [sys.executable, "-I"]
+        if edit_input is None:
+            argv += [validator, "--body-file", str(body_file), "--base", ref]
+        else:
+            argv += ["-c", _EDIT_VALIDATOR, validator]
+        done = common.run(argv, cwd=root, timeout=VALIDATOR_TIMEOUT_SECONDS, stdin_text=edit_input)
     if done.returncode == 0:
         result.add("CHECK", "paths=PASS")
         return True
@@ -221,6 +245,48 @@ def _check_paths(ctx: Context, body_file: Path, base: str, result: common.Result
     for finding in critical_findings(done.stdout)[:10]:
         result.add("FINDING", finding)
     return False
+
+
+def validate_edit_paths(pr: int, payload: dict, body: str, files: list[dict]) -> tuple[int, str]:
+    """Check a proposed edit using the PR's tracked base and GitHub's file list."""
+    repo_mod = common.load_sibling("_ship_repo")
+    root = common.repo_root()
+    url = payload.get("html_url") or ""
+    target = repo_mod.pr_repo(url, pr)
+    if root is None or target is None:
+        return 2, "Cannot run PR description validator without the PR repository checkout"
+
+    remote = repo_mod.remote_for(root, target)
+    base = payload.get("base") or {}
+    base_ref, base_sha = base.get("ref") or "", base.get("sha") or ""
+    if remote is None or not common.safe_ref(base_ref):
+        return 2, "Cannot run PR description validator without a matching PR base remote"
+    ref = f"refs/remotes/{remote}/{base_ref}"
+    tracked = common.git(["rev-parse", "--verify", ref], cwd=root)
+    if not base_sha or tracked.returncode or tracked.stdout.strip() != base_sha:
+        return 2, f"Cannot run PR description validator: fetch {remote}/{base_ref}"
+
+    head_sha = (payload.get("head") or {}).get("sha")
+    if not head_sha or common.git(["rev-parse", "HEAD"], cwd=root).stdout.strip() != head_sha:
+        return 2, "Cannot run PR description validator: check out the PR head"
+
+    result = common.Result("edit_pr_body.py", frozenset())
+    passed = _check_paths_at_ref(
+        root,
+        base_sha,
+        f"{remote}/{base_ref}",
+        result,
+        edit_input=json.dumps((body, payload, files)),
+    )
+    if passed is None:
+        return 2, "Cannot run PR description validator. " + "\n".join(
+            line for kind, line in result.lines if kind == "CHECK"
+        )
+    if not passed:
+        return 1, "PR description check failed.\n" + "\n".join(
+            line for kind, line in result.lines if kind == "FINDING"
+        )
+    return 0, ""
 
 
 def critical_findings(output: str) -> list[str]:
