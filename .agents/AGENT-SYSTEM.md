@@ -36,8 +36,7 @@ Task(subagent_type="analyst", prompt="Investigate API latency issues")
 
 ### Agent Count
 
-See the generated [agent catalog](../docs/agent-catalog.md) for every shipped agent.
-The catalog in section 2 below is hand-written and does not cover them all.
+See the generated [agent catalog](../docs/agent-catalog.md) for every shipped agent. Section 2 below is hand-written and partial.
 
 ---
 
