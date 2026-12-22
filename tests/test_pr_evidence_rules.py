@@ -166,17 +166,27 @@ def test_line_numbers_survive_comments_and_fences() -> None:
         ("``a ` @b`` then @c", "``a ` @b`` then c"),
         (r"literal \`@octocat\`", r"literal \`octocat\`"),
         ("[`gh act`](https://example.com/a) output", "`gh act` output"),
+        ("| Logs | paste `make test | tee log` |", "Logs: paste `make test | tee log`"),
+        ("one ` tick, then @me", "one ` tick, then me"),
     ],
 )
 def test_rule_text_has_no_side_effects_in_a_pr_body(raw: str, safe: str) -> None:
     verify_equal(_EVIDENCE.safe_text(raw), safe)
 
 
-def test_long_rule_text_is_cut_without_an_open_code_span() -> None:
-    text = _EVIDENCE.safe_text("a" * (_EVIDENCE.MAX_RULE_CHARS - 10) + " `" + "b" * 50 + "`")
+@pytest.mark.parametrize("run", ["`", "``"])
+def test_a_long_rule_is_cut_before_a_code_span_that_does_not_fit(run: str) -> None:
+    span = f"{run}echo @octocat; Fixes #12 {'b' * _EVIDENCE.MAX_RULE_CHARS}{run}"
 
-    verify(text.endswith("`..."))
-    verify_equal(text.count("`"), 2)
+    verify_equal(_EVIDENCE.safe_text(f"PRs must include {span} logs"), "PRs must include...")
+
+
+def test_a_long_rule_is_cut_in_prose_and_keeps_earlier_spans() -> None:
+    text = _EVIDENCE.safe_text("PRs must include `make @x` " + "a" * _EVIDENCE.MAX_RULE_CHARS)
+
+    verify_equal(len(text), _EVIDENCE.MAX_RULE_CHARS)
+    verify(text.startswith("PRs must include `make @x` aaa"))
+    verify(text.endswith("aaa..."))
 
 
 def _covers(scope: str, path: str) -> bool:

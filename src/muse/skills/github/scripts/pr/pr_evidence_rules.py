@@ -86,7 +86,8 @@ _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z*`])")
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _FENCE_RE = re.compile(r"\s*(```+|~~~+)")
 _ITEM_RE = re.compile(r"(\s*)(?:[-*+]|\d+[.)])\s+(.*)")
-_CODE_RE = re.compile(r"(?<![\\`])((`+)(?!`).+?(?<!`)\2(?!`))")
+# A code span: a run of backticks, text that neither starts nor ends with one, the same run.
+_CODE_RE = re.compile(r"(?<![\\`])((`+)(?:[^`]|[^`].*?[^`])\2)(?=[^`]|$)")
 _LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)\s]*(?:\s+\"[^\"]*\")?\)")
 _URL_RE = re.compile(r"<?https?://[^\s>)]+>?")
 _SCOPE_RE = re.compile(
@@ -195,7 +196,19 @@ def _safe_prose(text: str) -> str:
     text = _URL_RE.sub("(link)", text)
     text = re.sub(r"#(?=\d)|\bGH-(?=\d)", "no. ", text)
     text = re.sub(r"@(?=[\w-])", "", text)
-    return text.replace("**", "").replace("__", "")
+    return text.replace("**", "").replace("__", "").replace(" | ", ": ")
+
+
+# Half a code span would turn its text back into prose, so the cut drops the whole span.
+def _cut(pieces: list[str]) -> str:
+    room = MAX_RULE_CHARS - 3
+    kept = ""
+    for index, piece in enumerate(pieces):
+        if len(kept) + len(piece) > room:
+            kept += "" if index % 2 else piece[: room - len(kept)]
+            break
+        kept += piece
+    return f"{kept.rstrip()}..."
 
 
 def safe_text(text: str) -> str:
@@ -211,17 +224,13 @@ def safe_text(text: str) -> str:
     """
     text = _CONTROL_RE.sub(" ", _LINK_RE.sub(r"\1", text))
     text = re.sub(r"<!--|-->", "", _DASH_RE.sub(", ", text))
-    text = re.sub(r"^\[[ xX]\]\s*", "", text)
-    # The pattern has two groups, so a split yields prose, code span, fence, prose, ...
-    parts = _CODE_RE.split(text)
-    parts[::3] = map(_safe_prose, parts[::3])
-    del parts[2::3]
-    text = " ".join("".join(parts).strip("| ").replace(" | ", ": ").split())
-    if len(text) <= MAX_RULE_CHARS:
-        return text
-    text = text[: MAX_RULE_CHARS - 3].rstrip()
-    # An odd backtick would turn the rest of the list into a code span.
-    return text + ("`..." if text.count("`") % 2 else "...")
+    text = re.sub(r"^\s*\[[ xX]\]\s*", "", text)
+    # The pattern has two groups, so a split yields prose, span, run, prose, ...
+    pieces = _CODE_RE.split(" ".join(text.split()).strip("| "))
+    pieces[::3] = map(_safe_prose, pieces[::3])
+    del pieces[2::3]
+    whole = "".join(pieces)
+    return whole if len(whole) <= MAX_RULE_CHARS else _cut(pieces)
 
 
 def rules_in(text: str) -> list[tuple[int, str]]:
