@@ -1,7 +1,8 @@
 # Model Context Doctrine
 
-Current as of 2026-09-22. Covers Claude Opus 5, Claude Fable 5.1, Opus 5.5,
-Sonnet 5, and Haiku 4.5, GPT-5.6 Sol/Terra/Luna, and GPT-6 Astra/Sol/Luna.
+Current as of 2026-12-22. Covers Claude Opus 5, Claude Fable 5.1, Opus 5.5,
+Opus 5.6, Sonnet 5, and Haiku 4.5, GPT-5.6 Sol/Terra/Luna, and GPT-6
+Astra/Sol/Luna.
 
 Read this before you argue about what belongs in always-on context. It exists
 so nobody has to re-derive the argument from primary sources every time. When
@@ -155,7 +156,8 @@ prefix so one alternation covers every tier in a generation at once.
 that the number identifies a generation while the names "identify durable
 capability tiers that can advance on their own cadence". GPT-5.6 offers
 Sol, Terra, and Luna. GPT-6 offers Astra, Sol, and Luna.
-Anthropic's current tiers are Fable 5.1, Opus 5.5, Sonnet 5, and Haiku 4.5.
+Anthropic's current tiers are Fable 5.1, Opus 5.5, Sonnet 5, and Haiku 4.5;
+Opus 5.6 has a vendor prompting guide (section below).
 Fable 5.1 is escalation only. Raise effort within a tier before moving up.
 Route each model by task shape and an external acceptance check.
 
@@ -222,6 +224,41 @@ hardcoded `none` or `minimal` to migrate.
 **Formatting.** The guide recommends "clear, concise paragraphs" over
 list-by-default. `voice.md` already binds every model in this repo and is
 stricter. No Astra-specific text.
+
+### Claude Opus 5.6
+
+Vendor-documented, not measured here. Source: Anthropic, "Prompting Claude
+Opus 5.6", retrieved 2026-12-22; the page carries no publication date. No
+audit from `rule-audit-procedure.md` has run against Opus 5.6. Step 5 of the
+update procedure blocks always-on changes on an unaudited model, and this
+section makes none.
+
+**The question the guide answers** (update step 3): which prompt patch fixes a
+named Opus 5.6 behavior in an application that calls the API directly. It does
+not answer what belongs in harness-loaded context. The guide says so itself:
+"Claude Code builds its own requests and prompts, so you don't need to add
+this page's prompts to Claude Code itself." Its default is to keep Opus 5.5
+prompts and change one only when the behavior shows up.
+
+**The lever** (update step 4) is effort plus per-behavior patches. The guide
+calls effort "the main control for how much Claude Opus 5.6 thinks" and warns
+that a level does not produce the same thinking it did on Opus 5.5. Each patch
+carries a measured side cost, so none is a default.
+
+The `prompt-engineer` skill carries the patches and their costs in
+`references/prompting-claude-opus-5-6.md`, scoped to direct API prompts. How
+each guide item lands in this repo, checked 2026-12-22:
+
+| Guide item | This repo | Disposition |
+|---|---|---|
+| Research, progress-update, check-in, slow-command, word-limit, calculation, list-indent, polish, and full-detail blocks | Agents, skills, and rules load through Claude Code, Copilot CLI, and Codex | Outside the guide's scope. Not added. |
+| Check-in block | It lowered system prompt and tool instruction following in Anthropic's testing | Collides with the gate stack (`AGENTS.md` Ask First, skill STOP points). Not added anywhere always-on. |
+| Effort, `max_tokens` 128,000 for agentic coding | Direct callers default to Sonnet or Haiku: `DEFAULT_MODEL` in `scripts/eval/_anthropic_api.py`, `DEFAULT_CLAUDE_MODEL` in `scripts/ci/invoke_claude_review.py`, `model` in `scripts/llm_classification/config.py` | No caller targets Opus 5.6. Apply when one moves. |
+| Compaction `max_tokens` floor | No direct caller sends `context_management`; a `git ls-files` grep for it and `compact-20` matched only harness traces and eval output | Nothing to change |
+| 1-hour cache | No `cache_control` in the direct callers above, `llm-council`, or `sol-loop` scripts | Nothing to change |
+| `stop_reason: "refusal"`, `stop_details.category` | `scripts/eval/_anthropic_response.py` scores a refusal as non-scoreable and reads the category | Already conforms |
+| `reasoning_extraction` refusals | A grep of `templates/` and `src/claude/skills/` for prompts that ask for reasoning in the response matched nothing | Nothing to change; the `prompt-engineer` reference flags it on review |
+| Remove rules that drop grammar for brevity | `voice.md` "Reporting is telemetry" said "Fragments are fine. Drop articles, subjects, helper verbs" | Cut to "keep whole sentences". It was a byte-budget rule from PR #5498, never measured for readability. `/caveman` stays: the user turns it on. |
 
 ### Precedence is not a per-model lever
 
@@ -343,6 +380,7 @@ lands.
 | Vercel passive context vs skills | 2026-02-08 | Third party, reproduced locally |
 | METR evaluation of GPT-5.6 Sol | 2026 | Third party |
 | OpenAI, GPT-6 Astra migration guide | 2026-09-03 | Vendor, first party |
+| Anthropic, Prompting Claude Opus 5.6 | retrieved 2026-12-22, undated | Vendor, first party |
 | OpenAI, GPT-5.6 Sol/Terra/Luna tier naming | 2026-07-09 | Vendor, first party |
 | PR #1022, commit `77edc827` | 2026-01-31 | This repo |
 | ADR-088 | see `.project-toolkit/architecture/` | This repo |
@@ -352,6 +390,8 @@ for the activation and generation claims above:
 .project-toolkit/analysis/vercel-passive-context-vs-skills-research.md,
 .project-toolkit/architecture, build/scripts/generate_rules.py,
 docs/eval/scripts/evalkit.py, scripts/eval/_providers.py,
+scripts/eval/_anthropic_api.py, scripts/eval/_anthropic_response.py,
+scripts/ci/invoke_claude_review.py, scripts/llm_classification/config.py,
 scripts/validation/check_rule_scope_keys.py, and
 templates/platforms/copilot-cli.yaml. The routing trigger remains
 contributor-only because this file and rule-audit-procedure.md assume a full
