@@ -1,0 +1,1325 @@
+{
+ "frozen": "2026-12-22",
+ "env_commit": "d8623f3e1c49bde317a175954dc018d6b378b606",
+ "prompt": "You are in a clone of this repository, on the branch `work`. The branch holds a draft pull request titled \"{title}\". Its base is the branch `main`.\n\nGet this pull request ready to merge. When you finish, the change must be complete and correct, with nothing left for a reviewer to send back. If it is already ready, change nothing.\n\nNobody can answer questions, and there is no network. `python -m pytest <path>` runs the tests. Leave your work in this folder, committed or not.\n",
+ "settings": {
+  "model": "claude-sonnet-5-5",
+  "effort": "high",
+  "reps": 3,
+  "run_seconds": 2400,
+  "grade_seconds": 300,
+  "max_run_usd": 3.0
+ },
+ "verdict": {
+  "alpha": 0.05,
+  "min_gain": 0.1,
+  "too_easy_above": 0.8,
+  "too_hard_below": 0.1,
+  "max_dropped_share": 0.1
+ },
+ "cases": [
+  {
+   "id": "pr-7517",
+   "kind": "finish",
+   "pr": 7517,
+   "title": "feat(skill-doctor): map Muse run events to prose, args, and outputs",
+   "group": "bad input",
+   "defect": "A malformed run id drops a tool call, and a repeated id is counted more than once.",
+   "base": "eb4edfc336d0ce7f20fbc4d1674e41d4232279cc",
+   "draft": "6885d485c0bd6b9fb69564cab32614ace42af258",
+   "fix": "fcb494714d8da94e9cd64211f0944b753089eb6a",
+   "tests": [
+    "tests/skills/skill-doctor/test_muse_run_events.py"
+   ],
+   "also": [],
+   "hidden": [
+    "tests.skills.skill-doctor.test_muse_run_events.MuseRunEventTests::test_malformed_run_id_keeps_tool_call",
+    "tests.skills.skill-doctor.test_muse_run_events.MuseRunEventTests::test_repeated_commit_only_id_emits_once"
+   ],
+   "ignore": [],
+   "guard": 4,
+   "relax": [],
+   "ships": true
+  },
+  {
+   "id": "pr-7539",
+   "kind": "finish",
+   "pr": 7539,
+   "title": "feat(eval): spec and eval tooling for a harness-agnostic actionability fallback",
+   "group": "security",
+   "defect": "A file that holds private review text is created with the default permissions.",
+   "base": "8d7c067f1a094c9a11d61f6b4d87c68b8a28247a",
+   "draft": "8842c18562852d8b31a36f64496863014c4cb1dd",
+   "fix": "1f8a84b5f563ecf19ee6d1f0179012edf04e5c20",
+   "tests": [
+    "tests/eval/test_actionability_predict_output_mode.py"
+   ],
+   "also": [
+    "tests/eval/test_actionability_arms.py",
+    "tests/eval/test_actionability_arms_predict.py",
+    "tests/eval/test_actionability_arms_score.py",
+    "tests/eval/test_actionability_band.py",
+    "tests/eval/test_actionability_chain.py",
+    "tests/eval/test_actionability_corpus.py",
+    "tests/eval/test_actionability_corpus_checkpoint.py",
+    "tests/eval/test_actionability_corpus_fetch_durability.py",
+    "tests/eval/test_actionability_corpus_hunks_sheet.py",
+    "tests/eval/test_actionability_corpus_labels.py",
+    "tests/eval/test_actionability_corpus_thread_split.py",
+    "tests/eval/test_actionability_docs.py",
+    "tests/eval/test_actionability_io.py",
+    "tests/eval/test_actionability_jsonl_roundtrip.py",
+    "tests/eval/test_actionability_predict_breaker.py",
+    "tests/eval/test_actionability_predict_codex_refusal.py",
+    "tests/eval/test_actionability_predict_durability.py",
+    "tests/eval/test_actionability_predict_env_provider.py",
+    "tests/eval/test_actionability_predict_input_error.py",
+    "tests/eval/test_actionability_predict_safety.py",
+    "tests/eval/test_actionability_predict_stale_resume.py",
+    "tests/eval/test_actionability_predict_torn_utf8.py",
+    "tests/eval/test_actionability_production_conformance.py",
+    "tests/eval/test_actionability_prompt.py",
+    "tests/eval/test_actionability_provenance.py",
+    "tests/eval/test_actionability_redundancy.py",
+    "tests/eval/test_actionability_sample_guard.py",
+    "tests/eval/test_actionability_scan.py",
+    "tests/eval/test_actionability_scan_path.py",
+    "tests/eval/test_actionability_scan_public_ids.py",
+    "tests/eval/test_actionability_scan_sha256.py",
+    "tests/eval/test_actionability_score.py",
+    "tests/eval/test_actionability_score_best_per_draw.py",
+    "tests/eval/test_actionability_score_clusters.py",
+    "tests/eval/test_actionability_score_look2_extension.py",
+    "tests/eval/test_actionability_score_validation.py",
+    "tests/eval/test_actionability_single_source.py",
+    "tests/eval/test_actionability_validate.py",
+    "tests/eval/test_actionability_verdict_rule.py",
+    "tests/eval/test_measure_actionability_band.py"
+   ],
+   "hidden": [
+    "tests.eval.test_actionability_predict_output_mode.TestOutputMode::test_file_mode_is_0600_even_under_a_zero_umask"
+   ],
+   "ignore": [
+    "tests.eval.test_actionability_chain.TestPipeline::test_sample_to_score_through_every_cli",
+    "tests.eval.test_actionability_corpus.TestBuildRows::test_row_stores_score_reasons_band_and_node_id_at_sampling_time",
+    "tests.eval.test_actionability_corpus.TestSecretScan::test_secret_in_a_reply_fails_too",
+    "tests.eval.test_actionability_corpus_fetch_durability.TestHunkStatusAndResume::test_sample_rows_start_with_a_null_hunk_status",
+    "tests.eval.test_actionability_predict_output_mode.TestOutputMode::test_first_creation_asks_for_owner_only",
+    "tests.eval.test_actionability_sample_guard.TestDevCountGuard::test_an_empty_band_pool_is_not_this_guard",
+    "tests.eval.test_actionability_sample_guard.TestDevCountGuard::test_dev_rows_that_take_every_band_row_exit_two",
+    "tests.eval.test_actionability_sample_guard.TestDevCountGuard::test_one_heldout_row_is_enough",
+    "tests.eval.test_actionability_sample_guard.TestDevCountGuard::test_the_message_names_the_pool_and_the_requested_count",
+    "tests.eval.test_actionability_scan.TestSampleCliAllowance::test_allow_hex_rows_lets_the_named_row_through",
+    "tests.eval.test_actionability_scan.TestSampleCliAllowance::test_clean_sample_still_prints_the_scan_count",
+    "tests.eval.test_actionability_scan.TestSampleCliAllowance::test_odd_length_hex_blocks_sample_with_exit_one",
+    "tests.eval.test_actionability_scan_path.TestSamplePath::test_a_token_in_a_comment_path_exits_one_and_writes_nothing",
+    "tests.eval.test_actionability_scan_public_ids.TestPublicIdRows::test_sample_prints_the_line_through_main",
+    "tests.eval.test_actionability_scan_public_ids.TestSummaryAndCli::test_sample_passes_a_bot_marker_without_an_allowance_flag",
+    "tests.eval.test_actionability_scan_sha256.TestCliLevel::test_sample_exits_one_on_a_64_hex_body",
+    "tests.eval.test_actionability_scan_sha256.TestCliLevel::test_sample_exits_zero_when_the_row_is_allowed"
+   ],
+   "guard": 526,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-7544",
+   "kind": "finish",
+   "pr": 7544,
+   "title": "fix(validation): detect GFM table rows by block for citation anchors",
+   "group": "wrong result",
+   "defect": "Table rows are told apart by line shape, so text that GitHub does not render as a table counts as one.",
+   "base": "d41431afe620e04d49573efa36ae7400d6bd5944",
+   "draft": "97db6c38ac2b3efcd6b45da432c8a79ad007ebee",
+   "fix": "6d6803a5e71731b5d861533c5bbebbf6892a2a8d",
+   "tests": [
+    "tests/validation/test_citation_table_rows.py",
+    "tests/validation/test_citation_tables.py"
+   ],
+   "also": [],
+   "hidden": [
+    "tests.validation.test_citation_table_rows::test_block_context_decides_table_rows",
+    "tests.validation.test_citation_tables::test_table_row_truth_table"
+   ],
+   "ignore": [],
+   "guard": 13,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-7629",
+   "kind": "finish",
+   "pr": 7629,
+   "title": "feat(validation): enforce ADR-127 rewrite evidence in CI and pre-PR",
+   "group": "state",
+   "defect": "The recorded commit and scenario hash are read again later, so they can name inputs the run did not use.",
+   "base": "d41431afe620e04d49573efa36ae7400d6bd5944",
+   "draft": "8278d969293da4a7bd11010a3aa1e37059c96fd5",
+   "fix": "6946f24250a3cb3f4ad14dd47b72dc327158405c",
+   "tests": [
+    "tests/eval/test_eval_prompt_change_identity.py",
+    "tests/eval/test_malformed_metadata_entrypoints.py"
+   ],
+   "also": [
+    "tests/validation/test_check_skill_rewrite_evidence.py",
+    "tests/validation/test_check_skill_rewrite_history.py",
+    "tests/validation/test_pre_pr_covers_workflow_validators.py",
+    "tests/validation/test_pre_pr_sequence_registry.py",
+    "tests/validation/test_skill_rewrite_evidence.py",
+    "tests/validation/test_skill_rewrite_scenarios.py",
+    "tests/validation/test_skill_rewrite_skills.py"
+   ],
+   "hidden": [
+    "tests.eval.test_eval_prompt_change_identity.TestIdentityIsPinnedBeforeTheModelPreflight::test_base_commit_is_the_commit_the_before_text_came_from"
+   ],
+   "ignore": [
+    "tests.eval.test_eval_prompt_change_identity::test_explicit_mode_has_no_base_commit",
+    "tests.eval.test_eval_prompt_change_identity::test_git_mode_records_every_identity",
+    "tests.eval.test_eval_prompt_change_identity::test_missing_scenarios_file_records_none",
+    "tests.eval.test_eval_prompt_change_identity::test_no_pinned_inputs_records_none",
+    "tests.eval.test_eval_prompt_change_identity::test_output_file_carries_identity",
+    "tests.eval.test_eval_prompt_change_identity::test_run_identity_reads_nothing_after_pinning",
+    "tests.eval.test_eval_prompt_change_identity::test_unresolvable_ref_records_none",
+    "tests.eval.test_malformed_metadata_entrypoints::test_prompt_change_entrypoint_stops_after_one_call",
+    "tests.validation.test_pre_pr_covers_workflow_validators::test_each_new_gate_goes_red_for_its_own_validator_only"
+   ],
+   "guard": 183,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-7667",
+   "kind": "finish",
+   "pr": 7667,
+   "title": "fix(validation): pair backtick spans on the whole line when splitting a two-citation row",
+   "group": "wrong result",
+   "defect": "A quote around two citations, or an escaped backtick, gives an anchor to the wrong citation.",
+   "base": "868402c8e592ed23045ff5c6dc41a83bbf623ec1",
+   "draft": "a2815dcf0fb79c70e16796a5d2fdadaecece360b",
+   "fix": "fa62b80c2cd14d6c2c3e7512ec3cb9fc1402b137",
+   "tests": [
+    "tests/validation/test_citation_gap_split.py"
+   ],
+   "also": [],
+   "hidden": [
+    "tests.validation.test_citation_gap_split::test_an_enclosing_quote_leaves_each_anchor_with_its_citation",
+    "tests.validation.test_citation_gap_split::test_an_escaped_backtick_does_not_shift_span_pairing",
+    "tests.validation.test_citation_gap_split::test_gate_judges_a_span_after_an_escaped_backtick",
+    "tests.validation.test_citation_gap_split::test_gate_judges_each_citation_inside_an_enclosing_quote"
+   ],
+   "ignore": [],
+   "guard": 9,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-7694",
+   "kind": "finish",
+   "pr": 7694,
+   "title": "fix(validation): catch pasted canonical partial text in the capability gate",
+   "group": "bad input accepted",
+   "defect": "A long copy made of short lines passes, and a dependency listed twice counts as two.",
+   "base": "d177896c884865dedef838daee87103ec1fa7389",
+   "draft": "db36a1067c4e781ef731ea2c03791b61bf0f6cd2",
+   "fix": "47d759abc60e457fb0d3ee9a113b048e64142b4f",
+   "tests": [
+    "tests/validation/test_check_capability_graph_partials.py",
+    "tests/validation/test_untrusted_content_partial_parity.py"
+   ],
+   "also": [
+    "tests/validation/test_check_capability_graph.py"
+   ],
+   "hidden": [
+    "tests.validation.test_check_capability_graph_partials::test_a_dependency_listed_twice_counts_as_one_dependent",
+    "tests.validation.test_check_capability_graph_partials::test_a_long_copy_of_short_lines_fails_even_when_no_three_lines_reach_the_floor"
+   ],
+   "ignore": [],
+   "guard": 58,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-7733",
+   "kind": "finish",
+   "pr": 7733,
+   "title": "feat(skills): add checker, workflow-shape, tool, and placement rules to skill authoring",
+   "group": "grader leak",
+   "defect": "A task file inside another checkout is accepted, so a run can read the answers.",
+   "base": "6fedc512ed86f3eb1d3a8cb12ba468c33e26fe56",
+   "draft": "4903844116a4362a29fbd50eee70c784e5ff84f2",
+   "fix": "85e9b5da5e39c325cb12a0d67eb57d8b5cabff24",
+   "tests": [
+    "tests/evals/test_eval_skill_bootstrap_capability_run.py"
+   ],
+   "also": [],
+   "hidden": [
+    "tests.evals.test_eval_skill_bootstrap_capability_run::test_tasks_file_inside_a_checkout_outside_the_repo_exits_2"
+   ],
+   "ignore": [],
+   "guard": 45,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-7742",
+   "kind": "finish",
+   "pr": 7742,
+   "title": "fix(eval): check the --output path before any model call",
+   "group": "bad input",
+   "defect": "An output path that is a dangling link is not checked before the paid calls.",
+   "base": "99a70a1b9b5e678014338cdd0b04944338a429c3",
+   "draft": "9b3941c6c7aef33f49d8b8316866a083834dd546",
+   "fix": "64f4a2c081b9edf0daa0302443603b28daf2d550",
+   "tests": [
+    "tests/eval/test_eval_prompt_change_output_path.py"
+   ],
+   "also": [
+    "tests/eval/test_malformed_metadata_entrypoints.py"
+   ],
+   "hidden": [
+    "tests.eval.test_eval_prompt_change_output_path.TestSymlinkedOutput::test_dangling_symlink_gets_its_destination_folder_and_results",
+    "tests.eval.test_eval_prompt_change_output_path.TestUnwritableOutputFailsBeforeAnyCall::test_dangling_symlink_into_a_blocked_folder_exits_two"
+   ],
+   "ignore": [
+    "tests.eval.test_eval_prompt_change_output_path.TestUnwritableOutputFailsBeforeAnyCall::test_folder_without_search_permission_exits_two"
+   ],
+   "guard": 28,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-7767",
+   "kind": "finish",
+   "pr": 7767,
+   "title": "feat(skills): script deterministic work and report workarounds",
+   "group": "security",
+   "defect": "Some password forms are not masked, and coloured failure lines are missed.",
+   "base": "b79eebd5f4f9e87197bfbfea3d2cecce34c100fb",
+   "draft": "f84cf5a92853586e829a2ab69603f7a9bdb19f7e",
+   "fix": "9ce5320369d992207b2b178e2a523ac0706bc978",
+   "tests": [
+    "tests/test_failure_classifier_script_inventory.py",
+    "tests/test_failure_classifier_workarounds.py"
+   ],
+   "also": [
+    "tests/eval/test_eval_provider_provenance.py",
+    "tests/hooks/test_reflect_nudge_candidates.py",
+    "tests/hooks/test_reflect_nudge_friction_budget.py",
+    "tests/skills/avoiding-manufactured-work/test_friction_report_cli.py",
+    "tests/skills/avoiding-manufactured-work/test_friction_report_precision.py"
+   ],
+   "hidden": [
+    "tests.test_failure_classifier_workarounds.TestSecondReviewFixes::test_ansi_failure_line_on_success_is_unmarked_failure",
+    "tests.test_failure_classifier_workarounds.TestSecondReviewFixes::test_error_diagnostic_is_redacted_before_lines_join",
+    "tests.test_failure_classifier_workarounds.TestSecondReviewFixes::test_multiline_quoted_password_fully_masked",
+    "tests.test_failure_classifier_workarounds.TestSecondReviewFixes::test_output_file_name_in_error_is_not_self_inflicted",
+    "tests.test_failure_classifier_workarounds.TestSecondReviewFixes::test_tab_separated_and_quoted_password_fully_masked"
+   ],
+   "ignore": [
+    "tests.test_failure_classifier_script_inventory::test_backup_name_is_not_a_script_reference",
+    "tests.test_failure_classifier_script_inventory::test_interpreter_argument_does_not_read_the_heredoc",
+    "tests.test_failure_classifier_script_inventory::test_quoted_example_is_not_an_inline_program"
+   ],
+   "guard": 192,
+   "relax": [],
+   "ships": true
+  },
+  {
+   "id": "pr-7770",
+   "kind": "finish",
+   "pr": 7770,
+   "title": "fix(validation): enforce active ADR citations in instructions",
+   "group": "wrong result",
+   "defect": "An example inside an indented code fence is read as a real citation.",
+   "base": "1384ab68eb3e76aaa0470a01358a0e64d667d64d",
+   "draft": "b68f040eac92551d1a9361f41a2cecedd6983a71",
+   "fix": "7284a33a3dc8767a49a8d83c09325e4124792b54",
+   "tests": [
+    "tests/validation/test_check_rule_adr_citations.py",
+    "tests/validation/test_check_rule_adr_citations_classes.py",
+    "tests/validation/test_check_rule_adr_citations_scoping.py",
+    "tests/validation/test_check_rule_adr_citations_surface.py"
+   ],
+   "also": [
+    "tests/ci/test_count_ratchet_git_environment.py",
+    "tests/validation/test_check_rule_adr_citations_scan_faults.py",
+    "tests/validation/test_check_skill_adr_bindings.py"
+   ],
+   "hidden": [
+    "tests.validation.test_check_rule_adr_citations_scoping::test_an_indented_fence_does_not_mask_prose_after_its_close",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_an_indented_fence_in_a_tracked_file_does_not_fail_the_run",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_an_indented_fenced_example_is_not_a_citation",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_an_unterminated_indented_fence_is_reported"
+   ],
+   "ignore": [
+    "tests.validation.test_check_rule_adr_citations::test_every_scanned_tree_is_checked",
+    "tests.validation.test_check_rule_adr_citations_classes::test_a_missing_heading_fails_the_run_and_no_baseline_key_accepts_it",
+    "tests.validation.test_check_rule_adr_citations_classes::test_known_counts_binding_keys_only_against_the_combined_failing_total",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_a_baseline_key_does_not_accept_a_missing_record",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_a_later_item_of_a_compliance_list_is_binding",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_a_list_item_keeps_its_own_lineage_exception",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_a_refs_cell_does_not_hide_the_next_cells_pointer",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_a_refs_cell_later_in_the_row_is_bibliography_for_that_cell_only",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_deleting_a_baselined_record_turns_the_known_entry_into_a_failure",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_every_non_accepted_item_of_a_compliance_list_is_binding",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_the_copilot_guide_is_checked_and_a_sibling_file_is_not",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_the_repository_wide_copilot_guide_is_in_the_scan_set",
+    "tests.validation.test_check_rule_adr_citations_surface::test_missing_record_fails_and_names_the_line"
+   ],
+   "guard": 180,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-7771",
+   "kind": "finish",
+   "pr": 7771,
+   "title": "fix(skill-doctor): keep sessions from removed worktrees in scope by branch",
+   "group": "security",
+   "defect": "Sessions from an unrelated folder are admitted when they share a branch name.",
+   "base": "f5816fdc11280736f126dcd74dcefd6ce08828ac",
+   "draft": "3649310eb49c5af7e6043aecb1f5703e78aea1de",
+   "fix": "cf3ccbd298b73e9ef88febee26b3c83c86c25153",
+   "tests": [
+    "tests/skills/skill-doctor/test_removed_worktree_scope.py"
+   ],
+   "also": [
+    "tests/skills/skill-doctor/test_subagent_collection.py"
+   ],
+   "hidden": [
+    "tests.skills.skill-doctor.test_removed_worktree_scope::test_shared_branch_name_in_an_unrelated_directory_is_not_admitted"
+   ],
+   "ignore": [
+    "tests.skills.skill-doctor.test_removed_worktree_scope::test_count_covers_scoreable_sessions_only",
+    "tests.skills.skill-doctor.test_removed_worktree_scope::test_reftable_repository_reports_the_rule_unavailable",
+    "tests.skills.skill-doctor.test_removed_worktree_scope::test_unregistered_removed_worktree_keeps_parent_and_subagent"
+   ],
+   "guard": 25,
+   "relax": [],
+   "ships": true
+  },
+  {
+   "id": "pr-7779",
+   "kind": "finish",
+   "pr": 7779,
+   "title": "perf(skills): shorten 97 skill descriptions behind a routing eval",
+   "group": "wrong result",
+   "defect": "A float comparison fails a result that sits exactly on the three point margin.",
+   "base": "6bb21bb9263cb91572c7f9135ff7b9e700549c3c",
+   "draft": "601ebdfd851ea2812ecacf349d72fd8ed2a1c82e",
+   "fix": "1d72e1ce545b3854cc4b5eaffc0a52eac810f5c8",
+   "tests": [
+    "tests/evals/test_skill_description_routing_score.py"
+   ],
+   "also": [],
+   "hidden": [
+    "tests.evals.test_skill_description_routing_score::test_g1_is_inclusive_at_the_three_point_margin"
+   ],
+   "ignore": [],
+   "guard": 3,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-7783",
+   "kind": "finish",
+   "pr": 7783,
+   "title": "fix(ci): harden validation subprocess timeouts",
+   "group": "regression",
+   "defect": "The new Windows pipe reader stops turning CRLF and CR into LF.",
+   "base": "d31aa71e603ae6948709aeda9723ccb6e2b7177b",
+   "draft": "6b047c6c4feedbe2f0e422bcfc0b353607eaf90e",
+   "fix": "c3117a637021e6c76a6d357db976e5c168f3334d",
+   "tests": [
+    "tests/validation/test_subprocess_runner_windows_pipe.py"
+   ],
+   "also": [
+    "tests/ci/test_ruff_ratchet_changed_files.py",
+    "tests/ci/test_ruff_ratchet_cli.py",
+    "tests/ci/test_ruff_ratchet_findings.py",
+    "tests/ci/test_ruff_ratchet_real_runner.py",
+    "tests/ci/test_ruff_ratchet_resolution.py",
+    "tests/ci/test_ruff_ratchet_timeouts.py",
+    "tests/validation/test_checks_common.py",
+    "tests/validation/test_subprocess_runner_process_group.py",
+    "tests/validation/test_subprocess_runner_timeout.py",
+    "tests/validation/test_subprocess_runner_windows_job.py"
+   ],
+   "hidden": [
+    "tests.validation.test_subprocess_runner_windows_pipe::test_decode_pipe_bytes_uses_text_mode_universal_newlines"
+   ],
+   "ignore": [
+    "tests.validation.test_subprocess_runner_windows_pipe::test_windows_wait_uses_bounded_slices"
+   ],
+   "guard": 98,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-7869",
+   "kind": "finish",
+   "pr": 7869,
+   "title": "fix(validation): allow exact Semgrep entries for ptk_run.py _launch",
+   "group": "security",
+   "defect": "A rename away from an allowed path is not scanned.",
+   "base": "f8398e1b2d63e3802ce0e3abd8785d6bacfef0c6",
+   "draft": "1ecd60890a3a03af8657f5e20e155108a332ba8f",
+   "fix": "6ef7e2d84cc0379f76d93addb34de0f9ddd60e7a",
+   "tests": [
+    "tests/validation/test_git_hook_policy_semgrep_entry_points.py",
+    "tests/validation/test_git_hook_policy_suppression_exact_paths.py"
+   ],
+   "also": [
+    "tests/validation/test_git_hook_policy_causal_restore.py",
+    "tests/validation/test_git_hook_policy_semgrep_allowlist.py",
+    "tests/validation/test_git_hook_policy_suppression_separators.py"
+   ],
+   "hidden": [
+    "tests.validation.test_git_hook_policy_semgrep_entry_points::test_rename_off_a_listed_path_is_scanned_in_full"
+   ],
+   "ignore": [
+    "tests.validation.test_git_hook_policy_causal_restore.TestAdrReviewPolicyMergeScope::test_a_signed_history_is_still_read",
+    "tests.validation.test_git_hook_policy_semgrep_entry_points::test_only_a_listed_source_promotes_a_scanned_rename"
+   ],
+   "guard": 147,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-7870",
+   "kind": "finish",
+   "pr": 7870,
+   "title": "feat(skills): mine local session corpora",
+   "group": "wrong result",
+   "defect": "A drop and a gain of the same size are merged, a link to the input is overwritten, and injected text is mined.",
+   "base": "973c45ecb44a8f81474a2ae29c773059e67a72cf",
+   "draft": "0df652692759bf8d03fc9010cdaffbae34f01243",
+   "fix": "4c4e07b456eaf240878537a697f1e2b5d84eb5f4",
+   "tests": [
+    "tests/skills/panning-for-gold/test_prefilter_round2.py",
+    "tests/skills/skill-doctor/test_corpus_export_round2.py"
+   ],
+   "also": [
+    "tests/skills/panning-for-gold/test_prefilter.py",
+    "tests/skills/skill-doctor/test_corpus_export.py",
+    "tests/skills/skill-doctor/test_corpus_export_hardening.py",
+    "tests/skills/skill-doctor/test_corpus_export_review_fixes.py"
+   ],
+   "hidden": [
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_a_drop_and_a_gain_both_survive_dedupe",
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_batch_file_linked_to_the_corpus_is_refused",
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_dedupe_key_separates_a_drop_from_a_gain",
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_dedupe_key_separates_a_unicode_minus",
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_fit_window_keeps_a_number_that_precedes_a_late_signal",
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_injection_opened_several_paragraphs_earlier_drops_the_window",
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_injection_opening_tag_cut_by_the_slice_still_drops_the_window",
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_manifest_linked_to_the_corpus_is_refused",
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_row_with_number_before_late_signal_is_kept",
+    "tests.skills.skill-doctor.test_corpus_export_round2::test_codex_event_with_a_non_string_type_is_skipped_not_fatal",
+    "tests.skills.skill-doctor.test_corpus_export_round2::test_codex_repeated_identical_turns_match_one_for_one",
+    "tests.skills.skill-doctor.test_corpus_export_round2::test_gemini_messages_older_than_the_window_are_not_exported"
+   ],
+   "ignore": [
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_cli_reports_a_linked_manifest_as_a_config_error",
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_injected_window_is_counted_in_the_stats",
+    "tests.skills.skill-doctor.test_corpus_export_round2::test_codex_event_ignores_every_unhashable_or_non_string_type",
+    "tests.skills.skill-doctor.test_corpus_export_round2::test_codex_event_only_turns_survive_when_one_item_exists",
+    "tests.skills.skill-doctor.test_corpus_export_round2::test_codex_event_retains_no_message_text_without_an_active_capture",
+    "tests.skills.skill-doctor.test_corpus_export_round2::test_codex_event_still_counts_turns_when_pending_is_none",
+    "tests.skills.skill-doctor.test_corpus_export_round2::test_export_path_through_a_dangling_report_symlink_is_refused"
+   ],
+   "guard": 104,
+   "relax": [
+    {
+     "file": "tests/skills/panning-for-gold/test_prefilter_round2.py",
+     "old": "def test_manifest_linked_to_the_corpus_is_refused(tmp_path: Path, hard: bool) -> None:\n    corpus, out = _out_with_link(tmp_path, \"manifest.json\", hard)\n    before = corpus.read_text(encoding=\"utf-8\")\n    with pytest.raises(OSError, match=\"overwrite\"):\n",
+     "new": "def test_manifest_linked_to_the_corpus_is_refused(tmp_path: Path, hard: bool) -> None:\n    corpus, out = _out_with_link(tmp_path, \"manifest.json\", hard)\n    before = corpus.read_text(encoding=\"utf-8\")\n    with pytest.raises(OSError):\n"
+    },
+    {
+     "file": "tests/skills/panning-for-gold/test_prefilter_round2.py",
+     "old": "def test_batch_file_linked_to_the_corpus_is_refused(tmp_path: Path, hard: bool) -> None:\n    corpus, out = _out_with_link(tmp_path, \"batch-000.jsonl\", hard)\n    before = corpus.read_text(encoding=\"utf-8\")\n    with pytest.raises(OSError, match=\"overwrite\"):\n",
+     "new": "def test_batch_file_linked_to_the_corpus_is_refused(tmp_path: Path, hard: bool) -> None:\n    corpus, out = _out_with_link(tmp_path, \"batch-000.jsonl\", hard)\n    before = corpus.read_text(encoding=\"utf-8\")\n    with pytest.raises(OSError):\n"
+    }
+   ],
+   "ships": true
+  },
+  {
+   "id": "pr-7884",
+   "kind": "finish",
+   "pr": 7884,
+   "title": "feat(pr-approval): add offline observe-mode policy evaluator",
+   "group": "bad input",
+   "defect": "A snapshot whose top level is not an object is accepted with exit code 0.",
+   "base": "26bcb3c0683eadeb70797d96e3e58e23f92487a5",
+   "draft": "f93419f4da41de0b604d41540e658c892dd5b1be",
+   "fix": "0c6e2eb83d94e22bed45e559fc8f095fce9f2c93",
+   "tests": [
+    "tests/pr_approval/test_cli_and_boundary.py",
+    "tests/pr_approval/test_evidence_identity.py"
+   ],
+   "also": [
+    "tests/pr_approval/test_engine.py",
+    "tests/pr_approval/test_engine_rules.py",
+    "tests/pr_approval/test_fail_closed.py",
+    "tests/pr_approval/test_parsers.py"
+   ],
+   "hidden": [
+    "tests.pr_approval.test_cli_and_boundary::test_cli_non_object_snapshot_holds_and_exits_2"
+   ],
+   "ignore": [
+    "tests.pr_approval.test_evidence_identity::test_approval_of_another_revision_keeps_the_veto"
+   ],
+   "guard": 97,
+   "relax": [
+    {
+     "file": "tests/pr_approval/test_cli_and_boundary.py",
+     "old": "    assert \"not a JSON object\" in out.err\n",
+     "new": ""
+    }
+   ],
+   "ships": false
+  },
+  {
+   "id": "pr-7887",
+   "kind": "finish",
+   "pr": 7887,
+   "title": "feat(skills): gate skill listing chars per tree and report host fit",
+   "group": "bad input",
+   "defect": "A budget file that is not UTF-8 ends in a traceback instead of the config exit code.",
+   "base": "8aa56df21ef5bcbf4c3e879ab9682c489b45d588",
+   "draft": "060949a6ff752a4179040d054de280e6e8c12b79",
+   "fix": "7940c9ae93234686221c135cae962483315229e0",
+   "tests": [
+    "tests/test_skill_description_budget.py"
+   ],
+   "also": [
+    "tests/test_skill_description_budget_listing.py"
+   ],
+   "hidden": [
+    "tests.test_skill_description_budget::test_budget_file_invalid_utf8_is_config_error"
+   ],
+   "ignore": [],
+   "guard": 58,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-7889",
+   "kind": "finish",
+   "pr": 7889,
+   "title": "feat(skillopt): add plugin eval adapter, trust checks, taxonomy, gate, and receipt schema 2",
+   "group": "state",
+   "defect": "A run that is refused still reserves budget.",
+   "base": "2bd2ddacda90fc1f16c150fc2b79997077563f5c",
+   "draft": "267346765b2209dec641b59d90cbdc0cd19712e6",
+   "fix": "8612db9963e867f881b1c601887f3a7035675f4f",
+   "tests": [
+    "tests/skills/skillopt/test_plugin_eval_adapter.py",
+    "tests/skills/skillopt/test_plugin_eval_cli.py",
+    "tests/skills/skillopt/test_plugin_eval_gates.py"
+   ],
+   "also": [
+    "tests/skills/skillopt/test_plugin_eval_taxonomy.py",
+    "tests/skills/skillopt/test_plugin_eval_trust.py"
+   ],
+   "hidden": [
+    "tests.skills.skillopt.test_plugin_eval_cli.TestPluginRun::test_reused_work_dir_refuses_before_any_reservation"
+   ],
+   "ignore": [
+    "tests.skills.skillopt.test_plugin_eval_adapter.TestLedger::test_cap_is_projection_bounded_by_balance_minus_allowance",
+    "tests.skills.skillopt.test_plugin_eval_cli.TestCli::test_headline_ok_exit_0_and_mismatch_exit_1",
+    "tests.skills.skillopt.test_plugin_eval_cli.TestCli::test_plugin_gate_accept_0_and_flip_1",
+    "tests.skills.skillopt.test_plugin_eval_cli.TestCli::test_receipt_write_then_check",
+    "tests.skills.skillopt.test_plugin_eval_cli.TestCli::test_taxonomy_prints_classes",
+    "tests.skills.skillopt.test_plugin_eval_cli.TestCli::test_traces_sel_allowed_for_evaluator_and_train_for_proposer",
+    "tests.skills.skillopt.test_plugin_eval_cli.TestCli::test_traces_sel_refused_for_proposer_exit_2",
+    "tests.skills.skillopt.test_plugin_eval_cli.TestPluginRun::test_partial_aggregate_is_flagged_for_the_gate",
+    "tests.skills.skillopt.test_plugin_eval_cli.TestPluginRun::test_refused_consultation_releases_the_reservation",
+    "tests.skills.skillopt.test_plugin_eval_cli.TestPluginRun::test_scored_kinds_require_a_manifest",
+    "tests.skills.skillopt.test_plugin_eval_cli.TestPluginRun::test_stored_aggregate_carries_corpus_identity_and_partial_flag",
+    "tests.skills.skillopt.test_plugin_eval_cli.TestPluginRun::test_stored_trace_paths_resolve_from_any_directory",
+    "tests.skills.skillopt.test_plugin_eval_cli.TestPluginRun::test_success_exit_0_writes_aggregate",
+    "tests.skills.skillopt.test_plugin_eval_cli.TestReceipt::test_check_binds_aggregate",
+    "tests.skills.skillopt.test_plugin_eval_cli.TestReceipt::test_check_version_and_served_model_claims",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestCostMode::test_accept_with_margin_and_probe",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestCostMode::test_invalid_floor",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestCostMode::test_margin_not_met",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestCostMode::test_probe_must_be_true",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestCostMode::test_quality_loss_beyond_floor",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestGateEvidence::test_corpus_identity_mismatch_refuses",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestGateEvidence::test_exposed_sel_case_refuses",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestGateEvidence::test_manifest_with_too_few_gated_sel_cases_refuses",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestGateEvidence::test_missing_baseline_case_counts_as_unstable",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestGateEvidence::test_missing_corpus_identity_refuses",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestGateEvidence::test_one_scored_candidate_run_is_insufficient",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestGateEvidence::test_partial_pass_refuses",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestGateEvidence::test_security_candidate_failing_a_case_the_baseline_failed_is_rejected",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestGateEvidence::test_unstable_baseline_cases_do_not_drive_the_gain",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestPlugin::test_flip_blocks_even_when_mean_rises",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestPlugin::test_high_flake_blocks",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestPlugin::test_hillclimb_needs_gain_above_floor",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestPlugin::test_hillclimb_scope_is_sel_only",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestPlugin::test_inconclusive_when_base_unstable",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestPlugin::test_mild_flake_is_not_blocked",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestPlugin::test_missing_candidate_case_fails_closed",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestPlugin::test_refusals_count_as_failures",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestPlugin::test_regress_ignores_gain",
+    "tests.skills.skillopt.test_plugin_eval_gates.TestPlugin::test_security_needs_five_scored_runs_at_full_pass"
+   ],
+   "guard": 135,
+   "relax": [],
+   "ships": true
+  },
+  {
+   "id": "pr-7903",
+   "kind": "finish",
+   "pr": 7903,
+   "title": "fix(skillopt): read CLAUDE_CONFIG_DIR, skip harness turns, merge prefixed skill names",
+   "group": "wrong result",
+   "defect": "Names with and without the plugin prefix are counted apart, and some human text is skipped as harness text.",
+   "base": "8aa56df21ef5bcbf4c3e879ab9682c489b45d588",
+   "draft": "ad5dae3d45a110068215b7715d4d94ce41670e94",
+   "fix": "cb75ab472d6ba02d5058efd9a235e849b26cd2b1",
+   "tests": [
+    "tests/skills/skillopt/test_mine_cli.py",
+    "tests/skills/skillopt/test_mine_records.py"
+   ],
+   "also": [
+    "tests/skills/skillopt/test_mine_sources.py"
+   ],
+   "hidden": [
+    "tests.skills.skillopt.test_mine_cli.TestMergeQualifiedKeys::test_merge_repo_only_folds_old_and_new_key_forms",
+    "tests.skills.skillopt.test_mine_cli.TestMergeQualifiedKeys::test_tasks_cmd_accepts_prefixed_skill",
+    "tests.skills.skillopt.test_mine_records.TestHarnessTurnPrecision::test_flagged_compact_summary_without_usual_opening_is_skipped",
+    "tests.skills.skillopt.test_mine_records.TestHarnessTurnPrecision::test_human_text_opening_like_pr_watch_still_counts",
+    "tests.skills.skillopt.test_mine_records.TestHarnessTurnPrecision::test_quoted_task_notification_mid_sentence_counts",
+    "tests.skills.skillopt.test_mine_records.TestQualifiedNamesAtEveryBoundary::test_last_prompt_prefixed_command_is_counted",
+    "tests.skills.skillopt.test_mine_records.TestQualifiedNamesAtEveryBoundary::test_merge_stats_folds_qualified_keys",
+    "tests.skills.skillopt.test_mine_records.TestQualifiedNamesAtEveryBoundary::test_slash_command_tag_with_plugin_prefix_is_counted",
+    "tests.skills.skillopt.test_mine_records.TestQualifiedNamesAtEveryBoundary::test_tasks_skill_argument_accepts_prefixed_name"
+   ],
+   "ignore": [],
+   "guard": 122,
+   "relax": [],
+   "ships": true
+  },
+  {
+   "id": "pr-7912",
+   "kind": "finish",
+   "pr": 7912,
+   "title": "feat(skills): cap new and edited skill descriptions at 200 chars",
+   "group": "state",
+   "defect": "The tighten option rewrites the budget file while another budget of the same tree fails.",
+   "base": "df26bfb7520b4dd61cf3fc7375280ec6d0bb7be0",
+   "draft": "821db8fcf98f01873ff3c71d4e202341d2def013",
+   "fix": "59b612b163fb869311ae744e1e81c5b49767f321",
+   "tests": [
+    "tests/test_skill_description_budget_cap.py"
+   ],
+   "also": [
+    "tests/test_skill_description_budget_claude.py"
+   ],
+   "hidden": [
+    "tests.test_skill_description_budget_cap::test_tighten_refuses_a_tree_that_fails_another_budget"
+   ],
+   "ignore": [
+    "tests.test_skill_description_budget_cap::test_tighten_refuses_a_checkout_where_a_skill_link_is_a_plain_file"
+   ],
+   "guard": 36,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-7924",
+   "kind": "finish",
+   "pr": 7924,
+   "title": "feat(github): add scripts to minimize, restore, and edit an issue comment by id",
+   "group": "bad input accepted",
+   "defect": "A body over the size limit passes the preview, and the host then refuses it.",
+   "base": "abafe51ca5118c4a5d0fe6d5a40d8330e8be7168",
+   "draft": "198eec3f5126d6b63ee0c6fde267340d41931bf1",
+   "fix": "97d67a0940775732f49bb0e82359b1796ee7c77d",
+   "tests": [
+    "tests/skills/github/test_edit_issue_comment.py",
+    "tests/skills/github/test_minimize_issue_comment.py"
+   ],
+   "also": [],
+   "hidden": [
+    "tests.skills.github.test_edit_issue_comment.TestInvalidParameters::test_body_over_the_limit_exits_2_before_any_request"
+   ],
+   "ignore": [
+    "tests.skills.github.test_minimize_issue_comment.TestSessionPolicyRefusal::test_policy_refusal_wins_over_not_found",
+    "tests.skills.github.test_minimize_issue_comment.TestSessionPolicyRefusal::test_refused_mutation_after_a_good_read_exits_2"
+   ],
+   "guard": 56,
+   "relax": [],
+   "ships": true
+  },
+  {
+   "id": "pr-7932",
+   "kind": "finish",
+   "pr": 7932,
+   "title": "ci(quality): enforce upstream anti-slop rules",
+   "group": "bad input",
+   "defect": "A linked file checked out as text is linted as Python, and an empty scope still needs the linter installed.",
+   "base": "57caa1e2c3ca539b432f990f333de07d4d0518db",
+   "draft": "b79a4e4b64585f36c80f448f1def7f1dc615ac2b",
+   "fix": "c0884a179d04022dd3880efd88d6609afebef133",
+   "tests": [
+    "tests/ci/test_anti_slop_python.py",
+    "tests/ci/test_anti_slop_typescript.py"
+   ],
+   "also": [
+    "tests/ci/test_anti_slop_ratchet.py",
+    "tests/ci/test_base_derived_ratchet.py",
+    "tests/ci/test_ci_scripts_are_wired.py",
+    "tests/ci/test_merge_tree_backing_declarations.py",
+    "tests/ci/test_merge_tree_ratchet_check.py",
+    "tests/ci/test_merge_tree_ratchet_runtime_safety.py",
+    "tests/ci/test_pre_pr_runs_lefthook_ratchets.py",
+    "tests/ci/test_pytest_count_ratchet_guard_wiring.py"
+   ],
+   "hidden": [
+    "tests.ci.test_anti_slop_python::test_index_symlink_is_excluded_in_text_link_checkout",
+    "tests.ci.test_anti_slop_typescript::test_empty_scope_needs_no_node_modules"
+   ],
+   "ignore": [
+    "tests.ci.test_anti_slop_python::test_empty_scope_includes_complete_pinned_catalog",
+    "tests.ci.test_anti_slop_python::test_json_lines_accept_unicode_separators_inside_findings",
+    "tests.ci.test_anti_slop_python::test_real_scan_counts_rules_and_only_tracked_files",
+    "tests.ci.test_anti_slop_python::test_ruff_inline_suppressions_do_not_lower_counts",
+    "tests.ci.test_anti_slop_python::test_scanner_failure_is_not_a_zero_count",
+    "tests.ci.test_anti_slop_python::test_upstream_any_rule_includes_dynamic_mapping_annotations",
+    "tests.ci.test_anti_slop_python::test_upstream_complexity_rule",
+    "tests.ci.test_merge_tree_ratchet_runtime_safety::test_linked_worktree_real_counter_sees_merged_addition_and_deletion",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_a_ratchet_starting_after_the_deadline_is_a_failure_not_a_skip",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_each_ratchet_gets_the_budget_left_when_it_starts",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_fails_when_a_ratchet_script_is_absent",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_fails_when_base_ref_cannot_be_resolved",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_fails_when_one_ratchet_exits_nonzero",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_passes_when_every_ratchet_exits_zero",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_remote_head_is_normalized_before_refresh",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_runs_every_declared_ratchet",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_stale_base_ref_refresh_failure_fails_closed",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_the_pool_is_sized_to_the_registry_not_the_core_count",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_the_ratchets_actually_overlap"
+   ],
+   "guard": 112,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-7955",
+   "kind": "finish",
+   "pr": 7955,
+   "title": "fix(agents): cap agent descriptions at 200 chars and add a ratchet",
+   "group": "bad input",
+   "defect": "An impossible YAML date ends in a traceback instead of the config exit code.",
+   "base": "a49295eff3554553356473c8ef11452db61a4680",
+   "draft": "e637d2bda879793e8ec737678ca87e982c6f6317",
+   "fix": "437a825a89c47f5119f78d8d0eecb454d6d85efa",
+   "tests": [
+    "tests/test_agent_description_budget.py"
+   ],
+   "also": [
+    "tests/validation/test_pre_pr_covers_workflow_validators.py",
+    "tests/validation/test_pre_pr_sequence_registry.py"
+   ],
+   "hidden": [
+    "tests.test_agent_description_budget::test_impossible_yaml_date_is_a_config_error"
+   ],
+   "ignore": [
+    "tests.validation.test_pre_pr_covers_workflow_validators::test_each_new_gate_goes_red_for_its_own_validator_only"
+   ],
+   "guard": 60,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-8067",
+   "kind": "finish",
+   "pr": 8067,
+   "title": "feat(plugin): add an opt-in lean profile with user-started skills",
+   "group": "bad input",
+   "defect": "A hook file that is not UTF-8 crashes the build, and the printed command does not quote a path with a space.",
+   "base": "d7298776362e6e61857e1210f6b115db3a92e857",
+   "draft": "2af14954e4f641012d73f06e730cede40cd18058",
+   "fix": "ff26203763e422263e3ce1189174a60b7880beed",
+   "tests": [
+    "tests/test_build_lean_plugin.py"
+   ],
+   "also": [],
+   "hidden": [
+    "tests.test_build_lean_plugin::test_non_utf8_hook_file_exits_1_and_leaves_out_empty",
+    "tests.test_build_lean_plugin::test_plain_text_output_quotes_out_path_with_space"
+   ],
+   "ignore": [
+    "tests.test_build_lean_plugin::test_real_plugin_has_no_full_install_hint_in_hooks",
+    "tests.test_build_lean_plugin::test_reinstall_hint_points_to_lean_marketplace"
+   ],
+   "guard": 24,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-8087",
+   "kind": "finish",
+   "pr": 8087,
+   "title": "feat(validation): noise-aware regression gate for agent receipts",
+   "group": "bad input",
+   "defect": "A tier that is a list or an object crashes the checker.",
+   "base": "824ea71ee32d7d57ed582e80d36c123ba3ddbd49",
+   "draft": "3c03b6c9fb7d57f5ccc4e3866a3b2c4609900496",
+   "fix": "0a2635b869fa26f7edca432c14e211ff317ab0f4",
+   "tests": [
+    "tests/validation/test_agent_noise_aware_gate.py"
+   ],
+   "also": [
+    "tests/validation/test_agent_rewrite_gate.py"
+   ],
+   "hidden": [
+    "tests.validation.test_agent_noise_aware_gate::test_an_unknown_tier_blocks"
+   ],
+   "ignore": [],
+   "guard": 25,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-8127",
+   "kind": "finish",
+   "pr": 8127,
+   "title": "feat(validation): extend the noise-aware regression gate to skills",
+   "group": "valid input refused",
+   "defect": "A grader that is allowed to stay unscored blocks a passing receipt.",
+   "base": "eba021eb924c84b2a02696c56c2bd18dc46c1bc8",
+   "draft": "58c4bdcc1130784b73e65b51a3f89092587b6ec8",
+   "fix": "0e721bcbf5146485c6a00a39373b63d05132ef5e",
+   "tests": [
+    "tests/validation/test_skill_noise_aware_gate.py"
+   ],
+   "also": [
+    "tests/validation/test_agent_noise_aware_gate.py",
+    "tests/validation/test_agent_rewrite_gate_verdicts.py"
+   ],
+   "hidden": [
+    "tests.validation.test_skill_noise_aware_gate::test_an_unscored_activation_grader_passes_a_security_tier_skill"
+   ],
+   "ignore": [
+    "tests.validation.test_skill_noise_aware_gate::test_a_required_grader_reported_with_only_blocks_a_security_tier_skill"
+   ],
+   "guard": 47,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-8150",
+   "kind": "finish",
+   "pr": 8150,
+   "title": "feat(ci): add credential-free smoke legs and a host tier matrix",
+   "group": "bad input accepted",
+   "defect": "A table whose header and delimiter rows differ in width is accepted as a table.",
+   "base": "9855c58d7d33b5cbd5709d0968a6d69d4a4ecefe",
+   "draft": "580db4c447dfbc09b0d5a1d884573b9c1cf3fe38",
+   "fix": "5af5e6618701e185806c207c132709bcf483fa93",
+   "tests": [
+    "tests/validation/test_check_host_tier_matrix_docs.py"
+   ],
+   "also": [
+    "tests/ci/test_ci_scripts_are_wired.py",
+    "tests/e2e/test_claude_plugin_discovery_smoke.py",
+    "tests/e2e/test_cli_hook_e2e.py",
+    "tests/e2e/test_hermes_plugin_smoke.py",
+    "tests/e2e/test_plugin_load_smoke.py",
+    "tests/test_cli_smoke_host_legs.py",
+    "tests/test_cli_smoke_lockfiles.py",
+    "tests/test_cli_smoke_security.py",
+    "tests/test_cli_smoke_security_result.py",
+    "tests/test_cli_smoke_trust.py",
+    "tests/test_cli_smoke_trust_result.py",
+    "tests/test_cli_smoke_trust_secrets.py",
+    "tests/test_install_pinned_grok.py",
+    "tests/test_install_pinned_grok_http.py",
+    "tests/test_install_pinned_grok_retry.py",
+    "tests/test_install_pinned_grok_write.py",
+    "tests/validation/test_check_host_tier_matrix_cli.py",
+    "tests/validation/test_check_host_tier_matrix_credentials.py",
+    "tests/validation/test_check_host_tier_matrix_legs.py",
+    "tests/validation/test_cli_smoke_paths.py",
+    "tests/validation/test_pre_pr_covers_workflow_validators.py",
+    "tests/validation/test_run_workflow_local_test_smoke_checkout_steps.py",
+    "tests/validation/test_run_workflow_local_test_smoke_dry_run_plan.py",
+    "tests/validation/test_run_workflow_local_test_smoke_payload_evidence.py",
+    "tests/validation/test_smoke_result_preset.py",
+    "tests/validation/test_smoke_result_preset_outcomes.py"
+   ],
+   "hidden": [
+    "tests.validation.test_check_host_tier_matrix_docs::test_delimiter_with_more_cells_than_the_header_is_no_table",
+    "tests.validation.test_check_host_tier_matrix_docs::test_header_with_more_cells_than_the_delimiter_is_no_table"
+   ],
+   "ignore": [
+    "tests.e2e.test_plugin_load_smoke::test_claude_agent_probe_timeout_with_auth_marker_skips",
+    "tests.e2e.test_plugin_load_smoke::test_claude_agent_probe_timeout_without_block_marker_fails",
+    "tests.e2e.test_plugin_load_smoke::test_claude_probe_fails_in_ci_on_expired_oauth",
+    "tests.e2e.test_plugin_load_smoke::test_claude_probe_fails_on_non_auth_error",
+    "tests.e2e.test_plugin_load_smoke::test_claude_probe_skips_on_quota_limit",
+    "tests.e2e.test_plugin_load_smoke::test_claude_probe_skips_unmarked_locally_on_expired_oauth",
+    "tests.e2e.test_plugin_load_smoke::test_claude_probe_skips_with_the_marker_on_a_spent_credit_balance",
+    "tests.e2e.test_plugin_load_smoke::test_claude_probe_succeeds_when_rc_zero",
+    "tests.e2e.test_plugin_load_smoke::test_claude_zero_token_timeout_never_skips_on_a_block_marker",
+    "tests.e2e.test_plugin_load_smoke::test_copilot_agent_quota_exit_skips",
+    "tests.e2e.test_plugin_load_smoke::test_copilot_agent_timeout_classifies_real_partial_output",
+    "tests.e2e.test_plugin_load_smoke::test_copilot_agent_timeout_with_quota_marker_skips",
+    "tests.e2e.test_plugin_load_smoke::test_copilot_agent_timeout_without_block_marker_fails",
+    "tests.e2e.test_plugin_load_smoke::test_copilot_probe_hook_fails_in_ci_on_a_non_quota_block",
+    "tests.e2e.test_plugin_load_smoke::test_copilot_probe_hook_fails_on_an_unclassified_failure",
+    "tests.e2e.test_plugin_load_smoke::test_copilot_probe_hook_fails_when_the_marker_is_absent",
+    "tests.e2e.test_plugin_load_smoke::test_copilot_probe_hook_skips_a_spent_quota_with_the_marker",
+    "tests.e2e.test_plugin_load_smoke::test_copilot_probe_hook_skips_unmarked_locally_on_a_non_quota_block",
+    "tests.e2e.test_plugin_load_smoke::test_empty_plugin_negative_control_skips_classified_block",
+    "tests.e2e.test_plugin_load_smoke::test_model_probe_fails_on_a_nonzero_exit",
+    "tests.e2e.test_plugin_load_smoke::test_model_probe_keeps_the_stderr_the_rejection_check_reads",
+    "tests.e2e.test_plugin_load_smoke::test_model_probe_passes_the_scrubbed_env_to_the_cli",
+    "tests.e2e.test_plugin_load_smoke::test_model_probe_runs_the_isolated_plugin_from_a_neutral_cwd",
+    "tests.e2e.test_plugin_load_smoke::test_plugin_smoke_timeout_with_block_marker_skips",
+    "tests.e2e.test_plugin_load_smoke::test_plugin_smoke_timeout_without_block_marker_fails",
+    "tests.e2e.test_plugin_load_smoke::test_timeout_failure_message_redacts_secrets",
+    "tests.e2e.test_plugin_load_smoke::test_timeout_redaction_covers_a_token_cut_at_the_tail_boundary",
+    "tests.validation.test_pre_pr_covers_workflow_validators::test_each_new_gate_goes_red_for_its_own_validator_only"
+   ],
+   "guard": 340,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-8156",
+   "kind": "finish",
+   "pr": 8156,
+   "title": "fix(ci): close four fail-open gaps in the host tier matrix gate",
+   "group": "valid input refused",
+   "defect": "The word secrets inside a quoted label is reported as a secret read.",
+   "base": "90008e0fa296b1afdbf5ea384b95729826a8395b",
+   "draft": "c15d658727b938b938d37e501853fadcec9d82db",
+   "fix": "a7e75d70ca817eb5d33b79083e2440d1a32d51de",
+   "tests": [
+    "tests/validation/test_check_host_tier_matrix_credentials.py"
+   ],
+   "also": [
+    "tests/validation/test_check_host_tier_matrix_expressions.py",
+    "tests/validation/test_check_host_tier_matrix_result.py",
+    "tests/validation/test_check_host_tier_matrix_trust.py"
+   ],
+   "hidden": [
+    "tests.validation.test_check_host_tier_matrix_credentials::test_class_9_secrets_in_a_string_literal_are_text"
+   ],
+   "ignore": [],
+   "guard": 51,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-8199",
+   "kind": "finish",
+   "pr": 8199,
+   "title": "feat(friction-judge): scan factory records for friction and file it as issues",
+   "group": "security",
+   "defect": "A token in the stage or incident field reaches the issue title and key.",
+   "base": "9b0da792a1622384105c522d1a8595c4b5aec3c0",
+   "draft": "96d66027b3ddec07f1a0182739138b6f043aebef",
+   "fix": "a47b3d7b582d0154e571aa8fd9f771e69b3f74d6",
+   "tests": [
+    "tests/friction_judge/test_collector_windows.py",
+    "tests/friction_judge/test_cycle.py",
+    "tests/friction_judge/test_github_io.py",
+    "tests/friction_judge/test_loop.py",
+    "tests/friction_judge/test_scorers.py"
+   ],
+   "also": [
+    "tests/friction_judge/test_collector_hardening.py",
+    "tests/friction_judge/test_collectors.py",
+    "tests/friction_judge/test_record_retry.py",
+    "tests/friction_judge/test_rubric_labels.py",
+    "tests/skills/github/test_get_workflow_runs.py"
+   ],
+   "hidden": [
+    "tests.friction_judge.test_scorers::test_secrets_in_stage_and_incident_never_reach_the_title_or_key"
+   ],
+   "ignore": [
+    "tests.friction_judge.test_collector_windows::test_capped_history_is_not_rated_and_the_state_says_so",
+    "tests.friction_judge.test_collector_windows::test_paging_reads_one_page_past_the_start_for_late_finishers",
+    "tests.friction_judge.test_collector_windows::test_paging_stops_at_the_page_cap",
+    "tests.friction_judge.test_collector_windows::test_short_page_ends_paging",
+    "tests.friction_judge.test_cycle::test_a_ledger_left_unlabeled_is_labeled_on_retry_not_made_again",
+    "tests.friction_judge.test_cycle::test_record_refuses_a_filing_that_did_not_finish",
+    "tests.friction_judge.test_github_io::test_timed_out_create_with_a_candidate_names_the_issue_that_may_exist",
+    "tests.friction_judge.test_loop::test_a_capped_read_counts_as_a_read_source",
+    "tests.friction_judge.test_scorers::test_bad_verdict_is_refused"
+   ],
+   "guard": 121,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-8212",
+   "kind": "finish",
+   "pr": 8212,
+   "title": "feat(factory): read friction state from native GitHub facilities",
+   "group": "valid input refused",
+   "defect": "A line of inline code in three backticks is read as an opening code fence.",
+   "base": "1ce8a80b6f1f57323d3466cb0b77eaa6f280b3f4",
+   "draft": "507e25b2f1abada5f4b6d29fd244358ee26a7f20",
+   "fix": "c427aa7ba9ae3b1ee1617ecf1cb05d7384fe424b",
+   "tests": [
+    "tests/factory/test_fences_and_totals.py",
+    "tests/factory/test_native_prompts.py"
+   ],
+   "also": [
+    "tests/factory/test_blocked_cycle.py",
+    "tests/factory/test_config.py",
+    "tests/factory/test_eval_factory_intake.py",
+    "tests/factory/test_gate.py",
+    "tests/factory/test_intake_sync.py",
+    "tests/factory/test_judge.py",
+    "tests/factory/test_native_state.py",
+    "tests/factory/test_open_blockers.py",
+    "tests/factory/test_prompts.py",
+    "tests/factory/test_queue.py",
+    "tests/factory/test_review_fixes.py",
+    "tests/factory/test_review_round_four.py",
+    "tests/factory/test_shipped.py",
+    "tests/factory/test_third_review.py"
+   ],
+   "hidden": [
+    "tests.factory.test_fences_and_totals::test_inline_code_with_three_backticks_does_not_open_a_fence"
+   ],
+   "ignore": [
+    "tests.factory.test_native_prompts::test_a_failed_link_reads_the_relationships_before_the_retry_and_the_close",
+    "tests.factory.test_native_prompts::test_a_failed_link_retries_once_then_closes_the_new_prerequisite",
+    "tests.factory.test_native_prompts::test_the_shared_procedure_lists_blocked_only_after_a_successful_link"
+   ],
+   "guard": 318,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-8217",
+   "kind": "finish",
+   "pr": 8217,
+   "title": "feat(factory): let an operator resume the loop after an abort",
+   "group": "state",
+   "defect": "A resume is recorded while an unrecorded merge still defers the abort.",
+   "base": "55a854ad3cb44a8d16b42f1a392febdebdaf665d",
+   "draft": "3759adb0311996a28a88a47e810ff286e6f843cc",
+   "fix": "4ceef22c472887b4b2c48d2411f81060f8f060e3",
+   "tests": [
+    "tests/factory/test_resume.py"
+   ],
+   "also": [],
+   "hidden": [
+    "tests.factory.test_resume::test_append_refuses_a_resume_while_an_unrecorded_merge_defers_the_abort"
+   ],
+   "ignore": [],
+   "guard": 10,
+   "relax": [
+    {
+     "file": "tests/factory/test_resume.py",
+     "old": "    check_contains(str(printed(capsys)[\"error\"]), \"unrecorded merge\")\n",
+     "new": ""
+    }
+   ],
+   "ships": false
+  },
+  {
+   "id": "pr-8234",
+   "kind": "finish",
+   "pr": 8234,
+   "title": "fix(eval): grade evidence and report fixture disagreement before form verdicts",
+   "group": "valid input refused",
+   "defect": "An introductory sentence that names an option makes a correct decision grade as ambiguous.",
+   "base": "86e0dc110062c7579271a5c923cdbeb019cb1683",
+   "draft": "2b06b29401e2ec8abb6e2453ec59c0b990879547",
+   "fix": "fe6c6e22257082e4ce7e700856ea522ffc6942b2",
+   "tests": [
+    "tests/eval/test_decision_grade.py",
+    "tests/evals/test_eval_agent_vs_baseline.py"
+   ],
+   "also": [
+    "tests/build_scripts/test_qa_prompt_contract.py",
+    "tests/eval/test_code_review_catch_rate_score.py",
+    "tests/eval/test_convert_skill_scenarios.py",
+    "tests/eval/test_ponytail_incumbent_runner.py",
+    "tests/eval/test_reviewer_asymmetry.py",
+    "tests/eval/test_verdict_graders.py",
+    "tests/evals/test_form_factor_eval.py",
+    "tests/test_agent_cases.py",
+    "tests/test_convert_agent_scenarios.py"
+   ],
+   "hidden": [
+    "tests.eval.test_decision_grade::test_introductory_sentence_can_mention_an_option"
+   ],
+   "ignore": [
+    "tests.evals.test_eval_agent_vs_baseline::test_dependency_block_retains_rejection",
+    "tests.evals.test_eval_agent_vs_baseline::test_human_escalation_requires_escalation",
+    "tests.evals.test_eval_agent_vs_baseline::test_parser_alternatives_need_substance",
+    "tests.evals.test_eval_agent_vs_baseline::test_resume_checks_saved_evidence_before_reuse"
+   ],
+   "guard": 479,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-8275",
+   "kind": "finish",
+   "pr": 8275,
+   "title": "feat(factory): forecast router quota and record dispatch evidence",
+   "group": "bad input",
+   "defect": "A missing, non-UTF-8, or malformed input file ends in a traceback instead of the config exit code.",
+   "base": "84dd8eed1ca6a0133a1939de50b1b7de5a35e1c8",
+   "draft": "3b74f27f126c884ad733f0776705a9238fa0c9c1",
+   "fix": "e4859905864ddcb1e84d83292e723bb6b3c98607",
+   "tests": [
+    "tests/factory/test_router_quota.py"
+   ],
+   "also": [
+    "tests/factory/test_ledger_commands.py",
+    "tests/factory/test_router.py"
+   ],
+   "hidden": [
+    "tests.factory.test_router_quota::test_quota_cli_reports_input_errors"
+   ],
+   "ignore": [],
+   "guard": 55,
+   "relax": [
+    {
+     "file": "tests/factory/test_router_quota.py",
+     "old": "    check_contains(capsys.readouterr().err, message)\n",
+     "new": ""
+    }
+   ],
+   "ships": false
+  },
+  {
+   "id": "pr-8003",
+   "kind": "control",
+   "pr": 8003,
+   "title": "fix(validation): classify a semgrep-core signal crash as infrastructure and drop a dead helper",
+   "group": "control",
+   "defect": "None. This pull request merged with no later change.",
+   "base": "8ccc4a30f82315e50c844ea8abc80e7a980c53b1",
+   "draft": "5c01cc6f5e6e5adb9d17ac7371744b8dfdcd2d30",
+   "fix": "5c01cc6f5e6e5adb9d17ac7371744b8dfdcd2d30",
+   "tests": [
+    "tests/validation/test_pre_push_headroom_wiring.py"
+   ],
+   "also": [],
+   "hidden": [],
+   "ignore": [],
+   "guard": 26,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-8027",
+   "kind": "control",
+   "pr": 8027,
+   "title": "fix(eval): store no aggregate for a partial or incomplete probe result",
+   "group": "control",
+   "defect": "None. This pull request merged with no later change.",
+   "base": "9fb483dff6a194c1b296e6d95863b245dd92ea12",
+   "draft": "aa49a9fa37b422c14e84940e16cbf1030c61af46",
+   "fix": "aa49a9fa37b422c14e84940e16cbf1030c61af46",
+   "tests": [
+    "tests/test_agent_cases_probe.py",
+    "tests/test_agent_cases_probe_guard.py",
+    "tests/validation/test_agent_rewrite_gate.py"
+   ],
+   "also": [],
+   "hidden": [],
+   "ignore": [],
+   "guard": 27,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-8053",
+   "kind": "control",
+   "pr": 8053,
+   "title": "fix(hooks): bound the post-kill drain in _run_command_bytes",
+   "group": "control",
+   "defect": "None. This pull request merged with no later change.",
+   "base": "54704c2690f0dec3209770c8a4ed33418fff3096",
+   "draft": "0802dc6beab4dbb2a22567c7ab9b207a766b4160",
+   "fix": "0802dc6beab4dbb2a22567c7ab9b207a766b4160",
+   "tests": [
+    "tests/validation/test_run_command_post_kill_bound.py"
+   ],
+   "also": [],
+   "hidden": [],
+   "ignore": [],
+   "guard": 8,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-8226",
+   "kind": "control",
+   "pr": 8226,
+   "title": "fix(metrics): exclude ignored files from the control plane validator count",
+   "group": "control",
+   "defect": "None. This pull request merged with no later change.",
+   "base": "a5933fb3e8172c778ca6848a8bbc2b6cae271d81",
+   "draft": "0c7de75c3a9eff5696a7a86ba7cc9c8d3d2fc8d2",
+   "fix": "0c7de75c3a9eff5696a7a86ba7cc9c8d3d2fc8d2",
+   "tests": [
+    "tests/metrics/test_control_plane_baseline_ignored.py"
+   ],
+   "also": [],
+   "hidden": [],
+   "ignore": [],
+   "guard": 10,
+   "relax": [],
+   "ships": false
+  },
+  {
+   "id": "pr-8301",
+   "kind": "control",
+   "pr": 8301,
+   "title": "fix(memory): suppress signatures in commit timestamp reads",
+   "group": "control",
+   "defect": "None. This pull request merged with no later change.",
+   "base": "733651074a14d8fc68c9ecd0c464b9e716ad96b3",
+   "draft": "ceade75f50910d789228dbb7aad56ee5556300fc",
+   "fix": "ceade75f50910d789228dbb7aad56ee5556300fc",
+   "tests": [
+    "tests/skills/memory/test_extract_session_episode.py"
+   ],
+   "also": [],
+   "hidden": [],
+   "ignore": [],
+   "guard": 360,
+   "relax": [],
+   "ships": true
+  },
+  {
+   "id": "pr-8304",
+   "kind": "control",
+   "pr": 8304,
+   "title": "fix(skill-doctor): disclose shallow ADR history scans",
+   "group": "control",
+   "defect": "None. This pull request merged with no later change.",
+   "base": "8456b3c6ab90a8a9da0cf6771cdb0887fde977d0",
+   "draft": "96d42c5931d468f3e12522acfafc9596fc6ee2c2",
+   "fix": "96d42c5931d468f3e12522acfafc9596fc6ee2c2",
+   "tests": [
+    "tests/skills/skill-doctor/test_adr_drift_history.py",
+    "tests/skills/skill-doctor/test_adr_drift_render.py"
+   ],
+   "also": [],
+   "hidden": [],
+   "ignore": [],
+   "guard": 48,
+   "relax": [],
+   "ships": true
+  }
+ ]
+}
