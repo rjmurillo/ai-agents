@@ -258,7 +258,7 @@ each guide item lands in this repo, checked 2026-12-22:
 | 1-hour cache | No `cache_control` in the direct callers above, `llm-council`, or `sol-loop` scripts | Nothing to change |
 | `stop_reason: "refusal"`, `stop_details.category` | `scripts/eval/_anthropic_response.py` scores a refusal as non-scoreable and reads the category | Already conforms |
 | `reasoning_extraction` refusals | A grep of `templates/` and `src/claude/skills/` for prompts that ask for reasoning in the response matched nothing | Nothing to change; the `prompt-engineer` reference flags it on review |
-| Remove rules that drop grammar for brevity | `voice.md` "Reporting is telemetry" said "Fragments are fine. Drop articles, subjects, helper verbs" | Cut to "keep whole sentences". It was a byte-budget rule from PR #5498, never measured for readability. `/caveman` stays: the user turns it on. |
+| Remove rules that drop grammar for brevity | `voice.md` "Reporting is telemetry" said "Fragments are fine. Drop articles, subjects, helper verbs" | Cut to "keep whole sentences". `voice.md` is path-scoped to skill authoring files, not always-on, so step 5 does not block it. The clause was a byte-budget rule from PR #5498, never measured for readability, and it binds every model, not only Opus 5.6. `/caveman` stays: the user turns it on. |
 
 ### Precedence is not a per-model lever
 

@@ -132,8 +132,8 @@ Two categories matter when you write a prompt:
 
 If the conversation continues after a refusal, the guide supplies a note to
 send in a user message. It reduces how often the model argues with the stop.
-The note contains a dash that this repository's prose rules do not allow, so
-fetch the exact text from the source page. Its instructions, in order: tell
+This file does not reproduce the note, because it contains an em dash. Fetch
+the exact text from the source page. Its instructions, in order: tell
 the model a safety classifier stopped it and that this is not a tool or API
 error, that the rest was withheld and unfinished tool calls did not run, not
 to produce the content again even reworded, to assume the stop was right, and
