@@ -36,16 +36,19 @@ def _git(cwd: Path, *args: str) -> str:
     return result.stdout.strip()
 
 
-def _extract() -> str:
+def _extract(function: str) -> str:
     text = VM_BOOTSTRAP_PATH.read_text(encoding="utf-8")
-    start = text.index("repair_clone_defaults() {")
+    start = text.index(f"{function}() {{")
     end = text.index("\n}\n", start) + len("\n}\n")
     return text[start:end]
 
 
 def _run(repo: Path) -> Completed:
     """Run the function under the bootstrap's own ``set -euo pipefail``."""
-    script = f"set -euo pipefail\n{_extract()}\nrepair_clone_defaults\necho reached-end\n"
+    functions = _extract("warn_incomplete") + _extract("repair_clone_defaults")
+    script = (
+        f"set -euo pipefail\nINCOMPLETE=()\n{functions}repair_clone_defaults\necho reached-end\n"
+    )
     return run_tool("bash", "-c", script, cwd=repo, env={**os.environ, **_GIT_ENV})
 
 
