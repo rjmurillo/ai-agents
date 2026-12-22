@@ -248,6 +248,8 @@ def test_skips_npm_ci_while_the_install_is_newer_than_the_lockfile(sandbox: _San
 
     check_succeeded(result)
     require_equal(sandbox.npm_ci_targets(), ["scripts/ci/anti_slop_ts"])
+    # Under NODE_ENV=production, npm ls passes without the tools unless told to look.
+    require("npm ls --prefix . --include=dev" in sandbox.calls())
 
 
 def test_reinstalls_when_an_earlier_install_left_out_the_tools(sandbox: _Sandbox) -> None:
