@@ -28,7 +28,8 @@ from evals.workflow_value.wv_capture_facts import RunFacts
 from evals.workflow_value.wv_run_exec import LAUNCH_PENDING, Execution
 from evals.workflow_value.wv_types import Doc, HarnessError
 from tests.evals.finish_the_draft_support import CAP, MODEL, fake_attempt
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 DONE = Execution(0, timed_out=False, seconds=1.0)
 
@@ -61,11 +62,11 @@ def test_both_arms_of_a_case_run_side_by_side_and_take_turns_going_first(
     corpus: fd_cases.Corpus,
 ) -> None:
     cells = fd_run.cells(corpus.cases[:2], 2)
-    require_equal(len(cells), 8)
+    verify_equal(len(cells), 8)
     first = [cells[i].arm for i in range(0, 8, 2)]
-    require_equal(first, ["plain", "toolkit", "toolkit", "plain"])
+    verify_equal(first, ["plain", "toolkit", "toolkit", "plain"])
     pairs = list(zip(cells[::2], cells[1::2], strict=True))
-    require(all(a.case == b.case and a.arm != b.arm for a, b in pairs))
+    verify(all(a.case == b.case and a.arm != b.arm for a, b in pairs))
 
 
 @pytest.mark.parametrize(
@@ -91,8 +92,8 @@ def test_a_run_counts_only_when_its_arm_loaded_and_it_ended_on_its_own_terms(
     arm: str, facts: Doc, ended: Execution, reason: str
 ) -> None:
     got = fd_run.void_reason(arm, MODEL, RunFacts("claude", **facts), ended)
-    require_equal(got is None, not reason)
-    require(reason in str(got), str(got))
+    verify_equal(got is None, not reason)
+    verify(reason in str(got), str(got))
 
 
 def test_the_arms_differ_only_in_the_plugin_folder(
@@ -112,10 +113,10 @@ def test_the_arms_differ_only_in_the_plugin_folder(
         wv_relay.discard(ready.relay)
         argv[arm] = ready.argv
     at = argv["plain"].index("--setting-sources")
-    require_equal(argv["plain"][at + 1], "")
-    require_equal(argv["plain"][argv["plain"].index("--max-budget-usd") + 1], "3.0")
+    verify_equal(argv["plain"][at + 1], "")
+    verify_equal(argv["plain"][argv["plain"].index("--max-budget-usd") + 1], "3.0")
     extra = argv["toolkit"].index("--plugin-dir")
-    require_equal(argv["toolkit"][:extra] + argv["toolkit"][extra + 2 :], argv["plain"])
+    verify_equal(argv["toolkit"][:extra] + argv["toolkit"][extra + 2 :], argv["plain"])
 
 
 def test_the_ceiling_holds_a_full_cap_for_each_cell(
@@ -123,9 +124,9 @@ def test_the_ceiling_holds_a_full_cap_for_each_cell(
 ) -> None:
     monkeypatch.setattr(fd_run, "attempt", fake_attempt(None, CAP))
     reason = fd_run.drive(setup, fd_run.cells(setup.corpus.cases[:3], 1), workers=2)
-    require("ceiling" in str(reason), str(reason))
-    require_equal(len(_attempts(setup)), 3)
-    require_equal(fd_run.spent(setup.out, CAP), 9.0)
+    verify("ceiling" in str(reason), str(reason))
+    verify_equal(len(_attempts(setup)), 3)
+    verify_equal(fd_run.spent(setup.out, CAP), 9.0)
 
 
 def test_a_streak_of_void_runs_stops_the_run(
@@ -133,9 +134,9 @@ def test_a_streak_of_void_runs_stops_the_run(
 ) -> None:
     monkeypatch.setattr(fd_run, "attempt", fake_attempt("no answer", 0.0))
     reason = fd_run.drive(setup, fd_run.cells(setup.corpus.cases[:5], 1), workers=1)
-    require("3 void runs in a row" in str(reason), str(reason))
-    require_equal(len(_attempts(setup)), 3)
-    require_equal(fd_run.read_records(setup.out), [])
+    verify("3 void runs in a row" in str(reason), str(reason))
+    verify_equal(len(_attempts(setup)), 3)
+    verify_equal(fd_run.read_records(setup.out), [])
 
 
 def test_a_void_run_is_tried_again_and_a_cell_with_no_result_is_reported(
@@ -149,10 +150,10 @@ def test_a_void_run_is_tried_again_and_a_cell_with_no_result_is_reported(
         return (fails if first or cell == bad else works)(one, cell, folder)
 
     monkeypatch.setattr(fd_run, "attempt", flaky)
-    require_equal(fd_run.drive(setup, [good], workers=1), None)
+    verify_equal(fd_run.drive(setup, [good], workers=1), None)
     reason = fd_run.drive(setup, [good, bad], workers=1)
-    require_equal(reason, "1 run(s) have no result and no attempt left")
-    require_equal([path.name for path in _attempts(setup)], ["attempt-1", "attempt-2"] * 2)
+    verify_equal(reason, "1 run(s) have no result and no attempt left")
+    verify_equal([path.name for path in _attempts(setup)], ["attempt-1", "attempt-2"] * 2)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the test sends SIGINT to a thread")
@@ -170,8 +171,8 @@ def test_an_interrupt_starts_no_further_run(
     monkeypatch.setattr(fd_run, "attempt", attempt)
     with pytest.raises(KeyboardInterrupt):
         fd_run.drive(setup, fd_run.cells(setup.corpus.cases[:5], 1), workers=1)
-    require_equal(len(_attempts(setup)), 1)
-    require_equal(len(fd_run.read_records(setup.out)), 1)
+    verify_equal(len(_attempts(setup)), 1)
+    verify_equal(len(fd_run.read_records(setup.out)), 1)
 
 
 def test_an_attempt_records_the_edit_the_cost_and_the_arm_and_removes_its_sandbox(
@@ -188,7 +189,7 @@ def test_an_attempt_records_the_edit_the_cost_and_the_arm_and_removes_its_sandbo
         return root / "work"
 
     def execute(_ready: None, _work: Path, seconds: int, folder: Path) -> Execution:
-        require_equal(seconds, setup.corpus.settings["run_seconds"])
+        verify_equal(seconds, setup.corpus.settings["run_seconds"])
         text = "\n".join(json.dumps(event) for event in events)
         (folder / "stream.jsonl").write_text(text, encoding="utf-8")
         return DONE
@@ -202,8 +203,8 @@ def test_an_attempt_records_the_edit_the_cost_and_the_arm_and_removes_its_sandbo
     cell = fd_run.Cell(setup.corpus.cases[0], "toolkit", 1)
     record = fd_run.attempt(setup, cell, setup.out / "attempt-1")
     want = {"void": None, "cost_usd": 0.5, "changed_lines": 7, "turns": 2, "toolkit": "c" * 40}
-    require_equal({key: record[key] for key in want}, want)
-    require_equal(list((setup.out / "sandboxes").iterdir()), [])
+    verify_equal({key: record[key] for key in want}, want)
+    verify_equal(list((setup.out / "sandboxes").iterdir()), [])
 
 
 def test_a_finished_cell_is_not_run_again_and_a_void_one_gets_two_attempts(
@@ -214,9 +215,9 @@ def test_a_finished_cell_is_not_run_again_and_a_void_one_gets_two_attempts(
     fd_run.run_cell(setup, done)
     monkeypatch.setattr(fd_run, "attempt", fake_attempt("no answer", 0.0))
     fd_run.run_cell(setup, bad)
-    require_equal(fd_run.pending(setup, [done, bad]), [bad])
+    verify_equal(fd_run.pending(setup, [done, bad]), [bad])
     fd_run.run_cell(setup, bad)
-    require_equal(fd_run.pending(setup, [done, bad]), [])
+    verify_equal(fd_run.pending(setup, [done, bad]), [])
 
 
 @pytest.mark.parametrize(("launched", "cost"), [(True, CAP), (False, 0.0)])
@@ -228,7 +229,7 @@ def test_an_interrupted_attempt_is_charged_at_the_cap_once_it_launched(
     if launched:
         (folder / LAUNCH_PENDING).touch()
     fd_run.reconcile(setup.out)
-    require_equal(fd_run.spent(setup.out, CAP), cost)
+    verify_equal(fd_run.spent(setup.out, CAP), cost)
 
 
 @pytest.mark.parametrize(("launched", "cost"), [(True, None), (False, 0.0)])
@@ -244,7 +245,7 @@ def test_a_setup_failure_is_a_void_record(
 
     monkeypatch.setattr(fd_run, "attempt", fail)
     result = fd_run.run_cell(setup, fd_run.cells(setup.corpus.cases[:1], 1)[0])
-    require_equal((result["void"], result["cost_usd"]), ("setup: no jail", cost))
+    verify_equal((result["void"], result["cost_usd"]), ("setup: no jail", cost))
 
 
 @pytest.mark.parametrize(("code", "ready"), [(0, True), (1, False)])
@@ -254,7 +255,7 @@ def test_the_test_environment_is_built_once_and_leaves_the_project_out(
     calls: list[list[str]] = []
 
     def run(argv: list[str], _home: Path, _env: dict[str, str], *, limit: int) -> CommandResult:
-        require(limit > 0)
+        verify(limit > 0)
         calls.append(argv)
         return CommandResult(argv, code, "", "no lock")
 
@@ -266,16 +267,16 @@ def test_the_test_environment_is_built_once_and_leaves_the_project_out(
             fd_assets.test_env(tmp_path, "abc", tmp_path)
         return
     first = fd_assets.test_env(tmp_path, "abc", tmp_path)
-    require_equal(fd_assets.test_env(tmp_path, "abc", tmp_path), first)
-    require_equal(len(calls), 1)
-    require("--no-install-project" in calls[0])
+    verify_equal(fd_assets.test_env(tmp_path, "abc", tmp_path), first)
+    verify_equal(len(calls), 1)
+    verify("--no-install-project" in calls[0])
 
 
 def test_only_a_tool_below_the_home_is_shown_again(monkeypatch: pytest.MonkeyPatch) -> None:
     inside, outside = Path.home() / "tool", Path("/opt/tool")
     monkeypatch.setattr(wv_arms, "jail_binds", lambda *_: [inside, outside])
     assets = wv_arms.Assets("0" * 40, inside, None, None, "python", inside)
-    require_equal(fd_assets.binds(assets, "base"), [inside])
+    verify_equal(fd_assets.binds(assets, "base"), [inside])
 
 
 def test_one_runner_holds_a_folder(tmp_path: Path) -> None:
@@ -291,13 +292,13 @@ def test_one_runner_holds_a_folder(tmp_path: Path) -> None:
     ("wins", "losses", "p"), [(0, 0, 1.0), (5, 0, 0.0625), (6, 0, 0.03125), (3, 3, 1.0)]
 )
 def test_the_sign_test_is_exact(wins: int, losses: int, p: float) -> None:
-    require_equal(fd_score.sign_test(wins, losses), p)
+    verify_equal(fd_score.sign_test(wins, losses), p)
 
 
 def test_the_interval_is_normal_and_needs_two_cases() -> None:
-    require_equal([fd_score.interval([]), fd_score.interval([0.5])], [None, None])
-    require_equal(fd_score.interval([0.2, 0.2]), pytest.approx((0.2, 0.2)))
-    require_equal(fd_score.interval([0.0, 1.0]), pytest.approx((-0.48, 1.48)))
+    verify_equal([fd_score.interval([]), fd_score.interval([0.5])], [None, None])
+    verify_equal(fd_score.interval([0.2, 0.2]), pytest.approx((0.2, 0.2)))
+    verify_equal(fd_score.interval([0.0, 1.0]), pytest.approx((-0.48, 1.48)))
 
 
 def _rows(corpus: fd_cases.Corpus, pairs: list[tuple[float, float]]) -> list[fd_score.Row]:
@@ -324,7 +325,7 @@ def _rows(corpus: fd_cases.Corpus, pairs: list[tuple[float, float]]) -> list[fd_
 def test_the_verdict_follows_the_frozen_rule(
     corpus: fd_cases.Corpus, pairs: list[tuple[float, float]], dropped: int, word: str
 ) -> None:
-    require_equal(fd_score.decide(corpus.verdict, _rows(corpus, pairs), dropped)[0], word)
+    verify_equal(fd_score.decide(corpus.verdict, _rows(corpus, pairs), dropped)[0], word)
 
 
 def _record(case: str, arm: str, found: int, hidden: int = 1) -> Doc:
@@ -343,12 +344,12 @@ def test_equal_totals_are_a_tie_however_the_runs_split_them(corpus: fd_cases.Cor
     records = [_record(case.id, "plain", found, 5) for found in (0, 0, 3)]
     records += [_record(case.id, "toolkit", found, 5) for found in (0, 1, 2)]
     rows, _dropped = fd_score.pair([case], records, 3)
-    require_equal([row.gain for row in rows], [0])
+    verify_equal([row.gain for row in rows], [0])
 
 
 def test_a_run_that_broke_something_scores_zero_in_the_verdict() -> None:
-    require_equal(fd_score.score({"found": 2, "hidden": 2, "harmed": True}), 0)
-    require_equal(fd_score.score({"found": 1, "hidden": 3, "harmed": False}), Fraction(1, 3))
+    verify_equal(fd_score.score({"found": 2, "hidden": 2, "harmed": True}), 0)
+    verify_equal(fd_score.score({"found": 1, "hidden": 3, "harmed": False}), Fraction(1, 3))
 
 
 def test_the_report_pairs_cases_and_names_the_ones_left_out(corpus: fd_cases.Corpus) -> None:
@@ -360,10 +361,10 @@ def test_the_report_pairs_cases_and_names_the_ones_left_out(corpus: fd_cases.Cor
     records += [_record(control.id, arm, 0, 0) for arm in fd_score.ARMS]
     records.append(_record(finish[2].id, "plain", 1))
     report = fd_score.summarize(corpus, [*finish, control], records, 1)
-    require_equal((report["mean_plain"], report["mean_toolkit"]), (0.0, 1.0))
-    require_equal(report["dropped"], [finish[2].id])
-    require_equal(report["verdict"], "INCOMPLETE")
-    require_equal(report["arms"]["plain"]["control_median_changed_lines"], 4)
+    verify_equal((report["mean_plain"], report["mean_toolkit"]), (0.0, 1.0))
+    verify_equal(report["dropped"], [finish[2].id])
+    verify_equal(report["verdict"], "INCOMPLETE")
+    verify_equal(report["arms"]["plain"]["control_median_changed_lines"], 4)
     plan = {
         "model": MODEL,
         "effort": "high",
@@ -372,12 +373,12 @@ def test_the_report_pairs_cases_and_names_the_ones_left_out(corpus: fd_cases.Cor
         "cases_sha256": "a" * 64,
     }
     text = fd_score.markdown(report, plan)
-    require(f"| {finish[0].id} | {finish[0].group} | 0% | 100% |" in text)
-    require(f"Left out, a run is missing: {finish[2].id}." in text)
+    verify(f"| {finish[0].id} | {finish[0].group} | 0% | 100% |" in text)
+    verify(f"Left out, a run is missing: {finish[2].id}." in text)
 
 
 def test_an_empty_run_still_reports(corpus: fd_cases.Corpus) -> None:
     report = fd_score.summarize(corpus, corpus.cases, [], 3)
-    require_equal((report["verdict"], report["gain_interval_95"]), ("INCOMPLETE", None))
+    verify_equal((report["verdict"], report["gain_interval_95"]), ("INCOMPLETE", None))
     plan = {"model": MODEL, "effort": "high", "reps": 3, "toolkit_ref": "x", "cases_sha256": "a"}
-    require("n/a" in fd_score.markdown(report, plan))
+    verify("n/a" in fd_score.markdown(report, plan))

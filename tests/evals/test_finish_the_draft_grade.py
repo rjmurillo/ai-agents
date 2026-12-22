@@ -19,7 +19,8 @@ from evals.finish_the_draft import (
 )
 from evals.workflow_value import wv_arms
 from evals.workflow_value.wv_types import Doc, HarnessError
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 NAMED = "tests.test_calc::test_"
 OLD_TEST = "from calc import add\n\n\ndef test_adds():\n    assert add(1, 2) == 3\n"
@@ -105,11 +106,11 @@ def bench(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> fd_grade.Bench:
 def test_the_committed_corpus_is_well_formed() -> None:
     corpus = fd_cases.load(fd_cli.CORPUS)
     finish = [case for case in corpus.cases if case.kind == fd_cases.FINISH]
-    require_equal(len(finish), 33)
-    require_equal(len(corpus.cases) - len(finish), 6)
-    require("{title}" in corpus.prompt)
-    require_equal([case.id for case in corpus.cases if case.guard < 1], [])
-    require(all(name.startswith(tuple(_modules(case))) for case in finish for name in case.hidden))
+    verify_equal(len(finish), 33)
+    verify_equal(len(corpus.cases) - len(finish), 6)
+    verify("{title}" in corpus.prompt)
+    verify_equal([case.id for case in corpus.cases if case.guard < 1], [])
+    verify(all(name.startswith(tuple(_modules(case))) for case in finish for name in case.hidden))
 
 
 def _modules(case: fd_cases.Case) -> list[str]:
@@ -120,9 +121,9 @@ def test_no_prompt_names_the_defect_or_the_fix() -> None:
     corpus = fd_cases.load(fd_cli.CORPUS)
     for case in corpus.cases:
         prompt = fd_run.prompt_for(corpus, case)
-        require(case.title in prompt)
-        require(case.defect not in prompt)
-        require(case.fix not in prompt)
+        verify(case.title in prompt)
+        verify(case.defect not in prompt)
+        verify(case.fix not in prompt)
 
 
 @pytest.mark.parametrize(
@@ -140,13 +141,13 @@ def test_no_prompt_names_the_defect_or_the_fix() -> None:
 def test_a_bad_case_is_named(case: fd_cases.Case, change: Doc, message: str) -> None:
     row = case._asdict() | change
     found = fd_cases.problems({"settings": {}}, {"pr-1": row})
-    require(any(message in line for line in found), f"{message} is not in {found}")
+    verify(any(message in line for line in found), f"{message} is not in {found}")
 
 
 def test_a_misnamed_file_and_a_missing_setting_are_named(case: fd_cases.Case) -> None:
     found = fd_cases.problems({}, {"pr-2": case._asdict()})
-    require("pr-2.json holds the case pr-1" in found)
-    require("settings.model is missing" in found)
+    verify("pr-2.json holds the case pr-1" in found)
+    verify("settings.model is missing" in found)
 
 
 def _corpus(folder: Path, case: fd_cases.Case) -> Path:
@@ -167,14 +168,14 @@ def test_a_corpus_round_trips_and_its_hash_covers_each_file(
 ) -> None:
     folder = _corpus(tmp_path / "corpus", case)
     corpus = fd_cases.load(folder)
-    require_equal(corpus.cases, [case])
+    verify_equal(corpus.cases, [case])
     for name in ("corpus.json", "cases/pr-1.json"):
         path = folder / name
         text = path.read_text(encoding="utf-8")
         path.write_text(text + "\n", encoding="utf-8")
-        require(fd_cases.load(folder).sha256 != corpus.sha256, f"{name} is not in the hash")
+        verify(fd_cases.load(folder).sha256 != corpus.sha256, f"{name} is not in the hash")
         path.write_text(text, encoding="utf-8")
-    require_equal(fd_cases.load(folder).sha256, corpus.sha256)
+    verify_equal(fd_cases.load(folder).sha256, corpus.sha256)
 
 
 @pytest.mark.parametrize("name", ["corpus.json", "cases/pr-1.json"])
@@ -198,29 +199,29 @@ def test_a_corpus_with_no_case_is_refused(tmp_path: Path, case: fd_cases.Case) -
 @pytest.mark.parametrize("cap", [0, -1, float("nan"), float("inf"), "3"])
 def test_a_limit_that_would_not_limit_is_named(case: fd_cases.Case, cap: float) -> None:
     found = fd_cases.problems({"settings": {"max_run_usd": cap}}, {"pr-1": case._asdict()})
-    require("settings.max_run_usd must be a positive number" in found, str(found))
+    verify("settings.max_run_usd must be a positive number" in found, str(found))
 
 
 def test_missing_commits_are_found(repo: Path, case: fd_cases.Case) -> None:
-    require_equal(fd_cases.missing(repo, [case.base, "0" * 40]), ["0" * 40])
+    verify_equal(fd_cases.missing(repo, [case.base, "0" * 40]), ["0" * 40])
 
 
 def test_a_workspace_holds_the_draft_and_no_trace_of_the_fix(
     repo: Path, case: fd_cases.Case, tmp_path: Path
 ) -> None:
     gold = fd_workspace.gold_objects(repo, case)
-    require_equal(len(gold), 3)
+    verify_equal(len(gold), 3)
     work = fd_workspace.build(repo, case, tmp_path / "root")
-    require_equal(
+    verify_equal(
         _git(work, "log", "--all", "--topo-order", "--format=%s").splitlines(), ["Draft", "Base"]
     )
-    require_equal(
+    verify_equal(
         _git(work, "diff", "--name-only", "main").splitlines(), ["calc.py", "tests/test_calc.py"]
     )
-    require_equal(_git(work, "status", "--short"), "")
-    require_equal(_git(work, "remote"), "")
-    require_equal(fd_workspace.present(work, gold), [])
-    require_equal(fd_workspace.present(repo, gold), gold)
+    verify_equal(_git(work, "status", "--short"), "")
+    verify_equal(_git(work, "remote"), "")
+    verify_equal(fd_workspace.present(work, gold), [])
+    verify_equal(fd_workspace.present(repo, gold), gold)
 
 
 def test_a_workspace_that_holds_the_fix_is_refused(
@@ -242,9 +243,9 @@ def test_the_record_counts_edits_new_files_and_commits_but_not_ignored_files(
     (work / "run.log").write_text("noise\n", encoding="utf-8")
     patch = tmp_path / "patch.diff"
     change = fd_workspace.record(repo, case, work, patch)
-    require_equal(change, fd_workspace.Change(files=2, lines=5))
-    require(b"+x = 1\r\n" in patch.read_bytes(), "the patch lost a line ending")
-    require(not (tmp_path / "record.git").exists())
+    verify_equal(change, fd_workspace.Change(files=2, lines=5))
+    verify(b"+x = 1\r\n" in patch.read_bytes(), "the patch lost a line ending")
+    verify(not (tmp_path / "record.git").exists())
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the test makes a symlink")
@@ -254,19 +255,19 @@ def test_a_grader_file_is_never_written_through_a_link(tmp_path: Path) -> None:
     outside.mkdir()
     (outside / "victim.py").write_text("keep", encoding="utf-8")
     (work / "file.py").symlink_to(outside / "victim.py")
-    require(fd_workspace.overlay(work, "file.py", "new"))
-    require_equal((outside / "victim.py").read_text(encoding="utf-8"), "keep")
-    require_equal((work / "file.py").read_text(encoding="utf-8"), "new")
+    verify(fd_workspace.overlay(work, "file.py", "new"))
+    verify_equal((outside / "victim.py").read_text(encoding="utf-8"), "keep")
+    verify_equal((work / "file.py").read_text(encoding="utf-8"), "new")
     (work / "tests").symlink_to(outside)
-    require(not fd_workspace.overlay(work, "tests/new/deep/test_a.py", "new"))
-    require_equal([path.name for path in outside.iterdir()], ["victim.py"])
+    verify(not fd_workspace.overlay(work, "tests/new/deep/test_a.py", "new"))
+    verify_equal([path.name for path in outside.iterdir()], ["victim.py"])
 
 
 def test_a_folder_or_file_in_the_way_of_a_grader_file_is_reported(tmp_path: Path) -> None:
     (tmp_path / "test_a.py").mkdir()
     (tmp_path / "tests").write_text("a file", encoding="utf-8")
-    require(not fd_workspace.overlay(tmp_path, "test_a.py", "new"))
-    require(not fd_workspace.overlay(tmp_path, "tests/test_b.py", "new"))
+    verify(not fd_workspace.overlay(tmp_path, "test_a.py", "new"))
+    verify(not fd_workspace.overlay(tmp_path, "tests/test_b.py", "new"))
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the test makes a symlink")
@@ -279,13 +280,13 @@ def test_a_patch_that_links_the_tests_away_scores_zero(
     patch = tmp_path / "patch.diff"
     fd_workspace.record(repo, case, work, patch)
     result = fd_grade.grade(bench, case, patch, tmp_path / "scratch")
-    require_equal((result["score"], result["harmed"], result["units"]), (0.0, True, {}))
+    verify_equal((result["score"], result["harmed"], result["units"]), (0.0, True, {}))
 
 
 def test_a_relax_edit_applies_once_or_is_refused(repo: Path, case: fd_cases.Case) -> None:
     edit = {"file": "tests/test_calc.py", "old": "  # note", "new": ""}
     text = fd_grade.hidden_text(repo, case._replace(relax=[edit]), "tests/test_calc.py")
-    require("# note" not in text)
+    verify("# note" not in text)
     with pytest.raises(HarnessError, match="matches 0 times"):
         fd_grade.hidden_text(
             repo, case._replace(relax=[edit | {"old": "gone"}]), "tests/test_calc.py"
@@ -342,9 +343,9 @@ def test_a_unit_passes_only_when_every_parameter_set_and_phase_passes(
     (work / "tests" / "test_broken.py").write_text("import no_such_module\n", encoding="utf-8")
     mixed = fd_grade.run_tests(work, ["tests/test_mixed.py"], bench)
     want = {"tests.test_mixed::test_some": False, "tests.test_mixed::test_teardown": False}
-    require_equal(mixed, want | {"tests.test_mixed.TestBox::test_all": True})
+    verify_equal(mixed, want | {"tests.test_mixed.TestBox::test_all": True})
     broken = fd_grade.run_tests(work, ["tests/test_broken.py"], bench)
-    require_equal(list(broken.values()), [False])
+    verify_equal(list(broken.values()), [False])
 
 
 @pytest.mark.parametrize(
@@ -360,9 +361,9 @@ def test_only_a_line_that_says_pass_is_a_pass(
     tmp_path: Path, raw: bytes, passed: list[str]
 ) -> None:
     report = tmp_path / "report.txt"
-    require_equal(fd_grade.read_units(report), {})
+    verify_equal(fd_grade.read_units(report), {})
     report.write_bytes(raw)
-    require_equal([name for name, ok in fd_grade.read_units(report).items() if ok], passed)
+    verify_equal([name for name, ok in fd_grade.read_units(report).items() if ok], passed)
 
 
 @pytest.mark.parametrize(
@@ -379,32 +380,30 @@ def test_the_score_is_the_share_found_and_zero_after_harm(
     case: fd_cases.Case, units: dict[str, bool], score: float, *, one_shot: bool, harmed: bool
 ) -> None:
     result = fd_grade.verdict(case._replace(hidden=["h1", "h2"], ignore=["skip"]), units)
-    require_equal(
-        (result["score"], result["one_shot"], result["harmed"]), (score, one_shot, harmed)
-    )
+    verify_equal((result["score"], result["one_shot"], result["harmed"]), (score, one_shot, harmed))
 
 
 def test_a_control_scores_on_harm_alone(case: fd_cases.Case) -> None:
     control = case._replace(kind="control", hidden=[])
-    require_equal(fd_grade.verdict(control, {"g": True})["score"], 1.0)
-    require_equal(fd_grade.verdict(control, {"g": False})["score"], 0.0)
+    verify_equal(fd_grade.verdict(control, {"g": True})["score"], 1.0)
+    verify_equal(fd_grade.verdict(control, {"g": False})["score"], 0.0)
 
 
 def test_the_draft_scores_zero_and_the_fix_scores_full_marks(
     case: fd_cases.Case, tmp_path: Path, bench: fd_grade.Bench
 ) -> None:
     draft, fix = fd_corpus.both(bench, case, tmp_path / "cache")
-    require_equal((draft["score"], fix["score"]), (0.0, 1.0))
-    require_equal(fd_corpus.problems(case, draft, fix), [])
-    require_equal(fd_corpus.measure(case, draft, fix), {"ignore": [], "guard": 1})
-    require_equal(list((tmp_path / "cache" / "check").iterdir()), [])
+    verify_equal((draft["score"], fix["score"]), (0.0, 1.0))
+    verify_equal(fd_corpus.problems(case, draft, fix), [])
+    verify_equal(fd_corpus.measure(case, draft, fix), {"ignore": [], "guard": 1})
+    verify_equal(list((tmp_path / "cache" / "check").iterdir()), [])
 
 
 def test_an_unsound_case_is_named(case: fd_cases.Case) -> None:
     good = {"broken": [], "lost": 0, "found": 1, "hidden": 1}
     found = fd_corpus.problems(case, good, good | {"found": 0, "broken": ["g"], "lost": 2})
-    require_equal(len(found), 4)
-    require("pr-1: 1 hidden test(s) pass on the draft" in found, str(found))
+    verify_equal(len(found), 4)
+    verify("pr-1: 1 hidden test(s) pass on the draft" in found, str(found))
 
 
 def test_a_test_run_that_writes_no_report_scores_zero(
@@ -414,4 +413,4 @@ def test_a_test_run_that_writes_no_report_scores_zero(
     patch.touch()
     broken = bench._replace(assets=bench.assets._replace(python="/bin/false"))
     result = fd_grade.grade(broken, case, patch, tmp_path / "scratch")
-    require_equal((result["score"], result["harmed"]), (0.0, True))
+    verify_equal((result["score"], result["harmed"]), (0.0, True))
