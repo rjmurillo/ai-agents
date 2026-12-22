@@ -134,7 +134,7 @@ left.
 the agent, so both run in one process, and that code could write a false report.
 The jail keeps it off the host and off the network, but not away from the report.
 The agent is not told that hidden tests exist. Before you trust a verdict, read
-the `patch.diff` of the runs that passed.
+the `patch.diff` of the runs that passed. The report says so under its verdict.
 
 ### The verdict rule
 

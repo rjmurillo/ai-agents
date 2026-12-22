@@ -181,6 +181,12 @@ def summarize(corpus: Corpus, cases: list[Case], records: list[Doc], reps: int) 
     }
 
 
+FORGE_NOTE = (
+    "A patch can forge its own grade, because the hidden tests run the code of the agent. "
+    "Read the `patch.diff` of the runs that passed before you trust this verdict."
+)
+
+
 def _cell(value: float | None, style: str = ".0%") -> str:
     if value is None:
         return "n/a"
@@ -237,6 +243,7 @@ def markdown(report: Doc, plan: Doc) -> str:
     lines = [
         "# Finish the draft: report", "",
         f"Verdict: **{report['verdict']}**. {report['reason']}", "",
+        FORGE_NOTE, "",
         f"95% interval of the mean gain: {_cell(low, '+.1%')} to {_cell(high, '+.1%')}.", "",
         made_with, "",
         "| Measure | Plain | Toolkit |", "|---|---|---|",

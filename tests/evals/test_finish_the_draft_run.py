@@ -375,6 +375,8 @@ def test_the_report_pairs_cases_and_names_the_ones_left_out(corpus: fd_cases.Cor
     text = fd_score.markdown(report, plan)
     verify(f"| {finish[0].id} | {finish[0].group} | 0% | 100% |" in text)
     verify(f"Left out, a run is missing: {finish[2].id}." in text)
+    after_verdict = text.partition("Verdict:")[2].partition("| Measure |")[0]
+    verify("Read the `patch.diff` of the runs that passed" in after_verdict)
 
 
 def test_an_empty_run_still_reports(corpus: fd_cases.Corpus) -> None:
