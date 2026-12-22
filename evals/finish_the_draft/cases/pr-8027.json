@@ -1,0 +1,22 @@
+{
+  "id": "pr-8027",
+  "kind": "control",
+  "pr": 8027,
+  "title": "fix(eval): store no aggregate for a partial or incomplete probe result",
+  "group": "control",
+  "defect": "None. This pull request merged with no later change.",
+  "base": "9fb483dff6a194c1b296e6d95863b245dd92ea12",
+  "draft": "aa49a9fa37b422c14e84940e16cbf1030c61af46",
+  "fix": "aa49a9fa37b422c14e84940e16cbf1030c61af46",
+  "tests": [
+    "tests/test_agent_cases_probe.py",
+    "tests/test_agent_cases_probe_guard.py",
+    "tests/validation/test_agent_rewrite_gate.py"
+  ],
+  "also": [],
+  "hidden": [],
+  "ignore": [],
+  "guard": 27,
+  "relax": [],
+  "ships": false
+}
