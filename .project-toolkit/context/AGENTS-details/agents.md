@@ -8,7 +8,7 @@ Gates|S init/handoff/resume/memory/git|P `pre_pr.py`/no BLOCKING/security/style|
 **Ask First**: architecture/ADR/breaking/security
 **Autonomy Guardrail**: ADR-112 tiers|irreversible->human|ambiguity->minimal+flag
 **Never**: Secrets|New bash scripts|YAML logic|Raw `gh`|Force-push|No-verify|Internal refs|Scratch
-Setup|`CONTRIBUTING.md` Setup Steps|one command|non-root
+Setup|`CONTRIBUTING.md`|non-root|`No interpreter`: `scripts/bootstrap-vm.sh --repo-only`
 Disk|wt `~/worktrees/<repo>/<branch>`|wt scratch `.project-toolkit/scratch/`|done: drop wt+branch
 Drive-by|default no|`avoiding-manufactured-work`
 Milestone|open issue has one|file with it
