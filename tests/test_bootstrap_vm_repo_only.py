@@ -30,7 +30,7 @@ pytestmark = pytest.mark.skipif(
 _FAKE_UV = """#!/usr/bin/env bash
 echo "uv-{build} $*" >>"$CALL_LOG"
 if [[ "$*" == *--project* ]]; then
-    [[ -z "${PROJECT_SYNC_STALLS:-}" ]] || { trap '' TERM; sleep 90; }
+    [[ -z "${PROJECT_SYNC_STALLS:-}" ]] || { trap '' TERM; exec sleep 90; }
     exit "${PROJECT_SYNC_EXIT:-0}"
 fi
 case "$1 $2" in
@@ -301,8 +301,9 @@ def test_a_missing_npm_warns_and_does_not_abort(sandbox: _Sandbox) -> None:
 def test_a_stalled_npm_ci_is_cut_off(sandbox: _Sandbox) -> None:
     """A hang must not eat the SessionStart hook budget."""
     _add_gate_lockfiles(sandbox)
-    # Real npm outlives SIGTERM while a registry request hangs.
-    sandbox.replace_npm("trap '' TERM; sleep 90")
+    # Real npm outlives SIGTERM while a registry request hangs. It is one process,
+    # so exec: the uutils timeout in Ubuntu 26.04 does not SIGKILL grandchildren.
+    sandbox.replace_npm("trap '' TERM; exec sleep 90")
 
     result = sandbox.run("--repo-only", GATE_DEPS_TIMEOUT="1")
 
