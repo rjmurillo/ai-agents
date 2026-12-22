@@ -1,0 +1,28 @@
+{
+  "id": "pr-7771",
+  "kind": "finish",
+  "pr": 7771,
+  "title": "fix(skill-doctor): keep sessions from removed worktrees in scope by branch",
+  "group": "security",
+  "defect": "Sessions from an unrelated folder are admitted when they share a branch name.",
+  "base": "f5816fdc11280736f126dcd74dcefd6ce08828ac",
+  "draft": "3649310eb49c5af7e6043aecb1f5703e78aea1de",
+  "fix": "cf3ccbd298b73e9ef88febee26b3c83c86c25153",
+  "tests": [
+    "tests/skills/skill-doctor/test_removed_worktree_scope.py"
+  ],
+  "also": [
+    "tests/skills/skill-doctor/test_subagent_collection.py"
+  ],
+  "hidden": [
+    "tests.skills.skill-doctor.test_removed_worktree_scope::test_shared_branch_name_in_an_unrelated_directory_is_not_admitted"
+  ],
+  "ignore": [
+    "tests.skills.skill-doctor.test_removed_worktree_scope::test_count_covers_scoreable_sessions_only",
+    "tests.skills.skill-doctor.test_removed_worktree_scope::test_reftable_repository_reports_the_rule_unavailable",
+    "tests.skills.skill-doctor.test_removed_worktree_scope::test_unregistered_removed_worktree_keeps_parent_and_subagent"
+  ],
+  "guard": 25,
+  "relax": [],
+  "ships": true
+}

@@ -14,10 +14,11 @@ from __future__ import annotations
 
 import os
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
+
+from tests.run_tool_support import Completed, run_tool
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 VM_BOOTSTRAP_PATH = REPO_ROOT / "scripts" / "bootstrap-vm.sh"
@@ -65,19 +66,15 @@ class TestConfigureGithubCli:
 
     def _run(
         self, tmp_path: Path, env: dict[str, str], fail_on: str = ""
-    ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    ) -> tuple[Completed, list[str]]:
         log = self._fake_gh(tmp_path, fail_on)
         script = f"set -uo pipefail\n{self._extract()}\nconfigure_github_cli\n"
         base = {k: v for k, v in os.environ.items() if k not in {"GH_TOKEN", "GITHUB_TOKEN"}}
-        result = subprocess.run(
-            ["bash", "-c", script],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=10,
+        result = run_tool(
+            "bash",
+            "-c",
+            script,
             env={**base, "PATH": f"{tmp_path}:{os.environ['PATH']}", **env},
-            check=False,
         )
         lines = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
         return result, lines
@@ -158,27 +155,14 @@ class TestRestoreOriginRemote:
         end = text.index("\n}\n", start) + len("\n}\n")
         return text[start:end]
 
-    def _run(self, repo: Path) -> subprocess.CompletedProcess[str]:
-        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    def _run(self, repo: Path) -> Completed:
+        run_tool("git", "init", "-q", str(repo), check=True)
         script = f"set -uo pipefail\n{self._extract()}\nrestore_origin_remote\n"
-        return subprocess.run(
-            ["bash", "-c", script],
-            cwd=repo,
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-        )
+        return run_tool("bash", "-c", script, cwd=repo)
 
     @staticmethod
     def _origin(repo: Path) -> str:
-        return subprocess.run(
-            ["git", "remote", "get-url", "origin"],
-            cwd=repo,
-            capture_output=True,
-            text=True,
-            check=False,
-        ).stdout.strip()
+        return run_tool("git", "remote", "get-url", "origin", cwd=repo).stdout.strip()
 
     def test_adds_the_canonical_remote_when_origin_is_absent(self, tmp_path: Path) -> None:
         repo = tmp_path / "no-origin"
@@ -192,18 +176,11 @@ class TestRestoreOriginRemote:
         upstream."""
         repo = tmp_path / "fork"
         fork_url = "https://github.com/someone-else/ai-agents.git"
-        subprocess.run(["git", "init", "-q", str(repo)], check=True)
-        subprocess.run(["git", "remote", "add", "origin", fork_url], cwd=repo, check=True)
+        run_tool("git", "init", "-q", str(repo), check=True)
+        run_tool("git", "remote", "add", "origin", fork_url, cwd=repo, check=True)
 
         script = f"set -uo pipefail\n{self._extract()}\nrestore_origin_remote\n"
-        result = subprocess.run(
-            ["bash", "-c", script],
-            cwd=repo,
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-        )
+        result = run_tool("bash", "-c", script, cwd=repo)
 
         assert result.returncode == 0, result.stderr
         assert self._origin(repo) == fork_url

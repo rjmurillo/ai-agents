@@ -1,0 +1,26 @@
+{
+  "id": "pr-8156",
+  "kind": "finish",
+  "pr": 8156,
+  "title": "fix(ci): close four fail-open gaps in the host tier matrix gate",
+  "group": "valid input refused",
+  "defect": "The word secrets inside a quoted label is reported as a secret read.",
+  "base": "90008e0fa296b1afdbf5ea384b95729826a8395b",
+  "draft": "c15d658727b938b938d37e501853fadcec9d82db",
+  "fix": "a7e75d70ca817eb5d33b79083e2440d1a32d51de",
+  "tests": [
+    "tests/validation/test_check_host_tier_matrix_credentials.py"
+  ],
+  "also": [
+    "tests/validation/test_check_host_tier_matrix_expressions.py",
+    "tests/validation/test_check_host_tier_matrix_result.py",
+    "tests/validation/test_check_host_tier_matrix_trust.py"
+  ],
+  "hidden": [
+    "tests.validation.test_check_host_tier_matrix_credentials::test_class_9_secrets_in_a_string_literal_are_text"
+  ],
+  "ignore": [],
+  "guard": 51,
+  "relax": [],
+  "ships": false
+}
