@@ -80,6 +80,7 @@ Its depth lives in references under [`references/`](../../src/claude/skills/tech
 | `site-profiles/aspire-dev/` | aspire.dev conventions, loaded only when the target is aspire.dev |
 | `provenance.md` | Sources, pinned revisions, changes, and license texts |
 | `doc-accuracy.md`, `diff-scoping.md` | Docs versus code check in six phases, and how `--diff-base` scopes it to a change |
+| `releases.md` | How to compare a page with the latest stable release tag |
 | `api-doc-authoring.md`, `example-verification.md`, `use-case-flow.md`, `worked-example.md` | API guides around a developer use case, with executed examples |
 | `prose-self-check.md` | Four-layer AI-vernacular check of your own prose |
 | `fix-markdown-fences.md` | Fence defect kinds, the repair, and the write guard |
