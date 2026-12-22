@@ -202,7 +202,7 @@ def _list_after(blocks: list[Block], index: int) -> list[str]:
 
 
 def _safe_prose(text: str) -> str:
-    text = _URL_RE.sub("(link)", text)
+    text = _URL_RE.sub("(link)", re.sub(r"\s+", " ", text))
     text = re.sub(r"#(?=\d)|\bGH-(?=\d)", "no. ", text)
     text = re.sub(r"@(?=[\w-])", "", text)
     return text.replace("**", "").replace("__", "").replace(" | ", ": ")
@@ -226,7 +226,8 @@ def safe_text(text: str) -> str:
     A mention would notify someone, ``Fixes #1`` would close an issue, a link
     would create a cross-reference, an unclosed comment would hide the rest of the
     body, and an em or en dash fails the ship body check. GitHub acts on none of
-    the first three inside a code span, so a command there keeps its exact text.
+    the first three inside a code span, so a command there keeps its text. Only
+    control characters, comment markers, and those dashes are replaced everywhere.
 
     Returns:
         One line of at most ``MAX_RULE_CHARS`` characters.
@@ -236,7 +237,7 @@ def safe_text(text: str) -> str:
     text = re.sub(r"<!--|-->", "", _DASH_RE.sub(", ", text))
     text = re.sub(r"^\s*\[[ xX]\]\s*", "", text)
     # The pattern has two groups, so a split yields prose, span, run, prose, ...
-    pieces = _CODE_RE.split(" ".join(text.split()).strip("| "))
+    pieces = _CODE_RE.split(text.strip("| "))
     pieces[::3] = map(_safe_prose, pieces[::3])
     del pieces[2::3]
     whole = "".join(pieces)

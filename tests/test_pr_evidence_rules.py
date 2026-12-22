@@ -180,6 +180,7 @@ def test_line_numbers_survive_comments_and_fences() -> None:
         ("[`gh act`](https://example.com/a) output", "`gh act` output"),
         ("| Logs | paste `make test | tee log` |", "Logs: paste `make test | tee log`"),
         ("one ` tick, then @me", "one ` tick, then me"),
+        ("run  `printf '%s' 'a  b'`   now", "run `printf '%s' 'a  b'` now"),
         (
             "run `sed -E 's/[0-9](foo)/bar/'` [here](https://x.io)",
             "run `sed -E 's/[0-9](foo)/bar/'` here",
