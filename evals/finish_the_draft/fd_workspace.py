@@ -102,7 +102,14 @@ def record(repo: Path, case: Case, work: Path, patch: Path) -> Change:
 
     Returns:
         The size of the change.
+
+    Raises:
+        HarnessError: When the agent put a link in place of the workspace. This runs outside the
+            jail, so following it would copy files of the host into the patch.
     """
+    if work.is_symlink() or not work.is_dir():
+        msg = f"{case.id}: the agent replaced its workspace"
+        raise HarnessError(msg)
     store = patch.parent / "record.git"
     store.mkdir(parents=True)
     try:

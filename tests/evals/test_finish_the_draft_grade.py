@@ -249,6 +249,21 @@ def test_the_record_counts_edits_new_files_and_commits_but_not_ignored_files(
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the test makes a symlink")
+def test_a_workspace_swapped_for_a_link_is_not_recorded(
+    repo: Path, case: fd_cases.Case, tmp_path: Path
+) -> None:
+    outside, patch = tmp_path / "outside", tmp_path / "out" / "patch.diff"
+    outside.mkdir()
+    (outside / "private.txt").write_text("private", encoding="utf-8")
+    work = fd_workspace.build(repo, case, tmp_path / "root")
+    work.rename(work.with_name("moved"))
+    work.symlink_to(outside)
+    with pytest.raises(HarnessError, match="replaced its workspace"):
+        fd_workspace.record(repo, case, work, patch)
+    verify(not patch.exists())
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the test makes a symlink")
 def test_a_grader_file_is_never_written_through_a_link(tmp_path: Path) -> None:
     work, outside = tmp_path / "work", tmp_path / "outside"
     work.mkdir()
