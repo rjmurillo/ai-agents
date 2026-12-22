@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import re
 import secrets
@@ -11,6 +12,10 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from types import ModuleType
 
 
 class PreparePrBodyError(RuntimeError):
@@ -33,6 +38,7 @@ _PRIVATE_MASK = 0o077
 _REGULAR_BLOB_MODES = frozenset({"100644", "100755"})
 _FALLBACK_BASE_REF = "origin/main"
 _GIT_TIMEOUT_SECONDS = 30
+_EVIDENCE_HELPER = Path(__file__).resolve().with_name("pr_evidence_rules.py")
 _HAS_DIRECTORY_FDS = (
     hasattr(os, "O_DIRECTORY")
     and os.open in os.supports_dir_fd
@@ -187,19 +193,39 @@ def _read_base_template(root: Path, base_ref: str) -> str | None:
         return None
 
 
-def _seed_content(root: Path, base_ref: str | None = None) -> str:
-    """Return the placeholder line followed by the PR template at the base ref.
+def _load_evidence_rules() -> ModuleType:
+    """Load pr_evidence_rules.py beside this script; ``python3 -I`` drops its directory."""
+    spec = importlib.util.spec_from_file_location("pr_evidence_rules", _EVIDENCE_HELPER)
+    if spec is None or spec.loader is None or not _EVIDENCE_HELPER.is_file():
+        raise PreparePrBodyError(f"evidence helper not found: {_EVIDENCE_HELPER}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
-    The template comes from the base ref, never the checked-out branch. An
-    unfetched base ref raises. A base without a usable template gets the
-    placeholder alone.
+
+def _evidence_section(root: Path, base_ref: str) -> str:
+    """Return the section that lists the proof the contributor docs ask for, or ""."""
+    evidence = _load_evidence_rules()
+    try:
+        section: str = evidence.render_section(evidence.find_rules(root, base_ref))
+    except evidence.EvidenceRulesError as exc:
+        raise PreparePrBodyError(str(exc)) from exc
+    return section
+
+
+def _seed_content(root: Path, base_ref: str | None = None) -> str:
+    """Return the placeholder line, the PR template, and the evidence the docs ask for.
+
+    The template and the contributor docs come from the base ref, never the
+    checked-out branch. An unfetched base ref raises. A base without a usable
+    template or an evidence rule gets no text for it.
     """
     ref = base_ref if base_ref is not None else _default_base_ref(root)
     _require_base_ref(root, ref)
     template = _read_base_template(root, ref)
-    if template is None:
-        return _BODY_PLACEHOLDER
-    return _BODY_PLACEHOLDER + "\n" + template
+    seed = _BODY_PLACEHOLDER if template is None else f"{_BODY_PLACEHOLDER}\n{template}"
+    evidence = _evidence_section(root, ref)
+    return f"{seed.rstrip()}\n\n{evidence}" if evidence else seed
 
 
 def prepare_pr_body(
