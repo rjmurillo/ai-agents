@@ -1,0 +1,46 @@
+{
+  "id": "pr-7770",
+  "kind": "finish",
+  "pr": 7770,
+  "title": "fix(validation): enforce active ADR citations in instructions",
+  "group": "wrong result",
+  "defect": "An example inside an indented code fence is read as a real citation.",
+  "base": "1384ab68eb3e76aaa0470a01358a0e64d667d64d",
+  "draft": "b68f040eac92551d1a9361f41a2cecedd6983a71",
+  "fix": "7284a33a3dc8767a49a8d83c09325e4124792b54",
+  "tests": [
+    "tests/validation/test_check_rule_adr_citations.py",
+    "tests/validation/test_check_rule_adr_citations_classes.py",
+    "tests/validation/test_check_rule_adr_citations_scoping.py",
+    "tests/validation/test_check_rule_adr_citations_surface.py"
+  ],
+  "also": [
+    "tests/ci/test_count_ratchet_git_environment.py",
+    "tests/validation/test_check_rule_adr_citations_scan_faults.py",
+    "tests/validation/test_check_skill_adr_bindings.py"
+  ],
+  "hidden": [
+    "tests.validation.test_check_rule_adr_citations_scoping::test_an_indented_fence_does_not_mask_prose_after_its_close",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_an_indented_fence_in_a_tracked_file_does_not_fail_the_run",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_an_indented_fenced_example_is_not_a_citation",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_an_unterminated_indented_fence_is_reported"
+  ],
+  "ignore": [
+    "tests.validation.test_check_rule_adr_citations::test_every_scanned_tree_is_checked",
+    "tests.validation.test_check_rule_adr_citations_classes::test_a_missing_heading_fails_the_run_and_no_baseline_key_accepts_it",
+    "tests.validation.test_check_rule_adr_citations_classes::test_known_counts_binding_keys_only_against_the_combined_failing_total",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_a_baseline_key_does_not_accept_a_missing_record",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_a_later_item_of_a_compliance_list_is_binding",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_a_list_item_keeps_its_own_lineage_exception",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_a_refs_cell_does_not_hide_the_next_cells_pointer",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_a_refs_cell_later_in_the_row_is_bibliography_for_that_cell_only",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_deleting_a_baselined_record_turns_the_known_entry_into_a_failure",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_every_non_accepted_item_of_a_compliance_list_is_binding",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_the_copilot_guide_is_checked_and_a_sibling_file_is_not",
+    "tests.validation.test_check_rule_adr_citations_scoping::test_the_repository_wide_copilot_guide_is_in_the_scan_set",
+    "tests.validation.test_check_rule_adr_citations_surface::test_missing_record_fails_and_names_the_line"
+  ],
+  "guard": 180,
+  "relax": [],
+  "ships": false
+}
