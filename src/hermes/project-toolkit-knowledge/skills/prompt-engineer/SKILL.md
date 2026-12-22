@@ -94,7 +94,7 @@ Read references/prompt-engineering-multi-turn.md
 Read references/prompting-claude-opus-5-6.md
 ```
 
-**Read ONLY when** the prompt goes to Claude Opus 5.6 through the API directly and the user names a behavior the reference lists. Its patches are for direct API callers. Do not add them to files that a harness such as Claude Code loads.
+**Read ONLY when** the prompt goes to Claude Opus 5.6 through the API directly, and either the user names a behavior the reference lists or the prompt contains a trigger it lists, such as asking for reasoning in the reply. Its patches are for direct API callers. Do not add them to files that a harness such as Claude Code loads.
 
 ### Workflow Reference
 
