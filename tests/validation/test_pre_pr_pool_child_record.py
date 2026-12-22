@@ -14,7 +14,9 @@ Coverage:
   second look, a change before the child list still put it in the old record.
 - positive: the worker's hard exit signals a child through the one helper
   that the caller uses for a recorded child.
-- negative: a gate with no record path records nothing.
+- negative: a gate with no record path records nothing; ``signal_child``
+  signals no pid that is not an int above 1 (issue #7907), and it still
+  signals the session of a real pid.
 
 The first test uses no thread and no sleep. A ``sys.monitoring`` callback on
 the watch pass calls the gate change before one chosen instruction, so each run
@@ -29,6 +31,7 @@ import signal
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
+from unittest import mock
 
 import pytest
 
@@ -48,6 +51,23 @@ _NO_SUCH_PIDS = (2**30, 2**30 + 1)
 _HAS_PROC = pytest.mark.skipif(
     not Path("/proc/self/stat").exists(), reason="a child record needs /proc start times"
 )
+# ``kill(-1, ...)`` ends every process the user owns, and ``True`` is the int 1.
+_UNSAFE_PIDS = [1, 0, -1, mock.MagicMock(), True]
+_REAL_PID = 424242
+
+
+def _recorded_signals(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, int, int]]:
+    """Replace the signal calls that ``signal_child`` makes with a recorder.
+
+    Returns:
+        The list that each replaced call appends to: the name of the call, the
+        pid or group, and the signal. No real signal is sent.
+    """
+    calls: list[tuple[str, int, int]] = []
+    monkeypatch.setattr(os, "killpg", lambda group, sent: calls.append(("killpg", group, sent)))
+    monkeypatch.setattr(os, "kill", lambda pid, sent: calls.append(("kill", pid, sent)))
+    monkeypatch.setattr(os, "getpgid", lambda pid: pid)
+    return calls
 
 
 def _watch_pass(change: Callable[[], None], at: int) -> bool:
@@ -153,3 +173,22 @@ def test_the_hard_exit_signals_each_child_through_the_shared_helper(
 
     expect_equal(signalled, [(pid, signal.SIGKILL) for pid in _NO_SUCH_PIDS])
     expect_equal(len(exits), 1)
+
+
+@pytest.mark.parametrize("pid", _UNSAFE_PIDS)
+def test_signal_child_refuses_an_unsafe_pid(monkeypatch: pytest.MonkeyPatch, pid: int) -> None:
+    calls = _recorded_signals(monkeypatch)
+
+    pre_pr_pool_children.signal_child(pid, signal.SIGKILL)
+
+    expect_equal(calls, [])
+
+
+def test_signal_child_still_signals_the_session_of_a_real_pid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _recorded_signals(monkeypatch)
+
+    pre_pr_pool_children.signal_child(_REAL_PID, signal.SIGKILL)
+
+    expect_equal(calls, [("killpg", _REAL_PID, signal.SIGKILL)])

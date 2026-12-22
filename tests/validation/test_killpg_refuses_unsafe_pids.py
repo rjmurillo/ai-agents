@@ -23,8 +23,7 @@ if str(_VALIDATION_DIR) not in sys.path:
 import check_plugin_scanner_score as scanner
 import run_workflow_local_test as workflow
 
-from scripts.validation import pre_pr_pool_children, subprocess_runner
-from tests.lib.expectations import expect_equal
+from scripts.validation import subprocess_runner
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="process groups are POSIX only")
 
@@ -85,16 +84,3 @@ def test_scanner_timeout_group_kills_a_real_pid(monkeypatch, tmp_path):
     with contextlib.suppress(Exception):
         scanner._run(["x"], tmp_path, 1)
     assert calls == [("killpg", 424242, signal.SIGKILL)]
-
-
-@pytest.mark.parametrize("pid", UNSAFE)
-def test_the_pool_child_signal_refuses_an_unsafe_pid(monkeypatch, pid):
-    calls = _record(monkeypatch, pre_pr_pool_children)
-    pre_pr_pool_children.signal_child(pid, signal.SIGKILL)
-    expect_equal(calls, [])
-
-
-def test_the_pool_child_signal_still_signals_a_real_session(monkeypatch):
-    calls = _record(monkeypatch, pre_pr_pool_children)
-    pre_pr_pool_children.signal_child(424242, signal.SIGKILL)
-    expect_equal(calls, [("killpg", 424242, signal.SIGKILL)])
