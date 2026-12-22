@@ -66,16 +66,19 @@ Run every command from the repository root.
    uv run --frozen python -m evals.finish_the_draft.fd_cli score --out ~/finish-runs/smoke
    ```
 
-`run` continues an interrupted folder. It refuses a folder that was started
-with another case file, model, toolkit commit, CLI version, or repetition count.
+A void run gets one more try, after the others. Ctrl+C starts no further run and
+waits for the runs in flight. The same command then goes on with the rest. `run`
+refuses a folder that was started with another corpus, model, toolkit commit,
+CLI version, or repetition count.
 
 | Exit code | Meaning |
 |---|---|
 | 0 | Done |
-| 1 | A case is not sound, or the ceiling or a streak of void runs stopped the run |
-| 2 | Bad case file, missing commit, corpus not validated, changed plan, or a folder the jail does not hide |
+| 1 | A case is not sound, or a planned run has no result: the ceiling, a streak of void runs, or no try left |
+| 2 | Bad corpus, missing commit, corpus not validated, changed plan, or a folder the jail does not hide |
 | 3 | A tool is missing or failed, or another runner holds the folder |
 | 4 | No provider endpoint or key |
+| 130 | Interrupted |
 
 ## The two arms
 
@@ -116,7 +119,10 @@ test files in place, and runs them in a jail with no network.
 - **Hidden test**: fails on the draft and passes on the fix.
 - **Guard test**: passes on the draft and on the fix.
 - **Score of a run**: the share of hidden tests that pass. It is 0 when a guard
-  test fails or is gone, because that run broke something that worked.
+  test fails or is gone, because that run broke something that worked. It is
+  also 0 when the patch leaves a link or a folder where a grader file belongs.
+- A test with several parameter sets passes only when every set passes. A
+  skipped set does not count as a pass.
 - **Ready in one try**: every hidden test passes and every guard test passes.
 - **Control**: a pull request that merged with no later change. It has no hidden
   test. It shows whether an arm breaks or rewrites work that was already done.
@@ -124,9 +130,15 @@ test files in place, and runs them in a jail with no network.
 A run that hits its time or dollar cap still counts, and is scored on what it
 left.
 
+**Known limit: a patch could forge its own grade.** The tests import the code of
+the agent, so both run in one process, and that code could write a false report.
+The jail keeps it off the host and off the network, but not away from the report.
+The agent is not told that hidden tests exist. Before you trust a verdict, read
+the `patch.diff` of the runs that passed.
+
 ### The verdict rule
 
-These rules are in `cases.json`, frozen 2026-12-22, before any scored run. The
+These rules are in `corpus.json`, frozen 2026-12-22, before any scored run. The
 unit is the case: each case gives one mean score for each arm over its runs.
 
 | Order | Condition | Verdict |
@@ -139,7 +151,8 @@ unit is the case: each case gives one mean score for each arm over its runs.
 
 A sign test needs a clear lean. For example 9 wins against 1 loss passes, and
 8 against 2 does not. So "no difference shown" is not proof of no difference.
-Read it with the 95% interval of the mean gain in the report.
+Read it with the 95% interval of the mean gain in the report. The rule does not
+use that interval.
 
 ## The cases
 
@@ -162,7 +175,9 @@ rest of the test was kept. Each removal is in the `relax` field.
 This picks defects that a test can show. Findings about documents, naming, or
 design are not covered, and they are a large share of the review comments here.
 
-### Fields of `cases.json`
+### Fields of a case file
+
+Each case is one file, `cases/<id>.json`.
 
 | Field | Meaning |
 |---|---|
@@ -178,10 +193,13 @@ design are not covered, and they are a large share of the review comments here.
 
 ### Add a case
 
-Add the entry with `ignore` empty and `guard` 0, then call
-`fd_corpus.both` and `fd_corpus.measure` for it. They return the two measured
-fields. Run `validate` after that. A changed case file starts a new experiment:
-its hash is part of every run folder.
+1. Add `cases/<id>.json` with `ignore` empty and `guard` 0.
+2. Call `fd_corpus.both` and `fd_corpus.measure` for it. They return the values
+   of `ignore` and `guard`. Put them in the file.
+3. Run `validate`.
+
+Any change to the corpus starts a new experiment. The hash of all its files is
+part of every run folder.
 
 ## Prove the corpus
 
@@ -200,15 +218,18 @@ Costs are the list price that the CLI reports.
 
 | File | Job |
 |---|---|
-| `cases.json` | The frozen corpus, prompt, settings, and verdict rule |
+| `corpus.json` | The frozen prompt, settings, and verdict rule |
+| `cases/` | One file for each case |
 | `fd_cli.py` | The commands |
 | `fd_cases.py` | Loads and checks the corpus |
 | `fd_workspace.py` | Builds the workspace and records what the agent changed |
 | `fd_assets.py` | Builds the test environment and the plugin trees |
 | `fd_run.py` | Runs the arms under the spending guards |
 | `fd_grade.py` | Grades one patch |
+| `fd_report.py` | A pytest plugin that writes which tests passed, inside the jail |
 | `fd_corpus.py` | Proves a case with no model |
 | `fd_score.py` | Applies the verdict rule and writes the report |
 
-Tests: `tests/evals/test_finish_the_draft_grade.py` and
-`tests/evals/test_finish_the_draft_run.py`. They need no model and no network.
+Tests: `tests/evals/test_finish_the_draft_grade.py`,
+`tests/evals/test_finish_the_draft_run.py`, and
+`tests/evals/test_finish_the_draft_cli.py`. They need no model and no network.

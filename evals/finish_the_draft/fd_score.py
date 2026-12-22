@@ -1,11 +1,10 @@
-"""Turn graded runs into one verdict. The rules live in the case file and are frozen with it."""
+"""Turn graded runs into one verdict. The rules live in `corpus.json` and are frozen with it."""
 
 from __future__ import annotations
 
 import math
-import random
 import statistics
-from collections import defaultdict
+from fractions import Fraction
 from typing import TYPE_CHECKING, NamedTuple
 
 from .fd_cases import CONTROL, FINISH
@@ -15,19 +14,18 @@ if TYPE_CHECKING:
     from .fd_cases import Case, Corpus
 
 ARMS = ("plain", "toolkit")
-RESAMPLES = 10_000
-SEED = 20261222
+NORMAL_95 = 1.96
 
 
 class Row(NamedTuple):
-    """The mean score of one case in each arm."""
+    """The mean score of one case in each arm. Exact, so that a tie is a tie."""
 
     case: Case
-    plain: float
-    toolkit: float
+    plain: Fraction
+    toolkit: Fraction
 
     @property
-    def gain(self) -> float:
+    def gain(self) -> Fraction:
         """Return how much the toolkit adds on this case.
 
         Returns:
@@ -47,15 +45,29 @@ def sign_test(wins: int, losses: int) -> float:
     return min(1.0, 2 * tail / math.pow(2, n))
 
 
-def interval(gains: list[float]) -> tuple[float, float]:
-    """Return the 95% bootstrap interval of the mean gain, resampling whole cases.
+def interval(gains: list[float]) -> tuple[float, float] | None:
+    """Return the normal 95% interval of the mean gain over the cases.
+
+    It is there to read next to the verdict. The verdict rule does not use it.
 
     Returns:
-        The low and the high end.
+        The low and the high end, or None for fewer than two cases.
     """
-    draw = random.Random(SEED)
-    means = sorted(statistics.fmean(draw.choices(gains, k=len(gains))) for _ in range(RESAMPLES))
-    return means[int(0.025 * RESAMPLES)], means[int(0.975 * RESAMPLES) - 1]
+    try:
+        mean, spread = statistics.fmean(gains), statistics.stdev(gains)
+    except statistics.StatisticsError:
+        return None
+    reach = NORMAL_95 * spread / math.sqrt(len(gains))
+    return mean - reach, mean + reach
+
+
+def score(grade: Doc) -> Fraction:
+    """Return the exact score of one run of a finish case.
+
+    Returns:
+        The share of hidden tests found, or 0 when the run broke something.
+    """
+    return Fraction(0 if grade["harmed"] else grade["found"], grade["hidden"])
 
 
 def pair(cases: list[Case], records: list[Doc], reps: int) -> tuple[list[Row], list[str]]:
@@ -64,17 +76,18 @@ def pair(cases: list[Case], records: list[Doc], reps: int) -> tuple[list[Row], l
     Returns:
         The rows, and the ids of the cases left out.
     """
-    scores: dict[tuple[str, str], list[float]] = defaultdict(list)
-    for record in records:
-        scores[record["case"], record["arm"]].append(record["grade"]["score"])
-    rows, dropped = [], []
-    for case in cases:
-        got = [scores[case.id, arm] for arm in ARMS]
-        if all(len(values) == reps for values in got):
-            rows.append(Row(case, *(statistics.fmean(values) for values in got)))
-        else:
-            dropped.append(case.id)
-    return rows, dropped
+    scores = {
+        (case.id, arm): [
+            score(record["grade"])
+            for record in records
+            if (record["case"], record["arm"]) == (case.id, arm)
+        ]
+        for case in cases
+        for arm in ARMS
+    }
+    whole = [case for case in cases if all(len(scores[case.id, arm]) == reps for arm in ARMS)]
+    rows = [Row(case, *(statistics.mean(scores[case.id, arm]) for arm in ARMS)) for case in whole]
+    return rows, [case.id for case in cases if case not in whole]
 
 
 def decide(rule: Doc, rows: list[Row], dropped: int) -> tuple[str, str]:
@@ -83,17 +96,18 @@ def decide(rule: Doc, rows: list[Row], dropped: int) -> tuple[str, str]:
     Returns:
         The verdict word and the reason in one sentence.
     """
+    limit = {key: Fraction(str(value)) for key, value in rule.items()}
     total = len(rows) + dropped
-    if not rows or dropped > rule["max_dropped_share"] * total:
+    if not rows or dropped > limit["max_dropped_share"] * total:
         return "INCOMPLETE", f"{dropped} of {total} cases have a missing run."
-    plain = statistics.fmean(row.plain for row in rows)
-    toolkit = statistics.fmean(row.toolkit for row in rows)
-    if min(plain, toolkit) > rule["too_easy_above"]:
+    plain = statistics.mean(row.plain for row in rows)
+    toolkit = statistics.mean(row.toolkit for row in rows)
+    if min(plain, toolkit) > limit["too_easy_above"]:
         return (
             "TOO EASY",
             f"Both arms score above {rule['too_easy_above']:.0%}, so a gain could not show.",
         )
-    if max(plain, toolkit) < rule["too_hard_below"]:
+    if max(plain, toolkit) < limit["too_hard_below"]:
         return (
             "TOO HARD",
             f"Both arms score below {rule['too_hard_below']:.0%}, so a gain could not show.",
@@ -102,9 +116,9 @@ def decide(rule: Doc, rows: list[Row], dropped: int) -> tuple[str, str]:
     p, gain = sign_test(wins, losses), toolkit - plain
     facts = (
         f"The toolkit is ahead in {wins} and behind in {losses} of {len(rows)} cases "
-        f"(p = {p:.3f}), a mean gain of {gain:+.1%}."
+        f"(p = {p:.3f}), a mean gain of {float(gain):+.1%}."
     )
-    if p < rule["alpha"] and abs(gain) >= rule["min_gain"]:
+    if p < limit["alpha"] and abs(gain) >= limit["min_gain"]:
         return ("TOOLKIT HELPS" if gain > 0 else "TOOLKIT HURTS"), facts
     return "NO DIFFERENCE SHOWN", facts
 
@@ -146,24 +160,31 @@ def summarize(corpus: Corpus, cases: list[Case], records: list[Doc], reps: int) 
     kinds = {case.id: case.kind for case in cases}
     rows, dropped = pair(finish, records, reps)
     word, reason = decide(corpus.verdict, rows, len(dropped))
-    gains = [row.gain for row in rows]
+    gains = [float(row.gain) for row in rows]
     return {
         "verdict": word,
         "reason": reason,
         "mean_plain": statistics.fmean(row.plain for row in rows) if rows else None,
         "mean_toolkit": statistics.fmean(row.toolkit for row in rows) if rows else None,
-        "gain_interval_95": interval(gains) if rows else None,
+        "gain_interval_95": interval(gains),
         "dropped": dropped,
         "arms": {arm: _arm_facts(records, arm, kinds) for arm in ARMS},
         "cases": [
-            {"id": r.case.id, "group": r.case.group, "plain": r.plain, "toolkit": r.toolkit}
+            {
+                "id": r.case.id,
+                "group": r.case.group,
+                "plain": float(r.plain),
+                "toolkit": float(r.toolkit),
+            }
             for r in rows
         ],
     }
 
 
 def _cell(value: float | None, style: str = ".0%") -> str:
-    return "n/a" if value is None else format(value, style)
+    if value is None:
+        return "n/a"
+    return format(value, style)
 
 
 def markdown(report: Doc, plan: Doc) -> str:
@@ -208,13 +229,16 @@ def markdown(report: Doc, plan: Doc) -> str:
             _cell(toolkit["cost_usd"], ".2f"),
         ),
     ]
+    made_with = (
+        f"Model `{plan['model']}`, effort `{plan['effort']}`, {plan['reps']} runs per arm and case, "
+        f"toolkit from {plan['toolkit_ref'] or 'the base commit of each case'}. "
+        f"Corpus `{plan['cases_sha256'][:12]}`."
+    )
     lines = [
         "# Finish the draft: report", "",
         f"Verdict: **{report['verdict']}**. {report['reason']}", "",
         f"95% interval of the mean gain: {_cell(low, '+.1%')} to {_cell(high, '+.1%')}.", "",
-        f"Model `{plan['model']}`, effort `{plan['effort']}`, {plan['reps']} runs per arm and case, "
-        f"toolkit from {plan['toolkit_ref'] or 'the base commit of each case'}. "
-        f"Case file `{plan['cases_sha256'][:12]}`.", "",
+        made_with, "",
         "| Measure | Plain | Toolkit |", "|---|---|---|",
         *(f"| {name} | {left} | {right} |" for name, left, right in table), "",
         "| Case | Group | Plain | Toolkit |", "|---|---|---|---|",

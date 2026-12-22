@@ -11,10 +11,11 @@ Only `run` calls a model. The other commands cost nothing.
 
 Exit codes:
     0 ok
-    1 logic (a case is not sound, the ceiling or a streak of void runs stopped the run)
-    2 config (bad case file, missing commit, no validation stamp, a changed plan, a held lock)
+    1 logic (a case is not sound, or a run stopped early or has no result)
+    2 config (bad corpus, missing commit, no validation stamp, a changed plan, a held lock)
     3 external (git, uv, bubblewrap, or the Claude CLI failed or is missing)
     4 auth (no provider endpoint or key)
+    130 interrupted; the same command goes on with the rest
 """
 
 from __future__ import annotations
@@ -36,17 +37,41 @@ from . import fd_assets, fd_cases, fd_corpus, fd_grade, fd_run, fd_score
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-EXIT_OK, EXIT_LOGIC, EXIT_CONFIG, EXIT_EXTERNAL, EXIT_AUTH = range(5)
+EXIT_OK = 0
+EXIT_LOGIC = 1
+EXIT_CONFIG = 2
+EXIT_EXTERNAL = 3
+EXIT_AUTH = 4
+EXIT_INTERRUPTED = 130
 REPO = Path(__file__).resolve().parents[2]
-CASES = Path(__file__).with_name("cases.json")
+CORPUS = Path(__file__).parent
 CACHE = Path.home() / ".cache" / "finish-the-draft"
 STAMP = "validated.json"
 PLAN = "plan.json"
 VERSION_LIMIT = 60
 
 
-class ConfigError(RuntimeError):
-    """The inputs of a command are wrong or do not match an earlier run."""
+class CommandError(Exception):
+    """A command cannot go on. It carries the exit code, by default the one for a bad input."""
+
+    def __init__(self, message: str, exit_code: int = EXIT_CONFIG) -> None:
+        super().__init__(message)
+        self.exit_code = exit_code
+
+
+def _corpus(args: argparse.Namespace) -> fd_cases.Corpus:
+    """Read the corpus that the options name.
+
+    Returns:
+        The corpus.
+
+    Raises:
+        CommandError: When a file of it is bad.
+    """
+    try:
+        return fd_cases.load(args.corpus)
+    except HarnessError as exc:
+        raise CommandError(exc.message) from exc
 
 
 def _load(args: argparse.Namespace) -> tuple[fd_cases.Corpus, list[fd_cases.Case]]:
@@ -56,19 +81,16 @@ def _load(args: argparse.Namespace) -> tuple[fd_cases.Corpus, list[fd_cases.Case
         The corpus and the cases of this command.
 
     Raises:
-        ConfigError: When the file is bad, a case is unknown, or a commit is missing.
+        CommandError: When the file is bad, a case is unknown, or a commit is missing.
     """
-    try:
-        corpus = fd_cases.load(args.cases)
-    except HarnessError as exc:
-        raise ConfigError(exc.message) from exc
+    corpus = _corpus(args)
     known = {case.id: case for case in corpus.cases}
     if unknown := sorted(set(args.case or ()) - set(known)):
         msg = f"unknown case: {', '.join(unknown)}"
-        raise ConfigError(msg)
+        raise CommandError(msg)
     if gone := fd_cases.missing(REPO, [*fd_cases.commits(corpus), corpus.env_commit]):
         msg = f"{len(gone)} commit(s) are not in this clone; run the fetch command first"
-        raise ConfigError(msg)
+        raise CommandError(msg)
     cases = [known[name] for name in args.case] if args.case else corpus.cases
     if getattr(args, "toolkit_ref", ""):
         cases = [case for case in cases if not case.ships]
@@ -79,12 +101,12 @@ def _need_hidden(paths: list[Path]) -> None:
     """Refuse a folder that a jailed agent could read. The clone holds every fix.
 
     Raises:
-        ConfigError: When a folder is not under the home folder, which is what the jail hides.
+        CommandError: When a folder is not under the home folder, which is what the jail hides.
     """
     try:
         wv_arms.check_hidden(paths)
     except HarnessError as exc:
-        raise ConfigError(exc.message) from exc
+        raise CommandError(exc.message) from exc
 
 
 def cmd_fetch(args: argparse.Namespace) -> int:
@@ -93,7 +115,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     Returns:
         The exit code.
     """
-    corpus = fd_cases.load(args.cases)
+    corpus = _corpus(args)
     gone = fd_cases.missing(REPO, fd_cases.commits(corpus))
     if gone:
         numbers = sorted(
@@ -123,19 +145,18 @@ def run_here(argv: list[str]) -> str:
     return out
 
 
+def _bench(corpus: fd_cases.Corpus, base: str, cache: Path) -> fd_grade.Bench:
+    assets = fd_assets.build(REPO, base, corpus.env_commit, cache)
+    return fd_grade.Bench(REPO, assets, corpus.settings["grade_seconds"])
+
+
 def _check(
     corpus: fd_cases.Corpus, cases: list[fd_cases.Case], cache: Path, workers: int
 ) -> list[str]:
-    seconds = corpus.settings["grade_seconds"]
-    assets = {
-        base: fd_assets.build(REPO, base, corpus.env_commit, cache)
-        for base in sorted({case.base for case in cases})
-    }
+    benches = {base: _bench(corpus, base, cache) for base in sorted({case.base for case in cases})}
 
     def one(case: fd_cases.Case) -> list[str]:
-        found = fd_corpus.problems(
-            case, *fd_corpus.both(REPO, case, assets[case.base], cache, seconds)
-        )
+        found = fd_corpus.problems(case, *fd_corpus.both(benches[case.base], case, cache))
         print(f"{case.id}: {'; '.join(found) or 'ok'}", flush=True)
         return found
 
@@ -179,7 +200,7 @@ def _freeze_plan(out: Path, plan: Doc) -> None:
     """Write the plan of a new run folder, or refuse a folder made with another plan.
 
     Raises:
-        ConfigError: When the folder holds runs of another plan.
+        CommandError: When the folder holds runs of another plan.
     """
     path = out / PLAN
     if not path.is_file():
@@ -189,7 +210,7 @@ def _freeze_plan(out: Path, plan: Doc) -> None:
     old = json.loads(path.read_text(encoding="utf-8"))
     if changed := sorted(key for key in old.keys() | plan.keys() if old.get(key) != plan.get(key)):
         msg = f"{out} was started with another {', '.join(changed)}; use a new folder"
-        raise ConfigError(msg)
+        raise CommandError(msg)
 
 
 def cmd_run(args: argparse.Namespace) -> int:
@@ -199,20 +220,25 @@ def cmd_run(args: argparse.Namespace) -> int:
         The exit code.
 
     Raises:
-        ConfigError: When the corpus is not validated or the folder holds another plan.
+        CommandError: When there is no provider, the corpus is not validated, a tool is missing,
+            or the folder holds another plan.
     """
+    try:
+        wv_arms.provider()
+    except HarnessError as exc:
+        raise CommandError(exc.message, EXIT_AUTH) from exc
     corpus, cases = _load(args)
     stamp = args.cache / STAMP
     if (
         not stamp.is_file()
         or json.loads(stamp.read_text(encoding="utf-8"))["cases_sha256"] != corpus.sha256
     ):
-        msg = "this case file is not validated on this machine; run the validate command first"
-        raise ConfigError(msg)
+        msg = "this corpus is not validated on this machine; run the validate command first"
+        raise CommandError(msg)
     for tool in ("claude", "bwrap"):
         if shutil.which(tool) is None:
             msg = f"`{tool}` is not on PATH"
-            raise HarnessError(msg)
+            raise CommandError(msg, EXIT_EXTERNAL)
     _need_hidden([args.cache, args.out, REPO])
     ref = (
         fd_cases.git(REPO, "rev-parse", f"{args.toolkit_ref}^{{commit}}").strip()
@@ -234,12 +260,14 @@ def cmd_run(args: argparse.Namespace) -> int:
     )
     with fd_run.lock(args.out):
         _freeze_plan(args.out, plan)
-        todo = fd_run.pending(setup, fd_run.cells(cases, reps))
-        print(f"{len(todo)} run(s) to make", flush=True)
-        reason = fd_run.drive(setup, todo, args.workers)
+        wanted = fd_run.cells(cases, reps)
+        print(f"{len(fd_run.pending(setup, wanted))} run(s) to make", flush=True)
+        for commit in sorted({ref or case.base for case in cases}):
+            fd_assets.build(REPO, commit, corpus.env_commit, args.cache)
+        reason = fd_run.drive(setup, wanted, args.workers)
     print(f"spent ${fd_run.spent(args.out, corpus.settings['max_run_usd']):.2f}")
     if reason:
-        print(f"stopped: {reason}", file=sys.stderr)
+        print(f"not complete: {reason}", file=sys.stderr)
         return EXIT_LOGIC
     return EXIT_OK
 
@@ -251,17 +279,17 @@ def cmd_score(args: argparse.Namespace) -> int:
         The exit code.
 
     Raises:
-        ConfigError: When the folder holds no plan or was made with another case file.
+        CommandError: When the folder holds no plan or was made with another corpus.
     """
-    corpus = fd_cases.load(args.cases)
+    corpus = _corpus(args)
     path = args.out / PLAN
     if not path.is_file():
         msg = f"{args.out} holds no {PLAN}"
-        raise ConfigError(msg)
+        raise CommandError(msg)
     plan = json.loads(path.read_text(encoding="utf-8"))
     if plan["cases_sha256"] != corpus.sha256:
-        msg = f"{args.out} was run with another case file"
-        raise ConfigError(msg)
+        msg = f"{args.out} was run with another corpus"
+        raise CommandError(msg)
     _need_hidden([args.cache, args.out, REPO])
     known = {case.id: case for case in corpus.cases}
     cases = [known[name] for name in plan["cases"]]
@@ -271,11 +299,10 @@ def cmd_score(args: argparse.Namespace) -> int:
         cell = fd_run.Cell(case, record["arm"], record["rep"]).folder(args.out)
         done = cell / "grade.json"
         if not done.is_file():
-            assets = fd_assets.build(REPO, case.base, corpus.env_commit, args.cache)
+            bench = _bench(corpus, case.base, args.cache)
             scratch = args.out / "grading" / f"{case.id}-{record['arm']}-{record['rep']}"
-            seconds = corpus.settings["grade_seconds"]
-            patch = cell / fd_run.PATCH
-            fd_run.write_json(done, fd_grade.grade(REPO, case, patch, assets, scratch, seconds))
+            grade = fd_grade.grade(bench, case, cell / fd_run.PATCH, scratch)
+            fd_run.write_json(done, grade)
         return record | {"grade": json.loads(done.read_text(encoding="utf-8"))}
 
     with fd_run.lock(args.out), ThreadPoolExecutor(args.workers) as pool:
@@ -297,6 +324,31 @@ COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
 }
 
 
+def _folder(text: str) -> Path:
+    """Read a folder option. Git and the jail run elsewhere, so a relative path would break.
+
+    Returns:
+        The absolute path.
+    """
+    return Path(text).resolve()
+
+
+def _dollars(text: str) -> float:
+    """Read a spending limit.
+
+    Returns:
+        The dollars.
+
+    Raises:
+        ArgumentTypeError: When it is not a finite number above zero, which would not limit.
+    """
+    value = float(text)
+    if not fd_cases.is_positive(value):
+        msg = f"{text} is not a limit; give a number of dollars above zero"
+        raise argparse.ArgumentTypeError(msg)
+    return value
+
+
 def parser() -> argparse.ArgumentParser:
     """Build the command line.
 
@@ -309,9 +361,9 @@ def parser() -> argparse.ArgumentParser:
     subs = top.add_subparsers(dest="command", required=True)
     for name, handler in COMMANDS.items():
         sub = subs.add_parser(name, help=(handler.__doc__ or "").splitlines()[0])
-        sub.add_argument("--cases", type=Path, default=CASES, help="the case file")
+        sub.add_argument("--corpus", type=_folder, default=CORPUS, help="the corpus folder")
         sub.add_argument(
-            "--cache", type=Path, default=CACHE, help="test environment and plugin trees"
+            "--cache", type=_folder, default=CACHE, help="test environment and plugin trees"
         )
         if name in {"validate", "run", "score"}:
             sub.add_argument("--workers", type=int, default=4, help="parallel jobs (default 4)")
@@ -321,11 +373,11 @@ def parser() -> argparse.ArgumentParser:
             sub.add_argument("--reps", type=int, default=0, help="runs per arm and case")
             sub.add_argument("--toolkit-ref", default="", help="one toolkit commit for every case")
         if name in {"run", "score"}:
-            sub.add_argument("--out", type=Path, required=True, help="the run folder")
+            sub.add_argument("--out", type=_folder, required=True, help="the run folder")
         if name == "run":
-            sub.add_argument("--model", default="", help="replace the model of the case file")
+            sub.add_argument("--model", default="", help="replace the model of the corpus")
             sub.add_argument(
-                "--ceiling-usd", type=float, required=True, help="spend no more than this"
+                "--ceiling-usd", type=_dollars, required=True, help="spend no more than this"
             )
     return top
 
@@ -338,19 +390,16 @@ def main(argv: list[str] | None = None) -> int:
     """
     args = parser().parse_args(argv)
     try:
-        if args.command == "run":
-            try:
-                wv_arms.provider()
-            except HarnessError as exc:
-                print(f"error: {exc.message}", file=sys.stderr)
-                return EXIT_AUTH
         return COMMANDS[args.command](args)
-    except ConfigError as exc:
+    except CommandError as exc:
         print(f"error: {exc}", file=sys.stderr)
-        return EXIT_CONFIG
+        return exc.exit_code
     except (HarnessError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_EXTERNAL
+    except KeyboardInterrupt:
+        print("interrupted; the same command goes on with the rest", file=sys.stderr)
+        return EXIT_INTERRUPTED
 
 
 if __name__ == "__main__":

@@ -30,7 +30,8 @@ class Change(NamedTuple):
 
 def _blobs(repo: Path, commit: str, paths: list[str]) -> set[str]:
     rows = git(repo, "ls-tree", "-r", commit, "--", *paths).splitlines()
-    return {row.split()[2] for row in rows if row.split()[1] == "blob"}
+    entries = [row.partition("\t")[0].split() for row in rows]
+    return {sha for _mode, kind, sha in entries if kind == "blob"}
 
 
 def gold_objects(repo: Path, case: Case) -> list[str]:
@@ -119,20 +120,26 @@ def record(repo: Path, case: Case, work: Path, patch: Path) -> Change:
     return Change(len(stat), sum(int(count) for count in counts))
 
 
-def overlay(work: Path, rel: str, text: str) -> None:
+def overlay(work: Path, rel: str, text: str) -> bool:
     """Write one grader file over the tree of an agent, never through a link it left.
 
-    Raises:
-        HarnessError: When the folder of the file resolves outside `work`.
+    The path is checked before anything is made, because this runs outside the jail.
+
+    Returns:
+        False when the agent left something in the way: a link that leads out of `work`, a
+        folder in place of the file, or a file in place of a folder.
     """
     target = work / rel
-    target.parent.mkdir(parents=True, exist_ok=True)
-    if not target.parent.resolve().is_relative_to(work.resolve()):
-        msg = f"{rel} resolves outside the workspace"
-        raise HarnessError(msg)
-    if target.is_symlink() or target.is_file():
-        target.unlink()
-    with os.fdopen(
-        os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644), "w", encoding="utf-8"
-    ) as out:
+    folder = target.parent.resolve()
+    if work.resolve() not in {folder, *folder.parents}:
+        return False
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.is_symlink() or target.is_file():
+            target.unlink()
+        handle = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    except (FileExistsError, NotADirectoryError):
+        return False
+    with os.fdopen(handle, "w", encoding="utf-8") as out:
         out.write(text)
+    return True

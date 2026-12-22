@@ -1,0 +1,25 @@
+{
+  "id": "pr-7667",
+  "kind": "finish",
+  "pr": 7667,
+  "title": "fix(validation): pair backtick spans on the whole line when splitting a two-citation row",
+  "group": "wrong result",
+  "defect": "A quote around two citations, or an escaped backtick, gives an anchor to the wrong citation.",
+  "base": "868402c8e592ed23045ff5c6dc41a83bbf623ec1",
+  "draft": "a2815dcf0fb79c70e16796a5d2fdadaecece360b",
+  "fix": "fa62b80c2cd14d6c2c3e7512ec3cb9fc1402b137",
+  "tests": [
+    "tests/validation/test_citation_gap_split.py"
+  ],
+  "also": [],
+  "hidden": [
+    "tests.validation.test_citation_gap_split::test_an_enclosing_quote_leaves_each_anchor_with_its_citation",
+    "tests.validation.test_citation_gap_split::test_an_escaped_backtick_does_not_shift_span_pairing",
+    "tests.validation.test_citation_gap_split::test_gate_judges_a_span_after_an_escaped_backtick",
+    "tests.validation.test_citation_gap_split::test_gate_judges_each_citation_inside_an_enclosing_quote"
+  ],
+  "ignore": [],
+  "guard": 9,
+  "relax": [],
+  "ships": false
+}

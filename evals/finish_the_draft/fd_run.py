@@ -114,15 +114,27 @@ def reconcile(out: Path) -> None:
             write_json(folder / RECORD, {"void": "interrupted", "cost_usd": cost})
 
 
+def charge(cost: float | None, cap: float) -> float:
+    """Return what a run counts for. An unknown cost counts as `cap`.
+
+    Returns:
+        The dollars.
+    """
+    if cost is None:
+        return cap
+    return cost
+
+
 def spent(out: Path, cap: float) -> float:
-    """Add up the cost of every closed attempt. An unknown cost counts as `cap`.
+    """Add up the cost of every closed attempt.
 
     Returns:
         The dollars spent.
     """
     paths = (out / "cells").glob(f"*/*/attempt-*/{RECORD}")
-    costs = [json.loads(path.read_text(encoding="utf-8"))["cost_usd"] for path in paths]
-    return sum(cap if cost is None else cost for cost in costs)
+    return sum(
+        charge(json.loads(path.read_text(encoding="utf-8"))["cost_usd"], cap) for path in paths
+    )
 
 
 def void_reason(arm: str, model: str, facts: wv_capture.RunFacts, ended: Execution) -> str | None:
@@ -132,25 +144,21 @@ def void_reason(arm: str, model: str, facts: wv_capture.RunFacts, ended: Executi
     scores what it left. A run counts only when its arm loaded as registered.
 
     Returns:
-        The reason, or None.
+        The first reason, or None.
     """
     listed = facts.listed_toolkit_skills
-    if listed is None:
-        return "the session did not start"
-    if (listed > 0) != (arm == "toolkit"):
-        return f"the {arm} arm listed {listed} toolkit skills"
-    if set(facts.served_models) - {model}:
-        return f"served by {sorted(facts.served_models)}"
-    if not (ended.timed_out or facts.completed or facts.error == BUDGET_STOP):
-        return f"the session failed: {facts.error or f'exit {ended.code}'}"
-    return None
+    fair_end = ended.timed_out or facts.completed or facts.error == BUDGET_STOP
+    checks = (
+        (listed is None, "the session did not start"),
+        (bool(listed) != (arm == "toolkit"), f"the {arm} arm listed {listed} toolkit skills"),
+        (bool(set(facts.served_models) - {model}), f"served by {sorted(facts.served_models)}"),
+        (not fair_end, f"the session failed: {facts.error or f'exit {ended.code}'}"),
+    )
+    return next((reason for bad, reason in checks if bad), None)
 
 
 def launch(setup: Setup, cell: Cell, root: Path, assets: wv_arms.Assets) -> wv_arms.Launch:
     """Build the jailed session of one cell. Both arms differ only in `--plugin-dir`.
-
-    `--setting-sources ""` keeps the project settings of the workspace out of both arms. The
-    workspace is this repository, so without it the plain arm would load the toolkit too.
 
     Returns:
         The launch.
@@ -158,18 +166,31 @@ def launch(setup: Setup, cell: Cell, root: Path, assets: wv_arms.Assets) -> wv_a
     endpoint, _key = wv_arms.provider()
     relay = wv_relay.plan(endpoint, assets.python)
     try:
-        prompt = prompt_for(setup.corpus, cell.case)
-        name = ARMS[cell.arm]
-        spec = wv_arms.RunSpec(name, setup.model, setup.effort, prompt, "/bin/false", relay.url)
-        bare = wv_arms.claude_launch(spec, root, assets)
-        cap = str(setup.corpus.settings["max_run_usd"])
-        argv = [*bare.argv[:2], "--setting-sources", "", "--max-budget-usd", cap, *bare.argv[2:]]
-        env = bare.env | {"PYTHONPATH": str(root / "work"), "PYTHONDONTWRITEBYTECODE": "1"}
-        ready = bare._replace(argv=argv, env=env, relay=relay)
-        return wv_arms.jail(ready, root, fd_assets.binds(assets, name))
+        ready = _session(setup, cell, root, assets, relay.url)._replace(relay=relay)
+        return wv_arms.jail(ready, root, fd_assets.binds(assets, ARMS[cell.arm]))
     except BaseException:
         wv_relay.discard(relay)
         raise
+
+
+def _session(
+    setup: Setup, cell: Cell, root: Path, assets: wv_arms.Assets, url: str
+) -> wv_arms.Launch:
+    """Build the command of one cell.
+
+    `--setting-sources ""` keeps the project settings of the workspace out of both arms. The
+    workspace is this repository, so without it the plain arm would load the toolkit too.
+
+    Returns:
+        The launch, with no jail and no relay.
+    """
+    prompt = prompt_for(setup.corpus, cell.case)
+    spec = wv_arms.RunSpec(ARMS[cell.arm], setup.model, setup.effort, prompt, "/bin/false", url)
+    bare = wv_arms.claude_launch(spec, root, assets)
+    cap = str(setup.corpus.settings["max_run_usd"])
+    argv = [*bare.argv[:2], "--setting-sources", "", "--max-budget-usd", cap, *bare.argv[2:]]
+    env = bare.env | {"PYTHONPATH": str(root / "work"), "PYTHONDONTWRITEBYTECODE": "1"}
+    return bare._replace(argv=argv, env=env)
 
 
 def attempt(setup: Setup, cell: Cell, folder: Path) -> Doc:
@@ -273,45 +294,88 @@ def lock(out: Path) -> Generator[None]:
         os.close(handle)
 
 
-def drive(setup: Setup, wanted: list[Cell], workers: int) -> str | None:
-    """Run the pending cells and stop early at the ceiling or at a streak of void runs.
-
-    A cell is started only when the known spend, a full cap for each cell in flight, and one
-    more full cap fit under the ceiling. So the ceiling holds even when every cell hits its cap.
+def unfinished(setup: Setup, wanted: list[Cell]) -> list[Cell]:
+    """Return the cells with no result, with or without an attempt left.
 
     Returns:
-        Why the run stopped early, or None when every pending cell ran.
+        The cells.
+    """
+    return [cell for cell in wanted if not (cell.folder(setup.out) / RECORD).is_file()]
+
+
+class Budget:
+    """What the cells of one run share: the money, the void streak, and why to stop."""
+
+    def __init__(self, ceiling: float, cap: float, used: float) -> None:
+        self.ceiling = ceiling
+        self.cap = cap
+        self.used = used
+        self.flying = 0
+        self.voids = 0
+        self.stop: list[str] = []
+        self._gate = threading.Lock()
+
+    def admit(self) -> bool:
+        """Take a cell in when the known spend and a full cap for each cell in flight fit.
+
+        Returns:
+            Whether the cell may start.
+        """
+        with self._gate:
+            held = self.used + self.cap * self.flying
+            if held + self.cap > self.ceiling:
+                self.stop.append(
+                    f"the ceiling: ${held:.2f} is held, and one more run can cost ${self.cap:.2f}"
+                )
+            if self.stop:
+                return False
+            self.flying += 1
+            return True
+
+    def settle(self, result: Doc) -> None:
+        """Book the end of a cell. A streak of void runs stops the run."""
+        with self._gate:
+            self.flying -= 1
+            self.used += charge(result["cost_usd"], self.cap)
+            self.voids = self.voids + 1 if result["void"] else 0
+            if self.voids >= BREAKER:
+                self.stop.append(f"{BREAKER} void runs in a row, the last one: {result['void']}")
+
+
+def drive(setup: Setup, wanted: list[Cell], workers: int) -> str | None:
+    """Run the pending cells, and try a void one again after the others.
+
+    The ceiling holds even when every cell hits its cap. An interrupt starts no further cell
+    and waits for the ones in flight.
+
+    Returns:
+        Why the run is not complete, or None when every cell has a result.
     """
     reconcile(setup.out)
     cap = float(setup.corpus.settings["max_run_usd"])
-    state = {"flying": 0, "voids": 0, "spent": spent(setup.out, cap)}
-    stop: list[str] = []
-    gate = threading.Lock()
+    budget = Budget(setup.ceiling, cap, spent(setup.out, cap))
 
     def one(cell: Cell) -> None:
-        with gate:
-            held = state["spent"] + cap * state["flying"]
-            if not stop and held + cap > setup.ceiling:
-                stop.append(
-                    f"the ceiling: ${held:.2f} is held, and one more run can cost ${cap:.2f}"
-                )
-            if stop:
-                return
-            state["flying"] += 1
+        if not budget.admit():
+            return
         result: Doc = {"void": "the runner failed", "cost_usd": None}
         try:
             result = run_cell(setup, cell)
         finally:
-            with gate:
-                state["flying"] -= 1
-                state["spent"] += cap if result["cost_usd"] is None else result["cost_usd"]
-                state["voids"] = state["voids"] + 1 if result["void"] else 0
-                if state["voids"] >= BREAKER and not stop:
-                    stop.append(f"{BREAKER} void runs in a row, the last one: {result['void']}")
+            budget.settle(result)
         note = result["void"] or f"${result['cost_usd'] or 0:.2f}, {result['seconds']:.0f}s"
         print(f"{cell.case.id} {cell.arm} {cell.rep}: {note}", flush=True)
 
     with ThreadPoolExecutor(workers) as pool:
-        for future in [pool.submit(one, cell) for cell in wanted]:
-            future.result()
-    return stop[0] if stop else None
+        try:
+            for _ in range(ATTEMPTS):
+                for future in [pool.submit(one, cell) for cell in pending(setup, wanted)]:
+                    future.result()
+        except BaseException:
+            budget.stop.append("interrupted")
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+    left = unfinished(setup, wanted)
+    if not left:
+        return None
+    return next(iter(budget.stop), f"{len(left)} run(s) have no result and no attempt left")

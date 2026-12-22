@@ -3,21 +3,27 @@
 from __future__ import annotations
 
 import shutil
-import xml.etree.ElementTree as ET
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
 
 from ..workflow_value import wv_arms
 from ..workflow_value.forge import proc
 from ..workflow_value.wv_types import Doc, HarnessError
-from . import fd_assets, fd_workspace
+from . import fd_assets, fd_report, fd_workspace
 from .fd_cases import FINISH, git
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from .fd_cases import Case
 
-JUNIT = "junit.xml"
+PLUGIN = Path(__file__).with_name("fd_report.py")
+
+
+class Bench(NamedTuple):
+    """What every grade of a case shares."""
+
+    repo: Path
+    assets: wv_arms.Assets
+    seconds: int
 
 
 def hidden_text(repo: Path, case: Case, rel: str) -> str:
@@ -40,62 +46,47 @@ def hidden_text(repo: Path, case: Case, rel: str) -> str:
     return text
 
 
-def read_units(junit: Path) -> dict[str, bool]:
-    """Read a pytest report. A unit is one test function with all of its parameter sets.
-
-    The code under test can write this file, and ``defusedxml`` is not a project
-    dependency. So a report with a DTD or an entity is refused before the parser can
-    expand it (CWE-611, CWE-776). Pytest writes neither.
+def read_units(report: Path) -> dict[str, bool]:
+    """Read what `fd_report` wrote. The code under test can write this file too.
 
     Returns:
-        Each unit that ran, mapped to whether every parameter set passed. A skip is left out.
-        Empty when the report is refused or damaged, which scores the run 0.
+        Each unit that ran, mapped to whether every parameter set passed. A unit
+        with a skipped parameter set is left out.
+        Empty when there is no report, which scores the run 0.
     """
-    units: dict[str, bool] = {}
-    try:
-        text = junit.read_text(encoding="utf-8")
-        if "<!doctype" in text.lower() or "<!entity" in text.lower():
-            return units
-        root = ET.fromstring(text)
-    except (UnicodeDecodeError, ET.ParseError):
-        return units
-    for node in root.iter("testcase"):
-        if node.find("skipped") is not None:
-            continue
-        name = f"{node.get('classname', '')}::{node.get('name', '').partition('[')[0]}"
-        passed = node.find("failure") is None and node.find("error") is None
-        units[name] = units.get(name, True) and passed
-    return units
+    if report.is_symlink() or not report.is_file():
+        return {}
+    lines = report.read_text(encoding="utf-8", errors="replace").splitlines()
+    words = {name: word for word, _, name in (line.partition(" ") for line in lines)}
+    return {name: word == "pass" for name, word in words.items() if word != fd_report.SKIP}
 
 
-def run_tests(
-    work: Path, files: list[str], assets: wv_arms.Assets, seconds: int
-) -> dict[str, bool]:
+def run_tests(work: Path, files: list[str], bench: Bench) -> dict[str, bool]:
     """Run test files in a jail with no network and no way to the caller's home.
 
     Returns:
         The units, empty when pytest wrote no report (a crash or the time limit).
     """
     root = work.parent
-    home = root / "grade-home"
+    home, plugin, report = root / "grade-home", root / "grade-plugin", root / "report.txt"
     home.mkdir(exist_ok=True)
+    plugin.mkdir(exist_ok=True)
+    shutil.copyfile(PLUGIN, plugin / PLUGIN.name)
+    assets = bench.assets
     env = {
         "HOME": str(home),
         "PATH": f"{assets.venv_bin}:/usr/local/bin:/usr/bin:/bin",
-        "PYTHONPATH": str(work),
+        "PYTHONPATH": f"{plugin}:{work}",
         "PYTHONDONTWRITEBYTECODE": "1",
         "LANG": "C.UTF-8",
+        fd_report.TARGET: str(report),
     }
     argv = [assets.python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-o", "addopts="]
-    argv += [f"--junitxml={root / JUNIT}", *files]
+    argv += ["-p", PLUGIN.stem, *files]
     space = wv_arms.JailSpace(writable=root, chdir=work)
     jailed = wv_arms.jail_command(argv, fd_assets.binds(assets, "base"), space)
-    proc.run(jailed, work, env, limit=seconds)
-    report = root / JUNIT
-    try:
-        return read_units(report) if report.is_file() and not report.is_symlink() else {}
-    except ET.ParseError:
-        return {}
+    proc.run(jailed, work, env, limit=bench.seconds)
+    return read_units(report)
 
 
 def verdict(case: Case, units: dict[str, bool]) -> Doc:
@@ -115,7 +106,7 @@ def verdict(case: Case, units: dict[str, bool]) -> Doc:
     share = len(passed) / len(case.hidden) if case.kind == FINISH else 1.0
     return {
         "score": share if intact else 0.0,
-        "one_shot": intact and share == 1.0,
+        "one_shot": intact and len(passed) == len(case.hidden),
         "harmed": not intact,
         "found": len(passed),
         "hidden": len(case.hidden),
@@ -124,25 +115,23 @@ def verdict(case: Case, units: dict[str, bool]) -> Doc:
     }
 
 
-def grade(
-    repo: Path, case: Case, patch: Path, assets: wv_arms.Assets, scratch: Path, seconds: int
-) -> Doc:
+def grade(bench: Bench, case: Case, patch: Path, scratch: Path) -> Doc:
     """Grade `patch` against the draft of `case`. `scratch` is made and removed.
 
     Returns:
         The result of `verdict`, plus the units that ran under `units`.
     """
+    repo = bench.repo
     try:
         work = fd_workspace.build(repo, case, scratch)
         if patch.stat().st_size:
             git(work, "apply", "--index", "--binary", "--whitespace=nowarn", str(patch))
-        for rel in case.also:
-            fd_workspace.overlay(work, rel, git(repo, "show", f"{case.draft}:{rel}"))
-        for rel in case.tests:
-            fd_workspace.overlay(work, rel, hidden_text(repo, case, rel))
+        files = {rel: git(repo, "show", f"{case.draft}:{rel}") for rel in case.also}
+        files |= {rel: hidden_text(repo, case, rel) for rel in case.tests}
+        blocked = [rel for rel in files if not fd_workspace.overlay(work, rel, files[rel])]
         git(work, "add", "-A")
         git(work, "commit", "-q", "--allow-empty", "-m", "Result")
-        units = run_tests(work, [*case.tests, *case.also], assets, seconds)
+        units = {} if blocked else run_tests(work, [*files], bench)
         return {**verdict(case, units), "units": units}
     finally:
         shutil.rmtree(scratch, ignore_errors=True)

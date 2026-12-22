@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from typing import TYPE_CHECKING, NamedTuple
 
 from ..workflow_value.forge import proc
-from ..workflow_value.wv_types import Doc, HarnessError
+from ..workflow_value.wv_types import Doc, HarnessError, Json
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -23,7 +24,8 @@ FINISH = "finish"
 CONTROL = "control"
 CASE_TEXT = ("id", "kind", "title", "group", "defect", "base", "draft", "fix")
 CASE_LISTS = ("tests", "also", "hidden", "ignore", "relax")
-SETTINGS = ("model", "effort", "reps", "run_seconds", "grade_seconds", "max_run_usd")
+NUMBERS = ("reps", "run_seconds", "grade_seconds", "max_run_usd")
+SETTINGS = ("model", "effort", *NUMBERS)
 
 
 class Case(NamedTuple):
@@ -48,7 +50,7 @@ class Case(NamedTuple):
 
 
 class Corpus(NamedTuple):
-    """The parsed case file and the hash of its bytes."""
+    """The parsed corpus folder and the hash of all its files."""
 
     sha256: str
     env_commit: str
@@ -79,7 +81,16 @@ def git(where: Path, *args: str, stdin: str = "") -> str:
     return out
 
 
-def _case_problems(row: Doc) -> list[str]:
+def is_positive(value: Json) -> bool:
+    """Say whether `value` is a finite number above zero. NaN and infinity are not.
+
+    Returns:
+        True for a number that can be a limit.
+    """
+    return isinstance(value, int | float) and 0 < value < math.inf
+
+
+def _shape_problems(row: Doc) -> list[str]:
     name = str(row.get("id"))
     out = [f"{name}: {key} must be text" for key in CASE_TEXT if not isinstance(row.get(key), str)]
     out += [
@@ -87,66 +98,82 @@ def _case_problems(row: Doc) -> list[str]:
     ]
     if set(row) != set(Case._fields):
         out.append(f"{name}: fields differ from the schema: {sorted(set(row) ^ set(Case._fields))}")
-    if out:
-        return out
-    out += [
-        f"{name}: {key} must be a full commit hash"
-        for key in ("base", "draft", "fix")
-        if not SHA.fullmatch(row[key])
-    ]
-    if row["kind"] not in {FINISH, CONTROL}:
-        out.append(f"{name}: unknown kind {row['kind']!r}")
-    if (row["kind"] == FINISH) != bool(row["hidden"]):
-        out.append(f"{name}: a finish case needs hidden tests, and a control has none")
-    if set(row["hidden"]) & set(row["ignore"]):
-        out.append(f"{name}: a test is both hidden and ignored")
-    if not row["tests"]:
-        out.append(f"{name}: names no test file")
     return out
 
 
-def problems(doc: Doc) -> list[str]:
-    """Check the shape of a case file.
+def _content_problems(row: Doc) -> list[str]:
+    checks = [
+        (row["kind"] not in {FINISH, CONTROL}, f"unknown kind {row['kind']!r}"),
+        (
+            (row["kind"] == FINISH) != bool(row["hidden"]),
+            "a finish case needs hidden tests, and a control has none",
+        ),
+        (bool(set(row["hidden"]) & set(row["ignore"])), "a test is both hidden and ignored"),
+        (not row["tests"], "names no test file"),
+    ]
+    checks += [
+        (not SHA.fullmatch(row[key]), f"{key} must be a full commit hash")
+        for key in ("base", "draft", "fix")
+    ]
+    return [f"{row['id']}: {text}" for bad, text in checks if bad]
+
+
+def problems(doc: Doc, rows: dict[str, Doc]) -> list[str]:
+    """Check the shape of a corpus. `rows` maps a file name without its suffix to its case.
 
     Returns:
         One line for each problem, or no line.
     """
-    out = [f"settings.{key} is missing" for key in SETTINGS if key not in doc.get("settings", {})]
-    rows = doc.get("cases") or []
+    settings: Doc = doc.get("settings") or dict[str, str]()
+    out = [f"settings.{key} is missing" for key in SETTINGS if key not in settings]
+    out += [
+        f"settings.{key} must be a positive number"
+        for key in NUMBERS
+        if key in settings and not is_positive(settings[key])
+    ]
     if not rows:
-        out.append("the file holds no case")
-    ids = [row.get("id") for row in rows]
-    out += [f"{name}: the id repeats" for name in sorted({str(i) for i in ids if ids.count(i) > 1})]
-    for row in rows:
-        out += _case_problems(row)
+        out.append("the corpus holds no case")
+    out += [
+        f"{name}.json holds the case {row.get('id')}"
+        for name, row in rows.items()
+        if row.get("id") != name
+    ]
+    for row in rows.values():
+        out += _shape_problems(row) or _content_problems(row)
     return out
 
 
-def load(path: Path) -> Corpus:
-    """Read and check the case file.
+def load(folder: Path) -> Corpus:
+    """Read and check a corpus: `corpus.json`, and one file for each case under `cases`.
 
     Returns:
-        The corpus.
+        The corpus, with its cases in the order of their file names.
 
     Raises:
-        HarnessError: When the file cannot be read or its shape is wrong.
+        HarnessError: When a file cannot be read or its shape is wrong.
     """
     try:
-        raw = path.read_bytes()
-        doc = json.loads(raw.decode("utf-8"))
+        shared = (folder / "corpus.json").read_bytes()
+        files = {path.stem: path.read_bytes() for path in sorted(folder.glob("cases/*.json"))}
+        doc = json.loads(shared)
+        rows = {name: json.loads(raw) for name, raw in files.items()}
     except (OSError, ValueError) as exc:
-        msg = f"cannot read the case file {path}: {exc}"
+        msg = f"cannot read the corpus in {folder}: {exc}"
         raise HarnessError(msg) from exc
-    found = problems(doc) if isinstance(doc, dict) else ["the file is not a JSON object"]
-    if found:
+    if not all(isinstance(value, dict) for value in (doc, *rows.values())):
+        msg = f"a file of the corpus in {folder} is not a JSON object"
+        raise HarnessError(msg)
+    if found := problems(doc, rows):
         raise HarnessError("; ".join(found))
+    parts = {"corpus": shared} | files
+    lines = [f"{name} {hashlib.sha256(raw).hexdigest()}\n" for name, raw in parts.items()]
     return Corpus(
-        sha256=hashlib.sha256(raw).hexdigest(),
+        sha256=hashlib.sha256("".join(lines).encode()).hexdigest(),
         env_commit=doc["env_commit"],
         prompt=doc["prompt"],
         settings=doc["settings"],
         verdict=doc["verdict"],
-        cases=[Case(**row) for row in doc["cases"]],
+        cases=[Case(**row) for row in rows.values()],
     )
 
 

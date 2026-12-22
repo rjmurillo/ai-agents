@@ -10,12 +10,11 @@ from . import fd_grade
 from .fd_cases import FINISH
 
 if TYPE_CHECKING:
-    from ..workflow_value.wv_arms import Assets
     from ..workflow_value.wv_types import Doc
     from .fd_cases import Case
 
 
-def both(repo: Path, case: Case, assets: Assets, cache: Path, seconds: int) -> tuple[Doc, Doc]:
+def both(bench: fd_grade.Bench, case: Case, cache: Path) -> tuple[Doc, Doc]:
     """Grade the untouched draft and the reference fix of one case.
 
     Returns:
@@ -26,11 +25,11 @@ def both(repo: Path, case: Case, assets: Assets, cache: Path, seconds: int) -> t
         scratch = Path(name)
         empty, fix = scratch / "empty.diff", scratch / "fix.diff"
         empty.touch()
-        fd_grade.write_fix(repo, case, fix)
-        draft = fd_grade.grade(repo, case, empty, assets, scratch / "draft", seconds)
+        fd_grade.write_fix(bench.repo, case, fix)
+        draft = fd_grade.grade(bench, case, empty, scratch / "draft")
         if case.kind != FINISH:
             return draft, draft
-        return draft, fd_grade.grade(repo, case, fix, assets, scratch / "fix", seconds)
+        return draft, fd_grade.grade(bench, case, fix, scratch / "fix")
 
 
 def measure(case: Case, draft: Doc, fix: Doc) -> Doc:
@@ -52,17 +51,15 @@ def problems(case: Case, draft: Doc, fix: Doc) -> list[str]:
     Returns:
         One line for each reason, or no line for a sound case.
     """
-    out = []
-    for name, result in (("draft", draft), ("fix", fix)):
-        if result["broken"]:
-            out.append(
-                f"{case.id}: {name}: {len(result['broken'])} guard test(s) fail: {result['broken'][:3]}"
-            )
-        if result["lost"]:
-            out.append(f"{case.id}: {name}: {result['lost']} guard test(s) did not run")
-    if case.kind == FINISH:
-        if draft["found"]:
-            out.append(f"{case.id}: {draft['found']} hidden test(s) pass on the draft")
-        if fix["found"] != fix["hidden"]:
-            out.append(f"{case.id}: {fix['found']} of {fix['hidden']} hidden tests pass on the fix")
-    return out
+    checks = [
+        (draft["broken"], f"draft: guard tests fail: {draft['broken'][:3]}"),
+        (draft["lost"], f"draft: {draft['lost']} guard test(s) did not run"),
+        (fix["broken"], f"fix: guard tests fail: {fix['broken'][:3]}"),
+        (fix["lost"], f"fix: {fix['lost']} guard test(s) did not run"),
+        (draft["found"], f"{draft['found']} hidden test(s) pass on the draft"),
+        (
+            fix["found"] != fix["hidden"],
+            f"{fix['found']} of {fix['hidden']} hidden tests pass on the fix",
+        ),
+    ]
+    return [f"{case.id}: {text}" for bad, text in checks if bad]
