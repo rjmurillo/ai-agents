@@ -18,10 +18,10 @@ Two modes (DESIGN-004 §Failure Modes):
 - **Fresh-run**: opening an already-populated `runs.jsonl` raises
   `RunDirectoryNotFreshError`. Any later collision in the loop raises
   `DuplicateRunError`. An unsupported `schemaVersion` raises
-  `SchemaVersionError`. A `runs.jsonl` line that does not parse, or
+  `_eval_agent_types.SchemaVersionError`. A `runs.jsonl` line that does not parse, or
   parses but lacks an identity field, raises
   `MalformedRunRecordError`. The runner maps `DuplicateRunError` to
-  exit 1 (logic) and `SchemaVersionError` plus
+  exit 1 (logic) and `_eval_agent_types.SchemaVersionError` plus
   `MalformedRunRecordError` to exit 2 (config) per AGENTS.md
   exit-code contract and DESIGN-004 §Failure Modes.
 - **Resume**: existing records are loaded; `is_completed(...)` reports
@@ -40,19 +40,24 @@ import dataclasses
 import json
 import math
 import os
+import sys
 import tempfile
+import time
 from collections.abc import Iterable
 from dataclasses import asdict
+from itertools import groupby
+from operator import attrgetter
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
-from _eval_agent_types import (
-    RUN_RECORD_SCHEMA_VERSION,
-    AssertionKind,
-    AssertionResult,
-    RunRecord,
-    SchemaVersionError,
-)
+import _eval_agent_types
+import _plan_runner
+import _report_aggregator
+import _report_writer
+from _eval_agent_types import RunRecord
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class DuplicateRunError(Exception):
@@ -92,7 +97,7 @@ class RunSeedMismatchError(Exception):
 # Public to make the format obvious at the call site and to give tests a
 # stable name to reference.
 RUNS_FILENAME = "runs.jsonl"
-SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS = {1, RUN_RECORD_SCHEMA_VERSION}
+SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS = {1, _eval_agent_types.RUN_RECORD_SCHEMA_VERSION}
 _REQUIRED_RUN_RECORD_FIELDS = (
     "fixture_id",
     "variant",
@@ -119,12 +124,12 @@ def _record_key(record: RunRecord) -> tuple[str, str, int]:
 
 def _record_to_json_line(record: RunRecord) -> str:
     """Serialize a RunRecord to one JSON line. `assertions` is a list of
-    AssertionResult dataclasses; flatten via `asdict` so the JSON shape
+    _eval_agent_types.AssertionResult dataclasses; flatten via `asdict` so the JSON shape
     matches DESIGN-004 §5.5 verbatim. `schemaVersion` is renamed from the
     internal `schema_version` attribute on serialization."""
     payload: dict[str, Any] = asdict(record)
     payload["schemaVersion"] = payload.pop("schema_version")
-    # AssertionKind is a `str, Enum` mixin (not stdlib StrEnum); asdict
+    # _eval_agent_types.AssertionKind is a `str, Enum` mixin (not stdlib StrEnum); asdict
     # leaves it as the enum object on nested dataclasses, which json
     # cannot serialize. Coerce to its string value here.
     for assertion in payload.get("assertions", []):
@@ -189,7 +194,9 @@ def _normalize_seed(payload: dict[str, Any], schema_version: int) -> None:
         payload["seed"] = 0
 
 
-def _validate_assertions(payload: dict[str, Any], line_context: str) -> list[AssertionResult]:
+def _validate_assertions(
+    payload: dict[str, Any], line_context: str
+) -> list[_eval_agent_types.AssertionResult]:
     raw_assertions = payload.get("assertions")
     if not isinstance(raw_assertions, list):
         raise MalformedRunRecordError(
@@ -200,7 +207,7 @@ def _validate_assertions(payload: dict[str, Any], line_context: str) -> list[Ass
         raise MalformedRunRecordError(
             f"{line_context} successful record must include non-empty assertions"
         )
-    assertions: list[AssertionResult] = []
+    assertions: list[_eval_agent_types.AssertionResult] = []
     for index, assertion in enumerate(raw_assertions):
         if not isinstance(assertion, dict):
             raise MalformedRunRecordError(
@@ -210,8 +217,8 @@ def _validate_assertions(payload: dict[str, Any], line_context: str) -> list[Ass
         if "kind" not in assertion:
             raise MalformedRunRecordError(f"{line_context} assertion {index} missing field: kind")
         assertions.append(
-            AssertionResult(
-                kind=AssertionKind(assertion["kind"]),
+            _eval_agent_types.AssertionResult(
+                kind=_eval_agent_types.AssertionKind(assertion["kind"]),
                 pattern=assertion.get("pattern"),
                 expected_value=assertion.get("expected_value"),
                 passed=_strict_bool(assertion, "passed", f"{line_context} assertion {index}"),
@@ -261,10 +268,10 @@ def _validate_payload(payload: dict[str, Any], line_context: str) -> None:
 def _parse_record(line: str) -> RunRecord | None:
     """Parse one JSONL line back to a RunRecord. Returns None on blank lines.
 
-    Re-hydrates `AssertionResult` from the nested dicts so downstream
+    Re-hydrates `_eval_agent_types.AssertionResult` from the nested dicts so downstream
     consumers (the report aggregator) can call `.passed` directly.
 
-    Raises `SchemaVersionError` on incompatible `schemaVersion`. Version 1 is
+    Raises `_eval_agent_types.SchemaVersionError` on incompatible `schemaVersion`. Version 1 is
     read for compatibility and normalized with v2 optional provenance defaults.
 
     Raises `MalformedRunRecordError` when the line parses as JSON but does not
@@ -284,12 +291,12 @@ def _parse_record(line: str) -> RunRecord | None:
         )
     schema_version = payload.pop("schemaVersion", None)
     if schema_version not in SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS:
-        raise SchemaVersionError(
+        raise _eval_agent_types.SchemaVersionError(
             f"unsupported schemaVersion={schema_version!r} on record "
             f"(supported: {sorted(SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS)})"
         )
     if isinstance(schema_version, bool):
-        raise SchemaVersionError(
+        raise _eval_agent_types.SchemaVersionError(
             f"unsupported schemaVersion={schema_version!r} on record "
             f"(supported: {sorted(SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS)})"
         )
@@ -307,6 +314,30 @@ def _parse_record(line: str) -> RunRecord | None:
         raise MalformedRunRecordError(
             f"record does not describe a run: {type(exc).__name__}: {str(exc)!r:.160}"
         ) from exc
+
+
+def read_records(path: Path) -> Iterable[RunRecord]:
+    """Read one JSONL snapshot without creating or claiming a run directory.
+
+    Yields:
+        Each complete record in snapshot order.
+    """
+    try:
+        fh = path.open(encoding="utf-8")
+    except FileNotFoundError:
+        return
+    with fh:
+        for line_no, line in enumerate(fh, 1):
+            try:
+                record = _parse_record(line)
+            except (_eval_agent_types.SchemaVersionError, MalformedRunRecordError) as exc:
+                raise type(exc)(f"{path}: line {line_no}: {exc}") from exc
+            except json.JSONDecodeError as exc:
+                raise MalformedRunRecordError(
+                    f"{path}: line {line_no} is not valid JSON ({exc})"
+                ) from exc
+            if record is not None:
+                yield record
 
 
 @dataclasses.dataclass
@@ -379,7 +410,7 @@ class RunPersistence:
                 if schema_version not in SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS or isinstance(
                     schema_version, bool
                 ):
-                    raise SchemaVersionError(
+                    raise _eval_agent_types.SchemaVersionError(
                         f"{self._jsonl_path}: line {line_no} has "
                         f"schemaVersion={schema_version!r} (supported: "
                         f"{sorted(SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS)})"
@@ -451,7 +482,7 @@ class RunPersistence:
 
         Raises `DuplicateRunError` in fresh-run mode if the key already
         exists. Validates `schemaVersion` matches the supported version,
-        raising `SchemaVersionError` on mismatch (DESIGN-004 §Failure
+        raising `_eval_agent_types.SchemaVersionError` on mismatch (DESIGN-004 §Failure
         Modes; runner exits with code 2).
 
         In resume mode, a key whose prior record was `outcome="success"`
@@ -459,10 +490,10 @@ class RunPersistence:
         `outcome="error"` is replaced in place: the errored line is
         removed and the new record is appended.
         """
-        if record.schema_version != RUN_RECORD_SCHEMA_VERSION:
-            raise SchemaVersionError(
+        if record.schema_version != _eval_agent_types.RUN_RECORD_SCHEMA_VERSION:
+            raise _eval_agent_types.SchemaVersionError(
                 f"cannot write schemaVersion={record.schema_version}; "
-                f"writer requires current version {RUN_RECORD_SCHEMA_VERSION}"
+                f"writer requires current version {_eval_agent_types.RUN_RECORD_SCHEMA_VERSION}"
             )
         key = _record_key(record)
         if key in self._seen:
@@ -488,6 +519,9 @@ class RunPersistence:
         self._counters.written += 1
         return True
 
+    def has_records(self) -> bool:
+        return bool(self._seen)
+
     def written_count(self) -> int:
         return self._counters.written
 
@@ -495,24 +529,7 @@ class RunPersistence:
         return self._counters.skipped_resume
 
     def iter_records(self) -> Iterable[RunRecord]:
-        if not self._jsonl_path.exists():
-            return
-        with self._jsonl_path.open("r", encoding="utf-8") as fh:
-            for line_no, line in enumerate(fh, 1):
-                # `_parse_record` calls `json.loads` directly; surface a
-                # parse failure as `MalformedRunRecordError` (with the
-                # line number) so the CLI's startup catch maps it to
-                # EXIT_CONFIG. Without this guard, `JSONDecodeError`
-                # would escape `iter_records` and bypass the documented
-                # config-class error contract.
-                try:
-                    record = _parse_record(line)
-                except json.JSONDecodeError as exc:
-                    raise MalformedRunRecordError(
-                        f"{self._jsonl_path}: line {line_no} is not valid JSON ({exc})"
-                    ) from exc
-                if record is not None:
-                    yield record
+        return read_records(self._jsonl_path)
 
     def _atomic_append(self, payload: str) -> None:
         """Append with write-temp-then-rename.
@@ -604,3 +621,173 @@ class RunPersistence:
             except FileNotFoundError:
                 pass
             raise
+
+
+POLL_SECONDS = 1.0
+WATCH_STATE_FILENAME = "watch.json"
+
+
+def _write_watch_state(
+    path: Path, basis: str | None, *, exit_code: int | None = None, report_written: bool = False
+) -> None:
+    _report_writer.write_atomic(
+        path,
+        json.dumps({"cost_basis": basis, "exit_code": exit_code, "report_written": report_written}),
+    )
+
+
+def _cost_per_task(model: str, records: list[RunRecord], basis: str | None) -> str:
+    tasks = len(records)
+    match basis:
+        case "requests":
+            return f"{sum(record.attempts for record in records) / tasks:.2f} requests"
+        case "usd":
+            try:
+                cost = _plan_runner.estimate_cost_usd(
+                    model,
+                    sum(record.tokens_in for record in records),
+                    sum(record.tokens_out for record in records),
+                )
+            except _plan_runner.UnsupportedModelError:
+                return "unknown"
+            return f"${cost / tasks:.6f} USD"
+        case _:
+            return "unknown"
+
+
+def _render_model(model: str, records: list[RunRecord], basis: str | None) -> str:
+    score = sum(_report_aggregator.per_run_pass_rate(record) for record in records) / len(records)
+    cost = _cost_per_task(model, records, basis)
+    label = model.encode("unicode_escape").decode("ascii")
+    return f"{label}\t{len(records)}\t{score:.2%}\t{cost}"
+
+
+def _render_snapshot(records_path: Path, basis: str | None) -> str:
+    model_id = attrgetter("model_id")
+    records = sorted(read_records(records_path), key=model_id)
+    if not records:
+        return "Waiting for the first task..."
+    rows = (_render_model(model, list(group), basis) for model, group in groupby(records, model_id))
+    return "\n".join(("Model\tTasks\tMean score\tEstimated cost/task", *rows))
+
+
+def _snapshot_stamp(path: Path) -> tuple[int, int, int] | None:
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        return None
+    return info.st_ino, info.st_mtime_ns, info.st_size
+
+
+WatchMetadata = dict[str, str | int | bool | None]
+
+
+def _read_object(path: Path) -> WatchMetadata | None:
+    try:
+        contents = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    try:
+        value: WatchMetadata = json.loads(contents)
+    except json.JSONDecodeError as exc:
+        raise WatchArtifactError(path, str(exc)) from exc
+    match value:
+        case dict():
+            return value
+        case _:
+            raise WatchArtifactError(path, "expected a JSON object")
+
+
+def _artifact_basis(metadata: WatchMetadata | None) -> str | None:
+    match metadata:
+        case {"cost_basis": ("usd" | "requests") as basis}:
+            return basis
+        case _:
+            return None
+
+
+def _saved_cost_basis(state_path: Path, report_path: Path) -> str | None:
+    metadata = _read_object(state_path) or _read_object(report_path.with_name("report.json"))
+    return _artifact_basis(metadata)
+
+
+def _terminal_status(state: WatchMetadata, path: Path) -> tuple[bool, int | None]:
+    match state:
+        case {"exit_code": True | False}:
+            pass
+        case {"report_written": bool() as written, "exit_code": (int() | None) as code}:
+            return written, code
+    raise WatchArtifactError(path, "invalid run status")
+
+
+def watch_run(records_path: Path, state_path: Path, report_path: Path) -> int:
+    """Refresh when the atomic JSONL snapshot changes, including on resume.
+
+    Returns:
+        The recorded runner exit code, or zero for a legacy completed run.
+
+    """
+    previous = None
+    while True:
+        state = _read_object(state_path)
+        if state is None:
+            # Legacy runs use the final Markdown file as the completion signal.
+            report_written = report_path.is_file()
+            exit_code = 0 if report_written else None
+            metadata = (
+                _read_object(report_path.with_name("report.json")) if report_written else None
+            )
+        else:
+            report_written, exit_code = _terminal_status(state, state_path)
+            metadata = state
+        basis = _artifact_basis(metadata)
+        snapshot = (_snapshot_stamp(records_path), basis)
+        if snapshot != previous:
+            print(_render_snapshot(records_path, basis), flush=True)
+            previous = snapshot
+        if exit_code is not None:
+            if report_written:
+                print(f"Report: {report_path}", flush=True)
+            if exit_code:
+                print(f"Eval run exited with code {exit_code}.", file=sys.stderr)
+            return exit_code
+        time.sleep(POLL_SECONDS)
+
+
+class WatchArtifactError(MalformedRunRecordError):
+    """A JSON report or watch status could not be decoded."""
+
+    def __init__(self, path: Path, detail: str) -> None:
+        super().__init__(f"{path}: {detail}")
+
+
+class RunWatch:
+    """Publish billing and completion for a producer the watcher can follow."""
+
+    def __init__(self) -> None:
+        self._finish: Callable[[int], None] | None = None
+
+    def start(self, persistence: RunPersistence, report_path: Path, basis: str) -> None:
+        state_path = persistence.run_dir / WATCH_STATE_FILENAME
+        prior_report = _snapshot_stamp(report_path)
+        previous_basis = (
+            _saved_cost_basis(state_path, report_path) if persistence.has_records() else basis
+        )
+        # A resume may mix billing units when it adds new results.
+        live_basis = basis if previous_basis == basis else None
+        _write_watch_state(state_path, live_basis)
+
+        def finish(exit_code: int) -> None:
+            report = _snapshot_stamp(report_path)
+            _write_watch_state(
+                state_path,
+                live_basis if persistence.written_count() else previous_basis,
+                exit_code=exit_code,
+                report_written=report is not None and report != prior_report,
+            )
+
+        self._finish = finish
+
+    def finish(self, exit_code: int) -> None:
+        if self._finish is not None:
+            self._finish(exit_code)

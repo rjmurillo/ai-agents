@@ -22,7 +22,7 @@ from _eval_agent_types import REPORT_SCHEMA_VERSION
 from _report_aggregator import AggregateResult, FormFactorComparison
 
 
-def _atomic_write(path: Path, content: str) -> None:
+def write_atomic(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_path = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
     try:
@@ -437,6 +437,6 @@ class ReportWriter:
         )
         json_path = run_reports_dir / "report.json"
         md_path = run_reports_dir / "REPORT.md"
-        _atomic_write(json_path, json.dumps(report_json, indent=2, sort_keys=True))
-        _atomic_write(md_path, report_md)
+        write_atomic(json_path, json.dumps(report_json, indent=2, sort_keys=True))
+        write_atomic(md_path, report_md)
         return json_path, md_path

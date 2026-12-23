@@ -22,15 +22,15 @@ from __future__ import annotations
 import random
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import cast
 
 from _eval_agent_types import RunRecord
 from _eval_common import (
-    MODEL_PRICING_RATES_USD_PER_1K_TOKENS,
     PRICING_RATE_AS_OF,
     cost_basis,
     percentile,
 )
-from _plan_runner import UnsupportedModelError
+from _plan_runner import estimate_cost_usd
 
 BOOTSTRAP_ITERATIONS = 10000
 CI_LOWER_PERCENTILE = 2.5
@@ -171,7 +171,7 @@ def _require_same_fixture_set(
     return sorted(reference_ids)
 
 
-def _per_run_pass_rate(record: RunRecord) -> float:
+def per_run_pass_rate(record: RunRecord) -> float:
     """Pass rate across the assertions of one record. Errors count as 0.
 
     Used for per-fixture distribution (the runs.jsonl rows for one
@@ -189,7 +189,7 @@ def _per_fixture_pass_rates(
     """Build {fixture_id: {variant: [pass_rate_per_run, ...]}}."""
     out: dict[str, dict[str, list[float]]] = {}
     for (fixture_id, variant), runs in grouped.items():
-        rates = [_per_run_pass_rate(r) for r in runs]
+        rates = [per_run_pass_rate(r) for r in runs]
         out.setdefault(fixture_id, {})[variant] = rates
     return out
 
@@ -341,13 +341,7 @@ def _cost_estimate(
     """
     if cost_basis(provider) == "requests":
         return None
-    rates = MODEL_PRICING_RATES_USD_PER_1K_TOKENS.get(model_id)
-    if rates is None:
-        raise UnsupportedModelError(
-            f"No pricing rate for model_id={model_id!r}. "
-            f"Add it to MODEL_PRICING_RATES_USD_PER_1K_TOKENS in _eval_common.py."
-        )
-    return float((total_tokens_in * rates["input"] + total_tokens_out * rates["output"]) / 1000.0)
+    return cast("float", estimate_cost_usd(model_id, total_tokens_in, total_tokens_out))
 
 
 class ReportAggregator:

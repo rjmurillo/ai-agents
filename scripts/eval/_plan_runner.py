@@ -49,7 +49,7 @@ def _estimate_tokens(planned_calls: int) -> tuple[int, int]:
     return tokens_in, tokens_out
 
 
-def _estimate_cost_usd(model_id: str, tokens_in: int, tokens_out: int) -> float:
+def estimate_cost_usd(model_id: str, tokens_in: int, tokens_out: int) -> float:
     rates = MODEL_PRICING_RATES_USD_PER_1K_TOKENS.get(model_id)
     if rates is None:
         raise UnsupportedModelError(
@@ -90,7 +90,7 @@ class PlanRunner:
         tokens_in, tokens_out = _estimate_tokens(planned_calls)
         basis = cost_basis(provider)
         cost_usd = (
-            None if basis == "requests" else _estimate_cost_usd(model_id, tokens_in, tokens_out)
+            None if basis == "requests" else estimate_cost_usd(model_id, tokens_in, tokens_out)
         )
 
         return ExecutionPlan(

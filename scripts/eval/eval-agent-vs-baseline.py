@@ -35,6 +35,7 @@ import uuid
 from pathlib import Path
 from typing import Any, cast
 
+import _run_persistence
 import _scoring_engine
 from _billing_matrix import (
     BILLING_MODES,
@@ -67,13 +68,6 @@ from _plan_runner import (
 )
 from _report_aggregator import EmptyRunError, ReportAggregator, compute_form_factor
 from _report_writer import ReportWriter
-from _run_persistence import (
-    DuplicateRunError,
-    MalformedRunRecordError,
-    RunDirectoryNotFreshError,
-    RunPersistence,
-    RunSeedMismatchError,
-)
 
 EXIT_OK = 0
 EXIT_LOGIC = 1
@@ -119,15 +113,15 @@ OUTPUT_SHAPE_SUFFIX = (
 )
 OUTPUT_SHAPE_SUFFIX_REF = "<output-shape-suffix>"
 
-# The agent prompt is sourced from the canonical template path. SHA is
-# computed from the file content (UTF-8, no trailing newline trim).
-AGENT_PROMPT_REF_TEMPLATE = "templates/agents/{agent}.shared.md"
-
 # Issue #1875: the `skill` variant sources its content from a SKILL.md. The
 # default path mirrors the agent name (`security` -> `security-review`); an
 # operator can override with `--skill-path`. The same SHA convention as the
 # agent prompt applies.
 SKILL_PROMPT_REF_TEMPLATE = ".claude/skills/{agent}-review/SKILL.md"
+
+# The agent prompt is sourced from the canonical template path. SHA is
+# computed from the file content (UTF-8, no trailing newline trim).
+AGENT_PROMPT_REF_TEMPLATE = "templates/agents/{agent}.shared.md"
 
 # Error rate cap (REQ-004 AC-3). Above this, the runner exits 1 before
 # generating a report. Expressed as the fraction of successful records.
@@ -500,11 +494,17 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         type=_agent_name_arg,
         help="agent name (allow-listed; e.g. security)",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
         "--fixtures",
-        required=True,
         type=Path,
         help="directory of fixture JSON files",
+    )
+    mode.add_argument(
+        "--watch",
+        type=_run_id_arg,
+        metavar="RUN_ID",
+        help="watch an existing run from another terminal until its report is ready",
     )
     parser.add_argument(
         "--n-runs",
@@ -545,7 +545,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         "--run-id",
         default=None,
         type=_run_id_arg,
-        help="run id (default: ISO8601 + UUID4); used by RunPersistence",
+        help="run id (default: ISO8601 + UUID4); used by _run_persistence.RunPersistence",
     )
     parser.add_argument(
         "--resume",
@@ -747,6 +747,7 @@ def _run_live(
     fixtures: list[Fixture],
     fixture_paths: list[Path],
     plan: ExecutionPlan,
+    watcher: _run_persistence.RunWatch,
 ) -> int:
     """Execute the live run loop. Returns exit code."""
     try:
@@ -780,16 +781,22 @@ def _run_live(
     )
 
     try:
-        persistence = RunPersistence(run_dir, resume=bool(args.resume), seed=args.seed)
-    except RunDirectoryNotFreshError as exc:
+        persistence = _run_persistence.RunPersistence(
+            run_dir, resume=bool(args.resume), seed=args.seed
+        )
+    except _run_persistence.RunDirectoryNotFreshError as exc:
         # Fresh-run mode is forbidden against a populated runs.jsonl.
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_LOGIC
-    except DuplicateRunError as exc:
+    except _run_persistence.DuplicateRunError as exc:
         # Bad existing JSONL detected at startup.
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_LOGIC
-    except (SchemaVersionError, MalformedRunRecordError, RunSeedMismatchError) as exc:
+    except (
+        SchemaVersionError,
+        _run_persistence.MalformedRunRecordError,
+        _run_persistence.RunSeedMismatchError,
+    ) as exc:
         # Existing JSONL carries an unsupported schemaVersion, or a
         # line cannot be parsed back into a record. Per DESIGN-004
         # §Failure Modes, both are config-class failures: the on-disk
@@ -797,6 +804,10 @@ def _run_live(
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
 
+    report_path = _assert_under_repo_root(
+        REPO_ROOT / REPORTS_DIR_TEMPLATE.format(agent=args.agent) / run_id / "REPORT.md"
+    )
+    watcher.start(persistence, report_path, plan.cost_basis)
     fixture_path_by_id = {f.id: p for f, p in zip(fixtures, fixture_paths, strict=True)}
     engine = _scoring_engine.build_default_engine()
     if args.resume:
@@ -831,7 +842,7 @@ def _run_live(
         for variant in plan.variants:
             for run_index in range(plan.n_runs):
                 # Pre-call skip is only valid under --resume. In fresh-run
-                # mode, RunDirectoryNotFreshError already prevented us from
+                # mode, _run_persistence.RunDirectoryNotFreshError already prevented us from
                 # opening a populated dir, so `is_completed` cannot be True.
                 # Guarding here keeps the contract explicit.
                 if args.resume and persistence.is_completed(fixture.id, variant, run_index):
@@ -908,7 +919,7 @@ def _run_live(
                     return EXIT_AUTH
                 try:
                     persistence.write_record(record)
-                except DuplicateRunError as exc:
+                except _run_persistence.DuplicateRunError as exc:
                     print(f"error: {exc}", file=sys.stderr)
                     return EXIT_LOGIC
                 except SchemaVersionError as exc:
@@ -985,7 +996,7 @@ def _generate_report(
     fixture_ids: list[str] | None = None,
     wall_clock_seconds: float,
     run_dir: Path,
-    persistence: RunPersistence,
+    persistence: _run_persistence.RunPersistence,
     error_count: int,
 ) -> int:
     """Aggregate records and write report. Halts on >30% flakiness."""
@@ -1179,12 +1190,15 @@ def _run_live_with_metadata_exit(
     plan: ExecutionPlan,
 ) -> int:
     """Map typed provenance refusal to a child-visible external failure."""
+    watcher = _run_persistence.RunWatch()
+    exit_code = EXIT_LOGIC
     try:
-        return _run_live(
+        exit_code = _run_live(
             args=args,
             fixtures=fixtures,
             fixture_paths=fixture_paths,
             plan=plan,
+            watcher=watcher,
         )
     except MalformedProviderMetadataError:
         print(
@@ -1196,12 +1210,42 @@ def _run_live_with_metadata_exit(
             ),
             file=sys.stderr,
         )
-        return EXIT_EXTERNAL
+        exit_code = EXIT_EXTERNAL
+    except KeyboardInterrupt:
+        exit_code = 130
+    finally:
+        watcher.finish(exit_code)
+    return exit_code
+
+
+def _watch_existing_run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    if any((args.run_id, args.resume, args.dry_run)):
+        parser.error("--watch cannot be combined with --run-id, --resume, or --dry-run")
+    try:
+        run_dir = REPO_ROOT / RUNS_DIR_TEMPLATE.format(agent=args.agent, run_id=args.watch)
+        records_path = _assert_under_repo_root(run_dir / _run_persistence.RUNS_FILENAME)
+        state_path = _assert_under_repo_root(run_dir / _run_persistence.WATCH_STATE_FILENAME)
+        report_path = _assert_under_repo_root(
+            REPO_ROOT / REPORTS_DIR_TEMPLATE.format(agent=args.agent) / args.watch / "REPORT.md"
+        )
+        return cast("int", _run_persistence.watch_run(records_path, state_path, report_path))
+    except KeyboardInterrupt:
+        return 130
+    except (
+        OSError,
+        ValueError,
+        SchemaVersionError,
+        _run_persistence.MalformedRunRecordError,
+    ) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_CONFIG
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = _build_arg_parser()
     args = parser.parse_args(argv)
+    if args.watch:
+        return _watch_existing_run(args, parser)
     try:
         apply_selection(
             provider=getattr(args, "provider", None),

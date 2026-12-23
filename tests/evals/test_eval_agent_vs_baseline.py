@@ -17,6 +17,7 @@ import importlib.util
 import json
 import re
 import sys
+import time
 from dataclasses import replace
 from pathlib import Path
 from typing import cast
@@ -1648,6 +1649,204 @@ class _StubAdapter:
     def call_model(self, **_kwargs):
         self.call_count += 1
         return self.results.pop(0)
+
+
+def _watch_replay():
+    return cli_main(["--agent", "security", "--watch", "replay"])
+
+
+def _finish_watch_replay(report: Path, cost_basis="usd"):
+    report.parent.mkdir(parents=True)
+    report.with_name("report.json").write_text(
+        json.dumps({"cost_basis": cost_basis}), encoding="utf-8"
+    )
+    report.write_text("# Replay report\n", encoding="utf-8")
+
+
+def _expect(actual, *, expected):
+    if actual != expected:
+        pytest.fail(f"Expected {expected!r}, got {actual!r}")
+
+
+class TestWatchEval:
+    @pytest.fixture(autouse=True)
+    def _setup_replay(self, tmp_path, monkeypatch, capsys):
+        monkeypatch.setattr(cli_mod, "REPO_ROOT", tmp_path)
+        spike = tmp_path / "evals" / "security-spike"
+        self.run_dir = spike / "runs" / "replay"
+        self.report = spike / "reports" / "replay" / "REPORT.md"
+        self.capsys = capsys
+        self.monkeypatch = monkeypatch
+
+    def test_updates_before_report(self):
+        run_dir, report = self.run_dir, self.report
+
+        def first_task():
+            RunPersistence(run_dir).write_record(_make_record())
+
+        def report_after_live_update():
+            out = self.capsys.readouterr().out
+            _expect(bool(re.search(r"claude-sonnet-4-6\s+1\s+100(?:\.0+)?%", out)), expected=True)
+            _expect(str(report) not in out, expected=True)
+            _finish_watch_replay(report)
+
+        actions = iter([first_task, report_after_live_update])
+        self.monkeypatch.setattr(time, "sleep", lambda _: next(actions)())
+
+        _expect(_watch_replay(), expected=cli_mod.EXIT_OK)
+        _expect(str(report) in self.capsys.readouterr().out, expected=True)
+
+    def test_final_per_model_score_and_cost(self):
+        run_dir, report = self.run_dir, self.report
+        writer = RunPersistence(run_dir)
+        first = _make_record()
+        writer.write_record(first)
+        writer.write_record(replace(first, fixture_id="F002", outcome="error"))
+        writer.write_record(
+            replace(
+                first,
+                fixture_id="F003",
+                model_id="claude-haiku-4-5",
+                assertions=[first.assertions[0], replace(first.assertions[0], passed=False)],
+            )
+        )
+        _finish_watch_replay(report)
+
+        _expect(_watch_replay(), expected=cli_mod.EXIT_OK)
+        out = self.capsys.readouterr().out
+        _expect(
+            bool(re.search(r"claude-sonnet-4-6\s+2\s+50(?:\.0+)?%\s+\$0\.000330", out)),
+            expected=True,
+        )
+        _expect(
+            bool(re.search(r"claude-haiku-4-5\s+1\s+50(?:\.0+)?%\s+\$0\.000110", out)),
+            expected=True,
+        )
+        _expect(out.index("claude-sonnet-4-6") < out.index(str(report)), expected=True)
+
+    def test_resume_replacement_is_counted_once(self):
+        run_dir, report = self.run_dir, self.report
+        RunPersistence(run_dir).write_record(_make_record(outcome="error"))
+
+        def replace_and_finish(_):
+            _expect(
+                bool(
+                    re.search(r"claude-sonnet-4-6\s+1\s+0(?:\.0+)?%", self.capsys.readouterr().out)
+                ),
+                expected=True,
+            )
+            RunPersistence(run_dir, resume=True).write_record(_make_record())
+            _finish_watch_replay(report)
+
+        self.monkeypatch.setattr(time, "sleep", replace_and_finish)
+
+        _expect(_watch_replay(), expected=cli_mod.EXIT_OK)
+        _expect(
+            bool(re.search(r"claude-sonnet-4-6\s+1\s+100(?:\.0+)?%", self.capsys.readouterr().out)),
+            expected=True,
+        )
+
+    def test_legacy_request_billing(self):
+        run_dir, report = self.run_dir, self.report
+        RunPersistence(run_dir).write_record(replace(_make_record(), attempts=3))
+        _finish_watch_replay(report, cost_basis="requests")
+
+        _expect(_watch_replay(), expected=cli_mod.EXIT_OK)
+        out = self.capsys.readouterr().out
+        _expect(
+            bool(re.search(r"claude-sonnet-4-6\s+1\s+100(?:\.0+)?%\s+3(?:\.0+)? requests", out)),
+            expected=True,
+        )
+        _expect("$" not in out, expected=True)
+
+    def test_corrupt_record_reports_the_location(self):
+        run_dir = self.run_dir
+        writer = RunPersistence(run_dir)
+        writer.jsonl_path.write_text("{}\n", encoding="utf-8")
+
+        _expect(_watch_replay(), expected=cli_mod.EXIT_CONFIG)
+        _expect(f"{writer.jsonl_path}: line 1" in self.capsys.readouterr().err, expected=True)
+
+    def test_failed_producer_ends_watch_without_report(self):
+        run_dir, report = self.run_dir, self.report
+        repo_root = cli_mod.REPO_ROOT
+        agents_dir = repo_root / "templates" / "agents"
+        agents_dir.mkdir(parents=True)
+        (agents_dir / "security.shared.md").write_text("Review the input.", encoding="utf-8")
+        _write_fixture(repo_root, "F001.json", _valid_fixture_payload(input="A sample sentence."))
+        failure = APICallResult(
+            outcome="error",
+            raw_response=None,
+            tokens_in=0,
+            tokens_out=0,
+            latency_ms=0.0,
+            error_category=ERR_AUTH,
+            attempts=0,
+        )
+        self.monkeypatch.setattr(
+            cli_mod, "AnthropicAPIAdapter", lambda **_: _StubAdapter([failure])
+        )
+
+        _expect(
+            cli_main(["--agent", "security", "--fixtures", str(repo_root), "--run-id", "replay"]),
+            expected=cli_mod.EXIT_AUTH,
+        )
+        _expect(run_dir.is_dir(), expected=True)
+        self.capsys.readouterr()
+        self.monkeypatch.setattr(
+            time, "sleep", lambda _: pytest.fail("failed run still appears active")
+        )
+
+        _expect(_watch_replay(), expected=cli_mod.EXIT_AUTH)
+        captured = self.capsys.readouterr()
+        _expect("exited with code 4" in captured.err, expected=True)
+        _expect(str(report) not in captured.out, expected=True)
+
+    def test_watch_retains_cost_after_resume_with_no_new_calls(self):
+        tmp_path = cli_mod.REPO_ROOT
+        agents_dir = tmp_path / "templates" / "agents"
+        agents_dir.mkdir(parents=True)
+        (agents_dir / "security.shared.md").write_text("Review the input.", encoding="utf-8")
+        self.monkeypatch.setenv("EVAL_PROVIDER", "anthropic")
+        _write_fixture(tmp_path, "F001.json", _valid_fixture_payload(input="A sample sentence."))
+        success = APICallResult(
+            outcome="success",
+            raw_response="IDENTIFY. Replay.",
+            tokens_in=50,
+            tokens_out=20,
+            latency_ms=0.0,
+            error_category=None,
+            attempts=1,
+        )
+        adapter = _StubAdapter([success, success])
+        self.monkeypatch.setattr(cli_mod, "AnthropicAPIAdapter", lambda **_: adapter)
+        common = ["--agent", "security", "--fixtures", str(tmp_path), "--n-runs", "1"]
+        _expect(cli_main([*common, "--run-id", "replay"]), expected=cli_mod.EXIT_OK)
+        self.capsys.readouterr()
+
+        verify_grade = cli_mod.resume_matches
+
+        def interrupt_watch(_delay):
+            raise KeyboardInterrupt
+
+        def verify_while_watched(*args):
+            with self.monkeypatch.context() as watch_patch:
+                watch_patch.setattr(time, "sleep", interrupt_watch)
+                _expect(_watch_replay(), expected=130)
+            return verify_grade(*args)
+
+        self.monkeypatch.setattr(cli_mod, "resume_matches", verify_while_watched)
+        _expect(
+            cli_main([*common, "--resume", "replay", "--provider", "claude-cli"]),
+            expected=cli_mod.EXIT_OK,
+        )
+        _expect(adapter.call_count, expected=len(plan_mod.VARIANTS))
+        _expect(_watch_replay(), expected=cli_mod.EXIT_OK)
+        out = self.capsys.readouterr().out
+        _expect(
+            bool(re.search(r"claude-sonnet-4-6\s+2\s+100(?:\.0+)?%\s+\$0\.000450", out)),
+            expected=True,
+        )
 
 
 class TestRunnerLiveLoop:
