@@ -31,7 +31,9 @@ FILES = {
     "tests/test_broken.py": "RULE = ('V001'\n",
     "tests/test_gate.ps1": "$id = 'V001'\n",
     "tests/test_class.py": "class TestGate:\n    def test_x(self):\n        assert 'V001'\n",
-    "tests/test_docstring.py": '"""V001"""\n',
+    "tests/test_docstring.py": 'def test_x():\n    """Covers V001."""\n    assert True\n',
+    "tests/test_no_underscore.py": "def testgate():\n    assert 'V001'\n",
+    "tests/test_no_test.py": "RULE = 'V001'\n",
     "tests/test_prefix.py": "def test_v0010():\n    assert True\n",
     "tests/helper.py": "RULE = 'V001'\n",
 }
@@ -197,6 +199,8 @@ def test_symlink_to_prose_is_refused(tmp_path: Path) -> None:
         "tests/test_broken.py",
         "tests/test_docstring.py",
         "tests/test_prefix.py",
+        "tests/test_no_underscore.py",
+        "tests/test_no_test.py",
     ],
 )
 def test_test_must_define_a_test_and_name_the_violation_in_code(tmp_path: Path, path: str) -> None:

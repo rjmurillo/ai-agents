@@ -28,11 +28,9 @@ from __future__ import annotations
 import argparse
 import ast
 import fnmatch
-import io
 import json
 import re
 import sys
-import tokenize
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
@@ -59,7 +57,10 @@ TEST_MODULE = re.compile(r"^tests/(?:[^/]+/)*test_[^/]+\.py$")
 # pytest's default norecursedirs; pyproject.toml does not override it. pytest
 # never collects a module under a directory these match, so it cannot enforce.
 SKIPPED_DIRS = ("*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}")
-CODE_TOKENS = frozenset({tokenize.NAME, tokenize.STRING, tokenize.FSTRING_MIDDLE})
+# pyproject.toml python_functions and python_classes.
+TEST_FUNCTION = "test_*"
+TEST_CLASS = "Test*"
+SCOPES = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 # The ledger's own test names every violation ID in fixtures, so it can never
 # stand in as the enforcement for one.
 SELF_CHECKS = frozenset({"tests/factory/test_violations_ledger.py"})
@@ -117,28 +118,49 @@ def ties_test(vid: str, source: str) -> bool:
         source: Python source text.
 
     Returns:
-        True when the module defines a pytest test (a top-level ``test*``
-        function, or a ``Test*`` class with a ``test*`` method) and a string
-        literal or an identifier holds the ID, in any case, with no digit
-        after it. Comments do not count, and source that does not parse
-        ties nothing.
+        True when the module defines a test pytest collects (a top-level
+        ``test_*`` function, or a ``Test*`` class with a ``test_*`` method)
+        and a string literal or an identifier holds the ID, in any case, with
+        no digit after it. Comments and docstrings do not count, and source
+        that does not parse ties nothing.
     """
     try:
         tree = ast.parse(source)
-        tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
-    except (tokenize.TokenError, SyntaxError):
+    except SyntaxError:
         return False
     mention = re.compile(rf"{vid}(?!\d)", re.IGNORECASE)
-    named = any(t.type in CODE_TOKENS and mention.search(t.string) for t in tokens)
+    named = any(mention.search(text) for text in _code_texts(tree))
     return named and any(_is_test(node) for node in tree.body)
+
+
+def _code_texts(tree: ast.Module) -> list[str]:
+    docstrings = {
+        id(cast("ast.Expr", node.body[0]).value)
+        for node in ast.walk(tree)
+        if isinstance(node, SCOPES) and ast.get_docstring(node, clean=False) is not None
+    }
+    texts: list[str] = []
+    for node in ast.walk(tree):
+        match node:
+            case ast.Constant(value=str() as text) if id(node) not in docstrings:
+                texts.append(text)
+            case ast.Name(id=text) | ast.Attribute(attr=text) | ast.arg(arg=text):
+                texts.append(text)
+            case (
+                ast.FunctionDef(name=text)
+                | ast.AsyncFunctionDef(name=text)
+                | ast.ClassDef(name=text)
+            ):
+                texts.append(text)
+    return texts
 
 
 def _is_test(node: ast.stmt) -> bool:
     if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-        return node.name.startswith("test")
+        return fnmatch.fnmatchcase(node.name, TEST_FUNCTION)
     return (
         isinstance(node, ast.ClassDef)
-        and node.name.startswith("Test")
+        and fnmatch.fnmatchcase(node.name, TEST_CLASS)
         and any(_is_test(member) for member in node.body)
     )
 
