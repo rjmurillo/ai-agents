@@ -186,6 +186,11 @@ def _owned_664_in_owner_only_dir(area: Area) -> Path:
     return _write(_mkdir(area.tmp / "private", 0o700) / "body.md", 0o664)
 
 
+def _owned_664_under_owner_only_ancestor(area: Area) -> Path:
+    scratch = _mkdir(area.repo / ".project-toolkit" / "scratch", 0o700)
+    return _write(_mkdir(scratch / "drafts", 0o775) / "body.md", 0o664)
+
+
 def _session_scratchpad(area: Area) -> Path:
     # The Claude Code layout: /tmp/claude-<uid>/<project>/<session>/scratchpad,
     # every level mode 700. Mode 664 is what the Write tool leaves under umask 002.
@@ -210,6 +215,7 @@ def _plain_pr_body_name(area: Area) -> Path:
     [
         _owned_600,
         _owned_664_in_owner_only_dir,
+        _owned_664_under_owner_only_ancestor,
         _session_scratchpad,
         _prepared_body_in_repo_scratch,
         _plain_pr_body_name,
@@ -217,6 +223,7 @@ def _plain_pr_body_name(area: Area) -> Path:
     ids=[
         "owned-600",
         "owned-664-owner-only-dir",
+        "owned-664-owner-only-ancestor",
         "session-scratchpad",
         "prepared-body",
         "plain-pr-body-name",
