@@ -8,7 +8,10 @@ boundary where it decodes JSON, so the modules after it read typed keys.
 
 from __future__ import annotations
 
-from typing import NotRequired, TypeAlias, TypedDict
+from typing import TYPE_CHECKING, NotRequired, TypeAlias, TypedDict
+
+if TYPE_CHECKING:
+    from scripts.factory.violations_ledger import Violation
 
 JsonValue: TypeAlias = "str | int | float | bool | list[JsonValue] | dict[str, JsonValue] | None"
 JsonObject: TypeAlias = "dict[str, JsonValue]"
@@ -132,6 +135,9 @@ class ScriptData(TypedDict, total=False):
     number: int
     body: str
     state: str
+    author: str
+    labels: list[str]
+    milestone: str | None
     issues: list[IssueRow]
     truncated: bool
     existing_pr_count: int
@@ -208,6 +214,7 @@ class FilingPlan(TypedDict):
     possible_duplicates: dict[str, list[int]]
     dry_run: bool
     complete: bool
+    settlement_evidence: NotRequired[dict[str, str]]
 
 
 class SampleRow(TypedDict):
@@ -235,6 +242,7 @@ class ScanMeta(TypedDict):
     sources: dict[str, str]
     sessions_read: int
     verdicts: NotRequired[int]
+    violations: NotRequired[list[Violation]]
 
 
 class CostRecord(TypedDict):
@@ -244,7 +252,7 @@ class CostRecord(TypedDict):
 
 
 class FindingRecord(TypedDict):
-    """One finding as ``findings.json`` stores it (schema version 2).
+    """One finding as ``findings.json`` stores it.
 
     ``counts`` always holds ``failed_runs`` and ``total_runs``. ``fix_detail`` is
     the text after the fix target in the issue body.
@@ -261,6 +269,7 @@ class FindingRecord(TypedDict):
     first_seen: str
     last_seen: str
     ids: list[str]
+    evidence: NotRequired[list[str]]
     search_terms: list[str]
     score: JsonObject | None
 
@@ -282,6 +291,7 @@ class ScanResult(ScanMeta):
 class IngestResult(TypedDict):
     verdicts: int
     scorer_findings: int
+    settlement_findings: int
 
 
 class Verdict(TypedDict):

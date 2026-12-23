@@ -5,6 +5,7 @@
       "S2",
       "S3",
       "report-SD07-idle-sessions-skipped",
+      "report-SD11-adr-only-both-scans",
       "verdict-SD2-no-code-quality-evidence",
       "verdict-SD3-curve-a-raw-mean"
     ],
@@ -23,6 +24,7 @@
       "report-SD08-roots-used",
       "report-SD09-provider-cutoff-session",
       "report-SD10-harness-coverage-flag",
+      "report-SD12-combined-empty-collection",
       "verdict-SD1-coverage-when-no-skills-found",
       "verdict-SD10-new-skill-candidate-routing",
       "verdict-SD4-weighted-overall",
@@ -36,8 +38,8 @@
   "exposed": [],
   "seed": "skill-doctor",
   "sel_ratio": "0.8",
-  "split_fingerprint": "4f148c5d1146f0c130b35ab5bb9c60b4958d832d0f083e09de85458b1d23b351",
-  "corpus_sha256": "fda3d82065f1a1b70654e6403ab38ee5c254ab2d7656c2b6ae19069099aaeb3c",
+  "split_fingerprint": "05db8d8933dca9fa99129bbc6f36b51da6043de8fb7f66189a4a79a2a25c1ef0",
+  "corpus_sha256": "6a4fc99539129a3b7a4f4699ed13035fb06020344301caeef9a6ff3c3c8e61d9",
   "sel_budget": 3,
   "tasks": {
     "S1": {
@@ -92,6 +94,12 @@
       "gated": true
     },
     "report-SD10-harness-coverage-flag": {
+      "gated": true
+    },
+    "report-SD11-adr-only-both-scans": {
+      "gated": true
+    },
+    "report-SD12-combined-empty-collection": {
       "gated": true
     },
     "verdict-SD1-coverage-when-no-skills-found": {

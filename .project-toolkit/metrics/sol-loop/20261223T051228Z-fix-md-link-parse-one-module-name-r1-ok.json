@@ -1,0 +1,39 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/md-link-parse-one-module-name",
+  "completes": "20261223T051134Z-fix-md-link-parse-one-module-name-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 1,
+    "sol_only": 0
+  },
+  "critic_sha256": "d3bfc81bd215199bddb51f0801dc442745bd2f4a7e75c19e7e20b6a7827dfc59",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "repeats the repository-root setup already performed by `check_adr_links`, which loads before `md_link_parse`",
+        "file": "scripts/validation/check_md_links.py",
+        "fix": "Remove the duplicate setup and its comment.",
+        "id": "S1",
+        "line": 56,
+        "repro": "Run `check_md_links.py --help` from `/tmp` with lines 57-59 omitted. I ran this with an in-memory copy and it printed usage",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "bcea072d1b16c69863f682a65951ed4d6534b3e2",
+  "key": "fix/md-link-parse-one-module-name",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-23T05:12:28Z",
+  "verdict": "APPROVE"
+}

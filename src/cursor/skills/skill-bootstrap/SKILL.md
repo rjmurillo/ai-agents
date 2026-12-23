@@ -126,7 +126,7 @@ PowerShell, see [references/scripts.md](references/scripts.md#windows-powershell
    ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/skill-bootstrap/scripts/bootstrap_boundary.py snapshot --repo . --output-root <output-root> --out "<snapshot path>"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
    ```
 
-**Authority.** Write only inside `<output-root>` and the paths the user authorized in step 3. Optional ADR backfill adds create-only authority for individually approved drafts in an existing ADR folder the user explicitly authorizes. The snapshot, plan, doctor artifacts, sweep run directory (new, deleted at run end), `bootstrap_mine.py --out` file, frozen eval cases file, eval cases, eval results, and opt-in ADR scan reports are the only writes outside the repository. Run no mutating git command, deployment, publication, tracker mutation, message, or platform-setting change; call only read tools on connected servers. Evaluation grants no extra write authority. Modify an existing skill only when it is inside the boundary and passed with `--update`; otherwise compose it or report the proposed change.
+**Authority.** Write only under `<output-root>` or paths authorized in step 3. Optional ADR backfill allows only new, individually approved drafts in an existing ADR folder the user explicitly authorizes. Outside the repo allow only the snapshot, plan, doctor artifacts, new sweep directory (delete at run end), miner output, opt-in ADR scan reports, eval and replay files (including temporary historical snapshots). Never mutate the target repository's git state, deploy, publish, send messages or change trackers or platform settings. Use read tools only on connected servers. Update only in-boundary skills named by `--update`. Otherwise compose or propose.
 
 ### Phase 2: Mine candidates, then discover
 
@@ -137,13 +137,19 @@ PowerShell, see [references/scripts.md](references/scripts.md#windows-powershell
    Pass its inventory through `--sessions-json`; treat proposed edits as
    candidates for Phase 3, not permission to apply them.
 
-2. Mine before you browse. The script lists reverts and ranks churn hotspots, TODO and FIXME hotspots, and (with `--prs-json` from the host API) review rounds, review failures, and missed items. Exclude generated mirrors. When `reverts_truncated` is true, the scan stopped at `--max-commits` (default 3000); raise it to read older history:
+2. Mine before browsing. Exclude generated mirrors. When `reverts_truncated` is true, raise `--max-commits` (default 3000).
 
    ```bash
    ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/skill-bootstrap/scripts/bootstrap_mine.py candidates --repo . --top 10 --exclude <generated-prefix>; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
    ```
 
-   Optionally add `--sessions-json <inventory.json>` for deterministic
+   For pre-merge defect checks, follow [past-bug replay](references/replay-eval.md) now. Set `OUT` to a private directory outside the repo. Mine, independently vet and freeze before discovery. Give discovery only `train_view.json` from replay. Keep held-out cases sealed even when screening other evidence.
+
+   ```bash
+   ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/skill-bootstrap/scripts/bootstrap_replay.py mine --repo . --out "$OUT/candidates.json"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
+   ```
+
+   For `bootstrap_mine.py candidates`, optionally add `--sessions-json <inventory.json>` for deterministic
    skill-doctor repeated-tool/error counts, or repeat `--hosted-json <export.json>`
    for offline GitHub PR/issue and Azure DevOps PR/work-item observations.
    Follow the [offline friction-input reference](references/discovery.md#offline-friction-input-reference).
@@ -165,7 +171,7 @@ PowerShell, see [references/scripts.md](references/scripts.md#windows-powershell
 
 ### Phase 3: Select skills and sort by tool form
 
-Decide per outcome or lens. `skillforge` triage in Phase 4 makes the final call; this choice is the proposal you give it.
+Propose a decision per outcome or lens. Record `replay_eval` per item. `skillforge` makes the final call.
 
 | Evidence | Decision | Output |
 |---|---|---|
@@ -185,7 +191,7 @@ To improve an existing skill, pass it twice: `--name <skill> --update <skill>`. 
 
 ### Phase 4: Author through skillforge
 
-Invoke `skillforge` once per selected skill with the brief in [references/authoring-and-gates.md](references/authoring-and-gates.md). Every `instrument` or `both` item ships its script and tests; every skill ships `reverify.json`. Run independent skills in parallel agents when the harness supports it. If `skillforge` is unavailable, report `skillforge: UNAVAILABLE` and stop authoring. After authoring, prove the scripts exist and the text is grounded:
+Share only `train_view.json` from replay. Invoke `skillforge` once per selected skill with the brief in [references/authoring-and-gates.md](references/authoring-and-gates.md). Every `instrument` or `both` item ships its script and tests; every skill ships `reverify.json`. Run independent skills in parallel agents when the harness supports it. If `skillforge` is unavailable, report `skillforge: UNAVAILABLE` and stop authoring. After authoring, prove the scripts exist and the text is grounded:
 
 ```bash
 ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/skill-bootstrap/scripts/bootstrap_forms.py check --plan "<plan path>" --skills-root <output-root> --require-scripts; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
@@ -197,15 +203,17 @@ Pass each skill this run wrote or updated with `--authored`, so its uncommitted 
 ### Phase 5: context-optimizer, capability eval, then skillopt
 
 1. Run `context-optimizer` on each authored skill and its composition. If it is unavailable, report `context-optimizer: UNAVAILABLE` and `skillopt: NOT RUN`.
-2. Build and run the capability eval, per [references/authoring-and-gates.md](references/authoring-and-gates.md#capability-eval). Score against the same frozen file that was frozen before the knowledge-mode baseline run (for any other mode, freeze before the first run). Run each case without the skill (`baseline`) and with it (`with_skill`), then score:
+2. Run the [capability eval](references/authoring-and-gates.md#capability-eval). Freeze before the first run and reuse the knowledge-mode freeze. Compare `baseline` (no skill) and `with_skill` on each case.
 
    ```bash
    ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/skill-bootstrap/scripts/bootstrap_eval.py freeze --cases "<cases path>" --out "<frozen path>"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
    ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/skill-bootstrap/scripts/bootstrap_eval.py score --frozen "<frozen path>" --results "<results path>"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
    ```
 
-   A skill whose cases are all `no_gap` adds nothing measurable: drop it or report why it stays. A skill whose cases are all `flat` does not transfer: `score` exits 1 in every mode, names it under `flat_skills`, and lists its cases in `failing_cases`. Fix the skill or the cases. One `flat` case among other statuses does not fail. A `regression` is a blocking finding. In `knowledge` mode, add `--mode knowledge` to `score`: a skill whose cases are all `no_gap` then also exits 1, with its cases in `failing_cases`. A regex result that times out is left ungraded, so its case is `incomplete`.
-3. Run `skillopt` only after steps 1 and 2, on the frozen cases as its held-out set. Otherwise report `skillopt: NOT RUN` with the missing input. Never invent an optimization result.
+   A `regression` or `incomplete` case blocks acceptance. Regex timeouts leave cases `incomplete`. If every case for a skill is `flat`, `score` exits 1 in both modes, names the skill under `flat_skills` and lists its cases in `failing_cases`. Fix the skill or cases. One `flat` among other statuses does not fail. Drop or justify a skill whose cases are all `no_gap`. In knowledge mode pass `--mode knowledge` to `score` so all `no_gap` also fails.
+
+   For eligible skills [replay historical bugs](references/replay-eval.md). Run `bootstrap_replay.py validate` and `build-prompts` with `--context worktree_at_introducer`, then use an external reviewer and `score --aggregate`. Require held-out gain without quality loss for model reviews with 20 or more confirmed pairs. With 6 to 19 pairs, `--aggregate` exits 1 as `inconclusive`. Run plain `score` for per-case results. That sample is advisory.
+3. Run `skillopt` only after steps 1 and 2, with frozen held-out cases. Otherwise report `skillopt: NOT RUN` and why.
 
 ### Phase 6: Review, verify, and deliver
 
@@ -240,7 +248,7 @@ Exit code 1 lists `update_candidates` and gives `update_args` as a JSON list of 
 
 ## Scripts
 
-Each CLI uses only the Python standard library and prints JSON. `bootstrap_adr.py draft` creates a new ADR in write mode. `bootstrap_eval.py freeze` writes inside the repository only with `--allow-in-repo`. Exit code 0 means success and exit code 1 means findings that need action, for every script. `bootstrap_friction.py`, `bootstrap_review.py`, and `review_clusters.py` are modules the miner imports, not CLIs. [references/scripts.md](references/scripts.md) holds the exit 2 and 3 table per script, the subcommand table, the `bootstrap_boundary.py` detail, and the Windows PowerShell form.
+Standard-library CLIs print JSON. `bootstrap_adr.py draft` creates a new ADR in write mode. `bootstrap_eval.py freeze` writes inside the repository only with `--allow-in-repo`. Exit code 0 means success and exit code 1 means findings. See [scripts](references/scripts.md) for other codes, writes and PowerShell. Miner modules include `bootstrap_friction.py`, `bootstrap_review.py` and `review_clusters.py`. Replay uses `replay_mine.py`, `replay_split.py`, `replay_snapshot.py`, `replay_score.py` and `replay_aggregate.py`.
 
 `bootstrap_drift.py` runs a `command` check only with `--allow-commands`, which executes repository code. Never pass it in a job that holds secrets or runs on untrusted pull request content.
 
@@ -275,6 +283,7 @@ Add a discovery lens in `references/discovery.md`, the plan-file lens table in `
 - [ ] `bootstrap_forms.py check` exited 0 on the final plan with `--require-scripts`: no computable item is scaffold-only.
 - [ ] `bootstrap_mine.py claims` reports no `current` finding in authored skills.
 - [ ] `bootstrap_eval.py score` ran on frozen cases; the report gives each skill's capability delta, and no case is `regression` or `incomplete`, and no skill has every case `flat`.
+- [ ] The report records each replay decision, train and held-out results or why replay did not run.
 - [ ] `context-optimizer` ran before `skillopt`, or the report names the skipped stage.
 - [ ] Independent factual, doctrine, and usability reviews ran on the final text.
 - [ ] `bootstrap_drift.py check --require` and `bootstrap_boundary.py verify` exited 0. The verify examined count is above zero unless the run wrote only proposals.

@@ -31,7 +31,8 @@ label, which the friction judge sets from measured cost.
 The state record holds four things:
 
 1. Active workers: issue number, thread id, launch time, and PR number when
-   known. A worker entry keeps the last stall-nudge request and its T3 run ID
+   known. A pinned worker also records `launch_base_sha`, carried forward from
+   the reservation only after verifying its checkout. A worker entry keeps the last stall-nudge request and its T3 run ID
    in `stall_nudge`. `nudged_at` records a stall nudge that spent the worker's
    allowance and requires the matching `stall_nudge.run_id`. A send
    acknowledgement alone does not spend it.
@@ -47,6 +48,8 @@ The state record holds four things:
 3. Skipped issues, each with its reason. The T3 ledger groups the issue numbers
    by reason to fit one cycle's results in the state comment.
 4. Failures: the source (`gh` or `t3`), the time, and the error line.
+
+The ledger also holds the [merge train and verification state](dispatcher.md#merge-train-state).
 
 In live mode, keep an optional `attempt_receipt` with each finished entry.
 Capture the issue number, task class, T3 thread ID, and the relevant T3 run
@@ -71,9 +74,8 @@ launch to June. Preserve the launch selection in `pending_launch` before
 calling T3 and keep it unchanged during retries of that request. See
 [Quota forecasts and route selection](../router/QUOTA.md).
 
-Every write replaces the whole record in one atomic step, so a reader never
-sees a half-written state. On a file system that is a temp file plus an atomic
-rename. Each runner states below how its store meets that rule.
+Every write replaces the whole record in one atomic step. A file store uses a
+temporary file and atomic rename. See each runner's binding below.
 
 ## State
 
@@ -291,6 +293,9 @@ Record shape (`factory-dispatcher-state/v1`):
   "quota_outage": null,
   "dispatch_cycles": [],
   "quota_reports": [],
+  "merge_train": {"waiting": [], "active": null},
+  "tier_b_incidents": {},
+  "tier_a_promotions": {},
   "active_workers": [],
   "observed_workers": [],
   "finished": [],
@@ -394,8 +399,8 @@ Cutover steps:
    `7859077862` as `rjmurillo` with the validated, fenced JSON document.
 
    - Populate `active_workers` with the issue number, thread ID, launch time,
-     and PR number if known. Import the `stall_nudge` record separately from
-     the spent timestamp. Preserve every recorded nudge run ID, including
+     PR number if known, and `launch_base_sha` when recorded. Import the
+     `stall_nudge` record separately from the spent timestamp. Preserve every recorded nudge run ID, including
      queued runs and runs whose status is unknown, with any available request
      arguments. The first live cycle reconciles that run before sending a
      new nudge. Import `nudged_at` only when the same run is verified to have
@@ -410,11 +415,15 @@ Cutover steps:
      format above. If the local runner
      is in a quota outage, carry over its outage state, parked worker IDs,
      and any known canary run ID using the quota outage fields below.
+   - Import every pending launch with its saved arguments and request ID.
+     Preserve any train entries, grant arguments and run IDs, incidents and
+     promotions already present. Reconcile outstanding actions before granting
+     a slot. Workers with legacy merge authority must finish before admission.
    - Set `mode` to `live`, put June's name and time in `cutover`, and clear
      `observed_workers` and `would_launch`. Validate the whole record against
      the state contract before posting it.
 4. June reads back the exact comment as the T3 runner does and verifies its
-   author, editor, schema, live mode, and imported worker and attempt counts.
+   author, editor, schema, live mode, imported IDs, and worker and attempt counts.
    Keep the task paused if validation fails. Re-enable it after validation
    passes.
 
@@ -429,9 +438,9 @@ launches and the reporting rule.
 
 Apply the [factory protocol's quota outage rule](../protocol.md#quota-outage-mode)
 before dispatcher step 2 in live cycles and re-evaluate as final outcomes
-arrive. Keep the last two cycles' launch and nudge run IDs and outcomes in
+arrive. Keep the last two cycles' launch, nudge and train grant run IDs and outcomes in
 `dispatch_cycles`. Check T3 run status and activity before classifying a
-failure. Require at least one launch or nudge in each cycle. An empty cycle
+failure. Require at least one of those actions in each cycle. An empty cycle
 or a run with an unknown outcome supplies no outage evidence. Check the
 failure type before applying the normal stall rule. Workers with a
 never-started nudge keep their slots and may supply another nudge result in

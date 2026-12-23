@@ -1,0 +1,42 @@
+{
+  "id": "pr-8199",
+  "kind": "finish",
+  "pr": 8199,
+  "title": "feat(friction-judge): scan factory records for friction and file it as issues",
+  "group": "security",
+  "defect": "A token in the stage or incident field reaches the issue title and key.",
+  "base": "9b0da792a1622384105c522d1a8595c4b5aec3c0",
+  "draft": "96d66027b3ddec07f1a0182739138b6f043aebef",
+  "fix": "a47b3d7b582d0154e571aa8fd9f771e69b3f74d6",
+  "tests": [
+    "tests/friction_judge/test_collector_windows.py",
+    "tests/friction_judge/test_cycle.py",
+    "tests/friction_judge/test_github_io.py",
+    "tests/friction_judge/test_loop.py",
+    "tests/friction_judge/test_scorers.py"
+  ],
+  "also": [
+    "tests/friction_judge/test_collector_hardening.py",
+    "tests/friction_judge/test_collectors.py",
+    "tests/friction_judge/test_record_retry.py",
+    "tests/friction_judge/test_rubric_labels.py",
+    "tests/skills/github/test_get_workflow_runs.py"
+  ],
+  "hidden": [
+    "tests.friction_judge.test_scorers::test_secrets_in_stage_and_incident_never_reach_the_title_or_key"
+  ],
+  "ignore": [
+    "tests.friction_judge.test_collector_windows::test_capped_history_is_not_rated_and_the_state_says_so",
+    "tests.friction_judge.test_collector_windows::test_paging_reads_one_page_past_the_start_for_late_finishers",
+    "tests.friction_judge.test_collector_windows::test_paging_stops_at_the_page_cap",
+    "tests.friction_judge.test_collector_windows::test_short_page_ends_paging",
+    "tests.friction_judge.test_cycle::test_a_ledger_left_unlabeled_is_labeled_on_retry_not_made_again",
+    "tests.friction_judge.test_cycle::test_record_refuses_a_filing_that_did_not_finish",
+    "tests.friction_judge.test_github_io::test_timed_out_create_with_a_candidate_names_the_issue_that_may_exist",
+    "tests.friction_judge.test_loop::test_a_capped_read_counts_as_a_read_source",
+    "tests.friction_judge.test_scorers::test_bad_verdict_is_refused"
+  ],
+  "guard": 121,
+  "relax": [],
+  "ships": false
+}

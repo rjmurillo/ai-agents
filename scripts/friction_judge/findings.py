@@ -11,6 +11,7 @@ from scripts.eval.actionability_validate import is_int
 from scripts.friction_judge.fix_target import fix_target
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from scripts.friction_judge.schema import (
@@ -21,8 +22,9 @@ if TYPE_CHECKING:
     )
 
 FRICTION_CLASSES = ("agent-prior-run", "agent-tool", "agent-requirements", "model-provider")
-KEY_RE = re.compile(r"^[a-z0-9][a-z0-9:._-]{2,119}$")
-KEY_MARKER_RE = re.compile(r"<!-- friction-key: ([a-z0-9][a-z0-9:._-]{2,119}) -->")
+_KEY_PATTERN = r"[a-z0-9][a-z0-9:/._-]{2,119}"
+KEY_RE = re.compile(_KEY_PATTERN)
+KEY_MARKER_RE = re.compile(rf"<!-- friction-key: ({_KEY_PATTERN}) -->")
 
 
 def key_marker(key: str) -> str:
@@ -35,7 +37,8 @@ def key_marker(key: str) -> str:
 
 
 MAX_IDS = 20
-FINDINGS_VERSION = 2
+FINDINGS_VERSION = 3
+SUPPORTED_FINDINGS_VERSIONS = (2, FINDINGS_VERSION)
 SCORER_SOURCE = "scorer:"
 RUN_COUNTS = ("failed_runs", "total_runs")
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
@@ -111,7 +114,7 @@ def _counts_problem(counts: dict[str, float]) -> str:
 
 
 def _identity_problem(key: str, friction_class: str) -> str:
-    if not KEY_RE.match(key):
+    if KEY_RE.fullmatch(key) is None:
         return f"invalid finding key: {key!r}"
     if friction_class not in FRICTION_CLASSES:
         return f"invalid friction class: {friction_class!r}"
@@ -132,6 +135,7 @@ class FindingFields(TypedDict):
     first_seen: str
     last_seen: str
     ids: NotRequired[list[str]]
+    evidence: NotRequired[Sequence[str]]
     search_terms: NotRequired[list[str]]
     score: NotRequired[JsonObject | None]
 
@@ -152,6 +156,7 @@ class Finding:
     __slots__ = (
         "cost",
         "counts",
+        "evidence",
         "first_seen",
         "fix_detail",
         "friction_class",
@@ -184,6 +189,7 @@ class Finding:
         self.last_seen = fields["last_seen"]
         ids = fields.get("ids") or []
         self.ids = list(dict.fromkeys(scrub_home(i) for i in ids))[:MAX_IDS]
+        self.evidence = [one_line(scrub_home(line)) for line in fields.get("evidence", ())]
         terms = fields.get("search_terms") or []
         self.search_terms = [scrub_home(t) for t in terms]
         self.score = fields.get("score")
@@ -213,6 +219,7 @@ class Finding:
             "first_seen": self.first_seen,
             "last_seen": self.last_seen,
             "ids": list(self.ids),
+            "evidence": list(self.evidence),
             "search_terms": list(self.search_terms),
             "score": deepcopy(self.score),
         }
@@ -236,6 +243,7 @@ class Finding:
             first_seen=data["first_seen"],
             last_seen=data["last_seen"],
             ids=data["ids"],
+            evidence=data.get("evidence", ()),
             search_terms=data["search_terms"],
             score=data["score"],
         )
@@ -243,8 +251,8 @@ class Finding:
 
 def write_findings(path: Path, findings: list[Finding], extra: ScanMeta | None = None) -> None:
     payload = {
-        "schema_version": FINDINGS_VERSION,
         **(extra or {}),
+        "schema_version": FINDINGS_VERSION,
         "findings": [f.to_dict() for f in findings],
     }
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -260,7 +268,7 @@ def read_findings(path: Path) -> tuple[list[Finding], FindingsFile]:
         FindingsVersionError: The file has another schema version. Run ``scan`` again.
     """
     payload: FindingsFile = json.loads(path.read_text(encoding="utf-8"))
-    if payload.get("schema_version") != FINDINGS_VERSION:
+    if payload.get("schema_version") not in SUPPORTED_FINDINGS_VERSIONS:
         raise FindingsVersionError(path, payload.get("schema_version"))
     findings = [Finding.from_dict(item) for item in payload.get("findings") or []]
     return findings, payload
@@ -343,7 +351,9 @@ def _fix_detail(finding: Finding) -> str:
     return " ".join(f"{finding.source}: {finding.title}".split()).rstrip(":").strip() or "unknown"
 
 
-def issue_body(finding: Finding, window: tuple[str, str]) -> str:
+def issue_body(
+    finding: Finding, window: tuple[str, str], *, violation_id: str | None = None
+) -> str:
     """Render the issue body to friction schema v1 (the ``friction`` skill).
 
     The cost lines say ``measured`` with the finding's time span. The run rate
@@ -374,6 +384,9 @@ def issue_body(finding: Finding, window: tuple[str, str]) -> str:
         # Schema v1 needs one traceable reference. With no record id, the dedupe key is the
         # handle that finds this finding again.
         lines.append(f"- Finding key: `{finding.key}`")
+    if isinstance(violation_id, str) and re.fullmatch(r"V[0-9]{3}", violation_id):
+        lines.append(f"- Related factory violation `{violation_id}`.")
+    lines += [f"- {item}" for item in finding.evidence]
     if finding.score:
         lines += ["", "## Scorer verdict", ""]
         lines += _verdict_lines(finding.score)

@@ -4,6 +4,7 @@
       "S13",
       "S14",
       "S20",
+      "S24",
       "S5",
       "S6",
       "S9",
@@ -24,6 +25,8 @@
       "S19",
       "S2",
       "S21",
+      "S22",
+      "S23",
       "S3",
       "S4",
       "S7",
@@ -51,8 +54,8 @@
   ],
   "seed": "skill-bootstrap",
   "sel_ratio": "0.8",
-  "split_fingerprint": "b03aa87496ff7dfd68cafc9502de2289fc0337ded1d38b9c2d4c2035524656ed",
-  "corpus_sha256": "f1b33c21ac6f3cb2997a4eb025e49783c729c6c640c374da0e9eda1abee1d548",
+  "split_fingerprint": "5d652a9b38c2bb3713e7f6c390bf69562fee6b87d85cd787cb6c5d827b5e696c",
+  "corpus_sha256": "c8275d29ba2a206f1f6c083978e63649890b7371a54597bfd51948004073ffe1",
   "sel_budget": 3,
   "tasks": {
     "S1": {
@@ -95,6 +98,15 @@
       "gated": false
     },
     "S21": {
+      "gated": false
+    },
+    "S22": {
+      "gated": false
+    },
+    "S23": {
+      "gated": false
+    },
+    "S24": {
       "gated": false
     },
     "S3": {

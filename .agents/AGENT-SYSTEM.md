@@ -36,7 +36,7 @@ Task(subagent_type="analyst", prompt="Investigate API latency issues")
 
 ### Agent Count
 
-This system includes **19 specialized agents** organized into 5 categories.
+See the generated [agent catalog](../docs/agent-catalog.md) for every shipped agent. Section 2 below is hand-written and partial.
 
 ---
 

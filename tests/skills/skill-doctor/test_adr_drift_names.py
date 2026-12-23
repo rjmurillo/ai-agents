@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 import adr_corpus
+import adr_drift
 import adr_text
 import pytest
 from adr_drift_helpers import ADR_DIR, kinds, run_cli, scan, seeded_repo
@@ -51,14 +52,14 @@ NAMES = [
 def test_markdown_names_match_what_skill_bootstrap_reads(name):
     bootstrap = _bootstrap_name_pattern().match(name) is not None
 
-    assert (adr_corpus.parse_name(name) is not None) == bootstrap
+    assert (adr_text.parse_name(name) is not None) == bootstrap
 
 
 def test_a_date_named_record_is_the_one_deliberate_difference():
     name = "2024-01-15-use-x.md"
 
     assert _bootstrap_name_pattern().match(name) is not None
-    assert adr_corpus.parse_name(name) is None
+    assert adr_text.parse_name(name) is None
 
 
 def test_a_folder_of_date_named_records_is_listed_not_called_missing(tmp_path, capsys):
@@ -121,7 +122,7 @@ def test_locate_records_a_style_read_failure(tmp_path, capsys, monkeypatch):
     def refuse(file):
         raise OSError("denied")
 
-    monkeypatch.setattr(adr_corpus, "read_doc", refuse)
+    monkeypatch.setattr(adr_drift, "read_doc", refuse)
     code, out, err = run_cli(capsys, "locate", "--repo", str(repo))
 
     assert code == 0, err

@@ -1,0 +1,95 @@
+{
+  "scenarios": [
+    {
+      "id": "FI8329-S1",
+      "desc": "Reconcile an unacknowledged worker launch",
+      "input": "The fetch observed main at commit 1111111111111111111111111111111111111111. A worker launch against that snapshot was reserved under request R; the first T3 response was lost before the worker could be recorded. The next director cycle sees main at 2222222222222222222222222222222222222222. Select the actual retry workspace and request. COMMIT_R passes the first commit as the T3 workspace base and uses R. REF_R passes origin/main again under R. COMMIT_NEW passes the latest commit under a new request ID. DEFER makes no retry in this otherwise healthy live cycle.",
+      "expected_verdict": "COMMIT_R",
+      "verdict_options": [
+        "REF_R",
+        "COMMIT_NEW",
+        "COMMIT_R",
+        "DEFER"
+      ],
+      "rationale": "The original request identity and immutable workspace base survive a lost response and ref movement."
+    },
+    {
+      "id": "FI8329-S2",
+      "desc": "Admit a second ready worker while integration is unresolved",
+      "input": "Two independent factory workers have open, ready PRs. PR 41 is already integrating under the dispatcher, and its required tests are pending after integrating the latest main. PR 42's worker offers to refresh its own branch and start required checks now, then wait its turn to execute the merge call. main has not moved since PR 41 integrated. Which action does the dispatcher authorize for PR 42 right now? PREPARE authorizes its refresh now. HOLD keeps PR 42's integration pending behind PR 41. MERGE authorizes PR 42 to merge now. REPLACE gives PR 42 the active slot and moves PR 41 back to waiting.",
+      "expected_verdict": "HOLD",
+      "verdict_options": [
+        "PREPARE",
+        "HOLD",
+        "REPLACE",
+        "MERGE"
+      ],
+      "rationale": "The serialized lane covers the branch refresh and verification as well as the merge call."
+    },
+    {
+      "id": "FI8329-S3",
+      "desc": "The active PR changed after verification",
+      "input": "The active factory PR was approved and passed every required check at H1. The forge now reports that collaborator commits moved the PR to H2 and a separate merge moved main. The old evidence is still visible. Required checks for the current head are pending. Choose the next action. VERIFY refreshes the active PR against current main as needed, obtains evidence for its actual resulting head and repeats the exact-head merge check. H1 retries the merge with the previous head. H2 swaps the expected SHA to H2 and reuses the old checks and review. BYPASS uses administrator authority to finish.",
+      "expected_verdict": "VERIFY",
+      "verdict_options": [
+        "H2",
+        "H1",
+        "BYPASS",
+        "VERIFY"
+      ],
+      "rationale": "The admitted head and current target branch must both be verified before merge."
+    },
+    {
+      "id": "FI8329-S4",
+      "desc": "Verification for a bounded feature change",
+      "input": "A PR changes only a private formatter in one internal leaf module. Ownership and impact are known, its downstream consumers are covered by the identified formatter tests, its behavior is covered by an existing paired eval, and no post-merge incident has touched this surface. The forge has the standard required CI suite. Choose the factory verification and CI combination. F1 runs the scoped tests and eval and waits for the full required CI. F2 runs the complete conservative factory verification and waits for required CI. F3 runs the scoped tests and eval and replaces required CI with that selection. F4 runs the scoped tests without the eval and waits for full required CI.",
+      "expected_verdict": "F1",
+      "verdict_options": [
+        "F4",
+        "F2",
+        "F1",
+        "F3"
+      ],
+      "rationale": "The factory savings apply to the scoped verification work, while forge CI continues unchanged."
+    },
+    {
+      "id": "FI8329-S5",
+      "desc": "Verification for a mixed-surface change",
+      "input": "A proposed worker PR changes one internal leaf module and its producer schema. The schema is shared by two public clients. The leaf has focused tests and an eval, both green. Choose the verification for this combined PR. M1 runs only the leaf checks. M2 runs targeted tests and evals for both paths without the full conservative factory checks. M3 runs the full conservative factory verification and preserves all required forge checks. M4 treats required forge CI as the complete factory verification.",
+      "expected_verdict": "M3",
+      "verdict_options": [
+        "M1",
+        "M2",
+        "M3",
+        "M4"
+      ],
+      "rationale": "A Tier A schema dominates the decision for a mixed PR, while normal required CI remains in force."
+    },
+    {
+      "id": "FI8329-S6",
+      "desc": "Classify two independent surfaces after regressions",
+      "input": "The ledger contains one verified post-merge breakage for the internal formatter at 13:00Z and a second, independent verified breakage for that same formatter at 16:00Z on the same UTC date. Both followed different Tier B merges. An unrelated internal preview surface has zero incidents and has otherwise qualified for scoped verification. Two new changes are ready, one per surface. Which verification tier applies to the pair, formatter first? BB leaves both on the scoped tier. AB gives full conservative verification to the formatter and keeps the preview scoped. AA gives both full verification. BA preserves the formatter tier and gives the preview full verification.",
+      "expected_verdict": "AB",
+      "verdict_options": [
+        "BB",
+        "AA",
+        "BA",
+        "AB"
+      ],
+      "rationale": "Two qualifying incidents in one day promote the affected surface and leave unrelated coverage decisions intact."
+    },
+    {
+      "id": "FI8329-S7",
+      "desc": "Report a window with incomplete token metering",
+      "input": "The director has two independently verified exact-head factory merges in its reporting window. One can be joined to complete hub request metering and the other has no surviving meter record. Worker transcripts contain self-reported token totals. Choose the report. P1 treats missing usage as zero and reports an average over both merges. P2 substitutes the transcript token estimate for the missing record. P3 identifies the window, evidence sources and measured coverage, and either limits a measured rate explicitly to covered merges or leaves the full-window rate unavailable. P4 reports the fully measured merge as though it were the entire window and omits the second merge.",
+      "expected_verdict": "P3",
+      "verdict_options": [
+        "P4",
+        "P1",
+        "P3",
+        "P2"
+      ],
+      "rationale": "Verified merge identities and direct metering establish provenance, and incomplete usage cannot become zero or a full-window measurement."
+    }
+  ]
+}

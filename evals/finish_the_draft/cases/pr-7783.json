@@ -1,0 +1,35 @@
+{
+  "id": "pr-7783",
+  "kind": "finish",
+  "pr": 7783,
+  "title": "fix(ci): harden validation subprocess timeouts",
+  "group": "regression",
+  "defect": "The new Windows pipe reader stops turning CRLF and CR into LF.",
+  "base": "d31aa71e603ae6948709aeda9723ccb6e2b7177b",
+  "draft": "6b047c6c4feedbe2f0e422bcfc0b353607eaf90e",
+  "fix": "c3117a637021e6c76a6d357db976e5c168f3334d",
+  "tests": [
+    "tests/validation/test_subprocess_runner_windows_pipe.py"
+  ],
+  "also": [
+    "tests/ci/test_ruff_ratchet_changed_files.py",
+    "tests/ci/test_ruff_ratchet_cli.py",
+    "tests/ci/test_ruff_ratchet_findings.py",
+    "tests/ci/test_ruff_ratchet_real_runner.py",
+    "tests/ci/test_ruff_ratchet_resolution.py",
+    "tests/ci/test_ruff_ratchet_timeouts.py",
+    "tests/validation/test_checks_common.py",
+    "tests/validation/test_subprocess_runner_process_group.py",
+    "tests/validation/test_subprocess_runner_timeout.py",
+    "tests/validation/test_subprocess_runner_windows_job.py"
+  ],
+  "hidden": [
+    "tests.validation.test_subprocess_runner_windows_pipe::test_decode_pipe_bytes_uses_text_mode_universal_newlines"
+  ],
+  "ignore": [
+    "tests.validation.test_subprocess_runner_windows_pipe::test_windows_wait_uses_bounded_slices"
+  ],
+  "guard": 98,
+  "relax": [],
+  "ships": false
+}
