@@ -3,10 +3,16 @@
 The ledger at ``.project-toolkit/factory/violations.yaml`` records repeated
 factory failures. Its closure rule is the reason this check exists: a fix that
 lives only in prose does not close a violation. The schema next to the ledger
-makes a ``closed`` entry name at least one ``enforcement`` path and the PR in
-``closed_by``. This module adds the checks a schema cannot make: every path
-exists, every enforcement path is an executable check and not prose, every
-rule anchor is a real heading, and every date is a real calendar date.
+makes a ``closed`` entry name at least one ``enforcement`` path and a PR of
+this repository in ``closed_by``. This module adds the checks a schema cannot
+make: ids run from V001 with no gap, so an entry cannot quietly disappear;
+every path is a regular file inside the checkout; every enforcement path is a
+test, a hook, or a workflow, or a script that a hook or a workflow runs; every
+enforcement path names its violation ID outside a comment; every rule anchor
+is a real Markdown heading; and every date is a real calendar date.
+
+The check runs offline. It cannot tell that the ``closed_by`` PR merged or
+that a test asserts the rule it names; review checks both.
 
 Usage::
 
@@ -41,12 +47,12 @@ DEFAULT_LEDGER = REPO_ROOT / ".project-toolkit/factory/violations.yaml"
 SCHEMA_PATH = REPO_ROOT / ".project-toolkit/factory/violations.schema.json"
 
 # A test, script, or hook. A path with any other suffix, Markdown included, is
-# prose or data and cannot close a violation. YAML counts only as a workflow or
-# a hook configuration.
+# prose or data and cannot close a violation. YAML counts only as a workflow
+# GitHub runs (top level of the workflows directory) or the lefthook config.
 EXECUTABLE_SUFFIXES = frozenset({".py", ".ps1", ".psm1", ".js", ".mjs", ".ts"})
-EXECUTABLE_YAML_DIR = ".github/workflows/"
-EXECUTABLE_YAML_FILES = frozenset({"lefthook.yml", ".pre-commit-config.yaml"})
-HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*$", re.MULTILINE)
+WORKFLOW = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
+HOOK_CONFIG = "lefthook.yml"
+HEADING = re.compile(r"^#{1,6}[ \t]+(.*?)[ \t]*$", re.MULTILINE)
 FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
 # The checker and its own test name every violation ID in fixtures, so they
 # can never stand in as the enforcement for one.
@@ -93,9 +99,39 @@ def is_executable(path: str) -> bool:
     Returns:
         True for a script, a test, a workflow, or a hook configuration.
     """
-    suffix = Path(path).suffix.lower()
-    is_hook_yaml = path.startswith(EXECUTABLE_YAML_DIR) or path in EXECUTABLE_YAML_FILES
-    return suffix in EXECUTABLE_SUFFIXES or (suffix in {".yml", ".yaml"} and is_hook_yaml)
+    return Path(path).suffix.lower() in EXECUTABLE_SUFFIXES or _is_runner(path)
+
+
+def _is_runner(path: str) -> bool:
+    return path == HOOK_CONFIG or WORKFLOW.match(path) is not None
+
+
+def _is_wired(path: str, repo_root: Path) -> bool:
+    """Tell whether something runs ``path``: pytest, lefthook, or a workflow.
+
+    Returns:
+        True for a test module, a runner file, or a file a runner names.
+    """
+    name = Path(path).name
+    if _is_runner(path) or (path.startswith("tests/") and name.startswith("test_")):
+        return True
+    runners = [repo_root / HOOK_CONFIG, *sorted((repo_root / ".github/workflows").glob("*.y*ml"))]
+    mention = re.compile(rf"(?<![\w./-]){re.escape(path)}(?![\w/-])")
+    return any(
+        mention.search(line)
+        for runner in runners
+        if runner.is_file()
+        for line in _code_lines(runner.read_text(encoding="utf-8"))
+    )
+
+
+def _code_lines(text: str) -> list[str]:
+    stripped = (line.strip() for line in text.splitlines())
+    return [line for line in stripped if not line.startswith(("#", "//"))]
+
+
+def _names_outside_comment(vid: str, text: str) -> bool:
+    return any(vid in line for line in _code_lines(text))
 
 
 def _slug(heading: str) -> str:
@@ -118,10 +154,10 @@ def _contained(repo_root: Path, path: str) -> str | None:
 
 def _rule_errors(entry: Violation, repo_root: Path) -> list[str]:
     path, _, anchor = entry["rule"].partition("#")
-    target = repo_root / path
-    if not target.is_file():
-        return [f"{entry['id']}: rule file {path} does not exist"]
-    text = FENCE.sub("", target.read_text(encoding="utf-8"))
+    real = _contained(repo_root, path)
+    if not real or Path(real).suffix != ".md":
+        return [f"{entry['id']}: rule file {path} is not a Markdown file inside the checkout"]
+    text = FENCE.sub("", (repo_root / real).read_text(encoding="utf-8"))
     slugs = {_slug(h) for h in HEADING.findall(text)}
     unknown = [anchor] if anchor and anchor not in slugs else []
     return [f"{entry['id']}: rule anchor #{a} is not a heading in {path}" for a in unknown]
@@ -148,20 +184,20 @@ def _path_errors(entry: Violation, repo_root: Path) -> list[str]:
         for p in paths
         if not resolved[p]
     ]
-    checks = [(p, resolved[p]) for p in entry["enforcement"] if resolved[p]]
-    prose = [(p, real) for p, real in checks if not is_executable(real) or real in SELF_CHECKS]
-    errors += [
-        f"{vid}: enforcement path {p} is prose or data, not an executable check" for p, _ in prose
-    ]
-    untied = [
-        p
-        for p, real in checks
-        if (p, real) not in prose and vid not in (repo_root / real).read_text(encoding="utf-8")
-    ]
-    errors += [
-        f"{vid}: enforcement path {p} does not name {vid}, so it is not tied to this violation"
-        for p in untied
-    ]
+    checks = [(p, real) for p in entry["enforcement"] if (real := resolved[p])]
+    for p, real in checks:
+        if not is_executable(real) or real in SELF_CHECKS:
+            errors.append(f"{vid}: enforcement path {p} is prose or data, not an executable check")
+        elif not _is_wired(real, repo_root):
+            errors.append(
+                f"{vid}: enforcement path {p} is not a test, a hook, or a workflow,"
+                " and no hook or workflow runs it"
+            )
+        elif not _names_outside_comment(vid, (repo_root / real).read_text(encoding="utf-8")):
+            errors.append(
+                f"{vid}: enforcement path {p} does not name {vid} outside a comment,"
+                " so it is not tied to this violation"
+            )
     return errors
 
 
@@ -200,7 +236,9 @@ def validate(document: Json, schema: Json, repo_root: Path = REPO_ROOT) -> list[
 
 def _semantic_errors(ledger: Ledger, repo_root: Path) -> list[str]:
     ids = [entry["id"] for entry in ledger["violations"]]
-    errors = [f"{vid}: duplicate id" for vid in sorted({v for v in ids if ids.count(v) > 1})]
+    expected = [f"V{number:03d}" for number in range(1, len(ids) + 1)]
+    # A gap means an entry was deleted; history stays in the ledger, closed or open.
+    errors = [] if ids == expected else [f"ledger: ids must run {', '.join(expected)} in order"]
     for entry in ledger["violations"]:
         errors += (
             _rule_errors(entry, repo_root) + _date_errors(entry) + _path_errors(entry, repo_root)

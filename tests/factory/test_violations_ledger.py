@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -15,20 +15,35 @@ if TYPE_CHECKING:
     from scripts.factory.loop_core import Json, JsonObject
 
 SCHEMA: Json = ledger_mod.load(ledger_mod.SCHEMA_PATH)
-PR = "https://github.com/o/r/pull/7"
+PR = "https://github.com/rjmurillo/ai-agents/pull/7"
+HOOKS = "pre-push:\n  commands:\n    gate:\n      run: python check.py V001 && python untied.py\n"
+FILES = {
+    "rules.md": "# Rules\n\n## Lights-out escalation\n",
+    "check.py": "RULE = 'V001'\n",
+    "untied.py": "print('ok')\n",
+    "comment.py": "# Enforces V001.\nprint('ok')\n",
+    "loose.py": "RULE = 'V001'\n",
+    "notes.md": "prose\n",
+    "data.yaml": "a: 1\n",
+    "lefthook.yml": HOOKS.replace("untied.py", "untied.py && python comment.py"),
+    ".github/workflows/gate.yml": "name: V001 gate\non: push\n",
+    ".github/workflows/nested/inner.yml": "name: V001 inner\n",
+    "tests/test_gate.py": "def test_gate():\n    assert 'V001'\n",
+}
 
 
 def _repo(tmp_path: Path) -> Path:
-    (tmp_path / "rules.md").write_text("# Rules\n\n## Lights-out escalation\n", encoding="utf-8")
-    (tmp_path / "check.py").write_text("# Enforces V001.\nprint('ok')\n", encoding="utf-8")
-    (tmp_path / "untied.py").write_text("print('ok')\n", encoding="utf-8")
-    (tmp_path / "link.py").symlink_to(tmp_path / "notes.md")
-    (tmp_path / ".pre-commit-config.yaml").write_text("# V001\nrepos: []\n", encoding="utf-8")
-    (tmp_path / "notes.md").write_text("prose\n", encoding="utf-8")
-    (tmp_path / ".github/workflows").mkdir(parents=True)
-    (tmp_path / ".github/workflows/gate.yml").write_text("# V001\non: push\n", encoding="utf-8")
-    (tmp_path / "data.yaml").write_text("a: 1\n", encoding="utf-8")
+    for name, text in FILES.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
     return tmp_path
+
+
+def _symlink(link: Path, target: Path) -> None:
+    try:
+        link.symlink_to(target)
+    except OSError as error:
+        pytest.skip(f"symlinks are unavailable here: {error}")
 
 
 def _occurrence(**changes: Json) -> JsonObject:
@@ -85,7 +100,7 @@ def test_open_entry_with_prose_fix_is_valid(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "enforcement", ["check.py", ".github/workflows/gate.yml", ".pre-commit-config.yaml"]
+    "enforcement", ["check.py", ".github/workflows/gate.yml", "lefthook.yml", "tests/test_gate.py"]
 )
 def test_closed_entry_with_executable_check_is_valid(tmp_path: Path, enforcement: str) -> None:
     check_equal(_errors(tmp_path, _closed([enforcement])), [], "errors")
@@ -106,7 +121,15 @@ def test_prose_or_data_path_is_not_enforcement(tmp_path: Path, prose: str) -> No
     )
 
 
-@pytest.mark.parametrize("closed_by", ["", "PR 7", "https://github.com/o/r/issues/7"])
+@pytest.mark.parametrize(
+    "closed_by",
+    [
+        "",
+        "PR 7",
+        "https://github.com/rjmurillo/ai-agents/issues/7",
+        "https://github.com/o/r/pull/7",
+    ],
+)
 def test_closed_entry_needs_pr_url(tmp_path: Path, closed_by: str) -> None:
     errors = _errors(tmp_path, _closed(["check.py"], closed_by))
     check_true("closed_by must be a PR URL", holds=_reports(errors, "closed_by"))
@@ -142,16 +165,77 @@ def test_traversal_paths_are_refused_by_the_schema(tmp_path: Path, path: str) ->
 
 
 def test_symlink_to_prose_is_refused(tmp_path: Path) -> None:
-    errors = _errors(tmp_path, _closed(["link.py"]))
+    repo = _repo(tmp_path)
+    _symlink(repo / "link.py", repo / "notes.md")
+    errors = ledger_mod.validate(_ledger(_closed(["link.py"])), SCHEMA, repo)
     check_equal(errors, ["V001: path link.py is not a regular file inside the checkout"], "errors")
 
 
-def test_check_must_name_the_violation(tmp_path: Path) -> None:
-    errors = _errors(tmp_path, _closed(["untied.py"]))
+@pytest.mark.parametrize("path", ["untied.py", "comment.py"])
+def test_check_must_name_the_violation_outside_a_comment(tmp_path: Path, path: str) -> None:
+    errors = _errors(tmp_path, _closed([path]))
     expected = (
-        "V001: enforcement path untied.py does not name V001, so it is not tied to this violation"
+        f"V001: enforcement path {path} does not name V001 outside a comment,"
+        " so it is not tied to this violation"
     )
     check_equal(errors, [expected], "errors")
+
+
+@pytest.mark.parametrize(
+    ("path", "needle"),
+    [
+        ("loose.py", "no hook or workflow runs it"),
+        ("comment_wired.py", "no hook or workflow runs it"),
+        (".github/workflows/nested/inner.yml", "is prose or data"),
+    ],
+)
+def test_check_nothing_runs_cannot_close(tmp_path: Path, path: str, needle: str) -> None:
+    repo = _repo(tmp_path)
+    (repo / "comment_wired.py").write_text("RULE = 'V001'\n", encoding="utf-8")
+    (repo / "lefthook.yml").write_text(
+        HOOKS + "      # python comment_wired.py\n", encoding="utf-8"
+    )
+    errors = ledger_mod.validate(_ledger(_closed([path])), SCHEMA, repo)
+    check_true(f"{path} is refused", holds=_reports(errors, needle))
+
+
+def test_script_a_hook_mentions_only_in_a_longer_path_is_not_wired(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    (repo / "lefthook.yml").write_text("run: python tools/check.py V001\n", encoding="utf-8")
+    errors = ledger_mod.validate(_ledger(_closed(["check.py"])), SCHEMA, repo)
+    check_true("check.py is not wired", holds=_reports(errors, "no hook or workflow runs it"))
+
+
+def test_rule_file_must_be_contained_markdown(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _symlink(repo / "linked.md", repo / "rules.md")
+    for rule in ("linked.md#rules", "check.py"):
+        errors = ledger_mod.validate(_ledger(_entry(rule=rule)), SCHEMA, repo)
+        check_true(f"{rule} is refused", holds=_reports(errors, "is not a Markdown file"))
+
+
+def test_bare_hash_line_does_not_make_the_next_line_a_heading(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    (repo / "rules.md").write_text("#\nLights-out escalation\n", encoding="utf-8")
+    errors = ledger_mod.validate(_ledger(_entry()), SCHEMA, repo)
+    check_true("anchor is refused", holds=_reports(errors, "is not a heading"))
+
+
+def test_reopened_entry_keeps_the_failed_closure_in_refs(tmp_path: Path) -> None:
+    occurrences: list[Json] = [_occurrence(), _occurrence(refs=[PR])]
+    check_equal(_errors(tmp_path, _entry(occurrences=occurrences)), [], "errors")
+
+
+@pytest.mark.parametrize("ids", [["V002"], ["V001", "V003"], ["V002", "V001"]])
+def test_ids_must_run_from_v001_with_no_gap(tmp_path: Path, ids: list[str]) -> None:
+    errors = _errors(tmp_path, *(_entry(id=vid) for vid in ids))
+    check_true(f"{ids} is refused", holds=_reports(errors, "ids must run"))
+
+
+def test_checked_in_ledger_keeps_every_recorded_id() -> None:
+    document = ledger_mod.load(ledger_mod.DEFAULT_LEDGER)
+    ids = {entry["id"] for entry in cast("ledger_mod.Ledger", document)["violations"]}
+    check_true("V001 to V003 stay recorded", holds={"V001", "V002", "V003"} <= ids)
 
 
 def test_ledger_checker_cannot_enforce_itself() -> None:
@@ -187,7 +271,7 @@ def test_unreadable_rule_file_exits_config(
 @pytest.mark.parametrize(
     ("rule", "needle"),
     [
-        ("missing.md", "rule file missing.md does not exist"),
+        ("missing.md", "rule file missing.md is not a Markdown file inside the checkout"),
         ("rules.md#no-such-heading", "is not a heading"),
         ("", "does not match"),
     ],
@@ -230,7 +314,8 @@ def test_bad_entry_fields_are_refused(tmp_path: Path, changes: JsonObject, needl
 
 
 def test_duplicate_id_is_refused(tmp_path: Path) -> None:
-    check_equal(_errors(tmp_path, _entry(), _entry()), ["V001: duplicate id"], "errors")
+    errors = _errors(tmp_path, _entry(), _entry())
+    check_equal(errors, ["ledger: ids must run V001, V002 in order"], "errors")
 
 
 @pytest.mark.parametrize(
@@ -239,6 +324,7 @@ def test_duplicate_id_is_refused(tmp_path: Path) -> None:
         ([], "is not of type 'object'"),
         ({"schema": "x", "violations": []}, "was expected"),
         ({"schema": "factory-violations/v1"}, "'violations' is a required property"),
+        ({"schema": "factory-violations/v1", "violations": []}, "should be non-empty"),
     ],
 )
 def test_bad_top_level_is_refused(document: Json, needle: str) -> None:
@@ -252,6 +338,8 @@ def test_bad_top_level_is_refused(document: Json, needle: str) -> None:
         ("scripts/x.ps1", True),
         ("lefthook.yml", True),
         (".github/workflows/x.yml", True),
+        (".github/workflows/sub/x.yml", False),
+        (".pre-commit-config.yaml", False),
         ("config/x.yaml", False),
         ("docs/x.md", False),
         ("data.json", False),

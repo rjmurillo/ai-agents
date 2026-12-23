@@ -8,14 +8,20 @@
 #
 # Closure rule: a fix that lives only in prose does not close a violation.
 # An entry can move to `closed` only when `enforcement` names at least one
-# executable check in this repository (a test, a script, a workflow, or a
-# hook), with no Markdown or other prose file in that list, and
-# `closed_by` names the PR that added it. `violations.schema.json` and
-# `scripts/factory/violations_ledger.py` check these rules, and
-# `tests/factory/test_violations_ledger.py` runs that check on this file in CI.
+# executable check in this repository (a test, a workflow, the lefthook
+# config, or a script that a workflow or lefthook runs), each check names the
+# violation ID outside a comment, no Markdown or other prose file is in that
+# list, and `closed_by` names the PR of this repository that added it.
+# `violations.schema.json` and `scripts/factory/violations_ledger.py` check
+# these rules, and `tests/factory/test_violations_ledger.py` runs that check
+# on this file in CI. The check runs offline: review confirms that the
+# `closed_by` PR merged and that the check asserts the rule.
 #
-# A recurrence after closure reopens the entry: append the occurrence and set
-# `status` back to `open`.
+# Entries are never deleted. Ids run from V001 with no gap.
+#
+# A recurrence after closure reopens the entry: append the occurrence with
+# the `closed_by` PR in its `refs`, remove `closed_by`, and set `status` back
+# to `open`.
 schema: factory-violations/v1
 violations:
   - id: V001
