@@ -92,7 +92,7 @@ python3 -I evals/skill-description-routing/triage_eval.py --tree <other-checkout
 
 It prints the count of each action, how often the expected skill is the first recommended skill (`expected_first`) or any recommended skill (`expected_any`), how many CLARIFY answers came from the trigger sections (`trigger_clarify`) and how many of those list the expected skill first, and the indexed skill count. `CREATE_NEW` on `queries.json` should stay low. `CREATE_NEW` on `triage_negatives.json` should stay high, and `trigger_clarify` there should stay 0: those requests name topics no skill covers, so a change that only stops creating skills fails there.
 
-`triage_negatives.json` holds three kinds of request. `negative-product` (30) names products no skill mentions. `negative-plain` (20) uses common words and helped pick the three-term rule in `trigger_covering_skills`. `negative-plain-heldout` (20) was written before that choice and never tuned against.
+`triage_negatives.json` holds three kinds of request. `negative-product` (30) names products no skill mentions. `negative-plain` (20) uses common words and helped pick the three-term rule in `trigger_covering_skills`. `negative-plain-heldout` (20) was written in the same session, before that choice, and was not used to tune it. Git history cannot show that order: all 40 plain rows landed in one commit.
 
 ## Description visibility observer
 

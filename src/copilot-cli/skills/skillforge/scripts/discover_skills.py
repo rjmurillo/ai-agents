@@ -442,8 +442,10 @@ def extract_trigger_text(content: str) -> str:
 
     A section starts at a level 2 or 3 heading whose title is in
     TRIGGER_SECTION_TITLES and runs to the next heading at the same or a higher
-    level, level 1 included. A "#" line inside a fenced code block is text, not
-    a heading. The result is cut at TRIGGER_TEXT_LIMIT characters.
+    level, level 1 included. Fenced code blocks are left out, markers and
+    contents both: a sample command such as `src/services/auth.py` is not a
+    topic the skill covers, and a "#" line inside a fence is not a heading. The
+    result is cut at TRIGGER_TEXT_LIMIT characters.
     """
     parts: list[str] = []
     section_level = 0
@@ -456,7 +458,10 @@ def extract_trigger_text(content: str) -> str:
                 fence = marker
             elif marker == fence:
                 fence = ""
-        heading = None if fence or fence_match else _heading(line)
+            continue
+        if fence:
+            continue
+        heading = _heading(line)
         if heading is not None:
             level, title = heading
             if section_level and level <= section_level:

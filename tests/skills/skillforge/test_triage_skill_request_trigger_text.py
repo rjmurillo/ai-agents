@@ -25,7 +25,7 @@ PINNED_QUERY_IDS = [
     "cva-analysis:close",
     "destructive-change-safety:close",
     "git-advanced-workflows:paraphrase",
-    "merge-resolver:paraphrase",
+    "decision-critic:paraphrase",
     "observability:paraphrase",
     "panning-for-gold:paraphrase",
 ]
@@ -73,7 +73,16 @@ def test_extract_trigger_text_reads_a_heading_inside_a_fence_as_text() -> None:
 
     text = discover_skills.extract_trigger_text(content)
 
-    assert "use when rotating keys" in text
+    assert text == "use when rotating keys"
+
+
+def test_extract_trigger_text_leaves_out_fenced_sample_commands() -> None:
+    content = (
+        "## Quick Start\n\nScore one file.\n\n```bash\n"
+        "python3 score.py src/services/auth.py\n```\n\nRead the report.\n"
+    )
+
+    assert discover_skills.extract_trigger_text(content) == "Score one file. Read the report."
 
 
 def test_extract_trigger_text_ignores_a_trigger_title_inside_a_fence() -> None:
@@ -178,6 +187,12 @@ def test_a_short_query_needs_every_term_explained() -> None:
     assert [m["name"] for m in triage.trigger_covering_skills("leaked tokens", skills)] == [
         "secret-hygiene"
     ]
+
+
+def test_a_short_query_with_one_unexplained_term_is_not_covered() -> None:
+    skills = _fixture_skills()
+
+    assert triage.trigger_covering_skills("leaked saffron", skills) == []
 
 
 def test_equal_shares_sort_by_name() -> None:

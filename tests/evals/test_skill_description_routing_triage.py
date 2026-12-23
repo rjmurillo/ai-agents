@@ -79,9 +79,11 @@ def test_main_runs_on_this_checkout_and_writes_rows(
                 },
                 {
                     "id": "pos",
-                    "skill": "merge-resolver",
-                    "query": "My rebase stopped with conflict markers in session logs and a "
-                    "config file; fix them based on what each side was trying to do.",
+                    "skill": "domain-design",
+                    "query": (
+                        "Design the schema for subscriptions around the business behaviors, "
+                        "not plain CRUD; should cancellation be an explicit operation with history?"
+                    ),
                 },
             ]
         ),
@@ -97,7 +99,7 @@ def test_main_runs_on_this_checkout_and_writes_rows(
     rows = [json.loads(line) for line in rows_path.read_text(encoding="utf-8").splitlines()]
     assert [r["id"] for r in rows] == ["neg", "pos"]
     assert rows[0]["action"] == "CREATE_NEW"
-    assert rows[1]["recommended"][:1] == ["merge-resolver"]
+    assert rows[1]["recommended"][:1] == ["domain-design"]
     assert os.environ.get("HOME") == home_before
     assert rows[1]["trigger_path"] is True
 

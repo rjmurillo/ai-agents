@@ -1,0 +1,51 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/skillforge-create-new-frequency",
+  "completes": "20261223T003411Z-fix-skillforge-create-new-frequency-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 2,
+    "sol_only": 1
+  },
+  "critic_sha256": "4219ac50786551b2f3b71c8e5a4e4cb9c0b9345c4a440a144583d0bbd99856d9",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "Triage computes trigger coverage even when the decision cannot use it",
+        "file": "src/claude/skills/skillforge/scripts/triage_skill_request.py",
+        "fix": "Run trigger coverage only when a task request, skill question, or unclear input would otherwise return `CREATE_NEW`.",
+        "id": "S2",
+        "line": 1422,
+        "repro": "Spy on `trigger_covering_skills` and triage `create a skill for saffron nebula harpsichord`. The scorer runs for `explicit_create`",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "Fenced code enters `trigger_text` and can make a sample command look like skill coverage",
+      "file": "src/claude/skills/skillforge/scripts/discover_skills.py",
+      "fix": "Skip fence markers and contents during extraction, and assert that prose after a fence is retained.",
+      "id": "S1",
+      "line": 467,
+      "outcome": "open",
+      "repro": "Build the repository skill index and triage `src services auth`. It returns `CLARIFY` for `code-qualities-assessment` with a share of 1.0 from the fenced `src/services/auth.py` example. Excluding fenced blocks yields `CREATE_NEW`",
+      "severity": "blocker",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "46fd373462f0727861165d8b05dc5529d5658ac6",
+  "key": "fix/skillforge-create-new-frequency",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-23T00:36:26Z",
+  "verdict": "CHANGES"
+}
