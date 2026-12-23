@@ -291,9 +291,8 @@ def file_findings(
     finding whose search terms hit other open issues is held as a possible
     duplicate until the runner names it in ``duplicates`` or ``file_anyway``.
 
-    Every body is checked against friction schema v1 before the first issue is
-    created. When one fails, no issue is created and ``filing.json`` records an
-    incomplete plan.
+    Check every body against friction schema v1 before creating issues. On a
+    validation failure, ``filing.json`` records an incomplete plan.
 
     Returns:
         The filing plan, also written to ``filing.json``.
@@ -301,6 +300,7 @@ def file_findings(
     Raises:
         CycleError: GitHub cannot be read or written.
         FilingGateError: A body breaks friction schema v1. ``main`` exits 1.
+        ReviewError: An existing settlement issue needs its evidence or metadata updated.
     """
     filer = Filer(gh, config, run_dir, options)
     filing_path = run_dir / "filing.json"

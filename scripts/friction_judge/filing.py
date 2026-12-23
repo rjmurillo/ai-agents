@@ -136,9 +136,9 @@ class Filer:
     def run(self) -> None:
         """Decide each finding, gate every body to be filed, then create the issues.
 
-        ``refuse_duplicate_keys`` raises ``FilingGateError`` first, when two findings
-        share a key. ``gate`` raises it when a body breaks friction schema v1. No
-        issue is created in either case.
+        A duplicate key or invalid body raises ``FilingGateError`` before issue creation.
+        An existing settlement issue that needs updated evidence or metadata is reported
+        as a ``ReviewError`` after the other findings are processed.
         """
         refuse_duplicate_keys(f.key for f in self.found)
         if not self.options["dry_run"]:
@@ -155,10 +155,13 @@ class Filer:
         gate(bodies)
         for finding in to_file:
             self._file_or_record(finding, bodies[finding.key])
-        if self.lookup_errors:
-            raise self.lookup_errors[0]
-        if self.evidence_errors:
-            raise settlements.ReviewError(" | ".join(self.evidence_errors))
+        if self.lookup_errors or self.evidence_errors:
+            error = (
+                self.lookup_errors[0]
+                if self.lookup_errors
+                else settlements.ReviewError(" | ".join(self.evidence_errors))
+            )
+            raise error
         recorded = {
             f.key: settlements.evidence_fingerprint(f)
             for f in self.found
@@ -224,9 +227,12 @@ class Filer:
     def _trusted_filer(self, candidate: str, current: str) -> bool:
         if not candidate or candidate in {current, self.config["repo"]["owner"]}:
             return bool(candidate)
-        if candidate not in self.archived_authors:
-            self.archived_authors[candidate] = self._has_ledger_archive(candidate)
-        return self.archived_authors[candidate]
+        try:
+            return self.archived_authors[candidate]
+        except KeyError:
+            archived = self._has_ledger_archive(candidate)
+            self.archived_authors[candidate] = archived
+            return archived
 
     def _has_ledger_archive(self, author: str) -> bool:
         ledger = self.config["ledger"]

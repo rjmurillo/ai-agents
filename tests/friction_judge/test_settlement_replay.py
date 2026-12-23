@@ -52,7 +52,7 @@ class SettlementGitHub(FakeGitHub):
         self, *, label: str | None = None, search: str | None = None, state: str = "open"
     ) -> list[IssueRow]:
         ledger_label = CONFIG["ledger"]["label"]
-        if state == "closed" and (label == ledger_label or search and "author:" in search):
+        if state == "closed" and (label == ledger_label or (search and "author:" in search)):
             # Simulate an older archive outside the unfiltered result window.
             if not search:
                 return []
