@@ -10,9 +10,10 @@ such as ``fixture`` imported under another name, test methods inherited
 from a base class, the unittest ``runTest`` fallback, bases defined outside
 the module, ``__test__`` set from a name, set on a base from outside its
 body, switched back on from outside a class body that switched it off, or
-looked up through a diamond of bases, a ``parametrize`` whose cases are all
-empty, and an ``xfail`` with a condition, which the check refuses even when
-the condition is false.
+looked up through a diamond of bases, a ``pytestmark`` changed by
+``insert``, slice assignment, or a conditional value, a ``parametrize``
+whose cases are all empty, and an ``xfail`` with a condition, which the
+check refuses even when the condition is false.
 """
 
 from __future__ import annotations
@@ -172,7 +173,8 @@ def _skipped(marks: list[ast.expr]) -> bool:
 
 def _marks(body: list[ast.stmt]) -> list[ast.expr]:
     # The marks the last ``pytestmark`` a module or class body sets holds. A
-    # value that reads ``pytestmark`` builds on the earlier marks and keeps them.
+    # value that reads ``pytestmark``, ``+=``, ``append``, and ``extend`` build
+    # on the earlier marks and keep them.
     marks: list[ast.expr] = []
     for stmt in body:
         match stmt:
@@ -181,12 +183,28 @@ def _marks(body: list[ast.stmt]) -> list[ast.expr]:
                 | ast.AnnAssign(target=ast.Name(id="pytestmark"), value=value)
             ) if value is not None:
                 kept = marks if _reads_pytestmark(value) else []
-                match value:
-                    case ast.List(elts=elts) | ast.Tuple(elts=elts):
-                        marks = [*kept, *elts]
-                    case _:
-                        marks = [*kept, value]
+                marks = [*kept, *_mark_items(value)]
+            case ast.AugAssign(target=ast.Name(id="pytestmark"), value=value):
+                marks = [*marks, *_mark_items(value)]
+            case ast.Expr(
+                value=ast.Call(
+                    func=ast.Attribute(value=ast.Name(id="pytestmark"), attr="append" | "extend"),
+                    args=args,
+                )
+            ):
+                marks = [*marks, *(item for arg in args for item in _mark_items(arg))]
     return marks
+
+
+def _mark_items(value: ast.expr) -> list[ast.expr]:
+    # The marks a ``pytestmark`` value holds: list and tuple items, both sides
+    # of a ``+``, or the value itself.
+    match value:
+        case ast.List(elts=elts) | ast.Tuple(elts=elts):
+            return [item for elt in elts for item in _mark_items(elt)]
+        case ast.BinOp(left=left, op=ast.Add(), right=right):
+            return [*_mark_items(left), *_mark_items(right)]
+    return [value]
 
 
 def _class_marks(
