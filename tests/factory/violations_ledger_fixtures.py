@@ -105,6 +105,18 @@ FILES: dict[str, str] = {
         "class Middle(Base):\n    pass\n\n\n"
         "class TestGate(Middle):\n    def test_v001(self):\n        pass\n"
     ),
+    "tests/test_off_function.py": "def test_v001():\n    pass\n\n\ntest_v001.__test__ = False\n",
+    "tests/test_off_method.py": (
+        "class TestGate:\n    def test_v001(self):\n        pass\n\n"
+        "    test_v001.__test__ = False\n"
+    ),
+    "tests/test_on_function.py": (
+        "def test_v001():\n    pass\n\n\ntest_v001.__test__ = False\ntest_v001.__test__ = True\n"
+    ),
+    "tests/test_skip_then_clear.py": (
+        "import pytest\n\npytestmark = pytest.mark.skip\npytestmark = []\n\n\n"
+        "def test_v001():\n    pass\n"
+    ),
     "tests/test_skipif.py": (
         "import sys\n\nimport pytest\n\n\n@pytest.mark.skipif(sys.platform == 'x', reason='y')\n"
         "def test_v001():\n    pass\n"

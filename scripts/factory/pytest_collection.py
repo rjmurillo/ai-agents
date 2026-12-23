@@ -7,8 +7,9 @@ module. It checks the module as a whole, so a skipped test that names the ID
 still ties when another test in the module runs. Known limits, all left to
 review: a skip called at import time, conftest hooks, marks and decorators
 such as ``fixture`` imported under another name, ``pytestmark`` and test
-methods inherited from a base class, bases defined outside the module, and
-``__test__`` lookup through a diamond of bases.
+methods inherited from a base class, the unittest ``runTest`` fallback,
+bases defined outside the module, ``__test__`` set from a name or looked up
+through a diamond of bases, and a ``parametrize`` whose cases are all empty.
 """
 
 from __future__ import annotations
@@ -37,8 +38,8 @@ def ties_test(vid: str, source: str) -> bool:
         ``test_*`` function that is not a fixture, a ``Test*`` class with a
         ``test_*`` method and no ``__init__`` or ``__new__``, or a ``unittest``
         ``TestCase`` subclass with a ``test`` method, none switched off by
-        ``__test__`` here or on a base in the module, or skipped by an
-        unconditional ``pytest.mark.skip``) and a string literal or an
+        ``__test__`` on the test, here, or on a base in the module, or skipped by
+        an unconditional ``pytest.mark.skip``) and a string literal or an
         identifier holds the ID, in any case, with no letter or digit before it
         and no digit after it. Comments and string statements, docstrings
         included, do not count, and source that does not parse ties nothing.
@@ -50,7 +51,8 @@ def ties_test(vid: str, source: str) -> bool:
     mention = re.compile(rf"(?<![a-z0-9]){vid}(?!\d)", re.IGNORECASE)
     named = any(mention.search(text) for text in _code_texts(tree))
     classes = {node.name: node for node in tree.body if isinstance(node, ast.ClassDef)}
-    collected = any(_is_test(node, classes) for node in tree.body)
+    off = _switched_off(tree.body)
+    collected = any(_is_test(node, classes, off) for node in tree.body)
     module_on = _collects(setting=_test_setting(tree.body)) and not _skipped(_marks(tree.body))
     return named and module_on and collected
 
@@ -74,11 +76,12 @@ def _code_texts(tree: ast.Module) -> list[str]:
     return texts
 
 
-def _is_test(node: ast.stmt, classes: dict[str, ast.ClassDef]) -> bool:
+def _is_test(node: ast.stmt, classes: dict[str, ast.ClassDef], off: set[str]) -> bool:
+    # ``off`` holds the names the enclosing body switches off with ``__test__``.
     if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
         fixture = any(_last_name(d) == "fixture" for d in node.decorator_list)
         named = fnmatch.fnmatchcase(node.name, TEST_FUNCTION)
-        return named and not fixture and not _skipped(node.decorator_list)
+        return named and node.name not in off and not fixture and not _skipped(node.decorator_list)
     if not isinstance(node, ast.ClassDef) or not _collects(
         setting=_class_setting(node, classes, set())
     ):
@@ -86,13 +89,19 @@ def _is_test(node: ast.stmt, classes: dict[str, ast.ClassDef]) -> bool:
     if _skipped([*node.decorator_list, *_marks(node.body)]):
         return False
     defs = [m for m in node.body if isinstance(m, ast.FunctionDef | ast.AsyncFunctionDef)]
+    members_off = _switched_off(node.body)
     # pytest's unittest collector takes any TestCase subclass and its test* methods.
     if _is_unittest(node, classes, set()):
-        return any(m.name.startswith("test") and not _skipped(m.decorator_list) for m in defs)
+        return any(
+            m.name.startswith("test")
+            and m.name not in members_off
+            and not _skipped(m.decorator_list)
+            for m in defs
+        )
     return (
         fnmatch.fnmatchcase(node.name, TEST_CLASS)
         and not _has_constructor(node, classes, set())
-        and any(_is_test(member, classes) for member in node.body)
+        and any(_is_test(member, classes, members_off) for member in node.body)
     )
 
 
@@ -153,7 +162,7 @@ def _skipped(marks: list[ast.expr]) -> bool:
 
 
 def _marks(body: list[ast.stmt]) -> list[ast.expr]:
-    # The marks a module or class body sets through ``pytestmark``.
+    # The marks the last ``pytestmark`` a module or class body sets holds.
     marks: list[ast.expr] = []
     for stmt in body:
         match stmt:
@@ -163,10 +172,24 @@ def _marks(body: list[ast.stmt]) -> list[ast.expr]:
             ) if value is not None:
                 match value:
                     case ast.List(elts=elts) | ast.Tuple(elts=elts):
-                        marks.extend(elts)
+                        marks = list(elts)
                     case _:
-                        marks.append(value)
+                        marks = [value]
     return marks
+
+
+def _switched_off(body: list[ast.stmt]) -> set[str]:
+    # Names whose last ``name.__test__ = ...`` in this body stores no plain
+    # truthy constant: pytest does not collect them.
+    settings: dict[str, bool] = {}
+    for stmt in body:
+        match stmt:
+            case ast.Assign(targets=targets, value=value):
+                for target in targets:
+                    match target:
+                        case ast.Attribute(value=ast.Name(id=name), attr="__test__"):
+                            settings[name] = isinstance(value, ast.Constant) and bool(value.value)
+    return {name for name, on in settings.items() if not on}
 
 
 def _collects(*, setting: bool | None) -> bool:
