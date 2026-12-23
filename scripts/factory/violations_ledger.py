@@ -170,7 +170,7 @@ def ties_test(vid: str, source: str) -> bool:
     named = any(mention.search(text) for text in _code_texts(tree))
     classes = {node.name: node for node in tree.body if isinstance(node, ast.ClassDef)}
     collected = any(_is_test(node, classes) for node in tree.body)
-    return named and not _switched_off(tree.body) and collected
+    return named and _collects(setting=_test_setting(tree.body)) and collected
 
 
 def _code_texts(tree: ast.Module) -> list[str]:
@@ -199,7 +199,9 @@ def _is_test(node: ast.stmt, classes: dict[str, ast.ClassDef]) -> bool:
     if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
         fixture = any(_last_name(d) == "fixture" for d in node.decorator_list)
         return fnmatch.fnmatchcase(node.name, TEST_FUNCTION) and not fixture
-    if not isinstance(node, ast.ClassDef) or _class_off(node, classes, set()):
+    if not isinstance(node, ast.ClassDef) or not _collects(
+        setting=_class_setting(node, classes, set())
+    ):
         return False
     methods = {m.name for m in node.body if isinstance(m, ast.FunctionDef | ast.AsyncFunctionDef)}
     # pytest's unittest collector takes any TestCase subclass and its test* methods.
@@ -221,11 +223,18 @@ def _local_bases(
     return local, [n for n in names if n not in classes]
 
 
-def _class_off(node: ast.ClassDef, classes: dict[str, ast.ClassDef], seen: set[str]) -> bool:
-    # ``__test__`` set off here or on a base defined in this module.
+def _class_setting(
+    node: ast.ClassDef, classes: dict[str, ast.ClassDef], seen: set[str]
+) -> bool | None:
+    # ``__test__`` as attribute lookup finds it: the class's own setting, else
+    # the first local base, in declaration order, that sets one.
+    own = _test_setting(node.body)
+    if own is not None:
+        return own
     seen = {*seen, node.name}
     local, _ = _local_bases(node, classes, seen)
-    return _switched_off(node.body) or any(_class_off(base, classes, seen) for base in local)
+    settings = (_class_setting(base, classes, seen) for base in local)
+    return next((setting for setting in settings if setting is not None), None)
 
 
 def _is_unittest(node: ast.ClassDef, classes: dict[str, ast.ClassDef], seen: set[str]) -> bool:
@@ -245,18 +254,24 @@ def _last_name(expr: ast.expr) -> str:
     return ""
 
 
-def _switched_off(body: list[ast.stmt]) -> bool:
-    # Any ``__test__`` store but a plain truthy constant switches collection
-    # off, as scripts/validation/skill_rewrite_collection.py reads it.
+def _collects(*, setting: bool | None) -> bool:
+    # pytest collects unless ``__test__`` is set off; unset means on.
+    return setting is None or setting
+
+
+def _test_setting(body: list[ast.stmt]) -> bool | None:
+    # The last ``__test__`` a module or class body sets: True when it stores a
+    # plain truthy constant, False for any other value, None when unset.
+    setting: bool | None = None
     for stmt in body:
         match stmt:
-            case ast.Assign(targets=[ast.Name(id="__test__")], value=ast.Constant(value=on)) if on:
-                continue
-            case ast.Assign(targets=targets) if any(_last_name(t) == "__test__" for t in targets):
-                return True
-            case ast.AnnAssign(target=ast.Name(id="__test__")):
-                return True
-    return False
+            case ast.Assign(targets=targets, value=value) if any(
+                isinstance(t, ast.Name) and t.id == "__test__" for t in targets
+            ):
+                setting = isinstance(value, ast.Constant) and bool(value.value)
+            case ast.AnnAssign(target=ast.Name(id="__test__"), value=value) if value is not None:
+                setting = isinstance(value, ast.Constant) and bool(value.value)
+    return setting
 
 
 def _without_comments(markdown: str) -> str:

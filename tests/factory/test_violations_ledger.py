@@ -81,6 +81,11 @@ FILES = {
         "class Gate(Base):\n    def test_v001(self):\n        pass\n"
     ),
     "tests/test_on.py": "__test__ = True\n\n\ndef test_v001():\n    pass\n",
+    "tests/test_on_annotated.py": "__test__: bool = True\n\n\ndef test_v001():\n    pass\n",
+    "tests/test_on_again.py": (
+        "class Base:\n    __test__ = False\n\n\nclass TestGate(Base):\n    __test__ = True\n\n"
+        "    def test_v001(self):\n        pass\n"
+    ),
     "tests/test_unittest.py": (
         "import unittest\n\n\nclass Gate(unittest.TestCase):\n    def test_v001(self):\n"
         "        pass\n"
@@ -173,6 +178,8 @@ def test_open_entry_with_prose_fix_is_valid(tmp_path: Path) -> None:
         "tests/test_unittest.py",
         "tests/test_unittest_local_base.py",
         "tests/test_on.py",
+        "tests/test_on_annotated.py",
+        "tests/test_on_again.py",
     ],
 )
 def test_closed_entry_with_check_and_receipt_has_valid_structure(
