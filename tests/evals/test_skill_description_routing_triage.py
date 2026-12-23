@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import pytest
 
-from tests.require_support import require, require_equal
+from tests.lib.expectations import expect, expect_equal
 
 # The repo indexes far more skills than this; fewer means the index read the wrong tree.
 MIN_REAL_SKILLS = 10
@@ -63,7 +63,7 @@ def test_summarize_counts_actions_and_expected_skill_positions() -> None:
 
     summary = triage_eval.summarize(rows)
 
-    require_equal(
+    expect_equal(
         summary,
         {
             "queries": 3,
@@ -78,7 +78,7 @@ def test_summarize_counts_actions_and_expected_skill_positions() -> None:
 
 
 def test_summarize_handles_no_rows() -> None:
-    require_equal(triage_eval.summarize([])["skills_indexed"], 0)
+    expect_equal(triage_eval.summarize([])["skills_indexed"], 0)
 
 
 def test_main_runs_on_this_checkout_and_writes_rows(
@@ -108,17 +108,17 @@ def test_main_runs_on_this_checkout_and_writes_rows(
     )
     rows_path = tmp_path / "rows.jsonl"
 
-    require_equal(triage_eval.main(["--queries", str(queries), "--rows", str(rows_path)]), 0)
+    expect_equal(triage_eval.main(["--queries", str(queries), "--rows", str(rows_path)]), 0)
 
     summary = json.loads(capsys.readouterr().out)
-    require_equal(summary["queries"], 2)
-    require(summary["skills_indexed"] > MIN_REAL_SKILLS)
+    expect_equal(summary["queries"], 2)
+    expect(summary["skills_indexed"] > MIN_REAL_SKILLS, str(summary))
     rows = [json.loads(line) for line in rows_path.read_text(encoding="utf-8").splitlines()]
-    require_equal([r["id"] for r in rows], ["neg", "pos"])
-    require_equal(rows[0]["action"], "CREATE_NEW")
-    require_equal(rows[1]["recommended"][:1], ["domain-design"])
-    require_equal(os.environ.get("HOME"), home_before)
-    require(rows[1]["trigger_path"])
+    expect_equal([r["id"] for r in rows], ["neg", "pos"])
+    expect_equal(rows[0]["action"], "CREATE_NEW")
+    expect_equal(rows[1]["recommended"][:1], ["domain-design"])
+    expect_equal(os.environ.get("HOME"), home_before)
+    expect(rows[1]["trigger_path"], str(rows[1]))
 
 
 def test_load_modules_returns_private_copies_and_restores_sys_modules() -> None:
@@ -127,9 +127,9 @@ def test_load_modules_returns_private_copies_and_restores_sys_modules() -> None:
     sys.modules["triage_skill_request"] = sentinel
     try:
         _, triage = triage_eval.load_modules(triage_eval.REPO_ROOT)
-        require(triage is not sentinel)
-        require(hasattr(triage, "trigger_covering_skills"))
-        require(sys.modules["triage_skill_request"] is sentinel)
+        expect(triage is not sentinel, "load_modules returned the cached module")
+        expect(hasattr(triage, "trigger_covering_skills"), "no trigger_covering_skills")
+        expect(sys.modules["triage_skill_request"] is sentinel, "sys.modules was not restored")
     finally:
         if original is None:
             sys.modules.pop("triage_skill_request", None)

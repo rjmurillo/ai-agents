@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 import pytest
 
-from tests.require_support import require, require_equal
+from tests.lib.expectations import expect, expect_equal
 from tests.skills.skillforge.triage_support import (
     discover_skills,
     run_triage,
@@ -34,13 +34,21 @@ PINNED_QUERY_IDS = [
 ]
 
 
+class EvalRow(TypedDict):
+    """One row of queries.json or triage_negatives.json; negatives name no skill."""
+
+    id: str
+    query: str
+    skill: str | None
+
+
 def _skill(name: str, description: str, trigger_text: str = "") -> triage.SkillRecord:
     return triage.SkillRecord(
         name=name, description=description, triggers=[], trigger_text=trigger_text
     )
 
 
-def _eval_rows(name: str) -> dict[str, dict[str, str | None]]:
+def _eval_rows(name: str) -> dict[str, EvalRow]:
     rows = json.loads((EVAL_DIR / name).read_text(encoding="utf-8"))
     return {row["id"]: row for row in rows}
 
@@ -55,10 +63,10 @@ def test_extract_trigger_text_reads_triggers_and_when_to_use_sections() -> None:
 
     text = discover_skills.extract_trigger_text(content)
 
-    require("rotate secrets" in text)
-    require("credential leaks" in text)
-    require("kubernetes" not in text)
-    require("terraform" not in text)
+    expect("rotate secrets" in text, text)
+    expect("credential leaks" in text, text)
+    expect("kubernetes" not in text, text)
+    expect("terraform" not in text, text)
 
 
 def test_extract_trigger_text_keeps_subsections_and_stops_at_same_level() -> None:
@@ -69,7 +77,7 @@ def test_extract_trigger_text_keeps_subsections_and_stops_at_same_level() -> Non
 
     text = discover_skills.extract_trigger_text(content)
 
-    require_equal(text, "Top line. ### Examples Nested example.")
+    expect_equal(text, "Top line. ### Examples Nested example.")
 
 
 def test_extract_trigger_text_reads_a_heading_inside_a_fence_as_text() -> None:
@@ -77,7 +85,7 @@ def test_extract_trigger_text_reads_a_heading_inside_a_fence_as_text() -> None:
 
     text = discover_skills.extract_trigger_text(content)
 
-    require_equal(text, "use when rotating keys")
+    expect_equal(text, "use when rotating keys")
 
 
 def test_extract_trigger_text_leaves_out_fenced_sample_commands() -> None:
@@ -86,29 +94,29 @@ def test_extract_trigger_text_leaves_out_fenced_sample_commands() -> None:
         "python3 score.py src/services/auth.py\n```\n\nRead the report.\n"
     )
 
-    require_equal(discover_skills.extract_trigger_text(content), "Score one file. Read the report.")
+    expect_equal(discover_skills.extract_trigger_text(content), "Score one file. Read the report.")
 
 
 def test_extract_trigger_text_drops_a_short_fence_inside_a_long_one() -> None:
     content = "## Quick Start\n\nA.\n\n````markdown\n```sh\nsrc services auth\n```\n````\n\nB.\n"
 
-    require_equal(discover_skills.extract_trigger_text(content), "A. B.")
+    expect_equal(discover_skills.extract_trigger_text(content), "A. B.")
 
 
 def test_extract_trigger_text_keeps_a_fence_open_on_the_other_marker() -> None:
     content = "## Triggers\n\nA.\n\n```text\n~~~\nsample\n```\n\nB.\n"
 
-    require_equal(discover_skills.extract_trigger_text(content), "A. B.")
+    expect_equal(discover_skills.extract_trigger_text(content), "A. B.")
 
 
 def test_extract_trigger_text_drops_a_tilde_fence() -> None:
-    require_equal(
+    expect_equal(
         discover_skills.extract_trigger_text("## Triggers\n\nA.\n~~~\nx\n~~~\nB.\n"), "A. B."
     )
 
 
 def test_extract_trigger_text_drops_an_unclosed_fence_to_the_end() -> None:
-    require_equal(
+    expect_equal(
         discover_skills.extract_trigger_text("## Triggers\n\nA.\n```\nx\n## Later\n"), "A."
     )
 
@@ -116,29 +124,29 @@ def test_extract_trigger_text_drops_an_unclosed_fence_to_the_end() -> None:
 def test_extract_trigger_text_ignores_a_trigger_title_inside_a_fence() -> None:
     content = "## Overview\n\n~~~markdown\n## When to Use\nTemplate filler\n~~~\n"
 
-    require_equal(discover_skills.extract_trigger_text(content), "")
+    expect_equal(discover_skills.extract_trigger_text(content), "")
 
 
 def test_extract_trigger_text_ends_a_section_at_a_level_one_heading() -> None:
     content = "## Triggers\n\nrotate keys\n\n# Appendix\n\nkubernetes terraform\n"
 
-    require_equal(discover_skills.extract_trigger_text(content), "rotate keys")
+    expect_equal(discover_skills.extract_trigger_text(content), "rotate keys")
 
 
 def test_extract_trigger_text_reads_crlf_and_closing_hashes() -> None:
     content = "## Triggers ##\r\n\r\n- `rotate`\r\n## Next\r\nother\r\n"
 
-    require_equal(discover_skills.extract_trigger_text(content), "- `rotate`")
+    expect_equal(discover_skills.extract_trigger_text(content), "- `rotate`")
 
 
 def test_extract_trigger_text_stays_fast_on_long_heading_lines() -> None:
     content = "## " + " \t" * 50000 + "x\n## " + "#" * 100000 + " \n"
 
-    require_equal(discover_skills.extract_trigger_text(content), "")
+    expect_equal(discover_skills.extract_trigger_text(content), "")
 
 
 def test_extract_trigger_text_returns_empty_without_a_trigger_section() -> None:
-    require_equal(discover_skills.extract_trigger_text("# Title\n\n## Process\n\nSteps.\n"), "")
+    expect_equal(discover_skills.extract_trigger_text("# Title\n\n## Process\n\nSteps.\n"), "")
 
 
 def test_extract_trigger_text_is_cut_at_the_limit() -> None:
@@ -146,7 +154,7 @@ def test_extract_trigger_text_is_cut_at_the_limit() -> None:
 
     text = discover_skills.extract_trigger_text(content)
 
-    require_equal(len(text), discover_skills.TRIGGER_TEXT_LIMIT)
+    expect_equal(len(text), discover_skills.TRIGGER_TEXT_LIMIT)
 
 
 def test_parse_skill_file_stores_trigger_text(tmp_path: Path) -> None:
@@ -161,7 +169,7 @@ def test_parse_skill_file_stores_trigger_text(tmp_path: Path) -> None:
 
     if parsed is None:
         pytest.fail("parse_skill_file returned None")
-    require_equal(parsed["trigger_text"], "- `rotate secrets`")
+    expect_equal(parsed["trigger_text"], "- `rotate secrets`")
 
 
 def _fixture_skills() -> list[triage.SkillRecord]:
@@ -176,15 +184,15 @@ def test_trigger_text_covers_a_topic_the_description_does_not() -> None:
 
     covering = triage.trigger_covering_skills("rotate the leaked tokens in git history", skills)
 
-    require_equal([m["name"] for m in covering], ["secret-hygiene"])
-    require(covering[0]["share"] >= triage.TRIGGER_COVERAGE_MIN)
+    expect_equal([m["name"] for m in covering], ["secret-hygiene"])
+    expect(covering[0]["share"] >= triage.TRIGGER_COVERAGE_MIN, str(covering))
 
 
 def test_index_without_trigger_text_keeps_the_old_behavior() -> None:
     skills = _fixture_skills()
     skills[-1].pop("trigger_text")
 
-    require_equal(
+    expect_equal(
         triage.trigger_covering_skills("rotate the leaked tokens in git history", skills), []
     )
 
@@ -196,19 +204,19 @@ def test_two_shared_words_in_a_longer_query_do_not_cover_it() -> None:
     triage_min = triage.TRIGGER_MIN_TERMS
     try:
         triage.TRIGGER_MIN_TERMS = 2
-        require_equal(
+        expect_equal(
             [m["name"] for m in triage.trigger_covering_skills(query, skills)], ["secret-hygiene"]
         )
     finally:
         triage.TRIGGER_MIN_TERMS = triage_min
 
-    require_equal(triage.trigger_covering_skills(query, skills), [])
+    expect_equal(triage.trigger_covering_skills(query, skills), [])
 
 
 def test_a_short_query_needs_every_term_explained() -> None:
     skills = _fixture_skills()
 
-    require_equal(
+    expect_equal(
         [m["name"] for m in triage.trigger_covering_skills("leaked tokens", skills)],
         ["secret-hygiene"],
     )
@@ -217,7 +225,7 @@ def test_a_short_query_needs_every_term_explained() -> None:
 def test_a_short_query_with_one_unexplained_term_is_not_covered() -> None:
     skills = _fixture_skills()
 
-    require_equal(triage.trigger_covering_skills("leaked saffron", skills), [])
+    expect_equal(triage.trigger_covering_skills("leaked saffron", skills), [])
 
 
 def test_equal_shares_sort_by_name() -> None:
@@ -226,7 +234,7 @@ def test_equal_shares_sort_by_name() -> None:
 
     covering = triage.trigger_covering_skills("rotate leaked api tokens", skills)
 
-    require_equal([m["name"] for m in covering], ["alpha", "mid", "zeta"])
+    expect_equal([m["name"] for m in covering], ["alpha", "mid", "zeta"])
 
 
 def test_trigger_text_does_not_cover_an_unrelated_topic() -> None:
@@ -234,12 +242,12 @@ def test_trigger_text_does_not_cover_an_unrelated_topic() -> None:
         "tune postgres autovacuum for a write heavy table", _fixture_skills()
     )
 
-    require_equal(covering, [])
+    expect_equal(covering, [])
 
 
 def test_empty_query_or_index_covers_nothing() -> None:
-    require_equal(triage.trigger_covering_skills("create a skill", _fixture_skills()), [])
-    require_equal(triage.trigger_covering_skills("rotate leaked tokens", []), [])
+    expect_equal(triage.trigger_covering_skills("create a skill", _fixture_skills()), [])
+    expect_equal(triage.trigger_covering_skills("rotate leaked tokens", []), [])
 
 
 @pytest.mark.parametrize(
@@ -257,9 +265,9 @@ def test_trigger_matches_turn_create_new_into_clarify(category: str) -> None:
         category, {}, [], "rotate the leaked tokens in git history", trigger_matches=trigger_matches
     )
 
-    require_equal(action, triage.Action.CLARIFY)
-    require_equal(details["recommended_skills"], ["secret-hygiene"])
-    require_equal(details["trigger_matches"], trigger_matches)
+    expect_equal(action, triage.Action.CLARIFY)
+    expect_equal(details["recommended_skills"], ["secret-hygiene"])
+    expect_equal(details["trigger_matches"], trigger_matches)
 
 
 @pytest.mark.parametrize(
@@ -276,7 +284,7 @@ def test_no_trigger_matches_keeps_create_new(category: str) -> None:
         category, {}, [], "rotate the leaked tokens in git history", trigger_matches=[]
     )
 
-    require_equal(action, triage.Action.CREATE_NEW)
+    expect_equal(action, triage.Action.CREATE_NEW)
 
 
 def test_explicit_create_ignores_trigger_matches() -> None:
@@ -288,7 +296,7 @@ def test_explicit_create_ignores_trigger_matches() -> None:
         trigger_matches=[triage.TriggerMatch(name="secret-hygiene", share=0.6)],
     )
 
-    require_equal(action, triage.Action.CREATE_NEW)
+    expect_equal(action, triage.Action.CREATE_NEW)
 
 
 @pytest.mark.parametrize("query_id", PINNED_QUERY_IDS)
@@ -302,9 +310,9 @@ def test_pinned_eval_query_lists_its_skill_on_the_real_index(
 
     data = run_triage(row["query"])
 
-    require(data["action"] == triage.Action.CLARIFY, str(data["details"]))
-    require("trigger_matches" in data["details"], str(data["details"]))
-    require(data["details"]["recommended_skills"][0] == row["skill"], str(data["details"]))
+    expect(data["action"] == triage.Action.CLARIFY, str(data["details"]))
+    expect("trigger_matches" in data["details"], str(data["details"]))
+    expect(data["details"]["recommended_skills"][0] == row["skill"], str(data["details"]))
 
 
 @pytest.mark.parametrize("query_id", sorted(_eval_rows("triage_negatives.json")))
@@ -316,4 +324,4 @@ def test_negative_control_query_is_not_covered_by_trigger_text(
 
     covering = triage.trigger_covering_skills(row["query"], real_index["skills"], category)
 
-    require(covering == [], str(covering))
+    expect(covering == [], str(covering))
