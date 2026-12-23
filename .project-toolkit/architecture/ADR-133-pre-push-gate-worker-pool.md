@@ -29,6 +29,10 @@ amendment and the first Negative line were corrected on 2026-12-23 after a
 review of the change; the review of that correction is in
 `.project-toolkit/critique/ADR-133-debate-log-3.md`.
 
+A second amendment of 2026-12-23 adds timing set 8 and a third comparison of
+one process against workers. It changes no Decision item. Its review is in
+`.project-toolkit/critique/ADR-133-debate-log-4.md`.
+
 ## Context
 
 The pre-push hook runs `scripts/validation/pre_pr.py` as the job
@@ -322,6 +326,61 @@ sample of the cost of fewer workers against the 210 s deadline of Decision
 item 4. One sample sets no upper limit on that cost. The two runs do not show
 the memory, the disk, or the CPU speed of a small host. With one CPU no pool
 opens, so no pool deadline applies.
+
+## Amendment 2026-12-23, timing set 8
+
+The amendment of 2026-12-21 says that the tracked tree holds no timing set
+after set 7, and that this record holds no comparison of one process against
+workers at a commit later than `aed1e67cad`. Both were true when written. Set
+8 and one more comparison now exist. Neither changes a Decision item. On
+2026-12-23 set 8 and that comparison meet none of the six re-evaluation
+triggers.
+
+**Set 8.** The paired method ran again on 2026-12-23 UTC. Arm B is
+`676452d9b4` (2026-12-23), the branch with the pool. Arm A, the serial arm,
+is `16a0f69152` (2026-12-23), the `origin/main` commit that arm B contains.
+Over 20 warm Python pairs on 2026-12-23 the p95 of the hook was 179.5 s in
+arm A and 63.3 s in arm B, against the 120 s goal of the workstream. The
+method gives a p95 for that sample alone. The longest arm B run of any sample
+of the set took 90.3 s on 2026-12-23, in the warm workflows sample. All 36
+arm B runs of the set on 2026-12-23, 33 scored and 3 not scored, exited 0
+with 8 workers and no gate run in the caller. The pool was offered 132 of the
+138 gate rows in each of those runs
+(`.project-toolkit/metrics/gate-latency-w8/worker-pool-set8.json`). That
+record does not name the other 6. The times are in `.project-toolkit/metrics/gate-latency-w8-results.md`. They describe
+one host with 48 CPUs on one day.
+
+The 14 `fix` commits that the amendment of 2026-12-21 counts at `28c13069fa`
+(2026-12-23 UTC) are ancestors of `676452d9b4` (2026-12-23), so set 8 measured
+them. The commit that adds this amendment follows `676452d9b4` and changes no
+path of the method's list: `lefthook.yml`, `pyproject.toml`, `uv.lock`,
+`scripts/validation` and `scripts/metrics`. The results file holds the
+command that checks the branch at any later head. A later change under those
+paths, outside a merge of `origin/main`, makes set 8 void, as a change under
+`scripts/validation/` did for sets 1 to 7. One standing set does not show
+that the code is settled.
+
+**A third comparison.** One run per mode at `676452d9b4` on 2026-12-23 UTC
+took 165.9 s in one process and 30.8 s with 8 workers, at 1-minute loads of
+7.33 and 2.20. Both runs gave the same 138 gate rows in the same order on
+2026-12-23, with the same state, reason and finding count in each row
+(`.project-toolkit/metrics/gate-latency-w8-proofs.md`). Like the two rows of
+the Context table, it is one run per mode and not a controlled comparison.
+The load was higher at the start of the one-process run. The count of two
+comparisons in the Context, in the first Positive line and in the Rationale
+row for the serial runner is that of 2026-12-20. With this one there are
+three on 2026-12-23, and it is the only one at the commit that set 8
+measured. The record of the first Context row moved to
+`.project-toolkit/metrics/gate-latency-w8/pre-pr-one-process-against-workers-bd57d1fac5.json`,
+and the proofs file keeps its figures in one paragraph.
+
+**The share of the job.** The Context reads "80% or more" from the stage
+record of set 7 (2026-12-18). The stage record now holds set 8 (2026-12-23).
+There the job is 80%, 80% and 82% of the summed job p50 values of arm A in
+the Python, Markdown and workflows samples, as whole percents. The Markdown
+share is 138.7 s of 173.9 s. That is 79.8% to one decimal place, so under
+80%. The Context sentence holds for set 7 and for two of the three samples
+of set 8. The job is the largest stage of arm A in all three.
 
 ## Consequences
 
