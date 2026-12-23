@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.require_support import require, require_equal
+from tests.lib.expectations import expect, expect_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EVAL_DIR = REPO_ROOT / "scripts" / "eval"
@@ -117,9 +117,9 @@ def _argv(fixtures_dir: Path, *extra: str) -> list[str]:
     return ["--agent", "security", "--fixtures", str(fixtures_dir), *extra]
 
 
-def _require_lines(out: str, *lines: str) -> None:
+def _expect_lines(out: str, *lines: str) -> None:
     for line in lines:
-        require(line in out, f"missing from pilot output: {line!r}")
+        expect(line in out, f"missing from pilot output: {line!r}")
 
 
 def test_pilot_runs_first_n_fixtures_once_per_variant(repo, monkeypatch):
@@ -129,9 +129,9 @@ def test_pilot_runs_first_n_fixtures_once_per_variant(repo, monkeypatch):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "2"))
 
-    require_equal(rc, cli_mod.EXIT_OK)
+    expect_equal(rc, cli_mod.EXIT_OK)
     ran = [(c["fixture_id"], c["variant"], c["run_index"]) for c in adapter.calls]
-    require_equal(
+    expect_equal(
         ran,
         [
             ("F001", "agent", 0),
@@ -149,10 +149,10 @@ def test_pilot_writes_nothing_to_the_record(repo, monkeypatch):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "3"))
 
-    require_equal(rc, cli_mod.EXIT_OK)
-    require_equal(_tree(root), before)
-    require(not (root / "evals" / "security-spike" / "runs").exists(), "runs/ exists")
-    require(not (root / "evals" / "security-spike" / "reports").exists(), "reports/ exists")
+    expect_equal(rc, cli_mod.EXIT_OK)
+    expect_equal(_tree(root), before)
+    expect(not (root / "evals" / "security-spike" / "runs").exists(), "runs/ exists")
+    expect(not (root / "evals" / "security-spike" / "reports").exists(), "reports/ exists")
 
 
 def test_pilot_prints_each_response_with_its_grade(repo, monkeypatch, capsys):
@@ -167,8 +167,8 @@ def test_pilot_prints_each_response_with_its_grade(repo, monkeypatch, capsys):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "1"))
 
-    require_equal(rc, cli_mod.EXIT_OK)
-    _require_lines(
+    expect_equal(rc, cli_mod.EXIT_OK)
+    _expect_lines(
         capsys.readouterr().out,
         "not recorded",
         "fixture=F001 variant=agent run=0 outcome=success grade=2/2",
@@ -188,8 +188,8 @@ def test_pilot_honors_an_explicit_n_runs(repo, monkeypatch):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "1", "--n-runs", "2"))
 
-    require_equal(rc, cli_mod.EXIT_OK)
-    require_equal([c["run_index"] for c in adapter.calls], [0, 1, 0, 1])
+    expect_equal(rc, cli_mod.EXIT_OK)
+    expect_equal([c["run_index"] for c in adapter.calls], [0, 1, 0, 1])
 
 
 def test_pilot_larger_than_corpus_runs_every_fixture(repo, monkeypatch):
@@ -199,8 +199,8 @@ def test_pilot_larger_than_corpus_runs_every_fixture(repo, monkeypatch):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "4"))
 
-    require_equal(rc, cli_mod.EXIT_OK)
-    require_equal(sorted({c["fixture_id"] for c in adapter.calls}), ["F001", "F002", "F003"])
+    expect_equal(rc, cli_mod.EXIT_OK)
+    expect_equal(sorted({c["fixture_id"] for c in adapter.calls}), ["F001", "F002", "F003"])
 
 
 def test_pilot_dry_run_prints_the_pilot_plan_without_calls(repo, monkeypatch, capsys):
@@ -210,9 +210,9 @@ def test_pilot_dry_run_prints_the_pilot_plan_without_calls(repo, monkeypatch, ca
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "2", "--dry-run"))
 
-    require_equal(rc, cli_mod.EXIT_OK)
-    require_equal(adapter.calls, [])
-    _require_lines(capsys.readouterr().out, "planned_calls=4")
+    expect_equal(rc, cli_mod.EXIT_OK)
+    expect_equal(adapter.calls, [])
+    _expect_lines(capsys.readouterr().out, "planned_calls=4")
 
 
 @pytest.mark.parametrize("value", ["0", "5", "-1", "two"])
@@ -220,7 +220,7 @@ def test_pilot_refuses_counts_outside_one_to_four(repo, value):
     _, fixtures_dir = repo
     with pytest.raises(SystemExit) as excinfo:
         cli_mod.main(_argv(fixtures_dir, "--pilot", value))
-    require_equal(excinfo.value.code, cli_mod.EXIT_CONFIG)
+    expect_equal(excinfo.value.code, cli_mod.EXIT_CONFIG)
 
 
 @pytest.mark.parametrize("flag", ["--resume", "--run-id"])
@@ -231,9 +231,9 @@ def test_pilot_refuses_record_flags(repo, monkeypatch, flag, capsys):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "1", flag, "20260101T000000Z-abcd1234"))
 
-    require_equal(rc, cli_mod.EXIT_CONFIG)
-    require_equal(adapter.calls, [])
-    _require_lines(capsys.readouterr().err, "--pilot")
+    expect_equal(rc, cli_mod.EXIT_CONFIG)
+    expect_equal(adapter.calls, [])
+    _expect_lines(capsys.readouterr().err, "--pilot")
 
 
 def test_pilot_maps_auth_failure_to_exit_auth(repo, monkeypatch):
@@ -244,9 +244,9 @@ def test_pilot_maps_auth_failure_to_exit_auth(repo, monkeypatch):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "2"))
 
-    require_equal(rc, cli_mod.EXIT_AUTH)
-    require_equal(len(adapter.calls), 1)
-    require_equal(_tree(root), before)
+    expect_equal(rc, cli_mod.EXIT_AUTH)
+    expect_equal(len(adapter.calls), 1)
+    expect_equal(_tree(root), before)
 
 
 def test_pilot_reports_call_errors_as_external_failure(repo, monkeypatch, capsys):
@@ -262,13 +262,13 @@ def test_pilot_reports_call_errors_as_external_failure(repo, monkeypatch, capsys
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "1"))
 
-    require_equal(rc, cli_mod.EXIT_EXTERNAL)
-    _require_lines(
+    expect_equal(rc, cli_mod.EXIT_EXTERNAL)
+    _expect_lines(
         capsys.readouterr().out,
         "variant=baseline run=0 outcome=error error=rate_limit",
         "pilot_summary calls=2 errors=1",
     )
-    require_equal(_tree(root), before)
+    expect_equal(_tree(root), before)
 
 
 def test_pilot_missing_agent_prompt_is_a_config_error(repo, monkeypatch):
@@ -279,8 +279,8 @@ def test_pilot_missing_agent_prompt_is_a_config_error(repo, monkeypatch):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "1"))
 
-    require_equal(rc, cli_mod.EXIT_CONFIG)
-    require_equal(adapter.calls, [])
+    expect_equal(rc, cli_mod.EXIT_CONFIG)
+    expect_equal(adapter.calls, [])
 
 
 def test_pilot_with_skill_runs_the_skill_variant(repo, monkeypatch):
@@ -294,11 +294,11 @@ def test_pilot_with_skill_runs_the_skill_variant(repo, monkeypatch):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "1", "--include-skill"))
 
-    require_equal(rc, cli_mod.EXIT_OK)
-    require_equal(sorted(c["variant"] for c in adapter.calls), ["agent", "baseline", "skill"])
+    expect_equal(rc, cli_mod.EXIT_OK)
+    expect_equal(sorted(c["variant"] for c in adapter.calls), ["agent", "baseline", "skill"])
     skill_call = next(c for c in adapter.calls if c["variant"] == "skill")
-    require_equal(skill_call["system"], "security review skill")
-    require_equal(_tree(root), before)
+    expect_equal(skill_call["system"], "security review skill")
+    expect_equal(_tree(root), before)
 
 
 def test_pilot_maps_malformed_provider_metadata_to_external(repo, monkeypatch):
@@ -312,5 +312,5 @@ def test_pilot_maps_malformed_provider_metadata_to_external(repo, monkeypatch):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "2"))
 
-    require_equal(rc, cli_mod.EXIT_EXTERNAL)
-    require_equal(len(adapter.calls), 1)
+    expect_equal(rc, cli_mod.EXIT_EXTERNAL)
+    expect_equal(len(adapter.calls), 1)
