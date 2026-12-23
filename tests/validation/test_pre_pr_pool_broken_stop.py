@@ -148,34 +148,34 @@ def test_the_name_goes_when_the_removal_of_the_tree_leaves_the_directory(
     expect(not directory.exists(), "A watch thread would still read the directory")
 
 
-def _pool_whose_stop_needs_the_name_gone(tmp_path: Path) -> tuple[pre_pr_pool.GatePool, Mock]:
-    """A pool with one gate that has no result, over an executor that checks the order.
+def _pool_that_records_its_stops(tmp_path: Path) -> tuple[pre_pr_pool.GatePool, list[bool]]:
+    """A pool with one gate that has no result, over an executor that records each stop.
 
     Returns:
-        The pool and its executor.
+        The pool, and one entry per stop of the workers: whether the pool's
+        directory still had its name at that moment.
     """
     directory = tmp_path / "pre-pr-pool"
     directory.mkdir()
+    had_its_name: list[bool] = []
     executor = Mock()
     executor.submit.return_value = Future()
-    executor.terminate_workers.side_effect = lambda: expect(
-        not directory.exists(), "The workers were stopped while the directory had its name"
-    )
+    executor.terminate_workers.side_effect = lambda: had_its_name.append(directory.exists())
     args = argparse.Namespace(quick=False)
     opened = pre_pr_pool.GatePool(executor, REGISTRY, tmp_path, args, directory)
     opened.submit(BLOCKS_SIGTERM, Mock())
-    return opened, executor
+    return opened, had_its_name
 
 
 def test_an_aborted_close_takes_the_name_away_before_it_stops_the_workers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    opened, executor = _pool_whose_stop_needs_the_name_gone(tmp_path)
+    opened, had_its_name = _pool_that_records_its_stops(tmp_path)
     monkeypatch.setattr("shutil.rmtree", lambda *_args, **_kwargs: None)
 
     opened.close(abort=True)
 
-    executor.terminate_workers.assert_called_once()
+    expect_equal(had_its_name, [False])
 
 
 @pytest.mark.parametrize(
@@ -184,14 +184,14 @@ def test_an_aborted_close_takes_the_name_away_before_it_stops_the_workers(
 def test_a_close_that_stops_takes_the_name_away_before_it_stops_the_workers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stopped: BaseException
 ) -> None:
-    opened, executor = _pool_whose_stop_needs_the_name_gone(tmp_path)
+    opened, had_its_name = _pool_that_records_its_stops(tmp_path)
     monkeypatch.setattr("shutil.rmtree", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(pre_pr_pool_deadline.PoolDeadline, "read", Mock(side_effect=stopped))
 
     with pytest.raises(type(stopped)):
         opened.close()
 
-    executor.terminate_workers.assert_called_once()
+    expect_equal(had_its_name, [False])
 
 
 def test_the_removal_leaves_no_tree_behind(tmp_path: Path) -> None:
