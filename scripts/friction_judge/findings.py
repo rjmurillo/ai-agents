@@ -21,8 +21,9 @@ if TYPE_CHECKING:
     )
 
 FRICTION_CLASSES = ("agent-prior-run", "agent-tool", "agent-requirements", "model-provider")
-KEY_RE = re.compile(r"^[a-z0-9][a-z0-9:._-]{2,119}$")
-KEY_MARKER_RE = re.compile(r"<!-- friction-key: ([a-z0-9][a-z0-9:._-]{2,119}) -->")
+_KEY_PATTERN = r"[a-z0-9][a-z0-9:/._-]{2,119}"
+KEY_RE = re.compile(_KEY_PATTERN)
+KEY_MARKER_RE = re.compile(rf"<!-- friction-key: ({_KEY_PATTERN}) -->")
 
 
 def key_marker(key: str) -> str:
@@ -111,7 +112,7 @@ def _counts_problem(counts: dict[str, float]) -> str:
 
 
 def _identity_problem(key: str, friction_class: str) -> str:
-    if not KEY_RE.match(key):
+    if KEY_RE.fullmatch(key) is None:
         return f"invalid finding key: {key!r}"
     if friction_class not in FRICTION_CLASSES:
         return f"invalid friction class: {friction_class!r}"
@@ -343,7 +344,9 @@ def _fix_detail(finding: Finding) -> str:
     return " ".join(f"{finding.source}: {finding.title}".split()).rstrip(":").strip() or "unknown"
 
 
-def issue_body(finding: Finding, window: tuple[str, str]) -> str:
+def issue_body(
+    finding: Finding, window: tuple[str, str], *, violation_id: str | None = None
+) -> str:
     """Render the issue body to friction schema v1 (the ``friction`` skill).
 
     The cost lines say ``measured`` with the finding's time span. The run rate
@@ -374,6 +377,8 @@ def issue_body(finding: Finding, window: tuple[str, str]) -> str:
         # Schema v1 needs one traceable reference. With no record id, the dedupe key is the
         # handle that finds this finding again.
         lines.append(f"- Finding key: `{finding.key}`")
+    if isinstance(violation_id, str) and re.fullmatch(r"V[0-9]{3}", violation_id):
+        lines.append(f"- Related factory violation `{violation_id}`.")
     if finding.score:
         lines += ["", "## Scorer verdict", ""]
         lines += _verdict_lines(finding.score)
