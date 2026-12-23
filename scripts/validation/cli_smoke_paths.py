@@ -101,6 +101,7 @@ CI_LEG_GLOBS: tuple[str, ...] = (
     "build/scripts/hermes_packs.py",
     "build/scripts/hermes_pack_config.py",
     "build/scripts/hermes_pack_checks.py",
+    "build/scripts/hermes_skill_md.py",
     "tests/e2e/test_hermes_plugin_smoke.py",
     "tests/e2e/hermes_runtime.py",
     "tests/e2e/test_claude_plugin_discovery_smoke.py",

@@ -92,4 +92,6 @@ Before changing a validator, hook, ADR constraint, or shared infrastructure, it 
 - [`ship`](ship.md): runs pre-flight and opens the PR.
 - Source: [`SKILL.md`](../../src/claude/skills/build/SKILL.md)
 - Reference: [`implementer-design-and-errors.md`](../../src/claude/skills/build/references/implementer-design-and-errors.md)
+- Completion checklist and notes: [`completion-checklist-and-notes.md`](../../src/claude/skills/build/references/completion-checklist-and-notes.md)
+- Anti-patterns and extension points: [`anti-patterns-and-extension.md`](../../src/claude/skills/build/references/anti-patterns-and-extension.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

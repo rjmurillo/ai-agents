@@ -105,6 +105,7 @@ These skills ship in no pack.
 
 These files of a shipped skill ship in no pack.
 
+- `build/references/anti-patterns-and-extension.md`: Low-traffic build reference kept out of Hermes to preserve delivery pack headroom (ADR-115 Decision 6, #7591).
 - `build/references/rule-code-quality.md`: Folded path rule; references observability in the quality pack.
 - `build/references/rule-csharp.md`: Folded path rule kept out of Hermes pack budget (PR #7541).
 - `build/references/rule-powershell.md`: Folded path rule kept out of Hermes pack budget (PR #7541).
