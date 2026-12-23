@@ -27,6 +27,7 @@ Exit Codes:
 
 import argparse
 import json
+import math
 import re
 import sys
 from dataclasses import dataclass, field
@@ -1043,6 +1044,89 @@ def topic_is_covered(matches: list[dict[str, Any]]) -> bool:
     return bool(covering_skills(matches))
 
 
+# Issue #7800. A skill whose name, description, keywords, and trigger sections
+# explain at least this share of the query's term weight covers the topic. The
+# weight of a term is its inverse document frequency over the indexed skills,
+# so a rare word ("clickhouse") counts more than a common one ("file"), and a
+# word no skill uses counts the most. The 30 requests in the eval's
+# triage_negatives.json, which no skill covers, peak at 0.22.
+TRIGGER_COVERAGE_MIN = 0.3
+TRIGGER_COVER_LIMIT = 3
+
+
+def _trigger_forms(skill: dict[str, Any]) -> set[str]:
+    """
+    Word forms of the skill name, description, trigger phrases, and trigger sections.
+
+    Keywords are left out: extract_keywords can capture whole body passages from
+    a table, and a body passage explains unrelated requests ("kernel" and
+    "matrix" in a threat-modeling table matched a CUDA request).
+    """
+    text = " ".join(
+        [
+            str(skill.get("name", "")).replace("-", " ").replace("_", " "),
+            str(skill.get("description", "")),
+            " ".join(str(t) for t in skill.get("triggers", [])),
+            str(skill.get("trigger_text", "")),
+        ]
+    )
+    forms: set[str] = set()
+    for word in _TOKEN_PATTERN.findall(text.lower()):
+        forms |= stem_forms(word)
+    return forms
+
+
+def trigger_covering_skills(
+    query: str, skills: list[dict[str, Any]], category: str | None = None
+) -> list[dict[str, Any]]:
+    """
+    Skills whose trigger text explains TRIGGER_COVERAGE_MIN of the query term weight.
+
+    The scorer reads only the name, description, keywords, and trigger phrases,
+    and the 200 character description cap left many covered topics without the
+    words a request uses. The trigger sections still carry them. This check
+    reads every indexed skill, not only the top scored matches, and returns at
+    most TRIGGER_COVER_LIMIT skills, best share first. An index built before
+    trigger_text existed reads the name, description, and trigger phrases only.
+    """
+    scored_query = (
+        strip_question_frame(query) if category == InputCategory.SKILL_QUESTION else query
+    )
+    tokens = tokenize_for_scoring(scored_query)
+    if not tokens or not skills:
+        return []
+    skill_forms = [(skill, _trigger_forms(skill)) for skill in skills]
+    total_skills = len(skill_forms)
+    weights: dict[str, float] = {}
+    explaining: dict[str, set[int]] = {}
+    for token in tokens:
+        token_forms = stem_forms(token)
+        hits = {i for i, (_, forms) in enumerate(skill_forms) if token_forms & forms}
+        explaining[token] = hits
+        weights[token] = math.log(1 + (total_skills - len(hits) + 0.5) / (len(hits) + 0.5))
+    total_weight = sum(weights.values())
+    covering: list[dict[str, Any]] = []
+    for i, (skill, _) in enumerate(skill_forms):
+        share = sum(weights[t] for t in tokens if i in explaining[t]) / total_weight
+        if share >= TRIGGER_COVERAGE_MIN:
+            covering.append({"name": skill.get("name"), "share": round(share, 2)})
+    covering.sort(key=lambda m: m["share"], reverse=True)
+    return covering[:TRIGGER_COVER_LIMIT]
+
+
+def trigger_topic_clarification(
+    details: dict[str, Any], trigger_matches: list[dict[str, Any]]
+) -> tuple[str, dict[str, Any]]:
+    """CLARIFY result that lists the skills whose trigger sections cover the topic."""
+    return Action.CLARIFY, {
+        **details,
+        "reason": "An existing skill's trigger sections cover this topic. Confirm it fits before creating a new one.",
+        "suggested_action": "Ask user whether one of the covering skills fits",
+        "recommended_skills": [m["name"] for m in trigger_matches],
+        "trigger_matches": trigger_matches,
+    }
+
+
 def _improve_target(
     skill_name: str,
     matches: list[dict[str, Any]],
@@ -1073,9 +1157,15 @@ def make_triage_decision(
     query: str,
     indexed_name_words: frozenset[str] = frozenset(),
     indexed_names: frozenset[str] = frozenset(),
+    trigger_matches: list[dict[str, Any]] | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """
     Make the final triage decision based on input analysis and skill matches.
+
+    trigger_matches is the trigger_covering_skills result. Where the decision
+    would answer CREATE_NEW for a task request, a skill question, or unclear
+    input, a non-empty list answers CLARIFY with those skills instead. An
+    explicit create request ignores it.
 
     indexed_names is every indexed skill name, lowercased. An improve request
     that names a skill exactly targets it even when it ranks outside matches.
@@ -1132,7 +1222,9 @@ def make_triage_decision(
             # topic even at a low score: confirm before creating a duplicate.
             return covered_topic_clarification(details, matches)
         else:
-            # Low/no match - proceed with creation
+            # Low/no match - proceed with creation. trigger_matches is not read
+            # here: the user asked to create, and the trigger sections are
+            # weaker evidence than the scored text that the line above reads.
             return Action.CREATE_NEW, {
                 **details,
                 "reason": "No strong existing match found. Proceeding with skill creation.",
@@ -1176,6 +1268,8 @@ def make_triage_decision(
             }
         elif topic_is_covered(matches):
             return covered_topic_clarification(details, matches)
+        elif trigger_matches:
+            return trigger_topic_clarification(details, trigger_matches)
         else:
             return Action.CREATE_NEW, {
                 **details,
@@ -1234,6 +1328,8 @@ def make_triage_decision(
             }
         elif category == InputCategory.TASK_REQUEST and topic_is_covered(matches):
             return covered_topic_clarification(details, matches)
+        elif category == InputCategory.TASK_REQUEST and trigger_matches:
+            return trigger_topic_clarification(details, trigger_matches)
         else:
             return Action.CREATE_NEW, {
                 **details,
@@ -1257,6 +1353,8 @@ def make_triage_decision(
         # unless a short query word names an indexed skill (a recall gap) or a
         # match names itself or explains at least half the terms (a skill that
         # covers the topic with a modest score).
+        if trigger_matches:
+            return trigger_topic_clarification(details, trigger_matches)
         return Action.CREATE_NEW, {
             **details,
             "reason": "No good existing skill handles this topic. Consider creating one.",
@@ -1311,8 +1409,9 @@ def triage_request(query: str) -> Result:
         for word in _TOKEN_PATTERN.findall(str(skill.get("name", "")).lower())
     )
     indexed_names = frozenset(str(skill.get("name", "")).lower() for skill in skills)
+    trigger_matches = trigger_covering_skills(query, skills, category)
     action, details = make_triage_decision(
-        category, signals, matches, query, indexed_name_words, indexed_names
+        category, signals, matches, query, indexed_name_words, indexed_names, trigger_matches
     )
 
     # Build response

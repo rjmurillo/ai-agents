@@ -1,0 +1,182 @@
+[
+  {
+    "id": "negative-01",
+    "skill": null,
+    "kind": "negative",
+    "query": "set up a kubernetes helm chart for a redis cluster with sentinel failover"
+  },
+  {
+    "id": "negative-02",
+    "skill": null,
+    "kind": "negative",
+    "query": "write a terraform module for an azure storage account with private endpoints"
+  },
+  {
+    "id": "negative-03",
+    "skill": null,
+    "kind": "negative",
+    "query": "tune postgres autovacuum settings for a write heavy table"
+  },
+  {
+    "id": "negative-04",
+    "skill": null,
+    "kind": "negative",
+    "query": "create a skill for running a social media hook testing loop with time-slot rotation and click-through scoring"
+  },
+  {
+    "id": "negative-05",
+    "skill": null,
+    "kind": "negative",
+    "query": "build a graphql federation gateway in typescript"
+  },
+  {
+    "id": "negative-06",
+    "skill": null,
+    "kind": "negative",
+    "query": "add internationalization to a react app with locale switching"
+  },
+  {
+    "id": "negative-07",
+    "skill": null,
+    "kind": "negative",
+    "query": "write a cuda kernel for batched matrix multiply"
+  },
+  {
+    "id": "negative-08",
+    "skill": null,
+    "kind": "negative",
+    "query": "configure nginx rate limiting per client ip"
+  },
+  {
+    "id": "negative-09",
+    "skill": null,
+    "kind": "negative",
+    "query": "convert a figma design into a react native screen with animations"
+  },
+  {
+    "id": "negative-10",
+    "skill": null,
+    "kind": "negative",
+    "query": "optimize a unity mobile game for battery usage on android"
+  },
+  {
+    "id": "negative-11",
+    "skill": null,
+    "kind": "negative",
+    "query": "write a home assistant automation that dims lights at sunset"
+  },
+  {
+    "id": "negative-12",
+    "skill": null,
+    "kind": "negative",
+    "query": "train a yolo model to detect birds at my backyard feeder"
+  },
+  {
+    "id": "negative-13",
+    "skill": null,
+    "kind": "negative",
+    "query": "set up a minecraft server with mods for twenty players"
+  },
+  {
+    "id": "negative-14",
+    "skill": null,
+    "kind": "negative",
+    "query": "calculate mortgage amortization with extra principal payments"
+  },
+  {
+    "id": "negative-15",
+    "skill": null,
+    "kind": "negative",
+    "query": "generate a sourdough bread recipe scaler that converts baker percentages"
+  },
+  {
+    "id": "negative-16",
+    "skill": null,
+    "kind": "negative",
+    "query": "draft a grant proposal for a community garden"
+  },
+  {
+    "id": "negative-17",
+    "skill": null,
+    "kind": "negative",
+    "query": "build an unreal engine shader that renders stylized water caustics"
+  },
+  {
+    "id": "negative-18",
+    "skill": null,
+    "kind": "negative",
+    "query": "write a kafka consumer in go that batches writes to clickhouse"
+  },
+  {
+    "id": "negative-19",
+    "skill": null,
+    "kind": "negative",
+    "query": "set up stripe subscription billing with proration"
+  },
+  {
+    "id": "negative-20",
+    "skill": null,
+    "kind": "negative",
+    "query": "create an ios widget that shows the weather forecast"
+  },
+  {
+    "id": "negative-21",
+    "skill": null,
+    "kind": "negative",
+    "query": "implement oauth2 pkce login in a flutter app"
+  },
+  {
+    "id": "negative-22",
+    "skill": null,
+    "kind": "negative",
+    "query": "scrape real estate listings and estimate rental yield per zip code"
+  },
+  {
+    "id": "negative-23",
+    "skill": null,
+    "kind": "negative",
+    "query": "write an ansible playbook to harden ubuntu ssh"
+  },
+  {
+    "id": "negative-24",
+    "skill": null,
+    "kind": "negative",
+    "query": "build an elasticsearch index mapping for product search with synonyms"
+  },
+  {
+    "id": "negative-25",
+    "skill": null,
+    "kind": "negative",
+    "query": "create a skill for summarizing podcast transcripts into show notes"
+  },
+  {
+    "id": "negative-26",
+    "skill": null,
+    "kind": "negative",
+    "query": "do I have a skill for editing video subtitles"
+  },
+  {
+    "id": "negative-27",
+    "skill": null,
+    "kind": "negative",
+    "query": "which skill handles 3d printing slicer settings"
+  },
+  {
+    "id": "negative-28",
+    "skill": null,
+    "kind": "negative",
+    "query": "design a database schema for a veterinary clinic appointment system"
+  },
+  {
+    "id": "negative-29",
+    "skill": null,
+    "kind": "negative",
+    "query": "render a mandelbrot fractal in webgl"
+  },
+  {
+    "id": "negative-30",
+    "skill": null,
+    "kind": "negative",
+    "query": "write a discord bot that posts daily standup reminders"
+  }
+]

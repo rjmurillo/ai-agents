@@ -404,6 +404,48 @@ def extract_triggers(content: str) -> list[str]:
     return list(set(triggers))
 
 
+# Body sections that say when a skill applies. Triage reads their text as topic
+# evidence (issue #7800): the description loads in every session and stays
+# short, but these sections load only when the skill runs. Whole-body text is
+# not used: a long body explains almost any request, so unrelated requests
+# matched it.
+TRIGGER_SECTION_TITLES = frozenset(
+    {
+        "trigger",
+        "triggers",
+        "when to use",
+        "when to use it",
+        "when to use this skill",
+        "when it applies",
+        "when this skill fires",
+        "quick start",
+    }
+)
+TRIGGER_TEXT_LIMIT = 2000
+_HEADING = re.compile(r"^(#{2,3})[ \t]+(.+?)[ \t]*#*[ \t]*$", re.MULTILINE)
+
+
+def extract_trigger_text(content: str) -> str:
+    """Return the text of the Triggers and When to Use sections, whitespace collapsed.
+
+    A section runs from its level 2 or 3 heading to the next heading at the same
+    or a higher level. The result is cut at TRIGGER_TEXT_LIMIT characters.
+    """
+    parts: list[str] = []
+    headings = list(_HEADING.finditer(content))
+    for i, heading in enumerate(headings):
+        if heading.group(2).strip().lower() not in TRIGGER_SECTION_TITLES:
+            continue
+        level = len(heading.group(1))
+        end = len(content)
+        for later in headings[i + 1 :]:
+            if len(later.group(1)) <= level:
+                end = later.start()
+                break
+        parts.append(content[heading.end() : end])
+    return " ".join(" ".join(parts).split())[:TRIGGER_TEXT_LIMIT]
+
+
 def extract_keywords(content: str, name: str) -> list[str]:
     """Extract keywords from skill content."""
     keywords = []
@@ -507,6 +549,7 @@ def parse_skill_file(path: Path, source_name: str, priority: int) -> dict | None
         "priority": priority,
         "description": description,
         "triggers": triggers,
+        "trigger_text": extract_trigger_text(content),
         "keywords": keywords,
         "domains": domains,
         "version": get_version(frontmatter),

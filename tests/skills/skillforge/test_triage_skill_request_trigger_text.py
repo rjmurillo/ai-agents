@@ -1,0 +1,216 @@
+"""Triage reads skill trigger sections before it answers CREATE_NEW (issue #7800)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tests.skills.skillforge.triage_support import (
+    discover_skills,
+    make_skill,
+    run_triage,
+    triage,
+)
+
+EVAL_DIR = Path(__file__).resolve().parents[3] / "evals" / "skill-description-routing"
+
+# Routing-eval queries that answered CREATE_NEW on main at 4c2354cf64
+# (2026-12-20). Each one names a topic an existing skill's trigger sections cover.
+PINNED_QUERY_IDS = [
+    "chaos-experiment:close",
+    "business-strategy:close",
+    "cva-analysis:close",
+    "destructive-change-safety:close",
+    "git-advanced-workflows:paraphrase",
+    "merge-resolver:paraphrase",
+    "observability:paraphrase",
+    "panning-for-gold:paraphrase",
+]
+
+
+def _eval_rows(name: str) -> dict[str, dict[str, Any]]:
+    rows = json.loads((EVAL_DIR / name).read_text(encoding="utf-8"))
+    return {row["id"]: row for row in rows}
+
+
+# ---------------------------------------------------------------------------
+# discover_skills.extract_trigger_text
+# ---------------------------------------------------------------------------
+
+
+def test_extract_trigger_text_reads_triggers_and_when_to_use_sections() -> None:
+    content = (
+        "---\nname: demo\n---\n# Demo\n\nIntro prose about kubernetes.\n\n"
+        "## Triggers\n\n- `rotate secrets`\n- `audit vault`\n\n"
+        "## Process\n\nStep text about terraform.\n\n"
+        "## When to Use\n\nUse it when a credential leaks.\n"
+    )
+
+    text = discover_skills.extract_trigger_text(content)
+
+    assert "rotate secrets" in text
+    assert "credential leaks" in text
+    assert "kubernetes" not in text
+    assert "terraform" not in text
+
+
+def test_extract_trigger_text_keeps_subsections_and_stops_at_same_level() -> None:
+    content = (
+        "## Triggers\n\nTop line.\n\n### Examples\n\nNested example.\n\n"
+        "## Anti-Patterns\n\nNever this.\n"
+    )
+
+    text = discover_skills.extract_trigger_text(content)
+
+    assert text == "Top line. ### Examples Nested example."
+
+
+def test_extract_trigger_text_returns_empty_without_a_trigger_section() -> None:
+    assert discover_skills.extract_trigger_text("# Title\n\n## Process\n\nSteps.\n") == ""
+
+
+def test_extract_trigger_text_is_cut_at_the_limit() -> None:
+    content = "## Triggers\n\n" + "word " * 2000
+
+    text = discover_skills.extract_trigger_text(content)
+
+    assert len(text) == discover_skills.TRIGGER_TEXT_LIMIT
+
+
+def test_parse_skill_file_stores_trigger_text(tmp_path: Path) -> None:
+    skill_md = tmp_path / "demo" / "SKILL.md"
+    skill_md.parent.mkdir()
+    skill_md.write_text(
+        "---\nname: demo\ndescription: Short.\n---\n## Triggers\n\n- `rotate secrets`\n",
+        encoding="utf-8",
+    )
+
+    parsed = discover_skills.parse_skill_file(skill_md, "fixture", 1)
+
+    assert parsed is not None
+    assert parsed["trigger_text"] == "- `rotate secrets`"
+
+
+# ---------------------------------------------------------------------------
+# triage.trigger_covering_skills and the decision branches
+# ---------------------------------------------------------------------------
+
+
+def _fixture_skills() -> list[dict[str, Any]]:
+    skills = [
+        make_skill(f"filler-{i}", f"Filler skill number {i} about reports.") for i in range(10)
+    ]
+    secrets = make_skill("secret-hygiene", "Keep credentials safe.")
+    secrets["trigger_text"] = "rotate leaked api tokens and purge them from git history"
+    return [*skills, secrets]
+
+
+def test_trigger_text_covers_a_topic_the_description_does_not() -> None:
+    skills = _fixture_skills()
+
+    covering = triage.trigger_covering_skills("rotate the leaked tokens in git history", skills)
+
+    assert [m["name"] for m in covering] == ["secret-hygiene"]
+    assert covering[0]["share"] >= triage.TRIGGER_COVERAGE_MIN
+
+
+def test_index_without_trigger_text_keeps_the_old_behavior() -> None:
+    skills = _fixture_skills()
+    skills[-1].pop("trigger_text")
+
+    assert triage.trigger_covering_skills("rotate the leaked tokens in git history", skills) == []
+
+
+def test_trigger_text_does_not_cover_an_unrelated_topic() -> None:
+    covering = triage.trigger_covering_skills(
+        "tune postgres autovacuum for a write heavy table", _fixture_skills()
+    )
+
+    assert covering == []
+
+
+def test_empty_query_or_index_covers_nothing() -> None:
+    assert triage.trigger_covering_skills("create a skill", _fixture_skills()) == []
+    assert triage.trigger_covering_skills("rotate leaked tokens", []) == []
+
+
+@pytest.mark.parametrize(
+    "category",
+    [
+        triage.InputCategory.GENERAL,
+        triage.InputCategory.SKILL_QUESTION,
+        triage.InputCategory.TASK_REQUEST,
+    ],
+)
+def test_trigger_matches_turn_create_new_into_clarify(category: str) -> None:
+    trigger_matches = [{"name": "secret-hygiene", "share": 0.6}]
+
+    action, details = triage.make_triage_decision(
+        category, {}, [], "rotate the leaked tokens in git history", trigger_matches=trigger_matches
+    )
+
+    assert action == triage.Action.CLARIFY
+    assert details["recommended_skills"] == ["secret-hygiene"]
+    assert details["trigger_matches"] == trigger_matches
+
+
+@pytest.mark.parametrize(
+    "category",
+    [
+        triage.InputCategory.GENERAL,
+        triage.InputCategory.SKILL_QUESTION,
+        triage.InputCategory.TASK_REQUEST,
+        triage.InputCategory.EXPLICIT_CREATE,
+    ],
+)
+def test_no_trigger_matches_keeps_create_new(category: str) -> None:
+    action, _ = triage.make_triage_decision(
+        category, {}, [], "rotate the leaked tokens in git history", trigger_matches=[]
+    )
+
+    assert action == triage.Action.CREATE_NEW
+
+
+def test_explicit_create_ignores_trigger_matches() -> None:
+    action, _ = triage.make_triage_decision(
+        triage.InputCategory.EXPLICIT_CREATE,
+        {},
+        [],
+        "create a skill for rotating leaked tokens",
+        trigger_matches=[{"name": "secret-hygiene", "share": 0.6}],
+    )
+
+    assert action == triage.Action.CREATE_NEW
+
+
+# ---------------------------------------------------------------------------
+# The real index: pinned routing-eval queries and the negative control
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("query_id", PINNED_QUERY_IDS)
+def test_pinned_eval_query_lists_its_skill_on_the_real_index(
+    query_id: str, real_index: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    row = _eval_rows("queries.json")[query_id]
+    monkeypatch.setattr(triage, "load_skill_index", lambda: real_index)
+
+    data = run_triage(row["query"])
+
+    assert data["action"] == triage.Action.CLARIFY, data["details"]
+    assert data["details"]["recommended_skills"][0] == row["skill"], data["details"]
+
+
+@pytest.mark.parametrize("query_id", sorted(_eval_rows("triage_negatives.json")))
+def test_negative_control_query_is_not_covered_by_trigger_text(
+    query_id: str, real_index: dict[str, Any]
+) -> None:
+    row = _eval_rows("triage_negatives.json")[query_id]
+    category, _ = triage.classify_input(row["query"])
+
+    covering = triage.trigger_covering_skills(row["query"], real_index["skills"], category)
+
+    assert covering == [], covering
