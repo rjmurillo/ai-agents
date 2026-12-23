@@ -1818,7 +1818,10 @@ class TestWatchEval:
         self.run_dir.mkdir(parents=True)
         neighboring_records = self.run_dir.with_name("neighbor.jsonl")
         neighboring_records.write_text("{}\n", encoding="utf-8")
-        (self.run_dir / "runs.jsonl").symlink_to(neighboring_records)
+        try:
+            (self.run_dir / "runs.jsonl").symlink_to(neighboring_records)
+        except OSError as exc:
+            pytest.skip(f"symlink creation unavailable: {exc}")
 
         _expect(_watch_replay(), expected=cli_mod.EXIT_CONFIG)
         _expect("refusing a redirected run artifact" in self.capsys.readouterr().err, expected=True)
