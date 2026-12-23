@@ -154,7 +154,7 @@ _SKILL_PATH_RE = re.compile(
 def _agent_name_arg(value: str) -> str:
     """argparse `type=` validator. Returns `value` if it matches the agent
     allow-list; raises `argparse.ArgumentTypeError` otherwise."""
-    if not _AGENT_NAME_RE.match(value):
+    if not _AGENT_NAME_RE.fullmatch(value):
         raise argparse.ArgumentTypeError(
             f"--agent must match {_AGENT_NAME_RE.pattern} (got {value!r})"
         )
@@ -165,7 +165,7 @@ def _run_id_arg(value: str) -> str:
     """argparse `type=` validator for `--run-id` and `--resume`. Same
     threat model as `_agent_name_arg`: raw input flows into directory
     templates that are joined to REPO_ROOT."""
-    if not _RUN_ID_RE.match(value):
+    if not _RUN_ID_RE.fullmatch(value):
         raise argparse.ArgumentTypeError(f"run id must match {_RUN_ID_RE.pattern} (got {value!r})")
     return value
 
@@ -776,11 +776,12 @@ def _run_live(
         return EXIT_CONFIG
 
     run_id = args.resume or args.run_id or _generate_run_id()
-    run_dir = _assert_under_repo_root(
-        REPO_ROOT / RUNS_DIR_TEMPLATE.format(agent=args.agent, run_id=run_id)
-    )
+    run_dir = REPO_ROOT / RUNS_DIR_TEMPLATE.format(agent=args.agent, run_id=run_id)
 
     try:
+        if str(_assert_under_repo_root(run_dir)) != str(run_dir):
+            print("error: selected run directory is redirected", file=sys.stderr)
+            return EXIT_CONFIG
         persistence = _run_persistence.RunPersistence(
             run_dir, resume=bool(args.resume), seed=args.seed
         )
@@ -793,6 +794,7 @@ def _run_live(
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_LOGIC
     except (
+        FileNotFoundError,
         SchemaVersionError,
         _run_persistence.MalformedRunRecordError,
         _run_persistence.RunSeedMismatchError,
@@ -801,12 +803,10 @@ def _run_live(
         # line cannot be parsed back into a record. Per DESIGN-004
         # §Failure Modes, both are config-class failures: the on-disk
         # data needs operator repair before the runner can proceed.
-        print(f"error: {exc}", file=sys.stderr)
+        print(f"error: {_run_persistence.terminal_text(exc)}", file=sys.stderr)
         return EXIT_CONFIG
 
-    report_path = _assert_under_repo_root(
-        REPO_ROOT / REPORTS_DIR_TEMPLATE.format(agent=args.agent) / run_id / "REPORT.md"
-    )
+    report_path = REPO_ROOT / REPORTS_DIR_TEMPLATE.format(agent=args.agent) / run_id / "REPORT.md"
     watcher.start(persistence, report_path, plan.cost_basis)
     fixture_path_by_id = {f.id: p for f, p in zip(fixtures, fixture_paths, strict=True)}
     engine = _scoring_engine.build_default_engine()
@@ -1233,11 +1233,12 @@ def _watch_existing_run(args: argparse.Namespace, parser: argparse.ArgumentParse
     if any(producer_flags) or (args.n_runs, args.model, args.seed) != default_settings:
         parser.error("--watch uses --agent and cannot change producer settings")
     try:
-        run_dir = REPO_ROOT / RUNS_DIR_TEMPLATE.format(agent=args.agent, run_id=args.watch)
-        records_path = _assert_under_repo_root(run_dir / _run_persistence.RUNS_FILENAME)
-        state_path = _assert_under_repo_root(run_dir / _run_persistence.WATCH_STATE_FILENAME)
-        report_path = _assert_under_repo_root(
-            REPO_ROOT / REPORTS_DIR_TEMPLATE.format(agent=args.agent) / args.watch / "REPORT.md"
+        root = REPO_ROOT
+        run_dir = root / RUNS_DIR_TEMPLATE.format(agent=args.agent, run_id=args.watch)
+        records_path = run_dir / _run_persistence.RUNS_FILENAME
+        state_path = run_dir / _run_persistence.WATCH_STATE_FILENAME
+        report_path = (
+            root / REPORTS_DIR_TEMPLATE.format(agent=args.agent) / args.watch / "REPORT.md"
         )
         return cast("int", _run_persistence.watch_run(records_path, state_path, report_path))
     except KeyboardInterrupt:
@@ -1248,7 +1249,7 @@ def _watch_existing_run(args: argparse.Namespace, parser: argparse.ArgumentParse
         SchemaVersionError,
         _run_persistence.MalformedRunRecordError,
     ) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        print(f"error: {_run_persistence.terminal_text(exc)}", file=sys.stderr)
         return EXIT_CONFIG
 
 

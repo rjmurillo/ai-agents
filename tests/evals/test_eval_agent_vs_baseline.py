@@ -1747,6 +1747,7 @@ class TestWatchEval:
         )
         _expect(out.index("claude-sonnet-4-6") < out.index(str(report)), expected=True)
 
+    @pytest.mark.windows_path
     def test_live_cost_is_visible_before_any_report(self):
         writer = RunPersistence(self.run_dir)
         status = persistence_mod.RunWatch()
@@ -1812,6 +1813,15 @@ class TestWatchEval:
             writer.jsonl_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
             _expect(_watch_replay(), expected=cli_mod.EXIT_CONFIG)
             _expect(f"{writer.jsonl_path}: line 1" in self.capsys.readouterr().err, expected=True)
+
+    def test_refuses_redirected_run_artifacts(self):
+        self.run_dir.mkdir(parents=True)
+        neighboring_records = self.run_dir.with_name("neighbor.jsonl")
+        neighboring_records.write_text("{}\n", encoding="utf-8")
+        (self.run_dir / "runs.jsonl").symlink_to(neighboring_records)
+
+        _expect(_watch_replay(), expected=cli_mod.EXIT_CONFIG)
+        _expect("refusing a redirected run artifact" in self.capsys.readouterr().err, expected=True)
 
     def test_failed_producer_ends_watch_without_report(self):
         run_dir, report = self.run_dir, self.report

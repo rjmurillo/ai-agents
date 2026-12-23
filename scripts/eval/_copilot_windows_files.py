@@ -1,12 +1,16 @@
-"""Open Copilot transcript files safely on Windows."""
+"""Inspect open eval artifacts and open Copilot transcripts on Windows."""
 
 from __future__ import annotations
 
 import ctypes
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Protocol, cast
+
+if os.name == "nt":
+    import msvcrt
 
 _GENERIC_READ = 0x80000000
 _FILE_SHARE_READ = 0x00000001
@@ -107,7 +111,7 @@ def _attributes(kernel32: _Kernel32, handle: _WindowsHandle) -> int:
     return int(info.FileAttributes)
 
 
-def _final_path(kernel32: _Kernel32, handle: _WindowsHandle) -> str:
+def _final_path(kernel32: _Kernel32, handle: _WindowsHandle, *, preserve_case: bool = False) -> str:
     if handle.value is None:
         raise OSError("Windows handle is closed")
     get_path = kernel32.GetFinalPathNameByHandleW
@@ -134,7 +138,44 @@ def _final_path(kernel32: _Kernel32, handle: _WindowsHandle) -> str:
         value = "\\\\" + value[8:]
     elif value.startswith("\\\\?\\"):
         value = value[4:]
-    return os.path.normcase(os.path.normpath(value))
+    normalized = os.path.normpath(value)
+    return normalized if preserve_case else os.path.normcase(normalized)
+
+
+def windows_file_path(descriptor: int) -> str:
+    """Inspect an already-open Windows file.
+
+    Returns:
+        The normalized path of the file identified by the descriptor.
+    """
+    kernel32 = _kernel32()
+    get_osfhandle = cast(Callable[[int], int], vars(msvcrt)["get_osfhandle"])
+    handle = _WindowsHandle(kernel32, get_osfhandle(descriptor))
+    return _final_path(kernel32, handle, preserve_case=True)
+
+
+@contextmanager
+def pin_windows_directories(path: Path) -> Generator[None, None, None]:
+    """Hold non-delete-sharing handles while replacing a file under path.
+
+    Yields:
+        Control while each validated parent directory is pinned in place.
+
+    Raises:
+        OSError: A parent was redirected or could not be pinned.
+    """
+    kernel32 = _kernel32()
+    with ExitStack() as stack:
+        for directory in (*reversed(path.parents), path):
+            handle = _open_handle(kernel32, directory, directory=True)
+            stack.callback(handle.close)
+            actual = _final_path(kernel32, handle, preserve_case=True)
+            if _attributes(kernel32, handle) & _FILE_ATTRIBUTE_REPARSE_POINT or actual != str(
+                directory
+            ):
+                message = f"refusing redirected directory {directory}"
+                raise OSError(message)
+        yield
 
 
 def _is_child(parent: str, child: str) -> bool:
@@ -171,7 +212,6 @@ def open_windows_transcript(
     """Open one transcript without following reparse points or path swaps."""
     if os.name != "nt":
         raise OSError("Windows transcript opener used on another platform")
-    import msvcrt
 
     kernel32 = _kernel32()
     root_handle = _open_handle(kernel32, root, directory=True)
@@ -212,7 +252,7 @@ def open_windows_transcript(
         if file_handle.value is None:
             raise OSError("Windows transcript handle is closed")
         open_osfhandle = cast(
-            Callable[[int, int], int],
+            "Callable[[int, int], int]",
             vars(msvcrt)["open_osfhandle"],
         )
         descriptor = open_osfhandle(file_handle.value, os.O_RDONLY)

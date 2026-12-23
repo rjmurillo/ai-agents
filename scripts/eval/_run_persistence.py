@@ -40,15 +40,20 @@ import dataclasses
 import io
 import json
 import math
+import os
+import stat
 import sys
 import time
+import uuid
 from collections.abc import Iterable
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import asdict
 from itertools import groupby
 from operator import attrgetter
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
+import _copilot_windows_files
 import _eval_agent_types
 import _plan_runner
 import _report_aggregator
@@ -56,7 +61,7 @@ import _report_writer
 from _eval_agent_types import RunRecord
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Generator
 
 
 class DuplicateRunError(Exception):
@@ -595,15 +600,92 @@ class RunPersistence:
 
 POLL_SECONDS = 1.0
 WATCH_STATE_FILENAME = "watch.json"
+WATCH_EXIT_CODES = frozenset({0, 1, 2, 3, 4, 130})
+_WATCH_READ_FLAGS = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+
+
+def terminal_text(value: str | Path | BaseException) -> str:
+    return "".join(char if char.isprintable() else ascii(char)[1:-1] for char in str(value))
+
+
+def _watch_artifact_info(path: Path) -> os.stat_result | None:
+    if str(path.resolve()) != str(path):
+        raise WatchArtifactError(path, "refusing a redirected run artifact")
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not (stat.S_ISREG(info.st_mode) and info.st_nlink == 1):
+        raise WatchArtifactError(path, "expected a regular run artifact with one link")
+    return info
+
+
+@contextmanager
+def _pin_watch_parent(path: Path) -> Generator[int, None, None]:
+    # Resolve each component relative to a verified directory handle.
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    with ExitStack() as stack:
+        directory = os.open(path.anchor, directory_flags)
+        stack.callback(os.close, directory)
+        for part in path.parts[1:-1]:
+            directory = os.open(part, directory_flags, dir_fd=directory)
+            stack.callback(os.close, directory)
+        yield directory
+
+
+def _open_watch_artifact(path: Path) -> int:
+    if os.name == "nt":
+        return os.open(path, _WATCH_READ_FLAGS)
+    with _pin_watch_parent(path) as directory:
+        return os.open(path.name, _WATCH_READ_FLAGS, dir_fd=directory)
+
+
+def _check_watch_descriptor(descriptor: int, path: Path) -> None:
+    info = os.fstat(descriptor)
+    regular = stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+    if not regular or (
+        os.name == "nt" and _copilot_windows_files.windows_file_path(descriptor) != str(path)
+    ):
+        raise WatchArtifactError(path, "expected a regular file at the run artifact path")
+
+
+def _read_watch_text(path: Path) -> str | None:
+    if _watch_artifact_info(path) is None:
+        return None
+    try:
+        with os.fdopen(_open_watch_artifact(path), encoding="utf-8") as stream:
+            _check_watch_descriptor(stream.fileno(), path)
+            return stream.read()
+    except FileNotFoundError:
+        return None
+    except UnicodeError as exc:
+        raise WatchArtifactError(path, str(exc)) from exc
 
 
 def _write_watch_state(
     path: Path, basis: str | None, *, exit_code: int | None = None, report_written: bool = False
 ) -> None:
-    _report_writer.write_atomic(
-        path,
-        json.dumps({"cost_basis": basis, "exit_code": exit_code, "report_written": report_written}),
+    contents = json.dumps(
+        {"cost_basis": basis, "exit_code": exit_code, "report_written": report_written}
     )
+    if os.name == "nt":
+        with _copilot_windows_files.pin_windows_directories(path.parent):
+            _report_writer.write_atomic(path, contents)
+        return
+
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    with _pin_watch_parent(path) as directory:
+        temporary = f".{path.name}.{uuid.uuid4().hex}.tmp"
+        descriptor = os.open(temporary, flags, 0o600, dir_fd=directory)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                stream.write(contents)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path.name, src_dir_fd=directory, dst_dir_fd=directory)
+        finally:
+            with suppress(FileNotFoundError):
+                os.unlink(temporary, dir_fd=directory)
 
 
 def _cost_per_task(model: str, records: list[RunRecord], basis: str | None) -> str:
@@ -628,18 +710,13 @@ def _cost_per_task(model: str, records: list[RunRecord], basis: str | None) -> s
 def _render_model(model: str, records: list[RunRecord], basis: str | None) -> str:
     score = sum(_report_aggregator.per_run_pass_rate(record) for record in records) / len(records)
     cost = _cost_per_task(model, records, basis)
-    label = model.encode("unicode_escape").decode("ascii")
+    label = terminal_text(model)
     return f"{label}\t{len(records)}\t{score:.2%}\t{cost}"
 
 
 def _render_snapshot(records_path: Path, basis: str | None) -> str:
     # Close the journal before scoring so a Windows reader releases the writer's path.
-    try:
-        contents = records_path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        contents = ""
-    except UnicodeError as exc:
-        raise WatchArtifactError(records_path, str(exc)) from exc
+    contents = _read_watch_text(records_path) or ""
     model_id = attrgetter("model_id")
     records = sorted(_decode_records(io.StringIO(contents), records_path), key=model_id)
     if not records:
@@ -660,12 +737,9 @@ WatchMetadata = dict[str, str | int | bool | None]
 
 
 def _read_object(path: Path) -> WatchMetadata | None:
-    try:
-        contents = path.read_text(encoding="utf-8")
-    except FileNotFoundError:
+    contents = _read_watch_text(path)
+    if contents is None:
         return None
-    except UnicodeError as exc:
-        raise WatchArtifactError(path, str(exc)) from exc
     try:
         value: WatchMetadata = json.loads(contents)
     except json.JSONDecodeError as exc:
@@ -689,7 +763,7 @@ def _legacy_report_basis(report_path: Path) -> str | None:
     try:
         return _artifact_basis(_read_object(report_path.with_name("report.json")))
     except (OSError, WatchArtifactError) as exc:
-        print(f"warning: {exc}", file=sys.stderr)
+        print(f"warning: {terminal_text(exc)}", file=sys.stderr)
         return None
 
 
@@ -708,7 +782,9 @@ def _terminal_status(state: WatchMetadata, path: Path) -> tuple[bool, int | None
     match state:
         case {"exit_code": True | False}:
             pass
-        case {"report_written": bool() as written, "exit_code": (int() | None) as code}:
+        case {"report_written": bool() as written, "exit_code": (int() | None) as code} if (
+            code is None or code in WATCH_EXIT_CODES
+        ):
             return written, code
     raise WatchArtifactError(path, "invalid run status")
 
@@ -725,19 +801,21 @@ def watch_run(records_path: Path, state_path: Path, report_path: Path) -> int:
         state = _read_object(state_path)
         if state is None:
             # Legacy runs use the final Markdown file as the completion signal.
-            report_written = report_path.is_file()
+            report_written = _watch_artifact_info(report_path) is not None
             exit_code = 0 if report_written else None
             basis = _legacy_report_basis(report_path) if report_written else None
         else:
             report_written, exit_code = _terminal_status(state, state_path)
             basis = _artifact_basis(state)
-        snapshot = (_snapshot_stamp(records_path), basis)
+        info = _watch_artifact_info(records_path)
+        stamp = (info.st_ino, info.st_mtime_ns, info.st_size) if info is not None else None
+        snapshot = (stamp, basis)
         if snapshot != previous:
             print(_render_snapshot(records_path, basis), flush=True)
             previous = snapshot
         if exit_code is not None:
-            if report_written:
-                print(f"Report: {report_path}", flush=True)
+            if report_written and _watch_artifact_info(report_path) is not None:
+                print(f"Report: {terminal_text(report_path)}", flush=True)
             if exit_code:
                 print(f"Eval run exited with code {exit_code}.", file=sys.stderr)
             return exit_code
