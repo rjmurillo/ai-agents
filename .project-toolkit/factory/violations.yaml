@@ -142,5 +142,7 @@ violations:
       - .project-toolkit/factory/protocol.md
       - .project-toolkit/factory/dispatcher/dispatcher.md
       - .project-toolkit/factory/dispatcher/README.md
-    enforcement:
-      - tests/factory/test_blocked_human_standard.py
+      - .project-toolkit/factory/threads.md
+      - docs/autonomous-pr-monitor.md
+      - src/claude/skills/github/references/required-vs-optional-checks.md
+    enforcement: []

@@ -120,7 +120,7 @@ Process tiers in order: T1, T2, T3, T4, T5.
 Not all failing checks block merge. Distinguish them before acting.
 
 - Required check with FAILURE: block landing. Fix before proceeding.
-- Non-required check with FAILURE: do not wait on it. If its workflow is not in `advisory_agent_workflows`, the readiness gate needs a recorded disposition in `.project-toolkit/pr-checks/dispositions.json`. The disposition is an agent decision, not an owner approval. The gate reads that file from the base branch, so land the entry through its own PR. Never label the work `blocked:human` for it; see the [blocked:human rule](../.project-toolkit/factory/protocol.md#the-blockedhuman-label).
+- Non-required check with FAILURE: do not wait on it. If its workflow is not in `advisory_agent_workflows`, the readiness gate needs a recorded disposition in `.project-toolkit/pr-checks/dispositions.json`. The disposition is an agent decision, not an owner approval. The gate reads that file from the base branch, so land the entry through its own PR. A security scanner finding still goes through the `security-review` skill first. Never label the work `blocked:human` for it; see the [blocked:human rule](../.project-toolkit/factory/protocol.md#the-blockedhuman-label).
 - Non-required check PENDING or WAITING (for example, a job waiting on an environment approval): do not wait and do not approve it. The pending run blocks nothing, so it is never a reason to park the PR.
 - Review bot that has not posted: do not wait. Work its threads if it posts.
 

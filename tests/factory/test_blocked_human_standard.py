@@ -4,6 +4,9 @@ Violation V004: issue 7840 carried `blocked:human` for a check disposition, and
 the dispatcher skipped it silently. These tests keep the law in root AGENTS.md
 and keep the dispatcher from skipping a labeled issue without a valid statement
 or a report to June.
+
+This module pins prose only. It does not replay a dispatch cycle, so it is not
+the enforcement that closes V004; the ledger entry keeps `enforcement` empty.
 """
 
 from __future__ import annotations
@@ -26,16 +29,18 @@ LEDGER = ".project-toolkit/factory/violations.yaml"
 AGENTS_PHRASES = (
     "`blocked:human` only for a Richard-only step",
     "(his credential/payment/physical act) or irreversible decision",
-    "never a check disposition, design/review call, or agent/June judgment",
-    "applier names it on the issue, same action, or remove on sight",
+    "never a check disposition, design/review call, agent/June judgment",
+    "applier names the step on the issue, same action; unnamed->remove on sight",
     "June tells Richard promptly, never silent",
 )
 
 PROTOCOL_PHRASES = (
     HEADING,
-    "perform (a credential only he holds, a payment, a physical action) or an",
-    "irreversible decision. Almost nothing qualifies.",
-    "A disposition for a report-only or\n   other non-required check is an agent decision.",
+    (
+        "a step only Richard can perform (a credential only he holds, a payment, a physical"
+        " action) or an irreversible decision. Almost nothing qualifies."
+    ),
+    "A disposition for a report-only or other non-required check is an agent decision.",
     "A label without that comment is invalid.",
     "removes it on sight",
     "A valid label never sits silently.",
@@ -56,11 +61,20 @@ DISPATCH_SURFACES = (
     ".project-toolkit/factory/dispatcher/README.md",
 )
 
-_UNCONDITIONAL_SKIP = re.compile(r"(?:issues labeled blocked:human|`blocked:human` label),")
+_UNCONDITIONAL_SKIP = re.compile(
+    r"skip[^.]*?(?:issues labeled `?blocked:human`?|`?blocked:human`? (?:label|issues))"
+    r"(?=[,.;)]|\s*$)",
+    re.IGNORECASE,
+)
 
 
 def _read(relative: str) -> str:
-    return (ROOT / relative).read_text(encoding="utf-8")
+    """Read a tracked file with its whitespace collapsed, so a rewrap keeps a phrase.
+
+    Returns:
+        The file text with every run of whitespace replaced by one space.
+    """
+    return " ".join((ROOT / relative).read_text(encoding="utf-8").split())
 
 
 def skips_blocked_human_unconditionally(text: str) -> bool:
@@ -79,7 +93,8 @@ class _Entry(TypedDict):
 
 
 def _ledger_entry(identifier: str) -> _Entry:
-    ledger = cast("dict[str, list[_Entry]]", yaml.safe_load(_read(LEDGER)))
+    raw = (ROOT / LEDGER).read_text(encoding="utf-8")
+    ledger = cast("dict[str, list[_Entry]]", yaml.safe_load(raw))
     entries = {row["id"]: row for row in ledger["violations"]}
     expect(identifier in entries, f"{identifier} is missing from the violation ledger")
     return entries[identifier]
@@ -88,10 +103,7 @@ def _ledger_entry(identifier: str) -> _Entry:
 def test_ledger_records_the_violation_and_points_to_the_rule() -> None:
     entry = _ledger_entry(VIOLATION_ID)
     expect(entry["rule"].endswith(ANCHOR), "V004 points to another rule")
-    expect(
-        "tests/factory/test_blocked_human_standard.py" in entry["enforcement"],
-        "V004 does not list this module as enforcement",
-    )
+    expect_equal(entry["enforcement"], [])
 
 
 @pytest.mark.parametrize("phrase", AGENTS_PHRASES)
@@ -107,7 +119,7 @@ def test_protocol_states_the_standard(phrase: str) -> None:
 
 def test_protocol_heading_is_unique_so_the_anchor_resolves() -> None:
     text = _read(".project-toolkit/factory/protocol.md")
-    expect_equal(text.count(f"\n{HEADING}\n"), 1)
+    expect_equal(text.count(HEADING), 1)
 
 
 @pytest.mark.parametrize("relative", DISPATCH_SURFACES)
@@ -128,6 +140,12 @@ def test_dispatcher_reports_valid_labels_to_june() -> None:
     expect("treat the issue as eligible" in text, "an invalid label still blocks dispatch")
 
 
+def test_runner_reporting_rule_and_state_carry_the_report() -> None:
+    text = _read(".project-toolkit/factory/dispatcher/README.md")
+    expect("A queue issue carries a valid `blocked:human` label" in text, "no reporting event")
+    expect('"blocked_human_reports": []' in text, "the record shape has no report field")
+
+
 @pytest.mark.parametrize(("relative", "phrase"), sorted(DISPOSITION_SURFACES.items()))
 def test_disposition_is_an_agent_decision(relative: str, phrase: str) -> None:
     expect(phrase in _read(relative), f"{relative} does not say who decides a disposition")
@@ -138,8 +156,11 @@ def test_disposition_is_an_agent_decision(relative: str, phrase: str) -> None:
     [
         ("Skip issues labeled friction, issues labeled blocked:human, issues with", True),
         ("| Skips | `friction` label, `blocked:human` label, an open", True),
+        ("Skip blocked:human issues.", True),
+        ("Skip issues labeled `blocked:human`.", True),
         ("issues labeled blocked:human that carry a valid statement", False),
-        ("a `blocked:human` label with a valid statement", False),
+        ("Skip a `blocked:human` label with a valid statement", False),
+        ("A queue issue carries a valid `blocked:human` label.", False),
     ],
 )
 def test_unconditional_skip_detector(text: str, *, expected: bool) -> None:
