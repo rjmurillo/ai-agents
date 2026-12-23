@@ -7,11 +7,12 @@ module. It checks the module as a whole, so a skipped test that names the ID
 still ties when another test in the module runs. Known limits, all left to
 review: a skip called at import time, conftest hooks, marks and decorators
 such as ``fixture`` imported under another name, test methods inherited
-from a base class, the unittest ``runTest`` fallback,
-bases defined outside the module, ``__test__`` set from a name, set on a
-base from outside its body, or looked up through a diamond of bases, a
-``parametrize`` whose cases are all empty, and an ``xfail`` with a condition,
-which the check refuses even when the condition is false.
+from a base class, the unittest ``runTest`` fallback, bases defined outside
+the module, ``__test__`` set from a name, set on a base from outside its
+body, switched back on from outside a class body that switched it off, or
+looked up through a diamond of bases, a ``parametrize`` whose cases are all
+empty, and an ``xfail`` with a condition, which the check refuses even when
+the condition is false.
 """
 
 from __future__ import annotations
