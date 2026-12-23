@@ -9,7 +9,7 @@ import pytest
 from scripts.factory import violations_ledger as ledger_mod
 from tests.build_scripts.orphan_test_helpers import symlink_or_skip
 from tests.factory.factory_helpers import check_equal, check_in, check_true
-from tests.factory.violations_ledger_fixtures import FILES, GATE
+from tests.factory.violations_ledger_fixtures import ACCEPTED, FILES, GATE, REFUSED
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -91,26 +91,7 @@ def test_open_entry_with_prose_fix_is_valid(tmp_path: Path) -> None:
     check_equal(_errors(tmp_path), [], "errors")
 
 
-@pytest.mark.parametrize(
-    "enforcement",
-    [
-        GATE,
-        "tests/factory/test_named.py",
-        "tests/test_fstring.py",
-        "tests/test_class.py",
-        "tests/test_.py",
-        "tests/test_unittest.py",
-        "tests/test_unittest_local_base.py",
-        "tests/test_on.py",
-        "tests/test_on_annotated.py",
-        "tests/test_on_again.py",
-        "tests/test_on_bare.py",
-        "tests/test_on_bare_class.py",
-        "tests/test_skipif.py",
-        "tests/test_on_function.py",
-        "tests/test_skip_then_clear.py",
-    ],
-)
+@pytest.mark.parametrize("enforcement", ACCEPTED)
 def test_closed_entry_with_check_and_receipt_has_valid_structure(
     tmp_path: Path, enforcement: str
 ) -> None:
@@ -229,50 +210,7 @@ def test_symlink_to_prose_is_refused(tmp_path: Path) -> None:
     check_equal(errors, [expected], "errors")
 
 
-@pytest.mark.parametrize(
-    "path",
-    [
-        "tests/test_untied.py",
-        "tests/test_comment.py",
-        "tests/test_docstring.py",
-        "tests/test_broken.py",
-        "tests/test_prefix.py",
-        "tests/test_no_underscore.py",
-        "tests/test_no_test.py",
-        "tests/test_bare_class.py",
-        "tests/test_plain_class.py",
-        "tests/test_init_class.py",
-        "tests/test_dev.py",
-        "tests/test_new_class.py",
-        "tests/test_fixture.py",
-        "tests/test_off.py",
-        "tests/test_off_class.py",
-        "tests/test_fixture_call.py",
-        "tests/test_off_base.py",
-        "tests/test_off_none.py",
-        "tests/test_off_annotated.py",
-        "tests/test_fake_testcase.py",
-        "tests/test_unittest_no_test.py",
-        "tests/test_unittest_off.py",
-        "tests/test_prose_string.py",
-        "tests/test_skip.py",
-        "tests/test_skip_module.py",
-        "tests/test_skip_class.py",
-        "tests/test_skip_single.py",
-        "tests/test_skip_annotated.py",
-        "tests/test_skip_class_mark.py",
-        "tests/test_skip_unittest.py",
-        "tests/test_init_base.py",
-        "tests/test_new_base.py",
-        "tests/test_off_function.py",
-        "tests/test_off_method.py",
-        "tests/test_skip_carried.py",
-        "tests/test_xfail_norun.py",
-        "tests/test_xfail.py",
-        "tests/test_expected_failure.py",
-        "tests/test_off_class_outside.py",
-    ],
-)
+@pytest.mark.parametrize("path", REFUSED)
 def test_test_must_define_a_test_and_name_the_violation_in_code(tmp_path: Path, path: str) -> None:
     errors = _errors(tmp_path, _closed([path]))
     expected = f"V001: enforcement path {path} does not define a test and name V001 in code"

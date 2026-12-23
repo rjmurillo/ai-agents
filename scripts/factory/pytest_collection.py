@@ -6,8 +6,8 @@ and pytest's collection rules with ``ast``; it does not import or run the
 module. It checks the module as a whole, so a skipped test that names the ID
 still ties when another test in the module runs. Known limits, all left to
 review: a skip called at import time, conftest hooks, marks and decorators
-such as ``fixture`` imported under another name, ``pytestmark`` and test
-methods inherited from a base class, the unittest ``runTest`` fallback,
+such as ``fixture`` imported under another name, test methods inherited
+from a base class, the unittest ``runTest`` fallback,
 bases defined outside the module, ``__test__`` set from a name, set on a
 base from outside its body, or looked up through a diamond of bases, a
 ``parametrize`` whose cases are all empty, and an ``xfail`` with a condition,
@@ -94,7 +94,7 @@ def _is_test(node: ast.stmt, classes: dict[str, ast.ClassDef], off: set[str]) ->
         or not _collects(setting=_class_setting(node, classes, set()))
     ):
         return False
-    if _skipped([*node.decorator_list, *_marks(node.body)]):
+    if _skipped(_class_marks(node, classes, set())):
         return False
     defs = [m for m in node.body if isinstance(m, ast.FunctionDef | ast.AsyncFunctionDef)]
     members_off = _switched_off(node.body)
@@ -188,6 +188,16 @@ def _marks(body: list[ast.stmt]) -> list[ast.expr]:
     return marks
 
 
+def _class_marks(
+    node: ast.ClassDef, classes: dict[str, ast.ClassDef], seen: set[str]
+) -> list[ast.expr]:
+    # A class inherits the decorator marks and ``pytestmark`` of its local bases.
+    seen = {*seen, node.name}
+    local, _ = _local_bases(node, classes, seen)
+    inherited = [mark for base in local for mark in _class_marks(base, classes, seen)]
+    return [*node.decorator_list, *_marks(node.body), *inherited]
+
+
 def _reads_pytestmark(value: ast.expr) -> bool:
     return any(isinstance(n, ast.Name) and n.id == "pytestmark" for n in ast.walk(value))
 
@@ -196,13 +206,19 @@ def _switched_off(body: list[ast.stmt]) -> set[str]:
     # Names whose last ``name.__test__ = ...`` in this body stores no plain
     # truthy constant: pytest does not collect them.
     settings: dict[str, bool] = {}
+    pairs: list[tuple[ast.expr, ast.expr]]
     for stmt in body:
         match stmt:
             case ast.Assign(targets=targets, value=value):
-                for target in targets:
-                    match target:
-                        case ast.Attribute(value=ast.Name(id=name), attr="__test__"):
-                            settings[name] = isinstance(value, ast.Constant) and bool(value.value)
+                pairs = [(t, value) for t in targets]
+            case ast.AnnAssign(target=annotated, value=value) if value is not None:
+                pairs = [(annotated, value)]
+            case _:
+                pairs = []
+        for lhs, stored in pairs:
+            match lhs:
+                case ast.Attribute(value=ast.Name(id=name), attr="__test__"):
+                    settings[name] = isinstance(stored, ast.Constant) and bool(stored.value)
     return {name for name, on in settings.items() if not on}
 
 

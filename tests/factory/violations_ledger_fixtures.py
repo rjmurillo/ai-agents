@@ -135,6 +135,17 @@ FILES: dict[str, str] = {
         "import unittest\n\n\nclass Gate(unittest.TestCase):\n    @unittest.expectedFailure\n"
         "    def test_v001(self):\n        self.fail()\n"
     ),
+    "tests/test_skip_base.py": (
+        "import pytest\n\n\nclass Base:\n    pytestmark = pytest.mark.skip(reason='off')\n\n\n"
+        "class TestGate(Base):\n    def test_v001(self):\n        pass\n"
+    ),
+    "tests/test_skip_base_decorator.py": (
+        "import pytest\n\n\n@pytest.mark.skip\nclass Base:\n    pass\n\n\n"
+        "class TestGate(Base):\n    def test_v001(self):\n        pass\n"
+    ),
+    "tests/test_off_annotated_function.py": (
+        "def test_v001():\n    pass\n\n\ntest_v001.__test__: bool = False\n"
+    ),
     "tests/test_skipif.py": (
         "import sys\n\nimport pytest\n\n\n@pytest.mark.skipif(sys.platform == 'x', reason='y')\n"
         "def test_v001():\n    pass\n"
@@ -161,3 +172,66 @@ FILES: dict[str, str] = {
     "tests/test_gate.ps1": "$id = 'V001'\n",
     "tests/helper.py": "RULE = 'V001'\n",
 }
+
+# Enforcement modules the ledger accepts, then the ones it refuses.
+ACCEPTED = (
+    GATE,
+    "tests/factory/test_named.py",
+    "tests/test_fstring.py",
+    "tests/test_class.py",
+    "tests/test_.py",
+    "tests/test_unittest.py",
+    "tests/test_unittest_local_base.py",
+    "tests/test_on.py",
+    "tests/test_on_annotated.py",
+    "tests/test_on_again.py",
+    "tests/test_on_bare.py",
+    "tests/test_on_bare_class.py",
+    "tests/test_skipif.py",
+    "tests/test_on_function.py",
+    "tests/test_skip_then_clear.py",
+)
+REFUSED = (
+    "tests/test_untied.py",
+    "tests/test_comment.py",
+    "tests/test_docstring.py",
+    "tests/test_broken.py",
+    "tests/test_prefix.py",
+    "tests/test_no_underscore.py",
+    "tests/test_no_test.py",
+    "tests/test_bare_class.py",
+    "tests/test_plain_class.py",
+    "tests/test_init_class.py",
+    "tests/test_dev.py",
+    "tests/test_new_class.py",
+    "tests/test_fixture.py",
+    "tests/test_off.py",
+    "tests/test_off_class.py",
+    "tests/test_fixture_call.py",
+    "tests/test_off_base.py",
+    "tests/test_off_none.py",
+    "tests/test_off_annotated.py",
+    "tests/test_fake_testcase.py",
+    "tests/test_unittest_no_test.py",
+    "tests/test_unittest_off.py",
+    "tests/test_prose_string.py",
+    "tests/test_skip.py",
+    "tests/test_skip_module.py",
+    "tests/test_skip_class.py",
+    "tests/test_skip_single.py",
+    "tests/test_skip_annotated.py",
+    "tests/test_skip_class_mark.py",
+    "tests/test_skip_unittest.py",
+    "tests/test_init_base.py",
+    "tests/test_new_base.py",
+    "tests/test_off_function.py",
+    "tests/test_off_method.py",
+    "tests/test_skip_carried.py",
+    "tests/test_xfail_norun.py",
+    "tests/test_xfail.py",
+    "tests/test_expected_failure.py",
+    "tests/test_skip_base.py",
+    "tests/test_skip_base_decorator.py",
+    "tests/test_off_annotated_function.py",
+    "tests/test_off_class_outside.py",
+)
