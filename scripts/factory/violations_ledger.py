@@ -1,0 +1,327 @@
+"""Read and validate the factory violation ledger.
+
+The ledger at ``.project-toolkit/factory/violations.yaml`` records repeated
+factory failures. Its closure rule is the reason this check exists: a fix that
+lives only in prose does not close a violation. The schema next to the ledger
+makes a ``closed`` entry name an ``enforcement`` path, a PR, and an evidence
+receipt. This module adds the checks a schema cannot make: every path
+exists, every enforcement path is an executable check and not prose, every
+rule anchor is a real heading, and every date is a real calendar date.
+
+Usage::
+
+    uv run python -m scripts.factory.violations_ledger [--ledger PATH] [--repo-root DIR]
+
+Exit codes: 0 the ledger is valid, 1 the ledger breaks a rule, 2 the ledger
+or its schema cannot be read or parsed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import date
+from pathlib import Path
+from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
+
+import yaml
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
+from referencing import Registry
+from referencing.exceptions import Unresolvable
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts.hook_utilities.frontmatter_block import decode_frontmatter_yaml
+from scripts.validation.md_anchors import anchors_in
+
+if TYPE_CHECKING:
+    from scripts.factory.loop_core import Json
+
+EXIT_OK = 0
+EXIT_LOGIC = 1
+EXIT_CONFIG = 2
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_LEDGER = REPO_ROOT / ".project-toolkit/factory/violations.yaml"
+SCHEMA_PATH = REPO_ROOT / ".project-toolkit/factory/violations.schema.json"
+
+# A test, script, or hook. A path with any other suffix, Markdown included, is
+# prose or data and cannot close a violation. YAML counts only as a workflow or
+# a hook configuration.
+EXECUTABLE_SUFFIXES = frozenset({".py", ".ps1", ".psm1", ".js", ".mjs", ".ts"})
+EXECUTABLE_YAML_DIR = ".github/workflows/"
+EXECUTABLE_YAML_FILES = frozenset({"lefthook.yml", ".pre-commit-config.yaml"})
+# The checker and its own test name every violation ID in fixtures, so they
+# can never stand in as the enforcement for one.
+SELF_CHECKS = frozenset(
+    {
+        "scripts/factory/violations_ledger.py",
+        "tests/factory/test_violations_ledger.py",
+        "tests/factory/test_violations_replay.py",
+    }
+)
+
+
+class Occurrence(TypedDict):
+    """One dated occurrence of a violation."""
+
+    date: str
+    evidence: str
+    refs: list[str]
+    count: NotRequired[int]
+
+
+class ClosureEvidence(TypedDict):
+    """The passing run on the verified head of the fix PR."""
+
+    head_sha: str
+    run: str
+    result: str
+
+
+class Violation(TypedDict):
+    """One ledger entry, after the schema accepts it."""
+
+    id: str
+    title: str
+    rule: str
+    status: str
+    occurrences: list[Occurrence]
+    structural_fix: str
+    verification: str
+    friction_key: NotRequired[str]
+    prose_fix: list[str]
+    enforcement: list[str]
+    closed_by: NotRequired[str]
+    closure_evidence: NotRequired[ClosureEvidence]
+
+
+class Ledger(TypedDict):
+    """The whole ledger document."""
+
+    schema: str
+    violations: list[Violation]
+
+
+class LedgerError(ValueError):
+    """The factory cannot use the violation ledger."""
+
+    def __init__(self, message: str, code: int) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def is_executable(path: str) -> bool:
+    """Tell whether ``path`` names an executable check rather than prose or data.
+
+    Args:
+        path: A repository-relative path.
+
+    Returns:
+        True for a script, a test, a workflow, or a hook configuration.
+    """
+    suffix = Path(path).suffix.lower()
+    is_hook_yaml = path.startswith(EXECUTABLE_YAML_DIR) or path in EXECUTABLE_YAML_FILES
+    return suffix in EXECUTABLE_SUFFIXES or (suffix in {".yml", ".yaml"} and is_hook_yaml)
+
+
+def _contained(repo_root: Path, path: str) -> str | None:
+    """Resolve ``path`` inside the checkout.
+
+    Returns:
+        The repository-relative POSIX path, or None when the path is a
+        symlink, leaves the checkout, or names no regular file.
+    """
+    candidate = repo_root / path
+    root = repo_root.resolve()
+    resolved = candidate.resolve()
+    inside = resolved.is_relative_to(root) and resolved.is_file()
+    return resolved.relative_to(root).as_posix() if inside and not candidate.is_symlink() else None
+
+
+def _rule_errors(entry: Violation, repo_root: Path) -> list[str]:
+    path, _, anchor = entry["rule"].partition("#")
+    relative = _contained(repo_root, path)
+    if relative is None:
+        return [f"{entry['id']}: rule file {path} is not a regular file inside the checkout"]
+    slugs = anchors_in((repo_root / relative).read_text(encoding="utf-8"))
+    unknown = [anchor] if anchor and anchor not in slugs else []
+    return [f"{entry['id']}: rule anchor #{a} is not a heading in {path}" for a in unknown]
+
+
+def _date_errors(entry: Violation) -> list[str]:
+    errors: list[str] = []
+    for number, occurrence in enumerate(entry["occurrences"], start=1):
+        try:
+            date.fromisoformat(occurrence["date"])
+        except ValueError:
+            errors.append(
+                f"{entry['id']} occurrence {number}: {occurrence['date']} is not a calendar date"
+            )
+    return errors
+
+
+def _path_errors(entry: Violation, repo_root: Path) -> list[str]:
+    vid = entry["id"]
+    paths = [*entry["prose_fix"], *entry["enforcement"]]
+    resolved = {p: _contained(repo_root, p) for p in paths}
+    errors = [
+        f"{vid}: path {p} is not a regular file inside the checkout"
+        for p in paths
+        if not resolved[p]
+    ]
+    checks = [(p, real) for p in entry["enforcement"] if (real := resolved[p]) is not None]
+    prose = [(p, real) for p, real in checks if not is_executable(real) or real in SELF_CHECKS]
+    errors += [
+        f"{vid}: enforcement path {p} is prose or data, not an executable check" for p, _ in prose
+    ]
+    untied = [
+        p
+        for p, real in checks
+        if (p, real) not in prose and vid not in (repo_root / real).read_text(encoding="utf-8")
+    ]
+    errors += [
+        f"{vid}: enforcement path {p} does not name {vid}, so it is not tied to this violation"
+        for p in untied
+    ]
+    return errors
+
+
+def schema_errors(document: Json, schema: Json) -> list[str]:
+    """Return one message per schema violation, sorted by location.
+
+    Args:
+        document: The parsed ledger.
+        schema: The parsed JSON schema.
+
+    Returns:
+        Messages that name the failing location and the reason.
+    """
+    validator = Draft202012Validator(schema, registry=Registry())
+    located = [
+        ("/".join(str(part) for part in e.absolute_path), e.message)
+        for e in validator.iter_errors(document)
+    ]
+    return [f"{where or 'ledger'}: {message}" for where, message in sorted(located)]
+
+
+def validate(document: Json, schema: Json, repo_root: Path = REPO_ROOT) -> list[str]:
+    """Return every rule the ledger breaks; an empty list means it is valid.
+
+    Args:
+        document: The parsed ledger.
+        schema: The parsed JSON schema.
+        repo_root: The checkout that rule, prose, and enforcement paths resolve against.
+
+    Returns:
+        One message per broken rule.
+    """
+    # Semantic checks read typed fields, so they run only on a ledger the schema accepts.
+    return schema_errors(document, schema) or _semantic_errors(cast("Ledger", document), repo_root)
+
+
+def _semantic_errors(ledger: Ledger, repo_root: Path) -> list[str]:
+    ids = [entry["id"] for entry in ledger["violations"]]
+    errors = [f"{vid}: duplicate id" for vid in sorted({v for v in ids if ids.count(v) > 1})]
+    keys = [entry["friction_key"] for entry in ledger["violations"] if "friction_key" in entry]
+    errors += [
+        f"{key}: duplicate friction_key" for key in sorted({k for k in keys if keys.count(k) > 1})
+    ]
+    for entry in ledger["violations"]:
+        errors += (
+            _rule_errors(entry, repo_root) + _date_errors(entry) + _path_errors(entry, repo_root)
+        )
+    return errors
+
+
+def load(path: Path) -> Json:
+    """Parse a YAML or JSON file.
+
+    Args:
+        path: The file to read.
+
+    Returns:
+        The parsed document.
+    """
+    text = path.read_text(encoding="utf-8")
+    if path.suffix == ".json":
+        return cast("Json", json.loads(text))
+    return cast("Json", decode_frontmatter_yaml(text, yaml))
+
+
+def read_entries(path: Path = DEFAULT_LEDGER, repo_root: Path = REPO_ROOT) -> list[Violation]:
+    """Read validated entries from the checkout, or raise ``LedgerError``.
+
+    Returns:
+        The incident, fix, and evidence records in ledger order.
+
+    Raises:
+        LedgerError: The ledger, schema, or a cited file is invalid or unreadable.
+    """
+    try:
+        if path == DEFAULT_LEDGER:
+            _check_checkout_file(path)
+        document = load(path)
+    except (OSError, ValueError, yaml.YAMLError) as error:
+        message = f"cannot read factory violations ledger {path}: {error}"
+        raise LedgerError(message, EXIT_CONFIG) from error
+    schema = _read_schema()
+    try:
+        errors = validate(document, schema, repo_root)
+    except Unresolvable as error:
+        message = f"cannot read factory violations schema {SCHEMA_PATH}: unresolved reference"
+        raise LedgerError(message, EXIT_CONFIG) from error
+    except (OSError, ValueError) as error:
+        message = f"cannot check files cited by factory violations ledger {path}: {error}"
+        raise LedgerError(message, EXIT_CONFIG) from error
+    if errors:
+        message = f"invalid factory violations ledger {path}: " + " | ".join(errors)
+        raise LedgerError(message, EXIT_LOGIC)
+    return cast("Ledger", document)["violations"]
+
+
+def _read_schema() -> Json:
+    try:
+        _check_checkout_file(SCHEMA_PATH)
+        schema = load(SCHEMA_PATH)
+        Draft202012Validator.check_schema(schema)
+    except (OSError, ValueError, SchemaError) as error:
+        message = f"cannot read factory violations schema {SCHEMA_PATH}: {error}"
+        raise LedgerError(message, EXIT_CONFIG) from error
+    return schema
+
+
+def _check_checkout_file(path: Path) -> None:
+    if _contained(REPO_ROOT, path.relative_to(REPO_ROOT).as_posix()) is None:
+        message = "expected a regular file within the checkout"
+        raise ValueError(message)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Check the ledger and print each broken rule.
+
+    Args:
+        argv: Command-line arguments, without the program name.
+
+    Returns:
+        The exit code.
+    """
+    parser = argparse.ArgumentParser(description="Check the factory violation ledger.")
+    parser.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
+    parser.add_argument("--repo-root", type=Path, default=REPO_ROOT)
+    args = parser.parse_args(argv)
+    try:
+        entries = read_entries(args.ledger, args.repo_root)
+    except LedgerError as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return error.code
+    open_count = sum(entry["status"] == "open" for entry in entries)
+    print(f"OK: {len(entries)} violation(s), {open_count} open")
+    return EXIT_OK
+
+
+if __name__ == "__main__":
+    sys.exit(main())
