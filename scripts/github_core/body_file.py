@@ -256,15 +256,15 @@ def _check_opened_body(
                 f"body file directory is world-writable without the sticky bit: {directory}"
             )
 
-    # A group-writable file (umask 002) is safe only when no one else can reach
-    # it: walking up from the file, every directory is private until one that
-    # denies group and other search. Without that directory, a group member
-    # could write the content through the group bit.
+    # A private ancestor that denies group and other search blocks access to
+    # the file even if directories below it allow group write. The directory
+    # checks above already verified their owners and modes.
     if mode & _GROUP_WRITE:
         for _directory, directory_metadata in reversed(directories):
-            if not _is_private_directory(directory_metadata):
-                break
-            if not directory_metadata.st_mode & _GROUP_OR_WORLD_SEARCH:
+            if (
+                _is_private_directory(directory_metadata)
+                and not directory_metadata.st_mode & _GROUP_OR_WORLD_SEARCH
+            ):
                 return
         raise ValueError(
             f"body file is group-writable outside an owner-only directory: {display}. "
