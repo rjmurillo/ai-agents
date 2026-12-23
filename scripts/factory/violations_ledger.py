@@ -204,13 +204,13 @@ def _is_test(node: ast.stmt, classes: dict[str, ast.ClassDef]) -> bool:
         return False
     if _skipped([*node.decorator_list, *_marks(node.body)]):
         return False
-    methods = {m.name for m in node.body if isinstance(m, ast.FunctionDef | ast.AsyncFunctionDef)}
+    defs = [m for m in node.body if isinstance(m, ast.FunctionDef | ast.AsyncFunctionDef)]
     # pytest's unittest collector takes any TestCase subclass and its test* methods.
     if _is_unittest(node, classes, set()):
-        return any(name.startswith("test") for name in methods)
+        return any(m.name.startswith("test") and not _skipped(m.decorator_list) for m in defs)
     return (
         fnmatch.fnmatchcase(node.name, TEST_CLASS)
-        and not methods & CLASS_BLOCKERS
+        and not {m.name for m in defs} & CLASS_BLOCKERS
         and any(_is_test(member, classes) for member in node.body)
     )
 
@@ -265,13 +265,15 @@ def _marks(body: list[ast.stmt]) -> list[ast.expr]:
     marks: list[ast.expr] = []
     for stmt in body:
         match stmt:
-            case ast.Assign(
-                targets=[ast.Name(id="pytestmark")],
-                value=ast.List(elts=elts) | ast.Tuple(elts=elts),
-            ):
-                marks.extend(elts)
-            case ast.Assign(targets=[ast.Name(id="pytestmark")], value=value):
-                marks.append(value)
+            case (
+                ast.Assign(targets=[ast.Name(id="pytestmark")], value=value)
+                | ast.AnnAssign(target=ast.Name(id="pytestmark"), value=value)
+            ) if value is not None:
+                match value:
+                    case ast.List(elts=elts) | ast.Tuple(elts=elts):
+                        marks.extend(elts)
+                    case _:
+                        marks.append(value)
     return marks
 
 

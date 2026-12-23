@@ -2,7 +2,8 @@
 
 Each key is a path inside a temporary checkout and each value is its text.
 The test modules cover what the ledger accepts as enforcement and what it
-refuses, and real pytest collection agrees with each shape.
+refuses. A manual pytest run matched each shape: a refused module collects
+no test or skips every test it collects.
 """
 
 from __future__ import annotations
@@ -80,6 +81,20 @@ FILES: dict[str, str] = {
     "tests/test_skip_class.py": (
         "import pytest\n\n\n@pytest.mark.skip\nclass TestGate:\n    def test_v001(self):\n"
         "        pass\n"
+    ),
+    "tests/test_skip_single.py": (
+        "import pytest\n\npytestmark = pytest.mark.skip\n\n\ndef test_v001():\n    pass\n"
+    ),
+    "tests/test_skip_annotated.py": (
+        "import pytest\n\npytestmark: list = [pytest.mark.skip]\n\n\ndef test_v001():\n    pass\n"
+    ),
+    "tests/test_skip_class_mark.py": (
+        "import pytest\n\n\nclass TestGate:\n    pytestmark = [pytest.mark.skip]\n\n"
+        "    def test_v001(self):\n        pass\n"
+    ),
+    "tests/test_skip_unittest.py": (
+        "import unittest\n\n\nclass Gate(unittest.TestCase):\n    @unittest.skip('later')\n"
+        "    def test_v001(self):\n        pass\n"
     ),
     "tests/test_skipif.py": (
         "import sys\n\nimport pytest\n\n\n@pytest.mark.skipif(sys.platform == 'x', reason='y')\n"
