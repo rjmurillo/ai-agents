@@ -95,14 +95,16 @@ def record(path: Path, known: set[int], pids: Iterable[int]) -> None:
     """Append each pid of ``pids`` that is not in ``known`` to the record at ``path``.
 
     A child that ended before this call has no start time and is left out.
+    It stays out of ``known``, so a child whose start time could not be read
+    on one pass goes into the record on a later pass.
     A record that cannot be written is skipped: the worker's gate goes on.
     """
     lines = []
     for pid in pids:
         if pid in known:
             continue
-        known.add(pid)
         if (started := start_time(pid)) is not None:
+            known.add(pid)
             lines.append(f"{pid} {started}\n")
     if lines:
         with contextlib.suppress(OSError), path.open("a", encoding="utf-8") as sink:

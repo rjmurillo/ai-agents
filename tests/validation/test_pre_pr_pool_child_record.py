@@ -12,6 +12,9 @@ Coverage:
   and the pids as two fields, a change between the two reads put the child in
   the old record and marked it as known for the new one. With one pair and no
   second look, a change before the child list still put it in the old record.
+- edge: a child whose start time cannot be read on one pass goes into the
+  record on a later pass, once and no more. Marked as known on the first
+  pass, it never went in.
 - positive: the worker's hard exit signals a child through the one helper
   that the caller uses for a recorded child.
 - negative: a gate with no record path records nothing; ``signal_child``
@@ -159,6 +162,21 @@ def test_a_gate_with_no_record_path_records_nothing(
         pre_pr_pool_stop.record_gate_children()
 
     expect_equal(list(tmp_path.iterdir()), [])
+
+
+def test_a_child_with_no_start_time_on_one_pass_is_recorded_on_a_later_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record, known = tmp_path / "gate.children", set[int]()
+    reads = iter([None])
+    monkeypatch.setattr(pre_pr_pool_children, "start_time", lambda _pid: next(reads, "77"))
+
+    pre_pr_pool_children.record(record, known, [_REAL_PID])
+    expect(not record.exists(), "A child with no start time went into the record")
+    for _ in range(2):
+        pre_pr_pool_children.record(record, known, [_REAL_PID])
+
+    expect_equal(record.read_text(encoding="utf-8"), f"{_REAL_PID} 77\n")
 
 
 @_POSIX
