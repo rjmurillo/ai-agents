@@ -11,7 +11,7 @@ for a recorded disposition for it. Record it, or fix the check.
 The disposition is the agent's decision. It needs no owner approval, and it
 never justifies a human-block label such as `blocked:human`. Decide it, record
 it where the readiness gate reads it, and keep working. A security scanner
-finding still goes through the `security-review` skill before you record it.
+finding still gets a security review before you record it.
 
 ## Which checks are required
 

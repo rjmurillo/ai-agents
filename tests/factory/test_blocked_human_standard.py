@@ -42,6 +42,8 @@ PROTOCOL_PHRASES = (
     ),
     "A disposition for a report-only or other non-required check is an agent decision.",
     "A label without that comment is invalid.",
+    "or the irreversible decision, and gives the hard block proof above.",
+    "Post the comment that links this section before removing the label.",
     "removes it on sight",
     "A valid label never sits silently.",
     "check dispositions,",
@@ -134,10 +136,13 @@ def test_dispatcher_links_the_rule_and_never_skips_unconditionally(relative: str
 
 def test_dispatcher_reports_valid_labels_to_june() -> None:
     text = _read(".project-toolkit/factory/dispatcher/dispatcher.md")
-    expect("Report each valid blocked:human issue to June" in text, "no report to June")
+    expect("Report each valid one to June" in text, "no report to June")
+    expect("in every milestone each cycle" in text, "a later milestone hides a label")
+    expect("only after the report is confirmed" in text, "a lost report is never retried")
     expect("Never skip one silently." in text, "the silent skip is not ruled out")
     expect("unless step 6 owes June a blocked:human report" in text, "step 7 ends silently")
-    expect("treat the issue as eligible" in text, "an invalid label still blocks dispatch")
+    expect("reread the issue in the same cycle" in text, "removal ignores a new statement")
+    expect("apply the other skip conditions above" in text, "removal skips the other guards")
 
 
 def test_runner_reporting_rule_and_state_carry_the_report() -> None:

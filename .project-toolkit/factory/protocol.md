@@ -78,11 +78,13 @@ label: very few things hard block, and a real hard block reaches him promptly.
    any judgment an agent or June can make. A disposition for a report-only or
    other non-required check is an agent decision. Record it and keep working.
 3. In the same action that applies the label, post a comment on the issue that
-   names the exact step only Richard can perform and gives the hard block proof
-   above. A label without that comment is invalid. Whoever sees an invalid
-   label removes it on sight and comments with a link to this section.
+   names the exact step only Richard can perform, or the irreversible decision,
+   and gives the hard block proof above. A label without that comment is
+   invalid. Whoever sees an invalid label removes it on sight. Reread the
+   issue first, so a statement posted since the last read keeps the label.
+   Post the comment that links this section before removing the label.
 4. A valid label never sits silently. The agent that applies it reports the
-   issue, the named step, and the proof to June in the same cycle. June
+   issue, the named step or decision, and the proof to June in the same cycle. June
    surfaces it to Richard promptly. The dispatcher reports each labeled issue it
    skips to June when it first sees it and daily until the label clears.
 

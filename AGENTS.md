@@ -1,6 +1,6 @@
 # AGENTS
 
-Memory|recall `memory-search`|change (gate)/retain `memory`|scoped tools or `.serena/memories/`|verify facts|no secrets
+Memory|recall `memory-search`|change/retain `memory` (gate)|scoped tools or `.serena/memories/`|verify facts|no secrets
 Serena|init once if available|`.mcp.json --project`|`using-serena-symbols` first, else local
 Knowledge|C7/DW/Web|gov constraints/generators|arch ADRs|.claude skills/rules
 Gates|S init/handoff/resume/memory/git|P `pre_pr.py`/no BLOCKING/security/style|E handoff/memory/lint/commit/check
