@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from bootstrap_mine import Payload
 
 _anthropic_api = import_module("_anthropic_api")
+_providers = import_module("_providers")
 NON_SCOREABLE_TERMINATIONS = import_module("_anthropic_response").NON_SCOREABLE_TERMINATIONS
 DEFAULT_MODEL: str = _anthropic_api.DEFAULT_MODEL
 
@@ -241,7 +242,22 @@ def _positive(value: str) -> int:
     return count
 
 
+def _refuse_codex_cli() -> None:
+    # Replay sends historical patches, which are untrusted text. `codex exec` runs with a
+    # read-only sandbox, not without tools, so the reviewer could read local files into the
+    # request. actionability_predict.py refuses the same transport for the same reason.
+    selected = os.environ.get("EVAL_PROVIDER")
+    if _providers.is_codex_cli(selected):
+        message = (
+            f"EVAL_PROVIDER {selected!r} cannot run replay: `codex exec` has no option that "
+            "disables its shell and file tools, so a prompt-injected patch could read local "
+            "files into the request. Use another provider"
+        )
+        raise ValueError(message)
+
+
 def run(args: argparse.Namespace) -> int:
+    _refuse_codex_cli()
     prompts = [
         json.loads(line)
         for path in args.prompts
@@ -353,6 +369,7 @@ def _dispatch(args: argparse.Namespace) -> int:
         Path(args.out).write_text(json.dumps(convert(corpus), indent=2) + "\n", "utf-8")
         return 0
     if args.command == "author":
+        _refuse_codex_cli()
         view = _load_object(args.train_view)
         classes = sorted(
             {c["expected_finding"]["defect_class"] for c in view["cases"]}

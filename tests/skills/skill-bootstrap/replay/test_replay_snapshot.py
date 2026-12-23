@@ -114,3 +114,26 @@ def test_verify_rows_refuses_model_switch_behind_alias() -> None:
             {("C", "baseline"): "digest"},
             "baseline",
         )
+
+
+def test_check_identity_skips_rows_without_a_model_unless_required() -> None:
+    legacy = {"condition": "baseline", "case_id": "C"}
+    snapshot.check_identity(
+        [legacy, dict(legacy, model="a"), dict(legacy, model="a")], "x", require=False
+    )
+    snapshot.check_identity([legacy], "x", require=False)
+    with pytest.raises(mine.ConfigError, match="one reviewer model"):
+        snapshot.check_identity([legacy], "x", require=True)
+    with pytest.raises(mine.ConfigError, match="one reviewer model"):
+        snapshot.check_identity(
+            [dict(legacy, model="a"), dict(legacy, model="b")], "x", require=False
+        )
+
+
+def test_a_summary_the_baseline_already_shows_is_no_leak_but_a_new_one_is() -> None:
+    case = {"expected_finding": {"fix_sha": "a" * 40, "fix_subject": "", "defect_summary": "wrong"}}
+    base = "find wrong output"
+    verify_equal(split.leak_reasons(base, case, "", base), [])
+    verify_equal(split.leak_reasons(base, case, "", ""), ["defect summary"])
+    prompt = base + "\nskill says wrong"
+    verify_equal(split.leak_reasons(prompt, case, "", "nothing"), ["defect summary"])

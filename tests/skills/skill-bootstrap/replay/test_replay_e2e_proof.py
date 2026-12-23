@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 
 import bootstrap_replay
 import pytest
+import replay_split as split
 
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -399,3 +400,63 @@ def test_freeze_reports_the_advisory_entry_threshold(
     )  # fmt: skip
     verify_equal(code, 1)
     verify_equal(report["replay"], "NOT RUN (insufficient confirmed pairs: n=5, need 6)")
+
+
+@pytest.mark.parametrize("command", ["score", "export-skillopt"])
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [({"model": "b"}, "one reviewer model"), ({"served_model": "v2"}, "one served model")],
+)
+def test_plain_score_and_export_refuse_mixed_reviewer_identity(
+    frozen: Payload,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+    change: Payload,
+    message: str,
+) -> None:
+    rows = _rows(_prompts(capsys, frozen, "baseline"), lambda _p: "NO FINDINGS", "baseline")
+    rows = [dict(row, model="a", served_model="v1") for row in rows]
+    rows = [*rows[:-1], {**rows[-1], **change}]
+    results = frozen["out"] / "results-mixed.jsonl"
+    results.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    argv = [command, "--frozen", str(frozen["out"] / "frozen.json"), "--results", str(results)]
+    if command == "export-skillopt":
+        argv += ["--skill", "review", "--out-dir", str(frozen["out"] / "mixed")]
+    code, report = _cli(capsys, *argv)
+    verify_equal(code, 2)
+    verify(message in report["message"], str(report))
+
+
+def _frozen_with_summary(frozen: Payload, summary: str) -> Path:
+    cases = [
+        {**case, "expected_finding": {**case["expected_finding"], "defect_summary": summary}}
+        for case in frozen["record"]["cases"]
+    ]
+    record = {**frozen["record"], "cases": cases, "cases_sha256": split.cases_digest(cases)}
+    return write_json(frozen["out"] / "summary-frozen.json", record)
+
+
+def test_a_summary_phrase_already_in_the_baseline_is_not_a_leak(
+    frozen: Payload, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = _frozen_with_summary(frozen, "wrong output")
+    argv = ["validate", "--frozen", str(path), "--repo", str(frozen["repo"])]
+    code, report = _cli(capsys, *argv)
+    verify(code == 0, str(report))
+    skill = frozen["out"] / "novel.md"
+    skill.write_text("Watch for a phrase only the skill carries.", encoding="utf-8")
+    novel = _frozen_with_summary(frozen, "a phrase only the skill carries")
+    code, report = _cli(capsys, "validate", "--frozen", str(novel), "--repo", str(frozen["repo"]))
+    verify(code == 0, str(report))
+    code, report = _cli(
+        capsys,
+        "validate",
+        "--frozen",
+        str(novel),
+        "--repo",
+        str(frozen["repo"]),
+        "--skill",
+        str(skill),
+    )
+    verify_equal(code, 2)
+    verify("prompts carry fix content" in report["message"], str(report))

@@ -222,11 +222,14 @@ def _prompts(
         fix_patch = mine.git(
             repo, "show", "--first-parent", case["expected_finding"]["fix_sha"], "--format=", "-p"
         )
+        bare = replay_split.build_prompt(case["introducer"], "", "", system)
         reasons = replay_split.leak_reasons(
             prompt["system"] + "\n" + prompt["user"],
             case,
             fix_patch,
-            "\n".join((case["introducer"]["subject"], patch, context)),
+            "\n".join(
+                (case["introducer"]["subject"], patch, context, bare["system"], bare["user"])
+            ),
             guidance=prompt["system"],
         )
         if reasons:
@@ -328,6 +331,8 @@ def cmd_score(args: argparse.Namespace) -> tuple[int, Payload]:
     frozen, rows = _scored(args)
     if args.aggregate:
         _verify_arms(args, frozen, rows)
+    else:
+        replay_snapshot.check_identity(rows, "scoring", require=False)
     scorer = replay_aggregate.score if args.aggregate else replay_score.score
     code, report = scorer(
         frozen,
@@ -350,6 +355,7 @@ def cmd_score(args: argparse.Namespace) -> tuple[int, Payload]:
 
 def cmd_export(args: argparse.Namespace) -> tuple[int, Payload]:
     frozen, rows = _scored(args)
+    replay_snapshot.check_identity(rows, "export", require=False)
     files = replay_score.skillopt_files(
         frozen, rows, reference=args.reference_condition, skill=args.skill
     )

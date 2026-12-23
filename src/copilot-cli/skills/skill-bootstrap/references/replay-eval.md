@@ -196,7 +196,9 @@ For deterministic reviews or small advisory samples, the default
 per-case results. Run both splits against baseline and any incumbent.
 Plain scoring and export apply the model trial schedule above when any
 row includes `model`, `served_model` or `prompt_sha256`. Keep these fields
-on model runs, including errors. The held-out arms must include the null
+on model runs, including errors. Both commands refuse rows that name more
+than one `model` or `served_model` (default `model`); rows with no `model`
+are not counted. The held-out arms must include the null
 control and explicit trials 0 through 6. Use aggregate scoring for decisions.
 For deterministic runs without those fields, each required arm must cover
 trial IDs from zero through the largest observed ID in its split. Include

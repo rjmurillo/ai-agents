@@ -125,6 +125,33 @@ def source_context(repo: Path, introducer: mine.Payload) -> str:
         raise mine.GitError(message) from exc
 
 
+def check_identity(rows: list[mine.Payload], what: str, *, require: bool) -> None:
+    """Check that every row names one reviewer model and one served model.
+
+    A row without `model` is skipped unless `require` is set: archived rows that
+    predate the field name no identity, so they cannot contradict each other.
+    `served_model` defaults to `model`.
+
+    Raises:
+        ConfigError: A row has no usable model, or the rows name more than one.
+    """
+    model = None
+    served = None
+    for row in rows:
+        value = row.get("model")
+        if value is None and not require:
+            continue
+        if not isinstance(value, str) or not value.strip() or (model and model != value):
+            message = f"{what} requires one reviewer model for every row"
+            raise mine.ConfigError(message)
+        actual = row.get("served_model", value)
+        if served is not None and served != actual:
+            message = f"{what} requires one served model for every row"
+            raise mine.ConfigError(message)
+        served = actual
+        model = value
+
+
 def verify_rows(
     rows: list[mine.Payload], expected: dict[tuple[str, str], str], reference: str
 ) -> None:
@@ -133,21 +160,10 @@ def verify_rows(
     Raises:
         ConfigError: Any row changed the model or historical prompt.
     """
-    model = None
-    served = None
     for row in rows:
         arm = reference if row["condition"] == "null_control" else row["condition"]
         key = row["case_id"], arm
         if key not in expected or row.get("prompt_sha256") != expected[key]:
             message = f"{key}: historical prompt digest mismatch"
             raise mine.ConfigError(message)
-        value = row.get("model")
-        if not isinstance(value, str) or not value.strip() or (model and model != value):
-            message = "aggregate replay requires one reviewer model for every row"
-            raise mine.ConfigError(message)
-        actual = row.get("served_model", value)
-        if served is not None and served != actual:
-            message = "aggregate replay requires one served model for every row"
-            raise mine.ConfigError(message)
-        served = actual
-        model = value
+    check_identity(rows, "aggregate replay", require=True)

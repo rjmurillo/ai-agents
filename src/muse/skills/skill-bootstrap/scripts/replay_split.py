@@ -46,6 +46,7 @@ STRATEGIES = ("stratified", "temporal")
 DEFAULT_SEL_RATIO = "1/3"
 _SHA40 = re.compile(r"[0-9a-f]{40}")
 _ID = re.compile(r"[A-Z]{1,4}\d{1,4}")
+_LEAK_LINE_MIN = 40
 
 ConfigError = mine.ConfigError
 
@@ -360,10 +361,7 @@ def frozen_record(
         "split_fingerprint": split_fingerprint(ids, seed=seed, sel_ratio=ratio),
         "cases_sha256": cases_digest(labelled),
         "exposed": [],
-        "splits": {
-            "train": sorted(i for i in ids if i not in sel),
-            "sel": sorted(sel),
-        },
+        "splits": {"train": sorted(i for i in ids if i not in sel), "sel": sorted(sel)},
         "selection": selection,
         "cases": labelled,
     }
@@ -461,20 +459,17 @@ def introducer_patch(repo: Path, case: Payload) -> str:
 
 
 def build_prompt(introducer: Payload, patch: str, skill_text: str, system_text: str) -> Payload:
-    system = system_text.strip()
-    if skill_text.strip():
-        system += SKILL_HEADER + skill_text.strip() + "\n"
+    skill = skill_text.strip()
+    system = system_text.strip() + (SKILL_HEADER + skill + "\n" if skill else "")
     notice = HARNESS_NOTICE.format(classes=", ".join(DEFECT_CLASSES))
     user = f"{notice}\nChange under review: {introducer['subject']}\n\n```diff\n{patch}\n```\n"
     return {"system": system, "user": user}
 
 
-_LEAK_LINE_MIN = 40
-
-
 def leak_reasons(
     prompt: str, case: Payload, fix_patch: str, intro_patch: str, *, guidance: str = ""
 ) -> list[str]:
+    # `intro_patch` is what a no-skill review already sees: diff, subject, source, system prompt.
     expected = case["expected_finding"]
     # Git describe embeds the revision in a version string with a leading g.
     prefix = expected["fix_sha"][:7]
@@ -482,7 +477,7 @@ def leak_reasons(
     subject = expected["fix_subject"]
     if subject and subject in prompt and (subject in guidance or subject not in intro_patch):
         reasons.append("fix subject")
-    if expected["defect_summary"] in prompt:
+    if expected["defect_summary"] in prompt and expected["defect_summary"] not in intro_patch:
         reasons.append("defect summary")
     additions = []
     in_hunk = False

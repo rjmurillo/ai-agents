@@ -404,3 +404,22 @@ def test_mine_counts_a_fix_that_renames_the_introduced_file_as_not_shared(tmp_pa
     result = mine.mine(repo, "HEAD", prs={})
     verify_equal(result["candidates"], [])
     verify_equal(result["examined"]["no_shared_reviewable_file"], 1)
+
+
+def test_blame_checks_every_removed_range_not_only_the_first_batch(tmp_path: Path) -> None:
+    repo = new_repo(tmp_path / "repo")
+    spans = mine.MAX_BLAME_RANGES + 50
+    base = [f"line {n}\n" for n in range(3 * spans + 3)]
+    commit(repo, {"a.py": "".join(base)}, "feat: add")
+    late = range(mine.MAX_BLAME_RANGES + 1, spans + 1)
+    changed = {3 * k for k in late}
+    intro = commit(
+        repo,
+        {"a.py": "".join(f"new {n}\n" if n in changed else t for n, t in enumerate(base))},
+        "feat: late edits",
+    )
+    every = {3 * k for k in range(1, spans + 1)}
+    fixed = "".join(f"fixed {n}\n" if n in every else t for n, t in enumerate(base))
+    fix = commit(repo, {"a.py": fixed}, "fix: every third line")
+    hits = mine.blame_overlap(repo, intro, fix, ["a.py"])
+    verify_equal(hits, [{"file": "a.py", "lines": sorted(n + 1 for n in changed)}])

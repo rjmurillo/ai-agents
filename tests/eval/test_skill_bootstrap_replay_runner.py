@@ -333,3 +333,49 @@ def test_run_refuses_an_unwritable_directory_before_any_provider_call(
     args = ["run", "--prompts", str(_one_prompt(tmp_path)), "--out", str(out)]
     verify_equal(runner.main(args), 2)
     verify("its directory is not writable" in capsys.readouterr().err)
+
+
+@pytest.mark.parametrize("provider", ["codex-cli", "codex-subscription", " Codex-CLI "])
+@pytest.mark.parametrize("command", ["run", "author"])
+def test_replay_refuses_the_codex_cli_transport_before_any_provider_call(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+    provider: str,
+) -> None:
+    monkeypatch.setenv("EVAL_PROVIDER", provider)
+    monkeypatch.setattr(runner, "load_api_key_for_selected_provider", lambda: pytest.fail("key"))
+    monkeypatch.setattr(runner, "_call", lambda *_: pytest.fail("provider call"))
+    view = tmp_path / "view.json"
+    view.write_text(json.dumps({"cases": []}), encoding="utf-8")
+    out = tmp_path / "out.txt"
+    args = {
+        "run": ["run", "--prompts", str(_one_prompt(tmp_path)), "--out", str(out)],
+        "author": ["author", "--train-view", str(view), "--out", str(out)],
+    }[command]
+    verify_equal(runner.main(args), 2)
+    verify("disables its shell and file tools" in capsys.readouterr().err)
+    verify(not out.exists())
+
+
+@pytest.mark.parametrize(
+    "provider", ["claude-cli", "codex-api", "openai", "copilot-cli", "anthropic"]
+)
+def test_replay_still_runs_on_other_transports(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str
+) -> None:
+    monkeypatch.setenv("EVAL_PROVIDER", provider)
+    monkeypatch.setattr(runner, "load_api_key_for_selected_provider", lambda: "key")
+    monkeypatch.setattr(runner, "_call", lambda *_: ("NO FINDINGS", {}))
+    out = tmp_path / "rows.jsonl"
+    args = ["run", "--prompts", str(_one_prompt(tmp_path)), "--out", str(out)]
+    verify_equal(runner.main(args), 0)
+
+
+def test_replay_refuses_every_codex_cli_name_in_the_provider_registry() -> None:
+    providers = import_module("_providers")
+    predict = import_module("scripts.eval.actionability_predict")
+    refused = {name for name in providers.known_provider_names() if providers.is_codex_cli(name)}
+    verify_equal(refused, set(predict.CODEX_CLI_PROVIDERS))
+    verify(not providers.is_codex_cli("openai"))

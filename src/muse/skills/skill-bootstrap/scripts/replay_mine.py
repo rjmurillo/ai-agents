@@ -151,8 +151,7 @@ def is_ancestor(repo: Path, older: str, newer: str) -> bool:
     if proc.returncode not in {0, 1}:
         message = f"git merge-base failed: {proc.stderr.strip()[:300]}"
         raise GitError(message)
-    ancestor: bool = proc.returncode == 0
-    return ancestor
+    return bool(proc.returncode == 0)
 
 
 # ---------------------------------------------------------------- file filter
@@ -218,10 +217,7 @@ def positive_integer(value: JsonValue) -> bool:
     match value:
         case bool():
             return False
-        case int():
-            return value > 0
-        case _:
-            return False
+    return isinstance(value, int) and value > 0
 
 
 def load_prs(raw: JsonValue) -> dict[int, Payload]:
@@ -297,7 +293,6 @@ def extract_links(commit: Payload, prs: Mapping[int, Payload]) -> list[Payload]:
     item = prs.get(commit["pr"]) or {}
     links: list[Payload] = []
     seen: set[tuple[str, str]] = set()
-
     for ref, kind, tier, evidence in _references(commit, item):
         if (kind, ref) not in seen:
             seen.add((kind, ref))
@@ -351,19 +346,15 @@ def introducer_commits(repo: Path, introducer: str) -> set[str]:
     return set(brought) | {introducer}
 
 
-def blame_overlap(repo: Path, introducer: str, fix: str, files: list[str]) -> list[Payload]:
-    # Lines in `fix^` that `fix` removes or replaces and that blame gives to `introducer`.
-    if not files:
-        return []
-    owners = introducer_commits(repo, introducer)
-    patch = git(repo, "show", fix, "--first-parent", "--format=", "-U0", "--", *files)
-    hits: list[Payload] = []
-    for path, spans in sorted(removed_ranges(patch).items()):
-        args = ["blame", "--no-textconv", "--porcelain", "--no-ignore-revs-file"]
-        for start, count in spans[:MAX_BLAME_RANGES]:
-            args += ["-L", f"{start},+{count}"]
-        output = git(repo, *args, f"{fix}^", "--", path)
-        lines = sorted(
+def _blame_every_batch(
+    repo: Path, fix: str, path: str, spans: list[tuple[int, int]], owners: set[str]
+) -> list[int]:
+    lines: list[int] = []
+    for i in range(0, len(spans), MAX_BLAME_RANGES):
+        ranges = (a for s, c in spans[i : i + MAX_BLAME_RANGES] for a in ("-L", f"{s},+{c}"))
+        flags = ("blame", "--no-textconv", "--porcelain", "--no-ignore-revs-file")
+        output = git(repo, *flags, *ranges, f"{fix}^", "--", path)
+        lines += (
             int(parts[2])
             for parts in (row.split() for row in output.splitlines() if not row.startswith("\t"))
             if len(parts) >= BLAME_HEADER_FIELDS
@@ -372,9 +363,20 @@ def blame_overlap(repo: Path, introducer: str, fix: str, files: list[str]) -> li
             and parts[2].isascii()
             and parts[2].isdigit()
         )
-        if lines:
-            hits.append({"file": path, "lines": lines})
-    return hits
+    return sorted(lines)
+
+
+def blame_overlap(repo: Path, introducer: str, fix: str, files: list[str]) -> list[Payload]:
+    # Lines in `fix^` that `fix` removes or replaces and that blame gives to `introducer`.
+    if not files:
+        return []
+    owners = introducer_commits(repo, introducer)
+    patch = git(repo, "show", fix, "--first-parent", "--format=", "-U0", "--", *files)
+    return [
+        {"file": path, "lines": lines}
+        for path, spans in sorted(removed_ranges(patch).items())
+        if (lines := _blame_every_batch(repo, fix, path, spans, owners))
+    ]
 
 
 # ---------------------------------------------------------------- mining

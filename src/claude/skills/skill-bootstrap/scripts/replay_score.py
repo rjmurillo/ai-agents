@@ -44,6 +44,7 @@ _FINDING = re.compile(
 )
 _LINE_SUFFIX = re.compile(r":(\d+)(?:-\d+)?$|:(?:\?|-)$")
 _MIN_PATH_LEN = 3
+MAX_LINE_DIGITS = 9
 
 Payload = dict[str, Any]
 Table = dict[tuple[str, str], list[Payload]]
@@ -60,8 +61,11 @@ def parse_findings(raw: str) -> list[Payload]:
     for match in filter(None, map(_FINDING.match, raw.splitlines())):
         location = match.group("location").strip().strip("`").strip().replace("\\", "/")
         suffix = _LINE_SUFFIX.search(location)
-        line = int(suffix.group(1)) if suffix and suffix.group(1) else None
-        path = _LINE_SUFFIX.sub("", location)
+        digits = suffix.group(1) if suffix and suffix.group(1) else ""
+        # A line number this long is no location, and int() would raise on thousands of digits.
+        oversized = len(digits) > MAX_LINE_DIGITS
+        line = int(digits) if digits and not oversized else None
+        path = "" if oversized else _LINE_SUFFIX.sub("", location)
         found.append(
             {
                 "path": path.removeprefix("./"),
@@ -125,12 +129,9 @@ def grade(output: str, expected: Payload) -> Payload:
 
 def valid_trial(value: JsonValue) -> bool:
     match value:
-        case True | False:
+        case bool():
             return False
-        case int():
-            return value >= FIRST_TRIAL
-        case _:
-            return False
+    return isinstance(value, int) and value >= FIRST_TRIAL
 
 
 def _run_key(row: Payload, cases: Mapping[str, Payload], where: str) -> tuple[str, str, int]:
