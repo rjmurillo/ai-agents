@@ -1747,6 +1747,21 @@ class TestWatchEval:
         )
         _expect(out.index("claude-sonnet-4-6") < out.index(str(report)), expected=True)
 
+    def test_live_cost_is_visible_before_any_report(self):
+        writer = RunPersistence(self.run_dir)
+        status = persistence_mod.RunWatch()
+        status.start(writer, self.report, "usd")
+        writer.write_record(_make_record())
+
+        def verify_cost_before_failure(_delay):
+            out = self.capsys.readouterr().out
+            _expect("claude-sonnet-4-6\t1\t100.00%\t$0.000330 USD" in out, expected=True)
+            _expect(self.report.exists(), expected=False)
+            status.finish(cli_mod.EXIT_AUTH)
+
+        self.monkeypatch.setattr(time, "sleep", verify_cost_before_failure)
+        _expect(_watch_replay(), expected=cli_mod.EXIT_AUTH)
+
     def test_resume_replacement_is_counted_once(self):
         run_dir, report = self.run_dir, self.report
         RunPersistence(run_dir).write_record(_make_record(outcome="error"))
