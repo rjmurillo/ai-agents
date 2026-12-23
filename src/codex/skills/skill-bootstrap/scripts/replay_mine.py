@@ -346,24 +346,24 @@ def introducer_commits(repo: Path, introducer: str) -> set[str]:
     return set(brought) | {introducer}
 
 
-def _blame_every_batch(
+def _blamed_lines(
     repo: Path, fix: str, path: str, spans: list[tuple[int, int]], owners: set[str]
 ) -> list[int]:
-    lines: list[int] = []
-    for i in range(0, len(spans), MAX_BLAME_RANGES):
-        ranges = (a for s, c in spans[i : i + MAX_BLAME_RANGES] for a in ("-L", f"{s},+{c}"))
-        flags = ("blame", "--no-textconv", "--porcelain", "--no-ignore-revs-file")
-        output = git(repo, *flags, *ranges, f"{fix}^", "--", path)
-        lines += (
-            int(parts[2])
-            for parts in (row.split() for row in output.splitlines() if not row.startswith("\t"))
-            if len(parts) >= BLAME_HEADER_FIELDS
-            and len(parts[0]) == SHA_LENGTH
-            and parts[0] in owners
-            and parts[2].isascii()
-            and parts[2].isdigit()
-        )
-    return sorted(lines)
+    # Past MAX_BLAME_RANGES, one whole-file blame; keep only the removed lines.
+    # Ranges are compared, never expanded: a hunk count comes from untrusted patch text.
+    few = spans if len(spans) <= MAX_BLAME_RANGES else []
+    ranges = (a for s, c in few for a in ("-L", f"{s},+{c}"))
+    flags = ("blame", "--no-textconv", "--porcelain", "--no-ignore-revs-file")
+    output = git(repo, *flags, *ranges, f"{fix}^", "--", path)
+    return sorted(
+        int(parts[2])
+        for parts in (row.split() for row in output.splitlines() if not row.startswith("\t"))
+        if len(parts) >= BLAME_HEADER_FIELDS
+        and len(parts[0]) == SHA_LENGTH
+        and parts[0] in owners
+        and re.fullmatch(r"[0-9]+", parts[2])
+        and any(s <= int(parts[2]) < s + c for s, c in spans)
+    )
 
 
 def blame_overlap(repo: Path, introducer: str, fix: str, files: list[str]) -> list[Payload]:
@@ -375,7 +375,7 @@ def blame_overlap(repo: Path, introducer: str, fix: str, files: list[str]) -> li
     return [
         {"file": path, "lines": lines}
         for path, spans in sorted(removed_ranges(patch).items())
-        if (lines := _blame_every_batch(repo, fix, path, spans, owners))
+        if (lines := _blamed_lines(repo, fix, path, spans, owners))
     ]
 
 

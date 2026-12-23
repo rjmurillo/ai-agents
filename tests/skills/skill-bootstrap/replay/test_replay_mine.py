@@ -413,13 +413,23 @@ def test_blame_checks_every_removed_range_not_only_the_first_batch(tmp_path: Pat
     commit(repo, {"a.py": "".join(base)}, "feat: add")
     late = range(mine.MAX_BLAME_RANGES + 1, spans + 1)
     changed = {3 * k for k in late}
-    intro = commit(
-        repo,
-        {"a.py": "".join(f"new {n}\n" if n in changed else t for n, t in enumerate(base))},
-        "feat: late edits",
-    )
+    # Line index 1 is the introducer's too, but the fix leaves it alone.
+    edited = [f"new {n}\n" if n in changed | {1} else t for n, t in enumerate(base)]
+    intro = commit(repo, {"a.py": "".join(edited)}, "feat: late edits")
     every = {3 * k for k in range(1, spans + 1)}
-    fixed = "".join(f"fixed {n}\n" if n in every else t for n, t in enumerate(base))
+    fixed = "".join(f"fixed {n}\n" if n in every else t for n, t in enumerate(edited))
     fix = commit(repo, {"a.py": fixed}, "fix: every third line")
     hits = mine.blame_overlap(repo, intro, fix, ["a.py"])
     verify_equal(hits, [{"file": "a.py", "lines": sorted(n + 1 for n in changed)}])
+
+
+def test_a_forged_hunk_count_is_compared_and_never_expanded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = new_repo(tmp_path / "repo")
+    intro = commit(repo, {"a.py": "x\ny\n"}, "feat: add")
+    fix = commit(repo, {"a.py": "x\nz\n"}, "fix: second line")
+    spans = [(2, 10**15)] * (mine.MAX_BLAME_RANGES + 1)
+    monkeypatch.setattr(mine, "removed_ranges", lambda _patch: {"a.py": spans})
+    hits = mine.blame_overlap(repo, intro, fix, ["a.py"])
+    verify_equal(hits, [{"file": "a.py", "lines": [2]}])

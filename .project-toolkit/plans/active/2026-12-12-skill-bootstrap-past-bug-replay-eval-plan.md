@@ -228,9 +228,9 @@ Ported directly from `scripts/eval/_code_review_catch_rate_core.py:180-215` and 
 1. **Signature separation:** `build_replay_prompt(introducer, review_context, skill_text)` accepts ONLY `introducer` + `review_context` + skill text. It has no parameter for `expected_finding` or `fix_sha`.
 2. **Static prompt scan (`validate`):** Materialize every prompt and verify none contains:
    - `fix_sha` (full 40-hex or any >=7-char hex prefix of `fix_sha`),
-   - `fix` commit subject,
-   - any added line of >=40 characters in `fix_patch` that does not also appear in `introducer_patch`,
-   - `expected_finding.defect_summary`.
+   - `fix` commit subject, unless the baseline text (introducer subject, diff, source context, default system prompt) already shows it and the skill or custom `--system` guidance does not repeat it,
+   - any added line of >=40 characters in `fix_patch`, with the same baseline-text exception,
+   - `expected_finding.defect_summary`, with the same baseline-text exception.
    Any hit fails `validate` with exit code 2.
 3. **Time-travel guard for tool-enabled mode (`worktree_at_introducer`, optional):** Default `mode` is `diff_only` (single-turn, no shell/git tools), which prevents `git log` inspection of future fixes. When an evaluation explicitly enables `worktree_at_introducer` (needed for skills that invoke scripts or read sibling files), `bootstrap_replay.py` verifies the checkout is a history-truncated detached worktree at `introducer.sha` with zero commits reachable after `introducer.sha` and refuses to run against the live repo checkout.
 

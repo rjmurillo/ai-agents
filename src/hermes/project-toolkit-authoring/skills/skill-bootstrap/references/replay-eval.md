@@ -135,7 +135,9 @@ build-prompts --repo . --frozen "$OUT/frozen_replay.json" --context worktree_at_
 - Pass any custom `--system FILE` unchanged to validation, prompt generation
   and aggregate scoring. Validation checks diff hashes and looks for fix
   SHA prefixes, fix subjects, new fix lines and defect summaries. Stop on a leak
-  in either split. Automated checks cannot detect
+  in either split. Skill text and a custom `--system` file are guidance: fix
+  content quoted there is a leak even when the diff also shows it. Text that
+  the default prompt or the diff already shows is not. Automated checks cannot detect
   every paraphrase.
 - Use an external runner. Send only the generated `system` and `user` text,
   unchanged, in independent contexts. Keep model, limits, settings and tools
