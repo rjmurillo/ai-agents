@@ -51,7 +51,10 @@ _NO_SUCH_PIDS = (2**30, 2**30 + 1)
 _HAS_PROC = pytest.mark.skipif(
     not Path("/proc/self/stat").exists(), reason="a child record needs /proc start times"
 )
+_POSIX = pytest.mark.skipif(sys.platform == "win32", reason="process groups are POSIX only")
 # ``kill(-1, ...)`` ends every process the user owns, and ``True`` is the int 1.
+# ``test_killpg_refuses_unsafe_pids.py`` holds the same list for the other
+# group-kill sites: a new unsafe value goes in both.
 _UNSAFE_PIDS = [1, 0, -1, mock.MagicMock(), True]
 _REAL_PID = 424242
 
@@ -175,6 +178,7 @@ def test_the_hard_exit_signals_each_child_through_the_shared_helper(
     expect_equal(len(exits), 1)
 
 
+@_POSIX
 @pytest.mark.parametrize("pid", _UNSAFE_PIDS)
 def test_signal_child_refuses_an_unsafe_pid(monkeypatch: pytest.MonkeyPatch, pid: int) -> None:
     calls = _recorded_signals(monkeypatch)
@@ -184,6 +188,7 @@ def test_signal_child_refuses_an_unsafe_pid(monkeypatch: pytest.MonkeyPatch, pid
     expect_equal(calls, [])
 
 
+@_POSIX
 def test_signal_child_still_signals_the_session_of_a_real_pid(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
