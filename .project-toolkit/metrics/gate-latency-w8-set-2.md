@@ -244,3 +244,38 @@ Keep the fixture edits, alternating order, sample sizes, load rules,
 failure rules and percentile calculations. Both arms omit only
 `push-ref-policy` from the jobs selected by the fixture. Report the real
 push time separately in the pull request.
+
+## Replacement after the worker review fixes, 2026-12-23 UTC
+
+Set 7 measured arm B at `bd57d1fac5` (2026-12-17). Its tables stay in
+`gate-latency-w8-results.md` until the records of set 8 replace them.
+Commit `35c6cb33ce` (2026-12-18) and later review fixes change the worker
+pool and the gate runner under `scripts/validation/`. That voids set 7
+under "What makes the numbers void" in `gate-latency-w8.md`.
+
+This entry was committed before any run of set 8. It reads no run time
+of that set, because none existed.
+
+- Arm A uses `16a0f6915287f3e3d9458ac04b2f08e4dec73347` (2026-12-23),
+  the `origin/main` commit that arm B contains.
+- Arm B uses the commit that adds this entry.
+- Both fixture branches per change class use the suffix `-set8`.
+
+Keep the fixture edits, alternating order, sample sizes, load rules,
+failure rules and percentile calculations. Both arms omit only
+`push-ref-policy` from the jobs selected by the fixture. Report the real
+push time separately in the pull request.
+
+Two rules of the method apply to a set for the first time.
+
+- The section "Arm B runs that fall back from the workers", with its
+  note of 2026-12-20: an arm B run that exits 0 must hold `workers`
+  equal to 8, `gates_offered` above 0 and an empty `gates_run_in_caller`.
+  The session copies each `worker_pool` object into
+  `gate-latency-w8/worker-pool-set8.json`.
+- The note of 2026-12-20 in "Method": both arms run with the headroom
+  wait of at most 60 s. Arm A holds main commit `e7ca05ddba` (2026-12-20).
+
+The session runs the samples in this order: warm `python`, warm
+`markdown`, warm `workflows`, cold `python`. The cold sample is last
+because it moves the caches of each arm out of the worktree.
