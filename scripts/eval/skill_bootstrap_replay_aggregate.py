@@ -103,7 +103,8 @@ def file_hits(rows: list[Payload], sel: list[str]) -> Payload:
 
 
 def _require_clean_null(decision: Payload, null: Payload, reason: str) -> None:
-    # Added after the 2026-12-13 registration. No archived report had an accept to change.
+    # Added after the 2026-12-13 registration (README, 2026-12-20 and 2026-12-22 notes).
+    # No archived report had an accept to change.
     if null["verdict"] != "no_transfer" and decision["verdict"] == "accept":
         decision.update(verdict="inconclusive", reasons=[*decision["reasons"], reason])
 

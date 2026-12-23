@@ -376,9 +376,13 @@ def test_replay_still_runs_on_other_transports(
 def test_replay_refuses_every_codex_cli_name_in_the_provider_registry() -> None:
     providers = import_module("_providers")
     predict = import_module("scripts.eval.actionability_predict")
-    refused = {name for name in providers.known_provider_names() if providers.is_codex_cli(name)}
+    refused = {
+        name
+        for name in providers.known_provider_names()
+        if providers.transport_name(name) == "codex_cli"
+    }
     verify_equal(refused, set(predict.CODEX_CLI_PROVIDERS))
-    verify(not providers.is_codex_cli("openai"))
+    verify_equal(providers.transport_name("openai"), "openai")
 
 
 @pytest.mark.parametrize(

@@ -251,7 +251,7 @@ def _refuse_codex_cli() -> None:
     # read-only sandbox, not without tools, so the reviewer could read local files into the
     # request. actionability_predict.py refuses the same transport for the same reason.
     selected = os.environ.get("EVAL_PROVIDER")
-    if _providers.is_codex_cli(selected):
+    if _providers.transport_name(selected) == "codex_cli":
         message = (
             f"EVAL_PROVIDER {selected!r} cannot run replay: `codex exec` has no option that "
             "disables its shell and file tools, so a prompt-injected patch could read local "

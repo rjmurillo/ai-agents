@@ -239,7 +239,9 @@ def test_a_file_hit_accept_needs_a_clean_file_hit_null(tmp_path: Path) -> None:
     report = json.loads(out.read_text(encoding="utf-8"))
     verify_equal(report["null_as_candidate"]["verdict"], "no_transfer")
     verify_equal(report["with_skill"]["verdict"], "accept")
-    verify(report["file_hit"]["with_skill"]["verdict"] != "accept")
+    decision = report["file_hit"]["with_skill"]
+    verify_equal(decision["verdict"], "inconclusive")
+    verify_equal(decision["reasons"][-1], "the file-hit null rerun gave no clean reference")
 
 
 def test_main_exits_2_on_a_missing_file(tmp_path: Path) -> None:

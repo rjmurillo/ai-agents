@@ -195,6 +195,7 @@ The test reports:
    arm.
 
 Added on 2026-12-20, after the registration and the run: the script reports a candidate `accept` as `inconclusive` when the null rerun is not `no_transfer`. The rule covers the `caught` and `file_hit` verdicts. It fires when the `caught` null rerun returns any other verdict: `accept`, `regression`, or `inconclusive`, which includes too few stable baselines. In each case the rerun gives no clean reference. The shipped `replay_aggregate.py` gate is broader: it turns every candidate verdict into `inconclusive` in that case. This script changes only an `accept` and keeps the other verdicts as registered.
+Added on 2026-12-22: a `file_hit` `accept` also becomes `inconclusive` when the `file_hit` null rerun is not `no_transfer`. A null review can name the right file with a wrong class, which is a file hit and not a catch, so the `caught` null rerun does not show it. The report gains no field; the reason text on the verdict records the change.
 Neither archived verdict was `accept`, so no archived report changes. The power and permutation figures below describe the registered rule. The added rule can only lower the accept rate and raise the `inconclusive` rate.
 
 ## Aggregate gate test: results (run 2026-12-14)
