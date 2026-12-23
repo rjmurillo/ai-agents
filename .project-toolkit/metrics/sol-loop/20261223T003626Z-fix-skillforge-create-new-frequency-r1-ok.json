@@ -28,11 +28,12 @@
   "findings": [
     {
       "claim": "Fenced code enters `trigger_text` and can make a sample command look like skill coverage",
+      "evidence": "extract_trigger_text drops fenced blocks; 'src services auth' now CREATE_NEW; test_extract_trigger_text_leaves_out_fenced_sample_commands",
       "file": "src/claude/skills/skillforge/scripts/discover_skills.py",
       "fix": "Skip fence markers and contents during extraction, and assert that prose after a fence is retained.",
       "id": "S1",
       "line": 467,
-      "outcome": "open",
+      "outcome": "fixed",
       "repro": "Build the repository skill index and triage `src services auth`. It returns `CLARIFY` for `code-qualities-assessment` with a share of 1.0 from the fenced `src/services/auth.py` example. Excluding fenced blocks yields `CREATE_NEW`",
       "severity": "blocker",
       "sol_only": true
