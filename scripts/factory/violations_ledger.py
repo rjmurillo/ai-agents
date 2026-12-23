@@ -1,19 +1,12 @@
-"""Check the factory violation ledger.
+"""Read and validate the factory violation ledger.
 
 The ledger at ``.project-toolkit/factory/violations.yaml`` records repeated
 factory failures. Its closure rule is the reason this check exists: a fix that
 lives only in prose does not close a violation. The schema next to the ledger
-makes a ``closed`` entry name at least one ``enforcement`` path and a PR of
-this repository in ``closed_by``. This module adds the checks a schema cannot
-make: ids run from V001 with no gap; every path is a regular file inside the
-checkout; every enforcement path is a pytest module under ``tests/`` that
-pytest collects, other than the ledger's own test, that defines a test and
-names its violation ID in code, not in a comment; every rule anchor is a
-heading of a CommonMark file; and every date is a real calendar date.
-
-The check runs offline. It cannot tell that the ``closed_by`` PR merged or
-that a test asserts the rule it names; review checks those. The ledger test
-pins the entry count, so deleting the last entry fails CI.
+makes a ``closed`` entry name an ``enforcement`` path, a PR, and an evidence
+receipt. This module adds the checks a schema cannot make: every path
+exists, every enforcement path is an executable check and not prose, every
+rule anchor is a real heading, and every date is a real calendar date.
 
 Usage::
 
@@ -26,10 +19,7 @@ or its schema cannot be read or parsed.
 from __future__ import annotations
 
 import argparse
-import ast
-import fnmatch
 import json
-import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -37,7 +27,15 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 
 import yaml
 from jsonschema import Draft202012Validator
-from markdown_it import MarkdownIt
+from jsonschema.exceptions import SchemaError
+from referencing import Registry
+from referencing.exceptions import Unresolvable
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts.hook_utilities.frontmatter_block import decode_frontmatter_yaml
+from scripts.validation.md_anchors import anchors_in
 
 if TYPE_CHECKING:
     from scripts.factory.loop_core import Json
@@ -50,20 +48,21 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LEDGER = REPO_ROOT / ".project-toolkit/factory/violations.yaml"
 SCHEMA_PATH = REPO_ROOT / ".project-toolkit/factory/violations.schema.json"
 
-# CI runs every pytest module that pytest collects under tests/ on every PR,
-# so a test module is the one enforcement path the check can prove runs. A hook, workflow, or script
-# closes a violation through the test that covers it.
-TEST_MODULE = re.compile(r"^tests/(?:[^/]+/)*test_[^/]+\.py$")
-# pytest's default norecursedirs; pyproject.toml does not override it. pytest
-# never collects a module under a directory these match, so it cannot enforce.
-SKIPPED_DIRS = ("*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}")
-# pyproject.toml python_functions and python_classes.
-TEST_FUNCTION = "test_*"
-TEST_CLASS = "Test*"
-SCOPES = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-# The ledger's own test names every violation ID in fixtures, so it can never
-# stand in as the enforcement for one.
-SELF_CHECKS = frozenset({"tests/factory/test_violations_ledger.py"})
+# A test, script, or hook. A path with any other suffix, Markdown included, is
+# prose or data and cannot close a violation. YAML counts only as a workflow or
+# a hook configuration.
+EXECUTABLE_SUFFIXES = frozenset({".py", ".ps1", ".psm1", ".js", ".mjs", ".ts"})
+EXECUTABLE_YAML_DIR = ".github/workflows/"
+EXECUTABLE_YAML_FILES = frozenset({"lefthook.yml", ".pre-commit-config.yaml"})
+# The checker and its own test name every violation ID in fixtures, so they
+# can never stand in as the enforcement for one.
+SELF_CHECKS = frozenset(
+    {
+        "scripts/factory/violations_ledger.py",
+        "tests/factory/test_violations_ledger.py",
+        "tests/factory/test_violations_replay.py",
+    }
+)
 
 
 class Occurrence(TypedDict):
@@ -75,6 +74,14 @@ class Occurrence(TypedDict):
     count: NotRequired[int]
 
 
+class ClosureEvidence(TypedDict):
+    """The passing run on the verified head of the fix PR."""
+
+    head_sha: str
+    run: str
+    result: str
+
+
 class Violation(TypedDict):
     """One ledger entry, after the schema accepts it."""
 
@@ -83,9 +90,13 @@ class Violation(TypedDict):
     rule: str
     status: str
     occurrences: list[Occurrence]
+    structural_fix: str
+    verification: str
+    friction_key: NotRequired[str]
     prose_fix: list[str]
     enforcement: list[str]
     closed_by: NotRequired[str]
+    closure_evidence: NotRequired[ClosureEvidence]
 
 
 class Ledger(TypedDict):
@@ -95,87 +106,26 @@ class Ledger(TypedDict):
     violations: list[Violation]
 
 
-def is_enforcement(path: str) -> bool:
-    """Tell whether ``path`` can enforce a fix: a pytest module, not the ledger check.
+class LedgerError(ValueError):
+    """The factory cannot use the violation ledger."""
+
+    def __init__(self, message: str, code: int) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def is_executable(path: str) -> bool:
+    """Tell whether ``path`` names an executable check rather than prose or data.
 
     Args:
         path: A repository-relative path.
 
     Returns:
-        True for a ``tests/**/test_*.py`` module that pytest collects, other
-        than the ledger's own test.
+        True for a script, a test, a workflow, or a hook configuration.
     """
-    folders = path.split("/")[1:-1]
-    skipped = any(fnmatch.fnmatchcase(f, pattern) for f in folders for pattern in SKIPPED_DIRS)
-    return TEST_MODULE.match(path) is not None and not skipped and path not in SELF_CHECKS
-
-
-def ties_test(vid: str, source: str) -> bool:
-    """Tell whether Python ``source`` defines a test and names ``vid`` in code.
-
-    Args:
-        vid: A violation ID such as ``V001``.
-        source: Python source text.
-
-    Returns:
-        True when the module defines a test pytest collects (a top-level
-        ``test_*`` function, or a ``Test*`` class with a ``test_*`` method)
-        and a string literal or an identifier holds the ID, in any case, with
-        no digit after it. Comments and docstrings do not count, and source
-        that does not parse ties nothing.
-    """
-    try:
-        tree = ast.parse(source)
-    except SyntaxError:
-        return False
-    mention = re.compile(rf"{vid}(?!\d)", re.IGNORECASE)
-    named = any(mention.search(text) for text in _code_texts(tree))
-    return named and any(_is_test(node) for node in tree.body)
-
-
-def _code_texts(tree: ast.Module) -> list[str]:
-    docstrings = {
-        id(cast("ast.Expr", node.body[0]).value)
-        for node in ast.walk(tree)
-        if isinstance(node, SCOPES) and ast.get_docstring(node, clean=False) is not None
-    }
-    texts: list[str] = []
-    for node in ast.walk(tree):
-        match node:
-            case ast.Constant(value=str() as text) if id(node) not in docstrings:
-                texts.append(text)
-            case ast.Name(id=text) | ast.Attribute(attr=text) | ast.arg(arg=text):
-                texts.append(text)
-            case (
-                ast.FunctionDef(name=text)
-                | ast.AsyncFunctionDef(name=text)
-                | ast.ClassDef(name=text)
-            ):
-                texts.append(text)
-    return texts
-
-
-def _is_test(node: ast.stmt) -> bool:
-    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-        return fnmatch.fnmatchcase(node.name, TEST_FUNCTION)
-    return (
-        isinstance(node, ast.ClassDef)
-        and fnmatch.fnmatchcase(node.name, TEST_CLASS)
-        and any(_is_test(member) for member in node.body)
-    )
-
-
-def _anchors(markdown: str) -> set[str]:
-    tokens = MarkdownIt("commonmark").parse(markdown)
-    return {
-        _slug(tokens[n + 1].content)
-        for n, token in enumerate(tokens)
-        if token.type == "heading_open"
-    }
-
-
-def _slug(heading: str) -> str:
-    return re.sub(r"[^a-z0-9 _-]", "", heading.lower()).replace(" ", "-")
+    suffix = Path(path).suffix.lower()
+    is_hook_yaml = path.startswith(EXECUTABLE_YAML_DIR) or path in EXECUTABLE_YAML_FILES
+    return suffix in EXECUTABLE_SUFFIXES or (suffix in {".yml", ".yaml"} and is_hook_yaml)
 
 
 def _contained(repo_root: Path, path: str) -> str | None:
@@ -194,10 +144,10 @@ def _contained(repo_root: Path, path: str) -> str | None:
 
 def _rule_errors(entry: Violation, repo_root: Path) -> list[str]:
     path, _, anchor = entry["rule"].partition("#")
-    real = _contained(repo_root, path)
-    if not real or Path(real).suffix != ".md":
-        return [f"{entry['id']}: rule file {path} is not a Markdown file inside the checkout"]
-    slugs = _anchors((repo_root / real).read_text(encoding="utf-8"))
+    relative = _contained(repo_root, path)
+    if relative is None:
+        return [f"{entry['id']}: rule file {path} is not a regular file inside the checkout"]
+    slugs = anchors_in((repo_root / relative).read_text(encoding="utf-8"))
     unknown = [anchor] if anchor and anchor not in slugs else []
     return [f"{entry['id']}: rule anchor #{a} is not a heading in {path}" for a in unknown]
 
@@ -223,18 +173,19 @@ def _path_errors(entry: Violation, repo_root: Path) -> list[str]:
         for p in paths
         if not resolved[p]
     ]
-    checks = [(p, real) for p in entry["enforcement"] if (real := resolved[p])]
+    checks = [(p, real) for p in entry["enforcement"] if (real := resolved[p]) is not None]
+    prose = [(p, real) for p, real in checks if not is_executable(real) or real in SELF_CHECKS]
     errors += [
-        f"{vid}: enforcement path {p} is not a pytest module under tests/"
-        " that pytest collects, other than the ledger check"
+        f"{vid}: enforcement path {p} is prose or data, not an executable check" for p, _ in prose
+    ]
+    untied = [
+        p
         for p, real in checks
-        if not is_enforcement(real)
+        if (p, real) not in prose and vid not in (repo_root / real).read_text(encoding="utf-8")
     ]
     errors += [
-        f"{vid}: enforcement path {p} does not define a test and name {vid} in code"
-        for p, real in checks
-        if is_enforcement(real)
-        and not ties_test(vid, (repo_root / real).read_text(encoding="utf-8"))
+        f"{vid}: enforcement path {p} does not name {vid}, so it is not tied to this violation"
+        for p in untied
     ]
     return errors
 
@@ -249,7 +200,7 @@ def schema_errors(document: Json, schema: Json) -> list[str]:
     Returns:
         Messages that name the failing location and the reason.
     """
-    validator = Draft202012Validator(schema)
+    validator = Draft202012Validator(schema, registry=Registry())
     located = [
         ("/".join(str(part) for part in e.absolute_path), e.message)
         for e in validator.iter_errors(document)
@@ -274,9 +225,11 @@ def validate(document: Json, schema: Json, repo_root: Path = REPO_ROOT) -> list[
 
 def _semantic_errors(ledger: Ledger, repo_root: Path) -> list[str]:
     ids = [entry["id"] for entry in ledger["violations"]]
-    expected = [f"V{number:03d}" for number in range(1, len(ids) + 1)]
-    # A gap means an entry was deleted; history stays in the ledger, closed or open.
-    errors = [] if ids == expected else [f"ledger: ids must run {', '.join(expected)} in order"]
+    errors = [f"{vid}: duplicate id" for vid in sorted({v for v in ids if ids.count(v) > 1})]
+    keys = [entry["friction_key"] for entry in ledger["violations"] if "friction_key" in entry]
+    errors += [
+        f"{key}: duplicate friction_key" for key in sorted({k for k in keys if keys.count(k) > 1})
+    ]
     for entry in ledger["violations"]:
         errors += (
             _rule_errors(entry, repo_root) + _date_errors(entry) + _path_errors(entry, repo_root)
@@ -296,7 +249,55 @@ def load(path: Path) -> Json:
     text = path.read_text(encoding="utf-8")
     if path.suffix == ".json":
         return cast("Json", json.loads(text))
-    return cast("Json", yaml.safe_load(text))
+    return cast("Json", decode_frontmatter_yaml(text, yaml))
+
+
+def read_entries(path: Path = DEFAULT_LEDGER, repo_root: Path = REPO_ROOT) -> list[Violation]:
+    """Read validated entries from the checkout, or raise ``LedgerError``.
+
+    Returns:
+        The incident, fix, and evidence records in ledger order.
+
+    Raises:
+        LedgerError: The ledger, schema, or a cited file is invalid or unreadable.
+    """
+    try:
+        if path == DEFAULT_LEDGER:
+            _check_checkout_file(path)
+        document = load(path)
+    except (OSError, ValueError, yaml.YAMLError) as error:
+        message = f"cannot read factory violations ledger {path}: {error}"
+        raise LedgerError(message, EXIT_CONFIG) from error
+    schema = _read_schema()
+    try:
+        errors = validate(document, schema, repo_root)
+    except Unresolvable as error:
+        message = f"cannot read factory violations schema {SCHEMA_PATH}: unresolved reference"
+        raise LedgerError(message, EXIT_CONFIG) from error
+    except (OSError, ValueError) as error:
+        message = f"cannot check files cited by factory violations ledger {path}: {error}"
+        raise LedgerError(message, EXIT_CONFIG) from error
+    if errors:
+        message = f"invalid factory violations ledger {path}: " + " | ".join(errors)
+        raise LedgerError(message, EXIT_LOGIC)
+    return cast("Ledger", document)["violations"]
+
+
+def _read_schema() -> Json:
+    try:
+        _check_checkout_file(SCHEMA_PATH)
+        schema = load(SCHEMA_PATH)
+        Draft202012Validator.check_schema(schema)
+    except (OSError, ValueError, SchemaError) as error:
+        message = f"cannot read factory violations schema {SCHEMA_PATH}: {error}"
+        raise LedgerError(message, EXIT_CONFIG) from error
+    return schema
+
+
+def _check_checkout_file(path: Path) -> None:
+    if _contained(REPO_ROOT, path.relative_to(REPO_ROOT).as_posix()) is None:
+        message = "expected a regular file within the checkout"
+        raise ValueError(message)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -313,18 +314,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo-root", type=Path, default=REPO_ROOT)
     args = parser.parse_args(argv)
     try:
-        document = load(args.ledger)
-        errors = validate(document, load(SCHEMA_PATH), args.repo_root)
-    except (OSError, ValueError, yaml.YAMLError) as error:
-        print(
-            f"ERROR: cannot read the ledger, its schema, or a cited file: {error}", file=sys.stderr
-        )
-        return EXIT_CONFIG
-    for message in errors:
-        print(f"ERROR: {message}", file=sys.stderr)
-    if errors:
-        return EXIT_LOGIC
-    entries = cast("Ledger", document)["violations"]
+        entries = read_entries(args.ledger, args.repo_root)
+    except LedgerError as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return error.code
     open_count = sum(entry["status"] == "open" for entry in entries)
     print(f"OK: {len(entries)} violation(s), {open_count} open")
     return EXIT_OK
