@@ -2179,14 +2179,13 @@ def _typescript_grammar(function_name: str) -> object:
 
 _CSHARP_GRAMMAR = _DependencyGrammar(
     language_name="C#",
-    packages="tree-sitter==0.26.1 and tree-sitter-c-sharp==0.23.5",
+    packages="tree-sitter==0.26.1 and tree-sitter-c-sharp==0.25.0",
     reference="references/csharp-parser.md",
     unsupported_syntax=(
         "Cannot count C# dependencies: the pinned C# grammar "
-        "(tree-sitter-c-sharp==0.23.5) could not parse this file. "
+        "(tree-sitter-c-sharp==0.25.0) could not parse this file. "
         "The file has a syntax error, or it is valid C# that the grammar "
-        "does not support (for example a signature split across #if/#else, "
-        "or C# 14 extension blocks)"
+        "does not support"
     ),
     error=CSharpParserError,
     load=_csharp_grammar,
