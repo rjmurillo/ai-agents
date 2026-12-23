@@ -73,6 +73,7 @@ TEST_CLASS = "Test*"
 SCOPES = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 # pytest does not collect a test class that defines either of these.
 CLASS_BLOCKERS = frozenset({"__init__", "__new__"})
+UNITTEST_BASES = frozenset({"TestCase", "IsolatedAsyncioTestCase"})
 # The ledger's own tests name every violation ID in fixtures, so they can never
 # stand in as the enforcement for one.
 SELF_CHECKS = frozenset(
@@ -154,12 +155,12 @@ def ties_test(vid: str, source: str) -> bool:
     Returns:
         True when the module defines a test pytest collects (a top-level
         ``test_*`` function that is not a fixture, a ``Test*`` class with a
-        ``test_*`` method and no ``__init__`` or ``__new__``, or a
-        ``unittest.TestCase`` subclass with a ``test`` method, none switched
-        off by ``__test__ = False``) and a string literal or an identifier
-        holds the ID, in any case, with no letter or digit before it and no
-        digit after it. Comments and docstrings do not count, and source that
-        does not parse ties nothing.
+        ``test_*`` method and no ``__init__`` or ``__new__``, or a ``unittest``
+        ``TestCase`` subclass with a ``test`` method, none switched off by
+        ``__test__`` here or on a base in the module) and a string literal or an
+        identifier holds the ID, in any case, with no letter or digit before it
+        and no digit after it. Comments and docstrings do not count, and source
+        that does not parse ties nothing.
     """
     try:
         tree = ast.parse(source)
@@ -167,7 +168,9 @@ def ties_test(vid: str, source: str) -> bool:
         return False
     mention = re.compile(rf"(?<![a-z0-9]){vid}(?!\d)", re.IGNORECASE)
     named = any(mention.search(text) for text in _code_texts(tree))
-    return named and not _switched_off(tree.body) and any(_is_test(node) for node in tree.body)
+    classes = {node.name: node for node in tree.body if isinstance(node, ast.ClassDef)}
+    collected = any(_is_test(node, classes) for node in tree.body)
+    return named and not _switched_off(tree.body) and collected
 
 
 def _code_texts(tree: ast.Module) -> list[str]:
@@ -192,20 +195,44 @@ def _code_texts(tree: ast.Module) -> list[str]:
     return texts
 
 
-def _is_test(node: ast.stmt) -> bool:
+def _is_test(node: ast.stmt, classes: dict[str, ast.ClassDef]) -> bool:
     if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
         fixture = any(_last_name(d) == "fixture" for d in node.decorator_list)
         return fnmatch.fnmatchcase(node.name, TEST_FUNCTION) and not fixture
-    if not isinstance(node, ast.ClassDef) or _switched_off(node.body):
+    if not isinstance(node, ast.ClassDef) or _class_off(node, classes, set()):
         return False
     methods = {m.name for m in node.body if isinstance(m, ast.FunctionDef | ast.AsyncFunctionDef)}
     # pytest's unittest collector takes any TestCase subclass and its test* methods.
-    if any(_last_name(base).endswith("TestCase") for base in node.bases):
+    if _is_unittest(node, classes, set()):
         return any(name.startswith("test") for name in methods)
     return (
         fnmatch.fnmatchcase(node.name, TEST_CLASS)
         and not methods & CLASS_BLOCKERS
-        and any(_is_test(member) for member in node.body)
+        and any(_is_test(member, classes) for member in node.body)
+    )
+
+
+def _local_bases(
+    node: ast.ClassDef, classes: dict[str, ast.ClassDef], seen: set[str]
+) -> tuple[list[ast.ClassDef], list[str]]:
+    # Bases defined in this module, then the last names of the other bases.
+    names = [_last_name(base) for base in node.bases]
+    local = [classes[n] for n in names if n in classes and n not in seen]
+    return local, [n for n in names if n not in classes]
+
+
+def _class_off(node: ast.ClassDef, classes: dict[str, ast.ClassDef], seen: set[str]) -> bool:
+    # ``__test__`` set off here or on a base defined in this module.
+    seen = {*seen, node.name}
+    local, _ = _local_bases(node, classes, seen)
+    return _switched_off(node.body) or any(_class_off(base, classes, seen) for base in local)
+
+
+def _is_unittest(node: ast.ClassDef, classes: dict[str, ast.ClassDef], seen: set[str]) -> bool:
+    seen = {*seen, node.name}
+    local, outside = _local_bases(node, classes, seen)
+    return bool(set(outside) & UNITTEST_BASES) or any(
+        _is_unittest(base, classes, seen) for base in local
     )
 
 
@@ -219,10 +246,15 @@ def _last_name(expr: ast.expr) -> str:
 
 
 def _switched_off(body: list[ast.stmt]) -> bool:
-    # A module or class body that sets ``__test__ = False``.
+    # Any ``__test__`` store but a plain truthy constant switches collection
+    # off, as scripts/validation/skill_rewrite_collection.py reads it.
     for stmt in body:
         match stmt:
-            case ast.Assign(targets=[ast.Name(id="__test__")], value=ast.Constant(value=False)):
+            case ast.Assign(targets=[ast.Name(id="__test__")], value=ast.Constant(value=on)) if on:
+                continue
+            case ast.Assign(targets=targets) if any(_last_name(t) == "__test__" for t in targets):
+                return True
+            case ast.AnnAssign(target=ast.Name(id="__test__")):
                 return True
     return False
 
