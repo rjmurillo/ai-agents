@@ -206,10 +206,10 @@ def _too_long(real, long: str):
     return probe
 
 
-@pytest.mark.parametrize("problem", ["long-name", "directory"])
+@pytest.mark.parametrize("problem", ["long-name", "loop", "directory"])
 def test_an_adr_link_must_point_to_a_regular_file(tmp_path, capsys, monkeypatch, problem):
-    long = "a" * 300
-    target = f"ADR-002-{long}.md" if problem == "long-name" else "ADR-002-old.md"
+    slug = "a" * 300 if problem == "long-name" else "old"
+    target = f"ADR-002-{slug}.md"
     repo = seeded_repo(
         tmp_path / "repo",
         {
@@ -217,14 +217,22 @@ def test_an_adr_link_must_point_to_a_regular_file(tmp_path, capsys, monkeypatch,
             adr_path(2, "valid"): adr_text(2),
         },
     )
-    if problem == "long-name":
-        monkeypatch.setattr(Path, "is_file", _too_long(Path.is_file, long))
-    else:
+    original = Path.stat
+
+    def stat(self: Path, *, follow_symlinks: bool = True):
+        if self.name == target and problem != "directory":
+            error = errno.ENAMETOOLONG if problem == "long-name" else errno.ELOOP
+            raise OSError(error, os.strerror(error), str(self))
+        return original(self, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(Path, "stat", stat)
+    if problem == "directory":
         (repo / adr_path(2, "old")).mkdir()
 
-    (broken,) = kinds(scan(capsys, repo), "adr-broken-link")
+    result = scan(capsys, repo)
 
-    assert broken["evidence"]["target"] == target
+    targets = [finding["evidence"]["target"] for finding in kinds(result, "adr-broken-link")]
+    assert (targets, result["read_errors"]) == ([target], [])
 
 
 @pytest.mark.parametrize(
