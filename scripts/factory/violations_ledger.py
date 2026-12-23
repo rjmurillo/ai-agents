@@ -25,6 +25,7 @@ or its schema cannot be read or parsed.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import io
 import json
 import re
@@ -48,10 +49,13 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LEDGER = REPO_ROOT / ".project-toolkit/factory/violations.yaml"
 SCHEMA_PATH = REPO_ROOT / ".project-toolkit/factory/violations.schema.json"
 
-# CI runs every pytest module under tests/ on every PR, so a test module is the
-# one enforcement path the check can prove runs. A hook, workflow, or script
+# CI runs every pytest module that pytest collects under tests/ on every PR,
+# so a test module is the one enforcement path the check can prove runs. A hook, workflow, or script
 # closes a violation through the test that covers it.
 TEST_MODULE = re.compile(r"^tests/(?:[^/]+/)*test_[^/]+\.py$")
+# pytest's default norecursedirs; pyproject.toml does not override it. pytest
+# never collects a module under a directory these match, so it cannot enforce.
+SKIPPED_DIRS = ("*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}")
 HEADING = re.compile(r"^#{1,6}[ \t]+(.*?)[ \t]*$", re.MULTILINE)
 CODE_TOKENS = frozenset({tokenize.NAME, tokenize.STRING, tokenize.FSTRING_MIDDLE})
 FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
@@ -98,9 +102,12 @@ def is_enforcement(path: str) -> bool:
         path: A repository-relative path.
 
     Returns:
-        True for a ``tests/**/test_*.py`` module other than the ledger's own test.
+        True for a ``tests/**/test_*.py`` module that pytest collects, other
+        than the ledger's own test.
     """
-    return TEST_MODULE.match(path) is not None and path not in SELF_CHECKS
+    folders = path.split("/")[1:-1]
+    skipped = any(fnmatch.fnmatchcase(f, pattern) for f in folders for pattern in SKIPPED_DIRS)
+    return TEST_MODULE.match(path) is not None and not skipped and path not in SELF_CHECKS
 
 
 def names_in_code(vid: str, source: str) -> bool:
@@ -174,7 +181,7 @@ def _path_errors(entry: Violation, repo_root: Path) -> list[str]:
     checks = [(p, real) for p in entry["enforcement"] if (real := resolved[p])]
     errors += [
         f"{vid}: enforcement path {p} is not a pytest module under tests/"
-        " other than the ledger check"
+        " that pytest collects, other than the ledger check"
         for p, real in checks
         if not is_enforcement(real)
     ]

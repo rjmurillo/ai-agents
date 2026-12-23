@@ -131,7 +131,7 @@ def test_prose_only_fix_cannot_close(tmp_path: Path) -> None:
 def test_only_a_test_module_is_enforcement(tmp_path: Path, path: str) -> None:
     errors = _errors(tmp_path, _closed([GATE, path]))
     expected = f"V001: enforcement path {path} is not a pytest module under tests/"
-    check_equal(errors, [f"{expected} other than the ledger check"], "errors")
+    check_equal(errors, [f"{expected} that pytest collects, other than the ledger check"], "errors")
 
 
 @pytest.mark.parametrize(
@@ -328,6 +328,10 @@ def test_bad_top_level_is_refused(document: Json, needle: str) -> None:
         ("tests/helper.py", False),
         ("scripts/test_x.py", False),
         ("tests/factory/test_violations_ledger.py", False),
+        ("tests/.wip/test_x.py", False),
+        ("tests/skills/build/test_x.py", False),
+        ("tests/dist/test_x.py", False),
+        ("tests/pkg.egg/test_x.py", False),
         ("lefthook.yml", False),
     ],
 )

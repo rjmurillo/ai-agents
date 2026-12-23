@@ -8,11 +8,12 @@
 #
 # Closure rule: a fix that lives only in prose does not close a violation.
 # An entry can move to `closed` only when `enforcement` names at least one
-# pytest module under `tests/` (CI runs every one on every PR), each module
-# names the violation ID in code and not only in a comment, and `closed_by`
-# names the PR of this repository that added it. A hook, workflow, or script
-# closes a violation through the test that covers it. Markdown and other prose
-# never count. `violations.schema.json` and
+# pytest module under `tests/` that pytest collects (CI runs those on every
+# PR; pytest skips a module under a `build`, `dist`, or dot directory), each
+# module names the violation ID in code and not only in a comment, and
+# `closed_by` names the PR of this repository that added it. A hook,
+# workflow, or script closes a violation through the test that covers it.
+# Markdown and other prose never count. `violations.schema.json` and
 # `scripts/factory/violations_ledger.py` check these rules, and
 # `tests/factory/test_violations_ledger.py` runs that check on this file in
 # CI. The check runs offline: review confirms that the `closed_by` PR merged
