@@ -1,7 +1,7 @@
 ---
 id: ADR-101
 status: accepted
-date: 2026-12-02
+date: 2026-12-22
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -477,6 +477,13 @@ So the human decision this design depends on is the one that sets P2 and approve
 
 Change: PR #6260 (merge commit 44bc741e4) deleted the Vendor Provenance workflow, one of the `pull_request_target` workflows counted above. Three remain on main: `label-pr.yml`, `enforcement-closure.yml`, and `dependabot-approve-and-auto-merge.yml`. The set changed in separate work too: PR #5744 retired `auto-assign-reviewer.yml` and `rjmurillo-bot.yml`, and PR #6038 added `enforcement-closure.yml`. PR #6260 did not delete the `vendor-provenance` environment named above, and no workflow references it now. The decision text above is unchanged. Amendment 2026-11-25: the owner deleted every GitHub Actions job gated by an `agent-*` environment (the owner's stated reason and its scope are in ADR-057, the `/spec` CI leg amendment of 2026-11-25). Eleven workflows were deleted, among them claude, slash-command-quality, software-engineering-library-activation, and post-pr-retrospective, and two more lost their agent-gated jobs. At 2026-11-25 no workflow passes `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, or `COPILOT_GITHUB_TOKEN` from the `secrets` context (the only remaining mentions are an input of the unused `ai-review` composite action and message text in `generate_spec_report.py`), `ai-spec-validation.yml` reads no secret, and no workflow grants `statuses: write`. `BOT_PAT` is not referenced under `.github` either. The `ai-spec-validation.yml` live case, the `BOT_PAT` uses and reach described for the dependabot workflow and P0, the `BOT_PAT` count of seven workflows, and workflow counts such as twenty of fifty-eight without a top-level `permissions:` block describe the tree when they were written. These statements record what workflows reference. They do not say whether the repository-level secrets still exist in repository settings. So the secret-reachability claims for those credentials, and the claude workflow's pairing of `checks: write` with `statuses: write`, describe the state before the deletion. The owner states that the `agent-*` environments remain until the owner deletes them in repository settings. The anchor requirement is unchanged: a head-defined workflow that holds `checks: write` can still publish a required context's name, and `codeql-analysis.yml` still grants it, as does the app token that `adr101-publisher.yml` requests. The decision text above is otherwise unchanged.
 
+## Amendment 2026-12-22
+
+Richard approved tiered factory verification on 2026-12-20. The [dispatcher](../factory/dispatcher/dispatcher.md#factory-verification) pins worker launch bases, admits one ready PR at a time to integrate and merge, and reports tokens per verified merge. [Issue #8329](https://github.com/rjmurillo/ai-agents/issues/8329) records the decision and measurement requirement. The 2026-12-02 full Python CI requirement, required forge checks, and exact-head review apply to both tiers.
+
+- **Tier A.** Keep full conservative factory verification for shared infrastructure, CI and hooks, security, schemas, public APIs, and factory definitions. Apply Tier A to mixed changes touching these surfaces and changes with unclear impact or coverage.
+- **Tier B.** Scope extra factory verification to changed-surface tests plus the covering eval. Two distinct confirmed Tier B post-merge breakages in one UTC day return the affected surface to Tier A.
+
 ## Related Decisions
 
 - ADR-006, thin workflows and testable modules
@@ -486,15 +493,7 @@ Change: PR #6260 (merge commit 44bc741e4) deleted the Vendor Provenance workflow
 
 ## References
 
-- `.project-toolkit/retrospective/2026-08-17-governance-bureaucracy-critical-review.md`, issues #5099, #5090, and the ADR ceremony sample
-- `.project-toolkit/retrospective/2026-08-07-pr-4402-scope-bypass.md`, self-attested approval after refusal
-- `.agents/governance/FAILURE-MODES.md`, failure mode 6, multi-agent rubber-stamping
-- `scripts/ci/ruleset_required_contexts.py`, the pinned required contexts
-- `scripts/validation/ruleset_params_baseline.json`, the measured parameters
-- `scripts/validation/check_ruleset_params_drift.py`, the one-directional comparison
-- `.github/workflows/passive-context-budget.yml`, the skip-job pattern
-- The former `ci-scripts` rule (now at `.claude/skills/ai-agents-validation-and-qa/references/rule-ci-scripts.md`), path filters and the manufactured green
-- `.project-toolkit/analysis/adr-101-requirement-2-publisher-app-spike.md`, PR #6103, the spike behind the D23 split
-- `.serena/memories/decision-signing-proves-who-reported-a-result-not-that-it-is-true.md`, the finding in short form
-- `lefthook.yml:217`, the adr-review job and its merge skip
-- `.github/workflows/audit-hook-bypass.yml:67`, non-blocking by contract
+- Review evidence: `.project-toolkit/retrospective/2026-08-17-governance-bureaucracy-critical-review.md`, issues #5099, #5090, and the ADR ceremony sample. `.project-toolkit/retrospective/2026-08-07-pr-4402-scope-bypass.md`, self-attested approval after refusal. `.agents/governance/FAILURE-MODES.md`, failure mode 6, multi-agent rubber-stamping.
+- Required contexts and drift: `scripts/ci/ruleset_required_contexts.py`, `scripts/validation/ruleset_params_baseline.json`, `scripts/validation/check_ruleset_params_drift.py`.
+- Path filters and hooks: `.github/workflows/passive-context-budget.yml`, the skip-job pattern. The former `ci-scripts` rule at `.claude/skills/ai-agents-validation-and-qa/references/rule-ci-scripts.md` explains path filters and the manufactured green. The `adr-review-policy` job in `lefthook.yml` runs the ADR review gate. The findings report in `.github/workflows/audit-hook-bypass.yml` is non-blocking by contract.
+- Publisher evidence: `.project-toolkit/analysis/adr-101-requirement-2-publisher-app-spike.md`, PR #6103 and the D23 split. `.serena/memories/decision-signing-proves-who-reported-a-result-not-that-it-is-true.md`, the finding in short form.

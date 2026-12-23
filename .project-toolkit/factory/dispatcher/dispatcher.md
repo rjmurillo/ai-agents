@@ -11,15 +11,172 @@ finished or stalled attempt in state does not settle its thread.
 Point each worker brief to `.project-toolkit/factory/protocol.md` in its
 checkout and tell the worker to read it before acting.
 
+The pinned launch, train, and tier rules take effect for the director after
+the [cutover](README.md#cutover), with verified live ownership in the trusted
+ledger. Until then, June's local dispatcher launches from `origin/main` with
+the standalone fallback `codex / gpt-6.2-sol / reasoningEffort high` or its
+configured quota route. Its worker brief uses the preparation below with
+relevant tests and the covering eval, then gives each worker full-send merge
+ownership. Carry the legacy launch and merge authority through recovery.
+
 Each cycle:
 
 1. Read the state file. It records active workers (issue number, thread id, launch time, PR number when known), finished attempts (merged, abandoned, with evidence links), and skipped issues with reasons.
-2. Check active workers first. Read each active thread with t3_thread_read. If its PR merged at the recorded head, move the issue to finished (merged). If the thread ended without a merge and without an abandon report, nudge it once with t3_thread_send naming where it stopped; if it is still inactive at the next cycle, record it as stalled and free its slot. If a worker waits on a decision it can make itself from its brief, direct it to decide; workers never prompt Richard.
+2. Check active workers first. Read each active thread with `t3_thread_read`.
+   Verify any merge at its recorded head before moving it to finished. A worker
+   that ended with a valid handoff awaits the train and remains active. For a
+   worker that ended without a handoff, merge or abandon report, send one stall
+   nudge naming where it stopped. If still inactive at the next cycle, record it
+   as stalled and free its worker slot. If a worker waits on a decision it can
+   make from its brief, direct it to decide. Workers never prompt Richard.
 3. Pull the queue in milestone order: first the v0.7.0 milestone (gh issue list --repo rjmurillo/ai-agents --milestone "v0.7.0" --state open). When the current milestone has no eligible issues left, fall through to the next milestone in order, which today is Future (gh issue list --repo rjmurillo/ai-agents --milestone "Future" --state open). Work one milestone at a time: never pull from a later milestone while an earlier one still has eligible issues. Skip, recording the reason in state: issues labeled friction (the self-improvement loop thread owns those), issues labeled blocked:human, issues with an open blocked-by dependency (read the issue's native dependency relationships, not comments), issues already owned by an active worker or another live T3 thread, and issues recorded as abandoned whose body has not changed since the abandon.
 4. Capacity: at most 6 active workers, at most 2 new launches per cycle. Pick in priority order inside the active milestone: priority:P0 before priority:P1 before priority:P2 before priority:P3 before unlabeled, then oldest issue number within a tier. Priority is the only sort key; do not re-rank a tier by measured cost, because cost is expressed through the priority label.
-5. Launch each pick with t3_thread_launch (worktree from origin/main, modelSelection codex / gpt-6.2-sol / reasoningEffort high). Worker brief, verbatim structure: title "Factory: issue <n> <issue title>"; body states the issue number and title, then: autoplan the fix first; implement it; run the repo's relevant tests and the eval that covers the changed behavior, recording the before number on the base commit and the after number on the change; hill-climb by iterating while the metric improves, and stop after 2 consecutive iterations with no improvement; open the PR with the before and after numbers in its body; carry the PR to a verified merge at the exact head SHA under the full-send rules (no admin bypass, no weakened CI). If the work proves wrong or the metric cannot improve, abandon: post the evidence and the numbers on the issue as a comment, close the PR unmerged, and report the abandon in the final message. Express prerequisites and blockers with GitHub's native facilities (issue dependencies, sub-issues, labels). Decide reversible choices within the brief and record them in the PR. Route unresolved choices to June under the factory protocol.
+5. After cutover, resolve the cycle's fetched `origin/main` to its full commit
+   SHA. Use `t3_thread_launch` with `workspaceStrategy.type: worktree`, that SHA as
+   `workspaceStrategy.baseRef`, and `startFromOrigin: false`. Use the
+   director's worker model binding. Persist the SHA, exact launch arguments and
+   `clientRequestId` before launch. If the response is lost, replay the same
+   arguments and request ID, even after `main` moves. The checkout host must
+   have the pinned commit. If it cannot resolve the commit, defer the launch
+   and fetch that object on the checkout host before retrying.
 6. Write the updated state file. Report to the main chat only when a PR merged, an attempt was abandoned, or a worker meets the protocol's [lights-out escalation test](../protocol.md#lights-out-escalation). Include the proof in the escalation report to June. One line per event: repo, issue title, outcome, and the PR or evidence link. Quota outage and recovery reports follow the protocol below.
 7. Abort conditions: if no milestone in the order has eligible issues and no active workers remain, end silently. If the T3 relay is unreachable, record the failure and its time in the state file, launch nothing, and end silently. If gh fails, same handling.
+
+## Worker brief
+
+Title the thread `Factory: issue <n> <issue title>` and include the issue.
+After cutover also include the launch-base SHA. Have the worker verify that
+SHA before starting work. Work from that base through PR preparation. Keep
+`main` out of the worker branch until the dispatcher admits the PR to the train.
+
+Autoplan first, implement, and run the tests and covering eval. Record the
+before number at the launch base and the after number on the change. Iterate
+while the metric improves and stop after two consecutive iterations without
+improvement. Open a PR with the scores, changed surfaces, and evidence.
+After cutover, include the verification tier and end the preparation run with
+the PR URL and full head SHA. Only the active worker may integrate or merge. Keep
+auto-merge disabled. During a wait, handle actionable feedback on the worker's
+own changes and report a fresh head if it changes. After admission, follow the
+full-send merge gate at the exact head with no admin bypass or weakened CI.
+
+If the work proves wrong or the metric cannot improve, post the evidence and
+numbers on the issue, close the PR unmerged, and report the abandon. Use
+GitHub dependencies, sub-issues, or labels for blockers and prerequisites.
+Decide reversible choices and record them in the PR. Route unresolved choices
+to June under the factory protocol.
+
+## Merge train
+
+After reconciling active workers and before launching new picks, process the
+train in live mode under the existing dispatch ownership and outage rules.
+Put ready workers in order of confirmed handoff, breaking ties by PR number.
+Persist one active slot before admitting its worker. Only the front refreshes
+against current `main`, verifies the resulting head, and merges. Later PRs
+wait even when the front is waiting for CI or review. The slot spans cycles.
+
+On admission, require live PR, target and head evidence before integration.
+The front fetches `main` and integrates it once if needed, using a normal merge
+and push on an already published branch. Reclassify the integrated diff and
+verify the resulting head. If the PR head or target moves during verification,
+discard the superseded merge evidence and repair inside the same slot. Recheck
+current-target ancestry, required CI, reviews and mergeability immediately
+before calling the exact-head merge. Read back the forge's merged state and
+confirm the merge commit and change on the target before advancing. A failed
+check keeps the front in place for repair. A non-factory merge can move the
+target between the final read and merge call. Check the resulting merge's
+first parent against the verified target SHA. On a mismatch, record the actual
+merge and base, exclude it from the verified metering cohort, and run the
+tier's verification on the landed change.
+Release the slot after a verified merge, confirmed closure or documented
+abandonment only when its grant can no longer run.
+
+### Merge train state
+
+- `merge_train.waiting` is an ordered list of confirmed handoffs. Each entry
+  stores the issue, worker thread ID, PR number, full head SHA and ready time.
+  Reconcile it against live PR state each cycle. Remove terminal or mismatched
+  entries. A ready PR must be open and belong to the worker branch and target
+  `main`. Save at most one entry per PR. A head change defers that entry until
+  the worker's completed run provides fresh evidence for that head.
+- `merge_train.active` is null or one entry from the front of that list. Save
+  it under the cycle lock before sending the grant with T3 `mode: queue`.
+  Keep the grant's exact arguments and request ID alongside it. Write back
+  the acknowledged T3 run ID. On a lost reply, replay the same arguments and
+  ID. On a proven rejection before queueing, record the rejection as a terminal
+  grant attempt. Keep the slot reserved while its integration or merge
+  outcome is unknown. When T3 confirms the old action cannot still run and
+  GitHub confirms the PR is open and unmerged, continue the same slot with a
+  newly persisted request when a repair is actionable or a pending gate clears.
+  A regular stall nudge must never grant integration or
+  free an active slot. Verify the merge receipt against GitHub before clearing
+  the slot or writing a merged outcome.
+- Before changing the integration branch and again before merging, the worker
+  reads the trusted [dispatcher ledger](README.md#state) and checks the live
+  cutover and active grant. Require the matching repository, PR, worker thread
+  and acknowledged T3 run ID. If a matching reservation exists before the
+  director records its acknowledgement, allow up to 60 seconds for the write
+  and reread it before acting. If it still cannot be verified, end the grant
+  without changing the branch and report the missing acknowledgement. A missing
+  or different reservation leaves the worker waiting for a valid grant.
+  The director reconciles uncertain acknowledgements.
+- `tier_b_incidents` records verified breakages by surface, merge SHA, incident
+  evidence and the UTC date when the breakage was first observed.
+  `tier_a_promotions` records affected surface IDs and their incident evidence.
+  Group each change by its owning component and use that same ID for later
+  changes and breakages. Use the linked incident's PR and merge SHA and a
+  verified regression report to count two distinct failures on one UTC date.
+  Keep promotions across days and cycles. Keep only current-day unpromoted
+  incidents in the live record once their evidence is durable in GitHub.
+  Store a compact promotion per surface with links to the qualifying evidence.
+  If coverage cannot be verified, use Tier A. Prerequisites for restoring
+  Tier B belong in native GitHub state.
+- Bind the metering receipt to the PR, exact merged head, worker run IDs and
+  integration grant run ID. For a reporting window, count each verified merge
+  once and join its started worker runs to live hub windows. Include attributed
+  integration runs, and include producer input, output, cache-read and
+  cache-write tokens once. Do not add a separate reasoning total. Report the
+  dispatcher cycle cost separately when a cycle handles more than one PR and
+  cannot be attributed to a single merge. Publish totals and coverage only,
+  omitting account IDs and private request data.
+
+Old records may omit `merge_train`, `tier_b_incidents`, and `tier_a_promotions`.
+Treat them as empty only after verifying the applicable ledger and incident history. Let workers
+under the old self-merge brief finish before admitting the first train entry.
+Recover a legacy pending launch using its original saved arguments. Apply the
+pinning rule to new reservations.
+
+## Factory verification
+
+Tier A runs the full conservative factory verification, including all relevant
+repo tests, security and integration checks, review, and the covering eval.
+Shared infrastructure, CI and hooks, security, schemas, public APIs, and
+factory definitions are Tier A. Any Tier A path makes the whole PR Tier A.
+Use both sides of a rename. Unclear ownership, impact, or coverage is Tier A.
+
+Tier B applies to bounded surfaces with identified tests and a covering eval.
+Run the changed-surface tests and the covering eval. Both tiers still require
+the full GitHub-required CI and review on the actual merge head. Tier B only
+scopes the factory's additional verification. See [ADR-101](../../architecture/ADR-101-enforcement-planes.md#amendment-2026-12-22).
+
+Two distinct verified Tier B post-merge breakages on the same surface in one
+UTC day return that surface to Tier A. Before admission, check failed `main`
+check runs on recent Tier B merges and regression issues linked to those PRs.
+Count a breakage only after matching the failure to the merged change and
+surface. Deduplicate repeated reports and retain the first qualifying incident
+across cycles. Persist the promotion and evidence before the next admission.
+Apply it to queued changes on that surface and keep other surfaces on their
+own tiers.
+
+## Tokens per merged PR
+
+Report tokens per exact-head verified factory merge with each cycle receipt
+that has merge evidence. Join dispatcher and worker run IDs to hub request
+windows using the [router attribution rules](../router/ANALYSIS.md#population-and-attribution).
+Divide the sum of measured tokens by the count of those same measured merges.
+Report the UTC window, measured token total, and count of measured and verified
+merges. Label baseline and train cohorts by dispatcher definition SHA. Missing
+metering is unknown. Use a covered-only ratio if some merges can be measured,
+and mark the full-window ratio unavailable until coverage is complete.
 
 ## Proactive quota routing
 
