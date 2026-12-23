@@ -9,6 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal
+
 from .shipped_assess import assert_shipped_scanner_counts
 from .test_assess import _commit, _init_repo, _mod, _regression_argv, _run_git
 
@@ -356,8 +358,8 @@ def test_a_signature_split_across_if_else_parses_with_the_pinned_grammar(
     result = _mod.main(["--target", str(target), "--format", "json"])
     output = capsys.readouterr()
 
-    assert result == 0
-    assert not output.err
+    expect_equal(result, 0)
+    expect(not output.err, f"the pinned grammar rejected valid C#: {output.err}")
 
 
 def test_a_file_the_grammar_cannot_parse_fails_with_a_grammar_message(
