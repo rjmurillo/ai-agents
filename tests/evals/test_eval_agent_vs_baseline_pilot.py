@@ -255,3 +255,48 @@ def test_pilot_reports_call_errors_as_external_failure(repo, monkeypatch, capsys
     assert "variant=baseline run=0 outcome=error error=rate_limit" in out
     assert "pilot_summary calls=2 errors=1" in out
     assert _tree(root) == before
+
+
+def test_pilot_missing_agent_prompt_is_a_config_error(repo, monkeypatch):
+    root, fixtures_dir = repo
+    (root / "templates" / "agents" / "security.shared.md").unlink()
+    adapter = _RecordingAdapter(lambda _: _success("unused"))
+    _install(monkeypatch, adapter)
+
+    rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "1"))
+
+    assert rc == cli_mod.EXIT_CONFIG
+    assert adapter.calls == []
+
+
+def test_pilot_with_skill_runs_the_skill_variant(repo, monkeypatch):
+    root, fixtures_dir = repo
+    skill_dir = root / ".claude" / "skills" / "security-review"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text("security review skill", encoding="utf-8")
+    adapter = _RecordingAdapter(lambda _: _success("IDENTIFY. traversal"))
+    _install(monkeypatch, adapter)
+    before = _tree(root)
+
+    rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "1", "--include-skill"))
+
+    assert rc == cli_mod.EXIT_OK
+    assert sorted(c["variant"] for c in adapter.calls) == ["agent", "baseline", "skill"]
+    skill_call = next(c for c in adapter.calls if c["variant"] == "skill")
+    assert skill_call["system"] == "security review skill"
+    assert _tree(root) == before
+
+
+def test_pilot_maps_malformed_provider_metadata_to_external(repo, monkeypatch):
+    _, fixtures_dir = repo
+
+    def result_for(_kwargs):
+        raise cli_mod.MalformedProviderMetadataError("bad metadata")
+
+    adapter = _RecordingAdapter(result_for)
+    _install(monkeypatch, adapter)
+
+    rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "2"))
+
+    assert rc == cli_mod.EXIT_EXTERNAL
+    assert len(adapter.calls) == 1
