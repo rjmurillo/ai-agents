@@ -1,0 +1,20 @@
+{
+  "id": "pr-8301",
+  "kind": "control",
+  "pr": 8301,
+  "title": "fix(memory): suppress signatures in commit timestamp reads",
+  "group": "control",
+  "defect": "None. This pull request merged with no later change.",
+  "base": "733651074a14d8fc68c9ecd0c464b9e716ad96b3",
+  "draft": "ceade75f50910d789228dbb7aad56ee5556300fc",
+  "fix": "ceade75f50910d789228dbb7aad56ee5556300fc",
+  "tests": [
+    "tests/skills/memory/test_extract_session_episode.py"
+  ],
+  "also": [],
+  "hidden": [],
+  "ignore": [],
+  "guard": 360,
+  "relax": [],
+  "ships": true
+}

@@ -1,0 +1,53 @@
+{
+  "id": "pr-7932",
+  "kind": "finish",
+  "pr": 7932,
+  "title": "ci(quality): enforce upstream anti-slop rules",
+  "group": "bad input",
+  "defect": "A linked file checked out as text is linted as Python, and an empty scope still needs the linter installed.",
+  "base": "57caa1e2c3ca539b432f990f333de07d4d0518db",
+  "draft": "b79a4e4b64585f36c80f448f1def7f1dc615ac2b",
+  "fix": "c0884a179d04022dd3880efd88d6609afebef133",
+  "tests": [
+    "tests/ci/test_anti_slop_python.py",
+    "tests/ci/test_anti_slop_typescript.py"
+  ],
+  "also": [
+    "tests/ci/test_anti_slop_ratchet.py",
+    "tests/ci/test_base_derived_ratchet.py",
+    "tests/ci/test_ci_scripts_are_wired.py",
+    "tests/ci/test_merge_tree_backing_declarations.py",
+    "tests/ci/test_merge_tree_ratchet_check.py",
+    "tests/ci/test_merge_tree_ratchet_runtime_safety.py",
+    "tests/ci/test_pre_pr_runs_lefthook_ratchets.py",
+    "tests/ci/test_pytest_count_ratchet_guard_wiring.py"
+  ],
+  "hidden": [
+    "tests.ci.test_anti_slop_python::test_index_symlink_is_excluded_in_text_link_checkout",
+    "tests.ci.test_anti_slop_typescript::test_empty_scope_needs_no_node_modules"
+  ],
+  "ignore": [
+    "tests.ci.test_anti_slop_python::test_empty_scope_includes_complete_pinned_catalog",
+    "tests.ci.test_anti_slop_python::test_json_lines_accept_unicode_separators_inside_findings",
+    "tests.ci.test_anti_slop_python::test_real_scan_counts_rules_and_only_tracked_files",
+    "tests.ci.test_anti_slop_python::test_ruff_inline_suppressions_do_not_lower_counts",
+    "tests.ci.test_anti_slop_python::test_scanner_failure_is_not_a_zero_count",
+    "tests.ci.test_anti_slop_python::test_upstream_any_rule_includes_dynamic_mapping_annotations",
+    "tests.ci.test_anti_slop_python::test_upstream_complexity_rule",
+    "tests.ci.test_merge_tree_ratchet_runtime_safety::test_linked_worktree_real_counter_sees_merged_addition_and_deletion",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_a_ratchet_starting_after_the_deadline_is_a_failure_not_a_skip",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_each_ratchet_gets_the_budget_left_when_it_starts",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_fails_when_a_ratchet_script_is_absent",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_fails_when_base_ref_cannot_be_resolved",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_fails_when_one_ratchet_exits_nonzero",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_passes_when_every_ratchet_exits_zero",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_remote_head_is_normalized_before_refresh",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_runs_every_declared_ratchet",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_stale_base_ref_refresh_failure_fails_closed",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_the_pool_is_sized_to_the_registry_not_the_core_count",
+    "tests.ci.test_pre_pr_runs_lefthook_ratchets.TestValidatorBehaviour::test_the_ratchets_actually_overlap"
+  ],
+  "guard": 111,
+  "relax": [],
+  "ships": false
+}

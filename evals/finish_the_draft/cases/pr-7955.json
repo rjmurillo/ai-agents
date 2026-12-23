@@ -1,0 +1,27 @@
+{
+  "id": "pr-7955",
+  "kind": "finish",
+  "pr": 7955,
+  "title": "fix(agents): cap agent descriptions at 200 chars and add a ratchet",
+  "group": "bad input",
+  "defect": "An impossible YAML date ends in a traceback instead of the config exit code.",
+  "base": "a49295eff3554553356473c8ef11452db61a4680",
+  "draft": "e637d2bda879793e8ec737678ca87e982c6f6317",
+  "fix": "437a825a89c47f5119f78d8d0eecb454d6d85efa",
+  "tests": [
+    "tests/test_agent_description_budget.py"
+  ],
+  "also": [
+    "tests/validation/test_pre_pr_covers_workflow_validators.py",
+    "tests/validation/test_pre_pr_sequence_registry.py"
+  ],
+  "hidden": [
+    "tests.test_agent_description_budget::test_impossible_yaml_date_is_a_config_error"
+  ],
+  "ignore": [
+    "tests.validation.test_pre_pr_covers_workflow_validators::test_each_new_gate_goes_red_for_its_own_validator_only"
+  ],
+  "guard": 60,
+  "relax": [],
+  "ships": false
+}

@@ -1,0 +1,23 @@
+{
+  "id": "pr-7517",
+  "kind": "finish",
+  "pr": 7517,
+  "title": "feat(skill-doctor): map Muse run events to prose, args, and outputs",
+  "group": "bad input",
+  "defect": "A malformed run id drops a tool call, and a repeated id is counted more than once.",
+  "base": "eb4edfc336d0ce7f20fbc4d1674e41d4232279cc",
+  "draft": "6885d485c0bd6b9fb69564cab32614ace42af258",
+  "fix": "fcb494714d8da94e9cd64211f0944b753089eb6a",
+  "tests": [
+    "tests/skills/skill-doctor/test_muse_run_events.py"
+  ],
+  "also": [],
+  "hidden": [
+    "tests.skills.skill-doctor.test_muse_run_events.MuseRunEventTests::test_malformed_run_id_keeps_tool_call",
+    "tests.skills.skill-doctor.test_muse_run_events.MuseRunEventTests::test_repeated_commit_only_id_emits_once"
+  ],
+  "ignore": [],
+  "guard": 4,
+  "relax": [],
+  "ships": true
+}

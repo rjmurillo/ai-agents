@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.skills.ship.conftest import REAL_PREPARE_PR_BODY, git
+from tests.skills.ship.conftest import REAL_PR_SCRIPTS, git
 from tests.skills.ship.ship_helpers import GITHUB, invoke, values
 from tests.skills.ship.test_ship_preflight import (
     _ado,
@@ -369,7 +369,9 @@ class TestRunChecksReadsTheContextBase:
 
 class TestBodyMarkerDrift:
     def test_marker_matches_the_prepare_helper_placeholder(self, scripts):
-        spec = importlib.util.spec_from_file_location("prepare_pr_body_drift", REAL_PREPARE_PR_BODY)
+        spec = importlib.util.spec_from_file_location(
+            "prepare_pr_body_drift", REAL_PR_SCRIPTS / "prepare_pr_body.py"
+        )
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         assert scripts[3].checks_mod.BODY_MARKER == module._BODY_PLACEHOLDER.strip()
