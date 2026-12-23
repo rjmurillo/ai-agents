@@ -22,7 +22,10 @@ HEAD_SHA = "a" * 40
 
 
 def _repo(tmp_path: Path) -> Path:
-    (tmp_path / "rules.md").write_text("# Rules\n\n## Lights-out escalation\n", encoding="utf-8")
+    (tmp_path / "rules.md").write_text(
+        "# Rules\n\n## Lights-out escalation\n\nLights-out escalation\n---------------------\n",
+        encoding="utf-8",
+    )
     (tmp_path / "check.py").write_text("# Enforces V001.\nprint('ok')\n", encoding="utf-8")
     (tmp_path / "untied.py").write_text("print('ok')\n", encoding="utf-8")
     (tmp_path / ".pre-commit-config.yaml").write_text("# V001\nrepos: []\n", encoding="utf-8")
@@ -233,6 +236,11 @@ def test_rule_must_resolve(tmp_path: Path, rule: str, needle: str) -> None:
     check_true(
         f"rule {rule!r} is refused", holds=_reports(_errors(tmp_path, _entry(rule=rule)), needle)
     )
+
+
+def test_rule_accepts_a_numbered_anchor_on_a_repeated_heading(tmp_path: Path) -> None:
+    entry = _entry(rule="rules.md#lights-out-escalation-1")
+    check_equal(_errors(tmp_path, entry), [], "errors")
 
 
 @pytest.mark.parametrize(

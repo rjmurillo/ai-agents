@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -31,6 +30,7 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 
 from scripts.hook_utilities.frontmatter_block import decode_frontmatter_yaml
+from scripts.validation.md_anchors import anchors_in
 
 if TYPE_CHECKING:
     from scripts.factory.loop_core import Json
@@ -49,8 +49,6 @@ SCHEMA_PATH = REPO_ROOT / ".project-toolkit/factory/violations.schema.json"
 EXECUTABLE_SUFFIXES = frozenset({".py", ".ps1", ".psm1", ".js", ".mjs", ".ts"})
 EXECUTABLE_YAML_DIR = ".github/workflows/"
 EXECUTABLE_YAML_FILES = frozenset({"lefthook.yml", ".pre-commit-config.yaml"})
-HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*$", re.MULTILINE)
-FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
 # The checker and its own test name every violation ID in fixtures, so they
 # can never stand in as the enforcement for one.
 SELF_CHECKS = frozenset(
@@ -125,10 +123,6 @@ def is_executable(path: str) -> bool:
     return suffix in EXECUTABLE_SUFFIXES or (suffix in {".yml", ".yaml"} and is_hook_yaml)
 
 
-def _slug(heading: str) -> str:
-    return re.sub(r"[^a-z0-9 _-]", "", heading.lower()).replace(" ", "-")
-
-
 def _contained(repo_root: Path, path: str) -> str | None:
     """Resolve ``path`` inside the checkout.
 
@@ -148,8 +142,7 @@ def _rule_errors(entry: Violation, repo_root: Path) -> list[str]:
     relative = _contained(repo_root, path)
     if relative is None:
         return [f"{entry['id']}: rule file {path} is not a regular file inside the checkout"]
-    text = FENCE.sub("", (repo_root / relative).read_text(encoding="utf-8"))
-    slugs = {_slug(h) for h in HEADING.findall(text)}
+    slugs = anchors_in((repo_root / relative).read_text(encoding="utf-8"))
     unknown = [anchor] if anchor and anchor not in slugs else []
     return [f"{entry['id']}: rule anchor #{a} is not a heading in {path}" for a in unknown]
 
