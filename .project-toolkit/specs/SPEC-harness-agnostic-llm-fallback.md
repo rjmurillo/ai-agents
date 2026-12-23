@@ -200,7 +200,7 @@ Rank depends on the runtime. The only consumer today runs in CI, which has no ho
 | 2 | Operator-configured OpenAI-compatible HTTP endpoint (non-empty `OPENAI_BASE_URL` plus `OPENAI_API_KEY`). Covers CLIProxyAPI, Azure OpenAI, and any gateway. | Same states. Needs a new secret. |
 | Deferred | `claude-cli` cell with the environment's `CLAUDE_CODE_OAUTH_TOKEN` | The token exists, but the runner would need the `claude` binary and the nested-session question (Open question 4) answered. |
 
-The existing OpenAI-compatible cell imports the `openai` SDK (`_http_providers.py:318`).
+The existing OpenAI-compatible cell imports the `openai` SDK (`_http_providers.py:313`).
 Rank 1 needs a stdlib `urllib` client to meet the no-vendor-SDK rule. See Open question 1.
 
 ### Inside a harness (local runs)

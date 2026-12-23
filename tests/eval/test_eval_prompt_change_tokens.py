@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import io
 import json
+import sys
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
 
 from tests.eval.test_eval_prompt_change import eval_mod
-from tests.eval.test_providers import _http_providers
 
 if TYPE_CHECKING:
     from urllib.request import Request
@@ -24,7 +24,7 @@ def test_judge_uses_chat_provider_usage(
     reply = '{"verdict": "ROUTE"}'
     provider = SimpleNamespace(
         complete=lambda **_kwargs: reply,
-        usage=_http_providers.OpenAIUsage(
+        usage=sys.modules["_http_providers"].OpenAIUsage(
             prompt_tokens=250,
             completion_tokens=reported_output,
             cached_tokens=200,
@@ -56,9 +56,10 @@ def test_comparison_counts_tokens_from_all_arms_and_resamples(
     request_sizes: list[int] = []
 
     def replay(request: Request, **_kwargs: int) -> io.BytesIO:
-        if request.data is None:
-            pytest.fail("Expected an Anthropic request body")
-        body = json.loads(request.data)
+        data = request.data
+        if not isinstance(data, bytes):
+            pytest.fail("Expected a serialized Anthropic request body")
+        body = json.loads(data)
         if body["system"] == "x" * 181_000:
             # Anthropic reports uncached input, cache writes and cache reads separately.
             usage = {
