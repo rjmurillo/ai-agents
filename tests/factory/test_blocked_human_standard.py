@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import cast
+from typing import TypedDict, cast
 
 import pytest
 import yaml
@@ -72,18 +72,24 @@ def skips_blocked_human_unconditionally(text: str) -> bool:
     return _UNCONDITIONAL_SKIP.search(text) is not None
 
 
-def _ledger_entry(identifier: str) -> dict[str, object]:
-    ledger = cast("dict[str, list[dict[str, object]]]", yaml.safe_load(_read(LEDGER)))
-    entries = {str(row["id"]): row for row in ledger["violations"]}
+class _Entry(TypedDict):
+    id: str
+    rule: str
+    enforcement: list[str]
+
+
+def _ledger_entry(identifier: str) -> _Entry:
+    ledger = cast("dict[str, list[_Entry]]", yaml.safe_load(_read(LEDGER)))
+    entries = {row["id"]: row for row in ledger["violations"]}
     expect(identifier in entries, f"{identifier} is missing from the violation ledger")
     return entries[identifier]
 
 
 def test_ledger_records_the_violation_and_points_to_the_rule() -> None:
     entry = _ledger_entry(VIOLATION_ID)
-    expect(str(entry["rule"]).endswith(ANCHOR), "V004 points to another rule")
+    expect(entry["rule"].endswith(ANCHOR), "V004 points to another rule")
     expect(
-        "tests/factory/test_blocked_human_standard.py" in cast("list[str]", entry["enforcement"]),
+        "tests/factory/test_blocked_human_standard.py" in entry["enforcement"],
         "V004 does not list this module as enforcement",
     )
 
