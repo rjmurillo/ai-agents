@@ -6,13 +6,14 @@ lives only in prose does not close a violation. The schema next to the ledger
 makes a ``closed`` entry name at least one ``enforcement`` path and a PR of
 this repository in ``closed_by``. This module adds the checks a schema cannot
 make: ids run from V001 with no gap; every path is a regular file inside the
-checkout; every enforcement path is a pytest module under ``tests/``, which CI
-always runs, and names its violation ID in code, not in a comment; every rule
-anchor is a real Markdown heading; and every date is a real calendar date.
+checkout; every enforcement path is a pytest module under ``tests/`` that
+pytest collects, other than the ledger's own test, that defines a test and
+names its violation ID in code, not in a comment; every rule anchor is a
+heading of a CommonMark file; and every date is a real calendar date.
 
-The check runs offline. It cannot tell that the ``closed_by`` PR merged, that
-an entry was deleted from the end, or that a test asserts the rule it names;
-review checks those.
+The check runs offline. It cannot tell that the ``closed_by`` PR merged or
+that a test asserts the rule it names; review checks those. The ledger test
+pins the entry count, so deleting the last entry fails CI.
 
 Usage::
 
@@ -25,6 +26,7 @@ or its schema cannot be read or parsed.
 from __future__ import annotations
 
 import argparse
+import ast
 import fnmatch
 import io
 import json
@@ -37,6 +39,7 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 
 import yaml
 from jsonschema import Draft202012Validator
+from markdown_it import MarkdownIt
 
 if TYPE_CHECKING:
     from scripts.factory.loop_core import Json
@@ -56,14 +59,10 @@ TEST_MODULE = re.compile(r"^tests/(?:[^/]+/)*test_[^/]+\.py$")
 # pytest's default norecursedirs; pyproject.toml does not override it. pytest
 # never collects a module under a directory these match, so it cannot enforce.
 SKIPPED_DIRS = ("*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}")
-HEADING = re.compile(r"^#{1,6}[ \t]+(.*?)[ \t]*$", re.MULTILINE)
 CODE_TOKENS = frozenset({tokenize.NAME, tokenize.STRING, tokenize.FSTRING_MIDDLE})
-FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
 # The ledger's own test names every violation ID in fixtures, so it can never
 # stand in as the enforcement for one.
-SELF_CHECKS = frozenset(
-    {"scripts/factory/violations_ledger.py", "tests/factory/test_violations_ledger.py"}
-)
+SELF_CHECKS = frozenset({"tests/factory/test_violations_ledger.py"})
 
 
 class Occurrence(TypedDict):
@@ -110,22 +109,47 @@ def is_enforcement(path: str) -> bool:
     return TEST_MODULE.match(path) is not None and not skipped and path not in SELF_CHECKS
 
 
-def names_in_code(vid: str, source: str) -> bool:
-    """Tell whether Python ``source`` names ``vid`` in a string or a name.
+def ties_test(vid: str, source: str) -> bool:
+    """Tell whether Python ``source`` defines a test and names ``vid`` in code.
 
     Args:
         vid: A violation ID such as ``V001``.
         source: Python source text.
 
     Returns:
-        True when a string literal or an identifier holds the ID, in any case.
-        Comments do not count, and source that does not tokenize names nothing.
+        True when the module defines a pytest test (a top-level ``test*``
+        function, or a ``Test*`` class with a ``test*`` method) and a string
+        literal or an identifier holds the ID, in any case, with no digit
+        after it. Comments do not count, and source that does not parse
+        ties nothing.
     """
     try:
+        tree = ast.parse(source)
         tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
     except (tokenize.TokenError, SyntaxError):
         return False
-    return any(t.type in CODE_TOKENS and vid.lower() in t.string.lower() for t in tokens)
+    mention = re.compile(rf"{vid}(?!\d)", re.IGNORECASE)
+    named = any(t.type in CODE_TOKENS and mention.search(t.string) for t in tokens)
+    return named and any(_is_test(node) for node in tree.body)
+
+
+def _is_test(node: ast.stmt) -> bool:
+    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+        return node.name.startswith("test")
+    return (
+        isinstance(node, ast.ClassDef)
+        and node.name.startswith("Test")
+        and any(_is_test(member) for member in node.body)
+    )
+
+
+def _anchors(markdown: str) -> set[str]:
+    tokens = MarkdownIt("commonmark").parse(markdown)
+    return {
+        _slug(tokens[n + 1].content)
+        for n, token in enumerate(tokens)
+        if token.type == "heading_open"
+    }
 
 
 def _slug(heading: str) -> str:
@@ -151,8 +175,7 @@ def _rule_errors(entry: Violation, repo_root: Path) -> list[str]:
     real = _contained(repo_root, path)
     if not real or Path(real).suffix != ".md":
         return [f"{entry['id']}: rule file {path} is not a Markdown file inside the checkout"]
-    text = FENCE.sub("", (repo_root / real).read_text(encoding="utf-8"))
-    slugs = {_slug(h) for h in HEADING.findall(text)}
+    slugs = _anchors((repo_root / real).read_text(encoding="utf-8"))
     unknown = [anchor] if anchor and anchor not in slugs else []
     return [f"{entry['id']}: rule anchor #{a} is not a heading in {path}" for a in unknown]
 
@@ -186,10 +209,10 @@ def _path_errors(entry: Violation, repo_root: Path) -> list[str]:
         if not is_enforcement(real)
     ]
     errors += [
-        f"{vid}: enforcement path {p} does not name {vid} in code, so it is not tied to it"
+        f"{vid}: enforcement path {p} does not define a test and name {vid} in code"
         for p, real in checks
         if is_enforcement(real)
-        and not names_in_code(vid, (repo_root / real).read_text(encoding="utf-8"))
+        and not ties_test(vid, (repo_root / real).read_text(encoding="utf-8"))
     ]
     return errors
 

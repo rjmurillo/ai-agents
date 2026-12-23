@@ -30,6 +30,9 @@ FILES = {
     "tests/test_comment.py": "def test_x():\n    pass  # V001\n",
     "tests/test_broken.py": "RULE = ('V001'\n",
     "tests/test_gate.ps1": "$id = 'V001'\n",
+    "tests/test_class.py": "class TestGate:\n    def test_x(self):\n        assert 'V001'\n",
+    "tests/test_docstring.py": '"""V001"""\n',
+    "tests/test_prefix.py": "def test_v0010():\n    assert True\n",
     "tests/helper.py": "RULE = 'V001'\n",
 }
 # Raise when an entry is added. Never lower it: entries are never deleted.
@@ -105,7 +108,8 @@ def test_open_entry_with_prose_fix_is_valid(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "enforcement", [GATE, "tests/factory/test_named.py", "tests/test_fstring.py"]
+    "enforcement",
+    [GATE, "tests/factory/test_named.py", "tests/test_fstring.py", "tests/test_class.py"],
 )
 def test_closed_entry_with_a_test_module_is_valid(tmp_path: Path, enforcement: str) -> None:
     check_equal(_errors(tmp_path, _closed([enforcement])), [], "errors")
@@ -186,11 +190,18 @@ def test_symlink_to_prose_is_refused(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "path", ["tests/test_untied.py", "tests/test_comment.py", "tests/test_broken.py"]
+    "path",
+    [
+        "tests/test_untied.py",
+        "tests/test_comment.py",
+        "tests/test_broken.py",
+        "tests/test_docstring.py",
+        "tests/test_prefix.py",
+    ],
 )
-def test_test_must_name_the_violation_in_code(tmp_path: Path, path: str) -> None:
+def test_test_must_define_a_test_and_name_the_violation_in_code(tmp_path: Path, path: str) -> None:
     errors = _errors(tmp_path, _closed([path]))
-    expected = f"V001: enforcement path {path} does not name V001 in code, so it is not tied to it"
+    expected = f"V001: enforcement path {path} does not define a test and name V001 in code"
     check_equal(errors, [expected], "errors")
 
 
@@ -200,6 +211,21 @@ def test_rule_file_must_be_contained_markdown(tmp_path: Path) -> None:
     for rule in ("linked.md#rules", "check.py"):
         errors = ledger_mod.validate(_ledger(_entry(rule=rule)), SCHEMA, repo)
         check_true(f"{rule} is refused", holds=_reports(errors, "is not a Markdown file"))
+
+
+@pytest.mark.parametrize(
+    ("markdown", "found"),
+    [
+        ("Lights-out escalation\n---------------------\n", True),
+        ("<!--\n## Lights-out escalation\n-->\n", False),
+        ("````\n```\n## Lights-out escalation\n````\n", False),
+    ],
+)
+def test_rule_anchor_follows_commonmark(tmp_path: Path, markdown: str, *, found: bool) -> None:
+    repo = _repo(tmp_path)
+    (repo / "rules.md").write_text(markdown, encoding="utf-8")
+    errors = ledger_mod.validate(_ledger(_entry()), SCHEMA, repo)
+    check_equal(_reports(errors, "is not a heading"), not found, repr(markdown))
 
 
 def test_bare_hash_line_does_not_make_the_next_line_a_heading(tmp_path: Path) -> None:
