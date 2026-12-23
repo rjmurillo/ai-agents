@@ -30,10 +30,11 @@ import json
 import math
 import re
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 from _inflection import has_term, stem_forms
 
@@ -1059,19 +1060,48 @@ TRIGGER_MIN_TERMS = 3
 TRIGGER_COVER_LIMIT = 3
 
 
-def _trigger_forms(skill: dict[str, Any]) -> set[str]:
+class TriggerMatch(TypedDict):
+    """A skill whose trigger sections cover the query, with its share of the term weight."""
+
+    name: str
+    share: float
+
+
+class SkillRecord(TypedDict, total=False):
+    """The index fields the trigger cover reads. Index entries carry more keys."""
+
+    name: str
+    description: str
+    triggers: list[str]
+    trigger_text: str
+
+
+class TriggerClarification(TypedDict):
+    """The fields a trigger-covered CLARIFY adds to the decision details."""
+
+    reason: str
+    suggested_action: str
+    recommended_skills: list[str]
+    trigger_matches: list[TriggerMatch]
+
+
+def _trigger_forms(skill: SkillRecord) -> set[str]:
     """
     Word forms of the skill name, description, trigger phrases, and trigger sections.
 
     Keywords are left out: extract_keywords can capture whole body passages from
     a table, and a body passage explains unrelated requests ("kernel" and
     "matrix" in a threat-modeling table matched a CUDA request).
+
+    Returns:
+        Every stem form of every word in those fields.
     """
+    triggers = skill.get("triggers")
     text = " ".join(
         [
             str(skill.get("name", "")).replace("-", " ").replace("_", " "),
             str(skill.get("description", "")),
-            " ".join(str(t) for t in skill.get("triggers", [])),
+            " ".join(str(t) for t in triggers) if triggers else "",
             str(skill.get("trigger_text", "")),
         ]
     )
@@ -1082,8 +1112,8 @@ def _trigger_forms(skill: dict[str, Any]) -> set[str]:
 
 
 def trigger_covering_skills(
-    query: str, skills: list[dict[str, Any]], category: str | None = None
-) -> list[dict[str, Any]]:
+    query: str, skills: Sequence[SkillRecord], category: str | None = None
+) -> list[TriggerMatch]:
     """
     Skills whose trigger text explains TRIGGER_COVERAGE_MIN of the query term weight
     and at least TRIGGER_MIN_TERMS of its terms (every term of a shorter query).
@@ -1094,6 +1124,9 @@ def trigger_covering_skills(
     reads every indexed skill, not only the top scored matches, and returns at
     most TRIGGER_COVER_LIMIT skills, best share first, ties by name. An index built before
     trigger_text existed reads the name, description, and trigger phrases only.
+
+    Returns:
+        Up to TRIGGER_COVER_LIMIT matches, best share first. Empty when no skill covers the query.
     """
     scored_query = (
         strip_question_frame(query) if category == InputCategory.SKILL_QUESTION else query
@@ -1120,21 +1153,23 @@ def trigger_covering_skills(
             scored.append((share, str(skill.get("name", ""))))
     scored.sort(key=lambda item: (-item[0], item[1]))
     return [
-        {"name": name, "share": round(share, 2)} for share, name in scored[:TRIGGER_COVER_LIMIT]
+        TriggerMatch(name=name, share=round(share, 2))
+        for share, name in scored[:TRIGGER_COVER_LIMIT]
     ]
 
 
-def trigger_topic_clarification(
-    details: dict[str, Any], trigger_matches: list[dict[str, Any]]
-) -> tuple[str, dict[str, Any]]:
-    """CLARIFY result that lists the skills whose trigger sections cover the topic."""
-    return Action.CLARIFY, {
-        **details,
-        "reason": "An existing skill's trigger sections cover this topic. Confirm it fits before creating a new one.",
-        "suggested_action": "Ask user whether one of the covering skills fits",
-        "recommended_skills": [m["name"] for m in trigger_matches],
-        "trigger_matches": trigger_matches,
-    }
+def trigger_clarification(trigger_matches: list[TriggerMatch]) -> TriggerClarification:
+    """Fields for a CLARIFY that lists the skills whose trigger sections cover the topic.
+
+    Returns:
+        The reason, the suggested action, and the covering skills.
+    """
+    return TriggerClarification(
+        reason="An existing skill's trigger sections cover this topic. Confirm it fits before creating a new one.",
+        suggested_action="Ask user whether one of the covering skills fits",
+        recommended_skills=[m["name"] for m in trigger_matches],
+        trigger_matches=trigger_matches,
+    )
 
 
 def _improve_target(
@@ -1167,7 +1202,7 @@ def make_triage_decision(
     query: str,
     indexed_name_words: frozenset[str] = frozenset(),
     indexed_names: frozenset[str] = frozenset(),
-    trigger_matches: list[dict[str, Any]] | None = None,
+    trigger_matches: list[TriggerMatch] | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """
     Make the final triage decision based on input analysis and skill matches.
@@ -1279,7 +1314,7 @@ def make_triage_decision(
         elif topic_is_covered(matches):
             return covered_topic_clarification(details, matches)
         elif trigger_matches:
-            return trigger_topic_clarification(details, trigger_matches)
+            return Action.CLARIFY, {**details, **trigger_clarification(trigger_matches)}
         else:
             return Action.CREATE_NEW, {
                 **details,
@@ -1339,7 +1374,7 @@ def make_triage_decision(
         elif category == InputCategory.TASK_REQUEST and topic_is_covered(matches):
             return covered_topic_clarification(details, matches)
         elif category == InputCategory.TASK_REQUEST and trigger_matches:
-            return trigger_topic_clarification(details, trigger_matches)
+            return Action.CLARIFY, {**details, **trigger_clarification(trigger_matches)}
         else:
             return Action.CREATE_NEW, {
                 **details,
@@ -1364,7 +1399,7 @@ def make_triage_decision(
         # match names itself or explains at least half the terms (a skill that
         # covers the topic with a modest score).
         if trigger_matches:
-            return trigger_topic_clarification(details, trigger_matches)
+            return Action.CLARIFY, {**details, **trigger_clarification(trigger_matches)}
         return Action.CREATE_NEW, {
             **details,
             "reason": "No good existing skill handles this topic. Consider creating one.",

@@ -432,12 +432,35 @@ _FENCE_LINE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 
 
 def _heading(line: str) -> tuple[int, str] | None:
-    """Return (level, lowercased title) for a heading line, else None."""
+    """Parse one Markdown heading line.
+
+    Returns:
+        The level and lowercased title, or None when the line is not a heading.
+    """
     match = _HEADING_LINE.fullmatch(line)
     if match is None:
         return None
     title = match.group(2).rstrip().rstrip("#").rstrip().lower()
     return len(match.group(1)), title
+
+
+def _fence_state(line: str, fence: str) -> tuple[str, bool]:
+    """Advance the open-fence marker over one line.
+
+    Returns:
+        The marker of the fence open after this line ("" when none), and whether
+        this line is a fence marker or fenced code.
+    """
+    match = _FENCE_LINE.fullmatch(line)
+    if not fence:
+        return (match.group(1), True) if match is not None else ("", False)
+    closes = (
+        match is not None
+        and match.group(1)[0] == fence[0]
+        and len(match.group(1)) >= len(fence)
+        and not match.group(2).strip()
+    )
+    return ("" if closes else fence), True
 
 
 def extract_trigger_text(content: str) -> str:
@@ -449,30 +472,23 @@ def extract_trigger_text(content: str) -> str:
     contents both: a sample command such as `src/services/auth.py` is not a
     topic the skill covers, and a "#" line inside a fence is not a heading. The
     result is cut at TRIGGER_TEXT_LIMIT characters.
+
+    Returns:
+        The section text with whitespace collapsed, or "" when no section matches.
     """
     parts: list[str] = []
     section_level = 0
     fence = ""
     for line in content.splitlines():
-        fence_match = _FENCE_LINE.fullmatch(line)
-        if fence:
-            if (
-                fence_match is not None
-                and fence_match.group(1)[0] == fence[0]
-                and len(fence_match.group(1)) >= len(fence)
-                and not fence_match.group(2).strip()
-            ):
-                fence = ""
-            continue
-        if fence_match is not None:
-            fence = fence_match.group(1)
+        fence, in_code = _fence_state(line, fence)
+        if in_code:
             continue
         heading = _heading(line)
         if heading is not None:
             level, title = heading
             if section_level and level <= section_level:
                 section_level = 0
-            if not section_level and level in (2, 3) and title in TRIGGER_SECTION_TITLES:
+            if not section_level and level in {2, 3} and title in TRIGGER_SECTION_TITLES:
                 section_level = level
                 continue
         if section_level:
