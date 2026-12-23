@@ -227,6 +227,8 @@ Use `--reference-condition current_skill` for updates. The evaluator may
 supply `eval.json`, `incumbent_results.json`, `candidate_results.json` and,
 when present, `null_results.json` to `skillopt.py pair-gate`. Each case
 passes by a strict majority. Missing grades yield `UNVERIFIED`. Keep these
-files out of authoring. Export checks reviewer identity, not prompt digests,
-so run `validate` on the same prompts first. Never tune on `sel` or use a majority vote to
+files out of authoring. Export checks reviewer identity, not prompt digests.
+`validate` checks prompt leaks only. So first run `score --aggregate` with the
+same `--repo`, `--skill` and `--system` (and `--current-skill` for updates):
+that step checks each result's `prompt_sha256`. Never tune on `sel` or use a majority vote to
 override a failed replay. Re-evaluate a changed candidate before acceptance.

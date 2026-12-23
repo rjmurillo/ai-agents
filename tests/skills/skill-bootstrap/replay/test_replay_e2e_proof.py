@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -179,6 +180,27 @@ def test_freeze_rejects_aliased_outputs_before_writing(
     verify_equal(code, 2)
     verify(not target.exists())
     verify("--train-out" in result["message"])
+
+
+def test_freeze_removes_the_training_view_when_the_frozen_write_fails(
+    frozen: Payload, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    view = tmp_path / "retry" / "train.json"
+    argv = ["freeze", "--vetted", str(tmp_path / "vetted.json"), "--repo", str(frozen["repo"])]
+    argv += ["--split-strategy", "stratified", "--exclude", "*.generated.py", "--seed", "proof"]
+    locked = tmp_path / "locked"
+    locked.mkdir(mode=0o500)
+    if os.access(locked, os.W_OK):
+        pytest.skip("this user can write to a read-only directory")
+    blocked = [*argv, "--out", str(locked / "frozen.json"), "--train-out", str(view)]
+    code, result = _cli(capsys, *blocked)
+    verify_equal(code, 3)
+    verify("cannot write" in result["message"], str(result))
+    verify(not view.exists())
+    retry = [*argv, "--out", str(tmp_path / "retry" / "frozen.json"), "--train-out", str(view)]
+    code, result = _cli(capsys, *retry)
+    verify(code == 0, str(result))
+    verify(view.exists())
 
 
 def test_invalid_guidance_encoding_is_a_configuration_error(

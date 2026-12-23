@@ -92,10 +92,20 @@ def file_hits(rows: list[Payload], sel: list[str]) -> Payload:
     """
     flags = trial_flags(rows, sel, "file_hit")
     arms = {arm: rates(flags, sel, arm, range(TRIALS)) for arm in ARMS}
+    decision = gate(arms["baseline"], arms["null_control"], arms["with_skill"], sel)
+    # The null can name the right file with a wrong class: a file hit the strict null misses.
+    null = gate(arms["baseline"], arms["null_control"], arms["null_control"], sel)
+    _require_clean_null(decision, null, "the file-hit null rerun gave no clean reference")
     return {
         "mean_rate": {arm: _mean(values) for arm, values in arms.items()},
-        "with_skill": gate(arms["baseline"], arms["null_control"], arms["with_skill"], sel),
+        "with_skill": decision,
     }
+
+
+def _require_clean_null(decision: Payload, null: Payload, reason: str) -> None:
+    # Added after the 2026-12-13 registration. No archived report had an accept to change.
+    if null["verdict"] != "no_transfer" and decision["verdict"] == "accept":
+        decision.update(verdict="inconclusive", reasons=[*decision["reasons"], reason])
 
 
 def rates(
@@ -351,12 +361,10 @@ def analyse(
         "seed": seed,
         "iterations": iterations,
     }
-    if report["null_as_candidate"]["verdict"] != "no_transfer":
-        # Added after the 2026-12-13 registration. No archived report had an accept to change.
-        for decision in (report["with_skill"], report["file_hit"]["with_skill"]):
-            if decision["verdict"] == "accept":
-                reasons = [*decision["reasons"], "the null rerun gave no clean reference"]
-                decision.update(verdict="inconclusive", reasons=reasons)
+    for decision in (report["with_skill"], report["file_hit"]["with_skill"]):
+        _require_clean_null(
+            decision, report["null_as_candidate"], "the null rerun gave no clean reference"
+        )
     if not verified:
         _mark_unverified(report)
     return report

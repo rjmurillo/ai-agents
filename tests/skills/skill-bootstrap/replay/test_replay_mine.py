@@ -283,6 +283,18 @@ def test_rendered_patch_ignores_repo_diff_settings(tmp_path: Path) -> None:
     verify_equal(mine.commit_patch(repo, sha, ["a.py"]), expected)
 
 
+def test_rendered_gitlink_patch_ignores_the_submodule_format_setting(tmp_path: Path) -> None:
+    repo = new_repo(tmp_path / "repo")
+    pinned = commit(repo, {"a.py": "A = 1\n"}, "feat: add")
+    mine.git(repo, "update-index", "--add", "--cacheinfo", f"160000,{pinned},vendor")
+    mine.git(repo, "commit", "-q", "-m", "chore: pin vendor")
+    sha = mine.git(repo, "rev-parse", "HEAD").strip()
+    expected = mine.commit_patch(repo, sha, ["vendor"])
+    verify(f"+Subproject commit {pinned}" in expected, expected)
+    mine.git(repo, "config", "diff.submodule", "log")
+    verify_equal(mine.commit_patch(repo, sha, ["vendor"]), expected)
+
+
 def test_missing_export_commit_does_not_hide_other_candidates(tmp_path: Path) -> None:
     repo = new_repo(tmp_path / "repo")
     intro = commit(repo, {"a.py": loader("a", SWALLOW)}, "feat(a): add (#7)")

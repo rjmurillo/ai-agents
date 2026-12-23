@@ -86,17 +86,17 @@ def run_git(repo: Path, *args: str) -> bootstrap_mine.GitResult:
     # A caller running in a hook can point git at a different repository.
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     env["GIT_NO_LAZY_FETCH"] = "1"
-    pins = (
+    pins = (  # Pinned so user diff configuration cannot change the frozen evidence.
         "color.ui=false",
         "core.quotePath=false",
         "log.showSignature=false",
         "diff.context=3",
         "diff.suppressBlankEmpty=false",
         "diff.indentHeuristic=true",
+        "diff.submodule=short",
     )
     base = ["--no-replace-objects", "--literal-pathspecs", *(a for p in pins for a in ("-c", p))]
     if args[0] == "show":
-        # Pin rendering so user diff configuration cannot change the frozen evidence.
         args = (
             "show",
             "-O/dev/null",

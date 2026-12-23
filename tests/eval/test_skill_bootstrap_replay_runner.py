@@ -379,3 +379,42 @@ def test_replay_refuses_every_codex_cli_name_in_the_provider_registry() -> None:
     refused = {name for name in providers.known_provider_names() if providers.is_codex_cli(name)}
     verify_equal(refused, set(predict.CODEX_CLI_PROVIDERS))
     verify(not providers.is_codex_cli("openai"))
+
+
+@pytest.mark.parametrize(
+    ("stored", "selected", "code"),
+    [
+        ("claude_cli", "claude-code", 0),
+        ("claude_cli", "claude-subscription", 0),
+        (None, "claude-cli", 0),
+        ("anthropic", "", 0),
+        ("anthropic", "claude-cli", 2),
+        ("claude_cli", "openai", 2),
+    ],
+)
+def test_resume_binds_rows_to_the_selected_transport(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    stored: str | None,
+    selected: str,
+    code: int,
+) -> None:
+    monkeypatch.setattr(runner, "load_api_key_for_selected_provider", lambda: pytest.fail("key"))
+    monkeypatch.setenv("EVAL_PROVIDER", selected)
+    prompts = tmp_path / "prompts.jsonl"
+    out = tmp_path / "rows.jsonl"
+    prompt = {"case_id": "C1", "condition": "baseline", "split": "train", "system": "", "user": "x"}
+    row = {
+        "case_id": "C1",
+        "condition": "baseline",
+        "model": runner.DEFAULT_MODEL,
+        "prompt_sha256": import_module("replay_snapshot").prompt_digest(prompt),
+        "trial": 0,
+        "output": "NO FINDINGS",
+    }
+    if stored:
+        row["provider"] = stored
+    prompts.write_text(json.dumps(prompt), encoding="utf-8")
+    out.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    verify_equal(runner.main(["run", "--prompts", str(prompts), "--out", str(out)]), code)
+    verify_equal(out.read_text(encoding="utf-8"), json.dumps(row) + "\n")

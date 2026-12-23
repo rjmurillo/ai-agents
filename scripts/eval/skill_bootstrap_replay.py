@@ -172,7 +172,7 @@ def _prompt_digests(prompts: list[Payload]) -> dict[tuple[str, str], str]:
 
 
 def _completed(
-    out: Path, expected: dict[tuple[str, str], str], model: str
+    out: Path, expected: dict[tuple[str, str], str], model: str, provider: str
 ) -> set[tuple[str, str, int]]:
     done: set[tuple[str, str, int]] = set()
     if not out.exists():
@@ -184,6 +184,10 @@ def _completed(
         key = _prompt_key(row)
         if row.get("model") != model:
             message = f"{key}: resume model mismatch"
+            raise ValueError(message)
+        # Rows written before the provider field existed carry none and still resume.
+        if row.get("provider", provider) != provider:
+            message = f"{key}: resume provider mismatch"
             raise ValueError(message)
         if key not in expected or row.get("prompt_sha256") != expected[key]:
             message = f"{key}: resume prompt digest mismatch"
@@ -266,7 +270,8 @@ def run(args: argparse.Namespace) -> int:
     ]
     out = Path(args.out)
     expected = _prompt_digests(prompts)
-    done = _completed(out, expected, args.model)
+    provider = _providers.transport_name()
+    done = _completed(out, expected, args.model, provider)
     jobs = [
         (prompt, trial)
         for prompt in prompts
@@ -293,6 +298,7 @@ def run(args: argparse.Namespace) -> int:
             "condition": prompt["condition"],
             "trial": trial,
             "model": args.model,
+            "provider": provider,
             "prompt_sha256": expected[prompt["case_id"], prompt["condition"]],
         }
         start = time.monotonic()

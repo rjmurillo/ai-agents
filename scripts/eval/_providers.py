@@ -356,6 +356,21 @@ def is_codex_cli(name: str | None = None) -> bool:
     return _REGISTRY.get(selected) is _make_codex_cli
 
 
+def transport_name(name: str | None = None) -> str:
+    """Name the transport `name` (or `EVAL_PROVIDER`) selects, the same for every alias.
+
+    Read from `_REGISTRY`, so `claude-cli` and `claude-code` both give `claude_cli`.
+
+    Returns:
+        The transport name. An unknown name comes back as typed; `resolve_provider` rejects it.
+    """
+    selected = (name or os.environ.get("EVAL_PROVIDER") or "").strip().lower()
+    if selected in DEFAULT_ANTHROPIC_NAMES:
+        return "anthropic"
+    factory = _REGISTRY.get(selected)
+    return factory.__name__.removeprefix("_make_") if factory else selected
+
+
 def known_provider_names() -> list[str]:
     """Sorted list of every selectable provider name (for --help / errors)."""
     return sorted((DEFAULT_ANTHROPIC_NAMES - {""}) | set(_REGISTRY))

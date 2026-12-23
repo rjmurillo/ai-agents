@@ -223,6 +223,25 @@ def test_a_candidate_regression_survives_a_bad_null(
     verify_equal(report["file_hit"]["with_skill"]["verdict"], "regression")
 
 
+def test_a_file_hit_accept_needs_a_clean_file_hit_null(tmp_path: Path) -> None:
+    frozen, results = _write(tmp_path)
+    lines = results.read_text(encoding="utf-8").splitlines()
+    for i, line in enumerate(lines):
+        row = json.loads(line)
+        if row["condition"] == "null_control" and row["case_id"] not in {"C0", "C1"}:
+            # The null names the right file with a wrong class: a file hit, not a catch.
+            row["output"] = f"FINDING: src/{row['case_id']}.py:1 | edge-case | the defect"
+            lines[i] = json.dumps(row)
+    results.write_text("\n".join(lines), encoding="utf-8")
+    out = tmp_path / "report.json"
+    args = ["--frozen", str(frozen), "--results", str(results), "--out", str(out)]
+    verify_equal(agg.main([*args, "--iterations", "50"]), 0)
+    report = json.loads(out.read_text(encoding="utf-8"))
+    verify_equal(report["null_as_candidate"]["verdict"], "no_transfer")
+    verify_equal(report["with_skill"]["verdict"], "accept")
+    verify(report["file_hit"]["with_skill"]["verdict"] != "accept")
+
+
 def test_main_exits_2_on_a_missing_file(tmp_path: Path) -> None:
     code = agg.main(
         [

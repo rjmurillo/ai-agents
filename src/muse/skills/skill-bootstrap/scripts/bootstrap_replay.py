@@ -172,7 +172,12 @@ def cmd_freeze(args: argparse.Namespace) -> tuple[int, Payload]:
     view = _write_once(
         str(author), _dump(replay_split.train_view(record)), allow_in_repo=args.allow_in_repo
     )
-    frozen = _write_once(str(target), _dump(record), allow_in_repo=args.allow_in_repo)
+    try:
+        frozen = _write_once(str(target), _dump(record), allow_in_repo=args.allow_in_repo)
+    except (mine.ConfigError, mine.GitError):
+        # Roll back the view this call created, so a repaired rerun can reuse --train-out.
+        Path(view).unlink(missing_ok=True)
+        raise
     return 0, {
         "frozen": frozen,
         "train_view": view,
