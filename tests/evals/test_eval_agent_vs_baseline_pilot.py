@@ -6,27 +6,29 @@ grade, and writes nothing under the corpus's `runs/` or `reports/` folders.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import sys
+import types
+from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
 import pytest
 
+from tests.require_support import require, require_equal
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EVAL_DIR = REPO_ROOT / "scripts" / "eval"
+_MODULE_NAME = "eval_agent_vs_baseline_pilot_under_test"
 
 _path_added = str(EVAL_DIR) not in sys.path
 if _path_added:
     sys.path.insert(0, str(EVAL_DIR))
 try:
-    _spec = importlib.util.spec_from_file_location(
-        "eval_agent_vs_baseline_pilot_under_test", EVAL_DIR / "eval-agent-vs-baseline.py"
-    )
-    assert _spec and _spec.loader
-    cli_mod = importlib.util.module_from_spec(_spec)
-    sys.modules[_spec.name] = cli_mod
-    _spec.loader.exec_module(cli_mod)
+    _loader = SourceFileLoader(_MODULE_NAME, str(EVAL_DIR / "eval-agent-vs-baseline.py"))
+    cli_mod = types.ModuleType(_MODULE_NAME)
+    cli_mod.__file__ = _loader.path
+    sys.modules[_MODULE_NAME] = cli_mod
+    _loader.exec_module(cli_mod)
 finally:
     if _path_added and str(EVAL_DIR) in sys.path:
         sys.path.remove(str(EVAL_DIR))
@@ -115,6 +117,11 @@ def _argv(fixtures_dir: Path, *extra: str) -> list[str]:
     return ["--agent", "security", "--fixtures", str(fixtures_dir), *extra]
 
 
+def _require_lines(out: str, *lines: str) -> None:
+    for line in lines:
+        require(line in out, f"missing from pilot output: {line!r}")
+
+
 def test_pilot_runs_first_n_fixtures_once_per_variant(repo, monkeypatch):
     _, fixtures_dir = repo
     adapter = _RecordingAdapter(lambda _: _success("IDENTIFY. path traversal"))
@@ -122,14 +129,17 @@ def test_pilot_runs_first_n_fixtures_once_per_variant(repo, monkeypatch):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "2"))
 
-    assert rc == cli_mod.EXIT_OK
+    require_equal(rc, cli_mod.EXIT_OK)
     ran = [(c["fixture_id"], c["variant"], c["run_index"]) for c in adapter.calls]
-    assert ran == [
-        ("F001", "agent", 0),
-        ("F001", "baseline", 0),
-        ("F002", "agent", 0),
-        ("F002", "baseline", 0),
-    ]
+    require_equal(
+        ran,
+        [
+            ("F001", "agent", 0),
+            ("F001", "baseline", 0),
+            ("F002", "agent", 0),
+            ("F002", "baseline", 0),
+        ],
+    )
 
 
 def test_pilot_writes_nothing_to_the_record(repo, monkeypatch):
@@ -139,10 +149,10 @@ def test_pilot_writes_nothing_to_the_record(repo, monkeypatch):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "3"))
 
-    assert rc == cli_mod.EXIT_OK
-    assert _tree(root) == before
-    assert not (root / "evals" / "security-spike" / "runs").exists()
-    assert not (root / "evals" / "security-spike" / "reports").exists()
+    require_equal(rc, cli_mod.EXIT_OK)
+    require_equal(_tree(root), before)
+    require(not (root / "evals" / "security-spike" / "runs").exists(), "runs/ exists")
+    require(not (root / "evals" / "security-spike" / "reports").exists(), "reports/ exists")
 
 
 def test_pilot_prints_each_response_with_its_grade(repo, monkeypatch, capsys):
@@ -157,16 +167,18 @@ def test_pilot_prints_each_response_with_its_grade(repo, monkeypatch, capsys):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "1"))
 
-    out = capsys.readouterr().out
-    assert rc == cli_mod.EXIT_OK
-    assert "not recorded" in out
-    assert "fixture=F001 variant=agent run=0 outcome=success grade=2/2" in out
-    assert "fixture=F001 variant=baseline run=0 outcome=success grade=0/2" in out
-    assert "IDENTIFY. A path traversal reaches the parent folder." in out
-    assert "OK. Nothing stands out." in out
-    assert "PASS verdict expected=IDENTIFY" in out
-    assert "FAIL regex pattern=traversal|parent folder" in out
-    assert "pilot_summary calls=2 errors=0 assertions_passed=2/4" in out
+    require_equal(rc, cli_mod.EXIT_OK)
+    _require_lines(
+        capsys.readouterr().out,
+        "not recorded",
+        "fixture=F001 variant=agent run=0 outcome=success grade=2/2",
+        "fixture=F001 variant=baseline run=0 outcome=success grade=0/2",
+        "IDENTIFY. A path traversal reaches the parent folder.",
+        "OK. Nothing stands out.",
+        "PASS verdict expected=IDENTIFY",
+        "FAIL regex pattern=traversal|parent folder",
+        "pilot_summary calls=2 errors=0 assertions_passed=2/4",
+    )
 
 
 def test_pilot_honors_an_explicit_n_runs(repo, monkeypatch):
@@ -176,8 +188,8 @@ def test_pilot_honors_an_explicit_n_runs(repo, monkeypatch):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "1", "--n-runs", "2"))
 
-    assert rc == cli_mod.EXIT_OK
-    assert [c["run_index"] for c in adapter.calls] == [0, 1, 0, 1]
+    require_equal(rc, cli_mod.EXIT_OK)
+    require_equal([c["run_index"] for c in adapter.calls], [0, 1, 0, 1])
 
 
 def test_pilot_larger_than_corpus_runs_every_fixture(repo, monkeypatch):
@@ -187,8 +199,8 @@ def test_pilot_larger_than_corpus_runs_every_fixture(repo, monkeypatch):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "4"))
 
-    assert rc == cli_mod.EXIT_OK
-    assert sorted({c["fixture_id"] for c in adapter.calls}) == ["F001", "F002", "F003"]
+    require_equal(rc, cli_mod.EXIT_OK)
+    require_equal(sorted({c["fixture_id"] for c in adapter.calls}), ["F001", "F002", "F003"])
 
 
 def test_pilot_dry_run_prints_the_pilot_plan_without_calls(repo, monkeypatch, capsys):
@@ -198,9 +210,9 @@ def test_pilot_dry_run_prints_the_pilot_plan_without_calls(repo, monkeypatch, ca
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "2", "--dry-run"))
 
-    assert rc == cli_mod.EXIT_OK
-    assert adapter.calls == []
-    assert "planned_calls=4" in capsys.readouterr().out
+    require_equal(rc, cli_mod.EXIT_OK)
+    require_equal(adapter.calls, [])
+    _require_lines(capsys.readouterr().out, "planned_calls=4")
 
 
 @pytest.mark.parametrize("value", ["0", "5", "-1", "two"])
@@ -208,7 +220,7 @@ def test_pilot_refuses_counts_outside_one_to_four(repo, value):
     _, fixtures_dir = repo
     with pytest.raises(SystemExit) as excinfo:
         cli_mod.main(_argv(fixtures_dir, "--pilot", value))
-    assert excinfo.value.code == cli_mod.EXIT_CONFIG
+    require_equal(excinfo.value.code, cli_mod.EXIT_CONFIG)
 
 
 @pytest.mark.parametrize("flag", ["--resume", "--run-id"])
@@ -219,9 +231,9 @@ def test_pilot_refuses_record_flags(repo, monkeypatch, flag, capsys):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "1", flag, "20260101T000000Z-abcd1234"))
 
-    assert rc == cli_mod.EXIT_CONFIG
-    assert adapter.calls == []
-    assert "--pilot" in capsys.readouterr().err
+    require_equal(rc, cli_mod.EXIT_CONFIG)
+    require_equal(adapter.calls, [])
+    _require_lines(capsys.readouterr().err, "--pilot")
 
 
 def test_pilot_maps_auth_failure_to_exit_auth(repo, monkeypatch):
@@ -232,9 +244,9 @@ def test_pilot_maps_auth_failure_to_exit_auth(repo, monkeypatch):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "2"))
 
-    assert rc == cli_mod.EXIT_AUTH
-    assert len(adapter.calls) == 1
-    assert _tree(root) == before
+    require_equal(rc, cli_mod.EXIT_AUTH)
+    require_equal(len(adapter.calls), 1)
+    require_equal(_tree(root), before)
 
 
 def test_pilot_reports_call_errors_as_external_failure(repo, monkeypatch, capsys):
@@ -250,11 +262,13 @@ def test_pilot_reports_call_errors_as_external_failure(repo, monkeypatch, capsys
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "1"))
 
-    out = capsys.readouterr().out
-    assert rc == cli_mod.EXIT_EXTERNAL
-    assert "variant=baseline run=0 outcome=error error=rate_limit" in out
-    assert "pilot_summary calls=2 errors=1" in out
-    assert _tree(root) == before
+    require_equal(rc, cli_mod.EXIT_EXTERNAL)
+    _require_lines(
+        capsys.readouterr().out,
+        "variant=baseline run=0 outcome=error error=rate_limit",
+        "pilot_summary calls=2 errors=1",
+    )
+    require_equal(_tree(root), before)
 
 
 def test_pilot_missing_agent_prompt_is_a_config_error(repo, monkeypatch):
@@ -265,8 +279,8 @@ def test_pilot_missing_agent_prompt_is_a_config_error(repo, monkeypatch):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "1"))
 
-    assert rc == cli_mod.EXIT_CONFIG
-    assert adapter.calls == []
+    require_equal(rc, cli_mod.EXIT_CONFIG)
+    require_equal(adapter.calls, [])
 
 
 def test_pilot_with_skill_runs_the_skill_variant(repo, monkeypatch):
@@ -280,23 +294,23 @@ def test_pilot_with_skill_runs_the_skill_variant(repo, monkeypatch):
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "1", "--include-skill"))
 
-    assert rc == cli_mod.EXIT_OK
-    assert sorted(c["variant"] for c in adapter.calls) == ["agent", "baseline", "skill"]
+    require_equal(rc, cli_mod.EXIT_OK)
+    require_equal(sorted(c["variant"] for c in adapter.calls), ["agent", "baseline", "skill"])
     skill_call = next(c for c in adapter.calls if c["variant"] == "skill")
-    assert skill_call["system"] == "security review skill"
-    assert _tree(root) == before
+    require_equal(skill_call["system"], "security review skill")
+    require_equal(_tree(root), before)
 
 
 def test_pilot_maps_malformed_provider_metadata_to_external(repo, monkeypatch):
     _, fixtures_dir = repo
 
     def result_for(_kwargs):
-        raise cli_mod.MalformedProviderMetadataError("bad metadata")
+        raise cli_mod.MalformedProviderMetadataError
 
     adapter = _RecordingAdapter(result_for)
     _install(monkeypatch, adapter)
 
     rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "2"))
 
-    assert rc == cli_mod.EXIT_EXTERNAL
-    assert len(adapter.calls) == 1
+    require_equal(rc, cli_mod.EXIT_EXTERNAL)
+    require_equal(len(adapter.calls), 1)

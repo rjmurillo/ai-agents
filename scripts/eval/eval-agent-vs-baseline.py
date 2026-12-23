@@ -185,14 +185,13 @@ def _run_id_arg(value: str) -> str:
 
 
 def _pilot_count_arg(value: str) -> int:
+    message = f"--pilot must be an integer from {PILOT_MIN_FIXTURES} to {PILOT_MAX_FIXTURES}"
     try:
         count = int(value)
     except ValueError as exc:
-        raise argparse.ArgumentTypeError(f"--pilot must be an integer, got {value!r}") from exc
+        raise argparse.ArgumentTypeError(message) from exc
     if not PILOT_MIN_FIXTURES <= count <= PILOT_MAX_FIXTURES:
-        raise argparse.ArgumentTypeError(
-            f"--pilot must be from {PILOT_MIN_FIXTURES} to {PILOT_MAX_FIXTURES}, got {count}"
-        )
+        raise argparse.ArgumentTypeError(message)
     return count
 
 
@@ -529,7 +528,6 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--n-runs",
         type=int,
-        default=None,
         help=(
             f"runs per (fixture, variant) (default: {DEFAULT_N_RUNS}; "
             f"{PILOT_DEFAULT_N_RUNS} with --pilot)"
@@ -538,7 +536,6 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--pilot",
         type=_pilot_count_arg,
-        default=None,
         metavar="N",
         help=(
             f"run the first N fixtures ({PILOT_MIN_FIXTURES} to {PILOT_MAX_FIXTURES}, "
@@ -1242,6 +1239,10 @@ def _run_pilot(
     """Issue #8324: run the plan live, print each graded response, write nothing.
 
     No RunPersistence and no report: the pilot never enters the corpus record.
+
+    Returns:
+        EXIT_OK when every call succeeded, EXIT_EXTERNAL when any call
+        errored, EXIT_AUTH on an auth failure, EXIT_CONFIG on a missing prompt.
     """
     try:
         agent_prompt, agent_prompt_ref = _read_agent_prompt(args.agent)
@@ -1328,16 +1329,18 @@ def _run_live_with_metadata_exit(
 def _resolve_pilot_args(args: argparse.Namespace) -> bool:
     """Refuse record flags under --pilot and fill the --n-runs default.
 
-    Returns False when the combination is refused.
+    Returns:
+        False when --pilot is combined with --resume or --run-id, else True.
     """
-    if args.pilot is not None and (args.resume or args.run_id):
+    pilot = args.pilot is not None
+    if pilot and (args.resume or args.run_id):
         print(
             "error: --pilot writes no run record, so --resume and --run-id do not apply",
             file=sys.stderr,
         )
         return False
-    if args.n_runs is None:
-        args.n_runs = DEFAULT_N_RUNS if args.pilot is None else PILOT_DEFAULT_N_RUNS
+    default_runs = PILOT_DEFAULT_N_RUNS if pilot else DEFAULT_N_RUNS
+    args.n_runs = args.n_runs if args.n_runs is not None else default_runs
     return True
 
 
