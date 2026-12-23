@@ -11,6 +11,7 @@ from scripts.eval.actionability_validate import is_int
 from scripts.friction_judge.fix_target import fix_target
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from scripts.friction_judge.schema import (
@@ -133,6 +134,7 @@ class FindingFields(TypedDict):
     first_seen: str
     last_seen: str
     ids: NotRequired[list[str]]
+    evidence: NotRequired[Sequence[str]]
     search_terms: NotRequired[list[str]]
     score: NotRequired[JsonObject | None]
 
@@ -153,6 +155,7 @@ class Finding:
     __slots__ = (
         "cost",
         "counts",
+        "evidence",
         "first_seen",
         "fix_detail",
         "friction_class",
@@ -185,6 +188,7 @@ class Finding:
         self.last_seen = fields["last_seen"]
         ids = fields.get("ids") or []
         self.ids = list(dict.fromkeys(scrub_home(i) for i in ids))[:MAX_IDS]
+        self.evidence = [one_line(scrub_home(line)) for line in fields.get("evidence", ())]
         terms = fields.get("search_terms") or []
         self.search_terms = [scrub_home(t) for t in terms]
         self.score = fields.get("score")
@@ -214,6 +218,7 @@ class Finding:
             "first_seen": self.first_seen,
             "last_seen": self.last_seen,
             "ids": list(self.ids),
+            "evidence": list(self.evidence),
             "search_terms": list(self.search_terms),
             "score": deepcopy(self.score),
         }
@@ -237,6 +242,7 @@ class Finding:
             first_seen=data["first_seen"],
             last_seen=data["last_seen"],
             ids=data["ids"],
+            evidence=data.get("evidence", ()),
             search_terms=data["search_terms"],
             score=data["score"],
         )
@@ -379,6 +385,7 @@ def issue_body(
         lines.append(f"- Finding key: `{finding.key}`")
     if isinstance(violation_id, str) and re.fullmatch(r"V[0-9]{3}", violation_id):
         lines.append(f"- Related factory violation `{violation_id}`.")
+    lines += [f"- {item}" for item in finding.evidence]
     if finding.score:
         lines += ["", "## Scorer verdict", ""]
         lines += _verdict_lines(finding.score)

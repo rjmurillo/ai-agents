@@ -18,6 +18,7 @@ from scripts.friction_judge.findings import (
     key_marker,
     read_findings,
 )
+from scripts.friction_judge.fix_target import SETTLEMENT_PREFIX
 from scripts.friction_judge.github_io import LabelError
 from scripts.friction_judge.ledger import find_ledger, ledger_history
 
@@ -99,6 +100,22 @@ def possible_duplicates(gh: GitHub, finding: Finding) -> list[int]:
     )
 
 
+def _closed_settlement(gh: GitHub, finding: Finding) -> int | None:
+    if not finding.key.startswith(SETTLEMENT_PREFIX):
+        return None
+    event = finding.key.removeprefix(SETTLEMENT_PREFIX)
+    hits = gh.list_issues(search=f'"{event}" in:title', state="closed")
+    numbers = (int(issue["number"]) for issue in hits)
+    return next(
+        (
+            number
+            for number in numbers
+            if finding.key in KEY_MARKER_RE.findall(gh.issue_body(number))
+        ),
+        None,
+    )
+
+
 class Filer:
     """Files one run's findings and records every decision in ``plan``."""
 
@@ -150,6 +167,7 @@ class Filer:
         if finding.key in self.plan["filed"]:
             return False
         known = next((s[finding.key] for s in known_keys if finding.key in s), None)
+        known = known or _closed_settlement(self.gh, finding)
         if known is not None:
             self.plan["duplicates"][finding.key] = known
             return False

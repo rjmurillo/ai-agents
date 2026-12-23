@@ -265,6 +265,7 @@ class FindingRecord(TypedDict):
     first_seen: str
     last_seen: str
     ids: list[str]
+    evidence: NotRequired[list[str]]
     search_terms: list[str]
     score: JsonObject | None
 

@@ -1,0 +1,139 @@
+"""Turn a judge's verified T3 settlement reviews into filing candidates."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from hashlib import sha256
+from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
+
+from jsonschema import Draft202012Validator, ValidationError
+
+from scripts.failure_classifier import redact_text
+from scripts.friction_judge.findings import Cost, Finding, write_findings
+from scripts.friction_judge.fix_target import SETTLEMENT_PREFIX
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from scripts.friction_judge.schema import ScanMeta
+
+SOURCE = "t3:settlement-review"
+REVIEWS_FILE = "settlement-reviews.json"
+_THREAD_REF = r"t3-thread://v2/[a-f0-9-]+/[A-Za-z0-9:._%~/-]+"
+_GITHUB_REF = r"https://github\.com/[\w./#-]+"
+_TIMESTAMP = {"type": "string", "pattern": r"T.*(?:Z|[+-]\d{2}:\d{2})\Z"}
+_FAILURE_FIELDS = {
+    "thread": {"type": "string", "pattern": rf"^{_THREAD_REF}\Z"},
+    "receipt": {"type": "string", "pattern": rf"^(?:{_THREAD_REF}|{_GITHUB_REF})\Z"},
+    "attempted_at": _TIMESTAMP,
+    "outstanding_items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {"type": "string", "pattern": r"\S"},
+    },
+    "rework_cycles": {"type": "integer", "minimum": 1, "maximum": 2**53 - 1},
+}
+_SCHEMA = Draft202012Validator(
+    {
+        "type": "array",
+        "items": {
+            "type": "object",
+            "required": ["outcome"],
+            "properties": {"outcome": {"enum": ["failed", "passed", "held", "unverified"]}},
+            "if": {"properties": {"outcome": {"const": "failed"}}},
+            "then": {
+                "required": list(_FAILURE_FIELDS),
+                "properties": {**_FAILURE_FIELDS, "reviewed_at": _TIMESTAMP},
+            },
+        },
+    }
+)
+
+
+class ReviewError(ValueError):
+    """The settlement review input cannot be used."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(f"settlement review input: {detail}")
+
+
+class FailedReview(TypedDict):
+    """A sidecar record that passed the failure schema."""
+
+    thread: str
+    receipt: str
+    attempted_at: str
+    reviewed_at: NotRequired[str]
+    outstanding_items: list[str]
+    rework_cycles: int
+
+
+def _timestamp(value: str) -> datetime:
+    try:
+        return datetime.fromisoformat(value).astimezone(UTC)
+    except (ValueError, OverflowError) as exc:
+        message = "invalid timestamp"
+        raise ReviewError(message) from exc
+
+
+def _stamp(moment: datetime) -> str:
+    return moment.isoformat().replace("+00:00", "Z")
+
+
+def _finding(review: FailedReview, attempt: datetime, reviewed: datetime) -> Finding:
+    stamp = _stamp(attempt)
+    event = sha256(f"{review['thread']}\n{stamp}".encode()).hexdigest()[:24]
+    return Finding(
+        key=f"{SETTLEMENT_PREFIX}{event}",
+        friction_class="agent-requirements",
+        title=f"settlement failed maintainer review ({event})",
+        source=SOURCE,
+        cost=Cost("iteration_cycles_events", review["rework_cycles"]),
+        root_cause="Settlement was attempted before the required disposition was verified.",
+        fix_detail="settlement review in .project-toolkit/factory/protocol.md",
+        counts={"failed_runs": 1, "total_runs": 1},
+        first_seen=stamp,
+        last_seen=_stamp(reviewed),
+        ids=[review["thread"], review["receipt"]],
+        evidence=[f"Outstanding item: {redact_text(item)}" for item in review["outstanding_items"]],
+    )
+
+
+def _failed_reviews(path: Path) -> list[FailedReview]:
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    try:
+        _SCHEMA.validate(rows)
+    except ValidationError as exc:
+        message = f"violates {exc.validator} at {exc.json_path}"
+        raise ReviewError(message) from exc
+    return [cast("FailedReview", row) for row in rows if row["outcome"] == "failed"]
+
+
+def _findings(path: Path, meta: ScanMeta) -> list[Finding]:
+    start = _timestamp(meta["window_start"])
+    end = _timestamp(meta["window_end"])
+    findings: dict[str, Finding] = {}
+    for review in _failed_reviews(path):
+        attempt = _timestamp(review["attempted_at"])
+        reviewed = _timestamp(review.get("reviewed_at", review["attempted_at"]))
+        if reviewed < attempt:
+            message = "receipt predates its attempt"
+            raise ReviewError(message)
+        if not start <= reviewed < end:
+            continue
+        finding = _finding(review, attempt, reviewed)
+        previous = findings.setdefault(finding.key, finding)
+        if previous.to_dict() != finding.to_dict():
+            message = f"conflicting receipts for attempt {finding.key}"
+            raise ReviewError(message)
+    return list(findings.values())
+
+
+def write_ingested(run_dir: Path, findings: list[Finding], meta: ScanMeta) -> None:
+    """Write the ingest output after validating any verified settlement reviews."""
+    reviewed = _findings(run_dir / REVIEWS_FILE, meta)
+    write_findings(run_dir / "findings.json", findings + reviewed, meta)

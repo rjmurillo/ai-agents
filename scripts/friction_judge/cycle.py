@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict, Unpack, cast
 
 from scripts.factory import violations_ledger
-from scripts.friction_judge import abort, ledger, scorers, sources
+from scripts.friction_judge import abort, ledger, scorers, settlements, sources
 from scripts.friction_judge.filing import FileOptions, Filer, private_file
 from scripts.friction_judge.filing_gate import FilingGateError
 from scripts.friction_judge.findings import Finding, read_findings, write_findings
@@ -254,7 +254,7 @@ def load_verdicts(path: Path) -> list[Verdict]:
 
 
 def ingest(config: Config, run_dir: Path, verdicts: list[Verdict]) -> IngestResult:
-    """Turn scorer verdicts into findings. Re-running replaces this step's earlier findings.
+    """Ingest scorer verdicts and verified settlement reviews, replacing prior findings from them.
 
     Returns:
         The verdict count and the number of scorer findings written.
@@ -265,7 +265,7 @@ def ingest(config: Config, run_dir: Path, verdicts: list[Verdict]) -> IngestResu
     found, meta = read_findings(run_dir / "findings.json")
     rows: list[SampleRow] = json.loads((run_dir / "samples.json").read_text(encoding="utf-8"))
     samples = {row["session_id"]: row for row in rows}
-    kept = [f for f in found if not f.source.startswith("scorer:")]
+    kept = [f for f in found if not f.source.startswith(("scorer:", settlements.SOURCE))]
     added: list[Finding] = []
     for scorer in config["scorers"]:
         mine = [v for v in verdicts if v.get("scorer") == scorer["name"]]
@@ -278,7 +278,7 @@ def ingest(config: Config, run_dir: Path, verdicts: list[Verdict]) -> IngestResu
         message = f"verdicts name unknown scorers: {sorted(unknown)}"
         raise CycleError(message, 1)
     meta["verdicts"] = len(verdicts)
-    write_findings(run_dir / "findings.json", kept + added, meta)
+    settlements.write_ingested(run_dir, kept + added, meta)
     return {"verdicts": len(verdicts), "scorer_findings": len(added)}
 
 
