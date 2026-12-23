@@ -4,19 +4,23 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
 import sys
 import time
+from operator import attrgetter
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
+from tests.require_support import require, require_equal
+from tests.run_tool_support import Completed, run_tool
 from tests.skills.claude_skills_import import PROJECT_ROOT, import_skill_script
 
 _EDITOR = import_skill_script(".claude/skills/github/scripts/pr/edit_pr_body.py", "_edit_preflight")
+# The editor's subprocess module, faked at the GitHub boundary below.
+_SUBPROCESS = _EDITOR.subprocess
 _PULL = ["gh", "api", "repos/testowner/testrepo/pulls/42"]
 _FILES = [*_PULL[:2], f"{_PULL[2]}/files", "--paginate", "--slurp"]
-_PROBE = "repos/testowner/testrepo/contents/scripts/validation/pr_description.py?ref="
 # GitHub reports a rename by its new name only.
 _GITHUB_FILES = [
     {"filename": "changed.py", "status": "added"},
@@ -25,8 +29,22 @@ _GITHUB_FILES = [
 _VALID_BODY = "## Changes\n- `changed.py`\n"
 
 
+class Case(NamedTuple):
+    """One CLI scenario and the result the editor must give."""
+
+    name: str
+    body: str
+    exit_code: int
+    finding: str
+
+    @property
+    def writes(self) -> bool:
+        """Whether the editor must PATCH the body."""
+        return self.exit_code == 0 and self.name not in {"no-op", "dry-run"}
+
+
 def _git(*args: str) -> str:
-    return subprocess.check_output(["git", *args], text=True, timeout=10).strip()
+    return run_tool("git", *args, check=True).stdout.strip()
 
 
 @pytest.fixture(autouse=True)
@@ -39,7 +57,11 @@ def fresh_run_budget(monkeypatch):
 
 @pytest.fixture
 def pull_request(tmp_path, monkeypatch):
-    """Use a real base and head with GitHub state supplied at the API boundary."""
+    """Use a real base and head with GitHub state supplied at the API boundary.
+
+    Returns:
+        The PR payload GitHub would return for the topic branch.
+    """
     monkeypatch.chdir(tmp_path)
     _git("init", "-b", "main")
     _git("config", "user.name", "Test")
@@ -79,7 +101,11 @@ def pull_request(tmp_path, monkeypatch):
 
 
 def _arrange(case: str, pull_request: dict) -> list[str]:
-    """Set up the git and GitHub state for one case; the extra CLI arguments."""
+    """Set up the git and GitHub state for one case.
+
+    Returns:
+        The extra CLI arguments the case needs.
+    """
     if case == "base-not-fetched":
         pull_request["base"]["sha"] = "e" * 40
     elif case == "base-moved":
@@ -88,6 +114,9 @@ def _arrange(case: str, pull_request: dict) -> list[str]:
         _git("commit", "--allow-empty", "-m", "Later base")
         _git("update-ref", "refs/remotes/origin/release", "HEAD")
         _git("switch", "topic")
+    elif case == "no-validator":
+        # The PR base predates the validator; GitHub's base.sha is that commit.
+        pull_request["base"]["sha"] = _git("rev-parse", "refs/remotes/origin/main")
     elif case == "head-elsewhere":
         _git("commit", "--allow-empty", "-m", "Local commit not yet pushed")
     elif case == "truncated-missing-head":
@@ -112,48 +141,43 @@ def _arrange(case: str, pull_request: dict) -> list[str]:
 
 
 @pytest.mark.parametrize(
-    ("case", "body", "exit_code", "finding", "writes"),
+    "scenario",
     [
-        ("valid", _VALID_BODY, 0, "", True),
-        ("outside-diff", "## Changes\n- `absent.py`\n", 1, "absent.py", False),
-        ("release-base", "## Changes\n- `release-only.py`\n", 1, "release-only.py", False),
-        ("base-not-fetched", _VALID_BODY, 2, "fetch origin/release", False),
-        ("base-moved", _VALID_BODY, 0, "", True),
-        ("no-validator", "## Changes\n- `absent.py`\n", 0, "", True),
-        ("head-elsewhere", _VALID_BODY, 0, "", True),
-        ("truncated-missing-head", _VALID_BODY, 2, "validator", False),
-        ("base-sha-on-head", "## Changes\n- `absent.py`\n", 2, "fetch origin/release", False),
-        ("base-probe-error", _VALID_BODY, 3, "502", False),
-        ("files-timeout", _VALID_BODY, 3, "timed out", False),
-        ("stale-body", _VALID_BODY, 1, "hash mismatch", False),
-        ("no-op", "Original body", 0, "", False),
-        ("dry-run", _VALID_BODY, 0, "", False),
-        ("rename-old-name", "## Changes\n- `old.py`\n", 1, "old.py", False),
-        ("moved-during-check", _VALID_BODY, 1, "changed during", False),
+        Case("valid", _VALID_BODY, 0, ""),
+        Case("outside-diff", "## Changes\n- `absent.py`\n", 1, "absent.py"),
+        Case("release-base", "## Changes\n- `release-only.py`\n", 1, "release-only.py"),
+        Case("base-not-fetched", _VALID_BODY, 2, "fetch origin/release"),
+        Case("base-moved", _VALID_BODY, 0, ""),
+        Case("no-validator", "## Changes\n- `absent.py`\n", 0, ""),
+        Case("head-elsewhere", _VALID_BODY, 0, ""),
+        Case("truncated-missing-head", _VALID_BODY, 2, "validator"),
+        Case("base-sha-on-head", "## Changes\n- `absent.py`\n", 2, "fetch origin/release"),
+        Case("files-error", _VALID_BODY, 3, "502"),
+        Case("files-timeout", _VALID_BODY, 3, "timed out"),
+        Case("stale-body", _VALID_BODY, 1, "hash mismatch"),
+        Case("no-op", "Original body", 0, ""),
+        Case("dry-run", _VALID_BODY, 0, ""),
+        Case("rename-old-name", "## Changes\n- `old.py`\n", 1, "old.py"),
+        Case("moved-during-check", _VALID_BODY, 1, "changed during"),
     ],
-    ids=lambda value: str(value) if isinstance(value, str) and "\n" not in value else None,
+    ids=attrgetter("name"),
 )
-def test_edit_body_preflight(
-    case, body, exit_code, finding, writes, pull_request, monkeypatch, capsys
-):
+def test_edit_body_preflight(scenario: Case, pull_request, monkeypatch, capsys):
+    case, body = scenario.name, scenario.body
     args = ["--owner", "testowner", "--repo", "testrepo", "--pull-request", "42"]
     args += _arrange(case, pull_request)
 
     patched_bodies = []
     reads = []
-    real_run = subprocess.run
+    real_run = _SUBPROCESS.run
 
     def run(argv, **kwargs):
-        if argv[:3] == [*_PULL[:2], _PROBE + pull_request["base"]["sha"]]:
-            if case == "no-validator":
-                return subprocess.CompletedProcess(argv, 1, "", "gh: Not Found (HTTP 404)")
-            if case == "base-probe-error":
-                return subprocess.CompletedProcess(argv, 1, "", "HTTP 502: Bad Gateway")
-            return subprocess.CompletedProcess(argv, 0, "", "")
         if argv == _FILES:
             if case == "files-timeout":
-                raise subprocess.TimeoutExpired(argv, 60)
-            return subprocess.CompletedProcess(argv, 0, json.dumps([_GITHUB_FILES]), "")
+                raise _SUBPROCESS.TimeoutExpired(argv, 60)
+            if case == "files-error":
+                return Completed(argv, 1, "", "HTTP 502: Bad Gateway")
+            return Completed(argv, 0, json.dumps([_GITHUB_FILES]), "")
         if argv[:3] == _PULL:
             if "PATCH" in argv:
                 patched_bodies.append(json.loads(kwargs["input"])["body"])
@@ -161,16 +185,16 @@ def test_edit_body_preflight(
             payload = dict(pull_request)
             if case == "moved-during-check" and len(reads) > 1:
                 payload["head"] = {"sha": "0" * 40}
-            return subprocess.CompletedProcess(argv, 0, json.dumps(payload), "")
-        assert argv[0] != "gh", f"Unexpected GitHub call: {argv}"
+            return Completed(argv, 0, json.dumps(payload), "")
+        require(argv[0] != "gh", f"Unexpected GitHub call: {argv}")
         return real_run(argv, **kwargs)
 
-    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(_SUBPROCESS, "run", run)
     monkeypatch.setattr(_EDITOR, "assert_gh_authenticated", lambda: None)
     status = _EDITOR.main([*args, "--body", body, "--output-format", "json"])
     output = json.loads(capsys.readouterr().out)
-    assert (status, patched_bodies) == (exit_code, [body] if writes else [])
-    if finding:
-        assert finding.casefold() in output["Error"]["Message"].casefold()
+    require_equal((status, patched_bodies), (scenario.exit_code, [body] if scenario.writes else []))
+    if scenario.finding:
+        require(scenario.finding.casefold() in output["Error"]["Message"].casefold(), output)
     if case == "no-validator":
-        assert any("skipped" in warning for warning in output["Data"]["warnings"])
+        require(any("skipped" in warning for warning in output["Data"]["warnings"]), output)

@@ -17,6 +17,7 @@ from unittest.mock import patch
 import pytest
 
 from scripts.github_core.api import RepoInfo
+from tests.require_support import require, require_equal
 from tests.skills.claude_skills_import import import_skill_script
 
 # ---------------------------------------------------------------------------
@@ -1095,6 +1096,23 @@ class TestBodyHashAndValidate:
         assert _edit_mod.validate_body(body) == []
 
 
+def _main_with_update_dispatch(dispatch) -> int:
+    """Run edit_pr_body.main with the description check passed and gh calls faked.
+
+    Returns:
+        The editor's exit code.
+    """
+    with (
+        patch(f"{_edit_mod.__name__}.assert_gh_authenticated"),
+        patch(f"{_edit_mod.__name__}.resolve_repo_params", return_value=_MOCK_REPO),
+        patch(f"{_edit_mod.__name__}._validate_diff", return_value=(0, "")),
+        patch(f"{_edit_mod.__name__}.subprocess.run", side_effect=dispatch),
+    ):
+        return _edit_mod.main(
+            ["--pull-request", "42", "--body", "new body", "--output-format", "json"]
+        )
+
+
 class TestEditPrBodyStaleWriteGuard:
     """Stale-write guard: abort when current hash differs from expected."""
 
@@ -1464,22 +1482,7 @@ class TestEditPrBodyStaleWriteGuard:
                 return _completed(stdout=json.dumps({"body": "old body"}))
             raise AssertionError(f"unstubbed subprocess.run call: {cmd}")
 
-        with (
-            patch(f"{_edit_mod.__name__}.assert_gh_authenticated"),
-            patch(f"{_edit_mod.__name__}.resolve_repo_params", return_value=_MOCK_REPO),
-            patch(f"{_edit_mod.__name__}._validate_diff", return_value=(0, "")),
-            patch(f"{_edit_mod.__name__}.subprocess.run", side_effect=_dispatch),
-        ):
-            rc = _edit_mod.main(
-                [
-                    "--pull-request",
-                    "42",
-                    "--body",
-                    "new body",
-                    "--output-format",
-                    "json",
-                ]
-            )  # must not raise
+        rc = _main_with_update_dispatch(_dispatch)  # must not raise
 
         output = json.loads(capsys.readouterr().out)
         assert rc == 3
@@ -1520,33 +1523,6 @@ class TestEditPrBodyStaleWriteGuard:
         assert rc == 3
         assert output["Error"]["Message"] == "rate limited, retry in 30s"
 
-    def test_base_probe_failure_returns_api_error_without_write(self, capsys):
-        """Issue #7847: a GitHub read failure during the description check is exit 3."""
-        payload = {"body": "old body", "base": {"ref": "main", "sha": "a" * 40}}
-        calls = []
-
-        def _dispatch(cmd, **_kwargs):
-            calls.append(cmd)
-            if "/contents/" in cmd[2]:
-                return _completed(rc=1, stderr="HTTP 502: Bad Gateway")
-            if cmd[:2] == ["gh", "api"] and "--method" not in cmd:
-                return _completed(stdout=json.dumps(payload))
-            raise AssertionError(f"unstubbed subprocess.run call: {cmd}")
-
-        with (
-            patch(f"{_edit_mod.__name__}.assert_gh_authenticated"),
-            patch(f"{_edit_mod.__name__}.resolve_repo_params", return_value=_MOCK_REPO),
-            patch(f"{_edit_mod.__name__}.subprocess.run", side_effect=_dispatch),
-        ):
-            rc = _edit_mod.main(
-                ["--pull-request", "42", "--body", "new body", "--output-format", "json"]
-            )
-
-        output = json.loads(capsys.readouterr().out)
-        assert (rc, output["Error"]["Type"]) == (3, "ApiError")
-        assert "502" in output["Error"]["Message"]
-        assert not any("--method" in cmd for cmd in calls)
-
     def test_update_blank_stderr_prefers_stdout_diagnostic(self, capsys):
         """Same gap as test_fetch_blank_stderr_prefers_stdout_diagnostic,
         for update_body's raise site. Dispatches on argv per MUST-11, same
@@ -1560,22 +1536,7 @@ class TestEditPrBodyStaleWriteGuard:
                 return _completed(stdout=json.dumps({"body": "old body"}))
             raise AssertionError(f"unstubbed subprocess.run call: {cmd}")
 
-        with (
-            patch(f"{_edit_mod.__name__}.assert_gh_authenticated"),
-            patch(f"{_edit_mod.__name__}.resolve_repo_params", return_value=_MOCK_REPO),
-            patch(f"{_edit_mod.__name__}._validate_diff", return_value=(0, "")),
-            patch(f"{_edit_mod.__name__}.subprocess.run", side_effect=_dispatch),
-        ):
-            rc = _edit_mod.main(
-                [
-                    "--pull-request",
-                    "42",
-                    "--body",
-                    "new body",
-                    "--output-format",
-                    "json",
-                ]
-            )
+        rc = _main_with_update_dispatch(_dispatch)
 
         output = json.loads(capsys.readouterr().out)
         assert rc == 3
@@ -1623,3 +1584,29 @@ class TestAuditClosingClaimsExitCodes:
         envelope = json.loads(capsys.readouterr().out)
         assert envelope["Error"]["Code"] == 2
         assert envelope["Error"]["Type"] == "General"
+
+
+def test_files_read_failure_returns_api_error_without_write(capsys):
+    """Issue #7847: a GitHub read failure during the description check is exit 3."""
+    payload = {"body": "old body", "base": {"ref": "main", "sha": "a" * 40}}
+    calls = []
+
+    def _dispatch(cmd, **_kwargs):
+        calls.append(cmd)
+        if cmd[2].endswith("/files"):
+            return _completed(rc=1, stderr="HTTP 502: Bad Gateway")
+        return _completed(stdout=json.dumps(payload))
+
+    with (
+        patch(f"{_edit_mod.__name__}.assert_gh_authenticated"),
+        patch(f"{_edit_mod.__name__}.resolve_repo_params", return_value=_MOCK_REPO),
+        patch(f"{_edit_mod.__name__}.subprocess.run", side_effect=_dispatch),
+    ):
+        rc = _edit_mod.main(
+            ["--pull-request", "42", "--body", "new body", "--output-format", "json"]
+        )
+
+    output = json.loads(capsys.readouterr().out)
+    require_equal((rc, output["Error"]["Type"]), (3, "ApiError"))
+    require("502" in output["Error"]["Message"], output)
+    require(not any("--method" in cmd for cmd in calls), calls)

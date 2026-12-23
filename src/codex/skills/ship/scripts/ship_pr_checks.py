@@ -201,7 +201,7 @@ def _check_paths(ctx: Context, body_file: Path, base: str, result: common.Result
     if located is None:
         return None
     ref, shown = located
-    return _check_paths_at_ref(ctx.root, ref, shown, result, body_file=body_file)
+    return _check_paths_at_ref(ctx.root, ref, shown, result, body_file)
 
 
 def _check_paths_at_ref(
@@ -209,10 +209,13 @@ def _check_paths_at_ref(
     ref: str,
     shown: str,
     result: common.Result,
-    *,
-    body_file: Path | None = None,
-    edit_input: str | None = None,
+    source: Path | str,
 ) -> bool | None:
+    """Run the ``ref`` validator on a body file, or on an edit's JSON input.
+
+    Returns:
+        True on a pass, False on a failure, None when it could not run.
+    """
     files = _base_files(root, ref)
     if files is None:
         _not_run(result, f"{shown} has no path validator")
@@ -230,8 +233,9 @@ def _check_paths_at_ref(
             return None
         validator = str(tree / BASE_VALIDATOR)
         argv = [sys.executable, "-I"]
+        edit_input = source if isinstance(source, str) else None
         if edit_input is None:
-            argv += [validator, "--body-file", str(body_file), "--base", ref]
+            argv += [validator, "--body-file", str(source), "--base", ref]
         else:
             argv += ["-c", _EDIT_VALIDATOR, validator]
         done = common.run(argv, cwd=root, timeout=VALIDATOR_TIMEOUT_SECONDS, stdin_text=edit_input)
@@ -249,12 +253,17 @@ def _check_paths_at_ref(
 
 
 def validate_edit_paths(pr: int, payload: dict, body: str, files: list[dict]) -> tuple[int, str]:
-    """Check a proposed edit using the PR's tracked base and GitHub's file list."""
+    """Check a proposed edit using the PR's tracked base and GitHub's file list.
+
+    Returns:
+        ``(0, "")`` on a pass, ``(0, notice)`` when the base has no validator,
+        ``(1, findings)``, or ``(2, cause)`` when the check cannot run.
+    """
     repo_mod = common.load_sibling("_ship_repo")
     root = common.repo_root()
     url = payload.get("html_url") or ""
     target = repo_mod.pr_repo(url, pr)
-    if root is None or target is None:
+    if not (root and target):
         return 2, "Cannot run PR description validator without the PR repository checkout"
 
     remote = repo_mod.remote_for(root, target)
@@ -270,6 +279,9 @@ def validate_edit_paths(pr: int, payload: dict, body: str, files: list[dict]) ->
         or common.git(["merge-base", "--is-ancestor", base_sha, ref], cwd=root).returncode
     ):
         return 2, f"Cannot run PR description validator: fetch {remote}/{base_ref}"
+    if _base_files(root, base_sha) is None:
+        # A base without the validator has no CI check to disagree with.
+        return 0, f"Description check skipped: {remote}/{base_ref} has no {BASE_VALIDATOR}"
 
     result = common.Result("edit_pr_body.py", frozenset())
     passed = _check_paths_at_ref(
@@ -277,7 +289,7 @@ def validate_edit_paths(pr: int, payload: dict, body: str, files: list[dict]) ->
         base_sha,
         f"{remote}/{base_ref}",
         result,
-        edit_input=json.dumps((body, payload, files)),
+        json.dumps((body, payload, files)),
     )
     if passed is None:
         return 2, "Cannot run PR description validator. " + "\n".join(

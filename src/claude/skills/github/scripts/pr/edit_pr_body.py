@@ -23,11 +23,8 @@ Safety behavior:
     random name.
   - Rejects a body whose hash differs from the caller's expected hash.
   - No-ops when the new body equals the current body.
-  - Checks the proposed body against GitHub's PR file list with the base
-    branch's description validator before writing. Run it from a checkout of
-    the PR repository with the PR base fetched. Refuses the write when the PR
-    base, head, or body changed during the check. A base branch without
-    scripts/validation/pr_description.py skips the check with a warning.
+  - Runs the base branch's PR description validator first, from a checkout
+    with the base fetched. A base without the validator skips with a warning.
   - Warns when the resulting body contains em/en dashes, including retained
     bytes that were already present in the current body.
   - Warns when one closing keyword has multiple bare issue references. GitHub
@@ -52,6 +49,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
@@ -73,15 +71,14 @@ from github_core.repo import get_repo_root
 from github_core.validation import read_body_file_text
 
 
-def _load_prepare_module():
-    """Load prepare_pr_body.py beside this script.
+def _load_module(path: Path, alias: str):
+    """Load a bundled module by path.
 
     Loaded by path, not by name, so the bundle works under ``python -I`` and a
-    same-named module on sys.path cannot replace it. The alias is private so it
+    same-named module on sys.path cannot replace it. Each alias is private so it
     does not collide with the one new_pr.py registers.
     """
-    path = Path(__file__).resolve().with_name("prepare_pr_body.py")
-    spec = importlib.util.spec_from_file_location("_edit_pr_body_prepare", path)
+    spec = importlib.util.spec_from_file_location(alias, path)
     if spec is None or spec.loader is None:  # pragma: no cover - defensive
         raise ImportError(f"cannot load required sibling module: {path}")
     module = importlib.util.module_from_spec(spec)
@@ -90,7 +87,9 @@ def _load_prepare_module():
     return module
 
 
-_prepare = _load_prepare_module()
+_prepare = _load_module(
+    Path(__file__).resolve().with_name("prepare_pr_body.py"), "_edit_pr_body_prepare"
+)
 PreparePrBodyError = _prepare.PreparePrBodyError
 reject_unreplaced_placeholder = _prepare.reject_unreplaced_placeholder
 
@@ -150,20 +149,20 @@ def validate_body(new_body: str) -> list[str]:
     return warnings
 
 
-def fetch_pull_request(owner: str, repo: str, pr: int) -> dict | None:
-    """Return the current PR payload, or None if not found."""
-    result = subprocess.run(
-        [
-            "gh",
-            "api",
-            f"repos/{owner}/{repo}/pulls/{pr}",
-        ],
+def _gh_get(*args: str, timeout: int = 30) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["gh", "api", *args],
         capture_output=True,
         encoding="utf-8",
         errors="replace",
-        timeout=30,
+        timeout=timeout,
         check=False,
     )
+
+
+def fetch_pull_request(owner: str, repo: str, pr: int) -> dict | None:
+    """Return the current PR payload, or None if not found."""
+    result = _gh_get(f"repos/{owner}/{repo}/pulls/{pr}")
     if result.returncode != 0:
         if is_pr_not_found(result.stderr):
             return None
@@ -191,12 +190,9 @@ def fetch_pull_request(owner: str, repo: str, pr: int) -> dict | None:
             or f"gh api pulls/{pr} failed with no stderr or stdout output"
         )
     try:
-        payload = json.loads(result.stdout)
-    except json.JSONDecodeError as exc:
+        return dict(json.loads(result.stdout))
+    except (TypeError, ValueError) as exc:
         raise RuntimeError(f"Failed to decode PR response: {exc}") from exc
-    if not isinstance(payload, dict):
-        raise RuntimeError("Expected a JSON object in the PR response")
-    return payload
 
 
 def update_body(owner: str, repo: str, pr: int, new_body: str) -> None:
@@ -249,68 +245,69 @@ def _read_new_body(args: argparse.Namespace) -> tuple[str, str | None]:
     return body, None
 
 
-def _gh_get(argv: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["gh", "api", *argv],
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=60,
-        check=False,
-    )
-
-
-def _gh_detail(result: subprocess.CompletedProcess[str]) -> str:
-    return result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
-
-
 def _validate_diff(owner: str, repo: str, pr: int, payload: dict, body: str) -> tuple[int, str]:
-    """Run the base branch's description validator on the edit.
+    """Run the base branch's description validator on GitHub's PR file list.
 
     Returns:
-        ``(0, "")`` on a pass, ``(0, notice)`` when the base branch has no
-        validator to run, ``1`` with findings, ``2`` when the check cannot run,
-        or ``3`` when GitHub cannot be read.
+        ``(0, "")`` on a pass, ``(0, notice)`` when the base has no validator,
+        ``1`` with findings, ``2`` when the check cannot run, ``3`` when GitHub
+        cannot be read.
     """
-    path = Path(__file__).resolve().parents[3] / "ship" / "scripts" / "ship_pr_checks.py"
-    spec = importlib.util.spec_from_file_location("_edit_pr_body_checks", path)
-    if spec is None or spec.loader is None:
-        return 2, "Cannot load PR description validator runner"
-    base_sha = (payload.get("base") or {}).get("sha") or ""
-    if not re.fullmatch(r"[0-9a-f]{40}", base_sha):
-        return 2, "Cannot run PR description validator: the PR has no base SHA"
+    url = f"repos/{owner}/{repo}/pulls/{pr}/files"
     try:
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-    except (ImportError, OSError) as exc:
-        return 2, f"Cannot load PR description validator runner: {exc}"
-    validator = module.BASE_VALIDATOR
-    try:
-        probe = _gh_get([f"repos/{owner}/{repo}/contents/{validator}?ref={base_sha}", "--silent"])
-        if probe.returncode and "HTTP 404" in probe.stderr:
-            # A repository without the validator has no CI check to disagree with.
-            return 0, f"Description check skipped: the base branch has no {validator}"
-        if probe.returncode:
-            return 3, f"Cannot read the PR base for description validation: {_gh_detail(probe)}"
-        result = _gh_get([f"repos/{owner}/{repo}/pulls/{pr}/files", "--paginate", "--slurp"])
+        result = _gh_get(url, "--paginate", "--slurp", timeout=60)
     except (OSError, subprocess.SubprocessError) as exc:
-        return 3, f"Cannot read GitHub for description validation: {exc}"
+        return 3, f"Cannot read PR files for description validation: {exc}"
     if result.returncode:
-        return 3, f"Cannot read PR files for description validation: {_gh_detail(result)}"
+        detail = result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
+        return 3, f"Cannot read PR files for description validation: {detail}"
+    runner = Path(__file__).resolve().parents[3] / "ship" / "scripts" / "ship_pr_checks.py"
     try:
         files = [item for page in json.loads(result.stdout) for item in page]
-        return module.validate_edit_paths(pr, payload, body, files)
+        checks = _load_module(runner, "_edit_pr_body_checks")
+        return checks.validate_edit_paths(pr, payload, body, files)
     except (ImportError, OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
         return 2, f"Cannot run PR description validator: {exc}"
 
 
 def _edit_snapshot(payload: dict) -> tuple:
-    return (
-        (payload.get("base") or {}).get("ref"),
-        (payload.get("base") or {}).get("sha"),
-        (payload.get("head") or {}).get("sha"),
-        body_hash(payload.get("body") or ""),
-    )
+    base, head = payload.get("base") or {}, payload.get("head") or {}
+    return base.get("ref"), base.get("sha"), head.get("sha"), body_hash(payload.get("body") or "")
+
+
+_CHECK_ERROR_TYPES = {1: "VerificationFailed", 3: "ApiError"}
+
+
+class _Outcome(NamedTuple):  # On success, message is the skip notice, if any.
+    exit_code: int
+    error_type: str
+    message: str
+
+
+def _preflight(owner: str, repo: str, pr: int, payload: dict, body: str) -> _Outcome:
+    code, message = _validate_diff(owner, repo, pr, payload, body)
+    if code:
+        return _Outcome(code, _CHECK_ERROR_TYPES.get(code, "InvalidParams"), message)
+    try:
+        latest = fetch_pull_request(owner, repo, pr)
+    except (RuntimeError, subprocess.SubprocessError, OSError) as exc:
+        return _Outcome(3, "ApiError", str(exc))
+    if latest is None:
+        return _Outcome(3, "NotFound", f"PR #{pr} not found")
+    if _edit_snapshot(latest) != _edit_snapshot(payload):
+        changed = f"PR #{pr} base, head, or body changed during description validation; retry"
+        return _Outcome(1, "VerificationFailed", changed)
+    return _Outcome(0, "", message)
+
+
+def _write(owner: str, repo: str, pr: int, payload: dict, body: str) -> _Outcome:
+    outcome = _preflight(owner, repo, pr, payload, body)
+    if not outcome.exit_code:
+        try:
+            update_body(owner, repo, pr, body)
+        except (RuntimeError, subprocess.SubprocessError, OSError) as exc:
+            return _Outcome(3, "ApiError", str(exc))
+    return outcome
 
 
 _HELP_EPILOG = """\
@@ -469,50 +466,17 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
-    validation_exit, message = _validate_diff(owner, repo, pr, payload, new_body)
-    if validation_exit:
-        error_types = {1: "VerificationFailed", 3: "ApiError"}
+    outcome = _write(owner, repo, pr, payload, new_body)
+    if outcome.exit_code:
         write_skill_error(
-            message,
-            validation_exit,
-            error_type=error_types.get(validation_exit, "InvalidParams"),
+            outcome.message,
+            outcome.exit_code,
+            error_type=outcome.error_type,
             output_format=fmt,
             script_name=_SCRIPT_NAME,
         )
-        return validation_exit
-    if message:
-        warnings.append(message)
-
-    try:
-        latest = fetch_pull_request(owner, repo, pr)
-        if latest is None:
-            write_skill_error(
-                f"PR #{pr} not found",
-                3,
-                error_type="NotFound",
-                output_format=fmt,
-                script_name=_SCRIPT_NAME,
-            )
-            return 3
-        if _edit_snapshot(latest) != _edit_snapshot(payload):
-            write_skill_error(
-                f"PR #{pr} base, head, or body changed during description validation; retry",
-                1,
-                error_type="VerificationFailed",
-                output_format=fmt,
-                script_name=_SCRIPT_NAME,
-            )
-            return 1
-        update_body(owner, repo, pr, new_body)
-    except (RuntimeError, subprocess.SubprocessError, OSError) as exc:
-        write_skill_error(
-            str(exc),
-            3,
-            error_type="ApiError",
-            output_format=fmt,
-            script_name=_SCRIPT_NAME,
-        )
-        return 3
+        return outcome.exit_code
+    warnings.extend(filter(None, [outcome.message]))
 
     write_skill_output(
         {
