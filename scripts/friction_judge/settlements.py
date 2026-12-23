@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
 SOURCE = "t3:settlement-review"
 REVIEWS_FILE = "settlement-reviews.json"
+_OVERFLOW_RECEIPT = "Corroborating receipt: `"
 _THREAD_REF = r"t3-thread://v2/[a-f0-9-]+/[A-Za-z0-9:._%~/-]+"
 _GITHUB_REF = r"https://github\.com/[\w./#-]+"
 _TIMESTAMP = {"type": "string", "pattern": r"T.*(?:Z|[+-]\d{2}:\d{2})\Z"}
@@ -152,7 +153,7 @@ def _merge_receipt(previous: Finding, current: Finding) -> None:
     previous.last_seen = max(previous.last_seen, current.last_seen, key=_timestamp)
     references = list(dict.fromkeys([*previous.ids, *current.ids]))
     previous.ids = references[:MAX_IDS]
-    overflow = [f"Corroborating receipt: `{ref}`" for ref in references[MAX_IDS:]]
+    overflow = [f"{_OVERFLOW_RECEIPT}{ref}`" for ref in references[MAX_IDS:]]
     previous.evidence = list(dict.fromkeys([*previous.evidence, *current.evidence, *overflow]))
 
 
@@ -190,13 +191,25 @@ def write_ingested(run_dir: Path, findings: list[Finding], meta: ScanMeta) -> in
     return len(reviewed)
 
 
+def _evidence_parts(finding: Finding) -> tuple[set[str], set[str]]:
+    references = set(finding.ids)
+    items: set[str] = set()
+    for item in finding.evidence:
+        if item.startswith(_OVERFLOW_RECEIPT):
+            references.add(item.removeprefix(_OVERFLOW_RECEIPT).removesuffix("`"))
+        else:
+            items.add(item)
+    return references, items
+
+
 def evidence_fingerprint(finding: Finding) -> str:
     """Bind a filing outcome to the evidence and cost supplied for that attempt.
 
     Returns:
         A digest of the receipt links, outstanding items, and measured cost.
     """
-    data = (sorted(finding.ids), sorted(finding.evidence), finding.cost)
+    references, items = _evidence_parts(finding)
+    data = (sorted(references), sorted(items), finding.cost)
     return sha256(json.dumps(data).encode()).hexdigest()
 
 
@@ -212,10 +225,10 @@ def has_filed_evidence(finding: Finding, body: str) -> bool:
     _, _, cost = body.partition("\n## Measured cost\n")
     cost = cost.split("\n## ", 1)[0]
     prefix = f"- {int(finding.cost.value)} {finding.cost.unit} ("
+    references, items = _evidence_parts(finding)
     return (
-        all(f"`{scrub_home(ref)}`" in evidence for ref in finding.ids)
-        and {f"- {scrub_home(one_line(item))}" for item in finding.evidence}
-        <= set(evidence.splitlines())
+        all(f"`{scrub_home(ref)}`" in evidence for ref in references)
+        and {f"- {scrub_home(one_line(item))}" for item in items} <= set(evidence.splitlines())
         and any(line.startswith(prefix) for line in cost.splitlines())
     )
 

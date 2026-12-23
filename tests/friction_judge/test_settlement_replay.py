@@ -237,6 +237,11 @@ def test_corroborating_receipts_over_the_id_limit_remain_in_the_issue(
     expect(all(f"`{receipt}`" in issue["body"] for receipt in receipts), "issue lost a receipt")
     [finding] = read_findings(run_dir / "findings.json")[0]
     expect_equal(len(finding.ids), MAX_IDS)
+    digest = settlements.evidence_fingerprint(finding)
+    expect_equal(ingest([{**EVENT, "receipt": receipt} for receipt in reversed(receipts)]), 0)
+    [reordered] = read_findings(run_dir / "findings.json")[0]
+    expect_equal(settlements.evidence_fingerprint(reordered), digest)
+    expect_equal(file(), 0)
 
 
 def test_closed_explicit_duplicate_requires_a_trusted_author(replay, run_dir: Path) -> None:
