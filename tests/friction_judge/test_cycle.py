@@ -10,7 +10,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from scripts.factory.violations_ledger import read_entries
 from scripts.friction_judge import cycle, ledger
+from scripts.friction_judge.findings import read_findings, write_findings
 from scripts.friction_judge.github_io import REPO_ROOT
 from tests.friction_judge.fake_github import (
     CONFIG,
@@ -78,6 +80,36 @@ def test_file_takes_a_named_duplicate(run_dir: Path) -> None:
         file_anyway=set(),
     )
     expect_equal(plan["duplicates"]["actions:red:maybe"], DUPLICATE_ISSUE)
+
+
+@pytest.mark.parametrize("open_issue", [False, True])
+def test_filer_uses_the_seeded_key_for_current_friction(run_dir: Path, open_issue: bool) -> None:
+    findings_file = run_dir / "findings.json"
+    findings, meta = read_findings(findings_file)
+    entry = next(row for row in read_entries() if row["id"] == "V001")
+    key = entry["friction_key"]
+    findings[0].key = key
+    meta["violations"] = [entry]
+    write_findings(findings_file, findings[:1], meta)
+    marker = f"<!-- friction-key: {key} -->"
+    original_issue = 8278
+    gh = FakeGitHub(
+        {original_issue: {"title": "Settlement sweep", "labels": ["friction"], "body": marker}}
+        if open_issue
+        else {}
+    )
+    plan = cycle.file_findings(CONFIG, gh, run_dir, dry_run=False, duplicates={}, file_anyway=set())
+    if open_issue:
+        expect_equal(plan["duplicates"], {key: original_issue})
+        expect_equal(gh.created, [])
+        return
+    [created] = gh.created
+    expect(marker in created["body"], "the issue lost its friction key")
+    expect("Related factory violation `V001`" in created["body"], "the issue omits the violation")
+    expect(
+        "- failed_runs: 4\n- total_runs: 5" in created["body"],
+        "historical data changed the run counts",
+    )
 
 
 def test_file_reports_github_failure(run_dir: Path) -> None:
