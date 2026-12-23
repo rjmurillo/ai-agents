@@ -102,7 +102,7 @@ def pull_request(tmp_path, monkeypatch):
 
 
 # Git commands that set up a case, run in order in the PR checkout.
-_GIT_SETUP = {
+_GIT_SETUP: dict[str, list[tuple[str, ...]]] = {
     # GitHub's base.sha trails the fetched base tip.
     "base-moved": [
         ("switch", "release"),
@@ -154,9 +154,9 @@ def _check_outcome(scenario: Case, status: int, patched_bodies: list[str], outpu
     written = [scenario.body] if scenario.writes else []
     require_equal((status, patched_bodies), (scenario.exit_code, written))
     if scenario.finding:
-        require(scenario.finding.casefold() in output["Error"]["Message"].casefold(), output)
+        require(scenario.finding.casefold() in output["Error"]["Message"].casefold(), str(output))
     if scenario.name == "no-validator":
-        require(any("skipped" in warning for warning in output["Data"]["warnings"]), output)
+        require(any("skipped" in warning for warning in output["Data"]["warnings"]), str(output))
 
 
 @pytest.mark.parametrize(
@@ -215,3 +215,29 @@ def test_edit_body_preflight(scenario: Case, pull_request, monkeypatch, capsys):
     status = _EDITOR.main([*args, "--body", body, "--output-format", "json"])
     output = json.loads(capsys.readouterr().out)
     _check_outcome(scenario, status, patched_bodies, output)
+
+
+def test_failed_base_lookup_does_not_skip(pull_request, monkeypatch):
+    """A git failure on the base lookup exits 2; it never reads as a missing validator."""
+    runner = PROJECT_ROOT / ".claude/skills/ship/scripts/ship_pr_checks.py"
+    checks = _EDITOR._load_module(runner, "_edit_pr_body_checks")
+    common = checks.common
+    real_git = common.git
+
+    def git(args, *rest, **kwargs):
+        if args[:1] == ["ls-tree"]:
+            return common.Completed(124, "", "git: timed out after 60s")
+        return real_git(args, *rest, **kwargs)
+
+    monkeypatch.setattr(common, "git", git)
+    # This base commit predates the validator, so a lookup failure read as
+    # absence would skip the check.
+    pull_request["base"]["sha"] = _git("rev-parse", "refs/remotes/origin/main")
+    body = "## Changes\n- `absent.py`\n"
+    _check_cannot_run(checks.validate_edit_paths(42, pull_request, body, _GITHUB_FILES))
+
+
+def _check_cannot_run(result: tuple[int, str]) -> None:
+    """Check an exit 2 result that names the failed git lookup."""
+    require_equal(result[0], 2)
+    require("ls-tree failed" in result[1], str(result))

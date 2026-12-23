@@ -1612,5 +1612,5 @@ def test_files_read_failure_returns_api_error_without_write(capsys):
 def _check_api_error_without_write(rc: int, output: dict, calls: list) -> None:
     """Check an exit 3 ApiError envelope that names the 502 and sent no PATCH."""
     require_equal((rc, output["Error"]["Type"]), (3, "ApiError"))
-    require("502" in output["Error"]["Message"], output)
-    require(not any("--method" in cmd for cmd in calls), calls)
+    require("502" in output["Error"]["Message"], str(output))
+    require(not any("--method" in cmd for cmd in calls), str(calls))

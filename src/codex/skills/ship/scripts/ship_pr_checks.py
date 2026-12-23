@@ -39,7 +39,7 @@ import re
 import sys
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import _ship_common as common
@@ -252,7 +252,9 @@ def _check_paths_at_ref(
     return False
 
 
-def validate_edit_paths(pr: int, payload: dict, body: str, files: list[dict]) -> tuple[int, str]:
+def validate_edit_paths(
+    pr: int, payload: dict[str, Any], body: str, files: list[dict[str, Any]]
+) -> tuple[int, str]:
     """Check a proposed edit using the PR's tracked base and GitHub's file list.
 
     Returns:
@@ -279,8 +281,13 @@ def validate_edit_paths(pr: int, payload: dict, body: str, files: list[dict]) ->
         or common.git(["merge-base", "--is-ancestor", base_sha, ref], cwd=root).returncode
     ):
         return 2, f"Cannot run PR description validator: fetch {remote}/{base_ref}"
-    if _base_files(root, base_sha) is None:
-        # A base without the validator has no CI check to disagree with.
+    # Skip only on a listing that worked and is empty: a base without the
+    # validator has no CI check to disagree with. A failed lookup is not proof.
+    listed = common.git(["ls-tree", "--name-only", base_sha, "--", BASE_VALIDATOR], cwd=root)
+    if listed.returncode:
+        cause = common.cause_line(listed.stderr, f"exit {listed.returncode}")
+        return 2, f"Cannot run PR description validator: git ls-tree failed: {cause}"
+    if not listed.stdout.strip():
         return 0, f"Description check skipped: {remote}/{base_ref} has no {BASE_VALIDATOR}"
 
     result = common.Result("edit_pr_body.py", frozenset())
