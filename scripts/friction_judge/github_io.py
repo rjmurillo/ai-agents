@@ -159,13 +159,19 @@ class GitHub:
             args += ["--search", search]
         return list(self.call("issue/list_issues.py", *args)["issues"])
 
+    def issue_context(self, number: int) -> ScriptData:
+        """Read the metadata and body of an issue.
+
+        Returns:
+            The issue context from the GitHub skill.
+        """
+        return self.call("issue/get_issue_context.py", "--issue", str(number))
+
     def issue_body(self, number: int) -> str:
-        return str(
-            self.call("issue/get_issue_context.py", "--issue", str(number)).get("body") or ""
-        )
+        return str(self.issue_context(number).get("body") or "")
 
     def issue_state(self, number: int) -> str:
-        data = self.call("issue/get_issue_context.py", "--issue", str(number))
+        data = self.issue_context(number)
         return str(data.get("state") or "").upper()
 
     def issue_comments(self, number: int) -> list[CommentRow]:
