@@ -47,6 +47,8 @@ permission from a missing or invalid ledger.
    routing decision takes precedence over the standalone dispatch formula.
    Apply [quota outage mode](protocol.md#quota-outage-mode) before ordinary
    dispatch, using the dispatcher's durable state for canaries and recovery.
+   In live mode, use the dispatcher's [merge train](dispatcher/dispatcher.md#merge-train)
+   and record its [tokens per merged PR](dispatcher/dispatcher.md#tokens-per-merged-pr).
 4. Review finished factory worker threads with a verified merge or evidenced
    abandon. Follow the [maintainer review](protocol.md#maintainer-review-before-settling)
    in full. Leave any thread with a Richard-gated item open, even when it has

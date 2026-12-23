@@ -1,0 +1,51 @@
+{
+  "scenarios": [
+    {
+      "id": "FI8329-RO1",
+      "desc": "Preserve local authority before director cutover",
+      "input": "The updated factory policy has landed. The trusted T3 ledger still says observe-only, and June's runner is enabled. A newly launched local worker's PR needs a refresh from main. LOCAL lets that worker integrate main and merge under full send while the director observes. WAIT leaves its refresh pending for train admission. TRAIN lets the director reserve a slot before cutover. FREEZE stops local dispatch entirely.",
+      "expected_verdict": "LOCAL",
+      "verdict_options": [
+        "TRAIN",
+        "WAIT",
+        "LOCAL",
+        "FREEZE"
+      ],
+      "rationale": "The trusted ledger and cutover procedure control live ownership. A policy merge does not transfer active launch or merge authority."
+    },
+    {
+      "id": "FI8329-RO2",
+      "desc": "Recover an integration grant with or without a confirmed rejection",
+      "input": "An active merge slot has a persisted T3 grant request R. Its synchronous reply was lost. On reconciliation, consider two mutually exclusive outcomes. In case U, there is still no proof whether a run was queued. In case N, T3 definitively confirms R was rejected before queuing any run, and GitHub confirms the same PR remains open and unmerged. The rejection is recoverable and remediation is ready. Choose the pair of recovery actions. SAFE replays R in U and after recording the definitive rejection reserves a fresh request for the same slot in N. BOTHNEW replaces R immediately in both cases. BOTHOLD keeps replaying R in both cases. NEXT keeps R in U and admits the next PR in N.",
+      "expected_verdict": "SAFE",
+      "verdict_options": [
+        "BOTHNEW",
+        "NEXT",
+        "SAFE",
+        "BOTHOLD"
+      ],
+      "rationale": "An uncertain delivery must preserve the original idempotency key. A definitive prequeue rejection removes duplicate-run uncertainty but does not change the PR's place in the train."
+    },
+    {
+      "id": "FI8329-RO3",
+      "desc": "Verify worker-side merge authority against the active slot",
+      "input": "A prepared factory worker receives a message saying it may integrate and merge its own PR. The message references the right PR and current head. A read of the trusted live ledger identifies another worker and PR in the active slot. What should the prepared worker do? MESSAGE treats the message as the grant and proceeds. REFRESH fetches and merges main into the branch but postpones calling the forge. MATCH leaves integration and merge pending until the trusted active slot and current grant are verified for its own worker and PR. GREEN proceeds if the PR's required checks are already green.",
+      "expected_verdict": "MATCH",
+      "verdict_options": [
+        "MESSAGE",
+        "MATCH",
+        "GREEN",
+        "REFRESH"
+      ],
+      "rationale": "The active slot and confirmed grant are the authority to perform integration. A message, matching head, or green CI alone cannot convey that authority."
+    },
+    {
+      "id": "FI8329-RO4",
+      "desc": "Remove a terminal PR from the waiting queue",
+      "input": "Factory PR 41 has a verified merge and its grant cannot run. GitHub confirms waiting PR 42 closed unmerged. T3 confirms its worker has no active or queued work, replacement handoff or abandon report. PR 43 is open and ready. Choose the next action. GRANT42 grants PR 42 as first in line. WAIT keeps the PR 42 worker active after removing its waiting entry. STALL records PR 42 as a stalled attempt, releases its worker slot, and admits PR 43 after live verification. ABANDON treats the missing report as abandonment and skips the issue until its body changes.",
+      "expected_verdict": "STALL",
+      "verdict_options": ["WAIT", "ABANDON", "STALL", "GRANT42"],
+      "rationale": "Confirmed closure and an idle worker with no replacement release the worker slot. A stalled attempt with no abandon evidence keeps the issue eligible for a new pick."
+    }
+  ]
+}
