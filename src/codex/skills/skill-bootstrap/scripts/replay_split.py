@@ -490,6 +490,7 @@ def leak_reasons(
     reasons.extend(
         f"fix line {line[:60]!r}"
         for line in sorted(additions)
-        if len(line) >= _LEAK_LINE_MIN and line in prompt and line not in intro_patch
+        if len(line) >= _LEAK_LINE_MIN and line in prompt
+        if line in guidance or line not in intro_patch
     )
     return reasons

@@ -332,6 +332,8 @@ def test_a_fix_line_already_in_the_introducer_diff_is_not_a_leak() -> None:
     case = _case("RP01", "logic-error", 1)
     line = "value = something_long_enough_to_count_as_a_line_of_code()"
     verify_equal(rs.leak_reasons(line, case, f"+{line}\n", f"-{line}\n"), [])
+    quoted = rs.leak_reasons(line, case, f"+{line}\n", f"-{line}\n", guidance=line)
+    verify_equal(quoted, [f"fix line {line!r}"])
 
 
 @pytest.mark.parametrize(
