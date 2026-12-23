@@ -39,7 +39,7 @@ import re
 import sys
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypedDict
 
 if TYPE_CHECKING:
     import _ship_common as common
@@ -252,8 +252,20 @@ def _check_paths_at_ref(
     return False
 
 
+class _PullBase(TypedDict, total=False):
+    ref: str
+    sha: str
+
+
+class PullPayload(TypedDict, total=False):
+    """The fields of GitHub's pull request payload that the edit check reads."""
+
+    html_url: str
+    base: _PullBase
+
+
 def validate_edit_paths(
-    pr: int, payload: dict[str, Any], body: str, files: list[dict[str, Any]]
+    pr: int, payload: PullPayload, body: str, files: list[dict[str, str | int]]
 ) -> tuple[int, str]:
     """Check a proposed edit using the PR's tracked base and GitHub's file list.
 

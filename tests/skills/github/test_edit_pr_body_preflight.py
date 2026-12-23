@@ -219,8 +219,9 @@ def test_edit_body_preflight(scenario: Case, pull_request, monkeypatch, capsys):
 
 def test_failed_base_lookup_does_not_skip(pull_request, monkeypatch):
     """A git failure on the base lookup exits 2; it never reads as a missing validator."""
-    runner = PROJECT_ROOT / ".claude/skills/ship/scripts/ship_pr_checks.py"
-    checks = _EDITOR._load_module(runner, "_edit_pr_body_checks")
+    checks = import_skill_script(
+        ".claude/skills/ship/scripts/ship_pr_checks.py", "_edit_pr_body_checks"
+    )
     common = checks.common
     real_git = common.git
 
