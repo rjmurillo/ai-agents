@@ -328,3 +328,24 @@ gate runs in the worker's own process when the gate runs in a pool worker.
 In one unscored comparison on 2026-12-23 that gate took 13.24 s with 8
 workers at `726d2f6936`, against 2.75 s at `88aa4c3078`. No set is made
 again to get a better sample.
+
+### Fixture bases for set 9, 2026-12-23 UTC
+
+The local `origin/main` moved before the first run of set 9. Its reflog,
+read on 2026-12-23, holds a move to `f4bba9ee56` at 23:29 UTC on
+2026-12-23. The session started at 23:42 UTC on 2026-12-23 and was stopped
+during its first run, the unscored warm run of arm A. No run of set 9 was
+timed, and no record of that run is kept.
+
+- Arm A uses `f4bba9ee56e4c8e915b31bddb3695272c20c97c9` (2026-12-23),
+  the `origin/main` commit that arm B contains.
+- Arm B uses the commit that adds this paragraph.
+- Both arms use the suffix `-set9b`, to keep the unused branches intact.
+
+The range `f3b07e2ca6..f4bba9ee56` is one commit of 2026-12-23. It changes
+no file on the list of "What makes the numbers void". Every other value
+and rule of the entry above stays.
+
+Other work on this host can fetch during the session, and a fetch moves
+the local `origin/main` for both arms. The session records the commit of
+`origin/main` at the start of each run, and Results give each move.
