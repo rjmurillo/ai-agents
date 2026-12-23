@@ -67,6 +67,24 @@ FILES: dict[str, str] = {
         "import unittest\n\n\nclass Base(unittest.TestCase):\n    pass\n\n\n"
         "class Gate(Base):\n    def test_v001(self):\n        pass\n"
     ),
+    "tests/test_prose_string.py": (
+        'from __future__ import annotations\n\n"""Covers V001."""\n\n\ndef test_x():\n'
+        "    assert True\n"
+    ),
+    "tests/test_skip.py": (
+        "import pytest\n\n\n@pytest.mark.skip(reason='later')\ndef test_v001():\n    pass\n"
+    ),
+    "tests/test_skip_module.py": (
+        "import pytest\n\npytestmark = [pytest.mark.skip]\n\n\ndef test_v001():\n    pass\n"
+    ),
+    "tests/test_skip_class.py": (
+        "import pytest\n\n\n@pytest.mark.skip\nclass TestGate:\n    def test_v001(self):\n"
+        "        pass\n"
+    ),
+    "tests/test_skipif.py": (
+        "import sys\n\nimport pytest\n\n\n@pytest.mark.skipif(sys.platform == 'x', reason='y')\n"
+        "def test_v001():\n    pass\n"
+    ),
     "tests/test_on.py": "__test__ = True\n\n\ndef test_v001():\n    pass\n",
     "tests/test_on_annotated.py": "__test__: bool = True\n\n\ndef test_v001():\n    pass\n",
     "tests/test_on_bare.py": "__test__: bool\n\n\ndef test_v001():\n    pass\n",

@@ -106,6 +106,7 @@ def test_open_entry_with_prose_fix_is_valid(tmp_path: Path) -> None:
         "tests/test_on_again.py",
         "tests/test_on_bare.py",
         "tests/test_on_bare_class.py",
+        "tests/test_skipif.py",
     ],
 )
 def test_closed_entry_with_check_and_receipt_has_valid_structure(
@@ -251,6 +252,10 @@ def test_symlink_to_prose_is_refused(tmp_path: Path) -> None:
         "tests/test_fake_testcase.py",
         "tests/test_unittest_no_test.py",
         "tests/test_unittest_off.py",
+        "tests/test_prose_string.py",
+        "tests/test_skip.py",
+        "tests/test_skip_module.py",
+        "tests/test_skip_class.py",
     ],
 )
 def test_test_must_define_a_test_and_name_the_violation_in_code(tmp_path: Path, path: str) -> None:

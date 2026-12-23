@@ -70,7 +70,6 @@ SKIPPED_DIRS = ("*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules",
 # pyproject.toml python_functions and python_classes.
 TEST_FUNCTION = "test_*"
 TEST_CLASS = "Test*"
-SCOPES = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 # pytest does not collect a test class that defines either of these.
 CLASS_BLOCKERS = frozenset({"__init__", "__new__"})
 UNITTEST_BASES = frozenset({"TestCase", "IsolatedAsyncioTestCase"})
@@ -157,10 +156,11 @@ def ties_test(vid: str, source: str) -> bool:
         ``test_*`` function that is not a fixture, a ``Test*`` class with a
         ``test_*`` method and no ``__init__`` or ``__new__``, or a ``unittest``
         ``TestCase`` subclass with a ``test`` method, none switched off by
-        ``__test__`` here or on a base in the module) and a string literal or an
+        ``__test__`` here or on a base in the module, or skipped by an
+        unconditional ``pytest.mark.skip``) and a string literal or an
         identifier holds the ID, in any case, with no letter or digit before it
-        and no digit after it. Comments and docstrings do not count, and source
-        that does not parse ties nothing.
+        and no digit after it. Comments and string statements, docstrings
+        included, do not count, and source that does not parse ties nothing.
     """
     try:
         tree = ast.parse(source)
@@ -170,19 +170,17 @@ def ties_test(vid: str, source: str) -> bool:
     named = any(mention.search(text) for text in _code_texts(tree))
     classes = {node.name: node for node in tree.body if isinstance(node, ast.ClassDef)}
     collected = any(_is_test(node, classes) for node in tree.body)
-    return named and _collects(setting=_test_setting(tree.body)) and collected
+    module_on = _collects(setting=_test_setting(tree.body)) and not _skipped(_marks(tree.body))
+    return named and module_on and collected
 
 
 def _code_texts(tree: ast.Module) -> list[str]:
-    docstrings = {
-        id(cast("ast.Expr", node.body[0]).value)
-        for node in ast.walk(tree)
-        if isinstance(node, SCOPES) and ast.get_docstring(node, clean=False) is not None
-    }
+    # A string that is a whole statement, a docstring or not, is prose.
+    prose = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}
     texts: list[str] = []
     for node in ast.walk(tree):
         match node:
-            case ast.Constant(value=str() as text) if id(node) not in docstrings:
+            case ast.Constant(value=str() as text) if id(node) not in prose:
                 texts.append(text)
             case ast.Name(id=text) | ast.Attribute(attr=text) | ast.arg(arg=text):
                 texts.append(text)
@@ -198,10 +196,13 @@ def _code_texts(tree: ast.Module) -> list[str]:
 def _is_test(node: ast.stmt, classes: dict[str, ast.ClassDef]) -> bool:
     if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
         fixture = any(_last_name(d) == "fixture" for d in node.decorator_list)
-        return fnmatch.fnmatchcase(node.name, TEST_FUNCTION) and not fixture
+        named = fnmatch.fnmatchcase(node.name, TEST_FUNCTION)
+        return named and not fixture and not _skipped(node.decorator_list)
     if not isinstance(node, ast.ClassDef) or not _collects(
         setting=_class_setting(node, classes, set())
     ):
+        return False
+    if _skipped([*node.decorator_list, *_marks(node.body)]):
         return False
     methods = {m.name for m in node.body if isinstance(m, ast.FunctionDef | ast.AsyncFunctionDef)}
     # pytest's unittest collector takes any TestCase subclass and its test* methods.
@@ -252,6 +253,26 @@ def _last_name(expr: ast.expr) -> str:
         case ast.Attribute(attr=name) | ast.Name(id=name):
             return name
     return ""
+
+
+def _skipped(marks: list[ast.expr]) -> bool:
+    # An unconditional skip mark: the test never runs. skipif stays a guard.
+    return any(_last_name(mark) == "skip" for mark in marks)
+
+
+def _marks(body: list[ast.stmt]) -> list[ast.expr]:
+    # The marks a module or class body sets through ``pytestmark``.
+    marks: list[ast.expr] = []
+    for stmt in body:
+        match stmt:
+            case ast.Assign(
+                targets=[ast.Name(id="pytestmark")],
+                value=ast.List(elts=elts) | ast.Tuple(elts=elts),
+            ):
+                marks.extend(elts)
+            case ast.Assign(targets=[ast.Name(id="pytestmark")], value=value):
+                marks.append(value)
+    return marks
 
 
 def _collects(*, setting: bool | None) -> bool:
