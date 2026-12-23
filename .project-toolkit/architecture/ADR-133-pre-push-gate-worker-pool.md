@@ -31,7 +31,9 @@ review of the change; the review of that correction is in
 
 A second amendment of 2026-12-23 adds timing set 8 and a third comparison of
 one process against workers. It changes no Decision item. Its review is in
-`.project-toolkit/critique/ADR-133-debate-log-4.md`.
+`.project-toolkit/critique/ADR-133-debate-log-4.md`. The review of the edits
+that followed its votes is in
+`.project-toolkit/critique/ADR-133-debate-log-5.md`.
 
 ## Context
 
@@ -344,11 +346,20 @@ arm A and 63.3 s in arm B, against the 120 s goal of the workstream. The
 method gives a p95 for that sample alone. The longest arm B run of any sample
 of the set took 90.3 s on 2026-12-23, in the warm workflows sample. All 36
 arm B runs of the set on 2026-12-23, 33 scored and 3 not scored, exited 0
-with 8 workers and no gate run in the caller. The pool was offered 132 of the
-138 gate rows in each of those runs
+with 8 workers and an empty `gates_run_in_caller`: no gate that the pool was
+offered ran in the caller (`PoolUse.summary` in
+`scripts/validation/pre_pr_jobs.py` builds that list from the offered gates).
+The pool was offered 132 of the 138 gate rows in each of those runs
 (`.project-toolkit/metrics/gate-latency-w8/worker-pool-set8.json`). That
-record does not name the other 6. The times are in `.project-toolkit/metrics/gate-latency-w8-results.md`. They describe
-one host with 48 CPUs on one day.
+record holds two counts and an empty list for each run, and so no gate name.
+The runner offers the pool no row that it skips before the pool opens
+(`started_gates` in the same module). The comparison below, at the same
+commit on 2026-12-23, holds 6 such rows of its 138: 4 with the reason
+`policy.already_run` and 2 with `policy.ci_owned`
+(`.project-toolkit/metrics/gate-latency-w8/pre-pr-one-process-against-workers.json`,
+which names them). That 6 is also 138 less 132. The times are in
+`.project-toolkit/metrics/gate-latency-w8-results.md`. They describe one host
+with 48 CPUs on one day.
 
 The 14 `fix` commits that the amendment of 2026-12-21 counts at `28c13069fa`
 (2026-12-23 UTC) are ancestors of `676452d9b4` (2026-12-23), so set 8 measured
