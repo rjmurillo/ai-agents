@@ -395,8 +395,8 @@ def _render_markdown(
         complete = not spend_ceiling["incomplete"]
         status = "Complete" if complete else "Incomplete: next request could exceed ceiling"
         header += (
-            f"- Spend ceiling: ${spend_ceiling['ceiling_usd']:g}\n"
-            f"- Spend accounted: ${spend_ceiling['accounted_usd']:g}\n"
+            f"- Spend ceiling: ${spend_ceiling['ceiling_usd']:.6f}\n"
+            f"- Spend accounted: ${spend_ceiling['accounted_usd']:.6f}\n"
             f"- Run status: {status} "
             f"({spend_ceiling['completed_calls']}/{spend_ceiling['planned_calls']} calls)\n"
         )

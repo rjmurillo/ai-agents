@@ -527,7 +527,8 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         type=plan_runner.parse_ceiling,
         help=(
             "maximum spend for this invocation on supported first-party Anthropic models; "
-            "report completed grades and exit 3 if the next request could exceed it"
+            "stop before a request that could exceed it, report completed grades, and exit "
+            "0 (1 when a recorded call errored)"
         ),
     )
     parser.add_argument(
@@ -1123,19 +1124,22 @@ def _generate_report(
         form_factor=form_factor,
         spend_ceiling=spend_ceiling,
     )
-    if incomplete:
+    if spend_ceiling is not None and incomplete:
         print(
             json.dumps(
                 {
                     "level": "warning",
                     "event": "spend_ceiling_reached",
+                    **spend_ceiling,
                     "report_json": str(json_path),
                     "report_md": str(md_path),
                 }
             ),
             file=sys.stderr,
         )
-        return EXIT_EXTERNAL
+        # Match eval_longitudinal_pilot.py: the report's incomplete flag marks
+        # the stop, and exit 3 stays reserved for transport failures.
+        return EXIT_LOGIC if any(record.outcome == "error" for record in records) else EXIT_OK
     if halt:
         print(
             json.dumps(

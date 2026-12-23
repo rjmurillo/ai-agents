@@ -391,11 +391,11 @@ class ReportAggregator:
                 "at least one headline variant record."
             )
         grouped = _records_by_fixture_variant(headline_records)
-        per_fixture = _per_fixture_pass_rates(grouped)
-        if incomplete:
-            per_fixture = _per_fixture_pass_rates(_records_by_fixture_variant(self._records))
+        # A partial run reports every completed grade, the skill variant included.
+        reported = _records_by_fixture_variant(self._records) if incomplete else grouped
+        per_fixture = _per_fixture_pass_rates(reported)
         flaky_ids = _detect_flaky_fixtures(per_fixture)
-        all_fixture_ids = sorted({fid for fid, _ in grouped.keys()})
+        all_fixture_ids = sorted({fid for fid, _ in reported.keys()})
 
         # Halt condition: flaky count reaches the N-aware halt count →
         # unstable methodology. The N-aware count raises the small-N floor

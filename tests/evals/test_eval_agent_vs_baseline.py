@@ -2501,6 +2501,9 @@ class TestRunnerEndToEndReport:
 
     @pytest.fixture
     def capped_run(self, tmp_path, monkeypatch):
+        # The adapter imports `_providers` lazily, so the sibling modules must
+        # resolve even when this file runs alone.
+        monkeypatch.syspath_prepend(str(EVAL_DIR))
         self._setup(tmp_path, monkeypatch)
         fixtures = tmp_path / "fixtures"
         fixtures.mkdir()
@@ -2523,21 +2526,21 @@ class TestRunnerEndToEndReport:
     @pytest.mark.parametrize(
         "scenario",
         [
-            ("0.03", None, (0, 0, 3)),
-            ("3.367584", None, (1, 3.367584, 3)),
-            ("4.20", {"input_tokens": 349995, "output_tokens": 1}, (1, 1.155, 3)),
+            ("0.03", None, (0, 0, True)),
+            ("3.367584", None, (1, 3.367584, True)),
+            ("4.20", {"input_tokens": 349995, "output_tokens": 1}, (1, 1.155, True)),
             (
                 "4.50",
                 {"input_tokens": 349995, "output_tokens": 1, "inference_geo": "global"},
-                (2, 2.1, 3),
+                (2, 2.1, True),
             ),
-            ("4.20", {"input_tokens": True, "output_tokens": 1}, (1, 3.367584, 3)),
-            ("4.20", {"input_tokens": 100, "output_tokens": 2}, (6, 0.002178, 0)),
+            ("4.20", {"input_tokens": True, "output_tokens": 1}, (1, 3.367584, True)),
+            ("4.20", {"input_tokens": 100, "output_tokens": 2}, (6, 0.002178, False)),
         ],
     )
     @staticmethod
     def test_ceiling_reports_completed_grades(capped_run, monkeypatch, scenario):
-        limit, usage, (count, accounted, exit_code) = scenario
+        limit, usage, (count, accounted, incomplete) = scenario
         args, report = capped_run
         requests = []
 
@@ -2556,7 +2559,7 @@ class TestRunnerEndToEndReport:
         rates = [rate for per_variant in variants.values() for rate in per_variant]
         observed = (code, len(requests), rates, data["spend_ceiling"])
         expected = (
-            exit_code,
+            cli_mod.EXIT_OK,
             count,
             [1.0] * count,
             {
@@ -2565,12 +2568,12 @@ class TestRunnerEndToEndReport:
                 "next_request_reserve_usd": 3.367584,
                 "completed_calls": count,
                 "planned_calls": 6,
-                "incomplete": exit_code != 0,
+                "incomplete": incomplete,
             },
         )
         if observed != expected:
             pytest.fail(f"ceiling scenario {scenario}: expected {expected}, got {observed}")
-        if exit_code:
+        if incomplete:
             markdown = report.with_name("REPORT.md").read_text(encoding="utf-8")
             if data["bootstrap_ci_95"] is not None or "Run status: Incomplete" not in markdown:
                 pytest.fail("partial report must identify the stop and suppress the comparison")
@@ -2592,7 +2595,7 @@ class TestRunnerEndToEndReport:
         code = cli_main([*args, "--ceiling-usd", "3.367584"])
         budget = json.loads(report.read_text(encoding="utf-8"))["spend_ceiling"]
         observed = (code, len(sent), budget["accounted_usd"], budget["completed_calls"])
-        expected = (cli_mod.EXIT_EXTERNAL, 1, 3.367584, 0)
+        expected = (cli_mod.EXIT_OK, 1, 3.367584, 0)
         if observed != expected:
             pytest.fail(f"{rejection} retry: expected {expected}, got {observed}")
 
@@ -2632,7 +2635,7 @@ class TestRunnerEndToEndReport:
         observed = (initial, resumed, budget["completed_calls"], budget["accounted_usd"], rates)
         expected = (
             cli_mod.EXIT_LOGIC,
-            cli_mod.EXIT_EXTERNAL,
+            cli_mod.EXIT_LOGIC,
             2,
             0,
             {"agent": [0.0], "baseline": [1.0]},
@@ -2640,7 +2643,83 @@ class TestRunnerEndToEndReport:
         if observed != expected:
             pytest.fail(f"capped resume: expected {expected}, got {observed}")
 
-    @pytest.mark.parametrize("value", ["0", "-1", "NaN", "Infinity", "two"])
+    @staticmethod
+    def test_capped_run_rejects_a_model_without_a_verified_bound(capped_run, capsys):
+        args, report = capped_run
+        # Priced, but its input rate changes above 100K tokens, so no flat bound exists.
+        model_args = [*args[: args.index("--model")], "--model", "claude-haiku-5-5"]
+        model_args += args[args.index("--model") + 2 :]
+        code = cli_main([*model_args, "--ceiling-usd", "20"])
+        log = capsys.readouterr().err
+        if code != cli_mod.EXIT_CONFIG or "verified context limit" not in log or report.exists():
+            pytest.fail(f"expected an unsupported-model refusal ({code}): {log}")
+
+    @staticmethod
+    def test_a_capped_run_leaves_the_next_run_uncapped(capped_run, monkeypatch):
+        args, report = capped_run
+        sent = []
+
+        def send(request, _key):
+            sent.append(request)
+            return {
+                "content": [{"type": "text", "text": "IDENTIFY"}],
+                "stop_reason": "end_turn",
+            }
+
+        monkeypatch.setattr(sys.modules["_anthropic_api"], "_read_messages_response", send)
+        capped = cli_main([*args, "--run-id", "first", "--ceiling-usd", "3.367584"])
+        uncapped = cli_main([*args, "--run-id", "second"])
+        second = report.parent.parent / "second" / "report.json"
+        observed = (capped, uncapped, len(sent), "spend_ceiling" in second.read_text("utf-8"))
+        if observed != (cli_mod.EXIT_OK, cli_mod.EXIT_OK, 7, False):
+            pytest.fail(f"ceiling leaked into a later invocation: {observed}")
+
+    @pytest.mark.parametrize(
+        ("usage", "settles"),
+        [
+            (
+                {
+                    "input_tokens": 100,
+                    "output_tokens": 2,
+                    "cache_creation_input_tokens": 0,
+                    "cache_read_input_tokens": 0,
+                    "cache_creation": {"ephemeral_5m_input_tokens": 0},
+                    "server_tool_use": {"web_search_requests": 0},
+                    "service_tier": "standard",
+                },
+                True,
+            ),
+            ({"input_tokens": 100, "output_tokens": 2, "server_tool_use": None}, True),
+            ({"input_tokens": 100, "output_tokens": 4097}, False),
+            ({"input_tokens": 1_000_001, "output_tokens": 2}, False),
+            ({"input_tokens": -1, "output_tokens": 2}, False),
+            ({"input_tokens": 100, "output_tokens": 2, "cache_creation_input_tokens": 5}, False),
+            ({"input_tokens": 100, "output_tokens": 2, "cache_read_input_tokens": 5}, False),
+            (
+                {
+                    "input_tokens": 100,
+                    "output_tokens": 2,
+                    "server_tool_use": {"web_search_requests": 1},
+                },
+                False,
+            ),
+            ({"input_tokens": 100}, False),
+            ({"input_tokens": "100", "output_tokens": 2}, False),
+            (["input_tokens", 100], False),
+        ],
+    )
+    @staticmethod
+    def test_settle_releases_funds_only_for_verifiable_usage(usage, settles):
+        ceiling = plan_mod.SpendCeiling(
+            plan_mod.parse_ceiling("10"), "claude-sonnet-4-6", "anthropic", 4096
+        )
+        ceiling.reserve()
+        ceiling.settle(usage)
+        settled = ceiling.accounted_usd < ceiling.reserve_usd
+        if settled != settles:
+            pytest.fail(f"usage {usage}: settled={settled}, expected {settles}")
+
+    @pytest.mark.parametrize("value", ["0", "-1", "NaN", "Infinity", "two", "1e-10", "1.1e12"])
     @staticmethod
     def test_invalid_ceiling_is_a_configuration_error(capped_run, value):
         args, _ = capped_run

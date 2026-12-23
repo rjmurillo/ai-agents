@@ -19,11 +19,15 @@ first-party Anthropic transport and model. Add `--dry-run` to see the ceiling
 and the maximum reservation for one request without calling the API. The
 reservation covers the model's full input context, the response token
 limit, and any US-only inference surcharge. The runner releases unused funds when the API returns valid usage
-and keeps the reservation after a timeout or missing usage. Retries need
-their own reservation.
+and keeps the reservation after a timeout, an HTTP error, or missing usage.
+Retries need their own reservation. Because one reservation prices the full
+context window ($3.367584 for `claude-sonnet-4-6`), a ceiling below that
+figure starts no call. Size the ceiling as the spend you expect plus one
+reservation.
 
 When the next request cannot fit, the runner writes both reports with the
-completed grades and exits 3. The JSON `spend_ceiling` object records the
+completed grades. It exits 0, or 1 when a recorded call errored, as the
+longitudinal pilot does. The JSON `spend_ceiling` object records the
 amount accounted for, the planned calls, the recorded calls including errors, and the
 incomplete status. Partial reports suppress the overall comparison.
 Each invocation gets its own ceiling. Pass `--ceiling-usd` with

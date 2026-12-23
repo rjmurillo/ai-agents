@@ -147,6 +147,15 @@ _CONTEXT_LIMITS = {
 _US_INFERENCE_MULTIPLIER = Decimal("1.1")
 
 
+def _billed(value: object) -> bool:
+    """True unless a usage field is absent or all zero, as on a plain text call."""
+    if value is None or value == 0:
+        return False
+    if isinstance(value, dict):
+        return any(_billed(item) for item in value.values())
+    return True
+
+
 class SpendCeilingReport(TypedDict):
     ceiling_usd: float
     accounted_usd: float
@@ -226,7 +235,7 @@ class SpendCeiling:
         if (
             0 <= tokens_in <= self.input_limit
             and 0 <= tokens_out <= self.output_limit
-            and not any(usage.get(field) for field in unexpected_usage)
+            and not any(_billed(usage.get(field)) for field in unexpected_usage)
         ):
             multiplier = (
                 Decimal(1) if usage.get("inference_geo") == "global" else self.geo_multiplier
