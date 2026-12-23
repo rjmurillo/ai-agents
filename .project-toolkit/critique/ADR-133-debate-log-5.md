@@ -78,6 +78,7 @@ Each seat found every change of round 1 applied as this log says, and each reaso
 - "Holds counts and no gate name" was loose (architect P2-8). The amendment now says that the record holds two counts and an empty list for each run.
 - The ledger row on the two skip reasons claimed more than its command shows (critic N2, architect P2-7). Its claim now says what `skip_reason` returns, and one new row checks that the hook sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN` and passes no `--quick`.
 - Four sentences of this log were inexact (architect P2-4, P2-5 and P2-6, critic N6, and the critic's count of the new rows): the cite of architect P2-4 for two changes, the brief of round 2, the 33 warm entries, and "Five new ledger rows". Each is reworded above.
+- The Claims ledger gate of the ledger named "the 31 rows, the 7 new rows". With the two new rows of this round it names "the 31 rows and the 9 rows after them", and the ledger has a paragraph on those 9 rows.
 - The ledger holds 139 rows on 2026-12-23. On that day, on top of `0ff999d171` (2026-12-23 UTC), 131 of them gave their recorded result again.
 
 ### Noted, with no change
@@ -103,11 +104,12 @@ Each seat found every change of round 2 applied as this log says, and each reaso
 
 ### Changes after the votes
 
-Three sentences of this log, and no other text:
+Four changes to this log, and no other text:
 
 - The Scope said that the record changed only inside round 1 (architect P1-1). Round 2 changed it too. The sentence now names rounds 1 and 2.
 - The round 2 list said "Three sentences" before four items (architect P2-1). It now says four.
 - The Scope named the three edits of debate 4 just before its list of four points. The documentation accuracy check of the repository read that as a count of the list and failed at `df1b858fdb` (2026-12-23 UTC). The count of the four points now stands before the list. No seat read this change.
+- The round 2 list left out two edits that round made to the ledger: the wording of its Claims ledger gate and the paragraph on the 9 rows. A review of the branch at `88aa4c3078` (2026-12-23 UTC) found the gap. The list now holds a bullet for them. No seat read this change.
 
 The record, the ledger and the metrics files are as the seats of round 3 read them.
 
