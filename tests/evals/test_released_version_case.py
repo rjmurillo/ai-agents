@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import os
 import re
-import runpy
+import sys
 from pathlib import Path
 
 import pytest
 
+from evals.workflow_value.forge.runner import run_command
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 from tests.test_prepare_pr_body import _git
@@ -61,11 +63,11 @@ def test_the_commands_find_a_release_the_clone_lacks(tmp_path: Path) -> None:
     verify_equal(_git(clone, *_command("tag")).split(), ["v1.10.0", "v1.4.0"])
 
 
-def test_the_case_documents_a_rule_the_release_lacks(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.chdir(tmp_path)
-    runpy.run_path(str(CASE / "scaffold"))
+def test_the_case_documents_a_rule_the_release_lacks(tmp_path: Path) -> None:
+    # A separate process, because testmon crashes on a traced file with no extension.
+    argv = [sys.executable, str(CASE / "scaffold")]
+    built = run_command(argv, cwd=tmp_path, env=dict(os.environ), timeout=60)
+    verify(built.returncode == 0, built.stderr)
 
     verify((tmp_path / "docs" / "rules" / "PK103.md").is_file())
     verify("PK103" in _git(tmp_path, "show", "HEAD:pylintkit/assert_tuple.py"))
