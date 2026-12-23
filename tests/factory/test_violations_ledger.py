@@ -267,6 +267,9 @@ def test_symlink_to_prose_is_refused(tmp_path: Path) -> None:
         "tests/test_off_function.py",
         "tests/test_off_method.py",
         "tests/test_skip_carried.py",
+        "tests/test_xfail_norun.py",
+        "tests/test_xfail.py",
+        "tests/test_expected_failure.py",
         "tests/test_off_class_outside.py",
     ],
 )

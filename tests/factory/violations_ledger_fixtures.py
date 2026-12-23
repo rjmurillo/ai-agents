@@ -124,6 +124,17 @@ FILES: dict[str, str] = {
     "tests/test_off_class_outside.py": (
         "class TestGate:\n    def test_v001(self):\n        pass\n\n\nTestGate.__test__ = False\n"
     ),
+    "tests/test_xfail_norun.py": (
+        "import pytest\n\n\n@pytest.mark.xfail(run=False, reason='off')\ndef test_v001():\n"
+        "    pass\n"
+    ),
+    "tests/test_xfail.py": (
+        "import pytest\n\npytestmark = pytest.mark.xfail\n\n\ndef test_v001():\n    assert False\n"
+    ),
+    "tests/test_expected_failure.py": (
+        "import unittest\n\n\nclass Gate(unittest.TestCase):\n    @unittest.expectedFailure\n"
+        "    def test_v001(self):\n        self.fail()\n"
+    ),
     "tests/test_skipif.py": (
         "import sys\n\nimport pytest\n\n\n@pytest.mark.skipif(sys.platform == 'x', reason='y')\n"
         "def test_v001():\n    pass\n"

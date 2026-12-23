@@ -9,8 +9,9 @@ review: a skip called at import time, conftest hooks, marks and decorators
 such as ``fixture`` imported under another name, ``pytestmark`` and test
 methods inherited from a base class, the unittest ``runTest`` fallback,
 bases defined outside the module, ``__test__`` set from a name, set on a
-base from outside its body, or looked up through a diamond of bases, and a
-``parametrize`` whose cases are all empty.
+base from outside its body, or looked up through a diamond of bases, a
+``parametrize`` whose cases are all empty, and an ``xfail`` with a condition,
+which the check refuses even when the condition is false.
 """
 
 from __future__ import annotations
@@ -25,6 +26,9 @@ TEST_CLASS = "Test*"
 # pytest does not collect a test class that defines either of these.
 CLASS_BLOCKERS = frozenset({"__init__", "__new__"})
 UNITTEST_BASES = frozenset({"TestCase", "IsolatedAsyncioTestCase"})
+# Marks under which a passing run proves nothing: the test never runs, or a
+# failure counts as expected.
+NO_PROOF_MARKS = frozenset({"skip", "xfail", "expectedFailure"})
 
 
 def ties_test(vid: str, source: str) -> bool:
@@ -40,10 +44,11 @@ def ties_test(vid: str, source: str) -> bool:
         ``test_*`` method and no ``__init__`` or ``__new__``, or a ``unittest``
         ``TestCase`` subclass with a ``test`` method, none switched off by
         ``__test__`` on the test, here, or on a base in the module, or skipped by
-        an unconditional ``pytest.mark.skip``) and a string literal or an
-        identifier holds the ID, in any case, with no letter or digit before it
-        and no digit after it. Comments and string statements, docstrings
-        included, do not count, and source that does not parse ties nothing.
+        an unconditional ``skip``, or marked ``xfail`` or ``expectedFailure``)
+        and a string literal or an identifier holds the ID, in any case, with
+        no letter or digit before it and no digit after it. Comments and
+        string statements, docstrings included, do not count, and source that
+        does not parse ties nothing.
     """
     try:
         tree = ast.parse(source)
@@ -160,8 +165,8 @@ def _last_name(expr: ast.expr) -> str:
 
 
 def _skipped(marks: list[ast.expr]) -> bool:
-    # An unconditional skip mark: the test never runs. skipif stays a guard.
-    return any(_last_name(mark) == "skip" for mark in marks)
+    # An unconditional skip or an expected failure. skipif stays a guard.
+    return any(_last_name(mark) in NO_PROOF_MARKS for mark in marks)
 
 
 def _marks(body: list[ast.stmt]) -> list[ast.expr]:
