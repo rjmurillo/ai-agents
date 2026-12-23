@@ -9,6 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal
+
 from .shipped_assess import assert_shipped_scanner_counts
 from .test_assess import _commit, _init_repo, _mod, _regression_argv, _run_git
 
@@ -337,12 +339,18 @@ _SPLIT_SIGNATURE = (
     "    public void M(long a,\n#endif\n        int b) { }\n}\n"
 )
 
+# A dangling method header. No release of the grammar parses it, so the
+# grammar-message path keeps a real input after a grammar upgrade.
+_UNPARSEABLE = "using System;\nclass A {\n    public void M(int a,\n}\n"
 
-def test_valid_csharp_the_grammar_cannot_parse_fails_with_a_grammar_message(
+
+def test_a_signature_split_across_if_else_parses_with_the_pinned_grammar(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A method signature split across #if/#else is valid C# that the pinned grammar
-    rejects. The scan stays fail closed, and the message names the grammar, not the source."""
+    """tree-sitter-c-sharp 0.23.5 rejected this valid C#; 0.25.0 parses it.
+
+    A grammar downgrade that loses this support fails here first.
+    """
     monkeypatch.chdir(tmp_path)
     target = tmp_path / "Split.cs"
     target.write_text(_SPLIT_SIGNATURE, encoding="utf-8")
@@ -350,8 +358,23 @@ def test_valid_csharp_the_grammar_cannot_parse_fails_with_a_grammar_message(
     result = _mod.main(["--target", str(target), "--format", "json"])
     output = capsys.readouterr()
 
+    expect_equal(result, 0)
+    expect(not output.err, f"the pinned grammar rejected valid C#: {output.err}")
+
+
+def test_a_file_the_grammar_cannot_parse_fails_with_a_grammar_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The scan stays fail closed, and the message names the grammar, not the source."""
+    monkeypatch.chdir(tmp_path)
+    target = tmp_path / "Split.cs"
+    target.write_text(_UNPARSEABLE, encoding="utf-8")
+
+    result = _mod.main(["--target", str(target), "--format", "json"])
+    output = capsys.readouterr()
+
     assert result == 1
-    assert "tree-sitter-c-sharp==0.23.5" in output.err
+    assert "tree-sitter-c-sharp==0.25.0" in output.err
     assert "could not parse" in output.err
     assert "valid C# that the grammar does not support" in output.err
     assert target.name in output.err
