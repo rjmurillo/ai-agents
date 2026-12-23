@@ -114,6 +114,9 @@ _GIT_SETUP: dict[str, list[tuple[str, ...]]] = {
     # A local diff without rename detection lists old.py; CI does not.
     "rename-old-name": [("config", "diff.renames", "false")],
     "no-remote": [("remote", "remove", "origin")],
+    "other-remote": [("remote", "set-url", "origin", "https://github.com/other/repo.git")],
+    # An ssh config alias for github.com still names the PR repository.
+    "alias-remote": [("remote", "set-url", "origin", "git@work-gh:testowner/testrepo.git")],
 }
 _EXTRA_ARGS = {"stale-body": ["--expected-hash", "0" * 64], "dry-run": ["--dry-run"]}
 
@@ -179,7 +182,9 @@ def _check_outcome(scenario: Case, status: int, patched_bodies: list[str], outpu
         Case("rename-old-name", "## Changes\n- `old.py`\n", 1, "old.py"),
         Case("moved-during-check", _VALID_BODY, 1, "changed during"),
         Case("no-checkout", "## Changes\n- `absent.py`\n", 2, "checkout"),
-        Case("no-remote", "## Changes\n- `absent.py`\n", 2, "base remote"),
+        Case("no-remote", "## Changes\n- `absent.py`\n", 2, "fetch origin/release"),
+        Case("other-remote", "## Changes\n- `absent.py`\n", 2, "base remote"),
+        Case("alias-remote", _VALID_BODY, 0, ""),
     ],
     ids=attrgetter("name"),
 )
@@ -242,3 +247,24 @@ def _check_cannot_run(result: tuple[int, str]) -> None:
     """Check an exit 2 result that names the failed git lookup."""
     require_equal(result[0], 2)
     require("ls-tree failed" in result[1], str(result))
+
+
+def test_edit_adapter_prints_paths_outside_the_code_page():
+    """A Windows code page stdout still prints a non-ASCII warning path; the check passes."""
+    checks = import_skill_script(
+        ".claude/skills/ship/scripts/ship_pr_checks.py", "_edit_pr_body_checks"
+    )
+    path = "src/\u65e5\u672c.py"
+    done = checks.common.run(
+        [sys.executable, "-c", checks.EDIT_VALIDATOR, "scripts/validation/pr_description.py"],
+        cwd=PROJECT_ROOT,
+        stdin_text=json.dumps(("Body", {}, [{"filename": path}])),
+        env={"PYTHONIOENCODING": "cp1252"},
+    )
+    _check_printed_warning(done, path)
+
+
+def _check_printed_warning(done: Completed, path: str) -> None:
+    """Check a passing run whose output names ``path``."""
+    require(done.returncode == 0, done.stderr)
+    require(path in done.stdout, done.stdout)

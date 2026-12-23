@@ -62,12 +62,14 @@ BASE_CLOSURE_DIRS = ("scripts/github_core",)
 VALIDATOR_TIMEOUT_SECONDS = 300
 # Run the base validator's file checks with the REST paths CI uses. The
 # validator's CLI takes no file list, so call its functions. A base without
-# these five names fails the run, and edit_pr_body.py exits 2.
-_EDIT_VALIDATOR = """\
+# these five names fails the run, and edit_pr_body.py exits 2. A Windows pipe
+# defaults to the code page, so the adapter prints UTF-8 as the parent reads it.
+EDIT_VALIDATOR = """\
 import json
 import runpy
 import sys
 
+sys.stdout.reconfigure(encoding='utf-8')
 validator = runpy.run_path(sys.argv[1])
 body, pull, files = json.load(sys.stdin)
 paths = validator['_complete_truncated_files'](pull, [{'path': f['filename']} for f in files])
@@ -237,7 +239,7 @@ def _check_paths_at_ref(
         if edit_input is None:
             argv += [validator, "--body-file", str(source), "--base", ref]
         else:
-            argv += ["-c", _EDIT_VALIDATOR, validator]
+            argv += ["-c", EDIT_VALIDATOR, validator]
         done = common.run(argv, cwd=root, timeout=VALIDATOR_TIMEOUT_SECONDS, stdin_text=edit_input)
     if done.returncode == 0:
         result.add("CHECK", "paths=PASS")
@@ -280,7 +282,7 @@ def validate_edit_paths(
     if not (root and target):
         return 2, "Cannot run PR description validator without the PR repository checkout"
 
-    remote = repo_mod.remote_for(root, target)
+    remote, _ = repo_mod.base_remote(root, pr, url)
     base = payload.get("base") or {}
     base_ref, base_sha = base.get("ref") or "", base.get("sha") or ""
     if remote is None or not common.safe_ref(base_ref):
