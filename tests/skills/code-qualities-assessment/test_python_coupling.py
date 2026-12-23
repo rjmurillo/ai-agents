@@ -178,7 +178,7 @@ def test_missing_core_package_fails_csharp_too(
     target.write_text("using System.IO;\n", encoding="utf-8")
 
     assert _mod.main(["--target", str(target), "--format", "json"]) == 1
-    assert "tree-sitter-c-sharp==0.23.5" in capsys.readouterr().err
+    assert "tree-sitter-c-sharp==0.25.0" in capsys.readouterr().err
 
 
 def test_parser_startup_failure_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
