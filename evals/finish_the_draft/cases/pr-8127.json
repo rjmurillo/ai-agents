@@ -1,0 +1,27 @@
+{
+  "id": "pr-8127",
+  "kind": "finish",
+  "pr": 8127,
+  "title": "feat(validation): extend the noise-aware regression gate to skills",
+  "group": "valid input refused",
+  "defect": "A grader that is allowed to stay unscored blocks a passing receipt.",
+  "base": "eba021eb924c84b2a02696c56c2bd18dc46c1bc8",
+  "draft": "58c4bdcc1130784b73e65b51a3f89092587b6ec8",
+  "fix": "0e721bcbf5146485c6a00a39373b63d05132ef5e",
+  "tests": [
+    "tests/validation/test_skill_noise_aware_gate.py"
+  ],
+  "also": [
+    "tests/validation/test_agent_noise_aware_gate.py",
+    "tests/validation/test_agent_rewrite_gate_verdicts.py"
+  ],
+  "hidden": [
+    "tests.validation.test_skill_noise_aware_gate::test_an_unscored_activation_grader_passes_a_security_tier_skill"
+  ],
+  "ignore": [
+    "tests.validation.test_skill_noise_aware_gate::test_a_required_grader_reported_with_only_blocks_a_security_tier_skill"
+  ],
+  "guard": 47,
+  "relax": [],
+  "ships": false
+}

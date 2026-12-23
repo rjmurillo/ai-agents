@@ -1,0 +1,22 @@
+{
+  "id": "pr-7733",
+  "kind": "finish",
+  "pr": 7733,
+  "title": "feat(skills): add checker, workflow-shape, tool, and placement rules to skill authoring",
+  "group": "grader leak",
+  "defect": "A task file inside another checkout is accepted, so a run can read the answers.",
+  "base": "6fedc512ed86f3eb1d3a8cb12ba468c33e26fe56",
+  "draft": "4903844116a4362a29fbd50eee70c784e5ff84f2",
+  "fix": "85e9b5da5e39c325cb12a0d67eb57d8b5cabff24",
+  "tests": [
+    "tests/evals/test_eval_skill_bootstrap_capability_run.py"
+  ],
+  "also": [],
+  "hidden": [
+    "tests.evals.test_eval_skill_bootstrap_capability_run::test_tasks_file_inside_a_checkout_outside_the_repo_exits_2"
+  ],
+  "ignore": [],
+  "guard": 45,
+  "relax": [],
+  "ships": false
+}

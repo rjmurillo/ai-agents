@@ -1,0 +1,20 @@
+{
+  "id": "pr-8003",
+  "kind": "control",
+  "pr": 8003,
+  "title": "fix(validation): classify a semgrep-core signal crash as infrastructure and drop a dead helper",
+  "group": "control",
+  "defect": "None. This pull request merged with no later change.",
+  "base": "8ccc4a30f82315e50c844ea8abc80e7a980c53b1",
+  "draft": "5c01cc6f5e6e5adb9d17ac7371744b8dfdcd2d30",
+  "fix": "5c01cc6f5e6e5adb9d17ac7371744b8dfdcd2d30",
+  "tests": [
+    "tests/validation/test_pre_push_headroom_wiring.py"
+  ],
+  "also": [],
+  "hidden": [],
+  "ignore": [],
+  "guard": 26,
+  "relax": [],
+  "ships": false
+}

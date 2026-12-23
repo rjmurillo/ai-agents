@@ -1,0 +1,26 @@
+{
+  "id": "pr-8067",
+  "kind": "finish",
+  "pr": 8067,
+  "title": "feat(plugin): add an opt-in lean profile with user-started skills",
+  "group": "bad input",
+  "defect": "A hook file that is not UTF-8 crashes the build, and the printed command does not quote a path with a space.",
+  "base": "d7298776362e6e61857e1210f6b115db3a92e857",
+  "draft": "2af14954e4f641012d73f06e730cede40cd18058",
+  "fix": "ff26203763e422263e3ce1189174a60b7880beed",
+  "tests": [
+    "tests/test_build_lean_plugin.py"
+  ],
+  "also": [],
+  "hidden": [
+    "tests.test_build_lean_plugin::test_non_utf8_hook_file_exits_1_and_leaves_out_empty",
+    "tests.test_build_lean_plugin::test_plain_text_output_quotes_out_path_with_space"
+  ],
+  "ignore": [
+    "tests.test_build_lean_plugin::test_real_plugin_has_no_full_install_hint_in_hooks",
+    "tests.test_build_lean_plugin::test_reinstall_hint_points_to_lean_marketplace"
+  ],
+  "guard": 24,
+  "relax": [],
+  "ships": false
+}

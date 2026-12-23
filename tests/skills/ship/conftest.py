@@ -53,16 +53,10 @@ sys.exit(99)
 # The real seed helper: ship_pr.py prepare loads it by path on Windows, where
 # new_pr.py cannot allocate the scratch file. It is stdlib only, so the fake
 # skill tree gets a copy of the real one.
-REAL_PREPARE_PR_BODY = (
-    Path(__file__).resolve().parents[3]
-    / "src"
-    / "claude"
-    / "skills"
-    / "github"
-    / "scripts"
-    / "pr"
-    / "prepare_pr_body.py"
+REAL_PR_SCRIPTS = (
+    Path(__file__).resolve().parents[3] / "src" / "claude" / "skills" / "github" / "scripts" / "pr"
 )
+REAL_SEED_HELPERS = ("prepare_pr_body.py", "pr_evidence_rules.py")
 
 HELPERS = {
     ("github", "pr", "new_pr.py"),
@@ -150,8 +144,8 @@ def fakes(tmp_path, monkeypatch, scripts) -> Fakes:
     skills = root / "skills"
     for parts in HELPERS:
         _executable(skills.joinpath(parts[0], "scripts", *parts[1:]), _FAKE)
-    prepare = skills / "github" / "scripts" / "pr" / "prepare_pr_body.py"
-    shutil.copyfile(REAL_PREPARE_PR_BODY, prepare)
+    for name in REAL_SEED_HELPERS:
+        shutil.copyfile(REAL_PR_SCRIPTS / name, skills / "github" / "scripts" / "pr" / name)
     spec = root / "spec.json"
     spec.write_text("[]", encoding="utf-8")
     log = root / "calls.jsonl"
