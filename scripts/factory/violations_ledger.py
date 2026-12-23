@@ -31,6 +31,9 @@ from jsonschema.exceptions import SchemaError
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 from scripts.hook_utilities.frontmatter_block import decode_frontmatter_yaml
 from scripts.validation.md_anchors import anchors_in
 
