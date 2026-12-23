@@ -34,6 +34,7 @@ import pytest
 from scripts.validation import pre_pr_pool_stop
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
+from tests.validation.pre_pr_pool_helpers import POOL_STARTS
 from tests.validation.pre_pr_pool_helpers import is_alive as _is_alive
 from tests.validation.pre_pr_pool_helpers import wait_until as _wait_until
 
@@ -41,6 +42,8 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+#: The caller is a fresh interpreter, and it opens a real pool there.
+_WORKERS = pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
 _SOONER_THAN_THE_HARD_EXIT = pre_pr_pool_stop.STOP_GRACE_SECONDS - 2
 
 # A caller that starts two gates that never return, then waits to be killed.
@@ -127,10 +130,7 @@ def _caller(gate: int, pid_dir: Path, *extra: str) -> Generator[int, None, None]
         expect(_wait_until(lambda: _reaped(pid), 10), f"Caller {pid} survived cleanup")
 
 
-@pytest.mark.skipif(
-    os.name != "posix",
-    reason="requires POSIX process groups",
-)
+@_WORKERS
 class TestWorkersEndWithTheCaller:
     """A killed hook must leave no worker behind.
 
@@ -216,7 +216,7 @@ class TestWorkersEndWithTheCaller:
                     os.kill(child, signal.SIGKILL)
 
 
-@pytest.mark.skipif(os.name != "posix", reason="requires POSIX process groups")
+@_WORKERS
 @pytest.mark.parametrize("mask", ["blocked", "unblocked"])
 def test_deadline_ends_the_interpreter_despite_the_parent_mask(tmp_path: Path, mask: str) -> None:
     with _caller(gates.WAITS_TO_BE_KILLED, tmp_path, mask) as caller:
