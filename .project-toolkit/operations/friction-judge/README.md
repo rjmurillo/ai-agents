@@ -123,11 +123,11 @@ only those rows, report them for retry, and rerun `ingest` with the valid rows.
 the exact body marker, friction label, and a milestone. A closed match also needs
 the current judge, a recognized ledger archive author, or the repository owner.
 On a lookup failure, the filer can finish other findings.
-Retry `file` in the same directory before `record`. If new corroboration arrives
-after filing, update the existing issue's evidence and measured cost before filing
-again. Keep per-attempt findings distinct from sweep-level fixes such as #8278.
-Verify the filing and milestone in the open friction queue, and include its link
-and measured cost in the cycle receipt.
+Retry `file` in the same directory before `record`. For a permanently unreadable
+issue, preserve pending rows and replay in a fresh directory. Update the existing
+issue's evidence and cost when corroboration arrives after filing. Keep findings
+distinct from sweep-level fixes such as #8278. Verify the filing and milestone in
+the open friction queue and include its link and measured cost in the cycle receipt.
 
 ## Issue format
 

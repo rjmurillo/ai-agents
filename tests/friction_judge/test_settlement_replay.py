@@ -10,7 +10,7 @@ import pytest
 
 from scripts.friction_judge import __main__ as judge
 from scripts.friction_judge import cycle, ledger, settlements
-from scripts.friction_judge.findings import issue_body, read_findings, write_findings
+from scripts.friction_judge.findings import MAX_IDS, issue_body, read_findings, write_findings
 from scripts.friction_judge.github_io import GitHubError
 from tests.friction_judge.conftest import make_finding
 from tests.friction_judge.fake_github import (
@@ -99,6 +99,8 @@ class SettlementGitHub(FakeGitHub):
     def issue_context(self, number: int) -> ScriptData:
         issue = self.issues[number]
         return {
+            "state": self.issue_state(number),
+            "author": issue.get("author", "rjmurillo"),
             "body": issue["body"],
             "labels": issue["labels"],
             "milestone": self.milestones.get(number, "Future"),
@@ -126,8 +128,8 @@ def replay(run_dir: Path, monkeypatch: pytest.MonkeyPatch):
         (run_dir / "settlement-reviews.json").write_text(json.dumps(records), encoding="utf-8")
         return judge.main(["ingest", "--run-dir", str(run_dir), "--verdicts", str(verdicts)])
 
-    def file() -> int:
-        return judge.main(["file", "--run-dir", str(run_dir)])
+    def file(*options: str) -> int:
+        return judge.main(["file", "--run-dir", str(run_dir), *options])
 
     return github, ingest, file
 
@@ -220,6 +222,64 @@ def test_corroborating_receipts_share_one_cost_and_issue(replay) -> None:
     for text in (THREAD, RECEIPT, corroboration, other_item, "1 iteration_cycles_events"):
         expect(text in issue["body"], f"filed issue lacks {text}")
     expect_equal(issue["body"].count(OUTSTANDING), 1)
+
+
+def test_corroborating_receipts_over_the_id_limit_remain_in_the_issue(
+    replay, run_dir: Path
+) -> None:
+    github, ingest, file = replay
+    receipts = [
+        f"https://github.com/rjmurillo/ai-agents/issues/{number}" for number in range(MAX_IDS)
+    ]
+    expect_equal(ingest([{**EVENT, "receipt": receipt} for receipt in receipts]), 0)
+    expect_equal(file(), 0)
+    [issue] = github.created
+    expect(all(f"`{receipt}`" in issue["body"] for receipt in receipts), "issue lost a receipt")
+    [finding] = read_findings(run_dir / "findings.json")[0]
+    expect_equal(len(finding.ids), MAX_IDS)
+
+
+def test_closed_explicit_duplicate_requires_a_trusted_author(replay, run_dir: Path) -> None:
+    github, ingest, file = replay
+    expect_equal(ingest([EVENT]), 0)
+    expect_equal(file(), 0)
+    [issue] = github.created
+    [finding] = read_findings(run_dir / "findings.json")[0]
+    number = issue["number"]
+    github.issues[number]["author"] = "untrusted"
+    (run_dir / "filing.json").rename(run_dir / "existing-filing.json")
+    duplicate = f"{finding.key}={number}"
+    expect_equal(file("--duplicate", duplicate), 0)
+    github.closed.add(number)
+    expect_equal(file("--duplicate", duplicate), 1)
+    github.issues[number]["author"] = "rjmurillo"
+    expect_equal(file("--duplicate", duplicate), 0)
+    expect_equal(len(github.created), 1)
+
+
+def test_explicit_settlement_duplicate_overrides_a_stale_open_match(replay, run_dir: Path) -> None:
+    github, ingest, file = replay
+    expect_equal(ingest([EVENT]), 0)
+    expect_equal(file(), 0)
+    [issue] = github.created
+    [finding] = read_findings(run_dir / "findings.json")[0]
+    stale = github.issues[issue["number"]]
+    replacement = issue["number"] + 1
+    github.issues[replacement] = stale.copy()
+    stale["body"] = stale["body"].replace(OUTSTANDING, "An unrelated item.")
+    (run_dir / "filing.json").rename(run_dir / "stale-filing.json")
+    expect_equal(file("--duplicate", f"{finding.key}={replacement}"), 0)
+    expect_equal(len(github.created), 1)
+
+
+def test_filing_retry_accepts_crlf_issue_bodies(replay) -> None:
+    github, ingest, file = replay
+    expect_equal(ingest([EVENT]), 0)
+    expect_equal(file(), 0)
+    [issue] = github.created
+    github.issues[issue["number"]]["body"] = issue["body"].replace("\n", "\r\n")
+    expect_equal(file(), 0)
+    expect_equal(len(github.created), 1)
 
 
 def test_recovered_review_files_with_its_original_receipt(replay) -> None:

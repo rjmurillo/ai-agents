@@ -135,6 +135,7 @@ class ScriptData(TypedDict, total=False):
     number: int
     body: str
     state: str
+    author: str
     labels: list[str]
     milestone: str | None
     issues: list[IssueRow]

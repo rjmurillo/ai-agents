@@ -150,8 +150,10 @@ def _merge_receipt(previous: Finding, current: Finding) -> None:
         message = f"conflicting measured costs for attempt {current.key}"
         raise ReviewError(message)
     previous.last_seen = max(previous.last_seen, current.last_seen, key=_timestamp)
-    previous.ids = list(dict.fromkeys([*previous.ids, *current.ids]))[:MAX_IDS]
-    previous.evidence = list(dict.fromkeys([*previous.evidence, *current.evidence]))
+    references = list(dict.fromkeys([*previous.ids, *current.ids]))
+    previous.ids = references[:MAX_IDS]
+    overflow = [f"Corroborating receipt: `{ref}`" for ref in references[MAX_IDS:]]
+    previous.evidence = list(dict.fromkeys([*previous.evidence, *current.evidence, *overflow]))
 
 
 def _findings(path: Path, meta: ScanMeta) -> list[Finding]:
@@ -204,6 +206,7 @@ def has_filed_evidence(finding: Finding, body: str) -> bool:
     Returns:
         Whether the issue records the current links, items, and rework count.
     """
+    body = body.replace("\r\n", "\n")
     _, _, evidence = body.partition("\n## Evidence\n")
     evidence = evidence.split("\n## ", 1)[0]
     _, _, cost = body.partition("\n## Measured cost\n")

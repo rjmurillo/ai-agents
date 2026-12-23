@@ -177,9 +177,14 @@ class Filer:
         # recorded in the plan instead, and one an earlier pass filed is skipped.
         if number := self.plan["filed"].get(finding.key):
             if finding.source == settlements.SOURCE:
-                self._verify_filed_evidence(finding, number)
+                self._verify_filed_evidence(finding, number, author)
             return False
-        known = next((s[finding.key] for s in known_keys if finding.key in s), None)
+        explicit = (
+            self.options["duplicates"].get(finding.key)
+            if finding.source == settlements.SOURCE
+            else None
+        )
+        known = explicit or next((s[finding.key] for s in known_keys if finding.key in s), None)
         try:
             known = known or self._closed_settlement(finding, author)
         except GitHubError as exc:
@@ -187,18 +192,25 @@ class Filer:
             return False
         if known is not None:
             if finding.source == settlements.SOURCE:
-                self._verify_filed_evidence(finding, known)
+                self._verify_filed_evidence(finding, known, author)
             self.plan["duplicates"][finding.key] = known
             return False
         return not self._held(finding)
 
-    def _verify_filed_evidence(self, finding: Finding, number: int) -> None:
+    def _verify_filed_evidence(self, finding: Finding, number: int, author: str) -> None:
         try:
             issue = self.gh.issue_context(number)
+            trusted = issue.get("state") != "CLOSED" or self._trusted_filer(
+                issue.get("author", ""), author
+            )
         except GitHubError as exc:
             self.lookup_errors.append(exc)
             return
-        if not self._matches_settlement(issue, key_marker(finding.key)):
+        if not trusted:
+            self.evidence_errors.append(
+                f"closed settlement issue #{number} has an untrusted author"
+            )
+        elif not self._matches_settlement(issue, key_marker(finding.key)):
             self.evidence_errors.append(
                 f"restore the settlement key, label, and milestone on #{number}"
             )
