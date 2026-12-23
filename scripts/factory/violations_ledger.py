@@ -205,12 +205,17 @@ def _without_comments(markdown: str) -> str:
     A comment block runs to its closing marker or to the end of the file, and
     a marker inside a code fence is text, not a comment.
     """
-    lines = markdown.splitlines(keepends=True)
+    # Split the way markdown-it numbers lines, so token maps line up.
+    lines = re.sub(r"\r\n?", "\n", markdown).split("\n")
     for token in MarkdownIt("commonmark").parse(markdown):
-        if token.type == "html_block" and token.map and token.content.startswith("<!--"):
+        if (
+            token.type == "html_block"
+            and token.map
+            and token.content.lstrip(" ").startswith("<!--")
+        ):
             start, end = token.map
-            lines[start:end] = ["\n"] * (end - start)
-    return "".join(lines)
+            lines[start:end] = [""] * (end - start)
+    return "\n".join(lines)
 
 
 def _contained(repo_root: Path, path: str) -> str | None:

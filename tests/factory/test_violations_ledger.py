@@ -50,6 +50,10 @@ FILES = {
         "        pass\n"
     ),
     "tests/test_dev.py": "def test_x():\n    assert 'DEV001'\n",
+    "tests/test_new_class.py": (
+        "class TestGate:\n    def __new__(cls):\n        pass\n\n    def test_v001(self):\n"
+        "        pass\n"
+    ),
     "tests/test_.py": "def test_x():\n    assert 'V001'\n",
     "tests/test_gate.ps1": "$id = 'V001'\n",
     "tests/helper.py": "RULE = 'V001'\n",
@@ -265,6 +269,7 @@ def test_symlink_to_prose_is_refused(tmp_path: Path) -> None:
         "tests/test_plain_class.py",
         "tests/test_init_class.py",
         "tests/test_dev.py",
+        "tests/test_new_class.py",
     ],
 )
 def test_test_must_define_a_test_and_name_the_violation_in_code(tmp_path: Path, path: str) -> None:
@@ -278,6 +283,10 @@ def test_test_must_define_a_test_and_name_the_violation_in_code(tmp_path: Path, 
     [
         ("<!--\n## Lights-out escalation\n-->\n", False),
         ("<!--\n## Lights-out escalation\n", False),
+        ("  <!--\n## Lights-out escalation\n-->\n", False),
+        ("  <!--\n## Lights-out escalation\n", False),
+        ("Intro\x0cmore\n## Lights-out escalation\n<!-- c -->\n", True),
+        ("Intro\r\n\r\n<!-- c -->\r\n## Lights-out escalation\r\n", True),
         ("```\n<!--\n```\n\n## Lights-out escalation\n\n```\n-->\n```\n", True),
         ("Text\n\n<!-- note -->\n## Lights-out escalation\n", True),
     ],
