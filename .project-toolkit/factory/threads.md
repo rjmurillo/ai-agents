@@ -59,6 +59,8 @@ hard-block proof, and quota outage handling.
   and route qualifying reports through June.
 - Never surface attestation asks, keyring unlocks, or reversible config
   decisions. Decide reversible choices in the thread and record them.
+- Apply `blocked:human` only under the [label rule](protocol.md#the-blockedhuman-label)
+  (Richard, 2026-12-23). A check disposition never qualifies.
 
 ### Native dependency facilities (Richard, 2026-12-17)
 

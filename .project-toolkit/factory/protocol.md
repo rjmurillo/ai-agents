@@ -43,8 +43,11 @@ The charter and runner bindings govern which actions a cycle may take.
 
 ## Lights-out escalation
 
-Route unsettled choices to June. A thread is blocked on Richard only when it
-has no remaining self-unblock or the decision is irreversible. Apply the hard
+Route unsettled choices to June. A thread is blocked on Richard only when its
+next step is one only Richard can perform, such as using a credential only he
+holds, making a payment, or taking a physical action, or when the decision is
+irreversible. A check disposition, a design choice, a review call, or any
+judgment an agent or June can make never blocks on Richard. Apply the hard
 block standard below in the same report and route qualifying escalations through
 June. Decide reversible choices within the checked-in policy.
 
@@ -59,9 +62,29 @@ Name the exact action and include proof of irreversibility or impossibility in
 the report that declares the hard block. For impossibility, cite the dependency
 or enforced constraint and show which self-unblock paths were attempted or ruled
 out. For irreversibility, cite the consequence and why no rollback exists.
-Reset exhaustion, reviewer findings, failing checks, process states, and
-artifacts that still need to be created remain work to resolve. A hard block
-requires separate proof that meets this test.
+Reset exhaustion, reviewer findings, failing checks, check dispositions,
+process states, and artifacts that still need to be created remain work to
+resolve. A hard block requires separate proof that meets this test.
+
+## The blocked:human label
+
+Richard ruled on 2026-12-23, after issue 7840 sat silently skipped behind this
+label: very few things hard block, and a real hard block reaches him promptly.
+
+1. Reserve `blocked:human` for a genuine hard block: a step only Richard can
+   perform (a credential only he holds, a payment, a physical action) or an
+   irreversible decision. Almost nothing qualifies.
+2. Never apply it for a check disposition, a design choice, a review call, or
+   any judgment an agent or June can make. A disposition for a report-only or
+   other non-required check is an agent decision. Record it and keep working.
+3. In the same action that applies the label, post a comment on the issue that
+   names the exact step only Richard can perform and gives the hard block proof
+   above. A label without that comment is invalid. Whoever sees an invalid
+   label removes it on sight and comments with a link to this section.
+4. A valid label never sits silently. The agent that applies it reports the
+   issue, the named step, and the proof to June in the same cycle. June
+   surfaces it to Richard promptly. The dispatcher reports each labeled issue it
+   skips to June when it first sees it and daily until the label clears.
 
 ## Quota outage mode
 

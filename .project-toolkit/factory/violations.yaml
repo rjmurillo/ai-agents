@@ -110,3 +110,37 @@ violations:
       - .project-toolkit/factory/protocol.md
       - .project-toolkit/factory/dispatcher/README.md
     enforcement: []
+
+  - id: V004
+    title: A human-block label parked an agent judgment call and the dispatcher skipped it silently
+    rule: .project-toolkit/factory/protocol.md#the-blockedhuman-label
+    status: open
+    occurrences:
+      - date: "2026-12-23"
+        count: 1
+        evidence: >-
+          Issue 7840 carried blocked:human because the base merge-ready test
+          wanted a disposition for the report-only dispatch-closure check on
+          PR 8312. A check disposition is an agent decision. The dispatcher
+          skipped the issue silently until Richard removed the label by hand.
+        refs:
+          - https://github.com/rjmurillo/ai-agents/issues/7840
+          - https://github.com/rjmurillo/ai-agents/pull/8312
+    structural_fix: >-
+      Reserve blocked:human for a step only Richard can perform or an
+      irreversible decision, and never for a check disposition or other agent
+      judgment. Require the applier to name the step on the issue in the same
+      action, remove an unnamed label on sight, and make the dispatcher report
+      every valid label to June instead of skipping it silently.
+    verification: >-
+      Replay a dispatch cycle with one blocked:human issue that names no
+      Richard-only step and one that names a credential step. Verify that the
+      cycle removes the first label and treats that issue as eligible, and
+      that it reports the second issue to June with the named step.
+    prose_fix:
+      - AGENTS.md
+      - .project-toolkit/factory/protocol.md
+      - .project-toolkit/factory/dispatcher/dispatcher.md
+      - .project-toolkit/factory/dispatcher/README.md
+    enforcement:
+      - tests/factory/test_blocked_human_standard.py

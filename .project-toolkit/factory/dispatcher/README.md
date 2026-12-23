@@ -21,7 +21,7 @@ evidenced abandon. Richard ordered it on 2026-12-18.
 | Active workers | At most 6 |
 | New launches per cycle | At most 2 |
 | Queue order | Milestones in order (v0.7.0, then Future); inside a milestone `priority:P0`, `P1`, `P2`, `P3`, then unlabeled; oldest issue number first inside a tier |
-| Skips | `friction` label, `blocked:human` label, an open native blocked-by dependency, an issue owned by an active worker or another live T3 thread, an abandoned issue whose body did not change since the abandon, an issue with a verified merge in the T3 state record |
+| Skips | `friction` label, a `blocked:human` label with a valid statement under the [protocol rule](../protocol.md#the-blockedhuman-label) (reported to June when first seen and daily while it stays, never silently; an invalid label is removed and the issue is eligible), an open native blocked-by dependency, an issue owned by an active worker or another live T3 thread, an abandoned issue whose body did not change since the abandon, an issue with a verified merge in the T3 state record |
 
 Priority is the only sort key. Cost reaches the queue through the priority
 label, which the friction judge sets from measured cost.

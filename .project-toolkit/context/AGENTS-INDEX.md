@@ -1,7 +1,5 @@
 [AGENTS]
 |Memory|recall `memory-search`|change `memory` (gate)|retain `memory`|scoped t... (see: .project-toolkit/context/AGENTS-details/agents.md)
-[Maintainer review before settling]
-|Completed status is no proof. Read the full thread. State its brief; (see: .project-toolkit/context/AGENTS-details/maintainer-review-before-settling.md)
 [Routing]
 |Routing|named skill first|else `/autoplan` (ADR-078 SKILL.md table)|retro->re... (see: .project-toolkit/context/AGENTS-details/routing.md)
 [Standards]
