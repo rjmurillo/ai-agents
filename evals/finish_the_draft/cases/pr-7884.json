@@ -1,0 +1,36 @@
+{
+  "id": "pr-7884",
+  "kind": "finish",
+  "pr": 7884,
+  "title": "feat(pr-approval): add offline observe-mode policy evaluator",
+  "group": "bad input",
+  "defect": "A snapshot whose top level is not an object is accepted with exit code 0.",
+  "base": "26bcb3c0683eadeb70797d96e3e58e23f92487a5",
+  "draft": "f93419f4da41de0b604d41540e658c892dd5b1be",
+  "fix": "0c6e2eb83d94e22bed45e559fc8f095fce9f2c93",
+  "tests": [
+    "tests/pr_approval/test_cli_and_boundary.py",
+    "tests/pr_approval/test_evidence_identity.py"
+  ],
+  "also": [
+    "tests/pr_approval/test_engine.py",
+    "tests/pr_approval/test_engine_rules.py",
+    "tests/pr_approval/test_fail_closed.py",
+    "tests/pr_approval/test_parsers.py"
+  ],
+  "hidden": [
+    "tests.pr_approval.test_cli_and_boundary::test_cli_non_object_snapshot_holds_and_exits_2"
+  ],
+  "ignore": [
+    "tests.pr_approval.test_evidence_identity::test_approval_of_another_revision_keeps_the_veto"
+  ],
+  "guard": 97,
+  "relax": [
+    {
+      "file": "tests/pr_approval/test_cli_and_boundary.py",
+      "old": "    assert \"not a JSON object\" in out.err\n",
+      "new": ""
+    }
+  ],
+  "ships": false
+}

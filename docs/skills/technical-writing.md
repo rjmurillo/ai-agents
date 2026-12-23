@@ -10,6 +10,7 @@ On 2026-12-08 five skills folded into it (ADR-131): `doc-accuracy`, `api-doc-aut
 - You want an existing page audited for problems, with exact fixes and no rewrite.
 - You need to choose a style guide for a docs site that has none.
 - You want docs checked against the code, so each stale claim, sample, or path is listed with evidence.
+- You want to know whether a page describes something the latest release does not have yet.
 - You are documenting endpoints for developers, with request samples that ran.
 - You want your own draft (an ADR, retro, PR description, or session log) checked for AI-sounding phrasing.
 - Markdown code fences are broken, so a code block swallows the text after it.
@@ -56,6 +57,7 @@ Use the /technical-writing skill to scaffold a README and an ARCHITECTURE doc fo
 - The content type and the primary stylebook it chose, with the reason.
 - For a draft: the page, written in the site's conventions, with every sample run or marked `NOT RUN` with a reason.
 - For an audit: a table of findings with `file:line`, the rule broken, severity `fix` or `polish`, and the exact replacement text, plus a count per severity.
+- In a repository with versioned releases: a check of the page against the latest stable tag, with wording such as "Not in 2.3.0" where the release differs.
 - A check report where each check is `VERIFIED`, `FAILED`, `NOT RUN`, or `UNAVAILABLE`.
 - For a docs accuracy check: JSON artifacts in `<target>/.doc-accuracy` (`assessment.json`, `claims.json`, `compilability-findings.json`, `gate-result.json`, and with `--same-pr` the `same-pr-findings.json` and `same-pr-checklist.json` files). Each finding carries a file path, line number, severity (Critical, High, Medium, Low), and evidence. Proposed fixes wait for your approval.
 - For an API guide: a guide ordered by developer goal (minimum working request, expected response, common failures with remediation, then advanced options), and an evidence JSON file from `api_examples.py run`.
@@ -78,6 +80,7 @@ Its depth lives in references under [`references/`](../../src/claude/skills/tech
 | `site-profiles/aspire-dev/` | aspire.dev conventions, loaded only when the target is aspire.dev |
 | `provenance.md` | Sources, pinned revisions, changes, and license texts |
 | `doc-accuracy.md`, `diff-scoping.md` | Docs versus code check in six phases, and how `--diff-base` scopes it to a change |
+| `releases.md` | How to compare a page with the latest stable release tag |
 | `api-doc-authoring.md`, `example-verification.md`, `use-case-flow.md`, `worked-example.md` | API guides around a developer use case, with executed examples |
 | `prose-self-check.md` | Four-layer AI-vernacular check of your own prose |
 | `fix-markdown-fences.md` | Fence defect kinds, the repair, and the write guard |

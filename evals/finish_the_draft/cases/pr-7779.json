@@ -1,0 +1,22 @@
+{
+  "id": "pr-7779",
+  "kind": "finish",
+  "pr": 7779,
+  "title": "perf(skills): shorten 97 skill descriptions behind a routing eval",
+  "group": "wrong result",
+  "defect": "A float comparison fails a result that sits exactly on the three point margin.",
+  "base": "6bb21bb9263cb91572c7f9135ff7b9e700549c3c",
+  "draft": "601ebdfd851ea2812ecacf349d72fd8ed2a1c82e",
+  "fix": "1d72e1ce545b3854cc4b5eaffc0a52eac810f5c8",
+  "tests": [
+    "tests/evals/test_skill_description_routing_score.py"
+  ],
+  "also": [],
+  "hidden": [
+    "tests.evals.test_skill_description_routing_score::test_g1_is_inclusive_at_the_three_point_margin"
+  ],
+  "ignore": [],
+  "guard": 3,
+  "relax": [],
+  "ships": false
+}

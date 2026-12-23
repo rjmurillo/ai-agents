@@ -125,9 +125,9 @@ section), and clusters of three or more distinct signs (one `fix` row per line r
 
 Give each finding a Location (`file:line` or `file:start-end`), a Rule
 (reference rule or site convention), a Severity (`fix` for wrong, broken, or
-misleading, or per the checks above; `polish` for style), and a Change (exact replacement text). Verify it first: open the link
-target, read the code the sentence describes, run a safe sample. Report
-the count per severity, and say plainly when a page needs no change.
+misleading, or per the checks above; `polish` for style), and a Change (exact replacement text). First open the link,
+read the code and the [latest release](references/releases.md), run a safe sample.
+Report counts per severity, and say when a page needs no change.
 
 ## Unified Precedence
 
