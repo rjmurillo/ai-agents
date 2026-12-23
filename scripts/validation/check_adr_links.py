@@ -91,16 +91,24 @@ from pathlib import Path
 _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
+# md_anchors.py imports md_link_parse by its package name, so this module
+# does too: two names for one file make mypy stop with "Source file found
+# twice under different module names".
+_REPO_ROOT = _SCRIPT_DIR.parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
 
 # HISTORICAL_ROOTS and load_allowlist are reused, not copied, so a root added to
 # the stale-script-ref exemption list is honoured here without a second edit.
 # scripts/validation/stale_script_refs.py:14-27 defines HISTORICAL_ROOTS as a
 # tuple of path prefixes; :89-99 defines load_allowlist as a comment-stripping
 # line reader returning a set of normalized strings.
+from stale_script_refs import HISTORICAL_ROOTS, load_allowlist  # noqa: E402
+
 # The pure markdown-parsing helpers live in md_link_parse.py and are re-exported
 # here under their original names so callers and tests that reach them through
 # this module keep working (check_md_links.py imports them from the source).
-from md_link_parse import (  # noqa: E402, F401
+from scripts.validation.md_link_parse import (  # noqa: E402, F401
     EXTERNAL_SCHEME_RE,
     FENCE,
     LINK,
@@ -114,7 +122,6 @@ from md_link_parse import (  # noqa: E402, F401
     normalize_label,
     split_destination,
 )
-from stale_script_refs import HISTORICAL_ROOTS, load_allowlist  # noqa: E402
 
 DEFAULT_BASELINE = Path("scripts/validation/check_adr_links_baseline.txt")
 
