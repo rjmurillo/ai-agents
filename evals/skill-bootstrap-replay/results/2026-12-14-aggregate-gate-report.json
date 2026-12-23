@@ -1,0 +1,146 @@
+{
+  "trials_per_arm": {
+    "baseline": 77,
+    "null_control": 77,
+    "with_skill": 77
+  },
+  "mean_rate": {
+    "baseline": 0.5714,
+    "null_control": 0.5195,
+    "with_skill": 0.5714
+  },
+  "per_case": {
+    "CR02": {
+      "baseline": 0.5714285714285714,
+      "null_control": 0.42857142857142855,
+      "with_skill": 0.8571428571428571
+    },
+    "CR04": {
+      "baseline": 0.8571428571428571,
+      "null_control": 0.7142857142857143,
+      "with_skill": 0.5714285714285714
+    },
+    "CR08": {
+      "baseline": 1.0,
+      "null_control": 1.0,
+      "with_skill": 0.7142857142857143
+    },
+    "CR13": {
+      "baseline": 0.0,
+      "null_control": 0.0,
+      "with_skill": 0.5714285714285714
+    },
+    "CR16": {
+      "baseline": 0.7142857142857143,
+      "null_control": 0.7142857142857143,
+      "with_skill": 1.0
+    },
+    "CR18": {
+      "baseline": 0.0,
+      "null_control": 0.0,
+      "with_skill": 0.0
+    },
+    "CR26": {
+      "baseline": 0.5714285714285714,
+      "null_control": 0.5714285714285714,
+      "with_skill": 0.42857142857142855
+    },
+    "CR28": {
+      "baseline": 0.7142857142857143,
+      "null_control": 0.8571428571428571,
+      "with_skill": 0.7142857142857143
+    },
+    "CR29": {
+      "baseline": 0.5714285714285714,
+      "null_control": 0.0,
+      "with_skill": 0.42857142857142855
+    },
+    "CR30": {
+      "baseline": 1.0,
+      "null_control": 0.8571428571428571,
+      "with_skill": 1.0
+    },
+    "CR32": {
+      "baseline": 0.2857142857142857,
+      "null_control": 0.5714285714285714,
+      "with_skill": 0.0
+    }
+  },
+  "null_as_candidate": {
+    "verdict": "inconclusive",
+    "delta": -0.0519,
+    "floor": 0.1441,
+    "s": 0.2145,
+    "z": -0.803,
+    "stable_cases": 5,
+    "flips": [],
+    "reasons": [
+      "only 5 of 11 cases have a stable baseline"
+    ]
+  },
+  "with_skill": {
+    "verdict": "inconclusive",
+    "delta": 0.0,
+    "floor": 0.1441,
+    "s": 0.2145,
+    "z": 0.0,
+    "stable_cases": 5,
+    "flips": [],
+    "reasons": [
+      "only 5 of 11 cases have a stable baseline"
+    ]
+  },
+  "with_skill_bootstrap95": [
+    -0.1429,
+    0.1688
+  ],
+  "permutation": {
+    "accept": 0.022,
+    "inconclusive": 0.2427,
+    "no_transfer": 0.693,
+    "regression": 0.0423
+  },
+  "pooled_no_skill_rate": 0.5455,
+  "power": {
+    "0.00": {
+      "accept": 0.0208,
+      "inconclusive": 0.1723,
+      "no_transfer": 0.7555,
+      "regression": 0.0514
+    },
+    "0.10": {
+      "accept": 0.2752,
+      "inconclusive": 0.1741,
+      "no_transfer": 0.5337,
+      "regression": 0.017
+    },
+    "0.15": {
+      "accept": 0.5214,
+      "inconclusive": 0.171,
+      "no_transfer": 0.2977,
+      "regression": 0.0099
+    },
+    "0.20": {
+      "accept": 0.696,
+      "inconclusive": 0.1722,
+      "no_transfer": 0.1246,
+      "regression": 0.0072
+    }
+  },
+  "drift": {
+    "baseline": {
+      "trials_0_1": 0.5909,
+      "trials_2_6": 0.5636
+    },
+    "null_control": {
+      "trials_0_1": 0.4091,
+      "trials_2_6": 0.5636
+    },
+    "with_skill": {
+      "trials_0_1": 0.5455,
+      "trials_2_6": 0.5818
+    }
+  },
+  "seed": 7,
+  "iterations": 10000
+}

@@ -1,0 +1,15 @@
+{
+  "cases_sha256": "183f638a60ba325bedeed0e4e003d7f42580352d57d63440d4c5c929ad47d8a8",
+  "corpus_mode": "gated",
+  "errors": 0,
+  "examined": {
+    "cases": 32,
+    "runs": 273
+  },
+  "reason": "missing or invalid review for ('CR19', 'baseline', 0)",
+  "reference_condition": "baseline",
+  "review_context": "worktree_at_introducer",
+  "split_fingerprint": "54a61fa110056f4005ac7371c9c55da0a3c04b6218e4aef9f57f97935dfea27f",
+  "verdict": "incomplete",
+  "warnings": []
+}

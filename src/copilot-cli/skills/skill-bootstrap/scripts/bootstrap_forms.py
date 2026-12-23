@@ -31,7 +31,10 @@ Plan shape:
                 "evidence": ["commit abc123"], "computable": true | false,
                 "form": "instrument" | "scaffold" | "both",
                 "script": "scripts/gates_for_path.py", "why": "...",
-                "baseline_case": "C3"}]}
+                "baseline_case": "C3", "replay_eval": "required"}]}
+
+    replay_eval and replay_why are optional for older plans. A core review
+    lens that declares replay not_applicable must explain why.
 
 Exit codes:
 
@@ -87,6 +90,13 @@ LENSES = frozenset(
 FORMS = ("scaffold", "instrument", "both")
 SCRIPT_FORMS = frozenset({"instrument", "both"})
 MODES = ("workflow", "knowledge")
+REPLAY_CHOICES = ("required", "optional", "not_applicable")
+REVIEW_LENSES = (
+    "change-control",
+    "failure-archaeology",
+    "architecture-contract",
+    "validation-and-qa",
+)
 SCRIPT_PREFIX = "scripts"
 
 Payload = dict[str, Any]
@@ -177,6 +187,21 @@ def _content_violations(item: Payload, label: str, mode: str) -> list[Violation]
     return found
 
 
+def _replay_violations(item: Payload, label: str) -> list[Violation]:
+    choice = item.get("replay_eval")
+    found: list[Violation] = []
+    if "replay_eval" in item and choice not in REPLAY_CHOICES:
+        found.append(
+            _violation(label, "replay-eval-invalid", f"replay_eval must be one of {REPLAY_CHOICES}")
+        )
+    needs_reason = choice == "not_applicable" and item.get("lens") in REVIEW_LENSES
+    if (needs_reason or "replay_why" in item) and not _is_text(item.get("replay_why")):
+        found.append(
+            _violation(label, "replay-why-invalid", "Give a non-empty replay_why for this decision")
+        )
+    return found
+
+
 def _form_violations(item: Payload, label: str) -> list[Violation]:
     form = item.get("form")
     computable = item.get("computable")
@@ -228,6 +253,7 @@ def check_item(
     """Return every violation for one plan item."""
     found = _identity_violations(item, label, seen)
     found += _content_violations(item, label, mode)
+    found += _replay_violations(item, label)
     found += _form_violations(item, label)
     if skills_root is not None:
         found += _script_missing(item, label, skills_root)
