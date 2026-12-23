@@ -50,6 +50,15 @@ FILES = {
         "        pass\n"
     ),
     "tests/test_dev.py": "def test_x():\n    assert 'DEV001'\n",
+    "tests/test_fixture.py": "import pytest\n\n\n@pytest.fixture\ndef test_v001():\n    return 1\n",
+    "tests/test_off.py": "__test__ = False\n\n\ndef test_v001():\n    pass\n",
+    "tests/test_off_class.py": (
+        "class TestGate:\n    __test__ = False\n\n    def test_v001(self):\n        pass\n"
+    ),
+    "tests/test_unittest.py": (
+        "import unittest\n\n\nclass Gate(unittest.TestCase):\n    def test_v001(self):\n"
+        "        pass\n"
+    ),
     "tests/test_new_class.py": (
         "class TestGate:\n    def __new__(cls):\n        pass\n\n    def test_v001(self):\n"
         "        pass\n"
@@ -135,6 +144,7 @@ def test_open_entry_with_prose_fix_is_valid(tmp_path: Path) -> None:
         "tests/test_fstring.py",
         "tests/test_class.py",
         "tests/test_.py",
+        "tests/test_unittest.py",
     ],
 )
 def test_closed_entry_with_check_and_receipt_has_valid_structure(
@@ -270,6 +280,9 @@ def test_symlink_to_prose_is_refused(tmp_path: Path) -> None:
         "tests/test_init_class.py",
         "tests/test_dev.py",
         "tests/test_new_class.py",
+        "tests/test_fixture.py",
+        "tests/test_off.py",
+        "tests/test_off_class.py",
     ],
 )
 def test_test_must_define_a_test_and_name_the_violation_in_code(tmp_path: Path, path: str) -> None:

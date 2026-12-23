@@ -153,11 +153,13 @@ def ties_test(vid: str, source: str) -> bool:
 
     Returns:
         True when the module defines a test pytest collects (a top-level
-        ``test_*`` function, or a ``Test*`` class with a ``test_*`` method
-        and no ``__init__`` or ``__new__``) and a string literal or an
-        identifier holds the ID, in any case, with no letter or digit before
-        it and no digit after it. Comments and docstrings do not count, and source
-        that does not parse ties nothing.
+        ``test_*`` function that is not a fixture, a ``Test*`` class with a
+        ``test_*`` method and no ``__init__`` or ``__new__``, or a
+        ``unittest.TestCase`` subclass with a ``test`` method, none switched
+        off by ``__test__ = False``) and a string literal or an identifier
+        holds the ID, in any case, with no letter or digit before it and no
+        digit after it. Comments and docstrings do not count, and source that
+        does not parse ties nothing.
     """
     try:
         tree = ast.parse(source)
@@ -165,7 +167,7 @@ def ties_test(vid: str, source: str) -> bool:
         return False
     mention = re.compile(rf"(?<![a-z0-9]){vid}(?!\d)", re.IGNORECASE)
     named = any(mention.search(text) for text in _code_texts(tree))
-    return named and any(_is_test(node) for node in tree.body)
+    return named and not _switched_off(tree.body) and any(_is_test(node) for node in tree.body)
 
 
 def _code_texts(tree: ast.Module) -> list[str]:
@@ -192,11 +194,37 @@ def _code_texts(tree: ast.Module) -> list[str]:
 
 def _is_test(node: ast.stmt) -> bool:
     if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-        return fnmatch.fnmatchcase(node.name, TEST_FUNCTION)
-    if not isinstance(node, ast.ClassDef) or not fnmatch.fnmatchcase(node.name, TEST_CLASS):
+        fixture = any(_last_name(d) == "fixture" for d in node.decorator_list)
+        return fnmatch.fnmatchcase(node.name, TEST_FUNCTION) and not fixture
+    if not isinstance(node, ast.ClassDef) or _switched_off(node.body):
         return False
     methods = {m.name for m in node.body if isinstance(m, ast.FunctionDef | ast.AsyncFunctionDef)}
-    return not methods & CLASS_BLOCKERS and any(_is_test(member) for member in node.body)
+    # pytest's unittest collector takes any TestCase subclass and its test* methods.
+    if any(_last_name(base).endswith("TestCase") for base in node.bases):
+        return any(name.startswith("test") for name in methods)
+    return (
+        fnmatch.fnmatchcase(node.name, TEST_CLASS)
+        and not methods & CLASS_BLOCKERS
+        and any(_is_test(member) for member in node.body)
+    )
+
+
+def _last_name(expr: ast.expr) -> str:
+    # The last dotted name, through a call: ``a.b(...)`` gives ``b``.
+    target = expr.func if isinstance(expr, ast.Call) else expr
+    match target:
+        case ast.Attribute(attr=name) | ast.Name(id=name):
+            return name
+    return ""
+
+
+def _switched_off(body: list[ast.stmt]) -> bool:
+    # A module or class body that sets ``__test__ = False``.
+    for stmt in body:
+        match stmt:
+            case ast.Assign(targets=[ast.Name(id="__test__")], value=ast.Constant(value=False)):
+                return True
+    return False
 
 
 def _without_comments(markdown: str) -> str:
