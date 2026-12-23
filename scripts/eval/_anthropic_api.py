@@ -280,7 +280,7 @@ def call_api_response(
             spend_ceiling.reserve()
         result = _read_messages_response(request, api_key)
         if spend_ceiling is not None and isinstance(result, dict):
-            spend_ceiling.settle(result)
+            spend_ceiling.settle(result.get("usage"))
         return result
 
     result = eval_common.call_with_temperature_fallback(

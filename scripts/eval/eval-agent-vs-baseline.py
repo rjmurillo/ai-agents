@@ -660,7 +660,7 @@ def _execute_one(
     model_id: str,
     agent_prompt: str,
     agent_prompt_ref: str,
-    adapter: AnthropicAPIAdapter,
+    adapter: api_adapter.AnthropicAPIAdapter,
     scoring_engine: _scoring_engine.ScoringEngine,
     seed: int | None,
     skill_prompt: str | None = None,
@@ -677,7 +677,7 @@ def _execute_one(
     )
     fixture_sha = _fixture_sha(fixture_path)
 
-    api_result: APICallResult = adapter.call_model(
+    api_result: api_adapter.APICallResult = adapter.call_model(
         prompt=user,
         model_id=model_id,
         fixture_id=fixture.id,

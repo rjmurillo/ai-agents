@@ -23,3 +23,6 @@ class TemperatureDeprecatedError(RuntimeError):
 
 class SpendCeilingReachedError(Exception):
     """The next request could exceed the invocation's spend ceiling."""
+
+    def __init__(self) -> None:
+        super().__init__("remaining funds cannot cover the next request")

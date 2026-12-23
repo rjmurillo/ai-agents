@@ -8,7 +8,7 @@ constants from the same owner.
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
-from typing import Any, TypedDict, cast
+from typing import TypedDict, cast
 
 from _billing_matrix import is_default_anthropic
 from _eval_agent_types import ExecutionPlan, Fixture, VariantLiteral
@@ -205,13 +205,17 @@ class SpendCeiling:
         self.require_capacity()
         self.accounted_usd += self.reserve_usd
 
-    def settle(self, response: dict[str, Any]) -> None:
+    def settle(self, usage: dict[str, int | str | dict[str, int] | None] | None) -> None:
         """Release unused reservation only on a verifiable usage envelope."""
-        usage = response.get("usage")
         if not isinstance(usage, dict):
             return
-        tokens_in = usage.get("input_tokens")
-        tokens_out = usage.get("output_tokens")
+        match usage.get("input_tokens"), usage.get("output_tokens"):
+            case (bool(), _) | (_, bool()):
+                return
+            case int(tokens_in), int(tokens_out):
+                pass
+            case _:
+                return
         # This text-only request does not enable cache writes or server tools.
         # Keep the full reservation if the provider returns unexpected metadata.
         unexpected_usage = (
@@ -220,9 +224,7 @@ class SpendCeiling:
             "server_tool_use",
         )
         if (
-            type(tokens_in) is int
-            and 0 <= tokens_in <= self.input_limit
-            and type(tokens_out) is int
+            0 <= tokens_in <= self.input_limit
             and 0 <= tokens_out <= self.output_limit
             and not any(usage.get(field) for field in unexpected_usage)
         ):

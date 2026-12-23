@@ -86,7 +86,7 @@ def _build_report_json(
     non-reproducible. All field names match DESIGN-004 §5.6 verbatim so
     external consumers can rely on them.
     """
-    payload: dict[str, object] = {
+    payload = {
         "schemaVersion": REPORT_SCHEMA_VERSION,
         "run_id": run_id,
         "model_id": model_id,

@@ -2523,23 +2523,21 @@ class TestRunnerEndToEndReport:
     @pytest.mark.parametrize(
         "scenario",
         [
-            ("0.03", None, 0, 0, 3),
-            ("3.367584", None, 1, 3.367584, 3),
-            ("4.20", {"input_tokens": 349995, "output_tokens": 1}, 1, 1.155, 3),
+            ("0.03", None, (0, 0, 3)),
+            ("3.367584", None, (1, 3.367584, 3)),
+            ("4.20", {"input_tokens": 349995, "output_tokens": 1}, (1, 1.155, 3)),
             (
                 "4.50",
                 {"input_tokens": 349995, "output_tokens": 1, "inference_geo": "global"},
-                2,
-                2.1,
-                3,
+                (2, 2.1, 3),
             ),
-            ("4.20", {"input_tokens": True, "output_tokens": 1}, 1, 3.367584, 3),
-            ("4.20", {"input_tokens": 100, "output_tokens": 2}, 6, 0.002178, 0),
+            ("4.20", {"input_tokens": True, "output_tokens": 1}, (1, 3.367584, 3)),
+            ("4.20", {"input_tokens": 100, "output_tokens": 2}, (6, 0.002178, 0)),
         ],
     )
     @staticmethod
     def test_ceiling_reports_completed_grades(capped_run, monkeypatch, scenario):
-        limit, usage, count, accounted, exit_code = scenario
+        limit, usage, (count, accounted, exit_code) = scenario
         args, report = capped_run
         requests = []
 
