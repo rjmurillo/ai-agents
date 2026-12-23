@@ -429,6 +429,17 @@ _HEADING_LINE = re.compile(r"(#{1,6})[ \t]+(\S.*)")
 # It closes on a run of the same character, at least as long, with only
 # whitespace after it, so a long fence can wrap a shorter one.
 _FENCE_LINE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+# A line that says when not to use the skill, and a table row that answers
+# "No". Their words name topics the skill does not cover ("Do NOT use for:
+# writing prompts from scratch"), so they are not evidence for a request.
+# "instead" counts only on a line that ends with ":" ("Use codeql-scan
+# instead when:"); in running prose it is often positive.
+_EXCLUSION_LINE = re.compile(
+    r"\b(?:do not|don't|never)\s+(?:use|invoke)\b|\bnot for\b|\binstead\b[^:]*:\W*$",
+    re.IGNORECASE,
+)
+_EXCLUSION_ROW = re.compile(r"\|\s*(?:no|never)\b", re.IGNORECASE)
+_LIST_ITEM = re.compile(r"\s*(?:[-*+]|\d+[.)])\s")
 
 
 def _heading(line: str) -> tuple[int, str] | None:
@@ -463,6 +474,25 @@ def _fence_state(line: str, fence: str) -> tuple[str, bool]:
     return ("" if closes else fence), True
 
 
+def _exclusion_state(line: str, in_list: bool) -> tuple[bool, bool]:
+    """Classify one section line against the exclusion patterns.
+
+    An exclusion line that ends with ":" introduces a list of exclusions, so the
+    list items, their indented continuation lines, and blank lines after it are
+    exclusions too.
+
+    Returns:
+        Whether to leave the line out, and whether an exclusion list is open
+        after it.
+    """
+    stripped = line.strip()
+    if _EXCLUSION_LINE.search(stripped) or _EXCLUSION_ROW.search(stripped):
+        return True, stripped.rstrip("*").endswith(":")
+    if in_list and (not stripped or line[0].isspace() or _LIST_ITEM.match(line)):
+        return True, True
+    return False, False
+
+
 def extract_trigger_text(content: str) -> str:
     """Return the text of the Triggers and When to Use sections, whitespace collapsed.
 
@@ -470,8 +500,10 @@ def extract_trigger_text(content: str) -> str:
     TRIGGER_SECTION_TITLES and runs to the next heading at the same or a higher
     level, level 1 included. Fenced code blocks are left out, markers and
     contents both: a sample command such as `src/services/auth.py` is not a
-    topic the skill covers, and a "#" line inside a fence is not a heading. The
-    result is cut at TRIGGER_TEXT_LIMIT characters.
+    topic the skill covers, and a "#" line inside a fence is not a heading.
+    Exclusions are left out too: a "Do NOT use" line, the list it introduces,
+    and a table row that answers "No". The result is cut at TRIGGER_TEXT_LIMIT
+    characters.
 
     Returns:
         The section text with whitespace collapsed, or "" when no section matches.
@@ -479,12 +511,14 @@ def extract_trigger_text(content: str) -> str:
     parts: list[str] = []
     section_level = 0
     fence = ""
+    in_exclusion = False
     for line in content.splitlines():
         fence, in_code = _fence_state(line, fence)
         if in_code:
             continue
         heading = _heading(line)
         if heading is not None:
+            in_exclusion = False
             level, title = heading
             if section_level and level <= section_level:
                 section_level = 0
@@ -492,7 +526,9 @@ def extract_trigger_text(content: str) -> str:
                 section_level = level
                 continue
         if section_level:
-            parts.append(line)
+            excluded, in_exclusion = _exclusion_state(line, in_exclusion)
+            if not excluded:
+                parts.append(line)
     return " ".join(" ".join(parts).split())[:TRIGGER_TEXT_LIMIT]
 
 

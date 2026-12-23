@@ -1087,21 +1087,22 @@ class TriggerClarification(TypedDict):
 
 def _trigger_forms(skill: SkillRecord) -> set[str]:
     """
-    Word forms of the skill name, description, trigger phrases, and trigger sections.
+    Word forms of the skill name, description, and trigger sections.
 
-    Keywords are left out: extract_keywords can capture whole body passages from
-    a table, and a body passage explains unrelated requests ("kernel" and
-    "matrix" in a threat-modeling table matched a CUDA request).
+    Keywords and trigger phrases are left out. extract_keywords can capture
+    whole body passages from a table ("kernel" and "matrix" in a threat-modeling
+    table matched a CUDA request). extract_triggers scans the whole file, and a
+    backtick capture can run across lines of workflow prose ("json", "read",
+    "agent" in skillify matched a metrics export request). The phrases a
+    Triggers section declares are already in trigger_text.
 
     Returns:
         Every stem form of every word in those fields.
     """
-    triggers = skill.get("triggers")
     text = " ".join(
         [
             str(skill.get("name", "")).replace("-", " ").replace("_", " "),
             str(skill.get("description", "")),
-            " ".join(str(t) for t in triggers) if triggers else "",
             str(skill.get("trigger_text", "")),
         ]
     )
@@ -1536,6 +1537,10 @@ def format_output(result: Result) -> str:
     elif action == Action.CLARIFY:
         suggestion = details.get("suggested_action", "Clarify your intent")
         lines.append(f"  {suggestion}")
+        trigger_matches = details.get("trigger_matches")
+        if trigger_matches:
+            names = ", ".join(match["name"] for match in trigger_matches)
+            lines.append(f"  Covering skills: {names}")
 
     lines.append(f"{'─' * 60}\n")
 

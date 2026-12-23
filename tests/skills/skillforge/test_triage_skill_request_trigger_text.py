@@ -157,6 +157,58 @@ def test_extract_trigger_text_is_cut_at_the_limit() -> None:
     expect_equal(len(text), discover_skills.TRIGGER_TEXT_LIMIT)
 
 
+def test_extract_trigger_text_leaves_out_a_do_not_use_list() -> None:
+    content = (
+        "## When to Use This Skill\n\n"
+        "Use when the user wants a prompt improved.\n\n"
+        "Do NOT use for:\n\n"
+        "- Writing prompts from scratch\n"
+        "- Non-prompt content such as code,\n"
+        "  documentation, or configuration\n\n"
+        "Pair it with a review of the output.\n"
+    )
+
+    text = discover_skills.extract_trigger_text(content)
+
+    expect_equal(
+        text, "Use when the user wants a prompt improved. Pair it with a review of the output."
+    )
+
+
+def test_extract_trigger_text_keeps_yes_rows_and_drops_no_rows() -> None:
+    content = (
+        "## When to Use\n\n"
+        "| Situation | Use This Skill? |\n"
+        "|-----------|----------------|\n"
+        "| New architectural decision | Yes |\n"
+        "| Changing an ADR status after review | No, `adr-review` sets it |\n"
+    )
+
+    text = discover_skills.extract_trigger_text(content)
+
+    expect("New architectural decision" in text, text)
+    expect("status" not in text, text)
+
+
+def test_extract_trigger_text_drops_an_instead_list_but_keeps_instead_in_prose() -> None:
+    content = (
+        "## When to Use\n\n"
+        "Route the request through the table instead of guessing.\n\n"
+        "Use **codeql-scan** instead when:\n\n"
+        "- Running a full SAST analysis\n"
+    )
+
+    text = discover_skills.extract_trigger_text(content)
+
+    expect_equal(text, "Route the request through the table instead of guessing.")
+
+
+def test_extract_trigger_text_drops_a_single_do_not_line() -> None:
+    content = "## Triggers\n\nScan for secrets.\nDo not use this skill to audit DX.\n"
+
+    expect_equal(discover_skills.extract_trigger_text(content), "Scan for secrets.")
+
+
 def test_parse_skill_file_stores_trigger_text(tmp_path: Path) -> None:
     skill_md = tmp_path / "demo" / "SKILL.md"
     skill_md.parent.mkdir()
@@ -191,6 +243,16 @@ def test_trigger_text_covers_a_topic_the_description_does_not() -> None:
 def test_index_without_trigger_text_keeps_the_old_behavior() -> None:
     skills = _fixture_skills()
     skills[-1].pop("trigger_text")
+
+    expect_equal(
+        triage.trigger_covering_skills("rotate the leaked tokens in git history", skills), []
+    )
+
+
+def test_legacy_trigger_phrases_are_not_cover_evidence() -> None:
+    skills = _fixture_skills()
+    skills[-1].pop("trigger_text")
+    skills[-1]["triggers"] = ["rotate leaked api tokens and purge them from git history"]
 
     expect_equal(
         triage.trigger_covering_skills("rotate the leaked tokens in git history", skills), []
@@ -313,6 +375,48 @@ def test_pinned_eval_query_lists_its_skill_on_the_real_index(
     expect(data["action"] == triage.Action.CLARIFY, str(data["details"]))
     expect("trigger_matches" in data["details"], str(data["details"]))
     expect(data["details"]["recommended_skills"][0] == row["skill"], str(data["details"]))
+
+
+def test_clarify_output_names_the_covering_skills() -> None:
+    details = triage.trigger_clarification([triage.TriggerMatch(name="memory", share=0.6)])
+    result = triage.Result(
+        success=True,
+        message="ok",
+        data={"action": triage.Action.CLARIFY, "details": details, "top_matches": []},
+    )
+
+    text = triage.format_output(result)
+
+    expect("Covering skills: memory" in text, text)
+
+
+@pytest.mark.parametrize(
+    ("query", "unrelated"),
+    [
+        # The skill's "Do NOT use for:" list names this topic.
+        ("I need help writing prompts from scratch", "prompt-engineer"),
+        # A "No" row in the skill's applicability table carried the word "sets".
+        (
+            "Do the changes violate the indentation, naming or CRLF rules set in"
+            " Directory.Build.props?",
+            "adr-generator",
+        ),
+        # Legacy trigger captures ran across workflow prose ("json", "read").
+        (
+            "Export this month's agent invocation numbers as JSON so the dashboard job"
+            " can read them.",
+            "skillify",
+        ),
+    ],
+)
+def test_review_regressions_do_not_cover_an_unrelated_skill(
+    query: str, unrelated: str, real_index: Mapping[str, list[triage.SkillRecord]]
+) -> None:
+    category, _ = triage.classify_input(query)
+
+    covering = triage.trigger_covering_skills(query, real_index["skills"], category)
+
+    expect(unrelated not in [match["name"] for match in covering], str(covering))
 
 
 @pytest.mark.parametrize("query_id", sorted(_eval_rows("triage_negatives.json")))
