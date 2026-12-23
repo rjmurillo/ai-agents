@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import replay_mine
+import replay_snapshot
 import replay_split
 
 if TYPE_CHECKING:
@@ -28,7 +29,6 @@ TOP_N = 5
 MAJORITY_THRESHOLD = 0.5
 FIRST_TRIAL = 0
 MODEL_TRIALS = 7
-_PROVENANCE = ("model", "served_model", "prompt_sha256")
 LINE_WINDOW = 25
 CONDITIONS = ("baseline", "with_skill", "current_skill", "null_control")
 REFERENCES = ("baseline", "current_skill")
@@ -159,7 +159,7 @@ def _review(row: Payload, expected: Payload, where: str) -> Payload:
         result["grade"] = grade(output, expected)
     if "trial" not in row:
         result["implicit_trial"] = True
-    for field in _PROVENANCE:
+    for field in replay_snapshot.PROVENANCE:
         if field not in row:
             continue
         if not isinstance(row[field], str) or not row[field].strip():
@@ -331,7 +331,7 @@ def _incomplete(
     rows: list[Payload], table: Table, ids: list[str], reference: str, *, held_out: bool
 ) -> list[str]:
     # Model runs have a fixed plan even if every arm lost the same trailing trials.
-    model = any(key in row for row in rows for key in _PROVENANCE)
+    model = any(key in row for row in rows for key in replay_snapshot.PROVENANCE)
     cases = set(ids)
     runs = [row for row in rows if row["case_id"] in cases]
     required = {"baseline", reference, "with_skill"}

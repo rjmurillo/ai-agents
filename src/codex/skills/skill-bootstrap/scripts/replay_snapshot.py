@@ -14,6 +14,8 @@ from pathlib import Path
 
 import replay_mine as mine
 
+PROVENANCE = ("model", "served_model", "prompt_sha256")
+
 HISTORICAL = "worktree_at_introducer"
 CONTEXTS = ("diff_only", HISTORICAL)
 MAX_SOURCE_CHARS = 24_000
@@ -125,26 +127,27 @@ def source_context(repo: Path, introducer: mine.Payload) -> str:
         raise mine.GitError(message) from exc
 
 
-def check_identity(rows: list[mine.Payload], what: str, *, require: bool) -> None:
+def check_identity(rows: list[mine.Payload], what: str, *, strict: bool) -> None:
     """Check that every row names one reviewer model and one served model.
 
-    A row without `model` is skipped unless `require` is set: archived rows that
-    predate the field name no identity, so they cannot contradict each other.
-    `served_model` defaults to `model`.
+    Rows are checked when `strict` is set or any row carries a provenance field.
+    Deterministic rows carry none, so they name no identity to contradict.
+    A row without `served_model` (an error row) counts as `model` when `strict`
+    and is not compared otherwise.
 
     Raises:
         ConfigError: A row has no usable model, or the rows name more than one.
     """
     model = None
     served = None
+    if not strict and not any(key in row for row in rows for key in PROVENANCE):
+        return
     for row in rows:
         value = row.get("model")
-        if value is None and not require:
-            continue
         if not isinstance(value, str) or not value.strip() or (model and model != value):
             message = f"{what} requires one reviewer model for every row"
             raise mine.ConfigError(message)
-        actual = row.get("served_model", value)
+        actual = row.get("served_model", value if strict else served)
         if served is not None and served != actual:
             message = f"{what} requires one served model for every row"
             raise mine.ConfigError(message)
@@ -166,4 +169,4 @@ def verify_rows(
         if key not in expected or row.get("prompt_sha256") != expected[key]:
             message = f"{key}: historical prompt digest mismatch"
             raise mine.ConfigError(message)
-    check_identity(rows, "aggregate replay", require=True)
+    check_identity(rows, "aggregate replay", strict=True)

@@ -116,18 +116,36 @@ def test_verify_rows_refuses_model_switch_behind_alias() -> None:
         )
 
 
-def test_check_identity_skips_rows_without_a_model_unless_required() -> None:
+def test_check_identity_checks_plain_rows_only_when_one_names_provenance() -> None:
     legacy = {"condition": "baseline", "case_id": "C"}
-    snapshot.check_identity(
-        [legacy, dict(legacy, model="a"), dict(legacy, model="a")], "x", require=False
-    )
-    snapshot.check_identity([legacy], "x", require=False)
+    snapshot.check_identity([legacy, legacy], "x", strict=False)
     with pytest.raises(mine.ConfigError, match="one reviewer model"):
-        snapshot.check_identity([legacy], "x", require=True)
+        snapshot.check_identity([legacy], "x", strict=True)
+    mixed = [dict(legacy, model="a"), dict(legacy, model="b")]
     with pytest.raises(mine.ConfigError, match="one reviewer model"):
+        snapshot.check_identity(mixed, "x", strict=False)
+
+
+@pytest.mark.parametrize("field", ["served_model", "prompt_sha256"])
+def test_a_row_cannot_skip_the_identity_check_by_dropping_its_model(field: str) -> None:
+    rows = [{"model": "a", "served_model": "v1"}, {field: "v2"}]
+    with pytest.raises(mine.ConfigError, match="one reviewer model"):
+        snapshot.check_identity(rows, "x", strict=False)
+
+
+def test_an_error_row_without_a_served_model_does_not_fail_plain_scoring() -> None:
+    rows = [
+        {"model": "alias", "served_model": "alias-2026"},
+        {"model": "alias", "error": "timeout"},
+        {"model": "alias", "served_model": "alias-2026"},
+    ]
+    snapshot.check_identity(rows, "x", strict=False)
+    with pytest.raises(mine.ConfigError, match="one served model"):
         snapshot.check_identity(
-            [dict(legacy, model="a"), dict(legacy, model="b")], "x", require=False
+            [*rows, {"model": "alias", "served_model": "other"}], "x", strict=False
         )
+    with pytest.raises(mine.ConfigError, match="one served model"):
+        snapshot.check_identity(rows, "x", strict=True)
 
 
 def test_a_summary_the_baseline_already_shows_is_no_leak_but_a_new_one_is() -> None:
@@ -137,3 +155,5 @@ def test_a_summary_the_baseline_already_shows_is_no_leak_but_a_new_one_is() -> N
     verify_equal(split.leak_reasons(base, case, "", ""), ["defect summary"])
     prompt = base + "\nskill says wrong"
     verify_equal(split.leak_reasons(prompt, case, "", "nothing"), ["defect summary"])
+    quoted = split.leak_reasons(prompt, case, "", base, guidance="skill says wrong")
+    verify_equal(quoted, ["defect summary"])

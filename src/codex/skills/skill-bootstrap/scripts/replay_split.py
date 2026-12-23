@@ -469,7 +469,7 @@ def build_prompt(introducer: Payload, patch: str, skill_text: str, system_text: 
 def leak_reasons(
     prompt: str, case: Payload, fix_patch: str, intro_patch: str, *, guidance: str = ""
 ) -> list[str]:
-    # `intro_patch` is what a no-skill review already sees: diff, subject, source, system prompt.
+    # `intro_patch`: what a no-skill review sees. `guidance`: skill and operator prompt text.
     expected = case["expected_finding"]
     # Git describe embeds the revision in a version string with a leading g.
     prefix = expected["fix_sha"][:7]
@@ -477,7 +477,8 @@ def leak_reasons(
     subject = expected["fix_subject"]
     if subject and subject in prompt and (subject in guidance or subject not in intro_patch):
         reasons.append("fix subject")
-    if expected["defect_summary"] in prompt and expected["defect_summary"] not in intro_patch:
+    summary = expected["defect_summary"]
+    if summary in prompt and (summary in guidance or summary not in intro_patch):
         reasons.append("defect summary")
     additions = []
     in_hunk = False

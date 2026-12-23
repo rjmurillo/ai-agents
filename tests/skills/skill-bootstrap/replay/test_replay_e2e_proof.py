@@ -460,3 +460,18 @@ def test_a_summary_phrase_already_in_the_baseline_is_not_a_leak(
     )
     verify_equal(code, 2)
     verify("prompts carry fix content" in report["message"], str(report))
+
+
+def test_fix_content_in_a_custom_system_prompt_is_a_leak(
+    frozen: Payload, capsys: pytest.CaptureFixture[str]
+) -> None:
+    phrase = "a phrase only the operator carries"
+    path = _frozen_with_summary(frozen, phrase)
+    system = frozen["out"] / "system.md"
+    system.write_text(f"Review the change. Watch for {phrase}.", encoding="utf-8")
+    argv = ["validate", "--frozen", str(path), "--repo", str(frozen["repo"])]
+    code, report = _cli(capsys, *argv)
+    verify(code == 0, str(report))
+    code, report = _cli(capsys, *argv, "--system", str(system))
+    verify_equal(code, 2)
+    verify("defect summary" in report["message"], str(report))
