@@ -24,7 +24,12 @@ Each cycle:
 1. Read the state file. It records active workers (issue number, thread id, launch time, PR number when known), finished attempts (merged, abandoned, with evidence links), and skipped issues with reasons.
 2. Check active workers first. Read each active thread with `t3_thread_read`.
    Verify any merge at its recorded head before moving it to finished. A worker
-   that ended with a valid handoff awaits the train and remains active. For a
+   that ended with a valid, open handoff awaits the train and remains active.
+   If its PR closes unmerged before admission, confirm the worker has no
+   active or queued work and no valid open replacement handoff. Then remove
+   the waiting entry and release the worker slot.
+   Record a documented abandon as `abandoned`. Otherwise record `stalled` with
+   the closed PR as evidence, so the issue can be picked again. For a
    worker that ended without a handoff, merge or abandon report, send one stall
    nudge naming where it stopped. If still inactive at the next cycle, record it
    as stalled and free its worker slot. If a worker waits on a decision it can
@@ -45,19 +50,21 @@ Each cycle:
 ## Worker brief
 
 Title the thread `Factory: issue <n> <issue title>` and include the issue.
-After cutover also include the launch-base SHA. Have the worker verify that
-SHA before starting work. Work from that base through PR preparation. Keep
-`main` out of the worker branch until the dispatcher admits the PR to the train.
 
 Autoplan first, implement, and run the tests and covering eval. Record the
 before number at the launch base and the after number on the change. Iterate
 while the metric improves and stop after two consecutive iterations without
 improvement. Open a PR with the scores, changed surfaces, and evidence.
-After cutover, include the verification tier and end the preparation run with
-the PR URL and full head SHA. Only the active worker may integrate or merge. Keep
-auto-merge disabled. During a wait, handle actionable feedback on the worker's
-own changes and report a fresh head if it changes. After admission, follow the
-full-send merge gate at the exact head with no admin bypass or weakened CI.
+
+- **Before cutover.** The local worker refreshes its branch against `main`
+  and owns integration and merge under the full-send exact-head gate.
+- **After cutover.** Include the launch-base SHA and verify it before work.
+  Work from that base through PR preparation. Include the verification tier
+  and end the preparation run with the PR URL and full head SHA. Keep `main`
+  out of the worker branch until admission. Keep auto-merge disabled. While
+  waiting, handle actionable feedback and report a fresh head if it changes.
+  Only the active worker integrates and merges under the full-send exact-head
+  gate. No admin bypass or weakened CI.
 
 If the work proves wrong or the metric cannot improve, post the evidence and
 numbers on the issue, close the PR unmerged, and report the abandon. Use
