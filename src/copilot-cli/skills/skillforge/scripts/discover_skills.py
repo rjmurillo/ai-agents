@@ -439,7 +439,12 @@ _EXCLUSION_LINE = re.compile(
     re.IGNORECASE,
 )
 _EXCLUSION_ROW = re.compile(r"\|\s*(?:no|never)\b", re.IGNORECASE)
-_LIST_ITEM = re.compile(r"\s*(?:[-*+]|\d+[.)])\s")
+# A line that keeps an exclusion list open: blank, indented, or a list item.
+_LIST_CONTINUES = re.compile(r"\s|\s*(?:[-*+]|\d+[.)])\s|$")
+# How extract_trigger_text treats one section line.
+_KEEP = "keep"
+_DROP = "drop"
+_DROP_LIST = "drop-list"
 
 
 def _heading(line: str) -> tuple[int, str] | None:
@@ -474,7 +479,7 @@ def _fence_state(line: str, fence: str) -> tuple[str, bool]:
     return ("" if closes else fence), True
 
 
-def _exclusion_state(line: str, in_list: bool) -> tuple[bool, bool]:
+def _exclusion_state(line: str, *, in_list: bool) -> str:
     """Classify one section line against the exclusion patterns.
 
     An exclusion line that ends with ":" introduces a list of exclusions, so the
@@ -482,15 +487,17 @@ def _exclusion_state(line: str, in_list: bool) -> tuple[bool, bool]:
     exclusions too.
 
     Returns:
-        Whether to leave the line out, and whether an exclusion list is open
-        after it.
+        _KEEP for evidence, _DROP for an exclusion, or _DROP_LIST for an
+        exclusion that leaves an exclusion list open after it.
     """
     stripped = line.strip()
-    if _EXCLUSION_LINE.search(stripped) or _EXCLUSION_ROW.search(stripped):
-        return True, stripped.rstrip("*").endswith(":")
-    if in_list and (not stripped or line[0].isspace() or _LIST_ITEM.match(line)):
-        return True, True
-    return False, False
+    if _EXCLUSION_LINE.search(stripped) is not None:
+        return _DROP_LIST if stripped.rstrip("*").endswith(":") else _DROP
+    if _EXCLUSION_ROW.search(stripped) is not None:
+        return _DROP
+    if in_list and _LIST_CONTINUES.match(line) is not None:
+        return _DROP_LIST
+    return _KEEP
 
 
 def extract_trigger_text(content: str) -> str:
@@ -526,8 +533,9 @@ def extract_trigger_text(content: str) -> str:
                 section_level = level
                 continue
         if section_level:
-            excluded, in_exclusion = _exclusion_state(line, in_exclusion)
-            if not excluded:
+            state = _exclusion_state(line, in_list=in_exclusion)
+            in_exclusion = state == _DROP_LIST
+            if state == _KEEP:
                 parts.append(line)
     return " ".join(" ".join(parts).split())[:TRIGGER_TEXT_LIMIT]
 

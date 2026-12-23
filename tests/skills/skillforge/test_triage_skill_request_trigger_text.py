@@ -387,7 +387,7 @@ def test_clarify_output_names_the_covering_skills() -> None:
 
     text = triage.format_output(result)
 
-    expect("Covering skills: memory" in text, text)
+    expect("covering skills fits: memory" in text, text)
 
 
 @pytest.mark.parametrize(
@@ -397,14 +397,18 @@ def test_clarify_output_names_the_covering_skills() -> None:
         ("I need help writing prompts from scratch", "prompt-engineer"),
         # A "No" row in the skill's applicability table carried the word "sets".
         (
-            "Do the changes violate the indentation, naming or CRLF rules set in"
-            " Directory.Build.props?",
+            (
+                "Do the changes violate the indentation, naming or CRLF rules set in"
+                " Directory.Build.props?"
+            ),
             "adr-generator",
         ),
         # Legacy trigger captures ran across workflow prose ("json", "read").
         (
-            "Export this month's agent invocation numbers as JSON so the dashboard job"
-            " can read them.",
+            (
+                "Export this month's agent invocation numbers as JSON so the dashboard job"
+                " can read them."
+            ),
             "skillify",
         ),
     ],

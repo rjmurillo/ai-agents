@@ -1165,10 +1165,11 @@ def trigger_clarification(trigger_matches: list[TriggerMatch]) -> TriggerClarifi
     Returns:
         The reason, the suggested action, and the covering skills.
     """
+    names = [m["name"] for m in trigger_matches]
     return TriggerClarification(
         reason="An existing skill's trigger sections cover this topic. Confirm it fits before creating a new one.",
-        suggested_action="Ask user whether one of the covering skills fits",
-        recommended_skills=[m["name"] for m in trigger_matches],
+        suggested_action=f"Ask user whether one of the covering skills fits: {', '.join(names)}",
+        recommended_skills=names,
         trigger_matches=trigger_matches,
     )
 
@@ -1537,10 +1538,6 @@ def format_output(result: Result) -> str:
     elif action == Action.CLARIFY:
         suggestion = details.get("suggested_action", "Clarify your intent")
         lines.append(f"  {suggestion}")
-        trigger_matches = details.get("trigger_matches")
-        if trigger_matches:
-            names = ", ".join(match["name"] for match in trigger_matches)
-            lines.append(f"  Covering skills: {names}")
 
     lines.append(f"{'─' * 60}\n")
 
