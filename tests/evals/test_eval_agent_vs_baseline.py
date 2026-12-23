@@ -1668,6 +1668,29 @@ def _expect(actual, *, expected):
         pytest.fail(f"Expected {expected!r}, got {actual!r}")
 
 
+@pytest.mark.windows_path
+def test_run_artifact_replace_with_an_open_reader(tmp_path, monkeypatch):
+    path = tmp_path / "runs.jsonl"
+    path.write_text("before\n", encoding="utf-8")
+    replace_file = writer_mod.os.replace
+    with path.open(encoding="utf-8") as reader:
+        if sys.platform != "win32":
+            # Exercise the same retry on systems where an open reader permits replacement.
+            busy = PermissionError("sharing violation")
+            busy.winerror = 32
+
+            def replace_after_reader_closes(source, destination):
+                if not reader.closed:
+                    raise busy
+                replace_file(source, destination)
+
+            monkeypatch.setattr(writer_mod.os, "replace", replace_after_reader_closes)
+        monkeypatch.setattr(time, "sleep", lambda _delay: reader.close())
+        writer_mod.write_atomic(path, "after\n")
+
+    _expect(path.read_text(encoding="utf-8"), expected="after\n")
+
+
 class TestWatchEval:
     @pytest.fixture(autouse=True)
     def _setup_replay(self, tmp_path, monkeypatch, capsys):

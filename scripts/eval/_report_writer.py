@@ -15,11 +15,32 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import time
 from pathlib import Path
 
 from _cli_credentials import step_label
 from _eval_agent_types import REPORT_SCHEMA_VERSION
 from _report_aggregator import AggregateResult, FormFactorComparison
+
+_REPLACE_ATTEMPTS = 6
+_REPLACE_RETRY_SECONDS = 0.05
+_WINDOWS_REPLACE_BUSY = {5, 32, 33}
+
+
+def _replace_file(temporary: str, destination: Path) -> None:
+    for attempt in range(1, _REPLACE_ATTEMPTS + 1):
+        try:
+            os.replace(temporary, destination)
+        except PermissionError as exc:
+            # Windows readers can hold a file open without delete sharing.
+            if (
+                getattr(exc, "winerror", None) not in _WINDOWS_REPLACE_BUSY
+                or attempt == _REPLACE_ATTEMPTS
+            ):
+                raise
+            time.sleep(_REPLACE_RETRY_SECONDS)
+        else:
+            return
 
 
 def write_atomic(path: Path, content: str) -> None:
@@ -30,7 +51,7 @@ def write_atomic(path: Path, content: str) -> None:
             fh.write(content)
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(tmp_path, path)
+        _replace_file(tmp_path, path)
     except Exception:
         try:
             os.unlink(tmp_path)

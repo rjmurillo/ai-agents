@@ -39,9 +39,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import math
-import os
 import sys
-import tempfile
 import time
 from collections.abc import Iterable
 from dataclasses import asdict
@@ -539,25 +537,7 @@ class RunPersistence:
         the process is killed between syscalls.
         """
         existing = self._jsonl_path.read_text(encoding="utf-8") if self._jsonl_path.exists() else ""
-        # NamedTemporaryFile in the same directory ensures rename is atomic
-        # (same filesystem). delete=False because we rename it ourselves.
-        fd, tmp_path = tempfile.mkstemp(
-            prefix=".runs.", suffix=".jsonl.tmp", dir=str(self._run_dir)
-        )
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as tmp:
-                tmp.write(existing)
-                tmp.write(payload)
-                tmp.flush()
-                os.fsync(tmp.fileno())
-            os.replace(tmp_path, self._jsonl_path)
-        except Exception:
-            # Best-effort cleanup; do not mask the original error.
-            try:
-                os.unlink(tmp_path)
-            except FileNotFoundError:
-                pass
-            raise
+        _report_writer.write_atomic(self._jsonl_path, existing + payload)
 
     def _atomic_replace(self, key: tuple[str, str, int], record: RunRecord) -> None:
         """Replace any record matching `key` with `record`, atomically.
@@ -605,22 +585,7 @@ class RunPersistence:
                         raw_line += "\n"
                     kept.append(raw_line)
 
-        fd, tmp_path = tempfile.mkstemp(
-            prefix=".runs.", suffix=".jsonl.tmp", dir=str(self._run_dir)
-        )
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as tmp:
-                tmp.writelines(kept)
-                tmp.write(new_line)
-                tmp.flush()
-                os.fsync(tmp.fileno())
-            os.replace(tmp_path, self._jsonl_path)
-        except Exception:
-            try:
-                os.unlink(tmp_path)
-            except FileNotFoundError:
-                pass
-            raise
+        _report_writer.write_atomic(self._jsonl_path, "".join(kept) + new_line)
 
 
 POLL_SECONDS = 1.0
