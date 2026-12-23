@@ -19,29 +19,31 @@ Coverage:
   code soon after the hard exit of the first worker, and that worker is gone.
 - negative: the removal of the tree leaves the directory, as it does when a
   worker writes into it; the directory's name is gone all the same.
+- negative: with that same removal, each path of ``GatePool.close`` that stops
+  the workers takes the name away before it stops them: an abort, an
+  interrupt, and a pool timeout.
 - positive: the removal leaves no tree behind, under either name.
 - edge: a directory that is absent already raises nothing.
 """
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import os
 import signal
 import sys
 import time
+from concurrent.futures import Future
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import pytest
 
-from scripts.validation import pre_pr_pool_stop
+from scripts.validation import pre_pr_pool, pre_pr_pool_deadline, pre_pr_pool_stop
 from tests.lib.expectations import expect, expect_equal
 from tests.validation.pre_pr_pool_helpers import POOL_STARTS, has_ended, wait_until
-
-if TYPE_CHECKING:
-    import argparse
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BLOCKS_SIGTERM = 0
@@ -97,6 +99,7 @@ def test_a_broken_pool_that_is_aborted_ends_a_worker_that_blocks_sigterm(tmp_pat
     pid_dir.mkdir()
     pool_home.mkdir()
     ended: list[int] = []
+    outlived: list[int] = []
 
     def _reaped() -> bool:
         child, status = os.waitpid(caller, os.WNOHANG)
@@ -111,17 +114,24 @@ def test_a_broken_pool_that_is_aborted_ends_a_worker_that_blocks_sigterm(tmp_pat
     )
     try:
         in_time = wait_until(_reaped, _SECONDS_TO_END)
+        blocked = [int(path.stem) for path in pid_dir.glob("*.pid")]
+        # Read before any cleanup: a kill here would hide a worker that stayed.
+        outlived += [pid for pid in blocked if not has_ended(pid)]
     finally:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(caller, signal.SIGKILL)
         if not ended:
+            # The caller leads its own process group, and its workers are in it.
+            for stop in (os.killpg, os.kill):
+                with contextlib.suppress(ProcessLookupError):
+                    stop(caller, signal.SIGKILL)
             os.waitpid(caller, 0)
+        for pid in outlived:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
 
     expect(in_time, f"The caller did not end in {_SECONDS_TO_END:.0f} s")
     expect_equal(ended, [_CALLER_EXIT])
-    blocked = [int(path.stem) for path in pid_dir.glob("*.pid")]
     expect_equal(len(blocked), 1)
-    expect(has_ended(blocked[0]), f"Worker {blocked[0]} outlived the caller")
+    expect_equal(outlived, [])
 
 
 def test_the_name_goes_when_the_removal_of_the_tree_leaves_the_directory(
@@ -136,6 +146,52 @@ def test_the_name_goes_when_the_removal_of_the_tree_leaves_the_directory(
     pre_pr_pool_stop.remove_directory(directory)
 
     expect(not directory.exists(), "A watch thread would still read the directory")
+
+
+def _pool_whose_stop_needs_the_name_gone(tmp_path: Path) -> tuple[pre_pr_pool.GatePool, Mock]:
+    """A pool with one gate that has no result, over an executor that checks the order.
+
+    Returns:
+        The pool and its executor.
+    """
+    directory = tmp_path / "pre-pr-pool"
+    directory.mkdir()
+    executor = Mock()
+    executor.submit.return_value = Future()
+    executor.terminate_workers.side_effect = lambda: expect(
+        not directory.exists(), "The workers were stopped while the directory had its name"
+    )
+    args = argparse.Namespace(quick=False)
+    opened = pre_pr_pool.GatePool(executor, REGISTRY, tmp_path, args, directory)
+    opened.submit(BLOCKS_SIGTERM, Mock())
+    return opened, executor
+
+
+def test_an_aborted_close_takes_the_name_away_before_it_stops_the_workers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened, executor = _pool_whose_stop_needs_the_name_gone(tmp_path)
+    monkeypatch.setattr("shutil.rmtree", lambda *_args, **_kwargs: None)
+
+    opened.close(abort=True)
+
+    executor.terminate_workers.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "stopped", [KeyboardInterrupt(), pre_pr_pool_deadline.PoolTimeoutError("exceeded")]
+)
+def test_a_close_that_stops_takes_the_name_away_before_it_stops_the_workers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stopped: BaseException
+) -> None:
+    opened, executor = _pool_whose_stop_needs_the_name_gone(tmp_path)
+    monkeypatch.setattr("shutil.rmtree", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(pre_pr_pool_deadline.PoolDeadline, "read", Mock(side_effect=stopped))
+
+    with pytest.raises(type(stopped)):
+        opened.close()
+
+    executor.terminate_workers.assert_called_once()
 
 
 def test_the_removal_leaves_no_tree_behind(tmp_path: Path) -> None:
