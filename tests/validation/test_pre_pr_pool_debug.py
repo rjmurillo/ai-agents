@@ -23,7 +23,6 @@ import argparse
 import ast
 import inspect
 import logging
-import os
 import sys
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
@@ -40,13 +39,14 @@ from scripts.validation import (
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 from tests.validation.pre_pr_jobs_drive import pre_pr_jobs
+from tests.validation.pre_pr_pool_helpers import POOL_STARTS
 
 if TYPE_CHECKING:
     from collections.abc import Generator
     from pathlib import Path
 
 _ARGS = argparse.Namespace(quick=False)
-_POSIX = pytest.mark.skipif(os.name != "posix", reason="worker startup requires POSIX")
+_WORKERS = pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
 _NOTE = "NOTE: --jobs: the state for the workers was not computed (RuntimeError: no base ref)"
 _MODULES = (pre_pr_pool, pre_pr_pool_worker, pre_pr_pooled_gate, pre_pr_jobs)
 
@@ -73,7 +73,7 @@ def _open_a_pool_whose_state_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         expect(opened is not None, "Expected a pool")
 
 
-@_POSIX
+@_WORKERS
 def test_the_caller_prints_the_record_and_its_traceback_when_the_variable_is_1(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -88,7 +88,7 @@ def test_the_caller_prints_the_record_and_its_traceback_when_the_variable_is_1(
     expect("RuntimeError: no base ref\n" in errors, f"No error line in {errors!r}")
 
 
-@_POSIX
+@_WORKERS
 @pytest.mark.parametrize("value", [None, "0", "true"])
 def test_the_note_is_all_that_prints_without_the_switch(
     tmp_path: Path,
@@ -109,7 +109,7 @@ def test_the_note_is_all_that_prints_without_the_switch(
     expect_equal(pre_pr_pool_debug.logger.handlers, [])
 
 
-@_POSIX
+@_WORKERS
 def test_a_platform_that_refuses_a_pool_prints_its_traceback_with_the_switch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

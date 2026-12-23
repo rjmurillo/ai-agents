@@ -23,7 +23,7 @@ from scripts.validation import pre_pr_pool_worker as worker
 from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
-from tests.validation.pre_pr_pool_helpers import has_ended, wait_until
+from tests.validation.pre_pr_pool_helpers import POOL_STARTS, has_ended, wait_until
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -91,7 +91,7 @@ def test_large_output_streams_without_losing_line_endings(
     expect_equal(list(tmp_path.iterdir()), [])
 
 
-@pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
+@pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
 @pytest.mark.parametrize("read", [True, False])
 def test_deadline_stops_live_workers_on_read_or_shutdown(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, read: bool
@@ -127,7 +127,7 @@ def test_deadline_stops_live_workers_on_read_or_shutdown(
     pytest.fail("Worker still alive after shutdown")
 
 
-@pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
+@pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
 @pytest.mark.parametrize("daemon", [False, True])
 def test_a_worker_that_does_not_end_after_its_last_gate_is_stopped_at_the_deadline(
     tmp_path: Path,
@@ -172,7 +172,7 @@ def test_a_worker_that_does_not_end_after_its_last_gate_is_stopped_at_the_deadli
     expect(wait_until(lambda: has_ended(int(record.stem)), 5), "The worker still runs")
 
 
-@pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
+@pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
 def test_each_pool_reads_the_callers_marker_policy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -227,7 +227,7 @@ def test_child_scan_continues_after_a_thread_exits(
     expect_equal(children, [12345, 12346])
 
 
-@pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
+@pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
 def test_timeout_replays_bounded_stderr_in_order_and_cleans_files(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

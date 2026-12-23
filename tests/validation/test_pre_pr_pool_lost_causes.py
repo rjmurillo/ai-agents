@@ -31,6 +31,7 @@ from scripts.validation.pre_pr_pooled_gate import LostResults, PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 from tests.validation.pre_pr_pool_helpers import INLINE_VALUE as _INLINE_VALUE
+from tests.validation.pre_pr_pool_helpers import POOL_STARTS
 from tests.validation.pre_pr_pool_helpers import inline as _inline
 
 if TYPE_CHECKING:
@@ -101,8 +102,7 @@ def test_one_full_disk_is_one_cause_for_gates_with_their_own_files(
     )
 
 
-@pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
-@pytest.mark.skipif(not Path("/proc/self/stat").exists(), reason="the pool needs /proc")
+@pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
 def test_a_pool_whose_close_raises_still_prints_its_counts(
     monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:

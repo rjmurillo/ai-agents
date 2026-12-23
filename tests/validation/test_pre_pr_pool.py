@@ -36,7 +36,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import os
 import time
 from operator import is_
 from pathlib import Path
@@ -49,6 +48,7 @@ from scripts.validation.evidence import CheckOutcome, EvidenceState
 from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
+from tests.validation.pre_pr_pool_helpers import POOL_STARTS
 from tests.validation.pre_pr_pool_helpers import inline as _inline
 
 if TYPE_CHECKING:
@@ -69,7 +69,7 @@ def _pool(
         yield pool
 
 
-@pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
+@pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
 class TestRealWorkers:
     """Claims about the process boundary, checked with real worker processes."""
 

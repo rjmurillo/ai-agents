@@ -26,7 +26,6 @@ whole. An actual per-user process limit would affect unrelated work.
 from __future__ import annotations
 
 import argparse
-import os
 import time
 from concurrent.futures import Future, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
@@ -40,6 +39,7 @@ from scripts.validation import pre_pr_pool, pre_pr_pool_deadline
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 from tests.validation.pre_pr_pool_helpers import INLINE_VALUE as _INLINE_VALUE
+from tests.validation.pre_pr_pool_helpers import POOL_STARTS
 from tests.validation.pre_pr_pool_helpers import inline as _inline
 
 if TYPE_CHECKING:
@@ -88,7 +88,7 @@ class _Starts:
         monkeypatch.setattr(ProcessPoolExecutor, "submit", submit)
 
 
-@pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
+@pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
 class TestAStartThatRaises:
     @staticmethod
     @pytest.mark.parametrize(

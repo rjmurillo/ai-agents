@@ -21,15 +21,17 @@ from scripts.validation import pre_pr_pool_worker as worker
 from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
+from tests.validation.pre_pr_pool_helpers import POOL_STARTS
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 _ARGS = argparse.Namespace(quick=False)
 _POSIX = pytest.mark.skipif(os.name != "posix", reason="worker startup requires POSIX")
+_WORKERS = pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
 
 
-@_POSIX
+@_WORKERS
 def test_unsupported_semaphore_limits_fall_back_to_serial(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -41,7 +43,7 @@ def test_unsupported_semaphore_limits_fall_back_to_serial(
     expect("too few semaphores" in capsys.readouterr().err, "Missing fallback reason")
 
 
-@_POSIX
+@_WORKERS
 def test_a_pool_directory_that_cannot_be_removed_does_not_raise(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -65,7 +67,7 @@ def test_a_pool_directory_that_cannot_be_removed_does_not_raise(
     expect(left[0].startswith("pre-pr-"), f"Expected the pool directory, got {left}")
 
 
-@_POSIX
+@_WORKERS
 def test_the_callers_work_before_the_pool_counts_against_the_pool_deadline(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -135,7 +137,7 @@ def test_a_shutdown_that_stops_removes_the_pool_directory_before_it_stops_the_wo
     executor.terminate_workers.assert_called_once()
 
 
-@_POSIX
+@_WORKERS
 def test_launch_deadline_interrupts_a_blocked_submit_inside_the_executor_lock(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -246,7 +248,7 @@ def test_timer_start_failure_still_reports_compact_failure(
     expect("slow timer unavailable" in text and "[FAIL] fixture" in text, "Missing failure")
 
 
-@_POSIX
+@_WORKERS
 def test_manager_launch_failure_uses_inline_once_per_gate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

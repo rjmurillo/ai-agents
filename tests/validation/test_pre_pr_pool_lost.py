@@ -43,7 +43,13 @@ from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 from tests.validation.lefthook_jobs import each_job
-from tests.validation.pre_pr_pool_helpers import INLINE_VALUE, has_ended, inline, wait_until
+from tests.validation.pre_pr_pool_helpers import (
+    INLINE_VALUE,
+    POOL_STARTS,
+    has_ended,
+    inline,
+    wait_until,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -52,12 +58,12 @@ if TYPE_CHECKING:
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _ARGS = argparse.Namespace(quick=False)
-_POSIX = pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
+_WORKERS = pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
 # The reserve that the comment on ``pre_pr_pool_deadline.POOL_SECONDS`` names.
 _CLEANUP_RESERVE_SECONDS = 30.0
 
 
-@_POSIX
+@_WORKERS
 @pytest.mark.parametrize("index", [gates.PASSES, gates.DIES])
 def test_a_pool_whose_gates_all_have_results_closes_after_its_deadline(
     monkeypatch: pytest.MonkeyPatch, index: int
@@ -81,7 +87,7 @@ def test_a_pool_whose_gates_all_have_results_closes_after_its_deadline(
     )
 
 
-@_POSIX
+@_WORKERS
 def test_a_killed_worker_leaves_no_gate_child_beside_the_inline_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -117,7 +123,7 @@ def test_a_killed_worker_leaves_no_gate_child_beside_the_inline_run(
                 os.killpg(child, signal.SIGKILL)
 
 
-@_POSIX
+@_WORKERS
 def test_the_stderr_of_a_dead_worker_is_replayed_before_the_inline_run(
     capfd: pytest.CaptureFixture[str],
 ) -> None:

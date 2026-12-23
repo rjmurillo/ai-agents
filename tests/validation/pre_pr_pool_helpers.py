@@ -13,9 +13,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from scripts.validation.evidence import CheckOutcome
+from scripts.validation.pre_pr_pool_children import can_track
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+#: False where ``open_gate_pool`` starts no worker: no POSIX, or no ``/proc`` child list (macOS).
+POOL_STARTS = os.name == "posix" and can_track()
 
 #: What the inline stand-in returns, so a test can tell which side ran a gate.
 INLINE_VALUE = CheckOutcome.passed("ran in the caller", revision="HEAD", scope="one gate")

@@ -43,6 +43,7 @@ from scripts.validation.pre_pr_pooled_gate import LostResults, PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 from tests.validation.pre_pr_pool_helpers import INLINE_VALUE as _INLINE_VALUE
+from tests.validation.pre_pr_pool_helpers import POOL_STARTS
 from tests.validation.pre_pr_pool_helpers import inline as _inline
 
 if TYPE_CHECKING:
@@ -72,7 +73,7 @@ class TestNoPool:
             expect(pool is None, "pool is None")
 
     @staticmethod
-    @pytest.mark.skipif(os.name != "posix", reason="only POSIX requests a worker context")
+    @pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
     @pytest.mark.parametrize("error", [ValueError("cannot find context"), OSError("no processes")])
     def test_a_platform_that_cannot_start_workers_opens_no_pool_and_says_so(
         monkeypatch: pytest.MonkeyPatch,
@@ -143,7 +144,7 @@ class TestNoPool:
         expect(pre_pr_pool_children.can_track(), "can_track() on a host with /proc")
 
     @staticmethod
-    @pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
+    @pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
     def test_workers_adopt_the_caller_state_before_their_first_gate() -> None:
         calls: list[int] = []
 
@@ -164,7 +165,7 @@ class TestNoPool:
         expect_equal(gates.ADOPTED, [])
 
     @staticmethod
-    @pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
+    @pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
     def test_worker_state_that_raises_leaves_a_pool_that_works(
         capfd: pytest.CaptureFixture[str],
     ) -> None:

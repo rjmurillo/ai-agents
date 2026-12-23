@@ -28,11 +28,12 @@ import pytest
 from scripts.validation import pre_pr_pool, pre_pr_pool_stop
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
+from tests.validation.pre_pr_pool_helpers import POOL_STARTS
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-_POSIX = pytest.mark.skipif(os.name != "posix", reason="worker startup requires POSIX")
+_WORKERS = pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
 _BEFORE = "the value before the worker start"
 
 
@@ -60,7 +61,7 @@ def _shared_roots(tmp_path: Path) -> list[str]:
     return sorted(path.name for path in (tmp_path / "temp").glob("pytest-of-*"))
 
 
-@_POSIX
+@_WORKERS
 def test_a_gate_that_starts_pytest_in_a_worker_leaves_no_shared_temp_root(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

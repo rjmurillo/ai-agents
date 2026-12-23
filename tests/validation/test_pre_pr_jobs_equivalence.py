@@ -44,6 +44,7 @@ from scripts.validation.pre_pr_pooled_gate import PooledGate
 from scripts.validation.pre_pr_state import ValidationState
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_equivalence_gates as table
+from tests.validation.pre_pr_pool_helpers import POOL_STARTS
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -119,8 +120,8 @@ def run(monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> _
 
 
 @pytest.mark.skipif(
-    os.name != "posix",
-    reason="no POSIX workers, so --jobs runs serially",
+    not POOL_STARTS,
+    reason="the pool starts no worker here, so --jobs runs serially",
 )
 class TestThePooledRunReportsWhatTheSerialRunReports:
     @staticmethod

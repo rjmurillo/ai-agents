@@ -41,6 +41,7 @@ from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 from tests.validation.pre_pr_pool_helpers import INLINE_VALUE as _INLINE_VALUE
+from tests.validation.pre_pr_pool_helpers import POOL_STARTS
 from tests.validation.pre_pr_pool_helpers import inline as _inline
 from tests.validation.pre_pr_pool_helpers import is_alive as _is_alive
 from tests.validation.pre_pr_pool_helpers import wait_until as _wait_until
@@ -65,7 +66,7 @@ _FILES_WHEN_WAITING = {
 }
 
 
-@pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
+@pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
 class TestNoResultFromTheWorker:
     @staticmethod
     def test_a_dead_worker_runs_its_gate_in_the_caller_and_says_so(
@@ -149,7 +150,7 @@ class TestNoResultFromTheWorker:
         )
 
 
-@pytest.mark.skipif(os.name != "posix", reason="requires POSIX workers")
+@pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
 class TestABlockThatRaises:
     """The block raised, so nobody reads the gates that are still running.
 
