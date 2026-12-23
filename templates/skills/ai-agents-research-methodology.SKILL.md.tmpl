@@ -273,8 +273,8 @@ volatile facts:
 |---|---|---|
 | Recursive-failure false premise, calibration rule, M4 numbers | `.project-toolkit/retrospective/2026-05-10-pr-1989-recursive-failure.md:20` (`misdiagnosed root cause`); the same retro's lines 72 to 73 give the M4 numbers and lines 149 to 157 state the calibration rule | `grep -n "calibrat" .project-toolkit/retrospective/2026-05-10-pr-1989-recursive-failure.md` |
 | Fail-open wrapper rejection record | `.project-toolkit/retrospective/2026-06-02-pr-2205-customer-wedge-incident.md:297` and `:393` (`addressed-by-prevention`) | `grep -n 2230 .project-toolkit/retrospective/2026-06-02-pr-2205-customer-wedge-incident.md` |
-| adr-review debate log required | `AGENTS.md:14` (`ADR review: debate log required`); `.claude/skills/adr-review/SKILL.md` | `grep -n "debate" .claude/skills/adr-review/SKILL.md` |
-| buy-vs-build gate for new capabilities | `AGENTS.md:14` (`new cap buy-vs-build`) | `grep -n "buy-vs-build" AGENTS.md` |
+| adr-review debate log for non-frontmatter edits | `AGENTS.md:16` (`ADR review log non-frontmatter edits`); `.claude/skills/adr-review/SKILL.md` | `grep -n "debate" .claude/skills/adr-review/SKILL.md` |
+| buy-vs-build gate for new capabilities | `AGENTS.md:16` (`new cap buy-vs-build`) | `grep -n "buy-vs-build" AGENTS.md` |
 | buy-vs-build Quick tier ends in a Go/No-go | `.claude/skills/buy-vs-build-framework/SKILL.md:92` (`Go/No-go`) | verified directly against the cited line; no command needed that would read a sibling skill's directory <!-- citation-freshness: ignore -- symlinked shipped skill; tracked at src/claude/skills/buy-vs-build-framework/SKILL.md --> |
 | eval scripts and `--dry-run` | `scripts/eval/eval-prompt-change.py:1018` (`Validate inputs, no API calls`); `scripts/eval/` listing | `ls scripts/eval/ && grep -n "dry-run" scripts/eval/eval-prompt-change.py` |
 | Contradiction log format | `.claude/skills/memory/references/contradiction-log.md` | `grep -n "decision-" .claude/skills/memory/references/contradiction-log.md` |
