@@ -1,0 +1,64 @@
+{
+  "author_family": "anthropic",
+  "branch": "feat/factory-violation-ledger",
+  "completes": "20261223T032553Z-feat-factory-violation-ledger-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 2,
+    "overlap": 0,
+    "raw": 3,
+    "sol_only": 2
+  },
+  "critic_sha256": "365d0b6213a66e41906d85af527e2d664378ab333618fa6245675646a68aa43a",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The ID check matches numeric prefixes",
+        "file": "scripts/factory/violations_ledger.py",
+        "fix": "Reject a match immediately followed by a digit.",
+        "id": "S3",
+        "line": 128,
+        "repro": "A collected `def test_v0010(): ...` qualifies as enforcement for `V001`",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "A file with zero collectable tests can close a violation",
+      "evidence": "ties_test needs a top-level test function or Test class via ast; tests/test_docstring.py case refused",
+      "file": "scripts/factory/violations_ledger.py",
+      "fix": "Require evidence of at least one collectable test in the cited module.",
+      "id": "S1",
+      "line": 192,
+      "outcome": "fixed",
+      "repro": "Cite `tests/test_gate.py` containing only `\"\"\"V001\"\"\"` as the sole enforcement for V001. The ledger accepts it, while `pytest --collect-only` reports zero tests and exits 5",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The heading regex accepts anchors inside HTML comments and rejects valid Setext headings",
+      "evidence": "anchors come from markdown-it commonmark heading tokens; comment, fence, setext cases tested",
+      "file": "scripts/factory/violations_ledger.py",
+      "fix": "Derive anchors from parsed Markdown heading tokens.",
+      "id": "S2",
+      "line": 154,
+      "outcome": "fixed",
+      "repro": "For `rules.md#lights-out-escalation`, `<!--\\n## Lights-out escalation\\n-->\\n` passes, while `Lights-out escalation\\n---------------------\\n` fails",
+      "severity": "blocker",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "f0ac7bcaba6807375631e520c2af5f64bb5e6037",
+  "key": "feat/factory-violation-ledger",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-23T03:27:59Z",
+  "verdict": "CHANGES"
+}

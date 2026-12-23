@@ -35,3 +35,16 @@ Source revision: `8429ed29af` (2026-12-02).
 | Partition runner has no change-aware selection | behavior | Read `scripts/ci/run_pytest_partition.py:146-224`; search workflows for `run_pytest_selected`, `pytest.*testmon`, `run_pytest_partition` | VERIFIED: partition runner uses fixed partition arguments; no alternate PR selector found in workflow search |
 | Local pre-push no longer defines the retired pytest jobs | absence | Search `lefthook.yml` for `python-tests` and `zero-collection-tests` | VERIFIED: only comments about removal match |
 | ADR remains 500 lines | count | `wc -l .project-toolkit/architecture/ADR-101-enforcement-planes.md` | VERIFIED: 500 |
+
+## Factory verification amendment, 2026-12-22
+
+Working tree based on `3592ef622d`. The dispatch rules are instructions for the
+agent runner. The ledger below verifies what they require.
+
+| Claim | Kind | Check | Result |
+|---|---|---|---|
+| Owner approved direction on 2026-12-20 | quote | Read the Notes on [issue #8329](https://github.com/rjmurillo/ai-agents/issues/8329) | VERIFIED. "Richard ruled the direction 2026-12-20." |
+| Dispatcher pins launches and serializes integration | behavior | Read step 5 and Merge train in `dispatcher.md` | VERIFIED. Step 5 passes a full SHA and persists the request. The active slot includes integration and verification. |
+| Factory tier and per-surface return rule | behavior | Read Factory verification and Merge train state in `dispatcher.md` | VERIFIED. The listed protected surfaces, mixed diffs and uncertain coverage are Tier A. Two verified same-day Tier B breakages promote the affected surface. |
+| Dispatcher reports measured tokens per merge | behavior | Read Tokens per merged PR in `dispatcher.md` | VERIFIED. The token ratio uses covered verified merges. Receipts show incomplete coverage and name the policy SHA. Live savings are unmeasured. |
+| The full required Python suite stays in force | behavior | Read `.github/workflows/pytest.yml` event triggers and the `test` job, then diff the workflow against `origin/main` | VERIFIED. All three `main` events are present, the `test` job has no job condition, and the workflow diff is empty. |

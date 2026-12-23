@@ -47,6 +47,8 @@ permission from a missing or invalid ledger.
    routing decision takes precedence over the standalone dispatch formula.
    Apply [quota outage mode](protocol.md#quota-outage-mode) before ordinary
    dispatch, using the dispatcher's durable state for canaries and recovery.
+   In live mode, use the dispatcher's [merge train](dispatcher/dispatcher.md#merge-train)
+   and record its [tokens per merged PR](dispatcher/dispatcher.md#tokens-per-merged-pr).
 4. Review finished factory worker threads with a verified merge or evidenced
    abandon. Follow the [maintainer review](protocol.md#maintainer-review-before-settling)
    in full. Leave any thread with a Richard-gated item open, even when it has
@@ -119,6 +121,11 @@ after baseline and candidate measurements pass the existing eval gate, with
 a separate frozen eval where needed, exact-head review, required CI, and
 post-merge measurement. The director does not rewrite its own charter during
 a cycle or change any eval gate.
+
+When a cycle sees a failure that [`violations.yaml`](violations.yaml)
+already records, include the violation ID and the evidence in the receipt
+and in June's report. The violation stays open until a test enforces its
+fix.
 
 Report the charter commit, schedule and cadence, and first observe-only
 result to June at their respective stage gates. June takes the live trial

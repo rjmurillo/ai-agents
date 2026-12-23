@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict, Unpack, cast
 
 from scripts.factory import violations_ledger
-from scripts.friction_judge import abort, ledger, scorers, sources
+from scripts.friction_judge import abort, ledger, scorers, settlements, sources
 from scripts.friction_judge.filing import FileOptions, Filer, private_file
 from scripts.friction_judge.filing_gate import FilingGateError
 from scripts.friction_judge.findings import Finding, read_findings, write_findings
@@ -254,18 +254,18 @@ def load_verdicts(path: Path) -> list[Verdict]:
 
 
 def ingest(config: Config, run_dir: Path, verdicts: list[Verdict]) -> IngestResult:
-    """Turn scorer verdicts into findings. Re-running replaces this step's earlier findings.
+    """Replace prior ingest findings.
 
     Returns:
-        The verdict count and the number of scorer findings written.
+        Counts of verdicts and resulting findings.
 
     Raises:
-        CycleError: A verdict breaks the contract, or names a scorer the config lacks.
+        CycleError: A scorer verdict is invalid.
     """
     found, meta = read_findings(run_dir / "findings.json")
     rows: list[SampleRow] = json.loads((run_dir / "samples.json").read_text(encoding="utf-8"))
     samples = {row["session_id"]: row for row in rows}
-    kept = [f for f in found if not f.source.startswith("scorer:")]
+    kept = [f for f in found if not f.source.startswith(("scorer:", settlements.SOURCE))]
     added: list[Finding] = []
     for scorer in config["scorers"]:
         mine = [v for v in verdicts if v.get("scorer") == scorer["name"]]
@@ -278,8 +278,8 @@ def ingest(config: Config, run_dir: Path, verdicts: list[Verdict]) -> IngestResu
         message = f"verdicts name unknown scorers: {sorted(unknown)}"
         raise CycleError(message, 1)
     meta["verdicts"] = len(verdicts)
-    write_findings(run_dir / "findings.json", kept + added, meta)
-    return {"verdicts": len(verdicts), "scorer_findings": len(added)}
+    count = settlements.write_ingested(run_dir, kept + added, meta)
+    return {"verdicts": len(verdicts), "scorer_findings": len(added), "settlement_findings": count}
 
 
 def file_findings(
@@ -291,9 +291,8 @@ def file_findings(
     finding whose search terms hit other open issues is held as a possible
     duplicate until the runner names it in ``duplicates`` or ``file_anyway``.
 
-    Every body is checked against friction schema v1 before the first issue is
-    created. When one fails, no issue is created and ``filing.json`` records an
-    incomplete plan.
+    Check every body against friction schema v1 before creating issues. On a
+    validation failure, ``filing.json`` records an incomplete plan.
 
     Returns:
         The filing plan, also written to ``filing.json``.
@@ -301,6 +300,7 @@ def file_findings(
     Raises:
         CycleError: GitHub cannot be read or written.
         FilingGateError: A body breaks friction schema v1. ``main`` exits 1.
+        ReviewError: An existing settlement issue needs its evidence or metadata updated.
     """
     filer = Filer(gh, config, run_dir, options)
     filing_path = run_dir / "filing.json"
@@ -311,7 +311,7 @@ def file_findings(
         private_file(filing_path, json.dumps(filer.plan, indent=2) + "\n")
         message = f"GitHub failed while filing: {exc}"
         raise CycleError(message, 3) from exc
-    except FilingGateError:
+    except (FilingGateError, settlements.ReviewError):
         private_file(filing_path, json.dumps(filer.plan, indent=2) + "\n")
         raise
     private_file(filing_path, json.dumps(filer.plan, indent=2) + "\n")
@@ -415,6 +415,7 @@ def record(
     dry_run = bool(options.get("dry_run"))
     found, meta = read_findings(run_dir / "findings.json")
     plan = _checked_plan(run_dir, dry_run=dry_run)
+    settlements.require_filed(found, plan, dry_run=dry_run)
     current = _cycle_record(found, meta, plan, options["scan_tokens"], options["now"])
     try:
         return _commit(config, gh, run_dir, current, dry_run=dry_run)
