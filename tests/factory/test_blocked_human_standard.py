@@ -146,6 +146,10 @@ def test_dispatcher_reports_valid_labels_to_june() -> None:
     expect("unless step 6 owes June a blocked:human report" in text, "step 7 ends silently")
     expect("reread the issue in the same cycle" in text, "removal ignores a new statement")
     expect("apply the other skip conditions above" in text, "removal skips the other guards")
+    expect(
+        text.count("set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n>") == 2,
+        "a label write does not name the factory repository",
+    )
 
 
 def test_runner_reporting_rule_and_state_carry_the_report() -> None:
