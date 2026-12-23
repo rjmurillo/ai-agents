@@ -119,12 +119,16 @@ def run(monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> _
     return run_once
 
 
+_WORKERS = pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
+
+
 @pytest.mark.skipif(
-    not POOL_STARTS,
-    reason="the pool starts no worker here, so --jobs runs serially",
+    os.name != "posix",
+    reason="no POSIX workers, so --jobs runs serially",
 )
 class TestThePooledRunReportsWhatTheSerialRunReports:
     @staticmethod
+    @_WORKERS
     @pytest.mark.parametrize("quick", [False, True])
     @pytest.mark.parametrize("compact", [False, True])
     def test_outcomes_output_and_counters_agree(run: _Run, *, compact: bool, quick: bool) -> None:
@@ -163,6 +167,7 @@ class TestThePooledRunReportsWhatTheSerialRunReports:
         )
 
     @staticmethod
+    @_WORKERS
     def test_no_gate_of_the_pooled_run_fell_back_to_this_process(run: _Run) -> None:
         pooled = run(3, compact=False, quick=False)
 
