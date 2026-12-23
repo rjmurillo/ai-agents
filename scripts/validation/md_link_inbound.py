@@ -16,7 +16,8 @@ from urllib.parse import unquote
 
 from check_adr_links import _run_git, is_adr_target, resolve_base_ref
 from md_anchors import anchors_in
-from md_link_parse import EXTERNAL_SCHEME_RE
+
+from scripts.validation.md_link_parse import EXTERNAL_SCHEME_RE
 
 
 @dataclass(frozen=True)
