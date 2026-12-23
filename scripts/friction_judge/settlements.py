@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 from jsonschema import Draft202012Validator, ValidationError
 
 from scripts.failure_classifier import redact_text
-from scripts.friction_judge.findings import Cost, Finding, write_findings
+from scripts.friction_judge.findings import MAX_IDS, Cost, Finding, write_findings
 from scripts.friction_judge.fix_target import SETTLEMENT_PREFIX
 
 if TYPE_CHECKING:
@@ -44,7 +44,11 @@ _SCHEMA = Draft202012Validator(
             "if": {"properties": {"outcome": {"const": "failed"}}},
             "then": {
                 "required": list(_FAILURE_FIELDS),
-                "properties": {**_FAILURE_FIELDS, "reviewed_at": _TIMESTAMP},
+                "properties": {
+                    **_FAILURE_FIELDS,
+                    "reviewed_at": _TIMESTAMP,
+                    "verified_at": _TIMESTAMP,
+                },
             },
         },
     }
@@ -65,6 +69,7 @@ class FailedReview(TypedDict):
     receipt: str
     attempted_at: str
     reviewed_at: NotRequired[str]
+    verified_at: NotRequired[str]
     outstanding_items: list[str]
     rework_cycles: int
 
@@ -113,9 +118,29 @@ def _failed_reviews(path: Path) -> list[FailedReview]:
     return [cast("FailedReview", row) for row in rows if row["outcome"] == "failed"]
 
 
+def _in_window(review: FailedReview, reviewed: datetime, window: tuple[datetime, datetime]) -> bool:
+    start, end = window
+    if "verified_at" not in review:
+        return start <= reviewed < end
+    verified = _timestamp(review["verified_at"])
+    if not reviewed <= verified <= datetime.now(UTC):
+        message = "verification time must be between the receipt time and now"
+        raise ReviewError(message)
+    # The judge can finish verifying a recovered receipt after the scan captured its window.
+    return start <= verified
+
+
+def _merge_receipt(previous: Finding, current: Finding) -> None:
+    if previous.cost != current.cost:
+        message = f"conflicting measured costs for attempt {current.key}"
+        raise ReviewError(message)
+    previous.last_seen = max(previous.last_seen, current.last_seen, key=_timestamp)
+    previous.ids = list(dict.fromkeys([*previous.ids, *current.ids]))[:MAX_IDS]
+    previous.evidence = list(dict.fromkeys([*previous.evidence, *current.evidence]))
+
+
 def _findings(path: Path, meta: ScanMeta) -> list[Finding]:
-    start = _timestamp(meta["window_start"])
-    end = _timestamp(meta["window_end"])
+    window = (_timestamp(meta["window_start"]), _timestamp(meta["window_end"]))
     findings: dict[str, Finding] = {}
     for review in _failed_reviews(path):
         attempt = _timestamp(review["attempted_at"])
@@ -123,13 +148,11 @@ def _findings(path: Path, meta: ScanMeta) -> list[Finding]:
         if reviewed < attempt:
             message = "receipt predates its attempt"
             raise ReviewError(message)
-        if not start <= reviewed < end:
+        if not _in_window(review, reviewed, window):
             continue
         finding = _finding(review, attempt, reviewed)
         previous = findings.setdefault(finding.key, finding)
-        if previous.to_dict() != finding.to_dict():
-            message = f"conflicting receipts for attempt {finding.key}"
-            raise ReviewError(message)
+        _merge_receipt(previous, finding)
     return list(findings.values())
 
 

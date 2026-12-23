@@ -129,3 +129,42 @@ def test_closed_attempt_is_not_refiled_in_a_new_cycle(replay, run_dir: Path) -> 
     expect_equal(ingest([EVENT]), 0)
     expect_equal(file(), 0)
     expect_equal(len(github.created), 1)
+
+
+def test_corroborating_receipts_share_one_cost_and_issue(replay) -> None:
+    github, ingest, file = replay
+    corroboration = "https://github.com/rjmurillo/ai-agents/issues/8277"
+    other_item = "The missing follow-up still needed an issue."
+    another = {
+        **EVENT,
+        "receipt": corroboration,
+        "reviewed_at": "2026-12-19T23:58:00Z",
+        "outstanding_items": [OUTSTANDING, other_item],
+    }
+    expect_equal(ingest([EVENT, another]), 0)
+    expect_equal(file(), 0)
+    [issue] = github.created
+    for text in (THREAD, RECEIPT, corroboration, other_item, "1 iteration_cycles_events"):
+        expect(text in issue["body"], f"filed issue lacks {text}")
+    expect_equal(issue["body"].count(OUTSTANDING), 1)
+
+
+def test_recovered_review_files_with_its_original_receipt(replay) -> None:
+    github, ingest, file = replay
+    recovered = {
+        **EVENT,
+        "attempted_at": "2026-12-18T10:30:00Z",
+        "reviewed_at": "2026-12-18T11:40:00Z",
+        "verified_at": "2026-12-20T00:10:00Z",
+    }
+    expect_equal(ingest([recovered]), 0)
+    expect_equal(file(), 0)
+    [issue] = github.created
+    expect(RECEIPT in issue["body"], "the issue lost the original receipt")
+    expect("2026-12-18T10:30:00Z to 2026-12-18T11:40:00Z" in issue["body"], "cost span")
+
+
+def test_corroboration_with_conflicting_cost_is_refused(replay) -> None:
+    github, ingest, _ = replay
+    expect_equal(ingest([EVENT, {**EVENT, "rework_cycles": 2}]), 1)
+    expect_equal(github.created, [])

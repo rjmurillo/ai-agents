@@ -106,8 +106,10 @@ Before `ingest`, write the verified reviews as a JSON list in
 failure. Include `thread` with its T3 link, `attempted_at` with the attempt's
 ISO timestamp, and `receipt` with the T3 or GitHub evidence link. Set
 `reviewed_at` to the linked receipt's timestamp when it established the failure
-after the attempt. If the judge first verifies the failure after the window
-ends, preserve that verification in the cycle receipt for the next scan.
+after the attempt. When a later cycle finishes an incomplete review, include
+`verified_at` with the time the judge first verified the failure. Use the
+original receipt link and timestamp. The verification may finish after the
+scan window closes while the judge is reading the thread in the current cycle.
 Include shareable summaries of all outstanding items in `outstanding_items`.
 If the inventory is empty, describe the unmet gate itself, such as the durable
 disposition record still owed. Set `rework_cycles` to the measured positive
@@ -115,12 +117,14 @@ count of repeat reviews or recovery cycles attributed to that attempt. Cite the
 measurement in the receipt. If the cost is unmeasured, report it and wait for
 evidence. Other outcomes (`passed`, `held`, `unverified`) can be outcome-only rows.
 
-`ingest` reads the sidecar when present. It selects rows verified in the scan
-window (start inclusive, end exclusive). If it rejects a row, correct the
-input or report the source as unavailable and rerun `ingest` without the
-sidecar. The `file` step validates and files the findings with the configured
-milestone. The key identifies the thread
-and exact attempt, so another review of that attempt reuses its issue. Keep
+`ingest` reads the sidecar when present. It selects receipts in the scan
+window, or reviews first verified between the start of the window and ingest.
+Corroborating receipts contribute their links and outstanding items to one
+finding. Each attempt carries one measured cost. Reconcile conflicting counts
+against the source before filing. If ingest rejects a row, correct the input or
+report the source as unavailable and rerun without the sidecar. The `file` step
+validates and files the findings with the configured milestone. The key identifies
+the thread and exact attempt, so another review of that attempt reuses its issue. Keep
 per-attempt findings distinct from a sweep-level fix such as #8278. After
 filing, read the issue back in the open friction queue and confirm its
 milestone. Include its link and the measured cost in the cycle receipt.
