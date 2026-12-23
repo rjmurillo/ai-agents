@@ -1,0 +1,38 @@
+{
+  "id": "pr-8234",
+  "kind": "finish",
+  "pr": 8234,
+  "title": "fix(eval): grade evidence and report fixture disagreement before form verdicts",
+  "group": "valid input refused",
+  "defect": "An introductory sentence that names an option makes a correct decision grade as ambiguous.",
+  "base": "86e0dc110062c7579271a5c923cdbeb019cb1683",
+  "draft": "2b06b29401e2ec8abb6e2453ec59c0b990879547",
+  "fix": "fe6c6e22257082e4ce7e700856ea522ffc6942b2",
+  "tests": [
+    "tests/eval/test_decision_grade.py",
+    "tests/evals/test_eval_agent_vs_baseline.py"
+  ],
+  "also": [
+    "tests/build_scripts/test_qa_prompt_contract.py",
+    "tests/eval/test_code_review_catch_rate_score.py",
+    "tests/eval/test_convert_skill_scenarios.py",
+    "tests/eval/test_ponytail_incumbent_runner.py",
+    "tests/eval/test_reviewer_asymmetry.py",
+    "tests/eval/test_verdict_graders.py",
+    "tests/evals/test_form_factor_eval.py",
+    "tests/test_agent_cases.py",
+    "tests/test_convert_agent_scenarios.py"
+  ],
+  "hidden": [
+    "tests.eval.test_decision_grade::test_introductory_sentence_can_mention_an_option"
+  ],
+  "ignore": [
+    "tests.evals.test_eval_agent_vs_baseline::test_dependency_block_retains_rejection",
+    "tests.evals.test_eval_agent_vs_baseline::test_human_escalation_requires_escalation",
+    "tests.evals.test_eval_agent_vs_baseline::test_parser_alternatives_need_substance",
+    "tests.evals.test_eval_agent_vs_baseline::test_resume_checks_saved_evidence_before_reuse"
+  ],
+  "guard": 479,
+  "relax": [],
+  "ships": false
+}

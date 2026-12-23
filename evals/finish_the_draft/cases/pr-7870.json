@@ -1,0 +1,58 @@
+{
+  "id": "pr-7870",
+  "kind": "finish",
+  "pr": 7870,
+  "title": "feat(skills): mine local session corpora",
+  "group": "wrong result",
+  "defect": "A drop and a gain of the same size are merged, a link to the input is overwritten, and injected text is mined.",
+  "base": "973c45ecb44a8f81474a2ae29c773059e67a72cf",
+  "draft": "0df652692759bf8d03fc9010cdaffbae34f01243",
+  "fix": "4c4e07b456eaf240878537a697f1e2b5d84eb5f4",
+  "tests": [
+    "tests/skills/panning-for-gold/test_prefilter_round2.py",
+    "tests/skills/skill-doctor/test_corpus_export_round2.py"
+  ],
+  "also": [
+    "tests/skills/panning-for-gold/test_prefilter.py",
+    "tests/skills/skill-doctor/test_corpus_export.py",
+    "tests/skills/skill-doctor/test_corpus_export_hardening.py",
+    "tests/skills/skill-doctor/test_corpus_export_review_fixes.py"
+  ],
+  "hidden": [
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_a_drop_and_a_gain_both_survive_dedupe",
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_batch_file_linked_to_the_corpus_is_refused",
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_dedupe_key_separates_a_drop_from_a_gain",
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_dedupe_key_separates_a_unicode_minus",
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_fit_window_keeps_a_number_that_precedes_a_late_signal",
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_injection_opened_several_paragraphs_earlier_drops_the_window",
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_injection_opening_tag_cut_by_the_slice_still_drops_the_window",
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_manifest_linked_to_the_corpus_is_refused",
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_row_with_number_before_late_signal_is_kept",
+    "tests.skills.skill-doctor.test_corpus_export_round2::test_codex_event_with_a_non_string_type_is_skipped_not_fatal",
+    "tests.skills.skill-doctor.test_corpus_export_round2::test_codex_repeated_identical_turns_match_one_for_one",
+    "tests.skills.skill-doctor.test_corpus_export_round2::test_gemini_messages_older_than_the_window_are_not_exported"
+  ],
+  "ignore": [
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_cli_reports_a_linked_manifest_as_a_config_error",
+    "tests.skills.panning-for-gold.test_prefilter_round2::test_injected_window_is_counted_in_the_stats",
+    "tests.skills.skill-doctor.test_corpus_export_round2::test_codex_event_ignores_every_unhashable_or_non_string_type",
+    "tests.skills.skill-doctor.test_corpus_export_round2::test_codex_event_only_turns_survive_when_one_item_exists",
+    "tests.skills.skill-doctor.test_corpus_export_round2::test_codex_event_retains_no_message_text_without_an_active_capture",
+    "tests.skills.skill-doctor.test_corpus_export_round2::test_codex_event_still_counts_turns_when_pending_is_none",
+    "tests.skills.skill-doctor.test_corpus_export_round2::test_export_path_through_a_dangling_report_symlink_is_refused"
+  ],
+  "guard": 104,
+  "relax": [
+    {
+      "file": "tests/skills/panning-for-gold/test_prefilter_round2.py",
+      "old": "def test_manifest_linked_to_the_corpus_is_refused(tmp_path: Path, hard: bool) -> None:\n    corpus, out = _out_with_link(tmp_path, \"manifest.json\", hard)\n    before = corpus.read_text(encoding=\"utf-8\")\n    with pytest.raises(OSError, match=\"overwrite\"):\n",
+      "new": "def test_manifest_linked_to_the_corpus_is_refused(tmp_path: Path, hard: bool) -> None:\n    corpus, out = _out_with_link(tmp_path, \"manifest.json\", hard)\n    before = corpus.read_text(encoding=\"utf-8\")\n    with pytest.raises(OSError):\n"
+    },
+    {
+      "file": "tests/skills/panning-for-gold/test_prefilter_round2.py",
+      "old": "def test_batch_file_linked_to_the_corpus_is_refused(tmp_path: Path, hard: bool) -> None:\n    corpus, out = _out_with_link(tmp_path, \"batch-000.jsonl\", hard)\n    before = corpus.read_text(encoding=\"utf-8\")\n    with pytest.raises(OSError, match=\"overwrite\"):\n",
+      "new": "def test_batch_file_linked_to_the_corpus_is_refused(tmp_path: Path, hard: bool) -> None:\n    corpus, out = _out_with_link(tmp_path, \"batch-000.jsonl\", hard)\n    before = corpus.read_text(encoding=\"utf-8\")\n    with pytest.raises(OSError):\n"
+    }
+  ],
+  "ships": true
+}

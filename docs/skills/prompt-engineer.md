@@ -42,7 +42,7 @@ Phases:
 | 3 Execute | Apply the approved before and after changes |
 | 4 Integrate | Check cross-section coherence and anti-patterns, then present the final prompt |
 
-The skill always reads [`references/prompt-engineering-single-turn.md`](../../src/claude/skills/prompt-engineer/references/prompt-engineering-single-turn.md). It reads [`references/prompt-engineering-multi-turn.md`](../../src/claude/skills/prompt-engineer/references/prompt-engineering-multi-turn.md) only when the prompt involves multi-turn flows or sub-agent orchestration. [`references/workflow.md`](../../src/claude/skills/prompt-engineer/references/workflow.md) holds the phase detail and the card template.
+The skill always reads [`references/prompt-engineering-single-turn.md`](../../src/claude/skills/prompt-engineer/references/prompt-engineering-single-turn.md). It reads [`references/prompt-engineering-multi-turn.md`](../../src/claude/skills/prompt-engineer/references/prompt-engineering-multi-turn.md) only when the prompt involves multi-turn flows or sub-agent orchestration. It reads [`references/prompting-claude-opus-5-6.md`](../../src/claude/skills/prompt-engineer/references/prompting-claude-opus-5-6.md) only when the prompt goes to Claude Opus 5.6 through the API directly, and it applies a patch only when a behavior you report, or text in the prompt, matches a trigger that file lists. That file maps each behavior to Anthropic's patch and its measured cost. It is not for prompts a harness such as Claude Code loads. [`references/workflow.md`](../../src/claude/skills/prompt-engineer/references/workflow.md) holds the phase detail and the card template.
 
 Principles it follows: quote the reference's trigger condition before you pick a technique, ask open verification questions ("what behavior will this produce?"), and preserve what already works. It rewrites problems, not the whole prompt.
 
@@ -65,5 +65,6 @@ It stays explicit-only because a prompt rewrite changes agent behavior.
 - [`technical-writing`](technical-writing.md): its prose self-check procedure checks your own prose for AI vernacular.
 - Source: [`SKILL.md`](../../src/claude/skills/prompt-engineer/SKILL.md)
 - Single-turn patterns: [`prompt-engineering-single-turn.md`](../../src/claude/skills/prompt-engineer/references/prompt-engineering-single-turn.md)
+- Claude Opus 5.6 patches for direct API prompts: [`prompting-claude-opus-5-6.md`](../../src/claude/skills/prompt-engineer/references/prompting-claude-opus-5-6.md)
 - Anti-patterns: [`prompting-anti-patterns.md`](../../src/claude/skills/prompt-engineer/references/prompting-anti-patterns.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

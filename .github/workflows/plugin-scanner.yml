@@ -21,9 +21,9 @@
 # literals. It cannot read upstream, so checking scanner-version.txt and
 # scanner-sha256.txt at the new commit is a manual step.
 #
-# Margin: the local twin scored 80 under scanner 3.62.0 on 2026-12-19. Refresh
-# this line on each bump. The twin prints the current score and every check
-# that lost points, on a pass too.
+# Margin: the local twin scored 82 (+2 over 80) under scanner 3.62.0 on
+# 2026-12-20. Refresh this line on each bump. The twin prints the current
+# score and every check that lost points, on a pass too.
 #
 # No path filter: the score reads the whole tree, so any file can move it
 # (.claude/skills/ai-agents-validation-and-qa/references/rule-ci-scripts.md, "Path filters gate the

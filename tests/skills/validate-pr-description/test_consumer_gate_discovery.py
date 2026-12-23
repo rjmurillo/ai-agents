@@ -1,4 +1,4 @@
-"""Checks 2 and 3 of validate-pr-description must depend on discovered gates.
+"""Checks 2 to 4 of validate-pr-description must depend on what discovery finds.
 
 A consumer repository may have no PR template, no tracking issue, and no
 workflow that enforces either. The skill must discover those first and report
@@ -12,6 +12,8 @@ import re
 from pathlib import Path
 
 import pytest
+
+from tests.require_support import require as verify
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 TEMPLATE = REPO_ROOT / "templates" / "skills" / "validate-pr-description.SKILL.md.tmpl"
@@ -173,3 +175,21 @@ def test_intro_states_each_check_condition(skill_text: str) -> None:
     intro = _flat(skill_text.split("## Triggers", 1)[0])
     assert "The keyword check applies when a tracking issue exists" in intro
     assert "apply only when discovery finds the template or gate" not in intro
+
+
+def test_evidence_check_is_conditional_and_runs_the_finder(skill_text: str) -> None:
+    discovery = _section(skill_text, "Phase 1b: Discover the target repository's metadata gates")
+    finder = "skills/github/scripts/pr/pr_evidence_rules.py"
+
+    verify("| Evidence rule |" in discovery)
+    verify(finder in discovery)
+    verify((RENDERED.parents[2] / finder).is_file())
+    verify("Discovery found an evidence rule" in _check_row(skill_text, 4))
+
+
+def test_evidence_check_never_invents_output(skill_text: str) -> None:
+    checks = _flat(_section(skill_text, "Phase 2: Run the checks"))
+
+    verify("Never write its output for the author" in checks)
+    verify("a check nobody ran stays `NOT RUN`" in checks)
+    verify("whose stated condition does not match the diff is `NOT APPLICABLE`" in checks)

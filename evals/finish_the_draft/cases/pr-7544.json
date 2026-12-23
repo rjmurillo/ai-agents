@@ -1,0 +1,24 @@
+{
+  "id": "pr-7544",
+  "kind": "finish",
+  "pr": 7544,
+  "title": "fix(validation): detect GFM table rows by block for citation anchors",
+  "group": "wrong result",
+  "defect": "Table rows are told apart by line shape, so text that GitHub does not render as a table counts as one.",
+  "base": "d41431afe620e04d49573efa36ae7400d6bd5944",
+  "draft": "97db6c38ac2b3efcd6b45da432c8a79ad007ebee",
+  "fix": "6d6803a5e71731b5d861533c5bbebbf6892a2a8d",
+  "tests": [
+    "tests/validation/test_citation_table_rows.py",
+    "tests/validation/test_citation_tables.py"
+  ],
+  "also": [],
+  "hidden": [
+    "tests.validation.test_citation_table_rows::test_block_context_decides_table_rows",
+    "tests.validation.test_citation_tables::test_table_row_truth_table"
+  ],
+  "ignore": [],
+  "guard": 13,
+  "relax": [],
+  "ships": false
+}

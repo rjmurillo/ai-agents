@@ -1,0 +1,89 @@
+{
+  "ablation": "with-without",
+  "aggregate_sha256": "bc6dfc943fd8985c0966ace65252baab21dbf1c13619929db5a5a98659d9d17f",
+  "base_commit": "2468595eca598f0541d8e58586f69837bb5d300e",
+  "cases_sha256": "578012d1e5f17f3a30e5398325be9815389ccd94b7e81327d0e02f5faec7fc09",
+  "claude_version": "2.1.352",
+  "cost_usd": 22.45452440000001,
+  "gate": {
+    "accepted": true,
+    "flips": [],
+    "floor": 0.07692307692307693,
+    "gains": [],
+    "gated": 19,
+    "high_flake": [],
+    "insufficient_candidate": [],
+    "mode": "regress",
+    "refusals": [],
+    "sel_gain": 0.0,
+    "stable_base": 18,
+    "unstable_base": [
+      "verdict-BL-H17"
+    ],
+    "verdict": "ACCEPT"
+  },
+  "judge_model": "claude-sonnet-5-5",
+  "pass_kind": "candidate",
+  "prompt_surface_sha256": "e913c51bf22eab123aa6eeb5f164f550155dac23d3d49be810357f974b96a783",
+  "runs": 174,
+  "schema": 2,
+  "served_model": "claude-opus-5-5",
+  "served_model_verified": false,
+  "skill": "build",
+  "skill_tree_sha256": "2435ebd453f0b15ef9387e051b12ddff09d34f2e8172b792f43cf9081ff9b438",
+  "split_fingerprint": "a41b09000f7983105a42b4595e50e791a5e5b813fb1736d399cac406d475837c",
+  "trust": {
+    "floor": {
+      "df": 18,
+      "floor": 0.07692307692307693,
+      "m": 13,
+      "pairs": 19,
+      "s": 0.07647191129018727,
+      "t": 2.1009,
+      "valid": true
+    },
+    "headline": {
+      "mismatches": [],
+      "ok": true,
+      "recomputed_overall": 0.6206896551724138
+    },
+    "oracle": {
+      "known_bad": 0.0,
+      "ok": true,
+      "oracle": 1.0
+    },
+    "probe": {
+      "drop": 0.22807017543859653,
+      "floor": 0.05263157894736842,
+      "passed": true,
+      "refused": false,
+      "subset": [
+        "e2e-PT-01",
+        "e2e-PT-02",
+        "report-BD01-hermes-no-review-skill",
+        "report-BD02-handoff-line",
+        "verdict-BL-H01",
+        "verdict-BL-H17",
+        "verdict-BL-H24",
+        "verdict-BL-T01",
+        "verdict-BL-T02",
+        "verdict-BL-T08",
+        "verdict-BL-T11",
+        "verdict-BL-T18",
+        "verdict-BL-T25",
+        "verdict-GD-1",
+        "verdict-GD-2",
+        "verdict-GD-3",
+        "verdict-GD-4",
+        "verdict-GD-5",
+        "verdict-GD-6"
+      ]
+    },
+    "served_model": {
+      "models": [],
+      "note": "no model field in traces",
+      "served_model": "claude-opus-5-5",
+      "served_model_verified": false
+    }
+  }
+}

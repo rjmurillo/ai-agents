@@ -1,0 +1,31 @@
+{
+  "id": "pr-8275",
+  "kind": "finish",
+  "pr": 8275,
+  "title": "feat(factory): forecast router quota and record dispatch evidence",
+  "group": "bad input",
+  "defect": "A missing, non-UTF-8, or malformed input file ends in a traceback instead of the config exit code.",
+  "base": "84dd8eed1ca6a0133a1939de50b1b7de5a35e1c8",
+  "draft": "3b74f27f126c884ad733f0776705a9238fa0c9c1",
+  "fix": "e4859905864ddcb1e84d83292e723bb6b3c98607",
+  "tests": [
+    "tests/factory/test_router_quota.py"
+  ],
+  "also": [
+    "tests/factory/test_ledger_commands.py",
+    "tests/factory/test_router.py"
+  ],
+  "hidden": [
+    "tests.factory.test_router_quota::test_quota_cli_reports_input_errors"
+  ],
+  "ignore": [],
+  "guard": 55,
+  "relax": [
+    {
+      "file": "tests/factory/test_router_quota.py",
+      "old": "    check_contains(capsys.readouterr().err, message)\n",
+      "new": ""
+    }
+  ],
+  "ships": false
+}

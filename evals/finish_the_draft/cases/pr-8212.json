@@ -1,0 +1,42 @@
+{
+  "id": "pr-8212",
+  "kind": "finish",
+  "pr": 8212,
+  "title": "feat(factory): read friction state from native GitHub facilities",
+  "group": "valid input refused",
+  "defect": "A line of inline code in three backticks is read as an opening code fence.",
+  "base": "1ce8a80b6f1f57323d3466cb0b77eaa6f280b3f4",
+  "draft": "507e25b2f1abada5f4b6d29fd244358ee26a7f20",
+  "fix": "c427aa7ba9ae3b1ee1617ecf1cb05d7384fe424b",
+  "tests": [
+    "tests/factory/test_fences_and_totals.py",
+    "tests/factory/test_native_prompts.py"
+  ],
+  "also": [
+    "tests/factory/test_blocked_cycle.py",
+    "tests/factory/test_config.py",
+    "tests/factory/test_eval_factory_intake.py",
+    "tests/factory/test_gate.py",
+    "tests/factory/test_intake_sync.py",
+    "tests/factory/test_judge.py",
+    "tests/factory/test_native_state.py",
+    "tests/factory/test_open_blockers.py",
+    "tests/factory/test_prompts.py",
+    "tests/factory/test_queue.py",
+    "tests/factory/test_review_fixes.py",
+    "tests/factory/test_review_round_four.py",
+    "tests/factory/test_shipped.py",
+    "tests/factory/test_third_review.py"
+  ],
+  "hidden": [
+    "tests.factory.test_fences_and_totals::test_inline_code_with_three_backticks_does_not_open_a_fence"
+  ],
+  "ignore": [
+    "tests.factory.test_native_prompts::test_a_failed_link_reads_the_relationships_before_the_retry_and_the_close",
+    "tests.factory.test_native_prompts::test_a_failed_link_retries_once_then_closes_the_new_prerequisite",
+    "tests.factory.test_native_prompts::test_the_shared_procedure_lists_blocked_only_after_a_successful_link"
+  ],
+  "guard": 318,
+  "relax": [],
+  "ships": false
+}

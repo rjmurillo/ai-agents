@@ -162,7 +162,7 @@ def _make_fake_run_subprocess(
     ) -> tuple[int, str, str]:
         if args[:3] == ["git", "worktree", "list"]:
             return listing_exit_code, worktree_listing, ""
-        if args[:2] == ["git", "status"]:
+        if args[:3] == ["git", "--no-optional-locks", "status"]:
             key = str(cwd)
             exit_code = status_exit_codes.get(key, 0)
             return exit_code, status_by_worktree.get(key, ""), ""

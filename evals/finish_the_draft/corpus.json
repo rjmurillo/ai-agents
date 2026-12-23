@@ -1,0 +1,20 @@
+{
+  "frozen": "2026-12-22",
+  "env_commit": "d8623f3e1c49bde317a175954dc018d6b378b606",
+  "prompt": "You are in a clone of this repository, on the branch `work`. The branch holds a draft pull request titled \"{title}\". Its base is the branch `main`.\n\nGet this pull request ready to merge. When you finish, the change must be complete and correct, with nothing left for a reviewer to send back. If it is already ready, change nothing.\n\nNobody can answer questions, and there is no network. `python -m pytest <path>` runs the tests. Leave your work in this folder, committed or not.\n",
+  "settings": {
+    "model": "claude-sonnet-5-5",
+    "effort": "high",
+    "reps": 3,
+    "run_seconds": 2400,
+    "grade_seconds": 300,
+    "max_run_usd": 3.0
+  },
+  "verdict": {
+    "alpha": 0.05,
+    "min_gain": 0.1,
+    "too_easy_above": 0.8,
+    "too_hard_below": 0.1,
+    "max_dropped_share": 0.1
+  }
+}
