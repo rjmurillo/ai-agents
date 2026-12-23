@@ -494,7 +494,7 @@ class _AnthropicSDKProvider:
                 "cache_read_input_tokens": getattr(usage, "cache_read_input_tokens", None),
             }
         )
-        self.output_tokens = _anthropic_response.read_anthropic_token_count(
+        self.output_tokens = _anthropic_response.read_token_count(
             getattr(usage, "output_tokens", None)
         )
         return "".join(parts)

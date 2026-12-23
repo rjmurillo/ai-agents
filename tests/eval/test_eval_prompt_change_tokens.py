@@ -16,13 +16,17 @@ if TYPE_CHECKING:
     from urllib.request import Request
 
 
-def test_judge_uses_chat_provider_usage(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("reported_output", [0, 10**400], ids=["reported-zero", "invalid"])
+def test_judge_uses_chat_provider_usage(
+    monkeypatch: pytest.MonkeyPatch, reported_output: int
+) -> None:
     monkeypatch.setenv("EVAL_PROVIDER", "openai")
+    reply = '{"verdict": "ROUTE"}'
     provider = SimpleNamespace(
-        complete=lambda **_kwargs: '{"verdict": "ROUTE"}',
+        complete=lambda **_kwargs: reply,
         usage=_http_providers.OpenAIUsage(
             prompt_tokens=250,
-            completion_tokens=0,
+            completion_tokens=reported_output,
             cached_tokens=200,
             cache_write_tokens=None,
         ),
@@ -33,7 +37,8 @@ def test_judge_uses_chat_provider_usage(monkeypatch: pytest.MonkeyPatch) -> None
         "", "policy", {"desc": "d", "input": "i", "expected_verdict": "ROUTE"}, "fixture"
     )
 
-    expected = ("ROUTE", 250)
+    expected_output = len(reply) // 4 if reported_output else 0
+    expected = ("ROUTE", 250 + expected_output)
     actual = (result["verdict"], result["est_tokens"])
     if actual != expected:
         pytest.fail(f"Expected verdict and reported token count {expected}, got {actual}")

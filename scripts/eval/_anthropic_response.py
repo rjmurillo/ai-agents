@@ -38,7 +38,7 @@ _TOKEN_LIMIT_STOP_REASONS: frozenset[str] = frozenset(
 NON_SCOREABLE_TERMINATIONS: frozenset[str] = frozenset({"refusal", "token_limit", "incomplete"})
 
 
-def classify_termination(stop_reason: object) -> Termination:
+def classify_termination(stop_reason: JsonValue) -> Termination:
     """Map a raw `stop_reason` value to a `Termination` category.
 
     REQ-037 termination map (DESIGN-035):
@@ -100,7 +100,7 @@ class MessageResponse:
 _MAX_PLAUSIBLE_TOKENS = 10**9
 
 
-def read_anthropic_token_count(tokens: JsonValue) -> int | None:
+def read_token_count(tokens: object) -> int | None:
     """Return a plausible token count, or None when unavailable.
 
     Returns:
@@ -119,12 +119,12 @@ def read_anthropic_input_tokens(usage: dict[str, JsonValue]) -> int | None:
     Returns:
         The combined input count, or None when the envelope lacks valid input usage.
     """
-    total = read_anthropic_token_count(usage.get("input_tokens"))
+    total = read_token_count(usage.get("input_tokens"))
     if total is None:
         return None
     for key in ("cache_creation_input_tokens", "cache_read_input_tokens"):
         cached = usage.get(key)
-        count = read_anthropic_token_count(cached)
+        count = read_token_count(cached)
         if count is not None:
             total += count
         elif cached is not None:
@@ -186,7 +186,7 @@ def parse_message_response(payload: dict[str, Any]) -> MessageResponse:
         block_types=tuple(block_types),
         refusal_category=refusal_category,
         refusal_explanation=refusal_explanation,
-        output_tokens=read_anthropic_token_count(usage.get("output_tokens")),
+        output_tokens=read_token_count(usage.get("output_tokens")),
         input_tokens=read_anthropic_input_tokens(usage),
     )
 
@@ -248,6 +248,6 @@ def record_provider_metadata(provider: object, metadata: ProviderMetadata | None
     record_cache_usage(provider, metadata)
     if metadata is not None:
         metadata.pop("input_tokens", None)
-        input_tokens = read_anthropic_token_count(getattr(provider, "input_tokens", None))
+        input_tokens = read_token_count(getattr(provider, "input_tokens", None))
         if input_tokens is not None:
             metadata["input_tokens"] = input_tokens

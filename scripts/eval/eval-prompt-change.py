@@ -77,7 +77,7 @@ from _anthropic_api import (
     load_api_key_for_selected_provider,
     verify_model_available,
 )
-from _anthropic_response import NON_SCOREABLE_TERMINATIONS, ProviderMetadata
+from _anthropic_response import NON_SCOREABLE_TERMINATIONS, ProviderMetadata, read_token_count
 from _billing_matrix import (
     BILLING_MODES,
     HARNESSES,
@@ -327,19 +327,16 @@ def _judge_token_count(
 ) -> int:
     usage = metadata.get("usage")
     chat_usage = usage if isinstance(usage, dict) else {}
-    reported_input = metadata.get("input_tokens", chat_usage.get("prompt_tokens"))
-    reported_output = metadata.get("output_tokens", chat_usage.get("completion_tokens"))
-    input_tokens = (
-        reported_input
-        if isinstance(reported_input, int)
-        else _eval_common.estimate_text_tokens(system_prompt)
-        + _eval_common.estimate_text_tokens(user_message)
+    input_tokens = read_token_count(metadata.get("input_tokens", chat_usage.get("prompt_tokens")))
+    output_tokens = read_token_count(
+        metadata.get("output_tokens", chat_usage.get("completion_tokens"))
     )
-    output_tokens = (
-        reported_output
-        if isinstance(reported_output, int)
-        else _eval_common.estimate_text_tokens(raw)
-    )
+    if input_tokens is None:
+        input_tokens = _eval_common.estimate_text_tokens(
+            system_prompt
+        ) + _eval_common.estimate_text_tokens(user_message)
+    if output_tokens is None:
+        output_tokens = _eval_common.estimate_text_tokens(raw)
     return input_tokens + output_tokens
 
 
