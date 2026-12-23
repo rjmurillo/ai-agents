@@ -377,21 +377,23 @@ class ReportAggregator:
         # behavior the methodology assumes.
         self._flag_only_on_flaky_halt = flag_only_on_flaky_halt
 
-    def aggregate(self) -> AggregateResult:
-        if not self._records:
+    def aggregate(self, *, incomplete: bool = False) -> AggregateResult:
+        if not self._records and not incomplete:
             raise EmptyRunError(
                 "no records to aggregate; aggregate() requires at least one "
                 "RunRecord. Common cause: every triple was skipped on resume "
                 "with no new work performed."
             )
         headline_records = _filter_records_by_variant(self._records, HEADLINE_VARIANTS)
-        if not headline_records:
+        if not headline_records and not incomplete:
             raise EmptyRunError(
                 "no agent or baseline records to aggregate; v1 metrics require "
                 "at least one headline variant record."
             )
         grouped = _records_by_fixture_variant(headline_records)
         per_fixture = _per_fixture_pass_rates(grouped)
+        if incomplete:
+            per_fixture = _per_fixture_pass_rates(_records_by_fixture_variant(self._records))
         flaky_ids = _detect_flaky_fixtures(per_fixture)
         all_fixture_ids = sorted({fid for fid, _ in grouped.keys()})
 

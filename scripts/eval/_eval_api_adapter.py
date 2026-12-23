@@ -38,11 +38,17 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal, Protocol, cast
 
+import _anthropic_api as anthropic_api
+
 # Sibling import; loaded under the same EVAL_DIR sys.path entry that the CLI uses.
 import _eval_api_adapter_constants as _constants
-from _anthropic_api import call_api, load_api_key
 from _anthropic_response import NON_SCOREABLE_TERMINATIONS
-from _eval_common import MalformedProviderMetadataError, require_str_or_none
+from _eval_common import require_str_or_none
+from _eval_errors import MalformedProviderMetadataError, SpendCeilingReachedError
+
+call_api = anthropic_api.call_api
+load_api_key = anthropic_api.load_api_key
+ACTIVE_SPEND_CEILING = anthropic_api.ACTIVE_SPEND_CEILING
 
 OutcomeLiteral = Literal["success", "error"]
 
@@ -437,6 +443,9 @@ class AnthropicAPIAdapter:
     ) -> APICallResult:
         """Issue one API call (with up to `max_retries` retries on transient errors).
 
+        Raises:
+            SpendCeilingReachedError: The active ceiling blocks the next request.
+
         For valid inputs, returns `APICallResult` regardless of provider
         outcome, including the case where transport construction itself fails
         (for example, no `ANTHROPIC_API_KEY` available to
@@ -541,7 +550,7 @@ class AnthropicAPIAdapter:
             attempt_start = self._clock()
             try:
                 raw = transport(prompt, model_id, system)
-            except MalformedProviderMetadataError:
+            except (MalformedProviderMetadataError, SpendCeilingReachedError):
                 raise
             except Exception as exc:  # broad on purpose: categorize then decide
                 category = _categorize_error(exc)

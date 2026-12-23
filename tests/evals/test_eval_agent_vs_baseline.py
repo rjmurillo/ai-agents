@@ -2499,6 +2499,156 @@ class TestRunnerEndToEndReport:
         monkeypatch.setattr(cli_mod, "REPO_ROOT", tmp_path)
         return agents_dir
 
+    @pytest.fixture
+    def capped_run(self, tmp_path, monkeypatch):
+        self._setup(tmp_path, monkeypatch)
+        fixtures = tmp_path / "fixtures"
+        fixtures.mkdir()
+        _write_fixture(fixtures, "F001.json", _valid_fixture_payload())
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "offline-fixture-marker")
+        monkeypatch.setenv("EVAL_PROVIDER", "anthropic")
+        args = [
+            "--agent",
+            "security",
+            "--fixtures",
+            str(fixtures),
+            "--model",
+            "claude-sonnet-4-6",
+            "--run-id",
+            "capped",
+        ]
+        report = tmp_path / "evals" / "security-spike" / "reports" / "capped" / "report.json"
+        return args, report
+
+    @pytest.mark.parametrize(
+        "scenario",
+        [
+            ("0.03", None, 0, 0, 3),
+            ("3.367584", None, 1, 3.367584, 3),
+            ("4.20", {"input_tokens": 349995, "output_tokens": 1}, 1, 1.155, 3),
+            (
+                "4.50",
+                {"input_tokens": 349995, "output_tokens": 1, "inference_geo": "global"},
+                2,
+                2.1,
+                3,
+            ),
+            ("4.20", {"input_tokens": True, "output_tokens": 1}, 1, 3.367584, 3),
+            ("4.20", {"input_tokens": 100, "output_tokens": 2}, 6, 0.002178, 0),
+        ],
+    )
+    @staticmethod
+    def test_ceiling_reports_completed_grades(capped_run, monkeypatch, scenario):
+        limit, usage, count, accounted, exit_code = scenario
+        args, report = capped_run
+        requests = []
+
+        def send(request, _key):
+            requests.append(json.loads(request.data))
+            return {
+                "content": [{"type": "text", "text": "IDENTIFY"}],
+                "stop_reason": "end_turn",
+                "usage": usage,
+            }
+
+        monkeypatch.setattr(sys.modules["_anthropic_api"], "_read_messages_response", send)
+        code = cli_main([*args, "--ceiling-usd", limit])
+        data = json.loads(report.read_text(encoding="utf-8"))
+        variants = data["per_fixture_pass_rates"].get("F001") or {}
+        rates = [rate for per_variant in variants.values() for rate in per_variant]
+        observed = (code, len(requests), rates, data["spend_ceiling"])
+        expected = (
+            exit_code,
+            count,
+            [1.0] * count,
+            {
+                "ceiling_usd": float(limit),
+                "accounted_usd": accounted,
+                "next_request_reserve_usd": 3.367584,
+                "completed_calls": count,
+                "planned_calls": 6,
+                "incomplete": exit_code != 0,
+            },
+        )
+        if observed != expected:
+            pytest.fail(f"ceiling scenario {scenario}: expected {expected}, got {observed}")
+        if exit_code:
+            markdown = report.with_name("REPORT.md").read_text(encoding="utf-8")
+            if data["bootstrap_ci_95"] is not None or "Run status: Incomplete" not in markdown:
+                pytest.fail("partial report must identify the stop and suppress the comparison")
+
+    @pytest.mark.parametrize("rejection", ["timeout", "temperature"])
+    @staticmethod
+    def test_ceiling_covers_every_retry_even_without_usage(capped_run, monkeypatch, rejection):
+        args, report = capped_run
+        api = sys.modules["_anthropic_api"]
+        sent = []
+
+        def fail(request, _key):
+            sent.append(request)
+            if rejection == "temperature":
+                raise api.TemperatureDeprecatedError
+            raise TimeoutError
+
+        monkeypatch.setattr(api, "_read_messages_response", fail)
+        code = cli_main([*args, "--ceiling-usd", "3.367584"])
+        budget = json.loads(report.read_text(encoding="utf-8"))["spend_ceiling"]
+        observed = (code, len(sent), budget["accounted_usd"], budget["completed_calls"])
+        expected = (cli_mod.EXIT_EXTERNAL, 1, 3.367584, 0)
+        if observed != expected:
+            pytest.fail(f"{rejection} retry: expected {expected}, got {observed}")
+
+    @staticmethod
+    def test_capped_dry_run_and_provider_validation(capped_run, capsys):
+        args, report = capped_run
+        preview = cli_main([*args, "--dry-run", "--ceiling-usd", "2"])
+        preview_log = capsys.readouterr().out
+        rejected = cli_main([*args, "--ceiling-usd", "2", "--provider", "openai"])
+        rejection_log = capsys.readouterr().err
+        if preview != cli_mod.EXIT_OK or "request_reserve_usd=3.3675840" not in preview_log:
+            pytest.fail(f"capped dry run failed ({preview}): {preview_log}")
+        if (
+            rejected != cli_mod.EXIT_CONFIG
+            or "requires the first-party Anthropic API" not in (rejection_log)
+            or report.exists()
+        ):
+            pytest.fail(f"expected an unsupported-provider refusal ({rejected}): {rejection_log}")
+
+    @staticmethod
+    def test_capped_resume_counts_saved_rows_after_an_unaffordable_retry(capped_run, monkeypatch):
+        args, report = capped_run
+        stop_reasons = iter(["refusal", "end_turn"])
+
+        def send(_request, _key):
+            return {
+                "content": [{"type": "text", "text": "IDENTIFY"}],
+                "stop_reason": next(stop_reasons),
+            }
+
+        monkeypatch.setattr(sys.modules["_anthropic_api"], "_read_messages_response", send)
+        initial = cli_main([*args, "--n-runs", "1"])
+        resumed = cli_main([*args, "--n-runs", "1", "--resume", "capped", "--ceiling-usd", "1"])
+        data = json.loads(report.read_text(encoding="utf-8"))
+        budget = data["spend_ceiling"]
+        rates = data["per_fixture_pass_rates"]["F001"]
+        observed = (initial, resumed, budget["completed_calls"], budget["accounted_usd"], rates)
+        expected = (
+            cli_mod.EXIT_LOGIC,
+            cli_mod.EXIT_EXTERNAL,
+            2,
+            0,
+            {"agent": [0.0], "baseline": [1.0]},
+        )
+        if observed != expected:
+            pytest.fail(f"capped resume: expected {expected}, got {observed}")
+
+    @pytest.mark.parametrize("value", ["0", "-1", "NaN", "Infinity", "two"])
+    @staticmethod
+    def test_invalid_ceiling_is_a_configuration_error(capped_run, value):
+        args, _ = capped_run
+        with pytest.raises(SystemExit, match=r"^2$"):
+            cli_main([*args, "--ceiling-usd", value])
+
     def test_e2e_writes_report(self, tmp_path, monkeypatch):
         self._setup(tmp_path, monkeypatch)
         monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-e2e")

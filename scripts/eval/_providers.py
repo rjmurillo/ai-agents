@@ -56,7 +56,7 @@ from typing import Any, Protocol, cast
 # uses. A package-qualified import would bind a second copy of the module
 # when a caller has the repo root on sys.path, and a monkeypatch applied to
 # one copy would not reach the other.
-from _billing_matrix import cell_for_provider
+from _billing_matrix import DEFAULT_ANTHROPIC_NAMES, cell_for_provider, is_default_anthropic
 from _claude_cli import _ClaudeCLIProvider
 from _codex_cli import _CodexCLIProvider
 from _copilot_cli import _CopilotCLIProvider
@@ -307,13 +307,6 @@ _REGISTRY: dict[str, Callable[[], EvalProvider]] = {
     "github-models": _make_github,
 }
 
-# Provider names that mean "use the default urllib Anthropic path in
-# `_anthropic_api.call_api`", i.e. NOT routed through this module.
-DEFAULT_ANTHROPIC_NAMES = frozenset(
-    {"", "anthropic", "anthropic-http", "anthropic-urllib", "claude-api"}
-)
-
-
 #: Registry rows that predate the billing matrix and are deliberately outside
 #: it. The matrix lists cells an operator should select; GitHub Models has
 #: returned HTTP 410 since its 2026-07-30 retirement, re-confirmed 2026-09-16,
@@ -338,11 +331,6 @@ def registry_classification_gaps() -> frozenset[str]:
         for name in selectable - UNCLASSIFIED_LEGACY_PROVIDERS
         if cell_for_provider(name) is None
     )
-
-
-def is_default_anthropic(name: str | None) -> bool:
-    """True when `name` selects the built-in urllib Anthropic transport."""
-    return (name or "").strip().lower() in DEFAULT_ANTHROPIC_NAMES
 
 
 def transport_name(name: str | None = None) -> str:
