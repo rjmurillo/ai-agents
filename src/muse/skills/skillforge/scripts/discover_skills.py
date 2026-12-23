@@ -425,7 +425,10 @@ TRIGGER_TEXT_LIMIT = 2000
 # One Markdown heading line. "[ \t]+" then "\S" cannot overlap, so matching
 # stays linear on long lines of spaces or hashes.
 _HEADING_LINE = re.compile(r"(#{1,6})[ \t]+(\S.*)")
-_FENCE_LINE = re.compile(r" {0,3}(```|~~~)")
+# A fence opens with 3 or more backticks or tildes, indented up to 3 spaces.
+# It closes on a run of the same character, at least as long, with only
+# whitespace after it, so a long fence can wrap a shorter one.
+_FENCE_LINE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 
 
 def _heading(line: str) -> tuple[int, str] | None:
@@ -451,15 +454,18 @@ def extract_trigger_text(content: str) -> str:
     section_level = 0
     fence = ""
     for line in content.splitlines():
-        fence_match = _FENCE_LINE.match(line)
-        if fence_match is not None:
-            marker = fence_match.group(1)
-            if not fence:
-                fence = marker
-            elif marker == fence:
+        fence_match = _FENCE_LINE.fullmatch(line)
+        if fence:
+            if (
+                fence_match is not None
+                and fence_match.group(1)[0] == fence[0]
+                and len(fence_match.group(1)) >= len(fence)
+                and not fence_match.group(2).strip()
+            ):
                 fence = ""
             continue
-        if fence:
+        if fence_match is not None:
+            fence = fence_match.group(1)
             continue
         heading = _heading(line)
         if heading is not None:

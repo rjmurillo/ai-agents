@@ -85,6 +85,26 @@ def test_extract_trigger_text_leaves_out_fenced_sample_commands() -> None:
     assert discover_skills.extract_trigger_text(content) == "Score one file. Read the report."
 
 
+def test_extract_trigger_text_drops_a_short_fence_inside_a_long_one() -> None:
+    content = "## Quick Start\n\nA.\n\n````markdown\n```sh\nsrc services auth\n```\n````\n\nB.\n"
+
+    assert discover_skills.extract_trigger_text(content) == "A. B."
+
+
+def test_extract_trigger_text_keeps_a_fence_open_on_the_other_marker() -> None:
+    content = "## Triggers\n\nA.\n\n```text\n~~~\nsample\n```\n\nB.\n"
+
+    assert discover_skills.extract_trigger_text(content) == "A. B."
+
+
+def test_extract_trigger_text_drops_a_tilde_fence() -> None:
+    assert discover_skills.extract_trigger_text("## Triggers\n\nA.\n~~~\nx\n~~~\nB.\n") == "A. B."
+
+
+def test_extract_trigger_text_drops_an_unclosed_fence_to_the_end() -> None:
+    assert discover_skills.extract_trigger_text("## Triggers\n\nA.\n```\nx\n## Later\n") == "A."
+
+
 def test_extract_trigger_text_ignores_a_trigger_title_inside_a_fence() -> None:
     content = "## Overview\n\n~~~markdown\n## When to Use\nTemplate filler\n~~~\n"
 
