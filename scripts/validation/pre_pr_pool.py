@@ -32,7 +32,6 @@ import contextlib
 import logging
 import multiprocessing
 import os
-import shutil
 import tempfile
 import threading
 import time
@@ -44,7 +43,7 @@ from typing import TYPE_CHECKING
 from scripts.validation.pre_pr_pool_children import can_track
 from scripts.validation.pre_pr_pool_deadline import PoolDeadline, PoolTimeoutError
 from scripts.validation.pre_pr_pool_debug import LOGGER, show_debug_records
-from scripts.validation.pre_pr_pool_stop import start_worker
+from scripts.validation.pre_pr_pool_stop import remove_directory, start_worker
 from scripts.validation.pre_pr_pool_worker import WorkerArgs, run_gate
 from scripts.validation.pre_pr_pooled_gate import LostResults, PooledGate, note
 
@@ -116,7 +115,7 @@ class GatePool:
         # goes first: it needs no lock, and each worker's watch thread then
         # ends its process (``pre_pr_pool_stop.watch_caller``).
         if abort or self._deadline.expired:
-            shutil.rmtree(self._directory, ignore_errors=True)
+            remove_directory(self._directory)
             self._executor.terminate_workers()
             return
         settled = all(future.done() for future in self._futures)
@@ -134,7 +133,7 @@ class GatePool:
         try:
             self._deadline.read(done, "worker shutdown")
         except PoolTimeoutError:
-            shutil.rmtree(self._directory, ignore_errors=True)
+            remove_directory(self._directory)
             if not settled:
                 self._executor.terminate_workers()
                 raise
@@ -142,7 +141,7 @@ class GatePool:
             waited = time.monotonic() - began
             note(f"--jobs: stopped workers that had no gate left after a wait of {waited:.0f} s.")
         except BaseException:
-            shutil.rmtree(self._directory, ignore_errors=True)
+            remove_directory(self._directory)
             self._executor.terminate_workers()
             raise
 

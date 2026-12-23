@@ -176,6 +176,21 @@ def record_gate_children() -> None:
         pre_pr_pool_children.record(*current, pids)
 
 
+def remove_directory(directory: Path) -> None:
+    """Remove the pool's directory so that each watch thread reads its end at once.
+
+    A worker can write into the directory while its tree is removed, and the
+    removal then leaves the directory in place. The rename is one step, so the
+    name is gone even then. The removal of the renamed tree is best effort.
+    """
+    gone = directory.with_name(f"{directory.name}.gone")
+    try:
+        directory.rename(gone)
+    except OSError:
+        gone = directory  # Absent, or the rename was refused: remove it where it is.
+    shutil.rmtree(gone, ignore_errors=True)
+
+
 def watch_caller(directory: Path | None = None) -> None:
     """Block until the caller is gone or a stop began; then end this process.
 
