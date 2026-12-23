@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -14,6 +16,7 @@ from tests.skills.claude_skills_import import PROJECT_ROOT, import_skill_script
 _EDITOR = import_skill_script(".claude/skills/github/scripts/pr/edit_pr_body.py", "_edit_preflight")
 _PULL = ["gh", "api", "repos/testowner/testrepo/pulls/42"]
 _FILES = [*_PULL[:2], f"{_PULL[2]}/files", "--paginate", "--slurp"]
+_PROBE = "repos/testowner/testrepo/contents/scripts/validation/pr_description.py?ref="
 # GitHub reports a rename by its new name only.
 _GITHUB_FILES = [
     {"filename": "changed.py", "status": "added"},
@@ -24,6 +27,14 @@ _VALID_BODY = "## Changes\n- `changed.py`\n"
 
 def _git(*args: str) -> str:
     return subprocess.check_output(["git", *args], text=True, timeout=10).strip()
+
+
+@pytest.fixture(autouse=True)
+def fresh_run_budget(monkeypatch):
+    """Reset the ship runner's process-wide deadline, as the ship conftest does."""
+    common = sys.modules.get("_ship_common")
+    if common is not None:
+        monkeypatch.setattr(common, "_RUN_DEADLINE", time.monotonic() + common.RUN_BUDGET_SECONDS)
 
 
 @pytest.fixture
@@ -67,14 +78,43 @@ def pull_request(tmp_path, monkeypatch):
     }
 
 
+def _arrange(case: str, pull_request: dict) -> list[str]:
+    """Set up the git and GitHub state for one case; the extra CLI arguments."""
+    if case == "base-not-fetched":
+        pull_request["base"]["sha"] = "e" * 40
+    elif case == "base-moved":
+        # GitHub's base.sha trails the fetched base tip.
+        _git("switch", "release")
+        _git("commit", "--allow-empty", "-m", "Later base")
+        _git("update-ref", "refs/remotes/origin/release", "HEAD")
+        _git("switch", "topic")
+    elif case == "head-elsewhere":
+        _git("commit", "--allow-empty", "-m", "Local commit not yet pushed")
+    elif case == "truncated-missing-head":
+        pull_request["changed_files"] = 3001
+        pull_request["head"]["sha"] = "f" * 40
+    elif case == "stale-body":
+        return ["--expected-hash", "0" * 64]
+    elif case == "dry-run":
+        return ["--dry-run"]
+    elif case == "rename-old-name":
+        # A local diff without rename detection lists old.py; CI does not.
+        _git("config", "diff.renames", "false")
+
+    return []
+
+
 @pytest.mark.parametrize(
     ("case", "body", "exit_code", "finding", "writes"),
     [
         ("valid", _VALID_BODY, 0, "", True),
         ("outside-diff", "## Changes\n- `absent.py`\n", 1, "absent.py", False),
         ("release-base", "## Changes\n- `release-only.py`\n", 1, "release-only.py", False),
-        ("cannot-run", _VALID_BODY, 2, "validator", False),
-        ("wrong-head", _VALID_BODY, 2, "head", False),
+        ("base-not-fetched", _VALID_BODY, 2, "fetch origin/release", False),
+        ("base-moved", _VALID_BODY, 0, "", True),
+        ("no-validator", "## Changes\n- `absent.py`\n", 0, "", True),
+        ("head-elsewhere", _VALID_BODY, 0, "", True),
+        ("truncated-missing-head", _VALID_BODY, 2, "validator", False),
         ("stale-body", _VALID_BODY, 1, "hash mismatch", False),
         ("no-op", "Original body", 0, "", False),
         ("dry-run", _VALID_BODY, 0, "", False),
@@ -87,24 +127,17 @@ def test_edit_body_preflight(
     case, body, exit_code, finding, writes, pull_request, monkeypatch, capsys
 ):
     args = ["--owner", "testowner", "--repo", "testrepo", "--pull-request", "42"]
-    if case == "cannot-run":
-        _git("update-ref", "refs/remotes/origin/release", "refs/remotes/origin/main")
-        pull_request["base"]["sha"] = _git("rev-parse", "refs/remotes/origin/main")
-    elif case == "wrong-head":
-        pull_request["head"]["sha"] = pull_request["base"]["sha"]
-    elif case == "stale-body":
-        args += ["--expected-hash", "0" * 64]
-    elif case == "dry-run":
-        args += ["--dry-run"]
-    elif case == "rename-old-name":
-        # A local diff without rename detection lists old.py; CI does not.
-        _git("config", "diff.renames", "false")
+    args += _arrange(case, pull_request)
 
     patched_bodies = []
     reads = []
     real_run = subprocess.run
 
     def run(argv, **kwargs):
+        if argv[:3] == [*_PULL[:2], _PROBE + pull_request["base"]["sha"]]:
+            if case == "no-validator":
+                return subprocess.CompletedProcess(argv, 1, "", "gh: Not Found (HTTP 404)")
+            return subprocess.CompletedProcess(argv, 0, "", "")
         if argv == _FILES:
             return subprocess.CompletedProcess(argv, 0, json.dumps([_GITHUB_FILES]), "")
         if argv[:3] == _PULL:
@@ -125,3 +158,5 @@ def test_edit_body_preflight(
     assert (status, patched_bodies) == (exit_code, [body] if writes else [])
     if finding:
         assert finding.casefold() in output["Error"]["Message"].casefold()
+    if case == "no-validator":
+        assert any("skipped" in warning for warning in output["Data"]["warnings"])

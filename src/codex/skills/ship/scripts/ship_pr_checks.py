@@ -261,14 +261,14 @@ def validate_edit_paths(pr: int, payload: dict, body: str, files: list[dict]) ->
     base_ref, base_sha = base.get("ref") or "", base.get("sha") or ""
     if remote is None or not common.safe_ref(base_ref):
         return 2, "Cannot run PR description validator without a matching PR base remote"
+    # GitHub's base.sha can trail the branch tip. It must still sit in the
+    # fetched base history, so the validator never comes from PR head code.
     ref = f"refs/remotes/{remote}/{base_ref}"
-    tracked = common.git(["rev-parse", "--verify", ref], cwd=root)
-    if not base_sha or tracked.returncode or tracked.stdout.strip() != base_sha:
+    if (
+        not re.fullmatch(r"[0-9a-f]{40}", base_sha)
+        or common.git(["merge-base", "--is-ancestor", base_sha, ref], cwd=root).returncode
+    ):
         return 2, f"Cannot run PR description validator: fetch {remote}/{base_ref}"
-
-    head_sha = (payload.get("head") or {}).get("sha")
-    if not head_sha or common.git(["rev-parse", "HEAD"], cwd=root).stdout.strip() != head_sha:
-        return 2, "Cannot run PR description validator: check out the PR head"
 
     result = common.Result("edit_pr_body.py", frozenset())
     passed = _check_paths_at_ref(

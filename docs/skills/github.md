@@ -52,7 +52,7 @@ Some scripts add their own meaning to a code. For example, `triage_red_check.py`
 
 ## Advanced use
 
-**Edit a PR body.** Run `edit_pr_body.py` from a checkout of the PR head with its base branch fetched. The editor checks the proposed text against GitHub's PR file list with the base branch's description validator before writing, as CI does. It exits `1` with the findings when the body claims files outside the PR diff, `1` when the PR base, head, or body changed during the check, or `2` when validation cannot run. The current body stays in place in either case.
+**Edit a PR body.** Run `edit_pr_body.py` from a checkout of the PR repository with the PR base branch fetched. Before it writes, the editor runs the base branch's copy of `scripts/validation/pr_description.py`, the validator CI runs, against GitHub's PR file list. It exits `1` with the findings when the body claims files outside the PR diff, `1` when the PR base, head, or body changed during the check, `2` when the check cannot run, or `3` when GitHub cannot be read. The current body stays in place in each case. A base branch without that validator skips the check and reports a warning. The editor does not honor the `description-validation-bypass` label.
 
 **Pick a transport first.** `gh` can be installed and hold a token, yet be refused for a whole session (agent sandboxes that proxy egress do this). Run the preflight once, before the first GitHub call. From the root of a checkout of this repository:
 

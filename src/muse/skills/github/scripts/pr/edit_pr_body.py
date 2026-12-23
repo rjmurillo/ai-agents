@@ -24,9 +24,10 @@ Safety behavior:
   - Rejects a body whose hash differs from the caller's expected hash.
   - No-ops when the new body equals the current body.
   - Checks the proposed body against GitHub's PR file list with the base
-    branch's description validator before writing. Fetch the base and check
-    out the PR head. Refuses the write when the PR base, head, or body changed
-    during the check.
+    branch's description validator before writing. Run it from a checkout of
+    the PR repository with the PR base fetched. Refuses the write when the PR
+    base, head, or body changed during the check. A base branch without
+    scripts/validation/pr_description.py skips the check with a warning.
   - Warns when the resulting body contains em/en dashes, including retained
     bytes that were already present in the current body.
   - Warns when one closing keyword has multiple bare issue references. GitHub
@@ -248,24 +249,51 @@ def _read_new_body(args: argparse.Namespace) -> tuple[str, str | None]:
     return body, None
 
 
+_BASE_VALIDATOR = "scripts/validation/pr_description.py"
+
+
+def _gh_get(argv: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["gh", "api", *argv],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+        check=False,
+    )
+
+
+def _gh_detail(result: subprocess.CompletedProcess[str]) -> str:
+    return result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
+
+
 def _validate_diff(owner: str, repo: str, pr: int, payload: dict, body: str) -> tuple[int, str]:
-    """Invoke the base validator runner bundled with the ship skill."""
+    """Run the base branch's description validator on the edit.
+
+    Returns:
+        ``(0, "")`` on a pass, ``(0, notice)`` when the base branch has no
+        validator to run, ``1`` with findings, ``2`` when the check cannot run,
+        or ``3`` when GitHub cannot be read.
+    """
     path = Path(__file__).resolve().parents[3] / "ship" / "scripts" / "ship_pr_checks.py"
     spec = importlib.util.spec_from_file_location("_edit_pr_body_checks", path)
     if spec is None or spec.loader is None:
         return 2, "Cannot load PR description validator runner"
+    base_sha = (payload.get("base") or {}).get("sha") or ""
+    if not re.fullmatch(r"[0-9a-f]{40}", base_sha):
+        return 2, "Cannot run PR description validator: the PR has no base SHA"
     try:
-        result = subprocess.run(
-            ["gh", "api", f"repos/{owner}/{repo}/pulls/{pr}/files", "--paginate", "--slurp"],
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=60,
-            check=False,
+        probe = _gh_get(
+            [f"repos/{owner}/{repo}/contents/{_BASE_VALIDATOR}?ref={base_sha}", "--silent"]
         )
+        if probe.returncode and "HTTP 404" in probe.stderr:
+            # A repository without the validator has no CI check to disagree with.
+            return 0, f"Description check skipped: the base branch has no {_BASE_VALIDATOR}"
+        if probe.returncode:
+            return 3, f"Cannot read the PR base for description validation: {_gh_detail(probe)}"
+        result = _gh_get([f"repos/{owner}/{repo}/pulls/{pr}/files", "--paginate", "--slurp"])
         if result.returncode:
-            detail = result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
-            return 2, f"Cannot read PR files for description validation: {detail}"
+            return 3, f"Cannot read PR files for description validation: {_gh_detail(result)}"
         files = [item for page in json.loads(result.stdout) for item in page]
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -441,14 +469,17 @@ def main(argv: list[str] | None = None) -> int:
 
     validation_exit, message = _validate_diff(owner, repo, pr, payload, new_body)
     if validation_exit:
+        error_types = {1: "VerificationFailed", 3: "ApiError"}
         write_skill_error(
             message,
             validation_exit,
-            error_type="VerificationFailed" if validation_exit == 1 else "InvalidParams",
+            error_type=error_types.get(validation_exit, "InvalidParams"),
             output_format=fmt,
             script_name=_SCRIPT_NAME,
         )
         return validation_exit
+    if message:
+        warnings.append(message)
 
     try:
         latest = fetch_pull_request(owner, repo, pr)

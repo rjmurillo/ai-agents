@@ -1520,6 +1520,33 @@ class TestEditPrBodyStaleWriteGuard:
         assert rc == 3
         assert output["Error"]["Message"] == "rate limited, retry in 30s"
 
+    def test_base_probe_failure_returns_api_error_without_write(self, capsys):
+        """Issue #7847: a GitHub read failure during the description check is exit 3."""
+        payload = {"body": "old body", "base": {"ref": "main", "sha": "a" * 40}}
+        calls = []
+
+        def _dispatch(cmd, **_kwargs):
+            calls.append(cmd)
+            if "/contents/" in cmd[2]:
+                return _completed(rc=1, stderr="HTTP 502: Bad Gateway")
+            if cmd[:2] == ["gh", "api"] and "--method" not in cmd:
+                return _completed(stdout=json.dumps(payload))
+            raise AssertionError(f"unstubbed subprocess.run call: {cmd}")
+
+        with (
+            patch(f"{_edit_mod.__name__}.assert_gh_authenticated"),
+            patch(f"{_edit_mod.__name__}.resolve_repo_params", return_value=_MOCK_REPO),
+            patch(f"{_edit_mod.__name__}.subprocess.run", side_effect=_dispatch),
+        ):
+            rc = _edit_mod.main(
+                ["--pull-request", "42", "--body", "new body", "--output-format", "json"]
+            )
+
+        output = json.loads(capsys.readouterr().out)
+        assert (rc, output["Error"]["Type"]) == (3, "ApiError")
+        assert "502" in output["Error"]["Message"]
+        assert not any("--method" in cmd for cmd in calls)
+
     def test_update_blank_stderr_prefers_stdout_diagnostic(self, capsys):
         """Same gap as test_fetch_blank_stderr_prefers_stdout_diagnostic,
         for update_body's raise site. Dispatches on argv per MUST-11, same
