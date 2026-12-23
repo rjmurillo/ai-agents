@@ -1,7 +1,7 @@
 ---
 id: ADR-133
 status: accepted
-date: 2026-12-20
+date: 2026-12-21
 decision-makers: []
 supersedes: []
 superseded-by: null
@@ -9,6 +9,7 @@ explainer: null
 implemented: true
 review-by: 2027-01-31
 ---
+<!-- # taste-lint: ignore file-size, one accepted decision record with its dated amendment; the debate logs and the claims ledger cite its items by number, so splitting breaks those references. -->
 
 # ADR-133: The Pre-Push Gate Runner Starts Its Gates in Worker Processes
 
@@ -19,6 +20,11 @@ in round 2 on 2026-12-20, and the review set this status. No person is named
 as decision maker, and the owner can reopen the record with a new review. The
 debate log, `.project-toolkit/critique/ADR-133-debate-log.md`, holds each vote
 and each dissent.
+
+The record was accepted on 2026-12-20 and amended on 2026-12-21. The amendment
+adds the history of the void timing sets and two runs with the CPUs limited,
+and changes no Decision item. Its review is in
+`.project-toolkit/critique/ADR-133-debate-log-2.md`.
 
 ## Context
 
@@ -47,7 +53,8 @@ pair. In the second pair the one-process run started with 23 running tasks and
 the run with workers with 11. The paired method owns the p50 and p95 of the
 hook, and its results are in
 `.project-toolkit/metrics/gate-latency-w8-results.md`; this record states no
-p95. No run exists on a host with fewer than 8 CPUs.
+p95. No run exists on a host with fewer than 8 CPUs (see the amendment of
+2026-12-21 for runs with the CPUs limited).
 
 Two records bind this area, and neither says how one job runs its gates:
 
@@ -254,12 +261,63 @@ the code, not from a timing.
   comes from `tempfile.TemporaryDirectory`, which only its user can read. The
   fetch lock file opens with `O_NOFOLLOW` and mode `0600`.
 
+## Amendment 2026-12-21, void timing sets and runs with the CPUs limited
+
+A review of the change that adds the pool asked for two facts that the text
+above leaves out. Neither changes a Decision item.
+
+**The void timing sets.** The Context cites the two comparisons in which the
+pool gave the serial verdict. It does not say how often the pool code changed
+after a measurement. Sets 1 to 7 of the paired method are void, and on
+2026-12-21 no other set exists. Each time, a commit changed
+`scripts/validation/` after the measured commit, which is the rule of the
+method for void numbers:
+
+| Set | What the later commit changed | Commit |
+|---|---|---|
+| 1 | A pool that could not start a worker ended `pre_pr.py` with a traceback | `74b16b56e9` (2026-12-15) |
+| 2 | A type suppression in the fetch lock and a worker test with no assertion raised two ratchet counts | `7c4e633dfa` (2026-12-16) |
+| 3 | Unbounded waits and output retention in the runner, with the refactor `0f61ca1104` (2026-12-17) | `1708f33c3e` (2026-12-17) |
+| 4 | Stale policy settings, lost results after a timeout, and incomplete child discovery | `44e9394c7f` (2026-12-17) |
+| 5 | Worker startup, environment inheritance, cleanup, timeout reporting, and compact output | `4a568af221` (2026-12-17) |
+| 6 | Worker termination, the handling of a first submission that fails, and stderr capture | `272784b0b2` (2026-12-17) |
+| 7 | Gate results after a lost worker or a spent pool deadline | `35c6cb33ce` (2026-12-18) |
+
+The sources are `.project-toolkit/metrics/gate-latency-w8-set-2.md` for sets 1
+to 6 and `.project-toolkit/metrics/gate-latency-w8-results.md` for set 7. The
+dates are those of the source files; `7c4e633dfa` is 2026-12-17 in UTC.
+
+The changes after sets 1 and 3 to 7 fixed defects in the pool or in the runner
+that reads it, and the change after set 2 followed two count checks that
+failed. All 7 sets ran while the pool was still changing, and a later change
+under `scripts/validation/` made each one void. That shows the cost of change
+while the code was built. It gives no rate for the settled code.
+
+The two rows of the Context table describe `bd57d1fac5` and `aed1e67cad`, not
+the head of the branch. `bd57d1fac5` is the commit that set 7 measured, so for
+the paired method that row is as void as set 7: its times are true for that
+commit and are no result of the code that ships. Later commits of the branch
+changed `scripts/validation/` after `aed1e67cad` too, and this record holds no
+comparison of one process against workers at a later commit.
+
+**Runs with the CPUs limited.** "No run exists on a host with fewer than 8
+CPUs" is a statement about a host, and no such host ran the job. Two runs of
+the job at `84762e298d` (2026-12-21 UTC) on the 48-CPU host, with the CPUs
+limited to 4 and to 2 by affinity, took 64.6 s and 108.8 s and exit 0
+(`.project-toolkit/metrics/gate-latency-w8-proofs.md`). Each is one run, and
+each started above 16.0, the start limit of the paired method: at 1-minute
+loads of 33.12 and 24.08. The 3 FAIL rows of each run are advisory.
+They bound the cost of fewer workers against the 210 s deadline of Decision
+item 4. They do not show the memory, the disk, or the CPU speed of a small
+host. With one CPU no pool opens, so no pool deadline applies.
+
 ## Consequences
 
 ### Positive
 
 - The pre-push job runs the same gates in less time on a host with free CPUs:
   27.2 s and 33.0 s against 139.8 s and 223.5 s in the two comparisons above.
+  The amendment of 2026-12-21 says which commits those describe.
 - A lost worker and a refused start each have a tested outcome and a note on
   standard error. A stalled gate fails with a timeout row, and the standard
   error of its worker is replayed when there is any.
@@ -274,7 +332,8 @@ the code, not from a timing.
   It can run until Lefthook kills the job, and that run reports nothing.
 - macOS and Windows contributors keep the serial time.
 - No run exists on a host with fewer than 8 CPUs. There the runner starts
-  fewer workers, and the gain is unknown.
+  fewer workers, and the gain is unknown. The amendment of 2026-12-21 gives
+  two runs with the CPUs limited on the large host.
 - The invariant in Decision item 2 rests on a test with a stated gap and on a
   written record, not on an operating system boundary. A gate that writes
   through a script the test cannot see would race with no failing test.
