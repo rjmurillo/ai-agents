@@ -52,7 +52,7 @@ The `verbatim` kind favors the `before` arm by design, since it quotes that arm.
 | `route_cli.py` | Runs every query in every arm and appends one row per run to a JSONL file |
 | `score.py` | Scores one or more result files against gates G1 to G4 |
 | `triage_eval.py` | Runs SkillForge keyword triage on the queries and prints the action counts (issue #7800) |
-| `triage_negatives.json` | 30 requests no skill covers, the negative control for `triage_eval.py` |
+| `triage_negatives.json` | 70 requests no skill covers, the negative control for `triage_eval.py` |
 | `queries.json` | The 340 queries |
 | `changed.json` | The skills whose description differs from the base and ships in the change |
 | `results/` | One JSONL file per model for the deciding run |
@@ -90,7 +90,9 @@ python3 -I evals/skill-description-routing/triage_eval.py --queries evals/skill-
 python3 -I evals/skill-description-routing/triage_eval.py --tree <other-checkout> --rows <out.jsonl>
 ```
 
-It prints the count of each action, how often the expected skill is the first recommended skill (`expected_first`) or any recommended skill (`expected_any`), and the indexed skill count. `CREATE_NEW` on `queries.json` should stay low. `CREATE_NEW` on `triage_negatives.json` should stay high: those 30 requests name topics no skill covers, so a change that only stops creating skills fails there.
+It prints the count of each action, how often the expected skill is the first recommended skill (`expected_first`) or any recommended skill (`expected_any`), how many CLARIFY answers came from the trigger sections (`trigger_clarify`) and how many of those list the expected skill first, and the indexed skill count. `CREATE_NEW` on `queries.json` should stay low. `CREATE_NEW` on `triage_negatives.json` should stay high, and `trigger_clarify` there should stay 0: those requests name topics no skill covers, so a change that only stops creating skills fails there.
+
+`triage_negatives.json` holds three kinds of request. `negative-product` (30) names products no skill mentions. `negative-plain` (20) uses common words and helped pick the three-term rule in `trigger_covering_skills`. `negative-plain-heldout` (20) was written before that choice and never tuned against.
 
 ## Description visibility observer
 

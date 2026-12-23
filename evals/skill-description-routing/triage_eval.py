@@ -6,7 +6,9 @@ Builds a skill index over the .claude/skills directory of one checkout with
 that checkout's discover_skills.py, then calls its triage_request on every
 query. The index reads only that directory, so plugin and runtime roots on
 this machine do not change the count. Prints the action counts and how often
-the expected skill is the first recommended skill or any recommended skill.
+the expected skill is the first recommended skill or any recommended skill,
+and how many CLARIFY answers came from the trigger sections (trigger_clarify)
+with how many of those list the expected skill first.
 HOME points at a temporary directory, so the run reads no user cache.
 """
 
@@ -14,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import importlib
 import json
 import os
 import sys
@@ -27,14 +30,26 @@ SCRIPTS_SUBDIR = Path("src") / "claude" / "skills" / "skillforge" / "scripts"
 
 
 def load_modules(tree: Path) -> tuple[Any, Any]:
-    saved = list(sys.path)
-    sys.path.insert(0, str(tree / SCRIPTS_SUBDIR))
+    """Import the tree's discover_skills and triage_skill_request as private copies.
+
+    Modules that share a name with a file in the tree's scripts folder leave
+    sys.modules for the import and come back afterwards, so the copies read
+    only that tree and nothing patched on them leaks to other importers.
+    """
+    scripts = tree / SCRIPTS_SUBDIR
+    local = {path.stem for path in scripts.glob("*.py")}
+    saved_path = list(sys.path)
+    saved_modules = {name: sys.modules.pop(name) for name in list(sys.modules) if name in local}
+    sys.path.insert(0, str(scripts))
     try:
-        import discover_skills
-        import triage_skill_request
+        discover = importlib.import_module("discover_skills")
+        triage = importlib.import_module("triage_skill_request")
     finally:
-        sys.path[:] = saved
-    return discover_skills, triage_skill_request
+        sys.path[:] = saved_path
+        for name in local:
+            sys.modules.pop(name, None)
+        sys.modules.update(saved_modules)
+    return discover, triage
 
 
 def build_index(discover: Any, skills_dir: Path) -> dict[str, Any]:
@@ -82,6 +97,7 @@ def _run_with_home(tree: Path, queries_path: Path) -> list[dict[str, Any]]:
                 "skill": item["skill"],
                 "action": result.data.get("action") if result.success else "ERROR",
                 "recommended": recommended,
+                "trigger_path": "trigger_matches" in details,
                 "skills_indexed": len(index.get("skills", [])),
             }
         )
@@ -92,11 +108,16 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
     actions = collections.Counter(r["action"] for r in rows)
     first = sum(1 for r in rows if r["recommended"][:1] == [r["skill"]])
     anywhere = sum(1 for r in rows if r["skill"] in r["recommended"])
+    trigger = [r for r in rows if r.get("trigger_path")]
     return {
         "queries": len(rows),
         "actions": dict(sorted(actions.items())),
         "expected_first": first,
         "expected_any": anywhere,
+        "trigger_clarify": len(trigger),
+        "trigger_clarify_expected_first": sum(
+            1 for r in trigger if r["recommended"][:1] == [r["skill"]]
+        ),
         "skills_indexed": rows[0]["skills_indexed"] if rows else 0,
     }
 

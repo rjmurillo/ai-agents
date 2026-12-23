@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import sys
 from pathlib import Path
 from types import ModuleType
 
@@ -40,6 +41,7 @@ def test_summarize_counts_actions_and_expected_skill_positions() -> None:
             "skill": "x",
             "action": "CLARIFY",
             "recommended": ["y", "x"],
+            "trigger_path": True,
             "skills_indexed": 3,
         },
         {"id": "c", "skill": "x", "action": "CREATE_NEW", "recommended": [], "skills_indexed": 3},
@@ -52,6 +54,8 @@ def test_summarize_counts_actions_and_expected_skill_positions() -> None:
         "actions": {"CLARIFY": 1, "CREATE_NEW": 1, "USE_EXISTING": 1},
         "expected_first": 1,
         "expected_any": 2,
+        "trigger_clarify": 1,
+        "trigger_clarify_expected_first": 0,
         "skills_indexed": 3,
     }
 
@@ -95,3 +99,20 @@ def test_main_runs_on_this_checkout_and_writes_rows(
     assert rows[0]["action"] == "CREATE_NEW"
     assert rows[1]["recommended"][:1] == ["merge-resolver"]
     assert os.environ.get("HOME") == home_before
+    assert rows[1]["trigger_path"] is True
+
+
+def test_load_modules_returns_private_copies_and_restores_sys_modules() -> None:
+    sentinel = object()
+    original = sys.modules.get("triage_skill_request")
+    sys.modules["triage_skill_request"] = sentinel  # type: ignore[assignment]
+    try:
+        _, triage = triage_eval.load_modules(triage_eval.REPO_ROOT)
+        assert triage is not sentinel
+        assert hasattr(triage, "trigger_covering_skills")
+        assert sys.modules["triage_skill_request"] is sentinel
+    finally:
+        if original is None:
+            sys.modules.pop("triage_skill_request", None)
+        else:
+            sys.modules["triage_skill_request"] = original

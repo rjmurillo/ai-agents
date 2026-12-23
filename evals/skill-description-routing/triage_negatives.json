@@ -2,181 +2,421 @@
   {
     "id": "negative-01",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "set up a kubernetes helm chart for a redis cluster with sentinel failover"
   },
   {
     "id": "negative-02",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "write a terraform module for an azure storage account with private endpoints"
   },
   {
     "id": "negative-03",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "tune postgres autovacuum settings for a write heavy table"
   },
   {
     "id": "negative-04",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "create a skill for running a social media hook testing loop with time-slot rotation and click-through scoring"
   },
   {
     "id": "negative-05",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "build a graphql federation gateway in typescript"
   },
   {
     "id": "negative-06",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "add internationalization to a react app with locale switching"
   },
   {
     "id": "negative-07",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "write a cuda kernel for batched matrix multiply"
   },
   {
     "id": "negative-08",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "configure nginx rate limiting per client ip"
   },
   {
     "id": "negative-09",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "convert a figma design into a react native screen with animations"
   },
   {
     "id": "negative-10",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "optimize a unity mobile game for battery usage on android"
   },
   {
     "id": "negative-11",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "write a home assistant automation that dims lights at sunset"
   },
   {
     "id": "negative-12",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "train a yolo model to detect birds at my backyard feeder"
   },
   {
     "id": "negative-13",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "set up a minecraft server with mods for twenty players"
   },
   {
     "id": "negative-14",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "calculate mortgage amortization with extra principal payments"
   },
   {
     "id": "negative-15",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "generate a sourdough bread recipe scaler that converts baker percentages"
   },
   {
     "id": "negative-16",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "draft a grant proposal for a community garden"
   },
   {
     "id": "negative-17",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "build an unreal engine shader that renders stylized water caustics"
   },
   {
     "id": "negative-18",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "write a kafka consumer in go that batches writes to clickhouse"
   },
   {
     "id": "negative-19",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "set up stripe subscription billing with proration"
   },
   {
     "id": "negative-20",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "create an ios widget that shows the weather forecast"
   },
   {
     "id": "negative-21",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "implement oauth2 pkce login in a flutter app"
   },
   {
     "id": "negative-22",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "scrape real estate listings and estimate rental yield per zip code"
   },
   {
     "id": "negative-23",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "write an ansible playbook to harden ubuntu ssh"
   },
   {
     "id": "negative-24",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "build an elasticsearch index mapping for product search with synonyms"
   },
   {
     "id": "negative-25",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "create a skill for summarizing podcast transcripts into show notes"
   },
   {
     "id": "negative-26",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "do I have a skill for editing video subtitles"
   },
   {
     "id": "negative-27",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "which skill handles 3d printing slicer settings"
   },
   {
     "id": "negative-28",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "design a database schema for a veterinary clinic appointment system"
   },
   {
     "id": "negative-29",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "render a mandelbrot fractal in webgl"
   },
   {
     "id": "negative-30",
     "skill": null,
-    "kind": "negative",
+    "kind": "negative-product",
     "query": "write a discord bot that posts daily standup reminders"
+  },
+  {
+    "id": "plain-tune-01",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "clean up old photos on my phone"
+  },
+  {
+    "id": "plain-tune-02",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "check my email for anything urgent"
+  },
+  {
+    "id": "plain-tune-03",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "fix the wifi on my home router"
+  },
+  {
+    "id": "plain-tune-04",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "summarize this pdf document for me"
+  },
+  {
+    "id": "plain-tune-05",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "set up a backup schedule for my files"
+  },
+  {
+    "id": "plain-tune-06",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "improve the loading speed of my blog"
+  },
+  {
+    "id": "plain-tune-07",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "find a good restaurant for a team dinner"
+  },
+  {
+    "id": "plain-tune-08",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "write a birthday message for my coworker"
+  },
+  {
+    "id": "plain-tune-09",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "plan a weekend hiking trip with my kids"
+  },
+  {
+    "id": "plain-tune-10",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "organize my desktop folders by year"
+  },
+  {
+    "id": "plain-tune-11",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "remind me to pay the electric bill"
+  },
+  {
+    "id": "plain-tune-12",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "pick a color scheme for my living room"
+  },
+  {
+    "id": "plain-tune-13",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "help me prepare for a job interview"
+  },
+  {
+    "id": "plain-tune-14",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "make a grocery list for the week"
+  },
+  {
+    "id": "plain-tune-15",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "compare two laptops for video editing"
+  },
+  {
+    "id": "plain-tune-16",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "write a cover letter for a teaching job"
+  },
+  {
+    "id": "plain-tune-17",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "fix the squeaky door hinge in my kitchen"
+  },
+  {
+    "id": "plain-tune-18",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "schedule a meeting with three people across time zones"
+  },
+  {
+    "id": "plain-tune-19",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "learn the basics of watercolor painting"
+  },
+  {
+    "id": "plain-tune-20",
+    "skill": null,
+    "kind": "negative-plain",
+    "query": "track how much water I drink each day"
+  },
+  {
+    "id": "plain-heldout-01",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "write a thank you note to my neighbor"
+  },
+  {
+    "id": "plain-heldout-02",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "sort my music library by genre"
+  },
+  {
+    "id": "plain-heldout-03",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "choose a name for my new puppy"
+  },
+  {
+    "id": "plain-heldout-04",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "set up parental controls on the family tablet"
+  },
+  {
+    "id": "plain-heldout-05",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "draft a toast for my sister's wedding"
+  },
+  {
+    "id": "plain-heldout-06",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "find cheap flights to visit my parents"
+  },
+  {
+    "id": "plain-heldout-07",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "clean the gunk out of my keyboard"
+  },
+  {
+    "id": "plain-heldout-08",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "plan meals for a vegetarian guest"
+  },
+  {
+    "id": "plain-heldout-09",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "convert my old home videos to digital"
+  },
+  {
+    "id": "plain-heldout-10",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "write a short story about a lighthouse keeper"
+  },
+  {
+    "id": "plain-heldout-11",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "budget for a kitchen renovation"
+  },
+  {
+    "id": "plain-heldout-12",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "teach my kid to ride a bike"
+  },
+  {
+    "id": "plain-heldout-13",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "pick plants that survive in low light"
+  },
+  {
+    "id": "plain-heldout-14",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "set up a book club for my office"
+  },
+  {
+    "id": "plain-heldout-15",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "speed up my slow laptop at startup"
+  },
+  {
+    "id": "plain-heldout-16",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "write a complaint letter about a late package"
+  },
+  {
+    "id": "plain-heldout-17",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "make a packing list for a beach vacation"
+  },
+  {
+    "id": "plain-heldout-18",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "learn to juggle three balls"
+  },
+  {
+    "id": "plain-heldout-19",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "choose a running shoe for flat feet"
+  },
+  {
+    "id": "plain-heldout-20",
+    "skill": null,
+    "kind": "negative-plain-heldout",
+    "query": "organize a neighborhood yard sale"
   }
 ]

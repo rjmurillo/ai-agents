@@ -422,27 +422,50 @@ TRIGGER_SECTION_TITLES = frozenset(
     }
 )
 TRIGGER_TEXT_LIMIT = 2000
-_HEADING = re.compile(r"^(#{2,3})[ \t]+(.+?)[ \t]*#*[ \t]*$", re.MULTILINE)
+# One Markdown heading line. "[ \t]+" then "\S" cannot overlap, so matching
+# stays linear on long lines of spaces or hashes.
+_HEADING_LINE = re.compile(r"(#{1,6})[ \t]+(\S.*)")
+_FENCE_LINE = re.compile(r" {0,3}(```|~~~)")
+
+
+def _heading(line: str) -> tuple[int, str] | None:
+    """Return (level, lowercased title) for a heading line, else None."""
+    match = _HEADING_LINE.fullmatch(line)
+    if match is None:
+        return None
+    title = match.group(2).rstrip().rstrip("#").rstrip().lower()
+    return len(match.group(1)), title
 
 
 def extract_trigger_text(content: str) -> str:
     """Return the text of the Triggers and When to Use sections, whitespace collapsed.
 
-    A section runs from its level 2 or 3 heading to the next heading at the same
-    or a higher level. The result is cut at TRIGGER_TEXT_LIMIT characters.
+    A section starts at a level 2 or 3 heading whose title is in
+    TRIGGER_SECTION_TITLES and runs to the next heading at the same or a higher
+    level, level 1 included. A "#" line inside a fenced code block is text, not
+    a heading. The result is cut at TRIGGER_TEXT_LIMIT characters.
     """
     parts: list[str] = []
-    headings = list(_HEADING.finditer(content))
-    for i, heading in enumerate(headings):
-        if heading.group(2).strip().lower() not in TRIGGER_SECTION_TITLES:
-            continue
-        level = len(heading.group(1))
-        end = len(content)
-        for later in headings[i + 1 :]:
-            if len(later.group(1)) <= level:
-                end = later.start()
-                break
-        parts.append(content[heading.end() : end])
+    section_level = 0
+    fence = ""
+    for line in content.splitlines():
+        fence_match = _FENCE_LINE.match(line)
+        if fence_match is not None:
+            marker = fence_match.group(1)
+            if not fence:
+                fence = marker
+            elif marker == fence:
+                fence = ""
+        heading = None if fence or fence_match else _heading(line)
+        if heading is not None:
+            level, title = heading
+            if section_level and level <= section_level:
+                section_level = 0
+            if not section_level and level in (2, 3) and title in TRIGGER_SECTION_TITLES:
+                section_level = level
+                continue
+        if section_level:
+            parts.append(line)
     return " ".join(" ".join(parts).split())[:TRIGGER_TEXT_LIMIT]
 
 
@@ -718,7 +741,7 @@ def save_index(result: Result, output_path: Path | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
 
     index_data = {
-        "version": "2.0.0",
+        "version": "2.1.0",
         "generated_at": datetime.now().isoformat(),
         "skills": result.data["skills"],
         "domains": result.data["domains"],

@@ -404,6 +404,71 @@ def extract_triggers(content: str) -> list[str]:
     return list(set(triggers))
 
 
+# Body sections that say when a skill applies. Triage reads their text as topic
+# evidence (issue #7800): the description loads in every session and stays
+# short, but these sections load only when the skill runs. Whole-body text is
+# not used: a long body explains almost any request, so unrelated requests
+# matched it.
+TRIGGER_SECTION_TITLES = frozenset(
+    {
+        "trigger",
+        "triggers",
+        "when to use",
+        "when to use it",
+        "when to use this skill",
+        "when it applies",
+        "when this skill fires",
+        "quick start",
+    }
+)
+TRIGGER_TEXT_LIMIT = 2000
+# One Markdown heading line. "[ \t]+" then "\S" cannot overlap, so matching
+# stays linear on long lines of spaces or hashes.
+_HEADING_LINE = re.compile(r"(#{1,6})[ \t]+(\S.*)")
+_FENCE_LINE = re.compile(r" {0,3}(```|~~~)")
+
+
+def _heading(line: str) -> tuple[int, str] | None:
+    """Return (level, lowercased title) for a heading line, else None."""
+    match = _HEADING_LINE.fullmatch(line)
+    if match is None:
+        return None
+    title = match.group(2).rstrip().rstrip("#").rstrip().lower()
+    return len(match.group(1)), title
+
+
+def extract_trigger_text(content: str) -> str:
+    """Return the text of the Triggers and When to Use sections, whitespace collapsed.
+
+    A section starts at a level 2 or 3 heading whose title is in
+    TRIGGER_SECTION_TITLES and runs to the next heading at the same or a higher
+    level, level 1 included. A "#" line inside a fenced code block is text, not
+    a heading. The result is cut at TRIGGER_TEXT_LIMIT characters.
+    """
+    parts: list[str] = []
+    section_level = 0
+    fence = ""
+    for line in content.splitlines():
+        fence_match = _FENCE_LINE.match(line)
+        if fence_match is not None:
+            marker = fence_match.group(1)
+            if not fence:
+                fence = marker
+            elif marker == fence:
+                fence = ""
+        heading = None if fence or fence_match else _heading(line)
+        if heading is not None:
+            level, title = heading
+            if section_level and level <= section_level:
+                section_level = 0
+            if not section_level and level in (2, 3) and title in TRIGGER_SECTION_TITLES:
+                section_level = level
+                continue
+        if section_level:
+            parts.append(line)
+    return " ".join(" ".join(parts).split())[:TRIGGER_TEXT_LIMIT]
+
+
 def extract_keywords(content: str, name: str) -> list[str]:
     """Extract keywords from skill content."""
     keywords = []
@@ -507,6 +572,7 @@ def parse_skill_file(path: Path, source_name: str, priority: int) -> dict | None
         "priority": priority,
         "description": description,
         "triggers": triggers,
+        "trigger_text": extract_trigger_text(content),
         "keywords": keywords,
         "domains": domains,
         "version": get_version(frontmatter),
@@ -675,7 +741,7 @@ def save_index(result: Result, output_path: Path | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
 
     index_data = {
-        "version": "2.0.0",
+        "version": "2.1.0",
         "generated_at": datetime.now().isoformat(),
         "skills": result.data["skills"],
         "domains": result.data["domains"],

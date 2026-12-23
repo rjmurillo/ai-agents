@@ -1044,13 +1044,18 @@ def topic_is_covered(matches: list[dict[str, Any]]) -> bool:
     return bool(covering_skills(matches))
 
 
-# Issue #7800. A skill whose name, description, keywords, and trigger sections
-# explain at least this share of the query's term weight covers the topic. The
-# weight of a term is its inverse document frequency over the indexed skills,
-# so a rare word ("clickhouse") counts more than a common one ("file"), and a
-# word no skill uses counts the most. The 30 requests in the eval's
-# triage_negatives.json, which no skill covers, peak at 0.22.
+# Issue #7800. A skill whose name, description, trigger phrases, and trigger
+# sections explain at least this share of the query's term weight covers the
+# topic. The weight of a term is its inverse document frequency over the
+# indexed skills, so a rare word ("clickhouse") counts more than a common one
+# ("file"), and a word no skill uses counts the most. The eval's
+# triage_negatives.json holds requests no skill covers; a test checks that none
+# of them reaches a covering skill.
 TRIGGER_COVERAGE_MIN = 0.3
+# The skill must also explain this many query terms, or every term of a shorter
+# query. Two shared common words ("clean up old photos" and a git skill that
+# says "clean up" and "old") are not a topic.
+TRIGGER_MIN_TERMS = 3
 TRIGGER_COVER_LIMIT = 3
 
 
@@ -1080,13 +1085,14 @@ def trigger_covering_skills(
     query: str, skills: list[dict[str, Any]], category: str | None = None
 ) -> list[dict[str, Any]]:
     """
-    Skills whose trigger text explains TRIGGER_COVERAGE_MIN of the query term weight.
+    Skills whose trigger text explains TRIGGER_COVERAGE_MIN of the query term weight
+    and at least TRIGGER_MIN_TERMS of its terms (every term of a shorter query).
 
     The scorer reads only the name, description, keywords, and trigger phrases,
     and the 200 character description cap left many covered topics without the
     words a request uses. The trigger sections still carry them. This check
     reads every indexed skill, not only the top scored matches, and returns at
-    most TRIGGER_COVER_LIMIT skills, best share first. An index built before
+    most TRIGGER_COVER_LIMIT skills, best share first, ties by name. An index built before
     trigger_text existed reads the name, description, and trigger phrases only.
     """
     scored_query = (
@@ -1105,13 +1111,17 @@ def trigger_covering_skills(
         explaining[token] = hits
         weights[token] = math.log(1 + (total_skills - len(hits) + 0.5) / (len(hits) + 0.5))
     total_weight = sum(weights.values())
-    covering: list[dict[str, Any]] = []
+    min_terms = min(TRIGGER_MIN_TERMS, len(tokens))
+    scored: list[tuple[float, str]] = []
     for i, (skill, _) in enumerate(skill_forms):
-        share = sum(weights[t] for t in tokens if i in explaining[t]) / total_weight
-        if share >= TRIGGER_COVERAGE_MIN:
-            covering.append({"name": skill.get("name"), "share": round(share, 2)})
-    covering.sort(key=lambda m: m["share"], reverse=True)
-    return covering[:TRIGGER_COVER_LIMIT]
+        explained = [t for t in tokens if i in explaining[t]]
+        share = sum(weights[t] for t in explained) / total_weight
+        if share >= TRIGGER_COVERAGE_MIN and len(explained) >= min_terms:
+            scored.append((share, str(skill.get("name", ""))))
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    return [
+        {"name": name, "share": round(share, 2)} for share, name in scored[:TRIGGER_COVER_LIMIT]
+    ]
 
 
 def trigger_topic_clarification(

@@ -68,6 +68,38 @@ def test_extract_trigger_text_keeps_subsections_and_stops_at_same_level() -> Non
     assert text == "Top line. ### Examples Nested example."
 
 
+def test_extract_trigger_text_reads_a_heading_inside_a_fence_as_text() -> None:
+    content = "## Triggers\n\n```markdown\n## Example\n```\n\nuse when rotating keys\n"
+
+    text = discover_skills.extract_trigger_text(content)
+
+    assert "use when rotating keys" in text
+
+
+def test_extract_trigger_text_ignores_a_trigger_title_inside_a_fence() -> None:
+    content = "## Overview\n\n~~~markdown\n## When to Use\nTemplate filler\n~~~\n"
+
+    assert discover_skills.extract_trigger_text(content) == ""
+
+
+def test_extract_trigger_text_ends_a_section_at_a_level_one_heading() -> None:
+    content = "## Triggers\n\nrotate keys\n\n# Appendix\n\nkubernetes terraform\n"
+
+    assert discover_skills.extract_trigger_text(content) == "rotate keys"
+
+
+def test_extract_trigger_text_reads_crlf_and_closing_hashes() -> None:
+    content = "## Triggers ##\r\n\r\n- `rotate`\r\n## Next\r\nother\r\n"
+
+    assert discover_skills.extract_trigger_text(content) == "- `rotate`"
+
+
+def test_extract_trigger_text_stays_fast_on_long_heading_lines() -> None:
+    content = "## " + " \t" * 50000 + "x\n## " + "#" * 100000 + " \n"
+
+    assert discover_skills.extract_trigger_text(content) == ""
+
+
 def test_extract_trigger_text_returns_empty_without_a_trigger_section() -> None:
     assert discover_skills.extract_trigger_text("# Title\n\n## Process\n\nSteps.\n") == ""
 
@@ -122,6 +154,39 @@ def test_index_without_trigger_text_keeps_the_old_behavior() -> None:
     skills[-1].pop("trigger_text")
 
     assert triage.trigger_covering_skills("rotate the leaked tokens in git history", skills) == []
+
+
+def test_two_shared_words_in_a_longer_query_do_not_cover_it() -> None:
+    skills = _fixture_skills()
+    skills[-1]["trigger_text"] = "clean up merged branches"
+    query = "clean up old photos on my phone"
+    triage_min = triage.TRIGGER_MIN_TERMS
+    try:
+        triage.TRIGGER_MIN_TERMS = 2
+        assert [m["name"] for m in triage.trigger_covering_skills(query, skills)] == [
+            "secret-hygiene"
+        ]
+    finally:
+        triage.TRIGGER_MIN_TERMS = triage_min
+
+    assert triage.trigger_covering_skills(query, skills) == []
+
+
+def test_a_short_query_needs_every_term_explained() -> None:
+    skills = _fixture_skills()
+
+    assert [m["name"] for m in triage.trigger_covering_skills("leaked tokens", skills)] == [
+        "secret-hygiene"
+    ]
+
+
+def test_equal_shares_sort_by_name() -> None:
+    skills = [make_skill(name, "rotate leaked api tokens") for name in ("zeta", "alpha", "mid")]
+    skills += [make_skill(f"filler-{i}", "reports") for i in range(10)]
+
+    covering = triage.trigger_covering_skills("rotate leaked api tokens", skills)
+
+    assert [m["name"] for m in covering] == ["alpha", "mid", "zeta"]
 
 
 def test_trigger_text_does_not_cover_an_unrelated_topic() -> None:
@@ -201,6 +266,7 @@ def test_pinned_eval_query_lists_its_skill_on_the_real_index(
     data = run_triage(row["query"])
 
     assert data["action"] == triage.Action.CLARIFY, data["details"]
+    assert "trigger_matches" in data["details"], data["details"]
     assert data["details"]["recommended_skills"][0] == row["skill"], data["details"]
 
 
