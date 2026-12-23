@@ -65,3 +65,23 @@ hard-block proof, and quota outage handling.
 - Blockers and prerequisites use GitHub's native facilities: issue
   dependencies (blocked-by), sub-issues, and labels.
 - Never express a blocker or prerequisite in prose only or in a marker comment.
+
+## Violation ledger
+
+[`violations.yaml`](violations.yaml) records the factory's repeated failures:
+each broken rule, every dated occurrence with its evidence, the structural
+fix, and the tests that enforce it. June ordered it on 2026-12-20.
+
+- A fix that lives only in prose does not close a violation. Every
+  `enforcement` path is a pytest module under `tests/` that pytest collects.
+  The ledger's own tests do not count. Each module defines a test that runs,
+  and it names the violation ID in code, not in a comment or a docstring. An
+  entry closes only when it lists at least one module. `closed_by`
+  names the merged PR of this repository, and `closure_evidence` names the
+  passing run on its head. A hook, workflow, or script counts through the
+  test that covers it. Entries are never deleted.
+- `uv run python -m scripts.factory.violations_ledger` checks the ledger, and
+  `tests/factory/test_violations_ledger.py` runs that check in CI.
+- A factory thread that sees a recorded violation happen again appends the
+  occurrence by PR, removes `closed_by` and `closure_evidence`, and sets the
+  entry back to `open`.

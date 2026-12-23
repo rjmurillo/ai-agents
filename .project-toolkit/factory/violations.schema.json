@@ -45,7 +45,7 @@
         "friction_key": {"type": "string", "pattern": "^[a-z0-9][a-z0-9:/._-]{2,119}$", "not": {"pattern": "\\s"}},
         "prose_fix": {"type": "array", "items": {"$ref": "#/$defs/path"}},
         "enforcement": {"type": "array", "items": {"$ref": "#/$defs/path"}},
-        "closed_by": {"type": "string", "pattern": "^https://github\\.com/[^/\\s]+/[^/\\s]+/pull/\\d+$", "not": {"pattern": "\\s"}},
+        "closed_by": {"type": "string", "pattern": "^https://github\\.com/rjmurillo/ai-agents/pull/\\d+$", "not": {"pattern": "\\s"}},
         "closure_evidence": {
           "type": "object",
           "required": ["head_sha", "run", "result"],
