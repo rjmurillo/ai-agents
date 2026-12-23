@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/skillforge-create-new-frequency",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "841634e45e369d7bade7a0ff9d6e42da5a7b95e05ee0b2905af05ea95100ad63",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "91a68ea24f04d6c5048f509009e1af695beaf077",
+  "key": "fix/skillforge-create-new-frequency",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-23T00:47:45Z",
+  "verdict": ""
+}

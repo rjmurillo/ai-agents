@@ -404,6 +404,142 @@ def extract_triggers(content: str) -> list[str]:
     return list(set(triggers))
 
 
+# Body sections that say when a skill applies. Triage reads their text as topic
+# evidence (issue #7800): the description loads in every session and stays
+# short, but these sections load only when the skill runs. Whole-body text is
+# not used: a long body explains almost any request, so unrelated requests
+# matched it.
+TRIGGER_SECTION_TITLES = frozenset(
+    {
+        "trigger",
+        "triggers",
+        "when to use",
+        "when to use it",
+        "when to use this skill",
+        "when it applies",
+        "when this skill fires",
+        "quick start",
+    }
+)
+TRIGGER_TEXT_LIMIT = 2000
+# One Markdown heading line. "[ \t]+" then "\S" cannot overlap, so matching
+# stays linear on long lines of spaces or hashes.
+_HEADING_LINE = re.compile(r"(#{1,6})[ \t]+(\S.*)")
+# A fence opens with 3 or more backticks or tildes, indented up to 3 spaces.
+# It closes on a run of the same character, at least as long, with only
+# whitespace after it, so a long fence can wrap a shorter one.
+_FENCE_LINE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+# A line that says when not to use the skill, and a table row that answers
+# "No". Their words name topics the skill does not cover ("Do NOT use for:
+# writing prompts from scratch"), so they are not evidence for a request.
+# "instead" counts only on a line that ends with ":" ("Use codeql-scan
+# instead when:"); in running prose it is often positive.
+_EXCLUSION_LINE = re.compile(
+    r"\b(?:do not|don't|never)\s+(?:use|invoke)\b|\bnot for\b|\binstead\b[^:]*:\W*$",
+    re.IGNORECASE,
+)
+_EXCLUSION_ROW = re.compile(r"\|\s*(?:no|never)\b", re.IGNORECASE)
+# A line that keeps an exclusion list open: blank, indented, or a list item.
+_LIST_CONTINUES = re.compile(r"\s|\s*(?:[-*+]|\d+[.)])\s|$")
+# How extract_trigger_text treats one section line.
+_KEEP = "keep"
+_DROP = "drop"
+_DROP_LIST = "drop-list"
+
+
+def _heading(line: str) -> tuple[int, str] | None:
+    """Parse one Markdown heading line.
+
+    Returns:
+        The level and lowercased title, or None when the line is not a heading.
+    """
+    match = _HEADING_LINE.fullmatch(line)
+    if match is None:
+        return None
+    title = match.group(2).rstrip().rstrip("#").rstrip().lower()
+    return len(match.group(1)), title
+
+
+def _fence_state(line: str, fence: str) -> tuple[str, bool]:
+    """Advance the open-fence marker over one line.
+
+    Returns:
+        The marker of the fence open after this line ("" when none), and whether
+        this line is a fence marker or fenced code.
+    """
+    match = _FENCE_LINE.fullmatch(line)
+    if not fence:
+        return (match.group(1), True) if match is not None else ("", False)
+    closes = (
+        match is not None
+        and match.group(1)[0] == fence[0]
+        and len(match.group(1)) >= len(fence)
+        and not match.group(2).strip()
+    )
+    return ("" if closes else fence), True
+
+
+def _exclusion_state(line: str, *, in_list: bool) -> str:
+    """Classify one section line against the exclusion patterns.
+
+    An exclusion line that ends with ":" introduces a list of exclusions, so the
+    list items, their indented continuation lines, and blank lines after it are
+    exclusions too.
+
+    Returns:
+        _KEEP for evidence, _DROP for an exclusion, or _DROP_LIST for an
+        exclusion that leaves an exclusion list open after it.
+    """
+    stripped = line.strip()
+    if _EXCLUSION_LINE.search(stripped) is not None:
+        return _DROP_LIST if stripped.rstrip("*").endswith(":") else _DROP
+    if _EXCLUSION_ROW.search(stripped) is not None:
+        return _DROP
+    if in_list and _LIST_CONTINUES.match(line) is not None:
+        return _DROP_LIST
+    return _KEEP
+
+
+def extract_trigger_text(content: str) -> str:
+    """Return the text of the Triggers and When to Use sections, whitespace collapsed.
+
+    A section starts at a level 2 or 3 heading whose title is in
+    TRIGGER_SECTION_TITLES and runs to the next heading at the same or a higher
+    level, level 1 included. Fenced code blocks are left out, markers and
+    contents both: a sample command such as `src/services/auth.py` is not a
+    topic the skill covers, and a "#" line inside a fence is not a heading.
+    Exclusions are left out too: a "Do NOT use" line, the list it introduces,
+    and a table row that answers "No". The result is cut at TRIGGER_TEXT_LIMIT
+    characters.
+
+    Returns:
+        The section text with whitespace collapsed, or "" when no section matches.
+    """
+    parts: list[str] = []
+    section_level = 0
+    fence = ""
+    in_exclusion = False
+    for line in content.splitlines():
+        fence, in_code = _fence_state(line, fence)
+        if in_code:
+            continue
+        heading = _heading(line)
+        if heading is not None:
+            in_exclusion = False
+            level, title = heading
+            if section_level and level <= section_level:
+                section_level = 0
+            if not section_level and level in {2, 3} and title in TRIGGER_SECTION_TITLES:
+                section_level = level
+                continue
+        if section_level:
+            state = _exclusion_state(line, in_list=in_exclusion)
+            in_exclusion = state == _DROP_LIST
+            if state == _KEEP:
+                parts.append(line)
+    return " ".join(" ".join(parts).split())[:TRIGGER_TEXT_LIMIT]
+
+
 def extract_keywords(content: str, name: str) -> list[str]:
     """Extract keywords from skill content."""
     keywords = []
@@ -507,6 +643,7 @@ def parse_skill_file(path: Path, source_name: str, priority: int) -> dict | None
         "priority": priority,
         "description": description,
         "triggers": triggers,
+        "trigger_text": extract_trigger_text(content),
         "keywords": keywords,
         "domains": domains,
         "version": get_version(frontmatter),
@@ -675,7 +812,7 @@ def save_index(result: Result, output_path: Path | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
 
     index_data = {
-        "version": "2.0.0",
+        "version": "2.1.0",
         "generated_at": datetime.now().isoformat(),
         "skills": result.data["skills"],
         "domains": result.data["domains"],
