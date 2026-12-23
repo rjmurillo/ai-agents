@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/md-link-parse-one-module-name",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "d3bfc81bd215199bddb51f0801dc442745bd2f4a7e75c19e7e20b6a7827dfc59",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "bcea072d1b16c69863f682a65951ed4d6534b3e2",
+  "key": "fix/md-link-parse-one-module-name",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-23T05:11:34Z",
+  "verdict": ""
+}
