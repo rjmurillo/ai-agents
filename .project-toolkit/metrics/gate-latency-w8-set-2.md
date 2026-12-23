@@ -8,9 +8,10 @@ status: draft
 
 # Registrations of the second and later sets of runs for workstream W8
 
-The status of this file is `draft` while no set that it registers stands: sets
-2 to 7 are void under the rule of the method. The sections below record that
-for sets 2 to 6, and `gate-latency-w8-results.md` records it for set 7.
+Sets 2 to 7 are void under the rule of the method, and the sections below
+record why. Set 8 is the last set this file registers.
+`gate-latency-w8-results.md` holds its records and the command that shows
+whether it still stands.
 
 This note was committed before the first run of the second set. It reads no
 run time of that set, because none existed. The method is

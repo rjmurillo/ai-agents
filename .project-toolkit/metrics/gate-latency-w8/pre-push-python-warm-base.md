@@ -1,20 +1,20 @@
 # Gate latency: pre-push (python)
 
-- Commit: `e67a0ac9c2b6e17e895badeb16696bdb1e8e3409`
-- Captured at: `2026-12-18T00:18:09.438614+00:00`
+- Commit: `653136c8d32668520f0a6a6d1fad2a2e0d068f99`
+- Captured at: `2026-12-23T09:05:15.888004+00:00`
 - Repetitions: 20
 - Stdin ref line supplied: True
 - Hook args: ['origin', 'https://github.com/rjmurillo/ai-agents.git']
 - Forced (glob filtering bypassed): False
-- Host: Linux-7.0.0-48-generic-x86_64-with-glibc2.43, 48 CPUs, Python 3.14.8
-- Load average: 1.35, 3.65, 5.30 (1/5/15 min); 0.03 per CPU. A loaded machine measures slower for reasons other than the gate itself (ci-scripts.md MUST-16).
+- Host: Linux-7.0.0-48-generic-x86_64-with-glibc2.43, 48 CPUs, Python 3.14.10
+- Load average: 2.30, 3.18, 2.19 (1/5/15 min); 0.05 per CPU. A loaded machine measures slower for reasons other than the gate itself (ci-scripts.md MUST-16).
 
 These figures describe one machine on one date. Per-job scheduling is not inferred from the per-repetition table below; read `lefthook.yml` for that (ci-scripts.md MUST-17).
 
 ## Measurement command
 
 ```
-scripts/metrics/gate_latency.py --hook pre-push --change-class python --repetitions 1 --hook-arg origin --hook-arg https://github.com/rjmurillo/ai-agents.git --stdin-ref-line refs/heads/w8/base-python-set7 e67a0ac9c2b6e17e895badeb16696bdb1e8e3409 refs/heads/w8/base-python-set7 0000000000000000000000000000000000000000 --json <scratch>/<run>.json --markdown <scratch>/<run>.md (one call per run; 20 calls merged)
+scripts/metrics/gate_latency.py --hook pre-push --change-class python --repetitions 1 --hook-arg origin --hook-arg https://github.com/rjmurillo/ai-agents.git --stdin-ref-line refs/heads/w8/base-python-set8 653136c8d32668520f0a6a6d1fad2a2e0d068f99 refs/heads/w8/base-python-set8 0000000000000000000000000000000000000000 --json <scratch>/<run>.json --markdown <scratch>/<run>.md (one call per run; 20 calls merged)
 ```
 
 ## Change class
@@ -35,53 +35,54 @@ A `group (N)` row is lefthook's own total for a group, which is the sum of its m
 
 | scope | kind | n | p50 | p95 | min | max |
 |---|---|---|---|---|---|---|
-| __hook__ | hook wall clock | 20 | 163.937 | 165.453 | 163.387 | 167.423 |
-| additions-advisory | job | 20 | 0.190 | 0.210 | 0.180 | 0.220 |
-| bot-cascade-advisory | job | 20 | 0.630 | 0.680 | 0.590 | 0.710 |
-| branch-config-prune-report | job | 20 | 0.200 | 0.220 | 0.190 | 0.220 |
-| branch-context-policy | job | 20 | 0.220 | 0.230 | 0.190 | 0.230 |
-| dash-prohibition | job | 20 | 0.660 | 0.760 | 0.630 | 0.760 |
-| group (4) | group total (sum) | 20 | 0.440 | 0.450 | 0.440 | 0.450 |
-| group (5) | group total (sum) | 20 | 24.110 | 24.440 | 23.900 | 25.410 |
-| group (7) | group total (sum) | 20 | 147.850 | 148.740 | 147.480 | 149.050 |
-| import-boundaries | job | 20 | 0.370 | 0.390 | 0.350 | 0.390 |
-| mutation-safety | job | 20 | 0.070 | 0.080 | 0.070 | 0.080 |
-| path-normalization | job | 20 | 4.720 | 4.780 | 4.700 | 4.780 |
-| placeholder-identity | job | 20 | 0.250 | 0.250 | 0.240 | 0.250 |
-| planning-artifacts | job | 20 | 0.080 | 0.090 | 0.060 | 0.100 |
-| pre-pr-validation | job | 20 | 142.130 | 142.930 | 141.810 | 143.230 |
-| push-ref-staleness | job | 20 | 0.400 | 0.520 | 0.360 | 0.550 |
-| python-lint-advisory | job | 20 | 0.140 | 0.170 | 0.140 | 0.170 |
-| python-type-check | job | 20 | 0.310 | 0.330 | 0.290 | 0.330 |
-| python-unreachable-statements | job | 20 | 17.310 | 17.560 | 17.130 | 18.550 |
-| python-unused-arguments | job | 20 | 0.750 | 0.760 | 0.730 | 0.760 |
-| repair-packed-refs | job | 20 | 0.060 | 0.060 | 0.060 | 0.060 |
-| repo-health | job | 20 | 0.060 | 0.060 | 0.060 | 0.060 |
-| security-scan | job | 20 | 3.210 | 4.410 | 3.150 | 5.030 |
-| security-suppression-policy | job | 20 | 0.200 | 0.200 | 0.190 | 0.200 |
-| worktree-gc-report | job | 20 | 4.230 | 4.360 | 4.150 | 4.370 |
+| __hook__ | hook wall clock | 20 | 178.018 | 179.459 | 176.960 | 181.592 |
+| additions-advisory | job | 20 | 0.210 | 0.240 | 0.180 | 0.240 |
+| bot-cascade-advisory | job | 20 | 0.660 | 0.750 | 0.570 | 0.760 |
+| branch-config-prune-report | job | 20 | 0.260 | 0.280 | 0.240 | 0.300 |
+| branch-context-policy | job | 20 | 0.210 | 0.250 | 0.190 | 0.270 |
+| dash-prohibition | job | 20 | 0.730 | 0.950 | 0.660 | 2.010 |
+| group (4) | group total (sum) | 20 | 0.460 | 0.470 | 0.460 | 0.470 |
+| group (5) | group total (sum) | 20 | 25.820 | 26.040 | 25.630 | 26.920 |
+| group (7) | group total (sum) | 20 | 162.990 | 164.610 | 161.970 | 166.330 |
+| import-boundaries | job | 20 | 0.440 | 0.470 | 0.420 | 0.480 |
+| mutation-safety | job | 20 | 0.080 | 0.090 | 0.080 | 0.090 |
+| path-normalization | job | 20 | 5.090 | 5.140 | 5.050 | 5.200 |
+| placeholder-identity | job | 20 | 0.250 | 0.260 | 0.250 | 0.260 |
+| planning-artifacts | job | 20 | 0.080 | 0.100 | 0.060 | 0.110 |
+| pre-pr-validation | job | 20 | 154.890 | 156.550 | 154.050 | 157.900 |
+| push-ref-staleness | job | 20 | 0.470 | 0.640 | 0.400 | 0.750 |
+| python-lint-advisory | job | 20 | 0.160 | 0.190 | 0.130 | 0.200 |
+| python-type-check | job | 20 | 0.320 | 0.350 | 0.300 | 0.350 |
+| python-unreachable-statements | job | 20 | 18.360 | 18.520 | 18.240 | 18.550 |
+| python-unused-arguments | job | 20 | 0.840 | 0.910 | 0.810 | 0.910 |
+| repair-packed-refs | job | 20 | 0.070 | 0.070 | 0.060 | 0.090 |
+| repo-health | job | 20 | 0.060 | 0.080 | 0.060 | 0.080 |
+| security-scan | job | 20 | 3.320 | 3.440 | 3.270 | 3.860 |
+| security-suppression-policy | job | 20 | 0.210 | 0.210 | 0.210 | 0.210 |
+| worktree-gc-report | job | 20 | 6.420 | 6.590 | 6.300 | 6.640 |
 
 ## Per-repetition runs
 
 | repetition | exit_code | status | wall_clock_seconds | lefthook_reported_seconds | jobs_parsed | tree_mutated | unknown_status_count | load_before | load_after |
 |---|---|---|---|---|---|---|---|---|---|
-| 0 | 0 | complete | 164.268 | 164.140 | 24 | False | 0 | 3.59 | 1.35 |
-| 1 | 0 | complete | 163.973 | 163.850 | 24 | False | 0 | 4.30 | 1.38 |
-| 2 | 0 | complete | 164.871 | 164.750 | 24 | False | 0 | 3.83 | 1.75 |
-| 3 | 0 | complete | 163.705 | 163.580 | 24 | False | 0 | 3.83 | 1.78 |
-| 4 | 0 | complete | 163.676 | 163.550 | 24 | False | 0 | 3.19 | 1.34 |
-| 5 | 0 | complete | 163.595 | 163.470 | 24 | False | 0 | 3.20 | 1.95 |
-| 6 | 0 | complete | 163.387 | 163.260 | 24 | False | 0 | 3.89 | 1.49 |
-| 7 | 0 | complete | 163.761 | 163.640 | 24 | False | 0 | 3.28 | 1.26 |
-| 8 | 0 | complete | 163.945 | 163.820 | 24 | False | 0 | 3.60 | 1.26 |
-| 9 | 0 | complete | 163.799 | 163.670 | 24 | False | 0 | 3.77 | 1.37 |
-| 10 | 0 | complete | 164.462 | 164.340 | 24 | False | 0 | 4.77 | 1.42 |
-| 11 | 0 | complete | 163.653 | 163.530 | 24 | False | 0 | 3.48 | 2.98 |
-| 12 | 0 | complete | 163.621 | 163.500 | 24 | False | 0 | 6.87 | 1.65 |
-| 13 | 0 | complete | 163.937 | 163.810 | 24 | False | 0 | 3.31 | 1.65 |
-| 14 | 0 | complete | 163.581 | 163.460 | 24 | False | 0 | 3.90 | 1.55 |
-| 15 | 0 | complete | 164.123 | 164.000 | 24 | False | 0 | 9.62 | 1.81 |
-| 16 | 0 | complete | 165.453 | 165.330 | 24 | False | 0 | 10.03 | 2.24 |
-| 17 | 0 | complete | 164.333 | 164.210 | 24 | False | 0 | 4.08 | 2.14 |
-| 18 | 0 | complete | 164.889 | 164.770 | 24 | False | 0 | 4.32 | 1.48 |
-| 19 | 0 | complete | 167.423 | 167.290 | 24 | False | 0 | 3.73 | 2.81 |
+| 0 | 0 | complete | 177.950 | 177.770 | 24 | False | 0 | 7.78 | 2.30 |
+| 1 | 0 | complete | 178.322 | 178.170 | 24 | False | 0 | 5.54 | 2.58 |
+| 2 | 0 | complete | 178.653 | 178.500 | 24 | False | 0 | 5.29 | 2.20 |
+| 3 | 0 | complete | 179.003 | 178.850 | 24 | False | 0 | 6.05 | 2.73 |
+| 4 | 0 | complete | 177.825 | 177.670 | 24 | False | 0 | 5.69 | 1.93 |
+| 5 | 0 | complete | 178.102 | 177.940 | 24 | False | 0 | 9.03 | 2.24 |
+| 6 | 0 | complete | 179.459 | 179.310 | 24 | False | 0 | 5.43 | 1.76 |
+| 7 | 0 | complete | 177.629 | 177.480 | 24 | False | 0 | 12.52 | 2.49 |
+| 8 | 0 | complete | 178.252 | 178.080 | 24 | False | 0 | 5.70 | 1.83 |
+| 9 | 0 | complete | 178.607 | 178.450 | 24 | False | 0 | 9.20 | 2.20 |
+| 10 | 0 | complete | 177.590 | 177.440 | 24 | False | 0 | 4.84 | 2.24 |
+| 11 | 0 | complete | 177.834 | 177.680 | 24 | False | 0 | 4.36 | 4.12 |
+| 12 | 0 | complete | 178.018 | 177.850 | 24 | False | 0 | 6.79 | 1.78 |
+| 13 | 0 | complete | 177.308 | 177.150 | 24 | False | 0 | 9.06 | 2.37 |
+| 14 | 0 | complete | 181.592 | 181.440 | 24 | False | 0 | 6.14 | 1.76 |
+| 15 | 0 | complete | 177.929 | 177.770 | 24 | False | 0 | 5.56 | 2.00 |
+| 16 | 0 | complete | 178.068 | 177.900 | 24 | False | 0 | 4.29 | 1.65 |
+| 17 | 0 | complete | 178.198 | 178.050 | 24 | False | 0 | 4.36 | 2.93 |
+| 18 | 0 | complete | 177.893 | 177.720 | 24 | False | 0 | 7.38 | 2.07 |
+| 19 | 0 | complete | 176.960 | 176.810 | 24 | False | 0 | 4.95 | 1.52 |
+
