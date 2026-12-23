@@ -16,20 +16,25 @@ if TYPE_CHECKING:
 
 SCHEMA: Json = ledger_mod.load(ledger_mod.SCHEMA_PATH)
 PR = "https://github.com/rjmurillo/ai-agents/pull/7"
-HOOKS = "pre-push:\n  commands:\n    gate:\n      run: python check.py V001 && python untied.py\n"
 FILES = {
     "rules.md": "# Rules\n\n## Lights-out escalation\n",
-    "check.py": "RULE = 'V001'\n",
-    "untied.py": "print('ok')\n",
-    "comment.py": "# Enforces V001.\nprint('ok')\n",
-    "loose.py": "RULE = 'V001'\n",
     "notes.md": "prose\n",
     "data.yaml": "a: 1\n",
-    "lefthook.yml": HOOKS.replace("untied.py", "untied.py && python comment.py"),
+    "check.py": "RULE = 'V001'\n",
+    "lefthook.yml": "pre-push:\n  commands:\n    v001:\n      run: python check.py V001\n",
     ".github/workflows/gate.yml": "name: V001 gate\non: push\n",
-    ".github/workflows/nested/inner.yml": "name: V001 inner\n",
-    "tests/test_gate.py": "def test_gate():\n    assert 'V001'\n",
+    "tests/test_gate.py": "RULE = 'V001'\n\n\ndef test_gate():\n    assert RULE\n",
+    "tests/factory/test_named.py": "def test_v001_rule():\n    assert True\n",
+    "tests/test_fstring.py": "def test_x():\n    assert f'{1} V001'\n",
+    "tests/test_untied.py": "def test_x():\n    assert True\n",
+    "tests/test_comment.py": "def test_x():\n    pass  # V001\n",
+    "tests/test_broken.py": "RULE = ('V001'\n",
+    "tests/test_gate.ps1": "$id = 'V001'\n",
+    "tests/helper.py": "RULE = 'V001'\n",
 }
+# Raise when an entry is added. Never lower it: entries are never deleted.
+RECORDED_ENTRIES = 3
+GATE = "tests/test_gate.py"
 
 
 def _repo(tmp_path: Path) -> Path:
@@ -100,9 +105,9 @@ def test_open_entry_with_prose_fix_is_valid(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "enforcement", ["check.py", ".github/workflows/gate.yml", "lefthook.yml", "tests/test_gate.py"]
+    "enforcement", [GATE, "tests/factory/test_named.py", "tests/test_fstring.py"]
 )
-def test_closed_entry_with_executable_check_is_valid(tmp_path: Path, enforcement: str) -> None:
+def test_closed_entry_with_a_test_module_is_valid(tmp_path: Path, enforcement: str) -> None:
     check_equal(_errors(tmp_path, _closed([enforcement])), [], "errors")
 
 
@@ -111,14 +116,22 @@ def test_prose_only_fix_cannot_close(tmp_path: Path) -> None:
     check_true("an empty enforcement list is refused", holds=_reports(errors, "enforcement"))
 
 
-@pytest.mark.parametrize("prose", ["notes.md", "data.yaml"])
-def test_prose_or_data_path_is_not_enforcement(tmp_path: Path, prose: str) -> None:
-    errors = _errors(tmp_path, _closed(["check.py", prose]))
-    check_equal(
-        errors,
-        [f"V001: enforcement path {prose} is prose or data, not an executable check"],
-        "errors",
-    )
+@pytest.mark.parametrize(
+    "path",
+    [
+        "notes.md",
+        "data.yaml",
+        "check.py",
+        "lefthook.yml",
+        ".github/workflows/gate.yml",
+        "tests/test_gate.ps1",
+        "tests/helper.py",
+    ],
+)
+def test_only_a_test_module_is_enforcement(tmp_path: Path, path: str) -> None:
+    errors = _errors(tmp_path, _closed([GATE, path]))
+    expected = f"V001: enforcement path {path} is not a pytest module under tests/"
+    check_equal(errors, [f"{expected} other than the ledger check"], "errors")
 
 
 @pytest.mark.parametrize(
@@ -131,12 +144,12 @@ def test_prose_or_data_path_is_not_enforcement(tmp_path: Path, prose: str) -> No
     ],
 )
 def test_closed_entry_needs_pr_url(tmp_path: Path, closed_by: str) -> None:
-    errors = _errors(tmp_path, _closed(["check.py"], closed_by))
+    errors = _errors(tmp_path, _closed([GATE], closed_by))
     check_true("closed_by must be a PR URL", holds=_reports(errors, "closed_by"))
 
 
 def test_closed_entry_without_closed_by_is_refused(tmp_path: Path) -> None:
-    errors = _errors(tmp_path, _entry(status="closed", enforcement=["check.py"]))
+    errors = _errors(tmp_path, _entry(status="closed", enforcement=[GATE]))
     check_true(
         "missing closed_by is refused", holds=_reports(errors, "'closed_by' is a required property")
     )
@@ -166,44 +179,19 @@ def test_traversal_paths_are_refused_by_the_schema(tmp_path: Path, path: str) ->
 
 def test_symlink_to_prose_is_refused(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
-    _symlink(repo / "link.py", repo / "notes.md")
-    errors = ledger_mod.validate(_ledger(_closed(["link.py"])), SCHEMA, repo)
-    check_equal(errors, ["V001: path link.py is not a regular file inside the checkout"], "errors")
-
-
-@pytest.mark.parametrize("path", ["untied.py", "comment.py"])
-def test_check_must_name_the_violation_outside_a_comment(tmp_path: Path, path: str) -> None:
-    errors = _errors(tmp_path, _closed([path]))
-    expected = (
-        f"V001: enforcement path {path} does not name V001 outside a comment,"
-        " so it is not tied to this violation"
-    )
+    _symlink(repo / "tests/test_link.py", repo / "notes.md")
+    errors = ledger_mod.validate(_ledger(_closed(["tests/test_link.py"])), SCHEMA, repo)
+    expected = "V001: path tests/test_link.py is not a regular file inside the checkout"
     check_equal(errors, [expected], "errors")
 
 
 @pytest.mark.parametrize(
-    ("path", "needle"),
-    [
-        ("loose.py", "no hook or workflow runs it"),
-        ("comment_wired.py", "no hook or workflow runs it"),
-        (".github/workflows/nested/inner.yml", "is prose or data"),
-    ],
+    "path", ["tests/test_untied.py", "tests/test_comment.py", "tests/test_broken.py"]
 )
-def test_check_nothing_runs_cannot_close(tmp_path: Path, path: str, needle: str) -> None:
-    repo = _repo(tmp_path)
-    (repo / "comment_wired.py").write_text("RULE = 'V001'\n", encoding="utf-8")
-    (repo / "lefthook.yml").write_text(
-        HOOKS + "      # python comment_wired.py\n", encoding="utf-8"
-    )
-    errors = ledger_mod.validate(_ledger(_closed([path])), SCHEMA, repo)
-    check_true(f"{path} is refused", holds=_reports(errors, needle))
-
-
-def test_script_a_hook_mentions_only_in_a_longer_path_is_not_wired(tmp_path: Path) -> None:
-    repo = _repo(tmp_path)
-    (repo / "lefthook.yml").write_text("run: python tools/check.py V001\n", encoding="utf-8")
-    errors = ledger_mod.validate(_ledger(_closed(["check.py"])), SCHEMA, repo)
-    check_true("check.py is not wired", holds=_reports(errors, "no hook or workflow runs it"))
+def test_test_must_name_the_violation_in_code(tmp_path: Path, path: str) -> None:
+    errors = _errors(tmp_path, _closed([path]))
+    expected = f"V001: enforcement path {path} does not name V001 in code, so it is not tied to it"
+    check_equal(errors, [expected], "errors")
 
 
 def test_rule_file_must_be_contained_markdown(tmp_path: Path) -> None:
@@ -232,10 +220,10 @@ def test_ids_must_run_from_v001_with_no_gap(tmp_path: Path, ids: list[str]) -> N
     check_true(f"{ids} is refused", holds=_reports(errors, "ids must run"))
 
 
-def test_checked_in_ledger_keeps_every_recorded_id() -> None:
+def test_checked_in_ledger_keeps_every_recorded_entry() -> None:
     document = ledger_mod.load(ledger_mod.DEFAULT_LEDGER)
-    ids = {entry["id"] for entry in cast("ledger_mod.Ledger", document)["violations"]}
-    check_true("V001 to V003 stay recorded", holds={"V001", "V002", "V003"} <= ids)
+    entries = cast("ledger_mod.Ledger", document)["violations"]
+    check_equal(len(entries), RECORDED_ENTRIES, "entry count; raise RECORDED_ENTRIES on add")
 
 
 def test_ledger_checker_cannot_enforce_itself() -> None:
@@ -243,11 +231,11 @@ def test_ledger_checker_cannot_enforce_itself() -> None:
     entry["rule"] = ".project-toolkit/factory/protocol.md#lights-out-escalation"
     entry["prose_fix"] = []
     errors = ledger_mod.validate(_ledger(entry), SCHEMA)
-    check_true("self check is refused", holds=_reports(errors, "is prose or data"))
+    check_true("self check is refused", holds=_reports(errors, "other than the ledger check"))
 
 
 def test_closed_by_with_trailing_newline_is_refused(tmp_path: Path) -> None:
-    errors = _errors(tmp_path, _closed(["check.py"], PR + "\n"))
+    errors = _errors(tmp_path, _closed([GATE], PR + "\n"))
     check_true("trailing newline is refused", holds=_reports(errors, "closed_by"))
 
 
@@ -335,18 +323,16 @@ def test_bad_top_level_is_refused(document: Json, needle: str) -> None:
     ("path", "expected"),
     [
         ("tests/factory/test_x.py", True),
-        ("scripts/x.ps1", True),
-        ("lefthook.yml", True),
-        (".github/workflows/x.yml", True),
-        (".github/workflows/sub/x.yml", False),
-        (".pre-commit-config.yaml", False),
-        ("config/x.yaml", False),
-        ("docs/x.md", False),
-        ("data.json", False),
+        ("tests/test_x.py", True),
+        ("tests/test_x.ps1", False),
+        ("tests/helper.py", False),
+        ("scripts/test_x.py", False),
+        ("tests/factory/test_violations_ledger.py", False),
+        ("lefthook.yml", False),
     ],
 )
-def test_is_executable(path: str, *, expected: bool) -> None:
-    check_equal(ledger_mod.is_executable(path), expected, path)
+def test_is_enforcement(path: str, *, expected: bool) -> None:
+    check_equal(ledger_mod.is_enforcement(path), expected, path)
 
 
 def test_main_exit_codes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

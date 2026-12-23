@@ -73,9 +73,10 @@ each broken rule, every dated occurrence with its evidence, the prose fix, and
 the executable checks that enforce it. June ordered it on 2026-12-20.
 
 - A fix that lives only in prose does not close a violation. An entry closes
-  only when `enforcement` names a test, workflow, or hook in this repository,
-  or a script one of them runs, that names the violation ID, and `closed_by`
-  names the PR that added it. Entries are never deleted.
+  only when `enforcement` names a pytest module under `tests/` that names
+  the violation ID in code, and `closed_by` names the PR that added it. A
+  hook, workflow, or script counts through the test that covers it. Entries
+  are never deleted.
 - `uv run python -m scripts.factory.violations_ledger` checks the ledger, and
   `tests/factory/test_violations_ledger.py` runs that check in CI.
 - A factory thread that sees a recorded violation happen again appends the

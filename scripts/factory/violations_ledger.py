@@ -5,14 +5,14 @@ factory failures. Its closure rule is the reason this check exists: a fix that
 lives only in prose does not close a violation. The schema next to the ledger
 makes a ``closed`` entry name at least one ``enforcement`` path and a PR of
 this repository in ``closed_by``. This module adds the checks a schema cannot
-make: ids run from V001 with no gap, so an entry cannot quietly disappear;
-every path is a regular file inside the checkout; every enforcement path is a
-test, a hook, or a workflow, or a script that a hook or a workflow runs; every
-enforcement path names its violation ID outside a comment; every rule anchor
-is a real Markdown heading; and every date is a real calendar date.
+make: ids run from V001 with no gap; every path is a regular file inside the
+checkout; every enforcement path is a pytest module under ``tests/``, which CI
+always runs, and names its violation ID in code, not in a comment; every rule
+anchor is a real Markdown heading; and every date is a real calendar date.
 
-The check runs offline. It cannot tell that the ``closed_by`` PR merged or
-that a test asserts the rule it names; review checks both.
+The check runs offline. It cannot tell that the ``closed_by`` PR merged, that
+an entry was deleted from the end, or that a test asserts the rule it names;
+review checks those.
 
 Usage::
 
@@ -25,9 +25,11 @@ or its schema cannot be read or parsed.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import re
 import sys
+import tokenize
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
@@ -46,16 +48,15 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LEDGER = REPO_ROOT / ".project-toolkit/factory/violations.yaml"
 SCHEMA_PATH = REPO_ROOT / ".project-toolkit/factory/violations.schema.json"
 
-# A test, script, or hook. A path with any other suffix, Markdown included, is
-# prose or data and cannot close a violation. YAML counts only as a workflow
-# GitHub runs (top level of the workflows directory) or the lefthook config.
-EXECUTABLE_SUFFIXES = frozenset({".py", ".ps1", ".psm1", ".js", ".mjs", ".ts"})
-WORKFLOW = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
-HOOK_CONFIG = "lefthook.yml"
+# CI runs every pytest module under tests/ on every PR, so a test module is the
+# one enforcement path the check can prove runs. A hook, workflow, or script
+# closes a violation through the test that covers it.
+TEST_MODULE = re.compile(r"^tests/(?:[^/]+/)*test_[^/]+\.py$")
 HEADING = re.compile(r"^#{1,6}[ \t]+(.*?)[ \t]*$", re.MULTILINE)
+CODE_TOKENS = frozenset({tokenize.NAME, tokenize.STRING, tokenize.FSTRING_MIDDLE})
 FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
-# The checker and its own test name every violation ID in fixtures, so they
-# can never stand in as the enforcement for one.
+# The ledger's own test names every violation ID in fixtures, so it can never
+# stand in as the enforcement for one.
 SELF_CHECKS = frozenset(
     {"scripts/factory/violations_ledger.py", "tests/factory/test_violations_ledger.py"}
 )
@@ -90,48 +91,34 @@ class Ledger(TypedDict):
     violations: list[Violation]
 
 
-def is_executable(path: str) -> bool:
-    """Tell whether ``path`` names an executable check rather than prose or data.
+def is_enforcement(path: str) -> bool:
+    """Tell whether ``path`` can enforce a fix: a pytest module, not the ledger check.
 
     Args:
         path: A repository-relative path.
 
     Returns:
-        True for a script, a test, a workflow, or a hook configuration.
+        True for a ``tests/**/test_*.py`` module other than the ledger's own test.
     """
-    return Path(path).suffix.lower() in EXECUTABLE_SUFFIXES or _is_runner(path)
+    return TEST_MODULE.match(path) is not None and path not in SELF_CHECKS
 
 
-def _is_runner(path: str) -> bool:
-    return path == HOOK_CONFIG or WORKFLOW.match(path) is not None
+def names_in_code(vid: str, source: str) -> bool:
+    """Tell whether Python ``source`` names ``vid`` in a string or a name.
 
-
-def _is_wired(path: str, repo_root: Path) -> bool:
-    """Tell whether something runs ``path``: pytest, lefthook, or a workflow.
+    Args:
+        vid: A violation ID such as ``V001``.
+        source: Python source text.
 
     Returns:
-        True for a test module, a runner file, or a file a runner names.
+        True when a string literal or an identifier holds the ID, in any case.
+        Comments do not count, and source that does not tokenize names nothing.
     """
-    name = Path(path).name
-    if _is_runner(path) or (path.startswith("tests/") and name.startswith("test_")):
-        return True
-    runners = [repo_root / HOOK_CONFIG, *sorted((repo_root / ".github/workflows").glob("*.y*ml"))]
-    mention = re.compile(rf"(?<![\w./-]){re.escape(path)}(?![\w/-])")
-    return any(
-        mention.search(line)
-        for runner in runners
-        if runner.is_file()
-        for line in _code_lines(runner.read_text(encoding="utf-8"))
-    )
-
-
-def _code_lines(text: str) -> list[str]:
-    stripped = (line.strip() for line in text.splitlines())
-    return [line for line in stripped if not line.startswith(("#", "//"))]
-
-
-def _names_outside_comment(vid: str, text: str) -> bool:
-    return any(vid in line for line in _code_lines(text))
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
+    except (tokenize.TokenError, SyntaxError):
+        return False
+    return any(t.type in CODE_TOKENS and vid.lower() in t.string.lower() for t in tokens)
 
 
 def _slug(heading: str) -> str:
@@ -185,19 +172,18 @@ def _path_errors(entry: Violation, repo_root: Path) -> list[str]:
         if not resolved[p]
     ]
     checks = [(p, real) for p in entry["enforcement"] if (real := resolved[p])]
-    for p, real in checks:
-        if not is_executable(real) or real in SELF_CHECKS:
-            errors.append(f"{vid}: enforcement path {p} is prose or data, not an executable check")
-        elif not _is_wired(real, repo_root):
-            errors.append(
-                f"{vid}: enforcement path {p} is not a test, a hook, or a workflow,"
-                " and no hook or workflow runs it"
-            )
-        elif not _names_outside_comment(vid, (repo_root / real).read_text(encoding="utf-8")):
-            errors.append(
-                f"{vid}: enforcement path {p} does not name {vid} outside a comment,"
-                " so it is not tied to this violation"
-            )
+    errors += [
+        f"{vid}: enforcement path {p} is not a pytest module under tests/"
+        " other than the ledger check"
+        for p, real in checks
+        if not is_enforcement(real)
+    ]
+    errors += [
+        f"{vid}: enforcement path {p} does not name {vid} in code, so it is not tied to it"
+        for p, real in checks
+        if is_enforcement(real)
+        and not names_in_code(vid, (repo_root / real).read_text(encoding="utf-8"))
+    ]
     return errors
 
 

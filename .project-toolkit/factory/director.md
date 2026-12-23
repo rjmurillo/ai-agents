@@ -122,8 +122,8 @@ a cycle or change any eval gate.
 
 When a cycle sees a failure that [`violations.yaml`](violations.yaml)
 already records, include the violation ID and the evidence in the receipt
-and in June's report. The violation stays open until an executable check
-enforces its fix.
+and in June's report. The violation stays open until a test enforces its
+fix.
 
 Report the charter commit, schedule and cadence, and first observe-only
 result to June at their respective stage gates. June takes the live trial
