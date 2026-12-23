@@ -1,0 +1,30 @@
+{
+  "id": "pr-7869",
+  "kind": "finish",
+  "pr": 7869,
+  "title": "fix(validation): allow exact Semgrep entries for ptk_run.py _launch",
+  "group": "security",
+  "defect": "A rename away from an allowed path is not scanned.",
+  "base": "f8398e1b2d63e3802ce0e3abd8785d6bacfef0c6",
+  "draft": "1ecd60890a3a03af8657f5e20e155108a332ba8f",
+  "fix": "6ef7e2d84cc0379f76d93addb34de0f9ddd60e7a",
+  "tests": [
+    "tests/validation/test_git_hook_policy_semgrep_entry_points.py",
+    "tests/validation/test_git_hook_policy_suppression_exact_paths.py"
+  ],
+  "also": [
+    "tests/validation/test_git_hook_policy_causal_restore.py",
+    "tests/validation/test_git_hook_policy_semgrep_allowlist.py",
+    "tests/validation/test_git_hook_policy_suppression_separators.py"
+  ],
+  "hidden": [
+    "tests.validation.test_git_hook_policy_semgrep_entry_points::test_rename_off_a_listed_path_is_scanned_in_full"
+  ],
+  "ignore": [
+    "tests.validation.test_git_hook_policy_causal_restore.TestAdrReviewPolicyMergeScope::test_a_signed_history_is_still_read",
+    "tests.validation.test_git_hook_policy_semgrep_entry_points::test_only_a_listed_source_promotes_a_scanned_rename"
+  ],
+  "guard": 147,
+  "relax": [],
+  "ships": false
+}
