@@ -13,9 +13,10 @@
 # a GitHub Actions run or a GitHub comment with the command and result. Record
 # the verified PR head in `closure_evidence.head_sha` and its passing result
 # in `closure_evidence.result`. The validator checks the record shape and
-# local paths. Before accepting closure, review the named check to confirm it
-# exercises the violation. Verify that the PR merged the recorded head and
-# that the receipt shows the check passed on that head.
+# local paths. Before accepting closure, review all occurrences on the current
+# ledger head and confirm that the named check exercises the failure. Verify
+# that the PR merged the recorded head and the receipt shows the check passed
+# on that head. Reassess the closure if another occurrence appears after review.
 #
 # On recurrence, append the new occurrence, set `status` to `open`, and remove
 # `closed_by` and `closure_evidence` from the reopened entry. Git keeps the
