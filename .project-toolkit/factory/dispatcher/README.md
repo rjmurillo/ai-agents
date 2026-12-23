@@ -48,8 +48,7 @@ The state record holds five things:
 3. Skipped issues, each with its reason. The T3 ledger groups the issue numbers
    by reason to fit one cycle's results in the state comment.
 4. Failures: the source (`gh` or `t3`), the time, and the error line.
-5. `blocked_human_reports`: `{issue, first_reported_at, last_reported_at}` per
-   valid open `blocked:human` label, set after the report is confirmed.
+5. `blocked_human_reports`: `{issue, first_reported_at, last_reported_at}` per valid open `blocked:human` label.
 
 The ledger also holds the [merge train and verification state](dispatcher.md#merge-train-state).
 
@@ -490,8 +489,9 @@ and PR or evidence link. Dispatch event lines cover the following:
   Include the hard-block proof in the report to June.
 - The provider enters or leaves quota outage mode. Report once per transition,
   with the T3 evidence link and transition ID.
-- A queue issue carries a valid `blocked:human` label under the [protocol rule](../protocol.md#the-blockedhuman-label).
-  Report it on first sight and daily through the outbox above.
+- A queue issue carries a valid `blocked:human` label under the [protocol rule](../protocol.md#the-blockedhuman-label)
+  and has no `blocked_human_reports` entry, or its `last_reported_at` is 24 hours old.
+  After the cycle's final task-thread message shows the line, the next ledger write sets the times.
 
 Record the compact receipt required by the director charter in the task
 thread after every cycle, including observations, trials, and live dispatch

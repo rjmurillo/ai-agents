@@ -82,7 +82,8 @@ label: very few things hard block, and a real hard block reaches him promptly.
    and gives the hard block proof above. A label without that comment is
    invalid. Whoever sees an invalid label removes it on sight. Reread the
    issue first, so a statement posted since the last read keeps the label.
-   Post the comment that links this section before removing the label.
+   Post the comment that links this section before removing the label, and
+   reread once more after it. Restore the label if a valid statement appeared.
 4. A valid label never sits silently. The agent that applies it reports the
    issue, the named step or decision, and the proof to June in the same cycle. June
    surfaces it to Richard promptly. The dispatcher reports each labeled issue it
