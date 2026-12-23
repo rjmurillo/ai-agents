@@ -5,9 +5,12 @@ Stdlib only. Pure functions over lines and strings; no filesystem or git access.
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Iterator, Sequence
+from pathlib import Path
 from typing import Any
+from urllib.parse import quote, unquote
 
 STATUS_HEADING = re.compile(r"^#{2,3}\s+status\b", re.IGNORECASE)
 BACKTICK = re.compile(r"`([^`\n]+)`")
@@ -35,20 +38,37 @@ HISTORY = "History"
 GROUPS = (SETUP, NUMBERING, LINKS, HISTORY)
 
 
-def _strip_comment(value: str) -> str:
+EDGE_KEYS = (
+    ("supersedes", "supersedes"),
+    ("superseded-by", "superseded_by"),
+    ("superseded_by", "superseded_by"),
+)
+EDGE_FIELDS = frozenset(key for key, _ in EDGE_KEYS)
+FLOW_ITEM = re.compile(r"""(?:^|,)\s*('[^']*'|"[^"]*"|[^,]*)""")
+
+
+def _field_value(value: str, key: str) -> str:
+    value = value.strip()
+    return value if key in EDGE_FIELDS else value.strip("'\"")
+
+
+def _strip_comment(value: str, *, keep_quotes: bool = False) -> str:
     """Drop a YAML comment: a `#` after whitespace. A linear scan, since `\\s+#` is quadratic."""
     for index in range(1, len(value)):
         if value[index] == "#" and value[index - 1].isspace():
             value = value[:index]
             break
-    return value.strip().strip("'\"")
+    value = value.strip()
+    return value if keep_quotes else value.strip("'\"")
 
 
-def _scalar(raw: str) -> Any:
-    value = _strip_comment(raw)
+def _scalar(raw: str, key: str) -> Any:
+    value = _strip_comment(raw, keep_quotes=True)
     if value.startswith("[") and value.endswith("]"):
-        return [v.strip().strip("'\"") for v in value[1:-1].split(",") if v.strip()]
-    return value
+        return [
+            _field_value(match[1], key) for match in FLOW_ITEM.finditer(value[1:-1]) if match[1]
+        ]
+    return _field_value(value, key)
 
 
 def parse_frontmatter(lines: Sequence[str]) -> tuple[dict[str, Any], dict[str, int], int]:
@@ -65,14 +85,14 @@ def parse_frontmatter(lines: Sequence[str]) -> tuple[dict[str, Any], dict[str, i
         top = re.match(r"^([A-Za-z_][\w-]*):\s*(.*)$", line)
         if top:
             current = top.group(1)
-            keys[current] = _scalar(top.group(2))
+            keys[current] = _scalar(top.group(2), current)
             key_lines[current] = index + 1
             continue
         item = re.match(r"^\s+-\s+(.*)$", line)
         if item and current is not None:
             existing = keys[current]
             values = existing if isinstance(existing, list) else []
-            values.append(_strip_comment(item.group(1)))
+            values.append(_field_value(_strip_comment(item.group(1), keep_quotes=True), current))
             keys[current] = values
     return {}, {}, 0
 
@@ -204,3 +224,125 @@ def rel_join(rel: str, name: str) -> str:
 def display_rel(rel: str) -> str:
     """A folder's path as shown in JSON and reports: `"."` for the repository root."""
     return rel or "."
+
+
+PREFIXED_NAME = re.compile(r"ADR-(\d{1,6})[-_](.+)\.md\Z", re.IGNORECASE | re.ASCII)
+PLAIN_NAME = re.compile(r"(\d{1,6})[-_](.+)\.md\Z", re.IGNORECASE | re.ASCII)
+DATE_PREFIX = re.compile(r"^(?:\d{4}-\d{2}-\d{2}|\d{8})(?!\d)")
+UNREAD_NAME = re.compile(r"(?:ADR-)?\d{1,6}[-_].+\.(?:mdx|adoc)\Z", re.IGNORECASE | re.ASCII)
+# Link text and target never span a `[`, and a title is at most 300 characters, so each
+# match attempt stops near the next `[`. That keeps a long line of brackets linear.
+INLINE_LINK = re.compile(r"\[[^\[\]\n]*\]\(\s*<?([^()\[\]\s<>]+)>?(?:\s+\"[^\"\n]{0,300}\")?\s*\)")
+REF_LINK = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)")
+CODE_SPAN = re.compile(r"`[^`\n]*`")
+PATH_RUN = re.compile(r"[\w.%/+~\\-]+")
+# Bounded like ADR_NUMBER, so a hostile frontmatter value cannot overflow int().
+BARE_NUMBER = re.compile(r"^\d{1,6}$")
+ADR_REF = re.compile(rf"\b{ADR_NUMBER}")
+
+
+def parse_name(name: str) -> tuple[str, int, int, str] | None:
+    """Return (convention, number, digits, slug) for an ADR filename, else None."""
+    match = PREFIXED_NAME.match(name)
+    if match:
+        return "ADR-NNN", int(match.group(1)), len(match.group(1)), match.group(2)
+    match = None if DATE_PREFIX.match(name) else PLAIN_NAME.match(name)
+    if match:
+        return "NNNN", int(match.group(1)), len(match.group(1)), match.group(2)
+    return None
+
+
+def _links(line: str) -> Iterator[re.Match[str]]:
+    masked = CODE_SPAN.sub(lambda match: " " * len(match[0]), line)
+    ref = REF_LINK.match(masked)
+    if ref:
+        yield ref
+    yield from INLINE_LINK.finditer(masked, ref.end() if ref else 0)
+
+
+def link_targets(line: str) -> list[str]:
+    return [match.group(1) for match in _links(line)]
+
+
+def _decoded_target(raw: str) -> str:
+    return unquote(re.split(r"[#?]", raw, maxsplit=1)[0], errors="surrogateescape")
+
+
+def _unread_target(raw: str) -> bool:
+    return UNREAD_NAME.fullmatch(Path(_decoded_target(raw)).name) is not None
+
+
+def adr_link_target(raw: str) -> tuple[str, int] | None:
+    target = _decoded_target(raw)
+    if (
+        not target
+        or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", target)
+        or target.startswith(("/", "\\"))
+    ):
+        return None
+    parsed = parse_name(os.path.basename(target))
+    if parsed is None:
+        return None
+    return target, parsed[1]
+
+
+def display_link_target(target: str) -> str:
+    """Show undecodable filename bytes as URL escapes in findings."""
+    try:
+        target.encode("utf-8")
+    except UnicodeEncodeError:
+        return quote(target, errors="surrogateescape")
+    return target
+
+
+def adr_refs(text: str, include_paths: bool) -> list[tuple[int, str | None]]:
+    """Keep paths on explicit references and scan the surrounding text for bare numbers."""
+    refs: set[tuple[int, str | None]] = set()
+    remaining = []
+    start = 0
+    for match in _links(text):
+        raw = match.group(1)
+        if parsed := adr_link_target(raw):
+            target, number = parsed
+            refs.add((number, target))
+        elif not _unread_target(raw):
+            continue
+        remaining.append(text[start : match.start()])
+        start = match.end()
+    remaining.append(text[start:])
+    prose = " ".join(remaining)
+
+    def read_path(match: re.Match[str]) -> str:
+        run = match.group()
+        path = run.rstrip(".")
+        if parsed := adr_link_target(path):
+            target, number = parsed
+            refs.add((number, target))
+            return " "
+        if _unread_target(path):
+            return " "
+        return run
+
+    if include_paths:
+        prose = PATH_RUN.sub(read_path, prose)
+    refs.update((int(number), None) for number in ADR_REF.findall(prose))
+    return sorted(refs, key=lambda ref: (ref[0], ref[1] or ""))
+
+
+def frontmatter_refs(item: str) -> list[tuple[int, str | None]]:
+    """Frontmatter also accepts bare paths and whole integers."""
+    item = item.strip()
+    quoted = item[:1] in {"'", '"'} and item[:1] == item[-1:]
+    if quoted:
+        item = item[1:-1]
+    literal = quoted and not any(_links(item))
+    if literal and _unread_target(item):
+        return []
+    if literal and (parsed := adr_link_target(item)):
+        target, number = parsed
+        return [(number, target)]
+    found = adr_refs(item, include_paths=True)
+    bare = item.strip()
+    if not found and BARE_NUMBER.match(bare):
+        return [(int(bare), None)]
+    return found
