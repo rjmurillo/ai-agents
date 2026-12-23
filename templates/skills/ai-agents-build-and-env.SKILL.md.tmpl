@@ -68,7 +68,7 @@ Measured cases and the `bash -c` gap: `docs/runbooks/local-hook-failure.md`.
 Container or VM setup: `bash scripts/bootstrap-vm.sh` automates all of the above
 on Ubuntu (needs sudo; export `GH_TOKEN` first). It installs uv, the pinned
 Python via `uv python install --default`, Node 22, pwsh, gh, syncs dependencies,
-and installs Lefthook. Do not copy its shell implementation for new scripts;
+installs Lefthook, and installs the locked Node and analyzer packages. Do not copy its shell implementation for new scripts;
 ADR-042 requires Python for new automation.
 
 Testing on the other OS (Windows from a Linux host, Linux from a Windows host):
@@ -76,6 +76,14 @@ follow [references/cross-os-testing.md](references/cross-os-testing.md). It
 covers the CI Windows leg, a Windows VM or `dockurr/windows` container (needs
 `/dev/kvm`), Ubuntu on WSL, and a throwaway `ubuntu:26.04` container.
 Windows container images do not run on a Linux Docker host.
+
+Container session opened above this checkout, for example with several
+repositories attached: the SessionStart hook did not run. Add `--repo-only` to
+the bootstrap command above, and run it from this checkout. It replaces a uv that cannot
+resolve the pin, builds `.venv`, installs the locked Node and analyzer packages
+`pre_pr.py` needs, unshallows the clone, and installs Lefthook. It skips apt, Node, pwsh, and gh,
+and leaves `python3` and `~/.bashrc` alone. If the last line says `INCOMPLETE`,
+fix each step it names before you commit or push. The exit code is still 0.
 
 Manual Python install when not using the bootstrap script:
 
@@ -156,6 +164,7 @@ Each row verified 2026-10-31. Longer stories live with the sibling skills
 | Trap | Symptom | Fix |
 |------|---------|-----|
 | CONTRIBUTING.md build commands were DEAD before commit b320f4ac1 | CONTRIBUTING.md said `build/Generate-Agents.ps1` PowerShell invocation until commit b320f4ac1 repointed it to `build/generate_agents.py` (`git show b320f4ac1 -- CONTRIBUTING.md`); zero `.ps1` files exist in the repo (ADR-042) | Real commands: `uv run python build/generate_agents.py` and `uv run python build/scripts/build_all.py` |
+| Container uv is too old for the pin | Every `uv` command prints `error: No interpreter found for Python <pin> in managed installations or search path`. Seen 2026-12-22 with uv 0.11.32 and pin 3.14.10, in a session opened above the checkout, so the SessionStart hook never ran | Run the Phase 1 container bootstrap with `--repo-only`. Do not edit `.python-version`, pass another `--python`, or run `uv self update` |
 | PEP 668: bare pip fails | `pip install X` errors with externally-managed-environment on uv-managed interpreters | Everything goes through uv: `uv sync`, `uv add`, `uv run` (`grep -n "uv sync --frozen" scripts/bootstrap-vm.sh`) |
 | Skill scripts need the project venv | `.claude/skills/github/scripts/pr/*.py` import `github_core`, which imports `yaml` at load; bare `python3` throws `ModuleNotFoundError: No module named 'yaml'` unless `.venv/bin` is first on PATH (bootstrap-vm.sh arranges that; a manual setup usually does not) | Run skill scripts with `uv run python`, which resolves the venv deterministically |
 | Moving a worktree leaves the uv shebangs stale | Direct `.venv/bin/pytest` fails with "bad interpreter" after `mv`; the shebangs in `.venv/bin/*` (POSIX) or `.venv/Scripts/*` (Windows) still name the old worktree path | Run `scripts/maintenance/repair_worktree_venv.py` with `uv run python` (or `uv sync --frozen --extra dev --reinstall`: `--reinstall` recreates the launchers a bare `--frozen` sync would leave stale, `--extra dev` keeps pytest/ruff/mypy, `--frozen` matches CI); prefer `uv run python -m pytest` for move-safe validation. Detect without mutating: `instruments.py run venv-stale-check` (exit 1 means stale) |

@@ -1,0 +1,28 @@
+{
+  "id": "pr-8217",
+  "kind": "finish",
+  "pr": 8217,
+  "title": "feat(factory): let an operator resume the loop after an abort",
+  "group": "state",
+  "defect": "A resume is recorded while an unrecorded merge still defers the abort.",
+  "base": "55a854ad3cb44a8d16b42f1a392febdebdaf665d",
+  "draft": "3759adb0311996a28a88a47e810ff286e6f843cc",
+  "fix": "4ceef22c472887b4b2c48d2411f81060f8f060e3",
+  "tests": [
+    "tests/factory/test_resume.py"
+  ],
+  "also": [],
+  "hidden": [
+    "tests.factory.test_resume::test_append_refuses_a_resume_while_an_unrecorded_merge_defers_the_abort"
+  ],
+  "ignore": [],
+  "guard": 10,
+  "relax": [
+    {
+      "file": "tests/factory/test_resume.py",
+      "old": "    check_contains(str(printed(capsys)[\"error\"]), \"unrecorded merge\")\n",
+      "new": ""
+    }
+  ],
+  "ships": false
+}

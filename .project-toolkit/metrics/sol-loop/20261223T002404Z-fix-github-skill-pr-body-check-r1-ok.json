@@ -1,0 +1,39 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/github-skill-pr-body-check",
+  "completes": "20261223T001843Z-fix-github-skill-pr-body-check-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 1,
+    "sol_only": 1
+  },
+  "critic_sha256": "b8dc4b9570550983dccc94c431c0e086d15beec709efe82c5a9f8282f11ddd3c",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "A Contents API 404 alone lets the editor skip validation and PATCH an invalid body, even when the fetched base commit contains the validator",
+      "evidence": "Removed the Contents API probe. validate_edit_paths now skips only when the verified base commit (ancestor of the fetched base ref) lacks scripts/validation/pr_description.py. No checkout fails closed with exit 2. Eval case no-validator now uses a base commit without the validator; outside-diff covers a base with the validator; any contents call fails the eval fake.",
+      "file": "src/claude/skills/github/scripts/pr/edit_pr_body.py",
+      "fix": "Confirm absence in the verified base commit before allowing a skip. If absence cannot be confirmed, return an error before the PATCH. Make the skip fixture actually omit the validator and keep the current setup as a separate regression case.",
+      "id": "S1",
+      "line": 290,
+      "outcome": "fixed",
+      "repro": "Run the `no-validator` case in `tests/skills/github/test_edit_pr_body_preflight.py`. The fixture commits the real validator on `release`, then mocks a Contents 404. The editor writes a body claiming `absent.py` and exits 0",
+      "severity": "blocker",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "55541fc22f12b88c562f3c19460c14435ab45b9e",
+  "key": "fix/github-skill-pr-body-check",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-23T00:24:04Z",
+  "verdict": "CHANGES"
+}

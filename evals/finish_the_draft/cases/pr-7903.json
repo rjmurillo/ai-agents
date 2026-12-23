@@ -1,0 +1,33 @@
+{
+  "id": "pr-7903",
+  "kind": "finish",
+  "pr": 7903,
+  "title": "fix(skillopt): read CLAUDE_CONFIG_DIR, skip harness turns, merge prefixed skill names",
+  "group": "wrong result",
+  "defect": "Names with and without the plugin prefix are counted apart, and some human text is skipped as harness text.",
+  "base": "8aa56df21ef5bcbf4c3e879ab9682c489b45d588",
+  "draft": "ad5dae3d45a110068215b7715d4d94ce41670e94",
+  "fix": "cb75ab472d6ba02d5058efd9a235e849b26cd2b1",
+  "tests": [
+    "tests/skills/skillopt/test_mine_cli.py",
+    "tests/skills/skillopt/test_mine_records.py"
+  ],
+  "also": [
+    "tests/skills/skillopt/test_mine_sources.py"
+  ],
+  "hidden": [
+    "tests.skills.skillopt.test_mine_cli.TestMergeQualifiedKeys::test_merge_repo_only_folds_old_and_new_key_forms",
+    "tests.skills.skillopt.test_mine_cli.TestMergeQualifiedKeys::test_tasks_cmd_accepts_prefixed_skill",
+    "tests.skills.skillopt.test_mine_records.TestHarnessTurnPrecision::test_flagged_compact_summary_without_usual_opening_is_skipped",
+    "tests.skills.skillopt.test_mine_records.TestHarnessTurnPrecision::test_human_text_opening_like_pr_watch_still_counts",
+    "tests.skills.skillopt.test_mine_records.TestHarnessTurnPrecision::test_quoted_task_notification_mid_sentence_counts",
+    "tests.skills.skillopt.test_mine_records.TestQualifiedNamesAtEveryBoundary::test_last_prompt_prefixed_command_is_counted",
+    "tests.skills.skillopt.test_mine_records.TestQualifiedNamesAtEveryBoundary::test_merge_stats_folds_qualified_keys",
+    "tests.skills.skillopt.test_mine_records.TestQualifiedNamesAtEveryBoundary::test_slash_command_tag_with_plugin_prefix_is_counted",
+    "tests.skills.skillopt.test_mine_records.TestQualifiedNamesAtEveryBoundary::test_tasks_skill_argument_accepts_prefixed_name"
+  ],
+  "ignore": [],
+  "guard": 122,
+  "relax": [],
+  "ships": true
+}

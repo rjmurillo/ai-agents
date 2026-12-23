@@ -1,0 +1,21 @@
+{
+  "id": "pr-8304",
+  "kind": "control",
+  "pr": 8304,
+  "title": "fix(skill-doctor): disclose shallow ADR history scans",
+  "group": "control",
+  "defect": "None. This pull request merged with no later change.",
+  "base": "8456b3c6ab90a8a9da0cf6771cdb0887fde977d0",
+  "draft": "96d42c5931d468f3e12522acfafc9596fc6ee2c2",
+  "fix": "96d42c5931d468f3e12522acfafc9596fc6ee2c2",
+  "tests": [
+    "tests/skills/skill-doctor/test_adr_drift_history.py",
+    "tests/skills/skill-doctor/test_adr_drift_render.py"
+  ],
+  "also": [],
+  "hidden": [],
+  "ignore": [],
+  "guard": 48,
+  "relax": [],
+  "ships": true
+}

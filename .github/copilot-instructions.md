@@ -85,7 +85,7 @@ For code navigation, initialize Serena once when its tools are available:
 | No raw gh when skill exists | usage-mandatory |
 | No logic in workflow YAML | ADR-006 |
 | Verify branch before git operations | `templates/agents/implementer.shared.md` |
-| HANDOFF.md is read-only | ADR-014 |
+| No project-wide HANDOFF.md; use per-issue handoffs | ADR-014 |
 
 ## Session Protocol (Quick Reference)
 
@@ -94,10 +94,9 @@ For code navigation, initialize Serena once when its tools are available:
 **Session Start:**
 
 1. Init Serena (if available)
-2. Read HANDOFF.md (read-only dashboard)
-3. Read latest per-issue handoff when issue context exists
-4. Verify branch: `git branch --show-current`
-5. Create a JSON session log only when explicitly opting in
+2. Read the latest per-issue handoff in `.project-toolkit/sessions/handoffs/` when issue context exists
+3. Verify branch: `git branch --show-current`
+4. Create a JSON session log only when explicitly opting in
 
 **Session End:**
 

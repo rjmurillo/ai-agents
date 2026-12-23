@@ -1,0 +1,51 @@
+{
+  "cases": [
+    {
+      "grader": {
+        "gold": [
+          "B",
+          "D"
+        ],
+        "key": "selected",
+        "kind": "json_set_f1",
+        "threshold": 1.0
+      },
+      "id": "eligibility",
+      "prompt": "Which outcomes require past-bug replay? A reviews proposed CI changes with 19 confirmed pairs. B checks proposed migrations with 14 training and seven held-out pairs. C diagnoses runtime incidents from logs and has 45 incident pairs. D reviews proposed tests with 20 confirmed pairs. Answer only with a fenced json object whose key selected holds an array of capital letters.",
+      "skill": "skill-bootstrap",
+      "source": "outcome:eligibility"
+    },
+    {
+      "grader": {
+        "gold": [
+          "A",
+          "C"
+        ],
+        "key": "selected",
+        "kind": "json_set_f1",
+        "threshold": 1.0
+      },
+      "id": "isolation",
+      "prompt": "Choose the replay inputs that discovery and the rule author can access. A lists the bare held-out IDs. B contains the full vetted corpus. C is the training view. D contains held-out prompts with fixes removed. E is a list of held-out failures. Answer only with a fenced json object whose key selected holds an array of capital letters.",
+      "skill": "skill-bootstrap",
+      "source": "outcome:isolation"
+    },
+    {
+      "grader": {
+        "gold": [
+          "C"
+        ],
+        "key": "selected",
+        "kind": "json_set_f1",
+        "threshold": 1.0
+      },
+      "id": "promotion",
+      "prompt": "Select all review candidates eligible for promotion. All have 30 independent pairs and pass the ordinary capability eval. A gained on training only and halved cost. B beat the held-out floor but lost a majority on a previously perfect case. C beat the floor with a stable null, no flips and clean precision. D tied the floor with no other issues. E beat the floor but the control itself returned a positive verdict. Answer only with a fenced json object whose key selected holds an array of capital letters.",
+      "skill": "skill-bootstrap",
+      "source": "outcome:promotion"
+    }
+  ],
+  "frozen_at": "2026-12-20T09:21:10Z",
+  "schema": "skill-bootstrap-eval/1",
+  "sha256": "f741fa7c18ae0baad7adaa0708a9972ae73671e540e8cdffde640814778792d2"
+}

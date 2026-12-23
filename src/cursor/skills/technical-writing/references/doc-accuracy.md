@@ -4,6 +4,10 @@ The `technical-writing` skill owns this procedure (folded into `technical-writin
 
 Verify documentation claims against actual code behavior. Code is truth; docs are the subject under test.
 
+In a repository that ships versioned releases, also check the page against the
+[latest release](releases.md). A page can match your branch and still describe
+something readers do not have.
+
 ## Triggers
 
 | Trigger Phrase | Operation |

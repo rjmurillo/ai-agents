@@ -1,0 +1,20 @@
+{
+  "id": "pr-8226",
+  "kind": "control",
+  "pr": 8226,
+  "title": "fix(metrics): exclude ignored files from the control plane validator count",
+  "group": "control",
+  "defect": "None. This pull request merged with no later change.",
+  "base": "a5933fb3e8172c778ca6848a8bbc2b6cae271d81",
+  "draft": "0c7de75c3a9eff5696a7a86ba7cc9c8d3d2fc8d2",
+  "fix": "0c7de75c3a9eff5696a7a86ba7cc9c8d3d2fc8d2",
+  "tests": [
+    "tests/metrics/test_control_plane_baseline_ignored.py"
+  ],
+  "also": [],
+  "hidden": [],
+  "ignore": [],
+  "guard": 10,
+  "relax": [],
+  "ships": false
+}

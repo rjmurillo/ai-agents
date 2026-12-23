@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "docs/claude-opus-prompt",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "f688d31952384a2ce5af4de67c88ebf18eaceb2869825651c3e4875915119f06",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "91aff99e8578eae39eff7e0628d20e2ff70c6872",
+  "key": "docs/claude-opus-prompt",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-22T23:52:31Z",
+  "verdict": ""
+}

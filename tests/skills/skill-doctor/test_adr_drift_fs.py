@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import sys
@@ -16,6 +17,7 @@ from adr_drift_helpers import (
     adr_path,
     adr_text,
     commit,
+    kinds,
     run_cli,
     scan,
     seeded_repo,
@@ -153,6 +155,27 @@ def test_known_folder_symlinked_outside_or_dangling_is_rejected(tmp_path, capsys
 
     assert "outside the repository" in rejected["docs/adr"]
     assert "missing" in rejected["docs/decisions"]
+
+
+def test_known_folder_with_an_unaddressable_symlink_is_rejected(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = seeded_repo(tmp_path / "repo")
+    link = repo.resolve() / "adr"
+    symlink_or_skip(link, tmp_path / "gone")
+    original = Path.resolve
+
+    def resolve(self: Path, *, strict: bool = False) -> Path:
+        if self == link and strict:
+            raise OSError(errno.ENAMETOOLONG, "File name too long", str(self))
+        return original(self, strict=strict)
+
+    monkeypatch.setattr(Path, "resolve", resolve)
+
+    result = _locate(capsys, repo)
+
+    _expect_equal(result["rejected"], [{"path": "adr", "reason": "symlink target is missing"}])
+    _expect_equal(result["read_errors"], [])
 
 
 def test_a_missing_marker_and_missing_known_folders_are_not_rejections(tmp_path, capsys):
@@ -320,3 +343,81 @@ def test_a_commit_editing_an_adr_in_a_dot_marker_root_is_not_a_candidate(tmp_pat
     result = scan(capsys, repo)
 
     assert not [f for f in result["findings"] if f["kind"] == "adr-superseded-by-commit"]
+
+
+def _expect_equal(actual, expected) -> None:
+    if actual != expected:
+        pytest.fail(f"Expected {expected!r}, got {actual!r}")
+
+
+def _deny_stat(monkeypatch, path: Path) -> None:
+    original = Path.stat
+
+    def stat(self: Path, *, follow_symlinks: bool = True):
+        if self == path:
+            raise PermissionError(13, "Permission denied", str(self))
+        return original(self, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(Path, "stat", stat)
+
+
+@pytest.mark.parametrize("name", ["ADR-1234567-choice.md", "1234567-choice.md", "ADR001-choice.md"])
+def test_adr_discovery_eval_malformed_only_folder_yields_a_naming_finding(tmp_path, capsys, name):
+    path = f"docs/adr/{name}"
+    repo = seeded_repo(tmp_path / "repo", {path: "# Choice\n"})
+
+    result = scan(capsys, repo)
+
+    _expect_equal([f["evidence"]["path"] for f in kinds(result, "adr-unparseable-name")], [path])
+    _expect_equal(kinds(result, "no-adr-directory"), [])
+
+
+@pytest.mark.parametrize("path", ["docs/adr/notes.md", "docs/architecture/3d-renderer.md"])
+def test_adr_discovery_eval_unrelated_markdown_does_not_make_an_adr_folder(tmp_path, capsys, path):
+    repo = seeded_repo(tmp_path / "repo", {path: "# Notes\n"})
+
+    result = scan(capsys, repo)
+
+    _expect_equal(result["locate"]["adr_dirs"], [])
+    _expect_equal(result["read_errors"], [])
+    _expect_equal(kinds(result, "adr-unparseable-name"), [])
+    _expect_equal(len(kinds(result, "no-adr-directory")), 1)
+
+
+def test_adr_discovery_eval_known_folder_stat_failure_is_reported(tmp_path, capsys, monkeypatch):
+    folder = "docs/adr"
+    repo = seeded_repo(tmp_path / "repo", {f"{folder}/ADR-001-choice.md": adr_text(1)})
+    _deny_stat(monkeypatch, repo.resolve() / folder)
+
+    result = scan(capsys, repo)
+
+    _expect_equal([error["path"] for error in result["read_errors"]], [folder])
+    message = result["read_errors"][0]["error"]
+    if "Permission denied" not in message:
+        pytest.fail(f"Expected a permission error, got {message!r}")
+    _expect_equal(kinds(result, "no-adr-directory"), [])
+
+
+@pytest.mark.parametrize("stat_denied", [True, False], ids=["denied", "missing"])
+def test_adr_discovery_eval_link_target_stat_failure_is_distinct_from_absence(
+    tmp_path, capsys, monkeypatch, stat_denied
+):
+    target = "ADR-002-choice.md"
+    folder = "docs/adr"
+    source = adr_text(1, body=f"See [ADR-002]({target}) twice: [ADR-002]({target}).")
+    repo = seeded_repo(tmp_path / "repo", {f"{folder}/ADR-001-choice.md": source})
+    if stat_denied:
+        _deny_stat(monkeypatch, repo.resolve() / folder / target)
+
+    result = scan(capsys, repo)
+
+    broken = kinds(result, "adr-broken-link")
+    if stat_denied:
+        _expect_equal([error["path"] for error in result["read_errors"]], [f"{folder}/{target}"])
+        message = result["read_errors"][0]["error"]
+        if "Permission denied" not in message:
+            pytest.fail(f"Expected a permission error, got {message!r}")
+        _expect_equal(broken, [])
+    else:
+        _expect_equal(result["read_errors"], [])
+        _expect_equal([finding["evidence"]["target"] for finding in broken], [target])

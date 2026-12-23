@@ -6,11 +6,13 @@ import re
 from typing import TYPE_CHECKING, NamedTuple, TypedDict, cast
 
 from scripts.factory import loop_github as github
+from scripts.factory import violations_ledger
 from scripts.factory.loop_config import COST_KEYS, load_blueprint
 from scripts.factory.loop_core import (
     EXIT_OK,
     Json,
     JsonObject,
+    LoopError,
     load_json_strict,
     schema_errors,
 )
@@ -426,11 +428,20 @@ def fetch_queue(config: Config) -> QueueRead:
 
     Returns:
         The repository, the raw issues (with labels), and the queue.
+
+    Raises:
+        LoopError: The factory violations ledger cannot be used.
     """
+    try:
+        violations = violations_ledger.read_entries()
+    except violations_ledger.LedgerError as exc:
+        raise LoopError(exc.code, str(exc)) from exc
     repo = github.current_repo()
     issues = github.fetch_issues(repo.owner, repo.repo, config["issue_label"], "open")
     ledger = open_ledger(config, utc_now())
-    return QueueRead(repo, issues, build_queue(issues, config, shipped_state(ledger.read.records)))
+    queue = build_queue(issues, config, shipped_state(ledger.read.records))
+    queue["violations"] = cast("Json", violations)
+    return QueueRead(repo, issues, queue)
 
 
 def cmd_queue(args: argparse.Namespace) -> tuple[int, JsonObject]:

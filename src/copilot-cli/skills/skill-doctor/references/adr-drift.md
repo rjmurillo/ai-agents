@@ -89,8 +89,9 @@ Report these:
   `commit_limit_reached` means there were more matching commits than
   `--max-commits` allowed. Older scan files used `truncated` for the commit
   limit alone.
-- When `read_errors` is not empty, name the paths that were not checked. A file
-  that could not be read, or a folder that could not be listed, is listed there.
+- When `read_errors` is not empty, name the paths that were not checked. This
+  includes unreadable files or folders and failed filesystem checks on known
+  folders or ADR link targets.
 - When `locate.rejected` is not empty, name those paths too, with each reason.
   The reasons are: `.adr-dir` names no folder; its target resolves outside the
   repository; its target is missing or not a folder; a known-folder symlink's
@@ -113,7 +114,9 @@ The summary line on stdout repeats the finding count, the commits examined,
    `doc/decisions`, `adr`, `docs/adrs`, `src/docs/adrs`, `src/docs/adr`,
    `docs/architecture/adr`, `docs/architecture/decisions`, and the RFC folders
    `docs/rfcs`, `docs/rfc`, `rfcs`, `rfc`. A folder counts when it holds a
-   numbered ADR or a template.
+   numbered ADR, an unparseable ADR name, or a template. An unparseable name
+   starts with an `ADR` token or digits followed by a hyphen or underscore.
+   The digits may immediately follow `ADR`.
 3. Filename convention per folder: `ADR-NNN-slug.md` or `NNNN-slug.md`, with one
    to six digits. The prefix may be any case, and `_` may stand for the `-` after
    the number, as skill-bootstrap reads them. `ADR-N` references and bare frontmatter numbers read the same
@@ -148,7 +151,7 @@ and a non-empty `suggested_fix`.
 | Numbering | `adr-unparseable-name` | deterministic | Rename to the folder convention. |
 | Numbering | `adr-number-gap` | deterministic | None needed. Report only. Severity low. |
 | Links | `adr-broken-link` | deterministic | Point the link at the existing file. |
-| Links | `adr-supersedes-missing-target` | deterministic | Fix the number or drop the edge. |
+| Links | `adr-supersedes-missing-target` | deterministic | Fix the number or linked path, or drop the edge. |
 | Links | `adr-supersession-not-reciprocal` | deterministic | Add the matching edge to the other record. |
 | Links | `adr-cited-path-missing` | deterministic | Name the file's current path or drop the citation. Supersede only if the decision changed. |
 | History | `adr-superseded-by-commit` | heuristic | Update the status or write the successor. Severity low. |
@@ -162,7 +165,8 @@ missing `.adr-dir` target or a dangling folder symlink still reports it.
 
 Details that decide what fires:
 
-- Links: only links that resolve into an ADR folder and name an ADR file. Code
+- Links: only links that resolve into an ADR folder and name an ADR file. The
+  target must be a regular file. Code
   fences, inline code, and HTML comments are skipped. On a line that opens a
   comment or sits inside one, the text outside the comments is still read. A
   comment opened mid-line is not tracked.
@@ -175,16 +179,20 @@ Details that decide what fires:
   `Status:` lines, and from the adr-tools link form
   (`Supersedes [1. Use X](0001-use-x.md)`). A frontmatter value counts when it
   holds an `ADR-N` reference, a link or path to a numbered ADR file, or is a
-  whole integer. A date is not an edge. Each (kind, number) pair is one edge, and
-  a frontmatter finding carries the line of its key. When frontmatter declares
+  whole integer. A date is not an edge. References are deduplicated by edge
+  kind and target, and a frontmatter finding carries the line of its key.
+  When frontmatter declares
   an edge kind, prose edges of that kind are dropped, since status prose often
   tells a longer chain. An empty list (`supersedes: []`) declares the kind with
-  no edges; `null` or a blank value does not. A number resolves in the
-  citing record's folder first, then in the one other folder that holds it.
-  When two other folders hold it, the edge is not checked. A back-edge counts
-  only when it resolves, from its own folder, to the record that cites it. When
-  the citing record's number names another record from the target's folder, no
-  edge there can name it, so that pair is not checked.
+  no edges; `null` or a blank value does not. Links and frontmatter paths name
+  the file relative to the citing record. Quote frontmatter paths that contain
+  spaces. The scan uses folder aliases found
+  during ADR discovery. A bare number resolves in the citing
+  record's folder first, then in the one other folder that holds it. When two
+  other folders hold a bare number, the edge is not checked. A back-edge counts
+  when it resolves from its own folder to the citing record. For an explicit
+  path, the fix suggests a return link if a bare number would select the wrong
+  record. An existing frontmatter list takes the new reference as a list item.
 - Status: frontmatter `status`, then a Status section, then a `Status: x` line or
   a two-cell `| Status | x |` row. A wider row is a table header and names no
   status. So is a two-cell row above a `|---|` row, unless its second cell is a

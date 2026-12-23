@@ -1,0 +1,39 @@
+{
+  "author_family": "anthropic",
+  "branch": "docs/claude-opus-prompt",
+  "completes": "20261223T000059Z-docs-claude-opus-prompt-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 1,
+    "sol_only": 1
+  },
+  "critic_sha256": "0434a0527a9741c4df1401f50cf8f89de3107ad3965e88bddcd53fe8bf5d46e9",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The load condition requires recognizing a trigger before reading the file that defines it",
+      "evidence": "6cd4ebd206: template and docs page load the reference for every direct-API Opus 5.6 review; patches apply only on a matching trigger",
+      "file": "templates/skills/prompt-engineer.SKILL.md.tmpl",
+      "fix": "load the reference for every direct API Opus 5.6 review and apply patches only when a trigger matches.",
+      "id": "S2",
+      "line": 92,
+      "outcome": "fixed",
+      "repro": "ask for a direct API Opus 5.6 prompt review with \"Drop articles and helper verbs to save space\" and no runtime observations; the template exposes only the reasoning trigger, so the flow can skip the reference",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "ce812aa40649c3be1ffddc74edf132c01298b707",
+  "key": "docs/claude-opus-prompt",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-23T00:02:36Z",
+  "verdict": "CHANGES"
+}

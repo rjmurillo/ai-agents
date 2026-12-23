@@ -23,6 +23,8 @@ Safety behavior:
     random name.
   - Rejects a body whose hash differs from the caller's expected hash.
   - No-ops when the new body equals the current body.
+  - Runs the base branch's PR description validator first, from a checkout
+    with the base fetched. A base without the validator skips with a warning.
   - Warns when the resulting body contains em/en dashes, including retained
     bytes that were already present in the current body.
   - Warns when one closing keyword has multiple bare issue references. GitHub
@@ -47,6 +49,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
@@ -68,15 +71,14 @@ from github_core.repo import get_repo_root
 from github_core.validation import read_body_file_text
 
 
-def _load_prepare_module():
-    """Load prepare_pr_body.py beside this script.
+def _load_module(path: Path, alias: str):
+    """Load a bundled module by path.
 
     Loaded by path, not by name, so the bundle works under ``python -I`` and a
-    same-named module on sys.path cannot replace it. The alias is private so it
+    same-named module on sys.path cannot replace it. Each alias is private so it
     does not collide with the one new_pr.py registers.
     """
-    path = Path(__file__).resolve().with_name("prepare_pr_body.py")
-    spec = importlib.util.spec_from_file_location("_edit_pr_body_prepare", path)
+    spec = importlib.util.spec_from_file_location(alias, path)
     if spec is None or spec.loader is None:  # pragma: no cover - defensive
         raise ImportError(f"cannot load required sibling module: {path}")
     module = importlib.util.module_from_spec(spec)
@@ -85,7 +87,9 @@ def _load_prepare_module():
     return module
 
 
-_prepare = _load_prepare_module()
+_prepare = _load_module(
+    Path(__file__).resolve().with_name("prepare_pr_body.py"), "_edit_pr_body_prepare"
+)
 PreparePrBodyError = _prepare.PreparePrBodyError
 reject_unreplaced_placeholder = _prepare.reject_unreplaced_placeholder
 
@@ -145,20 +149,20 @@ def validate_body(new_body: str) -> list[str]:
     return warnings
 
 
-def fetch_current_body(owner: str, repo: str, pr: int) -> str | None:
-    """Return the current PR body, or None if not found."""
-    result = subprocess.run(
-        [
-            "gh",
-            "api",
-            f"repos/{owner}/{repo}/pulls/{pr}",
-        ],
+def _gh_get(*args: str, timeout: int = 30) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["gh", "api", *args],
         capture_output=True,
         encoding="utf-8",
         errors="replace",
-        timeout=30,
+        timeout=timeout,
         check=False,
     )
+
+
+def fetch_pull_request(owner: str, repo: str, pr: int) -> dict | None:
+    """Return the current PR payload, or None if not found."""
+    result = _gh_get(f"repos/{owner}/{repo}/pulls/{pr}")
     if result.returncode != 0:
         if is_pr_not_found(result.stderr):
             return None
@@ -186,10 +190,9 @@ def fetch_current_body(owner: str, repo: str, pr: int) -> str | None:
             or f"gh api pulls/{pr} failed with no stderr or stdout output"
         )
     try:
-        payload = json.loads(result.stdout)
-    except json.JSONDecodeError as exc:
+        return dict(json.loads(result.stdout))
+    except (TypeError, ValueError) as exc:
         raise RuntimeError(f"Failed to decode PR response: {exc}") from exc
-    return payload.get("body") or ""
 
 
 def update_body(owner: str, repo: str, pr: int, new_body: str) -> None:
@@ -214,7 +217,7 @@ def update_body(owner: str, repo: str, pr: int, new_body: str) -> None:
         check=False,
     )
     if result.returncode != 0:
-        # See the matching comment in fetch_current_body above: an empty
+        # See the matching comment in fetch_pull_request above: an empty
         # stderr must not produce an empty RuntimeError message, or the
         # write_skill_error caller below crashes uncaught instead of
         # emitting an error envelope with exit code 3. Fall back to
@@ -242,6 +245,71 @@ def _read_new_body(args: argparse.Namespace) -> tuple[str, str | None]:
     return body, None
 
 
+def _validate_diff(owner: str, repo: str, pr: int, payload: dict, body: str) -> tuple[int, str]:
+    """Run the base branch's description validator on GitHub's PR file list.
+
+    Returns:
+        ``(0, "")`` on a pass, ``(0, notice)`` when the base has no validator,
+        ``1`` with findings, ``2`` when the check cannot run, ``3`` when GitHub
+        cannot be read.
+    """
+    url = f"repos/{owner}/{repo}/pulls/{pr}/files"
+    try:
+        result = _gh_get(url, "--paginate", "--slurp", timeout=60)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 3, f"Cannot read PR files for description validation: {exc}"
+    if result.returncode:
+        detail = result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
+        return 3, f"Cannot read PR files for description validation: {detail}"
+    runner = Path(__file__).resolve().parents[3] / "ship" / "scripts" / "ship_pr_checks.py"
+    try:
+        files = [item for page in json.loads(result.stdout) for item in page]
+        checks = _load_module(runner, "_edit_pr_body_checks")
+        return checks.validate_edit_paths(pr, payload, body, files)
+    except (ImportError, OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
+        return 2, f"Cannot run PR description validator: {exc}"
+
+
+def _edit_snapshot(payload: dict) -> tuple:
+    base, head = payload.get("base") or {}, payload.get("head") or {}
+    return base.get("ref"), base.get("sha"), head.get("sha"), body_hash(payload.get("body") or "")
+
+
+_CHECK_ERROR_TYPES = {1: "VerificationFailed", 3: "ApiError"}
+
+
+class _Outcome(NamedTuple):  # On success, message is the skip notice, if any.
+    exit_code: int
+    error_type: str
+    message: str
+
+
+def _preflight(owner: str, repo: str, pr: int, payload: dict, body: str) -> _Outcome:
+    code, message = _validate_diff(owner, repo, pr, payload, body)
+    if code:
+        return _Outcome(code, _CHECK_ERROR_TYPES.get(code, "InvalidParams"), message)
+    try:
+        latest = fetch_pull_request(owner, repo, pr)
+    except (RuntimeError, subprocess.SubprocessError, OSError) as exc:
+        return _Outcome(3, "ApiError", str(exc))
+    if latest is None:
+        return _Outcome(3, "NotFound", f"PR #{pr} not found")
+    if _edit_snapshot(latest) != _edit_snapshot(payload):
+        changed = f"PR #{pr} base, head, or body changed during description validation; retry"
+        return _Outcome(1, "VerificationFailed", changed)
+    return _Outcome(0, "", message)
+
+
+def _write(owner: str, repo: str, pr: int, payload: dict, body: str) -> _Outcome:
+    outcome = _preflight(owner, repo, pr, payload, body)
+    if not outcome.exit_code:
+        try:
+            update_body(owner, repo, pr, body)
+        except (RuntimeError, subprocess.SubprocessError, OSError) as exc:
+            return _Outcome(3, "ApiError", str(exc))
+    return outcome
+
+
 _HELP_EPILOG = """\
 examples:
   %(prog)s --pull-request 123 --body-file pr-body.md
@@ -258,7 +326,7 @@ exit codes:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        description="Edit a PR body with a stale-write guard.",
+        description="Edit a PR body with a stale-write guard and a PR diff check.",
         epilog=_HELP_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -320,7 +388,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        current_body = fetch_current_body(owner, repo, pr)
+        payload = fetch_pull_request(owner, repo, pr)
     except (RuntimeError, subprocess.SubprocessError, OSError) as exc:
         write_skill_error(
             str(exc),
@@ -331,7 +399,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 3
 
-    if current_body is None:
+    if payload is None:
         write_skill_error(
             f"PR #{pr} not found",
             3,
@@ -341,6 +409,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 3
 
+    current_body = payload.get("body") or ""
     current_hash = body_hash(current_body)
 
     # Stale-write guard: abort if the current body has changed since capture.
@@ -397,17 +466,17 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
-    try:
-        update_body(owner, repo, pr, new_body)
-    except (RuntimeError, subprocess.SubprocessError, OSError) as exc:
+    outcome = _write(owner, repo, pr, payload, new_body)
+    if outcome.exit_code:
         write_skill_error(
-            str(exc),
-            3,
-            error_type="ApiError",
+            outcome.message,
+            outcome.exit_code,
+            error_type=outcome.error_type,
             output_format=fmt,
             script_name=_SCRIPT_NAME,
         )
-        return 3
+        return outcome.exit_code
+    warnings.extend(filter(None, [outcome.message]))
 
     write_skill_output(
         {
