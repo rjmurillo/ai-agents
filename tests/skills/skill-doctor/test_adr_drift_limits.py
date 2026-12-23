@@ -10,7 +10,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import adr_checks
-import adr_corpus
 import adr_drift
 import adr_history
 import adr_text
@@ -421,7 +420,7 @@ def test_h1_and_h2_parsing_is_linear_on_a_hostile_line():
 
     started = time.process_time()
     adr_text.h1_number("# ADR-" + "0" * 200_000 + "x")
-    headings = list(adr_corpus._h2_headings(doc))
+    headings = list(adr_drift._h2_headings(doc))
 
     assert time.process_time() - started < LINEAR_SECONDS
     assert headings == ["a" + " " * 20_000 + "b"]
@@ -440,7 +439,7 @@ def test_h1_and_h2_parsing_is_linear_on_a_hostile_line():
 def test_h2_headings_drop_closing_marks_and_blanks(line, heading):
     doc = SimpleNamespace(lines=[line], body_start=0)
 
-    assert list(adr_corpus._h2_headings(doc)) == ([heading] if heading else [])
+    assert list(adr_drift._h2_headings(doc)) == ([heading] if heading else [])
 
 
 @pytest.mark.parametrize(
