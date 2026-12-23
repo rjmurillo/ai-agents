@@ -108,6 +108,11 @@ class Filer:
         self.run_dir = run_dir
         self.options = options
         self.found, self.meta = read_findings(run_dir / "findings.json")
+        self.violation_ids = {
+            entry["friction_key"]: entry["id"]
+            for entry in self.meta.get("violations", ())
+            if "friction_key" in entry
+        }
         filed, unlabeled = earlier_filed(run_dir)
         self.plan: FilingPlan = {
             "filed": filed,
@@ -151,7 +156,11 @@ class Filer:
         return not self._held(finding)
 
     def _body(self, finding: Finding) -> str:
-        return issue_body(finding, (self.meta["window_start"], self.meta["window_end"]))
+        return issue_body(
+            finding,
+            (self.meta["window_start"], self.meta["window_end"]),
+            violation_id=self.violation_ids.get(finding.key),
+        )
 
     def _repair_labels(self) -> None:
         # An issue an earlier pass created but could not label is outside the

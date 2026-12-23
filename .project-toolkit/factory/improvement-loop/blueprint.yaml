@@ -122,6 +122,10 @@ config:
     - src/claude/skills/skillopt/scripts/_skillopt_trust.py
     - scripts/github_core/**
     - scripts/__init__.py
+    - scripts/hook_utilities/__init__.py
+    - scripts/hook_utilities/frontmatter_block.py
+    - scripts/hook_utilities/guards.py
+    - scripts/hook_utilities/utilities.py
     - scripts/cli_exec.py
     - pyproject.toml
     - uv.lock

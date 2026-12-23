@@ -17,7 +17,8 @@ of the skill's script directory, the last four in `issue`. Run every script with
 | `check_suppressed_review_findings.py` | Report Copilot review findings that GitHub suppressed instead of threading; waive one with a tracked dispositions file | `--pull-request`, `--dispositions-file` |
 | `detect_stale_pr_comments.py` | Find review comments on files that no longer exist at the PR head | `--pull-request`, `--bot-only` |
 | `get_pr_comments_by_reviewer.py` | Group PR review and issue comments by reviewer login | `--pull-request`, `--include-reviewer`, `--exclude-reviewer`, `--since`, `--until`, `--comment-type` |
-| `prepare_pr_body.py` | Create a private PR body file seeded with the repository template and print its path; takes no flags but `--help` | none |
+| `prepare_pr_body.py` | Create a private PR body file seeded with the repository template and a `## Required evidence` list, and print its path; takes no flags but `--help` | none |
+| `pr_evidence_rules.py` | List the proof (logs, test output, dry runs) that the contributor docs on the base branch ask for in a PR description. Exit 0 done, exit 2 base ref missing, exit 3 git failed | `--base`, `--repo-root`, `--json` |
 | `check_existing_pr_for_issue.py` | Before opening a PR, check whether an open PR already claims the issue with a closing keyword. Exit 0 safe to proceed, exit 1 an open PR claims it | `--issue` |
 | `claim_issue.py` | Self-assign an issue; refuse (exit 1) when another login holds it; warn about pushed branches that name the issue | `--issue`, `--dry-run` |
 | `edit_issue_body.py` | Replace an issue body from `--body` or `--body-file` | `--issue`, `--body`, `--body-file` |

@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "feat/skill-bootstrap-past-bug-replay",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "5500dfc0d99e38a018140d7e302c9869bc9639e8b27a254f89d8fff6405f4cfe",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "7eaea4b73466086ba9137ddfa71ac029da18829b",
+  "key": "feat/skill-bootstrap-past-bug-replay",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "8295",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-23T00:47:05Z",
+  "verdict": ""
+}

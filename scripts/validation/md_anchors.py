@@ -25,13 +25,12 @@ import sys
 import unicodedata
 from pathlib import Path
 
-from md_link_parse import _live_lines, mask_inline_code
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.hook_utilities.frontmatter_block import (
     split_frontmatter,
 )
+from scripts.validation.md_link_parse import _live_lines, mask_inline_code
 
 _ATX = re.compile(r"^ {0,3}#{1,6}(?:[ \t]+(?P<text>.*?))?(?:[ \t]+#+)?[ \t]*$")
 _SETEXT_UNDERLINE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")

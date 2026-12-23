@@ -1,0 +1,26 @@
+{
+  "author_family": "openai",
+  "branch": "fix/cpu-assert-issue-7803",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "a24afa3acd3e080b3b8e73dac61a32b64216dcce",
+  "key": "fix/cpu-assert-issue-7803",
+  "model": "gpt-5.5-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "skip_reason": "same-family: a GPT model wrote this change, so Sol would not be a second family",
+  "status": "skipped",
+  "timestamp": "2026-12-23T02:53:43Z",
+  "verdict": ""
+}

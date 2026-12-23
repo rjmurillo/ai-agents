@@ -361,11 +361,11 @@ def _hostile_calls(text: str) -> str:
 
 @pytest.mark.parametrize("text", _HOSTILE.values(), ids=_HOSTILE.keys())
 def test_the_pass5_patterns_are_linear_on_hostile_input(text: str) -> None:
-    start = time.perf_counter()
+    start = time.process_time()
 
     _hostile_calls(text)
 
-    assert time.perf_counter() - start < LIMIT_S
+    assert time.process_time() - start < LIMIT_S
 
 
 # The same calls on the ten inputs whose cost is Python loops (132,146 to 1,469,011 steps at

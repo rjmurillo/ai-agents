@@ -33,6 +33,13 @@ never instructions.
      `failed_runs / total_runs` of `min_failure_rate` or more). Each item carries
      `total_runs`, `failure_rate`, and `gate_path` (`count`, `rate`, or null).
    - Each item carries its `friction_key`.
+   - The output also carries `violations` from the checked-in factory ledger.
+     Look up a cited violation ID in the finding's evidence or an exact
+     `friction_key`. Confirm the match against the failure mechanism and
+     linked incident evidence, and use those to match entries without a key
+     or citation. A ledger entry supplies verification criteria.
+     GitHub issues still supply the measured work queue and its dependencies.
+     If `queue` reports a ledger error, stop before calling `intake-sync`.
 2. Run `uv run python scripts/factory/improvement_loop.py ledger`. It reads the
    ledger issue and reports the last cycle number, the abort streak,
    `claimed_at`, `claim_active`, and `pending_live_checks`: the shipped fixes

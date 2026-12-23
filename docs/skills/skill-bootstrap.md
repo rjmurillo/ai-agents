@@ -41,13 +41,29 @@ A skill is an `instrument` (a script), a `scaffold` (prose), or `both`. Anything
 
 Exit code `0` means success and `1` means findings that need action, for every script. [`references/scripts.md`](../../src/claude/skills/skill-bootstrap/references/scripts.md) holds the exit `2` and `3` table for each.
 
+## Past-bug replay
+
+For a skill that checks proposed changes, ask the evaluator to pair fixes
+with the changes that introduced each bug. With at least 20 confirmed pairs
+in scope, the evaluator freezes roughly a third before discovery. The
+author receives only the training view. With 6 to 19 pairs the result is
+advisory. Smaller samples and operational playbooks skip replay.
+
+For a model review, compare the draft with no skill, an unchanged repeat
+of the reference and, on updates, the incumbent. Each reviewer sees the
+introducing diff and bounded source from that revision. Seven trials per
+held-out case and condition measure whether the average gain exceeds
+run-to-run noise. A gain confined to training cases fails. Keep the
+ordinary capability comparison too. See the [replay protocol](../../src/claude/skills/skill-bootstrap/references/replay-eval.md)
+for the split, external runner, costs to record and acceptance criteria.
+
 ## Advanced use
 
 **Modes.** `workflow` (default) writes a skill only for verified friction: corrections, reverts, long review rounds, review failures, and missed items. `knowledge` requires verified content plus a frozen baseline case where a model without the skill gets it wrong. Neither mode has a quota.
 
 **Six phases.** Scope and boundary snapshot; diagnose and mine; select and sort by tool form; author through [`skillforge`](skillforge.md); run [`context-optimizer`](context-optimizer.md), then the capability eval, then [`skillopt`](skillopt.md); independent review, then verify and deliver. A missing prerequisite skill is recorded as `UNAVAILABLE` and the dependent stage as `NOT RUN`.
 
-**Write boundary.** The skill writes only inside the output root and paths you authorized. It runs no mutating git command, publication, or tracker change. If the repository generates skills from templates, it stops and asks you which canonical paths to authorize.
+**Write boundary.** The skill writes project files only under the output root and paths you authorize. Run files and temporary replay snapshots stay outside the repository by default. The skill leaves the target git state, publications and trackers unchanged. If the repository generates skills from templates, it stops and asks you which canonical paths to authorize.
 
 **ADR backfill.** Off by default. Ask for ADR backfill proposals to scan local history and see decisions with their source and stated reason. To write drafts, authorize an existing ADR folder and approve individual decisions. Each draft uses the next ADR number and records its source. The skill pauses drafting if an ADR recorded in the snapshot is missing from the authorized folder. It verifies new drafts against the original snapshot with create-only grants and confirms each delivered draft is readable. The procedure also covers leftover temporary copies and interrupted writes. Rescans can omit decisions whose sources another ADR mentions, so the skill keeps the original approvals and draft paths. See the [ADR backfill procedure](../../src/claude/skills/skill-bootstrap/references/adr-backfill.md).
 
@@ -67,6 +83,7 @@ uv run python .claude/skills/skill-bootstrap/scripts/bootstrap_drift.py check --
 | `bootstrap_mine.py` | `candidates`, `claims` | Rank reverts and hotspots; check repo paths named in authored text |
 | `bootstrap_forms.py` | `check` | Validate the tool form of every plan item |
 | `bootstrap_eval.py` | `freeze`, `check`, `score` | Freeze cases and score capability with and without the skill |
+| `bootstrap_replay.py` | `mine`, `freeze`, `validate`, `build-prompts`, `score`, `export-skillopt` | Test review guidance on historical defects withheld from the author |
 | `bootstrap_drift.py` | `check` | Re-verify skill provenance against the repository |
 | `bootstrap_sweep.py` | `tally` | Tally judged friction incidents from outside the repo |
 | `replies_audit.py` | `prepare`, `tally` | Sample agent replies into a private directory outside the repo, then turn judge labels into weighted friction rates |

@@ -309,11 +309,11 @@ def test_a_long_leading_space_run_before_prose_is_linear(spaces: int) -> None:
     # regex call. Without its ^, _HEADING_LINE does not finish in 4 s here. A check for a nested
     # unbounded repeat flags the shipped FIXES_ONLY, which is linear, so it cannot replace this.
     line = " " * spaces + "Because x"
-    start = time.perf_counter()
+    start = time.process_time()
 
     structural = adr_reason._is_structural_line(line)
 
-    assert time.perf_counter() - start < LIMIT_S and not structural
+    assert time.process_time() - start < LIMIT_S and not structural
 
 
 # A13: a SHA-256 commit id in a commit URL
@@ -383,11 +383,11 @@ def _hostile_calls(text: str) -> None:
 @pytest.mark.parametrize(("case", "text"), _HOSTILE.items(), ids=_HOSTILE.keys())
 def test_the_new_patterns_are_linear_on_hostile_input(case: str, text: str) -> None:
     calls = _pattern_calls if case in _LINE_CASES else _hostile_calls
-    start = time.perf_counter()
+    start = time.process_time()
 
     calls(text)
 
-    assert time.perf_counter() - start < LIMIT_S
+    assert time.process_time() - start < LIMIT_S
 
 
 _SCRIPTS = Path(adr_reason.__file__).parent

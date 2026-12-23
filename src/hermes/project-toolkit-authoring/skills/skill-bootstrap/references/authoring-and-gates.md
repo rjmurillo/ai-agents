@@ -1,6 +1,6 @@
 # Authoring Brief, Optimization Gates, and Report
 
-Load this reference in Phases 4 to 6.
+Load this reference in Phases 3 to 6.
 
 ## Contents
 
@@ -11,6 +11,7 @@ Load this reference in Phases 4 to 6.
 - [Writing standard](#writing-standard)
 - [Advanced campaigns](#advanced-campaigns)
 - [Capability eval](#capability-eval)
+- [Past-bug replay](#past-bug-replay)
 - [context-optimizer then skillopt](#context-optimizer-then-skillopt)
 - [Review](#review)
 - [Bootstrap report](#bootstrap-report)
@@ -45,6 +46,8 @@ check` validates it; Phase 4 passes each item to `skillforge`.
 | `script` | Required for `instrument` and `both`: a path in the skill's scripts directory |
 | `why` | Required for `scaffold`: why no program can carry it |
 | `baseline_case` | Required in `knowledge` mode: the eval case id that shows the gap |
+| `replay_eval` | Set `required`, `optional` or `not_applicable` per [replay eligibility](replay-eval.md#eligibility). Older plans can omit this field. |
+| `replay_why` | Nonblank text when present. Required for `not_applicable` on the four core review lenses. Give the reason and confirmed count when relevant. |
 
 ### Sorting an item by tool form
 
@@ -73,6 +76,10 @@ workflow. Pass:
 5. The required decision: reuse, improve, compose, or create. `skillforge`
    runs its own Phase 0 triage and may return a reuse or compose route
    instead of a new skill. Accept that route.
+
+For review skills, isolate the author from the evaluator. Share only
+`train_view.json` from replay and unrelated verified evidence. Screen
+plan items and source references for held-out content before handoff.
 
 The bootstrap skill is repository-agnostic. Each workflow it produces is
 intentionally project-specific.
@@ -242,7 +249,7 @@ frozen cases. Build it in every run.
    missing and extra items), and the recorded time and tokens. Read the
    evidence before you trust a pass; a pass with thin evidence is a grader to
    tighten, and a grader that passes in both conditions is a case to drop.
-6. **Read the transcript before you edit.** For a `flat` or `regression`
+6. **Read the capability transcript before you edit.** For a `flat` or `regression`
    case, read the execution transcript of its runs, not only the evidence
    string. Look for the instruction that caused wasted steps, or the
    guidance the agent lacked. Then edit the skill and score again. Source:
@@ -251,6 +258,14 @@ frozen cases. Build it in every run.
 When no agent runner is available, freeze the cases anyway and report
 `capability: NOT RUN (no runner)` with the frozen file. The next run scores
 them.
+
+## Past-bug replay
+
+After the ordinary capability comparison, run [past-bug replay](replay-eval.md)
+for eligible skills. The evaluator keeps held-out prompts, transcripts and
+grades private. Give authors training feedback only. A required replay
+must show `generalized` before optimization. Block regressions even on an
+advisory run. Cheaper output that loses quality fails.
 
 ## context-optimizer then skillopt
 
@@ -265,14 +280,17 @@ The order is fixed. Each stage reads the previous stage's output.
      acceptance conditions.
    - Check that every reference link resolves after a move.
    - Add no always-on context. Change no instruction outside the boundary.
-2. **skillopt.** Run it only when both preconditions hold. Otherwise
+2. **skillopt.** Run it only when all preconditions hold. Otherwise
    report `skillopt: NOT RUN` and name the missing precondition.
    - context-optimizer completed on this skill.
    - The capability eval froze this skill's cases. They are the held-out
      set; never tune on them and then report them as held out.
+   - Any required replay passed for the incumbent. Before accepting a
+     changed candidate, rerun the required replay on that exact candidate
+     and frozen split. Verify its prompt digests and verdict. Use only those
+     results for `export-skillopt`. Majority votes cannot override a failure.
 
-   When a run starts, `skillopt` owns the acceptance gate; follow its
-   contract. Bootstrap adds two constraints:
+   Follow the `skillopt` acceptance gate as well as these constraints.
    - The context-optimized draft is the incumbent.
    - Freeze the evaluation cases before any candidate exists. Verified
      session failures may select tasks. They never become fabricated gold
@@ -301,7 +319,8 @@ The order is fixed. Each stage reads the previous stage's output.
      limits.
    - Usability: a zero-context engineer or a smaller model reaches the
      outcome from the skill alone. The capability eval is the measured
-     form of this review; the reviewer reads its result.
+     form of this review. Inspect the replay verdict and diagnostics too,
+     including the train and held-out deltas, near misses and warnings.
    - Tool form: every computable claim is backed by a script, and no
      script hides a judgment that needs prose.
 2. Follow `skillforge`'s own review requirements.
@@ -309,8 +328,8 @@ The order is fixed. Each stage reads the previous stage's output.
    supported installation.
 4. Judge the composition by outcome, not by the number of features invoked.
 5. Fix blocking and important findings by returning to Phase 4. Run
-   context-optimizer and the eligible skillopt gate again on changed
-   workflows.
+   context-optimizer, capability, replay and eligible skillopt gates
+   again on changed workflows. Replace any exposed held-out cases.
 6. Never write an approval marker yourself in place of an independent review.
 7. Offer a human review. The user may read each case's `with_skill` and
    `baseline` outputs and record feedback per case, as
@@ -330,6 +349,7 @@ of a guess.
 | Workflows | Name, accepted outcome, state: authored (files written), evaluated (capability eval scored), or installed (a fresh harness session lists it) |
 | Tool forms | Per skill: counts of scaffold, instrument, and both items; scripts shipped; `bootstrap_forms.py` exit code |
 | Capability | Per skill: baseline and with-skill pass rates, capability delta, case statuses, model, runs per condition; else `NOT RUN` with the frozen cases path |
+| Past-bug replay | Decision and reason, confirmed count, split sizes and hashes, model, trials, train and held-out catch rates and deltas against baseline and any incumbent, noise floor, overfit gap, warnings, verdict, cost or `NOT RUN` with reason |
 | Description trigger | Per skill: validation trigger pass rate and fresh-query pass rate from the description check; else `description-trigger: NOT RUN` with the reason |
 | Provenance | Per skill: `reverify.json` check count; `bootstrap_drift.py` and `claims` exit codes |
 | Reused features | Existing skills and scripts each workflow composes |
@@ -337,7 +357,7 @@ of a guess.
 | Source coverage | Repository, discourse, each session client, memory, and one row per sweep source class: read, partial, declined, not connected, or `UNAVAILABLE`, with items read and what was not read |
 | Friction map | The sweep's `friction-map.md` table by system, `pattern_counts`, incidents used and dropped, `single_reader` and `incomplete` counts; else `NOT RUN` with the reason |
 | Knowledge gaps | Each `knowledge_gaps` row: incident key, disposition, and the skill, document finding, or owner question it became |
-| Stages | skill-doctor, candidates, skillforge, context-optimizer, capability eval, skillopt, description trigger check, review, human review: ran, reused, or skipped, with the reason |
+| Stages | skill-doctor, candidates, skillforge, context-optimizer, capability eval, past-bug replay, skillopt, description trigger check, review, human review: ran, reused, or skipped, with the reason |
 | Evaluation | Accepted results, human corrections, rejected attempts, recovery, unnecessary discovery; tokens, tool calls, context size, elapsed time where measured, else `UNMEASURED` |
 | Boundary | Output root, authorized names, `bootstrap_boundary.py verify` exit code |
 | Limits | Unresolved disagreements, unmeasured outcomes, smaller-model checks not run |

@@ -1,0 +1,237 @@
+{
+  "aggregate": {
+    "file_hit": {
+      "mean_rate": {
+        "baseline": 0.9091,
+        "null_control": 0.8831,
+        "with_skill": 0.8961
+      },
+      "null_as_candidate": {
+        "delta": -0.026,
+        "flips": [],
+        "floor": 0.1121,
+        "reasons": [],
+        "s": 0.1668,
+        "stable_cases": 7,
+        "verdict": "no_transfer",
+        "z": -0.516
+      },
+      "with_skill": {
+        "delta": -0.013,
+        "flips": [],
+        "floor": 0.1121,
+        "reasons": [],
+        "s": 0.1668,
+        "stable_cases": 7,
+        "verdict": "no_transfer",
+        "z": -0.258
+      }
+    },
+    "mean_rate": {
+      "baseline": 0.6104,
+      "null_control": 0.6104,
+      "with_skill": 0.5584
+    },
+    "null_as_candidate": {
+      "delta": -0.0,
+      "flips": [],
+      "floor": 0.2058,
+      "reasons": [],
+      "s": 0.3064,
+      "stable_cases": 7,
+      "verdict": "no_transfer",
+      "z": -0.0
+    },
+    "per_case": {
+      "CR02": {
+        "baseline": 0.5714285714285714,
+        "null_control": 0.8571428571428571,
+        "with_skill": 1.0
+      },
+      "CR04": {
+        "baseline": 1.0,
+        "null_control": 0.5714285714285714,
+        "with_skill": 0.8571428571428571
+      },
+      "CR08": {
+        "baseline": 0.5714285714285714,
+        "null_control": 1.0,
+        "with_skill": 1.0
+      },
+      "CR13": {
+        "baseline": 0.0,
+        "null_control": 0.14285714285714285,
+        "with_skill": 0.14285714285714285
+      },
+      "CR16": {
+        "baseline": 1.0,
+        "null_control": 1.0,
+        "with_skill": 1.0
+      },
+      "CR18": {
+        "baseline": 0.0,
+        "null_control": 0.0,
+        "with_skill": 0.0
+      },
+      "CR26": {
+        "baseline": 0.2857142857142857,
+        "null_control": 0.7142857142857143,
+        "with_skill": 0.2857142857142857
+      },
+      "CR28": {
+        "baseline": 1.0,
+        "null_control": 1.0,
+        "with_skill": 0.7142857142857143
+      },
+      "CR29": {
+        "baseline": 0.7142857142857143,
+        "null_control": 0.2857142857142857,
+        "with_skill": 0.14285714285714285
+      },
+      "CR30": {
+        "baseline": 1.0,
+        "null_control": 0.8571428571428571,
+        "with_skill": 1.0
+      },
+      "CR32": {
+        "baseline": 0.5714285714285714,
+        "null_control": 0.2857142857142857,
+        "with_skill": 0.0
+      }
+    },
+    "with_skill": {
+      "delta": -0.0519,
+      "flips": [],
+      "floor": 0.2058,
+      "reasons": [],
+      "s": 0.3064,
+      "stable_cases": 7,
+      "verdict": "no_transfer",
+      "z": -0.562
+    }
+  },
+  "cases_sha256": "183f638a60ba325bedeed0e4e003d7f42580352d57d63440d4c5c929ad47d8a8",
+  "class_transfer": {
+    "in_distribution_sel": -0.052,
+    "unseen_class_cases": 0,
+    "unseen_class_sel": null
+  },
+  "corpus_mode": "gated",
+  "errors": 0,
+  "examined": {
+    "cases": 32,
+    "runs": 273
+  },
+  "generalization_ratio": -0.182,
+  "null_disagreement": {
+    "by_majority": 0.2727,
+    "by_rate": 0.7273,
+    "cases": 11,
+    "majority_cases": [
+      "CR26",
+      "CR29",
+      "CR32"
+    ],
+    "rate_cases": [
+      "CR02",
+      "CR04",
+      "CR08",
+      "CR13",
+      "CR26",
+      "CR29",
+      "CR30",
+      "CR32"
+    ]
+  },
+  "overfit_gap": 0.3377,
+  "reason": "training improved but held-out gains did not clear the noise floor",
+  "reference_condition": "baseline",
+  "review_context": "worktree_at_introducer",
+  "sel": {
+    "delta": -0.052,
+    "file_hit_delta": -0.013,
+    "gains": [],
+    "null_flipped": [
+      "CR02",
+      "CR04",
+      "CR08",
+      "CR13",
+      "CR29",
+      "CR32"
+    ],
+    "reference": {
+      "cases_scored": 11,
+      "catch_rate": 0.6104,
+      "file_hit_rate": 0.9091,
+      "line_hit_rate": 0.3896,
+      "mean_findings_per_review": 4.1818,
+      "precision_proxy": 0.146,
+      "trials": 77,
+      "wilson95": [
+        0.4987,
+        0.7116
+      ]
+    },
+    "regressions": [
+      "CR28"
+    ],
+    "with_skill": {
+      "cases_scored": 11,
+      "catch_rate": 0.5584,
+      "file_hit_rate": 0.8961,
+      "line_hit_rate": 0.4026,
+      "mean_findings_per_review": 3.1948,
+      "precision_proxy": 0.1748,
+      "trials": 77,
+      "wilson95": [
+        0.4474,
+        0.6639
+      ]
+    }
+  },
+  "split_fingerprint": "54a61fa110056f4005ac7371c9c55da0a3c04b6218e4aef9f57f97935dfea27f",
+  "train": {
+    "delta": 0.2857,
+    "file_hit_delta": -0.0476,
+    "gains": [
+      "CR03",
+      "CR10",
+      "CR12",
+      "CR17",
+      "CR25",
+      "CR31"
+    ],
+    "null_flipped": [],
+    "reference": {
+      "cases_scored": 21,
+      "catch_rate": 0.5714,
+      "file_hit_rate": 1.0,
+      "line_hit_rate": 0.4762,
+      "mean_findings_per_review": 4.4286,
+      "precision_proxy": 0.129,
+      "trials": 21,
+      "wilson95": [
+        0.3655,
+        0.7553
+      ]
+    },
+    "regressions": [],
+    "with_skill": {
+      "cases_scored": 21,
+      "catch_rate": 0.8571,
+      "file_hit_rate": 0.9524,
+      "line_hit_rate": 0.5714,
+      "mean_findings_per_review": 3.8095,
+      "precision_proxy": 0.225,
+      "trials": 21,
+      "wilson95": [
+        0.6536,
+        0.9502
+      ]
+    }
+  },
+  "verdict": "memorized_overfit",
+  "warnings": [
+    "overfit_gap_high"
+  ]
+}

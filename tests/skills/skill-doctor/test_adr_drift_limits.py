@@ -297,11 +297,11 @@ def test_link_and_path_parsing_is_linear_on_a_hostile_line(line):
     # as `\S+` costs 0.56 s on 2,000 open links and 2.2 s on 4,000, yet it counts the same 2,666
     # and 5,266 steps as shipped at 100 and 200, so the step test above passes it (measured
     # 2026-12-05).
-    started = time.monotonic()
+    started = time.process_time()
     adr_text.adr_refs(line, include_paths=True)
     adr_text.link_targets(line)
 
-    assert time.monotonic() - started < LINEAR_SECONDS
+    assert time.process_time() - started < LINEAR_SECONDS
 
 
 @pytest.mark.parametrize(
@@ -361,10 +361,10 @@ def test_adr_reference_patterns_are_linear_on_a_hostile_line(pattern, line):
     # quantifier check fails the shipped patterns (1, 3, 1 and 1 unbounded repeats), and a count
     # of them misses a slow mutant (ADR_REF with `(?:ADR-)?` for `\bADR-` keeps the count at 1);
     # that mutant ran past 50 s here, so this clock fails it.
-    started = time.monotonic()
+    started = time.process_time()
     pattern.findall(line)
 
-    assert time.monotonic() - started < LINEAR_SECONDS
+    assert time.process_time() - started < LINEAR_SECONDS
 
 
 def _separator_problem(module, monkeypatch):
@@ -419,11 +419,11 @@ def test_h1_and_h2_parsing_is_linear_on_a_hostile_line():
     # the H1 pattern, and a lazy `^##\s+(.*?)\s*#*\s*$` in place of the rstrip calls.
     doc = SimpleNamespace(lines=["## a" + " " * 20_000 + "b"], body_start=0)
 
-    started = time.monotonic()
+    started = time.process_time()
     adr_text.h1_number("# ADR-" + "0" * 200_000 + "x")
     headings = list(adr_corpus._h2_headings(doc))
 
-    assert time.monotonic() - started < LINEAR_SECONDS
+    assert time.process_time() - started < LINEAR_SECONDS
     assert headings == ["a" + " " * 20_000 + "b"]
 
 

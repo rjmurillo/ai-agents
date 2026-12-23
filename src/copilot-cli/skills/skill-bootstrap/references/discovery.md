@@ -6,6 +6,12 @@ friction that changes the next useful action for the selected outcomes. In
 It is not a census. Stop when each selected outcome or lens has a verified
 route, or when the budget ends.
 
+For a pre-merge defect check, [freeze past bugs](replay-eval.md) before
+browsing. The evaluator screens candidate lists, doctor results, host
+exports, sweep incidents and history for held-out evidence. Give discovery
+only `train_view.json` and unrelated verified material. Keep the frozen file
+and all held-out content away from discovery and `skillforge`.
+
 ## Contents
 
 - [Mined candidates](#mined-candidates)

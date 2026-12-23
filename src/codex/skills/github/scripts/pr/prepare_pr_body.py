@@ -5,11 +5,13 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import runpy
 import secrets
 import stat
 import subprocess
 import sys
 import tempfile
+from functools import partial
 from pathlib import Path
 
 
@@ -33,6 +35,7 @@ _PRIVATE_MASK = 0o077
 _REGULAR_BLOB_MODES = frozenset({"100644", "100755"})
 _FALLBACK_BASE_REF = "origin/main"
 _GIT_TIMEOUT_SECONDS = 30
+_EVIDENCE_HELPER = Path(__file__).resolve().with_name("pr_evidence_rules.py")
 _HAS_DIRECTORY_FDS = (
     hasattr(os, "O_DIRECTORY")
     and os.open in os.supports_dir_fd
@@ -124,7 +127,7 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
             timeout=_GIT_TIMEOUT_SECONDS,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        raise PreparePrBodyError(f"cannot run git to read the PR template: {exc}") from exc
+        raise PreparePrBodyError(f"cannot run git to read the base branch: {exc}") from exc
 
 
 def _default_base_ref(root: Path) -> str:
@@ -143,14 +146,14 @@ def _require_base_ref(root: Path, base_ref: str) -> None:
     template seed its own body text (#6506), so an unfetched base is an error.
     """
     if base_ref.startswith("-") or not base_ref.strip():
-        raise PreparePrBodyError(f"invalid base ref for the PR template: {base_ref!r}")
+        raise PreparePrBodyError(f"invalid base ref: {base_ref!r}")
     result = _git(root, "rev-parse", "--verify", "--quiet", f"{base_ref}^{{commit}}")
     if result.returncode != 0:
         remote, _, branch = base_ref.partition("/")
         hint = f"git fetch {remote} {branch}" if branch else f"git fetch origin {base_ref}"
         raise PreparePrBodyError(
-            f"base ref {base_ref!r} is not available locally, so the PR template cannot "
-            f"be read from it; run `{hint}` or pass --base <ref>"
+            f"base ref {base_ref!r} is not available locally, so the PR template and "
+            f"contributor docs cannot be read from it; run `{hint}` or pass --base <ref>"
         )
 
 
@@ -187,19 +190,38 @@ def _read_base_template(root: Path, base_ref: str) -> str | None:
         return None
 
 
-def _seed_content(root: Path, base_ref: str | None = None) -> str:
-    """Return the placeholder line followed by the PR template at the base ref.
+# The section that lists the proof the contributor docs ask for, or "" without a rule.
+def _evidence_section(root: Path, base_ref: str) -> str:
+    try:
+        # By path: ``python3 -I`` drops this script's directory from sys.path.
+        evidence = runpy.run_path(str(_EVIDENCE_HELPER))
+    except OSError as exc:
+        message = f"cannot load the evidence helper: {exc}"
+        raise PreparePrBodyError(message) from exc
+    try:
+        section: str = evidence["render_section"](
+            evidence["find_rules"](partial(_git, root), base_ref)
+        )
+    except evidence["EvidenceRulesError"] as exc:
+        raise PreparePrBodyError(str(exc)) from exc
+    return section
 
-    The template comes from the base ref, never the checked-out branch. An
-    unfetched base ref raises. A base without a usable template gets the
-    placeholder alone.
+
+def _seed_content(root: Path, base_ref: str | None = None) -> str:
+    """Return the placeholder line, the PR template, and the evidence the docs ask for.
+
+    The template and the contributor docs come from the base ref, never the
+    checked-out branch. An unfetched base ref raises. A base without a usable
+    template or an evidence rule gets no text for it.
     """
     ref = base_ref if base_ref is not None else _default_base_ref(root)
     _require_base_ref(root, ref)
     template = _read_base_template(root, ref)
-    if template is None:
-        return _BODY_PLACEHOLDER
-    return _BODY_PLACEHOLDER + "\n" + template
+    seed = _BODY_PLACEHOLDER
+    if template is not None:
+        seed += f"\n{template}"
+    evidence = _evidence_section(root, ref)
+    return f"{seed.rstrip()}\n\n{evidence}" if evidence else seed
 
 
 def prepare_pr_body(

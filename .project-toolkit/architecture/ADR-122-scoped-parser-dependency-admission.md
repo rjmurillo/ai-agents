@@ -1,14 +1,14 @@
 ---
 id: ADR-122
 status: accepted
-date: 2026-11-22
+date: 2026-12-21
 decision-makers:
   - rjmurillo
 supersedes: []
 superseded-by: null
 explainer: null
 implemented: true
-review-by: 2026-12-20
+review-by: null
 ---
 
 # ADR-122: Admit the C# Parser Dependencies Without Hiding Their Coupling
@@ -161,8 +161,8 @@ Item 10 admits eight score drops in issue #7493, outside the scanner file and be
    A branch whose base predates a later change to these files matches no record and stays blocked.
    This item admits no other file, quality, or transition. A later drop needs its own decision.
    Validity: the records apply only to the #7493 pull request. Reversibility names their removal after it merges.
-   The frontmatter `review-by` date, 2026-12-20, bounds that window. If #7493 has not merged by then, item 10 is reviewed again.
-   The follow-up pull request that removes the records also removes the `review-by` field.
+   The frontmatter `review-by` date, 2026-12-20, bounded that window. #7493 merged through PR #7523 (a6ccc9e6ff, 2026-11-23 Pacific time), so the re-review condition never fired.
+   The 2026-12-21 review recorded that outcome and set `review-by` to null. The follow-up pull request that removes the records is still pending.
 
 ## Prior Art Investigation
 
@@ -254,7 +254,7 @@ The record and its admission code stay. No follow-up pull request removes them.
 That applies to items 1, 8, and 9 only.
 Item 10's records are a one-time waiver and match nothing once #7493 merges.
 A follow-up pull request then removes them from the scanner, the review adapter, and `.qualityrc.json`, together with their baseline entries.
-Issue #7493 records that follow-up in its closing comment.
+No issue tracked that follow-up on 2026-12-21: the comments on #7493 record decisions only.
 The same pull request removes the item 10 matching code and adapter branch, which have no other records.
 The directory skip stays; it is not part of the waiver.
 The head blob comes from the working tree, so a checkout filter such as `autocrlf` could change it. That only affects this repository, where none is set.
