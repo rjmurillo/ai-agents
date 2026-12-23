@@ -96,6 +96,15 @@ FILES: dict[str, str] = {
         "import unittest\n\n\nclass Gate(unittest.TestCase):\n    @unittest.skip('later')\n"
         "    def test_v001(self):\n        pass\n"
     ),
+    "tests/test_init_base.py": (
+        "class Base:\n    def __init__(self):\n        pass\n\n\n"
+        "class TestGate(Base):\n    def test_v001(self):\n        pass\n"
+    ),
+    "tests/test_new_base.py": (
+        "class Base:\n    def __new__(cls):\n        return super().__new__(cls)\n\n\n"
+        "class Middle(Base):\n    pass\n\n\n"
+        "class TestGate(Middle):\n    def test_v001(self):\n        pass\n"
+    ),
     "tests/test_skipif.py": (
         "import sys\n\nimport pytest\n\n\n@pytest.mark.skipif(sys.platform == 'x', reason='y')\n"
         "def test_v001():\n    pass\n"

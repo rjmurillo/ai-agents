@@ -3,8 +3,12 @@
 The violation ledger uses this to refuse an enforcement module that names a
 violation ID but runs no test. It mirrors this repository's pytest settings
 and pytest's collection rules with ``ast``; it does not import or run the
-module. Known limits: a skip called at import time, conftest hooks, marks
-imported under another name, and ``pytestmark`` inherited from a base class.
+module. It checks the module as a whole, so a skipped test that names the ID
+still ties when another test in the module runs. Known limits, all left to
+review: a skip called at import time, conftest hooks, marks and decorators
+such as ``fixture`` imported under another name, ``pytestmark`` and test
+methods inherited from a base class, bases defined outside the module, and
+``__test__`` lookup through a diamond of bases.
 """
 
 from __future__ import annotations
@@ -87,8 +91,19 @@ def _is_test(node: ast.stmt, classes: dict[str, ast.ClassDef]) -> bool:
         return any(m.name.startswith("test") and not _skipped(m.decorator_list) for m in defs)
     return (
         fnmatch.fnmatchcase(node.name, TEST_CLASS)
-        and not {m.name for m in defs} & CLASS_BLOCKERS
+        and not _has_constructor(node, classes, set())
         and any(_is_test(member, classes) for member in node.body)
+    )
+
+
+def _has_constructor(node: ast.ClassDef, classes: dict[str, ast.ClassDef], seen: set[str]) -> bool:
+    # pytest finds ``__init__`` and ``__new__`` by attribute lookup, so a local
+    # base that defines one blocks the class too.
+    own = {m.name for m in node.body if isinstance(m, ast.FunctionDef | ast.AsyncFunctionDef)}
+    seen = {*seen, node.name}
+    local, _ = _local_bases(node, classes, seen)
+    return bool(own & CLASS_BLOCKERS) or any(
+        _has_constructor(base, classes, seen) for base in local
     )
 
 
