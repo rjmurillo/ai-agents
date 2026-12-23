@@ -172,8 +172,8 @@ def run_scan(args: argparse.Namespace) -> int:
     findings: list[Finding] = []
     if not survey.dirs and not survey.read_errors and not survey.adrs_refused:
         findings.append(_no_directory_finding())
-    findings += check_numbering(survey.dirs, docs) + check_links(docs, survey.dirs)
-    findings += check_supersession(docs) + check_cited_paths(repo, docs)
+    findings += check_numbering(survey.dirs, docs) + check_links(docs, survey)
+    findings += check_supersession(docs, survey.folder_aliases) + check_cited_paths(repo, docs)
     try:
         history = _history(repo, args, docs)
     except GitError as exc:

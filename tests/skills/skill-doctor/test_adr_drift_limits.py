@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import importlib.machinery
 import importlib.util
-import re
 import sys
 import time
 from pathlib import Path
@@ -260,12 +259,12 @@ NAMED_ADR = " docs/adr/0007-x.md"
 
 
 def _run_links(module, unit, count):
-    _call(module, "_refs", unit * count, include_paths=True)
+    _call(module, "adr_refs", unit * count, include_paths=True)
 
 
 @OPEN_LINKS
 def test_path_scanning_is_linear_on_open_links_and_titles(unit):
-    problem = _growth_problem(lambda m, n: _run_links(m, unit, n), adr_checks, *LINK_CHECK)
+    problem = _growth_problem(lambda m, n: _run_links(m, unit, n), adr_text, *LINK_CHECK)
 
     if problem:
         pytest.fail(problem)
@@ -274,10 +273,10 @@ def test_path_scanning_is_linear_on_open_links_and_titles(unit):
 @OPEN_LINKS
 def test_the_link_step_bound_fails_when_each_path_run_rescans_the_line(unit):
     """Negative control: each path run also counts the whole line, with the same output."""
-    cut = 'end = run.rfind(".md")'
-    mutant = _mutant(adr_checks, cut, cut + " + 0 * sum(1 for _ in text)")
+    cut = 'path = run.rstrip(".")'
+    mutant = _mutant(adr_text, cut, cut + "\n        sum(1 for _ in text)")
 
-    _check_same_output(adr_checks, mutant, "_refs", unit * 3 + NAMED_ADR, include_paths=True)
+    _check_same_output(adr_text, mutant, "adr_refs", unit * 3 + NAMED_ADR, include_paths=True)
     problem = _growth_problem(lambda m, n: _run_links(m, unit, n), mutant, *LINK_CHECK)
     _check_fails(problem, "times bound")
 
@@ -292,31 +291,17 @@ def test_link_and_path_parsing_is_linear_on_a_hostile_line(line):
     # sees it: 87 steps on 200,000 brackets and 100 on 200,000 path characters, the cost is
     # inside one regex call. A text check of INLINE_LINK (a link text never spans `[`) passes a
     # mutant that changes its leading `\[` to `\[+`, which ran past 90 s on the brackets line. A
-    # count of unbounded repeats cannot see the path-run mutant that swaps `_md_paths` back to
+    # count of unbounded repeats cannot see the path-run mutant that swaps the path scan back to
     # the old `[\w./-]+\.md` regex (87 s): it takes 11 steps on a 250-character run, shipped
     # takes 24. Open links keep their clock for the same reason: the target class of INLINE_LINK
     # as `\S+` costs 0.56 s on 2,000 open links and 2.2 s on 4,000, yet it counts the same 2,666
     # and 5,266 steps as shipped at 100 and 200, so the step test above passes it (measured
     # 2026-12-05).
     started = time.process_time()
-    adr_checks._refs(line, include_paths=True)
-    adr_checks._targets(line)
+    adr_text.adr_refs(line, include_paths=True)
+    adr_text.link_targets(line)
 
     assert time.process_time() - started < LINEAR_SECONDS
-
-
-@pytest.mark.parametrize(
-    ("text", "paths"),
-    [
-        ("see docs/adr/0003-z.md, 0004.md", ["docs/adr/0003-z.md", "0004.md"]),
-        ("a.md.x b/c.md", ["a.md", "b/c.md"]),
-        ("..md .md", ["..md"]),
-        ("x.mdx", ["x.md"]),
-        ("no paths here", []),
-    ],
-)
-def test_md_paths_match_the_pattern_they_replace(text, paths):
-    assert adr_checks._md_paths(text) == paths == re.findall(r"[\w./-]+\.md", text)
 
 
 @pytest.mark.parametrize(
@@ -330,7 +315,7 @@ def test_md_paths_match_the_pattern_they_replace(text, paths):
     ],
 )
 def test_inline_links_keep_their_targets(line, targets):
-    assert adr_checks._targets(line) == targets
+    assert adr_text.link_targets(line) == targets
 
 
 def test_an_adr_dir_naming_an_outside_folder_suppresses_the_create_fix(tmp_path, capsys):
@@ -363,7 +348,7 @@ def test_a_folder_whose_adrs_all_resolve_outside_it_suppresses_the_create_fix(tm
 @pytest.mark.parametrize(
     ("pattern", "line"),
     [
-        (adr_checks.ADR_REF, "ADR-" + "0" * 200_000 + "x"),
+        (adr_text.ADR_REF, "ADR-" + "0" * 200_000 + "x"),
         (adr_checks.SUPERSEDED_BY_TEXT, "supersed" * 25_000),
         (adr_history.VERB_THEN_ADR, "drop" * 12_500),
         (adr_history.ADR_THEN_VERB, "ADR-" + "0" * 200_000 + "x"),
@@ -459,20 +444,24 @@ def test_h2_headings_drop_closing_marks_and_blanks(line, heading):
 
 
 @pytest.mark.parametrize(
-    ("text", "numbers"),
+    ("text", "refs"),
     [
-        ("see ADR-007 and ADR-12", [7, 12]),
-        ("ADR-000000012", [12]),
+        ("see ADR-007 and ADR-12", [(7, None), (12, None)]),
+        ("ADR-000000012", [(12, None)]),
         ("ADR-1234567 has seven digits", []),
         ("xADR-1", []),
+        ("[ADR-2](changes.md)", [(2, None)]),
+        ("[ADR-2](https://example.test/record)", [(2, None)]),
+        ("[ADR-2](../rfcs/ADR-007-old.md) and ADR-2", [(2, None), (7, "../rfcs/ADR-007-old.md")]),
+        ("[ADR-3 `array[0]`](../rfcs/ADR-007-old.md)", [(7, "../rfcs/ADR-007-old.md")]),
     ],
 )
-def test_adr_references_read_one_to_six_digits(text, numbers):
-    assert adr_checks._refs(text, include_paths=False) == numbers
+def test_adr_references_keep_exact_paths_and_parse_bare_numbers(text, refs):
+    assert adr_text.adr_refs(text, include_paths=False) == refs
 
 
 def test_a_link_title_with_brackets_keeps_its_target():
-    assert adr_checks._targets('[x](a.md "see [1]")') == ["a.md"]
+    assert adr_text.link_targets('[x](a.md "see [1]")') == ["a.md"]
 
 
 def test_a_huge_bare_number_in_frontmatter_is_ignored_not_fatal(tmp_path, capsys):
@@ -485,11 +474,3 @@ def test_a_huge_bare_number_in_frontmatter_is_ignored_not_fatal(tmp_path, capsys
 
     assert code == 0, err
     assert out.is_file()
-
-
-@pytest.mark.parametrize(
-    ("value", "numbers"),
-    [("12", [12]), ("000012", [12]), ("1234567", []), ("9" * 5_000, [])],
-)
-def test_frontmatter_bare_numbers_read_one_to_six_digits(value, numbers):
-    assert adr_checks._frontmatter_numbers(value) == numbers
