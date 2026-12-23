@@ -11,7 +11,9 @@ status: draft
 Sets 2 to 7 are void under the rule of the method, and the sections below
 record why. Set 8 is the last set this file registers.
 `gate-latency-w8-results.md` holds its records and the command that shows
-whether it still stands.
+whether it still stands. The `status` field of the six W8 metrics files
+stays `draft` on 2026-12-23. It does not say whether a set stands; that
+command does.
 
 This note was committed before the first run of the second set. It reads no
 run time of that set, because none existed. The method is
@@ -280,3 +282,8 @@ Two rules of the method apply to a set for the first time.
 The session runs the samples in this order: warm `python`, warm
 `markdown`, warm `workflows`, cold `python`. The cold sample is last
 because it moves the caches of each arm out of the worktree.
+
+**Note, 2026-12-23, after the runs of set 8.** The entry above says that
+the tables of set 7 stay in `gate-latency-w8-results.md` until the records
+of set 8 replace them. Commit `53357c2ca1` (2026-12-23) replaced them.
+`gate-latency-w8-results.md` now says where the records of set 7 are.

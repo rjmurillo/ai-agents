@@ -27,6 +27,19 @@ Arm A is `16a0f69152` (2026-12-23), the `origin/main` commit that arm B
 contains. Set 8 stands while the command in "The measured commit and later
 changes" prints nothing.
 
+Set 7 is void under the rule in the method. Commit `35c6cb33ce`
+(2026-12-18) and later review fixes changed the worker pool and the gate
+runner under `scripts/validation/` after `bd57d1fac5` (2026-12-17), the
+commit that set 7 measured. This file held the tables of set 7 until commit
+`53357c2ca1` (2026-12-23) replaced them with those of set 8. In a clone that
+holds the commits of this branch,
+`git show 86d7ce7238:.project-toolkit/metrics/gate-latency-w8-results.md`
+prints the tables of set 7 as they stood at `86d7ce7238` (2026-12-23). Three
+tracked records under `gate-latency-w8/` carry set 7 or its commit in their
+name on 2026-12-23: `load-record-void-bd57d1fac5.json`,
+`pre-pr-one-process-against-workers-bd57d1fac5.json` and
+`selection-regression-set7.json`.
+
 ## Paired runs of the pre-push hook
 
 On 2026-12-23 UTC the warm Python p95 over 20 pairs fell from 179.5 s
