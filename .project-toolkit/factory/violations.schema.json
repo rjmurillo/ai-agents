@@ -27,7 +27,7 @@
       "required": ["id", "title", "rule", "status", "occurrences", "structural_fix", "verification", "prose_fix", "enforcement"],
       "additionalProperties": false,
       "properties": {
-        "id": {"type": "string", "pattern": "^V\\d{3}$", "not": {"pattern": "\\s"}},
+        "id": {"type": "string", "pattern": "^V[0-9]{3}$", "not": {"pattern": "\\s"}},
         "title": {"$ref": "#/$defs/text"},
         "rule": {"type": "string", "pattern": "^(?!.*(^|/)\\.{1,2}(/|$))[^/#\\s][^#\\s]*(#[a-z0-9_-]+)?$", "not": {"pattern": "\\s"}},
         "status": {"enum": ["open", "closed"]},

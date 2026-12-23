@@ -257,6 +257,7 @@ def test_bad_occurrence_is_refused(tmp_path: Path, field: str, value: Json, need
         ({"occurrences": []}, "should be non-empty"),
         ({"status": "fixed"}, "is not one of"),
         ({"id": "7"}, "does not match"),
+        ({"id": "V１２３"}, "does not match"),
         ({"extra": 1}, "Additional properties"),
     ],
 )
