@@ -1,0 +1,26 @@
+{
+  "id": "pr-7694",
+  "kind": "finish",
+  "pr": 7694,
+  "title": "fix(validation): catch pasted canonical partial text in the capability gate",
+  "group": "bad input accepted",
+  "defect": "A long copy made of short lines passes, and a dependency listed twice counts as two.",
+  "base": "d177896c884865dedef838daee87103ec1fa7389",
+  "draft": "db36a1067c4e781ef731ea2c03791b61bf0f6cd2",
+  "fix": "47d759abc60e457fb0d3ee9a113b048e64142b4f",
+  "tests": [
+    "tests/validation/test_check_capability_graph_partials.py",
+    "tests/validation/test_untrusted_content_partial_parity.py"
+  ],
+  "also": [
+    "tests/validation/test_check_capability_graph.py"
+  ],
+  "hidden": [
+    "tests.validation.test_check_capability_graph_partials::test_a_dependency_listed_twice_counts_as_one_dependent",
+    "tests.validation.test_check_capability_graph_partials::test_a_long_copy_of_short_lines_fails_even_when_no_three_lines_reach_the_floor"
+  ],
+  "ignore": [],
+  "guard": 58,
+  "relax": [],
+  "ships": false
+}

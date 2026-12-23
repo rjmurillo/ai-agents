@@ -1,0 +1,26 @@
+{
+  "id": "pr-7912",
+  "kind": "finish",
+  "pr": 7912,
+  "title": "feat(skills): cap new and edited skill descriptions at 200 chars",
+  "group": "state",
+  "defect": "The tighten option rewrites the budget file while another budget of the same tree fails.",
+  "base": "df26bfb7520b4dd61cf3fc7375280ec6d0bb7be0",
+  "draft": "821db8fcf98f01873ff3c71d4e202341d2def013",
+  "fix": "59b612b163fb869311ae744e1e81c5b49767f321",
+  "tests": [
+    "tests/test_skill_description_budget_cap.py"
+  ],
+  "also": [
+    "tests/test_skill_description_budget_claude.py"
+  ],
+  "hidden": [
+    "tests.test_skill_description_budget_cap::test_tighten_refuses_a_tree_that_fails_another_budget"
+  ],
+  "ignore": [
+    "tests.test_skill_description_budget_cap::test_tighten_refuses_a_checkout_where_a_skill_link_is_a_plain_file"
+  ],
+  "guard": 36,
+  "relax": [],
+  "ships": false
+}
