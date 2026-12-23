@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from scripts.factory import violations_ledger as ledger_mod
 from tests.build_scripts.orphan_test_helpers import symlink_or_skip
 from tests.factory.factory_helpers import check_equal, check_in, check_true
+from tests.factory.violations_ledger_fixtures import ACCEPTED, FILES, GATE, REFUSED
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -16,23 +17,17 @@ if TYPE_CHECKING:
     from scripts.factory.loop_core import Json, JsonObject
 
 SCHEMA: Json = ledger_mod.load(ledger_mod.SCHEMA_PATH)
-PR = "https://github.com/o/r/pull/7"
+PR = "https://github.com/rjmurillo/ai-agents/pull/7"
 RECEIPT = "https://github.com/o/r/actions/runs/23"
 HEAD_SHA = "a" * 40
+# Raise when an entry is added. Never lower it: entries are never deleted.
+RECORDED_ENTRIES = 3
 
 
 def _repo(tmp_path: Path) -> Path:
-    (tmp_path / "rules.md").write_text(
-        "# Rules\n\n## Lights-out escalation\n\nLights-out escalation\n---------------------\n",
-        encoding="utf-8",
-    )
-    (tmp_path / "check.py").write_text("# Enforces V001.\nprint('ok')\n", encoding="utf-8")
-    (tmp_path / "untied.py").write_text("print('ok')\n", encoding="utf-8")
-    (tmp_path / ".pre-commit-config.yaml").write_text("# V001\nrepos: []\n", encoding="utf-8")
-    (tmp_path / "notes.md").write_text("prose\n", encoding="utf-8")
-    (tmp_path / ".github/workflows").mkdir(parents=True)
-    (tmp_path / ".github/workflows/gate.yml").write_text("# V001\non: push\n", encoding="utf-8")
-    (tmp_path / "data.yaml").write_text("a: 1\n", encoding="utf-8")
+    for name, text in FILES.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
     return tmp_path
 
 
@@ -96,9 +91,7 @@ def test_open_entry_with_prose_fix_is_valid(tmp_path: Path) -> None:
     check_equal(_errors(tmp_path), [], "errors")
 
 
-@pytest.mark.parametrize(
-    "enforcement", ["check.py", ".github/workflows/gate.yml", ".pre-commit-config.yaml"]
-)
+@pytest.mark.parametrize("enforcement", ACCEPTED)
 def test_closed_entry_with_check_and_receipt_has_valid_structure(
     tmp_path: Path, enforcement: str
 ) -> None:
@@ -110,24 +103,41 @@ def test_prose_only_fix_cannot_close(tmp_path: Path) -> None:
     check_true("an empty enforcement list is refused", holds=_reports(errors, "enforcement"))
 
 
-@pytest.mark.parametrize("prose", ["notes.md", "data.yaml"])
-def test_prose_or_data_path_is_not_enforcement(tmp_path: Path, prose: str) -> None:
-    errors = _errors(tmp_path, _closed(["check.py", prose]))
-    check_equal(
-        errors,
-        [f"V001: enforcement path {prose} is prose or data, not an executable check"],
-        "errors",
-    )
+@pytest.mark.parametrize(
+    "path",
+    [
+        "notes.md",
+        "data.yaml",
+        "check.py",
+        "lefthook.yml",
+        ".pre-commit-config.yaml",
+        ".github/workflows/gate.yml",
+        "tests/test_gate.ps1",
+        "tests/helper.py",
+    ],
+)
+def test_only_a_test_module_is_enforcement(tmp_path: Path, path: str) -> None:
+    errors = _errors(tmp_path, _closed([GATE, path]))
+    expected = f"V001: enforcement path {path} is not a pytest module under tests/"
+    check_equal(errors, [f"{expected} that pytest collects, other than the ledger tests"], "errors")
 
 
-@pytest.mark.parametrize("closed_by", ["", "PR 7", "https://github.com/o/r/issues/7"])
+@pytest.mark.parametrize(
+    "closed_by",
+    [
+        "",
+        "PR 7",
+        "https://github.com/rjmurillo/ai-agents/issues/7",
+        "https://github.com/o/r/pull/7",
+    ],
+)
 def test_closed_entry_needs_pr_url(tmp_path: Path, closed_by: str) -> None:
-    errors = _errors(tmp_path, _closed(["check.py"], closed_by))
+    errors = _errors(tmp_path, _closed([GATE], closed_by))
     check_true("closed_by must be a PR URL", holds=_reports(errors, "closed_by"))
 
 
 def test_closed_entry_without_closed_by_is_refused(tmp_path: Path) -> None:
-    errors = _errors(tmp_path, _entry(status="closed", enforcement=["check.py"]))
+    errors = _errors(tmp_path, _entry(status="closed", enforcement=[GATE]))
     check_true(
         "missing closed_by is refused", holds=_reports(errors, "'closed_by' is a required property")
     )
@@ -139,7 +149,7 @@ def test_open_entry_must_not_carry_closed_by(tmp_path: Path) -> None:
 
 
 def test_closed_entry_needs_a_proof_receipt(tmp_path: Path) -> None:
-    entry = _closed(["check.py"])
+    entry = _closed([GATE])
     del entry["closure_evidence"]
     errors = _errors(tmp_path, entry)
     check_true("missing evidence is refused", holds=_reports(errors, "closure_evidence"))
@@ -153,7 +163,7 @@ def test_closed_entry_needs_a_proof_receipt(tmp_path: Path) -> None:
     ],
 )
 def test_closed_entry_accepts_specific_check_evidence(tmp_path: Path, run: str) -> None:
-    entry = _closed(["check.py"])
+    entry = _closed([GATE])
     entry["closure_evidence"] = {"head_sha": HEAD_SHA, "run": run, "result": "passed"}
     check_equal(_errors(tmp_path, entry), [], "errors")
 
@@ -165,7 +175,7 @@ def test_closed_entry_accepts_specific_check_evidence(tmp_path: Path, run: str) 
 def test_closed_entry_needs_a_passing_run_on_a_full_sha(
     tmp_path: Path, field: str, value: str
 ) -> None:
-    entry = _closed(["check.py"])
+    entry = _closed([GATE])
     evidence: JsonObject = {"head_sha": HEAD_SHA, "run": RECEIPT, "result": "passed"}
     evidence[field] = value
     entry["closure_evidence"] = evidence
@@ -193,17 +203,52 @@ def test_traversal_paths_are_refused_by_the_schema(tmp_path: Path, path: str) ->
 
 
 def test_symlink_to_prose_is_refused(tmp_path: Path) -> None:
-    symlink_or_skip(tmp_path / "link.py", tmp_path / "notes.md")
-    errors = _errors(tmp_path, _closed(["link.py"]))
-    check_equal(errors, ["V001: path link.py is not a regular file inside the checkout"], "errors")
-
-
-def test_check_must_name_the_violation(tmp_path: Path) -> None:
-    errors = _errors(tmp_path, _closed(["untied.py"]))
-    expected = (
-        "V001: enforcement path untied.py does not name V001, so it is not tied to this violation"
-    )
+    repo = _repo(tmp_path)
+    symlink_or_skip(repo / "tests/test_link.py", repo / "notes.md")
+    errors = ledger_mod.validate(_ledger(_closed(["tests/test_link.py"])), SCHEMA, repo)
+    expected = "V001: path tests/test_link.py is not a regular file inside the checkout"
     check_equal(errors, [expected], "errors")
+
+
+@pytest.mark.parametrize("path", REFUSED)
+def test_test_must_define_a_test_and_name_the_violation_in_code(tmp_path: Path, path: str) -> None:
+    errors = _errors(tmp_path, _closed([path]))
+    expected = f"V001: enforcement path {path} does not define a test and name V001 in code"
+    check_equal(errors, [expected], "errors")
+
+
+@pytest.mark.parametrize(
+    ("markdown", "found"),
+    [
+        ("<!--\n## Lights-out escalation\n-->\n", False),
+        ("<!--\n## Lights-out escalation\n", False),
+        ("  <!--\n## Lights-out escalation\n-->\n", False),
+        ("  <!--\n## Lights-out escalation\n", False),
+        ("Intro\x0cmore\n## Lights-out escalation\n<!-- c -->\n", True),
+        ("Intro\r\n\r\n<!-- c -->\r\n## Lights-out escalation\r\n", True),
+        ("```\n<!--\n```\n\n## Lights-out escalation\n\n```\n-->\n```\n", True),
+        ("Text\n\n<!-- note -->\n## Lights-out escalation\n", True),
+    ],
+)
+def test_html_comments_hide_headings_as_commonmark_reads_them(
+    tmp_path: Path, markdown: str, *, found: bool
+) -> None:
+    repo = _repo(tmp_path)
+    (repo / "rules.md").write_text(markdown, encoding="utf-8")
+    errors = ledger_mod.validate(_ledger(_entry()), SCHEMA, repo)
+    check_equal(_reports(errors, "is not a heading"), not found, repr(markdown))
+
+
+@pytest.mark.parametrize("ids", [["V002"], ["V001", "V003"], ["V002", "V001"]])
+def test_ids_must_run_from_v001_with_no_gap(tmp_path: Path, ids: list[str]) -> None:
+    errors = _errors(tmp_path, *(_entry(id=vid, friction_key=f"k:{vid.lower()}") for vid in ids))
+    check_true(f"{ids} is refused", holds=_reports(errors, "ids must run"))
+
+
+def test_checked_in_ledger_keeps_every_recorded_entry() -> None:
+    document = ledger_mod.load(ledger_mod.DEFAULT_LEDGER)
+    entries = cast("ledger_mod.Ledger", document)["violations"]
+    check_equal(len(entries), RECORDED_ENTRIES, "entry count; raise RECORDED_ENTRIES on add")
 
 
 def test_ledger_checker_cannot_enforce_itself() -> None:
@@ -211,11 +256,11 @@ def test_ledger_checker_cannot_enforce_itself() -> None:
     entry["rule"] = ".project-toolkit/factory/protocol.md#lights-out-escalation"
     entry["prose_fix"] = []
     errors = ledger_mod.validate(_ledger(entry), SCHEMA)
-    check_true("self check is refused", holds=_reports(errors, "is prose or data"))
+    check_true("self check is refused", holds=_reports(errors, "other than the ledger tests"))
 
 
 def test_closed_by_with_trailing_newline_is_refused(tmp_path: Path) -> None:
-    errors = _errors(tmp_path, _closed(["check.py"], PR + "\n"))
+    errors = _errors(tmp_path, _closed([GATE], PR + "\n"))
     check_true("trailing newline is refused", holds=_reports(errors, "closed_by"))
 
 
@@ -293,7 +338,8 @@ def test_bad_entry_fields_are_refused(tmp_path: Path, changes: JsonObject, needl
 
 
 def test_duplicate_id_is_refused(tmp_path: Path) -> None:
-    check_equal(_errors(tmp_path, _entry(), _entry()), ["V001: duplicate id"], "errors")
+    errors = _errors(tmp_path, _entry(), _entry())
+    check_equal(errors, ["ledger: ids must run V001, V002 in order"], "errors")
 
 
 def test_duplicate_friction_key_is_refused(tmp_path: Path) -> None:
@@ -356,16 +402,21 @@ def test_bad_top_level_is_refused(document: Json, needle: str) -> None:
     ("path", "expected"),
     [
         ("tests/factory/test_x.py", True),
-        ("scripts/x.ps1", True),
-        ("lefthook.yml", True),
-        (".github/workflows/x.yml", True),
-        ("config/x.yaml", False),
-        ("docs/x.md", False),
-        ("data.json", False),
+        ("tests/test_x.py", True),
+        ("tests/test_x.ps1", False),
+        ("tests/helper.py", False),
+        ("scripts/test_x.py", False),
+        ("lefthook.yml", False),
+        ("tests/factory/test_violations_ledger.py", False),
+        ("tests/factory/test_violations_replay.py", False),
+        ("tests/.wip/test_x.py", False),
+        ("tests/skills/build/test_x.py", False),
+        ("tests/dist/test_x.py", False),
+        ("tests/pkg.egg/test_x.py", False),
     ],
 )
-def test_is_executable(path: str, *, expected: bool) -> None:
-    check_equal(ledger_mod.is_executable(path), expected, path)
+def test_is_enforcement(path: str, *, expected: bool) -> None:
+    check_equal(ledger_mod.is_enforcement(path), expected, path)
 
 
 def test_main_exit_codes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

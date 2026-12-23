@@ -3,10 +3,18 @@
 The ledger at ``.project-toolkit/factory/violations.yaml`` records repeated
 factory failures. Its closure rule is the reason this check exists: a fix that
 lives only in prose does not close a violation. The schema next to the ledger
-makes a ``closed`` entry name an ``enforcement`` path, a PR, and an evidence
-receipt. This module adds the checks a schema cannot make: every path
-exists, every enforcement path is an executable check and not prose, every
-rule anchor is a real heading, and every date is a real calendar date.
+makes a ``closed`` entry name an ``enforcement`` path, a PR of this
+repository, and an evidence receipt. This module adds the checks a schema
+cannot make: ids run from V001 with no gap; every path is a regular file
+inside the checkout; every enforcement path is a pytest module under
+``tests/`` that pytest collects, other than the ledger's own tests, that
+defines a test and names its violation ID in code, not in a comment or a
+docstring; every rule anchor is a heading outside HTML comments; and every
+date is a real calendar date.
+
+The check runs offline. It cannot tell that the ``closed_by`` PR merged or
+that a test asserts the rule it names; review checks those. The ledger test
+pins the entry count, so deleting the last entry fails CI.
 
 Usage::
 
@@ -19,7 +27,9 @@ or its schema cannot be read or parsed.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -28,12 +38,14 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 import yaml
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
+from markdown_it import MarkdownIt
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from scripts.factory.pytest_collection import ties_test
 from scripts.hook_utilities.frontmatter_block import decode_frontmatter_yaml
 from scripts.validation.md_anchors import anchors_in
 
@@ -48,20 +60,17 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LEDGER = REPO_ROOT / ".project-toolkit/factory/violations.yaml"
 SCHEMA_PATH = REPO_ROOT / ".project-toolkit/factory/violations.schema.json"
 
-# A test, script, or hook. A path with any other suffix, Markdown included, is
-# prose or data and cannot close a violation. YAML counts only as a workflow or
-# a hook configuration.
-EXECUTABLE_SUFFIXES = frozenset({".py", ".ps1", ".psm1", ".js", ".mjs", ".ts"})
-EXECUTABLE_YAML_DIR = ".github/workflows/"
-EXECUTABLE_YAML_FILES = frozenset({"lefthook.yml", ".pre-commit-config.yaml"})
-# The checker and its own test name every violation ID in fixtures, so they
-# can never stand in as the enforcement for one.
+# CI runs every pytest module that pytest collects under tests/ on every PR,
+# so a test module is the one enforcement path the check can prove runs. A
+# hook, workflow, or script closes a violation through the test that covers it.
+TEST_MODULE = re.compile(r"^tests/(?:[^/]+/)*test_[^/]*\.py$")
+# pytest's default norecursedirs; pyproject.toml does not override it. pytest
+# never collects a module under a directory these match, so it cannot enforce.
+SKIPPED_DIRS = ("*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}")
+# The ledger's own tests name every violation ID in fixtures, so they can never
+# stand in as the enforcement for one.
 SELF_CHECKS = frozenset(
-    {
-        "scripts/factory/violations_ledger.py",
-        "tests/factory/test_violations_ledger.py",
-        "tests/factory/test_violations_replay.py",
-    }
+    {"tests/factory/test_violations_ledger.py", "tests/factory/test_violations_replay.py"}
 )
 
 
@@ -114,18 +123,41 @@ class LedgerError(ValueError):
         self.code = code
 
 
-def is_executable(path: str) -> bool:
-    """Tell whether ``path`` names an executable check rather than prose or data.
+def is_enforcement(path: str) -> bool:
+    """Tell whether ``path`` can enforce a fix: a pytest module, not the ledger tests.
 
     Args:
         path: A repository-relative path.
 
     Returns:
-        True for a script, a test, a workflow, or a hook configuration.
+        True for a ``tests/**/test_*.py`` module that pytest collects, other
+        than the ledger's own tests.
     """
-    suffix = Path(path).suffix.lower()
-    is_hook_yaml = path.startswith(EXECUTABLE_YAML_DIR) or path in EXECUTABLE_YAML_FILES
-    return suffix in EXECUTABLE_SUFFIXES or (suffix in {".yml", ".yaml"} and is_hook_yaml)
+    folders = path.split("/")[1:-1]
+    skipped = any(fnmatch.fnmatchcase(f, pattern) for f in folders for pattern in SKIPPED_DIRS)
+    return TEST_MODULE.match(path) is not None and not skipped and path not in SELF_CHECKS
+
+
+def _without_comments(markdown: str) -> str:
+    """Blank every HTML comment block, as CommonMark reads it.
+
+    A comment block runs to its closing marker or to the end of the file, and
+    a marker inside a code fence is text, not a comment.
+
+    Returns:
+        The Markdown with each comment block's lines left empty.
+    """
+    # Split the way markdown-it numbers lines, so token maps line up.
+    lines = re.sub(r"\r\n?", "\n", markdown).split("\n")
+    for token in MarkdownIt("commonmark").parse(markdown):
+        if (
+            token.type == "html_block"
+            and token.map
+            and token.content.lstrip(" ").startswith("<!--")
+        ):
+            start, end = token.map
+            lines[start:end] = [""] * (end - start)
+    return "\n".join(lines)
 
 
 def _contained(repo_root: Path, path: str) -> str | None:
@@ -147,7 +179,8 @@ def _rule_errors(entry: Violation, repo_root: Path) -> list[str]:
     relative = _contained(repo_root, path)
     if relative is None:
         return [f"{entry['id']}: rule file {path} is not a regular file inside the checkout"]
-    slugs = anchors_in((repo_root / relative).read_text(encoding="utf-8"))
+    text = _without_comments((repo_root / relative).read_text(encoding="utf-8"))
+    slugs = anchors_in(text)
     unknown = [anchor] if anchor and anchor not in slugs else []
     return [f"{entry['id']}: rule anchor #{a} is not a heading in {path}" for a in unknown]
 
@@ -174,18 +207,17 @@ def _path_errors(entry: Violation, repo_root: Path) -> list[str]:
         if not resolved[p]
     ]
     checks = [(p, real) for p in entry["enforcement"] if (real := resolved[p]) is not None]
-    prose = [(p, real) for p, real in checks if not is_executable(real) or real in SELF_CHECKS]
     errors += [
-        f"{vid}: enforcement path {p} is prose or data, not an executable check" for p, _ in prose
-    ]
-    untied = [
-        p
+        f"{vid}: enforcement path {p} is not a pytest module under tests/"
+        " that pytest collects, other than the ledger tests"
         for p, real in checks
-        if (p, real) not in prose and vid not in (repo_root / real).read_text(encoding="utf-8")
+        if not is_enforcement(real)
     ]
     errors += [
-        f"{vid}: enforcement path {p} does not name {vid}, so it is not tied to this violation"
-        for p in untied
+        f"{vid}: enforcement path {p} does not define a test and name {vid} in code"
+        for p, real in checks
+        if is_enforcement(real)
+        and not ties_test(vid, (repo_root / real).read_text(encoding="utf-8"))
     ]
     return errors
 
@@ -225,7 +257,9 @@ def validate(document: Json, schema: Json, repo_root: Path = REPO_ROOT) -> list[
 
 def _semantic_errors(ledger: Ledger, repo_root: Path) -> list[str]:
     ids = [entry["id"] for entry in ledger["violations"]]
-    errors = [f"{vid}: duplicate id" for vid in sorted({v for v in ids if ids.count(v) > 1})]
+    expected = [f"V{number:03d}" for number in range(1, len(ids) + 1)]
+    # A gap means an entry was deleted; history stays in the ledger, closed or open.
+    errors = [] if ids == expected else [f"ledger: ids must run {', '.join(expected)} in order"]
     keys = [entry["friction_key"] for entry in ledger["violations"] if "friction_key" in entry]
     errors += [
         f"{key}: duplicate friction_key" for key in sorted({k for k in keys if keys.count(k) > 1})
