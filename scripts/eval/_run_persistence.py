@@ -633,15 +633,16 @@ def _pin_watch_parent(path: Path) -> Generator[int, None, None]:
 
 def _open_watch_artifact(path: Path) -> int:
     if os.name == "nt":
-        return _copilot_windows_files.open_windows_watch_artifact(path)
+        return cast("int", _copilot_windows_files.open_windows_watch_artifact(path))
     with _pin_watch_parent(path) as directory:
         return os.open(path.name, _WATCH_READ_FLAGS, dir_fd=directory)
 
 
 def _check_watch_descriptor(descriptor: int, path: Path) -> os.stat_result:
     info = os.fstat(descriptor)
-    if not (stat.S_ISREG(info.st_mode) and info.st_nlink == 1):
-        raise WatchArtifactError(path, "expected a regular run artifact with one link")
+    # An atomic replacement can unlink the old snapshot while it is open.
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+        raise WatchArtifactError(path, "expected a regular run artifact with at most one link")
     return info
 
 

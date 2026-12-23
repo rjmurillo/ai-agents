@@ -231,7 +231,8 @@ _READ_FILE = _RelativeOpen(
 )
 _CREATE_FILE = _RelativeOpen(
     _GENERIC_WRITE | _DELETE | _SYNCHRONIZE,
-    0,
+    # A reader can open the flushed file as soon as the rename publishes it.
+    _FILE_SHARE_READ,
     _FILE_CREATE,
     _FILE_SYNCHRONOUS_IO_NONALERT | _FILE_NON_DIRECTORY_FILE,
 )

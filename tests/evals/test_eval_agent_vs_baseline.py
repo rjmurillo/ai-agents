@@ -1701,6 +1701,24 @@ class TestWatchEval:
         self.capsys = capsys
         self.monkeypatch = monkeypatch
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX permits unlinking an open file")
+    def test_watch_accepts_an_atomically_replaced_snapshot(self):
+        writer = RunPersistence(self.run_dir)
+        writer.write_record(_make_record())
+        first_inode = writer.jsonl_path.stat().st_ino
+        _finish_watch_replay(self.report)
+        fstat = persistence_mod.os.fstat
+
+        def replace_before_check(descriptor):
+            if fstat(descriptor).st_ino == first_inode:
+                writer.write_record(_make_record(fixture_id="F002"))
+            return fstat(descriptor)
+
+        self.monkeypatch.setattr(persistence_mod.os, "fstat", replace_before_check)
+
+        _expect(_watch_replay(), expected=cli_mod.EXIT_OK)
+        _expect("claude-sonnet-4-6\t2\t100.00%" in self.capsys.readouterr().out, expected=True)
+
     def test_updates_before_report(self):
         run_dir, report = self.run_dir, self.report
 
