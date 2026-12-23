@@ -10,7 +10,14 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 from jsonschema import Draft202012Validator, ValidationError
 
 from scripts.failure_classifier import redact_text
-from scripts.friction_judge.findings import MAX_IDS, Cost, Finding, write_findings
+from scripts.friction_judge.findings import (
+    MAX_IDS,
+    Cost,
+    Finding,
+    one_line,
+    scrub_home,
+    write_findings,
+)
 from scripts.friction_judge.fix_target import SETTLEMENT_PREFIX
 
 if TYPE_CHECKING:
@@ -102,7 +109,10 @@ def _finding(review: FailedReview, attempt: datetime, reviewed: datetime) -> Fin
         first_seen=stamp,
         last_seen=_stamp(reviewed),
         ids=[review["thread"], review["receipt"]],
-        evidence=[f"Outstanding item: {redact_text(item)}" for item in review["outstanding_items"]],
+        evidence=[
+            f"Outstanding item: {scrub_home(one_line(redact_text(item)))}"
+            for item in review["outstanding_items"]
+        ],
     )
 
 
@@ -178,6 +188,35 @@ def write_ingested(run_dir: Path, findings: list[Finding], meta: ScanMeta) -> in
     return len(reviewed)
 
 
+def evidence_fingerprint(finding: Finding) -> str:
+    """Bind a filing outcome to the evidence and cost supplied for that attempt.
+
+    Returns:
+        A digest of the receipt links, outstanding items, and measured cost.
+    """
+    data = (sorted(finding.ids), sorted(finding.evidence), finding.cost)
+    return sha256(json.dumps(data).encode()).hexdigest()
+
+
+def has_filed_evidence(finding: Finding, body: str) -> bool:
+    """Check the issue's evidence and measured cost before accepting a filing retry.
+
+    Returns:
+        Whether the issue records the current links, items, and rework count.
+    """
+    _, _, evidence = body.partition("\n## Evidence\n")
+    evidence = evidence.split("\n## ", 1)[0]
+    _, _, cost = body.partition("\n## Measured cost\n")
+    cost = cost.split("\n## ", 1)[0]
+    prefix = f"- {int(finding.cost.value)} {finding.cost.unit} ("
+    return (
+        all(f"`{scrub_home(ref)}`" in evidence for ref in finding.ids)
+        and {f"- {scrub_home(one_line(item))}" for item in finding.evidence}
+        <= set(evidence.splitlines())
+        and any(line.startswith(prefix) for line in cost.splitlines())
+    )
+
+
 def require_filed(findings: list[Finding], plan: FilingPlan, *, dry_run: bool) -> None:
     """Check for a filing outcome before recording a real cycle.
 
@@ -192,4 +231,13 @@ def require_filed(findings: list[Finding], plan: FilingPlan, *, dry_run: bool) -
     missing = {f.key for f in findings if f.source == SOURCE} - acknowledged
     if missing:
         message = f"settlement findings have no filing outcome: {', '.join(sorted(missing))}"
+        raise ReviewError(message)
+    recorded = plan.get("settlement_evidence") or {}
+    changed = [
+        f.key
+        for f in findings
+        if f.source == SOURCE and recorded.get(f.key) != evidence_fingerprint(f)
+    ]
+    if changed:
+        message = f"settlement evidence changed after filing for {', '.join(changed)}. Rerun file."
         raise ReviewError(message)

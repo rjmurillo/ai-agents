@@ -213,6 +213,7 @@ class FilingPlan(TypedDict):
     possible_duplicates: dict[str, list[int]]
     dry_run: bool
     complete: bool
+    settlement_evidence: NotRequired[dict[str, str]]
 
 
 class SampleRow(TypedDict):

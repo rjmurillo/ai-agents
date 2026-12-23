@@ -119,13 +119,15 @@ the scan window to rows that lack the verification timestamp.
 Ingest combines corroborating receipts into one finding per attempt with one cost.
 Reconcile conflicting counts before filing. Correct rejected rows or set aside
 only those rows, report them for retry, and rerun `ingest` with the valid rows.
-`file` validates findings and assigns the configured milestone. The exact body
-marker identifies a closed match, which must have the friction label and a
-milestone and come from the current judge, a recognized ledger archive author,
-or the repository owner. On a lookup failure, the filer can finish other findings.
-Retry `file` in the same directory before `record`. Keep per-attempt findings
-distinct from sweep-level fixes such as #8278. Verify the filing and milestone in
-the open friction queue, and include its link and measured cost in the cycle receipt.
+`file` validates findings and assigns the configured milestone. A match needs
+the exact body marker, friction label, and a milestone. A closed match also needs
+the current judge, a recognized ledger archive author, or the repository owner.
+On a lookup failure, the filer can finish other findings.
+Retry `file` in the same directory before `record`. If new corroboration arrives
+after filing, update the existing issue's evidence and measured cost before filing
+again. Keep per-attempt findings distinct from sweep-level fixes such as #8278.
+Verify the filing and milestone in the open friction queue, and include its link
+and measured cost in the cycle receipt.
 
 ## Issue format
 
@@ -232,9 +234,9 @@ The judge keeps no state on the host that runs it.
   duplicate issues, the scan cost in tokens, the token-measured friction, and
   the cadence decision. Nobody needs to read it; the judge reads it. The judge
   reads only comments by the ledger issue's author, so a forged comment cannot
-  stop the loop or change its cadence. A duplicate the runner names for an issue
-  without a key marker stays in the ledger, and later cycles skip that finding
-  while the issue stays open.
+  stop the loop or change its cadence. For ordinary findings, the ledger
+  remembers runner-named duplicates without a key marker. Later cycles skip
+  those findings while the issues stay open.
 - Ledger writer: keep the runner on one GitHub account. After an account
   change, the new account's records are not the ledger author's, so the judge
   ignores them. Close the ledger when the account changes; the next cycle opens

@@ -9,11 +9,17 @@ from typing import TYPE_CHECKING, override
 import pytest
 
 from scripts.friction_judge import __main__ as judge
-from scripts.friction_judge import cycle, settlements
-from scripts.friction_judge.findings import read_findings, write_findings
+from scripts.friction_judge import cycle, ledger, settlements
+from scripts.friction_judge.findings import issue_body, read_findings, write_findings
 from scripts.friction_judge.github_io import GitHubError
 from tests.friction_judge.conftest import make_finding
-from tests.friction_judge.fake_github import CONFIG, FakeGitHub
+from tests.friction_judge.fake_github import (
+    CONFIG,
+    LEDGER_ISSUE,
+    LEDGER_TITLE,
+    FakeGitHub,
+    cycle_record,
+)
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
@@ -45,6 +51,18 @@ class SettlementGitHub(FakeGitHub):
     def list_issues(
         self, *, label: str | None = None, search: str | None = None, state: str = "open"
     ) -> list[IssueRow]:
+        ledger_label = CONFIG["ledger"]["label"]
+        if state == "closed" and (label == ledger_label or search and "author:" in search):
+            # Simulate an older archive outside the unfiltered result window.
+            if not search:
+                return []
+            expect(f'label:"{ledger_label}"' in search, "closed ledger label filter")
+            return [
+                self._closed_row(n)
+                for n in self.closed
+                if ledger_label in self.issues[n]["labels"]
+                and f"author:{self.issues[n].get('author', '')}" in search
+            ]
         if search and ("in:title" in search or "in:body" in search):
             expect_equal(state, "closed")
             return self._closed_search(search)
@@ -345,3 +363,70 @@ def test_rotated_ledger_author_can_acknowledge_a_prior_filing(replay, run_dir: P
     (run_dir / "filing.json").rename(run_dir / "rotated-filing.json")
     expect_equal(file(), 0)
     expect_equal(len(github.created), 1)
+
+
+def _remember_settlement(github: FakeGitHub, key: str, number: int) -> None:
+    github.issues[LEDGER_ISSUE] = {"title": LEDGER_TITLE, "labels": ["friction-judge"], "body": ""}
+    prior = cycle_record(
+        duplicates={key: number},
+        decision={"action": "continue", "cadence_minutes": 360, "reason": "filing complete"},
+    )
+    github.comments[LEDGER_ISSUE] = [{"author": "judge", "body": ledger.render_record(prior)}]
+
+
+def test_unreadable_old_settlement_does_not_block_unrelated_filing(
+    replay, run_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    github, _, file = replay
+    _remember_settlement(github, "settlement-review:prior-attempt", 933)
+    path = run_dir / "findings.json"
+    _, meta = read_findings(path)
+    write_findings(path, [make_finding("actions:red:other", [])], meta)
+
+    def unreadable(_number: int) -> str:
+        message = "historical settlement is unavailable"
+        raise GitHubError(message)
+
+    monkeypatch.setattr(github, "issue_state", unreadable)
+    expect_equal(file(), 0)
+    expect_equal(len(github.created), 1)
+
+
+def test_repurposed_issue_is_rechecked_before_duplicate_acknowledgment(
+    replay, run_dir: Path
+) -> None:
+    github, ingest, file = replay
+    expect_equal(ingest([EVENT]), 0)
+    findings, _ = read_findings(run_dir / "findings.json")
+    number = 933
+    _remember_settlement(github, findings[0].key, number)
+    github.issues[number] = {"title": "Another issue", "labels": ["friction"], "body": "Other work"}
+    expect_equal(file(), 0)
+    expect_equal(len(github.created), 1)
+
+
+def test_record_waits_for_corroborating_evidence_added_after_filing(replay, run_dir: Path) -> None:
+    github, ingest, file = replay
+    expect_equal(ingest([EVENT]), 0)
+    expect_equal(file(), 0)
+    [issue] = github.created
+    extra = "A release checklist entry at /home/judge/checklist\nalso needed a hand-back."
+    expect_equal(ingest([{**EVENT, "outstanding_items": [OUTSTANDING, extra]}]), 0)
+    now = datetime(2026, 12, 20, tzinfo=UTC)
+    with pytest.raises(settlements.ReviewError, match="evidence changed after filing"):
+        cycle.record(CONFIG, github, run_dir, scan_tokens=0, now=now)
+    expect_equal(file(), 1)
+
+    findings, meta = read_findings(run_dir / "findings.json")
+    github.issues[issue["number"]]["body"] = issue_body(
+        findings[0], (meta["window_start"], meta["window_end"])
+    )
+    github.milestones[issue["number"]] = None
+    expect_equal(file(), 1)
+    github.milestones[issue["number"]] = "Future"
+    expect_equal(file(), 0)
+    expect_equal(len(github.created), 1)
+    expect_equal(
+        cycle.record(CONFIG, github, run_dir, scan_tokens=0, now=now)["new_filed"],
+        [issue["number"]],
+    )

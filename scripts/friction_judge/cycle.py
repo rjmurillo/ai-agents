@@ -311,7 +311,7 @@ def file_findings(
         private_file(filing_path, json.dumps(filer.plan, indent=2) + "\n")
         message = f"GitHub failed while filing: {exc}"
         raise CycleError(message, 3) from exc
-    except FilingGateError:
+    except (FilingGateError, settlements.ReviewError):
         private_file(filing_path, json.dumps(filer.plan, indent=2) + "\n")
         raise
     private_file(filing_path, json.dumps(filer.plan, indent=2) + "\n")
