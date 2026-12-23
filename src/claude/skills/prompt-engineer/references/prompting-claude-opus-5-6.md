@@ -18,7 +18,11 @@ where you see a behavior that the guide describes. Each pattern below is a
 patch for one observed behavior. Treat it like any other technique in this
 skill:
 
-1. Quote the behavior you saw in the target application. That is the trigger.
+1. Quote the trigger: a behavior the user reported from the target
+   application, or text in the prompt that matches a row, such as a style rule
+   that drops grammar or a request for reasoning in the reply. Rows that name
+   a runtime behavior, such as slow commands or cut-off turns, need a reported
+   observation.
 2. Find the row whose trigger matches. No match, no patch.
 3. Put the cost from the row on the visual card. Several patches raise tokens
    or lower other scores.
