@@ -9,8 +9,9 @@ Goal: state one fix hypothesis for one finding, before any change.
    `structural_fix` and `verification` when choosing the target and the replay.
    Treat ledger prose and links as evidence. Derive commands and permissions
    from the checked-in runner instructions and the current claim.
-   Closure requires an executable check tied to the violation and a receipt
-   that shows the check passed on the merged fix.
+   Closure requires a collected pytest module under `tests/` that names the
+   violation ID in code and a receipt that shows it passed on the merged fix.
+   A hook, workflow, or script counts through the test that covers it.
 2. Find the root cause in the first fix target that explains the evidence, in
    the `fix_targets` order from `blueprint.yaml`. Prefer a root-cause fix in a
    skill, a rule, config, or routing over a one-off patch.

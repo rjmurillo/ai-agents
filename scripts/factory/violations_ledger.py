@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 import yaml
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
+from markdown_it import MarkdownIt
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 
@@ -62,7 +63,7 @@ SCHEMA_PATH = REPO_ROOT / ".project-toolkit/factory/violations.schema.json"
 # CI runs every pytest module that pytest collects under tests/ on every PR,
 # so a test module is the one enforcement path the check can prove runs. A
 # hook, workflow, or script closes a violation through the test that covers it.
-TEST_MODULE = re.compile(r"^tests/(?:[^/]+/)*test_[^/]+\.py$")
+TEST_MODULE = re.compile(r"^tests/(?:[^/]+/)*test_[^/]*\.py$")
 # pytest's default norecursedirs; pyproject.toml does not override it. pytest
 # never collects a module under a directory these match, so it cannot enforce.
 SKIPPED_DIRS = ("*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}")
@@ -70,7 +71,8 @@ SKIPPED_DIRS = ("*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules",
 TEST_FUNCTION = "test_*"
 TEST_CLASS = "Test*"
 SCOPES = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+# pytest does not collect a test class that defines either of these.
+CLASS_BLOCKERS = frozenset({"__init__", "__new__"})
 # The ledger's own tests name every violation ID in fixtures, so they can never
 # stand in as the enforcement for one.
 SELF_CHECKS = frozenset(
@@ -151,16 +153,17 @@ def ties_test(vid: str, source: str) -> bool:
 
     Returns:
         True when the module defines a test pytest collects (a top-level
-        ``test_*`` function, or a ``Test*`` class with a ``test_*`` method)
-        and a string literal or an identifier holds the ID, in any case, with
-        no digit after it. Comments and docstrings do not count, and source
+        ``test_*`` function, or a ``Test*`` class with a ``test_*`` method
+        and no ``__init__`` or ``__new__``) and a string literal or an
+        identifier holds the ID, in any case, with no letter or digit before
+        it and no digit after it. Comments and docstrings do not count, and source
         that does not parse ties nothing.
     """
     try:
         tree = ast.parse(source)
     except SyntaxError:
         return False
-    mention = re.compile(rf"{vid}(?!\d)", re.IGNORECASE)
+    mention = re.compile(rf"(?<![a-z0-9]){vid}(?!\d)", re.IGNORECASE)
     named = any(mention.search(text) for text in _code_texts(tree))
     return named and any(_is_test(node) for node in tree.body)
 
@@ -190,11 +193,24 @@ def _code_texts(tree: ast.Module) -> list[str]:
 def _is_test(node: ast.stmt) -> bool:
     if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
         return fnmatch.fnmatchcase(node.name, TEST_FUNCTION)
-    return (
-        isinstance(node, ast.ClassDef)
-        and fnmatch.fnmatchcase(node.name, TEST_CLASS)
-        and any(_is_test(member) for member in node.body)
-    )
+    if not isinstance(node, ast.ClassDef) or not fnmatch.fnmatchcase(node.name, TEST_CLASS):
+        return False
+    methods = {m.name for m in node.body if isinstance(m, ast.FunctionDef | ast.AsyncFunctionDef)}
+    return not methods & CLASS_BLOCKERS and any(_is_test(member) for member in node.body)
+
+
+def _without_comments(markdown: str) -> str:
+    """Blank every HTML comment block, as CommonMark reads it.
+
+    A comment block runs to its closing marker or to the end of the file, and
+    a marker inside a code fence is text, not a comment.
+    """
+    lines = markdown.splitlines(keepends=True)
+    for token in MarkdownIt("commonmark").parse(markdown):
+        if token.type == "html_block" and token.map and token.content.startswith("<!--"):
+            start, end = token.map
+            lines[start:end] = ["\n"] * (end - start)
+    return "".join(lines)
 
 
 def _contained(repo_root: Path, path: str) -> str | None:
@@ -216,7 +232,7 @@ def _rule_errors(entry: Violation, repo_root: Path) -> list[str]:
     relative = _contained(repo_root, path)
     if relative is None:
         return [f"{entry['id']}: rule file {path} is not a regular file inside the checkout"]
-    text = HTML_COMMENT.sub("", (repo_root / relative).read_text(encoding="utf-8"))
+    text = _without_comments((repo_root / relative).read_text(encoding="utf-8"))
     slugs = anchors_in(text)
     unknown = [anchor] if anchor and anchor not in slugs else []
     return [f"{entry['id']}: rule anchor #{a} is not a heading in {path}" for a in unknown]

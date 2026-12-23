@@ -45,6 +45,12 @@ FILES = {
     "tests/test_no_test.py": "RULE = 'V001'\n",
     "tests/test_bare_class.py": "class TestGate:\n    X = 'V001'\n",
     "tests/test_plain_class.py": "class Gate:\n    def test_x(self):\n        assert 'V001'\n",
+    "tests/test_init_class.py": (
+        "class TestGate:\n    def __init__(self):\n        pass\n\n    def test_v001(self):\n"
+        "        pass\n"
+    ),
+    "tests/test_dev.py": "def test_x():\n    assert 'DEV001'\n",
+    "tests/test_.py": "def test_x():\n    assert 'V001'\n",
     "tests/test_gate.ps1": "$id = 'V001'\n",
     "tests/helper.py": "RULE = 'V001'\n",
 }
@@ -119,7 +125,13 @@ def test_open_entry_with_prose_fix_is_valid(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "enforcement",
-    [GATE, "tests/factory/test_named.py", "tests/test_fstring.py", "tests/test_class.py"],
+    [
+        GATE,
+        "tests/factory/test_named.py",
+        "tests/test_fstring.py",
+        "tests/test_class.py",
+        "tests/test_.py",
+    ],
 )
 def test_closed_entry_with_check_and_receipt_has_valid_structure(
     tmp_path: Path, enforcement: str
@@ -251,6 +263,8 @@ def test_symlink_to_prose_is_refused(tmp_path: Path) -> None:
         "tests/test_no_test.py",
         "tests/test_bare_class.py",
         "tests/test_plain_class.py",
+        "tests/test_init_class.py",
+        "tests/test_dev.py",
     ],
 )
 def test_test_must_define_a_test_and_name_the_violation_in_code(tmp_path: Path, path: str) -> None:
@@ -259,11 +273,22 @@ def test_test_must_define_a_test_and_name_the_violation_in_code(tmp_path: Path, 
     check_equal(errors, [expected], "errors")
 
 
-def test_heading_inside_an_html_comment_is_not_an_anchor(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("markdown", "found"),
+    [
+        ("<!--\n## Lights-out escalation\n-->\n", False),
+        ("<!--\n## Lights-out escalation\n", False),
+        ("```\n<!--\n```\n\n## Lights-out escalation\n\n```\n-->\n```\n", True),
+        ("Text\n\n<!-- note -->\n## Lights-out escalation\n", True),
+    ],
+)
+def test_html_comments_hide_headings_as_commonmark_reads_them(
+    tmp_path: Path, markdown: str, *, found: bool
+) -> None:
     repo = _repo(tmp_path)
-    (repo / "rules.md").write_text("<!--\n## Lights-out escalation\n-->\n", encoding="utf-8")
+    (repo / "rules.md").write_text(markdown, encoding="utf-8")
     errors = ledger_mod.validate(_ledger(_entry()), SCHEMA, repo)
-    check_true("hidden heading is refused", holds=_reports(errors, "is not a heading"))
+    check_equal(_reports(errors, "is not a heading"), not found, repr(markdown))
 
 
 @pytest.mark.parametrize("ids", [["V002"], ["V001", "V003"], ["V002", "V001"]])

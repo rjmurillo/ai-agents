@@ -6,12 +6,13 @@
 # the observations required to verify the fix.
 #
 # Closure rule: a fix that lives only in prose does not close a violation.
-# An entry can move to `closed` only when `enforcement` names at least one
-# pytest module under `tests/` that pytest collects (CI runs those on every
-# PR; pytest skips a module under a `build`, `dist`, or dot directory),
-# other than the ledger's own tests. Each module defines a test and names the
-# violation ID in code, not in a comment or a docstring. A hook, workflow, or
-# script closes a violation through the test that covers it. Record the
+# Every `enforcement` path is a pytest module under `tests/` that pytest
+# collects (CI runs those on every PR; pytest skips a module under a `build`,
+# `dist`, or dot directory), other than the ledger's own tests, and an entry
+# can move to `closed` only when it lists at least one. Each module defines
+# a test and names the violation ID in code, not in a comment or a
+# docstring. A hook, workflow, or script closes a violation through the test
+# that covers it. Record the
 # merged PR of this repository in `closed_by` and link a run or receipt in
 # `closure_evidence.run` that shows the `verification` criteria were met. Use
 # a GitHub Actions run or a GitHub comment with the command and result. Record
