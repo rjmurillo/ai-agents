@@ -249,9 +249,6 @@ def _read_new_body(args: argparse.Namespace) -> tuple[str, str | None]:
     return body, None
 
 
-_BASE_VALIDATOR = "scripts/validation/pr_description.py"
-
-
 def _gh_get(argv: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["gh", "api", *argv],
@@ -283,20 +280,25 @@ def _validate_diff(owner: str, repo: str, pr: int, payload: dict, body: str) -> 
     if not re.fullmatch(r"[0-9a-f]{40}", base_sha):
         return 2, "Cannot run PR description validator: the PR has no base SHA"
     try:
-        probe = _gh_get(
-            [f"repos/{owner}/{repo}/contents/{_BASE_VALIDATOR}?ref={base_sha}", "--silent"]
-        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    except (ImportError, OSError) as exc:
+        return 2, f"Cannot load PR description validator runner: {exc}"
+    validator = module.BASE_VALIDATOR
+    try:
+        probe = _gh_get([f"repos/{owner}/{repo}/contents/{validator}?ref={base_sha}", "--silent"])
         if probe.returncode and "HTTP 404" in probe.stderr:
             # A repository without the validator has no CI check to disagree with.
-            return 0, f"Description check skipped: the base branch has no {_BASE_VALIDATOR}"
+            return 0, f"Description check skipped: the base branch has no {validator}"
         if probe.returncode:
             return 3, f"Cannot read the PR base for description validation: {_gh_detail(probe)}"
         result = _gh_get([f"repos/{owner}/{repo}/pulls/{pr}/files", "--paginate", "--slurp"])
-        if result.returncode:
-            return 3, f"Cannot read PR files for description validation: {_gh_detail(result)}"
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 3, f"Cannot read GitHub for description validation: {exc}"
+    if result.returncode:
+        return 3, f"Cannot read PR files for description validation: {_gh_detail(result)}"
+    try:
         files = [item for page in json.loads(result.stdout) for item in page]
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
         return module.validate_edit_paths(pr, payload, body, files)
     except (ImportError, OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
         return 2, f"Cannot run PR description validator: {exc}"
@@ -483,7 +485,16 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         latest = fetch_pull_request(owner, repo, pr)
-        if latest is None or _edit_snapshot(latest) != _edit_snapshot(payload):
+        if latest is None:
+            write_skill_error(
+                f"PR #{pr} not found",
+                3,
+                error_type="NotFound",
+                output_format=fmt,
+                script_name=_SCRIPT_NAME,
+            )
+            return 3
+        if _edit_snapshot(latest) != _edit_snapshot(payload):
             write_skill_error(
                 f"PR #{pr} base, head, or body changed during description validation; retry",
                 1,

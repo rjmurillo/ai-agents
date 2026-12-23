@@ -60,8 +60,9 @@ BASE_VALIDATOR = "scripts/validation/pr_description.py"
 BASE_CLOSURE_FILES = ("scripts/__init__.py",)
 BASE_CLOSURE_DIRS = ("scripts/github_core",)
 VALIDATOR_TIMEOUT_SECONDS = 300
-# Run the base validator's file checks with the REST paths CI uses. The base
-# version can predate the editor, so pass its inputs through a small adapter.
+# Run the base validator's file checks with the REST paths CI uses. The
+# validator's CLI takes no file list, so call its functions. A base without
+# these five names fails the run, and edit_pr_body.py exits 2.
 _EDIT_VALIDATOR = """\
 import json
 import runpy

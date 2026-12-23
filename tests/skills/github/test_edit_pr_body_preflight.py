@@ -93,6 +93,13 @@ def _arrange(case: str, pull_request: dict) -> list[str]:
     elif case == "truncated-missing-head":
         pull_request["changed_files"] = 3001
         pull_request["head"]["sha"] = "f" * 40
+    elif case == "base-sha-on-head":
+        # A PR head validator that passes everything must never be the one run.
+        Path("scripts/validation/pr_description.py").write_text(
+            "raise SystemExit(0)\n", encoding="utf-8"
+        )
+        _git("commit", "-am", "Head replaces the validator")
+        pull_request["base"]["sha"] = pull_request["head"]["sha"] = _git("rev-parse", "HEAD")
     elif case == "stale-body":
         return ["--expected-hash", "0" * 64]
     elif case == "dry-run":
@@ -115,6 +122,9 @@ def _arrange(case: str, pull_request: dict) -> list[str]:
         ("no-validator", "## Changes\n- `absent.py`\n", 0, "", True),
         ("head-elsewhere", _VALID_BODY, 0, "", True),
         ("truncated-missing-head", _VALID_BODY, 2, "validator", False),
+        ("base-sha-on-head", "## Changes\n- `absent.py`\n", 2, "fetch origin/release", False),
+        ("base-probe-error", _VALID_BODY, 3, "502", False),
+        ("files-timeout", _VALID_BODY, 3, "timed out", False),
         ("stale-body", _VALID_BODY, 1, "hash mismatch", False),
         ("no-op", "Original body", 0, "", False),
         ("dry-run", _VALID_BODY, 0, "", False),
@@ -137,8 +147,12 @@ def test_edit_body_preflight(
         if argv[:3] == [*_PULL[:2], _PROBE + pull_request["base"]["sha"]]:
             if case == "no-validator":
                 return subprocess.CompletedProcess(argv, 1, "", "gh: Not Found (HTTP 404)")
+            if case == "base-probe-error":
+                return subprocess.CompletedProcess(argv, 1, "", "HTTP 502: Bad Gateway")
             return subprocess.CompletedProcess(argv, 0, "", "")
         if argv == _FILES:
+            if case == "files-timeout":
+                raise subprocess.TimeoutExpired(argv, 60)
             return subprocess.CompletedProcess(argv, 0, json.dumps([_GITHUB_FILES]), "")
         if argv[:3] == _PULL:
             if "PATCH" in argv:
