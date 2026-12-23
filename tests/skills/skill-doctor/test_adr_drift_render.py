@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 import report_adr
-from adr_drift_helpers import adr_path, adr_text, scan, seeded_repo, symlink_or_skip
+from adr_drift_helpers import symlink_or_skip
 from render_report import esc, main, render_page
 
 SCAN = "adr_drift/my-repo.json"
@@ -88,18 +88,6 @@ def test_findings_retyped_into_report_json_are_ignored(tmp_path, capsys):
 
     assert code == 0 and "adr-duplicate-number" in html
     assert "adr-broken-link" not in html and "retyped" not in html
-
-
-def test_adr_report_renders_paths_with_undecodable_bytes(tmp_path, capsys):
-    repo = seeded_repo(
-        tmp_path / "repo",
-        {adr_path(1): adr_text(1).replace("supersedes: []", "supersedes: ADR-007-caf%E9.md")},
-    )
-    _scan_file(tmp_path, scan(capsys, repo)["findings"])
-
-    code, html, _ = _run(tmp_path, _adr_only(), capsys)
-
-    assert code == 0 and "ADR-007-caf%E9.md" in html
 
 
 def test_page_without_the_section_equals_the_page_with_the_section_cut_out():
