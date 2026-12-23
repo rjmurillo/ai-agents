@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 import time
@@ -100,25 +101,36 @@ def pull_request(tmp_path, monkeypatch):
     }
 
 
+# Git commands that set up a case, run in order in the PR checkout.
+_GIT_SETUP = {
+    # GitHub's base.sha trails the fetched base tip.
+    "base-moved": [
+        ("switch", "release"),
+        ("commit", "--allow-empty", "-m", "Later base"),
+        ("update-ref", "refs/remotes/origin/release", "HEAD"),
+        ("switch", "topic"),
+    ],
+    "head-elsewhere": [("commit", "--allow-empty", "-m", "Local commit not yet pushed")],
+    # A local diff without rename detection lists old.py; CI does not.
+    "rename-old-name": [("config", "diff.renames", "false")],
+    "no-remote": [("remote", "remove", "origin")],
+}
+_EXTRA_ARGS = {"stale-body": ["--expected-hash", "0" * 64], "dry-run": ["--dry-run"]}
+
+
 def _arrange(case: str, pull_request: dict) -> list[str]:
     """Set up the git and GitHub state for one case.
 
     Returns:
         The extra CLI arguments the case needs.
     """
+    for args in _GIT_SETUP.get(case, ()):
+        _git(*args)
     if case == "base-not-fetched":
         pull_request["base"]["sha"] = "e" * 40
-    elif case == "base-moved":
-        # GitHub's base.sha trails the fetched base tip.
-        _git("switch", "release")
-        _git("commit", "--allow-empty", "-m", "Later base")
-        _git("update-ref", "refs/remotes/origin/release", "HEAD")
-        _git("switch", "topic")
     elif case == "no-validator":
         # The PR base predates the validator; GitHub's base.sha is that commit.
         pull_request["base"]["sha"] = _git("rev-parse", "refs/remotes/origin/main")
-    elif case == "head-elsewhere":
-        _git("commit", "--allow-empty", "-m", "Local commit not yet pushed")
     elif case == "truncated-missing-head":
         pull_request["changed_files"] = 3001
         pull_request["head"]["sha"] = "f" * 40
@@ -129,15 +141,22 @@ def _arrange(case: str, pull_request: dict) -> list[str]:
         )
         _git("commit", "-am", "Head replaces the validator")
         pull_request["base"]["sha"] = pull_request["head"]["sha"] = _git("rev-parse", "HEAD")
-    elif case == "stale-body":
-        return ["--expected-hash", "0" * 64]
-    elif case == "dry-run":
-        return ["--dry-run"]
-    elif case == "rename-old-name":
-        # A local diff without rename detection lists old.py; CI does not.
-        _git("config", "diff.renames", "false")
+    elif case == "no-checkout":
+        # Run from a directory outside any checkout; the check must not skip.
+        outside = Path.cwd().parent / f"{Path.cwd().name}-outside"
+        outside.mkdir()
+        os.chdir(outside)
+    return list(_EXTRA_ARGS.get(case, ()))
 
-    return []
+
+def _check_outcome(scenario: Case, status: int, patched_bodies: list[str], output: dict) -> None:
+    """Check the exit code, the PATCH calls, and the reported finding or warning."""
+    written = [scenario.body] if scenario.writes else []
+    require_equal((status, patched_bodies), (scenario.exit_code, written))
+    if scenario.finding:
+        require(scenario.finding.casefold() in output["Error"]["Message"].casefold(), output)
+    if scenario.name == "no-validator":
+        require(any("skipped" in warning for warning in output["Data"]["warnings"]), output)
 
 
 @pytest.mark.parametrize(
@@ -159,6 +178,8 @@ def _arrange(case: str, pull_request: dict) -> list[str]:
         Case("dry-run", _VALID_BODY, 0, ""),
         Case("rename-old-name", "## Changes\n- `old.py`\n", 1, "old.py"),
         Case("moved-during-check", _VALID_BODY, 1, "changed during"),
+        Case("no-checkout", "## Changes\n- `absent.py`\n", 2, "checkout"),
+        Case("no-remote", "## Changes\n- `absent.py`\n", 2, "base remote"),
     ],
     ids=attrgetter("name"),
 )
@@ -193,8 +214,4 @@ def test_edit_body_preflight(scenario: Case, pull_request, monkeypatch, capsys):
     monkeypatch.setattr(_EDITOR, "assert_gh_authenticated", lambda: None)
     status = _EDITOR.main([*args, "--body", body, "--output-format", "json"])
     output = json.loads(capsys.readouterr().out)
-    require_equal((status, patched_bodies), (scenario.exit_code, [body] if scenario.writes else []))
-    if scenario.finding:
-        require(scenario.finding.casefold() in output["Error"]["Message"].casefold(), output)
-    if case == "no-validator":
-        require(any("skipped" in warning for warning in output["Data"]["warnings"]), output)
+    _check_outcome(scenario, status, patched_bodies, output)
