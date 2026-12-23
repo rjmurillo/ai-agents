@@ -28,7 +28,15 @@ TRIGGERS = (
     "project skill library",
 )
 BUNDLED = (
+    "scripts/__init__.py",
     "scripts/bootstrap_boundary.py",
+    "scripts/bootstrap_replay.py",
+    "scripts/replay_mine.py",
+    "scripts/replay_split.py",
+    "scripts/replay_snapshot.py",
+    "scripts/replay_score.py",
+    "scripts/replay_aggregate.py",
+    "references/replay-eval.md",
     "references/discovery.md",
     "references/hosted-platforms.md",
     "references/authoring-and-gates.md",
@@ -133,6 +141,7 @@ def test_skill_md_documents_exit_codes_in_a_table_with_one_row_per_script() -> N
         "replies_audit.py",
         "bootstrap_forms.py",
         "bootstrap_eval.py",
+        "bootstrap_replay.py",
         "bootstrap_drift.py",
         "bootstrap_boundary.py",
         "bootstrap_adr.py",

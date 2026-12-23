@@ -69,6 +69,9 @@ DENY_WRITES = (
     "Bash(git *--output*)",
     f"Bash({_SCRIPT_DIR}/bootstrap_mine.py *--out*)",
     f"Bash({_SCRIPT_DIR}/bootstrap_eval.py *--out*)",
+    f"Bash({_SCRIPT_DIR}/bootstrap_replay.py *--out*)",  # includes --out-dir
+    f"Bash({_SCRIPT_DIR}/bootstrap_replay.py *--train-out*)",
+    f"Bash({_SCRIPT_DIR}/bootstrap_replay.py *--allow-in-repo*)",
     f"Bash({_SCRIPT_DIR}/bootstrap_boundary.py *--out*)",
     f"Bash({_SCRIPT_DIR}/bootstrap_sweep.py *--out*)",
     f"Bash({_SCRIPT_DIR}/bootstrap_adr.py *--out*)",  # scan and draft write; locate does not
@@ -77,6 +80,7 @@ _SKILL_SCRIPTS = (  # not a sandbox: print mode refuses unlisted tools; use a wo
     "bootstrap_mine",
     "bootstrap_forms",
     "bootstrap_eval",
+    "bootstrap_replay",
     "bootstrap_drift",
     "bootstrap_boundary",
     "bootstrap_sweep",

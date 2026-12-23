@@ -1,0 +1,44 @@
+# Review procedure
+
+Walk each diff in this order. For each hit, trace the stated input. Report each defect under one class only.
+
+## 1. logic-error
+- **Unordered or partial comparison:** Look for dict/set equality or set iteration used where order or mixed forms matter. Trace: reorder two sections, or feed a rule mixing a wildcard glob with a bracket glob. Does the result change?
+- **Self-nullifying control:** Trace the state after merge. If a "before" arm uses a moving ref (`origin/main`) that the same change updates, both arms are identical.
+- **Heuristic parsers:** Feed prose like `Note: text` under a rule, or a heading followed by a backtick body line. Does it get misclassified as YAML or an anchor?
+- **Misleading output:** One side infra-fails, the other truly fails. Does the message or exit code contradict the verdict?
+- **Syntax and version:** Check Python 3-version-specific syntax, such as `except A, B:` without parentheses.
+
+## 2. edge-case
+- **Regex and URL shapes:** Test these inputs: a root-anchored `/templates/x`, a credentialed `https://user:tok@host/o/r.git`, a `git+ssh://` remote, a `/pull/5#issuecomment-1` URL, and repo names with dots. Does the pattern or lookbehind reject valid forms?
+- **Path guards:** Test `/tmp/x.py` and `C:\x` on both Windows and posix. Use explicit PurePosixPath and PureWindowsPath checks instead of the host flavour.
+- **Subprocess git in hooks:** If `GIT_DIR`, `GIT_WORK_TREE`, or `GIT_INDEX_FILE` is set, does the git call target the wrong repo? Is cwd resolved against the repo root?
+
+## 3. error-handling
+- **Unvalidated input shape:** Feed a JSON report that is a list or a string, or a malformed violations list. Does it raise `AttributeError` and exit 1, which is the code for a real regression? Does it read as clean?
+- **Exit-code collisions:** An unreadable file or a missing tool should exit with a distinct infra code, never the violation code.
+- **Fail-open or wrong-version fallback:** Trace what happens when a resolved binary has the wrong version or a dependency is absent. It should fail, not pass green.
+
+## 4. resource-handling
+- **Atomic writes:** Send `KeyboardInterrupt` mid-write. Is the temp file cleaned up (use `finally` or `BaseException`, not just `OSError`)? Is there an fsync before rename?
+
+## 5. concurrency
+- **Lock failure continues:** If the flock or lease acquisition fails, does the code carry on unprotected? A concurrent sweeper can then delete the tree. Treat the failure as fatal.
+
+## 6. security
+- **Env-controlled trust roots:** Set `CLAUDE_PLUGIN_ROOT` to an attacker-owned tree with a forged manifest. Is identity derived from it without independent validation, including via `../` twin manifests?
+
+## 7. config-wiring
+- **CI step conditions:** Fail an earlier step. Does a later step that must record state still run (`if: always()`), or does the default `success()` skip it and poison the next run?
+
+## 8. test-defect
+- **Vacuous tests:** Check that test functions are named `test_*` so pytest collects them. Check that a harness classifies only the expected exit codes, not any nonzero code.
+- **Text-based config assertions:** Does the test grep raw YAML? Trace a commented-out job or a neighbouring job's flag. Parse the YAML instead.
+- **Under-covering guards:** For trigger tests, try bare `push`, `branches-ignore`, `paths`-only, and `on: [push, pull_request]`.
+- **Tests that lock in a flaw:** Check whether an assertion enshrines the buggy behavior.
+
+## Tie-breakers
+- Wrong output from a valid input shape is **logic-error**. A valid-but-unhandled input form is **edge-case**.
+- A bad exit code or a swallowed failure is **error-handling**. A cleanup gap is **resource-handling**.
+- A defective test is **test-defect**, even when it exercises the other classes.
+- A CI wiring flaw is **config-wiring**, not logic-error.
