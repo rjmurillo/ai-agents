@@ -28,11 +28,12 @@
   "findings": [
     {
       "claim": "Still open: fenced sample text leaks into `trigger_text` when a longer Markdown fence contains a shorter fence",
+      "evidence": "commit cf93c02a8f: fence closes only on same char, >= length, whitespace after; nested-fence test fails on 91a68ea24f, passes now",
       "file": "src/claude/skills/skillforge/scripts/discover_skills.py",
       "fix": "track the opening fence character and length; close only on a fence of the same character, at least that length, followed only by whitespace.",
       "id": "S1",
       "line": 454,
-      "outcome": "open",
+      "outcome": "fixed",
       "repro": "pass `extract_trigger_text` a `## Quick Start` section with a four-backtick `markdown` fence containing a three-backtick `sh` block around `src services auth`; it returns `src services auth`",
       "severity": "should",
       "sol_only": true
