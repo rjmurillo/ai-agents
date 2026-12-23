@@ -331,13 +331,16 @@ def _judge_token_count(
     output_tokens = read_token_count(
         metadata.get("output_tokens", chat_usage.get("completion_tokens"))
     )
-    if input_tokens is None:
-        input_tokens = _eval_common.estimate_text_tokens(
-            system_prompt
-        ) + _eval_common.estimate_text_tokens(user_message)
-    if output_tokens is None:
-        output_tokens = _eval_common.estimate_text_tokens(raw)
-    return input_tokens + output_tokens
+    input_estimate = (
+        input_tokens
+        if input_tokens is not None
+        else _eval_common.estimate_text_tokens(system_prompt)
+        + _eval_common.estimate_text_tokens(user_message)
+    )
+    output_estimate = (
+        output_tokens if output_tokens is not None else _eval_common.estimate_text_tokens(raw)
+    )
+    return input_estimate + output_estimate
 
 
 def judge_scenario(
