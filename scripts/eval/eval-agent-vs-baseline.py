@@ -69,6 +69,8 @@ from _run_persistence import (
     RunSeedMismatchError,
 )
 
+# Entry-point tests read these names from this module, so they stay module
+# attributes while the calls go through the imported modules.
 AnthropicAPIAdapter = api_adapter.AnthropicAPIAdapter
 APICallResult = api_adapter.APICallResult
 MalformedProviderMetadataError = api_adapter.MalformedProviderMetadataError
