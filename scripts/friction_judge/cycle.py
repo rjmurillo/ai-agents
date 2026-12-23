@@ -254,13 +254,13 @@ def load_verdicts(path: Path) -> list[Verdict]:
 
 
 def ingest(config: Config, run_dir: Path, verdicts: list[Verdict]) -> IngestResult:
-    """Ingest scorer verdicts and verified settlement reviews, replacing prior findings from them.
+    """Replace prior ingest findings.
 
     Returns:
-        The verdict count and the number of scorer findings written.
+        Counts of verdicts and resulting findings.
 
     Raises:
-        CycleError: A verdict breaks the contract, or names a scorer the config lacks.
+        CycleError: A scorer verdict is invalid.
     """
     found, meta = read_findings(run_dir / "findings.json")
     rows: list[SampleRow] = json.loads((run_dir / "samples.json").read_text(encoding="utf-8"))
@@ -278,8 +278,8 @@ def ingest(config: Config, run_dir: Path, verdicts: list[Verdict]) -> IngestResu
         message = f"verdicts name unknown scorers: {sorted(unknown)}"
         raise CycleError(message, 1)
     meta["verdicts"] = len(verdicts)
-    settlements.write_ingested(run_dir, kept + added, meta)
-    return {"verdicts": len(verdicts), "scorer_findings": len(added)}
+    count = settlements.write_ingested(run_dir, kept + added, meta)
+    return {"verdicts": len(verdicts), "scorer_findings": len(added), "settlement_findings": count}
 
 
 def file_findings(
@@ -415,6 +415,7 @@ def record(
     dry_run = bool(options.get("dry_run"))
     found, meta = read_findings(run_dir / "findings.json")
     plan = _checked_plan(run_dir, dry_run=dry_run)
+    settlements.require_filed(found, plan, dry_run=dry_run)
     current = _cycle_record(found, meta, plan, options["scan_tokens"], options["now"])
     try:
         return _commit(config, gh, run_dir, current, dry_run=dry_run)

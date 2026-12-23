@@ -19,7 +19,7 @@ from scripts.friction_judge.findings import (
     read_findings,
 )
 from scripts.friction_judge.fix_target import SETTLEMENT_PREFIX
-from scripts.friction_judge.github_io import LabelError
+from scripts.friction_judge.github_io import GitHubError, LabelError, identity_marker
 from scripts.friction_judge.ledger import find_ledger, ledger_history
 
 if TYPE_CHECKING:
@@ -54,7 +54,7 @@ def open_keys(gh: GitHub, label: str) -> dict[str, int]:
     return keys
 
 
-def remembered_duplicates(gh: GitHub, config: Config) -> dict[str, int]:
+def remembered_duplicates(gh: GitHub, found_ledger: tuple[int, str] | None) -> dict[str, int]:
     """Duplicates an earlier cycle recorded, for issues that are still open.
 
     A runner can name an issue without a friction-key marker as a finding's
@@ -65,7 +65,7 @@ def remembered_duplicates(gh: GitHub, config: Config) -> dict[str, int]:
         The finding key and issue number of each remembered duplicate that is still open.
     """
     known: dict[str, int] = {}
-    for entry in ledger_history(gh, find_ledger(gh, config)):
+    for entry in ledger_history(gh, found_ledger):
         known.update({str(k): int(v) for k, v in (entry.get("duplicates") or {}).items()})
     states = {n: gh.issue_state(n) for n in set(known.values())}
     return {k: n for k, n in known.items() if states[n] == "OPEN"}
@@ -100,22 +100,6 @@ def possible_duplicates(gh: GitHub, finding: Finding) -> list[int]:
     )
 
 
-def _closed_settlement(gh: GitHub, finding: Finding) -> int | None:
-    if not finding.key.startswith(SETTLEMENT_PREFIX):
-        return None
-    event = finding.key.removeprefix(SETTLEMENT_PREFIX)
-    hits = gh.list_issues(search=f'"{event}" in:title', state="closed")
-    numbers = (int(issue["number"]) for issue in hits)
-    return next(
-        (
-            number
-            for number in numbers
-            if finding.key in KEY_MARKER_RE.findall(gh.issue_body(number))
-        ),
-        None,
-    )
-
-
 class Filer:
     """Files one run's findings and records every decision in ``plan``."""
 
@@ -124,6 +108,7 @@ class Filer:
         self.config = config
         self.run_dir = run_dir
         self.options = options
+        self.lookup_errors: list[GitHubError] = []
         self.found, self.meta = read_findings(run_dir / "findings.json")
         self.violation_ids = {
             entry["friction_key"]: entry["id"]
@@ -150,28 +135,49 @@ class Filer:
         refuse_duplicate_keys(f.key for f in self.found)
         if not self.options["dry_run"]:
             self._repair_labels()
+        found_ledger = find_ledger(self.gh, self.config)
+        author = (found_ledger[1] if found_ledger else "") or self.config["repo"]["owner"]
         known_keys = (
             open_keys(self.gh, self.config["label"]),
             self.options["duplicates"],
-            remembered_duplicates(self.gh, self.config),
+            remembered_duplicates(self.gh, found_ledger),
         )
-        to_file = [f for f in self.found if self._is_new(f, known_keys)]
+        to_file = [f for f in self.found if self._is_new(f, known_keys, author)]
         bodies = {f.key: self._body(f) for f in to_file}
         gate(bodies)
         for finding in to_file:
             self._file_or_record(finding, bodies[finding.key])
+        if self.lookup_errors:
+            raise self.lookup_errors[0]
 
-    def _is_new(self, finding: Finding, known_keys: tuple[dict[str, int], ...]) -> bool:
+    def _is_new(
+        self, finding: Finding, known_keys: tuple[dict[str, int], ...], author: str
+    ) -> bool:
         # True when the finding needs an issue. A duplicate or a held finding is
         # recorded in the plan instead, and one an earlier pass filed is skipped.
         if finding.key in self.plan["filed"]:
             return False
         known = next((s[finding.key] for s in known_keys if finding.key in s), None)
-        known = known or _closed_settlement(self.gh, finding)
+        try:
+            known = known or self._closed_settlement(finding, author)
+        except GitHubError as exc:
+            self.lookup_errors.append(exc)
+            return False
         if known is not None:
             self.plan["duplicates"][finding.key] = known
             return False
         return not self._held(finding)
+
+    def _closed_settlement(self, finding: Finding, author: str) -> int | None:
+        if not finding.key.startswith(SETTLEMENT_PREFIX):
+            return None
+        event = finding.key.removeprefix(SETTLEMENT_PREFIX)
+        label, milestone = self.config["label"], self.config["milestone_default"]
+        query = f'"{event}" in:title author:{author} label:"{label}" milestone:"{milestone}"'
+        hits = self.gh.list_issues(search=query, state="closed")
+        numbers = (int(issue["number"]) for issue in hits if issue.get("author") == author)
+        marker = key_marker(finding.key)
+        return next((n for n in numbers if identity_marker(self.gh.issue_body(n)) == marker), None)
 
     def _body(self, finding: Finding) -> str:
         return issue_body(

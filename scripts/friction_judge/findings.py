@@ -37,7 +37,8 @@ def key_marker(key: str) -> str:
 
 
 MAX_IDS = 20
-FINDINGS_VERSION = 2
+FINDINGS_VERSION = 3
+SUPPORTED_FINDINGS_VERSIONS = (2, FINDINGS_VERSION)
 SCORER_SOURCE = "scorer:"
 RUN_COUNTS = ("failed_runs", "total_runs")
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
@@ -250,8 +251,8 @@ class Finding:
 
 def write_findings(path: Path, findings: list[Finding], extra: ScanMeta | None = None) -> None:
     payload = {
-        "schema_version": FINDINGS_VERSION,
         **(extra or {}),
+        "schema_version": FINDINGS_VERSION,
         "findings": [f.to_dict() for f in findings],
     }
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -267,7 +268,7 @@ def read_findings(path: Path) -> tuple[list[Finding], FindingsFile]:
         FindingsVersionError: The file has another schema version. Run ``scan`` again.
     """
     payload: FindingsFile = json.loads(path.read_text(encoding="utf-8"))
-    if payload.get("schema_version") != FINDINGS_VERSION:
+    if payload.get("schema_version") not in SUPPORTED_FINDINGS_VERSIONS:
         raise FindingsVersionError(path, payload.get("schema_version"))
     findings = [Finding.from_dict(item) for item in payload.get("findings") or []]
     return findings, payload

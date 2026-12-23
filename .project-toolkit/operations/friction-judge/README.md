@@ -106,10 +106,9 @@ Before `ingest`, write the verified reviews as a JSON list in
 failure. Include `thread` with its T3 link, `attempted_at` with the attempt's
 ISO timestamp, and `receipt` with the T3 or GitHub evidence link. Set
 `reviewed_at` to the linked receipt's timestamp when it established the failure
-after the attempt. When a later cycle finishes an incomplete review, include
-`verified_at` with the time the judge first verified the failure. Use the
-original receipt link and timestamp. The verification may finish after the
-scan window closes while the judge is reading the thread in the current cycle.
+after the attempt. Include `verified_at` with the time the judge first verified
+the failure. Verification can finish after the scan window closes. Retain the
+original receipt link and timestamps when retrying the review.
 Include shareable summaries of all outstanding items in `outstanding_items`.
 If the inventory is empty, describe the unmet gate itself, such as the durable
 disposition record still owed. Set `rework_cycles` to the measured positive
@@ -117,14 +116,23 @@ count of repeat reviews or recovery cycles attributed to that attempt. Cite the
 measurement in the receipt. If the cost is unmeasured, report it and wait for
 evidence. Other outcomes (`passed`, `held`, `unverified`) can be outcome-only rows.
 
-`ingest` reads the sidecar when present. It selects receipts in the scan
-window, or reviews first verified between the start of the window and ingest.
+Before recording the cycle, preserve the complete rows for every verified
+failure without a filing outcome in the judge task thread's cycle receipt.
+At the start of each cycle, carry those pending rows from the prior receipt
+into the new sidecar. A row with `verified_at` stays eligible across scan
+windows until it is filed or an existing filing is verified. Ingest applies
+the scan window to rows that lack the verification timestamp.
+
 Corroborating receipts contribute their links and outstanding items to one
 finding. Each attempt carries one measured cost. Reconcile conflicting counts
-against the source before filing. If ingest rejects a row, correct the input or
-report the source as unavailable and rerun without the sidecar. The `file` step
-validates and files the findings with the configured milestone. The key identifies
-the thread and exact attempt, so another review of that attempt reuses its issue. Keep
+against the source before filing. If ingest rejects a row, correct it or set
+aside only the rejected rows and report them for retry. Rerun with the valid
+rows. The `file` step validates and files them with the configured milestone.
+The thread and exact attempt identify the issue across retries. A closed
+match counts only if it belongs to the judge account, has the configured
+friction label and milestone, and carries the exact marker. If that lookup
+fails, the filer can finish the other findings. Retry `file` in the same run
+directory before `record`. Keep
 per-attempt findings distinct from a sweep-level fix such as #8278. After
 filing, read the issue back in the open friction queue and confirm its
 milestone. Include its link and the measured cost in the cycle receipt.
@@ -205,10 +213,11 @@ does not try to fix a stopped judge. Its fix target is `factory definition` when
 the scan cost exceeded the friction it found, and `environment and runner config`
 when a source was unreachable. Recovery is unchanged.
 
-`findings.json` carries `schema_version` 2: each finding stores `fix_detail`,
-and its `counts` always hold `failed_runs` and `total_runs`. `ingest`, `file`,
-and `record` refuse a file with another version (exit 2). Run `scan` again in a
-new run directory.
+`findings.json` carries `schema_version` 3, which preserves the settlement
+evidence. The judge can read existing version 2 files and writes version 3.
+Use a fresh run directory after rolling back to an earlier judge so it never
+files a version 3 finding with missing evidence. `ingest`, `file`, and `record`
+refuse unsupported versions (exit 2).
 
 ## State
 

@@ -248,7 +248,7 @@ class CostRecord(TypedDict):
 
 
 class FindingRecord(TypedDict):
-    """One finding as ``findings.json`` stores it (schema version 2).
+    """One finding as ``findings.json`` stores it.
 
     ``counts`` always holds ``failed_runs`` and ``total_runs``. ``fix_detail`` is
     the text after the fix target in the issue body.
@@ -287,6 +287,7 @@ class ScanResult(ScanMeta):
 class IngestResult(TypedDict):
     verdicts: int
     scorer_findings: int
+    settlement_findings: int
 
 
 class Verdict(TypedDict):

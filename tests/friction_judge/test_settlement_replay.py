@@ -3,19 +3,23 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, override
 
 import pytest
 
 from scripts.friction_judge import __main__ as judge
+from scripts.friction_judge import cycle, settlements
 from scripts.friction_judge.findings import read_findings, write_findings
-from tests.friction_judge.fake_github import FakeGitHub
+from scripts.friction_judge.github_io import GitHubError
+from tests.friction_judge.conftest import make_finding
+from tests.friction_judge.fake_github import CONFIG, FakeGitHub
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from scripts.friction_judge.schema import JsonObject, JsonValue
+    from scripts.friction_judge.schema import IssueRow, JsonObject, JsonValue
 
 THREAD = "t3-thread://v2/00000000-0000-4000-8000-000000000001/mcp:fixture-1"
 RECEIPT = "https://github.com/rjmurillo/ai-agents/issues/8278"
@@ -30,6 +34,32 @@ EVENT: JsonObject = {
 }
 
 
+class SettlementGitHub(FakeGitHub):
+    lookup_down = False
+
+    @override
+    def list_issues(
+        self, *, label: str | None = None, search: str | None = None, state: str = "open"
+    ) -> list[IssueRow]:
+        if search is None or "in:title" not in search:
+            return super().list_issues(label=label, search=search, state=state)
+        if self.lookup_down:
+            message = "closed settlement search unavailable"
+            raise GitHubError(message)
+        expect_equal(state, "closed")
+        expect('label:"friction" milestone:"Future"' in search, "closed issue queue filters")
+        expect("author:" in search, "closed issue author filter")
+        matches = super().list_issues(search=search, state=state)
+        return [
+            {
+                "number": row["number"],
+                "author": self.issues[row["number"]].get("author", "rjmurillo"),
+            }
+            for row in matches
+            if row["number"] in self.closed
+        ]
+
+
 @pytest.fixture
 def replay(run_dir: Path, monkeypatch: pytest.MonkeyPatch):
     _, meta = read_findings(run_dir / "findings.json")
@@ -39,7 +69,7 @@ def replay(run_dir: Path, monkeypatch: pytest.MonkeyPatch):
     (run_dir / "samples.json").write_text("[]", encoding="utf-8")
     verdicts = run_dir / "verdicts.json"
     verdicts.write_text("[]", encoding="utf-8")
-    github = FakeGitHub()
+    github = SettlementGitHub()
 
     def connect(_owner: str, _repo: str, *, milestone: str) -> FakeGitHub:
         github.milestone = milestone
@@ -168,3 +198,75 @@ def test_corroboration_with_conflicting_cost_is_refused(replay) -> None:
     github, ingest, _ = replay
     expect_equal(ingest([EVENT, {**EVENT, "rework_cycles": 2}]), 1)
     expect_equal(github.created, [])
+
+
+def test_verified_review_survives_a_recorded_cycle_that_omitted_it(replay, run_dir: Path) -> None:
+    github, ingest, file = replay
+    recorded_at = datetime(2026, 12, 20, tzinfo=UTC)
+    review = {**EVENT, "verified_at": "2026-12-19T23:58:00Z"}
+    expect_equal(ingest([]), 0)
+    expect_equal(file(), 0)
+    record = cycle.record(CONFIG, github, run_dir, scan_tokens=0, now=recorded_at)
+
+    _, meta = read_findings(run_dir / "findings.json")
+    meta["window_start"] = record["window_end"]
+    meta["window_end"] = "2026-12-20T06:00:00Z"
+    meta["ledger_issue"] = record["ledger_issue"]
+    write_findings(run_dir / "findings.json", [], meta)
+    (run_dir / "filing.json").rename(run_dir / "prior-filing.json")
+    expect_equal(ingest([review]), 0)
+    expect_equal(file(), 0)
+    expect(any(OUTSTANDING in row["body"] for row in github.created), "review lost after record")
+
+
+def test_record_refuses_an_ingested_settlement_missing_from_the_plan(replay, run_dir: Path) -> None:
+    github, ingest, file = replay
+    expect_equal(file(), 0)
+    expect_equal(ingest([EVENT]), 0)
+    with pytest.raises(settlements.ReviewError, match="no filing outcome"):
+        cycle.record(CONFIG, github, run_dir, scan_tokens=0, now=datetime(2026, 12, 20, tzinfo=UTC))
+
+
+def test_untrusted_closed_issue_cannot_acknowledge_settlement(replay, run_dir: Path) -> None:
+    github, ingest, file = replay
+    expect_equal(ingest([EVENT]), 0)
+    expect_equal(file(), 0)
+    [issue] = github.created
+    number = issue["number"]
+    github.issues[number]["author"] = "another-contributor"
+    github.closed.add(number)
+    event = issue["title"].rsplit("(", 1)[1].rstrip(")")
+    github.search_hits[event] = [number]
+    (run_dir / "filing.json").rename(run_dir / "untrusted-filing.json")
+    expect_equal(file(), 0)
+    expect_equal(len(github.created), 2)
+
+
+def test_closed_lookup_failure_does_not_stop_unrelated_filing(replay, run_dir: Path) -> None:
+    github, ingest, file = replay
+    expect_equal(ingest([EVENT]), 0)
+    path = run_dir / "findings.json"
+    findings, meta = read_findings(path)
+    write_findings(path, [*findings, make_finding("actions:red:other", [])], meta)
+
+    github.lookup_down = True
+    expect_equal(file(), 3)
+    [unrelated] = github.created
+    expect("actions:red:other" in unrelated["body"], "the unrelated filing was deferred")
+
+    github.lookup_down = False
+    expect_equal(file(), 0)
+    expect_equal(len(github.created), 2)
+
+
+def test_ingest_upgrades_legacy_findings_before_writing_settlement_evidence(
+    replay, run_dir: Path
+) -> None:
+    _, ingest, _ = replay
+    path = run_dir / "findings.json"
+    old = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**old, "schema_version": 2}), encoding="utf-8")
+    expect_equal(ingest([EVENT]), 0)
+    findings, meta = read_findings(path)
+    expect_equal(meta["schema_version"], 3)
+    expect_equal(findings[0].evidence, [f"Outstanding item: {OUTSTANDING}"])

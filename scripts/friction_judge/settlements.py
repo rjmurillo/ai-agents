@@ -16,7 +16,7 @@ from scripts.friction_judge.fix_target import SETTLEMENT_PREFIX
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from scripts.friction_judge.schema import ScanMeta
+    from scripts.friction_judge.schema import FilingPlan, ScanMeta
 
 SOURCE = "t3:settlement-review"
 REVIEWS_FILE = "settlement-reviews.json"
@@ -59,6 +59,7 @@ class ReviewError(ValueError):
     """The settlement review input cannot be used."""
 
     def __init__(self, detail: str) -> None:
+        self.detail = detail
         super().__init__(f"settlement review input: {detail}")
 
 
@@ -105,7 +106,7 @@ def _finding(review: FailedReview, attempt: datetime, reviewed: datetime) -> Fin
     )
 
 
-def _failed_reviews(path: Path) -> list[FailedReview]:
+def _failed_reviews(path: Path) -> list[tuple[int, FailedReview]]:
     try:
         rows = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -115,7 +116,11 @@ def _failed_reviews(path: Path) -> list[FailedReview]:
     except ValidationError as exc:
         message = f"violates {exc.validator} at {exc.json_path}"
         raise ReviewError(message) from exc
-    return [cast("FailedReview", row) for row in rows if row["outcome"] == "failed"]
+    return [
+        (index, cast("FailedReview", row))
+        for index, row in enumerate(rows)
+        if row["outcome"] == "failed"
+    ]
 
 
 def _in_window(review: FailedReview, reviewed: datetime, window: tuple[datetime, datetime]) -> bool:
@@ -126,8 +131,8 @@ def _in_window(review: FailedReview, reviewed: datetime, window: tuple[datetime,
     if not reviewed <= verified <= datetime.now(UTC):
         message = "verification time must be between the receipt time and now"
         raise ReviewError(message)
-    # The judge can finish verifying a recovered receipt after the scan captured its window.
-    return start <= verified
+    # The cycle receipt carries verified failures until filing, across scan windows.
+    return True
 
 
 def _merge_receipt(previous: Finding, current: Finding) -> None:
@@ -142,21 +147,49 @@ def _merge_receipt(previous: Finding, current: Finding) -> None:
 def _findings(path: Path, meta: ScanMeta) -> list[Finding]:
     window = (_timestamp(meta["window_start"]), _timestamp(meta["window_end"]))
     findings: dict[str, Finding] = {}
-    for review in _failed_reviews(path):
-        attempt = _timestamp(review["attempted_at"])
-        reviewed = _timestamp(review.get("reviewed_at", review["attempted_at"]))
-        if reviewed < attempt:
-            message = "receipt predates its attempt"
-            raise ReviewError(message)
-        if not _in_window(review, reviewed, window):
-            continue
-        finding = _finding(review, attempt, reviewed)
-        previous = findings.setdefault(finding.key, finding)
-        _merge_receipt(previous, finding)
+    for index, review in _failed_reviews(path):
+        try:
+            finding = _review_finding(review, window)
+            if finding:
+                _merge_receipt(findings.setdefault(finding.key, finding), finding)
+        except ReviewError as exc:
+            message = f"row {index}: {exc.detail}"
+            raise ReviewError(message) from exc
     return list(findings.values())
 
 
-def write_ingested(run_dir: Path, findings: list[Finding], meta: ScanMeta) -> None:
-    """Write the ingest output after validating any verified settlement reviews."""
+def _review_finding(review: FailedReview, window: tuple[datetime, datetime]) -> Finding | None:
+    attempt = _timestamp(review["attempted_at"])
+    reviewed = _timestamp(review.get("reviewed_at", review["attempted_at"]))
+    if reviewed < attempt:
+        message = "receipt predates its attempt"
+        raise ReviewError(message)
+    return _finding(review, attempt, reviewed) if _in_window(review, reviewed, window) else None
+
+
+def write_ingested(run_dir: Path, findings: list[Finding], meta: ScanMeta) -> int:
+    """Write the ingest output.
+
+    Returns:
+        The number of settlement findings written.
+    """
     reviewed = _findings(run_dir / REVIEWS_FILE, meta)
     write_findings(run_dir / "findings.json", findings + reviewed, meta)
+    return len(reviewed)
+
+
+def require_filed(findings: list[Finding], plan: FilingPlan, *, dry_run: bool) -> None:
+    """Check for a filing outcome before recording a real cycle.
+
+    Raises:
+        ReviewError: A settlement finding is missing from the filing plan.
+    """
+    if dry_run:
+        return
+    acknowledged = {key for key, number in plan["filed"].items() if number} | plan[
+        "duplicates"
+    ].keys()
+    missing = {f.key for f in findings if f.source == SOURCE} - acknowledged
+    if missing:
+        message = f"settlement findings have no filing outcome: {', '.join(sorted(missing))}"
+        raise ReviewError(message)
