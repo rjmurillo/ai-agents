@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from scripts.factory.violations_ledger import LedgerError
 from scripts.friction_judge import cycle, queue_health
 from scripts.friction_judge.filing_gate import FilingGateError
 from scripts.friction_judge.findings import FindingCountsError, FindingsVersionError
@@ -129,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         result = _dispatch(args)
-    except cycle.CycleError as exc:
+    except (cycle.CycleError, LedgerError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return exc.code
     except FilingGateError as exc:

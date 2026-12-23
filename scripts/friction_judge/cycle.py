@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict, Unpack, cast
 
+from scripts.factory import violations_ledger
 from scripts.friction_judge import abort, ledger, scorers, sources
 from scripts.friction_judge.filing import FileOptions, Filer, private_file
 from scripts.friction_judge.filing_gate import FilingGateError
@@ -166,16 +167,15 @@ def source_starts(
 def scan(
     config: Config, gh: GitHub, run_dir: Path, now: datetime, env: Mapping[str, str]
 ) -> ScanResult:
-    """Read every source for the window since the last cycle.
-
-    Writes ``findings.json`` and ``samples.json`` into ``run_dir``.
+    """Validate the factory violations ledger, then scan the current window.
 
     Returns:
         The scan metadata plus the number of findings and samples written.
 
     Raises:
-        CycleError: The ledger says the judge aborted, or GitHub cannot read the ledger.
+        CycleError: The cycle ledger cannot be read or the prior cycle aborted.
     """
+    violations = violations_ledger.read_entries()
     found_ledger, history = _read_ledger(gh, config)
     if history and history[-1]["decision"]["action"] == "abort":
         reason = history[-1]["decision"]["reason"]
@@ -192,8 +192,7 @@ def scan(
     actions_read = sources.read_actions(config, gh, starts["actions"], end)
     transcripts_read = sources.read_transcripts(config, env, starts["transcripts"], end)
     found = [*hub_read.findings, *actions_read.findings, *transcripts_read.findings]
-    window = (starts["transcripts"], end)
-    samples = _sample(config, transcripts_read.files, found, run_dir, window)
+    samples = _sample(config, transcripts_read.files, found, run_dir, (starts["transcripts"], end))
     meta: ScanMeta = {
         "window_start": iso_z(start),
         "window_end": iso_z(end),
@@ -205,6 +204,7 @@ def scan(
             "transcripts": transcripts_read.state,
         },
         "sessions_read": transcripts_read.sessions_read,
+        "violations": violations,
     }
     write_findings(run_dir / "findings.json", found, meta)
     (run_dir / "samples.json").write_text(json.dumps(samples, indent=2) + "\n", encoding="utf-8")

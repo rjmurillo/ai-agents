@@ -76,6 +76,20 @@ def test_evidence_holds_the_record_ids_and_the_evidence_lines() -> None:
     check_equal([line for line in finding.evidence if "Record ids" in line], [], "ids line")
 
 
+def test_director_finding_carries_its_violation_id_into_the_queue() -> None:
+    key = "director:settlement"
+    citation = "Related factory violation `V001`."
+    body = f"<!-- friction-key: {key} -->\n" + _body(
+        ["11 failed_tool_calls (measured)"],
+        ["failed_runs: 11", "total_runs: 12", citation],
+    )
+    queue = loop_queue.build_queue([issue(1, body)], CONFIG)
+    [item] = cast("list[JsonObject]", queue["ready"])
+    check_equal(item["friction_key"], key, "director key")
+    check_in(citation, cast("list[str]", item["evidence"]), "violation citation")
+    check_equal(item["failed_runs"], 11, "measured failed runs")
+
+
 def test_root_cause_stops_at_the_footer() -> None:
     cause = _parse(judge_fixtures.TOOL_FAILURE).suspected_root_cause
     check_flag(cause.startswith("The normalized failure"), "start", expected=True)
