@@ -157,6 +157,14 @@ FILES: dict[str, str] = {
         "import pytest\n\npytestmark = []\npytestmark.append(pytest.mark.skip)\n\n\n"
         "def test_v001():\n    pass\n"
     ),
+    "tests/test_off_annotated_class.py": (
+        "class TestGate:\n    def test_v001(self):\n        pass\n\n\n"
+        "TestGate.__test__: bool = False\n"
+    ),
+    "tests/test_off_annotated_method.py": (
+        "class TestGate:\n    def test_v001(self):\n        pass\n\n"
+        "    test_v001.__test__: bool = False\n"
+    ),
     "tests/test_skipif.py": (
         "import sys\n\nimport pytest\n\n\n@pytest.mark.skipif(sys.platform == 'x', reason='y')\n"
         "def test_v001():\n    pass\n"
@@ -244,6 +252,8 @@ REFUSED = (
     "tests/test_skip_base.py",
     "tests/test_skip_base_decorator.py",
     "tests/test_off_annotated_function.py",
+    "tests/test_off_annotated_class.py",
+    "tests/test_off_annotated_method.py",
     "tests/test_skip_augmented.py",
     "tests/test_skip_concat.py",
     "tests/test_skip_append.py",
