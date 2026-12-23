@@ -1,0 +1,52 @@
+{
+  "author_family": "anthropic",
+  "branch": "feat/factory-violation-ledger",
+  "completes": "20261223T035032Z-feat-factory-violation-ledger-r2-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 2,
+    "sol_only": 1
+  },
+  "critic_sha256": "18452280c4c0805a708996f2079ca39cb19cda773af44facdfd45c8aaecd6dba",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "Pytest collects `tests/test_.py` containing `def test_V001(): pass`, but the ledger rejects the path",
+        "file": "scripts/factory/violations_ledger.py",
+        "fix": "let `*` match zero characters, as it does in pytest's filename glob.",
+        "id": "S5",
+        "line": 65,
+        "repro": "",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "Comment stripping can erase a real heading",
+      "evidence": "_without_comments blanks markdown-it html_block comment tokens, so fenced markers stay text; test_html_comments_hide_headings_as_commonmark_reads_them",
+      "file": "scripts/factory/violations_ledger.py",
+      "fix": "recognize comments in Markdown context so literal markers in code fences stay inert.",
+      "id": "S4",
+      "line": 219,
+      "outcome": "fixed",
+      "repro": "put `<!--` and `-->` in separate fenced code blocks with `## Gate` between them. CommonMark recognizes `#gate`, but the ledger rejects it",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "9cf5714303e41d6b0ac598b08f73b20662e8c28e",
+  "key": "feat/factory-violation-ledger",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-23T03:53:16Z",
+  "verdict": "CHANGES"
+}
