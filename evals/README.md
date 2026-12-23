@@ -102,9 +102,9 @@ An older run can show an unknown cost until its report supplies the billing
 basis. A resume that mixes billing units also shows unknown cost.
 
 The watcher prints the final summary and `REPORT.md` path when the report
-is available. It returns the runner's recorded failure code if the run
-fails. Press Ctrl+C to detach the watcher while the eval keeps running, or
-to leave a watch if the runner was killed before it recorded an exit code.
+is available and returns the runner's recorded exit code. Press Ctrl+C to
+detach while the eval keeps running. Use Ctrl+C if the producer exits during
+configuration or gets killed before it records an exit code.
 
 ## Cross-references
 

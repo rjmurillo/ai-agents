@@ -97,7 +97,7 @@ class RunSeedMismatchError(Exception):
 # Public to make the format obvious at the call site and to give tests a
 # stable name to reference.
 RUNS_FILENAME = "runs.jsonl"
-SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS = {1, _eval_agent_types.RUN_RECORD_SCHEMA_VERSION}
+SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS = (1, _eval_agent_types.RUN_RECORD_SCHEMA_VERSION)
 _REQUIRED_RUN_RECORD_FIELDS = (
     "fixture_id",
     "variant",
@@ -707,7 +707,11 @@ def _artifact_basis(metadata: WatchMetadata | None) -> str | None:
 
 
 def _saved_cost_basis(state_path: Path, report_path: Path) -> str | None:
-    metadata = _read_object(state_path) or _read_object(report_path.with_name("report.json"))
+    try:
+        metadata = _read_object(state_path) or _read_object(report_path.with_name("report.json"))
+    except (OSError, WatchArtifactError):
+        # A missing or damaged billing receipt must not invalidate saved grades.
+        return None
     return _artifact_basis(metadata)
 
 

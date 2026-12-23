@@ -1762,10 +1762,10 @@ class TestWatchEval:
     def test_corrupt_record_reports_the_location(self):
         run_dir = self.run_dir
         writer = RunPersistence(run_dir)
-        writer.jsonl_path.write_text("{}\n", encoding="utf-8")
-
-        _expect(_watch_replay(), expected=cli_mod.EXIT_CONFIG)
-        _expect(f"{writer.jsonl_path}: line 1" in self.capsys.readouterr().err, expected=True)
+        for row in ({}, {"schemaVersion": []}):
+            writer.jsonl_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+            _expect(_watch_replay(), expected=cli_mod.EXIT_CONFIG)
+            _expect(f"{writer.jsonl_path}: line 1" in self.capsys.readouterr().err, expected=True)
 
     def test_failed_producer_ends_watch_without_report(self):
         run_dir, report = self.run_dir, self.report
