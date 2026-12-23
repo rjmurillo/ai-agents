@@ -105,9 +105,9 @@ def test_main_runs_on_this_checkout_and_writes_rows(
 
 
 def test_load_modules_returns_private_copies_and_restores_sys_modules() -> None:
-    sentinel = object()
+    sentinel = ModuleType("triage_skill_request")
     original = sys.modules.get("triage_skill_request")
-    sys.modules["triage_skill_request"] = sentinel  # type: ignore[assignment]
+    sys.modules["triage_skill_request"] = sentinel
     try:
         _, triage = triage_eval.load_modules(triage_eval.REPO_ROOT)
         assert triage is not sentinel
