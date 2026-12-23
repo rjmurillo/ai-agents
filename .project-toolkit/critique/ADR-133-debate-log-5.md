@@ -15,7 +15,7 @@
 
 Debate 4 closed by consensus on 2026-12-23 UTC. Its log says that three edits followed the votes of round 2, and that the seats did not reread those edits or the log. The protocol says that any later edit to the record starts a new debate in a new log. This is that debate.
 
-A review of the branch at `0ff999d171` (2026-12-23 UTC) then counted four more points, and this debate reads the fixes for them with the three edits:
+This debate reads those three edits. It also reads the fixes for four more points that a review of the branch at `0ff999d171` (2026-12-23 UTC) then counted:
 
 - The amendment of 2026-12-21 names `.project-toolkit/metrics/gate-latency-w8-results.md` as the source for set 7, and commit `53357c2ca1` (2026-12-23 UTC) removed the text on set 7 from that file. The file now says again that set 7 is void, which commit did it, and where the records of set 7 are.
 - Debate log 4 says of the ledger: "It now names two." Two is the count of older rows that the ledger named then. On 2026-12-23 at `0ff999d171`, 7 older rows return a new result, and an eighth did until the sentence on set 7 came back. The ledger section now holds the rerun of all rows and a table of the 7. Log 4 is closed and is not edited.
@@ -103,10 +103,11 @@ Each seat found every change of round 2 applied as this log says, and each reaso
 
 ### Changes after the votes
 
-Two sentences of this log, and no other text:
+Three sentences of this log, and no other text:
 
 - The Scope said that the record changed only inside round 1 (architect P1-1). Round 2 changed it too. The sentence now names rounds 1 and 2.
 - The round 2 list said "Three sentences" before four items (architect P2-1). It now says four.
+- The Scope named the three edits of debate 4 just before its list of four points. The documentation accuracy check of the repository read that as a count of the list and failed at `df1b858fdb` (2026-12-23 UTC). The count of the four points now stands before the list. No seat read this change.
 
 The record, the ledger and the metrics files are as the seats of round 3 read them.
 
