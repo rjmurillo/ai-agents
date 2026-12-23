@@ -7,8 +7,12 @@
 #
 # Closure rule: a fix that lives only in prose does not close a violation.
 # An entry can move to `closed` only when `enforcement` names at least one
-# executable check in this repository (a test, a script, a workflow, or a
-# hook). Record the merged PR in `closed_by` and link a run or receipt in
+# pytest module under `tests/` that pytest collects (CI runs those on every
+# PR; pytest skips a module under a `build`, `dist`, or dot directory),
+# other than the ledger's own tests. Each module defines a test and names the
+# violation ID in code, not in a comment or a docstring. A hook, workflow, or
+# script closes a violation through the test that covers it. Record the
+# merged PR of this repository in `closed_by` and link a run or receipt in
 # `closure_evidence.run` that shows the `verification` criteria were met. Use
 # a GitHub Actions run or a GitHub comment with the command and result. Record
 # the verified PR head in `closure_evidence.head_sha` and its passing result
@@ -17,6 +21,9 @@
 # ledger head and confirm that the named check exercises the failure. Verify
 # that the PR merged the recorded head and the receipt shows the check passed
 # on that head. Reassess the closure if another occurrence appears after review.
+#
+# Entries are never deleted. Ids run from V001 with no gap, and the ledger
+# test pins how many entries exist.
 #
 # On recurrence, append the new occurrence, set `status` to `open`, and remove
 # `closed_by` and `closure_evidence` from the reopened entry. Git keeps the

@@ -69,17 +69,18 @@ hard-block proof, and quota outage handling.
 ## Violation ledger
 
 [`violations.yaml`](violations.yaml) records the factory's repeated failures:
-each broken rule, every dated occurrence with its evidence, the prose fix, and
-the executable checks that enforce it. June ordered it on 2026-12-20.
+each broken rule, every dated occurrence with its evidence, the structural
+fix, and the tests that enforce it. June ordered it on 2026-12-20.
 
 - A fix that lives only in prose does not close a violation. An entry closes
   only when `enforcement` names a pytest module under `tests/` that pytest
-  collects, other than the ledger's own test, that defines a test and names
-  the violation ID in code, and `closed_by` names the PR of this repository
-  that added it. A hook, workflow, or script counts through the test that
-  covers it. Entries are never deleted.
+  collects, other than the ledger's own tests, that defines a test and names
+  the violation ID in code, not in a comment or a docstring. `closed_by`
+  names the merged PR of this repository, and `closure_evidence` names the
+  passing run on its head. A hook, workflow, or script counts through the
+  test that covers it. Entries are never deleted.
 - `uv run python -m scripts.factory.violations_ledger` checks the ledger, and
   `tests/factory/test_violations_ledger.py` runs that check in CI.
 - A factory thread that sees a recorded violation happen again appends the
-  occurrence by PR, moves `closed_by` into that occurrence's `refs`, and sets
-  the entry back to `open`.
+  occurrence by PR, removes `closed_by` and `closure_evidence`, and sets the
+  entry back to `open`.
