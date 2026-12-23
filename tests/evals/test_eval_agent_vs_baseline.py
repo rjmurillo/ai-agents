@@ -1824,6 +1824,20 @@ class TestWatchEval:
             _expect(str(report) in captured.out, expected=True)
             _expect("report.json" in captured.err, expected=True)
 
+    @pytest.mark.parametrize("recommendation", ["halt-due-to-flakiness", "form-factor-invalid"])
+    def test_legacy_failure_report_preserves_exit_code(self, recommendation):
+        RunPersistence(self.run_dir).write_record(_make_record())
+        _finish_watch_replay(self.report)
+        self.report.with_name("report.json").write_text(
+            json.dumps({"recommendation": recommendation, "cost_basis": "usd"}), encoding="utf-8"
+        )
+
+        _expect(_watch_replay(), expected=cli_mod.EXIT_LOGIC)
+        captured = self.capsys.readouterr()
+        _expect(str(self.report) in captured.out, expected=True)
+        _expect("$0.000330 USD" in captured.out, expected=True)
+        _expect("Eval run exited with code 1." in captured.err, expected=True)
+
     def test_corrupt_record_reports_the_location(self):
         run_dir = self.run_dir
         writer = RunPersistence(run_dir)

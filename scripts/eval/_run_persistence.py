@@ -750,9 +750,9 @@ def _artifact_basis(metadata: WatchMetadata | None) -> str | None:
             return None
 
 
-def _legacy_report_basis(report_path: Path) -> str | None:
+def _legacy_report_metadata(report_path: Path) -> WatchMetadata | None:
     try:
-        return _artifact_basis(_read_object(report_path.with_name("report.json")))
+        return _read_object(report_path.with_name("report.json"))
     except (OSError, WatchArtifactError) as exc:
         print(f"warning: {terminal_text(exc)}", file=sys.stderr)
         return None
@@ -765,7 +765,7 @@ def _saved_cost_basis(state_path: Path, report_path: Path) -> str | None:
         # A missing or damaged billing receipt must not invalidate saved grades.
         return None
     if state is None:
-        return _legacy_report_basis(report_path)
+        return _artifact_basis(_legacy_report_metadata(report_path))
     return _artifact_basis(state)
 
 
@@ -780,11 +780,22 @@ def _terminal_status(state: WatchMetadata, path: Path) -> tuple[bool, int | None
     raise WatchArtifactError(path, "invalid run status")
 
 
+def _legacy_status(report_path: Path) -> tuple[bool, int | None, str | None]:
+    if _watch_artifact_info(report_path) is None:
+        return False, None, None
+    metadata = _legacy_report_metadata(report_path)
+    exit_code = 0
+    match metadata:
+        case {"recommendation": "halt-due-to-flakiness" | "form-factor-invalid"}:
+            exit_code = 1
+    return True, exit_code, _artifact_basis(metadata)
+
+
 def watch_run(records_path: Path, state_path: Path, report_path: Path) -> int:
     """Refresh when the atomic JSONL snapshot changes, including on resume.
 
     Returns:
-        The recorded runner exit code, or zero for a legacy completed run.
+        The recorded runner exit code, inferred from the report for legacy runs.
 
     """
     previous = None
@@ -792,9 +803,7 @@ def watch_run(records_path: Path, state_path: Path, report_path: Path) -> int:
         state = _read_object(state_path)
         if state is None:
             # Legacy runs use the final Markdown file as the completion signal.
-            report_written = _watch_artifact_info(report_path) is not None
-            exit_code = 0 if report_written else None
-            basis = _legacy_report_basis(report_path) if report_written else None
+            report_written, exit_code, basis = _legacy_status(report_path)
         else:
             report_written, exit_code = _terminal_status(state, state_path)
             basis = _artifact_basis(state)
