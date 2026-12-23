@@ -16,6 +16,7 @@ TARGET_BY_CLASS = {
 # A hub error cluster is a provider or runner problem, not a routing choice.
 HUB_ERROR_PREFIX = "hub:error:"
 HUB_ERROR_TARGET = "environment and runner config"
+SETTLEMENT_PREFIX = "settlement-review:"
 
 
 def fix_target(key: str, friction_class: str) -> str:
@@ -31,4 +32,6 @@ def fix_target(key: str, friction_class: str) -> str:
     """
     if key.startswith(HUB_ERROR_PREFIX):
         return HUB_ERROR_TARGET
+    if key.startswith(SETTLEMENT_PREFIX):
+        return "factory definition"
     return TARGET_BY_CLASS[friction_class]

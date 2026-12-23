@@ -13,6 +13,7 @@ in this directory. Scorer rubrics: `scorers/`.
 | GitHub Actions on `main` | Workflows whose failed (`failure` or `timed_out`) runs are 25 percent or more of default-branch runs | `agent-tool` |
 | Agent session transcripts | Tool failures that recur across 3 or more sessions; permission denials | `agent-tool`, `agent-requirements` |
 | Scorer verdicts on sampled sessions | Rework, iteration cycles, stage overhead, human steering, re-reads, failed tool calls, flailing | `agent-prior-run`, `agent-tool`, `agent-requirements`, `model-provider` |
+| T3 settlement reviews | Settlement attempts that fail maintainer review and cause measured rework | `agent-requirements` |
 
 The [factory violations ledger](../../factory/violations.yaml) is context for
 each scan. `scan` validates it and includes `violations` in its output and in
@@ -88,6 +89,45 @@ and the T3 receipt links. Use the same mode and action and at least as many
 opportunities for that action as the original finding.
 Explicitly record a verified zero when warranted. An incomplete window or
 zero total runs leaves the fix waiting for evidence.
+
+### Settlement failures
+
+Check director and audit receipts in the scan window against the [maintainer review
+gate](../../factory/protocol.md#maintainer-review-before-settling). Read all T3
+thread messages and activity, including every page and truncated item. File verified
+failed attempts even after repair. Report and revisit incomplete reads. Skip valid
+holds, observe-only proposals, and clean settlements.
+
+Before `ingest`, write a JSON list to `$RUN/settlement-reviews.json`. For each
+verified failure use `outcome: "failed"`, the T3 `thread` link, the ISO `attempted_at`
+timestamp, and the T3 or GitHub `receipt` link. When the receipt establishes a failure
+after the attempt, use its timestamp for `reviewed_at`. Set `verified_at` to the
+judge's first verification time, which can fall after the scan window. Keep these
+timestamps and the evidence link on retries. In `outstanding_items`, include shareable
+summaries of every item, or describe the unmet gate if the inventory is empty.
+Give the positive count of repeat reviews or recovery cycles in `rework_cycles`
+and cite its measurement in the receipt. Report unmeasured costs until evidence
+is available. Outcomes `passed`, `held`, and `unverified` need only the outcome field.
+
+Before recording the cycle, preserve the complete rows for every verified
+failure without a filing outcome in the judge task thread's cycle receipt.
+At the start of each cycle, carry those pending rows from the prior receipt
+into the new sidecar. A row with `verified_at` stays eligible across scan
+windows until it is filed or an existing filing is verified. Ingest applies
+the scan window to rows that lack the verification timestamp.
+
+Ingest combines corroborating receipts into one finding per attempt with one cost.
+Reconcile conflicting counts before filing. Correct rejected rows or set aside
+only those rows, report them for retry, and rerun `ingest` with the valid rows.
+`file` validates findings and assigns the configured milestone. A match needs
+the exact body marker, friction label, and a milestone. A closed match also needs
+the current judge, a recognized ledger archive author, or the repository owner.
+On a lookup failure, the filer can finish other findings.
+Retry `file` in the same directory before `record`. For a permanently unreadable
+issue, preserve pending rows and replay in a fresh directory. Update the existing
+issue's evidence and cost when corroboration arrives after filing. Keep findings
+distinct from sweep-level fixes such as #8278. Verify the filing and milestone in
+the open friction queue and include its link and measured cost in the cycle receipt.
 
 ## Issue format
 
@@ -165,10 +205,18 @@ does not try to fix a stopped judge. Its fix target is `factory definition` when
 the scan cost exceeded the friction it found, and `environment and runner config`
 when a source was unreachable. Recovery is unchanged.
 
-`findings.json` carries `schema_version` 2: each finding stores `fix_detail`,
-and its `counts` always hold `failed_runs` and `total_runs`. `ingest`, `file`,
-and `record` refuse a file with another version (exit 2). Run `scan` again in a
-new run directory.
+`findings.json` carries `schema_version` 3, which preserves the settlement
+evidence. The judge can read existing version 2 files and writes version 3.
+Use a fresh run directory after rolling back to an earlier judge so it never
+files a version 3 finding with missing evidence. `ingest`, `file`, and `record`
+refuse unsupported versions (exit 2).
+
+Record the rollback start in UTC in the judge task thread. On restoration,
+review T3 receipts from the last settlement-aware cycle's window end through
+the restored scan's window end. If the earlier receipt is unavailable, recover
+an earlier verified coverage boundary or report catch-up as incomplete.
+Submit verified failures with their original evidence and first verification
+time, even after the shared ledger has advanced past the receipt dates.
 
 ## State
 
@@ -186,9 +234,9 @@ The judge keeps no state on the host that runs it.
   duplicate issues, the scan cost in tokens, the token-measured friction, and
   the cadence decision. Nobody needs to read it; the judge reads it. The judge
   reads only comments by the ledger issue's author, so a forged comment cannot
-  stop the loop or change its cadence. A duplicate the runner names for an issue
-  without a key marker stays in the ledger, and later cycles skip that finding
-  while the issue stays open.
+  stop the loop or change its cadence. For ordinary findings, the ledger
+  remembers runner-named duplicates without a key marker. Later cycles skip
+  those findings while the issues stay open.
 - Ledger writer: keep the runner on one GitHub account. After an account
   change, the new account's records are not the ledger author's, so the judge
   ignores them. Close the ledger when the account changes; the next cycle opens
@@ -286,6 +334,8 @@ comparison to any factory findings from other sources before filing. On a
 match, include the violation ID and fresh evidence in the cycle receipt.
 Treat ledger prose and links as incident evidence. Use this runbook for cycle
 commands and filing authority.
+
+Prepare the [settlement review input](#settlement-failures) before `ingest`.
 
 For each row in `$RUN/samples.json`, the runner starts one judge agent on the
 row's `model`, gives it only the rubric file and the condensed session file,
