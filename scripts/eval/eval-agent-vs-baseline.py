@@ -9,9 +9,6 @@ DESIGN-004 §5. Pipeline:
         (dry-run path: print plan, exit)
     or
         (live path: AnthropicAPIAdapter + _scoring_engine.ScoringEngine + RunPersistence)
-    or
-        (pilot path, `--pilot N`: first N fixtures live, graded responses
-         printed to stdout, no RunPersistence and no report; issue #8324)
 
 T4-1 shipped scaffolding (validator, plan runner, scoring engine).
 T4-2 wires the live run loop with retry, idempotency, and `--resume`.
@@ -1328,6 +1325,22 @@ def _run_live_with_metadata_exit(
         return EXIT_EXTERNAL
 
 
+def _resolve_pilot_args(args: argparse.Namespace) -> bool:
+    """Refuse record flags under --pilot and fill the --n-runs default.
+
+    Returns False when the combination is refused.
+    """
+    if args.pilot is not None and (args.resume or args.run_id):
+        print(
+            "error: --pilot writes no run record, so --resume and --run-id do not apply",
+            file=sys.stderr,
+        )
+        return False
+    if args.n_runs is None:
+        args.n_runs = DEFAULT_N_RUNS if args.pilot is None else PILOT_DEFAULT_N_RUNS
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _build_arg_parser()
     args = parser.parse_args(argv)
@@ -1341,14 +1354,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
 
-    if args.pilot is not None and (args.resume or args.run_id):
-        print(
-            "error: --pilot writes no run record, so --resume and --run-id do not apply",
-            file=sys.stderr,
-        )
+    if not _resolve_pilot_args(args):
         return EXIT_CONFIG
-    if args.n_runs is None:
-        args.n_runs = DEFAULT_N_RUNS if args.pilot is None else PILOT_DEFAULT_N_RUNS
 
     try:
         paths = _load_fixture_paths(args.fixtures)

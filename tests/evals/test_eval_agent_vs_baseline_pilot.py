@@ -48,7 +48,7 @@ def _fixture(fixture_id: str) -> dict:
     }
 
 
-def _success(text: str) -> APICallResult:
+def _success(text: str):
     return APICallResult(
         outcome="success",
         raw_response=text,
@@ -60,7 +60,7 @@ def _success(text: str) -> APICallResult:
     )
 
 
-def _error(category: str) -> APICallResult:
+def _error(category: str):
     return APICallResult(
         outcome="error",
         raw_response=None,
