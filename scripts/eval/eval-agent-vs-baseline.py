@@ -9,6 +9,9 @@ DESIGN-004 §5. Pipeline:
         (dry-run path: print plan, exit)
     or
         (live path: AnthropicAPIAdapter + _scoring_engine.ScoringEngine + RunPersistence)
+    or
+        (pilot path, `--pilot N`: first N fixtures live, graded responses
+         printed to stdout, no RunPersistence and no report; issue #8324)
 
 T4-1 shipped scaffolding (validator, plan runner, scoring engine).
 T4-2 wires the live run loop with retry, idempotency, and `--resume`.
@@ -136,6 +139,14 @@ MAX_ERROR_RATE = 0.10
 RUNS_DIR_TEMPLATE = "evals/{agent}-spike/runs/{run_id}"
 REPORTS_DIR_TEMPLATE = "evals/{agent}-spike/reports"
 
+# Issue #8324: a pilot runs the first N fixtures live so the operator can
+# read real answers before a paid run of record. A pilot never opens
+# RunPersistence and never writes a report, so it never counts toward the
+# corpus results. One run per (fixture, variant) unless --n-runs is given.
+PILOT_MIN_FIXTURES = 1
+PILOT_MAX_FIXTURES = 4
+PILOT_DEFAULT_N_RUNS = 1
+
 # CWE-22 mitigation: `--agent`, `--run-id`, and `--resume` all flow into
 # filesystem path templates above (templates/agents/<agent>.shared.md,
 # evals/<agent>-spike/runs/<run_id>/...). An attacker-controlled value
@@ -174,6 +185,18 @@ def _run_id_arg(value: str) -> str:
     if not _RUN_ID_RE.match(value):
         raise argparse.ArgumentTypeError(f"run id must match {_RUN_ID_RE.pattern} (got {value!r})")
     return value
+
+
+def _pilot_count_arg(value: str) -> int:
+    try:
+        count = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"--pilot must be an integer, got {value!r}") from exc
+    if not PILOT_MIN_FIXTURES <= count <= PILOT_MAX_FIXTURES:
+        raise argparse.ArgumentTypeError(
+            f"--pilot must be from {PILOT_MIN_FIXTURES} to {PILOT_MAX_FIXTURES}, got {count}"
+        )
+    return count
 
 
 def _skill_path_arg(value: str) -> str:
@@ -509,8 +532,23 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--n-runs",
         type=int,
-        default=DEFAULT_N_RUNS,
-        help=f"runs per (fixture, variant) (default: {DEFAULT_N_RUNS})",
+        default=None,
+        help=(
+            f"runs per (fixture, variant) (default: {DEFAULT_N_RUNS}; "
+            f"{PILOT_DEFAULT_N_RUNS} with --pilot)"
+        ),
+    )
+    parser.add_argument(
+        "--pilot",
+        type=_pilot_count_arg,
+        default=None,
+        metavar="N",
+        help=(
+            f"run the first N fixtures ({PILOT_MIN_FIXTURES} to {PILOT_MAX_FIXTURES}, "
+            "sorted by file name) live and print each response with its grade. "
+            "Writes nothing under runs/ or reports/; the pilot never enters the "
+            "record. Refused with --resume and --run-id"
+        ),
     )
     parser.add_argument(
         "--model",
@@ -1171,6 +1209,96 @@ def _generate_report(
     return EXIT_OK
 
 
+def _format_assertion_grade(result: AssertionResult) -> str:
+    status = "PASS" if result.passed else "FAIL"
+    if result.kind is AssertionKind.VERDICT:
+        target = f"expected={result.expected_value}"
+    else:
+        target = f"pattern={result.pattern}"
+    return f"  {status} {result.kind.value} {target} extracted={result.extracted!r}"
+
+
+def _print_pilot_record(record: RunRecord) -> None:
+    head = (
+        f"pilot fixture={record.fixture_id} variant={record.variant} "
+        f"run={record.run_index} outcome={record.outcome}"
+    )
+    if record.outcome != "success":
+        print(f"{head} error={record.error_category}")
+        return
+    passed = sum(1 for result in record.assertions if result.passed)
+    print(f"{head} grade={passed}/{len(record.assertions)}")
+    for result in record.assertions:
+        print(_format_assertion_grade(result))
+    print("  response:")
+    for line in (record.raw_response or "").splitlines() or [""]:
+        print(f"    {line}")
+
+
+def _run_pilot(
+    *,
+    args: argparse.Namespace,
+    fixtures: list[Fixture],
+    fixture_paths: list[Path],
+    plan: ExecutionPlan,
+) -> int:
+    """Issue #8324: run the plan live, print each graded response, write nothing.
+
+    No RunPersistence and no report: the pilot never enters the corpus record.
+    """
+    try:
+        agent_prompt, agent_prompt_ref = _read_agent_prompt(args.agent)
+        skill_prompt, skill_prompt_ref = (
+            _read_skill_prompt(args.agent, args.skill_path)
+            if "skill" in plan.variants
+            else (None, None)
+        )
+    except FileNotFoundError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_CONFIG
+
+    fixture_path_by_id = {f.id: p for f, p in zip(fixtures, fixture_paths, strict=True)}
+    engine = _scoring_engine.build_default_engine()
+    adapter = AnthropicAPIAdapter(seed=args.seed)
+    print(
+        f"pilot: {len(plan.fixtures)} fixture(s), {plan.planned_calls} live call(s), "
+        "not recorded under runs/ or reports/"
+    )
+    calls = errors = passed = graded = 0
+    for fixture in plan.fixtures:
+        for variant in plan.variants:
+            for run_index in range(plan.n_runs):
+                record = _execute_one(
+                    fixture=fixture,
+                    fixture_path=fixture_path_by_id[fixture.id],
+                    variant=variant,
+                    run_index=run_index,
+                    model_id=plan.model_id,
+                    agent_prompt=agent_prompt,
+                    agent_prompt_ref=agent_prompt_ref,
+                    adapter=adapter,
+                    scoring_engine=engine,
+                    seed=args.seed,
+                    skill_prompt=skill_prompt,
+                    skill_prompt_ref=skill_prompt_ref,
+                )
+                if record.error_category == "auth":
+                    print(
+                        json.dumps({"level": "error", "event": "auth_failure", "pilot": True}),
+                        file=sys.stderr,
+                    )
+                    return EXIT_AUTH
+                calls += 1
+                _print_pilot_record(record)
+                if record.outcome != "success":
+                    errors += 1
+                    continue
+                graded += len(record.assertions)
+                passed += sum(1 for result in record.assertions if result.passed)
+    print(f"pilot_summary calls={calls} errors={errors} assertions_passed={passed}/{graded}")
+    return EXIT_EXTERNAL if errors else EXIT_OK
+
+
 def _run_live_with_metadata_exit(
     *,
     args: argparse.Namespace,
@@ -1179,8 +1307,9 @@ def _run_live_with_metadata_exit(
     plan: ExecutionPlan,
 ) -> int:
     """Map typed provenance refusal to a child-visible external failure."""
+    runner = _run_pilot if getattr(args, "pilot", None) else _run_live
     try:
-        return _run_live(
+        return runner(
             args=args,
             fixtures=fixtures,
             fixture_paths=fixture_paths,
@@ -1212,6 +1341,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
 
+    if args.pilot is not None and (args.resume or args.run_id):
+        print(
+            "error: --pilot writes no run record, so --resume and --run-id do not apply",
+            file=sys.stderr,
+        )
+        return EXIT_CONFIG
+    if args.n_runs is None:
+        args.n_runs = DEFAULT_N_RUNS if args.pilot is None else PILOT_DEFAULT_N_RUNS
+
     try:
         paths = _load_fixture_paths(args.fixtures)
     except FileNotFoundError as exc:
@@ -1223,6 +1361,10 @@ def main(argv: list[str] | None = None) -> int:
     except (FixtureValidationError, SchemaVersionError) as exc:
         print(f"fixture validation failed: {exc}", file=sys.stderr)
         return EXIT_CONFIG
+    if args.pilot is not None:
+        # Validate the whole corpus, then pilot the first N in sorted order.
+        paths = paths[: args.pilot]
+        fixtures = fixtures[: args.pilot]
 
     # --skill-path implies --include-skill: supplying a path is an explicit
     # opt-in to the third variant.
