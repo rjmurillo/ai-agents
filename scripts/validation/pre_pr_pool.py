@@ -110,26 +110,26 @@ class GatePool:
         if self._closed:
             return
         self._closed = True
+        # The manager thread of an executor that is broken, or was asked to
+        # shut down, can hold the executor's lock until every worker ends, and
+        # ``terminate_workers`` waits for that lock. So the pool's directory
+        # goes first: it needs no lock, and each worker's watch thread then
+        # ends its process (``pre_pr_pool_stop.watch_caller``).
         if abort or self._deadline.expired:
+            shutil.rmtree(self._directory, ignore_errors=True)
             self._executor.terminate_workers()
             return
         settled = all(future.done() for future in self._futures)
         done: Future[None] = Future()
-
         try:
             threading.Thread(
                 target=self._drain, args=(done,), name="pre-pr-drain", daemon=True
             ).start()
         except (RuntimeError, OSError) as error:
             logger.debug("Cannot start the shutdown thread", exc_info=True)
-            self._executor.terminate_workers()
+            self._executor.terminate_workers()  # Not the directory: a gate may read it yet.
             note(f"--jobs: cannot start shutdown thread ({type(error).__name__}). Stopped workers.")
             return
-        # The drain asked the executor to shut down. Its manager thread can
-        # then hold the executor's lock until every worker ends, and
-        # ``terminate_workers`` waits for that lock. Removing the pool's
-        # directory needs no lock: the watch thread of each worker then ends
-        # its process (``pre_pr_pool_stop.watch_caller``). So remove it first.
         began = time.monotonic()
         try:
             self._deadline.read(done, "worker shutdown")
