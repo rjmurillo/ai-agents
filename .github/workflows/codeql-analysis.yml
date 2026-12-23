@@ -228,7 +228,7 @@ jobs:
           )
 
       - name: Publish Analysis Report (skipped)
-        uses: dorny/test-reporter@c9a691337b7c0053f69eec18fb1e79155dc2bd6c # v3
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3
         if: always()
         with:
           name: CodeQL Analysis Report
