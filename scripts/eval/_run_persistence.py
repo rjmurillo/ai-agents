@@ -669,8 +669,7 @@ def _write_watch_state(
         {"cost_basis": basis, "exit_code": exit_code, "report_written": report_written}
     )
     if os.name == "nt":
-        with _copilot_windows_files.pin_windows_directories(path.parent):
-            _report_writer.write_atomic(path, contents)
+        _copilot_windows_files.replace_windows_status(path, contents)
         return
 
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
