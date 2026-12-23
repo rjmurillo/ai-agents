@@ -90,7 +90,8 @@ def test_the_callers_work_before_the_pool_counts_against_the_pool_deadline(
     inline.assert_not_called()
 
 
-@pytest.mark.parametrize("refuse", [False, True])
+# The refused submit arms the startup alarm first, and Windows has no SIGALRM.
+@pytest.mark.parametrize("refuse", [False, pytest.param(True, marks=_POSIX)])
 def test_drain_thread_failure_stops_workers_and_preserves_refusal_fallback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, refuse: bool
 ) -> None:
