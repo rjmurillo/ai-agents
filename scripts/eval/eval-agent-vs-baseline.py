@@ -1212,21 +1212,37 @@ def _format_assertion_grade(result: AssertionResult) -> str:
     return f"  {status} {result.kind.value} {target} extracted={result.extracted!r}"
 
 
+def _emit_pilot_line(line: str) -> None:
+    """Print one line of provider-derived text so it cannot steer or crash stdout.
+
+    Control characters (an ANSI escape, a carriage return) are shown as
+    escapes instead of reaching the terminal. Characters the stdout encoding
+    cannot hold (CP932 on a redirected Windows stream) become backslash
+    escapes instead of raising UnicodeEncodeError mid-pilot.
+    """
+    visible = "".join(
+        char if char.isprintable() or char == "\t" else char.encode("unicode_escape").decode()
+        for char in line
+    )
+    encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+    print(visible.encode(encoding, "backslashreplace").decode(encoding))
+
+
 def _print_pilot_record(record: RunRecord) -> None:
     head = (
         f"pilot fixture={record.fixture_id} variant={record.variant} "
         f"run={record.run_index} outcome={record.outcome}"
     )
     if record.outcome != "success":
-        print(f"{head} error={record.error_category}")
+        _emit_pilot_line(f"{head} error={record.error_category}")
         return
     passed = sum(1 for result in record.assertions if result.passed)
-    print(f"{head} grade={passed}/{len(record.assertions)}")
+    _emit_pilot_line(f"{head} grade={passed}/{len(record.assertions)}")
     for result in record.assertions:
-        print(_format_assertion_grade(result))
-    print("  response:")
+        _emit_pilot_line(_format_assertion_grade(result))
+    _emit_pilot_line("  response:")
     for line in (record.raw_response or "").splitlines() or [""]:
-        print(f"    {line}")
+        _emit_pilot_line(f"    {line}")
 
 
 def _run_pilot(

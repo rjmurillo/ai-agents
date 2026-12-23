@@ -6,6 +6,7 @@ grade, and writes nothing under the corpus's `runs/` or `reports/` folders.
 
 from __future__ import annotations
 
+import io
 import json
 import sys
 import types
@@ -314,3 +315,34 @@ def test_pilot_maps_malformed_provider_metadata_to_external(repo, monkeypatch):
 
     expect_equal(rc, cli_mod.EXIT_EXTERNAL)
     expect_equal(len(adapter.calls), 1)
+
+
+def test_pilot_escapes_control_characters_in_responses(repo, monkeypatch, capsys):
+    _, fixtures_dir = repo
+    reply = "IDENTIFY. traversal\x1b[2J\x1b]0;owned\x07 tail\rhidden"
+    _install(monkeypatch, _RecordingAdapter(lambda _: _success(reply)))
+
+    rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "1"))
+
+    out = capsys.readouterr().out
+    expect_equal(rc, cli_mod.EXIT_OK)
+    expect("\x1b" not in out and "\x07" not in out, "a control character reached stdout")
+    _expect_lines(out, "traversal\\x1b[2J\\x1b]0;owned\\x07 tail", "    hidden")
+
+
+def test_pilot_survives_a_stdout_encoding_without_the_reply_characters(repo, monkeypatch):
+    _, fixtures_dir = repo
+    reply = "IDENTIFY. traversal \u2014 caf\u00e9 \U0001f512"
+    adapter = _RecordingAdapter(lambda _: _success(reply))
+    _install(monkeypatch, adapter)
+    raw = io.BytesIO()
+    stream = io.TextIOWrapper(raw, encoding="cp932", newline="\n")
+    monkeypatch.setattr(sys, "stdout", stream)
+
+    rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "2"))
+
+    stream.flush()
+    out = raw.getvalue().decode("cp932")
+    expect_equal(rc, cli_mod.EXIT_OK)
+    expect_equal(len(adapter.calls), 4)
+    _expect_lines(out, "\\U0001f512", "pilot_summary calls=4 errors=0")
