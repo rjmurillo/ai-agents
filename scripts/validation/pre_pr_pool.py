@@ -246,9 +246,9 @@ def open_gate_pool(
     its arguments; every worker calls the function once before its first gate.
     The time it takes counts against the pool deadline.
 
-    On a normal exit the workers end after the gates they are running. When
-    the block raises, work not yet started is cancelled and the workers get
-    SIGTERM, so the raise does not wait for gates nobody will read.
+    On a normal exit the workers end after the gates they are running. When the block raises, the
+    workers get SIGTERM and work not yet started is cancelled, or ends broken with the pool if the
+    executor had queued it for a worker, so the raise does not wait for gates nobody will read.
 
     Yields:
         An active pool or None when this run must stay serial.
