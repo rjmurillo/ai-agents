@@ -1,7 +1,7 @@
 ---
 id: ADR-133
 status: accepted
-date: 2026-12-21
+date: 2026-12-23
 decision-makers: []
 supersedes: []
 superseded-by: null
@@ -24,7 +24,10 @@ and each dissent.
 The record was accepted on 2026-12-20 and amended on 2026-12-21. The amendment
 adds the history of the void timing sets and two runs with the CPUs limited,
 and changes no Decision item. Its review is in
-`.project-toolkit/critique/ADR-133-debate-log-2.md`.
+`.project-toolkit/critique/ADR-133-debate-log-2.md`. Two passages of the
+amendment and the first Negative line were corrected on 2026-12-23 after a
+review of the change; the review of that correction is in
+`.project-toolkit/critique/ADR-133-debate-log-3.md`.
 
 ## Context
 
@@ -291,7 +294,14 @@ The changes after sets 1 and 3 to 7 fixed defects in the pool or in the runner
 that reads it, and the change after set 2 followed two count checks that
 failed. All 7 sets ran while the pool was still changing, and a later change
 under `scripts/validation/` made each one void. That shows the cost of change
-while the code was built. It gives no rate for the settled code.
+while the code was built. It gives no rate for later code, and this record
+does not show that the code is settled. At `28c13069fa` (2026-12-23 UTC), 14
+commits of type `fix` on the first-parent line of the branch changed
+`scripts/validation/` after `35c6cb33ce` (2026-12-18). The tracked tree holds
+no timing set after set 7, so none of them made a set void. Three of them,
+`744d98be12` (2026-12-20 UTC), `84762e298d` (2026-12-21 UTC) and `28c13069fa`
+(2026-12-23 UTC), each changed a pool module and name a review round of the
+change in the commit message.
 
 The two rows of the Context table describe `bd57d1fac5` and `aed1e67cad`, not
 the head of the branch. `bd57d1fac5` is the commit that set 7 measured, so for
@@ -307,9 +317,11 @@ limited to 4 and to 2 by affinity, took 64.6 s and 108.8 s and exit 0
 (`.project-toolkit/metrics/gate-latency-w8-proofs.md`). Each is one run, and
 each started above 16.0, the start limit of the paired method: at 1-minute
 loads of 33.12 and 24.08. The 3 FAIL rows of each run are advisory.
-They bound the cost of fewer workers against the 210 s deadline of Decision
-item 4. They do not show the memory, the disk, or the CPU speed of a small
-host. With one CPU no pool opens, so no pool deadline applies.
+The run with 2 CPUs started when the run with 4 CPUs ended. Each run is one
+sample of the cost of fewer workers against the 210 s deadline of Decision
+item 4. One sample sets no upper limit on that cost. The two runs do not show
+the memory, the disk, or the CPU speed of a small host. With one CPU no pool
+opens, so no pool deadline applies.
 
 ## Consequences
 
@@ -326,6 +338,8 @@ host. With one CPU no pool opens, so no pool deadline applies.
 ### Negative
 
 - More code to keep correct: process lifetime, signals, and `/proc` reads.
+  The amendment of 2026-12-21 lists the commits that followed each timing set
+  and the count of later fixes.
 - A pooled run fails when its workers pass 210 s, where a serial run would
   go on for as long as Lefthook allows.
 - A gate that runs in the caller after a lost worker has no limit of its own.

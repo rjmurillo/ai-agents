@@ -97,6 +97,14 @@ Commands ran on 2026-12-20 in the working tree on top of head `d7b3cef956` (2026
 | Commits of the branch changed `scripts/validation/` after `aed1e67cad`, counted at `e0c1381dbd` (2026-12-22 UTC) | count | `git log --oneline --first-parent --no-merges aed1e67cad..e0c1381dbd -- scripts/validation \| wc -l` | VERIFIED: 4 |
 | The CPU-limited runs are one run each, started at 1-minute loads of 33.12 and 24.08, each with 3 advisory FAIL rows | count | `python3 -c "import json;d=json.load(open('.project-toolkit/metrics/gate-latency-w8/cpu-limited-84762e298d.json'));print([(r['load_1m_start'],r['counts']['FAIL'],r['advisory_count']) for r in d['runs']])"` | VERIFIED: [(33.12, 3, 3), (24.08, 3, 3)] |
 | No set after set 7 exists at `e0c1381dbd` (2026-12-22 UTC), checked on 2026-12-23 UTC: the one hit in the tracked tree outside `.project-toolkit/critique/` names the file that a later set writes, and no such file is tracked | absence | `git grep -nIiE 'set[ -]?[89]\b' -- . ':!.project-toolkit/critique' \| cut -d: -f1,2; git ls-files '.project-toolkit/metrics/gate-latency-w8/*set8*' \| wc -l` | VERIFIED: .project-toolkit/metrics/gate-latency-w8.md:213 0 |
+| At `28c13069fa`, 14 commits of type `fix` on the first-parent line changed `scripts/validation/` after `35c6cb33ce` | count | `git log --format=%s --first-parent --no-merges 35c6cb33ce..28c13069fa -- scripts/validation \| grep -c '^fix'` | VERIFIED: 14 |
+| `28c13069fa` is dated 2026-12-23 in UTC | quote | `TZ=UTC git log -1 --date=format-local:%Y-%m-%d --format=%cd 28c13069fa` | VERIFIED: 2026-12-23 |
+| `744d98be12`, `84762e298d` and `28c13069fa` each name a review round in the commit message | quote | `for c in 744d98be12 84762e298d 28c13069fa; do git log -1 --format=%b $c \| grep -c 'Review round'; done` | VERIFIED: 1 1 1 |
+| No timing set ran after set 7, checked on 2026-12-23 UTC in the tree of `d9d5863504` (2026-12-23 UTC): the search gives the one hit of the row above and no tracked file of a later set | absence | `git grep -nIiE 'set[ -]?[89]\b' -- . ':!.project-toolkit/critique' \| cut -d: -f1,2; git ls-files '.project-toolkit/metrics/gate-latency-w8/*set8*' \| wc -l` | VERIFIED: .project-toolkit/metrics/gate-latency-w8.md:213 0 |
+| The run with 2 CPUs took 108.8 s and ended 109 s after the run with 4 CPUs ended, and it started at the 1-minute load at which that run ended | count | `python3 -c "import json;r=json.load(open('.project-toolkit/metrics/gate-latency-w8/cpu-limited-84762e298d.json'))['runs'];print(r[0]['ended_utc'],r[1]['ended_utc'],r[1]['wall_seconds'],r[0]['load_1m_end'],r[1]['load_1m_start'])"` | VERIFIED: 2026-12-21T01:30:21Z 2026-12-21T01:32:10Z 108.8 24.08 24.08 |
+| `744d98be12`, `84762e298d` and `28c13069fa` each changed a file named `scripts/validation/pre_pr_pool*` | count | `for c in 744d98be12 84762e298d 28c13069fa; do git show --stat --format= $c -- 'scripts/validation/pre_pr_pool*' \| grep -c pre_pr_pool; done` | VERIFIED: 4 5 1 |
+| `744d98be12`, `84762e298d` and `28c13069fa` are dated 2026-12-20, 2026-12-21 and 2026-12-23 in UTC | quote | `for c in 744d98be12 84762e298d 28c13069fa; do TZ=UTC git log -1 --date=format-local:%Y-%m-%d --format=%cd $c; done` | VERIFIED: 2026-12-20 2026-12-21 2026-12-23 |
+| `35c6cb33ce` is dated 2026-12-18 in UTC | quote | `TZ=UTC git log -1 --date=format-local:%Y-%m-%d --format=%cd 35c6cb33ce` | VERIFIED: 2026-12-18 |
 
 ## Exit gates
 
@@ -110,7 +118,7 @@ Commands ran on 2026-12-20 in the working tree on top of head `d7b3cef956` (2026
 
 ## Amendment of 2026-12-21
 
-The 18 rows from "Set 1 is void" to the end of the table above cover the amendment of 2026-12-21 in the record. The commands of the first 13 ran on 2026-12-21 UTC in the working tree on top of head `859e48912f` (2026-12-21 UTC), those of the next 4 on 2026-12-22 UTC on top of head `e0c1381dbd` (2026-12-22 UTC), after round 1 of the second debate, and that of the last row on 2026-12-23 UTC on top of the same head, after the critic asked for it in the confirmation of round 2. The amendment and this ledger were uncommitted each time. On 2026-12-23 UTC at `e0c1381dbd` (2026-12-22 UTC), 90 of the 91 rows of this ledger gave their recorded result again; the row that holds two commands in one cell does not parse as one command.
+The 18 rows from "Set 1 is void" to the row "No set after set 7 exists" cover the amendment of 2026-12-21 in the record. The commands of the first 13 ran on 2026-12-21 UTC in the working tree on top of head `859e48912f` (2026-12-21 UTC), those of the next 4 on 2026-12-22 UTC on top of head `e0c1381dbd` (2026-12-22 UTC), after round 1 of the second debate, and that of the last row on 2026-12-23 UTC on top of the same head, after the critic asked for it in the confirmation of round 2. The amendment and this ledger were uncommitted each time. On 2026-12-23 UTC at `e0c1381dbd` (2026-12-22 UTC), 90 of the 91 rows of this ledger gave their recorded result again; the row that holds two commands in one cell does not parse as one command.
 
 | Gate | Result |
 |---|---|
@@ -119,3 +127,16 @@ The 18 rows from "Set 1 is void" to the end of the table above cover the amendme
 | Self-consistency | VERIFIED on 2026-12-21: the amendment changes no Decision item, keeps the Negative line on hosts with fewer than 8 CPUs, and its CPU-limited runs meet no re-evaluation trigger |
 | Refuting seat (`analyst`, Haiku) | 5 findings on 2026-12-21, all applied: set 3 fixed the runner and not the pool, the change after set 2 followed two failed count checks, one sentence on the order of review and runs had no tracked source and is removed, the line on small hosts is reworded, and the ADR-132 row no longer says "the same" comment. 5 rows that need git were UNAVAILABLE to the seat, which has no shell |
 | ADR review hand-off | `.project-toolkit/critique/ADR-133-debate-log-2.md`: consensus in round 2 on 2026-12-22, confirmed on the final text on 2026-12-23 |
+
+## Correction of 2026-12-23
+
+The 8 rows from "At `28c13069fa`, 14 commits of type `fix`" to the end of the first table cover the correction of 2026-12-23 in the record. Their commands ran on 2026-12-23 UTC in the working tree on top of head `d9d5863504` (2026-12-23 UTC), with the correction and this ledger uncommitted. On the same day and head, 98 of the 99 rows of this ledger gave their recorded result again; the row that holds two commands in one cell does not parse as one command.
+
+| Gate | Result |
+|---|---|
+| Claims ledger | VERIFIED: the 8 rows, on 2026-12-23 |
+| Documentation accuracy | VERIFIED on 2026-12-23: the correction makes no claim about what code does. It states counts, dates and what three commits changed, and each has a row |
+| Self-consistency | VERIFIED on 2026-12-23: the correction changes no Decision item, and the corrected Negative line agrees with the amendment that it points to |
+| Refuting seat (`analyst`, Haiku) | 2 findings on 2026-12-23, both applied: the draft said each of three commits "fixed pool code after a review round found a defect", which no row checked, and one clause on file reads had no evidence. The seat read the 5 rows that existed then; 3 rows came later: 1 from the seat and 2 from the debate. 3 rows that need git were UNAVAILABLE to the seat, which has no shell, and it checked 1 row in part |
+| ADR review hand-off | `.project-toolkit/critique/ADR-133-debate-log-3.md` |
+
