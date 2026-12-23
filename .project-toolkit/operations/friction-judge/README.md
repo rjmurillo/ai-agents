@@ -209,12 +209,12 @@ Use a fresh run directory after rolling back to an earlier judge so it never
 files a version 3 finding with missing evidence. `ingest`, `file`, and `record`
 refuse unsupported versions (exit 2).
 
-Record a rollback's start UTC timestamp in the judge task thread. When
-restoring settlement filing, review T3 receipts from the last settlement-aware
-cycle's window end through the restored scan's window end. If the earlier
-cycle receipt is unavailable, start at the recorded rollback time. Submit
-newly verified failures with their original evidence and first verification
-time, even when the shared ledger has advanced past the receipt dates.
+Record the rollback start in UTC in the judge task thread. On restoration,
+review T3 receipts from the last settlement-aware cycle's window end through
+the restored scan's window end. If the earlier receipt is unavailable, recover
+an earlier verified coverage boundary or report catch-up as incomplete.
+Submit verified failures with their original evidence and first verification
+time, even after the shared ledger has advanced past the receipt dates.
 
 ## State
 
