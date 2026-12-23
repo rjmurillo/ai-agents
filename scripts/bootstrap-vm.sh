@@ -1,7 +1,21 @@
 #!/usr/bin/env bash
+# golden-principle: ignore script-language (sole exception, scripts/AGENTS.md)
 # Bootstrap Ubuntu VM for ai-agents repository (DROID/Factory.ai)
-# Usage: GITHUB_TOKEN=<pat> ./bootstrap-vm.sh
+# Usage: GITHUB_TOKEN=<pat> ./bootstrap-vm.sh [--repo-only]
+#
+# --repo-only sets up this checkout only, plus a uv that knows the pinned Python.
+# It leaves system packages, python3, ~/.bashrc, and global Git config alone. Run
+# it when a session opened above this checkout: the SessionStart hook does not
+# fire there, and an old uv stops with "No interpreter found for Python <pin>".
 set -euo pipefail
+
+REPO_ONLY=false
+case "$*" in
+    "") ;;
+    # The uv installer edits shell profiles unless told not to.
+    --repo-only) REPO_ONLY=true; export UV_NO_MODIFY_PATH=1 ;;
+    *) echo "usage: bootstrap-vm.sh [--repo-only]" >&2; exit 2 ;;
+esac
 export DEBIAN_FRONTEND=noninteractive
 
 # Anchor to the repository root so relative paths (.python-version, uv.lock,
@@ -22,8 +36,60 @@ install_uv() {
     local installer
     installer="$(mktemp)"
     curl "${CURL_RETRY_OPTS[@]}" -LsSf https://astral.sh/uv/install.sh -o "$installer"
-    sh "$installer"
+    # Pin the target: the installer would follow XDG_BIN_HOME, off our PATH.
+    UV_INSTALL_DIR="$HOME/.local/bin" sh "$installer"
     rm -f "$installer"
+}
+
+# Checkout steps that warned instead of stopping; the last line names them.
+INCOMPLETE=()
+warn_incomplete() {
+    INCOMPLETE+=("$1")
+    echo "WARNING: $2" >&2
+}
+
+report_done() {
+    local IFS=,
+    echo "=== Done${INCOMPLETE:+, INCOMPLETE: ${INCOMPLETE[*]} (see WARNING lines)} ==="
+}
+
+# Seconds per install. Keep three stalls short: the SessionStart hook has 900
+# seconds and saves PATH for later shells only after this script returns. A
+# stalled npm ignores SIGTERM, so the installs below use -k to send SIGKILL.
+GATE_DEPS_TIMEOUT="${GATE_DEPS_TIMEOUT:-60}"
+
+install_gate_deps() {
+    # The locked analyzers. Without them pre_pr.py fails and the Oxlint tests
+    # skip, but other work can go on, so a failure warns.
+    echo "=== Gate Dependencies ==="
+    if [[ -f scripts/ci/anti_slop_rules/uv.lock ]]; then
+        timeout -k 5 "$GATE_DEPS_TIMEOUT" uv sync --frozen --project scripts/ci/anti_slop_rules \
+            || warn_incomplete anti-slop-rules "syncing scripts/ci/anti_slop_rules failed or passed ${GATE_DEPS_TIMEOUT}s; the anti-slop gate will fail"
+    fi
+    local dir
+    for dir in . scripts/ci/anti_slop_ts; do
+        [[ -f "$dir/package-lock.json" ]] || continue
+        # npm ci always rebuilds. Skip a newer install, if npm ls finds the tools.
+        if [[ "$dir/node_modules/.package-lock.json" -nt "$dir/package-lock.json" ]] && npm ls --prefix "$dir" --include=dev &>/dev/null; then
+            echo "$dir/node_modules is current; skipping"
+            continue
+        fi
+        if ! command -v npm &>/dev/null; then
+            warn_incomplete "npm:$dir" "npm not found; pre_pr.py gates that need $dir/node_modules will fail"
+            continue
+        fi
+        timeout -k 5 "$GATE_DEPS_TIMEOUT" npm ci --prefix "$dir" --include=dev --ignore-scripts --no-audit --no-fund \
+            || warn_incomplete "npm:$dir" "npm ci in $dir failed or passed ${GATE_DEPS_TIMEOUT}s; pre_pr.py gates that need its packages will fail"
+    done
+}
+
+warn_if_uv_is_shadowed() {
+    # This script puts ~/.local/bin first; the caller's shell may not.
+    local caller_uv
+    caller_uv="$(PATH="$CALLER_PATH"; hash -r; command -v uv || true)"
+    if [[ "$caller_uv" != "$(command -v uv)" ]]; then
+        warn_incomplete path "your shell resolves uv to '${caller_uv:-nothing}'. Run: export PATH=\"\$HOME/.local/bin:\$PATH\""
+    fi
 }
 
 APT_LOG="$(mktemp)"
@@ -69,47 +135,49 @@ quiet_apt_get() {
     grep -E '^(W|E): ' "$APT_LOG" >&2 || true
 }
 
-echo "=== System Prerequisites ==="
-quiet_apt_get update -qq
-quiet_apt_get install -y -qq curl wget git jq unzip zstd apt-transport-https \
-    ca-certificates gnupg software-properties-common build-essential \
-    sqlite3 openssh-client
-
-echo "=== Node.js LTS ==="
-if ! command -v node &>/dev/null; then
-    # Signed keyring + explicit apt repo instead of piping the NodeSource
-    # setup script into root bash (semgrep curl-pipe-bash: a MITM'd response
-    # would execute as root). NODE_MAJOR pins the current LTS line because
-    # NodeSource publishes no rolling LTS path (node_lts.x returns 404).
-    NODE_MAJOR=22
-    curl "${CURL_RETRY_OPTS[@]}" -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o /tmp/nodesource.gpg
-    sudo gpg --yes --dearmor -o /usr/share/keyrings/nodesource.gpg /tmp/nodesource.gpg
-    rm -f /tmp/nodesource.gpg
-    echo "deb [signed-by=/usr/share/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${NODE_MAJOR}.x nodistro main" | \
-        sudo tee /etc/apt/sources.list.d/nodesource.list >/dev/null
+if [[ "$REPO_ONLY" == false ]]; then
+    echo "=== System Prerequisites ==="
     quiet_apt_get update -qq
-    quiet_apt_get install -y -qq nodejs
-fi
-node --version && npm --version
+    quiet_apt_get install -y -qq curl wget git jq unzip zstd apt-transport-https \
+        ca-certificates gnupg software-properties-common build-essential \
+        sqlite3 openssh-client
 
-echo "=== PowerShell Core ==="
-if ! command -v pwsh &>/dev/null; then
-    source /etc/os-release
-    wget -q "https://packages.microsoft.com/config/ubuntu/${VERSION_ID}/packages-microsoft-prod.deb" -O /tmp/ms.deb
-    quiet_run sudo dpkg -i /tmp/ms.deb && rm /tmp/ms.deb
-    quiet_apt_get update -qq && quiet_apt_get install -y -qq powershell
-fi
-pwsh --version
+    echo "=== Node.js LTS ==="
+    if ! command -v node &>/dev/null; then
+        # Signed keyring + explicit apt repo instead of piping the NodeSource
+        # setup script into root bash (semgrep curl-pipe-bash: a MITM'd response
+        # would execute as root). NODE_MAJOR pins the current LTS line because
+        # NodeSource publishes no rolling LTS path (node_lts.x returns 404).
+        NODE_MAJOR=22
+        curl "${CURL_RETRY_OPTS[@]}" -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o /tmp/nodesource.gpg
+        sudo gpg --yes --dearmor -o /usr/share/keyrings/nodesource.gpg /tmp/nodesource.gpg
+        rm -f /tmp/nodesource.gpg
+        echo "deb [signed-by=/usr/share/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${NODE_MAJOR}.x nodistro main" | \
+            sudo tee /etc/apt/sources.list.d/nodesource.list >/dev/null
+        quiet_apt_get update -qq
+        quiet_apt_get install -y -qq nodejs
+    fi
+    node --version && npm --version
 
-echo "=== GitHub CLI ==="
-if ! command -v gh &>/dev/null; then
-    curl "${CURL_OPTS[@]}" -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | \
-        sudo dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg 2>/dev/null
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | \
-        sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null
-    quiet_apt_get update -qq && quiet_apt_get install -y -qq gh
+    echo "=== PowerShell Core ==="
+    if ! command -v pwsh &>/dev/null; then
+        source /etc/os-release
+        wget -q "https://packages.microsoft.com/config/ubuntu/${VERSION_ID}/packages-microsoft-prod.deb" -O /tmp/ms.deb
+        quiet_run sudo dpkg -i /tmp/ms.deb && rm /tmp/ms.deb
+        quiet_apt_get update -qq && quiet_apt_get install -y -qq powershell
+    fi
+    pwsh --version
+
+    echo "=== GitHub CLI ==="
+    if ! command -v gh &>/dev/null; then
+        curl "${CURL_OPTS[@]}" -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | \
+            sudo dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg 2>/dev/null
+        echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | \
+            sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null
+        quiet_apt_get update -qq && quiet_apt_get install -y -qq gh
+    fi
+    gh --version
 fi
-gh --version
 
 configure_github_cli() {
     # Codex exposes secrets only while setup runs. Store the credential in
@@ -152,7 +220,9 @@ configure_github_cli() {
     echo "✓ GitHub CLI authenticated and configured for git operations"
 }
 
-configure_github_cli
+if [[ "$REPO_ONLY" == false ]]; then
+    configure_github_cli
+fi
 
 restore_origin_remote() {
     # Codex checkouts may omit origin. Add the canonical HTTPS remote only when
@@ -181,18 +251,22 @@ repair_clone_defaults() {
     fi
     if [[ "$(git rev-parse --is-shallow-repository 2>/dev/null)" == "true" ]]; then
         git fetch --unshallow origin \
-            || echo "WARNING: 'git fetch --unshallow origin' failed; push-ref-policy will refuse pushes until it succeeds" >&2
+            || warn_incomplete unshallow "'git fetch --unshallow origin' failed; push-ref-policy will refuse pushes until it succeeds"
     fi
     if ! git symbolic-ref --quiet refs/remotes/origin/HEAD &>/dev/null; then
         git remote set-head origin -a \
-            || echo "WARNING: 'git remote set-head origin -a' failed; branch-context-policy cannot read origin/HEAD" >&2
+            || warn_incomplete origin-head "'git remote set-head origin -a' failed; branch-context-policy cannot read origin/HEAD"
     fi
     return 0
 }
 
 repair_clone_defaults
 
+# No later step needs these. Default mode drops them in configure_github_cli.
+[[ "$REPO_ONLY" == false ]] || unset GH_TOKEN GITHUB_TOKEN
+
 echo "=== Python uv ==="
+CALLER_PATH="$PATH"
 export PATH="$HOME/.local/bin:$PATH"
 # Single source of truth for the interpreter version is the committed
 # .python-version pin. Do not hardcode interpreter versions in this script;
@@ -211,14 +285,14 @@ fi
 if ! command -v uv &>/dev/null; then
     install_uv
 elif [[ -n "$PYTHON_PIN" ]] && ! uv python list "$PYTHON_PIN" 2>/dev/null | grep -q .; then
-    echo "uv $(uv --version) cannot resolve Python ${PYTHON_PIN}; reinstalling latest uv"
+    echo "$(uv --version) cannot resolve Python ${PYTHON_PIN}; reinstalling latest uv"
     install_uv
 fi
-grep -q 'local/bin' "$HOME/.bashrc" 2>/dev/null || echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc"
+[[ "$REPO_ONLY" == true ]] || grep -q 'local/bin' "$HOME/.bashrc" 2>/dev/null || echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc"
 uv --version
 
 echo "=== Python ${PYTHON_PIN:-(no .python-version pin)} ==="
-if [[ -n "$PYTHON_PIN" ]]; then
+if [[ "$REPO_ONLY" == false && -n "$PYTHON_PIN" ]]; then
     # Prebuilt interpreter download (seconds). The previous pyenv source
     # compile took minutes and blew the SessionStart hook budget on Claude
     # web containers, so the steps after it never ran. --default links
@@ -226,9 +300,13 @@ if [[ -n "$PYTHON_PIN" ]]; then
     # pinned interpreter.
     uv python install --default "$PYTHON_PIN"
 fi
-python3 --version
+[[ "$REPO_ONLY" == true ]] || python3 --version
 
 echo "=== Python Dependencies ==="
+if [[ "$REPO_ONLY" == true && ! -f "uv.lock" ]]; then
+    echo "bootstrap-vm.sh --repo-only needs uv.lock at the repository root" >&2
+    exit 2
+fi
 if [[ -f "uv.lock" ]]; then
     # Sync the project venv from the lockfile, dev extras included. Named
     # Lefthook jobs run validators through `uv run --frozen`, so .venv is the
@@ -236,10 +314,20 @@ if [[ -f "uv.lock" ]]; then
     uv sync --frozen --extra dev
     echo "✓ Python dependencies synced into .venv (uv sync --frozen --extra dev)"
 
-    if [[ -f "lefthook.yml" ]]; then
+    if [[ "$REPO_ONLY" == true ]] && git config --show-scope --get-all core.hooksPath | grep -qvE '^(local|worktree)'; then
+        # Other repositories use that folder too. An unscoped read sees includes.
+        warn_incomplete git-hooks "core.hooksPath is set outside this repository, so the Git hooks were NOT installed. Ask the user first: removing it affects every repository. After it is removed, run: uv run --frozen lefthook install --reset-hooks-path"
+    elif [[ -f "lefthook.yml" ]]; then
         uv run --frozen lefthook install --reset-hooks-path
         uv run --frozen lefthook check-install
         echo "✓ Lefthook installed"
+    fi
+
+    if [[ "$REPO_ONLY" == true ]]; then
+        install_gate_deps
+        warn_if_uv_is_shadowed
+        report_done
+        exit 0
     fi
 
     # Put the project venv first on PATH for this run and future shells so
@@ -407,4 +495,6 @@ echo "=== Environment ==="
 grep -q 'SKIP_AUTOFIX' "$HOME/.bashrc" 2>/dev/null || echo 'export SKIP_AUTOFIX=0' >> "$HOME/.bashrc"
 export SKIP_AUTOFIX=0
 
-echo "=== Done ==="
+# Last, so a slow registry delays no other step here.
+install_gate_deps
+report_done

@@ -8,7 +8,10 @@ boundary where it decodes JSON, so the modules after it read typed keys.
 
 from __future__ import annotations
 
-from typing import NotRequired, TypeAlias, TypedDict
+from typing import TYPE_CHECKING, NotRequired, TypeAlias, TypedDict
+
+if TYPE_CHECKING:
+    from scripts.factory.violations_ledger import Violation
 
 JsonValue: TypeAlias = "str | int | float | bool | list[JsonValue] | dict[str, JsonValue] | None"
 JsonObject: TypeAlias = "dict[str, JsonValue]"
@@ -235,6 +238,7 @@ class ScanMeta(TypedDict):
     sources: dict[str, str]
     sessions_read: int
     verdicts: NotRequired[int]
+    violations: NotRequired[list[Violation]]
 
 
 class CostRecord(TypedDict):

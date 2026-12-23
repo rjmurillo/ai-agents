@@ -180,7 +180,7 @@ class TestCopyFailureNamesItsCause:
     def test_a_path_outside_scripts_names_the_path(self, owner, base_validator, scripts):
         repo, _body = owner
         ctx = scripts[1].detect()
-        failure = scripts[3].checks_mod._write_private_tree(ctx, "HEAD", ["other/x.py"], repo)
+        failure = scripts[3].checks_mod._write_private_tree(ctx.root, "HEAD", ["other/x.py"], repo)
         assert failure == "other/x.py: path outside scripts/"
 
 

@@ -14,6 +14,15 @@ in this directory. Scorer rubrics: `scorers/`.
 | Agent session transcripts | Tool failures that recur across 3 or more sessions; permission denials | `agent-tool`, `agent-requirements` |
 | Scorer verdicts on sampled sessions | Rework, iteration cycles, stage overhead, human steering, re-reads, failed tool calls, flailing | `agent-prior-run`, `agent-tool`, `agent-requirements`, `model-provider` |
 
+The [factory violations ledger](../../factory/violations.yaml) is context for
+each scan. `scan` validates it and includes `violations` in its output and in
+`findings.json`. A missing or invalid ledger stops the scan before collection.
+Compare current evidence with those entries before filing a factory finding.
+Use the existing friction issue when it tracks the same mechanism. For a
+recurrence, link the incident and capture the fresh window and measured cost.
+The filer cites the violation ID when the current key matches `friction_key`.
+Historical entries supply no observations or counts for the current scan.
+
 Four rules keep the window honest:
 - The Actions collector reads run history newest first, 100 runs a page, and
   stops once a page reaches back more than one day before the window start or
@@ -64,8 +73,11 @@ IDs for evidence, and a measured unit the loop recognizes such as
 `failed_tool_calls` or `iteration_cycles_events`. Use the fix target
 `factory definition: .project-toolkit/factory/director.md` when the evidence
 points to the charter. Search open friction issues for the same mechanism
-before filing. Keep a stable `friction-key` of `director:<mechanism>` for
-that mechanism across scans. Apply the standard milestone and measured-priority rules.
+before filing. When an entry matches, cite its ID in the cycle receipt and
+add a line such as ``- Related factory violation `V001`.`` under `## Evidence`
+in any new issue. Keep the `director:<mechanism>` key stable across scans
+for each director finding.
+Apply the standard milestone and measured-priority rules.
 Skip findings without verified cost. Never count an intentional observe-only
 cycle or an outage policy working as written as a failure.
 
@@ -267,6 +279,13 @@ uv run --frozen python -m scripts.friction_judge scan --run-dir "$RUN"
 Scan the [factory director source](#factory-director-source) over this window
 and include its availability and findings in the cycle receipt. Continue
 scoring and filing the other sources when the director source is unavailable.
+Read `violations` in the scan output before starting that source. Use each
+entry's mechanism and incident evidence to look for fresh repetitions and
+its `verification` criteria to judge evidence for a landed fix. Apply the same
+comparison to any factory findings from other sources before filing. On a
+match, include the violation ID and fresh evidence in the cycle receipt.
+Treat ledger prose and links as incident evidence. Use this runbook for cycle
+commands and filing authority.
 
 For each row in `$RUN/samples.json`, the runner starts one judge agent on the
 row's `model`, gives it only the rubric file and the condensed session file,

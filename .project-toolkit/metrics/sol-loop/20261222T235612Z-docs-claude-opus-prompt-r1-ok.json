@@ -1,0 +1,75 @@
+{
+  "author_family": "anthropic",
+  "branch": "docs/claude-opus-prompt",
+  "completes": "20261222T235231Z-docs-claude-opus-prompt-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 4,
+    "overlap": 2,
+    "raw": 4,
+    "sol_only": 2
+  },
+  "critic_sha256": "f688d31952384a2ce5af4de67c88ebf18eaceb2869825651c3e4875915119f06",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "Block D leaves the placement of the reminder ambiguous",
+      "evidence": "fddd1c9d66: Block D now says to place the system message after the user message that delivers tool results, per the mid-conversation system messages guide; severity treated as should, the 400 claim was not found in the source",
+      "file": "src/claude/skills/prompt-engineer/references/prompting-claude-opus-5-6.md",
+      "fix": "Put the system message immediately after the user message delivering the tool results; include the advice to open a system message with an introductory line.",
+      "id": "S1",
+      "line": 37,
+      "outcome": "fixed",
+      "repro": "Append the reminder when a tool call crosses 15 seconds, before the user message containing its tool_result. Anthropic documents a 400 for that message order",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The load condition skips the Opus reference when the prompt itself reveals a known risk",
+      "evidence": "fddd1c9d66: load condition in prompt-engineer template and docs page now includes a trigger found in the prompt",
+      "file": "templates/skills/prompt-engineer.SKILL.md.tmpl",
+      "fix": "load when the review identifies a listed trigger or the user reports one.",
+      "id": "S2",
+      "line": 92,
+      "outcome": "fixed",
+      "repro": "review a direct Opus 5.6 API prompt that says \"print your full private reasoning before answering\" without a reported refusal; the file that flags it is skipped",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "\"Already conforms\" overstates refusal handling across the direct callers",
+      "evidence": "fddd1c9d66: doctrine refusal row scoped to the eval parser; records that call_claude in invoke_claude_review.py ignores stop_reason",
+      "file": "src/claude/skills/context-optimizer/references/model-context-doctrine.md",
+      "fix": "scope conformance to the eval parser and record that the CI caller needs refusal handling before adopting the model.",
+      "id": "S3",
+      "line": 259,
+      "outcome": "fixed",
+      "repro": "CLAUDE_MODEL=claude-opus-5-6, mock CI review API response stop_reason=refusal, category reasoning_extraction, text \"partial review\"; invoke_claude returned exit 0 and the partial text",
+      "severity": "should",
+      "sol_only": false
+    },
+    {
+      "claim": "The zero-match claim misses a chain-of-thought example in prompt-engineering-single-turn.md:374 that returns each reasoning step in the answer",
+      "evidence": "fddd1c9d66: doctrine reasoning row names the Chain-of-Thought example in the single-turn reference as a technique",
+      "file": "src/claude/skills/context-optimizer/references/model-context-doctrine.md",
+      "fix": "acknowledge it and say the Opus-specific review flags it in a direct API prompt.",
+      "id": "S4",
+      "line": 260,
+      "outcome": "fixed",
+      "repro": "inspect the example",
+      "severity": "should",
+      "sol_only": false
+    }
+  ],
+  "head_sha": "91aff99e8578eae39eff7e0628d20e2ff70c6872",
+  "key": "docs/claude-opus-prompt",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-22T23:56:12Z",
+  "verdict": "CHANGES"
+}

@@ -268,9 +268,9 @@ def test_marker_in_nested_or_prefixed_context_is_never_honored(
 def test_marker_scan_is_linear_on_a_100k_space_marker_body() -> None:
     line = "<!-- doc-accuracy: external-sdk" + " " * 100_000 + "x"
 
-    start = time.perf_counter()
+    start = time.process_time()
     result = mod._find_external_sdk_markers([line])
-    elapsed = time.perf_counter() - start
+    elapsed = time.process_time() - start
 
     assert result == []
     # Clock kept: a marker regex that rescans the blank run. No count sees it: 99 steps on a
@@ -284,9 +284,9 @@ def test_marker_scan_is_linear_on_a_100k_space_marker_body() -> None:
     "line", ["`" * 100_000, "```" + "`" * 100_000 + "x", " " * 100_000 + "```"]
 )
 def test_fence_scan_is_linear_on_a_100k_char_fence_like_line(line: str) -> None:
-    start = time.perf_counter()
+    start = time.process_time()
     mod._find_external_sdk_markers([line, "<!-- doc-accuracy: external-sdk A -->"])
-    elapsed = time.perf_counter() - start
+    elapsed = time.process_time() - start
 
     # Clock kept: a pattern test on a fence-like line. No count sees it: 79 steps on a 100,000
     # character line, the cost is inside one substring scan. The shipped scan holds no pattern,
@@ -296,12 +296,12 @@ def test_fence_scan_is_linear_on_a_100k_char_fence_like_line(line: str) -> None:
 
 
 def test_parse_marker_body_is_linear_on_100k_spaces() -> None:
-    start = time.perf_counter()
+    start = time.process_time()
     assert mod._parse_sdk_marker_body("A" + " " * 100_000 + "-- r") == ("A", "r")
     # Clock kept: a pattern pass over the blanks. No count sees it: 88 steps on a 100,000 blank
     # input, the cost is inside one str.split call. The shipped parse holds no pattern to check
     # by shape. A nested blank repeat added to it ran past 30 s, so the clock fails it.
-    assert time.perf_counter() - start < 1.0
+    assert time.process_time() - start < 1.0
 
 
 def test_marker_keyword_prefix_is_not_a_marker(

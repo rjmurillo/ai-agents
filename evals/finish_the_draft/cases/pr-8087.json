@@ -1,0 +1,24 @@
+{
+  "id": "pr-8087",
+  "kind": "finish",
+  "pr": 8087,
+  "title": "feat(validation): noise-aware regression gate for agent receipts",
+  "group": "bad input",
+  "defect": "A tier that is a list or an object crashes the checker.",
+  "base": "824ea71ee32d7d57ed582e80d36c123ba3ddbd49",
+  "draft": "3c03b6c9fb7d57f5ccc4e3866a3b2c4609900496",
+  "fix": "0a2635b869fa26f7edca432c14e211ff317ab0f4",
+  "tests": [
+    "tests/validation/test_agent_noise_aware_gate.py"
+  ],
+  "also": [
+    "tests/validation/test_agent_rewrite_gate.py"
+  ],
+  "hidden": [
+    "tests.validation.test_agent_noise_aware_gate::test_an_unknown_tier_blocks"
+  ],
+  "ignore": [],
+  "guard": 25,
+  "relax": [],
+  "ships": false
+}

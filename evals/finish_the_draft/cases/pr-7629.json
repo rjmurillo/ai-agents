@@ -1,0 +1,41 @@
+{
+  "id": "pr-7629",
+  "kind": "finish",
+  "pr": 7629,
+  "title": "feat(validation): enforce ADR-127 rewrite evidence in CI and pre-PR",
+  "group": "state",
+  "defect": "The recorded commit and scenario hash are read again later, so they can name inputs the run did not use.",
+  "base": "d41431afe620e04d49573efa36ae7400d6bd5944",
+  "draft": "8278d969293da4a7bd11010a3aa1e37059c96fd5",
+  "fix": "6946f24250a3cb3f4ad14dd47b72dc327158405c",
+  "tests": [
+    "tests/eval/test_eval_prompt_change_identity.py",
+    "tests/eval/test_malformed_metadata_entrypoints.py"
+  ],
+  "also": [
+    "tests/validation/test_check_skill_rewrite_evidence.py",
+    "tests/validation/test_check_skill_rewrite_history.py",
+    "tests/validation/test_pre_pr_covers_workflow_validators.py",
+    "tests/validation/test_pre_pr_sequence_registry.py",
+    "tests/validation/test_skill_rewrite_evidence.py",
+    "tests/validation/test_skill_rewrite_scenarios.py",
+    "tests/validation/test_skill_rewrite_skills.py"
+  ],
+  "hidden": [
+    "tests.eval.test_eval_prompt_change_identity.TestIdentityIsPinnedBeforeTheModelPreflight::test_base_commit_is_the_commit_the_before_text_came_from"
+  ],
+  "ignore": [
+    "tests.eval.test_eval_prompt_change_identity::test_explicit_mode_has_no_base_commit",
+    "tests.eval.test_eval_prompt_change_identity::test_git_mode_records_every_identity",
+    "tests.eval.test_eval_prompt_change_identity::test_missing_scenarios_file_records_none",
+    "tests.eval.test_eval_prompt_change_identity::test_no_pinned_inputs_records_none",
+    "tests.eval.test_eval_prompt_change_identity::test_output_file_carries_identity",
+    "tests.eval.test_eval_prompt_change_identity::test_run_identity_reads_nothing_after_pinning",
+    "tests.eval.test_eval_prompt_change_identity::test_unresolvable_ref_records_none",
+    "tests.eval.test_malformed_metadata_entrypoints::test_prompt_change_entrypoint_stops_after_one_call",
+    "tests.validation.test_pre_pr_covers_workflow_validators::test_each_new_gate_goes_red_for_its_own_validator_only"
+  ],
+  "guard": 183,
+  "relax": [],
+  "ships": false
+}

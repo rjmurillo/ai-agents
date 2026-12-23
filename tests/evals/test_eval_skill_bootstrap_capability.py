@@ -303,6 +303,11 @@ def test_run_one_grants_only_read_only_tools(monkeypatch, tmp_path):
     granted = argv[argv.index("--allowedTools") + 1 : argv.index("--disallowedTools")]
     assert granted == list(cap.READ_ONLY_TOOLS)
     assert not any(t in ("Bash", "Edit", "Write") for t in granted)
+    replay = "python3 .claude/skills/skill-bootstrap/scripts/bootstrap_replay.py"
+    denied = argv[argv.index("--disallowedTools") + 1 :]
+    for flag in ("--out", "--train-out", "--allow-in-repo"):
+        if f"Bash({replay} *{flag}*)" not in denied:
+            pytest.fail(f"replay write flag {flag} is not denied")
 
 
 def test_run_one_denies_bootstrap_drift_allow_commands(monkeypatch, tmp_path):

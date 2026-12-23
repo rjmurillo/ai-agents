@@ -105,6 +105,7 @@ These skills ship in no pack.
 
 These files of a shipped skill ship in no pack.
 
+- `build/references/anti-patterns-and-extension.md`: Low-traffic build reference kept out of Hermes to preserve delivery pack headroom (ADR-115 Decision 6, #7591).
 - `build/references/rule-code-quality.md`: Folded path rule; references observability in the quality pack.
 - `build/references/rule-csharp.md`: Folded path rule kept out of Hermes pack budget (PR #7541).
 - `build/references/rule-powershell.md`: Folded path rule kept out of Hermes pack budget (PR #7541).
@@ -112,5 +113,6 @@ These files of a shipped skill ship in no pack.
 - `plan/scripts/planner/planner.py`: The planner skill never shipped to Hermes (ADR-115 Decision 6 excluded it); its scripts stay out after the fold into plan (ADR-131 Amendment 2026-12-08).
 - `pr/references/rule-lossless-queue-reads.md`: Folded path rule kept out of Hermes pack budget (PR #7541).
 - `retrospective/scripts/copilot_journal.py`: Needs the skill-doctor parser, which Hermes does not ship, so --journal always reports unavailable there.
+- `review/resources/review-reference-notes.md`: Hermes omits the script reference notes to preserve space in the delivery pack (ADR-115 Decision 6, #7591).
 - `test/references/rationale-and-maintenance.md`: Low-traffic test reference kept out of the full Hermes delivery pack until the owner rules on the pack layout (issue #7591).
 - `test/references/rule-testing.md`: Folded path rule kept out of Hermes pack budget (PR #7563).

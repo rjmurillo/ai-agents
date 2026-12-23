@@ -1,6 +1,6 @@
 # Review marker format and the no-subagent path
 
-`/review` loads this file when it writes the PASS marker, or when its host has no subagent tool. The reader is `.claude/skills/review/scripts/validate_review_marker.py` (`MARKER_TRAILER_KEY = "Reviewed-By"`, `ARTIFACT_TRAILER_KEY = "Review-Artifact"`).
+`/review` loads this file before the final verdict, when it writes the PASS marker, or when its host has no subagent tool. The reader is `.claude/skills/review/scripts/validate_review_marker.py` (`MARKER_TRAILER_KEY = "Reviewed-By"`, `ARTIFACT_TRAILER_KEY = "Review-Artifact"`).
 
 ## Why the marker carries a report
 
@@ -19,6 +19,18 @@ Review-Artifact: sha256:<digest of the report lines>
 ```
 
 The report has one `<axis>: <VERDICT>` row per axis in the axis list. The verdict is that axis's extracted token from SKILL.md Process step 6 (`extract_verdict`, or `adapt_local_axis_verdict` for the local axes `code-qualities-assessment`, `doc-accuracy`, `golden-principles`, and `taste-lints`). The validator accepts `PASS`, `COMPLIANT`, `PARTIAL`, and `WARN`; write `WARN` only when it was acknowledged. The `security` row is stricter: only `PASS` or `COMPLIANT` backs a marker, because a `WARN` or `PARTIAL` there is an open security finding that the CRITICAL-path push gate also rejects. This holds after the step 4a scope downgrade too: a security finding that sits wholly outside the diff becomes `WARN`, and a `WARN` security row still blocks the marker, so fix it or re-run the axis once it is resolved. The validator rejects a report with a missing, extra, or failing row, a report that names another SHA, and a digest that does not match.
+
+## Verification before the marker
+
+- [ ] The `spec-compliance` Stage-1 axis file exists under `references/spec-compliance.md` and runs before Stage 2 (Process step 2)
+- [ ] Every non-spec `references/*.md` file is either selected by change risk or reported as SKIPPED with a reason, and deep review still runs the full set (11 with the current set: analyst, architect, qa, security, devops, roadmap, reliability, observability, agent-safety, decision-rigor, code-quality)
+- [ ] Stage-2 selection came from `select_axes.py` over the verified three-dot diff; local axes stayed out of `canonical_selected`; an unclassifiable path, a blank-only path list, or an unknown `--effect` gave `fail_closed: true`
+- [ ] Each axis emits a parseable verdict line per the `extract_verdict` regex
+- [ ] The verdict library resolves under one of the two documented candidate paths
+- [ ] `merge_verdicts` produces a single final verdict consistent with the rules in Process step 7
+- [ ] On a Stage-1 `CRITICAL_FAIL`, Stage 2 axes are marked `SKIPPED` and the final verdict is the Stage-1 `CRITICAL_FAIL`; on a Stage-1 `UNKNOWN` (INCONCLUSIVE), Stage 2 STILL runs and the UNKNOWN is carried into the merge (it never suppresses a real Stage-2 finding such as a security `CRITICAL_FAIL`)
+- [ ] When Stage 2 runs, the output table contains the spec-compliance row plus one row per candidate axis with selection status and reason, and deep review still yields 16 rows with the current set, plus the final verdict line
+- [ ] Step 4c ran, its verdict joined the step 7 merge, and the table has a `correctness` row
 
 ## Write steps
 

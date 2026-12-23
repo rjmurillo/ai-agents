@@ -1,0 +1,26 @@
+{
+  "id": "pr-7924",
+  "kind": "finish",
+  "pr": 7924,
+  "title": "feat(github): add scripts to minimize, restore, and edit an issue comment by id",
+  "group": "bad input accepted",
+  "defect": "A body over the size limit passes the preview, and the host then refuses it.",
+  "base": "abafe51ca5118c4a5d0fe6d5a40d8330e8be7168",
+  "draft": "198eec3f5126d6b63ee0c6fde267340d41931bf1",
+  "fix": "97d67a0940775732f49bb0e82359b1796ee7c77d",
+  "tests": [
+    "tests/skills/github/test_edit_issue_comment.py",
+    "tests/skills/github/test_minimize_issue_comment.py"
+  ],
+  "also": [],
+  "hidden": [
+    "tests.skills.github.test_edit_issue_comment.TestInvalidParameters::test_body_over_the_limit_exits_2_before_any_request"
+  ],
+  "ignore": [
+    "tests.skills.github.test_minimize_issue_comment.TestSessionPolicyRefusal::test_policy_refusal_wins_over_not_found",
+    "tests.skills.github.test_minimize_issue_comment.TestSessionPolicyRefusal::test_refused_mutation_after_a_good_read_exits_2"
+  ],
+  "guard": 56,
+  "relax": [],
+  "ships": true
+}

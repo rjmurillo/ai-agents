@@ -35,7 +35,7 @@ For `check ADR drift` alone, the skill skips both questions, confirms the reposi
 - Candidate edits, each with status `unevaluated`, a unified diff, and handoff prompts for [`skillopt`](skillopt.md) or [`skillforge`](skillforge.md).
 - With `--export-corpus`, a JSONL file of every collected user and assistant message, redacted and untruncated, for [`panning-for-gold`](panning-for-gold.md).
 - A spoken summary of the grade and three findings, plus the renderer's `evaluation:` line.
-- For ADR drift, an `ADR drift` section: findings by group (Setup, Numbering, Links, History) with a suggested fix each. History findings are candidates, not verdicts. Truncated history and unreadable paths are shown. The section never changes the grade.
+- For ADR drift, an `ADR drift` section: findings by group (Setup, Numbering, Links, History) with a suggested fix each. The scan flags malformed ADR names even when the folder has no numbered records. The report shows truncated history and read errors, including when the scan cannot check a known folder or link target. History findings identify candidates for review. The section never changes the grade.
 
 Overall weights: efficiency 0.25, code quality 0.25, procedure compliance 0.20, verbosity 0.15, skill coverage 0.15. The skill notes that coverage rewards skill adoption and does not prove skills improved outcomes.
 
@@ -65,7 +65,7 @@ Collector scope flags: `--repo PATH` (repeatable), `--all-conversations`, `--inc
 
 `adr_drift.py` never writes into the scanned repository; `scan` writes only its `--out` file, which must sit outside it, and writes it whole or not at all. Exit codes: `0` ok, `2` bad arguments, unreadable input, a disallowed `--out`, a result over 5,000,000 bytes, or not a git repository, `3` a git command failed or timed out. `scan` reads 300 commits by default (`--max-commits`, `--since`). It marks history as `truncated` if the clone is shallow or the commit limit cuts off the walk. The HTML report shows each reason beside the history findings. The scan file also lists `read_errors` for files and folders it could not read, and `locate.rejected` for refused paths, each with its reason (for example, a folder outside the repository or an ADR file outside its folder). `report.json` names each scan file by path, and `render_report.py` reads it from the report folder (exit `2` on a missing, unreadable, or outside path). An ADR-only report needs `"mode": "adr_only"`. This skill checks ADR health only: finding decisions that no ADR records is skill-bootstrap's job.
 
-Undocumented decisions come from [`skill-bootstrap`](skill-bootstrap.md): Step 1a runs its `bootstrap_adr.py scan` and shows the candidates in the report. Drafts go to the report folder only. Without skill-bootstrap installed, the report says that part is unavailable.
+Step 1a runs the undocumented-decisions scan from [`skill-bootstrap`](skill-bootstrap.md). The HTML report shows the candidates or says the scan found none. If the scan could not run or failed, the report marks it unavailable and gives the reason. Drafts go to the report folder only.
 
 A conversation counts as failed when any applicable raw score is below 0.5. A failure caused only by a provider cutoff does not count. A passing conversation can support only a `Cut:` candidate, which removes a wasted instruction or step.
 

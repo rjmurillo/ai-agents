@@ -1,0 +1,27 @@
+{
+  "id": "pr-7742",
+  "kind": "finish",
+  "pr": 7742,
+  "title": "fix(eval): check the --output path before any model call",
+  "group": "bad input",
+  "defect": "An output path that is a dangling link is not checked before the paid calls.",
+  "base": "99a70a1b9b5e678014338cdd0b04944338a429c3",
+  "draft": "9b3941c6c7aef33f49d8b8316866a083834dd546",
+  "fix": "64f4a2c081b9edf0daa0302443603b28daf2d550",
+  "tests": [
+    "tests/eval/test_eval_prompt_change_output_path.py"
+  ],
+  "also": [
+    "tests/eval/test_malformed_metadata_entrypoints.py"
+  ],
+  "hidden": [
+    "tests.eval.test_eval_prompt_change_output_path.TestSymlinkedOutput::test_dangling_symlink_gets_its_destination_folder_and_results",
+    "tests.eval.test_eval_prompt_change_output_path.TestUnwritableOutputFailsBeforeAnyCall::test_dangling_symlink_into_a_blocked_folder_exits_two"
+  ],
+  "ignore": [
+    "tests.eval.test_eval_prompt_change_output_path.TestUnwritableOutputFailsBeforeAnyCall::test_folder_without_search_permission_exits_two"
+  ],
+  "guard": 28,
+  "relax": [],
+  "ships": false
+}

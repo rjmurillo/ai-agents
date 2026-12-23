@@ -179,7 +179,7 @@ def test_a_replaced_commit_is_read_as_its_original(tmp_path: Path) -> None:
 def test_a_long_url_list_followed_by_prose_is_rejected_quickly() -> None:
     line = "fixes " + ",".join(["https://a/b"] * 200) + " and then some prose"
 
-    start = time.perf_counter()
+    start = time.process_time()
     found = adr_shape.FIXES_ONLY.match(line)
 
     # Clock kept: it guards backtracking in FIXES_ONLY on a list of URLs followed by prose.
@@ -188,7 +188,7 @@ def test_a_long_url_list_followed_by_prose_is_rejected_quickly() -> None:
     # and the test calls the pattern itself, so no cap cuts the text first.
     # Mutant tried: the URL class without its comma lookahead took 1.51 seconds on 20 URLs and
     # 6.23 on 22, four times more per two URLs. The 200 URL form was not run.
-    assert found is None and time.perf_counter() - start < 1.0
+    assert found is None and time.process_time() - start < 1.0
 
 
 @pytest.mark.parametrize(
