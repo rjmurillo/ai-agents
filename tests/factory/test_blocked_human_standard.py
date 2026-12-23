@@ -25,6 +25,8 @@ VIOLATION_ID = "V004"
 ANCHOR = "protocol.md#the-blockedhuman-label"
 HEADING = "## The blocked:human label"
 LEDGER = ".project-toolkit/factory/violations.yaml"
+LABEL_WRITE = "set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n>"
+LABEL_WRITES = 2  # the removal and the restore
 
 AGENTS_PHRASES = (
     "`blocked:human` only for a Richard-only step",
@@ -147,7 +149,7 @@ def test_dispatcher_reports_valid_labels_to_june() -> None:
     expect("reread the issue in the same cycle" in text, "removal ignores a new statement")
     expect("apply the other skip conditions above" in text, "removal skips the other guards")
     expect(
-        text.count("set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n>") == 2,
+        text.count(LABEL_WRITE) == LABEL_WRITES,
         "a label write does not name the factory repository",
     )
 
