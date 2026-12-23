@@ -491,7 +491,8 @@ and PR or evidence link. Dispatch event lines cover the following:
   with the T3 evidence link and transition ID.
 - A queue issue carries a valid `blocked:human` label under the [protocol rule](../protocol.md#the-blockedhuman-label)
   and has no `blocked_human_reports` entry, or its `last_reported_at` is 24 hours old.
-  After the cycle's final task-thread message shows the line, the next ledger write sets the times.
+  First check the task thread for a completed final message with that issue's line. If one exists,
+  record its time and send nothing. Otherwise report. The next ledger write sets the times.
 
 Record the compact receipt required by the director charter in the task
 thread after every cycle, including observations, trials, and live dispatch
