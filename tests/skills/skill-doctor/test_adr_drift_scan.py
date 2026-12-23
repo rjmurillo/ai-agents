@@ -167,6 +167,8 @@ def test_broken_link_to_a_number_with_no_file_says_so(tmp_path, capsys):
         "`[x](ADR-099-gone.md)`",
         "[ext](https://example.com/ADR-099-gone.md)",
         "[other dir](../elsewhere/ADR-099-gone.md)",
+        r"[UNC](\\other\share\ADR-099-gone.md)",
+        r"[rooted](\docs\adr\ADR-099-gone.md)",
     ],
 )
 def test_valid_or_out_of_scope_links_are_not_broken(tmp_path, capsys, body):

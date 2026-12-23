@@ -18,6 +18,7 @@ python3, stdlib only, no network, no git. adr_git.py runs git.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 from collections import Counter
 from collections.abc import Iterator, Sequence
@@ -28,6 +29,8 @@ from typing import Any, TypedDict
 from adr_text import (
     ADR_MAX_BYTES,
     BACKTICK,
+    DATE_PREFIX,
+    UNREAD_NAME,
     clean_path,
     display_rel,
     doc_status,
@@ -35,6 +38,7 @@ from adr_text import (
     h1_form,
     h1_number,
     parse_frontmatter,
+    parse_name,
     prose_lines,
     rel_join,
 )
@@ -58,10 +62,6 @@ KNOWN_DIRS = (
     "rfcs",
     "rfc",
 )
-PREFIXED_NAME = re.compile(r"ADR-(\d{1,6})[-_](.+)\.md\Z", re.IGNORECASE | re.ASCII)
-PLAIN_NAME = re.compile(r"(\d{1,6})[-_](.+)\.md\Z", re.IGNORECASE | re.ASCII)
-UNREAD_NAME = re.compile(r"(?:ADR-)?\d{1,6}[-_].+\.(?:mdx|adoc)\Z", re.IGNORECASE | re.ASCII)
-DATE_PREFIX = re.compile(r"^(?:\d{4}-\d{2}-\d{2}|\d{8})(?!\d)")
 INDEX_STEMS = frozenset({"readme", "index", "adr-index", "adr-log"})
 DEFAULT_HEADINGS = ("Status", "Context", "Decision", "Consequences")
 # `.adr-dir` holds one folder name; anything larger is not a marker.
@@ -141,17 +141,6 @@ class AdrDoc:
     status: str
 
 
-def parse_name(name: str) -> tuple[str, int, int, str] | None:
-    """Return (convention, number, digits, slug) for an ADR filename, else None."""
-    match = PREFIXED_NAME.match(name)
-    if match:
-        return "ADR-NNN", int(match.group(1)), len(match.group(1)), match.group(2)
-    match = None if DATE_PREFIX.match(name) else PLAIN_NAME.match(name)
-    if match:
-        return "NNNN", int(match.group(1)), len(match.group(1)), match.group(2)
-    return None
-
-
 def is_template_name(name: str) -> bool:
     return "template" in name.lower()
 
@@ -178,6 +167,7 @@ class Survey:
     """Folders found, plus what could not be used or read, so no gap is silent."""
 
     dirs: list[AdrDir] = field(default_factory=list)
+    folder_aliases: dict[Path, Path] = field(default_factory=dict)
     markers: list[str] = field(default_factory=list)
     rejected: list[dict[str, str]] = field(default_factory=list)
     read_errors: list[dict[str, str]] = field(default_factory=list)
@@ -300,6 +290,7 @@ def _read_marker(repo: Path, survey: Survey) -> Path | None:
     if not first:
         survey.rejected.append({"path": ".adr-dir", "reason": "names no folder"})
         return None
+    alias = Path(os.path.normpath(repo / first))
     candidate = _resolve(repo / first)
     if candidate is None or not within(candidate, repo):
         if candidate is not None and path_is_dir(candidate):
@@ -313,6 +304,8 @@ def _read_marker(repo: Path, survey: Survey) -> Path | None:
             {"path": ".adr-dir", "reason": f"target {first} is not a directory or is missing"}
         )
         return None
+    if alias != candidate and within(alias, repo):
+        survey.folder_aliases[alias] = candidate
     return candidate
 
 
@@ -347,10 +340,16 @@ def find_adr_dirs(repo: Path) -> Survey:
         rel = folder_rel(marker.relative_to(repo).as_posix())
         survey.dirs.append(load_dir(marker, rel, survey, explicit=True))
         survey.markers.append(".adr-dir")
-        return survey
     seen: set[Path] = set()
     for name in KNOWN_DIRS:
+        alias = repo / name
+        if marker is not None:
+            if alias != marker and _resolve(alias) == marker:
+                survey.folder_aliases[alias] = marker
+            continue
         path = _known_folder(repo, name, survey)
+        if path is not None and alias != path:
+            survey.folder_aliases[alias] = path
         if path is None or path in seen:
             continue
         seen.add(path)
