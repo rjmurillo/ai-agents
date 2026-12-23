@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any
+from typing import cast
 
 import pytest
 import yaml
@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 VIOLATION_ID = "V004"
 ANCHOR = "protocol.md#the-blockedhuman-label"
 HEADING = "## The blocked:human label"
+LEDGER = ".project-toolkit/factory/violations.yaml"
 
 AGENTS_PHRASES = (
     "`blocked:human` only for a Richard-only step",
@@ -32,8 +33,8 @@ AGENTS_PHRASES = (
 
 PROTOCOL_PHRASES = (
     HEADING,
-    "a step only Richard can\n   perform (a credential only he holds, a payment, a physical action)"
-    " or an\n   irreversible decision. Almost nothing qualifies.",
+    "perform (a credential only he holds, a payment, a physical action) or an",
+    "irreversible decision. Almost nothing qualifies.",
     "A disposition for a report-only or\n   other non-required check is an agent decision.",
     "A label without that comment is invalid.",
     "removes it on sight",
@@ -63,13 +64,17 @@ def _read(relative: str) -> str:
 
 
 def skips_blocked_human_unconditionally(text: str) -> bool:
-    """Say whether a skip list drops every blocked:human issue with no condition."""
+    """Say whether a skip list drops every blocked:human issue with no condition.
+
+    Returns:
+        True when the text skips a labeled issue without asking for a valid statement.
+    """
     return _UNCONDITIONAL_SKIP.search(text) is not None
 
 
-def _ledger_entry(identifier: str) -> dict[str, Any]:
-    ledger = yaml.safe_load(_read(".project-toolkit/factory/violations.yaml"))
-    entries = {row["id"]: row for row in ledger["violations"]}
+def _ledger_entry(identifier: str) -> dict[str, object]:
+    ledger = cast("dict[str, list[dict[str, object]]]", yaml.safe_load(_read(LEDGER)))
+    entries = {str(row["id"]): row for row in ledger["violations"]}
     expect(identifier in entries, f"{identifier} is missing from the violation ledger")
     return entries[identifier]
 
@@ -78,7 +83,7 @@ def test_ledger_records_the_violation_and_points_to_the_rule() -> None:
     entry = _ledger_entry(VIOLATION_ID)
     expect(str(entry["rule"]).endswith(ANCHOR), "V004 points to another rule")
     expect(
-        "tests/factory/test_blocked_human_standard.py" in entry["enforcement"],
+        "tests/factory/test_blocked_human_standard.py" in cast("list[str]", entry["enforcement"]),
         "V004 does not list this module as enforcement",
     )
 
