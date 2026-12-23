@@ -254,7 +254,7 @@ ORIGIN = "https://github.com/o/r"
 
 
 def test_a_long_dotted_token_costs_linear_memory() -> None:
-    start = time.perf_counter()
+    start = time.process_time()
     existing = adr_docs.ExistingAdrs([("a.md", "a" + ".a" * 200_000)])
 
     # Clock kept: it guards the time of the id, hash, URL and number regexes on one long dotted
@@ -264,7 +264,7 @@ def test_a_long_dotted_token_costs_linear_memory() -> None:
     # refuses, and the constructor cuts no text first.
     # Mutant tried: ``_DOC_EXTENSION`` searched with a ``[\w.-]*`` prefix took 1049 seconds, so it
     # fails this clock.
-    assert time.perf_counter() - start < 2.0 and len(existing.ids) <= 3
+    assert time.process_time() - start < 2.0 and len(existing.ids) <= 3
 
 
 def test_a_filtered_covered_commit_still_hides_its_pull_request(tmp_path: Path) -> None:
@@ -328,7 +328,7 @@ def test_an_id_field_drops_a_trailing_sentence_dot() -> None:
 
 
 def test_a_run_of_spaces_before_prose_is_rejected_quickly() -> None:
-    start = time.perf_counter()
+    start = time.process_time()
     found = adr_shape.FIXES_ONLY.search("Fixes #1" + " " * 50_000 + "x")
 
     # Clock kept: it guards backtracking in FIXES_ONLY on a long run of blanks before prose.
@@ -337,7 +337,7 @@ def test_a_run_of_spaces_before_prose_is_rejected_quickly() -> None:
     # and the test calls the pattern itself, so no cap cuts the text first.
     # Mutant tried: a doubled ``\s*`` before the final ``\Z`` took 38.7 seconds, so it fails this
     # clock.
-    assert found is None and time.perf_counter() - start < 0.5
+    assert found is None and time.process_time() - start < 0.5
 
 
 def test_a_pr_url_with_a_unicode_blank_is_incomplete() -> None:
