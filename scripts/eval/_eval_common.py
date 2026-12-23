@@ -270,6 +270,15 @@ def safe_http_error_message(
     )
 
 
+def estimate_text_tokens(text: str) -> int:
+    """Approximate visible text at four characters per token.
+
+    Returns:
+        The estimated token count, with a minimum of one for nonempty text.
+    """
+    return max(1, len(text) // 4) if text else 0
+
+
 def cost_basis(provider: str | None) -> str:
     """Return how *provider* bills: ``"usd"`` per token or ``"requests"``.
 

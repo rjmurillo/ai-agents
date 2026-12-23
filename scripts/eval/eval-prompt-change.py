@@ -70,13 +70,14 @@ import time
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple
 
+import _eval_common
 from _anthropic_api import (
     DEFAULT_MODEL,
     call_api,
     load_api_key_for_selected_provider,
     verify_model_available,
 )
-from _anthropic_response import NON_SCOREABLE_TERMINATIONS
+from _anthropic_response import NON_SCOREABLE_TERMINATIONS, ProviderMetadata
 from _billing_matrix import (
     BILLING_MODES,
     HARNESSES,
@@ -84,14 +85,10 @@ from _billing_matrix import (
     apply_selection,
     provider_help_text,
 )
-from _eval_common import (
-    EST_TOKENS_PER_CALL,
-    MalformedProviderMetadataError,
-    is_billing_error_message,
-)
 from _providers import is_default_anthropic
 from _transport_record import transport_line, transport_record
 
+MalformedProviderMetadataError = _eval_common.MalformedProviderMetadataError
 RATE_LIMIT_SLEEP_SEC = 1.0
 DEFAULT_RUNS = 3
 SECURITY_RUNS = 5
@@ -325,6 +322,27 @@ def load_prompt_surface_from_file(path: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _judge_token_count(
+    metadata: ProviderMetadata, system_prompt: str, user_message: str, raw: str
+) -> int:
+    usage = metadata.get("usage")
+    chat_usage = usage if isinstance(usage, dict) else {}
+    reported_input = metadata.get("input_tokens", chat_usage.get("prompt_tokens"))
+    reported_output = metadata.get("output_tokens", chat_usage.get("completion_tokens"))
+    input_tokens = (
+        reported_input
+        if isinstance(reported_input, int)
+        else _eval_common.estimate_text_tokens(system_prompt)
+        + _eval_common.estimate_text_tokens(user_message)
+    )
+    output_tokens = (
+        reported_output
+        if isinstance(reported_output, int)
+        else _eval_common.estimate_text_tokens(raw)
+    )
+    return input_tokens + output_tokens
+
+
 def judge_scenario(
     api_key: str,
     prompt_text: str,
@@ -360,7 +378,7 @@ def judge_scenario(
     # moved generation and the judge still hit the default Anthropic path.
     provider = os.environ.get("EVAL_PROVIDER", "").strip()
     use_provider = bool(provider) and not is_default_anthropic(provider)
-    metadata: dict[str, object] = {}
+    metadata: ProviderMetadata = {}
     if use_provider:
         raw = call_api(
             "",
@@ -381,6 +399,8 @@ def judge_scenario(
             metadata=metadata,
         )
 
+    est_tokens = _judge_token_count(metadata, system_prompt, user_message, raw)
+
     # REQ-037 AC-9/Failure Modes: a refusal, a token-limit cutoff, or an
     # unrecognized stop reason is recorded and never scored as a right or
     # wrong verdict. `not_scored` is the flag scoring reads
@@ -393,6 +413,7 @@ def judge_scenario(
             "verdict": "NOT_SCORED",
             "reason": f"judge response ended with termination={termination}",
             "raw": raw,
+            "est_tokens": est_tokens,
             "termination": termination,
             "not_scored": True,
         }
@@ -413,6 +434,7 @@ def judge_scenario(
                 "verdict": str(parsed.get("verdict", "UNKNOWN")).upper(),
                 "reason": str(parsed.get("reason", "")),
                 "raw": raw,
+                "est_tokens": est_tokens,
                 "termination": termination,
                 "not_scored": False,
             }
@@ -423,6 +445,7 @@ def judge_scenario(
         "verdict": "PARSE_ERROR",
         "reason": f"Could not parse: {text[:200]}",
         "raw": raw,
+        "est_tokens": est_tokens,
         "termination": termination,
         "not_scored": False,
     }
@@ -711,8 +734,17 @@ def run_comparison(
     before_score = sum(1 for b, _a in stable_pairs if b["passed"]) / max(1, scored_total)
     after_score = sum(1 for _b, a in stable_pairs if a["passed"]) / max(1, scored_total)
 
-    est_tokens = api_call_count * EST_TOKENS_PER_CALL
-    print(f"\n  Cost: {api_call_count} API calls, ~{est_tokens:,} tokens", file=sys.stderr)
+    est_tokens = sum(
+        run["est_tokens"]
+        for result in before_results + after_results
+        for run in result["per_run"]
+        if "est_tokens" in run
+    )
+    print(
+        f"\n  Token usage: {api_call_count} API calls, ~{est_tokens:,} tokens "
+        "(text estimate where provider usage is unavailable)",
+        file=sys.stderr,
+    )
 
     return {
         "before_score": round(before_score, 4),
@@ -1430,7 +1462,7 @@ def _run_or_exit(
         print(f"  Transport: {transport_line(transport_record())}", file=sys.stderr)
         if isinstance(error, MalformedProviderMetadataError):
             raise
-        if is_billing_error_message(str(error)):
+        if _eval_common.is_billing_error_message(str(error)):
             print(
                 "ERROR: eval blocked, the provider account has no credit. "
                 f"Fund the API key; the request is not at fault: {error}",

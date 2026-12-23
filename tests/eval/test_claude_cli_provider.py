@@ -218,6 +218,8 @@ def test_claude_cli_records_output_tokens_from_the_usage_record(
     """Measured shape: thinking tokens ride inside `output_tokens`."""
     usage = {
         "input_tokens": 9,
+        "cache_creation_input_tokens": None,
+        "cache_read_input_tokens": 50,
         "output_tokens": 49,
         "output_tokens_details": {"thinking_tokens": 38},
     }
@@ -226,7 +228,7 @@ def test_claude_cli_records_output_tokens_from_the_usage_record(
 
     provider.complete(messages=MESSAGES, model="claude-haiku-4-5")
 
-    assert provider.output_tokens == 49
+    assert (provider.input_tokens, provider.output_tokens) == (59, 49)
 
 
 def test_claude_cli_accepts_a_zero_token_count(claude_env: pytest.MonkeyPatch) -> None:
