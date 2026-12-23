@@ -2,8 +2,8 @@
 
 Each key is a path inside a temporary checkout and each value is its text.
 The test modules cover what the ledger accepts as enforcement and what it
-refuses. A manual pytest run matched each shape: a refused module collects
-no test or skips every test it collects.
+refuses. A manual pytest run matched each collection shape: a module refused
+for its tests collects none or skips every one it collects.
 """
 
 from __future__ import annotations
