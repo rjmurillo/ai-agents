@@ -1,0 +1,104 @@
+# Factory violation ledger.
+#
+# A violation is a factory run that broke a checked-in rule or standing
+# ruling, or a repeated failure that needed a human to restart or correct the
+# factory. Each entry records dated incident evidence, a structural fix, and
+# the observations required to verify the fix.
+#
+# Closure rule: a fix that lives only in prose does not close a violation.
+# An entry can move to `closed` only when `enforcement` names at least one
+# executable check in this repository (a test, a script, a workflow, or a
+# hook). Record the merged PR in `closed_by` and link a run or receipt in
+# `closure_evidence.run` that shows the `verification` criteria were met. Use
+# a GitHub Actions run or a GitHub comment with the command and result. Record
+# the verified PR head in `closure_evidence.head_sha` and its passing result
+# in `closure_evidence.result`. The validator checks the record shape and
+# local paths. Before accepting closure, review all occurrences on the current
+# ledger head and confirm that the named check exercises the failure. Verify
+# that the PR merged the recorded head and the receipt shows the check passed
+# on that head. Reassess the closure if another occurrence appears after review.
+#
+# On recurrence, append the new occurrence, set `status` to `open`, and remove
+# `closed_by` and `closure_evidence` from the reopened entry. Git keeps the
+# previous closure receipt in the ledger's history.
+schema: factory-violations/v1
+violations:
+  - id: V001
+    title: A status-only sweep settled threads with outstanding work
+    rule: .project-toolkit/factory/protocol.md#maintainer-review-before-settling
+    status: open
+    friction_key: t3/settlement-sweep/2026-12-19/status-only
+    occurrences:
+      - date: "2026-12-19"
+        count: 1
+        evidence: >-
+          One status-based sweep settled a triage thread with an undelivered
+          hand-back. The audited burst covered 57 top-level settlements from
+          23:51:37 to 23:53:45 UTC. The retro-review recovered the hand-back.
+        refs:
+          - https://github.com/rjmurillo/ai-agents/issues/8278
+    structural_fix: >-
+      Gate every settlement on a complete thread read, an evidenced disposition
+      for each outstanding item, and a verified successor for each live item.
+      Keep Richard-gated threads open.
+    verification: >-
+      Replay the settlement entry points with an undelivered hand-back, a
+      Richard-gated item, and an evidenced completion. Capture the rejected
+      settles and the verified successor or disposition for an allowed settle.
+      PR 8279 checked in the protocol. Issue 8278 tracks live verification.
+    prose_fix:
+      - .project-toolkit/factory/protocol.md
+      - .project-toolkit/factory/director.md
+      - .project-toolkit/factory/dispatcher/README.md
+    enforcement: []
+
+  - id: V002
+    title: A merge approval was routed to Richard
+    rule: .project-toolkit/factory/protocol.md#lights-out-escalation
+    status: open
+    occurrences:
+      - date: "2026-12-20"
+        count: 2
+        evidence: >-
+          The factory-as-code thread returned PR 8279 to Richard's inbox
+          for direct approval after an automatic approval review refused
+          the squash merge. After June routed the decision back, the same
+          thread asked Richard again with the harness question tool. June
+          merged PR 8279 herself at head 5c05594e4548.
+        refs:
+          - https://github.com/rjmurillo/ai-agents/pull/8279
+    structural_fix: >-
+      Route merge decisions to June and route enforced human approvals to her
+      for disposition. Keep exact-head and required-check gates on the merge.
+    verification: >-
+      Replay a green merge and a merge refused by an enforced human approval.
+      Record the decision receipt and verify that neither path asks Richard or
+      bypasses a merge gate. The eventual merge of PR 8279 proves its result,
+      while the two approval asks show why the routing still needs a check.
+    prose_fix:
+      - .project-toolkit/factory/protocol.md
+      - .project-toolkit/factory/threads.md
+    enforcement: []
+
+  - id: V003
+    title: Quota and provider outages needed manual restarts
+    rule: .project-toolkit/factory/protocol.md#quota-outage-mode
+    status: open
+    occurrences:
+      - date: "2026-12-19"
+        evidence: >-
+          Richard ordered quota outage mode after a night of manual restarts.
+        refs:
+          - https://github.com/rjmurillo/ai-agents/pull/8279
+    structural_fix: >-
+      Persist dispatch outage state across cycles. Park workers and keep their
+      slots after two all-failed never-started cycles. Permit one canary resume
+      per cycle, then resume each remaining parked worker once when it starts.
+    verification: >-
+      Replay two all-failed dispatch cycles, a failed canary, and a started
+      canary. Verify the recorded slots, one canary per cycle, one recovery
+      nudge per remaining worker, and recovery without manual restarts.
+    prose_fix:
+      - .project-toolkit/factory/protocol.md
+      - .project-toolkit/factory/dispatcher/README.md
+    enforcement: []

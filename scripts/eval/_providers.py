@@ -345,6 +345,23 @@ def is_default_anthropic(name: str | None) -> bool:
     return (name or "").strip().lower() in DEFAULT_ANTHROPIC_NAMES
 
 
+def transport_name(name: str | None = None) -> str:
+    """Name the transport `name` (or `EVAL_PROVIDER`) selects, the same for every alias.
+
+    Read from `_REGISTRY`, so `codex-cli` and `codex-subscription` both give `codex_cli`.
+    `codex exec` has no option that removes its shell and file tools, so a caller that
+    sends untrusted text must refuse `codex_cli`.
+
+    Returns:
+        The transport name. An unknown name comes back lowercased; `resolve_provider` rejects it.
+    """
+    selected = (name or os.environ.get("EVAL_PROVIDER") or "").strip().lower()
+    if selected in DEFAULT_ANTHROPIC_NAMES:
+        return "anthropic"
+    factory = _REGISTRY.get(selected)
+    return factory.__name__.removeprefix("_make_") if factory else selected
+
+
 def known_provider_names() -> list[str]:
     """Sorted list of every selectable provider name (for --help / errors)."""
     return sorted((DEFAULT_ANTHROPIC_NAMES - {""}) | set(_REGISTRY))

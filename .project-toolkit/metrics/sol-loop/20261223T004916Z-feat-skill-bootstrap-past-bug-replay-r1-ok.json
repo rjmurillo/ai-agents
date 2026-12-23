@@ -1,0 +1,63 @@
+{
+  "author_family": "anthropic",
+  "branch": "feat/skill-bootstrap-past-bug-replay",
+  "completes": "20261223T004705Z-feat-skill-bootstrap-past-bug-replay-r1-started.json",
+  "counts": {
+    "dropped": 3,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 3,
+    "sol_only": 0
+  },
+  "critic_sha256": "5500dfc0d99e38a018140d7e302c9869bc9639e8b27a254f89d8fff6405f4cfe",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "[replay_split.py:493] The leak check lets reviewer guidance quote a complete fix line shorter than 40 characters",
+        "file": "",
+        "fix": "Check exact guidance lines against substantive fix additions regardless of length. Keep the length threshold for substring matches.",
+        "id": "S1",
+        "line": null,
+        "repro": "Call `leak_reasons` with `return invoice.total_cents` as both the guidance and the only added line in the fix. With no matching fix SHA, subject, or summary, it returns `[]`",
+        "severity": "blocker"
+      },
+      "reason": "missing-file"
+    },
+    {
+      "finding": {
+        "claim": "[skill_bootstrap_replay_aggregate.py:375] The repo-local report issues `accept` without checking whether the results came from the frozen prompts or whether the null arm repeated the reference prompt",
+        "file": "",
+        "fix": "Verify the prompts before issuing `accept`, and report unverified runs as descriptive only.",
+        "id": "S2",
+        "line": null,
+        "repro": "`test_main_writes_the_report_and_accepts_a_planted_lift` passes with no `prompt_sha256` on any row",
+        "severity": "should"
+      },
+      "reason": "missing-file"
+    },
+    {
+      "finding": {
+        "claim": "[replay_mine.py:362] Blame evidence stores line numbers from the fix\u2019s parent, but reviewers cite lines from the introducer",
+        "file": "",
+        "fix": "Map blame locations back to the introducer snapshot before scoring line hits.",
+        "id": "S3",
+        "line": null,
+        "repro": "Introduce a defect at line 10, insert 30 lines above it in an intervening commit, then fix it. A review citing line 10 gets `caught=True` and `line_hit=False` because the stored line is 40",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "7eaea4b73466086ba9137ddfa71ac029da18829b",
+  "key": "feat/skill-bootstrap-past-bug-replay",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "8295",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-23T00:49:16Z",
+  "verdict": "CHANGES"
+}

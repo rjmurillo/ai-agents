@@ -2,7 +2,7 @@
 
 The detail behind the Scripts section of `SKILL.md`.
 
-Each CLI uses only the Python standard library, prints JSON (with an `examined` count, except `bootstrap_adr.py draft`), writes nothing inside the repository (`bootstrap_eval.py freeze` writes there only with `--allow-in-repo`; `bootstrap_adr.py draft` only creates a new file in a located ADR folder; `bootstrap_mine.py --out` refuses an in-repo path with no override), and runs on Linux, macOS, and Windows.
+Each CLI uses the Python standard library on Linux, macOS and Windows. It prints JSON with an `examined` count except for `bootstrap_adr.py draft`. Keep run files outside the repository. With Phase 1 authorization, `bootstrap_eval.py freeze` and `bootstrap_replay.py freeze` or `build-prompts` accept `--allow-in-repo`. Both miners refuse in-repo `--out` paths. `bootstrap_adr.py draft` can create a new file in a located ADR folder.
 
 `bootstrap_friction.py`, `bootstrap_review.py`, and `review_clusters.py` are modules the miner imports, not CLIs. `replies_corpus.py`, `replies_flags.py`, `replies_prepare.py`, `replies_sample.py`, and `replies_tally.py` are modules `replies_audit.py` imports. `boundary_grants.py` is a module `bootstrap_boundary.py` imports to parse and check its grants. `adr_shape.py`, `adr_commits.py`, and `adr_reason.py` are pure-function modules for ADR detection, ported from align-cli under MIT (`LICENSE-align`); they have no CLI and do no I/O. `adr_shape.py` also holds the trailer and importer-text cleaning, and `adr_commits.py` also holds the text helpers and the pull request selection. `adr_docs.py`, `adr_log.py`, `adr_locate.py`, `adr_scan.py`, `adr_write.py`, and `bootstrap_adr.py` are the I/O side: `adr_docs.py` classifies README, changelog, and contributing rules and holds what existing ADRs name, `adr_log.py` reads decision-log and ledger files, `adr_locate.py` finds the ADR folders and renders drafts, `adr_scan.py` runs git and lists the candidates, and `adr_write.py` holds the checks on where a file may go and the create-only write. `adr_write.py` is not a port: align-cli has no write boundary. `adr_scan.py` reads commits with `git rev-list` and `git cat-file --batch`, with replacement objects off, so a commit message or a `git replace` cannot forge a record. `bootstrap_adr.py` is the only CLI of the group and also holds the ADR drafting code.
 
@@ -11,6 +11,7 @@ Exit code 0 means success and exit code 1 means findings that need action, for e
 | Script | Exit 2: configuration | Exit 3: external |
 |---|---|---|
 | `bootstrap_mine.py` | Bad arguments; not a repository; bad rev; unreadable `TARGET` or `--prs-json`; refused `--out`; an authored file over the 5 MiB read cap | Git missing, failed, or timed out; a working-tree read failed; `--out` write failed, including a write race |
+| `bootstrap_replay.py` | Bad arguments, input, frozen hash or prompt digest, exposed held-out case, fix content in a held-out prompt, refused path | Git or historical snapshot failure, failed write |
 | `bootstrap_forms.py` | Bad arguments; unreadable or malformed plan | None |
 | `bootstrap_eval.py` | Bad arguments; unreadable or malformed cases, results, or frozen file; edited frozen file; refused `--out`, including a write race | Git missing, failed, or timed out; the regex grader child failed; `--out` write failed; any other I/O error |
 | `bootstrap_sweep.py` | Bad arguments; malformed or mismatched input; run directory in the repository or not empty; changed judge rubric; git missing or failed; any read or write failure (payload `error` is `io`) | None |
@@ -25,6 +26,9 @@ The payload `error` names the cause: `config` for exit 2, and `git` or `io` for 
 |---|---|---|
 | `bootstrap_mine.py candidates` | 2 | Reverts; ranked churn, TODO hotspots, review rounds |
 | `bootstrap_mine.py claims` | 4, 6, drift | Repository paths and line references in skill text that are missing, untracked, or out of range, each labeled `current` or `historical` |
+| `bootstrap_replay.py mine`, `freeze` | 2 | Candidate fix links, frozen split and training view. `mine` sets `shallow` and `truncated` for a shallow clone, whose older history is absent. It compares new file names only, so a fix that renames the introduced file counts under `no_shared_reviewable_file`. Fewer than six vetted pairs stop the freeze with exit 1. |
+| `bootstrap_replay.py validate`, `build-prompts` | 5 | Diff integrity, prompt leak checks and review messages with optional historical source |
+| `bootstrap_replay.py score`, `export-skillopt` | 5 | [Held-out verdict](replay-eval.md), diagnostics and optional optimization inputs |
 | `bootstrap_forms.py check` | 3, 4 | Plan violations: computable item without an instrument, script missing, scaffold without a reason |
 | `bootstrap_eval.py freeze`, `score` | 5 | Hash-frozen cases; pass rate per condition, capability delta, `gain`, `no_gap`, `flat`, `regression`, `incomplete` |
 | `bootstrap_sweep.py plan`, `index`, `import`, `tally` | 2 | Source classes and read tools; evidence checks and batches; judge rows; ranked incidents, knowledge gaps, friction map |

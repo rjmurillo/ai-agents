@@ -12,6 +12,7 @@ dependencies = [
     "markdown-it-py>=4.2.0",
     "python-frontmatter==1.3.0",
     "PyYAML==6.0.3",
+    "referencing>=0.37.0",
     "tiktoken>=0.13.0",
     "tree-sitter==0.27.0",
     "tree-sitter-c-sharp==0.24.0",
@@ -800,7 +801,7 @@ source_modules = [
     "scripts.ai_review_common",
     "scripts.failure_classifier",
 ]
-forbidden_modules = ["anthropic", "jsonschema", "markdown_it", "frontmatter", "yaml", "tiktoken", "tree_sitter", "tree_sitter_c_sharp", "tree_sitter_python", "tree_sitter_typescript"]
+forbidden_modules = ["anthropic", "jsonschema", "markdown_it", "frontmatter", "referencing", "yaml", "tiktoken", "tree_sitter", "tree_sitter_c_sharp", "tree_sitter_python", "tree_sitter_typescript"]
 ignore_imports = [
     # Guarded by `except ImportError`, so the module still loads without
     # PyYAML. import-linter cannot see the guard.
