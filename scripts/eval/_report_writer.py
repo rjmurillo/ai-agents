@@ -22,7 +22,7 @@ from _cli_credentials import step_label
 from _eval_agent_types import REPORT_SCHEMA_VERSION
 from _report_aggregator import AggregateResult, FormFactorComparison
 
-_REPLACE_ATTEMPTS = 6
+_REPLACE_ATTEMPTS = 21
 _REPLACE_RETRY_SECONDS = 0.05
 _WINDOWS_REPLACE_BUSY = {5, 32, 33}
 

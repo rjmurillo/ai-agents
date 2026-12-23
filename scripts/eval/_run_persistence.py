@@ -37,6 +37,7 @@ is interrupted between bytes.
 from __future__ import annotations
 
 import dataclasses
+import io
 import json
 import math
 import sys
@@ -325,17 +326,21 @@ def read_records(path: Path) -> Iterable[RunRecord]:
     except FileNotFoundError:
         return
     with fh:
-        for line_no, line in enumerate(fh, 1):
-            try:
-                record = _parse_record(line)
-            except (_eval_agent_types.SchemaVersionError, MalformedRunRecordError) as exc:
-                raise type(exc)(f"{path}: line {line_no}: {exc}") from exc
-            except json.JSONDecodeError as exc:
-                raise MalformedRunRecordError(
-                    f"{path}: line {line_no} is not valid JSON ({exc})"
-                ) from exc
-            if record is not None:
-                yield record
+        yield from _decode_records(fh, path)
+
+
+def _decode_records(lines: Iterable[str], path: Path) -> Iterable[RunRecord]:
+    for line_no, line in enumerate(lines, 1):
+        try:
+            record = _parse_record(line)
+        except (_eval_agent_types.SchemaVersionError, MalformedRunRecordError) as exc:
+            raise type(exc)(f"{path}: line {line_no}: {exc}") from exc
+        except json.JSONDecodeError as exc:
+            raise MalformedRunRecordError(
+                f"{path}: line {line_no} is not valid JSON ({exc})"
+            ) from exc
+        if record is not None:
+            yield record
 
 
 @dataclasses.dataclass
@@ -628,8 +633,15 @@ def _render_model(model: str, records: list[RunRecord], basis: str | None) -> st
 
 
 def _render_snapshot(records_path: Path, basis: str | None) -> str:
+    # Close the journal before scoring so a Windows reader releases the writer's path.
+    try:
+        contents = records_path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        contents = ""
+    except UnicodeError as exc:
+        raise WatchArtifactError(records_path, str(exc)) from exc
     model_id = attrgetter("model_id")
-    records = sorted(read_records(records_path), key=model_id)
+    records = sorted(_decode_records(io.StringIO(contents), records_path), key=model_id)
     if not records:
         return "Waiting for the first task..."
     rows = (_render_model(model, list(group), basis) for model, group in groupby(records, model_id))
@@ -748,23 +760,26 @@ class RunWatch:
     def start(self, persistence: RunPersistence, report_path: Path, basis: str) -> None:
         state_path = persistence.run_dir / WATCH_STATE_FILENAME
         prior_report = _snapshot_stamp(report_path)
+        prior_records = _snapshot_stamp(persistence.jsonl_path)
         previous_basis = (
             _saved_cost_basis(state_path, report_path) if persistence.has_records() else basis
         )
         # A resume may mix billing units when it adds new results.
         live_basis = basis if previous_basis == basis else None
-        _write_watch_state(state_path, live_basis)
 
         def finish(exit_code: int) -> None:
             report = _snapshot_stamp(report_path)
+            # An interrupt may land after rename and before the in-memory counter updates.
+            records_changed = _snapshot_stamp(persistence.jsonl_path) != prior_records
             _write_watch_state(
                 state_path,
-                live_basis if persistence.written_count() else previous_basis,
+                live_basis if records_changed else previous_basis,
                 exit_code=exit_code,
                 report_written=report is not None and report != prior_report,
             )
 
         self._finish = finish
+        _write_watch_state(state_path, live_basis)
 
     def finish(self, exit_code: int) -> None:
         if self._finish is not None:
