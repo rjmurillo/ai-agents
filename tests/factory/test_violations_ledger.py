@@ -146,6 +146,19 @@ def test_closed_entry_needs_a_proof_receipt(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    "run",
+    [
+        "https://github.com/o/r/actions/runs/23/attempts/2",
+        "https://github.com/o/r/pull/7#discussion_r123",
+    ],
+)
+def test_closed_entry_accepts_specific_check_evidence(tmp_path: Path, run: str) -> None:
+    entry = _closed(["check.py"])
+    entry["closure_evidence"] = {"head_sha": HEAD_SHA, "run": run, "result": "passed"}
+    check_equal(_errors(tmp_path, entry), [], "errors")
+
+
+@pytest.mark.parametrize(
     ("field", "value"),
     [("run", "https://github.com/o/r/issues/7"), ("head_sha", "abc"), ("result", "failed")],
 )
@@ -252,6 +265,10 @@ def test_rule_accepts_a_numbered_anchor_on_a_repeated_heading(tmp_path: Path) ->
         ("count", True, "is not of type 'integer'"),
         ("evidence", " ", "does not match"),
         ("refs", [], "should be non-empty"),
+        ("refs", ["https://"], "does not match"),
+        ("refs", ["https:// example.test/1"], "does not match"),
+        ("refs", ["https:///no-host"], "does not match"),
+        ("refs", ["https://:443/no-host"], "does not match"),
     ],
 )
 def test_bad_occurrence_is_refused(tmp_path: Path, field: str, value: Json, needle: str) -> None:
