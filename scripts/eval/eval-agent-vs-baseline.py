@@ -504,7 +504,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         "--watch",
         type=_run_id_arg,
         metavar="RUN_ID",
-        help="watch an existing run from another terminal until its report is ready",
+        help="watch an existing run using --agent, without producer settings",
     )
     parser.add_argument(
         "--n-runs",
@@ -1219,8 +1219,19 @@ def _run_live_with_metadata_exit(
 
 
 def _watch_existing_run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    if any((args.run_id, args.resume, args.dry_run)):
-        parser.error("--watch cannot be combined with --run-id, --resume, or --dry-run")
+    producer_flags = (
+        args.run_id,
+        args.resume,
+        args.dry_run,
+        args.include_skill,
+        args.skill_path,
+        args.provider,
+        args.harness,
+        args.billing,
+    )
+    default_settings = (DEFAULT_N_RUNS, DEFAULT_MODEL, DEFAULT_SEED)
+    if any(producer_flags) or (args.n_runs, args.model, args.seed) != default_settings:
+        parser.error("--watch uses --agent and cannot change producer settings")
     try:
         run_dir = REPO_ROOT / RUNS_DIR_TEMPLATE.format(agent=args.agent, run_id=args.watch)
         records_path = _assert_under_repo_root(run_dir / _run_persistence.RUNS_FILENAME)
