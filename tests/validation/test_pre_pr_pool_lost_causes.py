@@ -10,12 +10,14 @@ Coverage:
   and one count.
 - negative: two gates lost to one error type with two messages get a note
   each and no count; a pool whose ``close`` raises still prints its counts.
-- edge: only the first line of a message is part of the cause.
+- edge: only the first line of a message is part of the cause; the file that
+  an ``OSError`` names is in the note and not in the cause.
 """
 
 from __future__ import annotations
 
 import argparse
+import errno
 import os
 from concurrent.futures import Future
 from pathlib import Path
@@ -75,6 +77,26 @@ def test_one_type_with_one_message_is_one_cause(capsys: pytest.CaptureFixture[st
         capsys.readouterr().err,
         f"NOTE: First: no result from its worker (OSError: no space left); {_RUNS_HERE}"
         "NOTE: --jobs: 2 gates had no result from their worker (OSError: no space left); "
+        "each ran in this process.\n",
+    )
+
+
+def test_one_full_disk_is_one_cause_for_gates_with_their_own_files(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    lost = LostResults()
+    full = os.strerror(errno.ENOSPC)
+    for number, name in enumerate(("First", "Second", "Third")):
+        # The worker opens one file for each gate, so each error names its own file.
+        _lose(lost, name, OSError(errno.ENOSPC, full, f"pool/{number}.stderr"))
+    lost.report()
+
+    cause = f"OSError: [Errno {errno.ENOSPC}] {full}"
+    expect_equal(
+        capsys.readouterr().err,
+        f"NOTE: First: no result from its worker ({cause}: 'pool/0.stderr'); "
+        f"{_RUNS_HERE}"
+        f"NOTE: --jobs: 3 gates had no result from their worker ({cause}); "
         "each ran in this process.\n",
     )
 

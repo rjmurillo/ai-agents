@@ -84,7 +84,8 @@ class LostResults:
     A broken pool loses every gate it still holds, for one cause. The first
     gate of a cause gets the full note; :meth:`report` then gives the count,
     so the cause is on standard error once and not once for each gate. A
-    cause is an error type with the first line of its message.
+    cause is an error type with the first line of its message; :func:`_cause`
+    leaves out the file that an ``OSError`` names.
     """
 
     def __init__(self) -> None:
@@ -107,6 +108,22 @@ class LostResults:
                     f"--jobs: {gates} gates had no result from their worker ({cause}); "
                     "each ran in this process."
                 )
+
+
+def _cause(lost: BaseException, why: str) -> str:
+    """Name the cause of a lost result whose note text is ``why``.
+
+    An ``OSError`` names the file it failed on, and each gate has its own
+    files. With the file in the cause, one full disk would be one cause for
+    each gate.
+
+    Returns:
+        ``why`` without the file name for an ``OSError`` that names a file,
+        else ``why``.
+    """
+    if isinstance(lost, OSError) and lost.filename is not None and lost.strerror:
+        return f"{type(lost).__name__}: [Errno {lost.errno}] {lost.strerror}"
+    return why
 
 
 @runtime_checkable
@@ -188,10 +205,10 @@ class PooledGate:
                 # still ran would overlap the run below, with no time limit.
                 if stopped := stop_recorded(self._stderr.with_suffix(".children")):
                     note(f"{self._name}: stopped {stopped} child process(es) of the lost worker.")
-            # The cause is the type and the first line of the message: two
+            # The note gives the type and the first line of the message. Two
             # errors of one type with two messages are two causes.
             why = f"{type(lost).__name__}: {lost}".splitlines()[0].removesuffix(": ")
-            if self._lost.first(why):
+            if self._lost.first(_cause(lost, why)):
                 note(
                     f"{self._name}: no result from its worker ({why}); "
                     "running the gate in this process."

@@ -47,7 +47,8 @@ worker-count notice. This includes a one-CPU cap. The runner reports gates
 in sequence order. If a worker dies or cannot send the result,
 the main process runs that gate. It prints a note for the first gate that
 a cause cost its result. A cause is an error type with the first line of
-its message. When one cause cost more gates, one more note at
+its message, without the file name that an operating system error gives.
+When one cause cost more gates, one more note at
 the end of the pool gives the count. When the pool refuses
 a gate, it stops taking work. The main process runs the remaining gates.
 The pool starts only where `/proc` gives a process its child list and a
