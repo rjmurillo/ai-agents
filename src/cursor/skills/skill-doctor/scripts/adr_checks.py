@@ -28,7 +28,8 @@ from adr_corpus import (
     Survey,
     cited_paths,
     find_h1,
-    is_non_record_name,
+    is_broken_link_target,
+    is_unparseable_name,
     make_finding,
     next_number,
     path_exists,
@@ -45,7 +46,6 @@ from adr_text import (
     frontmatter_refs,
     h1_number,
     link_targets,
-    parse_name,
     prose_lines,
     rel_join,
     status_word,
@@ -126,9 +126,7 @@ def _duplicates(folder: AdrDir, free: Iterator[int]) -> list[Finding]:
 def _unparseable(folder: AdrDir) -> list[Finding]:
     findings = []
     for name in folder.other_md:
-        if is_non_record_name(name) or not re.match(r"(?i)^(adr|\d)", name):
-            continue
-        if parse_name(name) is not None:
+        if not is_unparseable_name(name):
             continue
         rel = rel_join(folder.rel, name)
         fix = f"Rename {rel} to the folder convention, for example ADR-NNN-short-title.md."
@@ -198,7 +196,7 @@ def check_links(docs: Sequence[AdrDoc], survey: Survey) -> list[Finding]:
             by_number[file.number].append(file)
     findings: list[Finding] = []
     seen: set[tuple[str, int, str]] = set()
-    adr_folders = {folder.path for folder in survey.dirs}
+    adr_folders = {folder.path: folder.rel for folder in survey.dirs}
     for doc in docs:
         for number, text in prose_lines(doc.lines, doc.body_start):
             for raw in link_targets(text):
@@ -208,25 +206,18 @@ def check_links(docs: Sequence[AdrDoc], survey: Survey) -> list[Finding]:
                 target, adr_number = parsed
                 resolved = _linked_path(doc, target, survey.folder_aliases)
                 key = (doc.file.rel, number, target)
-                if resolved.parent not in adr_folders:
-                    continue
-                if key in seen or _link_is_file(resolved):
+                folder_rel = adr_folders.get(resolved.parent)
+                if folder_rel is None or key in seen:
                     continue
                 seen.add(key)
-                findings.append(_broken_link(doc, number, target, adr_number, by_number))
+                if is_broken_link_target(resolved, rel_join(folder_rel, resolved.name), survey):
+                    findings.append(_broken_link(doc, number, target, adr_number, by_number))
     return findings
 
 
 def _linked_path(doc: AdrDoc, target: str, aliases: dict[Path, Path]) -> Path:
     path = Path(os.path.normpath(doc.file.path.parent / target))
     return aliases.get(path.parent, path.parent) / path.name
-
-
-def _link_is_file(path: Path) -> bool:
-    try:
-        return path.is_file()
-    except (OSError, ValueError):
-        return False
 
 
 def _broken_link(

@@ -1,18 +1,9 @@
-"""ADR folder discovery, ADR file parsing, and the finding record for adr_drift.py.
+"""Discover and parse ADR files for adr_drift.py.
 
-python3, stdlib only, no network, no git. adr_git.py runs git.
-
-- The known-folder list equals skill-bootstrap's `KNOWN_FOLDERS` in
-  `adr_locate.py`, which already holds adr-review's folders. A test pins both.
-  Each skill installs on its own, so the list is copied, not imported.
-- Filenames follow `ADR-NNN-slug.md` or the plain `NNNN-slug.md` form that
-  adr-tools and MADR use, with one to six digits, as skill-bootstrap reads them:
-  the prefix in any case, and `-` or `_` after the number. A test pins the match.
-  skill-bootstrap also reads `.mdx` and `.adoc`. These checks parse Markdown, so
-  such a file is listed in `rejected`, unread, and no folder is called missing.
-  One difference is deliberate: skill-bootstrap numbers `2024-01-15-x.md` as ADR
-  2024, while these checks list a date-named record in `rejected`, unnumbered.
-- Every folder found is scanned, not only the first.
+Filenames follow `ADR-NNN-slug.md` or `NNNN-slug.md` with one to six digits, as
+skill-bootstrap reads them, with a case-insensitive prefix and `-` or `_` after
+the number. Discovery lists `.mdx`, `.adoc`, and date-named records
+as rejected. A test pins the naming rules against skill-bootstrap.
 """
 
 from __future__ import annotations
@@ -20,10 +11,11 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from errno import ELOOP, ENAMETOOLONG
 from pathlib import Path
+from stat import S_ISDIR, S_ISREG
 from typing import Any, TypedDict
 
 from adr_text import (
@@ -35,7 +27,6 @@ from adr_text import (
     display_rel,
     doc_status,
     folder_rel,
-    h1_form,
     h1_number,
     parse_frontmatter,
     parse_name,
@@ -43,6 +34,7 @@ from adr_text import (
     rel_join,
 )
 
+# skill-bootstrap's adr_locate.py holds the same list. The template contract tests pin it.
 KNOWN_DIRS = (
     ".project-toolkit/architecture",
     "docs/architecture",
@@ -63,9 +55,6 @@ KNOWN_DIRS = (
     "rfc",
 )
 INDEX_STEMS = frozenset({"readme", "index", "adr-index", "adr-log"})
-DEFAULT_HEADINGS = ("Status", "Context", "Decision", "Consequences")
-# `.adr-dir` holds one folder name; anything larger is not a marker.
-MARKER_MAX_BYTES = 4096
 
 
 class Finding(TypedDict):
@@ -121,16 +110,6 @@ class AdrDir:
     explicit: bool = False
 
 
-@dataclass(frozen=True)
-class FolderStyle:
-    convention: str
-    prefix: str
-    width: int
-    h1_form: str
-    headings: tuple[str, ...]
-    frontmatter_keys: tuple[str, ...]
-
-
 @dataclass
 class AdrDoc:
     file: AdrFile
@@ -145,13 +124,12 @@ def is_template_name(name: str) -> bool:
     return "template" in name.lower()
 
 
-def is_non_record_name(name: str) -> bool:
-    """A template or an index or log file: never a numbered ADR.
-
-    A date-named file never gets here: `load_dir` lists it in `rejected` first.
-    """
+def is_unparseable_name(name: str) -> bool:
+    """Classify an unparsed Markdown name as ADR-shaped or incidental."""
     stem = name.lower().removesuffix(".md")
-    return is_template_name(name) or stem in INDEX_STEMS
+    if is_template_name(name) or stem in INDEX_STEMS:
+        return False
+    return re.match(r"(?:adr(?:[-_. ]|$)|(?:adr)?[0-9]+[-_])", stem) is not None
 
 
 def within(path: Path, root: Path) -> bool:
@@ -176,6 +154,11 @@ class Survey:
     # exist unread.
     adrs_refused: bool = False
 
+    def record_read_error(self, rel: str, exc: OSError) -> None:
+        """Retain the first read error for each repository-relative path."""
+        if all(entry["path"] != rel for entry in self.read_errors):
+            self.read_errors.append({"path": rel, "error": str(exc)})
+
 
 def path_exists(path: Path) -> bool:
     """`Path.exists`, reading any OS error as missing, as Python 3.14 does.
@@ -189,12 +172,42 @@ def path_exists(path: Path) -> bool:
         return False
 
 
+def is_unaddressable(exc: OSError) -> bool:
+    """Classify a filesystem probe failure.
+
+    Returns:
+        True for a missing path, invalid name, or link with no resolvable target.
+    """
+    return (
+        isinstance(exc, (FileNotFoundError, NotADirectoryError))
+        or exc.errno in {ELOOP, ENAMETOOLONG}
+        # Windows: ERROR_INVALID_NAME and ERROR_CANT_RESOLVE_FILENAME.
+        or getattr(exc, "winerror", None) in {123, 1921}
+    )
+
+
+def is_broken_link_target(path: Path, rel: str, survey: Survey) -> bool:
+    try:
+        return not S_ISREG(path.stat().st_mode)
+    except ValueError:
+        return True
+    except OSError as exc:
+        broken = is_unaddressable(exc)
+        if not broken:
+            survey.record_read_error(rel, exc)
+        return broken
+
+
 def path_is_dir(path: Path) -> bool:
     """`Path.is_dir`, reading any OS error as not a folder, like `path_exists`."""
     try:
         return path.is_dir()
     except (OSError, ValueError):
         return False
+
+
+# `.adr-dir` holds one folder name; anything larger is not a marker.
+MARKER_MAX_BYTES = 4096
 
 
 def _is_file(path: Path, rel: str, survey: Survey) -> bool | None:
@@ -312,8 +325,20 @@ def _read_marker(repo: Path, survey: Survey) -> Path | None:
 def _known_folder(repo: Path, rel: str, survey: Survey) -> Path | None:
     """The resolved known folder when it exists inside the repository, else None."""
     link = repo / rel
-    path = _resolve(link)
-    if path is None or not path_is_dir(path):
+    path: Path | None
+    try:
+        path = link.resolve(strict=True)
+        if not S_ISDIR(path.stat().st_mode):
+            path = None
+    except RuntimeError:
+        # Path.resolve raised RuntimeError for symlink loops before Python 3.13.
+        path = None
+    except OSError as exc:
+        if not is_unaddressable(exc):
+            survey.record_read_error(rel, exc)
+            return None
+        path = None
+    if path is None:
         if link.is_symlink():
             survey.rejected.append({"path": rel, "reason": "symlink target is missing"})
         return None
@@ -328,9 +353,9 @@ def find_adr_dirs(repo: Path) -> Survey:
     """Find ADR folders and the markers that led to them.
 
     A valid `.adr-dir` is authoritative and the only folder returned. Otherwise
-    every known folder that holds a numbered ADR or a template counts. A known
-    name that is an in-repository symlink is read once, under its real path, which
-    is the path git logs. A second name for the same folder is skipped, as
+    every known folder that holds a numbered ADR, an unparseable ADR name, or a
+    template counts. An in-repository symlink is read once under its real path,
+    which is the path git logs. A second name for the same folder is skipped, as
     skill-bootstrap's `adr_locate._accept` skips a folder it has seen.
     """
     repo = repo.resolve()
@@ -356,7 +381,7 @@ def find_adr_dirs(repo: Path) -> Survey:
         rel = folder_rel(path.relative_to(repo).as_posix())
         loaded = load_dir(path, rel, survey)
         templates = [n for n in loaded.other_md if is_template_name(n)]
-        if loaded.files or templates:
+        if loaded.files or templates or any(map(is_unparseable_name, loaded.other_md)):
             survey.dirs.append(loaded)
         survey.markers.extend(f"template:{rel_join(rel, name)}" for name in templates)
     return survey
@@ -366,15 +391,6 @@ def next_number(dirs: Sequence[AdrDir]) -> int:
     """One more than the highest ADR number across every folder, or 1 when none."""
     numbers = [f.number for folder in dirs for f in folder.files]
     return (max(numbers) + 1) if numbers else 1
-
-
-def newest_file(dirs: Sequence[AdrDir]) -> AdrFile | None:
-    best: AdrFile | None = None
-    for folder in dirs:
-        for file in folder.files:
-            if best is None or file.number > best.number:
-                best = file
-    return best
 
 
 def find_h1(doc: AdrDoc) -> tuple[int, str] | None:
@@ -405,84 +421,8 @@ def read_docs(survey: Survey) -> list[AdrDoc]:
             try:
                 docs.append(read_doc(file))
             except OSError as exc:
-                _record_read_error(survey, file.rel, exc)
+                survey.record_read_error(file.rel, exc)
     return docs
-
-
-def _record_read_error(survey: Survey, rel: str, exc: OSError) -> None:
-    if all(entry["path"] != rel for entry in survey.read_errors):
-        survey.read_errors.append({"path": rel, "error": str(exc)})
-
-
-def folder_style(
-    folder: AdrDir | None, dirs: Sequence[AdrDir] = (), survey: Survey | None = None
-) -> FolderStyle:
-    """Style a new record should follow: prefix, padding, H1 form, headings, frontmatter.
-
-    When the newest ADR cannot be read, the style falls back to defaults and the
-    failure goes to `survey.read_errors`, so a fallback is never silent.
-    """
-    pool = [folder] if folder is not None and folder.files else list(dirs)
-    newest = newest_file(pool)
-    if newest is None:
-        return FolderStyle("ADR-NNN", "ADR-", 3, "adr-colon", DEFAULT_HEADINGS, ())
-    counts = Counter(f.convention for d in pool for f in d.files)
-    best = max(counts.values())
-    convention = "ADR-NNN" if counts.get("ADR-NNN", 0) == best else "NNNN"
-    prefix = "ADR-" if convention == "ADR-NNN" else ""
-    try:
-        doc: AdrDoc | None = read_doc(newest)
-    except OSError as exc:
-        doc = None
-        if survey is not None:
-            _record_read_error(survey, newest.rel, exc)
-    form = "adr-colon" if convention == "ADR-NNN" else "number-dot"
-    headings: tuple[str, ...] = DEFAULT_HEADINGS
-    keys: tuple[str, ...] = ()
-    if doc is not None:
-        h1 = find_h1(doc)
-        form = (h1 and h1_form(h1[1])) or form
-        found = tuple(_h2_headings(doc))
-        headings = found or DEFAULT_HEADINGS
-        keys = tuple(doc.frontmatter)
-    return FolderStyle(convention, prefix, newest.digits, form, headings, keys)
-
-
-def _h2_headings(doc: AdrDoc) -> Iterator[str]:
-    for _, line in prose_lines(doc.lines, doc.body_start):
-        match = re.match(r"^##\s+(.*)$", line)
-        # Trailing blanks and closing `#` marks come off in code: the old lazy regex was cubic.
-        title = match.group(1).rstrip().rstrip("#").rstrip() if match else ""
-        if title:
-            yield title
-
-
-def locate(repo: Path, survey: Survey) -> dict[str, Any]:
-    """The `locate` subcommand result for a repository root and the folders found in it."""
-    dirs = survey.dirs
-    entries = []
-    for folder in dirs:
-        style = folder_style(folder, survey=survey)
-        entries.append(
-            {
-                "path": display_rel(folder.rel),
-                "convention": style.convention,
-                "prefix": style.prefix,
-                "width": style.width,
-                "h1_form": style.h1_form,
-                "count": len(folder.files),
-            }
-        )
-    reference = folder_style(None, dirs, survey)
-    return {
-        "repo": str(repo.resolve()),
-        "adr_dirs": entries,
-        "primary": entries[0]["path"] if len(entries) == 1 else None,
-        "next_number": next_number(dirs),
-        "template_headings": list(reference.headings) if dirs else [],
-        "markers": list(survey.markers),
-        "rejected": list(survey.rejected),
-    }
 
 
 def cited_paths(doc: AdrDoc) -> list[tuple[int, str]]:
