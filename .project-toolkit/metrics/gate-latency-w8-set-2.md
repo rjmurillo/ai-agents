@@ -8,12 +8,12 @@ status: draft
 
 # Registrations of the second and later sets of runs for workstream W8
 
-Sets 2 to 7 are void under the rule of the method, and the sections below
-record why. Set 8 is the last set this file registers.
-`gate-latency-w8-results.md` holds its records and the command that shows
-whether it still stands. The `status` field of the six W8 metrics files
-stays `draft` on 2026-12-23. It does not say whether a set stands; that
-command does.
+Sets 2 to 8 are void under the rule of the method, and the sections below
+record why. Set 9 is the last set this file registers.
+`gate-latency-w8-results.md` holds the records of the set that stands and
+the command that shows whether it still stands. The `status` field of the
+six W8 metrics files stays `draft` on 2026-12-23. It does not say whether a
+set stands; that command does.
 
 This note was committed before the first run of the second set. It reads no
 run time of that set, because none existed. The method is
@@ -287,3 +287,44 @@ because it moves the caches of each arm out of the worktree.
 the tables of set 7 stay in `gate-latency-w8-results.md` until the records
 of set 8 replace them. Commit `53357c2ca1` (2026-12-23) replaced them.
 `gate-latency-w8-results.md` now says where the records of set 7 are.
+
+## Replacement after the fixes from the bot reviews, 2026-12-23 UTC
+
+Set 8 measured arm B at `676452d9b4` (2026-12-23). Its tables stay in
+`gate-latency-w8-results.md` until the records of set 9 replace them.
+Four commits of 2026-12-23 change files under `scripts/validation/` after
+that commit: `fdae262211`, `a4a4ab99f2`, `532e251dc9` and `87082c2063`.
+They answer findings of the bot reviews of pull request 8376. That voids
+set 8 under "What makes the numbers void" in `gate-latency-w8.md`.
+
+This entry was committed before any run of set 9. It reads no run time
+of that set, because none existed.
+
+- Arm A uses `f3b07e2ca6816cb2bbd7fb8cbaeb36ec3fd78276` (2026-12-23),
+  the `origin/main` commit that arm B contains.
+- Arm B uses the commit that adds this entry.
+- Both fixture branches per change class use the suffix `-set9`.
+
+Keep the fixture edits, alternating order, sample sizes, load rules,
+failure rules and percentile calculations. Both arms omit only
+`push-ref-policy` from the jobs selected by the fixture. Report the real
+push time separately in the pull request.
+
+The two rules that set 8 applied for the first time apply again.
+
+- The section "Arm B runs that fall back from the workers", with its
+  note of 2026-12-20. The method names the file of set 8 for the copies
+  of the `worker_pool` objects. The session of set 9 writes them to
+  `gate-latency-w8/worker-pool-set9.json`, and the file of set 8 stays.
+- The note of 2026-12-20 in "Method": both arms run with the headroom
+  wait of at most 60 s.
+
+The session runs the samples in the order of set 8: warm `python`, warm
+`markdown`, warm `workflows`, cold `python`.
+
+One of the four commits is expected to cost time, and the set is reported
+whatever its figures are. From `fdae262211` the write-target scan of one
+gate runs in the worker's own process when the gate runs in a pool worker.
+In one unscored comparison on 2026-12-23 that gate took 13.24 s with 8
+workers at `726d2f6936`, against 2.75 s at `88aa4c3078`. No set is made
+again to get a better sample.
