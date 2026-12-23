@@ -53,6 +53,10 @@ from urllib.parse import unquote
 _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
+# md_link_parse is imported by its package name; check_adr_links.py says why.
+_REPO_ROOT = _SCRIPT_DIR.parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
 
 from check_adr_links import (  # noqa: E402
     _run_git,
@@ -62,7 +66,9 @@ from check_adr_links import (  # noqa: E402
 )
 from md_anchors import anchors_in  # noqa: E402
 from md_link_inbound import collect_inbound, inbound_kept  # noqa: E402
-from md_link_parse import (  # noqa: E402
+from stale_script_refs import load_allowlist  # noqa: E402
+
+from scripts.validation.md_link_parse import (  # noqa: E402
     EXTERNAL_SCHEME_RE,
     LINK,
     _link_definitions,
@@ -72,7 +78,6 @@ from md_link_parse import (  # noqa: E402
     normalize_label,
     split_destination_fragment,
 )
-from stale_script_refs import load_allowlist  # noqa: E402
 
 LABEL = "check_md_links"
 DEFAULT_BASELINE = Path("scripts/validation/check_md_links_baseline.txt")
