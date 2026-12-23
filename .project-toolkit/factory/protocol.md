@@ -73,15 +73,16 @@ checking for an outage. A never-started nudge can be retried in the next cycle
 and does not count as the worker's stall nudge.
 
 Enter quota outage mode when both the latest and preceding dispatch cycles
-have at least one launch or nudge, and every launch and nudge in each cycle
-failed never-started. Park all active workers and retain their slots. Suspend
-all new thread launches, including successors, ordinary nudges, and stall
-handling. Keep worker settlements pending through recovery. Send at most one
+have at least one launch, nudge, or merge train grant, and every such action in
+each cycle failed never-started. Park all active workers and retain their slots.
+Suspend launches, ordinary nudges, train grants, and stall handling. Keep worker
+settlements pending through recovery. Send at most one
 canary resume per cycle to the first parked thread. Report the outage once on
 entry.
 
 When a canary run starts, count it as that worker's recovery resume. Nudge each
 still-parked worker once, report recovery once, and resume the normal cycle.
+Canaries and recovery nudges carry no merge train authority.
 Use the [dispatcher runner's quota state](dispatcher/README.md#quota-outage-state)
 to preserve these decisions across T3 cycles. Quota recovery runs without
 Richard's intervention.
