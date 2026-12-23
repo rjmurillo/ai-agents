@@ -206,7 +206,8 @@ class PooledGate:
                 if stopped := stop_recorded(self._stderr.with_suffix(".children")):
                     note(f"{self._name}: stopped {stopped} child process(es) of the lost worker.")
             # The note gives the type and the first line of the message. Two
-            # errors of one type with two messages are two causes.
+            # errors of one type with two messages are two causes, unless the
+            # messages differ only in the file an ``OSError`` names (``_cause``).
             why = f"{type(lost).__name__}: {lost}".splitlines()[0].removesuffix(": ")
             if self._lost.first(_cause(lost, why)):
                 note(
