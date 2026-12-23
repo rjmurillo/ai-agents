@@ -217,10 +217,16 @@ class TestABlockThatRaises:
                 all(result() is _INLINE_VALUE for result in waiting + pending),
                 "all(result() is _INLINE_VALUE for result in waiting + pending)",
             )
-            # Four gates, two causes: the note is one for each cause, not one for each gate.
+            # Four gates, one note for each cause, not one for each gate. The gates
+            # that waited lost their workers. A pending gate ends cancelled, or it
+            # ends broken with the pool when the executor had queued it for a worker
+            # before the workers ended. So the second cause appears in some runs only.
             notes = [line for line in capfd.readouterr().err.splitlines() if _NO_RESULT in line]
             causes = [line.partition("(")[2].partition(")")[0].partition(":")[0] for line in notes]
-            expect_equal(causes, ["BrokenProcessPool", "CancelledError"])
+            expect(
+                causes in (["BrokenProcessPool"], ["BrokenProcessPool", "CancelledError"]),
+                f"one note for each cause, the lost workers first: {causes}",
+            )
         finally:
             for path in tmp_path.glob("*.child"):
                 with contextlib.suppress(ProcessLookupError):
