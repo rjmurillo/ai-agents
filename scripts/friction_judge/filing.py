@@ -8,6 +8,7 @@ does not file a finding twice.
 from __future__ import annotations
 
 import json
+from functools import cached_property
 from typing import TYPE_CHECKING, TypedDict
 
 from scripts.friction_judge.filing_gate import gate, refuse_duplicate_keys, required_labels
@@ -172,12 +173,35 @@ class Filer:
         if not finding.key.startswith(SETTLEMENT_PREFIX):
             return None
         event = finding.key.removeprefix(SETTLEMENT_PREFIX)
-        label, milestone = self.config["label"], self.config["milestone_default"]
-        query = f'"{event}" in:title author:{author} label:"{label}" milestone:"{milestone}"'
+        label = self.config["label"]
+        query = f'"{event}" in:body label:"{label}"'
         hits = self.gh.list_issues(search=query, state="closed")
-        numbers = (int(issue["number"]) for issue in hits if issue.get("author") == author)
+        numbers = (
+            issue["number"]
+            for issue in hits
+            if self._trusted_filer(issue.get("author", ""), author)
+        )
         marker = key_marker(finding.key)
-        return next((n for n in numbers if identity_marker(self.gh.issue_body(n)) == marker), None)
+        return next((n for n in numbers if self._matches_settlement(n, marker)), None)
+
+    def _trusted_filer(self, candidate: str, current: str) -> bool:
+        return bool(candidate) and (
+            candidate in {current, self.config["repo"]["owner"]} or candidate in self._past_authors
+        )
+
+    @cached_property
+    def _past_authors(self) -> set[str]:
+        ledger = self.config["ledger"]
+        archives = self.gh.list_issues(label=ledger["label"], state="closed")
+        return {i["author"] for i in archives if i["title"] == ledger["title"] and i.get("author")}
+
+    def _matches_settlement(self, number: int, marker: str) -> bool:
+        issue = self.gh.issue_context(number)
+        return (
+            bool(issue.get("milestone"))
+            and self.config["label"] in (issue.get("labels") or ())
+            and identity_marker(issue.get("body") or "") == marker
+        )
 
     def _body(self, finding: Finding) -> str:
         return issue_body(

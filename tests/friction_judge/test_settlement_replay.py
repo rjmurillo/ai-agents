@@ -19,7 +19,7 @@ from tests.lib.expectations import expect, expect_equal
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from scripts.friction_judge.schema import IssueRow, JsonObject, JsonValue
+    from scripts.friction_judge.schema import IssueRow, JsonObject, JsonValue, ScriptData
 
 THREAD = "t3-thread://v2/00000000-0000-4000-8000-000000000001/mcp:fixture-1"
 RECEIPT = "https://github.com/rjmurillo/ai-agents/issues/8278"
@@ -37,27 +37,54 @@ EVENT: JsonObject = {
 class SettlementGitHub(FakeGitHub):
     lookup_down = False
 
+    def __init__(self) -> None:
+        super().__init__()
+        self.milestones: dict[int, str | None] = {}
+
     @override
     def list_issues(
         self, *, label: str | None = None, search: str | None = None, state: str = "open"
     ) -> list[IssueRow]:
-        if search is None or "in:title" not in search:
-            return super().list_issues(label=label, search=search, state=state)
+        if search and ("in:title" in search or "in:body" in search):
+            expect_equal(state, "closed")
+            return self._closed_search(search)
+        if state == "closed":
+            return [self._closed_row(n) for n in self.closed if label in self.issues[n]["labels"]]
+        return super().list_issues(label=label, search=search, state=state)
+
+    def _closed_row(self, number: int) -> IssueRow:
+        issue = self.issues[number]
+        return {
+            "number": number,
+            "title": issue["title"],
+            "author": issue.get("author", "rjmurillo"),
+        }
+
+    def _closed_search(self, query: str) -> list[IssueRow]:
         if self.lookup_down:
             message = "closed settlement search unavailable"
             raise GitHubError(message)
-        expect_equal(state, "closed")
-        expect('label:"friction" milestone:"Future"' in search, "closed issue queue filters")
-        expect("author:" in search, "closed issue author filter")
-        matches = super().list_issues(search=search, state=state)
+        expect('label:"friction"' in query, "closed issue queue filter")
+        term = query.split('"', 2)[1]
+        title_only = "in:title" in query
         return [
-            {
-                "number": row["number"],
-                "author": self.issues[row["number"]].get("author", "rjmurillo"),
-            }
-            for row in matches
-            if row["number"] in self.closed
+            self._closed_row(n)
+            for n in self.closed
+            if "friction" in self.issues[n]["labels"]
+            and term in (self.issues[n]["title"] if title_only else self.issues[n]["body"])
+            and (
+                'milestone:"Future"' not in query or self.issue_context(n)["milestone"] == "Future"
+            )
         ]
+
+    @override
+    def issue_context(self, number: int) -> ScriptData:
+        issue = self.issues[number]
+        return {
+            "body": issue["body"],
+            "labels": issue["labels"],
+            "milestone": self.milestones.get(number, "Future"),
+        }
 
 
 @pytest.fixture
@@ -152,8 +179,6 @@ def test_closed_attempt_is_not_refiled_in_a_new_cycle(replay, run_dir: Path) -> 
     expect_equal(ingest([EVENT]), 0)
     expect_equal(file(), 0)
     [issue] = github.created
-    event = issue["title"].rsplit("(", 1)[1].rstrip(")")
-    github.search_hits[event] = [issue["number"]]
     github.closed.add(issue["number"])
     (run_dir / "filing.json").rename(run_dir / "prior-filing.json")
     expect_equal(ingest([EVENT]), 0)
@@ -227,16 +252,20 @@ def test_record_refuses_an_ingested_settlement_missing_from_the_plan(replay, run
         cycle.record(CONFIG, github, run_dir, scan_tokens=0, now=datetime(2026, 12, 20, tzinfo=UTC))
 
 
-def test_untrusted_closed_issue_cannot_acknowledge_settlement(replay, run_dir: Path) -> None:
+@pytest.mark.parametrize("unqualified", ["author", "milestone"])
+def test_untrusted_closed_issue_cannot_acknowledge_settlement(
+    replay, run_dir: Path, unqualified: str
+) -> None:
     github, ingest, file = replay
     expect_equal(ingest([EVENT]), 0)
     expect_equal(file(), 0)
     [issue] = github.created
     number = issue["number"]
-    github.issues[number]["author"] = "another-contributor"
+    if unqualified == "author":
+        github.issues[number]["author"] = "another-contributor"
+    else:
+        github.milestones[number] = None
     github.closed.add(number)
-    event = issue["title"].rsplit("(", 1)[1].rstrip(")")
-    github.search_hits[event] = [number]
     (run_dir / "filing.json").rename(run_dir / "untrusted-filing.json")
     expect_equal(file(), 0)
     expect_equal(len(github.created), 2)
@@ -270,3 +299,49 @@ def test_ingest_upgrades_legacy_findings_before_writing_settlement_evidence(
     findings, meta = read_findings(path)
     expect_equal(meta["schema_version"], 3)
     expect_equal(findings[0].evidence, [f"Outstanding item: {OUTSTANDING}"])
+
+
+def test_renamed_closed_issue_reuses_its_body_key(replay, run_dir: Path) -> None:
+    github, ingest, file = replay
+    expect_equal(ingest([EVENT]), 0)
+    expect_equal(file(), 0)
+    [issue] = github.created
+    number = issue["number"]
+    github.issues[number]["title"] = "Triage hand-back review"
+    github.closed.add(number)
+    (run_dir / "filing.json").rename(run_dir / "renamed-filing.json")
+    expect_equal(file(), 0)
+    expect_equal(len(github.created), 1)
+
+
+def test_closed_issue_keeps_its_identity_after_a_milestone_change(replay, run_dir: Path) -> None:
+    github, ingest, file = replay
+    expect_equal(ingest([EVENT]), 0)
+    expect_equal(file(), 0)
+    [issue] = github.created
+    number = issue["number"]
+    github.milestones[number] = "Next release"
+    github.closed.add(number)
+    (run_dir / "filing.json").rename(run_dir / "rescheduled-filing.json")
+    expect_equal(file(), 0)
+    expect_equal(len(github.created), 1)
+
+
+def test_rotated_ledger_author_can_acknowledge_a_prior_filing(replay, run_dir: Path) -> None:
+    github, ingest, file = replay
+    expect_equal(ingest([EVENT]), 0)
+    expect_equal(file(), 0)
+    [issue] = github.created
+    number = issue["number"]
+    github.issues[number]["author"] = "old-judge"
+    archive = 42
+    github.issues[archive] = {
+        "title": CONFIG["ledger"]["title"],
+        "labels": [CONFIG["ledger"]["label"]],
+        "body": "Archived judge ledger",
+        "author": "old-judge",
+    }
+    github.closed.update({number, archive})
+    (run_dir / "filing.json").rename(run_dir / "rotated-filing.json")
+    expect_equal(file(), 0)
+    expect_equal(len(github.created), 1)

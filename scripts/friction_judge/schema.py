@@ -135,6 +135,8 @@ class ScriptData(TypedDict, total=False):
     number: int
     body: str
     state: str
+    labels: list[str]
+    milestone: str | None
     issues: list[IssueRow]
     truncated: bool
     existing_pr_count: int

@@ -129,8 +129,9 @@ against the source before filing. If ingest rejects a row, correct it or set
 aside only the rejected rows and report them for retry. Rerun with the valid
 rows. The `file` step validates and files them with the configured milestone.
 The thread and exact attempt identify the issue across retries. A closed
-match counts only if it belongs to the judge account, has the configured
-friction label and milestone, and carries the exact marker. If that lookup
+match uses the exact marker in the issue body. It must have the friction
+label and a milestone, and come from the current judge author, a recognized
+ledger archive author, or the repository owner. If that lookup
 fails, the filer can finish the other findings. Retry `file` in the same run
 directory before `record`. Keep
 per-attempt findings distinct from a sweep-level fix such as #8278. After
@@ -218,6 +219,13 @@ evidence. The judge can read existing version 2 files and writes version 3.
 Use a fresh run directory after rolling back to an earlier judge so it never
 files a version 3 finding with missing evidence. `ingest`, `file`, and `record`
 refuse unsupported versions (exit 2).
+
+Record a rollback's start UTC timestamp in the judge task thread. When
+restoring settlement filing, review T3 receipts from the last settlement-aware
+cycle's window end through the restored scan's window end. If the earlier
+cycle receipt is unavailable, start at the recorded rollback time. Submit
+newly verified failures with their original evidence and first verification
+time, even when the shared ledger has advanced past the receipt dates.
 
 ## State
 
