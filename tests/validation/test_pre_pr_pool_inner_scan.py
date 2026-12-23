@@ -15,9 +15,8 @@ Coverage:
   reports 4 CPUs; the worker count is 1, the scan returns the serial result,
   and the worker has no child process after it.
 
-``test_check_agents_write_targets_scan.py`` holds the same claim for
-``check_repository`` with no worker, and the pool that a process with no
-parent still starts.
+``test_check_agents_write_targets_scan.py`` holds the worker count with no
+worker: 4 in a process with no parent, 1 in a process that a pool started.
 """
 
 from __future__ import annotations
@@ -49,7 +48,7 @@ def _scans_a_large_input(_repo_root: Path, _args: argparse.Namespace) -> bool:
         True when the scan ran in this process and left no child process.
     """
     items = [("a.py", "x" * ordered_process_pool.MIN_BYTES), ("b.py", "y")]
-    with mock.patch.object(ordered_process_pool.os, "process_cpu_count", return_value=4):
+    with mock.patch("os.process_cpu_count", return_value=4):
         workers = ordered_process_pool.worker_count(items)
         found = ordered_process_pool.scan_in_processes(_lengths, items, workers)
     children = pre_pr_pool_stop.child_pids()
