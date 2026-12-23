@@ -207,17 +207,14 @@ class Filer:
             self.lookup_errors.append(exc)
             return
         if not trusted:
-            self.evidence_errors.append(
-                f"closed settlement issue #{number} has an untrusted author"
-            )
+            reason = f"closed settlement issue #{number} has an untrusted author"
         elif not self._matches_settlement(issue, key_marker(finding.key)):
-            self.evidence_errors.append(
-                f"restore the settlement key, label, and milestone on #{number}"
-            )
+            reason = f"restore the settlement key, label, and milestone on #{number}"
         elif not settlements.has_filed_evidence(finding, str(issue.get("body") or "")):
-            self.evidence_errors.append(
-                f"update settlement issue #{number} with the current evidence"
-            )
+            reason = f"update settlement issue #{number} with the current evidence"
+        else:
+            return
+        self.evidence_errors.append(reason)
 
     def _closed_settlement(self, finding: Finding, author: str) -> int | None:
         if not finding.key.startswith(SETTLEMENT_PREFIX):
