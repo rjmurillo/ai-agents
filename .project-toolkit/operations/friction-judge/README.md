@@ -73,8 +73,8 @@ IDs for evidence, and a measured unit the loop recognizes such as
 `failed_tool_calls` or `iteration_cycles_events`. Use the fix target
 `factory definition: .project-toolkit/factory/director.md` when the evidence
 points to the charter. Search open friction issues for the same mechanism
-before filing. Reuse the ledger's `friction_key` if it names the same mechanism.
-Use `director:<mechanism>` for a new mechanism and keep it stable across scans.
+before filing, and cite the matching ledger ID in the receipt. Keep the
+`director:<mechanism>` key stable across scans for each director finding.
 Apply the standard milestone and measured-priority rules.
 Skip findings without verified cost. Never count an intentional observe-only
 cycle or an outage policy working as written as a failure.

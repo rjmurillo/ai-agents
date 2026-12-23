@@ -83,7 +83,7 @@ def test_file_takes_a_named_duplicate(run_dir: Path) -> None:
 
 
 @pytest.mark.parametrize("open_issue", [False, True])
-def test_filer_uses_the_seeded_key_for_current_friction(run_dir: Path, open_issue: bool) -> None:
+def test_filer_uses_the_seeded_key_for_current_friction(run_dir: Path, *, open_issue: bool) -> None:
     findings_file = run_dir / "findings.json"
     findings, meta = read_findings(findings_file)
     entry = next(row for row in read_entries() if row["id"] == "V001")

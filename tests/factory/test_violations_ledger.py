@@ -265,7 +265,7 @@ def test_bad_occurrence_is_refused(tmp_path: Path, field: str, value: Json, need
         ({"occurrences": []}, "should be non-empty"),
         ({"status": "fixed"}, "is not one of"),
         ({"id": "7"}, "does not match"),
-        ({"id": "V１２３"}, "does not match"),
+        ({"id": "V\uff11\uff12\uff13"}, "does not match"),
         ({"extra": 1}, "Additional properties"),
     ],
 )
@@ -293,13 +293,15 @@ def test_duplicate_yaml_mapping_key_is_refused(tmp_path: Path) -> None:
     check_equal(caught.value.code, ledger_mod.EXIT_CONFIG, "exit code")
 
 
+@pytest.mark.parametrize("invalid_schema", [[], {"$ref": "#/$defs/missing"}])
 def test_invalid_schema_is_a_config_error(
     monkeypatch: pytest.MonkeyPatch,
+    invalid_schema: Json,
 ) -> None:
     load = ledger_mod.load
 
     def read_with_bad_schema(path: Path) -> Json:
-        return [] if path == ledger_mod.SCHEMA_PATH else load(path)
+        return invalid_schema if path == ledger_mod.SCHEMA_PATH else load(path)
 
     monkeypatch.setattr(ledger_mod, "load", read_with_bad_schema)
     with pytest.raises(

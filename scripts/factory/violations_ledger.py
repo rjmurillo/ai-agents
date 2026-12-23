@@ -28,6 +28,8 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 import yaml
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
+from referencing import Registry
+from referencing.exceptions import Unresolvable
 
 from scripts.hook_utilities.frontmatter_block import decode_frontmatter_yaml
 from scripts.validation.md_anchors import anchors_in
@@ -195,7 +197,7 @@ def schema_errors(document: Json, schema: Json) -> list[str]:
     Returns:
         Messages that name the failing location and the reason.
     """
-    validator = Draft202012Validator(schema)
+    validator = Draft202012Validator(schema, registry=Registry())
     located = [
         ("/".join(str(part) for part in e.absolute_path), e.message)
         for e in validator.iter_errors(document)
@@ -263,15 +265,12 @@ def read_entries(path: Path = DEFAULT_LEDGER, repo_root: Path = REPO_ROOT) -> li
     except (OSError, ValueError, yaml.YAMLError) as error:
         message = f"cannot read factory violations ledger {path}: {error}"
         raise LedgerError(message, EXIT_CONFIG) from error
-    try:
-        _check_checkout_file(SCHEMA_PATH)
-        schema = load(SCHEMA_PATH)
-        Draft202012Validator.check_schema(schema)
-    except (OSError, ValueError, SchemaError) as error:
-        message = f"cannot read factory violations schema {SCHEMA_PATH}: {error}"
-        raise LedgerError(message, EXIT_CONFIG) from error
+    schema = _read_schema()
     try:
         errors = validate(document, schema, repo_root)
+    except Unresolvable as error:
+        message = f"cannot read factory violations schema {SCHEMA_PATH}: unresolved reference"
+        raise LedgerError(message, EXIT_CONFIG) from error
     except (OSError, ValueError) as error:
         message = f"cannot check files cited by factory violations ledger {path}: {error}"
         raise LedgerError(message, EXIT_CONFIG) from error
@@ -279,6 +278,17 @@ def read_entries(path: Path = DEFAULT_LEDGER, repo_root: Path = REPO_ROOT) -> li
         message = f"invalid factory violations ledger {path}: " + " | ".join(errors)
         raise LedgerError(message, EXIT_LOGIC)
     return cast("Ledger", document)["violations"]
+
+
+def _read_schema() -> Json:
+    try:
+        _check_checkout_file(SCHEMA_PATH)
+        schema = load(SCHEMA_PATH)
+        Draft202012Validator.check_schema(schema)
+    except (OSError, ValueError, SchemaError) as error:
+        message = f"cannot read factory violations schema {SCHEMA_PATH}: {error}"
+        raise LedgerError(message, EXIT_CONFIG) from error
+    return schema
 
 
 def _check_checkout_file(path: Path) -> None:
