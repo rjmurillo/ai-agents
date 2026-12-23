@@ -1824,7 +1824,7 @@ class TestWatchEval:
             pytest.skip(f"symlink creation unavailable: {exc}")
 
         _expect(_watch_replay(), expected=cli_mod.EXIT_CONFIG)
-        _expect("refusing a redirected run artifact" in self.capsys.readouterr().err, expected=True)
+        _expect(str(self.run_dir / "runs.jsonl") in self.capsys.readouterr().err, expected=True)
 
     def test_failed_producer_ends_watch_without_report(self):
         run_dir, report = self.run_dir, self.report

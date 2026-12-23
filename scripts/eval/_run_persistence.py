@@ -609,15 +609,13 @@ def terminal_text(value: str | Path | BaseException) -> str:
 
 
 def _watch_artifact_info(path: Path) -> os.stat_result | None:
-    if str(path.resolve()) != str(path):
-        raise WatchArtifactError(path, "refusing a redirected run artifact")
     try:
-        info = path.lstat()
+        with os.fdopen(_open_watch_artifact(path), "rb") as stream:
+            return _check_watch_descriptor(stream.fileno(), path)
     except FileNotFoundError:
         return None
-    if not (stat.S_ISREG(info.st_mode) and info.st_nlink == 1):
-        raise WatchArtifactError(path, "expected a regular run artifact with one link")
-    return info
+    except OSError as exc:
+        raise WatchArtifactError(path, str(exc)) from exc
 
 
 @contextmanager
@@ -635,30 +633,26 @@ def _pin_watch_parent(path: Path) -> Generator[int, None, None]:
 
 def _open_watch_artifact(path: Path) -> int:
     if os.name == "nt":
-        return os.open(path, _WATCH_READ_FLAGS)
+        return _copilot_windows_files.open_windows_watch_artifact(path)
     with _pin_watch_parent(path) as directory:
         return os.open(path.name, _WATCH_READ_FLAGS, dir_fd=directory)
 
 
-def _check_watch_descriptor(descriptor: int, path: Path) -> None:
+def _check_watch_descriptor(descriptor: int, path: Path) -> os.stat_result:
     info = os.fstat(descriptor)
-    regular = stat.S_ISREG(info.st_mode) and info.st_nlink == 1
-    if not regular or (
-        os.name == "nt" and _copilot_windows_files.windows_file_path(descriptor) != str(path)
-    ):
-        raise WatchArtifactError(path, "expected a regular file at the run artifact path")
+    if not (stat.S_ISREG(info.st_mode) and info.st_nlink == 1):
+        raise WatchArtifactError(path, "expected a regular run artifact with one link")
+    return info
 
 
 def _read_watch_text(path: Path) -> str | None:
-    if _watch_artifact_info(path) is None:
-        return None
     try:
         with os.fdopen(_open_watch_artifact(path), encoding="utf-8") as stream:
             _check_watch_descriptor(stream.fileno(), path)
             return stream.read()
     except FileNotFoundError:
         return None
-    except UnicodeError as exc:
+    except (UnicodeError, OSError) as exc:
         raise WatchArtifactError(path, str(exc)) from exc
 
 
@@ -725,11 +719,8 @@ def _render_snapshot(records_path: Path, basis: str | None) -> str:
 
 
 def _snapshot_stamp(path: Path) -> tuple[int, int, int] | None:
-    try:
-        info = path.stat()
-    except FileNotFoundError:
-        return None
-    return info.st_ino, info.st_mtime_ns, info.st_size
+    info = _watch_artifact_info(path)
+    return (info.st_ino, info.st_mtime_ns, info.st_size) if info else None
 
 
 WatchMetadata = dict[str, str | int | bool | None]

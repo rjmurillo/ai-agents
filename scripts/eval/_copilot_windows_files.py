@@ -8,7 +8,7 @@ import time
 import uuid
 from contextlib import ExitStack, contextmanager, suppress
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, NamedTuple, Protocol, cast
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -19,6 +19,7 @@ if os.name == "nt":
 _GENERIC_READ = 0x80000000
 _FILE_SHARE_READ = 0x00000001
 _FILE_SHARE_WRITE = 0x00000002
+_FILE_SHARE_DELETE = 0x00000004
 _OPEN_EXISTING = 3
 _FILE_ATTRIBUTE_NORMAL = 0x00000080
 _FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
@@ -27,11 +28,14 @@ _FILE_ATTRIBUTE_DIRECTORY = 0x00000010
 _FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400
 _FILE_ATTRIBUTE_TAG_INFO = 9
 _FILE_TRAVERSE = 0x00000020
+_FILE_READ_ATTRIBUTES = 0x00000080
 _GENERIC_WRITE = 0x40000000
 _DELETE = 0x00010000
 _SYNCHRONIZE = 0x00100000
 _OBJ_DONT_REPARSE = 0x00001000
+_FILE_OPEN = 1
 _FILE_CREATE = 2
+_FILE_DIRECTORY_FILE = 0x00000001
 _FILE_SYNCHRONOUS_IO_NONALERT = 0x00000020
 _FILE_NON_DIRECTORY_FILE = 0x00000040
 _FILE_RENAME_INFORMATION = 10
@@ -206,43 +210,50 @@ def _final_path(kernel32: _Kernel32, handle: _WindowsHandle, *, preserve_case: b
     return normalized if preserve_case else os.path.normcase(normalized)
 
 
-def windows_file_path(descriptor: int) -> str:
-    """Inspect an already-open Windows file.
+class _RelativeOpen(NamedTuple):
+    access: int
+    sharing: int
+    disposition: int
+    options: int
 
-    Returns:
-        The normalized path of the file identified by the descriptor.
-    """
-    kernel32 = _kernel32()
-    get_osfhandle = cast("Callable[[int], int]", vars(msvcrt)["get_osfhandle"])
-    handle = _WindowsHandle(kernel32, get_osfhandle(descriptor))
-    return _final_path(kernel32, handle, preserve_case=True)
+
+_OPEN_DIRECTORY = _RelativeOpen(
+    _FILE_TRAVERSE | _FILE_READ_ATTRIBUTES | _SYNCHRONIZE,
+    _FILE_SHARE_READ | _FILE_SHARE_WRITE,
+    _FILE_OPEN,
+    _FILE_SYNCHRONOUS_IO_NONALERT | _FILE_DIRECTORY_FILE,
+)
+_READ_FILE = _RelativeOpen(
+    _GENERIC_READ | _SYNCHRONIZE,
+    _FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
+    _FILE_OPEN,
+    _FILE_SYNCHRONOUS_IO_NONALERT | _FILE_NON_DIRECTORY_FILE,
+)
+_CREATE_FILE = _RelativeOpen(
+    _GENERIC_WRITE | _DELETE | _SYNCHRONIZE,
+    0,
+    _FILE_CREATE,
+    _FILE_SYNCHRONOUS_IO_NONALERT | _FILE_NON_DIRECTORY_FILE,
+)
 
 
 @contextmanager
-def _pin_windows_directories(path: Path) -> Generator[_WindowsHandle, None, None]:
+def _pin_windows_directories(
+    path: Path, kernel32: _Kernel32, ntdll: _NTDLL
+) -> Generator[_WindowsHandle, None, None]:
     """Keep validated ancestors pinned while opening a child by handle.
 
     Yields:
         The selected directory handle with its ancestors pinned in place.
 
     """
-    kernel32 = _kernel32()
     with ExitStack() as stack:
-
-        def pin(directory: Path) -> _WindowsHandle:
-            handle = _open_handle(kernel32, directory, directory=True)
-            stack.callback(handle.close)
-            actual = _final_path(kernel32, handle, preserve_case=True)
-            if _attributes(kernel32, handle) & _FILE_ATTRIBUTE_REPARSE_POINT or actual != str(
-                directory
-            ):
-                message = f"refusing redirected directory {directory}"
-                raise OSError(message)
-            return handle
-
-        for directory in reversed(path.parents):
-            pin(directory)
-        yield pin(path)
+        directory = _open_handle(kernel32, Path(path.anchor), directory=True)
+        stack.callback(directory.close)
+        for name in path.parts[1:]:
+            directory = _open_relative_file(ntdll, kernel32, directory, name, _OPEN_DIRECTORY)
+            stack.callback(directory.close)
+        yield directory
 
 
 def retry_windows_sharing(operation: Callable[[], None]) -> None:
@@ -265,8 +276,12 @@ def _nt_error(ntdll: _NTDLL, status: int, operation: str) -> OSError:
     return OSError(0, operation, None, code)
 
 
-def _create_relative_file(
-    ntdll: _NTDLL, kernel32: _Kernel32, directory: _WindowsHandle, name: str
+def _open_relative_file(
+    ntdll: _NTDLL,
+    kernel32: _Kernel32,
+    directory: _WindowsHandle,
+    name: str,
+    settings: _RelativeOpen,
 ) -> _WindowsHandle:
     name_size = len(name.encode("utf-16-le"))
     relative = _UnicodeString(name_size, name_size, name)
@@ -281,21 +296,38 @@ def _create_relative_file(
         "int",
         ntdll.NtCreateFile(
             ctypes.byref(file),
-            _GENERIC_WRITE | _DELETE | _SYNCHRONIZE,
+            settings.access,
             ctypes.byref(attributes),
             ctypes.byref(_IOStatusBlock()),
             None,
             _FILE_ATTRIBUTE_NORMAL,
-            0,
-            _FILE_CREATE,
-            _FILE_SYNCHRONOUS_IO_NONALERT | _FILE_NON_DIRECTORY_FILE,
+            settings.sharing,
+            settings.disposition,
+            settings.options,
             None,
             0,
         ),
     )
     if status < 0 or file.value is None:
-        raise _nt_error(ntdll, status, "creating a temporary run status")
+        raise _nt_error(ntdll, status, "opening a run artifact")
     return _WindowsHandle(kernel32, file.value)
+
+
+def open_windows_watch_artifact(path: Path) -> int:
+    kernel32 = _kernel32()
+    ntdll = _ntdll()
+    with _pin_windows_directories(path.parent, kernel32, ntdll) as directory:
+        handle = _open_relative_file(ntdll, kernel32, directory, path.name, _READ_FILE)
+        try:
+            if handle.value is None:
+                message = "Windows run artifact handle is closed"
+                raise OSError(message)
+            open_osfhandle = cast("Callable[[int, int], int]", vars(msvcrt)["open_osfhandle"])
+            descriptor = open_osfhandle(handle.value, os.O_RDONLY)
+            handle.value = None
+            return descriptor
+        finally:
+            handle.close()
 
 
 def _write_and_flush(kernel32: _Kernel32, handle: _WindowsHandle, contents: bytes) -> None:
@@ -339,8 +371,8 @@ def replace_windows_status(path: Path, contents: str) -> None:
     kernel32 = _kernel32()
     ntdll = _ntdll()
     temporary = f".{path.name}.{uuid.uuid4().hex}.tmp"
-    with _pin_windows_directories(path.parent) as directory:
-        handle = _create_relative_file(ntdll, kernel32, directory, temporary)
+    with _pin_windows_directories(path.parent, kernel32, ntdll) as directory:
+        handle = _open_relative_file(ntdll, kernel32, directory, temporary, _CREATE_FILE)
         try:
             _write_and_flush(kernel32, handle, contents.encode("utf-8"))
             retry_windows_sharing(lambda: _rename_status_file(ntdll, handle, path.name))
