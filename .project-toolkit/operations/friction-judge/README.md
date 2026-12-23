@@ -92,29 +92,22 @@ zero total runs leaves the fix waiting for evidence.
 
 ### Settlement failures
 
-In each cycle the judge checks the director receipts and any settlement audit
-receipts received in the scan window against the [maintainer review
-gate](../../factory/protocol.md#maintainer-review-before-settling). Verify the
-settlement attempt and its disposition in T3. Read the full thread messages
-and activity, including all pages and truncated items. A verified attempt
-with an unmet gate is a filing candidate even if the thread was later repaired.
-Report and revisit incomplete reads when evidence is available. Skip valid
+Check director and audit receipts in the scan window against the [maintainer review
+gate](../../factory/protocol.md#maintainer-review-before-settling). Read all T3
+thread messages and activity, including every page and truncated item. File verified
+failed attempts even after repair. Report and revisit incomplete reads. Skip valid
 holds, observe-only proposals, and clean settlements.
 
-Before `ingest`, write the verified reviews as a JSON list in
-`$RUN/settlement-reviews.json`. Use `outcome: "failed"` for each verified
-failure. Include `thread` with its T3 link, `attempted_at` with the attempt's
-ISO timestamp, and `receipt` with the T3 or GitHub evidence link. Set
-`reviewed_at` to the linked receipt's timestamp when it established the failure
-after the attempt. Include `verified_at` with the time the judge first verified
-the failure. Verification can finish after the scan window closes. Retain the
-original receipt link and timestamps when retrying the review.
-Include shareable summaries of all outstanding items in `outstanding_items`.
-If the inventory is empty, describe the unmet gate itself, such as the durable
-disposition record still owed. Set `rework_cycles` to the measured positive
-count of repeat reviews or recovery cycles attributed to that attempt. Cite the
-measurement in the receipt. If the cost is unmeasured, report it and wait for
-evidence. Other outcomes (`passed`, `held`, `unverified`) can be outcome-only rows.
+Before `ingest`, write a JSON list to `$RUN/settlement-reviews.json`. For each
+verified failure use `outcome: "failed"`, the T3 `thread` link, the ISO `attempted_at`
+timestamp, and the T3 or GitHub `receipt` link. When the receipt establishes a failure
+after the attempt, use its timestamp for `reviewed_at`. Set `verified_at` to the
+judge's first verification time, which can fall after the scan window. Keep these
+timestamps and the evidence link on retries. In `outstanding_items`, include shareable
+summaries of every item, or describe the unmet gate if the inventory is empty.
+Give the positive count of repeat reviews or recovery cycles in `rework_cycles`
+and cite its measurement in the receipt. Report unmeasured costs until evidence
+is available. Outcomes `passed`, `held`, and `unverified` need only the outcome field.
 
 Before recording the cycle, preserve the complete rows for every verified
 failure without a filing outcome in the judge task thread's cycle receipt.
@@ -123,20 +116,16 @@ into the new sidecar. A row with `verified_at` stays eligible across scan
 windows until it is filed or an existing filing is verified. Ingest applies
 the scan window to rows that lack the verification timestamp.
 
-Corroborating receipts contribute their links and outstanding items to one
-finding. Each attempt carries one measured cost. Reconcile conflicting counts
-against the source before filing. If ingest rejects a row, correct it or set
-aside only the rejected rows and report them for retry. Rerun with the valid
-rows. The `file` step validates and files them with the configured milestone.
-The thread and exact attempt identify the issue across retries. A closed
-match uses the exact marker in the issue body. It must have the friction
-label and a milestone, and come from the current judge author, a recognized
-ledger archive author, or the repository owner. If that lookup
-fails, the filer can finish the other findings. Retry `file` in the same run
-directory before `record`. Keep
-per-attempt findings distinct from a sweep-level fix such as #8278. After
-filing, read the issue back in the open friction queue and confirm its
-milestone. Include its link and the measured cost in the cycle receipt.
+Ingest combines corroborating receipts into one finding per attempt with one cost.
+Reconcile conflicting counts before filing. Correct rejected rows or set aside
+only those rows, report them for retry, and rerun `ingest` with the valid rows.
+`file` validates findings and assigns the configured milestone. The exact body
+marker identifies a closed match, which must have the friction label and a
+milestone and come from the current judge, a recognized ledger archive author,
+or the repository owner. On a lookup failure, the filer can finish other findings.
+Retry `file` in the same directory before `record`. Keep per-attempt findings
+distinct from sweep-level fixes such as #8278. Verify the filing and milestone in
+the open friction queue, and include its link and measured cost in the cycle receipt.
 
 ## Issue format
 
