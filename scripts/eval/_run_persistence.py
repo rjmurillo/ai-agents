@@ -652,6 +652,8 @@ def _read_object(path: Path) -> WatchMetadata | None:
         contents = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         return None
+    except UnicodeError as exc:
+        raise WatchArtifactError(path, str(exc)) from exc
     try:
         value: WatchMetadata = json.loads(contents)
     except json.JSONDecodeError as exc:
@@ -671,13 +673,23 @@ def _artifact_basis(metadata: WatchMetadata | None) -> str | None:
             return None
 
 
+def _legacy_report_basis(report_path: Path) -> str | None:
+    try:
+        return _artifact_basis(_read_object(report_path.with_name("report.json")))
+    except (OSError, WatchArtifactError) as exc:
+        print(f"warning: {exc}", file=sys.stderr)
+        return None
+
+
 def _saved_cost_basis(state_path: Path, report_path: Path) -> str | None:
     try:
-        metadata = _read_object(state_path) or _read_object(report_path.with_name("report.json"))
+        state = _read_object(state_path)
     except (OSError, WatchArtifactError):
         # A missing or damaged billing receipt must not invalidate saved grades.
         return None
-    return _artifact_basis(metadata)
+    if state is None:
+        return _legacy_report_basis(report_path)
+    return _artifact_basis(state)
 
 
 def _terminal_status(state: WatchMetadata, path: Path) -> tuple[bool, int | None]:
@@ -703,13 +715,10 @@ def watch_run(records_path: Path, state_path: Path, report_path: Path) -> int:
             # Legacy runs use the final Markdown file as the completion signal.
             report_written = report_path.is_file()
             exit_code = 0 if report_written else None
-            metadata = (
-                _read_object(report_path.with_name("report.json")) if report_written else None
-            )
+            basis = _legacy_report_basis(report_path) if report_written else None
         else:
             report_written, exit_code = _terminal_status(state, state_path)
-            metadata = state
-        basis = _artifact_basis(metadata)
+            basis = _artifact_basis(state)
         snapshot = (_snapshot_stamp(records_path), basis)
         if snapshot != previous:
             print(_render_snapshot(records_path, basis), flush=True)

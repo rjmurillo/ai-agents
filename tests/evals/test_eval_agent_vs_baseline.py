@@ -1782,6 +1782,14 @@ class TestWatchEval:
         )
         _expect("$" not in out, expected=True)
 
+        for metadata in (b"{", b"\xff"):
+            report.with_name("report.json").write_bytes(metadata)
+            _expect(_watch_replay(), expected=cli_mod.EXIT_OK)
+            captured = self.capsys.readouterr()
+            _expect("unknown" in captured.out, expected=True)
+            _expect(str(report) in captured.out, expected=True)
+            _expect("report.json" in captured.err, expected=True)
+
     def test_corrupt_record_reports_the_location(self):
         run_dir = self.run_dir
         writer = RunPersistence(run_dir)
