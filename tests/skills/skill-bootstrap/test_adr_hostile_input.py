@@ -30,10 +30,10 @@ N = 200_000
 LIMIT_S = 1.0
 
 
-def _seconds(call: Callable[[], object]) -> float:
-    start = time.perf_counter()
+def _cpu_seconds(call: Callable[[], object]) -> float:
+    start = time.process_time()
     call()
-    return time.perf_counter() - start
+    return time.process_time() - start
 
 
 @pytest.mark.parametrize(
@@ -64,7 +64,7 @@ def test_a_hostile_200k_string_is_linear(name: str, call: Callable[[], object]) 
     # group the text check refuses to read (for example _H1, ``[ \t]+(.+)``), and no
     # function here cuts its input first, so the check would fail the shipped code.
     # Mutant tried: _H1 as ``[ \t]+(.+?)[ \t]*`` took 137.3 seconds and fails this clock.
-    assert _seconds(call) < LIMIT_S, name
+    assert _cpu_seconds(call) < LIMIT_S, name
 
 
 def test_the_decision_shaped_filter_still_reads_a_replace_with_title() -> None:

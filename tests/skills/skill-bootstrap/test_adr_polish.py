@@ -101,9 +101,9 @@ def test_an_excerpt_of_many_unclosed_comment_openers_returns_quickly() -> None:
     body = "<!--" * 50_000
     assert len(body) == 200_000
 
-    started = time.monotonic()
+    started = time.process_time()
     excerpt = adr_commits.excerpt("Adopt grpc", body)
-    elapsed = time.monotonic() - started
+    elapsed = time.process_time() - started
 
     assert len(excerpt) <= adr_commits.EXCERPT_CHARS
     assert excerpt.startswith("Adopt grpc")

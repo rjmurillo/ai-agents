@@ -11,6 +11,7 @@ against CI's ``--extra dev`` seed DB and discard selection.
 Coverage:
 - positive: ``validate_unused_dependencies`` passes ``--isolated`` before
   ``--frozen`` and ``--extra`` flags to ``uv run`` and returns True on exit 0.
+- parity: the Dependency Hygiene workflow runs the same isolated command.
 - negative: non-zero subprocess exit propagates as False, and a missing script
   in a repo with workflows returns False.
 - edge: ``uv run --help`` accepts ``--isolated`` in the local toolchain so the
@@ -19,6 +20,7 @@ Coverage:
 
 from __future__ import annotations
 
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -27,6 +29,7 @@ from typing import Any
 import pytest
 
 from scripts.validation import checks_ci_parity
+from tests.validation import workflow_validator_inventory
 
 
 def _make_repo(tmp_path: Path, *, include_script: bool = True) -> Path:
@@ -52,8 +55,7 @@ def test_validate_unused_dependencies_uses_isolated_uv_run(
     monkeypatch.setattr(checks_ci_parity, "_run_subprocess", fake_run)
 
     assert checks_ci_parity.validate_unused_dependencies(repo) is True
-    assert len(captured) == 1
-    cmd = captured[0]
+    (cmd,) = captured
     expected_prefix = [
         "uv",
         "run",
@@ -69,6 +71,18 @@ def test_validate_unused_dependencies_uses_isolated_uv_run(
     assert cmd[len(expected_prefix)] == str(
         repo / "scripts" / "validation" / "check_unused_dependencies.py"
     )
+
+    workflows_dir = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+    (ci_command,) = (
+        command
+        for workflow, command in workflow_validator_inventory.workflow_commands(workflows_dir)
+        if workflow == "dependency-hygiene.yml"
+        and "check_unused_dependencies" in workflow_validator_inventory.validator_names(command)
+    )
+    assert shlex.split(ci_command) == [
+        *cmd[:-1],
+        Path(cmd[-1]).relative_to(repo).as_posix(),
+    ]
 
 
 def test_validate_unused_dependencies_returns_false_on_nonzero_exit(

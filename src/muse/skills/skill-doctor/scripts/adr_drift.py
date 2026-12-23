@@ -25,12 +25,15 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
+from collections import Counter
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from adr_checks import (
     check_cited_paths,
@@ -42,20 +45,28 @@ from adr_corpus import (
     AdrDoc,
     Finding,
     find_adr_dirs,
-    locate,
+    find_h1,
     make_finding,
+    next_number,
     path_exists,
     path_is_dir,
+    read_doc,
     read_docs,
     within,
 )
 from adr_git import GitError, partial_clone_refusal, run_git
 from adr_history import head_commit, history_findings, read_commits
-from adr_text import GROUPS, SCAN_MAX_BYTES, SETUP
+from adr_text import GROUPS, SCAN_MAX_BYTES, SETUP, display_rel, h1_form, prose_lines
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from adr_corpus import AdrDir, AdrFile, Survey
 
 SCHEMA_VERSION = 1
 DEFAULT_MAX_COMMITS = 300
 GROUP_ORDER = {group: index for index, group in enumerate(GROUPS)}
+DEFAULT_HEADINGS = ("Status", "Context", "Decision", "Consequences")
 
 
 class ExitError(Exception):
@@ -90,6 +101,96 @@ def repo_root(path_arg: str) -> Path:
     if holder != root:
         raise ExitError(2, f"{path_arg} reports a git top level outside itself ({root})")
     return root
+
+
+@dataclass(frozen=True)
+class FolderStyle:
+    convention: str
+    prefix: str
+    width: int
+    h1_form: str
+    headings: tuple[str, ...]
+    frontmatter_keys: tuple[str, ...]
+
+
+def newest_file(dirs: Sequence[AdrDir]) -> AdrFile | None:
+    best: AdrFile | None = None
+    for folder in dirs:
+        for file in folder.files:
+            if best is None or file.number > best.number:
+                best = file
+    return best
+
+
+def folder_style(
+    folder: AdrDir | None, dirs: Sequence[AdrDir] = (), survey: Survey | None = None
+) -> FolderStyle:
+    """Style a new record should follow: prefix, padding, H1 form, headings, frontmatter.
+
+    When the newest ADR cannot be read, the style falls back to defaults and the
+    failure goes to `survey.read_errors`, so a fallback is never silent.
+    """
+    pool = [folder] if folder is not None and folder.files else list(dirs)
+    newest = newest_file(pool)
+    if newest is None:
+        return FolderStyle("ADR-NNN", "ADR-", 3, "adr-colon", DEFAULT_HEADINGS, ())
+    counts = Counter(f.convention for d in pool for f in d.files)
+    best = max(counts.values())
+    convention = "ADR-NNN" if counts.get("ADR-NNN", 0) == best else "NNNN"
+    prefix = "ADR-" if convention == "ADR-NNN" else ""
+    try:
+        doc: AdrDoc | None = read_doc(newest)
+    except OSError as exc:
+        doc = None
+        if survey is not None:
+            survey.record_read_error(newest.rel, exc)
+    form = "adr-colon" if convention == "ADR-NNN" else "number-dot"
+    headings: tuple[str, ...] = DEFAULT_HEADINGS
+    keys: tuple[str, ...] = ()
+    if doc is not None:
+        h1 = find_h1(doc)
+        form = (h1 and h1_form(h1[1])) or form
+        found = tuple(_h2_headings(doc))
+        headings = found or DEFAULT_HEADINGS
+        keys = tuple(doc.frontmatter)
+    return FolderStyle(convention, prefix, newest.digits, form, headings, keys)
+
+
+def _h2_headings(doc: AdrDoc) -> Iterator[str]:
+    for _, line in prose_lines(doc.lines, doc.body_start):
+        match = re.match(r"^##\s+(.*)$", line)
+        # Trailing blanks and closing `#` marks come off in code: the old lazy regex was cubic.
+        title = match.group(1).rstrip().rstrip("#").rstrip() if match else ""
+        if title:
+            yield title
+
+
+def locate(repo: Path, survey: Survey) -> dict[str, Any]:
+    """The `locate` subcommand result for a repository root and the folders found in it."""
+    dirs = survey.dirs
+    entries = []
+    for folder in dirs:
+        style = folder_style(folder, survey=survey)
+        entries.append(
+            {
+                "path": display_rel(folder.rel),
+                "convention": style.convention,
+                "prefix": style.prefix,
+                "width": style.width,
+                "h1_form": style.h1_form,
+                "count": len(folder.files),
+            }
+        )
+    reference = folder_style(None, dirs, survey)
+    return {
+        "repo": str(repo.resolve()),
+        "adr_dirs": entries,
+        "primary": entries[0]["path"] if len(entries) == 1 else None,
+        "next_number": next_number(dirs),
+        "template_headings": list(reference.headings) if dirs else [],
+        "markers": list(survey.markers),
+        "rejected": list(survey.rejected),
+    }
 
 
 def _sort_key(finding: Finding) -> tuple[Any, ...]:
@@ -172,8 +273,8 @@ def run_scan(args: argparse.Namespace) -> int:
     findings: list[Finding] = []
     if not survey.dirs and not survey.read_errors and not survey.adrs_refused:
         findings.append(_no_directory_finding())
-    findings += check_numbering(survey.dirs, docs) + check_links(docs, survey.dirs)
-    findings += check_supersession(docs) + check_cited_paths(repo, docs)
+    findings += check_numbering(survey.dirs, docs) + check_links(docs, survey)
+    findings += check_supersession(docs, survey.folder_aliases) + check_cited_paths(repo, docs)
     try:
         history = _history(repo, args, docs)
     except GitError as exc:

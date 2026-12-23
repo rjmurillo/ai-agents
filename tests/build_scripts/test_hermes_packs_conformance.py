@@ -107,6 +107,17 @@ def test_the_exclusion_table_is_closed_over_references(real_config: cfg.HermesCo
     assert checks.check_references(real_config, refs) == []
 
 
+def test_hermes_build_requires_observing_a_new_detector_fire(real_config: cfg.HermesConfig) -> None:
+    tree = hermes_packs.plan_tree(_REPO_ROOT, real_config)
+    skill = "project-toolkit-delivery/skills/build"
+    checklist = "references/completion-checklist-and-notes.md"
+    instruction = f"Before you declare done, read `{checklist}`"
+    if instruction.encode() not in tree[f"{skill}/SKILL.md"].data:
+        pytest.fail("Hermes build must direct the reader to the completion checklist")
+    if b"and observed firing" not in tree[f"{skill}/{checklist}"].data:
+        pytest.fail("Running a detector without observing a positive match is insufficient")
+
+
 def test_every_real_pack_fits_the_budget_with_lib(real_config: cfg.HermesConfig) -> None:
     tree = hermes_packs.plan_tree(_REPO_ROOT, real_config)
 
