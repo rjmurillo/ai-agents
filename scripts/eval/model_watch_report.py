@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Report rendering and watch-issue filing for `model_watch.py` (issue #8325).
+
+Run directly to re-render a saved report as Markdown:
+    python3 scripts/eval/model_watch_report.py <out-dir>/report.json
+
+Exit codes (AGENTS.md): 0 ok, 2 config (the report file is unreadable).
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from model_watch_registry import ExternalError, tail_text
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from model_watch_registry import RunCmd
+
+ISSUE_LABEL = "model-release-benchmark"
+ISSUE_TITLE_PREFIX = "Model release benchmarks: "
+GH_TIMEOUT_S = 120
+SUMMARY_ENV = "GITHUB_STEP_SUMMARY"
+
+
+def _fmt(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.4f}"
+
+
+def _detail(row: dict[str, Any]) -> str:
+    if "diff" not in row:
+        return str(row.get("reason", ""))
+    return "; ".join(
+        f"{d['metric']} {_fmt(d['baseline'])} -> {_fmt(d['new'])} ({_fmt(d['delta'])})"
+        for d in row["diff"]
+    )
+
+
+def render_model(model: dict[str, Any]) -> str:
+    """Render one new model as Markdown.
+
+    Returns:
+        A heading and one table row per corpus, with each metric diff.
+    """
+    lines = [
+        f"## {model['model']} ({model['provider']}, released {model['release_date']})",
+        "",
+        "| Corpus | Status | Planned calls | Detail |",
+        "|---|---|---|---|",
+    ]
+    for row in model["corpora"]:
+        planned = row.get("planned_calls", "n/a")
+        lines.append(f"| `{row['corpus']}` | {row['status']} | {planned} | {_detail(row)} |")
+    if any(row["status"] == "SMOKE" for row in model["corpora"]):
+        lines += ["", "SMOKE rows ran a corpus subset. They prove the path, not the score."]
+    return "\n".join(lines)
+
+
+def render_report(report: dict[str, Any]) -> str:
+    """Render the whole pass as Markdown.
+
+    Returns:
+        The report text, ending in a newline.
+    """
+    head = [
+        f"# Model release benchmarks, {report['checked_at']}",
+        "",
+        f"Catalog: {report['catalog']}",
+        "",
+    ]
+    if not report["new_models"]:
+        return "\n".join([*head, "No new model in a pinned family."]) + "\n"
+    return (
+        "\n".join(head) + "\n" + "\n\n".join(render_model(m) for m in report["new_models"]) + "\n"
+    )
+
+
+class GitHubIssues:
+    """One watch issue per new model, found by label and exact title."""
+
+    def __init__(self, run_cmd: RunCmd, repo: str | None) -> None:
+        """Bind the command runner and an optional `owner/name`."""
+        self._run = run_cmd
+        self._repo = ["--repo", repo] if repo else []
+
+    def _gh(self, *args: str) -> str:
+        result = self._run(["gh", *args, *self._repo], GH_TIMEOUT_S)
+        if result.returncode != 0:
+            msg = f"gh {args[0]} {args[1]} exit {result.returncode}: {tail_text(result.stderr)}"
+            raise ExternalError(msg)
+        return str(result.stdout)
+
+    def handled_models(self) -> set[str]:
+        """List the model ids that already have a watch issue, open or closed.
+
+        Returns:
+            The model ids named by watch-issue titles.
+
+        Raises:
+            ExternalError: gh printed something other than a list of titled issues.
+        """
+        out = self._gh(
+            "issue",
+            "list",
+            "--label",
+            ISSUE_LABEL,
+            "--state",
+            "all",
+            "--limit",
+            "1000",
+            "--json",
+            "title",
+        )
+        try:
+            titles = [item["title"] for item in json.loads(out)]
+        except (json.JSONDecodeError, TypeError, KeyError) as exc:
+            msg = f"gh issue list returned malformed JSON: {exc}"
+            raise ExternalError(msg) from exc
+        return {
+            t.removeprefix(ISSUE_TITLE_PREFIX).strip()
+            for t in titles
+            if t.startswith(ISSUE_TITLE_PREFIX)
+        }
+
+    def file(self, model: dict[str, Any], body_path: Path) -> None:
+        """Create the watch issue for one model, and the label on first use."""
+        about = "A pinned provider shipped a model; pinned corpora re-run against it"
+        self._gh(
+            "label", "create", ISSUE_LABEL, "--force", "--color", "5319e7", "--description", about
+        )
+        title = f"{ISSUE_TITLE_PREFIX}{model['model']}"
+        self._gh(
+            "issue",
+            "create",
+            "--title",
+            title,
+            "--body-file",
+            str(body_path),
+            "--label",
+            ISSUE_LABEL,
+        )
+
+
+def _issue_body(model: dict[str, Any], checked_at: str) -> str:
+    return (
+        f"{render_model(model)}\n\n"
+        f"Found by `scripts/eval/model_watch.py check` at {checked_at}.\n"
+        "Registry and opt out: `evals/model-watch/registry.json`.\n"
+    )
+
+
+def write_outputs(
+    report: dict[str, Any], out_dir: Path, issues: GitHubIssues | None, environ: Mapping[str, str]
+) -> None:
+    """Write report.json and report.md, append to the job summary, and file new issues."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    markdown = render_report(report)
+    (out_dir / "report.md").write_text(markdown, encoding="utf-8")
+    if summary := environ.get(SUMMARY_ENV):
+        with Path(summary).open("a", encoding="utf-8") as handle:
+            handle.write(markdown)
+    if issues is None:
+        return
+    for model in report["new_models"]:
+        if not model["has_issue"]:
+            body = out_dir / f"issue-{model['model']}.md"
+            body.write_text(_issue_body(model, report["checked_at"]), encoding="utf-8")
+            issues.file(model, body)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Print one saved report as Markdown.
+
+    Returns:
+        0 on success, 2 when the report cannot be read.
+    """
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) != 1:
+        print("usage: model_watch_report.py <report.json>", file=sys.stderr)
+        return 2
+    try:
+        report = json.loads(Path(args[0]).read_text(encoding="utf-8"))
+        text = render_report(report)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
+        print(f"ERROR: cannot render {args[0]}: {exc}", file=sys.stderr)
+        return 2
+    print(text, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

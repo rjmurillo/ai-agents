@@ -454,6 +454,11 @@ def _run_subprocess(
         return -1, "", f"Command not found: {args[0]}"
 
 
+#: Public name for callers outside this package. Importing the underscore name
+#: from another module raises the whole-tree private-import count (PLC2701).
+run_subprocess = _run_subprocess
+
+
 def classify_subprocess_failure(exit_code: int, stderr: str, *, default: str) -> str:
     """Return the evidence reason code for a failed :func:`_run_subprocess` call.
 
