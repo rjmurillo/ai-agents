@@ -1,0 +1,39 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/github-skill-pr-body-check",
+  "completes": "20261223T004730Z-fix-github-skill-pr-body-check-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 1,
+    "sol_only": 1
+  },
+  "critic_sha256": "36ab10385fd4a123156ca6603a74274dd13ca2579f9390a94addf2324d643807",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The new skip path treats a failed Git lookup as proof that the validator is absent, allowing an unchecked PATCH",
+      "evidence": "468acf41b4: skip only on a successful empty git ls-tree; a failed lookup exits 2. test_failed_base_lookup_does_not_skip fails with the guard disabled and passes with it.",
+      "file": "src/claude/skills/ship/scripts/ship_pr_checks.py",
+      "fix": "Skip only when a successful `git ls-tree` lookup of the verified commit returns no validator entry. Return 2 if the lookup fails.",
+      "id": "S2",
+      "line": 282,
+      "outcome": "fixed",
+      "repro": "Mock `merge-base --is-ancestor` to succeed and `git cat-file -e` to return 124, the runner's timeout code. I verified that `validate_edit_paths` returns 0 with a skip warning",
+      "severity": "blocker",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "5b4ab9d98c069ce51eda4a904d8b24e5f137746b",
+  "key": "fix/github-skill-pr-body-check",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-23T00:48:40Z",
+  "verdict": "CHANGES"
+}
