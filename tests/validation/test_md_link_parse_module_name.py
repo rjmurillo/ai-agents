@@ -10,6 +10,7 @@ PR #8361 moved md_anchors.py to the package name and left three bare imports.
 from __future__ import annotations
 
 import ast
+import subprocess
 from pathlib import Path
 
 from tests.require_support import require_equal as verify_equal
@@ -27,11 +28,26 @@ def _bare_imports(path: Path) -> list[int]:
     ]
 
 
+def _tracked_script_sources() -> list[str]:
+    # Tracked files only: a git-ignored .venv under scripts/ holds third-party
+    # packages that mypy never sees and this check must not parse.
+    result = subprocess.run(
+        ["git", "ls-files", "-z", "--", "scripts/*.py"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=30,
+    )
+    return sorted(name for name in result.stdout.split("\0") if name)
+
+
 def test_no_script_imports_md_link_parse_by_its_bare_name() -> None:
     found = [
-        f"{path.relative_to(REPO_ROOT)}:{line}"
-        for path in sorted((REPO_ROOT / "scripts").rglob("*.py"))
-        for line in _bare_imports(path)
+        f"{name}:{line}"
+        for name in _tracked_script_sources()
+        for line in _bare_imports(REPO_ROOT / name)
     ]
     verify_equal(found, [])
 
