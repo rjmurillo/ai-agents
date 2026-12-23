@@ -266,6 +266,8 @@ def test_symlink_to_prose_is_refused(tmp_path: Path) -> None:
         "tests/test_new_base.py",
         "tests/test_off_function.py",
         "tests/test_off_method.py",
+        "tests/test_skip_carried.py",
+        "tests/test_off_class_outside.py",
     ],
 )
 def test_test_must_define_a_test_and_name_the_violation_in_code(tmp_path: Path, path: str) -> None:

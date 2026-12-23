@@ -8,8 +8,9 @@ still ties when another test in the module runs. Known limits, all left to
 review: a skip called at import time, conftest hooks, marks and decorators
 such as ``fixture`` imported under another name, ``pytestmark`` and test
 methods inherited from a base class, the unittest ``runTest`` fallback,
-bases defined outside the module, ``__test__`` set from a name or looked up
-through a diamond of bases, and a ``parametrize`` whose cases are all empty.
+bases defined outside the module, ``__test__`` set from a name, set on a
+base from outside its body, or looked up through a diamond of bases, and a
+``parametrize`` whose cases are all empty.
 """
 
 from __future__ import annotations
@@ -82,8 +83,10 @@ def _is_test(node: ast.stmt, classes: dict[str, ast.ClassDef], off: set[str]) ->
         fixture = any(_last_name(d) == "fixture" for d in node.decorator_list)
         named = fnmatch.fnmatchcase(node.name, TEST_FUNCTION)
         return named and node.name not in off and not fixture and not _skipped(node.decorator_list)
-    if not isinstance(node, ast.ClassDef) or not _collects(
-        setting=_class_setting(node, classes, set())
+    if (
+        not isinstance(node, ast.ClassDef)
+        or node.name in off
+        or not _collects(setting=_class_setting(node, classes, set()))
     ):
         return False
     if _skipped([*node.decorator_list, *_marks(node.body)]):
@@ -162,7 +165,8 @@ def _skipped(marks: list[ast.expr]) -> bool:
 
 
 def _marks(body: list[ast.stmt]) -> list[ast.expr]:
-    # The marks the last ``pytestmark`` a module or class body sets holds.
+    # The marks the last ``pytestmark`` a module or class body sets holds. A
+    # value that reads ``pytestmark`` builds on the earlier marks and keeps them.
     marks: list[ast.expr] = []
     for stmt in body:
         match stmt:
@@ -170,12 +174,17 @@ def _marks(body: list[ast.stmt]) -> list[ast.expr]:
                 ast.Assign(targets=[ast.Name(id="pytestmark")], value=value)
                 | ast.AnnAssign(target=ast.Name(id="pytestmark"), value=value)
             ) if value is not None:
+                kept = marks if _reads_pytestmark(value) else []
                 match value:
                     case ast.List(elts=elts) | ast.Tuple(elts=elts):
-                        marks = list(elts)
+                        marks = [*kept, *elts]
                     case _:
-                        marks = [value]
+                        marks = [*kept, value]
     return marks
+
+
+def _reads_pytestmark(value: ast.expr) -> bool:
+    return any(isinstance(n, ast.Name) and n.id == "pytestmark" for n in ast.walk(value))
 
 
 def _switched_off(body: list[ast.stmt]) -> set[str]:

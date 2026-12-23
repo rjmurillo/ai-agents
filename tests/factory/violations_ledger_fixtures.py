@@ -117,6 +117,13 @@ FILES: dict[str, str] = {
         "import pytest\n\npytestmark = pytest.mark.skip\npytestmark = []\n\n\n"
         "def test_v001():\n    pass\n"
     ),
+    "tests/test_skip_carried.py": (
+        "import pytest\n\npytestmark = [pytest.mark.skip]\n"
+        "pytestmark = [*pytestmark, pytest.mark.slow]\n\n\ndef test_v001():\n    pass\n"
+    ),
+    "tests/test_off_class_outside.py": (
+        "class TestGate:\n    def test_v001(self):\n        pass\n\n\nTestGate.__test__ = False\n"
+    ),
     "tests/test_skipif.py": (
         "import sys\n\nimport pytest\n\n\n@pytest.mark.skipif(sys.platform == 'x', reason='y')\n"
         "def test_v001():\n    pass\n"
