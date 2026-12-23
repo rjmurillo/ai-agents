@@ -161,6 +161,7 @@ def test_a_gate_with_no_record_path_records_nothing(
     expect_equal(list(tmp_path.iterdir()), [])
 
 
+@_POSIX
 def test_the_hard_exit_signals_each_child_through_the_shared_helper(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
