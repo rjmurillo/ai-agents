@@ -197,6 +197,23 @@ def test_check_repository_stays_in_process_for_small_input_or_one_cpu(
     assert len(checker.check_repository(repo)[0]) == 5  # one CPU
 
 
+def test_check_repository_stays_in_process_inside_a_pool_worker(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    repo = _init_repo(tmp_path, _MIXED_CORPUS)
+
+    def boom(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("pool must not start")
+
+    monkeypatch.setattr(pool_module, "ProcessPoolExecutor", boom)
+    monkeypatch.setattr(pool_module, "MIN_BYTES", 0)
+    monkeypatch.setattr(pool_module.os, "process_cpu_count", lambda: 4)
+    # What a process that a pool started sees: it has a parent process.
+    monkeypatch.setattr(pool_module.multiprocessing, "parent_process", object)
+
+    assert len(checker.check_repository(repo)[0]) == 5
+
+
 def test_parallel_scan_raises_the_first_syntax_error_in_input_order() -> None:
     items = [
         ("scripts/a_ok.py", "x = 1\n"),
