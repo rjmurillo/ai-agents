@@ -204,6 +204,9 @@ def _without_comments(markdown: str) -> str:
 
     A comment block runs to its closing marker or to the end of the file, and
     a marker inside a code fence is text, not a comment.
+
+    Returns:
+        The Markdown with each comment block's lines left empty.
     """
     # Split the way markdown-it numbers lines, so token maps line up.
     lines = re.sub(r"\r\n?", "\n", markdown).split("\n")
