@@ -139,6 +139,7 @@ def test_dispatcher_reports_valid_labels_to_june() -> None:
     expect("Report a valid one to June" in text, "no report to June")
     expect("in every milestone each cycle" in text, "a later milestone hides a label")
     expect("carries that issue's line" in text, "a confirmed report is sent again")
+    expect("is newer than `last_reported_at`" in text, "an old report blocks every daily repeat")
     expect("`last_reported_at` is 24 hours old" in text, "no daily limit on repeats")
     expect("restore the label and skip the issue" in text, "a late statement is lost")
     expect("Never skip one silently." in text, "the silent skip is not ruled out")
@@ -155,7 +156,8 @@ def test_runner_reporting_rule_and_state_carry_the_report() -> None:
     )
     expect('"blocked_human_reports": []' in text, "the record shape has no report field")
     expect(
-        "with that issue's line. If one exists," in text, "the runner resends a confirmed report"
+        "with that issue's line, newer than any `last_reported_at`." in text,
+        "the runner resends a confirmed report",
     )
 
 
