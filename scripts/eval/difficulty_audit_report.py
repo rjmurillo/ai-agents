@@ -44,6 +44,7 @@ class Report(TypedDict):
     crossed: list[str]
     retired: list[str]
     hardened: list[str]
+    left_out: list[str]
     incomplete: list[str]
 
 
@@ -69,6 +70,7 @@ def _summary(report: Report) -> list[str]:
         f"| Active cases | {sum(r['cases'] for r in rows)} |",
         f"| First-try passes over scored cases | {passes} of {scored} ({rate}) |",
         f"| Cases with no score (errored or not run) | {missing} |",
+        f"| Cases left out (they need a scaffold) | {len(report['left_out'])} |",
         f"| Corpora above {report['threshold']:.0%} | {saturated} |",
         f"| Cases retired | {len(report['retired'])} |",
         f"| Cases hardened | {len(report['hardened'])} |",
@@ -117,7 +119,12 @@ def render(report: Report) -> str:
         lines += [f"No corpus is above {report['threshold']:.0%}.", ""]
     for row in planned:
         lines += _plan_section(row)
-    for title, names in (("Retired", report["retired"]), ("Hardened", report["hardened"])):
+    changes = {
+        "Retired": report["retired"],
+        "Hardened": report["hardened"],
+        "Left out": report["left_out"],
+    }
+    for title, names in changes.items():
         if names:
             lines += [f"## {title} cases", "", *(f"- `{name}`" for name in names), ""]
     lines += [

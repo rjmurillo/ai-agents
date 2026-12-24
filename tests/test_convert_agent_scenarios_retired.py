@@ -67,3 +67,12 @@ def test_a_bad_retired_file_fails_closed_and_writes_nothing(
     _expect(code, conv.EXIT_FAILURE, "exit code")
     _expect_in(message, capsys.readouterr().err, "stderr")
     _expect_absent(out)
+
+
+def test_a_security_case_never_retires(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    write_source(repo, "security-scenarios.json", [row("S1"), row("S2")])
+    retire(repo, json.dumps({"retired": [{"case": "security/verdict-S1"}]}))
+    _, _, failures = conv.convert_all(repo)
+    _expect(len(failures), 1, "failures")
+    _expect_in("a security case never retires: security/verdict-S1", failures[0], "failure")

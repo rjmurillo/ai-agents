@@ -172,8 +172,12 @@ def _drop_retired(repo: Path, cases: list[Case]) -> tuple[list[Case], list[str]]
     except ConversionError as exc:
         return cases, [str(exc)]
     unknown = sorted(retired - {case.rel_dir for case in cases})
+    guarded = sorted(name for name in retired if name.startswith("security/"))
     active = [case for case in cases if case.rel_dir not in retired]
-    return active, [f"{RETIRED_FILE}: no source for {name}" for name in unknown]
+    return active, [
+        *(f"{RETIRED_FILE}: no source for {name}" for name in unknown),
+        *(f"{RETIRED_FILE}: a security case never retires: {name}" for name in guarded),
+    ]
 
 
 def convert_all(repo: Path) -> tuple[list[Case], list[Row], list[str]]:

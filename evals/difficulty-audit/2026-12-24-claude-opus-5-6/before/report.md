@@ -8,9 +8,10 @@ Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $115.12. Cases read at c08ef
 | Measure | Value |
 |---|---|
 | Active corpora | 93 |
-| Active cases | 866 |
-| First-try passes over scored cases | 410 of 866 (47.3%) |
+| Active cases | 859 |
+| First-try passes over scored cases | 410 of 859 (47.7%) |
 | Cases with no score (errored or not run) | 0 |
+| Cases left out (they need a scaffold) | 7 |
 | Corpora above 90% | 18 |
 | Cases retired | 0 |
 | Cases hardened | 0 |
@@ -206,6 +207,16 @@ Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $115.12. Cases read at c08ef
 | `verdict-TR-5` | harden | 3 of 3 | the corpus keeps at least 8 cases: add a harder variant, drop nothing |
 | `verdict-TR-6` | harden | 3 of 3 | the corpus keeps at least 8 cases: add a harder variant, drop nothing |
 
+## Left out cases
+
+- `skills/build/e2e-PT-01`
+- `skills/build/e2e-PT-02`
+- `skills/plan/e2e-PT-03`
+- `skills/plan/e2e-PT-04`
+- `skills/technical-writing/released-version`
+- `skills/test/e2e-PT-05`
+- `skills/test/e2e-PT-06`
+
 ## First-try rate per corpus
 
 | Corpus | Cases | Scored | First-try passes | Rate |
@@ -254,16 +265,17 @@ Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $115.12. Cases read at c08ef
 | `skills/slo-designer` | 3 | 3 | 2 | 66.7% |
 | `skills/stuck-detection` | 3 | 3 | 2 | 66.7% |
 | `skills/work-operating-model` | 6 | 6 | 4 | 66.7% |
+| `skills/build` | 27 | 27 | 15 | 55.6% |
 | `skills/skillforge` | 22 | 22 | 12 | 54.5% |
-| `skills/build` | 29 | 29 | 15 | 51.7% |
 | `skills/decision-question` | 4 | 4 | 2 | 50.0% |
 | `skills/sync` | 4 | 4 | 2 | 50.0% |
-| `skills/technical-writing` | 37 | 37 | 17 | 45.9% |
+| `skills/technical-writing` | 36 | 36 | 17 | 47.2% |
 | `skills/ship` | 31 | 31 | 14 | 45.2% |
 | `skills/adr-generator` | 9 | 9 | 4 | 44.4% |
 | `skills/retrospective` | 12 | 12 | 5 | 41.7% |
 | `skills/decision-critic` | 5 | 5 | 2 | 40.0% |
 | `skills/memory` | 10 | 10 | 4 | 40.0% |
+| `skills/plan` | 13 | 13 | 5 | 38.5% |
 | `skills/ai-agents-build-and-env` | 3 | 3 | 1 | 33.3% |
 | `skills/ai-agents-change-control` | 3 | 3 | 1 | 33.3% |
 | `skills/ai-agents-config-catalog` | 3 | 3 | 1 | 33.3% |
@@ -275,7 +287,6 @@ Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $115.12. Cases read at c08ef
 | `skills/benchmark-models` | 3 | 3 | 1 | 33.3% |
 | `skills/destructive-change-safety` | 6 | 6 | 2 | 33.3% |
 | `skills/dx-review` | 3 | 3 | 1 | 33.3% |
-| `skills/plan` | 15 | 15 | 5 | 33.3% |
 | `skills/prompt-engineer` | 3 | 3 | 1 | 33.3% |
 | `skills/quality-grades` | 3 | 3 | 1 | 33.3% |
 | `skills/security-review` | 3 | 3 | 1 | 33.3% |
@@ -290,7 +301,7 @@ Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $115.12. Cases read at c08ef
 | `skills/skill-bootstrap` | 42 | 42 | 8 | 19.0% |
 | `skills/autoplan` | 29 | 29 | 5 | 17.2% |
 | `skills/software-engineering-library` | 6 | 6 | 1 | 16.7% |
-| `skills/test` | 22 | 22 | 3 | 13.6% |
+| `skills/test` | 20 | 20 | 3 | 15.0% |
 | `skills/skillopt` | 23 | 23 | 2 | 8.7% |
 | `skills/adr-review` | 5 | 5 | 0 | 0.0% |
 | `skills/analyze` | 5 | 5 | 0 | 0.0% |

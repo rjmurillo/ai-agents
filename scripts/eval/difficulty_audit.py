@@ -25,6 +25,7 @@ Exit codes (AGENTS.md):
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import sys
 from pathlib import Path
@@ -44,6 +45,7 @@ from difficulty_audit_core import (
     crossed,
     read_cases,
     read_runs,
+    scaffold_cases,
 )
 from difficulty_audit_report import EXIT_EXTERNAL, Report, file_follow_up, render, run_gh
 from difficulty_audit_run import (
@@ -53,6 +55,7 @@ from difficulty_audit_run import (
     load_skills_runner,
     run_cold,
 )
+from model_watch_registry import MODEL_ID_RE
 from model_watch_run import run_command
 
 if TYPE_CHECKING:
@@ -218,6 +221,9 @@ def build_report(args: argparse.Namespace) -> Report:
 
     Returns:
         The report.
+
+    Raises:
+        AuditError: The runs name no single model, or a malformed one.
     """
     loaded = _load_runs(args.runs_dir)
     results = [result for _, result in loaded]
@@ -229,9 +235,13 @@ def build_report(args: argparse.Namespace) -> Report:
     active = {f"{c.corpus}/{c.case}" for cases in corpora.values() for c in cases}
     _check_changes(args, active, {"/".join(key) for key in runs})
     rows = audit(corpora, runs)
+    model = _one({(r.get("suite") or {}).get("modelOverride") for r in results}, "model")
+    if not MODEL_ID_RE.fullmatch(model):
+        msg = f"the runs name a malformed model: {model!r}"
+        raise AuditError(msg)
     report = Report(
         schema=1,
-        model=_one({(r.get("suite") or {}).get("modelOverride") for r in results}, "model"),
+        model=model,
         judge_model=_one(
             {(r.get("suite") or {}).get("judgeModel") for r in results}, "judge model"
         ),
@@ -245,6 +255,7 @@ def build_report(args: argparse.Namespace) -> Report:
         crossed=crossed(rows, _report_rows(args.previous) if args.previous else []),
         retired=sorted(set(args.retired)),
         hardened=sorted(set(args.hardened)),
+        left_out=scaffold_cases(args.root),
     )
     # A later run can fill the gaps of a pass that stopped early, so missing scores decide.
     if missing := sum(row["not_run"] + row["errored"] for row in rows):
@@ -266,7 +277,10 @@ def cmd_report(args: argparse.Namespace, gh: GhRun = run_gh) -> int:
     (args.out / "report.md").write_text(text, encoding="utf-8")
     print(text.split("## Hardening plan", maxsplit=1)[0], end="")
     if args.file_issue:
-        print(f"follow-up: {file_follow_up(report, args.out / 'issue.md', gh)}")
+        body = (args.out / "issue.md").resolve()
+        # gh picks the repository from the current directory, so stand in the audited one.
+        with contextlib.chdir(args.root):
+            print(f"follow-up: {file_follow_up(report, body, gh)}")
     return EXIT_INCOMPLETE if report["incomplete"] else EXIT_OK
 
 

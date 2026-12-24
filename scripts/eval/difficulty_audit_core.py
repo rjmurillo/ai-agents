@@ -168,8 +168,26 @@ def read_case(prompt: Path, corpus: str, *, security: bool = False) -> CaseInfo:
     return CaseInfo(corpus, prompt.parent.name, gate, guard, security)
 
 
+def scaffold_cases(root: Path) -> list[str]:
+    """Name the cases whose `case.yaml` builds a repository first.
+
+    They need `claude plugin eval --scaffold` and granted tools. A cold run has neither, so its
+    failure says nothing about difficulty.
+
+    Returns:
+        The names, as `<tree>/<folder>/<case>`.
+    """
+    return sorted(
+        f"{tree}/{path.parent.relative_to(root / rel).as_posix()}"
+        for tree, rel in TREES.items()
+        for path in (root / rel).glob("*/*/case.yaml")
+    )
+
+
 def read_cases(root: Path) -> dict[str, list[CaseInfo]]:
     """Read every active case, by corpus name. `_`-prefixed directories hold no corpus.
+
+    The `scaffold_cases` are left out.
 
     Returns:
         The cases of each corpus, both sorted by name.
@@ -185,7 +203,9 @@ def read_cases(root: Path) -> dict[str, list[CaseInfo]]:
         for folder in sorted(p for p in dirs if not p.name.startswith("_")):
             name = f"{tree}/{folder.name}"
             tier = _security_tier(folder)
-            prompts = sorted(folder.glob("*/prompt.md"))
+            prompts = sorted(
+                p for p in folder.glob("*/prompt.md") if not p.with_name("case.yaml").exists()
+            )
             cases = [read_case(p, name, security=tier) for p in prompts]
             if cases:
                 corpora[name] = cases

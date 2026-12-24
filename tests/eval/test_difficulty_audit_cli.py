@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -25,7 +26,7 @@ from tests.eval.difficulty_audit_helpers import (
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Sequence
 
 
 def run_argv(root: Path, out: Path, *extra: str) -> list[str]:
@@ -151,6 +152,37 @@ def test_an_empty_selection_never_reaches_the_runner(tmp_path: Path) -> None:
     expect_equal((da.main(argv, runner=runner), runner.calls), (2, []))
 
 
+def test_an_output_inside_the_repository_is_refused(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path / "repo")
+    build = runmod.cold_builder([], "skills")
+    with pytest.raises(ValueError, match="outside the repository"):
+        build(repo, repo / "evals" / "x")
+    expect(not (repo / "evals" / "x").exists(), "nothing is written")
+
+
+def test_a_malformed_model_name_never_reaches_an_issue(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path / "repo")
+    result = host_result({"alpha/S1": [host_run()]})
+    result["suite"]["modelOverride"] = "opus @someone"
+    runs = write_result(tmp_path / "a1", "skills", result)
+    gh = FakeGh()
+    argv = report_argv(repo, runs, tmp_path / "r", "--file-issue")
+    expect_equal((da.main(argv, gh=gh), gh.calls), (2, []))
+
+
+def test_the_issue_goes_to_the_audited_repository(tmp_path: Path) -> None:
+    repo, runs = saturated_run(tmp_path)
+    seen: list[Path] = []
+
+    def gh(argv: Sequence[str]) -> str:
+        seen.append(Path.cwd())
+        return "[]" if argv[1] == "list" else ""
+
+    before = Path.cwd()
+    expect_equal(da.main(report_argv(repo, runs, tmp_path / "r", "--file-issue"), gh=gh), 0)
+    expect_equal((set(seen), Path.cwd()), ({repo.resolve()}, before))
+
+
 def test_confirm_rejects_a_report_with_a_broken_plan_row(tmp_path: Path) -> None:
     repo, runs = saturated_run(tmp_path)
     da.main(report_argv(repo, runs, tmp_path / "r"))
@@ -179,6 +211,17 @@ def test_report_publishes_rates_counts_and_the_plan(tmp_path: Path) -> None:
     text = (tmp_path / "r" / "report.md").read_text(encoding="utf-8")
     expect("| `S1` | harden | 3 of 3 |" in text, "the plan row is in the report")
     expect("| Cases retired | 1 |" in text, "the retired count is in the report")
+
+
+def test_a_case_that_needs_a_scaffold_is_left_out_and_named(tmp_path: Path) -> None:
+    repo, runs = saturated_run(tmp_path)
+    (repo / core.TREES["skills"] / "alpha/S4/case.yaml").write_text("context: {}\n", "utf-8")
+    expect_equal(da.main(report_argv(repo, runs, tmp_path / "r")), 0)
+    report = read(tmp_path / "r")
+    alpha = next(row for row in report["corpora"] if row["corpus"] == "skills/alpha")
+    expect_equal((alpha["cases"], report["left_out"]), (3, ["skills/alpha/S4"]))
+    text = (tmp_path / "r/report.md").read_text(encoding="utf-8")
+    expect("- `skills/alpha/S4`" in text, "the report names the case")
 
 
 def test_report_refuses_runs_of_two_models(tmp_path: Path) -> None:

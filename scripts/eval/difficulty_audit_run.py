@@ -60,6 +60,9 @@ def cold_builder(cases: Sequence[CaseInfo], tree: str) -> Callable[..., Path]:
 
     def build(repo: Path, work: Path, **_: list[str] | None) -> Path:
         root = work / "root"
+        if work.resolve().is_relative_to(repo.resolve()):
+            msg = "--out must be outside the repository"
+            raise ValueError(msg)
         if root.exists():
             msg = f"{root} exists; pass a new --out"
             raise ValueError(msg)

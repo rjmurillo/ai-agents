@@ -82,6 +82,11 @@ incomplete audit files none.
 `ledger.jsonl` records the cost of each pass. It is separate from
 `evals/skills/ledger.jsonl`, so audit spend does not mix with skill evidence.
 
+The audit leaves out each case with a `case.yaml`. Such a case builds a
+repository with a scaffold script and needs granted tools. A cold run has
+neither, so its failure would say nothing about difficulty. The report names
+these cases.
+
 ## When to repeat it
 
 Repeat it when a new model becomes the best one. The daily
