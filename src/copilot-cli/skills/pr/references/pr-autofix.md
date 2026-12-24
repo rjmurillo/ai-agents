@@ -1036,7 +1036,7 @@ run_pr_mutation_if_live python3 "$SCRIPTS_DIR/merge_pr.py" --pull-request {pr} -
 
 ### Merge path by `mergeStateStatus`
 
-GitHub refuses auto-merge for `UNSTABLE` PRs and may also reject an already-`CLEAN` PR because there is nothing left to wait on. Pick the path that matches the state:
+GitHub refuses auto-merge for `UNSTABLE` PRs and may also reject an already-`CLEAN` PR because there is nothing left to wait on. Pick the path that matches the state. Tier `BEHIND` from `StaleBaseline: true` wins over every `mergeStateStatus` row, `CLEAN` included:
 
 | `mergeStateStatus` | Path | Script |
 |---|---|---|
