@@ -354,14 +354,18 @@ def advisory(thread_id: str, path: str | None, sha: str, detail: str) -> str:
 # comment hides the rest only from the start of a line. Elsewhere it is plain text,
 # and so is an opener right after a backtick, which starts a code span.
 _HTML_COMMENT_RE = re.compile(r"(?<!`)<!--.*?-->", re.DOTALL)
-_UNCLOSED_COMMENT_RE = re.compile(r"^ {0,3}<!--.*", re.DOTALL | re.MULTILINE)
+_UNCLOSED_COMMENT_RE = re.compile(r"^ {0,3}<!--", re.MULTILINE)
 
 
 def _without_html_comments(body: str) -> str:
     # Only text before the last closer can hold a closed comment, so neither
     # pattern rescans the body for each unclosed opener.
-    before, closer, after = body.rpartition("-->")
-    return _HTML_COMMENT_RE.sub(" ", before + closer) + _UNCLOSED_COMMENT_RE.sub(" ", after)
+    before, closer, _ = body.rpartition("-->")
+    closed = before + closer
+    # Search the whole body: "^" must not match right after the closer.
+    unclosed = _UNCLOSED_COMMENT_RE.search(body, len(closed))
+    after = body[len(closed) : unclosed.start() if unclosed else None]
+    return _HTML_COMMENT_RE.sub(" ", closed) + after
 
 
 def _newest_comment_shas(thread: Record) -> list[str]:

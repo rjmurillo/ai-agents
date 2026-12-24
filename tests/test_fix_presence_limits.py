@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import itertools
 import sys
 from types import SimpleNamespace
@@ -183,18 +182,18 @@ def test_the_diff_settings_of_the_user_do_not_count(
 
 # Git refuses a short name that a commit shares with a blob, unless it must be a commit.
 def test_a_short_sha_that_a_blob_shares(repo: Repo) -> None:
-    fix = repo.commit({_PATH: _FIXED})
-    short = fix[:4]
-    texts = (f"blob {number}\n".encode() for number in itertools.count())
-    twin = next(
-        text
-        for text in texts
-        if hashlib.sha1(b"blob %d\0" % len(text) + text, usedforsecurity=False)
-        .hexdigest()
-        .startswith(short)
+    parent = repo.commit({f"pool/{number}.txt": f"blob {number}\n" for number in range(4000)})
+    listed = repo.git("ls-tree", "-r", "--format=%(objectname)", parent, "pool/")
+    shared = {blob[:4] for blob in listed.splitlines()}
+    repo.commit({_PATH: _FIXED})
+    fixes = (
+        repo.git("commit-tree", "HEAD^{tree}", "-p", parent, "-m", f"fix {number}")
+        for number in itertools.count()
     )
-    repo.commit({_PATH: _BUGGY, "twin.txt": twin})
-    _expect(repo, short, ("absent", "file-back-to-before-fix"))
+    fix = next(sha for sha in fixes if sha[:4] in shared)
+    repo.git("reset", "-q", "--hard", fix)
+    repo.commit({_PATH: _BUGGY})
+    _expect(repo, fix[:4], ("absent", "file-back-to-before-fix"))
 
 
 def test_a_move_is_found_from_a_subdirectory(repo: Repo) -> None:

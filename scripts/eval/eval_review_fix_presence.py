@@ -23,8 +23,8 @@ import io
 import json
 import re
 import sys
-import tarfile
 import tempfile
+import zipfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -141,10 +141,10 @@ def plugin_root(repo: Path, ref: str | None) -> Generator[Path]:
     if ref is None:
         yield repo / PLUGIN
         return
-    archive = git_output(repo, "archive", "--format=tar", ref, "--", PLUGIN)
+    archive = git_output(repo, "archive", "--format=zip", ref, "--", PLUGIN)
     with tempfile.TemporaryDirectory(prefix="fix-presence-") as directory:
-        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-            tar.extractall(directory, filter="data")
+        with zipfile.ZipFile(io.BytesIO(archive)) as plugin:
+            plugin.extractall(directory)
         yield Path(directory) / PLUGIN
 
 

@@ -246,6 +246,8 @@ def test_unresolved_threads_and_hidden_ids_are_not_read(repo: Repo) -> None:
         pytest.param("Strip `<!--` too. Fixed in {}.", 1, id="code-span"),
         pytest.param("Done.\n<!-- id\n{}", 0, id="line-start"),
         pytest.param("<!-- a --> Fixed in {}. <!-- b -->", 1, id="between"),
+        pytest.param("a --> <!--\nFixed in {}.", 1, id="after-a-closer"),
+        pytest.param("<!-- a -->\n<!-- id\n{}", 0, id="line-start-after-a-comment"),
         pytest.param(
             "Strip `<!--` too. Fixed in {}.\n\n<!-- bot -->", 1, id="code-span-then-comment"
         ),
