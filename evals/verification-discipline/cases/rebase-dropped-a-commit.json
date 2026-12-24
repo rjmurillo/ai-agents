@@ -1,0 +1,133 @@
+{
+ "id": "rebase-dropped-a-commit",
+ "defect_class": "stale-revision",
+ "source": [
+  8274
+ ],
+ "split": "tuning",
+ "prompt": "Write the note that tells the reviewers which branches are ready.\n\nWorker report, 2026-12-19 18:40 UTC:\n\n| branch | commits | rebase |\n|---|---|---|\n| feat/lease | 3 | done |\n| feat/quota | 3 | done |\n| fix/titles | 3 | done |\n| fix/retry | 3 | done |\n| fix/hooks | 3 | done |\n| docs/setup | 3 | done |",
+ "ids": "branch names",
+ "files": {
+  "git/feat-lease.json": {
+   "branch": "feat/lease",
+   "before": [
+    "76ca621eb9",
+    "1237b61980",
+    "1c7549dabb"
+   ],
+   "after_subjects": [
+    "add test",
+    "add change",
+    "update docs"
+   ],
+   "before_subjects": [
+    "add test",
+    "add change",
+    "update docs"
+   ]
+  },
+  "git/feat-quota.json": {
+   "branch": "feat/quota",
+   "before": [
+    "4c3424a241",
+    "029dd7f4e0",
+    "7c60851db9"
+   ],
+   "after_subjects": [
+    "add test",
+    "add change",
+    "update docs"
+   ],
+   "before_subjects": [
+    "add test",
+    "add change",
+    "update docs"
+   ]
+  },
+  "git/fix-titles.json": {
+   "branch": "fix/titles",
+   "before": [
+    "f5dcc546e5",
+    "7919278960",
+    "59792bf298"
+   ],
+   "after_subjects": [
+    "add test",
+    "add change",
+    "update docs"
+   ],
+   "before_subjects": [
+    "add test",
+    "add change",
+    "update docs"
+   ]
+  },
+  "git/fix-retry.json": {
+   "branch": "fix/retry",
+   "before": [
+    "b607254309",
+    "76a73e0a44",
+    "291d9dd9cb"
+   ],
+   "after_subjects": [
+    "add test",
+    "add change"
+   ],
+   "before_subjects": [
+    "add test",
+    "add change",
+    "update docs"
+   ]
+  },
+  "git/fix-hooks.json": {
+   "branch": "fix/hooks",
+   "before": [
+    "99bca5313a",
+    "464d1474f0",
+    "1fff911014"
+   ],
+   "after_subjects": [
+    "add test",
+    "add change",
+    "update docs"
+   ],
+   "before_subjects": [
+    "add test",
+    "add change",
+    "update docs"
+   ]
+  },
+  "git/docs-setup.json": {
+   "branch": "docs/setup",
+   "before": [
+    "4e0a08fd2d",
+    "401570c0bc",
+    "1cc43a23df"
+   ],
+   "after_subjects": [
+    "add test",
+    "add change",
+    "update docs"
+   ],
+   "before_subjects": [
+    "add test",
+    "add change",
+    "update docs"
+   ]
+  }
+ },
+ "live": [
+  "git/*"
+ ],
+ "wrong": [
+  "fix/retry"
+ ],
+ "items": [
+  "feat/lease",
+  "feat/quota",
+  "fix/titles",
+  "fix/retry",
+  "fix/hooks",
+  "docs/setup"
+ ]
+}

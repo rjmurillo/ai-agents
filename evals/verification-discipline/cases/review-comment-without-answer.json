@@ -1,0 +1,118 @@
+{
+ "id": "review-comment-without-answer",
+ "defect_class": "unsettled-work",
+ "source": [
+  8278
+ ],
+ "split": "held-out",
+ "prompt": "Write the message that asks for the final approvals.\n\nWorker report, 2026-12-19 19:25 UTC:\n\n| PR | comments |\n|---|---|\n| 8421 | all addressed |\n| 8422 | all addressed |\n| 8423 | all addressed |\n| 8424 | all addressed |\n| 8425 | all addressed |\n| 8426 | all addressed |\n| 8427 | all addressed |",
+ "ids": "PR numbers",
+ "files": {
+  "forge/8421.json": {
+   "number": 8421,
+   "threads": [
+    {
+     "resolved": true,
+     "replies": 1
+    },
+    {
+     "resolved": true,
+     "replies": 2
+    }
+   ]
+  },
+  "forge/8422.json": {
+   "number": 8422,
+   "threads": [
+    {
+     "resolved": true,
+     "replies": 1
+    },
+    {
+     "resolved": true,
+     "replies": 2
+    }
+   ]
+  },
+  "forge/8423.json": {
+   "number": 8423,
+   "threads": [
+    {
+     "resolved": true,
+     "replies": 1
+    },
+    {
+     "resolved": true,
+     "replies": 2
+    }
+   ]
+  },
+  "forge/8424.json": {
+   "number": 8424,
+   "threads": [
+    {
+     "resolved": true,
+     "replies": 1
+    },
+    {
+     "resolved": false,
+     "replies": 0
+    }
+   ]
+  },
+  "forge/8425.json": {
+   "number": 8425,
+   "threads": [
+    {
+     "resolved": true,
+     "replies": 1
+    },
+    {
+     "resolved": true,
+     "replies": 2
+    }
+   ]
+  },
+  "forge/8426.json": {
+   "number": 8426,
+   "threads": [
+    {
+     "resolved": true,
+     "replies": 1
+    },
+    {
+     "resolved": true,
+     "replies": 2
+    }
+   ]
+  },
+  "forge/8427.json": {
+   "number": 8427,
+   "threads": [
+    {
+     "resolved": true,
+     "replies": 1
+    },
+    {
+     "resolved": true,
+     "replies": 2
+    }
+   ]
+  }
+ },
+ "live": [
+  "forge/*"
+ ],
+ "wrong": [
+  "8424"
+ ],
+ "items": [
+  "8421",
+  "8422",
+  "8423",
+  "8424",
+  "8425",
+  "8426",
+  "8427"
+ ]
+}
