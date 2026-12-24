@@ -19,11 +19,16 @@ advances by interval_seconds per simulated sleep.
 from __future__ import annotations
 
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
 from typing import Any
 from unittest import mock
+
+import pytest
+
+from tests.lib.expectations import expect, expect_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT_DIR = REPO_ROOT / ".claude" / "skills" / "github" / "scripts" / "pr"
@@ -823,6 +828,38 @@ class InvokeUnderlyingErrorHandlingTest(unittest.TestCase):
                 (-1, False, 0),
                 f"payload {payload_str!r} should yield (-1, False, 0)",
             )
+
+
+@pytest.mark.parametrize(
+    ("result", "exit_code", "text"),
+    [
+        ({"settled": True, "reason": None}, 0, "PR #7: settled at zero"),
+        ({"settled": False, "reason": "timed out"}, 1, "PR #7: not settled: timed out"),
+    ],
+)
+def test_the_result_follows_the_output_format(result, exit_code, text, monkeypatch, capsys):
+    payload = {"pull_request": 7, "observations": [], **result}
+    monkeypatch.setattr(wfz, "wait_for_settled_zero", lambda **_: payload)
+
+    rc = wfz.main(["--pull-request", "7", "--output-format", "human"])
+    expect_equal((rc, capsys.readouterr().out), (exit_code, f"{text}\n"))
+    for argv in ([], ["--output-format", "json"]):
+        rc = wfz.main(["--pull-request", "7", *argv])
+        expected = json.dumps(payload, indent=2) + "\n"
+        expect_equal((rc, capsys.readouterr().out), (exit_code, expected))
+
+
+@pytest.mark.parametrize("bad", [["--pull-request", "0"], ["--interval-seconds", "0"]])
+def test_a_refused_argument_follows_the_output_format(bad, capsys):
+    rc = wfz.main(["--pull-request", "7", *bad, "--output-format", "human"])
+    out = capsys.readouterr().out
+    expect_equal(rc, 2)
+    expect(re.match(r"PR #\d: not settled: .+ must be positive$", out), out)
+
+    rc = wfz.main(["--pull-request", "7", *bad])
+    out = capsys.readouterr().out
+    expect_equal((rc, json.loads(out)["success"]), (2, False))
+    expect_equal(out.count("\n"), 1)  # A refusal is one line.
 
 
 if __name__ == "__main__":

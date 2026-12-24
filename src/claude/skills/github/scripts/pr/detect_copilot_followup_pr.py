@@ -34,6 +34,7 @@ from github_core.api import (
     assert_gh_authenticated,
     resolve_repo_params,
 )
+from github_core.output import add_output_format_arg, get_output_format
 
 # ---------------------------------------------------------------------------
 # Pattern matching
@@ -418,6 +419,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--owner", default="", help="Repository owner")
     parser.add_argument("--repo", default="", help="Repository name")
+    add_output_format_arg(parser)
     return parser
 
 
@@ -430,7 +432,15 @@ def main(argv: list[str] | None = None) -> int:
     repo = resolved.repo
 
     result = detect_followups(owner, repo, args.pr_number)
-    print(json.dumps(result, indent=2))
+    if get_output_format(args.output_format) == "json":
+        print(json.dumps(result, indent=2))
+        return 0
+    print(
+        f"PR #{args.pr_number}: {len(result['followUpPRs'])} follow-up PR(s), "
+        f"{result['recommendation']}"
+    )
+    for item in result["analysis"] or []:
+        print(f"  #{item['followUpPRNumber']}: {item['category']}, {item['recommendation']}")
     return 0
 
 
