@@ -599,40 +599,49 @@ def test_denied_file_edited_on_a_no_change_step_stops_the_loop(
     assert len(_transcript(tmp_path)) == 1
 
 
-# Clock kept: a grandchild leaves the process group on purpose and sleeps for 20 seconds, and the
-# run must still end near its 1 second timeout. The elapsed time of a real escaped process is the
-# behavior, so no count or injected clock sees it. Measured in this session over 3 runs: 1.895,
-# 1.893, and 1.893 seconds. The bound is 10 seconds, a headroom of about 5.3 times.
-# A loaded runner can fail this with correct code.
 @pytest.mark.skipif(sys.platform == "win32", reason="setsid is POSIX only")
-def test_escaped_grandchild_cannot_stretch_the_timeout(tmp_path: Path) -> None:
-    import time
-
+def test_escaped_grandchild_cannot_stretch_the_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     config, _ = _setup(tmp_path, {}, steps=1)
-    started_marker = tmp_path / "grandchild-started"
+    escaped = tmp_path / "grandchild-pid"
+    outlived = tmp_path / "grandchild-finished"
+    # The proposer sleeps longer than its grandchild, so a run that waits for
+    # either one ends after the grandchild wrote its marker.
+    grandchild = "import sys, time; time.sleep(20); open(sys.argv[1], 'w').close()"
     escape = (
-        "import os, subprocess, sys, time; "
-        "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)'], "
-        "start_new_session=True); open(sys.argv[1], 'w').write(str(p.pid)); time.sleep(20)"
+        "import subprocess, sys, time; "
+        "p = subprocess.Popen([sys.executable, '-c', sys.argv[1], sys.argv[2]], "
+        "start_new_session=True); open(sys.argv[3], 'w').write(str(p.pid)); time.sleep(60)"
     )
     _edit_config(
         config,
         timeout_seconds=1,
-        proposer=[sys.executable, "-c", escape, str(started_marker)],
+        proposer=[sys.executable, "-c", escape, grandchild, str(outlived), str(escaped)],
     )
-    started = time.monotonic()
+    real_popen = subprocess.Popen
+
+    def popen_then_settle(*args: Any, **kwargs: Any) -> subprocess.Popen[bytes]:
+        # The 1 second limit applies to the scorer and the proposer alike. On a
+        # loaded runner it can expire before either one does its work, so hold
+        # it until the child has exited or the grandchild has escaped (#7900).
+        proc = real_popen(*args, **kwargs)
+        while proc.poll() is None and not (escaped.exists() and escaped.stat().st_size):
+            time.sleep(0.01)
+        return proc
+
+    monkeypatch.setattr(subprocess, "Popen", popen_then_settle)
     try:
         assert ec.main(["run", "--config", str(config)]) == ec.EXIT_EXTERNAL
-        elapsed = time.monotonic() - started
-        assert elapsed < 10, f"timeout took {elapsed:.2f}s against a 10s bound"
-        assert started_marker.exists()
+        assert escaped.exists(), "the proposer never started its grandchild"
+        assert not outlived.exists(), "the run waited for the escaped grandchild"
         assert "proposer step 1 timed out" in _events(tmp_path)[-1]["error"]
     finally:
         # The grandchild left the group on purpose; stop it so the test
         # does not leave a sleeper behind.
-        if started_marker.exists():
+        if escaped.exists():
             with contextlib.suppress(ProcessLookupError, ValueError):
-                os.kill(int(started_marker.read_text(encoding="utf-8")), signal.SIGKILL)
+                os.kill(int(escaped.read_text(encoding="utf-8")), signal.SIGKILL)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX mode bits")
