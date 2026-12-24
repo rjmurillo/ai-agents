@@ -11,13 +11,17 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import importlib.util
 import io
 import json
 import runpy
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import NamedTuple, TypedDict, cast
+from typing import TYPE_CHECKING, NamedTuple, TypedDict, cast
+
+if TYPE_CHECKING:
+    from types import ModuleType
 
 EXIT_OK = 0
 EXIT_CONFIG = 2
@@ -29,6 +33,7 @@ ISSUE_SCRIPT_DIR = "skills/github/scripts/issue"
 SCRIPT_CONTEXT = "get_issue_context.py"
 SCRIPT_RELATIONSHIPS = "get_issue_relationships.py"
 SCRIPT_NEW_ISSUE = "new_issue.py"
+PROVENANCE = "issue_provenance.py"
 SCRIPT_SET_LABELS = "set_issue_labels.py"
 # This file is <root>/skills/friction/scripts/gh_runner.py, so the github skill sits beside it.
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
@@ -171,6 +176,27 @@ def default_runner(script: str, args: Sequence[str], root: Path = PLUGIN_ROOT) -
         sys.argv = saved_argv
         sys.path[:] = saved_path
     return RunResult(code, out.getvalue(), err.getvalue())
+
+
+def issue_provenance() -> ModuleType:
+    """Load the github skill's ``issue_provenance.py``, which ``new_issue.py`` builds text with.
+
+    Returns:
+        The module, under a private name.
+
+    Raises:
+        GithubScriptError: the file does not load. ``code`` is 2 (config).
+    """
+    path = PLUGIN_ROOT / ISSUE_SCRIPT_DIR / PROVENANCE
+    spec = importlib.util.spec_from_file_location("friction_issue_provenance", path)
+    if not (spec and spec.loader):
+        raise GithubScriptError(PROVENANCE, f"cannot load {path}", EXIT_CONFIG)
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except (OSError, ImportError) as exc:
+        raise GithubScriptError(PROVENANCE, f"cannot load {path}: {exc}", EXIT_CONFIG) from exc
+    return module
 
 
 def _failure_code(result: RunResult) -> int:

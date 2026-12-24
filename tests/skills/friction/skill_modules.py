@@ -20,8 +20,9 @@ if TYPE_CHECKING:
 SCRIPTS_DIR = (
     Path(__file__).resolve().parents[3] / "src" / "claude" / "skills" / "friction" / "scripts"
 )
-# Dependencies first: file_issue and read_state import gh_runner, file_issue imports validate_issue.
-STEMS = ("gh_runner", "validate_issue", "read_state", "file_issue")
+# Dependencies first: file_issue and read_state import gh_runner, file_issue imports
+# validate_issue, and validate_issue imports friction_schema.
+STEMS = ("gh_runner", "friction_schema", "validate_issue", "read_state", "file_issue")
 UNIQUE_PREFIX = "friction_skill_"
 
 
@@ -65,14 +66,23 @@ def load_modules() -> dict[str, ModuleType]:
 
 if TYPE_CHECKING:
     import file_issue
+    import friction_schema
     import gh_runner
     import read_state
     import validate_issue
 else:
     _MODULES = load_modules()
     file_issue = _MODULES["file_issue"]
+    friction_schema = _MODULES["friction_schema"]
     gh_runner = _MODULES["gh_runner"]
     read_state = _MODULES["read_state"]
     validate_issue = _MODULES["validate_issue"]
 
-__all__ = ["file_issue", "gh_runner", "load_modules", "read_state", "validate_issue"]
+__all__ = [
+    "file_issue",
+    "friction_schema",
+    "gh_runner",
+    "load_modules",
+    "read_state",
+    "validate_issue",
+]

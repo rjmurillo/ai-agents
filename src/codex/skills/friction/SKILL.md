@@ -61,7 +61,7 @@ read_state.py --issue N                       prints {"state","blocked_by","labe
 ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/friction/scripts/validate_issue.py --body-file body.md; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 ```
 
-`gh_runner.py` is the shared helper that runs the github skill's issue scripts from the sibling skill directory. Swap `validate_issue.py --body-file body.md` for `file_issue.py --title "..." --body-file body.md --milestone M --blocked-by 5` or `read_state.py --issue 7`. Write every argument inside the locator, before its closing `; fi`. Exit codes: 0 ok, 1 logic or invalid, 2 config or usage, 3 external, 4 auth.
+`friction_schema.py` is the one schema v1 parser: the gate and the factory loop both import it. `gh_runner.py` is the shared helper that runs the github skill's issue scripts from the sibling skill directory. Swap `validate_issue.py --body-file body.md` for `file_issue.py --title "..." --body-file body.md --milestone M --blocked-by 5` or `read_state.py --issue 7`. Write every argument inside the locator, before its closing `; fi`. Exit codes: 0 ok, 1 logic or invalid, 2 config or usage, 3 external, 4 auth.
 
 ## Process
 
@@ -70,7 +70,7 @@ File a friction issue, only when the user's request or the running workflow's co
 1. Write the body to schema v1 below.
 2. Run `file_issue.py`. Never call `new_issue.py` directly for a friction issue.
 3. When the work is blocked, pass `--blocked-by N`. For a child of a parent issue, pass `--parent N`. Never write the blocker in the body or a comment.
-4. The gate validates first and creates nothing when the body is invalid. After the create it sets each relationship and reads them back. Only when every requested relationship is there does it apply `friction`, and `friction:unmeasured` when the cost is unmeasured, with `set_issue_labels.py`, which creates a label the repository lacks. The labels put the issue in the factory queue, so an issue with a missing blocker stays out of it. A relationship or label step that fails, or a missing relationship, exits 1 and prints the created issue number.
+4. The gate validates first and creates nothing when the body is invalid. After the create it sets each relationship and reads them back. Only when every requested relationship is there does it apply the labels with `set_issue_labels.py`, which creates a label the repository lacks: first the others, with `friction:unmeasured` when the cost is unmeasured, then `friction` alone. `friction` puts the issue in the factory queue, so an issue with a missing blocker or state label stays out of it. A relationship or label step that fails, or a missing relationship, exits 1 and prints the created issue number.
 5. Pass `--milestone M`. A filing without a milestone fails the gate (exit 2, nothing created). A milestone GitHub does not have exits 3, nothing created. The GitHub milestone list is the authority.
 
 Choose the milestone the host repository's own triage policy selects, for example in its AGENTS.md or operator docs. This skill names no milestone.
@@ -104,7 +104,7 @@ Scan window: <ISO-8601> to <ISO-8601>.
 <target>: <path or detail>
 ```
 
-- `<number>`: digits with optional commas and decimals, such as `1,703.8`. `<unit>`: one word token, such as `tokens`, `failed_requests`, `blocked_hours`, `dollars`, `retries`. Each cost line says `measured` or `estimated` as the first word in the parentheses.
+- `<number>`: digits with optional commas and decimals, such as `1,703.8`, at most 10^12 for all cost lines together. `<unit>`: one word token, such as `tokens`, `failed_requests`, `blocked_hours`, `dollars`, `retries`. Each cost line says `measured` or `estimated` as the first word in the parentheses.
 - When the cost cannot be measured yet, the cost section is exactly these three lines and nothing else. Never mix them with a number line.
 
 ```text
@@ -113,10 +113,11 @@ Scan window: <ISO-8601> to <ISO-8601>.
 - Closing measurement: <the measurement that would close it>
 ```
 
-- `failed_runs`, `total_runs`, and `failure_rate` may all read `unmeasured`, only with `cost: unmeasured`. All three or none. Otherwise `failure_rate` equals the two counts, `pct = round(100*failed/total)` with 0 or 1 decimal, `failed <= total`, `total > 0`.
+- `failed_runs`, `total_runs`, and `failure_rate` may all read `unmeasured`, only with `cost: unmeasured`. All three or none. Otherwise `failure_rate` equals the two counts, `pct = round(100*failed/total)` with 0 or 1 decimal, `failed <= total`, `0 < total <= 10^9`.
 - `total_runs` is the canonical key that new filings write. The validator also reads `completed_runs` as an alias for it, only when the body has no `total_runs` line.
 - Evidence needs at least one more line beyond those three.
-- Other sections and lines are allowed (`## Scorer verdict`, a footer, `<!-- friction-key: ... -->`). A section runs to the next level-2 heading.
+- Other sections and lines are allowed (`## Scorer verdict`, a footer, `<!-- friction-key: ... -->`). A section runs to the next level-2 heading. A repeated heading adds its lines to the first section.
+- A required line is a top-level `-` bullet with at most three spaces before it, outside code fences. A nested bullet is not read. The gate refuses a `friction-finding` code block, because the factory loop reads it instead of the sections.
 
 Fix targets, one per issue:
 

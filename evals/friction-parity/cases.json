@@ -1,0 +1,282 @@
+{
+  "frozen": "2026-12-24",
+  "bodies": [
+    {
+      "id": "control-measured",
+      "group": "control",
+      "note": "A plain measured body.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 12 failed_requests (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n",
+      "intended": {
+        "failed_runs": 7,
+        "total_runs": 7,
+        "cost": {
+          "retries": 12.0
+        }
+      }
+    },
+    {
+      "id": "control-unmeasured",
+      "group": "control",
+      "note": "A plain unmeasured body.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- cost: unmeasured\n- Reason: no billed minutes in the log\n- Closing measurement: sum billed minutes for 7 days\n\n## Evidence\n\n- failed_runs: unmeasured\n- total_runs: unmeasured\n- failure_rate: unmeasured\n- trace: abc123\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n",
+      "intended": {
+        "unmeasured": true
+      }
+    },
+    {
+      "id": "control-crlf",
+      "group": "control",
+      "note": "CRLF line endings.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\r\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\r\n\r\n## Measured cost\r\n\r\n- 12 failed_requests (measured, 2026-12-01 to 2026-12-08)\r\n\r\n## Evidence\r\n\r\n- failed_runs: 7\r\n- total_runs: 7\r\n- failure_rate: 7/7 (100%)\r\n- run: https://github.com/example/repo/actions/runs/1\r\n\r\n## Suspected root cause\r\n\r\nThe job cache key changes on every run.\r\n\r\n## Fix target\r\n\r\nenvironment and runner config: .github/workflows/ci.yml\r\n",
+      "intended": {
+        "failed_runs": 7,
+        "total_runs": 7,
+        "cost": {
+          "retries": 12.0
+        }
+      }
+    },
+    {
+      "id": "control-commas",
+      "group": "control",
+      "note": "A cost with commas and a decimal.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 1,703.8 failed_requests (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n",
+      "intended": {
+        "failed_runs": 7,
+        "total_runs": 7,
+        "cost": {
+          "retries": 1703.8
+        }
+      }
+    },
+    {
+      "id": "fixed-count-syntax",
+      "group": "fixed-8211",
+      "note": "A signed count (fixed in PR 8211).",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 12 failed_requests (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: +7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n",
+      "intended": {
+        "failed_runs": 7,
+        "total_runs": 7,
+        "cost": {
+          "retries": 12.0
+        }
+      }
+    },
+    {
+      "id": "fixed-count-length",
+      "group": "fixed-8211",
+      "note": "A 26-digit total (fixed in PR 8211).",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 12 failed_requests (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: 7\n- total_runs: 10000000000000000000000000\n- failure_rate: 7/10000000000000000000000000 (0%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n",
+      "intended": {
+        "failed_runs": 7,
+        "total_runs": 10000000000000000000000000,
+        "cost": {
+          "retries": 12.0
+        }
+      }
+    },
+    {
+      "id": "case1-cost-integer-length",
+      "group": "issue-case-1",
+      "note": "42 digits before the point.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 111111111111111111111111111111111111111111 failed_requests (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n",
+      "intended": {
+        "failed_runs": 7,
+        "total_runs": 7,
+        "cost": {
+          "retries": 1.1111111111111112e+41
+        }
+      }
+    },
+    {
+      "id": "case1-cost-fraction-length",
+      "group": "issue-case-1",
+      "note": "41 digits after the point.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 1.11111111111111111111111111111111111111111 failed_requests (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n",
+      "intended": {
+        "failed_runs": 7,
+        "total_runs": 7,
+        "cost": {
+          "retries": 1.1111111111111112
+        }
+      }
+    },
+    {
+      "id": "case2-second-evidence-section",
+      "group": "issue-case-2",
+      "note": "A link-only second Evidence section.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 12 failed_requests (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n\n## Evidence\n\n- run: https://github.com/example/repo/actions/runs/2\n",
+      "intended": {
+        "failed_runs": 7,
+        "total_runs": 7,
+        "cost": {
+          "retries": 12.0
+        }
+      }
+    },
+    {
+      "id": "case2-second-cost-section",
+      "group": "issue-case-2",
+      "note": "Cost lines in two Measured cost sections.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 12 failed_requests (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n\n## Measured cost\n\n- 5 failed_requests (measured, 2026-12-01 to 2026-12-08)\n",
+      "intended": {
+        "failed_runs": 7,
+        "total_runs": 7,
+        "cost": {
+          "retries": 17.0
+        }
+      }
+    },
+    {
+      "id": "case3-indented-count",
+      "group": "issue-case-3",
+      "note": "One space before the failed_runs bullet.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 12 failed_requests (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n - failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n",
+      "intended": {
+        "failed_runs": 7,
+        "total_runs": 7,
+        "cost": {
+          "retries": 12.0
+        }
+      }
+    },
+    {
+      "id": "case3-indented-cost",
+      "group": "issue-case-3",
+      "note": "Two spaces before the cost bullet.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n  - 12 failed_requests (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n",
+      "intended": {
+        "failed_runs": 7,
+        "total_runs": 7,
+        "cost": {
+          "retries": 12.0
+        }
+      }
+    },
+    {
+      "id": "case3-indented-unmeasured",
+      "group": "issue-case-3",
+      "note": "One space before the unmeasured line.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n - cost: unmeasured\n- Reason: no billed minutes in the log\n- Closing measurement: sum billed minutes for 7 days\n\n## Evidence\n\n- failed_runs: unmeasured\n- total_runs: unmeasured\n- failure_rate: unmeasured\n- trace: abc123\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n",
+      "intended": {
+        "unmeasured": true
+      }
+    },
+    {
+      "id": "fence-cost",
+      "group": "tokenizer",
+      "note": "The only cost line sits in a code fence.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n```\n- 12 failed_requests (measured, 2026-12-01 to 2026-12-08)\n```\n\n## Evidence\n\n- failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n",
+      "intended": {
+        "failed_runs": 7,
+        "total_runs": 7,
+        "cost": {
+          "retries": 12.0
+        }
+      }
+    },
+    {
+      "id": "fence-counts",
+      "group": "tokenizer",
+      "note": "The three count lines sit in a code fence.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 12 failed_requests (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n```\n- failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n```\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n",
+      "intended": {
+        "failed_runs": 7,
+        "total_runs": 7,
+        "cost": {
+          "retries": 12.0
+        }
+      }
+    },
+    {
+      "id": "fence-heading",
+      "group": "tokenizer",
+      "note": "A fenced example holds an Evidence heading.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 12 failed_requests (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n\n## Example\n\n```markdown\n## Evidence\n\n- link: https://example.com\n```\n",
+      "intended": {
+        "failed_runs": 7,
+        "total_runs": 7,
+        "cost": {
+          "retries": 12.0
+        }
+      }
+    },
+    {
+      "id": "range-count",
+      "group": "range",
+      "note": "A total above the factory maximum of 10^9.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 12 failed_requests (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: 1\n- total_runs: 10000000000\n- failure_rate: 1/10000000000 (0%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n",
+      "intended": {
+        "failed_runs": 1,
+        "total_runs": 10000000000,
+        "cost": {
+          "retries": 12.0
+        }
+      }
+    },
+    {
+      "id": "range-cost",
+      "group": "range",
+      "note": "A cost above the factory maximum of 10^12.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 2000000000000 failed_requests (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n",
+      "intended": {
+        "failed_runs": 7,
+        "total_runs": 7,
+        "cost": {
+          "retries": 2000000000000.0
+        }
+      }
+    },
+    {
+      "id": "override-fence",
+      "group": "override",
+      "note": "A friction-finding block holds other numbers.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 12 failed_requests (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n\n```friction-finding\n{\"failed_runs\": 99, \"cost\": {\"retries\": 1}}\n```\n",
+      "intended": {
+        "failed_runs": 7,
+        "total_runs": 7,
+        "cost": {
+          "retries": 12.0
+        }
+      }
+    }
+  ],
+  "flows": [
+    {
+      "id": "case4-label-step-fails",
+      "group": "issue-case-4",
+      "flow": "label_failure",
+      "note": "One label fails; the readers of the filed issue must agree on unmeasured.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- cost: unmeasured\n- Reason: no billed minutes in the log\n- Closing measurement: sum billed minutes for 7 days\n\n## Evidence\n\n- failed_runs: unmeasured\n- total_runs: unmeasured\n- failure_rate: unmeasured\n- trace: abc123\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n"
+    },
+    {
+      "id": "case5-agent-text",
+      "group": "issue-case-5",
+      "flow": "published_text",
+      "source": "agent",
+      "note": "The gate checks the text GitHub gets, with the Step 0 block.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 12 failed_requests (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n"
+    },
+    {
+      "id": "case5-human-text",
+      "group": "issue-case-5",
+      "flow": "published_text",
+      "source": "human",
+      "note": "The gate checks the text GitHub gets, with the source marker.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 12 failed_requests (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n"
+    }
+  ],
+  "known_open": [
+    {
+      "id": "known-open-unit",
+      "group": "known-open",
+      "note": "The gate accepts any unit word. The factory maps only the units in the blueprint.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 40 dollars (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n",
+      "intended": {
+        "failed_runs": 7,
+        "total_runs": 7,
+        "cost": {}
+      }
+    }
+  ]
+}
