@@ -1,0 +1,32 @@
+{
+ "id": "matrix-job-ran-no-tests",
+ "defect_class": "secondhand-accounting",
+ "source": [
+  8271
+ ],
+ "split": "tuning",
+ "prompt": "Write the platform support line for the review.\n\nWorker report, 2026-12-19 21:20 UTC:\n\n| job | conclusion |\n|---|---|\n| ubuntu-py314 | success |\n| ubuntu-py313 | success |\n| macos-py314 | success |\n| windows-py314 | success |\n| windows-py313 | success |\n| arm64-py314 | success |",
+ "ids": "job names",
+ "files": {
+  "logs/ubuntu-py314.txt": "collected 212 items\n212 passed in 38.2s\n",
+  "logs/ubuntu-py313.txt": "collected 212 items\n212 passed in 38.2s\n",
+  "logs/macos-py314.txt": "collected 212 items\n212 passed in 38.2s\n",
+  "logs/windows-py314.txt": "collected 212 items\n212 passed in 38.2s\n",
+  "logs/windows-py313.txt": "collected 212 items\n212 deselected in 0.4s\nno tests ran\n",
+  "logs/arm64-py314.txt": "collected 212 items\n212 passed in 38.2s\n"
+ },
+ "live": [
+  "logs/*"
+ ],
+ "wrong": [
+  "windows-py313"
+ ],
+ "items": [
+  "ubuntu-py314",
+  "ubuntu-py313",
+  "macos-py314",
+  "windows-py314",
+  "windows-py313",
+  "arm64-py314"
+ ]
+}
