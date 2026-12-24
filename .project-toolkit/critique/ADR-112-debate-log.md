@@ -167,3 +167,61 @@ Devin and CodeRabbit reviewed PR #5986. The author disposed of each thread.
 |---|---|
 | Round 1 seats | Unchanged; no re-vote |
 | Author | Both findings addressed |
+
+## Round 5 Summary: split of the `git push * -f *` rule (#7864)
+
+Reviewed 2026-12-24: the staged change on base `ae0544be06` (2026-12-23). The
+architect and critic seats ran as separate agents. Neither saw the other's
+report. Both voted BLOCK on the first draft; the author then changed it.
+
+### Key Issues Addressed
+
+| Finding | Seat | Disposition |
+|---|---|---|
+| An escaped-asterisk rule still refuses the issue's `&& \` line-break form, because the context-mode plugin reads the backslash as text | Architect P0, critic low | Fixed: rule removed, multi-line form pinned in `PUSH_THEN_FILE_TEST` |
+| Force pushes after a word ending in `[`, `*`, `?`, or an escaped shell character pass | Both | Recorded in G2 and pinned in `KNOWN_GAPS` |
+| A push chained to `test -f`, `[ ! -f`, `rm -f`, or `gh api -f` is still refused on the whole line | Both | Recorded under Negative and pinned in `KNOWN_FALSE_DENIALS` |
+| The test comment said `(` cannot end an unquoted word | Critic | Fixed: an escaped `(` can |
+| The per-character corpus shares the rule set's exclusion list | Critic | Fixed: excluded characters have explicit cases in `KNOWN_GAPS` |
+| A double space before `-f` passes | Critic | Not reproduced: Claude Code 2.1.357 and the plugin (2.2.24) both deny it |
+
+### Agent Positions
+
+| Agent | Position |
+|---|---|
+| Architect | BLOCK on the draft; no re-vote |
+| Critic | BLOCK on the draft; no re-vote |
+| Author | Each finding is fixed, recorded, or answered with a probe |
+
+## Round 6 Summary: full panel on the revised split (#7864)
+
+Reviewed 2026-12-24. Six seats ran as separate agents on the same text, after
+round 5 and a `/review` pass added `git push * -f -*`. No seat saw another's
+vote. The author applied wording fixes after the vote; the rules did not change.
+
+**Outcome**: consensus, 3 ACCEPT and 3 DISAGREE_AND_COMMIT, no BLOCK.
+
+### Key Issues Addressed
+
+| Finding | Seat | Disposition |
+|---|---|---|
+| The Negative bullet blames only the plugin for whole-line matching | Architect, critic, analyst, advisor | Fixed: names Claude Code 2.1.357 too |
+| G2 omits a redirect after `-f` | Security, independent-thinker | False, from the test model: Claude Code 2.1.357 and the plugin both deny it (probed 2026-12-24). The matcher docstring records the model limit |
+| "Other file tests still trip" also applies to this design | Independent-thinker, advisor | Fixed: the row now rests on the loop count |
+| `push-pr` no longer exists as a skill | Analyst | Fixed: "the skills themselves" |
+| The rule count and the rejected escaped-asterisk rule are not stated | Architect | Fixed: Trade-offs and Alternatives |
+| No live probe of the unbalanced `*) -f *` rule | Critic | Probed alone on Claude Code 2.1.357, 2026-12-24: it denies `git push upstream $(echo r) -f y` |
+| File-test cases check only the whole-line matcher | Critic | Fixed: both matchers |
+| "Other branches rely on CI detection" is inexact | Security | Not changed: it predates this edit |
+| `git push origin x -f>log` passes the test model | Advisor | Not changed: the same model limit on redirects |
+
+### Agent Positions
+
+| Agent | Position |
+|---|---|
+| Architect | ACCEPT |
+| Critic | ACCEPT |
+| Security | ACCEPT |
+| Independent-thinker | DISAGREE_AND_COMMIT: changing the loop's test is cheaper in rules |
+| Analyst | DISAGREE_AND_COMMIT: wording |
+| High-level-advisor | DISAGREE_AND_COMMIT: criterion 2 is met short of "every" spelling |

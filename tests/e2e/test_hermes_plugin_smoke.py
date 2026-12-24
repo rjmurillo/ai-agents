@@ -84,8 +84,8 @@ SCRIPTS_UNDER_TEST = (
     ),
     ScriptCase(
         "knowledge",
-        Path("skills/chestertons-fence/scripts/investigate.py"),
-        "usage: investigate.py",
+        Path("skills/memory/scripts/count_memory_tokens.py"),
+        "usage: count_memory_tokens.py",
         "Expected portability helper lib directory not found",
     ),
     ScriptCase(
