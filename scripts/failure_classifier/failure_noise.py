@@ -95,10 +95,16 @@ _VERDICT = re.compile(
 )
 _HELP_FLAG = re.compile(r"\s(?:--help|-h)(?![\w-])")
 _USAGE_LINE = re.compile(r"(?mi)^[ \t]*usage:")
+# A name such as ``gone.py`` is a file, not a program on the PATH.
+_NOT_A_SCRIPT = r"(?!\S*(?:" + "|".join(map(re.escape, _PROBE_SUFFIXES)) + r")\b)"
+# ``env`` and the bare name it could not run. A name with a slash is a path.
+_ENV_PROGRAM = (
+    r"(?:/\S*/)?env: (?:can't execute )?" + _NOT_A_SCRIPT + r"['\u2018]?[^\s'\u2019/:]+['\u2019]?: "
+)
 # ``env: 'node': No such file or directory`` is a missing program, not a missing path.
 # A bare name in Python can be either one, so it is not dropped here.
 _MISSING_PATH = re.compile(
-    r"(?mi)^(?!(?:/\S*/)?env: |.*No such file or directory: '[\w-]+')"
+    r"(?mi)^(?!" + _ENV_PROGRAM + r"|.*No such file or directory: '[\w-]+')"
     r".*(?:No such file or directory|cannot access)"
     r"|\bcannot find (?:module|package) '(?![^'\n]*node_modules)[./]"
     r"|^(?:/\S*/)?(?:da|ba)?sh: (?:(?:line )?\d+: )?"
@@ -139,13 +145,14 @@ def is_workaround_noise(command: str, error: str) -> bool:
 _BLOCKER = re.compile(
     r"No module named|ModuleNotFoundError|\bpackages? (?:is|are) missing\b"
     r"|\bcommand not found\b|\bnot installed\b|\bnot found\. Install\b"
-    r"|^(?:/\S*/)?env: [^\n]*(?:No such file|can't execute)|\bbad interpreter: No such file\b"
+    r"|^" + _ENV_PROGRAM + r"No such file|\bbad interpreter: No such file\b"
     # A path in place of a bare name is a wrong path. A Bash builtin under sh is a wrong shell.
-    r"|\bcannot find (?:module|package) '[^'./\n][^'\n]*'|\bfailed to spawn: `[^`/\n]+`"
+    r"|\bcannot find (?:module|package) '(?:[^'./\n]|[^'\n]*node_modules)[^'\n]*'"
+    r"|\bfailed to spawn: `" + _NOT_A_SCRIPT + r"[^`/\n]+`"
     r"|\b_execute_child\b[\s\S]{0,600}?No such file or directory: '[\w-]+'"
     r"|\bexecutable file not found in\b|\bspawn [\w-]+ ENOENT\b"
     r"|^(?:/\S*/)?(?:da|ba)?sh: (?:(?:line )?\d+: )?"
-    r"(?!(?:declare|local|shopt|source|typeset|\[\[):)[^\s:/]+: not found$"
+    r"(?!(?:declare|local|shopt|source|typeset|\[\[):)" + _NOT_A_SCRIPT + r"[^\s:/]+: not found$"
     r"|\.lock['\"]?: File exists|\bcould not (?:get|acquire)\b[^\n]{0,40}\block\b"
     r"|\bdatabase is locked\b|\bexecutables? already exist"
     r"|\bpermission denied\b|\bread-only file ?system\b|\boperation not permitted\b"

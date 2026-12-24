@@ -83,6 +83,8 @@ def test_help_text_is_not_a_failure_but_the_same_usage_line_on_a_real_call_is() 
         "FileNotFoundError: [Errno 2] No such file or directory: 'r2.diff'",
         "Error: Cannot find module '/work/scripts/build.js'",
         "sh: 1: ./gone.sh: not found",
+        "/usr/bin/env: './gone': No such file or directory",
+        "env: tools/gone: No such file or directory",
         "sh: 4: declare: not found",
         "File \"<string>\", line 1\n[Errno 2] No such file or directory: 'data'",
     ],
@@ -121,6 +123,7 @@ BLOCKERS = {
     "missing interpreter, macOS env": "env: node: No such file or directory",
     "missing interpreter, BusyBox env": "env: can't execute 'node': No such file or directory",
     "missing interpreter, other env path": "/bin/env: 'node': No such file or directory",
+    "broken install, Node": "Error: Cannot find module '/r/node_modules/a/index.js'",
     "missing module, Node": "Error: Cannot find module 'vitest'",
     "missing program, uv": "error: Failed to spawn: `pytest`\n  Caused by: No such file",
     "missing program, Python": "in _execute_child\n[Errno 2] No such file or directory: 'gh'",
@@ -135,6 +138,7 @@ BLOCKERS = {
     "refused operation": "chown: a: Operation not permitted",
     "full disk": "write error: No space left on device",
     "unsolvable packages": "No solution found when resolving dependencies",
+    "missing program with a version": "sh: 1: python3.12: not found",
     "missing program, sh": "/bin/sh: 1: pytest: not found",
     "missing interpreter, bash": "bash: ./t.sh: /bin/zsh: bad interpreter: No such file",
     "stale lock": "fatal: Unable to create '/r/.git/index.lock': File exists.",
@@ -154,6 +158,10 @@ def test_a_check_that_failed_for_another_reason_is_not_a_candidate() -> None:
     _assert_candidates(0, "error: the run stopped early", failed, worked)
     _assert_candidates(0, "env: unrecognized option '--x'", failed, worked)
     _assert_candidates(0, "Error: Cannot find module './gone.js'", failed, worked)
+    _assert_candidates(0, "env: './gone': No such file or directory", failed, worked)
+    _assert_candidates(0, "env: 'gone.py': No such file or directory", failed, worked)
+    _assert_candidates(0, "error: Failed to spawn: `gone.py`", failed, worked)
+    _assert_candidates(0, "sh: 1: gone.sh: not found", failed, worked)
     _assert_candidates(0, "/usr/bin/sh: 4: declare: not found", failed, worked)
     _assert_candidates(
         0, "error: Failed to spawn: `./gone.py`\n  Caused by: No such file", failed, worked
