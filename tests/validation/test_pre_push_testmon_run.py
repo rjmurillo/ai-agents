@@ -109,7 +109,7 @@ def test_a_blank_build_budget_counts_as_unset(
     assert timeout <= git_hook_policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS
 
 
-@pytest.mark.parametrize("value", ["0", "-5", "abc", "1.5"])
+@pytest.mark.parametrize("value", ["0", "-5", "abc", "1.5", "86401", "9999999999"])
 def test_a_bad_build_budget_is_a_config_error(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, value: str
 ) -> None:

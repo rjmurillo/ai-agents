@@ -8050,8 +8050,8 @@ def _testmon_stand_in(repo_root: Path) -> list[list[str]]:
         "re-selected when\n"
         "  that code changes. With no .testmondata this run collects the suite, "
         "which checks\n"
-        f"  imports, and leaves execution to CI. {TESTMON_BUILD_BUDGET_ENV}=<seconds>\n"
-        "  builds the database.\n"
+        "  imports, and leaves execution to CI. With "
+        f"{TESTMON_BUILD_BUDGET_ENV}=<seconds> it runs the suite and builds the database.\n"
         "  The pytest header and summary below show what testmon selected and ran.\n"
         "  Pre-push runs only a few targeted pytest checks. CI runs every test: "
         ".github/workflows/pytest.yml\n"
@@ -8097,14 +8097,14 @@ def _testmon_build_budget() -> int | None:
     Blank counts as unset, like the sibling pytest variables.
 
     Raises:
-        ValueError: the budget is not a positive integer.
+        ValueError: the budget is not an integer from 1 to 86400 (one day).
     """
     raw = os.environ.get(TESTMON_BUILD_BUDGET_ENV, "")
     text = raw.strip()
     if not text:
         return None
-    if not text.isdecimal() or int(text) < 1:
-        raise ValueError(f"{TESTMON_BUILD_BUDGET_ENV} must be a positive integer, got {raw!r}")
+    if not text.isdecimal() or not 1 <= int(text) <= 86400:
+        raise ValueError(f"{TESTMON_BUILD_BUDGET_ENV} must be from 1 to 86400 seconds, got {raw!r}")
     return int(text)
 
 
@@ -8115,7 +8115,7 @@ def _suite_budget_seconds() -> float:
     path gets `PRE_PUSH_SELECTION_TIMEOUT_SECONDS`.
 
     Raises:
-        ValueError: the build budget is not a positive integer, the full-suite
+        ValueError: the build budget is not from 1 to 86400, the full-suite
             opt-in is set to something other than blank or `1`, or both are set.
             The full-suite run has no testmon, so it would build nothing.
     """
@@ -8564,8 +8564,8 @@ def _report_selection_overrun(outcome: _PytestOutcome, suite_budget: float, budg
     if outcome.timed_out and _testmon_build_budget() is not None:
         print(
             f"ERROR: the testmon database build did not finish in {budget:g}s, so its records are "
-            f"partial. Run it again with a larger {TESTMON_BUILD_BUDGET_ENV}. A managed "
-            "container clamps it to 150s, too short for a cold build.",
+            f"partial. Set a larger {TESTMON_BUILD_BUDGET_ENV}, or delete .testmondata* to only "
+            "collect again. A managed container clamps it to 150s, too short for a cold build.",
             file=sys.stderr,
         )
         return

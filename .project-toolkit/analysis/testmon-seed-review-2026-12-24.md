@@ -19,7 +19,7 @@ Measured over the 30 newest completed `main` push runs of `pytest.yml`,
 Issue #7833 measured 9 seed-only failures in 16 runs on 2026-11-28. Why the rate
 differs was not measured. Three causes are recorded: a 2 s wall-clock assert, a
 growth-ratio assert under tracing, and a testmon `IndexError` on a file with no
-extension (#8352). A pull request never runs the seed, so CI exposes each cause
+extension (fixed by #8352 on 2026-12-23). A pull request never runs the seed, so CI exposes each cause
 only on `main`.
 
 ## Use
@@ -27,7 +27,8 @@ only on `main`.
 Use of the seed was not confirmed. The newest hosted-seed download recorded in
 the Claude Code and Codex transcripts on the owner's host is dated 2026-11-28
 (searched 2026-12-24). The one later attempt on record, 2026-12-15, found no artifact for
-its lockfile and built a local database instead. Copilot transcripts and other
+its lockfile and built a local database instead. Artifacts lasted 7 days and only a
+passing seed run made one, so few downloads can also mean few artifacts. Copilot transcripts and other
 hosts were not searched.
 
 Use of the command was confirmed, thinly. One full-suite run on 2026-12-18 used
@@ -43,4 +44,5 @@ testmon: its one unscoped run stopped at the 180 s budget.
 | Keep the seed, fix each failing test | Cold checkouts can select at once | Three causes by 2026-12-24, each exposed in CI only on `main`; no confirmed reader | Rejected |
 | Keep the seed, `continue-on-error: true` | Smallest change | Hides a failure nobody reads and still spends about 34 min per push | Rejected |
 | Build the seed on a nightly schedule | Pushes stay green; keeps tracing coverage | Same upkeep, a staler database, still no confirmed reader | Rejected |
+| Keep only the full-suite opt-in, drop local selection | Selection has no confirmed use beyond a measurement | Removes the default mode of a documented command, a second decision with its own evidence; it costs CI nothing | Rejected here; the Re-evaluation Trigger covers it |
 | Also remove the command, as the trigger said | Deletes the most code | The full-suite opt-in had a use on 2026-12-18; local selection costs CI nothing | Rejected; see the new trigger |

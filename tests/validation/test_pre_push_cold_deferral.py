@@ -239,7 +239,7 @@ def test_a_selection_that_spends_the_budget_blocks_the_push_and_says_what_to_do(
     capsys: pytest.CaptureFixture[str],
     overlapping: bool,
 ) -> None:
-    """Both run paths report it. In production only a requested build runs in sequence.
+    """Both run paths report it, in sequence and overlapped.
 
     The default path with no database collects instead, so the sequence case here
     switches the cold deferral off the way the fixture does.
@@ -274,6 +274,7 @@ def test_a_build_that_spends_its_budget_says_the_database_is_partial(
     assert "build did not finish in 1s" in err
     assert "partial" in err
     assert git_hook_policy.TESTMON_BUILD_BUDGET_ENV in err
+    assert "delete .testmondata*" in err
 
 
 def test_a_build_with_a_plain_test_failure_is_not_called_partial(
