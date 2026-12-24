@@ -219,7 +219,7 @@ Every command here accepts `--output-format {json,human,auto}`. Pass `json` when
 | `get_pr_review_comments.py` | Paginated review comments with stale detection | `--pull-request`, `--include-issue-comments`, `--detect-stale`, `--exclude-stale`, `--only-stale` |
 | `get_pr_review_threads.py` | Thread-level review data | `--pull-request`, `--unresolved-only` |
 | `get_pr_reviews.py` | Review submissions (verdict state and body) | `--pull-request`, `--state`, `--output-format {json,human,auto}` |
-| `detect_stale_bot_review.py` | Classify a stale bot `CHANGES_REQUESTED` review that blocks merge; emits the human dismissal handoff, never dismisses | `--pull-request`, `--output-format {json,human,auto}` |
+| `detect_stale_bot_review.py` | Classify a bot `CHANGES_REQUESTED` review that blocks merge: stale, or round 3+ on one hunk (`HUNK_ROUND_CAP`, stop editing); emits the human dismissal handoff, never dismisses | `--pull-request`, `--output-format {json,human,auto}` |
 | `get_pr_reviewers.py` | Enumerate unique reviewers | `--pull-request`, `--exclude-bots` |
 | `get_unaddressed_comments.py` | Bot comments needing attention | `--pull-request` |
 | `get_unresolved_review_threads.py` | Unresolved thread IDs | `--pull-request` |
