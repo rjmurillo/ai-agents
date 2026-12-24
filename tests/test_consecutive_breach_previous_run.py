@@ -1,7 +1,7 @@
 """The previous main run is the immediately previous one, finished or not (issue #6757).
 
-A main run of pytest.yml stays in_progress until testmon-seed ends, long after
-the gate jobs uploaded their breach record. The lookup must read that record
+A main run of pytest.yml stays in_progress until its last job ends, after the
+gate jobs uploaded their breach record. The lookup must read that record
 instead of skipping to an older completed run.
 
 Coverage:

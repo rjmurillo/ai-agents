@@ -1,9 +1,8 @@
-"""Atomic writes and JSONL reads for the comment actionability eval tools.
+"""Atomic writes and JSONL reads for the eval tools.
 
 Writes to a temporary file in the target directory, then swaps it in with
-``os.replace``. A crash before the swap leaves the previous output whole. Same
-write-temp-then-replace pattern as ``_report_writer._atomic_write``; kept separate
-because that module imports heavy siblings and is private.
+``os.replace``. A crash before the swap leaves the previous output whole. The
+agent-vs-baseline journal and reports, and the comment actionability tools, use it.
 
 The temporary file is created by ``tempfile.mkstemp``, so the published file has
 mode 0600.
@@ -17,9 +16,16 @@ import logging
 import os
 import subprocess
 import tempfile
+import time
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, TypeVar
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+_T = TypeVar("_T")
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +37,35 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FETCH_ERRORS = (RuntimeError, subprocess.TimeoutExpired, OSError)
 
 
+# ``os.replace`` reports a Windows error code. ``open`` reports only ``errno``, so
+# ``winerror`` is None there. Other systems have no ``winerror`` attribute.
+_WINDOWS_SHARING_ERRORS = frozenset({None, 5, 32, 33})
+_SHARING_ATTEMPTS = 20
+_SHARING_RETRY_SECONDS = 0.05
+
+
+def retry_windows_sharing(operation: Callable[[], _T]) -> _T:
+    """Run a file operation, waiting while another process holds the file.
+
+    Windows refuses to replace a file that a reader has open. Without the wait,
+    a ``--watch`` reader could fail the write that records a paid call.
+
+    Returns:
+        The operation's result.
+
+    Raises:
+        PermissionError: The file stayed in use, or access is denied.
+    """
+    for _ in range(_SHARING_ATTEMPTS - 1):
+        try:
+            return operation()
+        except PermissionError as exc:
+            if getattr(exc, "winerror", 0) not in _WINDOWS_SHARING_ERRORS:
+                raise
+        time.sleep(_SHARING_RETRY_SECONDS)
+    return operation()
+
+
 def atomic_write_text(path: Path, text: str) -> None:
     """Write ``text`` to ``path`` atomically, creating parent directories."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -40,7 +75,7 @@ def atomic_write_text(path: Path, text: str) -> None:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(tmp_name, path)
+        retry_windows_sharing(partial(os.replace, tmp_name, path))
     except BaseException:
         Path(tmp_name).unlink(missing_ok=True)
         raise

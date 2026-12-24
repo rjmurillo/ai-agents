@@ -222,6 +222,7 @@ class TestTransportRouting:
             GhAuthStatus.RATE_LIMITED,
             GhAuthStatus.SECONDARY_RATE_LIMITED,
             GhAuthStatus.TRANSIENT_ERROR,
+            GhAuthStatus.PROBE_TIMEOUT,
         ],
     )
     def test_retryable_conditions_are_not_routed_away(self, status):
@@ -235,11 +236,12 @@ class TestTransportRouting:
         assert transport == ""
         assert code == 3
 
-    def test_bad_credential_is_still_an_auth_failure(self):
-        """Negative control: a fixable token fault must not be routed around."""
-        with patch.object(
-            mod, "check_gh_auth", return_value=_auth(GhAuthStatus.INVALID_CREDENTIALS)
-        ):
+    @pytest.mark.parametrize(
+        "status", [GhAuthStatus.INVALID_CREDENTIALS, GhAuthStatus.CREDENTIAL_HANG]
+    )
+    def test_a_credential_fault_is_still_an_auth_failure(self, status):
+        """Negative control: a fixable local fault must not be routed around (#7886)."""
+        with patch.object(mod, "check_gh_auth", return_value=_auth(status)):
             transport, code, _, detail = mod.resolve_transport()
         assert transport == ""
         assert code == 4
