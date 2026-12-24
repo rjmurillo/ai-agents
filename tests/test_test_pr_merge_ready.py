@@ -11,7 +11,7 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 import yaml
@@ -41,7 +41,7 @@ def _stub_ruleset_required_contexts(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(autouse=True)
 def _stub_baseline_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
     """These payloads carry no file list; test_stale_baseline_merge_scenarios.py covers it."""
-    monkeypatch.setattr(_mod, "_evaluate_baseline", lambda *args, **kwargs: (False, False))
+    monkeypatch.setattr(_mod, "_evaluate_baseline", Mock(return_value="fresh"))
 
 
 class TestScriptCommit:

@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import subprocess
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -54,9 +54,10 @@ _MOCK_REPO = RepoInfo(owner="testowner", repo="testrepo")
 class TestMergePrSkipPreflightWhenExplicit:
     """When --strategy is explicit, skip repository-settings discovery."""
 
+    @staticmethod
     @pytest.fixture(autouse=True)
-    def _no_baseline_edit(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(_merge_mod, "stale_baseline_reason", lambda *args: None)
+    def _no_baseline_edit(monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(_merge_mod, "stale_baseline_reason", Mock(return_value=""))
 
     def _pr_state(self, state="OPEN", mergeable="MERGEABLE"):
         return {

@@ -64,12 +64,13 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, NoReturn
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
 
-_script_dir = os.path.dirname(os.path.abspath(__file__))
+_script_dir = str(Path(__file__).resolve().parent)
 if _script_dir not in sys.path:
     sys.path.insert(0, _script_dir)
 ensure_plugin_paths(__file__, (".claude", "lib"))
@@ -828,18 +829,16 @@ def _member_not_ready_reason(member: int, repo_flag: str, pinned_head: str) -> s
     return f"readiness check could not run (exit {result.returncode}): {detail}"
 
 
+# Refuse when the stack, landing as one tree, could install a wrong baseline.
 def _assert_stack_baseline_fresh(ctx: _MergeContext, pins: dict[int, str]) -> None:
-    """Refuse when the stack, landing as one tree, could install a wrong baseline."""
     try:
         reason = stale_baseline_reason(ctx.repo_flag, ctx.pr, ctx.head_sha, pins)
     except BaselineLookupError as exc:
-        raise _MergeFailureError(
-            f"could not check the stack for a stale baseline: {exc}; no merge attempted",
-            3,
-            "ApiError",
-        ) from exc
+        unknown = f"could not check the stack for a stale baseline: {exc}; no merge attempted"
+        raise _MergeFailureError(unknown, 3, "ApiError") from exc
     if reason:
-        raise _MergeFailureError(f"{reason}. No merge attempted.", _EXIT_NOT_MERGEABLE, "General")
+        refusal = f"{reason}. No merge attempted."
+        raise _MergeFailureError(refusal, _EXIT_NOT_MERGEABLE, "General")
 
 
 def _assert_stack_ready(ctx: _MergeContext, stack: int) -> dict[int, str]:

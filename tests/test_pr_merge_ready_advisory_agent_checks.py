@@ -13,7 +13,7 @@ import json
 import re
 import subprocess
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 import yaml
@@ -31,7 +31,7 @@ def _stub_ruleset_required_contexts(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(autouse=True)
 def _stub_baseline_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
     """These payloads carry no file list; test_stale_baseline_merge_scenarios.py covers it."""
-    monkeypatch.setattr(_mod, "_evaluate_baseline", lambda *args, **kwargs: (False, False))
+    monkeypatch.setattr(_mod, "_evaluate_baseline", Mock(return_value="fresh"))
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]

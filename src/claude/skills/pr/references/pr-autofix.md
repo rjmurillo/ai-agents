@@ -1040,7 +1040,7 @@ GitHub refuses auto-merge for `UNSTABLE` PRs and may also reject an already-`CLE
 
 | `mergeStateStatus` | Path | Script |
 |---|---|---|
-| `CLEAN` | Auto-merge when waiting is useful; direct merge if GitHub returns the already-clean rejection | Guard `set_pr_auto_merge.py --enable`, then guard the `merge_pr.py --strategy squash` fallback |
+| `CLEAN` | Auto-merge when waiting is useful; direct merge if GitHub returns the already-clean rejection, or if the PR edits a baseline or budget file (`set_pr_auto_merge.py --enable` refuses it with exit 3) | Guard `set_pr_auto_merge.py --enable`, then guard the `merge_pr.py --strategy squash` fallback |
 | `HAS_HOOKS` | Same path as `CLEAN`. GitHub defines it as "Mergeable with passing commit status and pre-receive hooks" | Guard `set_pr_auto_merge.py --enable`, then guard the `merge_pr.py --strategy squash` fallback |
 | `UNSTABLE` with documented non-required failures | Direct merge (immediate) | Guard `merge_pr.py --strategy squash` |
 | `BEHIND` (only while the ruleset requires up-to-date branches), or tier `BEHIND` from `StaleBaseline: true` | Update branch first, then re-classify | Guard the fetch, merge, and push separately |

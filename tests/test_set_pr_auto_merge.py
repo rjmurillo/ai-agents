@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -21,7 +21,7 @@ enable_auto_merge = _mod.enable_auto_merge
 @pytest.fixture(autouse=True)
 def _stub_baseline_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
     """No PR here edits a baseline; test_stale_baseline_merge_scenarios.py covers that."""
-    monkeypatch.setattr(_mod, "auto_merge_baseline_reason", lambda *args: None)
+    monkeypatch.setattr(_mod, "auto_merge_baseline_reason", Mock(return_value=""))
 
 
 # ---------------------------------------------------------------------------

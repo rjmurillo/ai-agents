@@ -9,7 +9,7 @@ repository default branch, and keeps every other tier unchanged.
 from __future__ import annotations
 
 import json
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -31,7 +31,7 @@ def _stub_ruleset_required_contexts(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(autouse=True)
 def _stub_baseline_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
     """These payloads carry no file list; test_stale_baseline_merge_scenarios.py covers it."""
-    monkeypatch.setattr(_mod, "_evaluate_baseline", lambda *args, **kwargs: (False, False))
+    monkeypatch.setattr(_mod, "_evaluate_baseline", Mock(return_value="fresh"))
 
 
 def _payload(

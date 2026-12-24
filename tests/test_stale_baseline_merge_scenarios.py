@@ -12,13 +12,16 @@ predates the gate. That is how the before number in the PR was measured.
 from __future__ import annotations
 
 import json
-import subprocess
-from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal
 from tests.skills.claude_skills_import import import_skill_script
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _SCRIPTS = ".claude/skills/github/scripts/pr"
 # Private names: other test files patch the plain ones by name.
@@ -26,12 +29,15 @@ _merge = import_skill_script(f"{_SCRIPTS}/merge_pr.py", "merge_pr_scenarios")
 _auto = import_skill_script(f"{_SCRIPTS}/set_pr_auto_merge.py", "set_pr_auto_merge_scenarios")
 _ready = import_skill_script(f"{_SCRIPTS}/test_pr_merge_ready.py", "merge_ready_scenarios")
 
+_REAL_RUN = _merge.subprocess.run
+_Completed = _merge.subprocess.CompletedProcess
+
 _COUNT_BASELINE = "scripts/ci/subprocess_encoding_count_baseline.txt"
 _PR = 7762
 
 
 def _git(repo: Path, *args: str) -> str:
-    result = subprocess.run(
+    result = _REAL_RUN(
         ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-C", str(repo), *args],
         capture_output=True,
         encoding="utf-8",
@@ -64,28 +70,26 @@ class _GitHub:
         self.merged = False
         self.auto_enabled = False
 
-    def __call__(self, cmd, **kwargs):
+    def __call__(self, cmd, **_kwargs):
         argv = [str(part) for part in cmd]
-        if argv[0] != "gh":
-            raise AssertionError(f"unexpected command: {argv!r}")
-        if argv[1:3] == ["pr", "merge"]:
-            self.merged = True
-            return self._ok("")
-        if argv[1:3] == ["pr", "view"]:
+        verb = " ".join(argv[:3])
+        self.merged = self.merged or verb == "gh pr merge"
+        if verb.startswith("gh pr "):
             return self._ok(self._pr_view())
         endpoint = next((part for part in argv if part.startswith("repos/")), "")
         if "/compare/" in endpoint:
             return self._compare(endpoint)
-        if f"/pulls/{_PR}/files" in endpoint:
-            return self._ok(self.files if "page=1" in endpoint.split("&") else [])
-        if endpoint.endswith(f"/pulls/{_PR}"):
-            return self._ok(self._pull())
-        raise AssertionError(f"unexpected gh call: {argv!r}")
+        path, _, query = endpoint.partition("?")
+        if query:
+            expect(path.endswith(f"/pulls/{_PR}/files"), f"unexpected command: {argv!r}")
+            return self._ok(self.files if "page=1" in query.split("&") else [])
+        expect(path.endswith(f"/pulls/{_PR}"), f"unexpected command: {argv!r}")
+        return self._ok(self._pull())
 
     @staticmethod
-    def _ok(body) -> subprocess.CompletedProcess[str]:
+    def _ok(body):
         stdout = body if isinstance(body, str) else json.dumps(body)
-        return subprocess.CompletedProcess([], 0, stdout=stdout, stderr="")
+        return _Completed([], 0, stdout=stdout, stderr="")
 
     def _pr_view(self) -> dict:
         return {
@@ -107,14 +111,14 @@ class _GitHub:
             "head": {"sha": self.head},
         }
 
-    def _compare(self, endpoint: str) -> subprocess.CompletedProcess[str]:
+    def _compare(self, endpoint: str):
         if self.compare_fails:
-            return subprocess.CompletedProcess([], 1, stdout="", stderr="HTTP 502")
-        base, _, head = endpoint.split("/compare/")[1].split("?")[0].partition("...")
+            return _Completed([], 1, stdout="", stderr="HTTP 502")
+        base, _, head = endpoint.rpartition("/compare/")[2].partition("...")
         behind = int(_git(self.repo, "rev-list", "--count", f"{head}..{base}"))
         return self._ok({"behind_by": behind})
 
-    def graphql(self, query, variables=None):
+    def graphql(self, query, *_args, **_kwargs):
         if "enablePullRequestAutoMerge" in query:
             self.auto_enabled = True
             request = {"enabledAt": "2026-12-24T00:00:00Z", "mergeMethod": "SQUASH"}
@@ -157,15 +161,15 @@ class _GitHub:
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    """The issue's shape: main records 223 before the branch point."""
+    # The issue's shape: main records 223 before the branch point.
     _git(tmp_path, "init", "-q", "-b", "main")
     _commit(tmp_path, _COUNT_BASELINE, "223\n")
     _commit(tmp_path, "scripts/validation/portability_baseline.json", '{"a.md": 5}\n')
     return tmp_path
 
 
+# Edit ``path`` on a branch; optionally land two violations on main after it.
 def _branch(repo: Path, path: str, text: str, *, main_moves: bool) -> str:
-    """Edit ``path`` on a branch; optionally land two violations on main after it."""
     _git(repo, "checkout", "-q", "-b", "feature")
     head = _commit(repo, path, text)
     _git(repo, "checkout", "-q", "main")
@@ -211,12 +215,8 @@ def _run_ready(gh: _GitHub) -> dict:
         return _ready.check_merge_readiness("o", "r", _PR)
 
 
-_REAL_RUN = subprocess.run
-
-
+# Route ``gh`` to the fake and let real ``git`` calls through.
 def _passthrough_git(gh: _GitHub):
-    """Route ``gh`` to the fake and let real ``git`` calls through."""
-
     def run(cmd, **kwargs):
         if str(cmd[0]) == "git":
             return _REAL_RUN(cmd, **kwargs)
@@ -225,140 +225,160 @@ def _passthrough_git(gh: _GitHub):
     return run
 
 
-class TestStaleBaselineIsBlocked:
-    """Every case here leaves main red if the merge goes through."""
-
-    def test_direct_merge_of_the_issue_case(self, repo, capsys):
-        """223 lowered to 218, main gains 2 violations after the branch point."""
-        gh = _GitHub(repo, _branch(repo, _COUNT_BASELINE, "218\n", main_moves=True))
-        code, body = _run_merge(gh, capsys)
-        assert (code, gh.merged) == (100, False)
-        message = body["Error"]["Message"]
-        assert _COUNT_BASELINE in message
-        assert "2 commit(s) behind main" in message
-
-    def test_dry_run_does_not_promise_the_merge(self, repo, capsys):
-        gh = _GitHub(repo, _branch(repo, _COUNT_BASELINE, "218\n", main_moves=True))
-        code, _ = _run_merge(gh, capsys, "--dry-run")
-        assert code == 100
-
-    def test_merge_pr_auto(self, repo, capsys):
-        """Queued while fresh: main can still move before GitHub lands it."""
-        gh = _GitHub(repo, _branch(repo, _COUNT_BASELINE, "218\n", main_moves=False))
-        code, _ = _run_merge(gh, capsys, "--auto")
-        assert (code, gh.merged) == (100, False)
-
-    def test_set_pr_auto_merge(self, repo):
-        gh = _GitHub(repo, _branch(repo, _COUNT_BASELINE, "218\n", main_moves=False))
-        assert (_run_auto(gh), gh.auto_enabled) == (3, False)
-
-    def test_readiness_reports_behind(self, repo):
-        gh = _GitHub(repo, _branch(repo, _COUNT_BASELINE, "218\n", main_moves=True))
-        result = _run_ready(gh)
-        assert (result["CanMerge"], result["Tier"]) == (False, "BEHIND")
-
-    def test_per_file_json_baseline(self, repo, capsys):
-        path = "scripts/validation/portability_baseline.json"
-        gh = _GitHub(repo, _branch(repo, path, '{"a.md": 3}\n', main_moves=True))
-        code, _ = _run_merge(gh, capsys)
-        assert (code, gh.merged) == (100, False)
-
-    def test_baseline_renamed_away(self, repo, capsys):
-        head = _branch(repo, "ceiling.txt", "218\n", main_moves=True)
-        renamed = [{"filename": "ceiling.txt", "previous_filename": _COUNT_BASELINE}]
-        gh = _GitHub(repo, head, files=renamed)
-        code, _ = _run_merge(gh, capsys)
-        assert (code, gh.merged) == (100, False)
-
-    def test_truncated_file_list_counts_as_an_edit(self, repo, capsys):
-        head = _branch(repo, "app.py", "x = 1\n", main_moves=True)
-        gh = _GitHub(repo, head, hidden=1)
-        code, _ = _run_merge(gh, capsys)
-        assert (code, gh.merged) == (100, False)
-
-    def test_unreadable_compare_fails_closed(self, repo, capsys):
-        head = _branch(repo, _COUNT_BASELINE, "218\n", main_moves=True)
-        gh = _GitHub(repo, head, compare_fails=True)
-        code, _ = _run_merge(gh, capsys)
-        assert (code, gh.merged) == (3, False)
+# Every case here leaves main red if the merge goes through.
 
 
-class TestSafeMergeIsNotBlocked:
-    """Every case here must still merge, or the gate taxes unrelated PRs."""
+def test_blocks_direct_merge_of_the_issue_case(repo, capsys):
+    """223 lowered to 218, main gains 2 violations after the branch point."""
+    gh = _GitHub(repo, _branch(repo, _COUNT_BASELINE, "218\n", main_moves=True))
+    code, body = _run_merge(gh, capsys)
+    expect_equal((code, gh.merged), (100, False))
+    message = body["Error"]["Message"]
+    expect(_COUNT_BASELINE in message, message)
+    expect("2 commit(s) behind main" in message, message)
 
-    def test_fresh_baseline_edit_merges(self, repo, capsys):
-        gh = _GitHub(repo, _branch(repo, _COUNT_BASELINE, "218\n", main_moves=False))
-        code, _ = _run_merge(gh, capsys)
-        assert (code, gh.merged) == (0, True)
 
-    def test_behind_without_a_baseline_edit_merges(self, repo, capsys):
-        gh = _GitHub(repo, _branch(repo, "app.py", "x = 1\n", main_moves=True))
-        code, _ = _run_merge(gh, capsys)
-        assert (code, gh.merged) == (0, True)
+def test_blocks_dry_run_does_not_promise_the_merge(repo, capsys):
+    gh = _GitHub(repo, _branch(repo, _COUNT_BASELINE, "218\n", main_moves=True))
+    code, _ = _run_merge(gh, capsys, "--dry-run")
+    expect_equal(code, 100)
 
-    def test_behind_edit_of_baseline_code_merges(self, repo, capsys):
-        path = "scripts/baseline_report.py"
-        gh = _GitHub(repo, _branch(repo, path, "x = 1\n", main_moves=True))
-        code, _ = _run_merge(gh, capsys)
-        assert (code, gh.merged) == (0, True)
 
-    def test_auto_merge_without_a_baseline_edit_is_enabled(self, repo):
-        gh = _GitHub(repo, _branch(repo, "app.py", "x = 1\n", main_moves=True))
-        assert (_run_auto(gh), gh.auto_enabled) == (0, True)
+def test_blocks_merge_pr_auto(repo, capsys):
+    """Queued while fresh: main can still move before GitHub lands it."""
+    gh = _GitHub(repo, _branch(repo, _COUNT_BASELINE, "218\n", main_moves=False))
+    code, _ = _run_merge(gh, capsys, "--auto")
+    expect_equal((code, gh.merged), (100, False))
 
-    def test_readiness_of_a_behind_pr_without_a_baseline_edit(self, repo):
-        gh = _GitHub(repo, _branch(repo, "app.py", "x = 1\n", main_moves=True))
-        result = _run_ready(gh)
-        assert (result["CanMerge"], result["Tier"]) == (True, "T1")
 
-    def test_readiness_of_a_fresh_baseline_edit(self, repo):
-        gh = _GitHub(repo, _branch(repo, _COUNT_BASELINE, "218\n", main_moves=False))
-        result = _run_ready(gh)
-        assert (result["CanMerge"], result["Tier"]) == (True, "T1")
+def test_blocks_set_pr_auto_merge(repo):
+    gh = _GitHub(repo, _branch(repo, _COUNT_BASELINE, "218\n", main_moves=False))
+    expect_equal((_run_auto(gh), gh.auto_enabled), (3, False))
+
+
+def test_blocks_readiness_reports_behind(repo):
+    gh = _GitHub(repo, _branch(repo, _COUNT_BASELINE, "218\n", main_moves=True))
+    result = _run_ready(gh)
+    expect_equal((result["CanMerge"], result["Tier"]), (False, "BEHIND"))
+
+
+def test_blocks_per_file_json_baseline(repo, capsys):
+    path = "scripts/validation/portability_baseline.json"
+    gh = _GitHub(repo, _branch(repo, path, '{"a.md": 3}\n', main_moves=True))
+    code, _ = _run_merge(gh, capsys)
+    expect_equal((code, gh.merged), (100, False))
+
+
+def test_blocks_baseline_renamed_away(repo, capsys):
+    head = _branch(repo, "ceiling.txt", "218\n", main_moves=True)
+    renamed = [{"filename": "ceiling.txt", "previous_filename": _COUNT_BASELINE}]
+    gh = _GitHub(repo, head, files=renamed)
+    code, _ = _run_merge(gh, capsys)
+    expect_equal((code, gh.merged), (100, False))
+
+
+def test_blocks_truncated_file_list_counts_as_an_edit(repo, capsys):
+    head = _branch(repo, "app.py", "x = 1\n", main_moves=True)
+    gh = _GitHub(repo, head, hidden=1)
+    code, _ = _run_merge(gh, capsys)
+    expect_equal((code, gh.merged), (100, False))
+
+
+def test_blocks_unreadable_compare_fails_closed(repo, capsys):
+    head = _branch(repo, _COUNT_BASELINE, "218\n", main_moves=True)
+    gh = _GitHub(repo, head, compare_fails=True)
+    code, _ = _run_merge(gh, capsys)
+    expect_equal((code, gh.merged), (3, False))
+
+
+# Every case here must still merge, or the gate taxes unrelated PRs.
+
+
+def test_allows_fresh_baseline_edit_merges(repo, capsys):
+    gh = _GitHub(repo, _branch(repo, _COUNT_BASELINE, "218\n", main_moves=False))
+    code, _ = _run_merge(gh, capsys)
+    expect_equal((code, gh.merged), (0, True))
+
+
+def test_allows_behind_without_a_baseline_edit_merges(repo, capsys):
+    gh = _GitHub(repo, _branch(repo, "app.py", "x = 1\n", main_moves=True))
+    code, _ = _run_merge(gh, capsys)
+    expect_equal((code, gh.merged), (0, True))
+
+
+def test_allows_behind_edit_of_baseline_code_merges(repo, capsys):
+    path = "scripts/baseline_report.py"
+    gh = _GitHub(repo, _branch(repo, path, "x = 1\n", main_moves=True))
+    code, _ = _run_merge(gh, capsys)
+    expect_equal((code, gh.merged), (0, True))
+
+
+def test_allows_auto_merge_without_a_baseline_edit_is_enabled(repo):
+    gh = _GitHub(repo, _branch(repo, "app.py", "x = 1\n", main_moves=True))
+    expect_equal((_run_auto(gh), gh.auto_enabled), (0, True))
+
+
+def test_allows_readiness_of_a_behind_pr_without_a_baseline_edit(repo):
+    gh = _GitHub(repo, _branch(repo, "app.py", "x = 1\n", main_moves=True))
+    result = _run_ready(gh)
+    expect_equal((result["CanMerge"], result["Tier"]), (True, "T1"))
+
+
+def test_allows_readiness_of_a_fresh_baseline_edit(repo):
+    gh = _GitHub(repo, _branch(repo, _COUNT_BASELINE, "218\n", main_moves=False))
+    result = _run_ready(gh)
+    expect_equal((result["CanMerge"], result["Tier"]), (True, "T1"))
+
+
+_BOTTOM = _PR - 1
+_STACK_REFUSAL = (
+    "GraphQL: This pull request is part of a stack and must be merged using the "
+    "asynchronous merge REST API."
+)
 
 
 class _StackGitHub(_GitHub):
     """PR 7761 targets main and PR 7762 targets its branch; GitHub calls it a stack."""
 
-    _BOTTOM = _PR - 1
-
     def __init__(self, repo: Path, bottom: str, top: str, middle: str = ""):
         super().__init__(repo, top)
-        self.unreadable = ""
-        self.members = {self._BOTTOM: ("main", bottom), _PR: ("bottom", top)}
+        self.unreadable = "(nothing)"
+        self.members = {_BOTTOM: ("main", bottom), _PR: ("bottom", top)}
         if middle:
             self.members = {
-                self._BOTTOM - 1: ("main", bottom),
-                self._BOTTOM: ("bottom", middle),
+                _BOTTOM - 1: ("main", bottom),
+                _BOTTOM: ("bottom", middle),
                 _PR: ("middle", top),
             }
 
     def __call__(self, cmd, **kwargs):
         argv = [str(part) for part in cmd]
+        endpoint = next((part for part in argv if part.startswith("repos/")), "")
+        if argv[:3] == ["gh", "pr", "merge"]:
+            return _Completed([], 1, stdout="", stderr=_STACK_REFUSAL)
+        if endpoint.endswith(self.unreadable):
+            return _Completed([], 1, stdout="", stderr="HTTP 502")
         if argv[0] != "gh":
             return self._ok("")  # the per-member readiness gate passes
-        if argv[1:3] == ["pr", "merge"]:
-            error = (
-                "GraphQL: This pull request is part of a stack and must be merged using the "
-                "asynchronous merge REST API."
-            )
-            return subprocess.CompletedProcess([], 1, stdout="", stderr=error)
-        endpoint = next((part for part in argv if part.startswith("repos/")), "")
-        if self.unreadable and endpoint.endswith(self.unreadable):
-            return subprocess.CompletedProcess([], 1, stdout="", stderr="HTTP 502")
         if "-X" in argv:
             self.merged = True
             return self._ok({"status": "merged", "details": {"message": "merged", "uuid": "u"}})
-        if "/stacks/" in endpoint:
-            return self._ok({"pull_requests": [self._member(n) for n in self.members]})
+        answer = self._stack_answer(endpoint)
+        return self._ok(answer) if answer else super().__call__(cmd, **kwargs)
+
+    def _stack_answer(self, endpoint: str):
+        answers = {"/stacks/9": {"pull_requests": [self._member(n) for n in self.members]}}
         for number, (base, head) in self.members.items():
-            if f"/pulls/{number}/files" in endpoint:
-                names = _git(self.repo, "diff", "--name-only", f"{base}...{head}").splitlines()
-                return self._ok([{"filename": name} for name in names])
-            if endpoint.endswith(f"/pulls/{number}"):
-                pull = {"base": {"ref": base}, "changed_files": 1, "head": {"sha": head}}
-                return self._ok({**pull, "stack": {"number": 9, "position": 2, "size": 2}})
-        return super().__call__(cmd, **kwargs)
+            names = _git(self.repo, "diff", "--name-only", f"{base}...{head}").splitlines()
+            answers[f"/pulls/{number}/files"] = [{"filename": name} for name in names]
+            answers[f"/pulls/{number}"] = {
+                "base": {"ref": base},
+                "changed_files": 1,
+                "head": {"sha": head},
+                "stack": {"number": 9, "position": 2, "size": 2},
+            }
+        path = endpoint.partition("?")[0]
+        return next((body for tail, body in answers.items() if path.endswith(tail)), None)
 
     def _member(self, number: int) -> dict:
         state = "closed" if self.merged else "open"
@@ -367,8 +387,8 @@ class _StackGitHub(_GitHub):
         return {"number": number, "state": state, "merged_at": merged_at, "head": head}
 
 
+# The bottom PR edits only code; the top PR lowers the baseline on top of it.
 def _stack(repo: Path, *, main_moves: bool) -> _StackGitHub:
-    """The bottom PR edits only code; the top PR lowers the baseline on top of it."""
     _git(repo, "checkout", "-q", "-b", "bottom")
     bottom = _commit(repo, "app.py", "x = 1\n")
     _git(repo, "checkout", "-q", "-b", "top")
@@ -379,61 +399,71 @@ def _stack(repo: Path, *, main_moves: bool) -> _StackGitHub:
     return _StackGitHub(repo, bottom, top)
 
 
-class TestStackLandsAsOneTree:
-    def test_edit_and_staleness_in_different_members_is_blocked(self, repo, capsys):
-        """Each PR passes against its own base, yet the stack lands a stale baseline."""
-        gh = _stack(repo, main_moves=True)
-        code, body = _run_merge(gh, capsys)
-        assert (code, gh.merged) == (100, False)
-        assert "1 commit(s) behind main" in body["Error"]["Message"]
+# A stack lands as one tree, so its members are judged together.
 
-    def test_push_to_a_lower_member_after_the_top_branched_is_blocked(self, repo, capsys):
-        """Bottom lowers the baseline late; the top, cut earlier, adds a violation."""
-        _git(repo, "checkout", "-q", "-b", "bottom")
-        _commit(repo, "app.py", "x = 1\n")
-        _git(repo, "checkout", "-q", "-b", "top")
-        top = _commit(repo, "violation.py", "subprocess.run(x, encoding='utf-8')\n")
-        _git(repo, "checkout", "-q", "bottom")
-        bottom = _commit(repo, _COUNT_BASELINE, "218\n")
-        gh = _StackGitHub(repo, bottom, top)
-        code, body = _run_merge(gh, capsys)
-        assert (code, gh.merged) == (100, False)
-        assert "1 commit(s) behind PR #7761" in body["Error"]["Message"]
 
-    @pytest.mark.parametrize("late", ["bottom", "middle"])
-    def test_late_push_to_either_lower_member_is_blocked(self, repo, capsys, late):
-        """Three members: the top must hold every lower head, not only one of them."""
-        heads = {}
-        for name in ("bottom", "middle", "top"):
-            _git(repo, "checkout", "-q", "-b", name)
-            heads[name] = _commit(repo, f"{name}.py", "x = 1\n")
-        _git(repo, "checkout", "-q", late)
-        heads[late] = _commit(repo, _COUNT_BASELINE, "218\n")
-        gh = _StackGitHub(repo, heads["bottom"], heads["top"], heads["middle"])
-        code, body = _run_merge(gh, capsys)
-        number = {"bottom": 7760, "middle": 7761}[late]
-        assert (code, gh.merged) == (100, False)
-        assert f"behind PR #{number}, so" in body["Error"]["Message"]
+def test_blocks_stack_edit_and_staleness_in_different_members_is_blocked(repo, capsys):
+    """Each PR passes against its own base, yet the stack lands a stale baseline."""
+    gh = _stack(repo, main_moves=True)
+    code, body = _run_merge(gh, capsys)
+    expect_equal((code, gh.merged), (100, False))
+    message = body["Error"]["Message"]
+    expect("1 commit(s) behind main" in message, message)
 
-    def test_unreadable_stack_member_is_blocked(self, repo, capsys):
-        """The target answers, then the lookup of the member below it fails."""
-        gh = _stack(repo, main_moves=False)
-        gh.unreadable = f"/pulls/{_StackGitHub._BOTTOM}"
-        code, _ = _run_merge(gh, capsys)
-        assert (code, gh.merged) == (3, False)
 
-    def test_behind_stack_without_a_baseline_edit_merges(self, repo, capsys):
-        _git(repo, "checkout", "-q", "-b", "bottom")
-        bottom = _commit(repo, "app.py", "x = 1\n")
-        _git(repo, "checkout", "-q", "-b", "top")
-        top = _commit(repo, "more.py", "y = 1\n")
-        _git(repo, "checkout", "-q", "main")
-        _commit(repo, "violation.py", "subprocess.run(x, encoding='utf-8')\n")
-        gh = _StackGitHub(repo, bottom, top)
-        code, _ = _run_merge(gh, capsys)
-        assert (code, gh.merged) == (0, True)
+def test_blocks_stack_push_to_a_lower_member_after_the_top_branched_is_blocked(repo, capsys):
+    """Bottom lowers the baseline late; the top, cut earlier, adds a violation."""
+    _git(repo, "checkout", "-q", "-b", "bottom")
+    _commit(repo, "app.py", "x = 1\n")
+    _git(repo, "checkout", "-q", "-b", "top")
+    top = _commit(repo, "violation.py", "subprocess.run(x, encoding='utf-8')\n")
+    _git(repo, "checkout", "-q", "bottom")
+    bottom = _commit(repo, _COUNT_BASELINE, "218\n")
+    gh = _StackGitHub(repo, bottom, top)
+    code, body = _run_merge(gh, capsys)
+    expect_equal((code, gh.merged), (100, False))
+    message = body["Error"]["Message"]
+    expect("1 commit(s) behind PR #7761" in message, message)
 
-    def test_fresh_stack_merges(self, repo, capsys):
-        gh = _stack(repo, main_moves=False)
-        code, _ = _run_merge(gh, capsys)
-        assert (code, gh.merged) == (0, True)
+
+@pytest.mark.parametrize("late", ["bottom", "middle"])
+def test_blocks_stack_late_push_to_either_lower_member_is_blocked(repo, capsys, late):
+    """Three members: the top must hold every lower head, not only one of them."""
+    heads = {}
+    for name in ("bottom", "middle", "top"):
+        _git(repo, "checkout", "-q", "-b", name)
+        heads[name] = _commit(repo, f"{name}.py", "x = 1\n")
+    _git(repo, "checkout", "-q", late)
+    heads[late] = _commit(repo, _COUNT_BASELINE, "218\n")
+    gh = _StackGitHub(repo, heads["bottom"], heads["top"], heads["middle"])
+    code, body = _run_merge(gh, capsys)
+    number = {"bottom": 7760, "middle": 7761}[late]
+    expect_equal((code, gh.merged), (100, False))
+    message = body["Error"]["Message"]
+    expect(f"behind PR #{number}, so" in message, message)
+
+
+def test_blocks_unreadable_stack_member_is_blocked(repo, capsys):
+    """The target answers, then the lookup of the member below it fails."""
+    gh = _stack(repo, main_moves=False)
+    gh.unreadable = f"/pulls/{_BOTTOM}"
+    code, _ = _run_merge(gh, capsys)
+    expect_equal((code, gh.merged), (3, False))
+
+
+def test_allows_behind_stack_without_a_baseline_edit_merges(repo, capsys):
+    _git(repo, "checkout", "-q", "-b", "bottom")
+    bottom = _commit(repo, "app.py", "x = 1\n")
+    _git(repo, "checkout", "-q", "-b", "top")
+    top = _commit(repo, "more.py", "y = 1\n")
+    _git(repo, "checkout", "-q", "main")
+    _commit(repo, "violation.py", "subprocess.run(x, encoding='utf-8')\n")
+    gh = _StackGitHub(repo, bottom, top)
+    code, _ = _run_merge(gh, capsys)
+    expect_equal((code, gh.merged), (0, True))
+
+
+def test_allows_fresh_stack_merges(repo, capsys):
+    gh = _stack(repo, main_moves=False)
+    code, _ = _run_merge(gh, capsys)
+    expect_equal((code, gh.merged), (0, True))

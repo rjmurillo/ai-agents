@@ -38,7 +38,7 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
 
-_script_dir = os.path.dirname(os.path.abspath(__file__))
+_script_dir = str(Path(__file__).resolve().parent)
 if _script_dir not in sys.path:
     sys.path.insert(0, _script_dir)
 ensure_plugin_paths(__file__, (".claude", "lib"))
@@ -427,7 +427,7 @@ def main(argv: list[str] | None = None) -> int:
     pr_id, pr_data = get_pr_node_id(owner, repo, args.pull_request)
 
     # GitHub refuses a closed or merged PR itself, with a truer message.
-    if args.enable and pr_data.get("state") not in ("CLOSED", "MERGED"):
+    if args.enable and pr_data.get("state") not in {"CLOSED", "MERGED"}:
         _refuse_baseline_edit(f"{owner}/{repo}", args.pull_request, args.merge_method)
 
     if args.dry_run:

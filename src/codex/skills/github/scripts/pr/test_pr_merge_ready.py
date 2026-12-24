@@ -52,7 +52,8 @@ import sys
 import time
 from collections import defaultdict
 from datetime import datetime, timezone
-from typing import Any, NoReturn
+from pathlib import Path
+from typing import Any, Literal, NoReturn
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +71,7 @@ _UTC = timezone.utc
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
 
-_script_dir = os.path.dirname(os.path.abspath(__file__))
+_script_dir = str(Path(__file__).resolve().parent)
 if _script_dir not in sys.path:
     sys.path.insert(0, _script_dir)
 ensure_plugin_paths(__file__, (".claude", "lib"))
@@ -1869,23 +1870,21 @@ def _check_nonrequired_dispositions(
     ]
 
 
+# Add a reason when the baseline is stale or unreadable, and say which it was.
 def _evaluate_baseline(
-    pr: dict[str, Any], repo_flag: str, pr_number: int, reasons: list[str]
-) -> tuple[bool, bool]:
-    """Return (stale baseline, lookup failed), adding a reason for either."""
-    if pr["state"] != "OPEN":
-        return False, False
-    head_sha = pr.get("headRefOid")
+    pr_state: str, head_sha: str, target: tuple[str, int], reasons: list[str]
+) -> Literal["fresh", "stale", "unknown"]:
+    if pr_state != "OPEN":
+        return "fresh"
     try:
-        if not isinstance(head_sha, str) or not head_sha:
-            raise BaselineLookupError("PR head SHA is unknown")
-        reason = stale_baseline_reason(repo_flag, pr_number, head_sha)
+        reason = stale_baseline_reason(*target, head_sha)
     except BaselineLookupError as exc:
         reasons.append(f"Could not check for a stale baseline: {exc}")
-        return False, True
-    if reason:
-        reasons.append(reason)
-    return bool(reason), False
+        return "unknown"
+    if not reason:
+        return "fresh"
+    reasons.append(reason)
+    return "stale"
 
 
 def check_merge_readiness(
@@ -1954,8 +1953,8 @@ def check_merge_readiness(
         )
     if not contexts_pages_complete:
         reasons.append("Incomplete CI check data")
-    stale_baseline, baseline_lookup_failed = _evaluate_baseline(
-        pr, f"{owner}/{repo}", pr_number, reasons
+    baseline = _evaluate_baseline(
+        pr["state"], pr.get("headRefOid") or "", (f"{owner}/{repo}", pr_number), reasons
     )
     can_merge = len(reasons) == 0
     fetched_pages_complete = threads_pages_complete and contexts_pages_complete
@@ -1996,8 +1995,8 @@ def check_merge_readiness(
         "IncludeNonRequired": include_non_required,
         "fetched_pages_complete": fetched_pages_complete,
         "RulesetLookupFailed": ruleset_lookup_failed,
-        "StaleBaseline": stale_baseline,
-        "BaselineLookupFailed": baseline_lookup_failed,
+        "StaleBaseline": baseline == "stale",
+        "BaselineLookupFailed": baseline == "unknown",
         "Reasons": reasons,
     }
     result["Tier"] = classify_tier(result, is_bot=is_bot)
