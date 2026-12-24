@@ -105,12 +105,13 @@ improvement. Open a PR with the scores, changed surfaces, and evidence.
 
 **Retry budget.** Three identical failures of one call end the loop. Make no
 fourth identical call. Identical means the same tool, target, and error.
-Record each failure and its count in your notes, and read the count before the
-first call of a turn. The count survives a new turn and other calls in between.
-Only a success, or a change that the error depends on, resets it, such as a
-code edit before a test rerun or a repaired binding. A poll that reports
-pending is not a failure. Three is a ceiling: a refusal ends the call at the
-first failure. Then take one exit:
+Record each failure and its count in a notes file under
+`.project-toolkit/scratch/`, and read the count before the first call of a
+turn. The count survives a new turn and other calls in between. Only a
+success, or a change that the error depends on, resets it: a code edit before
+a test rerun, a repaired binding, or proof from a different call that an
+outage cleared. A poll that reports pending is not a failure. Three is a
+ceiling: a refusal ends the call at the first failure. Then take one exit:
 
 - **Change surface.** Get the same result through another permitted tool,
   script, or source, and check it there.
@@ -129,16 +130,18 @@ to June under the factory protocol.
 The retry budget in the [worker brief](#worker-brief) also binds each cycle's
 own calls. After the third identical failure in a cycle, use another permitted
 route, or record the step and its evidence in state and continue the cycle.
-Step 7 wins when T3 or `gh` is unreachable. These sends are not identical
+Step 7 wins when T3 or `gh` is unreachable, and so does every rule in the
+[README](README.md#state) that stops a cycle. These sends are not identical
 retries: the first probe of a new cycle, a replay of a saved request ID after
 a lost response, a nudge retry that the [README](README.md#state)
 permits after a never-started run, and the quota outage canary.
 
 A friction filing that shows a factory run past the budget is a rule defect,
 not a worker defect. Fix the wording or the reach of this rule in a reviewed
-PR. The filing names
+PR. A filing for the overrun names
 `factory definition: .project-toolkit/factory/dispatcher/dispatcher.md` as its
-fix target. A broken tool that the run also retried keeps its own target.
+fix target. A broken tool that the run also retried keeps its own target in
+its own filing.
 
 ## Merge train
 

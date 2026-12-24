@@ -24,33 +24,43 @@ BRIEF_PHRASES = (
     "Three identical failures of one call end the loop.",
     "Make no fourth identical call.",
     "Identical means the same tool, target, and error.",
-    "Record each failure and its count in your notes",
+    "Record each failure and its count in a notes file under `.project-toolkit/scratch/`",
+    "read the count before the first call of a turn",
     "The count survives a new turn and other calls in between.",
     "a code edit before a test rerun",
+    "proof from a different call that an outage cleared",
     "A poll that reports pending is not a failure.",
     "a refusal ends the call at the first failure",
-    "**Change surface.**",
-    "**Abandon the step with evidence.**",
+    "**Change surface.** Get the same result through another permitted tool, script, or source",
+    (
+        "**Abandon the step with evidence.** Record the call, the error, the count, and the"
+        " surfaces tried on the PR or issue."
+    ),
 )
 
 DISPATCHER_PHRASES = (
     "also binds each cycle's own calls",
-    "Step 7 wins when T3 or `gh` is unreachable.",
+    (
+        "After the third identical failure in a cycle, use another permitted route, or record"
+        " the step and its evidence in state and continue the cycle."
+    ),
+    "Step 7 wins when T3 or `gh` is unreachable, and so does every rule",
     "the first probe of a new cycle",
     "a replay of a saved request ID after a lost response",
     "a nudge retry that the [README](README.md#state) permits",
     "the quota outage canary",
     "is a rule defect, not a worker defect",
     f"`{FIX_TARGET}`",
-    "A broken tool that the run also retried keeps its own target.",
+    "A broken tool that the run also retried keeps its own target in its own filing.",
 )
 
 FILING_PHRASES = {
     JUDGE: ("a rule defect, not a worker defect", f"| `factory definition` | `{DISPATCHER}` |"),
     HYPOTHESIZE: (
         "is a rule defect, not a worker defect",
-        "Fix the call that failed at its own target.",
-        "name the rule defect to June",
+        "Name it to June in the T3 thread",
+        "When the issue's fix target is that rule, take the exit below.",
+        "Otherwise fix the call that failed at its own target.",
     ),
 }
 
