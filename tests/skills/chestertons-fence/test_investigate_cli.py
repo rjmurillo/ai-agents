@@ -108,6 +108,42 @@ def test_plugin_root_without_the_helper_does_not_crash(
     assert result.returncode == 0, result.stderr
 
 
+def _plugin_root_with_stub_guard(base: Path) -> Path:
+    """A plugin root whose path helper rejects every target with its own message."""
+    package = base / "stub" / "lib" / "hook_utilities"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "path_safety.py").write_text(
+        "def validate_path_no_traversal(path, context='path'):\n"
+        "    raise PermissionError('stub guard')\n",
+        encoding="utf-8",
+    )
+    return base / "stub"
+
+
+@pytest.mark.parametrize("variable", PLUGIN_ROOT_VARS)
+def test_standalone_copy_uses_the_helper_from_the_plugin_root(
+    variable: str, tmp_path: Path, repo: Path
+) -> None:
+    script = _standalone_copy(tmp_path, "lib-absent")
+    root = _plugin_root_with_stub_guard(tmp_path)
+
+    result = _run(script, "helper.js", repo, **{variable: str(root)})
+
+    assert (result.returncode, result.stderr) == (1, "Error: stub guard\n")
+
+
+@pytest.mark.parametrize("variable", PLUGIN_ROOT_VARS)
+def test_foreign_plugin_root_cannot_replace_the_installed_helper(
+    variable: str, tmp_path: Path, repo: Path
+) -> None:
+    root = _plugin_root_with_stub_guard(tmp_path)
+
+    result = _run(SCRIPT, "helper.js", repo, **{variable: str(root)})
+
+    assert result.returncode == 0, result.stderr
+
+
 def test_script_near_the_filesystem_root_does_not_crash(repo: Path) -> None:
     """A copy with fewer than four parents has no plugin root above it."""
     code = (
@@ -157,10 +193,20 @@ def test_traversal_target_exits_1_without_a_report(
     assert "Traceback" not in result.stderr
 
 
-@pytest.mark.parametrize("target", ["helper.js", "missing.js", "a..b.js", "../x", "/etc/../x"])
+@pytest.mark.parametrize(
+    "target",
+    ["helper.js", "missing.js", "a..b.js", "../x", "/etc/../x", "link/secret.txt", "{outside}"],
+)
 def test_standalone_guard_matches_the_shared_helper(
     target: str, tmp_path: Path, repo: Path
 ) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    target = target.format(outside=outside / "secret.txt")
+    try:
+        (repo / "link").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("this host cannot create symlinks")
     installed = _run(SCRIPT, target, repo)
     standalone = _run(_standalone_copy(tmp_path, "lib-absent"), target, repo)
 
@@ -188,6 +234,14 @@ def test_dependents_include_source_files(extension: str, repo: Path) -> None:
 
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)["dependents"] == [consumer]
+
+
+@pytest.mark.parametrize("form", ["helper.js", "./helper.js", "{repo}/helper.js"])
+def test_dependents_never_list_the_target_itself(form: str, repo: Path) -> None:
+    result = _run(SCRIPT, form.format(repo=repo), repo)
+
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["dependents"] == []
 
 
 @pytest.mark.parametrize("name", ["run-log.jsonl", "data.json", "unrelated.js"])

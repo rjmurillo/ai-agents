@@ -31,7 +31,8 @@ if os.path.isdir(_LIB_DIR) and os.path.isfile(_LIB_DIR / _PATH_HELPER):
     from hook_utilities.path_safety import validate_path_no_traversal
 else:
     # A standalone copy has no plugin lib. Keep the CWE-22 guard on with the same
-    # rules and messages as hook_utilities.path_safety; a parity test compares them.
+    # rules and messages as hook_utilities.path_safety;
+    # test_standalone_guard_matches_the_shared_helper compares the two.
     def validate_path_no_traversal(path: Path, context: str = "path") -> Path:
         """Reject '..' and any relative path that resolves outside the cwd."""
         if ".." in str(path):
@@ -227,11 +228,13 @@ def find_dependents(target: str) -> list[str]:
         ["git", "grep", "-l", "-e", search_term, "--", *_DEPENDENT_PATHSPECS],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=30,
     )
     if result.returncode == 0 and result.stdout.strip():
         files = result.stdout.strip().split("\n")
-        return [f for f in files if f != target]
+        # Compare absolute paths: './helper.js' and 'helper.js' are the same file.
+        return [f for f in files if os.path.abspath(f) != os.path.abspath(target)]
     return []
 
 
