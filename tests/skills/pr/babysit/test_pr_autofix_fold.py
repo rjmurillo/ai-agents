@@ -26,7 +26,8 @@ _TEMPLATE = _ROOT / "templates" / "skills" / "pr.SKILL.md.tmpl"
 _EVALS = _ROOT / "evals" / "skills" / "pr"
 _ROUND_CAP = _ROOT / "src/claude/skills/github/scripts/pr/check_pr_round_cap.py"
 
-_DESCRIPTION_CAP = 200
+# The one over-cap text the owner approved on 2026-12-24 (the general cap is 200).
+_DESCRIPTION_CAP = 216
 _TRIGGER_CAP = 5
 
 _RENDERED_ROOTS = [

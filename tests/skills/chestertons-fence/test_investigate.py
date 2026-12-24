@@ -5,14 +5,25 @@ flag denylist that block git argv-level RCE vectors (`--upload-pack=`,
 `--exec=`). Without these tests, a future contributor could relax the
 allowlist or swap the order of checks and silently re-introduce the
 class of bug.
+
+The CLI scenarios at the end (issue #8091) run the script in a subprocess with
+both plugin-root variables removed or set on purpose, so the result does not
+depend on the host.
 """
 
 from __future__ import annotations
 
+import json
+import os
+import shutil
 import sys
 from pathlib import Path
 
 import pytest
+
+from tests.ci.count_ratchet_git_harness import commit_all, git_checked, init_repo
+from tests.e2e.hermes_runtime import run
+from tests.lib.expectations import expect, expect_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT_DIR = REPO_ROOT / ".claude" / "skills" / "chestertons-fence" / "scripts"
@@ -220,3 +231,221 @@ def test_run_git_allowlist_is_frozen() -> None:
     # Defense: ensure no destructive verbs slipped in.
     forbidden = {"push", "fetch", "pull", "reset", "rebase", "merge", "clone", "rm"}
     assert forbidden.isdisjoint(investigate._GIT_FLAG_ALLOWLIST)
+
+
+SCRIPT = REPO_ROOT / "src/claude/skills/chestertons-fence/scripts/investigate.py"
+PLUGIN_ROOT_VARS = ("COPILOT_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT")
+STANDALONE_LAYOUTS = ("lib-absent", "lib-without-helper")
+
+
+def _run_script(script: Path, target: str, cwd: Path, **plugin_roots: str):
+    env = {key: value for key, value in os.environ.items() if key not in PLUGIN_ROOT_VARS}
+    options = ["--target", target, "--change", "refactor", "--format", "json"]
+    return run([sys.executable, script, *options], env | plugin_roots, cwd=cwd)
+
+
+def _dependents(target: str, repo: Path) -> list[str]:
+    result = _run_script(SCRIPT, target, repo)
+    expect_equal(result.returncode, 0)
+    dependents: list[str] = json.loads(result.stdout)["dependents"]
+    return dependents
+
+
+# A copy of the script outside its plugin. "lib-without-helper" has a lib/
+# directory above it that belongs to something else, as /lib does on Linux.
+def _standalone_copy(base: Path, layout: str) -> Path:
+    script = base / "plugin" / "skills" / "cf" / "scripts" / "investigate.py"
+    script.parent.mkdir(parents=True)
+    if layout == "lib-without-helper":
+        (base / "plugin" / "lib").mkdir()
+    shutil.copyfile(SCRIPT, script)
+    return script
+
+
+# A plugin root whose path helper rejects every target with its own message,
+# so a test can tell which helper the script loaded.
+def _plugin_root_with_stub_guard(base: Path) -> Path:
+    package = base / "stub" / "lib" / "hook_utilities"
+    package.mkdir(parents=True)
+    (package / "__init__.py").touch()
+    (package / "path_safety.py").write_text(
+        "def validate_path_no_traversal(path, context='path'):\n"
+        "    raise PermissionError('stub guard')\n",
+        encoding="utf-8",
+    )
+    return base / "stub"
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    root = tmp_path / "repo"
+    init_repo(root)
+    git_checked(root, "config", "commit.gpgsign", "false")
+    (root / "helper.js").write_text("export function helper() {}\n", encoding="utf-8")
+    commit_all(root, "init")
+    return root
+
+
+@pytest.fixture
+def outside(tmp_path: Path, repo: Path) -> Path:
+    directory = tmp_path / "outside"
+    directory.mkdir()
+    (directory / "secret.txt").write_text("secret\n", encoding="utf-8")
+    try:
+        (repo / "link").symlink_to(directory, target_is_directory=True)
+    except OSError:
+        pytest.skip("this host cannot create symlinks")
+    return directory
+
+
+@pytest.mark.parametrize("layout", STANDALONE_LAYOUTS)
+def test_standalone_copy_investigates_a_valid_target(
+    layout: str, tmp_path: Path, repo: Path
+) -> None:
+    result = _run_script(_standalone_copy(tmp_path, layout), "helper.js", repo)
+
+    expect_equal(result.returncode, 0)
+    expect_equal(json.loads(result.stdout)["origin"]["message"], "init")
+
+
+@pytest.mark.parametrize("variable", PLUGIN_ROOT_VARS)
+@pytest.mark.parametrize("content", ["lib", "docs"])
+@pytest.mark.parametrize("layout", ["installed", "lib-absent"])
+def test_plugin_root_without_the_helper_does_not_crash(
+    variable: str, content: str, layout: str, tmp_path: Path, repo: Path
+) -> None:
+    script = SCRIPT if layout == "installed" else _standalone_copy(tmp_path, layout)
+    foreign = tmp_path / "foreign"
+    (foreign / content).mkdir(parents=True)
+
+    result = _run_script(script, "helper.js", repo, **{variable: str(foreign)})
+
+    expect_equal((result.returncode, result.stderr), (0, ""))
+
+
+@pytest.mark.parametrize("variable", PLUGIN_ROOT_VARS)
+def test_standalone_copy_uses_the_helper_from_the_plugin_root(
+    variable: str, tmp_path: Path, repo: Path
+) -> None:
+    script = _standalone_copy(tmp_path, "lib-absent")
+    root = _plugin_root_with_stub_guard(tmp_path)
+
+    result = _run_script(script, "helper.js", repo, **{variable: str(root)})
+
+    expect_equal((result.returncode, result.stderr), (1, "Error: stub guard\n"))
+
+
+@pytest.mark.parametrize("variable", PLUGIN_ROOT_VARS)
+def test_foreign_plugin_root_cannot_replace_the_installed_helper(
+    variable: str, tmp_path: Path, repo: Path
+) -> None:
+    root = _plugin_root_with_stub_guard(tmp_path)
+
+    result = _run_script(SCRIPT, "helper.js", repo, **{variable: str(root)})
+
+    expect_equal((result.returncode, result.stderr), (0, ""))
+
+
+def test_script_at_the_filesystem_root_does_not_crash(repo: Path) -> None:
+    code = (
+        "import sys; from pathlib import Path; path = sys.argv[1]; "
+        "source = Path(path).read_text(encoding='utf-8'); "
+        "sys.argv = ['investigate.py', '--target', 'helper.js', '--change', 'x']; "
+        "scope = {'__name__': 'shallow', '__file__': str(Path(Path.cwd().anchor, 'i.py'))}; "
+        "sys.modules['shallow'] = type(sys)('shallow'); "
+        "exec(compile(source, path, 'exec'), scope); sys.exit(scope['main']())"
+    )
+    env = {key: value for key, value in os.environ.items() if key not in PLUGIN_ROOT_VARS}
+
+    result = run([sys.executable, "-c", code, SCRIPT], env, cwd=repo)
+
+    expect_equal((result.returncode, result.stderr), (0, ""))
+
+
+@pytest.mark.usefixtures("outside")
+@pytest.mark.parametrize("layout", ["installed", *STANDALONE_LAYOUTS])
+@pytest.mark.parametrize("target", ["../secret.txt", "sub/../../secret.txt", "link/secret.txt"])
+def test_traversal_target_exits_1_without_a_report(
+    layout: str, target: str, tmp_path: Path, repo: Path
+) -> None:
+    script = SCRIPT if layout == "installed" else _standalone_copy(tmp_path, layout)
+
+    result = _run_script(script, target, repo)
+
+    expect_equal((result.returncode, result.stdout), (1, ""))
+    prefix = "Error: Path traversal attempt detected in target:"
+    expect(result.stderr.startswith(prefix), result.stderr)
+
+
+@pytest.mark.parametrize(
+    "target",
+    ["helper.js", "missing.js", "a..b.js", "../x", "/etc/../x", "link/secret.txt", "OUTSIDE"],
+)
+def test_standalone_guard_matches_the_shared_helper(
+    target: str, tmp_path: Path, repo: Path, outside: Path
+) -> None:
+    if target == "OUTSIDE":
+        target = str(outside / "secret.txt")
+    installed = _run_script(SCRIPT, target, repo)
+    standalone = _run_script(_standalone_copy(tmp_path, "lib-absent"), target, repo)
+
+    expect_equal(
+        (standalone.returncode, standalone.stdout, standalone.stderr),
+        (installed.returncode, installed.stdout, installed.stderr),
+    )
+
+
+@pytest.mark.parametrize(
+    "extension",
+    [
+        "js",
+        "jsx",
+        "ts",
+        "tsx",
+        "sh",
+        "mjs",
+        "cjs",
+        "go",
+        "rs",
+        "java",
+        "cs",
+        "rb",
+        "md",
+        "py",
+        "ps1",
+        "yml",
+        "yaml",
+        "bash",
+        "psm1",
+        "c",
+        "cc",
+        "cpp",
+        "h",
+        "hpp",
+        "kt",
+        "php",
+        "swift",
+    ],
+)
+def test_dependents_include_source_files(extension: str, repo: Path) -> None:
+    consumer = f"consumer.{extension}"
+    (repo / consumer).write_text("uses helper\n", encoding="utf-8")
+    commit_all(repo, "add consumer")
+
+    expect_equal(_dependents("helper.js", repo), [consumer])
+
+
+@pytest.mark.parametrize("name", ["run-log.jsonl", "data.json", "unrelated.js"])
+def test_dependents_exclude_data_files_and_non_references(name: str, repo: Path) -> None:
+    text = "nothing here\n" if name == "unrelated.js" else '{"note": "helper"}\n'
+    (repo / name).write_text(text, encoding="utf-8")
+    commit_all(repo, "add file")
+
+    expect_equal(_dependents("helper.js", repo), [])
+
+
+@pytest.mark.parametrize("prefix", ["", "./", "ABSOLUTE"])
+def test_dependents_never_list_the_target_itself(prefix: str, repo: Path) -> None:
+    target = str(repo / "helper.js") if prefix == "ABSOLUTE" else f"{prefix}helper.js"
+
+    expect_equal(_dependents(target, repo), [])
