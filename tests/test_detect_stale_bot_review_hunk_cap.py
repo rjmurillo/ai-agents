@@ -243,6 +243,18 @@ def test_incomplete_thread_count_does_not_end_a_mixed_review():
     verify_equal([f["path"] for f in out["bots"][0]["capped_findings"]], ["a.md"])
 
 
+def test_unknown_head_does_not_count_as_a_push():
+    out = _run(_rounds(3), _MIXED, head_sha="", review_thread_unresolved_count=1)
+    verify_equal(out["verdict"], "NOT_READY")
+    verify("head SHA is unknown" in out["reasons"])
+
+
+def test_unknown_head_is_named_in_a_capped_handoff():
+    out = _run(_rounds(3), _comments(1, 2, 3), head_sha="")
+    verify_equal(out["verdict"], "HUNK_ROUND_CAP")
+    verify("Still open before a merge: head SHA is unknown." in out["handoff"])
+
+
 def test_handoff_lists_only_the_capped_finding():
     out = _run(_rounds(3), _MIXED)
     verify("discussion_r30" in out["handoff"])
@@ -261,7 +273,7 @@ def test_handoff_names_other_blocking_reviews():
     out = _run([*_rounds(3), human, stale], _comments(1, 2, 3))
     verify_equal(out["verdict"], "HUNK_ROUND_CAP")
     verify("human CHANGES_REQUESTED review also stands (alice)" in out["handoff"])
-    verify("cursor[bot] review 8" in out["handoff"])
+    verify("cursor[bot] review 8. Run detect_stale_bot_review.py again" in out["handoff"])
     verify("--review-id 8" not in out["handoff"])
 
 

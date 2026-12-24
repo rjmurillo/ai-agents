@@ -812,8 +812,8 @@ this skill never dismisses a review.
 A bot can also answer each fix push with a fresh review on the same hunk. PR #7695
 took 14 such rounds. That loop ends at round 3 on one hunk: no more edits there.
 
-Run the detector before you edit for a bot `CHANGES_REQUESTED` review on the
-current head, on a `BLOCKED` PR with no failure and no unresolved thread, and
+Run the detector before you edit for any active bot `CHANGES_REQUESTED` review,
+on the current head or older, on a `BLOCKED` PR with no failure and no unresolved thread, and
 again after a bot re-review:
 
 ```bash
@@ -827,7 +827,7 @@ posts nothing, and exits 0 with `Data.verdict`. A nonzero exit is an unknown: ne
 |----------------|---------|--------|
 | `NO_BOT_CHANGES_REQUESTED` | No bot holds an active `CHANGES_REQUESTED` review | The block is another outside gate: stop |
 | `NOT_READY` | A bot holds one that is not at the hunk cap, but `Data.reasons` lists open work (thread, a required check not passing (or any check, when the repo marks none required), `BEHIND`, `DIRTY`, an `UNKNOWN` or missing merge state, an incomplete thread count, an unknown CI state, or an unknown head SHA) | Finish open work, but never edit for a `Data.bots[].capped_findings` entry: reply without an edit and resolve it. An unknown merge state, an incomplete count, an unknown CI state, or an unknown head SHA is an unknown: re-run the detector, do not fix anything. Then run the detector again |
-| `HUNK_ROUND_CAP` | The review has a finding on a hunk where that bot requested changes in 3 or more rounds, and nothing else in it needs an edit: every finding is capped, or every thread is resolved, or head moved past it | Terminal for this review. Edit nothing for it and request no re-review. Reply `[WONTFIX]` to each `Data.bots[].capped_findings` entry with its round number and whether the finding is valid, then resolve that bot thread. Skip an entry that already has the reply. Finish the other open work in `Data.reasons`, such as another reviewer's thread or a red check, and run the detector again. Give `Data.handoff` to the human verbatim, once per review id, and stop |
+| `HUNK_ROUND_CAP` | The review has a finding on a hunk where that bot requested changes in 3 or more rounds, and every other finding is capped too, or every thread is resolved, or head moved past it | Terminal for the capped findings. Edit nothing for them and request no re-review. Reply `[WONTFIX]` to each `Data.bots[].capped_findings` entry with its round number and whether the finding is valid, then resolve that bot thread. Skip an entry that already has the reply. Finish the other open work in `Data.reasons`, such as an uncapped finding with an open thread, another reviewer's thread, or a red check, and run the detector again. Give `Data.handoff` to the human verbatim, once per review id, and stop |
 | `FRESH_CHANGES_REQUESTED` | The review is on the current head | Address its findings through the thread lifecycle, except the ones in `Data.bots[].capped_findings`: reply to those without an edit and resolve them |
 | `REQUEST_REREVIEW` | Stale review, PR ready, no bot review at head yet | For each `Data.bots[]` entry whose `action` is `REQUEST_REREVIEW`, post its `rereview_trigger` as a PR comment once per head SHA. First read the PR comments: if that trigger was already posted since the last push, wait instead. Then run the detector again. `Data.handoff` stays null on this verdict even when another bot is handoff-ready; the next run produces it |
 | `DISMISSAL_HANDOFF` | Stale review, PR ready, and the bot already reviewed head (or has no known trigger) | Give `Data.handoff` to the human verbatim and stop |

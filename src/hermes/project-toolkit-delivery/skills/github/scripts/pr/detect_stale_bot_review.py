@@ -22,12 +22,12 @@ Verdicts in ``Data.verdict``:
                               ``capped_findings``: reply to those without an edit.
     HUNK_ROUND_CAP            A bot review has a finding on a hunk where that bot
                               has requested changes MAX_HUNK_ROUNDS times or more,
-                              and no other finding of it needs an edit: each one
-                              is capped, or every thread is resolved, or head
-                              moved past the review. Terminal for that review:
-                              reply without an edit. Finish the other open work in
-                              ``Data.reasons``, then hand ``Data.handoff`` to a
-                              human.
+                              and each other finding is capped too, or every
+                              thread is resolved, or head moved past the review.
+                              Terminal for the capped findings: reply without an
+                              edit. Finish the other open work in
+                              ``Data.reasons``, an open thread on another hunk
+                              included, then hand ``Data.handoff`` to a human.
     REQUEST_REREVIEW          Stale review, PR ready, no re-review at head yet.
                               Request one fresh bot review, then run this again.
     DISMISSAL_HANDOFF         Stale review, PR ready, and the bot already
@@ -271,7 +271,8 @@ def _bot_entry(
     findings = finding_rounds(review["id"], _prior_round_ids(reviews, review), comments)
     capped = [f for f in findings if f["rounds"] >= MAX_HUNK_ROUNDS]
     at_head = review.get("commit_id") == head_sha
-    if capped and (not at_head or _threads_resolved(pr) or len(capped) == len(findings)):
+    head_moved = bool(head_sha) and not at_head
+    if capped and (head_moved or _threads_resolved(pr) or len(capped) == len(findings)):
         action = "HUNK_ROUND_CAP"
     elif at_head:
         action = "FRESH_CHANGES_REQUESTED"
@@ -374,7 +375,10 @@ def build_cap_handoff(data: _Json) -> str:
     lines = [opening, advice]
     lines += [_finding_line(b, f) for b in capped for f in b["capped_findings"]]
     if others:
-        lines.append(f"An older bot review also blocks the merge: {', '.join(others)}.")
+        lines.append(
+            f"An older bot review also blocks the merge: {', '.join(others)}. "
+            "Run detect_stale_bot_review.py again after the dismissal to clear it."
+        )
     if data["reasons"]:
         lines.append(f"Still open before a merge: {'; '.join(data['reasons'])}.")
     lines.append(
@@ -424,6 +428,8 @@ def classify(
         return data
     data["bots"] = [_bot_entry(r, reviews, head_sha, comments or [], pr) for r in blockers]
     reasons = _readiness_reasons(pr, ci_state)
+    if not head_sha:
+        reasons.append("head SHA is unknown")
     if _aggregate(data["bots"]) == "HUNK_ROUND_CAP":
         # Ahead of the readiness check: the capped finding is itself an open
         # thread, so NOT_READY would send the agent back to edit the hunk.
@@ -431,8 +437,6 @@ def classify(
         data["reasons"] = reasons
         data["handoff"] = build_cap_handoff(data)
         return data
-    if not head_sha:
-        reasons.append("head SHA is unknown")
     if reasons:
         data["verdict"] = "NOT_READY"
         data["reasons"] = reasons
