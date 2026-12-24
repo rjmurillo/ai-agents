@@ -741,7 +741,7 @@ attribution costs a full investigation.
 #          CANCELLED_ON_MAIN: main has only cancelled or stale runs; rerun with
 #          `rerun_failed_jobs.py --run-id [EvidenceRunId] --job-id [JobId]`.
 #          JobId is the number after /job/ in Data.EvidenceUrl; if the URL has
-#          none, `get_pr_check_logs.py --run-id [EvidenceRunId]` reports it.
+#          none, follow Data.Guidance to look it up.
 #          Without --job-id the rerun script skips a cancelled run.
 #          UNKNOWN: probe failure is not absence.
 ```
