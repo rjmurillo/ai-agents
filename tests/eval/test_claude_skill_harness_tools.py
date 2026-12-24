@@ -43,7 +43,7 @@ def _plant_link(link: Path, target: Path) -> None:
     """Create a link, or skip where links need a privilege."""
     try:
         link.symlink_to(target)
-    except OSError:
+    except (OSError, NotImplementedError):
         pytest.skip("symlinks need a privilege this platform lacks")
 
 
