@@ -120,6 +120,12 @@ def _in_window(record: JsonObject, start: str, end: str) -> bool:
     return isinstance(stamp, str) and start <= stamp < end
 
 
+def _own_in_window(record: JsonObject, start: str, end: str) -> bool:
+    # A resumed session's file repeats the history it continues. Each repeated record
+    # names its source in ``forkedFrom``; the source session's own file holds the original.
+    return "forkedFrom" not in record and _in_window(record, start, end)
+
+
 def _assistant_message(record: JsonObject) -> JsonObject:
     message = record.get("message")
     return message if record.get("type") == "assistant" and isinstance(message, dict) else {}
@@ -219,40 +225,6 @@ def _failures(records: list[JsonObject]) -> Iterator[tuple[str, FailureEvent]]:
             yield key, event
 
 
-def _last_stamp(path: Path) -> str:
-    stamps = (r.get("timestamp") for r in iter_records(path))
-    return max((s for s in stamps if isinstance(s, str)), default="")
-
-
-def _drop_repeated_results(records: list[JsonObject], seen: set[str]) -> list[JsonObject]:
-    """The records without the tool results an earlier file already showed.
-
-    A resumed session starts a new file that repeats the history it continues.
-    The ``tool_use_id`` is the only id a repeat keeps: record uuids change.
-    Every result id in ``records`` is added to ``seen``.
-
-    Returns:
-        The records in order. One that repeats a result loses only that block.
-    """
-    kept: list[JsonObject] = []
-    found: set[str] = set()
-    for record in records:
-        message = record.get("message")
-        if record.get("type") != "user" or not isinstance(message, dict):
-            kept.append(record)
-            continue
-        content = message.get("content")
-        if not isinstance(content, list):
-            kept.append(record)
-            continue
-        ids = [b.get("tool_use_id") if isinstance(b, dict) else None for b in content]
-        found.update(i for i in ids if isinstance(i, str))
-        blocks = [b for b, i in zip(content, ids, strict=True) if i not in seen]
-        kept.append({**record, "message": {**message, "content": blocks}})
-    seen |= found
-    return kept
-
-
 def _add_session(
     clusters: dict[str, _Cluster],
     path: Path,
@@ -326,27 +298,28 @@ def tool_failure_findings(
     result inside the window. Every assistant record in the file feeds the pairing;
     only results inside the window can emit a failure.
 
-    A failed call counts once, for the session that made it. Files are read in
-    the order their last records were written, so an original comes before the
-    resumed sessions that repeat it.
+    A failed call counts once, for the session that made it: a record a resumed
+    session copied from an earlier one emits no failure and makes no run. When the
+    earlier session's file is gone, its failures are not counted.
 
     A finding's run rate is the sessions that made the failing call over the
-    sessions that had records in the window.
+    sessions that had records of their own in the window.
 
     Returns:
         The findings, most costly first, and the number of sessions that had
-        records in the window.
+        records of their own in the window.
     """
     clusters: dict[str, _Cluster] = {}
     sessions_read = 0
-    seen: set[str] = set()
-    for path in sorted(files, key=lambda f: (_last_stamp(f), f)):
-        everything = _drop_repeated_results(list(iter_records(path)), seen)
-        records = [r for r in everything if _in_window(r, start, end)]
+    for path in files:
+        everything = list(iter_records(path))
+        records = [r for r in everything if _own_in_window(r, start, end)]
         if records:
             sessions_read += 1
             paired = [
-                r for r in everything if r.get("type") == "assistant" or _in_window(r, start, end)
+                r
+                for r in everything
+                if r.get("type") == "assistant" or _own_in_window(r, start, end)
             ]
             _add_session(clusters, path, records, paired)
     findings = [
