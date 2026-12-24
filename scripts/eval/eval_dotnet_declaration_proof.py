@@ -15,33 +15,27 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+import resource
 import sys
 import tempfile
+import time
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TypeAlias
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from _dotnet_proof_arms import (
-    REPO_ROOT,
-    TRIAL,
-    CorpusError,
-    Findings,
-    ProofArm,
-    ScannerArm,
-    ToolError,
-    all_fences,
-    doc_accuracy,
-    edit_fence,
-    fence_key,
-    read_blob,
-)
+from dotnet_proof import arms
+from dotnet_proof.arms import CorpusError, Findings, ProofArm, Record, ScannerArm, ToolError
 
+MIN_CAUGHT = 0.90
+MIN_PRESERVED = 0.97
 MAX_WALL_SECONDS = 10.0
 MAX_RSS_KIB = 331_036
 INVENTED = "invented-dotnet"
+MEASURES = ("caught", "preserved", "reported")
 # Unrepaired examples leave out their using lines. The payoff check supplies them, so a real
 # name is not mistaken for an invented one.
 PAYOFF_IMPORTS = (
@@ -63,189 +57,342 @@ PAYOFF_IMPORTS = (
     "System.Threading.Tasks",
 )
 
+Json: TypeAlias = "dict[str, Json] | list[Json] | str | float | bool | None"
 Judge = Callable[[dict[str, str]], Findings]
 
 
-def dump_rows(value: object, indent: str = "") -> str:
-    """Render JSON with each innermost record on one line, so a diff shows one record."""
-    if not isinstance(value, (dict, list)):
-        return json.dumps(value)
-    children = value.values() if isinstance(value, dict) else value
+def dump_rows(value: Json, indent: str = "") -> str:
+    """Render JSON with each innermost record on one line, so a diff shows one record.
+
+    Returns:
+        The JSON text.
+    """
+    inner = indent + "  "
+    match value:
+        case dict():
+            children, (opening, closing) = list(value.values()), "{}"
+            labels = [f"{json.dumps(key)}: " for key in value]
+        case list():
+            children, (opening, closing) = value, "[]"
+            labels = [""] * len(value)
+        case _:
+            return json.dumps(value)
     if not any(isinstance(child, (dict, list)) for child in children):
         return json.dumps(value)
-    inner = indent + "  "
-    if isinstance(value, dict):
-        rows = [f"{json.dumps(key)}: {dump_rows(child, inner)}" for key, child in value.items()]
-        opening, closing = "{", "}"
-    else:
-        rows, opening, closing = [dump_rows(child, inner) for child in value], "[", "]"
-    body = ",\n".join(inner + row for row in rows)
-    return f"{opening}\n{body}\n{indent}{closing}"
+    rows = ",\n".join(
+        f"{inner}{label}{dump_rows(child, inner)}"
+        for label, child in zip(labels, children, strict=True)
+    )
+    return f"{opening}\n{rows}\n{indent}{closing}"
 
 
-def score_cases(
-    judge: Judge, corpus: dict[str, str], cases: dict[str, Any]
-) -> list[dict[str, Any]]:
-    """Judge every case in one batch. Each edited case gets its own copy of the document."""
-    docs = dict(corpus)
-    for case in [*cases["pairs"], *cases["drift"]]:
-        text = edit_fence(corpus[case["doc"]], case["fence"], case["find"], case["replace"])
-        docs[f"{case['id']}/{case['doc']}"] = text
-    found = judge(docs)
+def score_cases(judge: Judge, corpus: dict[str, str], cases: Record) -> list[Record]:
+    """Judge every case in one batch. Each edited case gets its own copy of the document.
 
-    def names(case: dict[str, Any], *, edited: bool) -> set[str]:
-        doc = f"{case['id']}/{case['doc']}" if edited else case["doc"]
-        named: set[str] = found.get(fence_key(doc, case["fence"]), set())
+    Returns:
+        One row per case with its outcome.
+    """
+    edited = {
+        f"{case['id']}/{case['doc']}": arms.edit_fence(corpus[case["doc"]], case)
+        for case in [*cases["pairs"], *cases["drift"]]
+    }
+    found = judge({**corpus, **edited})
+
+    def names(case: Record, *, changed: bool) -> set[str]:
+        doc = f"{case['id']}/{case['doc']}" if changed else case["doc"]
+        named: set[str] = found.get(arms.fence_key(doc, case["fence"]), set())
         return named
 
     rows = []
     for case in cases["pairs"]:
-        caught = case["invented"] in names(case, edited=True)
-        preserved = case["valid"] not in names(case, edited=False)
+        caught = case["invented"] in names(case, changed=True)
+        preserved = case["valid"] not in names(case, changed=False)
         rows.append({**_label(case, "pairs"), "caught": caught, "preserved": preserved})
-    for group, edited in (("drift", True), ("packages", False)):
+    for group, changed in (("drift", True), ("packages", False)):
         for case in cases[group]:
-            reported = case["name"] in names(case, edited=edited)
+            reported = case["name"] in names(case, changed=changed)
             rows.append({**_label(case, group), "reported": reported})
     return rows
 
 
-def _label(case: dict[str, Any], group: str) -> dict[str, Any]:
+def _label(case: Record, group: str) -> Record:
     return {"id": case["id"], "group": group, "split": case["split"]}
 
 
-def tally(rows: list[dict[str, Any]], split: str) -> dict[str, list[int]]:
-    """Return [correct, total] for each measure in one split."""
+def tally(rows: list[Record], split: str) -> dict[str, list[int]]:
+    """Add up one split.
+
+    Returns:
+        The correct and total counts for each measure.
+    """
     counts: dict[str, list[int]] = {}
     for row in rows:
         if row["split"] != split:
             continue
-        for measure in ("caught", "preserved", "reported"):
-            if measure in row:
-                name = row["group"] if measure == "reported" else measure
-                entry = counts.setdefault(name, [0, 0])
-                entry[0] += row[measure]
-                entry[1] += 1
+        for measure in row.keys() & set(MEASURES):
+            name = row["group"] if measure == "reported" else measure
+            entry = counts.setdefault(name, [0, 0])
+            entry[0] += row[measure]
+            entry[1] += 1
     counts["correct"] = [sum(c[i] for c in counts.values()) for i in (0, 1)]
-    return counts
+    return dict(sorted(counts.items()))
 
 
 def count(found: Findings) -> int:
+    """Count each name once per fence, the unit that T4 bounds.
+
+    Returns:
+        The number of findings.
+    """
     return sum(len(names) for names in found.values())
 
 
-def count_kinds(names: dict[str, list[dict[str, Any]]]) -> dict[str, int]:
-    return dict(Counter(row["kind"] for rows in names.values() for row in rows))
+def count_occurrences(found: Findings, docs: dict[str, str]) -> int:
+    """Count every whole-word use of each finding in its own fence.
+
+    Returns:
+        The number of uses.
+    """
+    fences = arms.all_fences(docs)
+    return sum(
+        len(re.findall(rf"\b{re.escape(name)}\b", fences[key]))
+        for key, names in found.items()
+        for name in names
+    )
 
 
-def load_docs(rows: list[dict[str, Any]]) -> dict[str, str]:
-    return {row["path"]: read_blob(row["blob"]) for row in rows}
+def count_kinds(names: arms.BoundNames) -> dict[str, int]:
+    """Group the adapter's records by kind.
+
+    Returns:
+        The number of names of each kind.
+    """
+    return dict(sorted(Counter(row["kind"] for rows in names.values() for row in rows).items()))
 
 
-def audit_markers(docs: dict[str, str], scanner: ScannerArm, proof: Findings) -> dict[str, Any]:
-    """Show what each marked document would report if its marker went away."""
+def count_causes(found: Findings, labels: dict[str, str]) -> Counter[str]:
+    """Group leftover names by their recorded cause.
+
+    Returns:
+        The number of names with each cause.
+
+    Raises:
+        CorpusError: A name has no recorded cause.
+    """
+    names = [name for leftover in found.values() for name in leftover]
+    unknown = sorted(set(names) - labels.keys())
+    if unknown:
+        message = f"no recorded cause for {unknown}"
+        raise CorpusError(message)
+    return Counter(labels[name].split(":")[0] for name in names)
+
+
+def count_payoff(found: Findings, labels: dict[str, str]) -> Record:
+    """Count what the proof found in documents nobody seeded.
+
+    Returns:
+        The causes of the leftover names, and how many are invented .NET names.
+    """
+    causes = count_causes(found, labels)
+    return {"causes": dict(sorted(causes.items())), "invented": causes[INVENTED]}
+
+
+def audit_markers(
+    docs: dict[str, str], scanner: ScannerArm, names: arms.BoundNames, labels: dict[str, str]
+) -> Record:
+    """Show what each marked document would report if its marker went away.
+
+    Returns:
+        One row per marked document.
+    """
+    unresolved, markers = scanner.scan(docs)
     audit = {}
-    findings = scanner.scan(docs)
-    for doc, text in docs.items():
-        marker = next(
-            (name for _, name, _ in doc_accuracy._find_external_sdk_markers(text.splitlines())), ""
-        )
-        if not marker:
-            continue
-        languages = [claim["language"] for _, claim in findings if claim["file"] == doc]
-        other = sum(language != "csharp" for language in languages)
-        left = sum(len(names) for key, names in proof.items() if key.rsplit("#L", 1)[0] == doc)
+    for doc, sdk in markers.items():
+        only = {doc: docs[doc]}
+        left = ProofArm.judge(only, names)
+        causes = count_causes(left, labels)
+        languages = Counter(claim["language"] for claim, _ in unresolved if claim["file"] == doc)
+        other = languages.total() - languages["csharp"]
+        rows = [row for key in arms.all_fences(only) for row in names[key]]
         audit[doc] = {
-            "sdk": marker,
-            "scanner_csharp": len(languages) - other,
-            "proof_csharp": left,
+            "sdk": sdk,
+            "scanner_csharp": languages["csharp"],
+            "proof_csharp": count(left),
+            "package": causes["package"],
+            "example": causes["example"],
             "other_languages": other,
-            "retirable": left + other == 0,
+            "framework_names": sum(row["kind"] == "proven" for row in rows),
+            "retirable": count(left) + other == 0,
         }
     return audit
 
 
-def count_payoff(names: dict[str, set[str]], labels: dict[str, str]) -> dict[str, Any]:
-    """Group leftover names by their recorded cause. An unlabelled name is an error."""
-    causes: Counter[str] = Counter()
-    for leftover in names.values():
-        for name in leftover:
-            if name not in labels:
-                raise CorpusError(f"no recorded cause for {name!r}")
-            causes[labels[name].split(":")[0]] += 1
-    return {"causes": dict(causes), "invented": causes[INVENTED]}
+def summarize_markers(audit: Record) -> dict[str, int]:
+    """Count the marked documents by what would keep the marker in place.
 
-
-def check_targets(report: dict[str, Any]) -> dict[str, bool]:
-    held = report["arms"]["proof"]["heldout"]
-
-    def rate(name: str) -> float:
-        return float(held[name][0]) / float(held[name][1])
-
-    left = {arm: report["arms"][arm]["canonical_findings"] for arm in ("proof", "unmarked")}
+    Returns:
+        The number of documents in each group.
+    """
+    rows = list(audit.values())
     return {
-        "T1_invented_caught": rate("caught") >= 0.90,
-        "T2_valid_preserved": rate("preserved") >= 0.97,
-        "T3_drift_and_packages": rate("drift") == 1.0 and rate("packages") == 1.0,
-        "T4_findings_left": left["proof"] * 2 <= left["unmarked"],
-        "T5_wall_seconds": report["proof_cost"]["wall_seconds"] <= MAX_WALL_SECONDS,
-        "T6_peak_rss": report["proof_cost"]["peak_rss_kib"] <= MAX_RSS_KIB,
-        "T7_invented_in_the_wild": sum(p["invented"] for p in report["payoff"].values()) >= 1,
+        "marked": len(rows),
+        "retirable": sum(row["retirable"] for row in rows),
+        "package_names_left": sum(row["package"] > 0 for row in rows),
+        "mix_framework_and_package": sum(
+            row["package"] > 0 and row["framework_names"] > 0 for row in rows
+        ),
+        "only_example_names_left": sum(
+            row["example"] > 0 and not row["package"] and not row["other_languages"] for row in rows
+        ),
+        "only_other_languages_left": sum(
+            row["other_languages"] > 0 and not row["proof_csharp"] for row in rows
+        ),
     }
 
 
-def evaluate(dotnet_root: Path, trial: Path) -> dict[str, Any]:
-    corpus = json.loads((trial / "corpus.json").read_text(encoding="utf-8"))
-    history = json.loads((trial / "history.json").read_text(encoding="utf-8"))
-    cases = json.loads((trial / "cases.json").read_text(encoding="utf-8"))
-    labels = json.loads((trial / "labels.json").read_text(encoding="utf-8"))
-    canonical = load_docs(corpus["canonical"])
-    generated = load_docs(corpus["generated"])
-    symbols = doc_accuracy.run_assessment(REPO_ROOT, [])["source_symbols"]
+def check_targets(report: Record) -> dict[str, bool]:
+    """Compare a report with the targets declared before the first proof run.
+
+    Returns:
+        Whether each target was met.
+    """
+    held = report["arms"]["proof"]["heldout"]
+    rates = {name: correct / total for name, (correct, total) in held.items() if total}
+    missed = [name for name in ("drift", "packages") if held[name][0] != held[name][1]]
+    left = {arm: report["arms"][arm]["canonical_findings"] for arm in ("proof", "unmarked")}
+    return {
+        "T1_invented_caught": rates["caught"] >= MIN_CAUGHT,
+        "T2_valid_preserved": rates["preserved"] >= MIN_PRESERVED,
+        "T3_drift_and_packages": not missed,
+        "T4_findings_left": left["proof"] * 2 <= left["unmarked"],
+        "T5_wall_seconds": report["proof_cost"]["wall_seconds"] <= MAX_WALL_SECONDS,
+        "T6_peak_rss": report["proof_cost"]["peak_rss_kib"] <= MAX_RSS_KIB,
+        "T7_invented_in_the_wild": any(p["invented"] for p in report["payoff"].values()),
+    }
+
+
+def measure_scanner(docs: dict[str, str]) -> tuple[dict[str, float], list[Record]]:
+    """Time one scan by the incumbent.
+
+    Call this before anything else in the process: the peak is the process high-water mark.
+
+    Returns:
+        The cost of the scan, and the symbol index it built.
+    """
+    started = time.monotonic()
+    symbols = arms.doc_accuracy.run_assessment(arms.REPO_ROOT, [])["source_symbols"]
+    indexed = time.monotonic()
+    ScannerArm(symbols, honor_markers=False).scan(docs)
+    ended = time.monotonic()
+    cost = {
+        "wall_seconds": round(ended - started, 2),
+        "index_seconds": round(indexed - started, 2),
+        "peak_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+    }
+    return cost, symbols
+
+
+def load_trial(trial: Path) -> tuple[Record, Record]:
+    """Read the frozen files and the documents they name.
+
+    Returns:
+        The parsed JSON files, and the text of each document set.
+    """
+    names = ("corpus", "history", "cases", "labels")
+    data = {n: json.loads((trial / f"{n}.json").read_text(encoding="utf-8")) for n in names}
+    sets = {
+        "canonical": data["corpus"]["canonical"],
+        "generated": data["corpus"]["generated"],
+        "before_repairs": data["history"]["canonical"],
+    }
+    docs = {
+        name: {row["path"]: arms.read_blob(row["blob"]) for row in rows}
+        for name, rows in sets.items()
+    }
+    return data, docs
+
+
+def score_arm(judge: Judge, docs: Record, cases: Record) -> Record:
+    """Run one arm over the cases and both document sets.
+
+    Returns:
+        The arm's scores and findings.
+    """
+    rows = score_cases(judge, docs["canonical"], cases)
+    copies = judge(docs["generated"])
+    left = judge(docs["canonical"])
+    return {
+        "dev": tally(rows, "dev"),
+        "heldout": tally(rows, "heldout"),
+        "canonical_findings": count(left),
+        "generated_findings": count(copies),
+        "canonical_occurrences": count_occurrences(left, docs["canonical"]),
+        "generated_occurrences": count_occurrences(copies, docs["generated"]),
+        "wrong": [row for row in rows if not all(row.get(m, True) for m in MEASURES)],
+        "findings": {key: sorted(names) for key, names in sorted(left.items())},
+    }
+
+
+def evaluate(dotnet_root: Path, trial: Path) -> Record:
+    """Run the whole trial.
+
+    Returns:
+        The report.
+    """
+    data, docs = load_trial(trial)
+    scanner_cost, symbols = measure_scanner(docs["canonical"])
+    labels = data["labels"]
+    unmarked = ScannerArm(symbols, honor_markers=False)
     with tempfile.TemporaryDirectory() as folder:
         proof = ProofArm(dotnet_root, Path(folder))
-        unmarked = ScannerArm(symbols, honor_markers=False)
-        arms: dict[str, Judge] = {
+        judges: dict[str, Judge] = {
             "shipped": ScannerArm(symbols, honor_markers=True),
             "unmarked": unmarked,
             "proof": proof,
         }
-        report: dict[str, Any] = {"corpus_commit": corpus["corpus_commit"], "arms": {}}
-        for name, judge in arms.items():
-            rows = score_cases(judge, canonical, cases)
-            copies = judge(generated)
-            left = judge(canonical)
-            report["arms"][name] = {
-                "dev": tally(rows, "dev"),
-                "heldout": tally(rows, "heldout"),
-                "canonical_findings": count(left),
-                "generated_findings": count(copies),
-                "wrong": [row for row in rows if not all(row.get(m, True) for m in MEASURES)],
-                "findings": {key: sorted(names) for key, names in sorted(left.items())},
-            }
-        # The last proof run was the canonical corpus, which is what T5 and T6 bound.
-        report["proof_cost"] = proof.cost
-        report["tool_sha256"] = proof.tool_digests
-        report["proof_kinds"] = count_kinds(proof.bind(all_fences(canonical)))
-        repaired = proof(canonical)
-        report["markers"] = audit_markers(canonical, unmarked, repaired)
-        old = load_docs(history["canonical"])
-        report["history_kinds"] = count_kinds(proof.bind(all_fences(old), PAYOFF_IMPORTS))
-        report["payoff"] = {
-            "canonical": count_payoff(repaired, labels),
-            "before_repairs": count_payoff(proof(old, PAYOFF_IMPORTS), labels),
-        }
-    report["targets"] = check_targets(report)
-    return report
+        scores = {name: score_arm(judge, docs, data["cases"]) for name, judge in judges.items()}
+        current = proof.bind(arms.all_fences(docs["canonical"]))
+        # T5 and T6 bound this run, one pass over the canonical corpus.
+        proof_cost = proof.cost
+        older = proof.bind(arms.all_fences(docs["before_repairs"]), PAYOFF_IMPORTS)
+    markers = audit_markers(docs["canonical"], unmarked, current, labels)
+    report = {
+        "corpus_commit": data["corpus"]["corpus_commit"],
+        "arms": scores,
+        "scanner_cost": scanner_cost,
+        "proof_cost": proof_cost,
+        "tool_sha256": proof.tool_digests,
+        "proof_kinds": count_kinds(current),
+        "history_kinds": count_kinds(older),
+        "markers": markers,
+        "marker_summary": summarize_markers(markers),
+        "payoff": {
+            name: count_payoff(ProofArm.judge(docs[name], names), labels)
+            for name, names in (("canonical", current), ("before_repairs", older))
+        },
+    }
+    return {**report, "targets": check_targets(report)}
 
 
-MEASURES = ("caught", "preserved", "reported")
+def print_summary(report: Record) -> None:
+    """Print every number the trial README quotes."""
+    for name, arm in report["arms"].items():
+        print(name, {key: value for key, value in arm.items() if key not in {"wrong", "findings"}})
+    for key in ("scanner_cost", "proof_cost", "proof_kinds", "history_kinds", "marker_summary"):
+        print(key, report[key])
+    print("payoff", report["payoff"])
+    print("targets", report["targets"])
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    """Run the trial from the command line.
+
+    Returns:
+        The exit code described in the module docstring.
+    """
+    parser = argparse.ArgumentParser(description="Score .NET declaration proof for ADR-124.")
     parser.add_argument("--dotnet-root", type=Path, default=Path.home() / ".dotnet")
-    parser.add_argument("--trial", type=Path, default=TRIAL)
+    parser.add_argument("--trial", type=Path, default=arms.TRIAL)
     parser.add_argument("--output", type=Path, help="Write the full JSON report here")
     args = parser.parse_args(argv)
     try:
@@ -258,13 +405,7 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     if args.output:
         args.output.write_text(dump_rows(report) + "\n", encoding="utf-8")
-    for name, arm in report["arms"].items():
-        print(name, *(f"{split}={arm[split]}" for split in ("dev", "heldout")))
-        print(f"  canonical={arm['canonical_findings']} generated={arm['generated_findings']}")
-    print(report["proof_cost"], report["proof_kinds"])
-    retirable = sum(row["retirable"] for row in report["markers"].values())
-    print(f"markers: {retirable} of {len(report['markers'])} retirable; payoff: {report['payoff']}")
-    print(report["targets"])
+    print_summary(report)
     return 0 if all(report["targets"].values()) else 1
 
 

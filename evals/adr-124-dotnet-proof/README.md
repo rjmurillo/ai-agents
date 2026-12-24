@@ -90,10 +90,22 @@ decision rule says not to ship a release bundle. The full report is
 | Correct decisions, dev | 18 of 43 | 25 of 43 | 43 of 43 |
 | Findings, canonical documents | 0 | 382 | 76 |
 | Findings, generated copies | 0 | 515 | 105 |
+| Occurrences, canonical documents | 0 | 597 | 114 |
+| Occurrences, generated copies | 0 | 770 | 120 |
 
-One proof run over the canonical corpus took 0.83 seconds and 118,576 KiB peak
-RSS on a 48-core Linux host. Building the adapter is not in that figure. The scanner took 9.3 seconds and
-297,488 KiB on the same 27 documents, 8.7 seconds of it to index the repository.
+A finding is one name in one fence, however often the fence uses it. T4 was
+declared on findings. An occurrence is one whole-word use of that name in its
+fence. T4 holds on both counts.
+
+| Cost, 27 canonical documents | `unmarked` | `proof` |
+| --- | ---: | ---: |
+| Wall time | 3.03 s | 0.76 s |
+| Peak RSS | 303,688 KiB | 118,968 KiB |
+
+The harness measured both on one 48-core Linux host. The scanner spent 2.69 of
+its seconds on the repository index. Building the adapter is not in the proof
+time. The `shipped` arm runs the same scan and then drops marked files, so it has
+no separate cost. An earlier one-off scanner run, on a busy host, took 9.3 seconds.
 
 ### Payoff (T7)
 
@@ -117,10 +129,27 @@ of its bundle, so the proposed bundle would have caught neither.
 
 ### Markers
 
-22 of the 27 canonical documents carry an `external-sdk` marker. Proof would
-clear 10 of them. The other 12 mix .NET names with package SDK names, example
-names, or findings in another language, so a marker would stay.
-The `markers` object in the report lists each one.
+22 of the 27 canonical documents carry an `external-sdk` marker.
+
+| What proof would leave | Documents |
+| --- | ---: |
+| Nothing, so the marker can go | 10 |
+| Package SDK names | 10 |
+| One name the example made up | 1 |
+| Findings in another language only | 1 |
+
+9 of the 10 documents with package names also hold .NET names that proof
+confirms, so those 9 mix framework and package SDKs. The tenth is the Aspire site
+guide. The `markers` object in the report lists each document.
+
+Four more marked source documents hold no C# fence at the corpus commit, so this
+trial did not measure them. Their markers name PyYAML, python-frontmatter,
+Stripe, and NextAuth. All four are package SDKs, which .NET proof cannot clear:
+
+- `.project-toolkit/analysis/claude-code-skill-frontmatter-2026.md`
+- `.project-toolkit/analysis/frontmatter-parser-build-vs-buy.md`
+- `src/claude/skills/code-qualities-assessment/references/calibration-examples.md`
+- `src/claude/skills/programming-advisor/references/integration-patterns.md`
 
 Drift stays visible under proof: all 6 drift cases are reported beside
 framework code. Under the shipped markers none is. At the corpus commit this

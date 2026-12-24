@@ -4,20 +4,22 @@
     "shipped": {
       "dev": {
         "caught": [0, 18],
-        "preserved": [18, 18],
+        "correct": [18, 43],
         "drift": [0, 3],
         "packages": [0, 4],
-        "correct": [18, 43]
+        "preserved": [18, 18]
       },
       "heldout": {
         "caught": [0, 18],
-        "preserved": [18, 18],
+        "correct": [18, 43],
         "drift": [0, 3],
         "packages": [0, 4],
-        "correct": [18, 43]
+        "preserved": [18, 18]
       },
       "canonical_findings": 0,
       "generated_findings": 0,
+      "canonical_occurrences": 0,
+      "generated_occurrences": 0,
       "wrong": [
         {"id": "pair-01", "group": "pairs", "split": "dev", "caught": false, "preserved": true},
         {"id": "pair-02", "group": "pairs", "split": "heldout", "caught": false, "preserved": true},
@@ -75,20 +77,22 @@
     "unmarked": {
       "dev": {
         "caught": [10, 18],
-        "preserved": [8, 18],
+        "correct": [25, 43],
         "drift": [3, 3],
         "packages": [4, 4],
-        "correct": [25, 43]
+        "preserved": [8, 18]
       },
       "heldout": {
         "caught": [12, 18],
-        "preserved": [5, 18],
+        "correct": [24, 43],
         "drift": [3, 3],
         "packages": [4, 4],
-        "correct": [24, 43]
+        "preserved": [5, 18]
       },
       "canonical_findings": 382,
       "generated_findings": 515,
+      "canonical_occurrences": 597,
+      "generated_occurrences": 770,
       "wrong": [
         {"id": "pair-01", "group": "pairs", "split": "dev", "caught": true, "preserved": false},
         {"id": "pair-02", "group": "pairs", "split": "heldout", "caught": true, "preserved": false},
@@ -190,20 +194,22 @@
     "proof": {
       "dev": {
         "caught": [18, 18],
-        "preserved": [18, 18],
+        "correct": [43, 43],
         "drift": [3, 3],
         "packages": [4, 4],
-        "correct": [43, 43]
+        "preserved": [18, 18]
       },
       "heldout": {
         "caught": [18, 18],
-        "preserved": [18, 18],
+        "correct": [43, 43],
         "drift": [3, 3],
         "packages": [4, 4],
-        "correct": [43, 43]
+        "preserved": [18, 18]
       },
       "canonical_findings": 76,
       "generated_findings": 105,
+      "canonical_occurrences": 114,
+      "generated_occurrences": 120,
       "wrong": [],
       "findings": {
         ".agents/governance/DOTNET-BCL-STANDARDS.md#L333": ["Assert", "Fact", "Xunit"],
@@ -231,37 +237,39 @@
       }
     }
   },
-  "proof_cost": {"wall_seconds": 0.83, "peak_rss_kib": 118576},
+  "scanner_cost": {"wall_seconds": 3.03, "index_seconds": 2.69, "peak_rss_kib": 303688},
+  "proof_cost": {"wall_seconds": 0.76, "peak_rss_kib": 118968},
   "tool_sha256": {"csc.dll": "1c70425ebcac3cff69b46f93b2e46ce8f4367ab57559e9678fe8f54afe925b08", "Microsoft.CodeAnalysis.CSharp.dll": "a64522b3578106b2c426df3b4e80e03523a4b97dda4b05151be24a22ad88f308", "reference_pack": "c0f4a287be5289c2c5822fd0dde6e5461313bdaa2ba13e9c12b0b52f5c7c4f38"},
-  "proof_kinds": {"proven": 683, "local": 701, "unresolved": 96, "dependent": 122, "missing": 16},
+  "proof_kinds": {"dependent": 122, "local": 701, "missing": 16, "proven": 683, "unresolved": 96},
+  "history_kinds": {"dependent": 111, "local": 139, "proven": 141, "unresolved": 179},
   "markers": {
-    ".agents/governance/DOTNET-BCL-STANDARDS.md": {"sdk": "dotnet", "scanner_csharp": 82, "proof_csharp": 9, "other_languages": 0, "retirable": false},
-    ".project-toolkit/analysis/claude-pwsh-performance-strategic.md": {"sdk": "PowerShell-SDK", "scanner_csharp": 19, "proof_csharp": 6, "other_languages": 0, "retirable": false},
-    ".project-toolkit/security/code-quality-security.md": {"sdk": "ASP.NET-Core", "scanner_csharp": 29, "proof_csharp": 10, "other_languages": 0, "retirable": false},
-    ".project-toolkit/security/secret-detection-patterns.md": {"sdk": "Azure-Key-Vault", "scanner_csharp": 12, "proof_csharp": 4, "other_languages": 0, "retirable": false},
-    ".project-toolkit/security/security-best-practices.md": {"sdk": "dotnet", "scanner_csharp": 79, "proof_csharp": 16, "other_languages": 0, "retirable": false},
-    ".project-toolkit/security/security-testing.md": {"sdk": "xUnit", "scanner_csharp": 41, "proof_csharp": 10, "other_languages": 0, "retirable": false},
-    ".serena/memories/design/coupling-types-intentional-coupling.md": {"sdk": "dotnet", "scanner_csharp": 3, "proof_csharp": 0, "other_languages": 0, "retirable": true},
-    ".serena/memories/design/design-by-contract.md": {"sdk": "dotnet", "scanner_csharp": 1, "proof_csharp": 0, "other_languages": 0, "retirable": true},
-    ".serena/memories/knowledge/law-of-demeter.md": {"sdk": "dotnet", "scanner_csharp": 1, "proof_csharp": 0, "other_languages": 0, "retirable": true},
-    ".serena/memories/quality/performance-principles-detailed.md": {"sdk": "dotnet", "scanner_csharp": 12, "proof_csharp": 0, "other_languages": 0, "retirable": true},
-    "src/claude/skills/analyze/references/design-tell-dont-ask.md": {"sdk": "dotnet", "scanner_csharp": 5, "proof_csharp": 0, "other_languages": 0, "retirable": true},
-    "src/claude/skills/build/references/implementer-design-and-errors.md": {"sdk": "dotnet", "scanner_csharp": 2, "proof_csharp": 0, "other_languages": 0, "retirable": true},
-    "src/claude/skills/code-qualities-assessment/references/calibration-advanced-notes.md": {"sdk": "Stripe", "scanner_csharp": 0, "proof_csharp": 0, "other_languages": 2, "retirable": false},
-    "src/claude/skills/code-qualities-assessment/references/dotnet-performance-patterns.md": {"sdk": "dotnet", "scanner_csharp": 23, "proof_csharp": 0, "other_languages": 0, "retirable": true},
-    "src/claude/skills/observability/references/three-pillars-reference.md": {"sdk": "OpenTelemetry", "scanner_csharp": 12, "proof_csharp": 2, "other_languages": 0, "retirable": false},
-    "src/claude/skills/review/resources/design-dry-principle.md": {"sdk": "dotnet", "scanner_csharp": 6, "proof_csharp": 1, "other_languages": 0, "retirable": false},
-    "src/claude/skills/review/resources/design-programming-by-intention.md": {"sdk": "dotnet", "scanner_csharp": 5, "proof_csharp": 0, "other_languages": 0, "retirable": true},
-    "src/claude/skills/review/resources/design-separation-of-concerns.md": {"sdk": "dotnet", "scanner_csharp": 1, "proof_csharp": 0, "other_languages": 0, "retirable": true},
-    "src/claude/skills/security-scan/references/vulnerability-patterns.md": {"sdk": "dotnet", "scanner_csharp": 9, "proof_csharp": 0, "other_languages": 0, "retirable": true},
-    "src/claude/skills/technical-writing/references/site-profiles/aspire-dev/site-conventions.md": {"sdk": "Aspire", "scanner_csharp": 16, "proof_csharp": 4, "other_languages": 8, "retirable": false},
-    "src/claude/skills/threat-modeling/references/security-least-privilege.md": {"sdk": "Azure-Storage", "scanner_csharp": 9, "proof_csharp": 4, "other_languages": 0, "retirable": false},
-    "src/claude/skills/threat-modeling/references/security-owasp-top-10.md": {"sdk": "EF-Core", "scanner_csharp": 15, "proof_csharp": 10, "other_languages": 0, "retirable": false}
+    ".agents/governance/DOTNET-BCL-STANDARDS.md": {"sdk": "dotnet", "scanner_csharp": 82, "proof_csharp": 9, "package": 9, "example": 0, "other_languages": 0, "framework_names": 175, "retirable": false},
+    ".project-toolkit/analysis/claude-pwsh-performance-strategic.md": {"sdk": "PowerShell-SDK", "scanner_csharp": 19, "proof_csharp": 6, "package": 6, "example": 0, "other_languages": 0, "framework_names": 13, "retirable": false},
+    ".project-toolkit/security/code-quality-security.md": {"sdk": "ASP.NET-Core", "scanner_csharp": 29, "proof_csharp": 10, "package": 10, "example": 0, "other_languages": 0, "framework_names": 23, "retirable": false},
+    ".project-toolkit/security/secret-detection-patterns.md": {"sdk": "Azure-Key-Vault", "scanner_csharp": 12, "proof_csharp": 4, "package": 4, "example": 0, "other_languages": 0, "framework_names": 13, "retirable": false},
+    ".project-toolkit/security/security-best-practices.md": {"sdk": "dotnet", "scanner_csharp": 79, "proof_csharp": 16, "package": 16, "example": 0, "other_languages": 0, "framework_names": 88, "retirable": false},
+    ".project-toolkit/security/security-testing.md": {"sdk": "xUnit", "scanner_csharp": 41, "proof_csharp": 10, "package": 10, "example": 0, "other_languages": 0, "framework_names": 97, "retirable": false},
+    ".serena/memories/design/coupling-types-intentional-coupling.md": {"sdk": "dotnet", "scanner_csharp": 3, "proof_csharp": 0, "package": 0, "example": 0, "other_languages": 0, "framework_names": 8, "retirable": true},
+    ".serena/memories/design/design-by-contract.md": {"sdk": "dotnet", "scanner_csharp": 1, "proof_csharp": 0, "package": 0, "example": 0, "other_languages": 0, "framework_names": 6, "retirable": true},
+    ".serena/memories/knowledge/law-of-demeter.md": {"sdk": "dotnet", "scanner_csharp": 1, "proof_csharp": 0, "package": 0, "example": 0, "other_languages": 0, "framework_names": 5, "retirable": true},
+    ".serena/memories/quality/performance-principles-detailed.md": {"sdk": "dotnet", "scanner_csharp": 12, "proof_csharp": 0, "package": 0, "example": 0, "other_languages": 0, "framework_names": 16, "retirable": true},
+    "src/claude/skills/analyze/references/design-tell-dont-ask.md": {"sdk": "dotnet", "scanner_csharp": 5, "proof_csharp": 0, "package": 0, "example": 0, "other_languages": 0, "framework_names": 17, "retirable": true},
+    "src/claude/skills/build/references/implementer-design-and-errors.md": {"sdk": "dotnet", "scanner_csharp": 2, "proof_csharp": 0, "package": 0, "example": 0, "other_languages": 0, "framework_names": 38, "retirable": true},
+    "src/claude/skills/code-qualities-assessment/references/calibration-advanced-notes.md": {"sdk": "Stripe", "scanner_csharp": 0, "proof_csharp": 0, "package": 0, "example": 0, "other_languages": 2, "framework_names": 0, "retirable": false},
+    "src/claude/skills/code-qualities-assessment/references/dotnet-performance-patterns.md": {"sdk": "dotnet", "scanner_csharp": 23, "proof_csharp": 0, "package": 0, "example": 0, "other_languages": 0, "framework_names": 67, "retirable": true},
+    "src/claude/skills/observability/references/three-pillars-reference.md": {"sdk": "OpenTelemetry", "scanner_csharp": 12, "proof_csharp": 2, "package": 2, "example": 0, "other_languages": 0, "framework_names": 11, "retirable": false},
+    "src/claude/skills/review/resources/design-dry-principle.md": {"sdk": "dotnet", "scanner_csharp": 6, "proof_csharp": 1, "package": 0, "example": 1, "other_languages": 0, "framework_names": 11, "retirable": false},
+    "src/claude/skills/review/resources/design-programming-by-intention.md": {"sdk": "dotnet", "scanner_csharp": 5, "proof_csharp": 0, "package": 0, "example": 0, "other_languages": 0, "framework_names": 22, "retirable": true},
+    "src/claude/skills/review/resources/design-separation-of-concerns.md": {"sdk": "dotnet", "scanner_csharp": 1, "proof_csharp": 0, "package": 0, "example": 0, "other_languages": 0, "framework_names": 13, "retirable": true},
+    "src/claude/skills/security-scan/references/vulnerability-patterns.md": {"sdk": "dotnet", "scanner_csharp": 9, "proof_csharp": 0, "package": 0, "example": 0, "other_languages": 0, "framework_names": 40, "retirable": true},
+    "src/claude/skills/technical-writing/references/site-profiles/aspire-dev/site-conventions.md": {"sdk": "Aspire", "scanner_csharp": 16, "proof_csharp": 4, "package": 4, "example": 0, "other_languages": 8, "framework_names": 0, "retirable": false},
+    "src/claude/skills/threat-modeling/references/security-least-privilege.md": {"sdk": "Azure-Storage", "scanner_csharp": 9, "proof_csharp": 4, "package": 4, "example": 0, "other_languages": 0, "framework_names": 2, "retirable": false},
+    "src/claude/skills/threat-modeling/references/security-owasp-top-10.md": {"sdk": "EF-Core", "scanner_csharp": 15, "proof_csharp": 10, "package": 10, "example": 0, "other_languages": 0, "framework_names": 18, "retirable": false}
   },
-  "history_kinds": {"unresolved": 179, "proven": 141, "local": 139, "dependent": 111},
+  "marker_summary": {"marked": 22, "retirable": 10, "package_names_left": 10, "mix_framework_and_package": 9, "only_example_names_left": 1, "only_other_languages_left": 1},
   "payoff": {
     "canonical": {
-      "causes": {"package": 75, "example": 1},
+      "causes": {"example": 1, "package": 75},
       "invented": 0
     },
     "before_repairs": {

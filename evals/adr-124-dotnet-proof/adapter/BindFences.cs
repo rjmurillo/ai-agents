@@ -1,5 +1,5 @@
 // Binds each C# fence against one reference pack and reports what every name resolves to.
-// Usage: BindFences <reference-directory> [namespace-to-import ...] < fences.json > names.json
+// Usage: BindFences <reference-directory> <fences.json> [namespace-to-import ...] > names.json
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -11,8 +11,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 var references = Directory.GetFiles(args[0], "*.dll").Order(StringComparer.Ordinal)
     .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path)).ToArray();
-var fences = JsonSerializer.Deserialize<Dictionary<string, string>>(Console.In.ReadToEnd())!;
-var report = fences.ToDictionary(fence => fence.Key, fence => FenceBinder.Bind(fence.Value, args[1..], references));
+var fences = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(args[1]))!;
+var report = fences.ToDictionary(fence => fence.Key, fence => FenceBinder.Bind(fence.Value, args[2..], references));
 Console.Out.Write(JsonSerializer.Serialize(report));
 
 internal sealed record BoundName(string name, int line, string kind, string? symbol);
