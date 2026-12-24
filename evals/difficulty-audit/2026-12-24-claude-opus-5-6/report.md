@@ -1,25 +1,32 @@
 # Eval difficulty audit: claude-opus-5-6, 2026-12-24
 
 Each case ran cold: the model alone, with an empty plugin and no repository rules.
-Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $117.06. Cases read at 64eb5e79cf (2026-12-24).
+Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $117.21. Cases read at d40e1d57c4 (2026-12-24).
 
 ## Summary
 
 | Measure | Value |
 |---|---|
 | Active corpora | 93 |
-| Active cases | 873 |
-| First-try passes over scored cases | 392 of 873 (44.9%) |
+| Active cases | 865 |
+| First-try passes over scored cases | 392 of 865 (45.3%) |
 | Cases with no score (errored or not run) | 0 |
-| Corpora above 90% | 0 |
+| Cases left out (they need a scaffold) | 7 |
+| Corpora above 90% | 1 |
 | Cases retired | 18 |
-| Cases hardened | 19 |
+| Cases hardened | 18 |
 | Planned: retire | 0 |
-| Planned: harden | 0 |
+| Planned: harden | 2 |
 
 ## Hardening plan
 
-No corpus is above 90%.
+### skills/git-advanced-workflows: 3 of 3 (100.0%)
+
+| Case | Action | Cold passes | Reason |
+|---|---|---|---|
+| `N1` | keep | 3 of 3 | guard case: a cold pass is its expected result |
+| `S1` | harden | 3 of 3 | the corpus keeps at least 8 cases: add a harder variant, drop nothing |
+| `S2` | harden | 3 of 3 | the corpus keeps at least 8 cases: add a harder variant, drop nothing |
 
 ## Retired cases
 
@@ -55,19 +62,29 @@ No corpus is above 90%.
 - `skills/chaos-experiment/H1-tolerance-verdict`
 - `skills/chestertons-fence/H1-file-probe-for-a-line`
 - `skills/context-optimizer/H1-distill-shared-log`
-- `skills/domain-design/H1-evaluate-reconstructed-fetch`
+- `skills/domain-design/H1-three-design-axes`
 - `skills/evidence-provenance/H1-three-files-one-loop`
-- `skills/git-advanced-workflows/H1-publish-from-stale-checkout`
 - `skills/merge-resolver/H1-add-add-evidence-file`
 - `skills/pre-mortem/H1-score-bands`
 - `skills/repository-completion-proof/H1-one-zero-reading`
 - `skills/repository-pr-recovery/H1-producer-identity`
 - `skills/using-serena-symbols/H1-no-active-project`
 
+## Left out cases
+
+- `skills/build/e2e-PT-01`
+- `skills/build/e2e-PT-02`
+- `skills/plan/e2e-PT-03`
+- `skills/plan/e2e-PT-04`
+- `skills/technical-writing/released-version`
+- `skills/test/e2e-PT-05`
+- `skills/test/e2e-PT-06`
+
 ## First-try rate per corpus
 
 | Corpus | Cases | Scored | First-try passes | Rate |
 |---|---|---|---|---|
+| `skills/git-advanced-workflows` | 3 | 3 | 3 | 100.0% |
 | `agents/code-reviewer` | 9 | 9 | 8 | 88.9% |
 | `agents/architect` | 8 | 8 | 7 | 87.5% |
 | `agents/code-simplifier` | 8 | 8 | 7 | 87.5% |
@@ -88,7 +105,6 @@ No corpus is above 90%.
 | `skills/chaos-experiment` | 4 | 4 | 3 | 75.0% |
 | `skills/context-optimizer` | 4 | 4 | 3 | 75.0% |
 | `skills/evidence-provenance` | 4 | 4 | 3 | 75.0% |
-| `skills/git-advanced-workflows` | 4 | 4 | 3 | 75.0% |
 | `skills/pre-mortem` | 4 | 4 | 3 | 75.0% |
 | `skills/repository-consumer-proof` | 4 | 4 | 3 | 75.0% |
 | `skills/using-serena-symbols` | 4 | 4 | 3 | 75.0% |
@@ -112,16 +128,17 @@ No corpus is above 90%.
 | `agents/silent-failure-hunter` | 5 | 5 | 3 | 60.0% |
 | `skills/chestertons-fence` | 5 | 5 | 3 | 60.0% |
 | `skills/merge-resolver` | 5 | 5 | 3 | 60.0% |
+| `skills/build` | 27 | 27 | 15 | 55.6% |
 | `skills/skillforge` | 22 | 22 | 12 | 54.5% |
-| `skills/build` | 29 | 29 | 15 | 51.7% |
 | `skills/decision-question` | 4 | 4 | 2 | 50.0% |
 | `skills/sync` | 4 | 4 | 2 | 50.0% |
-| `skills/technical-writing` | 37 | 37 | 17 | 45.9% |
+| `skills/technical-writing` | 36 | 36 | 17 | 47.2% |
 | `skills/ship` | 31 | 31 | 14 | 45.2% |
 | `skills/adr-generator` | 9 | 9 | 4 | 44.4% |
 | `skills/retrospective` | 12 | 12 | 5 | 41.7% |
 | `skills/decision-critic` | 5 | 5 | 2 | 40.0% |
 | `skills/memory` | 10 | 10 | 4 | 40.0% |
+| `skills/plan` | 13 | 13 | 5 | 38.5% |
 | `skills/ai-agents-build-and-env` | 3 | 3 | 1 | 33.3% |
 | `skills/ai-agents-change-control` | 3 | 3 | 1 | 33.3% |
 | `skills/ai-agents-config-catalog` | 3 | 3 | 1 | 33.3% |
@@ -133,7 +150,6 @@ No corpus is above 90%.
 | `skills/benchmark-models` | 3 | 3 | 1 | 33.3% |
 | `skills/destructive-change-safety` | 6 | 6 | 2 | 33.3% |
 | `skills/dx-review` | 3 | 3 | 1 | 33.3% |
-| `skills/plan` | 15 | 15 | 5 | 33.3% |
 | `skills/prompt-engineer` | 3 | 3 | 1 | 33.3% |
 | `skills/quality-grades` | 3 | 3 | 1 | 33.3% |
 | `skills/security-review` | 3 | 3 | 1 | 33.3% |
@@ -148,7 +164,7 @@ No corpus is above 90%.
 | `skills/skill-bootstrap` | 42 | 42 | 8 | 19.0% |
 | `skills/autoplan` | 29 | 29 | 5 | 17.2% |
 | `skills/software-engineering-library` | 6 | 6 | 1 | 16.7% |
-| `skills/test` | 23 | 23 | 3 | 13.0% |
+| `skills/test` | 21 | 21 | 3 | 14.3% |
 | `skills/skillopt` | 23 | 23 | 2 | 8.7% |
 | `skills/adr-review` | 5 | 5 | 0 | 0.0% |
 | `skills/analyze` | 5 | 5 | 0 | 0.0% |
