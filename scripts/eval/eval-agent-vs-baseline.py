@@ -1396,10 +1396,12 @@ def _spend_ceiling_for(args: argparse.Namespace, model_id: str) -> plan_runner.S
     Returns:
         None when `--ceiling-usd` is absent, else the ceiling.
     """
-    if args.ceiling_usd is None:
-        return None
-    return plan_runner.SpendCeiling(
-        args.ceiling_usd, model_id, os.environ.get("EVAL_PROVIDER"), api_adapter.DEFAULT_MAX_TOKENS
+    provider = os.environ.get("EVAL_PROVIDER")
+    max_tokens = api_adapter.DEFAULT_MAX_TOKENS
+    return (
+        plan_runner.SpendCeiling(args.ceiling_usd, model_id, provider, max_tokens)
+        if args.ceiling_usd is not None
+        else None
     )
 
 
