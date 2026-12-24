@@ -29,8 +29,10 @@ script's header docstring and its exit statements.
 
 A resolved thread can cite a commit whose change a later commit reverted. Both
 `check_review_thread_resolution_shas.py` and `test_pr_merge_ready.py` compare the
-cited commit's change to the thread's file with the head. They are advisory: the
-result changes no exit code and no gate, and a passing completion gate does not show it.
+cited commit's change to the thread's file with the head. They read SHAs only from the
+newest comment of a thread, so a commit cited before a later reply is not checked or
+counted. They are advisory: the result changes no exit code and no gate, and a passing
+completion gate does not show it.
 
 - The checker gives such a reference the status `change-absent` and counts it in
   `change_absent_count`. `fix_evidence` is `present`, `absent`, `unknown`, or
@@ -40,8 +42,8 @@ result changes no exit code and no gate, and a passing completion gate does not 
 - `Unknown` and `fix_unknown_count` count references that could not be compared, and
   `UnknownReasons` counts them by reason. Reasons include a merge commit, a commit that
   did not change the thread's file, a binary file or one over 1 MiB, a fix that only
-  moved, repeated, or indented text already in the file, a git error, and the 30-second
-  budget. `test_pr_merge_ready.py` also counts a commit that is missing from the clone
+  moved, repeated, or indented text already in the file, a file missing from a partial
+  clone (nothing is fetched), a git error, and the 30-second budget. `test_pr_merge_ready.py` also counts a commit that is missing from the clone
   or not an ancestor of the head. The checker gives those two the status `invalid` or
   `unreachable`.
 - Read the thread again before you act on `change-absent`. A fix that was reworded

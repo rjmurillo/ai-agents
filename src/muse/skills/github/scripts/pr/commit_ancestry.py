@@ -9,29 +9,41 @@ from __future__ import annotations
 
 import re
 import subprocess
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 _GIT_TIMEOUT_SECONDS = 30
 _HEX_SHA = re.compile(r"[0-9a-fA-F]{4,40}")
 
 
 def run_git(
-    repo_path: str, *args: str, timeout: float = _GIT_TIMEOUT_SECONDS
+    repo_path: str,
+    *args: str,
+    timeout: float = _GIT_TIMEOUT_SECONDS,
+    env: Mapping[str, str] | None = None,
 ) -> tuple[int, str, str]:
-    """Run git; a timeout or a git that cannot start returns rc -1 and the reason."""
+    """Run git; a timeout or a git that cannot start returns rc -1 and the reason.
+
+    The output is decoded here, not by subprocess, whose text mode turns a carriage
+    return into a newline. ``surrogateescape`` keeps a file name that is not UTF-8
+    exact, so it still names the same file when it goes back to git.
+    """
     try:
         result = subprocess.run(
             ["git", "-C", repo_path, *args],
             capture_output=True,
-            encoding="utf-8",
-            errors="replace",
             check=False,
             timeout=timeout,
+            env=env,
         )
     except subprocess.TimeoutExpired:
         return -1, "", f"git {args[0]} timed out after {timeout:.0f}s"
     except OSError as exc:
         return -1, "", f"git could not run: {exc}"
-    return result.returncode, result.stdout, result.stderr
+    stdout = result.stdout.decode("utf-8", errors="surrogateescape")
+    return result.returncode, stdout, result.stderr.decode("utf-8", errors="replace")
 
 
 def git_error(stderr: str) -> str:

@@ -11,6 +11,7 @@ so it runs under bare python3, and it reads the local clone only.
 from __future__ import annotations
 
 import functools
+import os
 import re
 import time
 from collections import Counter
@@ -103,6 +104,7 @@ _BUDGET_SECONDS = 30
 _OUT_OF_TIME = "time-budget-spent"
 _MAX_FILE_BYTES = 1024 * 1024
 _FILES_PER_DIFF = 50
+_NOT_IN_CLONE = "blob-not-in-clone"
 
 _TOKEN_RE = re.compile(r"\w+|[^\w\s]")
 
@@ -135,8 +137,10 @@ class _CannotCompareError(Exception):
         super().__init__(detail)
 
 
+# In a partial clone, git would fetch each missing blob over the network, one by one.
 def _run(clone: _Clone, *args: str) -> str:
-    returncode, stdout, stderr = run_git(clone.path, *args, timeout=clone.seconds_left())
+    env = {**os.environ, "GIT_NO_LAZY_FETCH": "1"}
+    returncode, stdout, stderr = run_git(clone.path, *args, timeout=clone.seconds_left(), env=env)
     if returncode != 0:
         clone.seconds_left()  # A timeout means that the budget is spent.
         raise _CannotCompareError(git_error(stderr))
@@ -148,11 +152,11 @@ def _files_at(clone: _Clone, revision: str, *pathspecs: str) -> dict[str, Blob]:
     options = ("-r", "--full-tree", "--long", "-z")
     listing = _run(clone, "ls-tree", *options, revision, "--", *pathspecs)
     entries = (entry.partition("\t") for entry in listing.split("\0"))
-    return {
-        name: (meta.split()[-2], int(meta.split()[-1]))
-        for meta, _, name in entries
-        if " blob " in meta
-    }
+    blobs = {name: meta.split()[-2:] for meta, _, name in entries if " blob " in meta}
+    # Git prints BAD as the size of a blob that it does not have.
+    if any(size == "BAD" for _, size in blobs.values()):
+        raise _CannotCompareError(_NOT_IN_CLONE)
+    return {name: (blob_id, int(size)) for name, (blob_id, size) in blobs.items()}
 
 
 def _blob_at(clone: _Clone, revision: str, path: str) -> Blob:
@@ -208,8 +212,9 @@ def _added_text_by_file(diff: str) -> Iterator[str]:
 # tree and --text is fixed, because the head's .gitattributes can change what git skips.
 def _gained_elsewhere(clone: _Clone, sha: str, head_sha: str, path: str) -> Iterator[str]:
     options = ("--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--text", "-U0")
-    # Without deletions: a name can also match a directory that it replaced.
-    kept = "--diff-filter=d"
+    # Without deletions: a name can also match a directory that it replaced. The user's
+    # diff.relative setting must not leave out files above the current directory.
+    kept = ("--diff-filter=d", "--no-relative")
     before, after = _files_at(clone, sha), _files_at(clone, head_sha)
     names = [
         f":(top,literal){name}"
@@ -220,9 +225,10 @@ def _gained_elsewhere(clone: _Clone, sha: str, head_sha: str, path: str) -> Iter
     ]
     for start in range(0, len(names), _FILES_PER_DIFF):
         batch = names[start : start + _FILES_PER_DIFF]
-        yield from _added_text_by_file(
-            _run(clone, "diff", kept, *options, sha, head_sha, "--", *batch)
-        )
+        diff = _run(clone, "diff", *kept, *options, sha, head_sha, "--", *batch)
+        for text in _added_text_by_file(diff):
+            clone.seconds_left()  # The caller's search of a large file is slow too.
+            yield text
 
 
 # One file gained enough of the fix's new text, also when it was reworded there.
@@ -306,11 +312,11 @@ def presence_checker(head_sha: str, repo_path: str) -> Callable[..., Verdict]:
         ``check(sha, path)`` for a commit that is already an ancestor of the head. It
         judges each pair once, since many threads cite one commit on one path. It
         answers (verdict, detail). verdict is present, absent, or unknown. detail
-        for absent is one of file-back-to-before-fix, change-not-at-head,
+        for present is empty or moved-to-another-file. detail for absent is one of file-back-to-before-fix, change-not-at-head,
         thread-path-deleted, or removed-lines-returned. detail for unknown says why
         no comparison was made: no-thread-path, merge-commit, root-commit,
-        path-not-changed-by-commit, binary-file, file-too-large,
-        no-new-text-to-compare, time-budget-spent, or git-error: <git's first
+        path-not-changed-by-commit, binary-file, file-too-large, blob-not-in-clone
+        (a partial clone; nothing is fetched), no-new-text-to-compare, time-budget-spent, or git-error: <git's first
         stderr line>. An unknown is never evidence that the fix is gone.
     """
     clone = _open_clone(repo_path)
