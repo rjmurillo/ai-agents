@@ -77,7 +77,8 @@ warrants.
 ## Risk categories
 
 Additive: one change can match several categories, and every matched category
-contributes its axes.
+contributes its axes. A `sol-loop-run-logs` path is the one exception: it
+matches no other category.
 
 | Category | Matches | Canonical axes | Local axes |
 |----------|---------|----------------|------------|
@@ -91,6 +92,7 @@ contributes its axes.
 | `roadmap-or-spec-docs` | a whole `roadmap/`, `planning/`, or `specs/` path segment | `roadmap` | |
 | `docs-and-instructions` | `*.md` | | `doc-accuracy` |
 | `legal-notices` | a whole basename of `LICENSE`, `NOTICE`, `COPYING`, or `THIRD-PARTY-NOTICES`, bare or with a `.md` or `.txt` suffix, at any depth | | |
+| `sol-loop-run-logs` | a file directly under `metrics/sol-loop/` in the default artifact root, with the name the sol-loop skill writes: `<timestamp>-<branch>-r<round>-<status>.json`, or that name with a `-<n>` suffix | | |
 | `executable-code` | a source file in a supported language | `code-quality` | `code-qualities-assessment`, `taste-lints`, each only where its own scanner reads the file |
 | `toolkit-governance` | a file at least one golden-principle rule can fire on: `.sh` or `.bash` anywhere (GP-001), `SKILL.md` under `.claude/skills/` (GP-003), `.md` under `.claude/agents/` except `CLAUDE.md` (GP-004), or `.yml`/`.yaml` under `.github/workflows/` (GP-005, GP-006) | | `golden-principles` |
 
@@ -110,10 +112,23 @@ legal file adds nothing to their selection.
 A path like `LICENSE-extra.bin` or `licenses/MIT` matches no whole basename
 above and still fails closed.
 
+`sol-loop-run-logs` claims no axis either. The sol-loop skill commits one run
+file per round, and that record failed every such branch closed (issue #8125).
+A run file adds nothing to a risk-mode selection. Its filename carries the
+branch name, so a word such as `security` there routes no axis, and it does not
+count as prose beside code. `--deep` and fail-closed runs still count it. Any
+other file in that directory, and a run file under a custom
+`AI_AGENTS_ARTIFACT_ROOT`, is judged by the other rows and fails closed when
+none matches.
+The selector sees a path, not an operation. sol-loop counts its rounds from
+these files, so pass `--effect agent-behavior` for a diff that edits or deletes
+an existing one.
+
 ## Doc-accuracy for prose beside code
 
 Two rules route `doc-accuracy` beyond the `docs-and-instructions` row, because
-prose can drift from the code changed beside it (`doc_accuracy.py --same-pr`):
+prose can drift from the code changed beside it (`doc_accuracy.py --same-pr`).
+Neither rule counts a `sol-loop-run-logs` path:
 
 - **Combination.** Any changed prose path it reads (`.md`, `.mdx`, `.tmpl`,
   `.json`, `.yaml`, `.yml`) plus any changed code path selects it, with the reason

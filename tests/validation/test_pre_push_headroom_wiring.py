@@ -127,6 +127,22 @@ def test_pytest_takes_a_slot_before_its_budget_starts(
     assert events[0][1] == "pytest"
 
 
+def test_a_database_build_waits_as_long_as_a_selection(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The 900 s cap minus a 3300 s budget is negative, which would mean no wait (#7833)."""
+    events: list[Any] = []
+    record_runs(monkeypatch)
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setattr(policy, "_heavy_stage_slot", _recording_slot(events))
+    monkeypatch.setattr(policy, "_container_clamped", lambda seconds: seconds)
+    assert policy.run_pytest(tmp_path) == 0
+    monkeypatch.setenv(policy.TESTMON_BUILD_BUDGET_ENV, "3300")
+    assert policy.run_pytest(tmp_path) == 0
+    selection_wait, build_wait = [event[2] for event in events if event[0] == "enter"]
+    assert build_wait == selection_wait > 0
+
+
 def test_pytest_wait_budget_fits_the_job_cap(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CI", raising=False)
     selection = policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS
@@ -149,6 +165,21 @@ def test_pytest_wait_budget_is_never_negative(monkeypatch: pytest.MonkeyPatch) -
 def test_pytest_does_not_wait_in_a_container(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CI", raising=False)
     assert policy._pytest_headroom_wait_seconds(180, 150) == 0
+
+
+@pytest.mark.parametrize("build_budget", ["60", "150", "3300"])
+def test_a_database_build_does_not_wait_in_a_container(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, build_budget: str
+) -> None:
+    """A build budget at or under the clamp must not hide the container (#7833)."""
+    events: list[Any] = []
+    record_runs(monkeypatch)
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setattr(policy, "_heavy_stage_slot", _recording_slot(events))
+    monkeypatch.setattr(policy, "_container_clamped", lambda seconds: min(seconds, 150.0))
+    monkeypatch.setenv(policy.TESTMON_BUILD_BUDGET_ENV, build_budget)
+    assert policy.run_pytest(tmp_path) == 0
+    assert [event[2] for event in events if event[0] == "enter"] == [0.0]
 
 
 def test_pytest_does_not_wait_in_ci(monkeypatch: pytest.MonkeyPatch) -> None:

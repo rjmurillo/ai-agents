@@ -30,7 +30,7 @@ Exit codes (ADR-035):
      line starts with ``unreachable:``), or the PR does not exist (stdout line
      starts with ``not found:``). A missing PR exits at once and is never
      retried; do not retry it.
-  4  gh is not authenticated
+  4  gh is not authenticated, or its local credential lookup hung
 
 A per-PR lock and state file live under ``pr`` in user state.
 A restart within STALE_STATE_SECONDS resumes; otherwise it records a new baseline.
@@ -424,7 +424,7 @@ def watch(state: State, state_path: Path, target: tuple[str, str, int], args: An
             log(str(exc))
             return 2
         except AuthError as exc:
-            log(f"gh is not authenticated: {str(exc)[:200]}")
+            log(f"gh auth check failed: {str(exc)[:700]}")
             return 4
         except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
             # A failed poll must not consume what it already diffed.
