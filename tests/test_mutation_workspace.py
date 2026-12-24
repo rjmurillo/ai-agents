@@ -193,6 +193,7 @@ def test_git_pointer_environment_cannot_redirect_tracking_or_markers(
         "GIT_CONFIG_VALUE_0": "/",
         "GIT_DIR": str(common_dir.resolve()),
         "GIT_INDEX_FILE": str(REPO_ROOT / "invalid-index"),
+        **{f"GIT_{kind}_PATHSPECS": "1" for kind in ("GLOB", "ICASE", "LITERAL", "NOGLOB")},
         "GIT_TRACE": "/dev/stdout",
         "GIT_WORK_TREE": "/",
     }

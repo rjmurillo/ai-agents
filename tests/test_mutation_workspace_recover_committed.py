@@ -13,6 +13,7 @@ import pytest
 
 from scripts.testing import mutation_workspace, mutation_workspace_git
 from scripts.testing.mutation_workspace import EXIT_BLOCKED, EXIT_OK, scratch_directory
+from tests.build_scripts._skill_mirror_helpers import make_symlink
 from tests.test_mutation_workspace_recover_lock import _create_repository, _write_marker_for
 
 
@@ -204,38 +205,49 @@ def test_recover_refuses_a_committed_target_while_the_process_runs(
     assert scratch.exists()
 
 
-def _replace_file_with_symlink(repo: Path, target: Path) -> None:
-    target.unlink()
-    target.symlink_to("other.py")
+def _delete(package: Path) -> None:
+    (package / "target.py").rename(package / "renamed.py")
 
 
-def _replace_parent_with_symlink(repo: Path, target: Path) -> None:
-    target.parent.rename(repo / "moved")
-    target.parent.symlink_to("moved")
+def _replace_file_with_symlink(package: Path) -> None:
+    _delete(package)
+    make_symlink(package / "target.py", Path("renamed.py"))
 
 
-@pytest.mark.skipif(os.name == "nt", reason="symlinks need a privilege on Windows")
-@pytest.mark.parametrize("replace", [_replace_file_with_symlink, _replace_parent_with_symlink])
-def test_recover_clears_a_marker_after_a_commit_adds_a_symlink(
-    tmp_path: Path, replace: Callable[[Path, Path], None]
+def _replace_parent_with_symlink(package: Path) -> None:
+    moved = package.with_name("moved")
+    package.rename(moved)
+    make_symlink(package, Path("moved"), directory=True)
+    (moved / "target.py").rename(moved / "renamed.py")
+    make_symlink(moved / "target.py", Path("renamed.py"))
+
+
+@pytest.mark.parametrize("leftover_mutant", [False, True])
+@pytest.mark.parametrize(
+    "move", [_delete, _replace_file_with_symlink, _replace_parent_with_symlink]
+)
+def test_recover_follows_a_target_that_a_commit_moved(
+    tmp_path: Path, move: Callable[[Path], None], leftover_mutant: bool
 ) -> None:
     repo, root_target = _create_repository(tmp_path / "repo")
-    target = repo / "package" / "target.py"
-    target.parent.mkdir()
-    root_target.rename(target)
-    (repo / "package" / "other.py").write_text("OTHER = 1\n", encoding="utf-8")
+    package = repo / "package"
+    package.mkdir()
+    root_target.rename(package / "target.py")
     _commit(repo, ".")
-    scratch, marker = _stale_run(repo, target, "symlink")
+    scratch, marker = _stale_run(repo, package / "target.py", "moved")
     payload = json.loads(marker.read_text(encoding="utf-8"))
     payload["targets"] = [{"path": "package/target.py", "sha256": "0" * 64}]
     marker.write_text(json.dumps(payload), encoding="utf-8")
-    replace(repo, target)
+    move(package)
     _commit(repo, ".")
+    if leftover_mutant:
+        (package / "renamed.py").write_text("VALUE = 9\n", encoding="utf-8")
 
-    assert mutation_workspace.main(["recover", "--repo-root", str(repo)]) == EXIT_OK
+    expected = EXIT_BLOCKED if leftover_mutant else EXIT_OK
+    assert mutation_workspace.main(["recover", "--repo-root", str(repo)]) == expected
 
-    assert not marker.exists()
-    assert not scratch.exists()
+    assert marker.exists() is leftover_mutant
+    assert scratch.exists() is leftover_mutant
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows forbids a colon in a file name")

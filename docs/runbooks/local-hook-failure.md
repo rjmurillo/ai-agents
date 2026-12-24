@@ -273,14 +273,19 @@ git ls-files -v -- <path>
 Commit the change if it is yours. If it is a mutant, restore the path with
 `git restore --staged --worktree -- <path>`. Then run `recover` again.
 
-Two cases print an empty diff:
+If the diff is empty, use the case that matches:
 
+- `git status` shows a staged change (`MM`): the same restore command clears it.
 - `git ls-files -v` shows a lowercase letter or `S`: an index flag hides the
   change. Clear it with
   `git update-index --no-assume-unchanged -- <path>` and
   `git update-index --no-skip-worktree -- <path>`, then inspect again.
-- It shows `H` and `git status` is clean: only the line endings or a clean
-  filter differ. Move the file aside, then restore the path.
+- `git ls-files -v` prints nothing: Git does not track the path. Move the file
+  aside.
+- `git ls-files -v` shows `H` and `git status` is clean: only the line endings
+  or a clean filter differ. Move the file aside, then restore the path.
+- The path is gone or is a symlink: its content may be at another path. Run
+  `git status` with no path, and commit or restore each tracked change.
 
 **The pre-push gate asks for a review marker.** Follow
 [the review marker guide](../../.claude/skills/review/resources/marker-and-no-task.md).

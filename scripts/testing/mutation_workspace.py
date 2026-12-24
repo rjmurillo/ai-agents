@@ -198,14 +198,8 @@ def _holds_object(repo_root: Path, path: str, head_object: str, *, exact_bytes: 
     """Return True when the file or symlink at ``path`` holds the content of ``head_object``."""
     target = repo_root / path
     if target.is_symlink():
-        link = _require_git_stdout(
-            repo_root,
-            "cat-file",
-            "blob",
-            head_object,
-            error=f"cannot read mutation target from HEAD {path}",
-        )
-        return os.readlink(target) == link
+        link = _run_git(repo_root, "cat-file", "blob", head_object)
+        return link.returncode == 0 and os.readlink(target) == link.stdout
     if not target.is_file():
         return False
     active_object = _require_git_stdout(
@@ -219,14 +213,8 @@ def _holds_object(repo_root: Path, path: str, head_object: str, *, exact_bytes: 
     return active_object == head_object
 
 
-def _target_matches_head(repo_root: Path, path: str, *, exact_bytes: bool = False) -> bool:
-    """Return True when the index and the working tree both hold the ``HEAD`` state of ``path``.
-
-    ``git status`` alone is not proof: it skips paths flagged assume-unchanged or
-    skip-worktree, so the content is hashed too. Git normalizes line endings and runs
-    clean filters before it compares; ``exact_bytes`` also refuses a difference those hide.
-    A path that is absent everywhere matches.
-    """
+def _is_clean(repo_root: Path, *paths: str) -> bool:
+    """Return True when git reports no tracked change under ``paths``, or anywhere without one."""
     status = _run_git(
         repo_root,
         "--literal-pathspecs",
@@ -234,16 +222,30 @@ def _target_matches_head(repo_root: Path, path: str, *, exact_bytes: bool = Fals
         "--porcelain=v1",
         "--untracked-files=no",
         "--",
-        path,
+        *paths,
     )
     if status.returncode != 0:
         raise MutationWorkspaceError(
-            f"cannot inspect mutation target state {path}: {status.stderr.strip()}"
+            f"cannot inspect mutation target state {' '.join(paths)}: {status.stderr.strip()}"
         )
-    if status.stdout:
+    return not status.stdout
+
+
+def _target_matches_head(repo_root: Path, path: str, *, exact_bytes: bool = False) -> bool:
+    """Return True when the index and the working tree both hold the ``HEAD`` state of ``path``.
+
+    ``git status`` alone is not proof: it skips paths flagged assume-unchanged or
+    skip-worktree, so the content is hashed too. Git normalizes line endings and runs
+    clean filters before it compares; ``exact_bytes`` also refuses a difference those hide.
+    A path that is absent everywhere matches. When a commit removed the path or made it a
+    symlink, its content may now sit at another path, so the whole tracked tree must be clean.
+    """
+    if not _is_clean(repo_root, path):
         return False
     head_object = _head_object(repo_root, path)
     exists = _exists_at(repo_root, path)
+    if (not exists or (repo_root / path).is_symlink()) and not _is_clean(repo_root):
+        return False
     if head_object is None or not exists:
         return head_object is None and not exists
     return _holds_object(repo_root, path, head_object, exact_bytes=exact_bytes)
