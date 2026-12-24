@@ -34,8 +34,9 @@ def test_edit_fence_changes_one_name_and_no_line_number() -> None:
 
 @pytest.mark.parametrize(("fence", "find"), [(2, "Math.Sqrt"), (99, "Math.Abs")])
 def test_edit_fence_refuses_a_case_that_no_longer_matches(fence: int, find: str) -> None:
-    with pytest.raises(CorpusError):
-        arms.edit_fence(DOC, {"fence": fence, "find": find, "replace": "x"})
+    case = {"id": "pair-01", "doc": "d.md", "fence": fence, "find": find, "replace": "x"}
+    with pytest.raises(CorpusError, match=rf"pair-01: fence {fence} of d\.md"):
+        arms.edit_fence(DOC, case)
 
 
 def test_unproven_names_reports_missing_members_and_unknown_types_only() -> None:
@@ -112,7 +113,7 @@ def test_proof_arm_refuses_partial_or_malformed_output(
 
 @pytest.fixture(scope="module")
 def real_arm(tmp_path_factory: pytest.TempPathFactory) -> ProofArm:
-    if sys.platform != "linux":
+    if sys.platform != "linux" or not Path("/usr/bin/time").exists():
         pytest.skip("the adapter needs GNU time and timeout")
     try:
         return ProofArm(Path.home() / ".dotnet", tmp_path_factory.mktemp("adapter"))
@@ -164,7 +165,7 @@ def test_csharp_fences_match_the_fences_the_scanner_reads() -> None:
 
 
 def test_scanner_arm_refuses_a_scan_that_did_not_run() -> None:
-    with pytest.raises(CorpusError, match="did not run"):
+    with pytest.raises(CorpusError, match=r"did not run.*: .*symbol"):
         arms.ScannerArm([], honor_markers=False)({"d.md": DOC})
 
 

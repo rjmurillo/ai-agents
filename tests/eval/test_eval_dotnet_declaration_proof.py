@@ -94,11 +94,11 @@ def test_count_payoff_groups_causes_and_counts_what_stayed_unjudged() -> None:
     "labels",
     [{}, {"other.md#L2": {"Mystery": "example"}}, {"d.md#L2": {"Mystery": "pakage: Typo"}}],
 )
-def test_count_causes_refuses_a_name_without_a_known_cause_in_that_fence(
+def test_require_causes_refuses_a_name_without_a_known_cause_in_that_fence(
     labels: proof.Labels,
 ) -> None:
     with pytest.raises(CorpusError, match=r"d\.md#L2 Mystery"):
-        proof.count_causes({"d.md#L2": {"Mystery"}}, labels)
+        proof.require_causes({"canonical": {"d.md#L2": {"Mystery"}}}, {"canonical": labels})
 
 
 def report(
@@ -296,6 +296,17 @@ def test_main_exits_2_and_says_what_is_wrong_with_a_frozen_file(
     expect(problem in capsys.readouterr().err, "the error does not say what is wrong")
 
 
+def test_main_exits_3_when_git_hangs_inside_the_scanner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def hang(_root: Path, _files: list[str]) -> None:
+        raise arms.doc_accuracy.subprocess.TimeoutExpired(["git"], 60)
+
+    monkeypatch.setattr(arms, "read_blob", lambda _: DOC)
+    monkeypatch.setattr(arms.doc_accuracy, "run_assessment", hang)
+    expect_equal(proof.main(["--trial", str(trial(tmp_path))]), 3)
+
+
 @needs_posix
 def test_main_names_every_leftover_without_a_cause_in_one_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -304,6 +315,8 @@ def test_main_names_every_leftover_without_a_cause_in_one_run(
     rows = [{"path": path, "blob": "b"} for path in ("a.md", "d.md")]
     corpus = {"corpus_commit": "c", "canonical": rows, "generated": rows}
     (folder / "corpus.json").write_text(json.dumps(corpus), encoding="utf-8")
+    older = {"corpus_commit": "c", "canonical": [{"path": "old.md", "blob": "b"}]}
+    (folder / "history.json").write_text(json.dumps(older), encoding="utf-8")
     (folder / "labels.json").write_text('{"canonical": {}, "before_repairs": {}}', encoding="utf-8")
     fake_run(monkeypatch, bind_like_roslyn)
     monkeypatch.setattr(arms, "read_blob", lambda _: MARKED)
@@ -313,7 +326,8 @@ def test_main_names_every_leftover_without_a_cause_in_one_run(
     code = proof.main(["--trial", str(folder), "--dotnet-root", str(fake_sdk(tmp_path / "sdk"))])
     error = capsys.readouterr().err
     expect_equal(code, 2)
-    expect("a.md#L2 Xunit" in error and "d.md#L2 Xunit" in error, error)
+    for name in ("canonical: a.md#L2", "canonical: d.md#L2", "before_repairs: old.md#L2"):
+        expect(f"{name} Xunit" in error, error)
 
 
 @needs_posix

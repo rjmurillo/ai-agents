@@ -137,7 +137,7 @@ def edit_fence(text: str, case: Record) -> str:
     fence, find = case["fence"], case["find"]
     code = csharp_fences(text).get(fence)
     if code is None or find not in code:
-        message = f"fence {fence} does not contain {find!r}"
+        message = f"{case['id']}: fence {fence} of {case['doc']} does not contain {find!r}"
         raise CorpusError(message)
     lines = text.split("\n")
     end = fence + code.count("\n") + 1
@@ -230,7 +230,7 @@ class ScannerArm:
             claims["external_sdk_files"] = {}
         result = doc_accuracy.run_compilability_check(assessment, claims)
         if result.get("status") == "DID_NOT_RUN":
-            message = "the scanner did not run, so it has no score"
+            message = f"the scanner did not run, so it has no score: {result.get('reason')}"
             raise CorpusError(message)
         by_id = {claim["id"]: claim for claim in claims["claims"]}
         unresolved = [

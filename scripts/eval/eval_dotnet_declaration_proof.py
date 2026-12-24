@@ -20,6 +20,7 @@ import re
 import sys
 import tempfile
 import time
+import traceback
 from collections import Counter
 from collections.abc import Callable
 from importlib import import_module
@@ -43,6 +44,8 @@ MIN_PRESERVED = 0.97
 MAX_WALL_SECONDS = 10.0
 MAX_RSS_KIB = 331_036
 INVENTED = "invented-dotnet"
+# The scanner runs Git in this process, so a hung Git call surfaces as its own error.
+SCANNER_GIT_ERROR = arms.doc_accuracy.subprocess.SubprocessError
 CAUSES = frozenset({"package", "example", INVENTED})
 MEASURES = ("caught", "preserved", "reported")
 # Unrepaired examples leave out their using lines. The payoff check supplies them, so a real
@@ -194,28 +197,41 @@ def count_dropped(names: arms.BoundNames, found: Findings) -> int:
     )
 
 
+def cause_of(labels: Labels, key: str, name: str) -> str:
+    """Look up why the proof left a name over.
+
+    Returns:
+        The recorded cause without its detail, or an empty string.
+    """
+    recorded = labels.get(key) or {}
+    return recorded.get(name, "").split(":")[0]
+
+
+def require_causes(found: dict[str, Findings], labels: dict[str, Labels]) -> None:
+    """Refuse leftover names that nobody explained, and list all of them at once.
+
+    Raises:
+        CorpusError: A name in some document set has no recorded cause, or an unknown one.
+    """
+    unknown = [
+        f"{group}: {key} {name}"
+        for group, leftover in found.items()
+        for key, names in sorted(leftover.items())
+        for name in sorted(names)
+        if cause_of(labels[group], key, name) not in CAUSES
+    ]
+    if unknown:
+        message = f"no recorded cause for {unknown}"
+        raise CorpusError(message)
+
+
 def count_causes(found: Findings, labels: Labels) -> Counter[str]:
     """Group leftover names by the cause recorded for that name in that fence.
 
     Returns:
         The number of names with each cause.
-
-    Raises:
-        CorpusError: A name has no recorded cause, or an unknown one.
     """
-    causes: Counter[str] = Counter()
-    unknown = []
-    for key, names in sorted(found.items()):
-        recorded = labels.get(key) or {}
-        for name in sorted(names):
-            cause = recorded.get(name, "").split(":")[0]
-            causes[cause] += 1
-            if cause not in CAUSES:
-                unknown.append(f"{key} {name}")
-    if unknown:
-        message = f"no recorded cause for {unknown}"
-        raise CorpusError(message)
-    return causes
+    return Counter(cause_of(labels, key, name) for key, names in found.items() for name in names)
 
 
 def count_payoff(docs: dict[str, str], names: arms.BoundNames, labels: Labels) -> Record:
@@ -408,16 +424,14 @@ def evaluate(dotnet_root: Path, trial: Path) -> Record:
             "proof": proof,
         }
         scores = {name: score_arm(judge, docs, data["cases"]) for name, judge in judges.items()}
-        current = proof.bind(arms.all_fences(docs["canonical"]))
+        bound = {"canonical": proof.bind(arms.all_fences(docs["canonical"]))}
         # T5 and T6 bound this run, one pass over the canonical corpus.
         proof_cost = proof.cost
-        older = proof.bind(arms.all_fences(docs["before_repairs"]), PAYOFF_IMPORTS)
-    # The payoff reads every document, so a name without a cause is reported with all the others.
-    payoff = {
-        name: count_payoff(docs[name], names, labels[name])
-        for name, names in (("canonical", current), ("before_repairs", older))
-    }
-    markers = audit_markers(docs["canonical"], unmarked, current, labels["canonical"])
+        older = arms.all_fences(docs["before_repairs"])
+        bound["before_repairs"] = proof.bind(older, PAYOFF_IMPORTS)
+    require_causes({name: ProofArm.judge(docs[name], bound[name]) for name in bound}, labels)
+    payoff = {name: count_payoff(docs[name], bound[name], labels[name]) for name in bound}
+    markers = audit_markers(docs["canonical"], unmarked, bound["canonical"], labels["canonical"])
     report = {
         "corpus_commit": data["corpus"]["corpus_commit"],
         "arms": scores,
@@ -462,10 +476,14 @@ def main(argv: list[str] | None = None) -> int:
         print_summary(report)
         if args.output:
             args.output.write_text(dump_rows(report) + "\n", encoding="utf-8")
-    except (CorpusError, LookupError, TypeError, AttributeError, ValueError, OSError) as exc:
+    except (LookupError, TypeError, AttributeError):
+        # A frozen file with the wrong shape. The traceback tells it from a harness bug.
+        traceback.print_exc()
+        return 2
+    except (CorpusError, ValueError, OSError) as exc:
         print(f"error: {exc!r}", file=sys.stderr)
         return 2
-    except (ToolError, ImportError) as exc:
+    except (ToolError, ImportError, SCANNER_GIT_ERROR) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 3
     return 0 if all(report["targets"].values()) else 1

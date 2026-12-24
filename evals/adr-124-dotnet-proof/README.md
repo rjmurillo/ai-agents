@@ -215,7 +215,7 @@ uv run python scripts/eval/eval_dotnet_declaration_proof.py --output report.json
 It runs on Linux only, because it needs GNU `time` and `timeout`. It also needs SDK
 10.0.404 and reference pack 10.0.15 under `~/.dotnet` (`--dotnet-root` changes
 that), and the corpus commits in local Git history. The report records SHA-256
-digests of the tools, the reference pack, and the scanner. Exit 1 means a target
+digests of the tools, the reference pack, the adapter, and the scanner. Exit 1 means a target
 missed, which is the recorded result.
 
 To look for new inventions, refresh the corpus first:
