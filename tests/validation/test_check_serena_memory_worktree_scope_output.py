@@ -102,6 +102,20 @@ def test_worktrees_at_the_cap_are_all_named() -> None:
     assert "more worktree(s)" not in text
 
 
+def test_json_lists_every_finding_above_both_caps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The text sends readers to ``--json`` for the full list, so it is never capped."""
+    worktrees = serena_scope_report._MAX_NAMED_WORKTREES + 2
+    paths = serena_scope_report._MAX_NAMED_PATHS + 2
+    report = _report({f"/repo/w{i}": paths for i in range(worktrees)})
+    monkeypatch.setattr(checker, "build_scope_report", lambda _root: report)
+
+    assert checker.main(["--repo-root", str(tmp_path), "--json"]) == 1
+
+    assert len(json.loads(capsys.readouterr().out)["findings"]) == worktrees * paths
+
+
 # --- mutation scratch worktrees ----------------------------------------------
 
 
