@@ -54,6 +54,8 @@ Hand-off (ADR-123): Writes `review-marker`. Next: [`ship`](ship.md). `metadata.i
 
 ### Stages
 
+Before Stage 1, `citation_preflight.py` looks for `path:line` citations in other files that your diff made stale. A stale citation ends the review with `CRITICAL_FAIL` before any axis runs, so commit the fix and run `review` again. If the check cannot run, it adds `UNKNOWN` to the verdict. A repository whose base branch has no `scripts/validation/citation_reverse_pass.py` passes this step.
+
 1. Stage 1 is the `spec-compliance` gate. A Stage-1 `CRITICAL_FAIL` stops the review. Every other axis shows `SKIPPED`. A Stage-1 `UNKNOWN` (no spec found) does not stop it.
 2. Stage 2 runs the axes that `select_axes.py` picks from the changed paths and diff effects. `analyst` always runs. Callers can pin more axes.
 3. Local-only axes run after the canonical axes. `code-qualities-assessment` runs as a sibling skill. The `doc-accuracy` axis runs the `technical-writing` skill's doc accuracy procedure. `golden-principles` and `taste-lints` run from this skill's own scripts and follow [Golden principles](#golden-principles) and [Taste lints](#taste-lints). In a repository without `.agents/governance/golden-principles.md`, a new shell script yields `WARN` on the `golden-principles` axis, not `FAIL`.
@@ -76,6 +78,7 @@ A passing review writes an empty commit. Its body holds the review report. Its t
 See the [script purposes and exit codes](../../src/claude/skills/review/resources/review-reference-notes.md). Run the following commands from the repository root.
 
 ```bash
+uv run python .claude/skills/review/scripts/citation_preflight.py --help
 uv run python .claude/skills/review/scripts/select_axes.py --help
 uv run python .claude/skills/review/scripts/validate_review_marker.py --help
 uv run python .claude/skills/review/scripts/review_depth_tier.py --help
@@ -88,6 +91,7 @@ uv run python .claude/skills/review/scripts/claim_fresh_invocation.py --help
 
 | Script | Purpose | Exit codes |
 | --- | --- | --- |
+| `citation_preflight.py` | Finds citations your diff made stale, with the base branch's own checker. Reads commits, not uncommitted edits. Flags: `--base-branch`, `--repo-root`. | `0` clean, or no checker on the base branch, `1` stale citations, `2` check did not run |
 | `select_axes.py` | Picks axes. Flags: `--changed-path`, `--effect`, `--pin`, `--deep`, `--references-dir`. Prints JSON. | `0` selection printed, `2` unknown pinned axis or no references directory |
 | `validate_review_marker.py` | Checks the SHA-bound marker. Flags: `--ref`, `--base-ref`, `--require-axis`, `--digest REPORT_FILE`, `--repo-root`, `--references-dir`. `--isolation STREAM_JSONL` (with `--out`, `--allowed-tools`) reads a path 2 `claude -p` reviewer's stream-json output, writes its answer, and reports open channels for outside context: hooks, MCP servers, tools outside Read, Grep, Glob, auto-memory, skills. | `0` valid, `1` missing, stale, or bad, `2` config error. `--isolation`: `0` isolated, `1` a channel was open (no marker), `2` no `init` or `result` event, an `init` without its tool, MCP, or skill list, or `--out` unwritable (axis `UNKNOWN`) |
 | `review_depth_tier.py` | Reads a diff on stdin and prints a depth tier as JSON. Flag: `--exclude GLOB`. | `0` tier printed, `2` no diff headers |

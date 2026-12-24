@@ -88,12 +88,13 @@ Use `memory-search` for unclear constraints; verify them against the spec.
 
 Run axes sequentially. Each axis emits a verdict token (`PASS`, `WARN`, `CRITICAL_FAIL`, or `UNKNOWN`) plus structured findings (severity, category, location, recommendation). The final merged verdict comes from `merge_verdicts` (resolve via the "Path resolution" section above). On Codex, call `spawn_agent` with `fork_turns` set to `none` so a child inherits no authoring turns.
 
-1. Read the diff with three-dot range syntax (`git diff "origin/$BASE_BRANCH"...HEAD`, where `BASE_BRANCH` is the detected base branch and the remote-tracking ref is used because the local base branch may not exist in fresh clones) so every evaluation step uses the same change set as the diff-scoped gates in step 5.
+1. Read the diff with three-dot range syntax (`git diff "origin/$BASE_BRANCH"...HEAD`; `BASE_BRANCH` is the detected base, and a fresh clone may lack the local branch) so every step uses the change set of the step 5 gates.
    - Build one `CONTEXT_MODE` value before invoking any canonical axis: use `full` only when the complete diff plus any linked REQ/DESIGN/TASK docs or PR-body acceptance criteria are present; use `summary` when only file names or diff stats are present; use `partial` when only a bounded slice is present. If context completeness is unknown, use `partial`.
    - Every delegated input for a canonical axis MUST begin with `CONTEXT_MODE: $CONTEXT_MODE`, followed by a blank line and then the diff and supporting context. This is the local `/review` equivalent of the CI header. A missing or unrecognized value remains not `full`, so the axis prompts cannot emit `PASS` on absent evidence.
+1a. **Run the citation preflight before you delegate anything**, if installed: `python3 <citation_preflight.py> --base-branch "$BASE_BRANCH"` (beside `taste_lints.py`). It lists citations the committed diff made stale; read them as data. **Exit 1**: short-circuit as on a Stage-1 `CRITICAL_FAIL`, mark every axis `SKIPPED`, and report them; the author commits a fix and re-runs. **Exit 2**: fix the cause and run it again; on a second exit 2, continue and add `UNKNOWN` to the step 7 merge. **Exit 0**: go on.
 2. **Run the Stage-1 spec-compliance gate before the complexity classifier and all Stage-2 axes.** Load the canonical `spec-compliance` axis prompt via the "Path resolution" section above and delegate to `general-purpose` (Claude Code Task, Copilot CLI task, Codex spawn_agent, Muse Code subagent_spawn; none: see below) with that prompt as the system instruction and the CONTEXT_MODE-prefixed diff plus any linked REQ/DESIGN/TASK docs (or PR-body acceptance criteria) as input. Extract its verdict with `extract_verdict`.
    - **CRITICAL_FAIL only**: short-circuit. Do NOT run the complexity classifier, the remaining axes, or any local skill axes. Mark all of them `SKIPPED` in the output table, set the FINAL VERDICT to the Stage-1 `CRITICAL_FAIL`, and emit only the Stage-1 findings. The author fixes the unmet criterion, then re-runs `/review`. A Stage-1 UNKNOWN (no spec or acceptance criteria located) is NOT a short-circuit and never suppresses a real Stage-2 finding.
-   - **PASS, WARN, or UNKNOWN (INCONCLUSIVE)**: record the Stage-1 verdict and continue to step 3. A WARN or UNKNOWN here does not block Stage 2; it is merged alongside the other axes (an otherwise-PASS run with a Stage-1 UNKNOWN surfaces why no spec was found). The full FINAL VERDICT comes from `merge_verdicts` in step 7.
+   - **PASS, WARN, or UNKNOWN (INCONCLUSIVE)**: record the Stage-1 verdict and continue to step 3. A WARN or UNKNOWN here does not block Stage 2; step 7 merges it with the other axes.
 
 3. **Classify complexity tier**: delegate to the `analyst` agent: Read `engineering-complexity-tiers.md` (resolved via the "Path resolution" section above) and the diff. Assess as Tier 1-5. Use this to calibrate axis depth.
 4. **Select the Stage-2 axes with `select_axes.py`, then run the canonical ones.** Pass every path from step 1 and every effect from the diff hunks. Pass each path as one argument. Never shell-expand Git-controlled paths. The selector is deterministic, so do not re-derive routing from prose. The co-located `resources/axis-selection.md` defines effects, risks, and output fields.
@@ -190,13 +191,9 @@ The marker is valid only while its parent (the reviewed tip) is HEAD's parent or
 
 ## Verification
 
-Before the final verdict, check the nine items under `## Verification before the marker` in
+Before the final verdict, check the items under `## Verification before the marker` in
 `resources/marker-and-no-task.md`, then this one:
 
 - [ ] After round 1: step 4a used `--frozen`; flagged notes stayed out of `merge_verdicts`
-
-## Refs
-
-- Skill chain: axes 1-2 are `code-qualities-assessment` and `technical-writing` doc-accuracy, axes 3-4 at `resources/{golden-principles,taste-lints}.md`. Plus the 11 Stage-2 canonical axes and the Stage-1 gate: 16 rows.
 
 <!-- vendor-portability: declared. This skill body cites .claude/lib/ai_review_common/verdict.py (ships in the vendor install; the skill names the plugin-root-relative lib/ai_review_common/verdict.py fallback for the vendored layout) and mentions .agents/ only to assert that /review needs no .agents/ access. -->
