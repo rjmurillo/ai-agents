@@ -369,7 +369,7 @@ def test_human_summary_counts_run_scope_results(capsys) -> None:
     expect("=== j (run log) ===\nboom failure" in out, out)
 
 
-def _human_output(capsys, name: str, gh: _FakeGh) -> str:
+def _human_output(capsys, name: str, gh: _FakeGh, flags=()) -> str:
     actions = _FakeActions([{**_JOBS[1], "name": name}])
     with (
         patch("get_pr_check_logs_run_mode_copy.assert_gh_authenticated"),
@@ -381,7 +381,7 @@ def _human_output(capsys, name: str, gh: _FakeGh) -> str:
         patch("get_pr_check_logs_run_mode_copy.get_failed_steps", return_value={"Steps": []}),
         patch("get_pr_check_logs_run_mode_copy.subprocess.run", side_effect=gh),
     ):
-        _mod.main(["--run-id", "111", "--output-format", "human"])
+        _mod.main(["--run-id", "111", *flags, "--output-format", "human"])
     return capsys.readouterr().out
 
 

@@ -40,16 +40,17 @@ FLAGS: dict[str, dict[str, Any]] = {
         "needle": "AI_AGENTS_PYTEST_FULL_SUITE_LOCALLY",
         "files": ["scripts/validation/git_hook_policy.py"],
     },
+    "testmon-build-budget": {
+        "needle": "AI_AGENTS_TESTMON_BUILD_BUDGET_SECONDS",
+        "files": ["scripts/validation/git_hook_policy.py"],
+    },
     "pytest-workers": {
         "needle": "AI_AGENTS_PYTEST_WORKERS",
         "files": ["scripts/validation/git_hook_policy.py"],
     },
     "pytest-worker-cap": {
         "needle": "AI_AGENTS_PYTEST_WORKER_CAP",
-        "files": [
-            "scripts/validation/git_hook_policy.py",
-            ".github/workflows/pytest.yml",
-        ],
+        "files": ["scripts/validation/git_hook_policy.py"],
     },
     "pytest-cpu-reserve": {
         "needle": "AI_AGENTS_PYTEST_CPU_RESERVE",

@@ -51,7 +51,9 @@ def total_collected(counts: Sequence[int | None]) -> int | None:
     return sum(count for count in counts if count is not None)
 
 
-def deferral_notice(total: int | None, budget_seconds: float, full_suite_env: str) -> str:
+def deferral_notice(
+    total: int | None, budget_seconds: float, full_suite_env: str, build_budget_env: str
+) -> str:
     """Say what was not run, why, and who runs it.
 
     Names the whole suite as the deferred set. Without a database the selection
@@ -59,12 +61,15 @@ def deferral_notice(total: int | None, budget_seconds: float, full_suite_env: st
     """
     size = "the whole suite (count unreadable)" if total is None else f"all {total:,} tests"
     return (
-        "pytest: no testmon database and no seed, so the selection is the whole "
+        "pytest: no testmon database, so the selection is the whole "
         "suite.\n"
         f"  Not run locally: {size}. A cold run does not fit the "
         f"{budget_seconds:g}s budget.\n"
         "  Collection passed: every test module imports.\n"
         "  CI runs every test once a pull request exists, and in the merge queue: "
         ".github/workflows/pytest.yml runs every pytest leg in full.\n"
-        f"  Set {full_suite_env}=1 to run the whole suite here (ADR-104)."
+        f"  Set {full_suite_env}=1 to run the whole suite here (ADR-104).\n"
+        f"  Set {build_budget_env}=<seconds> to run it and build the database that "
+        "later runs select from.\n"
+        "  A managed container clamps both to 150s, too short for a cold build."
     )

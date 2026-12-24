@@ -20,7 +20,9 @@ you are on rather than transcribing a second copy here, which would drift.
 | `Transport: gh` | `gh` holds a working credential | Use the scripts in this skill. Nothing changes. |
 | `Transport: gh_unusable` | `gh` cannot reach GitHub for this whole session | Use the GitHub MCP operations below, after checking they are exposed. This is a supported mode, not a fault to escalate. |
 | exit 3 (this preflight) | Quota refusal or transport wobble | Not a transport problem. Wait and retry on `gh`. |
+| exit 3, `probe_timeout` | The probe timed out and the cause is unknown | Retry once. Then check `gh auth status` and GitHub status. |
 | exit 4 | Credential fault the operator can fix | Not a transport problem. Fix the token. |
+| exit 4, `credential_hang` | The local `gh auth token` lookup hung, with no network call | A retry will probably hang too. Clear a stuck `gh auth login` or credential store first. |
 
 The verdict is named `gh_unusable`, not `mcp`, on purpose: the preflight can
 only observe `gh`. It cannot see whether a GitHub MCP server is configured, nor
@@ -128,7 +130,7 @@ Read operations:
 | `get_pull_requests.py` | `list_pull_requests`, or `search_pull_requests` for filters | |
 | `get_pr_checks.py` | **Partial.** `pull_request_read` method `get_check_runs`, paginated to the end, plus `get` for merge state. The required-context half has no MCP operation at all. | The script deduplicates runs, evaluates required and missing contexts, accounts for merge state, and polls. Three things have to be reproduced by hand. **Paginate** to the end per rule 5 below; at 100 runs per page a busy PR spans several, and a single page silently drops checks. **Keep the latest run per context name**: repeated pushes leave superseded runs in the list, so an obsolete failure reads as current. **Do neither and the verdict is wrong in both directions**, missing a live failure and inventing a dead one. The fourth part is not reproducible at all: no exposed operation reads a branch ruleset or branch protection, so a required context that never emitted a check is invisible, which is exactly when a run list reads clean on a PR that cannot merge. Report checks and merge state, say the required-context set was not read, and never emit a PASS from this pair. For one run's output text, `get_check_run` where the harness exposes it, otherwise `get_job_logs`. |
 | `get_pr_check_logs.py` | **Composite.** `pull_request_read` method `get_check_runs`, paginated and reduced as above, then `get_job_logs` per failed run | Not a direct swap: the script takes a PR number and finds the failed run and job IDs itself, while `get_job_logs` requires an ID it cannot discover. Read the check runs first, apply the same pagination and latest-per-context reduction, derive each failed run or job ID, then fetch. Skipping the reduction fetches logs for a superseded run and reports a failure the current head does not have. `failed_only` skips green jobs within one run; it does not replace the discovery step. |
-| `get_pr_check_logs.py --run-id` | `get_job_logs` with the `run_id` and `failed_only`, or with one `job_id` | No PR and no discovery step: the run ID is the input. The script also reports `LogScope`, `job` or `run`, for each result. |
+| `get_pr_check_logs.py --run-id` | `get_job_logs` with the `run_id` and `failed_only`, or with one `job_id` | No PR and no discovery step: the run ID is the input. The script also reports `LogScope`, `job` or `run`, for each result. `--attempt` needs a discovery step: `actions_list` method `list_workflow_jobs` with `workflow_jobs_filter.filter` `all`, paged to the end and matched on `name` and `run_attempt`, then `get_job_logs` with the `job_id` of that attempt's job. |
 | `get_pr_review_comments.py` | `pull_request_read` method `get_review_comments` | Returns threads with `isResolved` |
 | `get_pr_reviews.py` | `pull_request_read` method `get_reviews` | |
 | `get_pr_reviewers.py` | union of `get_reviews`, `get_review_comments`, `get_comments`, and `get` | No single-call equivalent. All four are required: the script counts submitted reviews, review-thread authors, PR issue-comment authors, and requested reviewers. Dropping the last two loses reviewers who have not commented, which is the single-bot-blindness case the script exists to catch. |
@@ -198,7 +200,8 @@ because a false "unavailable" disables a path that works:
    If an operation has no equivalent, say it is unavailable in this environment.
 5. Exhaust pagination before deriving any count or verdict. Every collection
    read above is paginated: `get_review_comments`, `get_reviews`,
-   `get_comments`, `get_check_runs`, `list_pull_requests`, `search_*`, and
+   `get_comments`, `get_check_runs`, `list_workflow_jobs`,
+   `list_pull_requests`, `search_*`, and
    `issue_read` method `get_comments`. Follow each response's pagination
    metadata to the end. A first-page read fails in the one direction that
    matters: it omits the later blocker and reads clean, so "0 unresolved", "no
