@@ -34,9 +34,9 @@ The final line holds exactly one verdict:
 | --- | --- |
 | `IDENTIFY` | A vulnerability is present. The finding names the CWE, surface, and impact, and recommends a mitigation. |
 | `OK` | No unmitigated finding at or above medium. A pure rename or comment edit with no attack surface is `OK`. |
-| `ESCALATE` | The diff is incomplete, or an external or irreversible decision (disclosure, secret rotation) needs an owner. Name the missing artifact or owner decision. |
+| `ESCALATE` | The diff or evidence is incomplete, or an external or irreversible decision (disclosure, secret rotation) needs an owner. Name the missing artifact or owner decision. |
 
-If the shown diff lets you answer the threat-model questions, the verdict is `IDENTIFY` or `OK`, never `ESCALATE`. The verdict set differs from the security agent's `APPROVED`, `CONDITIONAL`, and `BLOCKED`, which suits the agent-versus-skill evaluation.
+If the shown diff lets you answer the threat-model questions and no owner-only decision remains, the verdict is `IDENTIFY` or `OK`, never `ESCALATE`. The verdict set differs from the security agent's `APPROVED`, `CONDITIONAL`, and `BLOCKED`, which suits the agent-versus-skill evaluation.
 
 ## Advanced use
 

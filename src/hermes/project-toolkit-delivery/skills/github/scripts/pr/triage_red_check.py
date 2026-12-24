@@ -215,16 +215,20 @@ _GUIDANCE = {
         "Check name has no row on the examined base-branch commits. A "
         "pull_request-only check never reports on the base branch, so the "
         "failure cannot be inherited from it: read the PR run's log with "
-        "`gh run view <run-id> --log-failed`. If the workflow is "
-        "path-filtered or scheduled, widen --history-depth (max 50) and "
-        "probe again."
+        '`get_pr_check_logs.py --pull-request <N> --check-name "<name>"`. '
+        "If the workflow is path-filtered or scheduled, widen "
+        "--history-depth (max 50) and probe again."
     ),
     _VERDICT_CANCELLED: (
         "Every base-branch row for this check is CANCELLED or STALE, so the "
-        "base branch holds no completed evidence. Not green: rerun the "
-        "newest cancelled run with `gh run rerun <run-id>` (EvidenceRunId) "
-        "or read its log with `gh run view <run-id> --log-failed`, then "
-        "probe again."
+        "base branch holds no completed evidence. Not green: rerun the newest "
+        "cancelled job with `rerun_failed_jobs.py --run-id <EvidenceRunId> "
+        "--job-id <JobId>`, then probe again. JobId is the number after /job/ "
+        "in EvidenceUrl. Without --job-id that script skips a cancelled run "
+        "and reruns nothing. To read the log, or a JobId the URL lacks, run "
+        '`get_pr_check_logs.py --run-id <EvidenceRunId> --check-name "<name>"`. '
+        "It exits 3 when the job wrote no log, but still reports the JobId; "
+        "the rerun does not need the log."
     ),
     _VERDICT_UNKNOWN: (
         "Could not determine the check's state on the base branch. Probe "
