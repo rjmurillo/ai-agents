@@ -12530,7 +12530,17 @@ def _extract_with_spend_ceiling(tmp_path, capsys, spend_ceiling, runs):
 
 @pytest.mark.parametrize(
     "spend_ceiling",
-    [{"incomplete": True}, {"incomplete": None}, {"incomplete": 1}, {}, None, "incomplete"],
+    [
+        {"incomplete": True},
+        {"incomplete": None},
+        {"incomplete": 1},
+        {"incomplete": 0},
+        {"incomplete": ""},
+        {"incomplete": []},
+        {},
+        None,
+        "incomplete",
+    ],
 )
 def test_agent_report_refuses_incomplete_spend_ceiling(tmp_path, capsys, spend_ceiling):
     code, out = _extract_with_spend_ceiling(tmp_path, capsys, spend_ceiling, [1.0])
