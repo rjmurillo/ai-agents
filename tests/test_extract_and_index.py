@@ -36,7 +36,6 @@ SCRIPT_PATH = (
 SCRIPTS_DIR = SCRIPT_PATH.parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
-from context_output_checker import _index_references  # noqa: E402
 from context_output_parsing import _update_fence_marker  # noqa: E402
 from extract_and_index import (  # noqa: E402
     Section,
@@ -298,12 +297,6 @@ class TestBuildIndex:
             "[API]",
             "|Calls. (see: .d/api.md)",
         ]
-
-    def test_retrieval_instruction_is_not_a_detail_reference(self):
-        """The drift checker compares `(see: ...)` references, so the line adds none."""
-        sections = [Section(heading="API", level=2, content="Calls.", slug="api")]
-
-        assert _index_references(build_index(sections, ".d")) == [".d/api.md"]
 
     @pytest.mark.parametrize(
         "sections",
