@@ -38,9 +38,10 @@ hooks and skill shell expansion before loading the project skill.
 With `reference`, for the skill-read arm (issue #7927), the only tool is
 `Read`, so the model can open the skill's own reference files. The reply then
 records every `Read` and whether one returned that reference. A run that never
-opens it is a result, not an error. A skill that grants tools in its
-frontmatter is refused, and a run that got text from outside the workspace
-raises, so its response is never judged or saved.
+opens it is a result, not an error. A skill whose frontmatter holds anything but
+inert keys, or whose text mentions a file outside it, is refused. The CLI denies
+a `Read` outside the workspace; a run that got such text anyway raises, so its
+response is never judged or saved.
 """
 
 from __future__ import annotations
@@ -54,6 +55,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import yaml
 from _claude_cli import PROVIDER_LABEL, _ClaudeCLIProvider
 from _claude_stream import parse_stream
 from _cli_transport import run_cli, validate_timeout
@@ -75,8 +77,11 @@ _SKILL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 
 #: The one tool the skill-read arm grants.
 READ_TOOL = "Read"
-#: Frontmatter that can grant a tool or run code when the skill loads.
-_TOOL_GRANT_RE = re.compile(r"^\s*(allowed-tools|hooks|permissions)\s*:", re.MULTILINE)
+#: The only frontmatter keys a skill-read target may carry. Anything else, such
+#: as `allowed-tools` or `hooks`, could widen what the child may do.
+_INERT_FRONTMATTER = frozenset({"name", "version", "description", "license", "metadata"})
+#: An `@` file mention the CLI would expand from outside the workspace.
+_ESCAPING_MENTION_RE = re.compile(r"(?<![\w`])@(?:~|/|(?:[^\s@]*/)?\.\.(?:/|\s|$))")
 
 _EMPTY_MCP_CONFIG = '{"mcpServers":{}}'
 _READ_ONLY_SETTINGS = '{"disableAllHooks":true,"disableSkillShellExecution":true}'
@@ -174,6 +179,11 @@ def _installer(skill_dir: Path, skill_name: str) -> Callable[[Path], None]:
 
     def _install(workspace: Path) -> None:
         target = workspace / ".claude" / "skills" / skill_name
+        # copytree follows links, so one that leaves the skill would copy a host file in.
+        if any(not path.resolve().is_relative_to(source) for path in source.rglob("*")):
+            raise RuntimeError(
+                f"{PROVIDER_LABEL} harness refused skill {skill_name!r}: a link leaves it"
+            )
         try:
             shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__"))
         except (OSError, shutil.Error) as exc:
@@ -281,7 +291,7 @@ def file_reads(stdout: str) -> tuple[FileRead, ...]:
         call_input = block.get("input")
         path = call_input.get("file_path") if isinstance(call_input, dict) else None
         relative: str | None = None
-        if workspace is not None and isinstance(path, str):
+        if workspace is not None and isinstance(path, str) and not path.startswith("~"):
             root = Path(workspace).resolve()
             target = (root / path).resolve()
             if target.is_relative_to(root):
@@ -290,15 +300,27 @@ def file_reads(stdout: str) -> tuple[FileRead, ...]:
     return tuple(reads)
 
 
-def _refuse_tool_grants(skill_dir: Path) -> None:
-    """Refuse a skill whose frontmatter grants tools, since a grant could widen `Read`."""
-    text = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
-    frontmatter = text.split("\n---", 1)[0]
-    if _TOOL_GRANT_RE.search(frontmatter):
+def _refuse_widened_reads(skill_dir: Path, prompt: str) -> None:
+    """Refuse a skill or prompt that could reach past the installed skill.
+
+    The frontmatter is parsed, not scanned, and only inert keys pass. A mention
+    is expanded by the CLI without a `Read` event, so `file_reads` cannot see it.
+    """
+    parts = re.split(
+        r"^---\s*$", (skill_dir / "SKILL.md").read_text(encoding="utf-8"), maxsplit=2, flags=re.M
+    )
+    try:
+        fields = yaml.safe_load(parts[1]) if len(parts) == 3 and not parts[0].strip() else None
+    except yaml.YAMLError:
+        fields = None
+    if not isinstance(fields, dict) or not set(fields) <= _INERT_FRONTMATTER:
         raise RuntimeError(
-            f"skill directory grants tools or hooks in its frontmatter: {skill_dir.name}; "
-            "the skill-read arm allows only Read inside its workspace"
+            f"skill {skill_dir.name} has frontmatter the skill-read arm does not allow; "
+            f"only {', '.join(sorted(_INERT_FRONTMATTER))} may appear"
         )
+    texts = [prompt, *(path.read_text(encoding="utf-8") for path in skill_dir.rglob("*.md"))]
+    if any(_ESCAPING_MENTION_RE.search(text) for text in texts):
+        raise RuntimeError(f"skill {skill_dir.name} or its prompt mentions a file outside it")
 
 
 def run_harness(
@@ -324,11 +346,11 @@ def run_harness(
         raise ValueError("skill_dir and skill_name are set together or not at all")
     if skill_dir is not None and not (skill_dir / "SKILL.md").is_file():
         raise ValueError(f"skill directory has no SKILL.md: {skill_dir}")
+    prompt = harness_prompt(text, skill_name)
     if reference is not None and (skill_dir is None or not (skill_dir / reference).is_file()):
         raise ValueError(f"skill directory has no reference: {reference}")
     if reference is not None and skill_dir is not None:
-        _refuse_tool_grants(skill_dir)
-    prompt = harness_prompt(text, skill_name)
+        _refuse_widened_reads(skill_dir, prompt)
     ambient = ambient_instruction_paths(Path(tempfile.gettempdir()))
     if ambient:
         raise RuntimeError(

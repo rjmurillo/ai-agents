@@ -496,6 +496,7 @@ class TestReferenceRead:
             pytest.param(_read_stream("a.md", error=True), [("a.md", False)], id="failed"),
             pytest.param(_read_stream("a.md", answered=False), [("a.md", False)], id="no result"),
             pytest.param(_read_stream("/etc/passwd"), [(None, True)], id="outside"),
+            pytest.param(_read_stream("~/a.md"), [(None, True)], id="home"),
             pytest.param(_read_stream("../ws2/a.md"), [(None, True)], id="traversal"),
             pytest.param(_read_stream(None), [(None, True)], id="no path"),
             pytest.param(
@@ -525,13 +526,43 @@ class TestReferenceRead:
         assert reply.reference_read is False
         assert reply.file_reads == (harness.FileRead(None, False),)
 
-    @pytest.mark.parametrize("key", ["allowed-tools: Read", "hooks:", "permissions:"])
-    def test_a_skill_that_grants_tools_is_refused(self, skill_dir: Path, key: str) -> None:
-        (skill_dir / "SKILL.md").write_text(f"---\nname: demo\n{key}\n---\nB\n", encoding="utf-8")
-        with pytest.raises(RuntimeError, match="grants tools or hooks"):
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "---\nname: demo\nallowed-tools: Read\n---\nB\n",
+            '---\nname: demo\n"hooks": {}\n---\nB\n',
+            "---\nname: [\n---\nB\n",
+            "no frontmatter\n",
+        ],
+    )
+    def test_frontmatter_that_is_not_inert_is_refused(self, skill_dir: Path, text: str) -> None:
+        (skill_dir / "SKILL.md").write_text(text, encoding="utf-8")
+        with pytest.raises(RuntimeError, match="does not allow"):
             harness.run_harness(
                 "x", model=MODEL, skill_dir=skill_dir, skill_name="demo", reference=_REF
             )
+
+    @pytest.mark.parametrize("mention", ["@~/.ssh/id", "@/etc/passwd", "see @../x", "@a/../../b"])
+    def test_a_mention_of_an_outside_file_is_refused(self, skill_dir: Path, mention: str) -> None:
+        with pytest.raises(RuntimeError, match="mentions a file outside"):
+            harness.run_harness(
+                mention, model=MODEL, skill_dir=skill_dir, skill_name="demo", reference=_REF
+            )
+        (skill_dir / "references" / "ref.md").write_text(mention, encoding="utf-8")
+        with pytest.raises(RuntimeError, match="mentions a file outside"):
+            harness.run_harness(
+                "x", model=MODEL, skill_dir=skill_dir, skill_name="demo", reference=_REF
+            )
+
+    def test_a_link_that_leaves_the_skill_is_refused(
+        self, claude_env: pytest.MonkeyPatch, skill_dir: Path, tmp_path: Path
+    ) -> None:
+        outside = tmp_path / "secret.txt"
+        outside.write_text("S", encoding="utf-8")
+        (skill_dir / "link.txt").symlink_to(outside)
+        install_runner(claude_env, Recorder(stdout=_stream()))
+        with pytest.raises(RuntimeError, match="a link leaves it"):
+            harness.run_harness("x", model=MODEL, skill_dir=skill_dir, skill_name="demo")
 
     def test_run_grants_only_read_and_reports_it(
         self, claude_env: pytest.MonkeyPatch, skill_dir: Path
