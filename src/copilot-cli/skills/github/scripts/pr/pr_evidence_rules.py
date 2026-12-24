@@ -388,7 +388,20 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--base", help="base ref to read the docs from (default: origin's default)")
     parser.add_argument("--repo-root", type=Path, default=Path(), help="checkout to read")
-    parser.add_argument("--json", action="store_true", help="print one JSON object")
+    parser.add_argument(
+        "--output-format",
+        choices=["json", "human", "auto"],
+        default="auto",
+        help="'json' prints one JSON object; 'human' and 'auto' print text lines (default: auto)",
+    )
+    parser.add_argument(
+        "--json",
+        dest="output_format",
+        action="store_const",
+        const="json",
+        default="auto",
+        help="same as --output-format json",
+    )
     args = parser.parse_args(argv)
     prepare = runpy.run_path(str(Path(__file__).with_name("prepare_pr_body.py")))
     failure = EXIT_EXTERNAL
@@ -406,7 +419,7 @@ def main(argv: list[str] | None = None) -> int:
     except (EvidenceRulesError, prepare["PreparePrBodyError"]) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return EXIT_EXTERNAL
-    if args.json:
+    if args.output_format == "json":
         rules = [{"text": rule.text, "places": list(rule.places)} for rule in report.rules]
         print(json.dumps({"base": base, "scoped_docs_read": report.scoped, "rules": rules}))
         return EXIT_OK

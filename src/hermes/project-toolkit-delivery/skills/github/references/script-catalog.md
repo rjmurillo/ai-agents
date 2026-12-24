@@ -61,7 +61,8 @@ A rerun gives every job a new ID, so a job ID belongs to one attempt. `--job-id`
 needs no `--attempt`; a pair that disagrees exits 1. An unknown attempt exits 3
 (`Error.Type` `NotFound`). `RunAttempt` in the output names the attempt read.
 `--tail-lines` adds `Tail`, the last lines of each log, beside `Snippets`. Use it
-when a long test summary does not fit the snippets. It works in every mode. When
+when a long test summary does not fit the snippets. It works in every mode. Like
+the snippets, it leaves out the job and step prefix and the `env:` variables. When
 only the whole-run log was readable, `Tail` holds that job's lines only, and
 `LogScopeReason` says when there are none. A check that is not a job keeps the
 tail of the run.

@@ -17,13 +17,14 @@ Exit codes follow ADR-035:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import logging
 import os
 import re
 import subprocess
 import sys
-from typing import cast
+from typing import TypedDict, cast
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
@@ -274,19 +275,46 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Classify every comment and report planned reactions and replies; post nothing",
     )
+    parser.add_argument(
+        "--output-format",
+        choices=["json", "human", "auto"],
+        default="auto",
+        help=(
+            "Output format. 'json' prints one JSON object on stdout and moves the "
+            "progress text to stderr. 'human' and 'auto' print the progress text "
+            "(default: auto)."
+        ),
+    )
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s [%(levelname)s] %(message)s",
-        stream=sys.stderr,
-    )
+class _RunResult(TypedDict):
+    """The JSON object that ``--output-format json`` prints."""
 
-    args = build_parser().parse_args(argv)
+    success: bool
+    pr_number: int
+    verdict: str
+    dry_run: bool
+    action: str
+    stats: dict[str, int] | None
+
+
+def _run(args: argparse.Namespace) -> tuple[int, _RunResult]:
+    """Process the comments.
+
+    Returns:
+        The exit code and the JSON result.
+    """
     pr_number: int = args.pr_number
     verdict: str = args.verdict
+    result: _RunResult = {
+        "success": True,
+        "pr_number": pr_number,
+        "verdict": verdict,
+        "dry_run": args.dry_run,
+        "action": "skipped",
+        "stats": None,
+    }
 
     print("=== PR Comment Processing ===")
     print(f"PR Number: {pr_number}")
@@ -298,7 +326,7 @@ def main(argv: list[str] | None = None) -> int:
             f"WARNING: AI verdict was {verdict}, skipping comment processing",
             file=sys.stderr,
         )
-        return 0
+        return 0, result
 
     findings_raw: str = args.findings_json
     if findings_raw == "-":
@@ -309,7 +337,8 @@ def main(argv: list[str] | None = None) -> int:
     comments = findings.get("comments", [])
     if not comments:
         print("No comments to process")
-        return 0
+        result["action"] = "no_comments"
+        return 0, result
 
     print(f"Found {len(comments)} comments to process")
     print()
@@ -319,6 +348,9 @@ def main(argv: list[str] | None = None) -> int:
     repo = resolved.repo
 
     stats = process_comments(owner, repo, pr_number, findings, dry_run=args.dry_run)
+    result["success"] = stats["errors"] == 0
+    result["action"] = "processed"
+    result["stats"] = stats
 
     print()
     print("=== Processing Summary ===")
@@ -333,10 +365,26 @@ def main(argv: list[str] | None = None) -> int:
             f"WARNING: Completed with {stats['errors']} errors",
             file=sys.stderr,
         )
-        return 3
+        return 3, result
 
     print("Processing complete")
-    return 0
+    return 0, result
+
+
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        stream=sys.stderr,
+    )
+
+    args = build_parser().parse_args(argv)
+    if args.output_format != "json":
+        return _run(args)[0]
+    with contextlib.redirect_stdout(sys.stderr):
+        exit_code, result = _run(args)
+    print(json.dumps(result, indent=2))
+    return exit_code
 
 
 if __name__ == "__main__":

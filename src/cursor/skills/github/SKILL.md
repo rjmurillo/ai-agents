@@ -206,6 +206,8 @@ PR scripts and `github_core` import with the SDK blocked.
 
 ### PR Operations (`scripts/pr/`)
 
+Every command here accepts `--output-format {json,human,auto}`. Pass `json` when you parse stdout.
+
 | Script | Purpose | Key Parameters |
 |--------|---------|----------------|
 | `get_pull_requests.py` | List PRs with filters | `--state`, `--label`, `--author`, `--base`, `--head`, `--search`, `--limit` |

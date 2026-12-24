@@ -171,7 +171,14 @@ def test_run_scope_tail_holds_only_the_named_job(capsys) -> None:
     whole_run = "lint\ts\t##[error]a\nlint-extra\ts\tb\npytest\ts\tc\n"
     _, out = _main(capsys, flags, _rerun_actions, _FakeGh(run_failed=_gh(whole_run)))
     log = _first_log(out)
-    expect_equal((log["LogScope"], log["Tail"]), ("run", "lint\ts\t##[error]a"))
+    expect_equal((log["LogScope"], log["Tail"]), ("run", "##[error]a"))
+
+
+def test_run_scope_tail_keeps_a_line_split_by_a_carriage_return(capsys) -> None:
+    flags = [*_RUN, "--attempt", "1", "--check-name", "lint", "--tail-lines", "5"]
+    whole_run = "lint\ts\t10%\r100%\npytest\ts\tc\n"
+    _, out = _main(capsys, flags, _rerun_actions, _FakeGh(run_failed=_gh(whole_run)))
+    expect_equal(_first_log(out)["Tail"], "10%\n100%")
 
 
 def test_empty_run_scope_tail_says_why(capsys) -> None:
@@ -192,7 +199,7 @@ def test_tail_works_without_a_run_id(capsys) -> None:
 
 @pytest.mark.parametrize(
     ("name", "tail"),
-    [("lint", "lint\ts\t##[error]a"), ("status context", "lint\ts\t##[error]a\npytest\ts\tc")],
+    [("lint", "##[error]a"), ("status context", "##[error]a\nc")],
 )
 def test_run_scope_tail_of_a_check_without_a_job_id(capsys, name: str, tail: str) -> None:
     url = "https://github.com/o/r/actions/runs/111"
