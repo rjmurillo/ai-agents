@@ -42,6 +42,8 @@ Not answered by these: Open question 2, which asks about `build`, `test`, and `a
 
 `main` changed the `pr` description on 2026-12-24 (#8424, `3c7e3eeb90`) to name failed checks and new comments. The PR baseline must be rerun on that text before another `pr` change is designed.
 
+Measured later on 2026-12-24: one candidate `pr` description raised starts on detailed PR requests from 9 of 27 to 27 of 27. The added starts used 1.67 times the median tokens, with no better fix rate, and 4 of 18 runs pushed without being asked. Non-PR prompts started an acceptable skill in 3 of 27 runs, even on projects that hold the target. On held-out PR-type prompts it started 14 of 21, against 13 of 21 for the current text. The report recommends that the candidate does not ship. See `evals/reports/skill-activation-fixtures-2026-12-24/report.md`.
+
 Definition used here. Activation: a `Skill` tool call that the model starts itself on a plain task prompt before its first edit. A plain task prompt states the task and names no skill. A skill started by a user command, by a forced prompt, or by a hook does not count.
 
 ## Problem
