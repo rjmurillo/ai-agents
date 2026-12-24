@@ -65,12 +65,16 @@ class TestTriggers:
 
 
 class TestPrivilege:
-    def test_the_workflow_and_every_job_hold_only_contents_read(
+    def test_only_the_comment_job_holds_more_than_contents_read(
         self, document: dict[Any, Any]
     ) -> None:
         assert document["permissions"] == {"contents": "read"}
-        for name, job in _jobs(document).items():
-            assert job["permissions"] == {"contents": "read"}, name
+        granted = {name: job["permissions"] for name, job in _jobs(document).items()}
+        assert granted == {
+            "closure-manifest": {"contents": "read"},
+            "dispatch-closure": {"contents": "read"},
+            "explain-dispatch-closure": {"contents": "read", "pull-requests": "write"},
+        }
 
     def test_no_step_reads_a_secret_except_the_default_token_for_the_setup_action(
         self, document: dict[Any, Any]
@@ -163,6 +167,69 @@ class TestHeadIsData:
         assert "--tool-root ." in run
         assert "--base-ref HEAD" in run
         assert "scripts/ci/verify_dispatch_closure.py" in run
+
+
+class TestExplanationJob:
+    """The one job with a write token. It gets data from the closure job, never the head."""
+
+    JOB = "explain-dispatch-closure"
+
+    def _comment_step(self, document: dict[Any, Any]) -> dict[str, Any]:
+        return next(
+            s
+            for s in _steps(document, self.JOB)
+            if "explain_dispatch_closure.py" in str(s.get("run", ""))
+        )
+
+    def test_it_runs_after_a_red_or_green_closure_job_on_a_pull_request(
+        self, document: dict[Any, Any]
+    ) -> None:
+        job = _jobs(document)[self.JOB]
+
+        assert job["needs"] == "dispatch-closure"
+        assert "!cancelled()" in job["if"]
+        assert "github.event_name == 'pull_request_target'" in job["if"]
+        assert "needs.dispatch-closure.result != 'cancelled'" in job["if"]
+        assert "success" not in job["if"]
+
+    def test_the_closure_job_hands_its_report_over_as_an_output(
+        self, document: dict[Any, Any]
+    ) -> None:
+        closure = _jobs(document)["dispatch-closure"]
+        step = next(s for s in closure["steps"] if s.get("id") == "closure")
+
+        assert closure["outputs"] == {"report": "${{ steps.closure.outputs.report }}"}
+        assert "--github-output" in step["run"]
+        assert "continue-on-error" not in step
+
+    def test_no_step_fetches_the_head_or_interpolates_an_expression(
+        self, document: dict[Any, Any]
+    ) -> None:
+        for step in _steps(document, self.JOB):
+            run = str(step.get("run", ""))
+            assert "${{" not in run, step.get("name")
+            assert "git " not in run, step.get("name")
+            assert "verify_dispatch_closure" not in run, step.get("name")
+
+    def test_the_report_and_the_token_reach_only_the_comment_step(
+        self, document: dict[Any, Any]
+    ) -> None:
+        step = self._comment_step(document)
+
+        assert step["env"]["CLOSURE_REPORT"] == "${{ needs.dispatch-closure.outputs.report }}"
+        holders = [
+            s.get("name") for s in _steps(document, self.JOB) if "GH_TOKEN" in s.get("env", {})
+        ]
+        assert holders == [step["name"]]
+
+    def test_a_failed_post_is_reported_and_adds_no_red_check(
+        self, document: dict[Any, Any]
+    ) -> None:
+        steps = _steps(document, self.JOB)
+
+        assert self._comment_step(document)["continue-on-error"] is True
+        assert "report_advisory_result.py step" in steps[-1]["run"]
+        assert steps[-1]["env"] == {"COMMENT_OUTCOME": "${{ steps.comment.outcome }}"}
 
 
 class TestManifestJob:

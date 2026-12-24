@@ -1,6 +1,6 @@
 name: Enforcement Closure
 
-# ADR-101 Phase 1, integrity closure (issue #5245). Two jobs, both P1: every
+# ADR-101 Phase 1, integrity closure (issue #5245). Three jobs, all P1: every
 # trigger below runs this file as it stands on the default branch, so a pull
 # request cannot rewrite the job that reports on it.
 #
@@ -10,6 +10,9 @@ name: Enforcement Closure
 #   dispatch-closure  Verifies the completion gate's dispatch closure for a pull
 #                     request from the base ref. The gate checks itself from
 #                     inside the tree a pull request controls; this job does not.
+#   explain-dispatch-closure
+#                     Keeps one pull request comment that says what a red
+#                     dispatch-closure means and what to do next (issue #7852).
 #
 # The pull request head is never checked out here. scripts/ci/verify_dispatch_closure.py
 # fetches the commit named in the event by SHA and writes its tracked files from
@@ -18,7 +21,10 @@ name: Enforcement Closure
 # no secret and only `contents: read`. A step added to the dispatch-closure job
 # that runs a file from the head, or checks the head out, breaks that property.
 #
-# Neither job is a required context. Pinning one needs the publisher App that
+# Only explain-dispatch-closure can write to a pull request. It never fetches the
+# head. It gets the report as one escaped, size-capped JSON job output.
+#
+# No job here is a required context. Pinning one needs the publisher App that
 # ADR-101 requirement 2 describes, so today each is a report, not a gate.
 
 on:
@@ -90,6 +96,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      report: ${{ steps.closure.outputs.report }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -122,10 +130,59 @@ jobs:
       # Reports, and exits 1 on a difference other than STALE: a legitimate verifier change reports
       # here exactly as it halts the local gate until a human approves it.
       - name: Compare the head's dispatch closure with the base
+        id: closure
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: >-
           uv run --frozen python scripts/ci/verify_dispatch_closure.py
           --tool-root . --base-ref HEAD
+          --pull-number "$PR_NUMBER" --head-sha "$HEAD_SHA" --github-output
+
+  explain-dispatch-closure:
+    name: Explain a red dispatch closure
+    needs: dispatch-closure
+    # Runs after a green result too, so an earlier red explanation does not go stale.
+    if: >-
+      !cancelled() && github.event_name == 'pull_request_target'
+      && needs.dispatch-closure.result != 'cancelled'
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      # The base branch, as in the job above. This job never reads the head.
+      - name: Check out the base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A failed post must not add a second red check that nothing explains.
+      - name: Update the pull request comment
+        id: comment
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CLOSURE_REPORT: ${{ needs.dispatch-closure.outputs.report }}
+        run: >-
+          python3 scripts/ci/explain_dispatch_closure.py
           --pull-number "$PR_NUMBER" --head-sha "$HEAD_SHA"
+
+      - name: Report the comment result
+        env:
+          COMMENT_OUTCOME: ${{ steps.comment.outcome }}
+        run: >-
+          python3 scripts/ci/report_advisory_result.py step
+          --validator dispatch-closure-comment
+          --scope "Dispatch closure explanation comment"
+          --outcome "$COMMENT_OUTCOME"
+          --failure-state BLOCKED
+          --failure-reason script.failed
