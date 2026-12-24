@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import NamedTuple
 
 LOGGER = logging.getLogger("orphan_ref_validator")
 
@@ -41,6 +42,21 @@ _THIS_SKILL = "orphan-ref-validator"
 # Hermes caps a plugin's file count, so the toolkit installs there as sibling
 # directories with this prefix, each with its own ``skills/``.
 _PACK_PREFIX = "project-toolkit-"
+
+
+class SkillCatalog(NamedTuple):
+    """Every name a skill reference in one repository may resolve to.
+
+    ``local`` is ``None`` when the repository has no catalog directory.
+    ``plugin`` maps installed plugin skills to their directories. It is
+    ``None`` when the repository's own catalog is the only authority.
+    """
+
+    repo_root: Path
+    local: set[str] | None
+    siblings: frozenset[str] = frozenset()
+    plugin: dict[str, Path] | None = None
+
 
 # Directories whose ``*.md`` stems are legal, non-skill reference targets.
 # Each entry is a (relative directory, recursive) pair.
@@ -83,25 +99,28 @@ def _catalog_names(catalog: Path) -> set[str] | None:
     return {d.name for d in catalog.iterdir() if d.is_dir() and (d / "SKILL.md").exists()}
 
 
-def enumerate_plugin_skills(repo_root: Path, script: Path | None = None) -> dict[str, Path] | None:
+def enumerate_plugin_skills(
+    repo_root: Path, script: Path = Path(__file__)
+) -> dict[str, Path] | None:
     """Map each installed toolkit skill to its directory, for a consumer repository.
 
     A consumer names installed plugin skills in its own documents without
     copying them into its checkout (issue #8069). The catalog is found from
     this file's location because a direct ``python scan.py`` run has no
     plugin-root environment variable. On a host that splits the toolkit into
-    packs, every installed pack counts.
+    packs, every installed pack counts. A skill the repository also holds is
+    left out: the local one wins.
 
-    Returns ``None`` when the installed catalog must not be used:
-
-    - ``repo_root`` holds this skill in its own catalog. It owns or vendors
-      the skills, so a stale plugin cache must not hide a skill it deleted.
-    - This script does not sit in a skill catalog.
+    Returns:
+        Skill directories by name, or ``None`` when the installed catalog must
+        not be used. That is when this script does not sit in a skill, or when
+        ``repo_root`` holds this skill itself. Such a repository owns or
+        vendors the skills, so a stale plugin cache must not hide a skill it
+        deleted.
     """
-    if (skills_dir(repo_root) / _THIS_SKILL / "SKILL.md").exists():
-        return None
-    skill = (script or Path(__file__)).resolve().parents[1]
-    if skill.name != _THIS_SKILL or not (skill / "SKILL.md").exists():
+    local = enumerate_skills(repo_root) or set()
+    skill = script.resolve().parents[1]
+    if _THIS_SKILL in local or not (skill / "SKILL.md").exists():
         return None
     catalogs = [skill.parent]
     pack = skill.parents[1]
@@ -110,11 +129,12 @@ def enumerate_plugin_skills(repo_root: Path, script: Path | None = None) -> dict
     found: dict[str, Path] = {}
     for catalog in catalogs:
         try:
-            names = _catalog_names(catalog) or set()
+            names = _catalog_names(catalog)
         except OSError as exc:
             LOGGER.warning("could not read installed skills at %s: %s", catalog, exc)
             continue
-        found.update((name, catalog / name) for name in names)
+        if names:
+            found.update((name, catalog / name) for name in names - local)
     return found
 
 

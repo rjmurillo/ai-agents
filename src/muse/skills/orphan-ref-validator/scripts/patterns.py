@@ -380,12 +380,13 @@ def is_plugin_attributed(lines: list[str], lineno: int, token: str) -> bool:
     owner may sit on the line before or after the token (issue #8069). The
     token itself must be on ``lineno``: a credited mention next door says
     nothing about this one.
+
+    Returns:
+        Whether a credit binds the plugin to this mention of ``token``.
     """
-    if not 0 < lineno <= len(lines):
-        return False
+    padded = ["", *lines, ""]
     previous, line, following = (
-        BLOCKQUOTE_RE.sub("", lines[i]) if 0 <= i < len(lines) else ""
-        for i in (lineno - 2, lineno - 1, lineno)
+        BLOCKQUOTE_RE.sub("", text) for text in padded[lineno - 1 : lineno + 2]
     )
     # A heading is not part of the sentence below it.
     before = "\n" if previous.startswith("#") else previous + "\n"
