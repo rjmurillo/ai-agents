@@ -21,6 +21,7 @@ get_failure_snippets = _mod.get_failure_snippets
 _is_failing = _mod._is_failing
 get_failed_steps = _mod.get_failed_steps
 get_check_logs = _mod.get_check_logs
+LogExcerpt = _mod.LogExcerpt
 
 
 # ---------------------------------------------------------------------------
@@ -971,7 +972,7 @@ class TestCheckLogsFailedSteps:
                 },
             ),
         ):
-            [result] = get_check_logs("o", "r", [self._check()], 160, 30)
+            [result] = get_check_logs("o", "r", [self._check()], LogExcerpt(160, 30))
         assert result["FailedSteps"] == steps["Steps"]
         assert "FailedStepsError" not in result
 
@@ -991,7 +992,7 @@ class TestCheckLogsFailedSteps:
                 },
             ),
         ):
-            [result] = get_check_logs("o", "r", [self._check()], 160, 30)
+            [result] = get_check_logs("o", "r", [self._check()], LogExcerpt(160, 30))
         assert result["FailedSteps"] == []
         assert result["FailedStepsError"] == "HTTP 404"
         assert result["Snippets"]
@@ -1005,7 +1006,7 @@ class TestCheckLogsFailedSteps:
                 return_value={"Success": False, "Error": "gone", "Source": "none"},
             ),
         ):
-            [result] = get_check_logs("o", "r", [self._check()], 160, 30)
+            [result] = get_check_logs("o", "r", [self._check()], LogExcerpt(160, 30))
         assert result["LogSource"] == "error"
         assert result["FailedSteps"] == steps["Steps"]
 
@@ -1023,14 +1024,19 @@ class TestCheckLogsFailedSteps:
             ),
         ):
             [result] = get_check_logs(
-                "o", "r", [self._check("https://github.com/o/r/actions/runs/111")], 160, 30
+                "o",
+                "r",
+                [self._check("https://github.com/o/r/actions/runs/111")],
+                LogExcerpt(160, 30),
             )
         steps_mock.assert_not_called()
         assert "FailedSteps" not in result
 
     def test_external_check_skips_the_step_lookup(self):
         with patch("get_pr_check_logs.get_failed_steps") as steps_mock:
-            [result] = get_check_logs("o", "r", [self._check("https://circleci.com/b/1")], 160, 30)
+            [result] = get_check_logs(
+                "o", "r", [self._check("https://circleci.com/b/1")], LogExcerpt(160, 30)
+            )
         steps_mock.assert_not_called()
         assert result["LogSource"] == "external"
 

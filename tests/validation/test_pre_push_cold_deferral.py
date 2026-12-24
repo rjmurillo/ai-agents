@@ -30,7 +30,7 @@ REAL_DEFER = git_hook_policy._should_defer_cold_selection
 
 
 def _cold(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """No local database, and the seed fetch (stubbed by the fixture) found nothing."""
+    """No local database."""
     assert not (tmp_path / ".testmondata").exists()
     monkeypatch.setattr(git_hook_policy, "_should_defer_cold_selection", REAL_DEFER)
     monkeypatch.setattr(git_hook_policy, "_container_clamped", lambda seconds: seconds)
@@ -73,6 +73,8 @@ def test_a_cold_push_collects_every_partition_and_runs_no_test(
     err = capsys.readouterr().err
     assert "all 49,035 tests" in err
     assert "CI runs every test" in err
+    assert f"Set {git_hook_policy.PYTEST_FULL_SUITE_LOCALLY_ENV}=1" in err
+    assert f"{git_hook_policy.TESTMON_BUILD_BUDGET_ENV}=<seconds>" in err
 
 
 def test_the_cold_notice_says_so_when_a_count_is_unreadable(
@@ -206,13 +208,12 @@ def test_the_opt_in_runs_everything_without_a_database_and_keeps_the_suite_budge
     assert budget - 5 < calls[0]["timeout_seconds"] <= budget
 
 
-def test_the_ci_seed_job_still_builds_the_database_from_nothing(
+def test_a_requested_build_runs_the_suite_from_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The seed job exists to build it. Deferring there would upload nothing."""
+    """The caller asked for the database. Deferring would build nothing."""
     _cold(monkeypatch, tmp_path)
-    monkeypatch.setenv(git_hook_policy.TESTMON_NO_SEED_ENV, "1")
-    monkeypatch.setenv(git_hook_policy.TESTMON_SEED_BUDGET_ENV, "3300")
+    monkeypatch.setenv(git_hook_policy.TESTMON_BUILD_BUDGET_ENV, "3300")
     calls, _printed = _stub(monkeypatch)
     assert git_hook_policy.run_pytest(tmp_path) == 0
     assert all("--testmon" in call["command"] for call in calls)
@@ -238,7 +239,7 @@ def test_a_selection_that_spends_the_budget_blocks_the_push_and_says_what_to_do(
     capsys: pytest.CaptureFixture[str],
     overlapping: bool,
 ) -> None:
-    """Both run paths report it. The sequence path is reached in production only by the seed job.
+    """Both run paths report it, in sequence and overlapped.
 
     The default path with no database collects instead, so the sequence case here
     switches the cold deferral off the way the fixture does.
@@ -258,6 +259,51 @@ def test_a_selection_that_spends_the_budget_blocks_the_push_and_says_what_to_do(
     assert "CI runs every test" in err
     assert f"{git_hook_policy.PYTEST_FULL_SUITE_LOCALLY_ENV}=1" in err
     assert "uv.lock" in err
+    assert f"{git_hook_policy.TESTMON_BUILD_BUDGET_ENV}=<seconds> does" in err
+
+
+def test_a_build_that_spends_its_budget_says_the_database_is_partial(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _cold(monkeypatch, tmp_path)
+    monkeypatch.setenv(git_hook_policy.TESTMON_BUILD_BUDGET_ENV, "1")
+    monkeypatch.setattr(git_hook_policy, "_run_command", _timing_out(1))
+    monkeypatch.setattr(git_hook_policy, "_print_process_output", lambda _r: None)
+    assert git_hook_policy.run_pytest(tmp_path) != 0
+    err = capsys.readouterr().err
+    assert "build did not finish in 1s" in err
+    assert "partial" in err
+    assert git_hook_policy.TESTMON_BUILD_BUDGET_ENV in err
+    assert "delete .testmondata*" in err
+
+
+def test_a_build_with_a_plain_test_failure_is_not_called_partial(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _cold(monkeypatch, tmp_path)
+    monkeypatch.setenv(git_hook_policy.TESTMON_BUILD_BUDGET_ENV, "3300")
+    _stub(monkeypatch, [(1, "")] * PARTITIONS)
+    assert git_hook_policy.run_pytest(tmp_path) == 1
+    err = capsys.readouterr().err
+    assert "did not finish" not in err
+    assert "partial" not in err
+
+
+def test_a_build_over_a_finished_database_writes_the_lane_copies(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A refresh overlaps like a selection, so the lane copies get the new records."""
+    with closing(sqlite3.connect(tmp_path / ".testmondata")) as connection:
+        connection.execute("PRAGMA user_version = 1")
+    monkeypatch.setenv(git_hook_policy.TESTMON_BUILD_BUDGET_ENV, "3300")
+    monkeypatch.setattr(git_hook_policy, "_container_clamped", lambda seconds: seconds)
+    monkeypatch.setattr(git_hook_policy, "_visible_cpu_count", lambda: 48)
+    monkeypatch.setattr(git_hook_policy, "pytest_process_budget", lambda _visible: 48)
+    calls, _printed = _stub(monkeypatch)
+    assert git_hook_policy.run_pytest(tmp_path) == 0
+    files = {call["process_env"].get("TESTMON_DATAFILE") for call in calls}
+    assert len(files) > 1
+    assert all(str(name).startswith(".testmondata-lane") for name in files)
 
 
 def test_a_plain_test_failure_is_not_blamed_on_the_budget(

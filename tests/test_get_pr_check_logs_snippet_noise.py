@@ -52,7 +52,9 @@ def _logs(lines: list[str], source: str, max_lines: int = 160, context_lines: in
         patch.object(_mod, "get_failed_steps", return_value={"Steps": []}),
         patch.object(_mod, "fetch_workflow_run_logs", return_value=log),
     ):
-        [result] = _mod.get_check_logs("o", "r", [_CHECK], max_lines, context_lines)
+        [result] = _mod.get_check_logs(
+            "o", "r", [_CHECK], _mod.LogExcerpt(max_lines, context_lines)
+        )
     return result
 
 
