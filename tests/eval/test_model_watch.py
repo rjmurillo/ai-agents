@@ -249,9 +249,16 @@ def test_new_model_files_one_issue_with_the_report(tmp_path: Path) -> None:
     gh = [c for c in run.calls if c[0] == "gh"]
     expect_equal(
         [c[1:3] for c in gh],
-        [["issue", "list"], ["issue", "list"], ["label", "create"], ["issue", "create"]],
+        [
+            ["issue", "list"],
+            ["issue", "list"],
+            ["api", "repos/{owner}/{repo}/milestones?state=open&per_page=100"],
+            ["label", "create"],
+            ["issue", "create"],
+        ],
     )
     create = gh[-1]
+    expect_equal(create[create.index("--milestone") + 1], "1.10.0")
     expect_equal(create[create.index("--title") + 1], "Model release benchmarks: claude-opus-5-6")
     body = (tmp_path / "out" / "issue-claude-opus-5-6.md").read_text(encoding="utf-8")
     expect("| `alpha` | NOT RUN | 4 |" in body, "issue body holds the plan row")

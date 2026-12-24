@@ -131,6 +131,7 @@ class Canned(NamedTuple):
     fetch_rc: int = 0
     fetch_err: str = "fatal: no such ref"
     gh_list: str = "[]"
+    gh_titles: str = "0.9.0\n1.10.0\nv1.2.0\nnightly\n"
     gh_rc: int = 0
     gh_err: str = "HTTP 403"
 
@@ -180,6 +181,8 @@ class StubRun:
             return mwv.RunResult(canned.fetch_rc, "", canned.fetch_err)
         if command[0] == "gh":
             out = canned.gh_list if command[1:3] == ["issue", "list"] else ""
+            if command[1] == "api":
+                out = canned.gh_titles
             if command[1:3] == ["issue", "create"]:
                 out = ISSUE_URL + "\n"
             return mwv.RunResult(canned.gh_rc, out, canned.gh_err)

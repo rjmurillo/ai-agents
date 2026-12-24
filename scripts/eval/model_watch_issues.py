@@ -6,6 +6,7 @@ Exit codes (AGENTS.md): this module has no entry point; `model_watch.py` owns th
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from model_watch_registry import EXIT_EXTERNAL, WatchError, parse_json
@@ -22,6 +23,10 @@ ISSUE_LABEL = "model-release-benchmark"
 ISSUE_TITLE_PREFIX = "Model release benchmarks: "
 GH_TIMEOUT_S = 120
 ISSUE_LIST_LIMIT = 1000
+#: The titles `.github/scripts/set_item_milestone.py` treats as semantic versions.
+SEMVER_RE = re.compile(r"^v?\d+\.\d+\.\d+$")
+MILESTONE_LIMIT = 100
+NO_MILESTONE = "issues were created without a milestone"
 
 
 class GitHubIssues:
@@ -32,6 +37,10 @@ class GitHubIssues:
         self._run = run_cmd
         self._run_url = run_url
         self._link = run_link(run_url)
+        self._repo_name = repo
+        self._looked_up = False
+        self._milestone = ""
+        self._note = ""
         self._repo = ["--repo", repo] if repo else []
 
     def _gh(self, *args: str) -> str:
@@ -77,7 +86,40 @@ class GitHubIssues:
             if isinstance(t, str) and t.startswith(ISSUE_TITLE_PREFIX)
         }
 
+    def _lookup_milestone(self) -> None:
+        """Find the latest open semantic version milestone, as `get_latest_semantic_milestone` does.
+
+        A failed or empty lookup leaves the milestone empty and sets the note,
+        so issues are still created.
+        """
+        self._looked_up = True
+        slug = self._repo_name or "{owner}/{repo}"
+        endpoint = f"repos/{slug}/milestones?state=open&per_page={MILESTONE_LIMIT}"
+        argv = ["gh", "api", endpoint, "--paginate", "--jq", ".[].title"]
+        result = self._run(argv, GH_TIMEOUT_S)
+        if result.returncode != 0:
+            self._note = f"{NO_MILESTONE}: lookup failed: {tail_text(result.stderr)}"
+            return
+        found = [t.strip() for t in result.stdout.splitlines() if SEMVER_RE.match(t.strip())]
+        if not found:
+            self._note = (
+                "issues were created without a milestone: no open semantic version milestone"
+            )
+            return
+        self._milestone = max(found, key=_semver_tuple)
+
+    def milestone_note(self) -> str:
+        """Say why issues were created without a milestone.
+
+        Returns:
+            The reason, or "" when a milestone was set or no issue was created.
+        """
+        return self._note
+
     def _create(self, model_id: str, body_path: Path) -> str:
+        if not self._looked_up:
+            self._lookup_milestone()
+        milestone = ["--milestone", self._milestone] if self._milestone else []
         about = "A pinned provider shipped a model; pinned corpora re-run against it"
         self._gh(
             "label", "create", ISSUE_LABEL, "--force", "--color", "5319e7", "--description", about
@@ -91,6 +133,7 @@ class GitHubIssues:
             str(body_path),
             "--label",
             ISSUE_LABEL,
+            *milestone,
         ).strip()
 
     def file(self, model: ModelEntry, body_path: Path) -> None:
@@ -180,6 +223,10 @@ def rerun_command(model_id: str) -> str:
         The command line.
     """
     return f"python3 scripts/eval/model_watch.py check --model {model_id} --live"
+
+
+def _semver_tuple(title: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in title.removeprefix("v").split("."))
 
 
 def run_link(run_url: str) -> str:

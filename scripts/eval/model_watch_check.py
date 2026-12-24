@@ -254,6 +254,8 @@ def check(
         _close_claims(report, opts, tools)
         raise
     finally:
+        if tools.issues is not None and (note := tools.issues.milestone_note()):
+            report.setdefault("notes", []).append(note)
         write_outputs(report, opts.out_dir, environ)
     failed = any(row["status"] == "FAILED" for m in report["new_models"] for row in m["corpora"])
     return report, failed

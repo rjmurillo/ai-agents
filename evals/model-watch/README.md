@@ -207,6 +207,11 @@ a failed write leaves the registry as it was.
   files nothing and its report says that issues were not filed and names both
   refs. A plan-only issue from a feature branch would otherwise mark the
   model handled, and the default branch would never run it live.
+- **Each watch issue gets a milestone.** The repository rule is that an open
+  issue has one. The first create reads the open milestones once and picks the
+  latest semantic version title, as `.github/scripts/set_item_milestone.py`
+  does. If none resolves or the lookup fails, the issue is still created
+  without one, and the report notes it.
 - **Only the default transport in CI.** The runner has no packages or CLIs.
 - **Models seen while live was off** already have an issue, so the daily pass
   skips them. After live is turned on, run `check --model <id> --live` for each.
