@@ -283,7 +283,8 @@ If the diff is empty, use the case that matches:
   `git update-index --no-assume-unchanged -- <path>` and
   `git update-index --no-skip-worktree -- <path>`, then inspect again.
 - `git ls-files -v` prints nothing: Git does not track the path. Move the file
-  aside.
+  aside, so that `git switch` can write the path, then follow the steps for a
+  removed path below. `recover` still refuses a missing path.
 - `git ls-files -v` shows `H` and `git status` is clean: only the line endings
   or a clean filter differ. Move the file aside, then restore the path.
 - A commit removed the path, or made it or a parent directory a symlink:
