@@ -218,6 +218,8 @@ def _raising(error: Exception) -> Callable[[str, Variables], dict[str, SearchPag
     [
         (RuntimeError("GraphQL request failed: HTTP 502"), 3),
         (RuntimeError("GraphQL request failed: Bad credentials (HTTP 401)"), 4),
+        (RuntimeError("Resource not accessible by personal access token"), 4),
+        (RuntimeError("Resource not accessible by personal access token: rate limit exceeded"), 3),
         (api.subprocess.TimeoutExpired("gh", 30), 3),
         (FileNotFoundError("gh"), 3),
     ],
@@ -238,6 +240,7 @@ def test_a_failed_search_raises_and_never_reports_a_rate(
         None,
         {},
         {"search": None},
+        {"search": {"issueCount": None, "pageInfo": LAST_PAGE, "nodes": []}},
         {"search": {"issueCount": 1, "pageInfo": LAST_PAGE, "nodes": [None]}},
         {"search": {"issueCount": 1, "pageInfo": LAST_PAGE, "nodes": [{}]}},
         {"search": {"issueCount": 0, "pageInfo": {"hasNextPage": True, "endCursor": None}}},
@@ -250,6 +253,13 @@ def test_a_malformed_answer_is_a_github_failure(
     with pytest.raises(GitHubError) as caught:
         november(FakeSearch())
     expect_equal(caught.value.exit_code, 3)
+
+
+def test_a_timeout_names_the_limit_and_not_the_query(monkeypatch: pytest.MonkeyPatch) -> None:
+    command = ["gh", "api", "graphql", "query=" + "x" * 500]
+    monkeypatch.setattr(api, "gh_graphql", _raising(api.subprocess.TimeoutExpired(command, 30)))
+    with pytest.raises(GitHubError, match="timed out after 30 s"):
+        november(FakeSearch())
 
 
 @pytest.mark.parametrize("cursor", [None, "", "same"])

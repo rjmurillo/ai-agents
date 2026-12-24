@@ -28,9 +28,8 @@ from statistics import median
 from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from scripts.friction_judge.cycle import CycleError
-from scripts.friction_judge.github_io import GitHubError
+from scripts.friction_judge.github_io import GitHubError, token_denied
 from scripts.friction_judge.review_rate import read_rates
-from scripts.github_core.api import is_rate_limit_refusal
 
 if TYPE_CHECKING:
     from scripts.friction_judge.github_io import GitHub
@@ -232,10 +231,7 @@ def report(
         rates = read_rates(gh.owner, gh.repo, now)
     except GitHubError as exc:
         detail = str(exc)
-        token_denied = "resource not accessible by personal access token" in detail.lower()
-        auth_failure = exc.exit_code == AUTH_EXIT or (
-            token_denied and not is_rate_limit_refusal(detail)
-        )
+        auth_failure = exc.exit_code == AUTH_EXIT or token_denied(detail)
         message = f"GitHub failed while reading the queue: {detail}"
         raise CycleError(message, AUTH_EXIT if auth_failure else 3) from exc
     counts: Counts = {

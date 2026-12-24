@@ -3,8 +3,8 @@
 A pull request counts when a review asked for changes at any time before this read.
 GitHub drops the ``CHANGES_REQUESTED`` state when somebody dismisses the review, so a
 count of current states falls with every dismissal. The dismissal event keeps the
-earlier state, and this module reads both. Of the 94 pull requests merged before
-2026-12-22T19:04Z, 11 still showed the state and 17 drew it at some time (measured
+earlier state, and this module reads both. Of the last 94 pull requests merged
+before 2026-12-22T19:04Z, 11 still showed the state and 17 drew it at some time (measured
 2026-12-24).
 
 The search API returns at most 1000 rows for one query. Each month is read in weekly
@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from typing import NamedTuple, TypedDict
 
-from scripts.friction_judge.github_io import GitHubError
+from scripts.friction_judge.github_io import GitHubError, token_denied
 from scripts.github_core import api
 
 MONTHS = 2
@@ -26,7 +26,7 @@ SLICE_DAYS = 7
 # The search API stops at 1000 rows, and one page holds 100.
 MAX_PAGES = 10
 # Reads that run at once. Kept low, because GitHub throttles bursts of search calls. Two
-# months took 16.5 s at 4 (2026-12-24), and the whole queue command took 50 s at 1.
+# months took 12.9 s at 4 and 32.3 s at 1 (2026-12-24).
 WORKERS = 4
 AUTH_EXIT = 4
 EXTERNAL_EXIT = 3
@@ -136,8 +136,13 @@ def _tally(pulls: list[PullRow]) -> _Tally:
 
 
 def _failure(search: str, exc: Exception) -> GitHubError:
-    code = AUTH_EXIT if api.is_auth_failure_text(str(exc)) else EXTERNAL_EXIT
-    detail = api.sanitize_failure_detail(f"{type(exc).__name__}: {exc}")
+    cause = str(exc)
+    if isinstance(exc, api.subprocess.TimeoutExpired):
+        # Its text starts with the whole query, which would push the reason past the limit.
+        cause = f"timed out after {exc.timeout} s"
+    denied = api.is_auth_failure_text(cause) or token_denied(cause)
+    code = AUTH_EXIT if denied else EXTERNAL_EXIT
+    detail = api.sanitize_failure_detail(f"{type(exc).__name__}: {cause}")
     return GitHubError(f"merged pull request search '{search}' failed: {detail}", exit_code=code)
 
 
@@ -148,7 +153,7 @@ def _page(search: str, cursor: str | None) -> _Page:
         found = api.gh_graphql(_QUERY, variables)["search"]
         info = found["pageInfo"]
         return _Page(
-            _tally(found["nodes"]), found["issueCount"], info["hasNextPage"], info["endCursor"]
+            _tally(found["nodes"]), int(found["issueCount"]), info["hasNextPage"], info["endCursor"]
         )
     except (RuntimeError, OSError, KeyError, TypeError, api.subprocess.SubprocessError) as exc:
         raise _failure(search, exc) from exc
