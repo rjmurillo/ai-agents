@@ -36,6 +36,8 @@ The report plans each case that passed on the first try.
 | retire | Passed 3 of 3 cold runs, and no limit above applies |
 
 The plan is advice for a reviewer. The script does not edit or delete a case.
+Agent verdict cases carry no guard tag, so the reviewer keeps at least one case
+per agent whose expected verdict accepts, and every case that a test names.
 
 A harder variant counts only when it fails cold and passes with its skill
 loaded, over 3 runs each (2 of 3 decides, ADR-057). Check that with

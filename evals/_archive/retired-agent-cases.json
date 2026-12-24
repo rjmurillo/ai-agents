@@ -56,11 +56,6 @@
       "cold_passes": "3 of 3"
     },
     {
-      "case": "code-reviewer/verdict-CR20",
-      "audit": "2026-12-24-claude-opus-5-6",
-      "cold_passes": "3 of 3"
-    },
-    {
       "case": "qa/verdict-AP-2",
       "audit": "2026-12-24-claude-opus-5-6",
       "cold_passes": "3 of 3"
