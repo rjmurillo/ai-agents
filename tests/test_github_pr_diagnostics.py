@@ -54,6 +54,10 @@ _MOCK_REPO = RepoInfo(owner="testowner", repo="testrepo")
 class TestMergePrSkipPreflightWhenExplicit:
     """When --strategy is explicit, skip repository-settings discovery."""
 
+    @pytest.fixture(autouse=True)
+    def _no_baseline_edit(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(_merge_mod, "stale_baseline_reason", lambda *args: None)
+
     def _pr_state(self, state="OPEN", mergeable="MERGEABLE"):
         return {
             "state": state,

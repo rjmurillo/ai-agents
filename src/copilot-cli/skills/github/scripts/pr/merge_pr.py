@@ -39,6 +39,11 @@ that landed unreviewed reports exit 3 instead of success. It then calls
 ``PUT pulls/{n}/merge-async`` pinned to the head SHA and polls the returned UUID
 to a terminal status. ``--auto`` never takes this path.
 
+Baseline edits (issue #7896): a PR that edits a violation baseline file is
+refused with exit 100 while its head is behind the base, and always with
+``--auto``, because its checks did not measure the tree that would land. An
+unreadable answer is exit 3. See auto_merge_guard.py.
+
 Exit codes follow ADR-035:
     0 - Success
     1 - Invalid parameters / logic error
@@ -63,8 +68,16 @@ from typing import Any, NoReturn
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
 
+_script_dir = os.path.dirname(os.path.abspath(__file__))
+if _script_dir not in sys.path:
+    sys.path.insert(0, _script_dir)
 ensure_plugin_paths(__file__, (".claude", "lib"))
 
+from auto_merge_guard import (
+    BaselineLookupError,
+    auto_merge_baseline_reason,
+    stale_baseline_reason,
+)
 from github_core.api import (
     assert_gh_authenticated,
     resolve_repo_params,
@@ -1595,6 +1608,33 @@ def _require_expected_head(
     )
 
 
+def _require_fresh_baseline(ctx: _MergeContext) -> None:
+    """Refuse a merge that would land a baseline measured on an old base."""
+    try:
+        if ctx.auto:
+            reason = auto_merge_baseline_reason(ctx.repo_flag, ctx.pr)
+        else:
+            reason = stale_baseline_reason(ctx.repo_flag, ctx.pr, ctx.head_sha)
+    except BaselineLookupError as exc:
+        _emit_error(
+            f"Could not check PR #{ctx.pr} for a stale baseline: {exc}. No merge attempted.",
+            3,
+            "ApiError",
+            ctx.output_format,
+            ctx.pr,
+            audit=_build_audit(ctx, "none", "refused: baseline freshness unknown"),
+        )
+    if reason:
+        _emit_error(
+            f"{reason}. No merge attempted.",
+            _EXIT_NOT_MERGEABLE,
+            "General",
+            ctx.output_format,
+            ctx.pr,
+            audit=_build_audit(ctx, "none", "refused: baseline edit not safe to land"),
+        )
+
+
 def _emit_already_merged(ctx: _MergeContext, dry_run: bool = False) -> int:
     """Report an already merged PR without a second merge call (retry-safe)."""
     pr = ctx.pr
@@ -1710,6 +1750,8 @@ def main(argv: list[str] | None = None) -> int:
     # exempt: it hands the merge decision to GitHub's own gate.
     if not args.auto:
         _reject_unknown_merge_state(pr_data, pr, output_format)
+
+    _require_fresh_baseline(ctx)
 
     if args.dry_run:
         return _emit_dry_run(ctx)

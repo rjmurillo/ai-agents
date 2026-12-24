@@ -7,6 +7,10 @@ and required reviews are approved.
 
 Requires auto-merge enabled in repository settings and write access.
 
+``--enable`` refuses a PR that edits a violation baseline file (issue #7896),
+because GitHub would land it even after the base moved. The refusal is exit 3 and
+prints the merge_pr.py command to use instead.
+
 Exit codes follow ADR-035:
     0 - Success
     1 - Operation failed or invalid parameters
@@ -34,8 +38,12 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
 
+_script_dir = os.path.dirname(os.path.abspath(__file__))
+if _script_dir not in sys.path:
+    sys.path.insert(0, _script_dir)
 ensure_plugin_paths(__file__, (".claude", "lib"))
 
+from auto_merge_guard import BaselineLookupError, auto_merge_baseline_reason
 from github_core.api import (
     assert_gh_authenticated,
     error_and_exit,
@@ -365,6 +373,22 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _refuse_baseline_edit(repo_flag: str, pr_number: int, merge_method: str) -> None:
+    """Exit when auto-merge could land a baseline measured on an old base."""
+    try:
+        reason = auto_merge_baseline_reason(repo_flag, pr_number)
+    except BaselineLookupError as exc:
+        error_and_exit(f"Could not check PR #{pr_number} for a baseline edit: {exc}", 3)
+    if reason:
+        merge_script = shlex.quote(str(Path(__file__).resolve().parent / "merge_pr.py"))
+        error_and_exit(
+            f"Cannot enable auto-merge: {reason}:\n"
+            f"  python3 {merge_script} --pull-request {pr_number} "
+            f"--strategy {merge_method.lower()}",
+            3,
+        )
+
+
 def _report_dry_run(args: argparse.Namespace, pr_data: dict[str, Any]) -> int:
     """Report the planned change from the PR's current auto-merge state; write nothing."""
     currently_enabled = pr_data.get("autoMergeRequest") is not None
@@ -401,6 +425,9 @@ def main(argv: list[str] | None = None) -> int:
     repo = resolved.repo
 
     pr_id, pr_data = get_pr_node_id(owner, repo, args.pull_request)
+
+    if args.enable:
+        _refuse_baseline_edit(f"{owner}/{repo}", args.pull_request, args.merge_method)
 
     if args.dry_run:
         return _report_dry_run(args, pr_data)

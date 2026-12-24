@@ -19,6 +19,12 @@ main = _mod.main
 build_parser = _mod.build_parser
 
 
+@pytest.fixture(autouse=True)
+def _stub_baseline_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No PR here edits a baseline; test_stale_baseline_merge_scenarios.py covers that."""
+    monkeypatch.setattr(_mod, "auto_merge_baseline_reason", lambda *args: None)
+
+
 # ---------------------------------------------------------------------------
 # Tests: --output-format
 # ---------------------------------------------------------------------------

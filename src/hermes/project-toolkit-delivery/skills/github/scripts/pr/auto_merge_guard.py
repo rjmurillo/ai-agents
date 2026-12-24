@@ -1,9 +1,19 @@
 #!/usr/bin/env python3
-"""Guard GitHub auto-merge before resolving the final review thread."""
+"""Guards that run before a pull request can merge.
+
+Two guards share this module. The first disarms auto-merge before the final
+review thread is resolved. The second refuses a merge that lands a violation
+baseline measured on an old base (issue #7896); see the note above
+``_BASELINE_FILE``.
+"""
+
+from __future__ import annotations
 
 import os
+import re
 import sys
 from typing import Any
+from urllib.parse import quote
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -11,7 +21,7 @@ from skill_bootstrap import ensure_plugin_paths
 
 ensure_plugin_paths(__file__)
 
-from github_core.api import gh_graphql
+from github_core.api import gh_api_get, gh_graphql, sanitize_failure_detail
 
 _THREAD_CONTEXT_QUERY = """\
 query($threadId: ID!) {
@@ -249,3 +259,129 @@ def guard_auto_merge_before_final_thread_resolution(
         "enabled_at": auto_merge.get("enabledAt"),
         **result,
     }
+
+
+# A ratchet baseline is a number, or a list, that is true for one tree. A PR that
+# edits one had it checked against the base as it was at the PR's last push. If
+# the base moved since, the landed tree can hold more violations than the new
+# baseline allows, and every later branch then fails a check it did not break
+# (issue #7896: a baseline of 218 merged onto a tree that measured 220). GitHub
+# refuses such a merge only when the repository requires up-to-date branches,
+# which costs every PR a base merge. This guard costs one only to a PR that edits
+# a baseline. It reads the GitHub API alone, so it needs no checkout and no
+# knowledge of how any one ratchet counts. The base can still move in the seconds
+# between this check and the merge call.
+#
+# ``x_count_baseline.txt``, ``portability_baseline.json``, ``.jscpd-baseline.json``.
+# The suffix list keeps code such as ``baseline_helpers.py`` out.
+_BASELINE_FILE = re.compile(r"(?:^|[/._-])baseline\.(?:txt|json|ya?ml)$", re.IGNORECASE)
+
+_PAGE_SIZE = 100
+# GitHub lists at most 3000 files for one pull request.
+_MAX_PAGES = 30
+_FILES_NAMED = 3
+
+
+class BaselineLookupError(RuntimeError):
+    """GitHub did not answer, so whether the merge is safe is unknown."""
+
+
+def _get(endpoint: str, what: str) -> object:
+    payload, error = gh_api_get(endpoint)
+    if error:
+        raise BaselineLookupError(f"{what} failed: {sanitize_failure_detail(error)}")
+    return payload
+
+
+def _pull(repo_flag: str, pr: int) -> tuple[str, int]:
+    """Return (base branch, changed file count) of the pull request."""
+    data = _get(f"repos/{repo_flag}/pulls/{pr}", f"reading PR #{pr}")
+    base = data.get("base") if isinstance(data, dict) else None
+    ref = base.get("ref") if isinstance(base, dict) else None
+    changed = data.get("changed_files") if isinstance(data, dict) else None
+    if not isinstance(ref, str) or not ref or not isinstance(changed, int):
+        raise BaselineLookupError(f"PR #{pr} response lacks its base branch or file count")
+    return ref, changed
+
+
+def _behind_by(repo_flag: str, base: str, head_sha: str) -> int:
+    endpoint = f"repos/{repo_flag}/compare/{quote(base, safe='/')}...{head_sha}"
+    data = _get(endpoint, f"comparing {head_sha[:12]} with {base}")
+    behind = data.get("behind_by") if isinstance(data, dict) else None
+    if not isinstance(behind, int):
+        raise BaselineLookupError(f"compare with {base} returned no behind_by count")
+    return behind
+
+
+def _changed_paths(repo_flag: str, pr: int) -> tuple[list[str], int]:
+    """Return (paths, entries read). A rename contributes its old path too."""
+    paths: list[str] = []
+    entries = 0
+    for page in range(1, _MAX_PAGES + 1):
+        endpoint = f"repos/{repo_flag}/pulls/{pr}/files?per_page={_PAGE_SIZE}&page={page}"
+        items = _get(endpoint, f"listing files of PR #{pr}")
+        if not isinstance(items, list):
+            raise BaselineLookupError(f"file list of PR #{pr} was not a JSON array")
+        entries += len(items)
+        for item in items:
+            if not isinstance(item, dict):
+                raise BaselineLookupError(f"file list of PR #{pr} holds a malformed entry")
+            names = (item.get("filename"), item.get("previous_filename"))
+            paths += [name for name in names if isinstance(name, str)]
+        if len(items) < _PAGE_SIZE:
+            break
+    return paths, entries
+
+
+def _baseline_edit(repo_flag: str, pr: int, changed_files: int) -> str | None:
+    """Describe the baseline files the PR edits, or None when it edits none.
+
+    A list shorter than the PR's own file count may hide a baseline, so it
+    counts as an edit. The caller then asks for a fresh base, which such a PR
+    can always satisfy.
+    """
+    paths, entries = _changed_paths(repo_flag, pr)
+    found = sorted({path for path in paths if _BASELINE_FILE.search(path)})
+    if found:
+        more = f" and {len(found) - _FILES_NAMED} more" if len(found) > _FILES_NAMED else ""
+        return f"edits baseline file(s) {', '.join(found[:_FILES_NAMED])}{more}"
+    if entries < changed_files:
+        return f"may edit a baseline file (GitHub listed {entries} of {changed_files} files)"
+    return None
+
+
+def stale_baseline_reason(repo_flag: str, pr: int, head_sha: str) -> str | None:
+    """Say why merging ``head_sha`` now could land a wrong baseline, or None.
+
+    Raises BaselineLookupError when GitHub cannot answer; treat that as a block.
+    """
+    base, changed_files = _pull(repo_flag, pr)
+    behind = _behind_by(repo_flag, base, head_sha)
+    if behind == 0:
+        return None
+    edit = _baseline_edit(repo_flag, pr, changed_files)
+    if edit is None:
+        return None
+    return (
+        f"PR #{pr} {edit} and is {behind} commit(s) behind {base}, so its checks did not "
+        f"measure the tree that would land. Update the branch from {base}, wait for "
+        "checks, then merge"
+    )
+
+
+def auto_merge_baseline_reason(repo_flag: str, pr: int) -> str | None:
+    """Say why auto-merge is unsafe for this PR, or None.
+
+    GitHub lands a queued PR when its checks pass, without asking whether the
+    base moved after it was queued. No check made now can cover that.
+
+    Raises BaselineLookupError when GitHub cannot answer; treat that as a block.
+    """
+    base, changed_files = _pull(repo_flag, pr)
+    edit = _baseline_edit(repo_flag, pr, changed_files)
+    if edit is None:
+        return None
+    return (
+        f"PR #{pr} {edit}. Auto-merge would land it even if {base} moves first. "
+        "Wait for checks, then merge directly"
+    )

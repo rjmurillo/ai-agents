@@ -38,6 +38,12 @@ def _stub_ruleset_required_contexts(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_mod, "fetch_ruleset_required_contexts", lambda *args, **kwargs: [])
 
 
+@pytest.fixture(autouse=True)
+def _stub_baseline_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These payloads carry no file list; test_stale_baseline_merge_scenarios.py covers it."""
+    monkeypatch.setattr(_mod, "_evaluate_baseline", lambda *args, **kwargs: (False, False))
+
+
 class TestScriptCommit:
     """Issue #2443: the readiness verdict carries the producing script's commit."""
 

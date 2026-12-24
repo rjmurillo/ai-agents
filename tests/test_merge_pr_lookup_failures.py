@@ -25,6 +25,14 @@ _MOD = importlib.util.module_from_spec(_SPEC)
 sys.modules[_MODULE_NAME] = _MOD
 _SPEC.loader.exec_module(_MOD)
 
+
+@pytest.fixture(autouse=True)
+def _stub_baseline_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No PR here edits a baseline; test_stale_baseline_merge_scenarios.py covers that."""
+    monkeypatch.setattr(_MOD, "stale_baseline_reason", lambda *args: None)
+    monkeypatch.setattr(_MOD, "auto_merge_baseline_reason", lambda *args: None)
+
+
 _HEAD = "a" * 40
 # gh stderr for `gh pr view 999999 --repo rjmurillo/ai-agents`, captured live.
 _GH_MISSING_PR = (

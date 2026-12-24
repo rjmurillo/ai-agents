@@ -19,6 +19,13 @@ get_allowed_merge_methods = _mod.get_allowed_merge_methods
 validate_strategy = _mod.validate_strategy
 
 
+@pytest.fixture(autouse=True)
+def _stub_baseline_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No PR here edits a baseline; test_stale_baseline_merge_scenarios.py covers that."""
+    monkeypatch.setattr(_mod, "stale_baseline_reason", lambda *args: None)
+    monkeypatch.setattr(_mod, "auto_merge_baseline_reason", lambda *args: None)
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------

@@ -7,6 +7,8 @@ Performs comprehensive merge readiness check:
 - Checks CI status (required checks passing by default)
 - Validates PR state (open, not draft)
 - Checks for merge conflicts
+- Refuses a PR that edits a baseline file while it is behind its base
+  (issue #7896; reported as StaleBaseline and tier BEHIND)
 
 By default, only REQUIRED checks block merge. Non-required failing checks
 are reported but do not affect CanMerge unless --include-non-required is set.
@@ -31,8 +33,8 @@ Exit codes follow ADR-035:
     0 - PR is ready to merge
     1 - PR is not ready to merge
     2 - Config or usage error
-    3 - External error: an API failure, a failed branch ruleset lookup with no
-        other blocker (retryable), or the PR was not found. A missing PR prints
+    3 - External error: an API failure, a failed branch ruleset or baseline
+        lookup with no other blocker (retryable), or the PR was not found. A missing PR prints
         a JSON error envelope on stdout with ``Error.Type`` ``NotFound``. A
         caller that retries on 3 must not retry when that Type is NotFound.
     4 - Auth error
@@ -68,8 +70,12 @@ _UTC = timezone.utc
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
 
+_script_dir = os.path.dirname(os.path.abspath(__file__))
+if _script_dir not in sys.path:
+    sys.path.insert(0, _script_dir)
 ensure_plugin_paths(__file__, (".claude", "lib"))
 
+from auto_merge_guard import BaselineLookupError, stale_baseline_reason
 from github_core.api import (
     assert_gh_authenticated,
     count_unresolved_threads,
@@ -1863,6 +1869,25 @@ def _check_nonrequired_dispositions(
     ]
 
 
+def _evaluate_baseline(
+    pr: dict[str, Any], repo_flag: str, pr_number: int, reasons: list[str]
+) -> tuple[bool, bool]:
+    """Return (stale baseline, lookup failed), adding a reason for either."""
+    if pr["state"] != "OPEN":
+        return False, False
+    head_sha = pr.get("headRefOid")
+    try:
+        if not isinstance(head_sha, str) or not head_sha:
+            raise BaselineLookupError("PR head SHA is unknown")
+        reason = stale_baseline_reason(repo_flag, pr_number, head_sha)
+    except BaselineLookupError as exc:
+        reasons.append(f"Could not check for a stale baseline: {exc}")
+        return False, True
+    if reason:
+        reasons.append(reason)
+    return bool(reason), False
+
+
 def check_merge_readiness(
     owner: str,
     repo: str,
@@ -1929,6 +1954,9 @@ def check_merge_readiness(
         )
     if not contexts_pages_complete:
         reasons.append("Incomplete CI check data")
+    stale_baseline, baseline_lookup_failed = _evaluate_baseline(
+        pr, f"{owner}/{repo}", pr_number, reasons
+    )
     can_merge = len(reasons) == 0
     fetched_pages_complete = threads_pages_complete and contexts_pages_complete
     _emit_merge_ready_log(
@@ -1968,6 +1996,8 @@ def check_merge_readiness(
         "IncludeNonRequired": include_non_required,
         "fetched_pages_complete": fetched_pages_complete,
         "RulesetLookupFailed": ruleset_lookup_failed,
+        "StaleBaseline": stale_baseline,
+        "BaselineLookupFailed": baseline_lookup_failed,
         "Reasons": reasons,
     }
     result["Tier"] = classify_tier(result, is_bot=is_bot)
@@ -2113,6 +2143,10 @@ def classify_tier(result: dict[str, Any], *, is_bot: bool = False) -> str:
     gated = _merge_state_gate_tier(merge_state, has_ci_failures or has_threads)
     if gated:
         return gated
+    # GitHub reports CLEAN here when it does not require up-to-date branches
+    # (issue #7896). The remedy is the BEHIND one: update the branch.
+    if result.get("StaleBaseline"):
+        return "BEHIND"
 
     # --- Work-needed tiers ---
     # T5: bot PRs with any issue
@@ -2225,10 +2259,13 @@ def main(argv: list[str] | None = None) -> int:
     print(f"PR #{args.pull_request} is NOT ready to merge", file=sys.stderr)
     for reason in result["Reasons"]:
         print(f"  - {reason}", file=sys.stderr)
-    # The lookup failure adds exactly one reason. When it is the only reason,
+    # Each lookup failure adds exactly one reason. When they are the only reasons,
     # readiness is unknown and the caller may retry (ADR-035: 3). Any other
     # reason is a definite block, so retrying cannot help and exit 1 stands.
-    if result.get("RulesetLookupFailed") and len(result["Reasons"]) == 1:
+    failed_lookups = sum(
+        bool(result.get(key)) for key in ("RulesetLookupFailed", "BaselineLookupFailed")
+    )
+    if failed_lookups and len(result["Reasons"]) == failed_lookups:
         return 3
     return 1
 
