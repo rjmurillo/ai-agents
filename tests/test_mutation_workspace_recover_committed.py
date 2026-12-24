@@ -170,8 +170,15 @@ def test_recover_refuses_when_only_one_of_two_targets_is_committed(
     error = capsys.readouterr().err
     assert "other.py [MODIFIED]" in error
     assert "target.py [" not in error
+    assert "missing or symlinked path" not in error
     assert marker.exists()
     assert scratch.exists()
+
+    target.unlink()
+    assert mutation_workspace.main(["recover", "--repo-root", str(repo)]) == EXIT_BLOCKED
+    error = capsys.readouterr().err
+    assert "target.py [MISSING], other.py [MODIFIED]" in error
+    assert "missing or symlinked path" in error
 
 
 def test_recover_refuses_a_committed_target_while_the_process_runs(
