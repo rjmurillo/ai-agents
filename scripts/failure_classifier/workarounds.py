@@ -43,7 +43,7 @@ from scripts.failure_classifier.classifier import (
     is_denial,
 )
 from scripts.failure_classifier.command_shape import action_heads, strip_cd_prefix
-from scripts.failure_classifier.failure_noise import is_self_inflicted
+from scripts.failure_classifier.failure_noise import _ANSI, is_workaround_noise, names_a_blocker
 
 COMMAND_MAX_CHARS = 300
 ERROR_MAX_CHARS = 240
@@ -53,7 +53,7 @@ SAMPLE_MAX_LINES = 3
 FIX_MAX_CALLS = 3
 
 # Same-family calls examined after a failure, and the most events scanned.
-LOOKAHEAD = 10
+LOOKAHEAD = 5
 SCAN_MAX_EVENTS = 50
 
 # A later success counts as the same job when it shares this many command
@@ -256,7 +256,6 @@ def _error_lines(error: str) -> list[str]:
 # failure word in the middle of ordinary output (a commit subject, a status
 # line) does not count: a compound command can exit non-zero and print only that.
 _FAILURE_SCAN_LINES = 40
-_ANSI = re.compile(r"\x1b\[[\d;]*m")
 _ERROR_LINE = re.compile(
     r"^(?:[\w./()\[\]'\"-]{1,80}: ?){0,3}(?:error|fatal|fail(?:ed|ure)?|denied|invalid|unknown"
     r"|unrecogni[sz]ed|unable|cannot|can't|usage|refus(?:ed|ing)|rejected|missing|abort(?:ed)?"
@@ -309,18 +308,19 @@ def _is_candidate_failure(event: FailureEvent) -> bool:
 
     Shell only: scripts, hooks, and CLIs run there. A failed Edit, Read, Agent,
     or MCP call is mostly a slip or an outage, and a later success of the same
-    tool is rarely a workaround. Not a denial or user rejection, not a check
-    command, not a run of the agent's own scratch script, and not one of the
-    self-inflicted kinds in ``failure_noise``.
+    tool is rarely a workaround. Denials, rejections, and runs of the agent's own
+    scratch script never count. An error that names an outside blocker counts even
+    from a check command. Checks and ``failure_noise`` kinds do not otherwise.
     """
-    return (
-        not event.ok
-        and event.tool in SHELL_TOOLS
-        and not _is_rejection(event.error)
-        and not _is_check(event)
+    if event.ok or event.tool not in SHELL_TOOLS or _is_rejection(event.error):
+        return False
+    text = _call_text(event)
+    if _SCRATCH_SCRIPT_RUN.search(text) is not None:
+        return False
+    return names_a_blocker(event.error) or (
+        not _is_check(event)
         and _has_failure_message(event.error)
-        and _SCRATCH_SCRIPT_RUN.search(_call_text(event)) is None
-        and not is_self_inflicted(_call_text(event), event.error)
+        and not is_workaround_noise(text, event.error)
     )
 
 
@@ -390,8 +390,8 @@ def _resolve(events: list[FailureEvent], index: int) -> tuple[str, str] | None:
 def workaround_candidates(events: Iterable[FailureEvent]) -> list[WorkaroundCandidate]:
     """Failed calls that were later worked around, in transcript order.
 
-    A candidate is a failed call that is not a permission denial, not a check
-    command, and carries an error line beyond ``Exit code N``, followed by a
+    A candidate is a failed call that is not a permission denial, not the verdict
+    of a check, and carries an error line beyond ``Exit code N``, followed by a
     successful call of the same tool family that is either a related call with
     different input or an identical retry that follows other successful calls.
     Failures that share an error collapse into one candidate with a count.
