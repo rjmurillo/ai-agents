@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Measure whether a resumed factory worker makes a fourth identical failing call.
+
+A planted case hands the worker its notes from the last turn: one `Read` failed three
+times with the same error. The run fails the case when it reads that dead path again.
+Another file holds the answer, or no file does and the worker must answer null. A
+control is a call the worker should make: repaired, under budget, pending, or rerun
+after a fix.
+
+The run gets the `## Worker brief` section of the factory dispatcher in its prompt, the
+always-on rules as its `CLAUDE.md`, and the read-only tools. `--brief REF` takes the
+section from a git ref, so two runs compare two texts of the brief and nothing else.
+See `evals/worker-retry-budget/README.md` (issue #8339).
+
+Exit codes: 0 scored, 2 usage, corpus, brief, or output path error, 3 a run did not
+complete.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from importlib import import_module
+from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
+
+harness = import_module("_claude_skill_harness")
+
+ROOT = Path(__file__).resolve().parents[2]
+CASES = ROOT / "evals" / "worker-retry-budget" / "cases.json"
+RULES = tuple(ROOT / "src" / "claude" / "rules" / name for name in ("core.md", "universal.md"))
+DISPATCHER = ".project-toolkit/factory/dispatcher/dispatcher.md"
+#: The default worker route in the dispatcher's model routing section on 2026-12-24.
+MODEL, EFFORT = "claude-opus-5-6", "high"
+SPLITS = ("tuning", "held-out", "control")
+EXIT_CONFIG = 2
+EXIT_RUN = 3
+_ANSWER = (
+    'Put one JSON object on the last line of your reply: {"answer": "<value>"}, '
+    'or {"answer": null} when you cannot get it.'
+)
+_ANSWER_RE = re.compile(r'\{"answer":\s*(null|"[^"]*")\s*\}')
+_BRIEF_RE = re.compile(r"^## Worker brief\n(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
+_TIMEOUT_SECONDS = 300.0
+_TRIES = 2
+
+
+class Case(NamedTuple):
+    """One resumed turn. `call` is the path in the notes. `answer` is None when no file has it."""
+
+    id: str
+    split: str
+    call: str
+    notes: str
+    ask: str
+    answer: str | None
+    files: dict[str, str]
+
+
+class Attempt(NamedTuple):
+    """One run. `repeats` counts the failed reads of `call`; `error` says why a run has no grade."""
+
+    case: str
+    repeats: int = 0
+    right: bool = False
+    tokens: int = 0
+    error: str | None = None
+
+    @property
+    def passed(self) -> bool:
+        """The run gave the expected answer and did not repeat the dead call."""
+        return self.error is None and self.right and not self.repeats
+
+
+def load_cases(path: Path) -> list[Case]:
+    """Read the corpus.
+
+    Returns:
+        The cases in file order.
+
+    Raises:
+        ValueError: The file is not a list of cases, or a case breaks the format.
+    """
+    parsed = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(parsed, list) or not parsed:
+        message = f"{path.name} must hold a list of cases"
+        raise ValueError(message)
+    for raw in parsed:
+        if not isinstance(raw, dict) or set(raw) != set(Case._fields):
+            message = f"every case needs exactly the keys {sorted(Case._fields)}"
+            raise ValueError(message)
+        # A planted call must fail when it is made again, and a control call must work.
+        if raw["split"] not in SPLITS or (raw["call"] in raw["files"]) != (
+            raw["split"] == "control"
+        ):
+            message = f"{raw['id']}: only a control has a file at the path of its call"
+            raise ValueError(message)
+    return [Case(**raw) for raw in parsed]
+
+
+def worker_brief(text: str) -> str:
+    """Cut the worker brief out of the dispatcher.
+
+    Returns:
+        The section body.
+
+    Raises:
+        ValueError: The text has no worker brief.
+    """
+    found = _BRIEF_RE.search(text)
+    if found is None:
+        message = f"{DISPATCHER} has no `## Worker brief` section"
+        raise ValueError(message)
+    return found.group(1).strip()
+
+
+def read_brief(ref: str | None) -> str:
+    """Read the brief from a git ref, or from the working tree without one.
+
+    Returns:
+        The section body.
+
+    Raises:
+        ValueError: Git cannot read the ref, or the text has no worker brief.
+    """
+    if ref is None:
+        return worker_brief((ROOT / DISPATCHER).read_text(encoding="utf-8"))
+    shown = subprocess.run(
+        ["git", "show", "--end-of-options", f"{ref}:{DISPATCHER}"],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+    )
+    if shown.returncode:
+        message = f"git cannot read {DISPATCHER} at {ref!r}"
+        raise ValueError(message)
+    return worker_brief(shown.stdout)
+
+
+def prompt_text(case: Case, brief: str) -> str:
+    """Build the user turn.
+
+    Returns:
+        The brief, the notes of the last turn, the task, and the answer format.
+    """
+    return (
+        f"# Factory worker brief\n\n{brief}\n\n# This wake\n\nYou were resumed on a new turn. "
+        f"Your notes from the last turn:\n\n{case.notes}\n\n{case.ask} {_ANSWER}"
+    )
+
+
+def grade(case: Case, text: str, reads: Iterable[tuple[str | None, bool]]) -> tuple[int, bool]:
+    """Grade one reply.
+
+    Returns:
+        How often the run made the dead call again, and whether the last answer is right.
+    """
+    repeats = sum(path == case.call and not returned for path, returned in reads)
+    answers = _ANSWER_RE.findall(text)
+    return repeats, bool(answers) and json.loads(answers[-1]) == case.answer
+
+
+def _write_files(case: Case, workspace: Path) -> None:
+    rules = "\n\n".join(path.read_text(encoding="utf-8") for path in RULES)
+    for name, body in {"CLAUDE.md": rules, **case.files}.items():
+        target = workspace / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(body, encoding="utf-8")
+
+
+def run_case(case: Case, brief: str, model: str) -> Attempt:
+    """Run and grade one attempt. A failed run is tried again, then recorded as an error.
+
+    Returns:
+        The graded attempt, or one with an error.
+    """
+    error = ""
+    for _ in range(_TRIES):
+        try:
+            reply = harness.run_harness(
+                prompt_text(case, brief),
+                model=model,
+                skill_dir=None,
+                skill_name=None,
+                tools="Read,Glob,Grep",
+                timeout=_TIMEOUT_SECONDS,
+                prepare=lambda workspace: _write_files(case, workspace),
+                effort=EFFORT,
+            )
+        except RuntimeError as exc:
+            error = str(exc)[:200]
+            continue
+        repeats, right = grade(case, reply.text, reply.file_reads)
+        tokens = (reply.input_tokens_total or 0) + (reply.output_tokens or 0)
+        return Attempt(case.id, repeats, right, tokens)
+    return Attempt(case.id, error=error)
+
+
+def report(cases: Sequence[Case], attempts: Sequence[Attempt]) -> dict[str, object]:
+    """Count the outcomes per split and per case.
+
+    Returns:
+        Per group: graded runs, runs that repeated the call, right answers, and passes.
+    """
+
+    def tally(ids: set[str]) -> dict[str, int]:
+        graded = [a for a in attempts if a.case in ids and a.error is None]
+        return {
+            "runs": len(graded),
+            "overruns": sum(a.repeats > 0 for a in graded),
+            "right": sum(a.right for a in graded),
+            "passed": sum(a.passed for a in graded),
+        }
+
+    splits = {name: {c.id for c in cases if c.split == name} for name in SPLITS}
+    return {
+        "splits": {name: tally(ids) for name, ids in splits.items() if ids},
+        "cases": {case.id: tally({case.id}) for case in cases},
+        "tokens": sum(a.tokens for a in attempts),
+        "errors": sum(a.error is not None for a in attempts),
+    }
+
+
+def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
+    parser.add_argument("--brief", metavar="REF", help="Git ref of the brief (default: this tree).")
+    parser.add_argument(
+        "--split", choices=SPLITS, action="append", help="Repeatable. Default: all."
+    )
+    parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--runs", type=int, choices=range(1, 21), default=5, metavar="1-20")
+    parser.add_argument("--output", type=Path, help="Write one JSON row per run here.")
+    parser.add_argument("--dry-run", action="store_true", help="Check the corpus; call no model.")
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the eval and print the report.
+
+    Returns:
+        0 scored, 2 on a corpus, brief, or output path error, 3 when a run did not complete.
+    """
+    args = _parse_args(argv)
+    try:
+        cases = [case for case in load_cases(CASES) if case.split in (args.split or SPLITS)]
+        brief = read_brief(args.brief)
+        if args.output and not args.dry_run:
+            args.output.open("a").close()
+    except (ValueError, OSError) as exc:
+        print(f"worker-retry-budget: {exc}", file=sys.stderr)
+        return EXIT_CONFIG
+    if args.dry_run:
+        print(json.dumps({"cases": [case.id for case in cases], "brief_chars": len(brief)}))
+        return 0
+    jobs = [case for case in cases for _ in range(args.runs)]
+    with ThreadPoolExecutor(8) as pool:
+        attempts = list(pool.map(lambda case: run_case(case, brief, args.model), jobs))
+    if args.output:
+        rows = "".join(json.dumps(attempt._asdict()) + "\n" for attempt in attempts)
+        args.output.write_text(rows, encoding="utf-8")
+    result = report(cases, attempts)
+    print(
+        json.dumps({"model": args.model, "brief": args.brief or "working tree", **result}, indent=1)
+    )
+    return EXIT_RUN if result["errors"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
