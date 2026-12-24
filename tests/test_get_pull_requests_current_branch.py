@@ -7,10 +7,10 @@ from unittest.mock import patch
 
 import pytest
 
+from scripts.github_core.api import RepoInfo
 from tests.test_get_pull_requests import (
     GhAuthResult,
     GhAuthStatus,
-    RepoInfo,
     _completed,
     _parse_envelope,
     _pr,
