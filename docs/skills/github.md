@@ -109,7 +109,7 @@ uv run python .claude/skills/github/scripts/pr/get_pr_context.py --pull-request 
 
 **The PR of your branch.** `get_pull_requests.py --current-branch` returns the PR of the checked-out branch, in any state, or an empty list. It also finds a PR whose head is a fork. `--head <branch>` matches the name alone, so a fork that reuses the name matches too.
 
-**Failed logs without a PR.** `get_pr_check_logs.py --run-id <id>` returns the failed job logs of any workflow run, such as a red push run on `main`. Add `--job-id` or `--check-name` for one job. Each result has `LogScope`: `job` for that job's own text, `run` for the whole run. `LogScopeReason` says why a job's log could not be read, or that the run attempt is unknown and the text is from the latest attempt. `get_workflow_run.py` returns job and step names only.
+**Failed logs without a PR.** `get_pr_check_logs.py --run-id <id>` returns the failed job logs of any workflow run, such as a red push run on `main`. Add `--job-id` or `--check-name` for one job. Each result has `LogScope`: `job` for that job's own text, `run` for the whole run. `LogScopeReason` says why a job's log could not be read, or that the run attempt is unknown and the text is from the latest attempt. `get_workflow_run.py` returns job and step names only. A snippet of a `gh run view` log names its `Job` and `Step` once. The variables of a step's `env:` block are left out, and their count is shown.
 
 In a network-restricted sandbox, the read-only scripts under `scripts/pr/` run with a bare Python interpreter, not `uv run`. `uv run` resolves the whole project environment and times out with no network.
 

@@ -56,6 +56,8 @@ ReviewedFinding = tuple[str, str, int, str]
 # - inline_shell_exec in skill-bootstrap's ``adr_reason.py``: a regex that strips
 #   Markdown code marks. The guard matches the ``!`` and backtick inside a
 #   lookbehind, not a ``SKILL.md`` inline command.
+# Reviewed 2026-12-24 for #7853: the CI error table row in ``fix-ci.md`` moved from
+# line 137 to 141 with the same text and hash. It is a table cell that no tool runs.
 # The invisible_unicode entry for skillforge's ``_conformance_parse.py`` was
 # dropped after #7531 wrote that byte-order mark as an ``\ufeff`` escape.
 _GH_ISSUE = "skills/github/scripts/issue/check_existing_pr_for_issue.py"
@@ -96,7 +98,7 @@ FORCE_ALLOWED_FINDINGS: dict[str, frozenset[ReviewedFinding]] = {
             (
                 "inline_shell_exec",
                 "skills/github/fix-ci.md",
-                137,
+                141,
                 "25f389554f53cba49b5ade78b0f47887a2477ac49ffe9f01f6503f5c6e251526",
             ),
             (
