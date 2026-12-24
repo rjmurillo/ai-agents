@@ -9,7 +9,8 @@
 # watch issue names. It plans each enrolled corpus with the corpus's own
 # --dry-run and files one issue per new model with the plan, or with the
 # diff against the saved baseline when the re-run is live. The same report
-# goes to the job summary.
+# goes to the job summary. A model with a FAILED corpus row gets no issue, so
+# the next daily run retries it.
 #
 # Spend: live re-runs are off by default. They run only when the repository
 # variable MODEL_WATCH_LIVE is "true" and a model credential is configured
@@ -17,6 +18,12 @@
 # MODEL_WATCH_EVAL_PROVIDER names). Without MODEL_WATCH_LIVE each corpus
 # reports NOT RUN. With it but with no credential, the runner fails and the
 # corpus reports FAILED, which turns this job red.
+#
+# Budget: a live run evaluates at most one new model per run, oldest release
+# first. The rest report DEFERRED and the next run picks them up. One model
+# costs at most 3 corpora x 90 min live + 15 min of fetch + 3 x 10 min of dry
+# runs = 315 min, under the 360 min job timeout below. A test keeps the two
+# numbers in step (tests/eval/test_model_watch_live.py).
 #
 # A model first seen while live re-runs were off already has its watch issue,
 # so the daily pass skips it. Re-run it by hand:

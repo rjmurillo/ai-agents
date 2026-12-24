@@ -30,6 +30,7 @@ if str(EVAL_DIR) not in sys.path:
 mw = importlib.import_module("model_watch")
 mwr = importlib.import_module("model_watch_registry")
 mwrep = importlib.import_module("model_watch_report")
+mwrun = importlib.import_module("model_watch_run")
 
 
 def catalog(**models: str) -> JsonObject:
@@ -99,8 +100,10 @@ class Canned(NamedTuple):
 
     dry_rc: int = 0
     dry_out: str = '{"planned_calls": 4}'
+    dry_err: str = "ERROR: corpus ref missing"
     live_rc: int = 0
     live_rate: float | None = 0.5
+    live_json: str | None = None
     fetch_rc: int = 0
     gh_list: str = "[]"
     gh_rc: int = 0
@@ -143,18 +146,20 @@ class StubRun:
         self._log.append((command, timeout_s))
         canned = self.canned
         if command[0] == "git":
-            return mw.RunResult(canned.fetch_rc, "", "fatal: no such ref")
+            return mwr.RunResult(canned.fetch_rc, "", "fatal: no such ref")
         if command[0] == "gh":
             out = canned.gh_list if command[1:3] == ["issue", "list"] else ""
-            return mw.RunResult(canned.gh_rc, out, "HTTP 403")
+            return mwr.RunResult(canned.gh_rc, out, "HTTP 403")
         if "--dry-run" in command:
-            return mw.RunResult(canned.dry_rc, canned.dry_out, "ERROR: corpus ref missing")
+            return mwr.RunResult(canned.dry_rc, canned.dry_out, canned.dry_err)
         out_path = Path(command[command.index("--output") + 1])
-        if canned.live_rc == 0 and canned.live_rate is not None:
+        if canned.live_rc == 0 and canned.live_json is not None:
+            out_path.write_text(canned.live_json, encoding="utf-8")
+        elif canned.live_rc == 0 and canned.live_rate is not None:
             out_path.write_text(
                 json.dumps({"aggregate": {"caught": {"rate": canned.live_rate}}}), encoding="utf-8"
             )
-        return mw.RunResult(canned.live_rc, "", "ERROR loading credentials")
+        return mwr.RunResult(canned.live_rc, "", "ERROR loading credentials")
 
 
 def no_fetch(url: str) -> bytes:

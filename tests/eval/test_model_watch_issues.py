@@ -1,0 +1,178 @@
+"""Tests for model_watch.py issue filing: skip on FAILED, per model, races, limit, redaction."""
+
+from __future__ import annotations
+
+import json
+import sys
+from typing import TYPE_CHECKING
+
+import pytest
+
+from tests.eval.model_watch_helpers import (
+    Canned,
+    StubRun,
+    catalog,
+    mwr,
+    mwrep,
+    mwrun,
+    read_markdown,
+    read_report,
+    registry_dict,
+    rows_of,
+    run_main,
+    write_baseline,
+)
+from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
+
+    from model_watch_registry import RunResult
+
+NEW = catalog(**{"claude-opus-5-6": "2026-12-21"})
+TWO_NEW = catalog(**{"claude-haiku-5-6": "2026-12-01", "claude-sonnet-5-6": "2026-12-21"})
+TITLE = "Model release benchmarks: "
+KEY = "sk-test-0123456789abcdef"
+
+
+def creates(run: StubRun) -> list[list[str]]:
+    return [call for call in run.calls if call[:3] == ["gh", "issue", "create"]]
+
+
+def first_index(calls: list[list[str]], model: str, *, create: bool) -> int:
+    for index, call in enumerate(calls):
+        is_create = call[:3] == ["gh", "issue", "create"]
+        if is_create == create and any(model in part for part in call):
+            return index
+    return -1
+
+
+class RacingRun(StubRun):
+    """Another run files the issue after the first list and before the create."""
+
+    def __call__(self, argv: Sequence[str], timeout_s: int) -> RunResult:
+        """Answer an empty first list, then a list that holds the model's issue.
+
+        Returns:
+            The StubRun result, with the second `gh issue list` replaced.
+        """
+        seen = sum(1 for call in self.calls if call[:3] == ["gh", "issue", "list"])
+        result = super().__call__(argv, timeout_s)
+        if list(argv)[:3] == ["gh", "issue", "list"] and seen >= 1:
+            return mwr.RunResult(0, json.dumps([{"title": f"{TITLE}claude-opus-5-6"}]), "")
+        return result
+
+
+class CreateFailsForSonnet(StubRun):
+    """`gh issue create` fails for one model, as a later model raising would."""
+
+    def __call__(self, argv: Sequence[str], timeout_s: int) -> RunResult:
+        """Answer like StubRun, except the sonnet issue create.
+
+        Returns:
+            The StubRun result, or a failed create for sonnet.
+        """
+        command = list(argv)
+        result = super().__call__(argv, timeout_s)
+        if command[:3] == ["gh", "issue", "create"] and "claude-sonnet-5-6" in " ".join(command):
+            return mwr.RunResult(1, "", "HTTP 500")
+        return result
+
+
+def test_failed_row_files_no_issue_but_is_reported_and_exits_one(tmp_path: Path) -> None:
+    write_baseline(tmp_path)
+    summary = tmp_path / "summary.md"
+    run = StubRun(Canned(live_rc=2), environ={mwrep.SUMMARY_ENV: str(summary)})
+    argv = ("--live", "--file-issues")
+    expect_equal(run_main(tmp_path, registry_dict(), NEW, *argv, run=run), 1)
+    expect_equal(creates(run), [])
+    expect(not (tmp_path / "out" / "issue-claude-opus-5-6.md").exists(), "no issue body written")
+    expect_equal(rows_of(tmp_path)[0]["status"], "FAILED")
+    expect("claude-opus-5-6" in read_markdown(tmp_path), "the model stays in report.md")
+    expect("FAILED" in summary.read_text(encoding="utf-8"), "the job summary carries the row")
+
+
+def test_issue_is_filed_before_the_next_model_runs(tmp_path: Path) -> None:
+    write_baseline(tmp_path)
+    run = StubRun()
+    expect_equal(run_main(tmp_path, registry_dict(), TWO_NEW, "--file-issues", run=run), 0)
+    filed = first_index(run.calls, "claude-haiku-5-6", create=True)
+    next_model = first_index(run.calls, "claude-sonnet-5-6", create=False)
+    expect(0 < filed < next_model, f"haiku issue at {filed}, sonnet first call at {next_model}")
+    expect_equal(len(creates(run)), 2)
+
+
+def test_a_later_model_raising_still_writes_both_reports(tmp_path: Path) -> None:
+    write_baseline(tmp_path)
+    run = CreateFailsForSonnet()
+    expect_equal(run_main(tmp_path, registry_dict(), TWO_NEW, "--file-issues", run=run), 3)
+    models = [m["model"] for m in read_report(tmp_path)["new_models"]]
+    expect_equal(models, ["claude-haiku-5-6", "claude-sonnet-5-6"])
+    markdown = read_markdown(tmp_path)
+    expect("claude-haiku-5-6" in markdown and "claude-sonnet-5-6" in markdown, "both in report.md")
+    expect_equal(len(creates(run)), 2)
+
+
+def test_issue_list_is_read_again_and_a_raced_issue_wins(tmp_path: Path) -> None:
+    write_baseline(tmp_path)
+    run = RacingRun()
+    expect_equal(run_main(tmp_path, registry_dict(), NEW, "--file-issues", run=run), 0)
+    expect_equal(creates(run), [])
+    lists = [call for call in run.calls if call[:3] == ["gh", "issue", "list"]]
+    expect_equal(len(lists), 2)
+    expect(read_report(tmp_path)["new_models"][0]["has_issue"], "report notes the raced issue")
+
+
+@pytest.mark.parametrize(("count", "code"), [(1000, 3), (999, 0)])
+def test_issue_list_at_the_limit_is_unsafe(tmp_path: Path, count: int, code: int) -> None:
+    write_baseline(tmp_path)
+    titles = json.dumps([{"title": f"unrelated {i}"} for i in range(count)])
+    run = StubRun(Canned(gh_list=titles))
+    expect_equal(run_main(tmp_path, registry_dict(), NEW, "--file-issues", run=run), code)
+
+
+@pytest.mark.parametrize(
+    "canned",
+    [
+        Canned(dry_rc=2, dry_err=f"auth failed for {KEY}"),
+        Canned(dry_out=f"planning with {KEY}"),
+    ],
+)
+def test_a_secret_in_child_output_never_reaches_a_report_file(
+    tmp_path: Path, canned: Canned
+) -> None:
+    write_baseline(tmp_path)
+    summary = tmp_path / "summary.md"
+    environ = {"ANTHROPIC_API_KEY": KEY, mwrep.SUMMARY_ENV: str(summary)}
+    run = StubRun(canned, environ=environ)
+    expect_equal(run_main(tmp_path, registry_dict(), NEW, "--file-issues", run=run), 1)
+    files = [*sorted((tmp_path / "out").rglob("*")), summary]
+    for path in (f for f in files if f.is_file()):
+        expect(KEY not in path.read_text(encoding="utf-8"), f"secret leaked into {path.name}")
+    expect("***" in read_markdown(tmp_path), "the redaction marker shows where it was")
+
+
+def test_secret_values_pick_credential_named_long_values() -> None:
+    environ = {"ANTHROPIC_API_KEY": "abcdefgh", "GH_TOKEN": "short", "PATH": "/usr/bin/xxxxxxxx"}
+    environ |= {"my_password": "12345678", "Client_Secret": "s3cr3t-value"}
+    expect_equal(mwrun.secret_values(environ), ("abcdefgh", "12345678", "s3cr3t-value"))
+
+
+def test_catalog_name_and_hostile_release_dates_are_never_rendered(tmp_path: Path) -> None:
+    write_baseline(tmp_path)
+    models = {
+        "claude-opus-5-6": {"name": "@octocat injected", "release_date": "@octocat x"},
+        "claude-sonnet-5-6": {"name": "@octocat again", "release_date": "2026-12-21\n# x"},
+    }
+    summary = tmp_path / "summary.md"
+    run = StubRun(environ={mwrep.SUMMARY_ENV: str(summary)})
+    cat = {"anthropic": {"models": models}}
+    expect_equal(run_main(tmp_path, registry_dict(), cat, "--file-issues", run=run), 0)
+    out = tmp_path / "out"
+    texts = [p.read_text(encoding="utf-8") for p in out.glob("issue-*.md")]
+    expect_equal(len(texts), 2)
+    for text in [*texts, read_markdown(tmp_path), summary.read_text(encoding="utf-8")]:
+        expect("@octocat" not in text and "# x" not in text, "catalog free text rendered")
+        expect("released unknown" in text, "bad dates read as unknown")
+    expect(sys.executable not in read_markdown(tmp_path), "no argv in the report")

@@ -19,6 +19,7 @@ from tests.eval.model_watch_helpers import (
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from model_watch_registry import JsonObject
@@ -47,6 +48,11 @@ def test_valid_registry_parses(tmp_path: Path) -> None:
         ({"known_models": ["Claude Opus"]}, "invalid entries"),
         ({"known_models": "claude-opus-5-5"}, "list of strings"),
         ({"known_models": None}, "list of strings"),
+        ({"known_models": ["claude-opus-5-5\n"]}, "invalid entries"),
+        ({"corpora": [corpus_entry(runner="scripts/eval/x.py\n")]}, "scripts/eval"),
+        ({"corpora": [corpus_entry(corpus_id="ok\n")]}, "slug"),
+        ({"corpora": [corpus_entry(metrics={"x": "a.b\n"})]}, "dotted"),
+        ({"corpora": [corpus_entry(prepare_fetch=["refs/pull/1/head\n"])]}, "invalid entries"),
         ({"corpora": [corpus_entry(args=None)]}, "args must be a list of strings"),
         ({"corpora": [corpus_entry(auto_run=1)]}, "auto_run"),
         ({"providers": "anthropic"}, "providers must be a list"),
@@ -172,3 +178,128 @@ def test_shipped_registry_loads_and_every_baseline_metric_resolves() -> None:
             mw.read_baseline(corpus, REPO)
         except mwr.CorpusError as exc:
             pytest.fail(f"{corpus.id}: {exc.reason}")
+
+
+def test_a_trailing_newline_or_non_ascii_digit_is_not_a_model_id(tmp_path: Path) -> None:
+    reg = mwr.load_registry(write_registry(tmp_path, registry_dict()))
+    data = catalog(
+        **{
+            "claude-opus-9\n": "2026-12-22",
+            "claude-opus-\u0665": "2026-12-22",
+            "claude-opus-5-\u0666": "2026-12-22",
+            "claude-sonnet-5-6": "2026-12-21",
+        }
+    )
+    found = mwr.detect(reg, data, handled=set())
+    expect_equal([m.model for m in found], ["claude-sonnet-5-6"])
+    expect(mwr.MODEL_ID_RE.fullmatch("claude-opus-9\n") is None, "newline refused")
+
+
+def test_provider_pattern_is_ascii_only(tmp_path: Path) -> None:
+    provider = {"name": "a", "catalog_key": "a", "model_pattern": r"^claude-opus-\d+$"}
+    reg = mwr.load_registry(write_registry(tmp_path, registry_dict(providers=[provider])))
+    pattern = reg.providers[0].pattern
+    expect(pattern.fullmatch("claude-opus-5") is not None, "ASCII digits match")
+    expect(pattern.fullmatch("claude-opus-\u0665") is None, "Arabic-Indic digit refused")
+    expect(pattern.fullmatch("claude-opus-5\n") is None, "trailing newline refused")
+
+
+def test_release_date_is_kept_only_when_it_is_a_plain_date(tmp_path: Path) -> None:
+    reg = mwr.load_registry(write_registry(tmp_path, registry_dict()))
+    models = {
+        "claude-haiku-5-6": {"release_date": "2026-12-01"},
+        "claude-opus-5-6": {"release_date": "@octocat x"},
+        "claude-sonnet-5-6": {"release_date": "2026-12-21\n# x"},
+        "claude-sonnet-5-7": {"release_date": "\uff12\uff10\uff12\uff16-12-21"},
+        "claude-sonnet-5-8": {"release_date": 20261221},
+    }
+    found = mwr.detect(reg, {"anthropic": {"models": models}}, handled=set())
+    dates = {m.model: m.release_date for m in found}
+    expect_equal(dates["claude-haiku-5-6"], "2026-12-01")
+    expect_equal({d for m, d in dates.items() if m != "claude-haiku-5-6"}, {"unknown"})
+    expect_equal(found[0].model, "claude-haiku-5-6")
+
+
+class FakeResponse:
+    """A 200 response that yields one byte per read, forever, and counts the reads."""
+
+    status = 200
+
+    def __init__(self) -> None:
+        """Start with no reads."""
+        self.reads = 0
+
+    def read(self, amount: int) -> bytes:
+        """Return one byte, whatever size is asked.
+
+        Returns:
+            A single byte, or nothing when zero bytes are asked.
+        """
+        self.reads += 1
+        return b"x" if amount else b""
+
+
+class FakeConn:
+    """A connection that answers with one endless response and records its close."""
+
+    def __init__(self) -> None:
+        """Start open, with the response ready."""
+        self.closed = False
+        self.dialed: tuple[str, int | None, int] = ("", None, 0)
+        self.response = FakeResponse()
+
+    def request(self, method: str, target: str, headers: dict[str, str]) -> None:
+        """Record the request line."""
+        self.request_line = f"{method} {target} {sorted(headers)}"
+
+    def getresponse(self) -> FakeResponse:
+        """Answer with the endless response.
+
+        Returns:
+            The response.
+        """
+        return self.response
+
+    def close(self) -> None:
+        """Record the close."""
+        self.closed = True
+
+
+def fake_connect(made: list[FakeConn]) -> Callable[..., FakeConn]:
+    def connect(host: str, port: int | None, timeout: int) -> FakeConn:
+        conn = FakeConn()
+        conn.dialed = (host, port, timeout)
+        made.append(conn)
+        return conn
+
+    return connect
+
+
+def test_catalog_read_stops_at_the_wall_clock_deadline() -> None:
+    ticks = iter(range(0, 10_000, 50))
+    made: list[FakeConn] = []
+    with pytest.raises(mwr.WatchError, match="deadline") as info:
+        mwr.fetch_url(
+            "https://x.test/a.json", clock=lambda: next(ticks), connect=fake_connect(made)
+        )
+    expect_equal(info.value.exit_code, mwr.EXIT_EXTERNAL)
+    expect_equal([conn.closed for conn in made], [True])
+    expect_equal(made[0].response.reads, 2)
+
+
+def test_catalog_read_inside_the_deadline_stops_at_the_size_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(mwr, "MAX_CATALOG_BYTES", 5)
+    made: list[FakeConn] = []
+    body = mwr.fetch_url("https://x.test/a.json", clock=lambda: 0, connect=fake_connect(made))
+    expect_equal(body, b"xxxxxx")
+    expect(made[0].request_line.startswith("GET /a.json"), "the request line is built")
+    expect_equal(made[0].dialed, ("x.test", None, mwr.CATALOG_TIMEOUT_S))
+
+
+@pytest.mark.parametrize("body", [b"[" * 100_000, b'{"a": ' + b"9" * 5_000 + b"}"])
+def test_hostile_json_is_catalog_unavailable(body: bytes) -> None:
+    with pytest.raises(mwr.WatchError, match="UNAVAILABLE") as info:
+        mwr.load_catalog("https://x.test/a.json", fetch=lambda _url: body)
+    expect_equal(info.value.exit_code, mwr.EXIT_EXTERNAL)

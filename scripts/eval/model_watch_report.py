@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 ISSUE_LABEL = "model-release-benchmark"
 ISSUE_TITLE_PREFIX = "Model release benchmarks: "
 GH_TIMEOUT_S = 120
+ISSUE_LIST_LIMIT = 1000
 SUMMARY_ENV = "GITHUB_STEP_SUMMARY"
 
 
@@ -141,7 +142,8 @@ class GitHubIssues:
             The model ids named by watch-issue titles.
 
         Raises:
-            WatchError: gh printed something other than a list of titled issues (exit code 3).
+            WatchError: gh printed something other than a list of titled issues, or the
+                list is as long as the limit so older issues may be missing (exit code 3).
         """
         out = self._gh(
             "issue",
@@ -151,7 +153,7 @@ class GitHubIssues:
             "--state",
             "all",
             "--limit",
-            "1000",
+            str(ISSUE_LIST_LIMIT),
             "--json",
             "title",
         )
@@ -160,6 +162,9 @@ class GitHubIssues:
         except (json.JSONDecodeError, TypeError, KeyError) as exc:
             msg = f"gh issue list returned malformed JSON: {exc}"
             raise WatchError(msg, EXIT_EXTERNAL) from exc
+        if len(titles) >= ISSUE_LIST_LIMIT:
+            msg = f"watch issue list hit the {ISSUE_LIST_LIMIT} limit; dedupe is unsafe"
+            raise WatchError(msg, EXIT_EXTERNAL)
         return {
             t.removeprefix(ISSUE_TITLE_PREFIX).strip()
             for t in titles
@@ -184,6 +189,22 @@ class GitHubIssues:
             ISSUE_LABEL,
         )
 
+    def file_if_new(self, model: ModelEntry, out_dir: Path, checked_at: str) -> bool:
+        """File the watch issue unless one exists right now.
+
+        The issue list is read again here, so an overlapping run that filed
+        the same model since the pass began is seen and not duplicated.
+
+        Returns:
+            True when this call filed the issue, False when one already existed.
+        """
+        if model["model"] in self.handled_models():
+            return False
+        body = out_dir / f"issue-{model['model']}.md"
+        body.write_text(_issue_body(model, checked_at), encoding="utf-8")
+        self.file(model, body)
+        return True
+
 
 def _issue_body(model: ModelEntry, checked_at: str) -> str:
     return (
@@ -193,10 +214,8 @@ def _issue_body(model: ModelEntry, checked_at: str) -> str:
     )
 
 
-def write_outputs(
-    report: Report, out_dir: Path, issues: GitHubIssues | None, environ: Mapping[str, str]
-) -> None:
-    """Write report.json and report.md, append to the job summary, and file new issues."""
+def write_outputs(report: Report, out_dir: Path, environ: Mapping[str, str]) -> None:
+    """Write report.json and report.md, and append the report to the job summary."""
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     markdown = render_report(report)
@@ -204,13 +223,6 @@ def write_outputs(
     if summary := environ.get(SUMMARY_ENV):
         with Path(summary).open("a", encoding="utf-8") as handle:
             handle.write(markdown)
-    if issues is None:
-        return
-    for model in report["new_models"]:
-        if not model["has_issue"]:
-            body = out_dir / f"issue-{model['model']}.md"
-            body.write_text(_issue_body(model, report["checked_at"]), encoding="utf-8")
-            issues.file(model, body)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

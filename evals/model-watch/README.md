@@ -13,7 +13,7 @@ and diffs the headline metrics against the saved baseline.
 | `catalog_url` | Public model catalog to read (https only). Third-party data: ids must match `model_pattern` and a plain-id pattern before they reach an argv. |
 | `providers[]` | Pinned providers. `catalog_key` is the catalog's key; `model_pattern` is the id family to watch. The pattern skips dated snapshot ids. |
 | `known_models` | Ids already seen. The seed is every id in the family that the catalog listed with a release date before 2026-12-21, read 2026-12-23. |
-| `corpora[]` | Enrolled corpora. `runner` is a script under `scripts/eval/` that takes `--model`, `--dry-run`, and `--output`. `baseline` is the saved result. `metrics` maps a name to a dotted JSON path that resolves in both the baseline and a new result. |
+| `corpora[]` | Enrolled corpora. `runner` is a script under `scripts/eval/` that takes `--model`, `--dry-run`, and `--output`. `baseline` is the saved result. `metrics` maps a name to a dotted JSON path. Every path must resolve to a number in the baseline, or the corpus row is FAILED. After a live re-run every path must also resolve in the new result, or the row is FAILED with `metric <path> missing in the new result` and the diff still shown. |
 | `corpora[].prepare_fetch` | Pull request heads the corpus reads that a full-history clone lacks. The workflow fetches them before the dry run. |
 | `corpora[].auto_run` | `false` opts the corpus out of automatic re-runs. |
 | `corpora[].smoke_args` | A one-entry subset for `--live --smoke`. A smoke row proves the run and diff path, not the score. |
@@ -33,6 +33,30 @@ python3 scripts/eval/model_watch.py check --model claude-opus-5-6 --live --out-d
 `check --model` re-runs a named id even when it is known or already has an
 issue, such as a model first seen while live re-runs were off. It does not
 file a second issue.
+
+## Issues and the live cap
+
+Each model's issue is filed as soon as its corpora finish, after the issue list
+is read again, so an overlapping run does not file a duplicate. A model with
+any FAILED row gets no issue, so the next daily run detects it again and
+retries. A model with any DEFERRED row is not filed either.
+
+With live re-runs on, one run evaluates at most one detected model (oldest
+release first, unknown dates last). The others report DEFERRED with the reason
+"live cap of 1 model per run; the next run picks it up", and do not turn the
+exit code red. `check --model` ids are not capped, and dry runs are not capped.
+
+Time budget: one live model costs at most 3 corpora x 90 min of live run
+(`LIVE_TIMEOUT_S`), 15 min of fetch (`FETCH_TIMEOUT_S`, one corpus fetches),
+and 3 x 10 min of dry run (`DRY_RUN_TIMEOUT_S`), which is 315 min. The job
+timeout is 360 min. `tests/eval/test_model_watch_live.py` fails if the
+workflow timeout stops covering that sum.
+
+Child output is passed through `scripts/redact_secrets.py` before it reaches a
+report, with the values of environment variables named like `*TOKEN*`,
+`*KEY*`, `*SECRET*`, or `*PASSWORD*` redacted exactly. The catalog `name` field
+is kept in `report.json` only; no rendered report shows it, and a catalog
+`release_date` that is not `YYYY-MM-DD` reads as `unknown`.
 
 ## Spend
 

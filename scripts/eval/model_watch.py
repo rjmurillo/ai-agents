@@ -6,14 +6,21 @@ the model ids already seen, and the enrolled corpora with their saved
 baselines. `check` reads a public model catalog and finds each id in a pinned
 family that is not known yet and has no watch issue. For each new id it plans
 every enrolled corpus with the corpus runner's own `--dry-run`. With `--live`
-it runs the corpus and diffs the headline metrics against the saved baseline.
+it runs the corpus and diffs the headline metrics against the saved baseline,
+for at most MAX_LIVE_MODELS_PER_RUN detected models per run, oldest release
+first; the rest report DEFERRED and the next run picks them up.
 `MODEL_WATCH_LIVE=true` in the environment has the same effect as `--live`,
 so a CI repository variable can opt in to spend. Without either, the re-run
 is reported as NOT RUN, never as a result.
 
 The catalog is third-party data. A model id must match a strict pattern before
 it reaches an argv, and nothing runs through a shell. A catalog that cannot be
-read is UNAVAILABLE (exit 3), never "no new model".
+read is UNAVAILABLE (exit 3), never "no new model". Child output is redacted
+before it reaches a report.
+
+With `--file-issues`, each model's issue is filed as soon as its corpora
+finish, unless a row FAILED or was DEFERRED. Such a model has no issue, so the
+next scheduled run finds it again.
 
 Subcommands:
     check      detect new models, then plan or run each enrolled corpus
@@ -21,7 +28,7 @@ Subcommands:
 
 Exit codes (AGENTS.md):
     0 - ok, including "no new model"
-    1 - a corpus plan or live re-run failed, or its output was unreadable
+    1 - a corpus plan or live re-run failed, or its output was unreadable or lacked a metric
     2 - config: bad registry or bad argument
     3 - external: catalog unavailable or malformed, or a GitHub call failed
 """
@@ -30,7 +37,6 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import importlib
 import json
 import os
 import sys
@@ -45,9 +51,9 @@ from model_watch_registry import (
     CorpusError,
     Fetch,
     JsonValue,
+    NewModel,
     Registry,
     RunCmd,
-    RunResult,
     WatchError,
     detect,
     fetch_url,
@@ -66,6 +72,7 @@ from model_watch_report import (
     render_report,
     write_outputs,
 )
+from model_watch_run import redacting, run_command
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -75,29 +82,10 @@ EXIT_FAILED = 1
 
 DRY_RUN_TIMEOUT_S = 600
 FETCH_TIMEOUT_S = 900
-LIVE_TIMEOUT_S = 3 * 3600
+LIVE_TIMEOUT_S = 90 * 60
 LIVE_ENV = "MODEL_WATCH_LIVE"
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-def run_command(argv: Sequence[str], timeout_s: int) -> RunResult:
-    """Run one argv through the shared runner, which stops the whole process group on timeout.
-
-    Returns:
-        The exit code (-1 on a timeout or a missing executable) and the captured output.
-    """
-    if str(_REPO_ROOT) not in sys.path:
-        sys.path.insert(0, str(_REPO_ROOT))
-    runner = importlib.import_module("scripts.run_with_receipt_child")
-    try:
-        code, capture, timed_out = runner.run_child(list(argv), timeout_s)
-    except OSError as exc:
-        return RunResult(-1, "", f"cannot start {argv[0]}: {exc}")
-    out = capture.stream_bytes("out").decode("utf-8", errors="replace")
-    err = capture.stream_bytes("err").decode("utf-8", errors="replace")
-    if timed_out:
-        return RunResult(-1, out, f"timed out after {timeout_s}s\n{err}")
-    return RunResult(int(code), out, err)
+MAX_LIVE_MODELS_PER_RUN = 1
+UNFILED_STATUSES = frozenset({"FAILED", "DEFERRED"})
 
 
 def prepare(corpus: Corpus, run_cmd: RunCmd) -> None:
@@ -115,7 +103,7 @@ def prepare(corpus: Corpus, run_cmd: RunCmd) -> None:
 
 
 def _runner_argv(corpus: Corpus, model: str, extra: Sequence[str]) -> list[str]:
-    if not MODEL_ID_RE.match(model):
+    if not MODEL_ID_RE.fullmatch(model):
         msg = f"model id {model!r} is not a plain id"
         raise WatchError(msg, EXIT_CONFIG)
     return [sys.executable, corpus.runner, *corpus.args, "--model", model, *extra]
@@ -268,43 +256,87 @@ def evaluate_corpus(corpus: Corpus, model: str, opts: CheckOptions, run_cmd: Run
         new = run_corpus(corpus, model, opts, run_cmd)
     except CorpusError as exc:
         return _head(corpus, "FAILED") | {"planned_calls": planned, "reason": exc.reason}
+    return _live_row(corpus, opts, planned, diff_metrics(corpus, baseline, new), new)
+
+
+def _live_row(
+    corpus: Corpus, opts: CheckOptions, planned: int, diff: list[MetricDiff], new: JsonValue
+) -> CorpusRow:
+    missing = next((path for path in corpus.metrics.values() if metric_at(new, path) is None), None)
+    if missing is not None:
+        reason = f"metric {missing} missing in the new result"
+        return _head(corpus, "FAILED") | {"planned_calls": planned, "reason": reason, "diff": diff}
     status = "SMOKE" if opts.smoke and corpus.smoke_args else "RAN"
-    diff = diff_metrics(corpus, baseline, new)
     return _head(corpus, status) | {"planned_calls": planned, "diff": diff}
 
 
+class Tools(NamedTuple):
+    """The seams one `check` pass calls through."""
+
+    run_cmd: RunCmd
+    fetch: Fetch
+    issues: GitHubIssues | None
+
+
+def _release_order(model: NewModel) -> tuple[bool, str, str]:
+    return (model.release_date == "unknown", model.release_date, model.model)
+
+
+def _deferred_rows(corpora: list[Corpus]) -> list[CorpusRow]:
+    reason = f"live cap of {MAX_LIVE_MODELS_PER_RUN} model per run; the next run picks it up"
+    return [_head(corpus, "DEFERRED") | {"reason": reason} for corpus in corpora]
+
+
+def _file_issue(entry: ModelEntry, opts: CheckOptions, tools: Tools, checked_at: str) -> None:
+    statuses = {row["status"] for row in entry["corpora"]}
+    if tools.issues is None or entry["has_issue"] or statuses & UNFILED_STATUSES:
+        return
+    if not tools.issues.file_if_new(entry, opts.out_dir, checked_at):
+        entry["has_issue"] = True
+
+
 def check(
-    registry: Registry,
-    opts: CheckOptions,
-    run_cmd: RunCmd,
-    fetch: Fetch,
-    issues: GitHubIssues | None,
+    registry: Registry, opts: CheckOptions, tools: Tools, environ: Mapping[str, str]
 ) -> tuple[Report, bool]:
-    """Run one full pass.
+    """Run one full pass, filing each model's issue as soon as its corpora finish.
 
     `opts.forced` names model ids to re-run even when they are known or
     already have a watch issue, such as a model first seen while live re-runs
-    were off. The catalog is not read for them, and no second issue is filed.
+    were off. The catalog is not read for them, they are not capped, and no
+    second issue is filed. A live run on a detected pass evaluates the first
+    MAX_LIVE_MODELS_PER_RUN models by release date; the rest are DEFERRED.
+    The report files are written even when a later model raises.
 
     Returns:
         The report, and whether any corpus FAILED.
     """
-    handled = issues.handled_models() if issues else set()
+    handled = tools.issues.handled_models() if tools.issues else set()
     if opts.forced:
         targets, source = forced_models(registry, opts.forced), "not read (--model)"
     else:
-        targets, source = detect(registry, load_catalog(opts.catalog, fetch), handled), opts.catalog
-    models: list[ModelEntry] = []
-    for new in targets:
-        rows = [evaluate_corpus(c, new.model, opts, run_cmd) for c in registry.corpora]
-        models.append(ModelEntry(**new._asdict(), has_issue=new.model in handled, corpora=rows))
+        found = detect(registry, load_catalog(opts.catalog, tools.fetch), handled)
+        targets, source = sorted(found, key=_release_order), opts.catalog
     report = Report(
         checked_at=dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%MZ"),
         catalog=source,
         live=opts.live,
-        new_models=models,
+        new_models=[],
     )
-    return report, any(row["status"] == "FAILED" for m in models for row in m["corpora"])
+    try:
+        for index, new in enumerate(targets):
+            capped = opts.live and not opts.forced and index >= MAX_LIVE_MODELS_PER_RUN
+            rows = (
+                _deferred_rows(registry.corpora)
+                if capped
+                else [evaluate_corpus(c, new.model, opts, tools.run_cmd) for c in registry.corpora]
+            )
+            entry = ModelEntry(**new._asdict(), has_issue=new.model in handled, corpora=rows)
+            report["new_models"].append(entry)
+            _file_issue(entry, opts, tools, report["checked_at"])
+    finally:
+        write_outputs(report, opts.out_dir, environ)
+    failed = any(row["status"] == "FAILED" for m in report["new_models"] for row in m["corpora"])
+    return report, failed
 
 
 def cmd_check(
@@ -333,9 +365,9 @@ def cmd_check(
         forced=tuple(args.model),
     )
     opts.out_dir.mkdir(parents=True, exist_ok=True)
-    issues = GitHubIssues(run_cmd, args.repo) if args.file_issues else None
-    report, failed = check(registry, opts, run_cmd, fetch, issues)
-    write_outputs(report, opts.out_dir, issues, environ)
+    safe_run = redacting(run_cmd, environ)
+    issues = GitHubIssues(safe_run, args.repo) if args.file_issues else None
+    report, failed = check(registry, opts, Tools(safe_run, fetch, issues), environ)
     print(render_report(report), end="")
     return EXIT_FAILED if failed else EXIT_OK
 

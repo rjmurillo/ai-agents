@@ -247,7 +247,8 @@ def test_new_model_files_one_issue_with_the_report(tmp_path: Path) -> None:
     expect_equal(run_main(tmp_path, registry_dict(), NEW, "--file-issues", run=run), 0)
     gh = [c for c in run.calls if c[0] == "gh"]
     expect_equal(
-        [c[1:3] for c in gh], [["issue", "list"], ["label", "create"], ["issue", "create"]]
+        [c[1:3] for c in gh],
+        [["issue", "list"], ["issue", "list"], ["label", "create"], ["issue", "create"]],
     )
     create = gh[-1]
     expect_equal(create[create.index("--title") + 1], "Model release benchmarks: claude-opus-5-6")
