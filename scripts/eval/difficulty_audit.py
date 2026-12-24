@@ -262,7 +262,11 @@ def build_report(args: argparse.Namespace) -> Report:
     )
     # A later run can fill the gaps of a pass that stopped early, so missing scores decide.
     if missing := sum(row["not_run"] + row["errored"] for row in rows):
-        early = [str(r.get("partialReason")) for r in results if r.get("partial")]
+        early = [
+            re.sub(r"[^\w .,-]", "?", str(r.get("partialReason")), flags=re.ASCII)[:80]
+            for r in results
+            if r.get("partial")
+        ]
         report["incomplete"] = [*early, f"{missing} active cases have no first-try score"]
     return report
 

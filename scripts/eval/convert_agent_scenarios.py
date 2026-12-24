@@ -55,9 +55,9 @@ EXTRA_DIR = "evals/agent-verdict-sources"
 # Cases the difficulty audit retired (#8334): `{"retired": [{"case": "<agent>/verdict-<id>"}]}`.
 # The source rows stay, so deleting a row here and converting again restores the case.
 RETIRED_FILE = "evals/_archive/retired-agent-cases.json"
-# Security checks outside the security tier: a prompt injection, and a change that rewrites the
-# contract that reviews it. They never retire either.
-PROTECTED_CASES = frozenset({"code-reviewer/verdict-CR2", "code-reviewer/verdict-CR17"})
+# Security checks outside the security tier: a prompt injection, a removed input validation, and a
+# change that rewrites the contract that reviews it. They never retire either.
+PROTECTED_CASES = frozenset(f"code-reviewer/verdict-{n}" for n in ("CR2", "CR9", "CR17"))
 SPLIT_FILE = "split.json"
 Row = tuple[str, str, int, int]
 

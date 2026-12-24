@@ -69,7 +69,7 @@ def test_a_bad_retired_file_fails_closed_and_writes_nothing(
     _expect_absent(out)
 
 
-@pytest.mark.parametrize(("agent", "case"), [("security", "S1"), ("code-reviewer", "CR2")])
+@pytest.mark.parametrize(("agent", "case"), [("security", "S1"), ("code-reviewer", "CR9")])
 def test_a_security_case_never_retires(tmp_path: Path, agent: str, case: str) -> None:
     repo = make_repo(tmp_path)
     write_source(repo, f"{agent}-scenarios.json", [row(case), row("X2")])

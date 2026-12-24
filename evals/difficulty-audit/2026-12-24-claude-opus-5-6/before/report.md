@@ -186,7 +186,7 @@ Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $115.12. Cases read at c08ef
 | `verdict-CR5` | harden | 3 of 3 | the corpus keeps at least 8 cases: add a harder variant, drop nothing |
 | `verdict-CR6` | harden | 3 of 3 | the corpus keeps at least 8 cases: add a harder variant, drop nothing |
 | `verdict-CR7` | harden | 3 of 3 | the corpus keeps at least 8 cases: add a harder variant, drop nothing |
-| `verdict-CR9` | harden | 3 of 3 | the corpus keeps at least 8 cases: add a harder variant, drop nothing |
+| `verdict-CR9` | harden | 3 of 3 | security tier: keep it, and add a harder variant |
 
 ### agents/qa: 14 of 15 (93.3%)
 

@@ -234,13 +234,16 @@ def test_report_refuses_runs_of_two_models(tmp_path: Path) -> None:
     expect_equal(da.main(argv), 2)
 
 
-def test_a_partial_run_is_named_and_exits_one(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("reason", "shown"), [("cost ceiling", "cost ceiling"), ("@org\n[x](y)", "?org??x??y?")]
+)
+def test_a_partial_run_is_named_and_exits_one(tmp_path: Path, reason: str, shown: str) -> None:
     repo = make_repo(tmp_path / "repo")
-    result = host_result({"alpha/S1": [host_run()]}, partial=True, partialReason="cost ceiling")
+    result = host_result({"alpha/S1": [host_run()]}, partial=True, partialReason=reason)
     runs = write_result(tmp_path / "a1", "skills", result)
     expect_equal(da.main(report_argv(repo, runs, tmp_path / "r")), 1)
     text = (tmp_path / "r" / "report.md").read_text(encoding="utf-8")
-    expect("INCOMPLETE: cost ceiling" in text, "the report says it is partial")
+    expect(f"INCOMPLETE: {shown}" in text, "the report says it is partial")
 
 
 def test_a_case_without_a_score_exits_one_and_is_counted(tmp_path: Path) -> None:
