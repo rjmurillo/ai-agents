@@ -1,6 +1,6 @@
 {
  "id": "dataset-is-almost-empty",
- "class": "degenerate-input",
+ "defect_class": "degenerate-input",
  "source": [
   8264
  ],

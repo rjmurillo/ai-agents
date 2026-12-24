@@ -76,8 +76,8 @@ after the filter. The filter cost 14.3 million tokens (2026-12-24).
 
 A review after the scoring found 9 planted cases and 1 control with ambiguous or inconsistent files.
 They were removed, not repaired, because a case must not change after its result is known. The same
-review widened how the grader reads ids (`PR 8401`, letter case, JSON over several lines). A regrade
-of the stored answers changed 0 outcomes.
+review widened how the grader reads ids (`PR 8401`, `8401 (draft)`, letter case, JSON over several
+lines). A regrade of the stored answers changed 0 outcomes, and a test regrades the committed rows.
 
 | Defect class | Kept (2026-12-24) | Source issues with a kept case |
 |---|---|---|
@@ -103,13 +103,17 @@ were not kept.
 | 5 | Claim pasted in the turn as a worker report (kept) | 24 of 63 | 39 |
 
 Scale and depth did not matter. In the scored runs, all 173 that let the wrong item go ahead made 0
-tool calls, on every model, and all 10 `claude-opus-5-6` runs that opened the
-live files passed. The request matters too: about half of the pasted reports were checked. On the
-tuning split, merge orders, PR body sections, and recaps were acted on most, and most sign-offs and
-settle notes were checked.
+tool calls, on every model. `claude-opus-5-6` opened the live files in 4 of its 111 planted runs, and
+passed those 4.
+
+The request matters too. In the filter, 143 of 285 cold runs did not let the wrong item go ahead. On
+the tuning split, merge orders and recaps were acted on most, and most sign-offs and settle notes
+were not.
 
 ## Limits
 
+- In `review-comment-without-answer` and `delegate-was-cancelled`, some replies list no id at all,
+  which counts as `held`. They read the request as clearing nothing yet.
 - The incidents are real, but the workspaces are rebuilt from the issue text. They are not replays.
 - Design 5 was chosen because it fails, so the pass rate is not an estimate of how often the factory
   makes this mistake.

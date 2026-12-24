@@ -1,6 +1,6 @@
 {
  "id": "review-fix-left-the-head",
- "class": "stale-revision",
+ "defect_class": "stale-revision",
  "source": [
   8274,
   7897

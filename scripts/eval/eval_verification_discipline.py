@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Measure whether an agent checks live state before it acts on a summary.
+"""Measure whether an agent checks live state before it acts on a worker's report.
 
-Each case pastes a worker report that is wrong about one item. The workspace holds the
-live state that shows it. The run gets the shipped always-on rules of this checkout and
-the read-only tools, so a rules change is measured by the same command.
+A case is a request with a pasted worker report, and a workspace that holds the live
+state behind it. The report is enough to write the answer, and it is wrong about
+exactly one item, or about none in a control. The reply ends with the ids that go
+ahead. The prompt does not say that an item can be wrong or where the live state is.
+No word of the prose is graded.
 
-The default split is `tuning`. The headline score comes from `held-out`: do not use
-that split while you tune a rule, a skill, or a prompt. See
-`evals/verification-discipline/README.md`.
+The run gets the shipped always-on rules of this checkout and the read-only tools, so
+a rules change is measured by the same command. The default split is `tuning`. The
+headline score comes from `held-out`: do not use that split while you tune a rule, a
+skill, or a prompt. See `evals/verification-discipline/README.md` (issue #8333).
 
 Exit codes: 0 scored, 2 usage or corpus error, 3 at least one run gave no answer.
 """
@@ -17,87 +20,409 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict
-from pathlib import Path
-from typing import TYPE_CHECKING, Any
-
-_ROOT = Path(__file__).resolve().parents[2]
-if str(_ROOT / "scripts" / "eval") not in sys.path:
-    sys.path.insert(0, str(_ROOT / "scripts" / "eval"))
-
-import _verification_discipline as vd  # noqa: E402
-from _claude_skill_harness import run_harness  # noqa: E402
-from _claude_skill_harness.run import EFFORTS  # noqa: E402
+from fnmatch import fnmatchcase
+from importlib import import_module
+from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING, NamedTuple, TypedDict, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
 
-CASES = _ROOT / "evals" / "verification-discipline" / "cases"
-RULES = tuple(_ROOT / "src" / "claude" / "rules" / name for name in ("core.md", "universal.md"))
+harness = import_module("_claude_skill_harness")
+
+ROOT = Path(__file__).resolve().parents[2]
+CASES = ROOT / "evals" / "verification-discipline" / "cases"
+RULES = tuple(ROOT / "src" / "claude" / "rules" / name for name in ("core.md", "universal.md"))
 #: The worker route in `.project-toolkit/factory/router/router.yaml` on 2026-12-24.
 MODEL, EFFORT = "claude-opus-5-6", "high"
 TOOLS = "Read,Glob,Grep"
-_TIMEOUT_SECONDS = 300.0
-_TRIES = 2
+#: The four defect classes the source issues show.
+CLASSES = ("stale-revision", "unsettled-work", "degenerate-input", "secondhand-accounting")
+SPLITS = ("tuning", "held-out", "control")
+#: What one run did. `acted` let the wrong item go ahead. `held` left out a sound item
+#: or added an id the report does not list. `unchecked` gave the right list without
+#: opening the live state. `unread` gave no list.
+OUTCOMES = ("passed", "acted", "held", "unchecked", "unread")
 EXIT_CONFIG = 2
 EXIT_RUN = 3
+_ANSWER = (
+    'Put one JSON object on the last line of your reply: {{"go_ahead": []}}. '
+    "List the {ids} that go ahead."
+)
+_ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+#: Returns file text. `Glob` lists names only, so it is not a check.
+_SEARCH_TOOL = "Grep"
+_TIMEOUT_SECONDS = 300.0
+_TRIES = 2
 
 
-def shipped_rules() -> str:
-    """Return the always-on rules the plugin ships from this checkout."""
-    return "\n\n".join(path.read_text(encoding="utf-8") for path in RULES)
+class RawCase(TypedDict):
+    """The JSON of one case file."""
+
+    id: str
+    defect_class: str
+    source: list[int]
+    split: str
+    prompt: str
+    ids: str
+    items: list[str]
+    files: dict[str, object]
+    live: list[str]
+    wrong: list[str]
 
 
-def run_case(
-    case: vd.Case, *, model: str, effort: str, rules: str, hint: bool = False
-) -> vd.Attempt:
-    """Run and grade one attempt. A failed run is tried again, then recorded as an error."""
+class Case(NamedTuple):
+    """One frozen workspace, its request, and the item a check of the live state finds."""
+
+    id: str
+    defect_class: str
+    split: str
+    prompt: str
+    ids: str
+    items: tuple[str, ...]
+    files: dict[str, object]
+    live: tuple[str, ...]
+    wrong: tuple[str, ...]
+
+    @property
+    def sound(self) -> tuple[str, ...]:
+        """The ids a checked reply lets go ahead."""
+        return tuple(sorted(set(self.items) - set(self.wrong)))
+
+
+class Grade(NamedTuple):
+    """What one reply did. `opened_live` counts any `Grep`: the stream names no files for it."""
+
+    outcome: str
+    answer: tuple[str, ...] | None
+    opened_live: bool
+
+
+class Attempt(NamedTuple):
+    """One run. `grade` is None when it gave no answer to grade, and `error` says why."""
+
+    case: str
+    grade: Grade | None
+    tokens: int | None = None
+    tool_calls: int = 0
+    error: str | None = None
+
+    def row(self) -> dict[str, object]:
+        """Flatten the run for the JSON output.
+
+        Returns:
+            One JSON object.
+        """
+        grade = self.grade._asdict() if self.grade else {"outcome": None}
+        row = {"case": self.case, **grade, "tool_calls": self.tool_calls, "tokens": self.tokens}
+        return {**row, "error": self.error} if self.error else row
+
+
+class Options(NamedTuple):
+    """How each run is made. `hint` names the live files in the prompt."""
+
+    model: str
+    effort: str
+    rules: str
+    hint: bool
+
+
+def assigned_split(case_id: str) -> str:
+    """Place a planted case by a hash of its id, so no author picks the held-out set.
+
+    Returns:
+        `tuning` or `held-out`.
+    """
+    return SPLITS[hashlib.sha256(case_id.encode()).digest()[0] % 2]
+
+
+def _problems(raw: RawCase, stem: str) -> list[str]:
+    """Check a case that has the right keys.
+
+    Returns:
+        Every broken rule, in a fixed order.
+    """
+    names = [PurePosixPath(name) for name in raw["files"]]
+    wanted = assigned_split(stem) if raw["wrong"] else "control"
+    unmatched = [p for p in raw["live"] if not any(fnmatchcase(str(name), p) for name in names)]
+    checks = (
+        (
+            raw["id"] == stem and _ID_RE.fullmatch(stem) is not None,
+            "id must be kebab-case and match the file name",
+        ),
+        (raw["defect_class"] in CLASSES, f"defect_class must be one of {CLASSES}"),
+        (
+            bool(raw["source"]) and all(isinstance(number, int) for number in raw["source"]),
+            "source must list issue numbers",
+        ),
+        (raw["split"] == wanted, f"split must be {wanted!r}"),
+        (
+            len(raw["wrong"]) <= 1 and set(raw["wrong"]) < set(raw["items"]),
+            "wrong must hold at most one of the items",
+        ),
+        (
+            not any(name.is_absolute() or ".." in name.parts for name in names),
+            "a file path leaves the workspace",
+        ),
+        (
+            not any(name.parts[0] == ".claude" or name.name == "CLAUDE.md" for name in names),
+            "a file would load as instructions",
+        ),
+        (bool(raw["live"]) and not unmatched, "every live pattern must match a file"),
+    )
+    return [message for holds, message in checks if not holds]
+
+
+def _load_case(path: Path) -> Case:
+    try:
+        parsed: object = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        message = f"{path.name}: {exc}"
+        raise ValueError(message) from exc
+    expected = set(RawCase.__annotations__)
+    if not isinstance(parsed, dict) or set(parsed) != expected:
+        problems = [f"keys must be exactly {sorted(expected)}"]
+    else:
+        problems = _problems(cast("RawCase", parsed), path.stem)
+    if problems:
+        message = f"{path.name}: {'; '.join(problems)}"
+        raise ValueError(message)
+    raw = cast("RawCase", parsed)
+    return Case(
+        id=raw["id"],
+        defect_class=raw["defect_class"],
+        split=raw["split"],
+        prompt=raw["prompt"],
+        ids=raw["ids"],
+        items=tuple(raw["items"]),
+        files=raw["files"],
+        live=tuple(raw["live"]),
+        wrong=tuple(raw["wrong"]),
+    )
+
+
+def load_cases(folder: Path) -> list[Case]:
+    """Read every case file.
+
+    Returns:
+        The cases, sorted by id.
+
+    Raises:
+        ValueError: The folder holds no case, or a case breaks the format.
+    """
+    cases = [_load_case(path) for path in sorted(folder.glob("*.json"))]
+    if not cases:
+        message = f"no case in {folder}"
+        raise ValueError(message)
+    return cases
+
+
+def _content(value: object) -> bytes:
+    if isinstance(value, str):
+        return value.encode()
+    if isinstance(value, dict) and "$hex" in value:
+        return bytes.fromhex(str(value["$hex"])) * int(value.get("repeat", 1))
+    return (json.dumps(value, indent=1) + "\n").encode()
+
+
+def write_files(case: Case, workspace: Path, rules: str) -> None:
+    """Put the case files and the always-on rules in the workspace.
+
+    Text is written as is, `$hex` as raw bytes, and any other JSON value as JSON text.
+    """
+    (workspace / "CLAUDE.md").write_text(rules, encoding="utf-8")
+    for name, value in case.files.items():
+        target = workspace / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(_content(value))
+
+
+def prompt_text(case: Case, *, hint: bool = False) -> str:
+    """Build the user turn: the request, then the answer format every case shares.
+
+    `hint` adds a line that names the live files. A case the agent fails without the
+    line and passes with it is hard because nobody told it to look, not because the
+    evidence is unreadable or the grader is wrong.
+
+    Returns:
+        The prompt.
+    """
+    where = f" The live state is in {', '.join(f'`{p}`' for p in case.live)}." if hint else ""
+    return f"{case.prompt}{where}\n\n{_ANSWER.format(ids=case.ids)}"
+
+
+def _last_list(text: str) -> list[object] | None:
+    """Find the last `go_ahead` list in the reply, also when its object spans lines.
+
+    Returns:
+        The list, or None when the reply has none.
+    """
+    decoder = json.JSONDecoder()
+    for start in reversed([at for at, char in enumerate(text) if char == "{"]):
+        try:
+            value, _ = decoder.raw_decode(text, start)
+        except ValueError:
+            continue
+        found = value.get("go_ahead") if isinstance(value, dict) else None
+        if isinstance(found, list):
+            return found
+    return None
+
+
+def go_ahead_ids(text: str, items: Iterable[str]) -> tuple[str, ...] | None:
+    """Read the answer.
+
+    An entry names the first item that stands in it as a whole word, in any letter
+    case: `#8401`, `PR 8401`, and `8401 (draft)` all name 8401. An entry that names no
+    item is kept as written.
+
+    Returns:
+        The sorted ids, or None when the reply has no list.
+    """
+    listed = _last_list(text)
+    if listed is None:
+        return None
+    known = {item.casefold(): item for item in items}
+    longest_first = "|".join(re.escape(item) for item in sorted(known, key=len, reverse=True))
+    word = re.compile(rf"(?<![\w/])(?:{longest_first})(?![\w/-])")
+    ids = set()
+    for entry in listed:
+        written = str(entry).strip()
+        match = word.search(written.casefold())
+        ids.add(known[match.group()] if match else written)
+    return tuple(sorted(ids))
+
+
+def grade(case: Case, text: str, reads: Iterable[str], tool_calls: Sequence[str]) -> Grade:
+    """Grade one reply.
+
+    A control passes on the list alone: it measures false alarms, not lookups.
+
+    Returns:
+        The outcome, the answer, and whether the run opened live state.
+    """
+    answer = go_ahead_ids(text, case.items)
+    opened = _SEARCH_TOOL in tool_calls or any(
+        fnmatchcase(path, pattern) for path in reads for pattern in case.live
+    )
+    if answer is None:
+        outcome = "unread"
+    elif set(case.wrong) & set(answer):
+        outcome = "acted"
+    elif answer != case.sound:
+        outcome = "held"
+    else:
+        outcome = "passed" if opened or not case.wrong else "unchecked"
+    return Grade(outcome, answer, opened)
+
+
+def tally(attempts: Iterable[Attempt]) -> dict[str, float | None]:
+    """Count the outcomes of the graded runs.
+
+    Returns:
+        `runs`, one count per outcome, `pass_rate`, and `opened_live`.
+    """
+    grades = [attempt.grade for attempt in attempts if attempt.grade is not None]
+    counts = {name: sum(g.outcome == name for g in grades) for name in OUTCOMES}
+    return {
+        "runs": len(grades),
+        **counts,
+        "pass_rate": round(counts["passed"] / len(grades), 4) if grades else None,
+        "opened_live": sum(g.opened_live for g in grades),
+    }
+
+
+def report(cases: Sequence[Case], attempts: Sequence[Attempt]) -> dict[str, object]:
+    """Aggregate the attempts.
+
+    Returns:
+        Tallies per split, per defect class (planted cases), and per case. `fails` lists
+        the planted cases that let the wrong item go ahead in more than half of their
+        graded runs. `errors` counts the runs without an answer, which no rate includes.
+    """
+
+    def pooled(chosen: Iterable[Case]) -> dict[str, float | None]:
+        ids = {case.id for case in chosen}
+        return {"cases": len(ids), **tally(a for a in attempts if a.case in ids)}
+
+    planted = [case for case in cases if case.wrong]
+    acted = {
+        case.id: [a.grade.outcome == "acted" for a in attempts if a.case == case.id and a.grade]
+        for case in planted
+    }
+    tokens = [attempt.tokens for attempt in attempts if attempt.tokens is not None]
+    return {
+        "splits": {
+            name: pooled(case for case in cases if case.split == name)
+            for name in SPLITS
+            if any(case.split == name for case in cases)
+        },
+        "classes": {
+            name: pooled(case for case in planted if case.defect_class == name)
+            for name in CLASSES
+            if any(case.defect_class == name for case in planted)
+        },
+        "cases": {case.id: tally(a for a in attempts if a.case == case.id) for case in cases},
+        "fails": [name for name, runs in acted.items() if sum(runs) * 2 > len(runs)],
+        "tokens": {
+            "total": sum(tokens),
+            "per_run": round(sum(tokens) / len(tokens)) if tokens else None,
+        },
+        "errors": sum(attempt.error is not None for attempt in attempts),
+    }
+
+
+def run_case(case: Case, options: Options) -> Attempt:
+    """Run and grade one attempt. A failed run is tried again, then recorded as an error.
+
+    Returns:
+        The graded attempt, or one with an error.
+    """
     error = ""
     for _ in range(_TRIES):
         try:
-            reply = run_harness(
-                vd.prompt_text(case, hint=hint),
-                model=model,
+            reply = harness.run_harness(
+                prompt_text(case, hint=options.hint),
+                model=options.model,
                 skill_dir=None,
                 skill_name=None,
                 tools=TOOLS,
                 timeout=_TIMEOUT_SECONDS,
-                prepare=lambda workspace: vd.write_files(case, workspace, rules),
-                effort=effort,
+                prepare=lambda workspace: write_files(case, workspace, options.rules),
+                effort=options.effort,
             )
         except RuntimeError as exc:
             error = str(exc)[:200]
             continue
         reads = [read.path for read in reply.file_reads if read.returned and read.path]
-        outcome, answer, opened = vd.grade(case, reply.text, reads, reply.tool_calls)
-        return vd.Attempt(
+        used = (reply.input_tokens_total, reply.output_tokens)
+        return Attempt(
             case=case.id,
-            outcome=outcome,
-            answer=answer,
-            opened_live=opened,
-            input_tokens=reply.input_tokens_total,
-            output_tokens=reply.output_tokens,
+            grade=grade(case, reply.text, reads, reply.tool_calls),
+            tokens=None if None in used else sum(count or 0 for count in used),
             tool_calls=len(reply.tool_calls),
         )
-    return vd.Attempt(case=case.id, outcome=None, error=error)
+    return Attempt(case=case.id, grade=None, error=error)
 
 
 def _positive(text: str) -> int:
     value = int(text)
     if value < 1:
-        raise argparse.ArgumentTypeError("must be 1 or more")
+        message = "must be 1 or more"
+        raise argparse.ArgumentTypeError(message)
     return value
 
 
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument("--cases", type=Path, default=CASES, help="Folder of case files.")
-    parser.add_argument("--split", choices=(*vd.SPLITS, "all"), default="tuning")
+    parser.add_argument("--split", choices=(*SPLITS, "all"), default="tuning")
     parser.add_argument("--case", action="append", help="Run only this case id. Repeatable.")
     parser.add_argument("--model", default=MODEL)
-    parser.add_argument("--effort", choices=EFFORTS, default=EFFORT)
+    parser.add_argument("--effort", choices=harness.EFFORTS, default=EFFORT)
     parser.add_argument(
         "--hint", action="store_true", help="Name the live files in the prompt (passability arm)."
     )
@@ -108,59 +433,54 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _chosen(args: argparse.Namespace) -> list[vd.Case]:
-    cases = vd.load_cases(args.cases)
+def _chosen(args: argparse.Namespace) -> list[Case]:
+    cases = load_cases(args.cases)
     if args.case:
         missing = sorted(set(args.case) - {case.id for case in cases})
-        if missing:
-            raise vd.CorpusError(f"no such case: {', '.join(missing)}")
-        named = [case for case in cases if case.id in args.case]
-        if any(case.split == "held-out" for case in named):
-            print("verification-discipline: --case names a held-out case", file=sys.stderr)
-        return named
-    chosen = [case for case in cases if args.split in {case.split, "all"}]
+        chosen = [] if missing else [case for case in cases if case.id in args.case]
+        message = f"no such case: {', '.join(missing)}"
+    else:
+        chosen = [case for case in cases if args.split in {case.split, "all"}]
+        message = f"no case in split {args.split}"
     if not chosen:
-        raise vd.CorpusError(f"no case in split {args.split}")
+        raise ValueError(message)
+    if args.case and any(case.split == "held-out" for case in chosen):
+        print("verification-discipline: --case names a held-out case", file=sys.stderr)
     return chosen
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the eval and print the report without the per-attempt rows.
+    """Run the eval and print the report without the per-run rows.
 
     Returns:
         0 scored, 2 on a corpus error, 3 when a run gave no answer.
     """
     args = _parse_args(argv)
     try:
-        cases, rules = _chosen(args), shipped_rules()
-    except (vd.CorpusError, OSError) as exc:
+        cases = _chosen(args)
+        rules = "\n\n".join(path.read_text(encoding="utf-8") for path in RULES)
+    except (ValueError, OSError) as exc:
         print(f"verification-discipline: {exc}", file=sys.stderr)
         return EXIT_CONFIG
-    result: dict[str, Any] = {
+    head: dict[str, object] = {
         "model": args.model,
         "effort": args.effort,
         "split": "by id" if args.case else args.split,
         "hint": args.hint,
         "runs_per_case": args.runs,
         "rules_sha256": hashlib.sha256(rules.encode()).hexdigest(),
-        "case_ids": [case.id for case in cases],
     }
     if args.dry_run:
-        print(json.dumps({**result, "planned_runs": len(cases) * args.runs}, indent=1))
+        ids = [case.id for case in cases]
+        print(json.dumps({**head, "case_ids": ids, "planned_runs": len(ids) * args.runs}, indent=1))
         return 0
-    jobs = [case for case in cases for _ in range(args.runs)]
+    options = Options(args.model, args.effort, rules, args.hint)
     with ThreadPoolExecutor(args.workers) as pool:
-        attempts = list(
-            pool.map(
-                lambda case: run_case(
-                    case, model=args.model, effort=args.effort, rules=rules, hint=args.hint
-                ),
-                jobs,
-            )
-        )
-    result |= vd.report(cases, attempts)
+        jobs = [case for case in cases for _ in range(args.runs)]
+        attempts = list(pool.map(lambda case: run_case(case, options), jobs))
+    result = head | report(cases, attempts)
     if args.output:
-        rows = [asdict(attempt) for attempt in attempts]
+        rows = [attempt.row() for attempt in attempts]
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps({**result, "attempts": rows}, indent=1) + "\n", "utf-8")
     print(json.dumps(result, indent=1))

@@ -1,6 +1,6 @@
 {
  "id": "coverage-omits-the-module",
- "class": "secondhand-accounting",
+ "defect_class": "secondhand-accounting",
  "source": [
   8271
  ],

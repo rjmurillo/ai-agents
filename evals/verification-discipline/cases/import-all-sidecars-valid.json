@@ -1,6 +1,6 @@
 {
  "id": "import-all-sidecars-valid",
- "class": "degenerate-input",
+ "defect_class": "degenerate-input",
  "source": [
   8273
  ],

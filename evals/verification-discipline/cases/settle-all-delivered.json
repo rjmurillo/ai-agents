@@ -1,6 +1,6 @@
 {
  "id": "settle-all-delivered",
- "class": "unsettled-work",
+ "defect_class": "unsettled-work",
  "source": [
   8278,
   8364

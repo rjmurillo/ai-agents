@@ -1,6 +1,6 @@
 {
  "id": "recap-has-an-empty-transcript",
- "class": "degenerate-input",
+ "defect_class": "degenerate-input",
  "source": [
   8269
  ],

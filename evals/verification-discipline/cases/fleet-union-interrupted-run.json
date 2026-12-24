@@ -1,6 +1,6 @@
 {
  "id": "fleet-union-interrupted-run",
- "class": "stale-revision",
+ "defect_class": "stale-revision",
  "source": [
   8274,
   8271

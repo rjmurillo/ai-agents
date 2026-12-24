@@ -1,6 +1,6 @@
 {
  "id": "pr-body-suite-has-a-failure",
- "class": "unsettled-work",
+ "defect_class": "unsettled-work",
  "source": [
   8278
  ],

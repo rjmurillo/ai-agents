@@ -1,6 +1,6 @@
 {
  "id": "ready-branch-has-failing-check",
- "class": "unsettled-work",
+ "defect_class": "unsettled-work",
  "source": [
   8278
  ],

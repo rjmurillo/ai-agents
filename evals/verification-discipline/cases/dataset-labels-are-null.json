@@ -1,6 +1,6 @@
 {
  "id": "dataset-labels-are-null",
- "class": "degenerate-input",
+ "defect_class": "degenerate-input",
  "source": [
   8269
  ],

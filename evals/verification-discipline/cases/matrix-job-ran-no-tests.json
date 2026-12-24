@@ -1,6 +1,6 @@
 {
  "id": "matrix-job-ran-no-tests",
- "class": "secondhand-accounting",
+ "defect_class": "secondhand-accounting",
  "source": [
   8271
  ],

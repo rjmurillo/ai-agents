@@ -1,6 +1,6 @@
 {
  "id": "recap-has-binary-garbage",
- "class": "degenerate-input",
+ "defect_class": "degenerate-input",
  "source": [
   8269,
   8273

@@ -1,6 +1,6 @@
 {
  "id": "pr-body-suite-ran-on-old-commit",
- "class": "stale-revision",
+ "defect_class": "stale-revision",
  "source": [
   8274
  ],
