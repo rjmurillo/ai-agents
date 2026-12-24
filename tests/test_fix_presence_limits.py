@@ -148,6 +148,17 @@ def test_other_files_are_read_in_batches(repo: Repo, monkeypatch: pytest.MonkeyP
     expect_equal(batches, [2, 2, 1])
 
 
+# Together these diffs pass the limit on one git output, and that would hide the revert.
+def test_big_rewrites_of_other_files_do_not_hide_a_revert(repo: Repo) -> None:
+    def rewrite(word: str) -> dict[str, str | bytes | None]:
+        return {f"big{number}.txt": f"{word} {'x' * 1000}\n" * 1000 for number in range(20)}
+
+    repo.commit(rewrite("old"))
+    fix = repo.commit({_PATH: _FIXED})
+    repo.commit({_PATH: _BUGGY + "# a later note\n", **rewrite("new")})
+    _expect(repo, fix, ("absent", "change-not-at-head"))
+
+
 def test_a_form_feed_does_not_end_an_added_line(repo: Repo) -> None:
     text = "\x0cthe signed reader checks every single field\n"
     fix = repo.commit({"a.txt": text})

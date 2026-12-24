@@ -104,6 +104,9 @@ _BUDGET_SECONDS = 30
 _OUT_OF_TIME = "time-budget-spent"
 _MAX_FILE_BYTES = 1024 * 1024
 _FILES_PER_DIFF = 50
+# Git's output has a limit too. A diff holds both sides of a file, plus a mark on each
+# line and a header on each hunk, so it can be several times larger than the files.
+_BYTES_PER_DIFF = 4 * 1024 * 1024
 _NOT_IN_CLONE = "blob-not-in-clone"
 # In a partial clone, git would fetch each missing object over the network. Git reads
 # the first variable since version 2.45. The other two would break ":(literal)".
@@ -217,6 +220,20 @@ def _added_text_by_file(diff: str) -> Iterator[str]:
     yield "\n".join(added)
 
 
+# Groups of names for one diff each. Each name comes with the size of its two sides.
+def _batches(sizes: dict[str, int]) -> Iterator[list[str]]:
+    batch: list[str] = []
+    total = 0
+    for name, size in sizes.items():
+        if batch and (len(batch) == _FILES_PER_DIFF or total + size > _BYTES_PER_DIFF):
+            yield batch
+            batch, total = [], 0
+        batch.append(name)
+        total += size
+    if batch:
+        yield batch
+
+
 # The thread's own file is left out: it was compared already, and lines that came
 # back to it are not a move. A pull request can make the whole diff larger than
 # memory, so this skips big files and reads a few at a time. The sizes come from the
@@ -227,15 +244,13 @@ def _gained_elsewhere(clone: _Clone, sha: str, head_sha: str, path: str) -> Iter
     # diff.relative setting must not leave out files above the current directory.
     kept = ("--diff-filter=d", "--no-relative")
     before, after = _files_at(clone, sha), _files_at(clone, head_sha)
-    names = [
-        f":(top,literal){name}"
+    changed = {
+        f":(top,literal){name}": (blob[1], before.get(name, _NO_BLOB)[1])
         for name, blob in after.items()
-        if name != path
-        and before.get(name) != blob
-        and max(blob[1], before.get(name, _NO_BLOB)[1]) <= _MAX_FILE_BYTES
-    ]
-    for start in range(0, len(names), _FILES_PER_DIFF):
-        batch = names[start : start + _FILES_PER_DIFF]
+        if name != path and before.get(name) != blob
+    }
+    sizes = {name: sum(pair) for name, pair in changed.items() if max(pair) <= _MAX_FILE_BYTES}
+    for batch in _batches(sizes):
         diff = _run(clone, "diff", *kept, *options, sha, head_sha, "--", *batch)
         for text in _added_text_by_file(diff):
             clone.seconds_left()  # The caller's search of a large file is slow too.
