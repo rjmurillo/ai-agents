@@ -996,7 +996,7 @@ tool-free.
 from pathlib import Path
 
 from _claude_skill_harness import run_harness
-from skill_harness.workspace import fixture_installer
+from _cli_child_env import fixture_installer
 
 reply = run_harness(
     "What is the Zorble client retry limit?",
