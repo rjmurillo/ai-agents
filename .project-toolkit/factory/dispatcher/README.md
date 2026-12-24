@@ -173,6 +173,8 @@ How the ledger meets the contract:
   unconfirmed result keeps the reservation for recovery with the same ID.
 - **Track stall nudges by run outcome.** Persist `stall_nudge` with the exact
   send arguments, including `clientRequestId`, before a normal step 2 nudge.
+  Then configure the idle thread to its [class pick](dispatcher.md#worker-model-routing)
+  and send. If the configure call fails, do not send. Use the T3 failure path.
   Add the returned run ID after T3 acknowledges the send. Reuse the saved
   request ID if the reply was lost and the quota gate permits ordinary sends.
   If T3 explicitly confirms it rejected the request before starting or
@@ -336,8 +338,9 @@ whole README from `origin/main` at the start of every cycle.
 Use the T3 bindings below for reads in every director cycle, including the
 first observation and the live trial. This includes native T3 tools, the
 paginated queue read, and the GitHub ledger and archives. The director charter
-controls which writes and worker actions each mode permits and how to select
-a worker model for live dispatch.
+controls which writes and worker actions each mode permits. The dispatcher's
+[worker model routing](dispatcher.md#worker-model-routing) sets the worker
+model for launches and nudges in live dispatch.
 
 | Body names | T3 task uses |
 |---|---|
@@ -457,7 +460,9 @@ outage cycle checks prior canary runs for a non-null `startedAt` before
 handling workers. Send at most one canary when none has started. A failed
 canary leaves the workers parked. A started canary ends the outage and counts
 as its worker's recovery resume. Persist a stable `t3_thread_send` request ID
-before nudging each worker still parked. Reuse it if a
+before nudging each worker still parked. Configure each idle thread to its
+[class pick](dispatcher.md#worker-model-routing) before its canary or recovery
+nudge. Reuse the request ID if a
 reply or write is lost, and record the confirmed run ID before advancing to
 the next worker. Use the same rule for the per-cycle canary request. After all
 recovery nudges are confirmed, clear the outage and old failure evidence
@@ -467,7 +472,8 @@ canaries.
 
 While `quota_outage` is set, keep any `pending_launch` untouched. It still
 uses a worker slot and its issue is ineligible for new picks. The canary and
-recovery nudges are the only T3 worker mutations in this mode. Replay the
+recovery nudges, each with its configure call, are the only T3 worker
+mutations in this mode. Replay the
 pending launch only after the outage has cleared and worker recovery has
 finished.
 
