@@ -91,6 +91,8 @@ Record each missing one as `UNAVAILABLE` in the report.
 
 ## Process
 
+Diagram: [process flow](references/authoring-and-gates.md#process-flow).
+
 In the commands below, `<output-root>` is `.claude/skills` or `.github/skills`. Pass `--name` once per skill. Add an optional flag inside a command, before its `; fi`; words after the closing `)` run as a separate command. On Windows
 PowerShell, see [references/scripts.md](references/scripts.md#windows-powershell).
 
@@ -120,6 +122,8 @@ PowerShell, see [references/scripts.md](references/scripts.md#windows-powershell
 **Authority.** Write only under `<output-root>` or paths authorized in step 3. Optional ADR backfill allows only new, individually approved drafts in an existing ADR folder the user explicitly authorizes. Outside the repo allow only the snapshot, plan, doctor artifacts, new sweep directory (delete at run end), miner output, opt-in ADR scan reports, eval and replay files (including temporary historical snapshots). Never mutate the target repository's git state, deploy, publish, send messages or change trackers or platform settings. Use read tools only on connected servers. Update only in-boundary skills named by `--update`. Otherwise compose or propose.
 
 ### Phase 2: Mine candidates, then discover
+
+First read the [anti-patterns](references/authoring-and-gates.md#anti-patterns). If you cannot, continue and record that in the report's Limits row.
 
 1. Invoke `skill-doctor` once to diagnose the existing project skills.
    Reuse matching artifacts when doctor supplied this run's initial seed.
@@ -221,8 +225,8 @@ Pass each skill this run wrote or updated with `--authored`, so its uncommitted 
 
    Add `--update <skill>` for each authorized improvement and `--also-allow <path>` for each path the user authorized in Phase 1. A file grant covers that exact path; end a directory grant with `/`.
    For ADR backfill, add `--also-create <repo-relative file>` for each draft actually created. Use the original snapshot and keep drafts untracked until verify exits 0. See [ADR backfill](references/adr-backfill.md#verify-the-boundary) for the command and draft delivery checks.
-4. Complete each item of the [verification checklist](references/authoring-and-gates.md#verification-checklist). If you cannot read it, report verification `NOT RUN`.
-5. Deliver the report defined in [references/authoring-and-gates.md](references/authoring-and-gates.md#bootstrap-report).
+4. Draft the [report](references/authoring-and-gates.md#bootstrap-report). Check each item of the [verification checklist](references/authoring-and-gates.md#verification-checklist) against the run and the draft. If you cannot read the checklist, record verification `NOT RUN` in the report's Limits row.
+5. Deliver the report.
 
 ## Reply-friction audit
 
@@ -246,11 +250,11 @@ Standard-library CLIs print JSON. `bootstrap_adr.py draft` creates a new ADR in 
 
 ## Limits
 
-Read [skill limits](references/authoring-and-gates.md#skill-limits) before you claim a capability gain or trust a single-run flip. `--require-scripts` stays a blocking gate. The phase diagram is in [process flow](references/authoring-and-gates.md#process-flow).
+Read [skill limits](references/authoring-and-gates.md#skill-limits) before you claim a capability gain or trust a single-run flip. `--require-scripts` stays a blocking gate.
 
 ## Anti-Patterns
 
-Read [anti-patterns](references/authoring-and-gates.md#anti-patterns) before Phase 2.
+Phase 2 loads the [anti-patterns](references/authoring-and-gates.md#anti-patterns) table.
 
 ## Extension Points
 

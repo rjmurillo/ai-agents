@@ -1,6 +1,6 @@
 # Authoring Brief, Optimization Gates, and Report
 
-Load this reference in Phases 3 to 6, or when you extend this skill.
+Load this reference before Phase 2 (anti-patterns), in Phases 3 to 6, before you claim a capability gain (skill limits), or when you extend this skill.
 
 ## Contents
 

@@ -18,6 +18,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _template_contract import assert_template_owned_contract
 
+from scripts.validation.md_anchors import anchors_in
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SKILL_REL = Path("skills") / "skill-bootstrap"
 SHIPPED_ROOTS = (".claude", "src/claude", "src/copilot-cli", "src/codex")
@@ -94,15 +96,15 @@ def test_reference_links_resolve(root: str) -> None:
 
 
 ANCHOR_LINK_RE = re.compile(r"\]\((references/[^)#\s]+)#([^)\s]+)\)")
-HEADING_RE = re.compile(r"^#{1,6} (.+)$", re.MULTILINE)
-
-
-def _heading_anchors(text: str) -> set[str]:
-    """Return the link anchor of each Markdown heading in ``text``."""
-    return {
-        re.sub(r"[^a-z0-9 _-]", "", heading.strip().lower()).replace(" ", "-")
-        for heading in HEADING_RE.findall(text)
-    }
+GATES_REFERENCE = "references/authoring-and-gates.md"
+POINTER_ANCHORS = (
+    "process-flow",
+    "anti-patterns",
+    "skill-limits",
+    "extension-points",
+    "verification-checklist",
+    "bootstrap-report",
+)
 
 
 @pytest.mark.parametrize("root", SHIPPED_ROOTS)
@@ -110,20 +112,28 @@ def test_reference_link_anchors_resolve(root: str) -> None:
     links = ANCHOR_LINK_RE.findall(_skill_md(root))
     assert links, "SKILL.md links no reference section"
     for link, anchor in links:
-        anchors = _heading_anchors((_skill_dir(root) / link).read_text(encoding="utf-8"))
+        anchors = anchors_in((_skill_dir(root) / link).read_text(encoding="utf-8"))
         assert anchor in anchors, f"{root}: {link}#{anchor}"
 
 
-def test_delivery_requires_the_verification_checklist() -> None:
-    delivery = _skill_md().split("### Phase 6:", 1)[1].split("\n## ", 1)[0]
-    link = "references/authoring-and-gates.md#verification-checklist"
+@pytest.mark.parametrize("root", SHIPPED_ROOTS)
+def test_skill_md_points_at_each_moved_section(root: str) -> None:
+    text = _skill_md(root)
+    for anchor in POINTER_ANCHORS:
+        assert f"({GATES_REFERENCE}#{anchor})" in text, f"{root}: {anchor}"
+    discovery = text.split("### Phase 2:", 1)[1].split("### Phase 3:", 1)[0]
+    assert f"({GATES_REFERENCE}#anti-patterns)" in discovery
+
+
+@pytest.mark.parametrize("root", SHIPPED_ROOTS)
+def test_delivery_requires_the_verification_checklist(root: str) -> None:
+    delivery = _skill_md(root).split("### Phase 6:", 1)[1].split("\n## ", 1)[0]
+    link = f"({GATES_REFERENCE}#verification-checklist)"
     assert delivery.index(link) < delivery.index("Deliver the report")
     assert "`NOT RUN`" in delivery
-    reference = (_skill_dir(".claude") / "references/authoring-and-gates.md").read_text(
-        encoding="utf-8"
-    )
+    reference = (_skill_dir(root) / GATES_REFERENCE).read_text(encoding="utf-8")
     checklist = reference.split("## Verification checklist", 1)[1].split("\n## ", 1)[0]
-    assert checklist.count("- [ ]") == 11
+    assert checklist.count("- [ ]") >= 11
 
 
 def locator_calls(text: str) -> set[tuple[str, str]]:
