@@ -9,7 +9,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from scripts.github_core.api import GhAuthResult, GhAuthStatus, describe_gh_auth_failure
 from tests.skills.claude_skills_import import import_cached_module
 
 # Load the shared helpers by path, so the test directory never joins sys.path.
@@ -41,7 +40,7 @@ def test_main_exits_four_on_snapshot_auth_failure(
 def test_a_credential_hang_logs_its_whole_remedy(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    remedy, _, _ = describe_gh_auth_failure(GhAuthResult(GhAuthStatus.CREDENTIAL_HANG))
+    remedy = f"{'The local gh credential lookup hung. ' * 15}Clear the stuck gh auth login."
     monkeypatch.setattr(pw, "fetch_snapshot", Mock(return_value=(_pr(), "me")))
     monkeypatch.setattr(pw, "fetch_gate", Mock(side_effect=pw.AuthError(remedy)))
 
