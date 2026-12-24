@@ -219,6 +219,40 @@ def _failures(records: list[JsonObject]) -> Iterator[tuple[str, FailureEvent]]:
             yield key, event
 
 
+def _last_stamp(path: Path) -> str:
+    stamps = (r.get("timestamp") for r in iter_records(path))
+    return max((s for s in stamps if isinstance(s, str)), default="")
+
+
+def _drop_repeated_results(records: list[JsonObject], seen: set[str]) -> list[JsonObject]:
+    """The records without the tool results an earlier file already showed.
+
+    A resumed session starts a new file that repeats the history it continues.
+    The ``tool_use_id`` is the only id a repeat keeps: record uuids change.
+    Every result id in ``records`` is added to ``seen``.
+
+    Returns:
+        The records in order. One that repeats a result loses only that block.
+    """
+    kept: list[JsonObject] = []
+    found: set[str] = set()
+    for record in records:
+        message = record.get("message")
+        if record.get("type") != "user" or not isinstance(message, dict):
+            kept.append(record)
+            continue
+        content = message.get("content")
+        if not isinstance(content, list):
+            kept.append(record)
+            continue
+        ids = [b.get("tool_use_id") if isinstance(b, dict) else None for b in content]
+        found.update(i for i in ids if isinstance(i, str))
+        blocks = [b for b, i in zip(content, ids, strict=True) if i not in seen]
+        kept.append({**record, "message": {**message, "content": blocks}})
+    seen |= found
+    return kept
+
+
 def _add_session(
     clusters: dict[str, _Cluster],
     path: Path,
@@ -292,7 +326,11 @@ def tool_failure_findings(
     result inside the window. Every assistant record in the file feeds the pairing;
     only results inside the window can emit a failure.
 
-    A finding's run rate is the sessions that show the failure over the
+    A failed call counts once, for the session that made it. Files are read in
+    the order their last records were written, so an original comes before the
+    resumed sessions that repeat it.
+
+    A finding's run rate is the sessions that made the failing call over the
     sessions that had records in the window.
 
     Returns:
@@ -301,8 +339,9 @@ def tool_failure_findings(
     """
     clusters: dict[str, _Cluster] = {}
     sessions_read = 0
-    for path in files:
-        everything = list(iter_records(path))
+    seen: set[str] = set()
+    for path in sorted(files, key=lambda f: (_last_stamp(f), f)):
+        everything = _drop_repeated_results(list(iter_records(path)), seen)
         records = [r for r in everything if _in_window(r, start, end)]
         if records:
             sessions_read += 1
