@@ -3,21 +3,20 @@
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.eval._third_party_gap_test_support import eval_path
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "eval"))
-
-import eval_verification_discipline as vd
+with eval_path():
+    import eval_verification_discipline as vd
 
 RESULTS = vd.CASES.with_name("results")
 #: The case floor in the acceptance shape of issue #8333.
