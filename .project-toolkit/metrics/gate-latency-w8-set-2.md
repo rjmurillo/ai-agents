@@ -459,3 +459,24 @@ five commits of 2026-12-24 change files on the list of "What makes the
 numbers void": `bd7e536aee`, `a46e57e65b`, `0f4ed420ac`, `9612cb263a` and
 `f642ebf660`. Neither arm holds them. Arm A stays at `ebaf4a80d7`, so both
 arms measure the same base. Results give each move.
+
+**Addition, 2026-12-24, before any further run.** The note above says that
+the process that wrote `.git/shallow` was not found. It was found after
+that commit. At 13:35 UTC the file was written again, and at 13:36 UTC a
+session in another worktree of this clone ran
+`scripts/ci/verify_dispatch_closure.py` for another pull request. That
+script fetches the head of a pull request with a depth limit, and the
+fetch writes `.git/shallow` of the shared clone. That session is not part
+of this workstream, and this workstream does not stop it.
+
+One start rule is added for the rest of the session. It reads no run time.
+
+- A run starts only when `git rev-parse --is-shallow-repository` prints
+  `false` in its worktree and the load rule holds, both at one check. The
+  session waits 15 s at a time and stops after 1800 s.
+- The driver record of each run holds the seconds waited for this rule and
+  whether the clone was shallow at the end of the run. Results list every
+  run that ended in a shallow clone.
+- The clone can become shallow between the check and the first job of the
+  hook. An arm B run that then does not exit 0 stops the session again,
+  and the rule of the note above applies.
