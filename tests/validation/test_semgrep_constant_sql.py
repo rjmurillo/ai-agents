@@ -6,7 +6,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.validation.semgrep_constant_sql import RAW_SQL_RULE_ID, constant_sql_location
+from scripts.validation.semgrep_constant_sql import (
+    RAW_SQL_RULE_ID,
+    constant_sql_location,
+    report_is_nonblocking,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -266,6 +270,26 @@ def test_location_is_the_first_line_of_a_relative_path(tmp_path: Path) -> None:
     (tmp_path / "source.py").write_text(body, encoding="utf-8")
     finding = _finding(tmp_path, 2, 3, path="source.py")
     _expect(actual=constant_sql_location(finding, tmp_path), expected="source.py:2")
+
+
+@pytest.mark.parametrize(
+    ("lines", "nonblocking", "notes"), [((1,), True, 1), ((2,), False, 0), ((1, 2), False, 0)]
+)
+def test_report_passes_only_when_every_finding_is_cleared(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    lines: tuple[int, ...],
+    *,
+    nonblocking: bool,
+    notes: int,
+) -> None:
+    body = 'c.execute("a" + "b")\nc.execute("a" + name)\n'
+    (tmp_path / "source.py").write_text(body, encoding="utf-8")
+    advisory = _finding(tmp_path, 2, 2, path="source.py", extra={"severity": "WARNING"})
+    blocking = [_finding(tmp_path, line, line, path="source.py") for line in lines]
+    report: dict[str, JsonValue] = {"results": [advisory, *blocking]}
+    _expect(actual=report_is_nonblocking(report, tmp_path), expected=nonblocking)
+    _expect(actual=capsys.readouterr().err.count("cleared, the file proves"), expected=notes)
 
 
 def test_encoded_newline_cannot_hide_a_runtime_call(tmp_path: Path) -> None:
