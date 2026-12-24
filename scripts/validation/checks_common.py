@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Shared infrastructure for the pre-PR validation check modules.
 
-Gate modules share the SKIP signal and Git base resolution here (#2223).
-The subprocess runner retains partial output on timeout (#4955), and its legacy
-name stays here. ``pre_pr`` re-exports these names for existing callers and tests.
+Gate modules share the SKIP signal and Git base resolution here (#2223), and the legacy
+name of the subprocess runner (#4955). ``pre_pr`` re-exports these names for its callers.
 """
 
 from __future__ import annotations
@@ -211,8 +210,7 @@ fetch_lock: Callable[[], contextlib.AbstractContextManager[bool]] | None = None
 def _reset_gh_base_cache() -> None:
     """Clear the gh PR-base cache and its logged-failure set (item 3).
 
-    The remote base can change without a local change. pre_pr.main clears
-    the cache once per invocation so the gates can safely share one query.
+    The remote base can change with no local change, so pre_pr.main clears it once per run.
     """
     _gh_pr_base_cache.clear()
     _gh_pr_base_logged_failures.clear()
@@ -429,7 +427,11 @@ def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
 
 
 def base_ref_state() -> tuple[dict[tuple[str, str, str], str | None], set[tuple[str, str, str]]]:
-    """Return copies of this run's base-ref answers and logged failures, for the gate workers."""
+    """Copy this run's base-ref answers and logged failures for the gate workers.
+
+    Returns:
+        Independent copies of the ref cache and the failures already reported.
+    """
     return dict(_gh_pr_base_cache), set(_gh_pr_base_logged_failures)
 
 
