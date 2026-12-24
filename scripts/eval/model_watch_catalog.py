@@ -132,7 +132,8 @@ def _read_source(source: str, fetch: Fetch) -> bytes:
     if "://" in source:
         msg = f"catalog source must be https or a file path: {source}"
         raise WatchError(msg, EXIT_EXTERNAL)
-    return Path(source).read_bytes()
+    with Path(source).open("rb") as handle:
+        return handle.read(MAX_CATALOG_BYTES + 1)
 
 
 def load_catalog(source: str, fetch: Fetch = fetch_url) -> JsonObject:
