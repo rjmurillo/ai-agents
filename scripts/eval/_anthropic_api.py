@@ -270,6 +270,9 @@ def call_api_response(
         return MessageResponse(alternate, None, "unknown", ())
 
     def _send(include_temperature: bool) -> object:
+        spend_ceiling = ACTIVE_SPEND_CEILING.get()
+        if spend_ceiling is not None and spend_ceiling.temperature_rejected:
+            include_temperature = False
         request = _build_messages_request(
             api_key,
             messages,
@@ -278,13 +281,9 @@ def call_api_response(
             max_tokens,
             temperature if include_temperature else None,
         )
-        spend_ceiling = ACTIVE_SPEND_CEILING.get()
-        if spend_ceiling is not None:
-            spend_ceiling.reserve()
-        result = _read_messages_response(request, api_key)
-        if spend_ceiling is not None and isinstance(result, dict):
-            spend_ceiling.settle(result.get("usage"))
-        return result
+        if spend_ceiling is None:
+            return _read_messages_response(request, api_key)
+        return spend_ceiling.charge(lambda: _read_messages_response(request, api_key))
 
     result = eval_common.call_with_temperature_fallback(
         _send, lambda exc: isinstance(exc, TemperatureDeprecatedError)

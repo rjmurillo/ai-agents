@@ -2600,6 +2600,42 @@ class TestRunnerEndToEndReport:
             pytest.fail(f"{rejection} retry: expected {expected}, got {observed}")
 
     @staticmethod
+    def test_a_rejected_temperature_costs_one_extra_reservation(capped_run, monkeypatch):
+        args, report = capped_run
+        api = sys.modules["_anthropic_api"]
+        bodies = []
+
+        def send(request, _key):
+            body = json.loads(request.data)
+            bodies.append(body)
+            if "temperature" in body:
+                raise api.TemperatureDeprecatedError
+            return {
+                "content": [{"type": "text", "text": "IDENTIFY"}],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 100, "output_tokens": 2},
+            }
+
+        monkeypatch.setattr(api, "_read_messages_response", send)
+        # Three reservations fit. Re-sending `temperature` on every call would
+        # keep one reservation per call and stop after the second call.
+        code = cli_main([*args, "--ceiling-usd", "10.5"])
+        budget = json.loads(report.read_text(encoding="utf-8"))["spend_ceiling"]
+        observed = (
+            code,
+            len(bodies),
+            ["temperature" in body for body in bodies],
+            budget["completed_calls"],
+            budget["incomplete"],
+            round(budget["accounted_usd"], 6),
+        )
+        expected = (cli_mod.EXIT_OK, 7, [True] + [False] * 6, 6, False, 3.369762)
+        if observed != expected:
+            pytest.fail(
+                f"temperature fallback under a ceiling: expected {expected}, got {observed}"
+            )
+
+    @staticmethod
     def test_capped_dry_run_and_provider_validation(capped_run, capsys):
         args, report = capped_run
         preview = cli_main([*args, "--dry-run", "--ceiling-usd", "2"])

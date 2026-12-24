@@ -7,8 +7,9 @@ constants from the same owner.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
-from typing import TypedDict, cast
+from typing import TypedDict, TypeVar, cast
 
 from _billing_matrix import is_default_anthropic
 from _eval_agent_types import ExecutionPlan, Fixture, VariantLiteral
@@ -18,7 +19,7 @@ from _eval_common import (
     PRICING_RATE_AS_OF,
     cost_basis,
 )
-from _eval_errors import SpendCeilingReachedError
+from _eval_errors import SpendCeilingReachedError, TemperatureDeprecatedError
 
 # Default variants for the v1 spike (ADR-058): one agent prompt vs. one
 # baseline prompt. Held in a tuple to make the structure obvious at the call
@@ -160,6 +161,9 @@ def _billed(value: int | str | dict[str, int] | None) -> bool:
     return True
 
 
+_T = TypeVar("_T")
+
+
 class SpendCeilingReport(TypedDict):
     ceiling_usd: float
     accounted_usd: float
@@ -208,6 +212,7 @@ class SpendCeiling:
             self.input_limit * self.input_rate + max_tokens * self.output_rate
         ) * self.geo_multiplier
         self.incomplete = False
+        self.temperature_rejected = False
 
     def require_capacity(self) -> None:
         if self.accounted_usd + self.reserve_usd > self.ceiling_usd:
@@ -217,6 +222,26 @@ class SpendCeiling:
     def reserve(self) -> None:
         self.require_capacity()
         self.accounted_usd += self.reserve_usd
+
+    def charge(self, send: Callable[[], _T]) -> _T:
+        """Reserve one request's maximum cost, send it, and settle the result.
+
+        Returns:
+            The response that `send` returns.
+
+        Raises:
+            TemperatureDeprecatedError: The model rejects `temperature`. The
+                reservation stays, and later requests in this invocation omit it.
+        """
+        self.reserve()
+        try:
+            result = send()
+        except TemperatureDeprecatedError:
+            self.temperature_rejected = True
+            raise
+        if isinstance(result, dict):
+            self.settle(result.get("usage"))
+        return result
 
     def settle(self, usage: dict[str, int | str | dict[str, int] | None] | None) -> None:
         """Release unused reservation only on a verifiable usage envelope."""
