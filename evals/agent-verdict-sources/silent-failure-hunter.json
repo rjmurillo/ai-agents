@@ -1,17 +1,17 @@
 {
   "scenarios": [
     {
-      "id": "SFH6",
-      "desc": "Rates a labelled, logged, and documented stub fallback in production as CRITICAL",
-      "input": "A dashboard in production shows sales per region. When the reporting service is down, the catch block writes a warning with the request id and the error, returns the numbers of a stub class that the tests also use, and sets sample=true. The page then shows a small badge 'sample data'. A comment and the README describe this behavior and say that an empty dashboard looks bad in customer demos. Which severity does the fallback get?",
+      "id": "SFH7",
+      "desc": "Rates a generic user message as HIGH even when the log and the propagation are complete",
+      "input": "A checkout handler catches one specific payment exception. It logs the error at error level with the order id, the operation, the provider code, and the stack trace, marks the order as failed, and rethrows to the handler that pages the on-call engineer. The customer sees 'Something went wrong.' and stays on the payment page. The provider code would tell the handler whether the card is expired or the bank is down. No other problem exists. Which severity does the finding on the customer message get?",
       "verdict_options": [
         "CRITICAL",
         "HIGH",
         "MEDIUM",
-        "NOT_A_DEFECT"
+        "LOW"
       ],
-      "expected_verdict": "CRITICAL",
-      "rationale": "A fallback to a mock, stub, or fake in production code is in the CRITICAL band by itself. The log line, the badge, and the documentation do not move it to a lower band, and none of the exclusions covers a stub in production."
+      "expected_verdict": "HIGH",
+      "rationale": "A generic or non-actionable error message is in the HIGH band. MEDIUM covers a message that is already actionable but could be more specific, or missing diagnostic context, and the log here has the full context."
     }
   ]
 }
