@@ -52,7 +52,7 @@ enum verbatim::
 
     status: proposed | accepted | rejected | deprecated | superseded   # enum, no prose
 
-`scripts/validation/check_adr_lifecycle.py:232-236` carries the same list as the
+`scripts/validation/check_adr_lifecycle.py:237-241` carries the same list as the
 set it validates against, `LIFECYCLE_STATUSES`::
 
     # The ADR-073 status enum. `test_lifecycle_statuses_conform_to_adr_073` fails when
@@ -174,7 +174,7 @@ Every terminal line carries the examined count beside the violation count, which
 MUST 12 requires in as many words: "0 violations in 381 files" is verifiable,
 "OK" is not.
 
-The lifecycle gate prints the same pairing at `check_adr_lifecycle.py:1824`:
+The lifecycle gate prints the same pairing at `check_adr_lifecycle.py:1827`:
 `violation(s) across {examined} ADR record(s)`.
 """
 
@@ -615,7 +615,7 @@ def _report_absent(result: ScanResult) -> None:
 def _corpus_is_empty(adr_dir: Path) -> bool:
     """True when no `ADR-NNN-*.md` is present, so no status can resolve.
 
-    Mirrors the corpus-presence half of `check_adr_lifecycle.py:1888`, quoted
+    Mirrors the corpus-presence half of `check_adr_lifecycle.py:1894`, quoted
     verbatim::
 
         if not any(ADR_FILENAME_RE.match(md.name) for md in adr_dir.glob("ADR-*.md")):
