@@ -33,13 +33,15 @@ parent environment: it gets `BASE_ENV_ALLOWLIST` only, plus the gateway pair and
 with slash commands on, so an unrelated parent secret such as `GH_TOKEN` must
 not reach it. Only project settings load, and the workspace holds nothing but the copied skill.
 `--tools ""` leaves the model no tool to call. The CLI also disables native
-hooks and skill shell expansion before loading the project skill.
+hooks and skill shell expansion before loading the project skill. Every arm
+refuses a prompt or skill whose `@` mention names a file outside the workspace,
+because the CLI expands one without a tool call.
 
 With `reference`, for the skill-read arm (issue #7927), the only tool is
 `Read`, so the model can open the skill's own reference files. The reply then
 records every `Read` and whether one returned that reference. A run that never
 opens it is a result, not an error. A skill whose frontmatter holds anything but
-inert keys, or whose text mentions a file outside it, is refused. The CLI denies
+inert keys is refused. The CLI denies
 a `Read` outside the workspace; a run that got such text anyway raises, so its
 response is never judged or saved.
 """
@@ -80,8 +82,8 @@ READ_TOOL = "Read"
 #: The only frontmatter keys a skill-read target may carry. Anything else, such
 #: as `allowed-tools` or `hooks`, could widen what the child may do.
 _INERT_FRONTMATTER = frozenset({"name", "version", "description", "license", "metadata"})
-#: An `@` file mention the CLI would expand from outside the workspace.
-_ESCAPING_MENTION_RE = re.compile(r"(?<![\w`])@(?:~|/|(?:[^\s@]*/)?\.\.(?:/|\s|$))")
+#: One `@` file mention, quoted or bare. Text in backticks is not expanded.
+_MENTION_RE = re.compile(r"""(?<![\w`])@("[^"\n]*"|'[^'\n]*'|\S+)""")
 
 _EMPTY_MCP_CONFIG = '{"mcpServers":{}}'
 _READ_ONLY_SETTINGS = '{"disableAllHooks":true,"disableSkillShellExecution":true}'
@@ -300,12 +302,8 @@ def file_reads(stdout: str) -> tuple[FileRead, ...]:
     return tuple(reads)
 
 
-def _refuse_widened_reads(skill_dir: Path, prompt: str) -> None:
-    """Refuse a skill or prompt that could reach past the installed skill.
-
-    The frontmatter is parsed, not scanned, and only inert keys pass. A mention
-    is expanded by the CLI without a `Read` event, so `file_reads` cannot see it.
-    """
+def _refuse_active_frontmatter(skill_dir: Path) -> None:
+    """Refuse a skill whose parsed frontmatter holds a key that could grant a tool."""
     parts = re.split(
         r"^---\s*$", (skill_dir / "SKILL.md").read_text(encoding="utf-8"), maxsplit=2, flags=re.M
     )
@@ -318,9 +316,35 @@ def _refuse_widened_reads(skill_dir: Path, prompt: str) -> None:
             f"skill {skill_dir.name} has frontmatter the skill-read arm does not allow; "
             f"only {', '.join(sorted(_INERT_FRONTMATTER))} may appear"
         )
-    texts = [prompt, *(path.read_text(encoding="utf-8") for path in skill_dir.rglob("*.md"))]
-    if any(_ESCAPING_MENTION_RE.search(text) for text in texts):
-        raise RuntimeError(f"skill {skill_dir.name} or its prompt mentions a file outside it")
+
+
+def _mention_escapes(mention: str) -> bool:
+    """Return whether a mention names a home, absolute, or parent-relative path."""
+    path = mention.strip("\"'")
+    return (
+        path.startswith("~")
+        or re.match(r"/(?:[\w.~-]|$)", path) is not None
+        or ".." in path.split("/")
+    )
+
+
+def _refuse_outside_mentions(prompt: str, skill_dir: Path | None) -> None:
+    """Refuse a prompt or skill whose `@` mention names a file outside the workspace.
+
+    Measured 2026-12-24 on claude 2.1.357: `--print` expands a mention in the
+    prompt and in a skill body, plain or quoted, from anywhere on the host, even
+    with `--tools ""`. No tool event records it, so the check runs before launch.
+    A mention inside a file that `Read` returned was not expanded in 3 of 3 runs,
+    so reference files are not scanned.
+    """
+    texts = [prompt]
+    if skill_dir is not None:
+        texts.append((skill_dir / "SKILL.md").read_text(encoding="utf-8", errors="replace"))
+    if any(_mention_escapes(m) for text in texts for m in _MENTION_RE.findall(text)):
+        raise RuntimeError(
+            f"{PROVIDER_LABEL} harness refused a prompt or skill that mentions a file "
+            "outside the workspace"
+        )
 
 
 def run_harness(
@@ -350,7 +374,8 @@ def run_harness(
     if reference is not None and (skill_dir is None or not (skill_dir / reference).is_file()):
         raise ValueError(f"skill directory has no reference: {reference}")
     if reference is not None and skill_dir is not None:
-        _refuse_widened_reads(skill_dir, prompt)
+        _refuse_active_frontmatter(skill_dir)
+    _refuse_outside_mentions(prompt, skill_dir)
     ambient = ambient_instruction_paths(Path(tempfile.gettempdir()))
     if ambient:
         raise RuntimeError(

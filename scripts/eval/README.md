@@ -984,7 +984,9 @@ Both arms need `EVAL_PROVIDER=claude-cli`, so the judge runs on the same
 transport. `skill-routed` needs a `skill_path` target. Each harness cell
 records `input_tokens_total`, which shows whether the skill body was loaded.
 Both arms require Claude Code 2.1.91 or later to disable project hooks and
-skill shell expansion.
+skill shell expansion. Every harness arm refuses a prompt or skill whose `@`
+mention names a file outside the workspace. The CLI expands such a mention
+without a tool call, even with `--tools ""`.
 
 A third harness arm, `skill-read` (issue #7927), measures text that lives in a
 skill's reference file. `skill-routed` cannot, because `--tools ""` leaves the
@@ -994,7 +996,7 @@ way, grants the `Read` tool and nothing else, and needs a target with both
 true only when the stream holds a `Read` of that file and its result came back
 without an error. `harness.file_reads` lists every `Read` with its
 workspace-relative path. The arm refuses a skill whose frontmatter holds anything
-but inert keys or whose text mentions a file outside it, and a run that got text from outside the workspace errors instead of
+but inert keys, and a run that got text from outside the workspace errors instead of
 being judged or saved. A run that never opens the reference is scored and reads
 false, since a skill that fails to send the model there is a finding. Compare
 `skill-read` at two `--skill-ref` revisions. `harness-baseline` has no `Read`

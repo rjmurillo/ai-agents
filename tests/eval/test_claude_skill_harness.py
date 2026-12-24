@@ -542,17 +542,37 @@ class TestReferenceRead:
                 "x", model=MODEL, skill_dir=skill_dir, skill_name="demo", reference=_REF
             )
 
-    @pytest.mark.parametrize("mention", ["@~/.ssh/id", "@/etc/passwd", "see @../x", "@a/../../b"])
-    def test_a_mention_of_an_outside_file_is_refused(self, skill_dir: Path, mention: str) -> None:
+    @pytest.mark.parametrize(
+        "mention",
+        [
+            "@~/.ssh/id",
+            "@/etc/passwd",
+            "see @../x",
+            "@a/../../b",
+            "@a@b/../../x",
+            '@"/etc/passwd"',
+            "@'~/.ssh/id'",
+            '@"a b/../../x"',
+        ],
+    )
+    @pytest.mark.parametrize("reference", [None, _REF])
+    def test_a_mention_of_an_outside_file_is_refused_on_every_arm(
+        self, skill_dir: Path, mention: str, reference: str | None
+    ) -> None:
+        with pytest.raises(RuntimeError, match="mentions a file outside"):
+            harness.run_harness(mention, model=MODEL, skill_dir=None, skill_name=None)
+        (skill_dir / "SKILL.md").write_text(f"---\nname: demo\n---\n{mention}\n", encoding="utf-8")
         with pytest.raises(RuntimeError, match="mentions a file outside"):
             harness.run_harness(
-                mention, model=MODEL, skill_dir=skill_dir, skill_name="demo", reference=_REF
+                "x", model=MODEL, skill_dir=skill_dir, skill_name="demo", reference=reference
             )
-        (skill_dir / "references" / "ref.md").write_text(mention, encoding="utf-8")
-        with pytest.raises(RuntimeError, match="mentions a file outside"):
-            harness.run_harness(
-                "x", model=MODEL, skill_dir=skill_dir, skill_name="demo", reference=_REF
-            )
+
+    @pytest.mark.parametrize(
+        "text",
+        ["@CLAUDE.md", "@pytest.fixture", "me@x.com", "`@/etc/x`", "@{push}..HEAD", "[^@/]+@)x"],
+    )
+    def test_other_uses_of_the_at_sign_pass(self, text: str) -> None:
+        harness._refuse_outside_mentions(text, None)
 
     def test_a_link_that_leaves_the_skill_is_refused(
         self, claude_env: pytest.MonkeyPatch, skill_dir: Path, tmp_path: Path
