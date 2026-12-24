@@ -27,10 +27,10 @@ diagnosis; six-seat debate log at
 empirical report at `.project-toolkit/analysis/host-contention-2026-11-26.md`):
 both `python-tests` and `zero-collection-tests` are removed from `lefthook.yml`
 `pre-push`. CI `.github/workflows/pytest.yml` runs `zero-collection-guard`
-(`:116-146`) and every pytest partition leg (`:318-380`) unconditionally on
+(`:116-146`) and every pytest partition leg (`:318-382`) unconditionally on
 `push` to `main`, `pull_request` to `main`, and `merge_group` to `main`, feeding
 required branch-protection check `Run Python Tests` (`test-result`,
-`:1048-1108`). Local on-demand execution (`uv run pytest`,
+`:1068-1128`). Local on-demand execution (`uv run pytest`,
 `uv run python scripts/validation/git_hook_policy.py pytest`,
 `AI_AGENTS_PYTEST_FULL_SUITE_LOCALLY=1`, and
 `uv run python scripts/validation/check_zero_collection_tests.py`) remains
@@ -396,8 +396,8 @@ deferral remains forbidden.
 - **Current (2026-11-26 amendment):** `python-tests` and `zero-collection-tests`
   are removed from `lefthook.yml` `pre-push`, leaving CI
   `.github/workflows/pytest.yml` as the authoritative gate for both pytest
-  execution (`:318-380`) and `zero-collection-guard` (`:116-146`), aggregated by
-  required context `Run Python Tests` (`test-result`, `:1048-1108`).
+  execution (`:318-382`) and `zero-collection-guard` (`:116-146`), aggregated by
+  required context `Run Python Tests` (`test-result`, `:1068-1128`).
 - **Current (2026-11-26 amendment):** `scripts/validation/checks_ci_parity.py`
   (`validate_unused_dependencies`) passes `--isolated` to
   `uv run --isolated --frozen --extra dev --extra eval python` (measured
@@ -553,7 +553,7 @@ active **only** for on-demand `git_hook_policy.py pytest` and CI's
 `testmon-seed` job (raw measurements in
 `.project-toolkit/analysis/testmon-prepush-measurements.md`):
 
-- **CI seed & provenance (2026-10-09)**: `testmon-seed` (`.github/workflows/pytest.yml:989-1045`,
+- **CI seed & provenance (2026-10-09)**: `testmon-seed` (`.github/workflows/pytest.yml:1009-1065`,
   outside `test-result` `needs:`, 60m timeout exception in
   `tests/workflows/test_pytest_job_timeout.py`, ~30 runner-minute estimate) runs
   on `push` to `main` under a 3300s `AI_AGENTS_TESTMON_SEED_BUDGET_SECONDS` cap
@@ -687,15 +687,15 @@ until a PR opens.
 CI backstop scope and pre-existing ADR-101 limits (stated plainly):
 
 - In `.github/workflows/pytest.yml` (`:28-37`, no path filter), both
-  `zero-collection-guard` (`:116-146`) and the 8-leg `test` matrix (`:318-380`,
+  `zero-collection-guard` (`:116-146`) and the 8-leg `test` matrix (`:318-382`,
   full partitions via `run_pytest_partition.py`, 4 pinned files in `split-1`)
   have no `needs:` and no job-level `if:`. `test-result` (`Run Python Tests`,
-  `:1048-1108`) is a required ruleset context (`ruleset_required_contexts.py:16`)
+  `:1068-1128`) is a required ruleset context (`ruleset_required_contexts.py:16`)
   that fails closed unless all 7 upstream jobs (`test`, `coverage`,
   `zero-collection-guard`, `line-endings-guard`, `context-output-guard`,
   `count-ratchet-guard`, `mutation-harness-guard`) succeed.
 - `security` (`Python Security Checks`: `pip-audit` + ruff security rules,
-  `pytest.yml:1114-1118`) and `test-windows-pwsh` remain path-filtered via
+  `pytest.yml:1134-1138`) and `test-windows-pwsh` remain path-filtered via
   `check-paths` (`scripts/ci/path_policy.yml`) and sit outside `test-result`
   and `REQUIRED_CONTEXTS`.
 - Per ADR-101 (`:155,196-198`), local pre-push is P0 (actor-controlled, never a
@@ -779,10 +779,10 @@ mechanism: issue #5315 (or dedicated follow-up issue for `testmon-seed`).
 | `scripts/validation/checks_ci_parity.py` | Direct | `validate_unused_dependencies` passes `--isolated` to `uv run` | Low |
 | `scripts/ci/lefthook_budget_model.py` | Direct | `zero-collection-tests` removed from `CONTAINER_UNCLAMPED_JOBS` (13 clamped, 14 unclamped = 27) | Low |
 | `scripts/validation/git_hook_policy.py` | Direct | Comments and diagnostic only; execution unchanged for on-demand `pytest` and CI `testmon-seed` | Low |
-| `.github/workflows/pytest.yml` | Direct | Unconditional `zero-collection-guard` (`:116-146`) and 8-leg `test` (`:318-380`) feed required `Run Python Tests` (`:1048-1108`) | Medium |
+| `.github/workflows/pytest.yml` | Direct | Unconditional `zero-collection-guard` (`:116-146`) and 8-leg `test` (`:318-382`) feed required `Run Python Tests` (`:1068-1128`) | Medium |
 | Pre-push & isolation test suite (`test_lefthook_integration.py`, `test_lefthook_prepush_fast_fail.py`, `test_zero_collection_guard_wiring.py`, `test_pre_pr_covers_pre_push_jobs.py`, `test_pre_pr_covers_workflow_validators.py`, `test_pre_push_headroom_wiring.py`, `test_validate_unused_dependencies_isolation.py`) | Direct | Pin absence of `python-tests`/`zero-collection-tests` from pre-push, preserve CI wiring proofs, and pin `--isolated` | Low |
 | `scripts/ci/path_policy.{py,yml}` | Direct | Gates `security` and `test-windows-pwsh` via `check-paths`; head-editable; owned by `/scripts/ci/` (`.github/CODEOWNERS:78`) | High |
-| `pytest-split` durations cache & `scripts/ci/run_pytest_partition.py` | Direct | Main-scope durations cache (`test_pytest_split_durations_save.py`); pytest-split assigns every collected test to one group so hostile/empty maps fail red or unbalance, never skip (`test_pytest_split_pool.py`, `test_pytest_split_hostile_durations.py`); blocking 480s leg gate in `coverage` catches slow legs; owned by `/scripts/ci/` | Medium |
+| `pytest-split` durations cache & `scripts/ci/run_pytest_partition.py` | Direct | Main-scope durations cache (`test_pytest_split_durations_save.py`); the split assigns every collected test to one group when all legs read the same map, so hostile/empty maps fail red or unbalance, never skip (`test_pytest_split_pool.py`, `test_pytest_split_hostile_durations.py`); `split_durations_map.py check` in `coverage` fails a run whose legs read different maps (corrected 2026-12-24, issue #7835); blocking 480s leg gate in `coverage` catches slow legs; owned by `/scripts/ci/` | Medium |
 | `tests/test_safe_push_pr_branch.py`, `tests/validation/test_pytest_parallelism_policy.py` | Direct | On-demand budget and worker-flag contracts for `git_hook_policy.py pytest` | Low |
 | ADR-090 | Indirect | 30-minute lease TTL calibrated for former 20-30m pre-push; pre-push no longer runs pytest | Low |
 | Contributor & agent docs (`CONTRIBUTING.md`, `.github/dependency-hygiene/policy.toml`, `tests/AGENTS.md`, `templates/rules/session-logs.md`, `templates/skills/ai-agents-config-catalog.SKILL.md.tmpl`, `docs/runbooks/local-hook-failure.md`, `.claude/skills/ai-agents-validation-and-qa/references/rule-ci-scripts.md`) | Indirect | Updated to reflect CI `Run Python Tests`, on-demand local pytest, and `--isolated` deptry | Low |

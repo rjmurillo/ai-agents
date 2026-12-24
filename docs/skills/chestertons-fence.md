@@ -85,7 +85,7 @@ Anti-patterns to avoid:
 | Skipping PR/ADR search | Loses original design rationale | Always check git history and PRs |
 | Proposing replacement without evidence | Cannot compare tradeoffs | Document original constraints first |
 
-[`memory` (gate)](memory.md#memory-first-gate) points here for the full four-phase investigation.
+[`memory` (gate)](memory.md#memory-first-gate) points here for the full investigation.
 
 ## Where it runs
 
