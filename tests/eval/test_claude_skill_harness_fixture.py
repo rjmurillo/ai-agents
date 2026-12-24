@@ -54,10 +54,13 @@ def test_refuses_a_fixture_link_that_leaves_the_workspace(
     expect_equal(list(outside.iterdir()), [])
 
 
-def test_refuses_a_fixture_link_to_a_missing_sibling(fixture_dir: Path, skill_dir: Path) -> None:
-    """The copy moves the link, so a sibling of the fixture is not there."""
+@pytest.mark.parametrize("target", ["../sibling.md", "absent.md"])
+def test_refuses_a_fixture_link_with_no_target_in_the_copy(
+    fixture_dir: Path, skill_dir: Path, target: str
+) -> None:
+    """The copy leaves a sibling of the fixture behind. `absent.md` never existed."""
     (fixture_dir.parent / "sibling.md").write_text("x\n", encoding="utf-8")
-    _plant_link(fixture_dir / "notes.md", Path("../sibling.md"))
+    _plant_link(fixture_dir / "notes.md", Path(target))
     install = MODULE.fixture_installer(fixture_dir)
     with pytest.raises(RuntimeError, match=r"no target in the workspace: notes\.md"):
         _fill(fixture_dir.parent / "elsewhere", install, skill_dir)

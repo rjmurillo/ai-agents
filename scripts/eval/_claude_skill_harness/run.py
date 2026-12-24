@@ -151,7 +151,11 @@ def _requested_tools(tools: str, reference: str | None = None) -> tuple[str, ...
 
 
 def build_argv(executable: str, model: str, tools: str = "", *, fixture: bool = False) -> list[str]:
-    """Build the shell-free argv. Every arm of one comparison passes the same `tools`."""
+    """Build the shell-free argv. Every arm of one comparison passes the same `tools`.
+
+    Tools or a `fixture` add the read block, which `run_harness` pairs with a CLI
+    version check. This function checks no version.
+    """
     _requested_tools(tools)
     return [
         executable,

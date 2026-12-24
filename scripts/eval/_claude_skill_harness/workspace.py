@@ -63,9 +63,9 @@ def _install_fixture(prepare: Callable[[Path], None], workspace: Path) -> None:
 def _refuse_outside_links(workspace: Path) -> None:
     """Refuse a link whose target is not in the workspace.
 
-    A `.claude` link would send the skill copy outside. A file link would let an
-    `@path` in a skill body read its target in a run without the read block. A
-    broken link would score a fixture that lacks one of its files.
+    A `.claude` link would send the skill copy outside, before the CLI and its
+    read block start. A link to an outside file would fail later, as a refused
+    read. A broken link would score a fixture that lacks one of its files.
 
     Raises:
         RuntimeError: a link leaves the workspace or has no target.
