@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -45,6 +46,13 @@ def add_skill(catalog: Path, name: str) -> None:
     (catalog / name / "SKILL.md").write_text("# stub\n", encoding="utf-8")
 
 
+def link_or_skip(link: Path, target: Path) -> None:
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"this platform cannot create a symlink: {exc}")
+
+
 @pytest.fixture
 def consumer(tmp_path: Path) -> Path:
     """A repository with its own skill catalog and no plugin skills in it."""
@@ -69,7 +77,7 @@ def installed(tmp_path: Path) -> Path:
     return catalog
 
 
-def run_installed(installed: Path, repo: Path, text: str) -> tuple[int, dict]:
+def run_installed(installed: Path, repo: Path, text: str) -> tuple[int, dict[str, Any]]:
     (repo / "docs" / "x.md").write_text(text, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if not k.endswith("_PLUGIN_ROOT")}
     done = subprocess.run(
@@ -186,9 +194,7 @@ class TestInstalledScannerInConsumer:
     def test_symlinked_skill_directory_uses_the_real_catalog(self, installed, consumer, tmp_path):
         links = tmp_path / "links"
         links.mkdir()
-        (links / "orphan-ref-validator").symlink_to(
-            installed / "orphan-ref-validator", target_is_directory=True
-        )
+        link_or_skip(links / "orphan-ref-validator", installed / "orphan-ref-validator")
         code, data = run_installed(links, consumer, ISSUE_TEXT)
         assert (code, data["findings"]) == (0, [])
 
