@@ -122,6 +122,41 @@ def test_find_report_rejects_stale_fixture_sha(tmp_path, monkeypatch):
         routing.find_report(reports_dir, subject, "claude-haiku-4-5", current_sha)
 
 
+def _stopped_report(sha):
+    report = report_dict("claude-haiku-4-5", sha, 0.9)
+    report["spend_ceiling"] = {"incomplete": True, "completed_calls": 1, "planned_calls": 6}
+    return report
+
+
+def test_find_report_skips_a_ceiling_stopped_report(tmp_path, monkeypatch):
+    monkeypatch.setattr(routing, "REPO_ROOT", tmp_path)
+    fixtures = write_fixtures(tmp_path, "critic")
+    sha = routing.fixture_set_sha(fixtures)
+    reports = make_reports_dir(tmp_path, "critic")
+    write_report(
+        reports, "sweep-claude-haiku-4-5-complete", report_dict("claude-haiku-4-5", sha, 0.5)
+    )
+    write_report(reports, "sweep-claude-haiku-4-5-stopped", _stopped_report(sha))
+    subject = routing.Subject(name="critic", agent="critic", variant="agent")
+
+    found = routing.find_report(reports, subject, "claude-haiku-4-5", sha)
+
+    if not found["_path"].endswith("sweep-claude-haiku-4-5-complete"):
+        pytest.fail(f"expected the completed report, got {found['_path']}")
+
+
+def test_find_report_names_a_lone_ceiling_stopped_report(tmp_path, monkeypatch):
+    monkeypatch.setattr(routing, "REPO_ROOT", tmp_path)
+    fixtures = write_fixtures(tmp_path, "critic")
+    sha = routing.fixture_set_sha(fixtures)
+    reports = make_reports_dir(tmp_path, "critic")
+    write_report(reports, "sweep-claude-haiku-4-5-stopped", _stopped_report(sha))
+    subject = routing.Subject(name="critic", agent="critic", variant="agent")
+
+    with pytest.raises(routing.RollupError, match=r"found 0: \[\]; skipped ceiling-stopped"):
+        routing.find_report(reports, subject, "claude-haiku-4-5", sha)
+
+
 def test_route_subject_skill_matches_only_its_own_prefix(tmp_path, monkeypatch):
     monkeypatch.setattr(routing, "REPO_ROOT", tmp_path)
     agent = "analyst"
