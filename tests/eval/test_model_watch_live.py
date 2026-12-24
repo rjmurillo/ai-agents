@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tests.eval.model_watch_helpers import (
+    EVAL_DIR,
     REPO,
     Canned,
     StubRun,
@@ -119,7 +120,10 @@ def test_run_command_missing_binary_returns_minus_one() -> None:
 
 
 @pytest.mark.parametrize("corpus", SHIPPED, ids=[c.id for c in SHIPPED])
-def test_each_runner_parser_accepts_the_argv_model_watch_builds(corpus: Corpus) -> None:
+def test_each_runner_parser_accepts_the_argv_model_watch_builds(
+    corpus: Corpus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.syspath_prepend(str(EVAL_DIR))
     runner = importlib.import_module(Path(corpus.runner).stem)
     dry = [*corpus.args, "--model", "x", "--dry-run"]
     live = [*corpus.args, *corpus.smoke_args, "--model", "x", "--output", "p"]

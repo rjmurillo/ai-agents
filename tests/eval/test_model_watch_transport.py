@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tests.eval.model_watch_helpers import (
+    EVAL_DIR,
     Canned,
     StubRun,
     catalog,
@@ -32,7 +33,10 @@ DIFFERS = "transport differs from baseline: delta is not a model-only change"
 NOISE = "Each live row is one run with no noise floor."
 
 
-def test_default_transport_names_mirror_the_providers_module() -> None:
+def test_default_transport_names_mirror_the_providers_module(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.syspath_prepend(str(EVAL_DIR))
     providers = importlib.import_module("_providers")
     expect_equal(set(mwt.DEFAULT_TRANSPORT_NAMES), set(providers.DEFAULT_ANTHROPIC_NAMES))
 

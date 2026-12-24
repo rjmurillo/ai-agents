@@ -26,19 +26,26 @@ EVAL_DIR = REPO / "scripts" / "eval"
 PATTERN = r"^claude-(opus|sonnet|haiku|fable)-\d+(-\d{1,2})?$"
 
 
-if str(EVAL_DIR) not in sys.path:
+# The model_watch modules import their siblings by bare name, so scripts/eval is on sys.path only
+# while they load. Every sibling import runs at module top level, so none needs the path later; a
+# test that imports a runner by name uses `monkeypatch.syspath_prepend(str(EVAL_DIR))`.
+_EVAL_PATH_ADDED = str(EVAL_DIR) not in sys.path
+if _EVAL_PATH_ADDED:
     sys.path.insert(0, str(EVAL_DIR))
-
-mw = importlib.import_module("model_watch")
-mwv = importlib.import_module("model_watch_values")
-mwr = importlib.import_module("model_watch_registry")
-mwrep = importlib.import_module("model_watch_report")
-mwrun = importlib.import_module("model_watch_run")
-mwcat = importlib.import_module("model_watch_catalog")
-mwc = importlib.import_module("model_watch_corpus")
-mwck = importlib.import_module("model_watch_check")
-mwi = importlib.import_module("model_watch_issues")
-mwt = importlib.import_module("model_watch_transport")
+try:
+    mw = importlib.import_module("model_watch")
+    mwv = importlib.import_module("model_watch_values")
+    mwr = importlib.import_module("model_watch_registry")
+    mwrep = importlib.import_module("model_watch_report")
+    mwrun = importlib.import_module("model_watch_run")
+    mwcat = importlib.import_module("model_watch_catalog")
+    mwc = importlib.import_module("model_watch_corpus")
+    mwck = importlib.import_module("model_watch_check")
+    mwi = importlib.import_module("model_watch_issues")
+    mwt = importlib.import_module("model_watch_transport")
+finally:
+    if _EVAL_PATH_ADDED:
+        sys.path.remove(str(EVAL_DIR))
 
 
 def catalog(**models: str) -> JsonObject:

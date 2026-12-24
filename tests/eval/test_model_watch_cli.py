@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from typing import TYPE_CHECKING
 
 import pytest
 
 from tests.eval.model_watch_helpers import (
+    REPO,
     Canned,
     StubRun,
     catalog,
@@ -107,3 +109,16 @@ def test_report_cli_rerenders_a_saved_report(
 def test_report_cli_refuses_a_missing_or_bad_report(tmp_path: Path, args: list[str]) -> None:
     (tmp_path / "bad.json").write_text('{"checked_at": "x"}', encoding="utf-8")
     expect_equal(mwrep.main([str(tmp_path / a) for a in args]), 2)
+
+
+def test_importing_the_helpers_does_not_leave_the_eval_dir_on_sys_path() -> None:
+    code = (
+        "import sys; sys.path.insert(0, sys.argv[1]);"
+        "import tests.eval.model_watch_helpers as h;"
+        "print(str(h.EVAL_DIR) in sys.path, hasattr(h.mw, 'main'))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code, str(REPO)], capture_output=True, text=True, check=False
+    )
+    expect_equal(result.stdout.split(), ["False", "True"])
+    expect_equal(result.returncode, 0)
