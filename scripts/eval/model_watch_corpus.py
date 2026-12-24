@@ -51,8 +51,9 @@ class CheckOptions(NamedTuple):
 
     `prepared` maps a corpus id to the reason its fetch failed, or "" when it
     succeeded, so each corpus is fetched once across all new models.
-    `live_gate(model)` is asked right before a model's live runs and says
-    False when another run has filed that model since the pass began.
+    `live_gate(model)` is asked right before a model's live runs. It returns
+    None to go ahead, or the reason to defer the model (another run filed it
+    since the pass began).
     `transport` is the run's canonical transport name.
     """
 
@@ -60,7 +61,7 @@ class CheckOptions(NamedTuple):
     out_dir: Path
     root: Path
     prepared: dict[str, str]
-    live_gate: Callable[[str], bool]
+    live_gate: Callable[[str], str | None]
     transport: str
     live: bool = False
     smoke: bool = False
@@ -282,6 +283,7 @@ def evaluate_corpus(corpus: Corpus, model: str, opts: CheckOptions, run_cmd: Run
     if not opts.live:
         reason = "live re-run is off; pass --live to spend model calls"
         return row_head(corpus, "NOT RUN") | {"planned_calls": planned, "reason": reason}
-    if not opts.live_gate(model):
-        return row_head(corpus, "DEFERRED") | {"planned_calls": planned, "reason": RACED_REASON}
+    deferral = opts.live_gate(model)
+    if deferral is not None:
+        return row_head(corpus, "DEFERRED") | {"planned_calls": planned, "reason": deferral}
     return _run_live(corpus, model, opts, run_cmd, baseline) | {"planned_calls": planned}

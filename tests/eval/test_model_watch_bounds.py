@@ -86,7 +86,7 @@ def test_no_race_runs_live_and_reads_the_list_once_more(tmp_path: Path) -> None:
     expect_equal(run_main(tmp_path, registry_dict(), NEW, "--live", "--file-issues", run=run), 0)
     expect_equal(len(live_calls(run)), 1)
     lists = [call for call in run.calls if call[:3] == ["gh", "issue", "list"]]
-    expect_equal(len(lists), 3)
+    expect_equal(len(lists), 2)
 
 
 def test_forced_model_skips_the_live_gate(tmp_path: Path) -> None:

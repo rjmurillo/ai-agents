@@ -9,12 +9,15 @@
 # watch issue names. It plans each enrolled corpus with the corpus's own
 # --dry-run and files one issue per new model with the plan, or with the
 # diff against the saved baseline when the re-run is live. The same report
-# goes to the job summary. A model whose live run began gets its issue even
-# when a corpus row FAILED, so a paid attempt is never repeated by the daily
-# schedule: the issue opens with the failure banner and the job stays red. Fix
-# the cause, then run `check --model <id> --live` by hand. A failure before
-# any live work (fetch, dry run, baseline) files nothing, so the next daily
-# run retries it for free. DEFERRED and SMOKE rows never file an issue.
+# goes to the job summary. A live run files the model's watch issue as a claim
+# before it spends (the issue list is read again first, so an overlapping run
+# defers the model), then replaces the body with the report when the corpora
+# finish. A claim never gets repeated paid work: the issue exists even when a
+# row FAILED, the job stays red, and the cause is fixed by hand with
+# `check --model <id> --live`. If the final edit fails the job exits 3 and the
+# model stays handled. A failure before any live work (fetch, dry run,
+# baseline) files nothing, so the next daily run retries it for free. A
+# --smoke run files nothing. A DEFERRED model is never filed.
 #
 # Spend: live re-runs are off by default. They run only when the repository
 # variable MODEL_WATCH_LIVE is "true" and a model credential is configured
@@ -24,9 +27,11 @@
 # corpus reports FAILED, which turns this job red.
 #
 # Budget: a live run evaluates at most one new model per run, oldest release
-# first. A planning run (no live) plans at most 5 models per run, oldest first;
-# 5 x corpora x the dry-run limit plus the fetches fits the job timeout. The
-# rest report DEFERRED and the next run picks them up. One live model
+# first. The live slot goes to the first model that reaches a live run, so a
+# model that fails its free steps does not use it. No more than 5 models are
+# evaluated per run (the plan cap bounds dry-run time: 5 x corpora x the
+# dry-run limit plus the fetches fits the job timeout). The rest report
+# DEFERRED and the next run picks them up. One live model
 # costs at most 330 min: 3 x (90 + 10) min of live and dry runs plus 2 x 15 min
 # of fetch, under the 360 min job timeout below. A test keeps the prose and
 # the timeout in step (tests/eval/test_model_watch_live.py).
@@ -35,9 +40,9 @@
 # both empty on any other ref, so a dispatch from a feature branch cannot spend
 # money or read the key. Every expression stays in env: and never in run:.
 #
-# The job has no concurrency group on purpose: .github/AGENTS.md line 34 sets
-# cancel-in-progress: true for any group (unless an ADR says otherwise), which
-# would cancel a paid run mid-way.
+# The job has no concurrency group on purpose: .github/AGENTS.md says "A workflow
+# adding a concurrency group ... sets cancel-in-progress: true unless an ADR
+# says otherwise", which would cancel a paid run mid-way.
 #
 # Transport: this job runs a bare python3 with no packages installed, so only
 # the default Anthropic transport (stdlib urllib, ANTHROPIC_API_KEY) works as

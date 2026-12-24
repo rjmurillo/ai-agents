@@ -61,6 +61,7 @@ class ModelEntry(TypedDict):
     release_date: str
     issue: str
     corpora: list[CorpusRow]
+    issue_error: NotRequired[str]
 
 
 class ProviderCount(TypedDict):
@@ -142,6 +143,8 @@ def render_model(model: ModelEntry) -> str:
         lines += ["", "SMOKE rows ran a corpus subset. They prove the path, not the score."]
     if any("transport" in row for row in rows):
         lines += ["", NOISE_LINE]
+    if "issue_error" in model:
+        lines += ["", f"Issue update failed: {md_code(model['issue_error'])}"]
     return "\n".join(lines)
 
 
@@ -161,12 +164,11 @@ def render_report(report: Report) -> str:
     """
     head = [f"# Model release benchmarks, {report['checked_at']}", "", _catalog_line(report), ""]
     if "error" in report:
-        return "\n".join([*head, f"Run stopped: {md_code(report['error'])}"]) + "\n"
-    if not report["new_models"]:
+        head += [f"Run stopped: {md_code(report['error'])}", ""]
+    elif not report["new_models"]:
         return "\n".join([*head, "No new model in a pinned family."]) + "\n"
-    return (
-        "\n".join(head) + "\n" + "\n\n".join(render_model(m) for m in report["new_models"]) + "\n"
-    )
+    sections = [render_model(m) for m in report["new_models"]]
+    return "\n".join(head) + "\n" + "\n\n".join(sections) + ("\n" if sections else "")
 
 
 class GitHubIssues:
@@ -220,23 +222,55 @@ class GitHubIssues:
             if isinstance(t, str) and t.startswith(ISSUE_TITLE_PREFIX)
         }
 
-    def file(self, model: ModelEntry, body_path: Path) -> None:
-        """Create the watch issue for one model, and the label on first use."""
+    def _create(self, model_id: str, body_path: Path) -> str:
         about = "A pinned provider shipped a model; pinned corpora re-run against it"
         self._gh(
             "label", "create", ISSUE_LABEL, "--force", "--color", "5319e7", "--description", about
         )
-        title = f"{ISSUE_TITLE_PREFIX}{model['model']}"
-        self._gh(
+        return self._gh(
             "issue",
             "create",
             "--title",
-            title,
+            f"{ISSUE_TITLE_PREFIX}{model_id}",
             "--body-file",
             str(body_path),
             "--label",
             ISSUE_LABEL,
+        ).strip()
+
+    def file(self, model: ModelEntry, body_path: Path) -> None:
+        """Create the watch issue for one model, and the label on first use."""
+        self._create(model["model"], body_path)
+
+    def claim(self, model_id: str, out_dir: Path, started_at: str) -> str:
+        """File the watch issue as a claim before the model's paid run starts.
+
+        The claim has the final issue's title and label, so `handled_models`
+        sees it and an overlapping run defers the model.
+
+        Returns:
+            The issue URL that `gh issue create` printed.
+
+        Raises:
+            WatchError: gh failed, or printed no issue URL (exit code 3).
+        """
+        body = out_dir / f"issue-{model_id}.md"
+        body.write_text(
+            f"The live re-run started at {started_at} and is in progress.\n"
+            "This issue becomes the report when the run ends.\n",
+            encoding="utf-8",
         )
+        url = self._create(model_id, body)
+        if not url.startswith("https://"):
+            msg = f"gh issue create printed no issue URL for {model_id}"
+            raise WatchError(msg, EXIT_EXTERNAL)
+        return url
+
+    def finalize(self, model: ModelEntry, url: str, out_dir: Path, checked_at: str) -> None:
+        """Replace a claim issue's body with the final report."""
+        body = out_dir / f"issue-{model['model']}.md"
+        body.write_text(_issue_body(model, checked_at), encoding="utf-8")
+        self._gh("issue", "edit", url, "--body-file", str(body))
 
     def file_if_new(self, model: ModelEntry, out_dir: Path, checked_at: str) -> bool:
         """File the watch issue unless one exists right now.

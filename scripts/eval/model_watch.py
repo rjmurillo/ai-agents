@@ -8,8 +8,10 @@ family that is not known yet and has no watch issue. For each new id it plans
 every enrolled corpus with the corpus runner's own `--dry-run`, for at most
 MAX_PLANNED_MODELS_PER_RUN detected models per run. With `--live` it runs the
 corpus and diffs the headline metrics against the saved baseline, for at most
-MAX_LIVE_MODELS_PER_RUN detected models per run. Both caps take the oldest
-release first; the rest report DEFERRED and the next run picks them up.
+MAX_LIVE_MODELS_PER_RUN model per run: the live slot goes to the first model
+that reaches a live run, so a model failing its free steps does not use it.
+Both caps take the oldest release first; the rest report DEFERRED and the next
+run picks them up.
 `MODEL_WATCH_LIVE=true` in the environment has the same effect as `--live`,
 so a CI repository variable can opt in to spend. Without either, the re-run
 is reported as NOT RUN, never as a result.
@@ -19,14 +21,19 @@ it reaches an argv, and nothing runs through a shell. A catalog that cannot be
 read is UNAVAILABLE (exit 3), never "no new model". Child output is redacted
 and escaped before it reaches a report.
 
-With `--file-issues`, each model's issue is filed as soon as its corpora
-finish, once, with these exceptions. DEFERRED and SMOKE models are not filed.
-A model with a FAILED row that never reached a live run (dry run, baseline,
-or fetch, all free) is not filed, so the next run retries it. A model whose
-corpora reached a live run is filed even when a row FAILED, so a model gets at
-most one automatic paid attempt; its issue says how to re-run it by hand. The
-job still exits 1 for that run. A run that stops before the first model still
-writes the report files with the error.
+With `--file-issues`, a live run files each model's issue as a claim right
+before the model's first live corpus run, after the issue list is read again
+(a model another run filed is DEFERRED), and replaces the body with the final
+report when the model's corpora finish. A failed claim raises before any spend.
+A failed final edit marks the model `claimed`, records `issue_error`, keeps
+going, and makes the run exit 3. A non-live run files after the rows. A
+`--smoke` run files nothing. A model with a FAILED row that never reached a
+live run (dry run, baseline, or fetch, all free) is not filed, so the next run
+retries it; it also leaves the live slot to the next target. A model with a
+claim keeps its issue even when a row FAILED, so a model gets at most one
+automatic paid attempt; its issue says how to re-run it by hand, and the job
+exits 1. Any error, in or before the model loop, still writes the report files
+with an `error` field.
 
 Subcommands:
     check      detect new models, then plan or run each enrolled corpus
@@ -61,6 +68,7 @@ from model_watch_corpus import (
 from model_watch_registry import (
     DEFAULT_REGISTRY,
     EXIT_CONFIG,
+    EXIT_EXTERNAL,
     Corpus,
     NewModel,
     Registry,
@@ -91,60 +99,115 @@ MAX_PLANNED_MODELS_PER_RUN = 5
 UNFILED_STATUSES = frozenset({"DEFERRED", "SMOKE"})
 
 
+class LiveGate:
+    """Before a model's first live run: read the issue list again, claim the model, take the slot.
+
+    A forced re-run does not read again: it trusts `known`, the list `check` read first.
+
+    The gate is asked only after a corpus passed its free steps, so a model
+    that fails them spends nothing and does not take the live slot. A
+    forced re-run never defers and never takes the slot.
+    """
+
+    def __init__(
+        self, issues: GitHubIssues | None, out_dir: Path, *, forced: bool, claim: bool
+    ) -> None:
+        """Bind the issue source; `claim` is False for a `--smoke` run, which files nothing."""
+        self.issues = issues
+        self.out_dir = out_dir
+        self.forced = forced
+        self.claim = claim
+        self.cleared: set[str] = set()
+        self.claims: dict[str, str] = {}
+        self.slot_used = False
+        self.known: set[str] = set()
+
+    def _exists(self, model: str) -> bool:
+        if self.issues is None:
+            return False
+        if self.forced:
+            return model in self.known
+        return model in self.issues.handled_models()
+
+    def _admit(self, model: str, *, exists: bool) -> None:
+        if self.issues is not None and not exists and self.claim:
+            started = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+            self.claims[model] = self.issues.claim(model, self.out_dir, started)
+        self.cleared.add(model)
+        self.slot_used = self.slot_used or not self.forced
+
+    def __call__(self, model: str) -> str | None:
+        """Say whether `model` may run live now, and claim it when it may.
+
+        Returns:
+            None to go ahead, or the reason to defer when another run has
+            filed a watch issue for the model.
+        """
+        deferral: str | None = None
+        if model not in self.cleared:
+            exists = self._exists(model)
+            if exists and not self.forced:
+                deferral = str(RACED_REASON)
+            else:
+                self._admit(model, exists=exists)
+        return deferral
+
+
 class Tools(NamedTuple):
     """The seams one `check` pass calls through."""
 
     run_cmd: RunCmd
     fetch: Fetch
     issues: GitHubIssues | None
-
-
-class LiveGate:
-    """Before a model's first live run, read the issue list again and skip a filed model."""
-
-    def __init__(self, issues: GitHubIssues | None, *, forced: bool) -> None:
-        """Bind the issue source; a forced re-run never defers."""
-        self.issues = issues
-        self.forced = forced
-        self.cleared: set[str] = set()
-
-    def __call__(self, model: str) -> bool:
-        """Say whether `model` may run live now.
-
-        Returns:
-            False when another run has filed a watch issue for it.
-        """
-        issues = self.issues
-        filed = (
-            issues is not None
-            and not self.forced
-            and model not in self.cleared
-            and model in issues.handled_models()
-        )
-        if not filed:
-            self.cleared.add(model)
-        return not filed
+    gate: LiveGate
 
 
 def _release_order(model: NewModel) -> tuple[bool, str, str]:
     return (model.release_date == "unknown", model.release_date, model.model)
 
 
-def _cap(opts: CheckOptions, count: int) -> tuple[int, str]:
+def _defer_reason(opts: CheckOptions, tools: Tools, index: int) -> str:
+    """Say why the model at `index` is not evaluated, or "" when it is.
+
+    The plan cap counts models evaluated. The live slot is taken only by a
+    model that reached a live run, so a model that failed its free steps
+    leaves it for the next target.
+
+    Returns:
+        The reason, or "" when the model is evaluated.
+    """
     if opts.forced:
-        return count, ""
-    if opts.live:
-        reason = f"live cap of {MAX_LIVE_MODELS_PER_RUN} model per run; the next run picks it up"
-        return MAX_LIVE_MODELS_PER_RUN, reason
-    reason = f"plan cap of {MAX_PLANNED_MODELS_PER_RUN} models per run; the next run picks it up"
-    return MAX_PLANNED_MODELS_PER_RUN, reason
+        return ""
+    if opts.live and tools.gate.slot_used:
+        return f"live cap of {MAX_LIVE_MODELS_PER_RUN} model per run; the next run picks it up"
+    if index >= MAX_PLANNED_MODELS_PER_RUN:
+        return f"plan cap of {MAX_PLANNED_MODELS_PER_RUN} models per run; the next run picks it up"
+    return ""
 
 
 def _deferred_rows(corpora: list[Corpus], reason: str) -> list[CorpusRow]:
     return [row_head(corpus, "DEFERRED") | {"reason": reason} for corpus in corpora]
 
 
+def _finalize(
+    entry: ModelEntry, url: str, opts: CheckOptions, tools: Tools, checked_at: str
+) -> None:
+    if tools.issues is None:
+        return
+    try:
+        tools.issues.finalize(entry, url, opts.out_dir, checked_at)
+    except WatchError as exc:
+        entry["issue"] = "claimed"
+        entry["issue_error"] = str(exc)
+    else:
+        entry["issue"] = "filed"
+
+
 def _file_issue(entry: ModelEntry, opts: CheckOptions, tools: Tools, checked_at: str) -> None:
+    claim_url = tools.gate.claims.get(entry["model"])
+    if claim_url is not None:
+        _finalize(entry, claim_url, opts, tools, checked_at)
+        return
     rows = entry["corpora"]
     statuses = {row["status"] for row in rows}
     free_failure = "FAILED" in statuses and not any("transport" in row for row in rows)
@@ -176,6 +239,19 @@ def _entry(new: NewModel, rows: list[CorpusRow], *, existing: bool) -> ModelEntr
     return ModelEntry(**new._asdict(), issue=issue, corpora=rows)
 
 
+def _run_models(registry: Registry, opts: CheckOptions, tools: Tools, report: Report) -> None:
+    handled = tools.issues.handled_models() if tools.issues else set()
+    tools.gate.known = handled
+    for index, new in enumerate(_select_targets(registry, opts, tools, handled, report)):
+        if reason := _defer_reason(opts, tools, index):
+            rows = _deferred_rows(registry.corpora, reason)
+        else:
+            rows = [evaluate_corpus(c, new.model, opts, tools.run_cmd) for c in registry.corpora]
+        entry = _entry(new, rows, existing=new.model in handled)
+        report["new_models"].append(entry)
+        _file_issue(entry, opts, tools, report["checked_at"])
+
+
 def check(
     registry: Registry, opts: CheckOptions, tools: Tools, environ: Mapping[str, str]
 ) -> tuple[Report, bool]:
@@ -184,14 +260,12 @@ def check(
     `opts.forced` names model ids to re-run even when they are known or
     already have a watch issue, such as a model first seen while live re-runs
     were off. The catalog is not read for them, they are not capped, and no
-    second issue is filed. The report files are written even when a later
-    model raises, and even when the run stops before the first model.
+    second issue is filed. Any error, before or inside the model loop, is
+    written to the report's `error` field and the report files are written
+    before it propagates.
 
     Returns:
         The report, and whether any corpus FAILED.
-
-    Raises:
-        WatchError: Detection failed before the model loop; the report is written first.
     """
     report = Report(
         checked_at=dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%MZ"),
@@ -201,24 +275,10 @@ def check(
         new_models=[],
     )
     try:
-        handled = tools.issues.handled_models() if tools.issues else set()
-        targets = _select_targets(registry, opts, tools, handled, report)
-    except WatchError as exc:
-        report["error"] = str(exc)
-        write_outputs(report, opts.out_dir, environ)
+        _run_models(registry, opts, tools, report)
+    except Exception as exc:
+        report["error"] = str(exc) or type(exc).__name__
         raise
-    limit, deferred_reason = _cap(opts, len(targets))
-    try:
-        for index, new in enumerate(targets):
-            if index >= limit:
-                rows = _deferred_rows(registry.corpora, deferred_reason)
-            else:
-                rows = [
-                    evaluate_corpus(c, new.model, opts, tools.run_cmd) for c in registry.corpora
-                ]
-            entry = _entry(new, rows, existing=new.model in handled)
-            report["new_models"].append(entry)
-            _file_issue(entry, opts, tools, report["checked_at"])
     finally:
         write_outputs(report, opts.out_dir, environ)
     failed = any(row["status"] == "FAILED" for m in report["new_models"] for row in m["corpora"])
@@ -231,7 +291,7 @@ def cmd_check(
     """Run `check`.
 
     Returns:
-        1 when any corpus FAILED, else 0.
+        3 when a final issue edit failed, else 1 when any corpus FAILED, else 0.
 
     Raises:
         WatchError: `--smoke` was given without live mode (exit code 2).
@@ -244,21 +304,26 @@ def cmd_check(
     safe_run = redacting(run_cmd, environ)
     issues = GitHubIssues(safe_run, args.repo) if args.file_issues else None
     forced = tuple(dict.fromkeys(args.model))
+    out_dir = Path(args.out_dir)
+    gate = LiveGate(issues, out_dir, forced=bool(forced), claim=not args.smoke)
     opts = CheckOptions(
         catalog=args.catalog or registry.catalog_url,
-        out_dir=Path(args.out_dir),
+        out_dir=out_dir,
         root=Path(args.root),
         prepared={},
-        live_gate=LiveGate(issues, forced=bool(forced)),
+        live_gate=gate,
         transport=run_transport(environ),
         live=live,
         smoke=args.smoke,
         forced=forced,
     )
     opts.out_dir.mkdir(parents=True, exist_ok=True)
-    report, failed = check(registry, opts, Tools(safe_run, fetch, issues), environ)
+    report, failed = check(registry, opts, Tools(safe_run, fetch, issues, gate), environ)
     print(render_report(report), end="")
-    return EXIT_FAILED if failed else EXIT_OK
+    code = EXIT_FAILED if failed else EXIT_OK
+    if any("issue_error" in model for model in report["new_models"]):
+        code = EXIT_EXTERNAL
+    return int(code)
 
 
 def write_registry(path: Path, text: str) -> None:

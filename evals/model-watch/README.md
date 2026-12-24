@@ -37,30 +37,47 @@ file a second issue.
 
 ## Issues and the live cap
 
-Each model's issue is filed as soon as its corpora finish, after the issue list
-is read again, so an overlapping run does not file a duplicate. The report's
-`issue` field per model is `filed` (this run), `existing` (another run or a
-prior issue), or `none`.
+A live run files its watch issue as a claim before it spends. Right before a
+model's first live corpus run, the issue list is read again. If a watch issue
+appeared, the row is DEFERRED with the reason "another run filed this model"
+and no live call is made, so overlapping runs never both spend. Otherwise the
+run files the issue (same title and label, so every run sees it as handled)
+with a body that says the live re-run started at a UTC time and is in progress,
+keeps the URL `gh issue create` prints, and runs. When the model's corpora
+finish, `gh issue edit <url> --body-file` replaces the body with the final
+report. If the claim cannot be created, the run raises and nothing was spent.
+If the final edit fails after paid work, the run does not stop: the model stays
+handled because the claim exists, its entry gets `issue: "claimed"` and an
+`issue_error` (shown in report.md), and the job exits 3 at the end. A claim
+whose run died stays "in progress" and blocks a retry until someone edits or
+closes it.
 
-One automatic paid attempt per model. If live work ran for a model (any corpus
-reached the live run step, whatever the outcome), its issue is filed even when
-a row FAILED, so the next daily run does not pay for it again. The job still
-exits 1, and the issue body opens with "One or more corpora FAILED. Fix the
-cause, then re-run with `python3 scripts/eval/model_watch.py check --model <id>
---live`." A FAILED row before any live work (fetch, dry run, baseline) files
-nothing, so the next run retries it for free. A model with any DEFERRED or
-SMOKE row is never filed.
+A non-live run files its issue after the rows, with no claim, because it
+spends nothing. A `--smoke` run files nothing. The report's `issue` field per
+model is `filed` (claim then edit, or a non-live filing), `claimed` (claim
+created, final edit failed), `existing` (another run or a prior issue), or
+`none`.
 
-Right before a model's first live corpus run, the issue list is read again. If
-a watch issue appeared, the row is DEFERRED with the reason "another run filed
-this model" and no live call is made.
+One automatic paid attempt per model. A model with a claim keeps its issue
+even when a row FAILED, so the next daily run does not pay for it again. The job
+still exits 1, and the issue body opens with "One or more corpora FAILED. Fix
+the cause, then re-run with `python3 scripts/eval/model_watch.py check --model
+<id> --live`." A FAILED row before any live work (fetch, dry run, baseline)
+files nothing, so the next run retries it for free. A model with a DEFERRED row
+from the cap or the race is not filed.
 
-With live re-runs on, one run evaluates at most one detected model (oldest
-release first, unknown dates last). The others report DEFERRED with the reason
-"live cap of 1 model per run; the next run picks it up", and do not turn the
-exit code red. Without live, one run plans at most 5 detected models (same
-order); the rest report DEFERRED with "plan cap of 5 models per run; the next
-run picks it up". `check --model` ids are not capped.
+Detected models are evaluated oldest release first (unknown dates last). With
+live re-runs on, a model takes the single live slot only when it reaches a live
+corpus run, that is, after its free steps pass and its claim is filed. A model
+whose free steps fail reports FAILED, is not filed, retries next run, and
+leaves the slot to the next target. Once the slot is used, the remaining
+detected models report DEFERRED with "live cap of 1 model per run; the next run
+picks it up", which does not turn the exit code red. The plan cap is a plain
+count of models evaluated, live or not, because it bounds dry-run time: at most
+5 per run, the rest DEFERRED with "plan cap of 5 models per run; the next run
+picks it up". Five models that keep failing their free steps would hold the
+whole plan cap on every run, and the job is red while they do. `check --model`
+ids are not capped.
 
 Time budget: one live model costs at most 330 min: 3 x (90 + 10) min of live
 and dry runs (`LIVE_TIMEOUT_S`, `DRY_RUN_TIMEOUT_S`) plus 2 x 15 min of fetch
@@ -130,8 +147,7 @@ a failed write leaves the registry as it was.
 - **One live model and five planned models per run.** Bounds spend and job time.
 - **One automatic paid attempt per model.** A live FAILED still files the issue;
   a retry is a human decision (`check --model <id> --live`).
-- **No `concurrency` group.** `.github/AGENTS.md` (line 34) sets
-  `cancel-in-progress: true` for any group unless an ADR says otherwise, and
+- **No `concurrency` group.** `.github/AGENTS.md` says "A workflow adding a concurrency group ... sets `cancel-in-progress: true` unless an ADR says otherwise", and
   that would cancel a paid run mid-way.
 - **Live only on the default branch.** A dispatch from another ref cannot spend
   money or read the key.
@@ -149,3 +165,12 @@ takes `--model` and `--dry-run` and that has a saved result.
 | `code-review-catch-rate` | 32 | `caught_top5`, `file_only_top5` |
 | `adr-review-catch-rate` | 150 | assisted union `mentioned`, `flagged`, `blocked` |
 | `third-party-review-gap-heldout` | 51 | `caught`, `same_file` |
+
+- **Every live diff in CI carries the transport note.** All three saved
+  baselines differ from the CI transport: code-review recorded `claude-cli`, the
+  other two recorded none. Deferred alternatives: a control run of the baseline
+  model on the CI transport, or a re-baseline on the CI transport. Tracked with
+  the live enablement in #8388.
+- **Residual scheme-drift gap.** The 0-match guard fails the run when a pinned
+  family matches no catalog id. It does not catch a new naming scheme while old
+  ids still match, so a model under the new scheme goes unseen.

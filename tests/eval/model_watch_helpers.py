@@ -123,6 +123,7 @@ class Canned(NamedTuple):
 
 
 DEFAULT_ANSWERS = Canned()
+ISSUE_URL = "https://github.test/o/r/issues/7"
 
 
 class StubRun:
@@ -162,6 +163,8 @@ class StubRun:
             return mwr.RunResult(canned.fetch_rc, "", canned.fetch_err)
         if command[0] == "gh":
             out = canned.gh_list if command[1:3] == ["issue", "list"] else ""
+            if command[1:3] == ["issue", "create"]:
+                out = ISSUE_URL + "\n"
             return mwr.RunResult(canned.gh_rc, out, canned.gh_err)
         if "--dry-run" in command:
             return mwr.RunResult(canned.dry_rc, canned.dry_out, canned.dry_err)
