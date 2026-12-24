@@ -87,6 +87,14 @@
       "automerge": true
     },
     {
+      "matchPackageNames": [
+        "plugin-scanner",
+        "hashgraph-online/ai-plugin-scanner-action"
+      ],
+      "description": "The scanner lock in build/plugin-scanner and the scanner action must name the same scanner. Separate PRs turned main red on 2026-11-12, 2026-11-27 and 2026-12-17 (#7835), so one PR carries both. A person still updates the pins in tests/validation/test_check_plugin_scanner_score.py in that PR.",
+      "groupName": "plugin scanner"
+    },
+    {
       "matchManagers": [
         "devcontainer"
       ],

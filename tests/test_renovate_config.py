@@ -127,6 +127,20 @@ def test_devcontainer_updates_automerge(config: dict[str, Any]) -> None:
     assert matches[-1] == len(rules) - 1
 
 
+def test_scanner_lock_and_action_share_one_pull_request(config: dict[str, Any]) -> None:
+    """The lock and the action must name one scanner, so they move together (#7835)."""
+    names = ("plugin-scanner", "hashgraph-online/ai-plugin-scanner-action")
+    groups = {
+        name: [
+            rule["groupName"]
+            for rule in config["packageRules"]
+            if name in rule.get("matchPackageNames", []) and "groupName" in rule
+        ]
+        for name in names
+    }
+    assert groups == dict.fromkeys(names, ["plugin scanner"])
+
+
 def test_no_package_rule_excludes_packages_from_automerge(config: dict[str, Any]) -> None:
     for rule in config["packageRules"]:
         names = rule.get("matchPackageNames", [])
