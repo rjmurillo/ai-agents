@@ -122,6 +122,22 @@ BLOCKERS = {
     "missing program": "zsh:1: command not found: jq",
     "missing program, Bash": "/bin/bash: line 1: jq: command not found",
     "missing program, version": "bash: python3.12: command not found",
+    "missing program, cmd": (
+        "'pytest' is not recognized as an internal or external command,\r\n"
+        "operable program or batch file."
+    ),
+    "missing program, PowerShell": (
+        "pytest : The term 'pytest' is not recognized as the name of a cmdlet, function"
+    ),
+    "missing library, Linux": (
+        "curl: error while loading shared libraries: libcurl.so.4: "
+        "cannot open shared object file: No such file or directory"
+    ),
+    "missing library, Python": (
+        "ImportError: libGL.so.1: cannot open shared object file: No such file or directory"
+    ),
+    "missing library, macOS": "dyld[9]: Library not loaded: @rpath/libssl.3.dylib",
+    "stopped service": "dial unix /var/run/docker.sock: connect: no such file or directory",
     "missing program, make": "make: tsc: Command not found",
     "missing program, no name": "exit code 127 (command not found)",
     "missing program, Docker": 'exec: \\"node\\": executable file not found in $PATH',
@@ -208,6 +224,10 @@ def test_a_check_that_failed_for_another_reason_is_not_a_candidate() -> None:
         "env: '.\\gone': No such file or directory",
         "sh: 1: .\\gone: not found",
         "bash: gone.sh: command not found",
+        "'gone.py' is not recognized as an internal or external command",
+        "'.\\gone' is not recognized as an internal or external command",
+        "The term './gone.ps1' is not recognized as a name of a cmdlet, function",
+        "OSError: ./gone.so: cannot open shared object file: No such file or directory",
         "/bin/bash: line 1: gone.py: command not found",
         "zsh:1: command not found: gone.py",
         "zsh: command not found: gone.sh",
@@ -288,6 +308,13 @@ def test_a_missing_versioned_program_counts_for_a_command_that_is_not_a_check() 
 )
 def test_a_missing_interpreter_counts_for_a_command_that_is_not_a_check(program: str) -> None:
     _assert_candidates(1, f"error: x\n/usr/bin/env: {program}: No such file or directory")
+
+
+@pytest.mark.parametrize(
+    "kind", ["missing library, Linux", "missing library, Python", "stopped service"]
+)
+def test_a_missing_dependency_counts_for_a_command_that_is_not_a_check(kind: str) -> None:
+    _assert_candidates(1, f"error: x\n{BLOCKERS[kind]}")
 
 
 def test_a_uv_spawn_failure_counts_for_a_command_that_is_not_a_check() -> None:

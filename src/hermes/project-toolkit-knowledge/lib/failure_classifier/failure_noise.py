@@ -172,6 +172,12 @@ _BLOCKER = re.compile(
     r"|\bspawn " + _PROGRAM + r" ENOENT\b"
     r"|^(?:/\S*/)?(?:da|ba)?sh: (?:(?:line )?\d+: )?"
     r"(?!(?:declare|local|shopt|source|typeset|\[\[):)" + _PROGRAM + r": not found$"
+    # cmd.exe and PowerShell.
+    r"|'" + _PROGRAM + r"' is not recognized as (?:an internal|(?:the|a) name of a cmdlet)\b"
+    # The loader names a library that is not installed. A stopped service leaves no socket.
+    r"|\berror while loading shared libraries: |\bLibrary not loaded: "
+    r"|(?:^|[\s'\"`])" + _PROGRAM + r": cannot open shared object file\b"
+    r"|\bconnect: no such file or directory\b"
     r"|\.lock['\"]?: File exists|\bcould not (?:get|acquire)\b[^\n]{0,40}\block\b"
     r"|\bdatabase is locked\b|\bexecutables? already exist"
     r"|\bpermission denied\b|\bread-only file ?system\b|\boperation not permitted\b"
