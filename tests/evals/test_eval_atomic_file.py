@@ -10,6 +10,8 @@ from scripts.eval import actionability_io
 from tests.evals.run_watch_harness import cli_mod, record
 from tests.lib.expectations import expect_equal
 
+pytestmark = pytest.mark.windows_path
+
 
 class _WindowsError(PermissionError):
     """A refusal with the given Windows code, on any system."""
@@ -93,7 +95,6 @@ def test_failed_write_keeps_the_old_file(tmp_path, monkeypatch, error, attempts)
     expect_equal(target.read_text(encoding="utf-8"), "old\n")
 
 
-@pytest.mark.windows_path
 def test_write_survives_a_reader_that_holds_the_file(tmp_path, monkeypatch):
     target = tmp_path / "runs.jsonl"
     target.write_text("old\n", encoding="utf-8")
@@ -106,7 +107,6 @@ def test_write_survives_a_reader_that_holds_the_file(tmp_path, monkeypatch):
     expect_equal(target.read_text(encoding="utf-8"), "new\n")
 
 
-@pytest.mark.windows_path
 def test_journal_reader_does_not_block_the_next_record(tmp_path):
     persistence = cli_mod.RunPersistence(tmp_path / "run")
     persistence.write_record(record())
