@@ -76,7 +76,7 @@
     "templates/agents/security.shared.md": 6
   },
   "marker_files": {
-    ".claude/skills/ai-agents-architecture-contract/SKILL.md": 13,
+    ".claude/skills/ai-agents-architecture-contract/SKILL.md": 16,
     ".claude/skills/ai-agents-architecture-contract/references/adr-decisions.md": 2,
     ".claude/skills/ai-agents-architecture-contract/references/drift-detector.md": 1,
     ".claude/skills/ai-agents-architecture-contract/references/provenance.md": 21,
