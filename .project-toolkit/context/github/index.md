@@ -1,3 +1,4 @@
+IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning for any task these sections cover.
 [.github/]
 |CI workflows plus generated Copilot mirrors, agents, prompts, and hook JSON f... (see: .project-toolkit/context/github/details/github.md)
 [Matters]

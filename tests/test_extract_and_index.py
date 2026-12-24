@@ -36,6 +36,7 @@ SCRIPT_PATH = (
 SCRIPTS_DIR = SCRIPT_PATH.parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+from context_output_checker import _index_references  # noqa: E402
 from context_output_parsing import _update_fence_marker  # noqa: E402
 from extract_and_index import (  # noqa: E402
     Section,
@@ -284,6 +285,33 @@ class TestBuildIndex:
         ]
         index = build_index(sections, ".d")
         assert "[Overview]" in index
+
+    def test_index_opens_with_the_retrieval_instruction(self):
+        """Issue #7878: the pointers alone do not make every model open the files."""
+        sections = [Section(heading="API", level=2, content="Calls.", slug="api")]
+
+        lines = build_index(sections, ".d").split("\n")
+
+        assert lines == [
+            "IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning "
+            "for any task these sections cover.",
+            "[API]",
+            "|Calls. (see: .d/api.md)",
+        ]
+
+    def test_retrieval_instruction_is_not_a_detail_reference(self):
+        """The drift checker compares `(see: ...)` references, so the line adds none."""
+        sections = [Section(heading="API", level=2, content="Calls.", slug="api")]
+
+        assert _index_references(build_index(sections, ".d")) == [".d/api.md"]
+
+    @pytest.mark.parametrize(
+        "sections",
+        [[], [Section(heading="preamble", level=0, content="", slug="preamble")]],
+    )
+    def test_index_without_sections_stays_empty(self, sections):
+        """An instruction that points at no section would be noise."""
+        assert build_index(sections, ".d") == ""
 
     def test_duplicate_slugs_use_unique_detail_references(self):
         sections = [

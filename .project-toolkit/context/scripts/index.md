@@ -1,3 +1,4 @@
+IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning for any task these sections cover.
 [scripts/]
 |Repo automation for developers, lefthook, and CI. (see: .project-toolkit/context/scripts/details/scripts.md)
 [Matters]

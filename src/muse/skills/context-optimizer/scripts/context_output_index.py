@@ -7,6 +7,14 @@ from pathlib import Path
 
 from context_output_parsing import Section, _update_fence_marker
 
+# The headings and pointers alone do not make every model open the detail files
+# (issue #7878). This line does. Keep "(see:" out of it: the drift checker reads
+# that marker as a detail reference.
+RETRIEVAL_INSTRUCTION = (
+    "IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning "
+    "for any task these sections cover."
+)
+
 
 def summarize_section(section: Section) -> str:
     """Produce a one-line summary of a section for the index."""
@@ -28,7 +36,7 @@ def summarize_section(section: Section) -> str:
 
 
 def build_index(sections: list[Section], detail_dir: str) -> str:
-    """Build a pipe-delimited index referencing detail files."""
+    """Build a pipe-delimited index that opens with the retrieval instruction."""
     lines: list[str] = []
     for section, slug in _named_sections(sections):
         if section.heading == "preamble" and not section.content:
@@ -38,7 +46,9 @@ def build_index(sections: list[Section], detail_dir: str) -> str:
         summary = summarize_section(section)
         detail_path = (Path(detail_dir) / f"{slug}.md").as_posix()
         lines.append(f"|{summary} (see: {detail_path})")
-    return "\n".join(lines)
+    if not lines:
+        return ""
+    return "\n".join([RETRIEVAL_INSTRUCTION, *lines])
 
 
 def _named_sections(sections: list[Section]) -> list[tuple[Section, str]]:

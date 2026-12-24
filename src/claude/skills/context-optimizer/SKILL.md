@@ -297,11 +297,15 @@ python3 scripts/extract_and_index.py -i AGENTS.md -d .agents-details -r .agents-
 **Output Index Format** (Vercel pattern):
 
 ```text
+IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning for any task these sections cover.
 [Architecture]
 |Layered design with separation of concerns (see: .agents-details/architecture.md)
 [Testing]
 |Coverage required for business logic (see: .agents-details/testing.md)
 ```
+
+Keep the `IMPORTANT` line. Without it, the headings and pointers alone do not
+make every model open the detail files, and it answers from memory instead.
 
 Works with CLAUDE.md @import mechanism. Reference via `@AGENTS-INDEX.md`.
 

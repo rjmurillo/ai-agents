@@ -1,3 +1,4 @@
+IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning for any task these sections cover.
 [.claude/hooks/]
 |Claude Code lifecycle hooks: generated output, run by the harness, mirrored i... (see: .project-toolkit/context/claude-hooks/details/claudehooks.md)
 [Matters]
