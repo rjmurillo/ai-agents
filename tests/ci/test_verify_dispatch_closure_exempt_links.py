@@ -100,30 +100,33 @@ class TestExemptInstallLinks:
         assert "dispatch-closure: EXEMPT .agents/skills/fresh" in out
         assert "2 exempt install links" in out
 
-    def _exempt(
+    def _run_with(
         self,
         trees: tuple[Path, Path],
         capsys: pytest.CaptureFixture[str],
         links: dict[str, str],
-    ) -> None:
+    ) -> tuple[int, set[str], str]:
+        """Add the links to the head; return the exit code, the exempt links, and the output."""
         base, head = trees
         new_file_links(head, links)
-
-        assert _main(base, head) == 0
+        code = _main(base, head)
         out = capsys.readouterr().out
-        for link in links:
-            assert f"dispatch-closure: EXEMPT {link}" in out
-        assert "2 exempt install links" in out
+        mark = "dispatch-closure: EXEMPT "
+        return code, {x.removeprefix(mark) for x in out.splitlines() if x.startswith(mark)}, out
 
     def test_new_rule_and_instruction_links_exit_zero(
         self, skill_trees: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
     ) -> None:
-        self._exempt(skill_trees, capsys, RULE_LINKS)
+        code, exempt, out = self._run_with(skill_trees, capsys, RULE_LINKS)
+        assert (code, exempt) == (0, set(RULE_LINKS))
+        assert "2 exempt install links" in out
 
     def test_new_agent_links_exit_zero(
         self, skill_trees: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
     ) -> None:
-        self._exempt(skill_trees, capsys, AGENT_LINKS)
+        code, exempt, out = self._run_with(skill_trees, capsys, AGENT_LINKS)
+        assert (code, exempt) == (0, set(AGENT_LINKS))
+        assert "2 exempt install links" in out
 
     def test_a_committed_new_skill_is_exempt_with_a_head_sha(
         self, skill_trees: tuple[Path, Path]
@@ -226,9 +229,9 @@ class TestLinksThatStillFail:
 
         self._reported(base, head, ".claude/skills/fresh")
 
-    def _reported_under_import_root(
-        self, trees: tuple[Path, Path], script: str, link: str, links: dict[str, str]
-    ) -> None:
+    def _under_import_root(
+        self, trees: tuple[Path, Path], script: str, links: dict[str, str]
+    ) -> tuple[int, vdc.Report]:
         base, head = trees
         config = yaml.safe_load((base / CONFIG).read_text(encoding="utf-8"))
         config["scripts"]["claude_code"]["top"] = f"python3 {script}"
@@ -236,8 +239,7 @@ class TestLinksThatStillFail:
         write(base, script, "X = 1\n")
         _rebase_head(base, head, "a verifier in the install tree makes it an import root")
         new_file_links(head, links)
-
-        self._reported(base, head, link)
+        return _main(base, head), vdc.verify(base, head, "HEAD")
 
     @pytest.mark.parametrize(
         ("script", "link"),
@@ -249,7 +251,9 @@ class TestLinksThatStillFail:
     def test_a_rule_link_under_an_import_root(
         self, skill_trees: tuple[Path, Path], script: str, link: str
     ) -> None:
-        self._reported_under_import_root(skill_trees, script, link, RULE_LINKS)
+        code, report = self._under_import_root(skill_trees, script, RULE_LINKS)
+        assert (code, report.symlinks) == (1, [link])
+        assert report.exempt == [x for x in RULE_LINKS if x != link]
 
     @pytest.mark.parametrize(
         ("script", "link"),
@@ -261,7 +265,9 @@ class TestLinksThatStillFail:
     def test_an_agent_link_under_an_import_root(
         self, skill_trees: tuple[Path, Path], script: str, link: str
     ) -> None:
-        self._reported_under_import_root(skill_trees, script, link, AGENT_LINKS)
+        code, report = self._under_import_root(skill_trees, script, AGENT_LINKS)
+        assert (code, report.symlinks) == (1, [link])
+        assert report.exempt == [x for x in AGENT_LINKS if x != link]
 
     def test_a_link_under_a_lib_install_tree(self, skill_trees: tuple[Path, Path]) -> None:
         base, head = skill_trees
@@ -393,11 +399,13 @@ class TestLinksThatStillFail:
         ]
         write(head, BINPLACE, yaml.safe_dump({"rows": [r for r in rows if r["class"] != "skills"]}))
         _new_skill(head, "fresh")
+        _new_skill(head, "own", plugin="src/x", install=".github/x")
         report = vdc.verify(base, head, "HEAD")
 
         assert report.exempt == [".claude/skills/fresh"], (
             "the base manifest decides, not the head's"
         )
+        assert report.symlinks == [".github/x/own"]
 
     def test_a_base_without_a_manifest_exempts_nothing(self, trees: tuple[Path, Path]) -> None:
         base, head = trees

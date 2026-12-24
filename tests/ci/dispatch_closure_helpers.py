@@ -10,6 +10,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 from scripts.ci import verify_dispatch_closure as vdc  # noqa: E402
+from tests.ci.publish_wiki_helpers import symlink_or_skip  # noqa: E402
 
 GATE = vdc.GATE
 CONFIG = vdc.CONFIG
@@ -76,7 +77,7 @@ def new_file_links(head: Path, links: dict[str, str]) -> None:
         write(head, plugin, "# New\n")
         link = head / install
         link.parent.mkdir(parents=True, exist_ok=True)
-        link.symlink_to(f"../../{plugin}")
+        symlink_or_skip(link, Path(f"../../{plugin}"))
 
 
 def run(trees: tuple[Path, Path]) -> vdc.Report:
