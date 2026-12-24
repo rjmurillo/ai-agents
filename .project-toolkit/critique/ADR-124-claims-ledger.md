@@ -30,7 +30,7 @@ The draft proposes a design. This ledger records claims about the current tree a
 | --- | --- | --- | --- |
 | Targets landed before the adapter. | behavior | `git show --stat 777e89842b`. After a squash merge, fetch the pull request ref first. | Adds `README.md`, `cases.json`, and `corpus.json` only. |
 | 27 canonical documents hold 65 C# fences at `9ab622853b`. | count | Sum `fences` in `evals/adr-124-dotnet-proof/corpus.json` | 27 and 65. |
-| Every score, finding count, wall time, and peak RSS for the proof arm. | count | `uv run python scripts/eval/eval_dotnet_declaration_proof.py --output report.json` | Exit 1. T1 to T6 met, T7 missed. Values match `results/report.json`. |
+| Every score and finding count for the proof arm. | count | `uv run python scripts/eval/eval_dotnet_declaration_proof.py --output report.json` | Exit 1. T1 to T6 met, T7 missed. Scores and counts match `results/report.json`. Wall time and peak RSS change on every run, so the record quotes the committed run. |
 | The scanner took 5.46 seconds and 298,956 KiB on the 27 documents. | count | `scanner_cost` in `results/report.json`, measured by the same command | 5.04 seconds of it indexed the repository. |
 | Occurrences are 597 and 114 in canonical documents, 770 and 120 in copies. | count | `canonical_occurrences` and `generated_occurrences` in `results/report.json` | Match. |
 | No invented .NET name in either document set. | absence | `payoff` in `results/report.json`, causes in `labels.json` | 0 of 76 and 0 of 70 leftover names. |

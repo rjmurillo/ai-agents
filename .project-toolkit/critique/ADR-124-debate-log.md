@@ -178,3 +178,7 @@ moved, and no seat voted on it:
   that did not run, and it lists every unlabeled name in one run.
 - The committed report comes from a rerun: 5.46 s and 298,956 KiB for the scanner, 0.88 s and 118,160 KiB for
   the proof. Five runs on this busy host took 3.0 to 7.1 s and 0.8 to 1.4 s.
+
+Review round 4 the same day changed one ADR row, and no seat voted on it. The rollout row let the report stage
+end only when every target was met. That includes the payoff target, which a clean corpus can never meet. The
+stage now ends on the accuracy and cost targets. The claims ledger no longer says that timings repeat.

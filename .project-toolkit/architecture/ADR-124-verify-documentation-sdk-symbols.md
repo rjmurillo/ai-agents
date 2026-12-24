@@ -127,7 +127,7 @@ It must also settle what Round 2 found missing. Who publishes, hosts, and refres
 | Trust root | The scanner release carries the bundle digest. A pin, bundle, or scanner from the checkout under review never counts. |
 | Provisioning | An explicit command in the installed plugin fetches the bundle by digest. A scan never downloads. |
 | Hosts | No host is supported today. Linux, Windows, and macOS each pass the trial before the bundle ships there. This trial ran on Linux only. |
-| Rollout and rollback | It starts as a report beside the scanner and never changes an exit code. A trial on a refreshed corpus that meets every target ends that stage. Removing the pin restores the scanner's verdict. |
+| Rollout and rollback | It starts as a report beside the scanner and never changes an exit code. A trial on a refreshed corpus that meets every accuracy and cost target ends that stage, even when it finds no invented name. Removing the pin restores the scanner's verdict. |
 | Missing bundle | The scan reports `proof_unavailable`, and `/build`, `/test`, and `/review` use the scanner's verdict. |
 | Incomplete proof | After the report stage, with a valid bundle, a timeout, crash, or partial output is inconclusive and exits 1 in all three. A pull request must not be able to switch the proof off. |
 | Languages | Python and TypeScript each need their own pinned provider and their own trial. |
