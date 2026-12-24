@@ -120,6 +120,18 @@ def test_cause_line_secret_is_redacted_too() -> None:
     expect(key is not None and AWS_KEY.lower() not in key, f"the fingerprint kept the key: {key}")
 
 
+@pytest.mark.parametrize(
+    "error",
+    [
+        "python3: can't open file '/repo/tools/run.py': [Errno 2] No such file or directory",
+        "=== 1 failed, 52 passed in 5.37s ===",
+    ],
+)
+def test_a_poor_workaround_lead_still_counts_as_a_recurring_failure(error: str) -> None:
+    key = transcripts.failure_key("Bash", error, "python3 tools/run.py")
+    expect_equal(key, failure_fingerprint("Bash", error))
+
+
 def test_line_without_a_secret_keeps_its_fingerprint() -> None:
     error = "ENOENT: no such file /srv/app/config-42.json\nstack"
     expect_equal(transcripts.failure_key("Read", error, "x"), failure_fingerprint("Read", error))
