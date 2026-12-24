@@ -12,7 +12,8 @@ from unittest.mock import patch
 import pytest
 
 from scripts.validation import check_skill_raw_gh as gate
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -28,10 +29,10 @@ def test_shipped_skills_hold_no_raw_gh_instruction(capsys: pytest.CaptureFixture
     code = gate.main(["--repo-root", str(REPO_ROOT)])
 
     output = capsys.readouterr().out
-    require(code == gate.EXIT_OK, output)
+    verify(code == gate.EXIT_OK, output)
     # A moved tree prints [SKIP] and exits 0, which must not read as clean.
-    require(output.startswith("[PASS]"))
-    require(" in 0 shipped" not in output)
+    verify(output.startswith("[PASS]"))
+    verify(" in 0 shipped" not in output)
 
 
 @pytest.mark.parametrize(
@@ -50,7 +51,7 @@ def test_shipped_skills_hold_no_raw_gh_instruction(capsys: pytest.CaptureFixture
     ],
 )
 def test_finds_raw_gh_in_code(body: str, command: str) -> None:
-    require_equal([found[1] for found in gate.raw_gh_commands(body)], [command])
+    verify_equal([found[1] for found in gate.raw_gh_commands(body)], [command])
 
 
 @pytest.mark.parametrize(
@@ -65,13 +66,13 @@ def test_finds_raw_gh_in_code(body: str, command: str) -> None:
     ],
 )
 def test_ignores_prose_scripts_and_other_subcommands(body: str) -> None:
-    require_equal(gate.raw_gh_commands(body), [])
+    verify_equal(gate.raw_gh_commands(body), [])
 
 
 def test_fence_state_ends_at_the_matching_fence() -> None:
     body = "````md\n```\ngh pr view\n```\n````\nplain gh pr view\n`gh pr list`\n"
 
-    require_equal(
+    verify_equal(
         [found[:2] for found in gate.raw_gh_commands(body)],
         [(3, "gh pr view"), (7, "gh pr list")],
     )
@@ -81,20 +82,20 @@ def test_fence_state_ends_at_the_matching_fence() -> None:
 def test_a_fence_on_a_list_line_opens_and_closes(item: str) -> None:
     body = f"{item}```bash\n  gh pr view\n  ```\nplain gh pr list\n"
 
-    require_equal([found[:2] for found in gate.raw_gh_commands(body)], [(2, "gh pr view")])
+    verify_equal([found[:2] for found in gate.raw_gh_commands(body)], [(2, "gh pr view")])
 
 
 def test_inline_triple_backtick_span_does_not_open_a_fence() -> None:
     body = "```gh pr view``` is raw\nplain gh pr list\n"
 
-    require_equal([found[0] for found in gate.raw_gh_commands(body)], [1])
+    verify_equal([found[0] for found in gate.raw_gh_commands(body)], [1])
 
 
 def test_reports_file_and_line(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _write_skill(tmp_path, "review", "# Review\n\nRun `gh pr view`.\n")
 
-    require_equal(gate.main(["--repo-root", str(tmp_path)]), gate.EXIT_FINDING)
-    require("src/claude/skills/review/SKILL.md:3: `gh pr view`" in capsys.readouterr().out)
+    verify_equal(gate.main(["--repo-root", str(tmp_path)]), gate.EXIT_FINDING)
+    verify("src/claude/skills/review/SKILL.md:3: `gh pr view`" in capsys.readouterr().out)
 
 
 def test_allowlist_excuses_only_its_own_line_and_skill(tmp_path: Path) -> None:
@@ -104,9 +105,9 @@ def test_allowlist_excuses_only_its_own_line_and_skill(tmp_path: Path) -> None:
 
     count, findings, stale = gate.collect_findings(tmp_path / gate.SKILLS_ROOT, allowed)
 
-    require_equal(count, 2)
-    require_equal([(f.skill, f.line) for f in findings], [("github", 2), ("other", 1)])
-    require_equal(stale, [])
+    verify_equal(count, 2)
+    verify_equal([(f.skill, f.line) for f in findings], [("github", 2), ("other", 1)])
+    verify_equal(stale, [])
 
 
 def test_allowlist_does_not_excuse_a_second_command_on_the_line(tmp_path: Path) -> None:
@@ -115,42 +116,42 @@ def test_allowlist_does_not_excuse_a_second_command_on_the_line(tmp_path: Path) 
 
     _, findings, stale = gate.collect_findings(tmp_path / gate.SKILLS_ROOT, allowed)
 
-    require_equal([f.command for f in findings], ["gh pr list"])
-    require_equal(stale, [])
+    verify_equal([f.command for f in findings], ["gh pr list"])
+    verify_equal(stale, [])
 
 
 def test_stale_allowlist_entry_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _write_skill(tmp_path, "github", "No commands here.\n")
 
-    require_equal(gate.main(["--repo-root", str(tmp_path)]), gate.EXIT_FINDING)
-    require("stale ALLOWED entry for github" in capsys.readouterr().out)
+    verify_equal(gate.main(["--repo-root", str(tmp_path)]), gate.EXIT_FINDING)
+    verify("stale ALLOWED entry for github" in capsys.readouterr().out)
 
 
 def test_absent_skill_does_not_make_its_entry_stale(tmp_path: Path) -> None:
     _write_skill(tmp_path, "review", "Clean.\n")
 
-    require_equal(gate.main(["--repo-root", str(tmp_path)]), gate.EXIT_OK)
+    verify_equal(gate.main(["--repo-root", str(tmp_path)]), gate.EXIT_OK)
 
 
 def test_absent_skills_tree_skips(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    require_equal(gate.main(["--repo-root", str(tmp_path)]), gate.EXIT_OK)
-    require("[SKIP]" in capsys.readouterr().out)
+    verify_equal(gate.main(["--repo-root", str(tmp_path)]), gate.EXIT_OK)
+    verify("[SKIP]" in capsys.readouterr().out)
 
 
 def test_empty_skills_tree_skips(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (tmp_path / "src" / "claude" / "skills").mkdir(parents=True)
-    require_equal(gate.main(["--repo-root", str(tmp_path)]), 0)
-    require("[SKIP]" in capsys.readouterr().out)
+    verify_equal(gate.main(["--repo-root", str(tmp_path)]), 0)
+    verify("[SKIP]" in capsys.readouterr().out)
 
 
 def test_missing_repo_root_is_a_config_error(tmp_path: Path) -> None:
-    require_equal(gate.main(["--repo-root", str(tmp_path / "absent")]), gate.EXIT_CONFIG)
+    verify_equal(gate.main(["--repo-root", str(tmp_path / "absent")]), gate.EXIT_CONFIG)
 
 
 def test_undecodable_skill_is_a_config_error(tmp_path: Path) -> None:
     _write_skill(tmp_path, "review", "").write_bytes(b"\xff\xfe\x00")
 
-    require_equal(gate.main(["--repo-root", str(tmp_path)]), gate.EXIT_CONFIG)
+    verify_equal(gate.main(["--repo-root", str(tmp_path)]), gate.EXIT_CONFIG)
 
 
 def _entry_point_result(repo_root: Path, exit_code: int) -> bool:
@@ -161,11 +162,11 @@ def _entry_point_result(repo_root: Path, exit_code: int) -> bool:
 
 
 def test_pre_pr_entry_point_passes_a_clean_tree(tmp_path: Path) -> None:
-    require(_entry_point_result(tmp_path, gate.EXIT_OK))
+    verify(_entry_point_result(tmp_path, gate.EXIT_OK))
 
 
 @pytest.mark.parametrize("exit_code", [gate.EXIT_FINDING, gate.EXIT_CONFIG])
 def test_pre_pr_entry_point_fails_a_finding_and_a_config_error(
     tmp_path: Path, exit_code: int
 ) -> None:
-    require(not _entry_point_result(tmp_path, exit_code))
+    verify(not _entry_point_result(tmp_path, exit_code))
