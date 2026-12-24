@@ -8,7 +8,7 @@ honors it in `bypassPermissions` mode, so a deny rule is the one control that
 holds when nothing prompts. Approval for a denied action is a human running it
 in their own shell or through the `!` prefix.
 
-This module proves four things against the committed settings, through the
+This module proves five things against the committed settings, through the
 shared matcher model in `tests/claude_permission_matcher.py`:
 
 1. every probed consequential command is denied, including evasion shapes;
@@ -18,7 +18,9 @@ shared matcher model in `tests/claude_permission_matcher.py`:
    dead weight that only looks like coverage;
 4. the gaps ADR-112 records stay gaps. If one closes, this test fails and the
    ADR's gap table must be updated, so the document never overstates or
-   understates protection.
+   understates protection;
+5. a push chained to a shell file test is not refused as a force push, and the
+   chained commands that still are stay recorded (#7864).
 """
 
 from __future__ import annotations
@@ -49,15 +51,16 @@ def _consequential_rules() -> list[str]:
 # #7864). A glob cannot exclude a character, so one rule per character that can
 # end the word before `-f` replaces it. `[` is left out: it opens a file test,
 # and git refuses it in a ref name. The rest are wildcards in a rule pattern
-# (`*`, `?`) or need a backslash to end a shell word. KNOWN_GAPS pins the
-# force pushes these exclusions let through.
+# (`*`, and `?` in the context-mode plugin) or need a backslash to end a shell
+# word. `git push * -f -*` catches any of them when an option follows `-f`.
+# KNOWN_GAPS pins the force pushes that still pass.
 _NOT_A_WORD_END = frozenset("[(*?\\;|&<>")
 _WORD_ENDS = tuple(
     char
     for char in string.ascii_letters + string.digits + string.punctuation
     if char not in _NOT_A_WORD_END
 )
-FORCE_FLAG_MID_COMMAND = tuple(f"git push origin x{char} -f --tags" for char in _WORD_ENDS)
+FORCE_FLAG_MID_COMMAND = tuple(f"git push x{char} -f main" for char in _WORD_ENDS)
 
 # The push-pr step 7 call, chained after a push as in the 2026-11-26 denial.
 PUSH_PR_HELPER_LOOP = (
@@ -95,6 +98,9 @@ HISTORY_REWRITE = (
     "git push origin feat/x -f 2>&1 | tail -3",
     'git push "$REMOTE" -f feat/x',
     "git push $(git remote) -f feat/x",
+    "git push origin caf\u00e9 -f --tags",
+    "git push origin refs/heads/* -f --tags",
+    "git push origin x\\( -f --tags",
     "git push --force-with-lease",
     "git push --force-with-lease origin feat/x",
     "git push origin +feat/x",
@@ -209,12 +215,15 @@ NEIGHBORS = (
 KNOWN_GAPS = (
     "git push origin :feat/x",
     "git push origin HEAD:main",
-    # G2: the word before `-f` ends in a character no rule names (#7864).
-    "git push origin caf\u00e9 -f --tags",
-    "git push origin refs/heads/* -f --tags",
+    "git push -uf origin feat/x",
+    # The word before `-f` ends in a character no rule names, and no option
+    # follows `-f` (#7864).
+    "git push caf\u00e9 -f main",
+    "git push ../rep* -f main",
+    "git push origin refs/heads/* -f 2>&1 | tail -3",
     "git push ../rep? -f main",
     "git push -o [ -f origin main",
-    "git push origin x\\( -f --tags",
+    "git push ../x\\( -f main",
     "git commit -anm fix",
     "LEFTHOOK=0 git commit -m fix",
     "git -c core.hooksPath=/dev/null commit -m fix",
@@ -259,7 +268,8 @@ def test_legitimate_neighbor_is_not_denied(command: str) -> None:
 
 @pytest.mark.parametrize("command", PUSH_THEN_FILE_TEST)
 def test_push_then_file_test_is_not_a_force_push(command: str) -> None:
-    denied = _denied_by_whole_line(command, _deny_rules())
+    rules = _deny_rules()
+    denied = _denied_by_whole_line(command, rules) + _denied_by(command, rules)
 
     assert denied == [], f"{command!r} has no force flag and is denied by {denied}."
 
