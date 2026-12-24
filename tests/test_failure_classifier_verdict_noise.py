@@ -113,6 +113,7 @@ BLOCKERS = {
     "missing interpreter, macOS env": "env: node: No such file or directory",
     "missing interpreter, BusyBox env": "env: can't execute 'node': No such file or directory",
     "missing interpreter, other env path": "/bin/env: 'node': No such file or directory",
+    "missing module, Node": "Error: Cannot find module 'vitest'",
     "missing program, uv": "error: Failed to spawn: `pytest`\n  Caused by: No such file",
     "missing program, sh": "/bin/sh: 1: pytest: not found",
     "missing interpreter, bash": "bash: ./t.sh: /bin/zsh: bad interpreter: No such file",
@@ -132,6 +133,7 @@ def test_a_check_that_failed_for_another_reason_is_not_a_candidate() -> None:
     failed, worked = "python3 -m pytest tests/test_a.py", "uv run python -m pytest tests/test_a.py"
     _assert_candidates(0, "error: the run stopped early", failed, worked)
     _assert_candidates(0, "env: unrecognized option '--x'", failed, worked)
+    _assert_candidates(0, "Error: Cannot find module './gone.js'", failed, worked)
     _assert_candidates(0, "/usr/bin/sh: 4: declare: not found", failed, worked)
     _assert_candidates(
         0, "error: Failed to spawn: `./gone.py`\n  Caused by: No such file", failed, worked

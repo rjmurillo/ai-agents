@@ -135,8 +135,8 @@ _BLOCKER = re.compile(
     r"No module named|ModuleNotFoundError|\bpackages? (?:is|are) missing\b"
     r"|\bcommand not found\b|\bnot installed\b|\bnot found\. Install\b"
     r"|^(?:/\S*/)?env: [^\n]*(?:No such file|can't execute)|\bbad interpreter: No such file\b"
-    # A path after "spawn" is a wrong path. A Bash builtin under sh is a wrong shell.
-    r"|\bfailed to spawn: `[^`/\n]+`"
+    # A path after "module" or "spawn" is a wrong path. A Bash builtin under sh is a wrong shell.
+    r"|\bcannot find (?:module|package) '[^'./\n][^'\n]*'|\bfailed to spawn: `[^`/\n]+`"
     r"|^(?:/\S*/)?(?:da|ba)?sh: (?:line )?\d+: (?!(?:declare|local|shopt|source|typeset|\[\[):)"
     r"[^\s:/]+: not found$"
     r"|\.lock['\"]?: File exists|\bcould not (?:get|acquire)\b[^\n]{0,40}\block\b"
