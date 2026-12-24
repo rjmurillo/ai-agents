@@ -2267,6 +2267,101 @@ class TestMain:
 
         assert exit_code == 0
 
+    @staticmethod
+    def _write_merge_duplicates(tmp_path: Path, duplicates: int, orphans: int) -> None:
+        """Write an index whose rows a union merge kept twice, plus orphan files."""
+        names = [f"shared-{number}" for number in range(duplicates)]
+        rows = [
+            f"|keywords {name}: [{name}]({name}.md) ({count})\n"
+            for count in (1, 2)
+            for name in names
+        ]
+        create_memory_structure(
+            tmp_path,
+            {
+                "memory-index.md": "[Section]\n" + "".join(rows),
+                **{f"{name}.md": "content" for name in names},
+                **{f"orphan-{number}.md": "content" for number in range(orphans)},
+            },
+        )
+
+    @pytest.mark.parametrize("orphan_policy", ["ratchet", "strict"])
+    @pytest.mark.parametrize("duplicates", [1, 5, 12])
+    def test_duplicate_target_is_reported_after_advisories(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        duplicates: int,
+        orphan_policy: str,
+    ) -> None:
+        """Issue #7857: a hook tail must show the P0 cause, not the orphan list."""
+        self._write_merge_duplicates(tmp_path, duplicates, orphans=50)
+
+        exit_code = main(["--path", str(tmp_path), "--ci", "--orphan-policy", orphan_policy])
+
+        assert exit_code == 1
+        lines = capsys.readouterr().out.splitlines()
+        tail = lines[-10:]
+        assert sum("P0 DUPLICATE" in line for line in tail) == min(duplicates, 5)
+        assert not any("orphan-" in line for line in tail)
+        assert sum("orphan-" in line for line in lines) == 50
+        assert "update_memory_index_tokens.py" in tail[-1]
+
+    def test_passing_run_prints_no_blocking_section(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self._write_merge_duplicates(tmp_path, duplicates=0, orphans=50)
+
+        exit_code = main(["--path", str(tmp_path), "--ci", "--orphan-policy", "ratchet"])
+
+        assert exit_code == 0
+        out = capsys.readouterr().out
+        assert "Blocking findings" not in out
+        assert out.splitlines()[-1] == "Result: PASSED"
+
+    def test_blocking_section_names_every_failing_category(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Each check that sets the report to failed must appear in the last section."""
+        create_memory_structure(
+            tmp_path,
+            {
+                "memory-index.md": "[Section]\n|gone: [gone](gone.md) (1)\n",
+                "skills-test-index.md": (
+                    "| Keywords | File |\n|----------|------|\n| alpha | missing-skill |\n"
+                ),
+                "Bad_Name.md": "content",
+                "broken.md": "---\ndescription: a (b): c\n---\n\ncontent\n",
+            },
+        )
+
+        exit_code = main(["--path", str(tmp_path), "--ci", "--orphan-policy", "strict"])
+
+        assert exit_code == 1
+        blocking = capsys.readouterr().out.split("Blocking findings", 1)[1]
+        positions = [
+            blocking.index(text)
+            for text in (
+                "orphaned file(s)",
+                "Bad_Name.md",
+                "non-existent file: gone.md",
+                "Missing file: missing-skill.md",
+                "Malformed YAML frontmatter: broken.md",
+            )
+        ]
+        assert positions == sorted(positions)
+        assert "update_memory_index_tokens.py" not in blocking
+
+    def test_markdown_report_names_duplicate_target(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self._write_merge_duplicates(tmp_path, duplicates=1, orphans=50)
+
+        exit_code = main(["--path", str(tmp_path), "--format", "markdown", "--ci"])
+
+        assert exit_code == 1
+        assert "P0 DUPLICATE" in "\n".join(capsys.readouterr().out.splitlines()[-10:])
+
     def test_json_format(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         import json
 

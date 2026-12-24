@@ -958,6 +958,9 @@ def check_frontmatter_validity(memory_path: Path) -> FrontmatterResult:
 # ---------------------------------------------------------------------------
 
 
+_DUPLICATE_TARGET_PREFIX = "P0 DUPLICATE:"
+
+
 def check_memory_index_references(
     memory_path: Path,
     domain_indices: list[DomainIndex],
@@ -1043,7 +1046,7 @@ def check_memory_index_references(
             result.passed = False
             result.duplicate_references.append(file_name)
             result.issues.append(
-                f"P0 DUPLICATE: Duplicate memory-index target: "
+                f"{_DUPLICATE_TARGET_PREFIX} Duplicate memory-index target: "
                 f"{file_name}.md referenced {observed_count} times, "
                 f"allowed {allowed_count}"
             )
@@ -1399,6 +1402,63 @@ def run_validation(
 # ---------------------------------------------------------------------------
 
 
+_BLOCKING_ITEMS_SHOWN = 5
+
+_DUPLICATE_TARGET_HINT = (
+    "Hint: a merge often keeps both copies of a changed row. Run "
+    "`uv run python scripts/update_memory_index_tokens.py` to recount and drop "
+    "identical rows. If a target still repeats, keep one row for it."
+)
+
+
+def _capped(label: str, items: list[str]) -> list[str]:
+    """Label the first few items and count the rest, so one check cannot fill the tail."""
+    shown = [f"  - {label}{item}" for item in items[:_BLOCKING_ITEMS_SHOWN]]
+    hidden = len(items) - len(shown)
+    if hidden:
+        shown.append(f"  - ... and {hidden} more, listed above")
+    return shown
+
+
+def format_blocking_findings(report: ValidationReport, orphan_policy: OrphanPolicy) -> list[str]:
+    """Render the findings that failed the report, with the P0 findings last.
+
+    Hook runners show only the tail of a job's output, so this section goes after
+    every advisory (issue #7857). Orphans get one count line because a strict run
+    can list hundreds of them.
+    """
+    if report.passed:
+        return []
+
+    index_issues = report.memory_index_result.issues if report.memory_index_result else []
+    duplicates = [i for i in index_issues if i.startswith(_DUPLICATE_TARGET_PREFIX)]
+    domain_issues = [
+        f"{domain}: {issue}"
+        for domain, result in report.domain_results.items()
+        for check in (
+            result.file_references,
+            result.keyword_density,
+            result.index_format,
+            result.duplicate_entries,
+        )
+        for issue in check.issues
+    ]
+
+    lines = ["Blocking findings (most severe last):"]
+    if report.orphans and orphan_policy == "strict":
+        lines.append(f"  - [P1] {len(report.orphans)} orphaned file(s), listed above")
+    if report.naming_convention:
+        lines.extend(_capped("[P1] ", report.naming_convention.issues))
+    lines.extend(_capped("", [i for i in index_issues if i not in duplicates]))
+    lines.extend(_capped("[P0] ", domain_issues))
+    if report.frontmatter_validity:
+        lines.extend(_capped("[P0] ", report.frontmatter_validity.issues))
+    lines.extend(_capped("", duplicates))
+    if duplicates:
+        lines.append(_DUPLICATE_TARGET_HINT)
+    return lines
+
+
 def _bullet_section(heading: str, items: Iterable[str]) -> list[str]:
     """Render a heading over a bullet list, or nothing when there are no items.
 
@@ -1477,6 +1537,12 @@ def format_markdown(report: ValidationReport) -> str:
         _bullet_section(
             "## Malformed Frontmatter",
             report.frontmatter_validity.issues if report.frontmatter_validity else [],
+        )
+    )
+    lines.extend(
+        _bullet_section(
+            "## Memory Index Findings",
+            report.memory_index_result.issues if report.memory_index_result else [],
         )
     )
 
@@ -1599,6 +1665,8 @@ def main(argv: list[str] | None = None) -> int:
             print("Result: PASSED")
         else:
             print("Result: FAILED")
+            for line in format_blocking_findings(report, orphan_policy):
+                print(line)
     elif args.output_format == "markdown":
         print(format_markdown(report))
     elif args.output_format == "json":
