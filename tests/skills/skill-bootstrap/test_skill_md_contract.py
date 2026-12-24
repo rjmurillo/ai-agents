@@ -97,14 +97,6 @@ def test_reference_links_resolve(root: str) -> None:
 
 ANCHOR_LINK_RE = re.compile(r"\]\((references/[^)#\s]+)#([^)\s]+)\)")
 GATES_REFERENCE = "references/authoring-and-gates.md"
-POINTER_ANCHORS = (
-    "process-flow",
-    "anti-patterns",
-    "skill-limits",
-    "extension-points",
-    "verification-checklist",
-    "bootstrap-report",
-)
 
 
 @pytest.mark.parametrize("root", SHIPPED_ROOTS)
@@ -116,24 +108,41 @@ def test_reference_link_anchors_resolve(root: str) -> None:
         assert anchor in anchors, f"{root}: {link}#{anchor}"
 
 
+SECTION_ANCHORS = (
+    ("## Process", "process-flow"),
+    ("### Phase 2:", "anti-patterns"),
+    ("### Phase 6:", "verification-checklist"),
+    ("### Phase 6:", "bootstrap-report"),
+    ("## Limits", "skill-limits"),
+    ("## Anti-Patterns", "anti-patterns"),
+    ("## Extension Points", "extension-points"),
+    ("## Verification", "verification-checklist"),
+)
+
+
+def _section(text: str, heading: str) -> str:
+    """Return the text under ``heading`` up to the next heading of the same level."""
+    level = heading.split(" ", 1)[0]
+    return text.split(f"\n{heading}", 1)[1].split(f"\n{level} ", 1)[0]
+
+
 @pytest.mark.parametrize("root", SHIPPED_ROOTS)
-def test_skill_md_points_at_each_moved_section(root: str) -> None:
+def test_skill_md_points_at_each_gates_section(root: str) -> None:
     text = _skill_md(root)
-    for anchor in POINTER_ANCHORS:
-        assert f"({GATES_REFERENCE}#{anchor})" in text, f"{root}: {anchor}"
-    discovery = text.split("### Phase 2:", 1)[1].split("### Phase 3:", 1)[0]
-    assert f"({GATES_REFERENCE}#anti-patterns)" in discovery
+    for heading, anchor in SECTION_ANCHORS:
+        assert f"({GATES_REFERENCE}#{anchor})" in _section(text, heading), f"{root}: {heading}"
+    assert "Limits row" in _section(text, "### Phase 2:")
 
 
 @pytest.mark.parametrize("root", SHIPPED_ROOTS)
 def test_delivery_requires_the_verification_checklist(root: str) -> None:
-    delivery = _skill_md(root).split("### Phase 6:", 1)[1].split("\n## ", 1)[0]
+    delivery = _section(_skill_md(root), "### Phase 6:")
     link = f"({GATES_REFERENCE}#verification-checklist)"
     assert delivery.index(link) < delivery.index("Deliver the report")
+    assert "Fix a failed item" in delivery
     assert "`NOT RUN`" in delivery
     reference = (_skill_dir(root) / GATES_REFERENCE).read_text(encoding="utf-8")
-    checklist = reference.split("## Verification checklist", 1)[1].split("\n## ", 1)[0]
-    assert checklist.count("- [ ]") >= 11
+    assert _section(reference, "## Verification checklist").count("- [ ]") >= 11
 
 
 def locator_calls(text: str) -> set[tuple[str, str]]:
