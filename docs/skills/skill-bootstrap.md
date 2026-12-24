@@ -92,7 +92,7 @@ uv run python .claude/skills/skill-bootstrap/scripts/bootstrap_drift.py check --
 
 `bootstrap_eval.py score` reports each case as `gain`, `no_gap`, `flat`, or `regression`. A skill whose cases are all `flat` fails, and a `regression` is a blocking finding. Per-case results have no noise floor, so run each case at least twice.
 
-The skill limits in [`references/authoring-and-gates.md`](../../src/claude/skills/skill-bootstrap/references/authoring-and-gates.md#skill-limits) say the instrument-first rule has not yet shown a capability gain in its one recorded run. They list that as an open hypothesis.
+The skill limits in [`references/review-and-report.md`](../../src/claude/skills/skill-bootstrap/references/review-and-report.md#skill-limits) say the instrument-first rule has not yet shown a capability gain in its one recorded run. They list that as an open hypothesis.
 
 ## Where it runs
 
@@ -113,5 +113,6 @@ The skill limits in [`references/authoring-and-gates.md`](../../src/claude/skill
 - [`skillopt`](skillopt.md): tunes scored skills (Phase 5).
 - Source: [`SKILL.md`](../../src/claude/skills/skill-bootstrap/SKILL.md)
 - Authoring and gates: [`authoring-and-gates.md`](../../src/claude/skills/skill-bootstrap/references/authoring-and-gates.md)
+- Review, report, and checks: [`review-and-report.md`](../../src/claude/skills/skill-bootstrap/references/review-and-report.md)
 - Discovery lenses: [`discovery.md`](../../src/claude/skills/skill-bootstrap/references/discovery.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

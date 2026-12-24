@@ -91,7 +91,7 @@ Record each missing one as `UNAVAILABLE` in the report.
 
 ## Process
 
-Diagram: [process flow](references/authoring-and-gates.md#process-flow).
+Diagram: [process flow](references/review-and-report.md#process-flow).
 
 In the commands below, `<output-root>` is `.claude/skills` or `.github/skills`. Pass `--name` once per skill. Add an optional flag inside a command, before its `; fi`; words after the closing `)` run as a separate command. On Windows
 PowerShell, see [references/scripts.md](references/scripts.md#windows-powershell).
@@ -123,7 +123,7 @@ PowerShell, see [references/scripts.md](references/scripts.md#windows-powershell
 
 ### Phase 2: Mine candidates, then discover
 
-First read the [anti-patterns](references/authoring-and-gates.md#anti-patterns). If you cannot, continue and record that in the report's Limits row.
+First read the [anti-patterns](references/review-and-report.md#anti-patterns). If you cannot, continue and record that in the report's Limits row.
 
 1. Invoke `skill-doctor` once to diagnose the existing project skills.
    Reuse matching artifacts when doctor supplied this run's initial seed.
@@ -212,7 +212,7 @@ Pass each skill this run wrote or updated with `--authored`, so its uncommitted 
 
 ### Phase 6: Review, verify, and deliver
 
-1. Run the three independent reviews in [references/authoring-and-gates.md](references/authoring-and-gates.md#review). Self-authored approval is not review evidence.
+1. Run the three independent reviews in [references/review-and-report.md](references/review-and-report.md#review). Self-authored approval is not review evidence.
 2. Send blocking and important fixes back through Phase 4 and Phase 5.
 3. Prove provenance holds, then prove the boundary held, with the same snapshot path:
 
@@ -225,7 +225,7 @@ Pass each skill this run wrote or updated with `--authored`, so its uncommitted 
 
    Add `--update <skill>` for each authorized improvement and `--also-allow <path>` for each path the user authorized in Phase 1. A file grant covers that exact path; end a directory grant with `/`.
    For ADR backfill, add `--also-create <repo-relative file>` for each draft actually created. Use the original snapshot and keep drafts untracked until verify exits 0. See [ADR backfill](references/adr-backfill.md#verify-the-boundary) for the command and draft delivery checks.
-4. Draft the [report](references/authoring-and-gates.md#bootstrap-report). Check each item of the [verification checklist](references/authoring-and-gates.md#verification-checklist) against the run and the draft. Route each failed item as that section says. Never deliver a run with a failed item as accepted. If you cannot read the checklist, record verification `NOT RUN` and `not accepted` in the Limits row.
+4. Draft the [report](references/review-and-report.md#bootstrap-report). Check each item of the [verification checklist](references/review-and-report.md#verification-checklist) against the run and the draft. Route each failed item as that section says. Never deliver a run with a failed item as accepted. If you cannot read the checklist, record verification `NOT RUN` and `not accepted` in the Limits row.
 5. Deliver the report.
 
 ## Reply-friction audit
@@ -250,16 +250,16 @@ Standard-library CLIs print JSON. `bootstrap_adr.py draft` creates a new ADR in 
 
 ## Limits
 
-Read [skill limits](references/authoring-and-gates.md#skill-limits) before you claim a capability gain or trust a single-run flip. `--require-scripts` stays a blocking gate.
+Read [skill limits](references/review-and-report.md#skill-limits) before you claim a capability gain or trust a single-run flip. `--require-scripts` stays a blocking gate.
 
 ## Anti-Patterns
 
-Phase 2 loads the [anti-patterns](references/authoring-and-gates.md#anti-patterns) table.
+Phase 2 loads the [anti-patterns](references/review-and-report.md#anti-patterns) table.
 
 ## Extension Points
 
-Read [extension points](references/authoring-and-gates.md#extension-points) before you change this skill.
+Read [extension points](references/review-and-report.md#extension-points) before you change this skill.
 
 ## Verification
 
-- [ ] Every item of the [verification checklist](references/authoring-and-gates.md#verification-checklist) passed or was routed (Phase 6 step 4).
+- [ ] Every item of the [verification checklist](references/review-and-report.md#verification-checklist) passed or was routed (Phase 6 step 4).

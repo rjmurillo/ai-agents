@@ -42,6 +42,7 @@ BUNDLED = (
     "references/discovery.md",
     "references/hosted-platforms.md",
     "references/authoring-and-gates.md",
+    "references/review-and-report.md",
     "references/scripts.md",
 )
 SCRIPT_DIR = "skills/skill-bootstrap/scripts"
@@ -96,7 +97,7 @@ def test_reference_links_resolve(root: str) -> None:
 
 
 ANCHOR_LINK_RE = re.compile(r"\]\((references/[^)#\s]+)#([^)\s]+)\)")
-GATES_REFERENCE = "references/authoring-and-gates.md"
+GATES_REFERENCE = "references/review-and-report.md"
 
 
 @pytest.mark.parametrize("root", SHIPPED_ROOTS)
