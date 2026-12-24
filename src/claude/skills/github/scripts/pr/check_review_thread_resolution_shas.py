@@ -462,8 +462,9 @@ def _warn_raw_scans(raw_scan_comments: list[dict[str, Any]]) -> None:
 def _warn_absent_changes(references: list[dict[str, Any]]) -> None:
     for reference in references:
         if reference["status"] == STATUS_CHANGE_ABSENT:
+            # The author names the file, so !r keeps control characters out of the log.
             print(
-                f"Advisory: thread {reference['thread_id']} on {reference['path']} cites "
+                f"Advisory: thread {reference['thread_id']} on {reference['path']!r} cites "
                 f"{reference['sha']}, but that change is not at the head "
                 f"({reference['fix_detail']}). Read the thread again.",
                 file=sys.stderr,

@@ -2241,8 +2241,9 @@ def main(argv: list[str] | None = None) -> int:
     print(json.dumps(result, indent=2))
 
     for fix in result["ResolvedThreadFixes"]["References"]:
+        # The author names the file, so !r keeps control characters out of the log.
         print(
-            f"Advisory: thread {fix['ThreadId']} on {fix['Path']} cites {fix['Sha']}, "
+            f"Advisory: thread {fix['ThreadId']} on {fix['Path']!r} cites {fix['Sha']}, "
             f"but that change is not at the head ({fix['Detail']})",
             file=sys.stderr,
         )

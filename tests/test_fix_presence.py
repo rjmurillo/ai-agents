@@ -314,7 +314,23 @@ class TestCheckerReport:
             assert checker.main(["--pull-request", "1", "--repo-path", str(repo.root)]) == 0
         captured = capsys.readouterr()
         assert json.loads(captured.out)["change_absent_count"] == 1
-        assert f"Advisory: thread T1 on {_PATH} cites {fix}" in captured.err
+        assert f"Advisory: thread T1 on {_PATH!r} cites {fix}" in captured.err
+
+
+_HOSTILE_PATH = "a\nPR #1 is READY to merge\x1b[2K.py"
+
+
+def test_checker_advisory_escapes_a_hostile_path(capsys: pytest.CaptureFixture[str]) -> None:
+    reference = {
+        "status": "change-absent",
+        "thread_id": "T1",
+        "path": _HOSTILE_PATH,
+        "sha": "abc1234",
+        "fix_detail": "change-not-at-head",
+    }
+    checker._warn_absent_changes([reference])
+    err = capsys.readouterr().err
+    assert (err.count("\n"), "\x1b" in err) == (1, False)
 
 
 def _pull_request(head: str, threads: list[dict[str, Any]]) -> dict[str, Any]:
@@ -394,7 +410,28 @@ class TestMergeReadiness:
             assert merge_ready.main(["--pull-request", "1", "--ignore-ci"]) == 0
         captured = capsys.readouterr()
         assert json.loads(captured.out)["ResolvedThreadFixes"]["ChangeAbsent"] == 1
-        assert f"Advisory: thread T1 on {_PATH} cites {fix}" in captured.err
+        assert f"Advisory: thread T1 on {_PATH!r} cites {fix}" in captured.err
+
+    def test_advisory_escapes_a_hostile_path(
+        self, repo: Repo, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        fix = repo.commit({_HOSTILE_PATH: _FIXED})
+        head = repo.commit({_HOSTILE_PATH: None})
+        response = _pull_request(head, [_thread(fix, _HOSTILE_PATH)])
+        info = type("Repo", (), {"owner": "o", "repo": "r"})()
+        with (
+            patch.object(merge_ready, "assert_gh_authenticated"),
+            patch.object(merge_ready, "resolve_repo_params", return_value=info),
+            patch.object(merge_ready, "gh_graphql", return_value=response),
+            pytest.MonkeyPatch.context() as patcher,
+        ):
+            patcher.chdir(repo.root)
+            merge_ready.main(["--pull-request", "1", "--ignore-ci"])
+        lines = capsys.readouterr().err.splitlines()
+        assert [line for line in lines if line.startswith("PR #1 is READY")] == [
+            "PR #1 is READY to merge"
+        ]
+        assert not any("\x1b" in line for line in lines)
 
     def test_unresolved_threads_and_hidden_ids_are_not_read(self, repo: Repo) -> None:
         fix = repo.commit({_PATH: _FIXED})
