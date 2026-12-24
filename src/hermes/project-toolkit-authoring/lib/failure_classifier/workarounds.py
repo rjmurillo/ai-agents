@@ -53,7 +53,7 @@ SAMPLE_MAX_LINES = 3
 FIX_MAX_CALLS = 3
 
 # Same-family calls examined after a failure, and the most events scanned.
-LOOKAHEAD = 10
+LOOKAHEAD = 5
 SCAN_MAX_EVENTS = 50
 
 # A later success counts as the same job when it shares this many command

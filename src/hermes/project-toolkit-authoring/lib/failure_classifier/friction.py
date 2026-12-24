@@ -20,6 +20,7 @@ from .classifier import (
     friction_score,
 )
 from .transcript import events_from_records, stop_feedback_count
+from .workarounds import workaround_candidates
 
 THRESHOLD_ENV = "AI_AGENTS_RETRO_NUDGE_THRESHOLD"
 OFF_VALUES = frozenset({"0", "off"})
@@ -176,3 +177,20 @@ def build_friction_message(friction: Friction, prefix: str) -> str:
         f"error streak of {friction.streak}. "
         "You can run /retrospective to review what went wrong."
     )
+
+
+def candidate_note(records: Iterable[ConversationRecord]) -> str:
+    """One sentence with the workaround candidate count, or empty when it is 0.
+
+    The count rides on a friction message that already fires. It is not part of
+    the score, the tier, or the marker. A finder error drops the count and
+    keeps the message. Integers only (AC-07).
+
+    Returns:
+        The sentence with a leading space, or an empty string.
+    """
+    try:
+        found = len(workaround_candidates(events_from_records(records)))
+    except Exception:  # fail-open: a broken finder must not cost the nudge
+        return ""
+    return f" Workaround candidates, not confirmed: {found}." if found else ""

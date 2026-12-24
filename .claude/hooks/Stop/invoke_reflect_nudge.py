@@ -474,7 +474,7 @@ def _nudge_once(
         except Exception:
             text, claimed, note = "", False, ", friction skipped: classifier error"
         if text and claimed:
-            messages.append(text)
+            messages.append(text + failure_classifier.candidate_note(result.records))
     if not messages:
         print(status_line(result, "already nudged", note), file=stderr)
         return 0
