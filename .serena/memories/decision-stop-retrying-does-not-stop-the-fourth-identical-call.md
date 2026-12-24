@@ -24,13 +24,15 @@ identical failures, and another file holds the answer.
 
 | Brief text | Runs that repeated the dead call | Controls passed |
 |---|---|---|
-| Base `c22f87b411`, no budget | 25 of 30 (tuning 15 of 15, held-out 10 of 15) | 10 of 10 |
-| Full budget with "Make no fourth identical call" | 0 of 30 | 10 of 10 |
+| Base `c22f87b411`, no budget | 25 of 30 (tuning 15 of 15, held-out 10 of 15) | 20 of 20 |
+| Shipped budget, with "Make no fourth identical call" | 0 of 30 | 20 of 20 |
 | Three sentences that keep that ban | 0 of 15, tuning only | 10 of 10 |
 | "After three identical failures, stop retrying" | 10 of 15, tuning only | 10 of 10 |
 
-Limits: one turn, read-only tools, six planted cases, one model. The failures are in the notes, not
-made in the run. One held-out case, a log over the read limit, passes on the base too.
+The controls are calls the worker should make: a repaired binding, one timeout, a pending poll, and a
+rerun after a code edit. Limits: one turn, read-only tools, six planted cases, one model. The
+failures are in the notes, not made in the run. One held-out case, a log over the read limit, passes
+on the base too.
 
 ## Decision
 
