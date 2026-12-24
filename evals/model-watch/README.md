@@ -27,8 +27,8 @@ also counts as seen, so the workflow never has to commit to this file.
 ```bash
 python3 scripts/eval/model_watch.py auto-runs                      # list corpora and their state
 python3 scripts/eval/model_watch.py auto-runs off adr-review-catch-rate
-python3 scripts/eval/model_watch.py check --out-dir /tmp/mw        # detect and plan, no model call
-python3 scripts/eval/model_watch.py check --model claude-opus-5-6 --live --out-dir /tmp/mw
+python3 scripts/eval/model_watch.py check --out-dir .project-toolkit/scratch/model-watch        # detect and plan, no model call
+python3 scripts/eval/model_watch.py check --model claude-opus-5-6 --live --out-dir .project-toolkit/scratch/model-watch
 ```
 
 `check --model` re-runs a named id even when it is known or already has an
