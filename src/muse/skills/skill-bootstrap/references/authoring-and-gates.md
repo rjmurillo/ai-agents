@@ -19,6 +19,7 @@ Load this reference in Phases 3 to 6, or when you extend this skill.
 - [Anti-patterns](#anti-patterns)
 - [Extension points](#extension-points)
 - [Verification checklist](#verification-checklist)
+- [Process flow](#process-flow)
 
 ## Plan file
 
@@ -211,7 +212,7 @@ frozen cases. Build it in every run.
    - in `knowledge` mode, one per covered lens (`source: lens:<name>`).
 2. **Grade deterministically.** Use `contains_all`, `regex`, or
    `json_set_f1` with gold you derived from the repository before authoring.
-   A case with no deterministic gold is not a case; record it under Limits.
+   A case with no deterministic gold is not a case; record it in the report's Limits row.
    When you have a realistic prompt but have not seen an answer yet, keep it
    as a draft: `expected_output` in prose, no `grader`. `bootstrap_eval.py
    check --cases FILE` validates drafts and lists the ones still waiting;
@@ -234,7 +235,7 @@ frozen cases. Build it in every run.
    | `no_gap` | Baseline already passes | The knowledge is not missing. In `knowledge` mode, a skill whose cases are all `no_gap` fails the gate, enforced by `score --mode knowledge` (exit 1, cases listed in `failing_cases`): drop the skill |
    | `flat` | Equal pass rates, below 1.0 | The skill does not transfer. Fix the skill or the case. `score` exits 1 when every case of a skill is `flat`, names the skill under `flat_skills`, and lists its cases in `failing_cases`. One `flat` case among other statuses does not fail |
    | `regression` | The skill lowers the pass rate | Blocking finding |
-   | `incomplete` | A condition has no runs, or a run is ungraded (regex timeout) | Run it, or report it under Limits |
+   | `incomplete` | A condition has no runs, or a run is ungraded (regex timeout) | Run it, or report it in the report's Limits row |
 
    Each case row also carries `signals`:
 
@@ -403,3 +404,17 @@ Add a discovery lens in `references/discovery.md`, the plan-file lens table in `
 - [ ] Independent factual, doctrine, and usability reviews ran on the final text.
 - [ ] `bootstrap_drift.py check --require` and `bootstrap_boundary.py verify` exited 0. The verify examined count is above zero unless the run wrote only proposals.
 - [ ] The report separates authored, evaluated, and installed states, and lists unmeasured results.
+
+## Process flow
+
+```mermaid
+flowchart TD
+    A[1. Scope, mode, outcomes, boundary snapshot] --> B[2. Diagnose existing skills, mine, discover]
+    B --> C[3. Select skills and sort each item by tool form]
+    C --> D[4. skillforge authors scripts and prose, claims check]
+    D --> E[5. context-optimizer, capability eval, then skillopt]
+    E --> I[6. Independent review]
+    I --> K{Blocking or important findings?}
+    K -->|Yes| D
+    K -->|No| J[Verify boundary and deliver]
+```

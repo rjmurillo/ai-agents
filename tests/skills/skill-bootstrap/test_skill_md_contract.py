@@ -93,6 +93,39 @@ def test_reference_links_resolve(root: str) -> None:
         assert (_skill_dir(root) / link).is_file(), f"{root}: {link}"
 
 
+ANCHOR_LINK_RE = re.compile(r"\]\((references/[^)#\s]+)#([^)\s]+)\)")
+HEADING_RE = re.compile(r"^#{1,6} (.+)$", re.MULTILINE)
+
+
+def _heading_anchors(text: str) -> set[str]:
+    """Return the link anchor of each Markdown heading in ``text``."""
+    return {
+        re.sub(r"[^a-z0-9 _-]", "", heading.strip().lower()).replace(" ", "-")
+        for heading in HEADING_RE.findall(text)
+    }
+
+
+@pytest.mark.parametrize("root", SHIPPED_ROOTS)
+def test_reference_link_anchors_resolve(root: str) -> None:
+    links = ANCHOR_LINK_RE.findall(_skill_md(root))
+    assert links, "SKILL.md links no reference section"
+    for link, anchor in links:
+        anchors = _heading_anchors((_skill_dir(root) / link).read_text(encoding="utf-8"))
+        assert anchor in anchors, f"{root}: {link}#{anchor}"
+
+
+def test_delivery_requires_the_verification_checklist() -> None:
+    delivery = _skill_md().split("### Phase 6:", 1)[1].split("\n## ", 1)[0]
+    link = "references/authoring-and-gates.md#verification-checklist"
+    assert delivery.index(link) < delivery.index("Deliver the report")
+    assert "`NOT RUN`" in delivery
+    reference = (_skill_dir(".claude") / "references/authoring-and-gates.md").read_text(
+        encoding="utf-8"
+    )
+    checklist = reference.split("## Verification checklist", 1)[1].split("\n## ", 1)[0]
+    assert checklist.count("- [ ]") == 11
+
+
 def locator_calls(text: str) -> set[tuple[str, str]]:
     """Return ``(script name, first argument)`` for every ADR-121 locator in ``text``."""
     calls: set[tuple[str, str]] = set()

@@ -91,18 +91,6 @@ Record each missing one as `UNAVAILABLE` in the report.
 
 ## Process
 
-```mermaid
-flowchart TD
-    A[1. Scope, mode, outcomes, boundary snapshot] --> B[2. Diagnose existing skills, mine, discover]
-    B --> C[3. Select skills and sort each item by tool form]
-    C --> D[4. skillforge authors scripts and prose, claims check]
-    D --> E[5. context-optimizer, capability eval, then skillopt]
-    E --> I[6. Independent review]
-    I --> K{Blocking or important findings?}
-    K -->|Yes| D
-    K -->|No| J[Verify boundary and deliver]
-```
-
 In the commands below, `<output-root>` is `.claude/skills` or `.github/skills`. Pass `--name` once per skill. Add an optional flag inside a command, before its `; fi`; words after the closing `)` run as a separate command. On Windows
 PowerShell, see [references/scripts.md](references/scripts.md#windows-powershell).
 
@@ -233,7 +221,8 @@ Pass each skill this run wrote or updated with `--authored`, so its uncommitted 
 
    Add `--update <skill>` for each authorized improvement and `--also-allow <path>` for each path the user authorized in Phase 1. A file grant covers that exact path; end a directory grant with `/`.
    For ADR backfill, add `--also-create <repo-relative file>` for each draft actually created. Use the original snapshot and keep drafts untracked until verify exits 0. See [ADR backfill](references/adr-backfill.md#verify-the-boundary) for the command and draft delivery checks.
-4. Deliver the report defined in [references/authoring-and-gates.md](references/authoring-and-gates.md#bootstrap-report).
+4. Complete each item of the [verification checklist](references/authoring-and-gates.md#verification-checklist). If you cannot read it, report verification `NOT RUN`.
+5. Deliver the report defined in [references/authoring-and-gates.md](references/authoring-and-gates.md#bootstrap-report).
 
 ## Reply-friction audit
 
@@ -257,16 +246,16 @@ Standard-library CLIs print JSON. `bootstrap_adr.py draft` creates a new ADR in 
 
 ## Limits
 
-Read [skill limits](references/authoring-and-gates.md#skill-limits) before you claim a capability gain, loosen `--require-scripts`, or trust a single-run flip.
+Read [skill limits](references/authoring-and-gates.md#skill-limits) before you claim a capability gain or trust a single-run flip. `--require-scripts` stays a blocking gate. The phase diagram is in [process flow](references/authoring-and-gates.md#process-flow).
 
 ## Anti-Patterns
 
-Read [anti-patterns](references/authoring-and-gates.md#anti-patterns) before you select skills in Phase 3, author in Phase 4, and write the report.
+Read [anti-patterns](references/authoring-and-gates.md#anti-patterns) before Phase 2.
 
 ## Extension Points
 
-Read [extension points](references/authoring-and-gates.md#extension-points) before you add a lens, a hosting provider, a grader kind, a check kind, or a report field.
+Read [extension points](references/authoring-and-gates.md#extension-points) before you change this skill.
 
 ## Verification
 
-Before you deliver, complete each item of the [verification checklist](references/authoring-and-gates.md#verification-checklist).
+- [ ] Every item of the [verification checklist](references/authoring-and-gates.md#verification-checklist) is complete (Phase 6 step 4).
