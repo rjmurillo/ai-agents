@@ -14,6 +14,7 @@ arguments, 3 the .NET SDK, reference pack, or Git was unavailable.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -59,7 +60,7 @@ PAYOFF_IMPORTS = (
     "System.Threading",
     "System.Threading.Tasks",
 )
-OBJECT_ID = re.compile(r"^[0-9a-f]{40}$")
+OBJECT_ID = re.compile(r"[0-9a-f]{40}")
 
 Findings = dict[str, set[str]]
 Judge = Callable[[dict[str, str]], Findings]
@@ -75,7 +76,7 @@ class ToolError(Exception):
 
 def read_blob(object_id: str) -> str:
     """Return one Git blob as text."""
-    if not OBJECT_ID.match(object_id):
+    if not OBJECT_ID.fullmatch(object_id):
         raise CorpusError(f"not a Git object ID: {object_id!r}")
     try:
         done = subprocess.run(
@@ -123,6 +124,18 @@ def fence_key(doc: str, fence: int) -> str:
     return f"{doc}:{fence}"
 
 
+def file_digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def tree_digest(folder: Path) -> str:
+    """Hash the assembly names and contents of a folder in name order."""
+    whole = hashlib.sha256()
+    for path in sorted(folder.glob("*.dll")):
+        whole.update(f"{path.name}:{file_digest(path)}\n".encode())
+    return whole.hexdigest()
+
+
 class ScannerArm:
     """The shipped scanner, run on document text against this repository's symbol index."""
 
@@ -141,9 +154,11 @@ class ScannerArm:
     def scan(self, docs: dict[str, str]) -> list[tuple[dict[str, Any], dict[str, Any]]]:
         """Return each unresolved-symbol finding with its claim, in every language."""
         with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
+            root = Path(folder).resolve()
             for path, text in docs.items():
-                target = root / path
+                target = (root / path).resolve()
+                if not target.is_relative_to(root):
+                    raise CorpusError(f"document path leaves the scan folder: {path!r}")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(text, encoding="utf-8")
             assessment = {
@@ -173,6 +188,13 @@ class ProofArm:
         for needed in (self._dotnet, roslyn / "csc.dll", self._references):
             if not needed.exists():
                 raise ToolError(f"missing pinned input: {needed}")
+        self.pins = {
+            "csc.dll": file_digest(roslyn / "csc.dll"),
+            "Microsoft.CodeAnalysis.CSharp.dll": file_digest(
+                roslyn / "Microsoft.CodeAnalysis.CSharp.dll"
+            ),
+            "reference_pack": tree_digest(self._references),
+        }
         self._adapter = build_dir / "BindFences.dll"
         self._build(roslyn, build_dir)
         self.wall_seconds = 0.0
@@ -421,6 +443,7 @@ def evaluate(dotnet_root: Path, trial: Path) -> dict[str, Any]:
             "wall_seconds": round(proof.wall_seconds, 2),
             "peak_rss_kib": proof.peak_rss_kib,
         }
+        report["tool_sha256"] = proof.pins
         report["proof_kinds"] = count_kinds(proof.bind(all_fences(canonical)))
         repaired = proof(canonical)
         report["markers"] = audit_markers(canonical, unmarked, repaired)

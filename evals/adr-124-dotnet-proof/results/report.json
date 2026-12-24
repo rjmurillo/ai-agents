@@ -1361,8 +1361,13 @@
     }
   },
   "proof_cost": {
-    "wall_seconds": 0.89,
-    "peak_rss_kib": 118668
+    "wall_seconds": 0.81,
+    "peak_rss_kib": 116364
+  },
+  "tool_sha256": {
+    "csc.dll": "1c70425ebcac3cff69b46f93b2e46ce8f4367ab57559e9678fe8f54afe925b08",
+    "Microsoft.CodeAnalysis.CSharp.dll": "a64522b3578106b2c426df3b4e80e03523a4b97dda4b05151be24a22ad88f308",
+    "reference_pack": "c0f4a287be5289c2c5822fd0dde6e5461313bdaa2ba13e9c12b0b52f5c7c4f38"
   },
   "proof_kinds": {
     "proven": 683,

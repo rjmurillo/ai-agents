@@ -201,6 +201,21 @@ def test_audit_markers_counts_what_a_removed_marker_would_expose() -> None:
     assert not proof.audit_markers(docs, arm, {"d.md:2": {"Widget"}})["d.md"]["retirable"]
 
 
+@pytest.mark.parametrize("path", ["../escape.md", "/tmp/escape.md"])
+def test_scanner_arm_refuses_a_document_outside_the_scan_folder(path: str) -> None:
+    with pytest.raises(proof.CorpusError, match="leaves the scan folder"):
+        scanner(honor_markers=False)({path: DOC})
+
+
+def test_tree_digest_changes_with_content_and_with_a_name(tmp_path: Path) -> None:
+    (tmp_path / "a.dll").write_bytes(b"1")
+    first = proof.tree_digest(tmp_path)
+    (tmp_path / "a.dll").write_bytes(b"2")
+    second = proof.tree_digest(tmp_path)
+    (tmp_path / "a.dll").rename(tmp_path / "b.dll")
+    assert len({first, second, proof.tree_digest(tmp_path)}) == 3
+
+
 def fake_sdk(root: Path) -> Path:
     roslyn = root / "sdk" / proof.SDK_VERSION / "Roslyn" / "bincore"
     pack = root / "packs" / "Microsoft.NETCore.App.Ref" / proof.PACK_VERSION / "ref" / "net10.0"
@@ -263,6 +278,8 @@ def test_run_reports_a_failed_tool() -> None:
 def test_read_blob_refuses_anything_but_an_object_id() -> None:
     with pytest.raises(proof.CorpusError):
         proof.read_blob("--batch")
+    with pytest.raises(proof.CorpusError):
+        proof.read_blob("0" * 40 + "\n")
     with pytest.raises(proof.ToolError):
         proof.read_blob("0" * 40)
 

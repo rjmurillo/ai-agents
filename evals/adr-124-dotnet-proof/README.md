@@ -12,7 +12,8 @@ adapter existed. Results are in `results/`.
 `corpus.json` freezes C# examples at commit
 `9ab622853bc4ab1b810783ca21b9c23d2c81ef5d` (2026-12-24): 27 canonical documents
 with 65 fences. It lists 79 generated copies with 145 fences separately.
-Each row carries a Git blob ID. The harness reads blobs, not the working tree.
+Each row carries a Git blob ID. The harness reads documents from blobs. The
+scanner arms take their repository symbol index from the checkout.
 
 ## Cases
 
@@ -90,13 +91,13 @@ decision rule says not to ship a release bundle. The full report is
 | Findings, canonical documents | 0 | 382 | 76 |
 | Findings, generated copies | 0 | 515 | 105 |
 
-One proof run over the canonical corpus took 0.89 seconds and 118,668 KiB peak
+One proof run over the canonical corpus took 0.81 seconds and 116,364 KiB peak
 RSS on a 48-core Linux host. Building the adapter is not in that figure. The scanner took 9.3 seconds and
 297,488 KiB on the same 27 documents, 8.7 seconds of it to index the repository.
 
 ### Payoff (T7)
 
-No invented .NET name appeared in either document set.
+The proof found no invented .NET name in either document set.
 
 | Document set | Fences | Package names left | Example names left | Invented .NET names |
 | --- | ---: | ---: | ---: | ---: |
@@ -104,8 +105,15 @@ No invented .NET name appeared in either document set.
 | Before the repairs, `d41431afe6` (2026-11-25) | 65 | 24 | 46 | 0 |
 
 `labels.json` records the cause of each leftover name. The agent that ran the
-trial wrote the labels, not a second person. The older set also has 111 names
-behind a receiver that did not bind, out of 570. Those names are unjudged.
+trial wrote the labels, not a second person. Names behind a receiver that did not
+bind stay unjudged: 122 of 1,618 in the current corpus and 111 of 570 in the older
+set.
+
+A reviewer found two invented names among the unjudged older ones: `LogInfo` on a
+Microsoft.Extensions logger and `Assert.DoesNotThrow` in xUnit. Neither is in the
+XML documentation of Microsoft.Extensions.Logging 10.0.9 or xUnit 2.9.3. The
+November repairs removed both. Both belong to package SDKs, which ADR-124 left out
+of its bundle, so the proposed bundle would have caught neither.
 
 ### Markers
 
@@ -133,6 +141,10 @@ same batch as iteration 4: one finding per unproven `using`. It scored 30 of 43.
 
 ## Limits
 
+- The dev and held-out pairs share documents, and canonical findings steered the
+  iterations. Held-out preservation (T2) is therefore weak evidence.
+- The table scores each half of a pair alone. Both halves are right in 36 of 36
+  pairs for `proof` and in 0 of 36 for `unmarked`.
 - The author wrote the seeded pairs, so they measure detection, not how often
   such errors occur. T7 measures that.
 - 65 fences is a small sample. By the rule of three, zero hits puts the 95% upper
@@ -147,4 +159,5 @@ uv run python scripts/eval/eval_dotnet_declaration_proof.py --output report.json
 
 It needs SDK 10.0.404 and reference pack 10.0.15 under `~/.dotnet`
 (`--dotnet-root` changes that), GNU time, and the corpus commits in local Git
-history. Exit 1 means a target missed, which is the recorded result.
+history. The report records SHA-256 digests of the compiler and the reference
+pack. Exit 1 means a target missed, which is the recorded result.
