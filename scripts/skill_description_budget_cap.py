@@ -1,8 +1,8 @@
 """Per-skill description cap for `skill_description_budget.py`.
 
-A description may hold at most `description_cap.max_chars` chars. Descriptions
-that were over the cap when it landed are grandfathered by fingerprint: an
-over-cap description passes only while its text is unchanged. A new skill, or an
+A description may hold at most `description_cap.max_chars` chars. An
+over-cap description that the owner approved is grandfathered by fingerprint: it
+passes only while its text is unchanged. A new skill, or an
 edit to a grandfathered description, must land within the cap. Each root also
 has a ceiling on its count of over-cap descriptions. Only the owner approves a new
 grandfather entry; `--tighten` removes spent entries and lowers the ceilings.

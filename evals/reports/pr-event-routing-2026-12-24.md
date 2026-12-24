@@ -16,16 +16,16 @@ New text, 216 characters:
 
 > PR work: failed checks or new comments, address review comments (/pr-review 1234), is a reviewer or bot claim true (dead code, race)?, babysit or triage PRs to merge, take over, modernize, maintainer PR/issue verdict
 
-The cap is 200 characters. The owner approved an exception for `pr` on 2026-12-24, because no tested text inside the cap passed every limit:
+The cap is 200 characters. The owner approved an exception for `pr` on 2026-12-24, because no tested text inside the cap passed the limits. The new text passes them with the deviation below:
 
 | Text | Tune events (sonnet, of 24) | Why it failed |
 |---|---:|---|
 | Old text | 10, 9 | |
 | A: drops "address" and "(dead code, race)" | 19 | Loses dead-code and race queries on both models |
-| E1, 199 characters: shortens the claim and babysit words | 15 | 2.0 under the old text on claim queries (limit 1) and 2 steady neighbor losses (limit 1), both on sonnet |
+| E1, 199 characters: shortens the claim and babysit words | 15 | On sonnet: 2.0 under the old text on claim queries (limit 1), 1.5 under on neighbor queries (limit 1), and 2 steady neighbor losses (limit 1) |
 | E2: shortens the babysit and maintainer words | 17 | 1.5 under on sonnet and 2 under on opus |
 | F: drops `(/pr-review 1234)` | 16 | That command goes from 4 of 4 to 0 of 4 on both models |
-| New text | 19 | Passes |
+| New text | 19 | Passes, with the deviation below |
 
 E1 is close. On the held-out events it scores 31 of 40 on both models, against 32 for the new text. The choice rests on the claim and neighbor queries on sonnet, where the new text scores 1.0 higher on each mean (16.5 against 15.5, and 28.5 against 27.5).
 
