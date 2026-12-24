@@ -13,10 +13,10 @@ and diffs the headline metrics against the saved baseline.
 | `catalog_url` | Public model catalog to read (https only). Third-party data: ids must match `model_pattern` and a plain-id pattern before they reach an argv. |
 | `providers[]` | Pinned providers. `catalog_key` is the catalog's key; `model_pattern` is the id family to watch. The pattern skips dated snapshot ids. |
 | `known_models` | Ids already seen. The seed is every id in the family that the catalog listed with a release date before 2026-12-21, read 2026-12-23. |
-| `corpora[]` | Enrolled corpora. `runner` is a script under `scripts/eval/` that takes `--model`, `--dry-run`, and `--output`. `baseline` is the saved result. `metrics` maps a name to a dotted JSON path. Every path must resolve to a number in the baseline, or the corpus row is FAILED. After a live re-run every path must also resolve in the new result, or the row is FAILED with `metric <path> missing in the new result` and the diff still shown. |
+| `corpora[]` | Enrolled corpora. `runner` is a script under `scripts/eval/` that takes `--model`, `--dry-run`, and `--output`. `baseline` is the saved result. `metrics` maps a name to a dotted JSON path. Every path must resolve to a number in the baseline, or the corpus row is FAILED. After a live re-run every path must also resolve in the new result. If one does not, the row is FAILED with `metric <path> missing in the new result`. The diff is still shown. |
 | `corpora[].prepare_fetch` | Pull request heads the corpus reads that a full-history clone lacks. The workflow fetches them before the dry run. |
 | `corpora[].auto_run` | `false` opts the corpus out of automatic re-runs. |
-| `corpora[].error_paths` | Optional. Dotted JSON paths to error counts in the runner's result. After a live re-run the values that resolve are summed; a sum above 0 makes the row FAILED with `<n> errored calls in the new result` (the diff is kept), and if none of the paths resolve the row is FAILED too. The code-review and ADR runners exit 0 unless every call errored, and they drop errored calls from the rates, so a partial failure would otherwise read as a result. Code review lists `aggregate.errors`. ADR lists `table.assisted.<role>.errors` for each of the six roles, the cells its assisted-arm headline metrics are built from. A `--smoke` run covers one role, so the other cells do not resolve and count as 0. The third-party runner exits 3 on any failed call, so it has none. Same path syntax as `metrics`. |
+| `corpora[].error_paths` | Optional. Dotted JSON paths to error counts in the runner's result. After a live re-run the values that resolve are summed. A sum above 0 makes the row FAILED with `<n> errored calls in the new result`, and the diff is kept. If none of the paths resolve, the row is FAILED too. The code-review and ADR runners exit 0 unless every call errored. They drop errored calls from the rates, so a partial failure would otherwise read as a result. Code review lists `aggregate.errors`. ADR lists `table.unassisted.<role>.errors` and `table.assisted.<role>.errors` for each of the six roles, which are the cells its headline metrics are built from. A `--smoke` run covers one role in the assisted arm. The other cells do not resolve and count as 0. The third-party runner exits 3 on any failed call, so it has none. Same path syntax as `metrics`. |
 | `corpora[].smoke_args` | A one-entry subset for `--live --smoke`. A smoke row proves the run and diff path, not the score. |
 
 A model with a watch issue (label `model-release-benchmark`, open or closed)
@@ -42,25 +42,35 @@ A live run files its watch issue as a claim before it spends. Right before a
 model's first live corpus run, the issue list is read again. If a watch issue
 appeared, the row is DEFERRED with the reason "another run filed this model"
 and no live call is made. GitHub has no create-if-absent call, so the claim
-narrows the overlap window to about one `gh` round trip. It does not close it:
-two runs that list within the same round trip can both claim. Otherwise the
-run files the issue (same title and label, so every run sees it as handled)
-with a body that says the live re-run started at a UTC time and is in progress,
-keeps the URL `gh issue create` prints, and runs. The claim body already names
-the `check --model <id> --live` re-run command, so a killed job leaves an
-actionable issue. When the model's corpora
-finish, `gh issue edit <url> --body-file` replaces the body with the final
-report. If the claim cannot be created, the run raises and nothing was spent. If an
-exception stops the run after a claim, the run edits each open claim to a stop
-notice (the redacted error and the re-run command) before it re-raises; a
-failed notice edit is added to the report error and never replaces it.
-If the final edit fails after paid work, the run does not stop: the model stays
-handled because the claim exists, its entry gets `issue: "claimed"` and an
-`issue_error` (shown in report.md), and the claim gets a notice that the run
-finished and must not be re-run (the result is in the job summary and the
-artifact), and the job exits 3 at the end. A claim
-whose run died stays "in progress" and blocks a retry until someone edits or
-closes it.
+narrows the overlap window to about one `gh` round trip. It does not close it.
+Two runs that list within the same round trip can both claim.
+
+Otherwise the run files the issue and keeps the URL that `gh issue create`
+prints. The issue has the same title and label as the final one, so every run
+sees it as handled. Its body says the live re-run started at a UTC time and is
+in progress. The body also names the `check --model <id> --live` re-run
+command, so a killed job leaves an actionable issue.
+
+When the model's corpora finish, `gh issue edit <url> --body-file` replaces the
+body with the final report. If the claim cannot be created, the run raises and
+nothing was spent. If an exception stops the run after a claim, the run edits
+each open claim to a stop notice before it re-raises. The notice holds the
+redacted error and the re-run command. A failed notice edit is added to the
+report error and never replaces it.
+
+If the final edit fails after paid work, the run does not stop. The model stays
+handled because the claim exists. Its entry gets `issue: "claimed"` and an
+`issue_error`, shown in report.md. The claim gets a notice that the run
+finished and must not be re-run, because the result is in the job summary and
+the artifact. The job exits 3 at the end.
+
+A claim whose run died stays "in progress". Closing or editing it does not let
+a later run retry the model, because handled state counts open and closed
+watch issues. To retry, run `check --model <id> --live`. That run works while
+the claim issue exists. It does not edit the old issue, so the old "in
+progress" or stop notice can stay. Its result goes to the forced run's stdout,
+job summary, and artifact. To tell a stale notice from a live run, open the
+`Workflow run:` link in the issue and check whether that run has ended.
 
 A non-live run files its issue after the rows, with no claim, because it
 spends nothing. A `--smoke` run files nothing. The report's `issue` field per
@@ -69,30 +79,33 @@ created, final edit failed), `existing` (another run or a prior issue), or
 `none`.
 
 One automatic paid attempt per model. A model with a claim keeps its issue
-even when a row FAILED, so the next daily run does not pay for it again. The job
-still exits 1, and the issue body opens with "One or more corpora FAILED. Fix
+even when a row FAILED, so the next daily run does not pay for it again. The
+job still exits 1. The issue body opens with "One or more corpora FAILED. Fix
 the cause, then re-run with `python3 scripts/eval/model_watch.py check --model
 <id> --live`." A FAILED row before any live work (fetch, dry run, baseline)
 files nothing, so the next run retries it for free. A model with a DEFERRED row
-from the cap, the race, the time check, or the missing credential is not filed.
+from the cap, the race, the time check, or the missing credential is not
+filed.
 
 Detected models are evaluated oldest release first (unknown dates last). With
 live re-runs on, a model takes the single live slot only when it reaches a live
-corpus run, that is, after its free steps pass and its claim is filed. A model
-whose free steps fail reports FAILED, is not filed, retries next run, and
-leaves the slot to the next target. Once the slot is used, the remaining
-detected models report DEFERRED with "live cap of 1 model per run; the next run
-picks it up", which does not turn the exit code red. The plan cap is a plain
-count of models evaluated, live or not, because it bounds dry-run time: at most
-5 per run, the rest DEFERRED with "plan cap of 5 models per run; the next run
-picks it up". Five models that keep failing their free steps would hold the
-whole plan cap on every run, and the job is red while they do. `check --model`
-ids are not capped.
+corpus run. That means its free steps passed and its claim is filed. A model
+whose free steps fail reports FAILED and is not filed. It retries next run and
+leaves the slot to the next target.
 
-Time budget, two phases. Planning takes at most 180 min: the run evaluates at
-most 5 models, each planned with a dry run per corpus, so 5 x 3 x 10 min plus
-2 x 15 min of fetch (fetches run once per corpus). Live: one live model
-costs at most 330 min: 3 x (90 + 10) min of live and dry runs
+Once the slot is used, the remaining detected models report DEFERRED with
+"live cap of 1 model per run; the next run picks it up". This does not turn the
+exit code red. The plan cap is a plain count of models evaluated, live or not,
+because it bounds dry-run time. At most 5 are evaluated per run. The rest are
+DEFERRED with "plan cap of 5 models per run; the next run picks it up". Five
+models that keep failing their free steps would hold the whole plan cap on
+every run, and the job is red while they do. `check --model` ids are not
+capped.
+
+Time budget, two phases. Planning takes at most 180 min. The run evaluates at
+most 5 models, each planned with a dry run per corpus. That is 5 x 3 x 10 min
+plus 2 x 15 min of fetch, because fetches run once per corpus. Live: one live
+model costs at most 330 min. That is 3 x (90 + 10) min of live and dry runs
 (`LIVE_TIMEOUT_S`, `DRY_RUN_TIMEOUT_S`) plus 2 x 15 min of fetch
 (`FETCH_TIMEOUT_S`, two corpora have `prepare_fetch`). The job timeout is
 360 min (`JOB_BUDGET_S`).
@@ -101,23 +114,26 @@ The two phases share the job, because the live slot goes to the first model
 that reaches a live run, after earlier models have spent their dry runs. So
 the run keeps a monotonic clock that starts when `model_watch.py check`
 starts. The live budget does not count runner start, checkout, setup-python,
-the claim create, the final or stop-notice `gh issue edit`, and the artifact
-upload, so the gate keeps a reserve of 15 min (`JOB_RESERVE_S`). Before a non-forced, non-smoke model takes the slot
-and claims, the gate defers it (DEFERRED, "not enough job time left for a
-live run") when the elapsed time plus the live budget exceeds the job budget
-minus the reserve. A deferred model is not filed and retries on the next run.
-The gate keeps the worst-case sum of timeouts plus the reserve under the job
+the claim create, the final or stop-notice `gh issue edit`, or the artifact
+upload. The gate therefore keeps a reserve of 15 min (`JOB_RESERVE_S`).
+
+Before a non-forced, non-smoke model takes the slot and claims, the gate checks
+the clock. It defers the model (DEFERRED, "not enough job time left for a live
+run") when the elapsed time plus the live budget exceeds the job budget minus
+the reserve. A deferred model is not filed and retries on the next run. The
+gate keeps the worst-case sum of timeouts plus the reserve under the job
 timeout. The live budget counts the first corpus's fetch and dry run again
-although they are already on the clock; that is deliberate extra slack.
+although they are already on the clock. That is deliberate extra slack.
+
 `tests/eval/test_model_watch_budget.py` fails if the workflow timeout stops
-covering either sum, or `JOB_BUDGET_S` or `JOB_RESERVE_S` drift from the
-prose. `tests/eval/test_model_watch_clock.py` pins the threshold, and the
-deferral reasons quoted above must match the code.
+covering either sum, or if `JOB_BUDGET_S` or `JOB_RESERVE_S` drift from the
+prose. `tests/eval/test_model_watch_clock.py` pins the threshold. The deferral
+reasons quoted above must match the code.
 
 A live run with the default Anthropic transport and an empty
 `ANTHROPIC_API_KEY` defers a non-forced, non-smoke model before the claim
-(DEFERRED, "live run needs ANTHROPIC_API_KEY in the environment"), so a missing secret files no
-issue and spends nothing. A forced `--model` re-run and a run on another
+(DEFERRED, "live run needs ANTHROPIC_API_KEY in the environment"). A missing
+secret therefore files no issue and spends nothing. A forced `--model` re-run and a run on another
 transport skip this check.
 
 Each finished corpus row prints one progress line to stderr (model, corpus,
@@ -134,10 +150,10 @@ is kept in `report.json` only; no rendered report shows it, and a catalog
 ## Spend
 
 The workflow runs live only when the repository variable `MODEL_WATCH_LIVE`
-is `true` and the run is on the default branch; the workflow blanks both the
-flag and `ANTHROPIC_API_KEY` on any other ref. The runners pick their transport from `EVAL_PROVIDER` (repository
-variable `MODEL_WATCH_EVAL_PROVIDER`); the default transport needs the secret
-`ANTHROPIC_API_KEY`. The workflow runs a bare `python3` with no packages
+is `true` and the run is on the default branch. The workflow blanks both the
+flag and `ANTHROPIC_API_KEY` on any other ref. The runners pick their transport
+from `EVAL_PROVIDER` (repository variable `MODEL_WATCH_EVAL_PROVIDER`). The
+default transport needs the secret `ANTHROPIC_API_KEY`. The workflow runs a bare `python3` with no packages
 installed, so only the default Anthropic transport (stdlib `urllib`, read from
 `_anthropic_api.py`) works there as shipped. `anthropic-sdk` needs the
 `anthropic` package, the OpenAI-compatible providers need `openai`, and the
@@ -145,7 +161,7 @@ installed, so only the default Anthropic transport (stdlib `urllib`, read from
 before using one of those. Without `MODEL_WATCH_LIVE` each corpus reports NOT RUN.
 With it but with no credential on the default transport, a non-forced,
 non-smoke model is DEFERRED ("live run needs ANTHROPIC_API_KEY in the
-environment"), nothing is filed, and the job stays green. The job prints one
+environment"). Nothing is filed and the job stays green. The job prints one
 `::warning title=model-watch::` annotation so a maintainer sees the missing
 secret on the run page, and each DEFERRED row names it. The preflight reads
 only the environment variable, so a local `check --live` with the key only in
@@ -178,8 +194,8 @@ detection fails before the model loop (catalog, scan, or issue list), the
 report files still get written, with an `error` field and a "Run stopped:" line.
 
 Text that came from a child process (reasons, details) is rendered in a code
-span with backticks changed to `'` and `|` escaped, so it cannot break a table
-or mention a user.
+span. Backticks become `'` and `|` is escaped. The text then cannot break a
+table or mention a user.
 
 `auto-runs on|off` writes the registry through a temp file and `os.replace`, so
 a failed write leaves the registry as it was.
@@ -195,23 +211,24 @@ a failed write leaves the registry as it was.
 - **One live model and five planned models per run.** Bounds spend and job time.
 - **One automatic paid attempt per model.** A live FAILED still files the issue;
   a retry is a human decision (`check --model <id> --live`).
-- **No `concurrency` group.** `.github/AGENTS.md` says "A workflow adding a concurrency group ... sets `cancel-in-progress: true` unless an ADR says otherwise", and
-  that would cancel a paid run mid-way. A group with `cancel-in-progress: false`
-  is not used either: the rule needs an ADR for it, and a new ADR for one leaf
-  workflow is heavier than the residual it removes, which is two overlapping
-  runs claiming the same model within one `gh` round trip.
+- **No `concurrency` group.** `.github/AGENTS.md` says "A workflow adding a
+  concurrency group ... sets `cancel-in-progress: true` unless an ADR says
+  otherwise". That would cancel a paid run mid-way. A group with `cancel-in-progress: false`
+  is not used either. The rule needs an ADR for it. A new ADR for one leaf
+  workflow is heavier than the residual it removes: two overlapping runs
+  claiming the same model within one `gh` round trip.
 - **Live only on the default branch.** A dispatch from another ref cannot spend
   money or read the key.
 - **Issues only on the default branch.** The workflow passes `--file-issues-ref`
   with `refs/heads/<default branch>`. A run on any other ref is report only: it
   files nothing and its report says that issues were not filed and names both
   refs. A plan-only issue from a feature branch would otherwise mark the
-  model handled, and the default branch would never run it live.
+  model handled. The default branch would then never run it live.
 - **Each watch issue gets a milestone.** The repository rule is that an open
   issue has one. The first create reads the open milestones once and picks the
   latest semantic version title, as `.github/scripts/set_item_milestone.py`
   does. If none resolves or the lookup fails, the issue is still created
-  without one, and the report notes it.
+  without one. The report notes it.
 - **Only the default transport in CI.** The runner has no packages or CLIs.
 - **Models seen while live was off** already have an issue, so the daily pass
   skips them. After live is turned on, run `check --model <id> --live` for each.
