@@ -111,14 +111,16 @@ def test_each_model_shows_the_mean_of_its_own_tasks(run, basis, sonnet_cost):
     passed = record().assertions[0]
     half = [passed, replace(passed, passed=False, extracted="OK")]
     persistence.write_record(record())
+    persistence.write_record(record(fixture_id="F003", model_id=HAIKU, outcome="error"))
     persistence.write_record(
         record(fixture_id="F002", tokens_in=3000, tokens_out=300, attempts=4, assertions=half)
     )
-    persistence.write_record(record(fixture_id="F003", model_id=HAIKU, outcome="error"))
 
     run.watch()
 
-    rows = {row[0]: row[1:4] for row in run.rows()}
+    printed = run.rows()
+    expect_equal(len(printed), 2)
+    rows = {row[0]: row[1:4] for row in printed}
     expect_equal(rows[SONNET], ["2", "75.0%", sonnet_cost])
     expect_equal(rows[HAIKU][:2], ["1", "0.0%"])
 
@@ -136,13 +138,15 @@ def test_model_without_a_rate_shows_unknown_cost(run):
 
 
 def test_idle_watch_says_so_once_per_interval(run):
-    polls = 2 * watch_mod.IDLE_NOTICE_POLLS
-    run.watch(*[lambda: None] * polls)
+    persistence = cli_mod.RunPersistence(run.run_dir)
+    interval = watch_mod.IDLE_NOTICE_POLLS
+    idle = [lambda: None] * (interval - 10)
 
-    notices = [line for line in run.capsys.readouterr().err.splitlines() if "no new task" in line]
-    expect_equal(
-        [line.split(" for ")[1].split(",")[0] for line in notices], ["5 minutes", "10 minutes"]
-    )
+    # The task restarts the count, so the first interval passes in silence.
+    run.watch(*idle, lambda: persistence.write_record(record()), *idle, *idle)
+
+    notices = [line for line in run.capsys.readouterr().err.splitlines() if "no change" in line]
+    expect_equal([line.split(" for ")[1].split(",")[0] for line in notices], ["5 minutes"])
 
 
 def test_request_billed_run_shows_attempts_and_no_dollars(run):
@@ -151,7 +155,8 @@ def test_request_billed_run_shows_attempts_and_no_dollars(run):
 
     expect_equal(run.watch(), cli_mod.EXIT_OK)
 
-    out = run.output()
+    out, err = run.capsys.readouterr()
+    expect_equal(err, "")
     expect("2.00 requests" in out, out)
     expect("$" not in out, out)
     expect_equal(out.splitlines()[-1], f"Report: {run.report}")
@@ -169,6 +174,7 @@ def test_failed_run_ends_the_watch_with_its_exit_code(run, category, expected):
 
     captured = run.capsys.readouterr()
     expect("Report:" not in captured.out, captured.out)
+    expect("Waiting" not in captured.out, captured.out)
     expect(f"exited with code {expected}" in captured.err, captured.err)
 
 

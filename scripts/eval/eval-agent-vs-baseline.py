@@ -1273,12 +1273,12 @@ def _format_assertion_grade(result: AssertionResult) -> str:
 
 
 def _emit_line(line: str) -> None:
-    """Print one line of provider-derived text so it cannot steer or crash stdout.
+    """Print one line of untrusted text so it cannot steer or crash stdout.
 
     Control characters (an ANSI escape, a carriage return) are shown as
     escapes instead of reaching the terminal. Characters the stdout encoding
     cannot hold (CP932 on a redirected Windows stream) become backslash
-    escapes instead of raising UnicodeEncodeError mid-pilot.
+    escapes instead of raising UnicodeEncodeError.
     """
     visible = "".join(
         char if char.isprintable() or char == "\t" else char.encode("unicode_escape").decode()

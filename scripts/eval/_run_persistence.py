@@ -257,6 +257,15 @@ def _validate_payload(payload: dict[str, Any], line_context: str) -> None:
         )
 
 
+def _is_supported_schema(version: float | str | list[str] | None) -> bool:
+    # The type checks come first: a list is unhashable, and True equals 1.
+    return (
+        isinstance(version, int)
+        and not isinstance(version, bool)
+        and version in SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS
+    )
+
+
 def _parse_record(line: str) -> RunRecord | None:
     """Parse one JSONL line back to a RunRecord. Returns None on blank lines.
 
@@ -282,12 +291,7 @@ def _parse_record(line: str) -> RunRecord | None:
             f"{type(payload).__name__}, expected object"
         )
     schema_version = payload.pop("schemaVersion", None)
-    # The type checks come first: a list is unhashable, and True equals 1.
-    if (
-        not isinstance(schema_version, int)
-        or isinstance(schema_version, bool)
-        or schema_version not in SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS
-    ):
+    if not _is_supported_schema(schema_version):
         raise SchemaVersionError(
             f"unsupported schemaVersion={schema_version!r} on record "
             f"(supported: {sorted(SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS)})"
@@ -405,9 +409,7 @@ class RunPersistence:
                 # `_seen`/`_completed` get seeded with rows whose shape
                 # the writer would otherwise accept.
                 schema_version = payload.get("schemaVersion")
-                if schema_version not in SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS or isinstance(
-                    schema_version, bool
-                ):
+                if not _is_supported_schema(schema_version):
                     raise SchemaVersionError(
                         f"{self._jsonl_path}: line {line_no} has "
                         f"schemaVersion={schema_version!r} (supported: "

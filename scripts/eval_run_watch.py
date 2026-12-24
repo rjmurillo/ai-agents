@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 STATUS_FILENAME = "watch.json"
+STATUS_SCHEMA_VERSION = 1
 POLL_SECONDS = 1.0
 IDLE_NOTICE_POLLS = 300
 MAX_EXIT_CODE = 255
@@ -112,10 +113,11 @@ def read_status(run_dir: Path, report_path: Path) -> Status:
             # A JSON true would match int() below.
             pass
         case {
+            "schemaVersion": int(version),
             "cost_basis": str() | None as basis,
             "exit_code": int() | None as exit_code,
             "report_written": bool() as report_written,
-        } if (exit_code or 0) in range(MAX_EXIT_CODE + 1):
+        } if version == STATUS_SCHEMA_VERSION and (exit_code or 0) in range(MAX_EXIT_CODE + 1):
             return Status(basis, exit_code, report_written)
     raise UnreadableRunError(path, "not a run status")
 
@@ -166,6 +168,7 @@ class RunStatus:
             return
         run_dir, report_path = self._target
         status = {
+            "schemaVersion": STATUS_SCHEMA_VERSION,
             "cost_basis": self._basis,
             "exit_code": exit_code,
             # A resume can fail and leave the report of an earlier attempt.
@@ -238,7 +241,9 @@ def watch_run(run_dir: Path, report_path: Path, emit: Callable[[str], None]) -> 
         # the records read next are complete when the status says finished.
         status = read_status(run_dir, report_path)
         records = _read_records(run_dir / _run_persistence.RUNS_FILENAME)
-        view = render_models(records, status.basis) or [f"Waiting for a task in {run_dir}"]
+        view = render_models(records, status.basis)
+        if not view and status.exit_code is None:
+            view = [f"Waiting for a task in {run_dir}"]
         idle_polls += 1
         if view != shown:
             for line in view:
@@ -254,5 +259,5 @@ def watch_run(run_dir: Path, report_path: Path, emit: Callable[[str], None]) -> 
             return status.exit_code
         if idle_polls and idle_polls % IDLE_NOTICE_POLLS == 0:
             minutes = round(idle_polls * POLL_SECONDS / 60)
-            print(f"note: no new task for {minutes} minutes, is the run alive?", file=sys.stderr)
+            print(f"note: no change for {minutes} minutes, is the run alive?", file=sys.stderr)
         time.sleep(POLL_SECONDS)

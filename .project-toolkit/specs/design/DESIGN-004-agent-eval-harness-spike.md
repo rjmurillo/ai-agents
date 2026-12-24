@@ -353,6 +353,7 @@ evals/
     runs/
       <RUN_ID>/       # e.g. 20260503T140000Z-<uuid4>
         runs.jsonl    # one RunRecord JSON per line, schemaVersion: 1 on each
+        watch.json    # billing unit and exit code for --watch, schemaVersion: 1
     reports/
       <RUN_ID>/
         report.json   # Report, schemaVersion: 1

@@ -127,9 +127,9 @@ prints one row per model:
 
 When the run ends, the watcher prints the `REPORT.md` path if this run wrote
 one, and exits with the runner's exit code. Ctrl+C detaches with exit 130 and
-does not stop the run. A runner that is killed outright records no end. The
-watcher then prints a note every 5 minutes without a new task, and you detach by
-hand. To follow a `--resume`, start the resumed run first: a watcher that starts
+does not stop the run. A runner that is killed outright, or that fails before the
+run starts, records no end. The watcher then prints a note every 5 minutes
+without a change, and you detach by hand. To follow a `--resume`, start the resumed run first: a watcher that starts
 earlier shows how the earlier attempt ended and exits.
 
 The runner publishes the billing unit and the end of the run in

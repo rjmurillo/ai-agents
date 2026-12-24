@@ -186,16 +186,11 @@ def test_run_file_that_cannot_open_is_a_config_error(run, name):
         ("runs.jsonl", b'{"schemaVersion": 99}\n'),
         ("runs.jsonl", b'{"schemaVersion": []}\n'),
         ("runs.jsonl", b'{"schemaVersion": true}\n'),
+        ("runs.jsonl", b'{"schemaVersion": 2.0}\n'),
         ("watch.json", b"\xff"),
         ("watch.json", b"{"),
         ("watch.json", b"[]"),
         ("watch.json", b"{}"),
-        ("watch.json", b'{"cost_basis": "usd", "report_written": false, "exit_code": true}'),
-        ("watch.json", b'{"cost_basis": "usd", "report_written": false, "exit_code": -1}'),
-        ("watch.json", b'{"cost_basis": "usd", "report_written": false, "exit_code": 256}'),
-        ("watch.json", b'{"cost_basis": "usd", "report_written": false, "exit_code": "0"}'),
-        ("watch.json", b'{"cost_basis": "usd", "report_written": 1, "exit_code": 0}'),
-        ("watch.json", b'{"cost_basis": 1, "report_written": false, "exit_code": 0}'),
     ],
 )
 def test_unreadable_run_is_a_config_error(run, name, content):
@@ -207,9 +202,49 @@ def test_unreadable_run_is_a_config_error(run, name, content):
     expect(str(run.run_dir) in run.capsys.readouterr().err, "the error does not name the run")
 
 
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"schemaVersion": 2},
+        {"exit_code": True},
+        {"exit_code": -1},
+        {"exit_code": 256},
+        {"exit_code": "0"},
+        {"report_written": 1},
+        {"cost_basis": 1},
+    ],
+)
+def test_status_with_a_wrong_value_is_a_config_error(run, wrong):
+    status = watch_mod.RunStatus()
+    status.start(run.run_dir, run.report, has_records=False)
+    status.finish(cli_mod.EXIT_OK)
+    expect_equal(run.watch(), cli_mod.EXIT_OK)
+    changed = json.dumps(run.status() | wrong)
+    (run.run_dir / "watch.json").write_text(changed, encoding="utf-8")
+
+    expect_equal(run.watch(), cli_mod.EXIT_CONFIG)
+
+
+@pytest.mark.parametrize("version", ["2.0", "[]", "true"])
+def test_resume_refuses_a_journal_with_an_unknown_schema(run, version):
+    run.run_dir.mkdir(parents=True)
+    journal = run.run_dir / "runs.jsonl"
+    journal.write_text(f'{{"schemaVersion": {version}}}\n', encoding="utf-8")
+
+    expect_equal(run.produce(lambda _: result(), run_flag="--resume"), cli_mod.EXIT_CONFIG)
+
+
+def test_resume_of_a_run_that_recorded_nothing_shows_the_new_billing(run):
+    run.produce(lambda _: result("error", category="auth"))
+    code = run.produce(lambda _: result(), "--provider", "claude-cli", run_flag="--resume")
+    expect_equal(code, cli_mod.EXIT_OK)
+
+    expect_equal(run.status()["cost_basis"], "requests")
+
+
 def test_highest_exit_code_is_read(run):
     run.run_dir.mkdir(parents=True)
-    status = {"cost_basis": None, "report_written": False, "exit_code": 255}
+    status = {"schemaVersion": 1, "cost_basis": None, "report_written": False, "exit_code": 255}
     (run.run_dir / "watch.json").write_text(json.dumps(status), encoding="utf-8")
 
     expect_equal(run.watch(), 255)

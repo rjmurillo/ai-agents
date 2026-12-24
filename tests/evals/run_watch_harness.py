@@ -111,7 +111,10 @@ class Harness(NamedTuple):
         """
         pending = iter(steps)
 
-        def next_step(_seconds):
+        def next_step(seconds):
+            if seconds != watch_mod.POLL_SECONDS:
+                # A retry waits for a busy file. It does not end a poll.
+                return
             step = next(pending, None)
             if step is None:
                 raise KeyboardInterrupt
