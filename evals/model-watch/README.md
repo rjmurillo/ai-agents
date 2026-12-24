@@ -233,9 +233,8 @@ a failed write leaves the registry as it was.
 - **Issues only on the default branch.** The workflow passes `--file-issues-ref`
   with `refs/heads/<default branch>`, and a `schedule` event counts as that ref
   because GitHub runs schedules on the default branch. A run on any other ref is
-  report only: it
-  files nothing and its report says that issues were not filed and names both
-  refs. A plan-only issue from a feature branch would mark the
+  report only: it files nothing, and its report says that issues were not filed
+  and names both refs. A plan-only issue from a feature branch would mark the
   model handled, so the default branch would skip it and never report its
   plan. A branch dispatch also runs that branch's code with `issues: write`.
 - **Each watch issue gets a milestone.** The repository rule is that an open

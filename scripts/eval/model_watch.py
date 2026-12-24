@@ -20,8 +20,8 @@ it reaches an argv, and nothing runs through a shell. A catalog that cannot be
 read is UNAVAILABLE (exit 3), never "no new model". Child output is redacted
 and escaped before it reaches a report.
 
-With `--file-issues` each model gets a watch issue (only on the ref that
-`--file-issues-ref` names, when given); `model_watch_check.py` owns
+With `--file-issues` each model gets a watch issue (with `--file-issues-ref`,
+only on that ref or a schedule); `model_watch_check.py` owns
 the claim, cap, and stop rules and its docstring states them.
 
 Subcommands:
@@ -73,7 +73,7 @@ EXIT_OK = 0
 EXIT_FAILED = 1
 
 LIVE_ENV = "MODEL_WATCH_LIVE"
-REF_ENV = "GITHUB_REF"
+REF_ENV, EVENT_ENV = "GITHUB_REF", "GITHUB_EVENT_NAME"
 CREDENTIAL_WARNING = (
     "::warning title=model-watch::live run needs ANTHROPIC_API_KEY in the environment; "
     "new models were deferred"
@@ -99,7 +99,7 @@ def _issue_note(args: argparse.Namespace, environ: Mapping[str, str]) -> str:
         The note for the report, or "" when the run may file issues.
     """
     target, ref = args.file_issues_ref, environ.get(REF_ENV, "")
-    scheduled = environ.get("GITHUB_EVENT_NAME") == "schedule"
+    scheduled = environ.get(EVENT_ENV) == "schedule"
     if not args.file_issues or target is None or ref == target or scheduled:
         return ""
     where = md_code(ref) or "an unknown ref"
@@ -256,7 +256,7 @@ def build_parser() -> argparse.ArgumentParser:
     chk.add_argument(
         "--file-issues-ref",
         metavar="REF",
-        help="with --file-issues, file only when GITHUB_REF equals REF; otherwise report only",
+        help="with --file-issues, file only on a schedule or when GITHUB_REF is REF; else report",
     )
     chk.add_argument(
         "--model",
