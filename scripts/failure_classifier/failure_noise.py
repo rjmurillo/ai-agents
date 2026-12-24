@@ -101,9 +101,10 @@ _VERDICT = re.compile(
 _HELP_FLAG = re.compile(r"\s(?:--help|-h)(?![\w-])")
 _USAGE_LINE = re.compile(r"(?mi)^[ \t]*usage:")
 # A name such as ``gone.py`` is a file, not a program on the PATH.
-_NOT_A_SCRIPT = r"(?!\S*(?:" + "|".join(map(re.escape, _PROBE_SUFFIXES)) + r")\b)"
+_NAME_CHAR = r"[^\s'\"`\u2018\u2019/\\:]"
+_NOT_A_SCRIPT = r"(?!" + _NAME_CHAR + r"*(?:" + "|".join(map(re.escape, _PROBE_SUFFIXES)) + r")\b)"
 # A bare name that the system tried to run. A name with a separator or a drive is a path.
-_PROGRAM = _NOT_A_SCRIPT + r"[^\s'\"`\u2018\u2019/\\:]+"
+_PROGRAM = _NOT_A_SCRIPT + _NAME_CHAR + "+"
 # ``env`` shows a shebang whole, such as ``'python3 -u'``. In a CRLF script GNU prints
 # ``'python3\r'``, uutils prints ``$'python3\r'``, and BusyBox prints a real CR.
 _ENV_PROGRAM = (
@@ -158,13 +159,17 @@ def is_workaround_noise(command: str, error: str) -> bool:
 # flag or a refused value is left out: the same text covers the agent's own slip.
 _BLOCKER = re.compile(
     r"No module named|ModuleNotFoundError|\bpackages? (?:is|are) missing\b"
-    r"|\bcommand not found\b|\bnot installed\b|\bnot found\. Install\b"
+    # Bash puts the name first, zsh puts it last, and some tools give no name.
+    r"|(?:^|[\s'\"`])" + _PROGRAM + r"['\"`]?: command not found\b(?!: )"
+    r"|\bcommand not found: ['\"`]?" + _PROGRAM + r"(?=['\"`\s]|$)"
+    r"|(?<!: )\bcommand not found\b(?!: )|\bnot installed\b|\bnot found\. Install\b"
     r"|^" + _ENV_PROGRAM + r"No such file|\bbad interpreter: No such file\b"
     # A path in place of a bare name is a wrong path. A Bash builtin under sh is a wrong shell.
     r"|\bcannot find (?:module|package) '(?!" + _LOCAL_MODULE + r")[^'\n]+'"
     r"|\bfailed to spawn: `" + _PROGRAM + r"`"
     r"|\b_execute_child\b[\s\S]{0,600}?No such file or directory: '" + _PROGRAM + r"'"
-    r"|\bexecutable file not found in\b|\bspawn " + _PROGRAM + r" ENOENT\b"
+    r"|\"" + _PROGRAM + r"\\?\": executable file not found in\b"
+    r"|\bspawn " + _PROGRAM + r" ENOENT\b"
     r"|^(?:/\S*/)?(?:da|ba)?sh: (?:(?:line )?\d+: )?"
     r"(?!(?:declare|local|shopt|source|typeset|\[\[):)" + _PROGRAM + r": not found$"
     r"|\.lock['\"]?: File exists|\bcould not (?:get|acquire)\b[^\n]{0,40}\block\b"

@@ -120,6 +120,11 @@ def test_a_success_counts_only_within_five_shell_calls(between: int, expected: i
 BLOCKERS = {
     "missing module": "ModuleNotFoundError: No module named 'yaml'",
     "missing program": "zsh:1: command not found: jq",
+    "missing program, Bash": "/bin/bash: line 1: jq: command not found",
+    "missing program, version": "bash: python3.12: command not found",
+    "missing program, make": "make: tsc: Command not found",
+    "missing program, no name": "exit code 127 (command not found)",
+    "missing program, Docker": 'exec: \\"node\\": executable file not found in $PATH',
     "missing interpreter": "env: 'node': No such file or directory",
     "missing interpreter, GNU env": "/usr/bin/env: \u2018node\u2019: No such file or directory",
     "missing interpreter, macOS env": "env: node: No such file or directory",
@@ -202,6 +207,14 @@ def test_a_check_that_failed_for_another_reason_is_not_a_candidate() -> None:
         "error: Failed to spawn: `C:\\work\\pytest.exe`",
         "env: '.\\gone': No such file or directory",
         "sh: 1: .\\gone: not found",
+        "bash: gone.sh: command not found",
+        "/bin/bash: line 1: gone.py: command not found",
+        "zsh:1: command not found: gone.py",
+        "zsh: command not found: gone.sh",
+        "sudo: ./gone: command not found",
+        "zsh: command not found: tools/gone",
+        'exec: "gone.sh": executable file not found in $PATH',
+        'exec: "./gone": executable file not found in $PATH',
     ],
 )
 def test_a_check_with_a_wrong_path_is_not_a_candidate(output: str) -> None:
