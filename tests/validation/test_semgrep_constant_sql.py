@@ -214,22 +214,25 @@ def test_other_rules_and_malformed_findings_keep_blocking(
 
 
 @pytest.mark.parametrize(
-    "source",
+    ("source", "reason"),
     [
-        b"def broken(:\n",
-        b"\xff\xfe\n",
-        b"x = 1\0\n",
-        b"-" * 100_000 + b"1\n",
-        b"c.execute(" + b"a+" * 5_000 + b"a)\n",
+        (b"def broken(:\n", "SyntaxError"),
+        (b"\xff\xfe\n", "Error"),
+        (b"x = 1\0\n", "Error"),
+        (b"-" * 100_000 + b"1\n", "Error"),
+        (b"c.execute(" + b"a+" * 5_000 + b"a)\n", "RecursionError"),
+        (b"from db import execute\n", "ValueError: the file imports a function named execute"),
+        (b"x = 1\ry = 2\n", "ValueError: the source is not UTF-8 or has a lone carriage return"),
     ],
 )
-def test_unparseable_source_keeps_blocking(
-    tmp_path: Path, source: bytes, capsys: pytest.CaptureFixture[str]
+def test_failed_proof_keeps_blocking_and_names_the_reason(
+    tmp_path: Path, source: bytes, reason: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     target = tmp_path / "source.py"
     target.write_bytes(source)
     _expect(actual=_proved(_finding(target, 1, 1), tmp_path), expected=False)
-    _expect(actual="constant-SQL proof failed" in capsys.readouterr().err, expected=True)
+    note = capsys.readouterr().err
+    _expect(actual="constant-SQL proof failed" in note and reason in note, expected=True)
 
 
 @pytest.mark.parametrize(
@@ -240,22 +243,6 @@ def test_only_utf8_source_clears(tmp_path: Path, encoding: str, *, cleared: bool
     target = tmp_path / "source.py"
     target.write_bytes(f"# coding: {encoding}\nT = 'a'\nc.execute(f'{{T}}')\n".encode())
     _expect(actual=_proved(_finding(target, 3, 3), tmp_path), expected=cleared)
-
-
-@pytest.mark.parametrize(
-    ("source", "reason"),
-    [
-        ("from db import execute\n", "ValueError: the file imports a function named execute"),
-        ("x = 1\ry = 2\n", "ValueError: the source is not UTF-8 or has a lone carriage return"),
-    ],
-)
-def test_refused_file_names_the_reason(
-    tmp_path: Path, source: str, reason: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    target = tmp_path / "source.py"
-    target.write_bytes(source.encode())
-    _expect(actual=_proved(_finding(target, 1, 1), tmp_path), expected=False)
-    _expect(actual=reason in capsys.readouterr().err, expected=True)
 
 
 def test_printed_path_escapes_control_characters(tmp_path: Path) -> None:
