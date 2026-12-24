@@ -436,8 +436,12 @@ def fetch_workflow_run_logs(
     repo: str,
     run_id: str,
     job_id: str | None,
+    attempt: int | None = None,
 ) -> dict[str, object]:
     """Fetch logs for a GitHub Actions workflow run, narrowest scope first.
+
+    ``attempt`` pins the run-scope reads. Without it gh reads the latest attempt,
+    which is the wrong log for a job of an earlier one.
 
     Returns:
         ``Content`` with its ``Source`` and ``Scope`` (what the text covers), or
@@ -446,9 +450,10 @@ def fetch_workflow_run_logs(
     """
     slug = f"{owner}/{repo}"
     view = ["gh", "run", "view", "--repo", slug]
+    run = [*view, run_id, *(["--attempt", str(attempt)] if attempt else [])]
     reads = [
-        ("run-failed", "run", [*view, run_id, "--log-failed"], 60),
-        ("run-full", "run", [*view, run_id, "--log"], 120),
+        ("run-failed", "run", [*run, "--log-failed"], 60),
+        ("run-full", "run", [*run, "--log"], 120),
     ]
     if job_id:
         endpoint = f"repos/{slug}/actions/jobs/{job_id}/logs"
@@ -567,7 +572,7 @@ def get_check_logs(
             check_result["JobId"] = job_id
             _attach_failed_steps(check_result, owner, repo, job_id)
 
-        log_result = fetch_workflow_run_logs(owner, repo, run_id, job_id)
+        log_result = fetch_workflow_run_logs(owner, repo, run_id, job_id, check.get("RunAttempt"))
 
         if not log_result["Success"]:
             check_result["LogSource"] = "error"
@@ -773,6 +778,7 @@ def _job_to_check(job: _Json) -> _Json:
         "Conclusion": conclusion,
         "IsFailing": conclusion in _FAILING_CONCLUSIONS,
         "DetailsUrl": job.get("html_url") or "",
+        "RunAttempt": job.get("run_attempt"),
     }
 
 
@@ -1002,7 +1008,7 @@ def _load_payload(
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     fmt = get_output_format(args.output_format)
-    # Run mode reads REST only, so an exhausted GraphQL quota must not block it.
+    # Run mode reads REST only, so a session that refuses GraphQL must not block it.
     assert_gh_authenticated(rest_only=bool(args.run_id))
 
     if args.checks_input == "-" and not args.run_id:

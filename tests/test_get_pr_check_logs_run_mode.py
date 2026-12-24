@@ -234,6 +234,32 @@ def test_failed_job_on_the_second_page_is_found(capsys) -> None:
     expect_equal((rc, _names(out)), (0, ["late"]))
 
 
+def test_run_scope_reads_the_attempt_the_job_belongs_to(capsys) -> None:
+    gh = _FakeGh(run_full=_gh("##[error]boom"))
+    earlier = {**_JOBS[1], "run_attempt": 1}
+    _main(capsys, ["--run-id", "111", "--job-id", "2"], _FakeActions([earlier]), gh)
+    run_reads = [cmd for cmd in gh.calls if "view" in cmd and "--job" not in cmd]
+    expect_equal([cmd[6:8] for cmd in run_reads], [["--attempt", "1"], ["--attempt", "1"]])
+
+
+@pytest.mark.parametrize(
+    ("conclusion", "label"), [("startup_failure", "[WARNING]"), ("success", "[PASS]")]
+)
+def test_red_run_with_no_failed_job_is_not_shown_as_a_pass(capsys, conclusion, label) -> None:
+    actions = _FakeActions([], ("completed", conclusion))
+    with (
+        patch("get_pr_check_logs_run_mode_copy.assert_gh_authenticated"),
+        patch(
+            "get_pr_check_logs_run_mode_copy.resolve_repo_params",
+            return_value=RepoInfo(owner="o", repo="r"),
+        ),
+        patch("get_pr_check_logs_run_mode_copy.gh_api_get", side_effect=actions),
+    ):
+        _mod.main(["--run-id", "111", "--output-format", "human"])
+    out = capsys.readouterr().out
+    expect(label in out, out)
+
+
 def test_run_scope_reaches_the_result(capsys) -> None:
     gh = _FakeGh(run_failed=_gh("##[error]boom"))
     _, out = _main(capsys, ["--run-id", "111", "--job-id", "2"], _FakeActions(_JOBS), gh)
