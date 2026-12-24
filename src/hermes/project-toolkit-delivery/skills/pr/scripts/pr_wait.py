@@ -164,10 +164,6 @@ class Poll:
     open_threads: set[str] = field(default_factory=set)
 
 
-# Long enough to keep the remedy that ends the credential hang message.
-_AUTH_DETAIL_CHARS = 700
-
-
 def log(message: str) -> None:
     print(f"pr_wait: {message}", file=sys.stderr, flush=True)
 
@@ -428,7 +424,7 @@ def watch(state: State, state_path: Path, target: tuple[str, str, int], args: An
             log(str(exc))
             return 2
         except AuthError as exc:
-            log(f"gh auth check failed: {str(exc)[:_AUTH_DETAIL_CHARS]}")
+            log(f"gh auth check failed: {str(exc)[:700]}")
             return 4
         except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
             # A failed poll must not consume what it already diffed.
