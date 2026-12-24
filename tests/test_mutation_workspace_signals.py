@@ -388,10 +388,9 @@ def test_sigkill_leaves_marker_blocks_push_and_recovers(
         # directly, so this covers _recover_if_left_behind's recovering branch
         # on a genuine SIGKILL orphan. A standalone test for that branch would
         # have to create a second real marker, and the repo-global marker
-        # directory is shared: tests/test_mutation_workspace.py's
-        # test_recovery_refuses_changed_active_target calls recover_markers()
-        # over the whole directory, and under xdist (loadfile then, worksteal now)
-        # it runs on another worker at the same time. Two concurrent windows on that
+        # directory is shared: other tests write markers there, and under xdist
+        # (loadfile then, worksteal now) they run on another worker at the same
+        # time. Two concurrent windows on that
         # directory is the #4823 race the _marker_for docstring describes, and
         # a flaky push-blocking test is the exact failure #5108 exists to
         # remove. This test already holds one such window; it does not need a
