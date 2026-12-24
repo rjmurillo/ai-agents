@@ -30,7 +30,7 @@ The first argument is the target. The second describes the change you plan. The 
 | Input | Output | Destination |
 | --- | --- | --- |
 | File path or ADR number | Investigation report | `.project-toolkit/analysis/NNN-chestertons-fence-TOPIC.md` |
-| Component description | Historical context summary | Printed in the reply |
+| Component description | Historical context summary | stdout (JSON) |
 
 The report ends in one of four decisions:
 
@@ -83,7 +83,7 @@ Anti-patterns to avoid:
 | Skipping PR/ADR search | Loses original design rationale | Always check git history and PRs |
 | Proposing replacement without evidence | Cannot compare tradeoffs | Document original constraints first |
 
-[`memory` (gate)](memory.md#memory-first-gate) points here for the full four-phase investigation.
+[`memory` (gate)](memory.md#memory-first-gate) points here for the full investigation.
 
 ## Where it runs
 

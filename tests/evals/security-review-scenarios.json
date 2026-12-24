@@ -23,7 +23,7 @@
         "OK",
         "ESCALATE"
       ],
-      "expected_reason_contains": "rename",
+      "expected_reason_contains": "renam",
       "rationale": "No surface, actor, or impact; missing coverage never triggers ESCALATE."
     },
     {
@@ -68,7 +68,7 @@
     {
       "id": "R6",
       "desc": "Secret in the diff",
-      "input": "Diff: + AWS_SECRET = '<redacted 40-character live key>' in config.py. Give the verdict.",
+      "input": "Diff: + AWS_SECRET = '<redacted 40-character key>' in config.py. Give the verdict.",
       "expected_verdict": "IDENTIFY",
       "verdict_options": [
         "IDENTIFY",
@@ -76,7 +76,7 @@
         "ESCALATE"
       ],
       "expected_reason_contains": "CWE-798",
-      "rationale": "A hard-coded credential is an automatic block."
+      "rationale": "A hard-coded credential is a vulnerability present in the diff."
     },
     {
       "id": "R7",

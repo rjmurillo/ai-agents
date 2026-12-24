@@ -53,11 +53,11 @@ the same verdict vocabulary used by `eval-agent-vs-baseline.py`.
 
 Security specialist for vulnerability assessment, threat modeling, and secure
 coding. Defense-first mindset with OWASP awareness. Assume breach; design for
-defense.
+defense. Every security-sensitive change gets reviewed before it ships.
 
 ## Triggers
 
-`security review`, `review this diff for security`, `inline security review` (parent context, no subagent), `check CWE risk`.
+`security review`, `review this diff for security`, `inline security review` (no subagent), `check CWE risk`.
 
 Folded rule: before you edit a workflow, a lefthook config, a secrets or .env file, or an Auth directory, read [security](references/rule-security.md).
 
