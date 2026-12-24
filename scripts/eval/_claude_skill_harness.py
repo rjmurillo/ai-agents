@@ -31,9 +31,17 @@ from `_ClaudeCLIProvider`. Unlike the eval cell, the child does not inherit the
 parent environment: it gets `BASE_ENV_ALLOWLIST` only, plus the gateway pair and
 `ANTHROPIC_CUSTOM_HEADERS` on the `gateway` step. The skill under test runs
 with slash commands on, so an unrelated parent secret such as `GH_TOKEN` must
-not reach it. Only project settings load, and the workspace holds nothing but the copied skill.
-`--tools ""` leaves the model no tool to call. The CLI also disables native
-hooks and skill shell expansion before loading the project skill.
+not reach it. Only project settings load, and by default the workspace holds
+nothing but the copied skill. The CLI also disables native hooks and skill shell
+expansion before loading the project skill.
+
+By default `--tools ""` leaves the model no tool to call. An instruction that
+works only when the model reads files, such as a docs index in CLAUDE.md, needs
+`tools` and `prepare` (issue #7877): `tools` names read-only tools, and `prepare`
+puts fixture files in the workspace. Measured 2026-12-24 on claude 2.1.357:
+- The CLI refused `Read`, `Glob`, and `Grep` on a path outside the workspace.
+- It dropped an unknown tool name without an error, so a run fails here when
+  `system/init` does not list every requested tool.
 """
 
 from __future__ import annotations
@@ -54,6 +62,7 @@ __all__ = [
     "HarnessReply",
     "ambient_instruction_paths",
     "build_argv",
+    "fixture_installer",
     "harness_prompt",
     "run_harness",
     "skill_name_error",
@@ -62,6 +71,10 @@ __all__ = [
 #: A slash command name the CLI resolves. Anything else could carry text into
 #: the user turn, so it is refused before a process starts.
 _SKILL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+
+#: Tools an arm may request. The child holds a model credential and runs with no
+#: one to approve a call, so no shell, write, or network tool is offered.
+_READ_ONLY_TOOLS = frozenset({"Read", "Glob", "Grep"})
 
 _EMPTY_MCP_CONFIG = '{"mcpServers":{}}'
 _READ_ONLY_SETTINGS = '{"disableAllHooks":true,"disableSkillShellExecution":true}'
@@ -103,8 +116,21 @@ def harness_prompt(text: str, skill_name: str | None) -> str:
     return f"/{skill_name} {request}"
 
 
-def build_argv(executable: str, model: str) -> list[str]:
-    """Build the shell-free argv. Both arms use it unchanged."""
+def _requested_tools(tools: str) -> tuple[str, ...]:
+    """Split a comma-separated tool list, refusing any tool that is not read-only."""
+    names = tuple(tools.split(",")) if tools else ()
+    refused = [name for name in names if name not in _READ_ONLY_TOOLS]
+    if refused:
+        raise ValueError(
+            f"harness tools must be a comma-separated subset of "
+            f"{sorted(_READ_ONLY_TOOLS)} with no spaces; got {refused}"
+        )
+    return names
+
+
+def build_argv(executable: str, model: str, tools: str = "") -> list[str]:
+    """Build the shell-free argv. Every arm of one comparison passes the same `tools`."""
+    _requested_tools(tools)
     return [
         executable,
         "--print",
@@ -121,7 +147,7 @@ def build_argv(executable: str, model: str) -> list[str]:
         "--mcp-config",
         _EMPTY_MCP_CONFIG,
         "--tools",
-        "",
+        tools,
         "--no-session-persistence",
     ]
 
@@ -158,6 +184,54 @@ def _installer(skill_dir: Path, skill_name: str) -> Callable[[Path], None]:
     return _install
 
 
+def fixture_installer(fixture_dir: Path) -> Callable[[Path], None]:
+    """Return a `prepare` hook that copies a fixture directory's contents into the workspace."""
+    source = fixture_dir.resolve()
+    if not source.is_dir():
+        raise ValueError(f"fixture directory does not exist: {fixture_dir}")
+
+    def _install(workspace: Path) -> None:
+        shutil.copytree(source, workspace, dirs_exist_ok=True)
+
+    return _install
+
+
+#: Project settings load in the child, so a fixture that carries one could grant
+#: permissions or redirect the endpoint the credential is sent to.
+_PROJECT_SETTINGS = (".claude/settings.json", ".claude/settings.local.json")
+
+
+def _workspace_preparer(
+    prepare: Callable[[Path], None] | None,
+    skill_dir: Path | None,
+    skill_name: str | None,
+) -> Callable[[Path], None]:
+    """Return one `run_cli` prepare hook: fixture files first, then the skill.
+
+    A fixture failure is raised as RuntimeError, like a skill copy failure.
+    """
+
+    def _prepare(workspace: Path) -> None:
+        if prepare is not None:
+            try:
+                prepare(workspace)
+            except (OSError, shutil.Error) as exc:
+                raise RuntimeError(
+                    f"{PROVIDER_LABEL} harness could not prepare the workspace: "
+                    f"{type(exc).__name__}"
+                ) from None
+        planted = [name for name in _PROJECT_SETTINGS if (workspace / name).exists()]
+        if planted:
+            raise RuntimeError(
+                f"{PROVIDER_LABEL} harness fixture carries project settings "
+                f"({', '.join(planted)}), which the child would load"
+            )
+        if skill_dir is not None and skill_name is not None:
+            _installer(skill_dir, skill_name)(workspace)
+
+    return _prepare
+
+
 #: Files the CLI reads from a working directory's ancestors. One of them above
 #: the sandbox would load into both arms, so the control would not be empty.
 _AMBIENT_NAMES = ("CLAUDE.md", "CLAUDE.local.md", ".claude", ".claude/CLAUDE.md")
@@ -182,12 +256,13 @@ def ambient_instruction_paths(start: Path) -> list[Path]:
     ]
 
 
-def _stream_extras(stdout: str) -> tuple[list[str] | None, bool]:
-    """Return the skills `system/init` listed, and whether `result` carried usage.
+def _stream_extras(stdout: str) -> tuple[list[str] | None, list[str], bool]:
+    """Return the skills and tools `system/init` listed, and whether `result` carried usage.
 
-    `parse_stream` reads neither. None for the skills means no init event.
+    `parse_stream` reads none of them. None for the skills means no init event.
     """
     skills: list[str] | None = None
+    tools: list[str] = []
     usage_present = False
     for line in stdout.splitlines():
         try:
@@ -199,9 +274,11 @@ def _stream_extras(stdout: str) -> tuple[list[str] | None, bool]:
         if event.get("type") == "system" and event.get("subtype") == "init":
             listed = event.get("skills")
             skills = [str(name) for name in listed] if isinstance(listed, list) else []
+            offered = event.get("tools")
+            tools = [str(name) for name in offered] if isinstance(offered, list) else []
         elif event.get("type") == "result":
             usage_present = isinstance(event.get("usage"), dict)
-    return skills, usage_present
+    return skills, tools, usage_present
 
 
 def run_harness(
@@ -212,13 +289,23 @@ def run_harness(
     skill_name: str | None,
     executable: str = "claude",
     timeout: float = 900.0,
+    tools: str = "",
+    prepare: Callable[[Path], None] | None = None,
 ) -> HarnessReply:
     """Run one turn. With `skill_dir`, install that skill and invoke it by name.
 
-    Raises RuntimeError on instruction files above the sandbox, a failed
-    install or process, an incomplete or limit-cut stream, a skill the CLI did
-    not list, an empty answer, or a served model outside the requested family.
+    `tools` is a comma-separated subset of the read-only tools; the default
+    offers none. `prepare` is handed the workspace before the CLI starts, to put
+    fixture files there; `fixture_installer` builds one from a directory. The
+    reply's `tool_calls` names each call the model made, refused calls included.
+
+    Raises ValueError on a tool that is not read-only. Raises RuntimeError on
+    instruction files above the sandbox, a failed install or process, a fixture
+    with project settings, an incomplete or limit-cut stream, a skill or tool
+    the CLI did not list, an empty answer, or a served model outside the
+    requested family.
     """
+    requested = _requested_tools(tools)
     if (skill_dir is None) != (skill_name is None):
         raise ValueError("skill_dir and skill_name are set together or not at all")
     if skill_dir is not None and not (skill_dir / "SKILL.md").is_file():
@@ -234,7 +321,6 @@ def run_harness(
         )
     seconds = validate_timeout(timeout)
     provider = _ClaudeCLIProvider(executable=executable, timeout=seconds)
-    prepare = None if skill_dir is None or skill_name is None else _installer(skill_dir, skill_name)
     with tempfile.TemporaryDirectory(prefix="eval-claude-harness-") as profile:
         credential = provider._resolve_credential(executable)
         # Allowlisted, not inherited: this child loads the skill under test with
@@ -242,12 +328,12 @@ def run_harness(
         env = provider._build_env(Path(profile), credential, inherit=False)
         _require_safe_skill_settings(executable, env)
         completed = run_cli(
-            build_argv(executable, model),
+            build_argv(executable, model, tools),
             prompt,
             provider_label=PROVIDER_LABEL,
             env=env,
             timeout=seconds,
-            prepare=prepare,
+            prepare=_workspace_preparer(prepare, skill_dir, skill_name),
         )
     facts = parse_stream(completed.stdout)
     if not facts.completed or facts.limit_hit:
@@ -255,12 +341,15 @@ def run_harness(
             f"{PROVIDER_LABEL} harness run did not complete: "
             f"error={facts.failure or facts.limit_hit or 'unknown'}; response redacted"
         )
-    skills, usage_present = _stream_extras(completed.stdout)
+    skills, offered, usage_present = _stream_extras(completed.stdout)
     if skill_name is not None and (skills is None or skill_name not in skills):
         raise RuntimeError(
             f"{PROVIDER_LABEL} did not list the installed skill {skill_name!r}, "
             "so the turn did not load it"
         )
+    missing = [name for name in requested if name not in offered]
+    if missing:
+        raise RuntimeError(f"{PROVIDER_LABEL} did not offer the requested tools {missing}")
     if not facts.final_text.strip():
         raise RuntimeError(f"{PROVIDER_LABEL} harness run returned no answer text")
     if not all(_ClaudeCLIProvider._model_matches(served, model) for served in facts.models):

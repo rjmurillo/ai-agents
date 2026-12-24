@@ -37,6 +37,7 @@ def _stream(
     tools: tuple[str, ...] = (),
     skills: tuple[str, ...] = ("demo", "debug"),
     usage: bool = True,
+    offered: tuple[str, ...] = (),
 ) -> str:
     content: list[dict[str, Any]] = [{"type": "tool_use", "name": name} for name in tools]
     content.append({"type": "text", "text": text})
@@ -46,6 +47,7 @@ def _stream(
             "subtype": "init",
             "claude_code_version": "2.1.307",
             "skills": list(skills),
+            "tools": list(offered),
         },
         {"type": "assistant", "message": {"model": model, "content": content}},
         {
@@ -141,6 +143,43 @@ class TestArgv:
     def test_keeps_slash_commands_enabled(self) -> None:
         # --disable-slash-commands disables every skill, so the arm could not load one.
         assert "--disable-slash-commands" not in harness.build_argv("claude", MODEL)
+
+    def test_tool_free_argv_is_pinned(self) -> None:
+        """Arms recorded before issue #7877 stay comparable only if this never moves."""
+        expect_equal(
+            harness.build_argv("claude", MODEL),
+            [
+                "claude",
+                "--print",
+                "--output-format",
+                "stream-json",
+                "--verbose",
+                "--model",
+                MODEL,
+                "--setting-sources",
+                "project",
+                "--settings",
+                '{"disableAllHooks":true,"disableSkillShellExecution":true}',
+                "--strict-mcp-config",
+                "--mcp-config",
+                '{"mcpServers":{}}',
+                "--tools",
+                "",
+                "--no-session-persistence",
+            ],
+        )
+
+    def test_tools_change_only_the_tools_value(self) -> None:
+        bare = harness.build_argv("claude", MODEL)
+        tooled = harness.build_argv("claude", MODEL, "Read,Glob,Grep")
+        changed = [(a, b) for a, b in zip(bare, tooled, strict=True) if a != b]
+        expect_equal(changed, [("", "Read,Glob,Grep")])
+        assert tooled[tooled.index("--tools") + 1] == "Read,Glob,Grep"
+
+    @pytest.mark.parametrize("tools", ["Bash", "Read,Write", "default", "Read, Grep", "Read,", ","])
+    def test_refuses_a_tool_that_is_not_read_only(self, tools: str) -> None:
+        with pytest.raises(ValueError, match="comma-separated subset"):
+            harness.build_argv("claude", MODEL, tools)
 
 
 @pytest.mark.parametrize("version", ["2.1.90 (Claude Code)", "unrecognized output"])
@@ -327,6 +366,116 @@ class TestRunHarness:
         install_runner(claude_env, Recorder(stdout=_stream(), on_call=lambda r: None))
         with pytest.raises(RuntimeError, match="could not install skill"):
             harness.run_harness("do X", model=MODEL, skill_dir=skill_dir, skill_name="demo")
+
+
+class TestToolsAndFixture:
+    """An arm with read-only tools and fixture files (issue #7877)."""
+
+    @pytest.fixture
+    def fixture_dir(self, tmp_path: Path) -> Path:
+        root = tmp_path / "fixture"
+        (root / "docs").mkdir(parents=True)
+        (root / "CLAUDE.md").write_text("Docs live in ./docs.\n", encoding="utf-8")
+        (root / "docs" / "retry.md").write_text("limit 47\n", encoding="utf-8")
+        return root
+
+    def test_runs_with_tools_and_a_fixture_and_records_the_calls(
+        self, claude_env: pytest.MonkeyPatch, fixture_dir: Path
+    ) -> None:
+        seen: dict[str, Any] = {}
+        recorder = Recorder(
+            stdout=_stream(tools=("Grep", "Read"), offered=("Glob", "Grep", "Read")),
+            on_call=lambda r: _workspace_snapshot(r, seen),
+        )
+        install_runner(claude_env, recorder)
+
+        reply = harness.run_harness(
+            "do X",
+            model=MODEL,
+            skill_dir=None,
+            skill_name=None,
+            tools="Read,Glob,Grep",
+            prepare=harness.fixture_installer(fixture_dir),
+        )
+
+        expect_equal(seen["files"], ["CLAUDE.md", "docs/retry.md"])
+        assert recorder.argv == harness.build_argv("claude", MODEL, "Read,Glob,Grep")
+        assert reply.tool_calls == ("Grep", "Read")
+
+    def test_a_fixture_and_a_skill_share_the_workspace(
+        self, claude_env: pytest.MonkeyPatch, fixture_dir: Path, skill_dir: Path
+    ) -> None:
+        seen: dict[str, Any] = {}
+        install_runner(
+            claude_env, Recorder(stdout=_stream(), on_call=lambda r: _workspace_snapshot(r, seen))
+        )
+
+        harness.run_harness(
+            "do X",
+            model=MODEL,
+            skill_dir=skill_dir,
+            skill_name="demo",
+            prepare=harness.fixture_installer(fixture_dir),
+        )
+
+        expect_equal(
+            seen["files"],
+            [
+                ".claude/skills/demo/SKILL.md",
+                ".claude/skills/demo/references/ref.md",
+                "CLAUDE.md",
+                "docs/retry.md",
+            ],
+        )
+
+    def test_refuses_a_run_whose_init_does_not_offer_a_requested_tool(
+        self, claude_env: pytest.MonkeyPatch
+    ) -> None:
+        install_runner(claude_env, Recorder(stdout=_stream(offered=("Read",))))
+        with pytest.raises(RuntimeError, match=r"did not offer the requested tools \['Grep'\]"):
+            harness.run_harness(
+                "do X", model=MODEL, skill_dir=None, skill_name=None, tools="Read,Grep"
+            )
+
+    def test_refuses_an_unsafe_tool_before_any_process_starts(
+        self, claude_env: pytest.MonkeyPatch
+    ) -> None:
+        def never(record: dict[str, Any]) -> None:
+            pytest.fail(f"started {record}")
+
+        install_runner(claude_env, Recorder(stdout=_stream(), on_call=never))
+        with pytest.raises(ValueError, match="comma-separated subset"):
+            harness.run_harness("do X", model=MODEL, skill_dir=None, skill_name=None, tools="Bash")
+
+    @pytest.mark.parametrize("name", ["settings.json", "settings.local.json"])
+    def test_refuses_a_fixture_that_carries_project_settings(
+        self, claude_env: pytest.MonkeyPatch, fixture_dir: Path, name: str
+    ) -> None:
+        (fixture_dir / ".claude").mkdir()
+        (fixture_dir / ".claude" / name).write_text("{}", encoding="utf-8")
+        install_runner(claude_env, Recorder(stdout=_stream()))
+        with pytest.raises(RuntimeError, match="carries project settings"):
+            harness.run_harness(
+                "do X",
+                model=MODEL,
+                skill_dir=None,
+                skill_name=None,
+                prepare=harness.fixture_installer(fixture_dir),
+            )
+
+    def test_a_prepare_failure_is_a_runtime_error(self, claude_env: pytest.MonkeyPatch) -> None:
+        def broken(_workspace: Path) -> None:
+            raise PermissionError("no")
+
+        install_runner(claude_env, Recorder(stdout=_stream()))
+        with pytest.raises(RuntimeError, match="could not prepare the workspace: PermissionError"):
+            harness.run_harness(
+                "do X", model=MODEL, skill_dir=None, skill_name=None, prepare=broken
+            )
+
+    def test_refuses_a_missing_fixture_directory(self, tmp_path: Path) -> None:
+        with pytest.raises(ValueError, match="fixture directory does not exist"):
+            harness.fixture_installer(tmp_path / "absent")
 
 
 class TestChildEnv:

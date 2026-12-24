@@ -986,6 +986,28 @@ records `input_tokens_total`, which shows whether the skill body was loaded.
 Both arms require Claude Code 2.1.91 or later to disable project hooks and
 skill shell expansion.
 
+An instruction that works only when the model reads files, such as a docs index
+in CLAUDE.md, needs tools and files. Call `run_harness` from your own runner with
+`tools` (a comma-separated subset of `Read`, `Glob`, and `Grep`) and `prepare`
+(issue #7877). `eval-rule-activation.py` passes neither, so its arms stay
+tool-free.
+
+```python
+reply = run_harness(
+    "What is the Zorble client retry limit?",
+    model="claude-sonnet-5-6",
+    skill_dir=None,
+    skill_name=None,
+    tools="Read,Glob,Grep",
+    prepare=fixture_installer(Path("my-fixture")),  # holds CLAUDE.md and docs/
+)
+print(reply.text, reply.tool_calls)
+```
+
+`tool_calls` names each call, and it includes calls the CLI refused. The run
+fails when the CLI does not offer a requested tool, or when the fixture carries
+`.claude/settings.json` or `.claude/settings.local.json`.
+
 A scenario may declare `proof_points`: a list of `{id, desc, pattern}`. The
 loader refuses an empty list, a repeated id, or a pattern that does not
 compile. Each graded cell then records `proof_points`, one boolean per id, from
