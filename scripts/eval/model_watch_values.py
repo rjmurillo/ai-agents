@@ -17,11 +17,20 @@ TAIL_CHARS = 400
 NOT_RECORDED = "not recorded"
 
 
+def _finite(number: float) -> float | None:
+    try:
+        value = float(number)
+    except OverflowError:
+        return None
+    return value if math.isfinite(value) else None
+
+
 def metric_at(data: JsonValue, path: str) -> float | None:
     """Read the number at a dotted JSON path.
 
     Returns:
-        The number, or None when a step is missing or the leaf is not a finite number.
+        The number, or None when a step is missing, or the leaf is not a finite number.
+        An integer too large for a float counts as not finite.
     """
     node = data
     for key in path.split("."):
@@ -31,8 +40,8 @@ def metric_at(data: JsonValue, path: str) -> float | None:
     match node:
         case bool():
             return None
-        case int() | float() if math.isfinite(node):
-            return float(node)
+        case int() | float():
+            return _finite(node)
         case _:
             return None
 
