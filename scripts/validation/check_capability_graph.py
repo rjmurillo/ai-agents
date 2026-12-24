@@ -73,7 +73,7 @@ if str(_BUILD_SCRIPTS) not in sys.path:
 
 # The renderer's own include parser, so the gate resolves exactly the partials
 # the build expands (canonical-source-mirror rank 1: shared implementation).
-from agent_templates import RENDER_ERRORS, read_shared_source  # noqa: E402
+from agent_templates import PARTIAL_TAG_START, RENDER_ERRORS, read_shared_source  # noqa: E402
 from instruction_budget_globs import (  # noqa: E402
     UnsupportedApplyToError,
     load_unique_frontmatter,
@@ -380,7 +380,7 @@ def collect_nodes(repo_root: Path) -> tuple[list[Node], list[str]]:
     for path in _candidate_files(repo_root):
         rel = path.relative_to(repo_root).as_posix()
         text = path.read_text(encoding="utf-8", errors="replace")
-        if "{{>" in text and _SHARED_AGENT_BODY.match(rel):
+        if PARTIAL_TAG_START.search(text) and _SHARED_AGENT_BODY.match(rel):
             # Compare what the agent ships: policy pasted into an included
             # partial is still a copy of the owner's text.
             try:

@@ -412,7 +412,7 @@ def _read_agent_prompt(agent: str) -> str:
     path = _assert_under_repo_root(REPO_ROOT / "templates" / "agents" / f"{agent}.shared.md")
     if not path.exists():
         raise FileNotFoundError(f"agent prompt not found: {path}")
-    return read_agent_source(path)
+    return str(read_agent_source(path))
 
 
 def build_parser() -> argparse.ArgumentParser:

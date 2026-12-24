@@ -114,6 +114,9 @@ RENDER_ERRORS = (
 )
 """Every exception :func:`render` and :func:`read_shared_source` raise for a bad template."""
 
+PARTIAL_TAG_START = re.compile(r"\{\{\s*>")
+"""Start of a partial tag, spaced or not, so a malformed one reaches :func:`render`'s refusal."""
+
 _CLAUDE_SUFFIX = ".claude.md.tmpl"
 _COPILOT_SUFFIX = ".copilot.md.tmpl"
 _NAME_RE = re.compile(rf"^{_SLUG}$")
@@ -336,11 +339,11 @@ def read_shared_source(shared_path: Path) -> str:
     file's frontmatter without expansion, so a partial must not carry the fence.
     """
     text = shared_path.read_text(encoding="utf-8")
-    tag = text.find("{{>")
-    if tag == -1:
+    tag = PARTIAL_TAG_START.search(text)
+    if tag is None:
         return text
     fence = text.find("\n---\n", 3)
-    if not text.startswith("---\n") or not 0 < fence < tag:
+    if not text.startswith("---\n") or not 0 < fence < tag.start():
         raise TemplateGrammarError(
             f"{shared_path}: a partial tag must follow the closing frontmatter fence"
         )

@@ -120,8 +120,7 @@ OUTPUT_SHAPE_SUFFIX = (
 )
 OUTPUT_SHAPE_SUFFIX_REF = "<output-shape-suffix>"
 
-# The agent prompt is sourced from the canonical template path. SHA is
-# computed from the file content (UTF-8, no trailing newline trim).
+# The canonical template path. SHA is computed from the expanded body, untrimmed.
 AGENT_PROMPT_REF_TEMPLATE = "templates/agents/{agent}.shared.md"
 
 # Issue #1875: the `skill` variant sources its content from a SKILL.md. The

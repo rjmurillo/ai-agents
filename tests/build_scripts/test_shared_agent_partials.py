@@ -8,9 +8,11 @@ follow a new agent through each reader of the shared source.
 
 from __future__ import annotations
 
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -23,6 +25,8 @@ import _agent_source  # noqa: E402
 import agent_templates  # noqa: E402
 import check_agent_source_parity as parity  # noqa: E402
 import check_nl_structural_debt as debt  # noqa: E402
+import eval_third_party_gap_replay as gap_replay  # noqa: E402
+import generate_agent_catalog as catalog  # noqa: E402
 import generate_agents  # noqa: E402
 
 from tests.validation.capability_graph_helpers import _block, _tree  # noqa: E402
@@ -84,11 +88,20 @@ def test_a_body_without_a_partial_tag_is_returned_unchanged(tmp_path: Path) -> N
         (_FRONT + "{{> absent}}\n", agent_templates.MissingPartialError),
         (_FRONT + "See {{> widget-body}} here.\n", agent_templates.TemplateGrammarError),
         (_FRONT + "{{> Bad_Slug}}\n", agent_templates.TemplateGrammarError),
+        (_FRONT + "{{ > widget-body}}\n", agent_templates.TemplateGrammarError),
         ("---\nrole: support\n" + _TAG, agent_templates.TemplateGrammarError),
         ("---\n" + _TAG + "role: support\n---\nBody.\n", agent_templates.TemplateGrammarError),
         (_TAG, agent_templates.TemplateGrammarError),
     ],
-    ids=["missing", "inline", "bad-slug", "no-closing-fence", "in-frontmatter", "no-frontmatter"],
+    ids=[
+        "missing",
+        "inline",
+        "bad-slug",
+        "spaced",
+        "no-closing-fence",
+        "in-frontmatter",
+        "no-frontmatter",
+    ],
 )
 def test_a_bad_include_raises(tmp_path: Path, shared: str, error: type[Exception]) -> None:
     with pytest.raises(error):
@@ -234,9 +247,68 @@ def test_an_eval_prompt_with_a_missing_partial_stops_the_run(tmp_path: Path) -> 
         _agent_source.read_agent_source(shared)
 
 
-@pytest.mark.parametrize("agent", ["critic", "qa", "implementer", "code-reviewer"])
-def test_agents_that_evals_read_at_a_git_ref_keep_a_verbatim_body(agent: str) -> None:
-    """``eval-reviewer-asymmetry.py`` and ``eval_third_party_gap_replay.py`` read these
-    with ``git show`` and expand nothing, so a tag here would reach the model as text."""
-    text = (_REPO_ROOT / "templates/agents" / f"{agent}.shared.md").read_text(encoding="utf-8")
-    assert "{{>" not in text
+def test_a_verbatim_eval_prompt_needs_no_renderer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The eval docs run these scripts with a plain ``python3``, which has no chevron."""
+    monkeypatch.setitem(sys.modules, "agent_templates", None)
+    shared = _add_agent(tmp_path, _FRONT + _BODY)
+    assert _agent_source.read_agent_source(shared) == _FRONT + _BODY
+
+
+def test_a_git_ref_read_refuses_a_partial_and_keeps_a_literal_brace() -> None:
+    literal = "group: ${{ github.ref }}\n"
+    assert _agent_source.require_no_partial(literal, "main:x") == literal
+    with pytest.raises(ValueError, match="main:x includes a partial"):
+        _agent_source.require_no_partial(_FRONT + _TAG, "main:x")
+
+
+def _asymmetry_module() -> ModuleType:
+    path = _REPO_ROOT / "scripts/eval/eval-reviewer-asymmetry.py"
+    spec = importlib.util.spec_from_file_location("eval_reviewer_asymmetry_8117", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_reviewer_asymmetry_expands_the_working_copy_and_refuses_a_ref(
+    feature_branch: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = _asymmetry_module()
+    monkeypatch.setattr(module, "REPO_ROOT", feature_branch)
+    _add_agent(feature_branch, _FRONT + _TAG)
+    _git(feature_branch, "add", "-A")
+    _git(feature_branch, "commit", "-q", "-m", "agent")
+    assert module.load_template(_SHARED, None) == _FRONT + _BODY
+    with pytest.raises(RuntimeError, match="includes a partial"):
+        module.load_template(_SHARED, "HEAD")
+    _write(feature_branch, _SHARED, _FRONT + "{{> absent}}\n")
+    with pytest.raises(RuntimeError, match="cannot expand agent source"):
+        module.load_template(_SHARED, None)
+
+
+def test_gap_replay_expands_the_working_copy_and_refuses_a_ref(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(gap_replay, "REPO_ROOT", tmp_path)
+    _add_agent(tmp_path, _FRONT + _TAG)
+    assert gap_replay.read_prompt_file(_SHARED, None, lambda _: None) == _FRONT + _BODY
+    with pytest.raises(gap_replay.core.CorpusError, match="includes a partial"):
+        gap_replay.read_prompt_file(_SHARED, "HEAD", lambda _: _FRONT + _TAG)
+    with pytest.raises(gap_replay.core.CorpusError, match="cannot read"):
+        gap_replay.read_prompt_file(_SHARED, "HEAD", lambda _: None)
+
+
+# The catalog --------------------------------------------------------------
+
+
+def test_the_catalog_counts_the_expanded_body(tmp_path: Path) -> None:
+    include = catalog.build_entry(_add_agent(tmp_path / "a", _FRONT + _TAG))
+    verbatim = catalog.build_entry(_add_agent(tmp_path / "b", _FRONT + _BODY))
+    assert include.loc == verbatim.loc == len((_FRONT + _BODY).splitlines())
+
+
+def test_the_catalog_reports_a_missing_partial(tmp_path: Path) -> None:
+    with pytest.raises(catalog.CatalogError, match="cannot read"):
+        catalog.build_entry(_add_agent(tmp_path, _FRONT + "{{> absent}}\n"))

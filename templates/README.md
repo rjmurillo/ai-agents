@@ -159,11 +159,11 @@ The pre-commit hook regenerates only after an edit to `agents/*.shared.md` or `p
 ### Add a New Agent
 
 1. Create `templates/agents/{name}.shared.md`. Put the body in
-   `templates/agents/partials/{name}-body.mustache`, and include it from the
-   shared file and both `.tmpl` files with `{{> {name}-body}}` on its own line,
-   after the closing `---`. Do not paste the body into the shared file: the
-   structural debt ratchet counts the second copy as new debt, and a branch
-   cannot raise that ceiling
+   `templates/agents/partials/{name}-body.mustache`. In the shared file and both
+   `.tmpl` files, write the closing `---`, the `# {Name} Agent` heading, and then
+   `{{> {name}-body}}` on its own line. Do not paste the body into the shared
+   file: the structural debt ratchet counts the second copy as new debt, and a
+   branch cannot raise that ceiling
 2. Define frontmatter with platform-specific tools (use toolset references to reduce duplication):
 
    ```yaml
@@ -200,7 +200,7 @@ The pre-commit hook regenerates only after an edit to `agents/*.shared.md` or `p
 3. Add agent content following existing patterns
 4. Add `templates/agents/{name}.claude.md.tmpl` and `templates/agents/{name}.copilot.md.tmpl`. A stem with only one of the two is a configuration error.
 5. Run `uv run python build/scripts/build_all.py`
-6. Update documentation (README.md, CLAUDE.md)
+6. Add the reference page `docs/agents/{name}.md`, and update documentation (README.md, CLAUDE.md)
 
 ## Drift Detection
 
