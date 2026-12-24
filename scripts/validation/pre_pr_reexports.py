@@ -67,6 +67,7 @@ from checks_spec import (
     validate_retired_ownership_claims,
     validate_rule_activation_coverage,
     validate_skill_memory_references,
+    validate_skill_raw_gh,
     validate_skill_skip_clauses,
     validate_traceability,
 )
@@ -128,6 +129,7 @@ __all__ = [
     "validate_skill_description_budget",
     "validate_agent_description_budget",
     "validate_skill_memory_references",
+    "validate_skill_raw_gh",
     "validate_skill_artifact_flow_declarations",
     "validate_skill_routing_roles_declarations",
     "validate_skill_shell_placeholders",

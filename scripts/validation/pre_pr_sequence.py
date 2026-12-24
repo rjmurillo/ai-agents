@@ -155,6 +155,7 @@ from checks_spec import (
     validate_rule_activation_coverage,
     validate_skill_md_portability,
     validate_skill_memory_references,
+    validate_skill_raw_gh,
     validate_skill_shells,
     validate_skill_skip_clauses,
     validate_spec_contradiction,
@@ -628,6 +629,9 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # pr-comment-responder's BLOCKING Phase 0 named an unscoped memory, so the
     # blocking step failed for any agent that ran the instruction literally.
     _Gate("Skill Memory References", _root_only(validate_skill_memory_references)),
+    # Fails when a shipped SKILL.md tells an agent to run raw gh pr, gh issue,
+    # or gh api. Issue #7865: seven skills did, against the AGENTS.md Never list.
+    _Gate("Skill Raw gh Instructions", _root_only(validate_skill_raw_gh)),
     # Fails when a user-invocable command reappears under a plugin root.
     # ADR-064 / issue #5632: the command-to-skill bridge is gone, so such a
     # file ships to Claude Code and to nothing else, and no skill gate scans

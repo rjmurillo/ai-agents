@@ -285,6 +285,24 @@ def validate_skill_memory_references(repo_root: Path) -> bool:
     return bool(exit_code == 0)
 
 
+def validate_skill_raw_gh(repo_root: Path) -> bool:
+    """Fail when a shipped SKILL.md tells an agent to run raw ``gh`` (issue #7865).
+
+    Wraps ``scripts/validation/check_skill_raw_gh.py``. Exit 1 (a finding or a
+    stale allowlist entry) and exit 2 (config) are both hard failures here.
+    """
+    script = repo_root / "scripts" / "validation" / "check_skill_raw_gh.py"
+    if not script.exists():
+        raise MissingScriptSkip("scripts/validation/check_skill_raw_gh.py not present")
+    exit_code, stdout, stderr = _run_subprocess(
+        [sys.executable, str(script), "--repo-root", str(repo_root)]
+    )
+    output = ((stdout or "") + (stderr or "")).strip()
+    if output:
+        print(output)
+    return bool(exit_code == 0)
+
+
 def validate_sync_registry(repo_root: Path) -> bool:
     """Enforce that every shared lib package is registered for sync (Issue #1909).
 

@@ -135,6 +135,7 @@ EXPECTED_ORDER: tuple[str, ...] = (
     "Skill Shell Detection",
     "Skill SKIP Clause Routing",
     "Skill Memory References",
+    "Skill Raw gh Instructions",
     "Commands Retired (ADR-064)",
     "Retired Ownership Claims (ADR-109)",
     "Skill Output Envelope",
