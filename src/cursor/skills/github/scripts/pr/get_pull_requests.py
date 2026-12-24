@@ -61,16 +61,10 @@ exit codes:
   4  auth error
 """
 
-
 _JSON_FIELDS = "number,title,headRefName,baseRefName,state"
 
 # `gh pr view` exits 1 for both "this branch has no PR" and a real failure.
 _NO_PR_SIGNAL = "no pull requests found"
-
-
-def _filters_beside_current_branch(args: argparse.Namespace) -> bool:
-    filters = (args.owner, args.repo, args.label, args.author, args.base, args.head, args.search)
-    return any(filters) or args.state != "open"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -181,7 +175,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
-    if args.current_branch and _filters_beside_current_branch(args):
+    filters = (args.owner, args.repo, args.label, args.author, args.base, args.head, args.search)
+    if args.current_branch and (any(filters) or args.state != "open"):
         write_skill_error(
             "--current-branch takes no other filter.",
             2,
@@ -206,11 +201,11 @@ def main(argv: list[str] | None = None) -> int:
         )
         return code
 
-    # Without a repo or a number, gh finds the checked-out branch's own PR.
-    view_args = ["gh", "pr", "view", "--json", _JSON_FIELDS]
-
+    # Without a repo or a number, `gh pr view` finds the checked-out branch's own PR.
     result = subprocess.run(
-        view_args if args.current_branch else _list_command(args),
+        ["gh", "pr", "view", "--json", _JSON_FIELDS]
+        if args.current_branch
+        else _list_command(args),
         capture_output=True,
         text=True,
         timeout=30,
