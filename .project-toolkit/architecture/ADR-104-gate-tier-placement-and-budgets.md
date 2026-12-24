@@ -39,9 +39,8 @@ intact, and `scripts/validation/checks_ci_parity.py`
 `pre_pr.py` never mutates a worktree `.venv` with the `eval` extra (`openai`).
 See `## Amendment 2026-11-26` and `## Amendment 2026-11-27` below.
 
-Amended 2026-12-24 (issue #7833): the time-boxed review closed. The hosted
-`testmon-seed` job and its download path are retired. On-demand
-`git_hook_policy.py pytest` stays. See `## Amendment 2026-12-24` below.
+Amended 2026-12-24 (issue #7833): the hosted `testmon-seed` job is retired and
+on-demand `git_hook_policy.py pytest` stays. See `## Amendment 2026-12-24`.
 
 **Historical amendments (superseded for `pre-push` by 2026-11-26; kept for
 on-demand `git_hook_policy.py pytest` context):**
@@ -558,13 +557,9 @@ budget stays active **only** for on-demand `git_hook_policy.py pytest`. The CI
 seed was retired on 2026-12-24 (raw measurements in
 `.project-toolkit/analysis/testmon-prepush-measurements.md`):
 
-- **CI seed (2026-10-09 to 2026-12-24, retired)**: a `testmon-seed` job in
-  `pytest.yml` ran on `push` to `main`, outside `test-result` `needs:`, and
-  uploaded `.testmondata` only on exit 0. The on-demand command downloaded it
-  and checked its source run, size and SQLite header, because a poisoned
-  database could suppress local selection. The job, the download and that trust
-  boundary are gone; `git show ae0544be06:scripts/validation/testmon_seed.py`
-  (2026-12-24) has the code.
+- **CI seed (2026-10-09 to 2026-12-24, retired)**: a `testmon-seed` job ran on
+  `push` to `main` and uploaded `.testmondata` on exit 0; the on-demand command
+  downloaded and checked it. The code is at `ae0544be06` (2026-12-24).
 - **Step budget & cold deferral (2026-10-13, issue #6200)**: On-demand default
   runs enforce a 180s selection budget (`780s` with
   `AI_AGENTS_PYTEST_FULL_SUITE_LOCALLY=1`; 150s inside containers) and defer to
@@ -756,8 +751,6 @@ mechanism: issue #5315.
   required context or loses merge-queue execution (invalidating Rule 4).
 - A defect reaches `main` that a local pytest gate would have caught and CI
   missed.
-- **Time-boxed `testmon-seed` review (due 2026-12-26):** closed 2026-12-24 by
-  issue #7833. The seed is retired. See `## Amendment 2026-12-24`.
 - A change must repair the local testmon path (`testmon_scoped_sync`,
   `testmon_lane_db`, `pytest_deferral`) and nobody can name a use of it since
   2026-12-24 other than measuring testmon itself. Remove that path instead.
@@ -950,97 +943,42 @@ two that failed are recorded as failing rather than dropped quietly.
 
 ## Amendment 2026-12-24: Retire The Hosted Testmon Seed
 
-Decided 2026-12-24 for issue #7833. The owner's work order for the issue, which
-is not in the repository, delegates unsettled choices to the implementing agent.
-Claims and evidence:
-`.project-toolkit/critique/ADR-104-testmon-seed-retirement-claims-ledger.md`.
+Decided 2026-12-24 for issue #7833 under the owner's work order (not in the
+repository), which delegates unsettled choices. Measurements and options:
+`.project-toolkit/analysis/testmon-seed-review-2026-12-24.md`. The 2026-11-26
+trigger read: "retire CI's ~30-runner-minute `testmon-seed` job and
+`git_hook_policy.py pytest` unless active on-demand usage is confirmed." It
+applies to the seed and is overridden for the command, on this evidence:
 
-The 2026-11-26 trigger read: "retire CI's ~30-runner-minute `testmon-seed` job
-and `git_hook_policy.py pytest` unless active on-demand usage is confirmed."
-This amendment applies it to the seed and overrides it for the command, because
-the evidence for the two differs.
-
-### Context
-
-The seed existed so a first pre-push run could select tests instead of running
-all of them. Pre-push stopped running pytest on 2026-11-26, so the one reader
-left was on-demand `git_hook_policy.py pytest`.
-
-Measured over the 30 newest completed `main` push runs of `pytest.yml`,
-`629dc45ed8` (2026-12-23) to `ae0544be06` (2026-12-24):
-
-| Measure | Value |
-|---|---|
-| Runs red only because of the seed | 3 of 30 (2026-12-24) |
-| Runner time spent on the seed | 1040 min, median 34.2 min per push (2026-12-24) |
-| Median run length with the seed | 34.9 min (2026-12-24) |
-| Median run length of the other jobs | 17.4 min (2026-12-24) |
-
-Issue #7833 measured 9 seed-only failures in 16 runs on 2026-11-28. Why the rate
-differs was not measured. Three causes are recorded: a 2 s wall-clock assert, a
-growth-ratio assert under tracing, and a testmon `IndexError` on a file with no
-extension (#8352). A pull request never runs the seed, so CI exposes each cause
-only on `main`.
-
-Use of the seed was not confirmed. The newest hosted-seed download recorded in
-the Claude Code and Codex transcripts on the owner's host is dated 2026-11-28
-(searched 2026-12-24). The one later attempt on record, 2026-12-15, found no artifact for
-its lockfile and built a local database instead. Copilot transcripts and other
-hosts were not searched.
-
-Use of the command was confirmed, thinly. One full-suite run on 2026-12-18 used
-`AI_AGENTS_PYTEST_FULL_SUITE_LOCALLY=1`, which does not use testmon. Local
-selection has one recorded use, on 2026-12-15, and it was a measurement of
-testmon: its one unscoped run stopped at the 180 s budget.
+- **Seed**: 3 of the 30 newest `main` runs were red only because of it, at a
+  median 34.2 runner-minutes per push (`ae0544be06`, 2026-12-24). The newest
+  download on record on the owner's host is dated 2026-11-28.
+- **Command**: the full-suite opt-in had a use on 2026-12-18. Local selection
+  had one, on 2026-12-15, and it was a measurement of testmon.
 
 ### Decision
 
-1. Remove the `testmon-seed` job from `pytest.yml`, and remove
-   `testmon_seed.py`, its helper modules, `testmon_seed_build.py` and their
-   tests.
-2. Keep on-demand `git_hook_policy.py pytest`, for the full-suite opt-in. Keep
-   local selection with it for now: it costs no CI time and turns no run red.
-   The new Re-evaluation Trigger names the event that removes it.
-3. With no `.testmondata`, the default run still collects only. One variable,
-   `AI_AGENTS_TESTMON_BUILD_BUDGET_SECONDS=<seconds>`, builds or refreshes the
-   database locally. It replaces `AI_AGENTS_TESTMON_NO_SEED` and
+1. Remove the `testmon-seed` job, the download modules and their tests.
+2. Keep on-demand `git_hook_policy.py pytest` for the full-suite opt-in. Local
+   selection stays, at no CI cost, until its Re-evaluation Trigger fires.
+3. With no `.testmondata`, the default run still collects only.
+   `AI_AGENTS_TESTMON_BUILD_BUDGET_SECONDS=<seconds>` builds or refreshes it
+   locally. It replaces `AI_AGENTS_TESTMON_NO_SEED` and
    `AI_AGENTS_TESTMON_SEED_BUDGET_SECONDS`, which only the seed job set.
-4. Every job in `pytest.yml` now obeys the 10 minute cap.
-   `tests/workflows/test_pytest_job_timeout.py` has no exemption list, so a new
-   30 minute job fails that test.
+4. Every `pytest.yml` job obeys the 10 minute cap, with no exemption.
 
-### Alternatives Considered
-
-| Option | For | Against | Outcome |
-|---|---|---|---|
-| Retire the hosted seed, keep the command | Removes the red class and the runner time | A cold checkout must build its own database | **Chosen** |
-| Keep the seed, fix each failing test | Cold checkouts can select at once | Three causes in 26 days, each exposed in CI only on `main`; no confirmed reader | Rejected |
-| Keep the seed, `continue-on-error: true` | Smallest change | Hides a failure nobody reads and still spends about 34 min per push | Rejected |
-| Build the seed on a nightly schedule | Pushes stay green; keeps tracing coverage | Same upkeep, a staler database, still no confirmed reader | Rejected |
-| Also remove the command, as the trigger said | Deletes the most code | The full-suite opt-in had a use on 2026-12-18; local selection costs CI nothing | Rejected; see the new trigger |
+Rejected, with reasons in the analysis file: fix each failing test,
+`continue-on-error`, a nightly seed, and removing the command too.
 
 ### Consequences
 
 - A seed failure can no longer turn a `Python Tests` run red. Issue #7833 asks
-  that a green `Run Python Tests` always give a green workflow. That holds for
-  the seed and not in full: run 51476636820 (2026-12-24) went red on
-  `Test duration trend` alone. That gate reports a real slowdown and stays.
-- A cold checkout loses download-and-select. The first build runs every test.
-- A managed container clamps the build to 150 s. Recorded whole-suite runs took
-  462 s and 575 s, so one run there is not expected to finish a cold build.
-- No CI job runs the whole suite under testmon, so a test that fails only under
-  tracing shows up only in a local build.
-- The trust boundary for a downloaded SQLite file is gone with the download.
-
-### Revert Path
-
-`git revert` the merge commit. No data migrates. The hosted database returns only
-after a seed run passes on `main`, and the seed-only red runs return with it.
-
-### Confirmation
-
-Read the first `Python Tests` push run on `main` after the merge: it has no
-`Seed testmon database` job.
+  that a green `Run Python Tests` always give a green workflow. `Test duration
+  trend` still breaks that (run 51476636820, 2026-12-24) and stays by policy.
+- A cold checkout loses download-and-select. The first build runs every test. A
+  managed container clamps it to 150 s, too short (whole-suite runs: 462 s, 575 s).
+- A test that fails only under tracing now shows up only in a local build.
+- Revert with `git revert`. The hosted database and the red runs both return.
 
 ## Related Decisions
 

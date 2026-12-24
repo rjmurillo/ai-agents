@@ -3,7 +3,8 @@
 Scope: `## Amendment 2026-12-24: Retire The Hosted Testmon Seed`, the Status
 paragraph dated 2026-12-24, the historical seed bullet, the closed review
 trigger and the changed Impact rows in
-`.project-toolkit/architecture/ADR-104-gate-tier-placement-and-budgets.md`.
+`.project-toolkit/architecture/ADR-104-gate-tier-placement-and-budgets.md`, and
+`.project-toolkit/analysis/testmon-seed-review-2026-12-24.md`.
 Tree: branch `fix/testmon-seed-review` at `280fdb9a84` (2026-12-24, base
 `ae0544be06`), plus the uncommitted ADR. Run data comes from the GitHub Actions API, read 2026-12-24.
 

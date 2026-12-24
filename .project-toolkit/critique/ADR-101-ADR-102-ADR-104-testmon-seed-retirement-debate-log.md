@@ -45,6 +45,13 @@ Related work: issue #7833 (this review), #7799 (the 2 s assert), #8352 (the `Ind
 
 No P0 or P1 remains.
 
+## After round 2
+
+The ADR size gate caps ADR-104 at its current step (1000 lines). The table, the
+use evidence and the options moved, unchanged in substance, to
+`.project-toolkit/analysis/testmon-seed-review-2026-12-24.md`. The ADR keeps the
+decision, the override, the reasons and the consequences. No decision changed.
+
 ## Strategic checks
 
 - Chesterton's Fence: PASS. The seed served the pre-push pytest step, which was removed on 2026-11-26.
