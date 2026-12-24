@@ -79,12 +79,12 @@ STALE = "stale"
 _PR_NUMBER = 1  # command templates substitute {pr}; the value does not change which files are named
 
 
-def _load_sibling(name: str) -> ModuleType:
-    """Load ``<name>.py`` by path from this trusted tool root, never by name.
+def _load_sibling(name: str, folder: str = "ci") -> ModuleType:
+    """Load ``scripts/<folder>/<name>.py`` by path from this trusted tool root, never by name.
 
     Neither ``sys.path`` nor the head work tree can substitute it.
     """
-    path = Path(__file__).resolve().parent / f"{name}.py"
+    path = Path(__file__).resolve().parents[1] / folder / f"{name}.py"
     spec = importlib.util.spec_from_file_location(f"vdc_{name.lstrip('_')}", path)
     if spec is None or spec.loader is None:
         raise ImportError(f"cannot load {path}")
@@ -95,8 +95,8 @@ def _load_sibling(name: str) -> ModuleType:
 
 _REF_LINKS = _load_sibling("_ref_links")
 _EXEMPTION = _load_sibling("_link_exemption")
-_OUTPUT = _load_sibling("_closure_report")
-_plain = _OUTPUT.plain
+closure_report = _load_sibling("dispatch_closure_report", "validation")
+_plain = closure_report.plain
 _base_blob = _REF_LINKS.base_blob
 _blob_id = _REF_LINKS.blob_id
 _in_ref = _REF_LINKS.in_ref
@@ -130,9 +130,9 @@ class Report:
         found = (self.changed, self.removed, self.added, self.symlinks, self.unresolved)
         return not any(found)
 
-    def to_json(self) -> dict[str, Any]:
+    def found(self) -> dict[str, list[str]]:
+        # Every list of the report under its output key.
         return {
-            "examined": self.examined,
             "changed": sorted(self.changed),
             "removed": sorted(self.removed),
             "symlinks": sorted(self.symlinks),
@@ -142,6 +142,9 @@ class Report:
             "stale": sorted(self.stale),
             "checker_changed": sorted(self.checker),
         }
+
+    def to_json(self) -> dict[str, Any]:
+        return {"examined": self.examined, **self.found()}
 
 
 def _load_gate(tool_root: Path) -> ModuleType:
@@ -283,11 +286,9 @@ def _missing_roots(
 def _changed_checker_files(
     tool_root: Path, base_ref: str, head_root: Path, head_sha: str | None, forks: list[str]
 ) -> list[str]:
-    """Files of this checker that the head changes. Context for a reader, never a finding.
-
-    `_missing_roots` tells a file the head deleted from one the base added later.
-    """
-    known = [path for path in _OUTPUT.CHECKER_FILES if _in_ref(tool_root, base_ref, path)]
+    # Context for a reader, never a finding. `_missing_roots` tells a file the head
+    # deleted from one the base added later.
+    known = [path for path in closure_report.CHECKER_FILES if _in_ref(tool_root, base_ref, path)]
     _, base_added = _missing_roots(tool_root, head_root, base_ref, known, forks)
     return [
         path
@@ -449,7 +450,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--json", action="store_true", help="Print the report as JSON.")
     parser.add_argument(
-        "--github-output", action="store_true", help="Also write the report to $GITHUB_OUTPUT."
+        "--github-output",
+        action="store_true",
+        help="Also write the report to $GITHUBclosure_report.",
     )
     return parser
 
@@ -458,7 +461,7 @@ def _print(report: Report, as_json: bool) -> None:
     if as_json:
         print(json.dumps(report.to_json(), indent=2))
         return
-    _OUTPUT.print_text(report.to_json(), report.clean)
+    closure_report.print_findings(report.found(), examined=report.examined, clean=report.clean)
 
 
 def _head_root(args: argparse.Namespace, scratch: Path) -> Path:
@@ -486,7 +489,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_CONFIG
     _print(report, args.json)
     if args.github_output:
-        _OUTPUT.write_step_output(report.to_json(), report.clean)
+        closure_report.write_job_output(report.found(), clean=report.clean)
     return EXIT_OK if report.clean or args.advisory else EXIT_DIFFERS
 
 

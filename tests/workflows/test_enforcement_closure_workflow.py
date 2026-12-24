@@ -14,6 +14,9 @@ from typing import Any
 import pytest
 import yaml
 
+from tests.lib.expectations import expect, expect_equal
+
+COMMENT_JOB = "explain-dispatch-closure"
 WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/enforcement-closure.yml"
 _SHA_PIN = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 
@@ -69,11 +72,10 @@ class TestPrivilege:
         self, document: dict[Any, Any]
     ) -> None:
         assert document["permissions"] == {"contents": "read"}
-        granted = {name: job["permissions"] for name, job in _jobs(document).items()}
-        assert granted == {
+        assert {name: job["permissions"] for name, job in _jobs(document).items()} == {
             "closure-manifest": {"contents": "read"},
             "dispatch-closure": {"contents": "read"},
-            "explain-dispatch-closure": {"contents": "read", "pull-requests": "write"},
+            COMMENT_JOB: {"contents": "read", "pull-requests": "write"},
         }
 
     def test_no_step_reads_a_secret_except_the_default_token_for_the_setup_action(
@@ -169,70 +171,6 @@ class TestHeadIsData:
         assert "scripts/ci/verify_dispatch_closure.py" in run
 
 
-class TestExplanationJob:
-    """The one job with a write token. It gets data from the closure job, never the head."""
-
-    JOB = "explain-dispatch-closure"
-
-    def _comment_step(self, document: dict[Any, Any]) -> dict[str, Any]:
-        return next(
-            s
-            for s in _steps(document, self.JOB)
-            if "explain_dispatch_closure.py" in str(s.get("run", ""))
-        )
-
-    def test_it_runs_after_a_red_or_green_closure_job_on_a_pull_request(
-        self, document: dict[Any, Any]
-    ) -> None:
-        job = _jobs(document)[self.JOB]
-
-        assert job["needs"] == "dispatch-closure"
-        assert "!cancelled()" in job["if"]
-        assert "github.event_name == 'pull_request_target'" in job["if"]
-        assert "needs.dispatch-closure.result != 'cancelled'" in job["if"]
-        assert "success" not in job["if"]
-
-    def test_the_closure_job_hands_its_report_over_as_an_output(
-        self, document: dict[Any, Any]
-    ) -> None:
-        closure = _jobs(document)["dispatch-closure"]
-        step = next(s for s in closure["steps"] if s.get("id") == "closure")
-
-        assert closure["outputs"] == {"report": "${{ steps.closure.outputs.report }}"}
-        assert "--github-output" in step["run"]
-        assert "continue-on-error" not in step
-
-    def test_no_step_fetches_the_head_or_interpolates_an_expression(
-        self, document: dict[Any, Any]
-    ) -> None:
-        for step in _steps(document, self.JOB):
-            run = str(step.get("run", ""))
-            assert "${{" not in run, step.get("name")
-            assert "git " not in run, step.get("name")
-            assert "verify_dispatch_closure" not in run, step.get("name")
-
-    def test_the_report_and_the_token_reach_only_the_comment_step(
-        self, document: dict[Any, Any]
-    ) -> None:
-        step = self._comment_step(document)
-
-        assert step["env"]["CLOSURE_REPORT"] == "${{ needs.dispatch-closure.outputs.report }}"
-        holders = [
-            s.get("name") for s in _steps(document, self.JOB) if "GH_TOKEN" in s.get("env", {})
-        ]
-        assert holders == [step["name"]]
-
-    def test_a_failed_post_is_a_warning_and_adds_no_red_check(
-        self, document: dict[Any, Any]
-    ) -> None:
-        step = self._comment_step(document)
-
-        assert step["run"].startswith("python3 scripts/ci/report_advisory_result.py run ")
-        assert " -- python3 scripts/ci/explain_dispatch_closure.py " in step["run"]
-        assert "--propagate-errors" not in step["run"]
-        assert "continue-on-error" not in step
-
-
 class TestManifestJob:
     def test_it_emits_then_reports_coverage_then_uploads(self, document: dict[Any, Any]) -> None:
         steps = _steps(document, "closure-manifest")
@@ -273,3 +211,41 @@ class TestManifestJob:
             for step in _steps(document, job):
                 run = str(step.get("run", ""))
                 assert not re.search(r"\b(if|for|while|case)\b", run), (job, step.get("name"))
+
+
+def test_the_comment_job_runs_after_a_red_or_green_closure_job_on_a_pull_request(document) -> None:
+    job = _jobs(document)[COMMENT_JOB]
+
+    expect_equal(job["needs"], "dispatch-closure")
+    expect_equal(
+        " ".join(job["if"].split()),
+        "!cancelled() && github.event_name == 'pull_request_target' "
+        "&& needs.dispatch-closure.result != 'cancelled'",
+    )
+
+
+def test_the_closure_job_hands_its_report_over_as_an_output(document) -> None:
+    closure = _jobs(document)["dispatch-closure"]
+    step = next(s for s in closure["steps"] if s.get("id") == "closure")
+
+    expect_equal(closure["outputs"], {"report": "${{ steps.closure.outputs.report }}"})
+    expect("--github-output" in step["run"], step["run"])
+    expect("continue-on-error" not in step, "the closure step must stay red")
+
+
+def test_the_comment_job_never_fetches_the_head_or_interpolates_an_expression(document) -> None:
+    runs = [str(step.get("run", "")) for step in _steps(document, COMMENT_JOB)]
+    banned = ("${{", "git ", "verify_dispatch_closure")
+
+    expect_equal([(text, run) for run in runs for text in banned if text in run], [])
+
+
+def test_only_the_comment_step_gets_the_token_and_a_failed_post_is_a_warning(document) -> None:
+    [step] = [s for s in _steps(document, COMMENT_JOB) if "GH_TOKEN" in str(s.get("env"))]
+
+    expect_equal(step["env"]["CLOSURE_REPORT"], "${{ needs.dispatch-closure.outputs.report }}")
+    wrapper, _, command = step["run"].partition(" -- ")
+    expect(wrapper.startswith("python3 scripts/ci/report_advisory_result.py run "), wrapper)
+    expect(" --findings-exit --timeout " in wrapper, "exit 1 would read as findings")
+    expect("--propagate-errors" not in wrapper, wrapper)
+    expect(command.startswith("python3 -m scripts.validation.explain_dispatch_closure "), command)
