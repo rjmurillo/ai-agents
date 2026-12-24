@@ -22,8 +22,10 @@ import shlex
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
+from scripts.validation import check_agent_skill_discriminator as discriminator
 from scripts.validation.agent_skill_discriminator_baseline import (
     DEFAULT_BASELINE_NAME,
 )
@@ -193,3 +195,50 @@ class TestGateRunsAgainstTheCommittedBaseline:
     def test_a_baseline_only_change_runs_the_gate(self) -> None:
         """A PR that edits only the baseline must not get the skip job's tick."""
         assert _BASELINE in _agent_filter_patterns()
+
+
+def test_the_changed_file_step_lists_the_rendered_agents() -> None:
+    """An edit to an included partial changes only the rendered agent (issue #8117)."""
+    workflow = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["validate-discriminator"]["steps"]
+    script = next(step["run"] for step in steps if step.get("id") == "changed")
+    listed = shlex.split(script, comments=True).count("src/claude/agents")
+
+    branches = 2  # the git diff branch and the git ls-files branch
+    if listed != branches:
+        pytest.fail(f"both branches must list src/claude/agents, found {listed}")
+
+
+def test_a_rendered_agent_change_starts_the_run() -> None:
+    """The path filter names the rendered agents."""
+    if "src/claude/agents/**.md" not in _agent_filter_patterns():
+        pytest.fail("the filter does not list src/claude/agents")
+
+
+def test_an_include_layout_source_scores_as_its_rendered_agent(tmp_path: Path) -> None:
+    """A shared source that holds only a tag has no body of its own to score."""
+    table = "---\nname: widget\n---\n" + "| a | b |\n" * 10
+    for rel, text in (
+        ("templates/agents/widget.shared.md", "---\nrole: x\n---\n# W\n\n{{> widget-body}}\n"),
+        ("src/claude/agents/widget.md", table),
+    ):
+        (tmp_path / rel).parent.mkdir(parents=True)
+        (tmp_path / rel).write_text(text, encoding="utf-8")
+    index = discriminator.PipelineIndex({}, {})
+
+    score = discriminator.score_agent(tmp_path, "templates/agents/widget.shared.md", index)
+
+    if not score.c2:
+        pytest.fail("the table in the rendered agent was not scored")
+
+
+@pytest.mark.parametrize("with_link", [False, True])
+def test_a_rendered_agent_is_scored_under_its_baseline_path(*, with_link: bool) -> None:
+    """The baseline records the link path, and one agent is scored once."""
+    link = ".claude/agents/architect.md"
+    changed = [link] if with_link else ["src/claude/agents/AGENTS.md", "src/claude/rules/core.md"]
+
+    observed = discriminator.filter_agent_paths([*changed, "src/claude/agents/architect.md"])
+
+    if observed != [link]:
+        pytest.fail(f"expected {[link]}, got {observed}")

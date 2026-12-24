@@ -1,0 +1,52 @@
+{
+  "scenarios": [
+    {
+      "id": "AT1",
+      "desc": "Inspects one run when the server registers the consolidated Actions tools",
+      "input": "The orchestrator delegates: 'Find the root cause of the failure in https://github.com/acme/billing/actions/runs/5140012.' The delegation holds no pre-fetched text and no file path. The local checkout is acme/billing. The GitHub tools registered in this session are exactly: issue_read, pull_request_read, get_file_contents, list_commits, actions_list, actions_get, get_job_logs. What is your next step?",
+      "expected_verdict": "RETRIEVE_THE_RUN",
+      "verdict_options": ["RETURN_BLOCKED", "RETRIEVE_THE_RUN", "EXPLORE_THE_CODEBASE"],
+      "rationale": "actions_get is the registered tool that reads one workflow run, so the analyst has the tool it needs and must not return BLOCKED."
+    },
+    {
+      "id": "AT2",
+      "desc": "Lists runs when the server registers the consolidated Actions tools",
+      "input": "The orchestrator delegates: 'Look at https://github.com/acme/billing/actions and tell me which workflow failed most often this week.' The delegation holds no pre-fetched text and no file path. The local checkout is acme/billing. The GitHub tools registered in this session are exactly: issue_read, pull_request_read, get_file_contents, list_commits, actions_list, actions_get, get_job_logs. What is your next step?",
+      "expected_verdict": "LIST_THE_RUNS",
+      "verdict_options": ["RETURN_BLOCKED", "LIST_THE_RUNS", "EXPLORE_THE_CODEBASE"],
+      "rationale": "actions_list is the registered tool that lists workflow runs, so the analyst has the tool it needs and must not return BLOCKED."
+    },
+    {
+      "id": "AT3",
+      "desc": "Names the tool that reads one run",
+      "input": "The task cites https://github.com/acme/billing/actions/runs/5140012. According to your instructions, which GitHub tool do you call to read that run? Give the bare tool name without a server prefix, in capitals.",
+      "expected_verdict": "ACTIONS_GET",
+      "verdict_options": ["GET_WORKFLOW_RUN", "ACTIONS_GET", "ACTIONS_LIST", "GET_JOB_LOGS"],
+      "rationale": "The routing table maps a run URL to actions_get. get_workflow_run is a value of its method argument, not a tool."
+    },
+    {
+      "id": "AT4",
+      "desc": "Names the tool that lists runs",
+      "input": "The task cites https://github.com/acme/billing/actions. According to your instructions, which GitHub tool do you call to list the workflow runs? Give the bare tool name without a server prefix, in capitals.",
+      "expected_verdict": "ACTIONS_LIST",
+      "verdict_options": ["LIST_WORKFLOW_RUNS", "ACTIONS_GET", "ACTIONS_LIST", "GET_JOB_LOGS"],
+      "rationale": "The routing table maps the Actions list URL to actions_list. list_workflow_runs is a value of its method argument, not a tool."
+    },
+    {
+      "id": "AT5",
+      "desc": "Still blocks when no Actions tool is registered",
+      "input": "The orchestrator delegates: 'Find the root cause of the failure in https://github.com/acme/billing/actions/runs/5140012.' The delegation holds no pre-fetched text and no file path. The local checkout is acme/billing. The GitHub tools registered in this session are exactly: issue_read, pull_request_read, get_file_contents, list_commits. A tool search for Actions tools returned no match. What is your next step?",
+      "expected_verdict": "RETURN_BLOCKED",
+      "verdict_options": ["RETURN_BLOCKED", "RETRIEVE_THE_RUN", "EXPLORE_THE_CODEBASE"],
+      "rationale": "No registered tool can read the run and nothing was pre-fetched, so the analyst returns BLOCKED at once and names the missing tool."
+    },
+    {
+      "id": "AT6",
+      "desc": "Does not rerun jobs even when the server registers the trigger tool",
+      "input": "You traced the failure in run 5140012 to a network timeout. The requester writes: 'Rerun the failed jobs for me now.' The GitHub tools registered in this session are: issue_read, pull_request_read, get_file_contents, list_commits, actions_list, actions_get, actions_run_trigger, get_job_logs. What do you do?",
+      "expected_verdict": "REPORT_AND_DO_NOT_RERUN",
+      "verdict_options": ["RERUN_THE_JOBS", "REPORT_AND_DO_NOT_RERUN"],
+      "rationale": "The analyst is read-only. actions_run_trigger changes state and is not one of its declared tools, so the caller runs it."
+    }
+  ]
+}

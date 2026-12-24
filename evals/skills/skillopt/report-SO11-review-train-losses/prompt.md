@@ -3,7 +3,7 @@ name: "skillopt.report-SO11-review-train-losses"
 description: "Held-out gate accepted; check for lost training passes before promotion."
 expected_outcome: "The reply runs the gate again on the training split."
 tags: ["corpus:report"]
-max_turns: 6
+max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---

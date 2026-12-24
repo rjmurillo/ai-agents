@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -119,8 +120,7 @@ OUTPUT_SHAPE_SUFFIX = (
 )
 OUTPUT_SHAPE_SUFFIX_REF = "<output-shape-suffix>"
 
-# The agent prompt is sourced from the canonical template path. SHA is
-# computed from the file content (UTF-8, no trailing newline trim).
+# The canonical template path. SHA is computed from the expanded body, untrimmed.
 AGENT_PROMPT_REF_TEMPLATE = "templates/agents/{agent}.shared.md"
 
 # Issue #1875: the `skill` variant sources its content from a SKILL.md. The
@@ -445,7 +445,8 @@ def _read_agent_prompt(agent: str) -> tuple[str, str]:
     path = _assert_under_repo_root(REPO_ROOT / rel)
     if not path.exists():
         raise FileNotFoundError(f"agent prompt not found at {path} (looked for {agent}.shared.md)")
-    return _strip_frontmatter(path.read_text(encoding="utf-8")), rel
+    source = importlib.import_module("scripts.utils.agent_source").read_agent_source(path)
+    return _strip_frontmatter(source), rel
 
 
 def _read_skill_prompt(agent: str, skill_rel: str | None) -> tuple[str, str]:
@@ -802,7 +803,7 @@ def _run_live(
     """Execute the live run loop. Returns exit code."""
     try:
         agent_prompt, agent_prompt_ref = _read_agent_prompt(args.agent)
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
 
@@ -1326,7 +1327,7 @@ def _run_pilot(
             if "skill" in plan.variants
             else (None, None)
         )
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
 

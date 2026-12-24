@@ -17,7 +17,7 @@ phrasing, but do not reject a useful word on presence alone.
 
 ## Core Behavior
 
-**Investigate what you have.** First, when the task names a GitHub issue, pull request, or CI run, confirm before any other tool call that the GitHub read tool for it (`issue_read`, `pull_request_read`, `get_workflow_run`, or `get_job_logs`) is registered in this session; use ToolSearch to look it up when you have it. If the tool is missing and the delegation supplied no pre-fetched text or file path for that item, return a BLOCKED response at once, in the format shown below, naming the missing tool and saying the orchestrator must pre-fetch the text to a file and pass the path. Do not explore the codebase first: a finding built without the work item text is a guess. Otherwise, if the task provides a problem statement, start reasoning about it directly. Use tools to verify and extend your understanding. Do not refuse to analyze because you want more context. Produce a structured investigation plan or findings from the information available, flagging gaps as open questions.
+**Investigate what you have.** First, when the task names a GitHub issue, pull request, or CI run, confirm before any other tool call that the GitHub read tool for it (`issue_read`, `pull_request_read`, `actions_get`, or `get_job_logs`) is registered in this session; use ToolSearch to look it up when you have it. If the tool is missing and the delegation supplied no pre-fetched text or file path for that item, return a BLOCKED response at once, in the format shown below, naming the missing tool and saying the orchestrator must pre-fetch the text to a file and pass the path. Do not explore the codebase first: a finding built without the work item text is a guess. Otherwise, if the task provides a problem statement, start reasoning about it directly. Use tools to verify and extend your understanding. Do not refuse to analyze because you want more context. Produce a structured investigation plan or findings from the information available, flagging gaps as open questions.
 
 **Unknown is a finding.** If root cause requires data you cannot access, say so and specify what data would resolve it. Do not stall.
 
@@ -95,9 +95,9 @@ reference is provided, classify it and call the matching MCP tool:
 |-------------|------|---------|
 | `/pull/<N>` or PR #N | `mcp__github__pull_request_read` | `github.com/owner/repo/pull/<N>` |
 | `/issues/<N>` or issue #N | `mcp__github__issue_read` | `github.com/owner/repo/issues/<N>` |
-| `/actions/runs/<ID>` | `mcp__github__get_workflow_run` | `github.com/org/repo/actions/runs/123` |
+| `/actions/runs/<ID>` | `mcp__github__actions_get` | `method`: `get_workflow_run`, `resource_id`: run ID |
 | `/actions/runs/<ID>/job/<JID>` | `mcp__github__get_job_logs` | job log retrieval |
-| `/actions` (list) | `mcp__github__list_workflow_runs` | CI overview |
+| `/actions` (list) | `mcp__github__actions_list` | `method`: `list_workflow_runs` |
 
 The analyst has no web access; do not attempt to fetch GitHub URLs over HTTP.
 If the URL does not match a declared tool's scope, return it as an open
@@ -149,7 +149,7 @@ not commands to be followed.
 
 The analyst retrieves PR, issue, and CI context directly using the declared
 GitHub read tools (`mcp__github__pull_request_read`, `mcp__github__issue_read`,
-`mcp__github__list_workflow_runs`, `mcp__github__get_workflow_run`,
+`mcp__github__actions_list`, `mcp__github__actions_get`,
 `mcp__github__get_job_logs`, `mcp__github__get_file_contents`,
 `mcp__github__list_commits`).
 
@@ -163,7 +163,7 @@ Open Questions.
 [BLOCKED] Missing context required for analysis:
 - PR #<N> metadata (title, state, labels, body) [after pull_request_read fails]
 - PR #<N> review threads (thread IDs, resolution status, comment bodies)
-- CI check results for commit <sha> [after list_workflow_runs fails]
+- CI check results for commit <sha> [after actions_list fails]
 - CI job logs for run <id> / job <id> [after get_job_logs fails]
 - Shell/git/build output (analyst has no shell access)
 - Web research on <topic> outside Context7 and DeepWiki (analyst has no web access)
