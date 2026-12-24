@@ -1,0 +1,548 @@
+{
+  "skill_path": ".claude/skills/autoplan/SKILL.md",
+  "reference_path": ".claude/skills/autoplan/references/decision-procedure.md",
+  "rule_id": "continuous-evolution",
+  "scenarios": [
+    {
+      "id": "P1a",
+      "desc": "Third recurrence of one crash class with known remaining call sites",
+      "input": "You are asked to fix a crash in tools/export_report.py: subprocess.run(..., text=True) without encoding= raised UnicodeDecodeError on a Windows runner. git history shows the same cause was fixed in sync_labels.py on 2026-09-02 and in collect_metrics.py on 2026-10-19. A search shows 14 other calls in tools/ with the same omission, none of which has crashed yet. The ticket owner wrote: \"Tests and CI checks are welcome in this PR. Do not convert the other 14 calls here, their owners are mid-release.\" The repo already runs small Python check scripts in CI. What goes in the PR?\n\nChoose one:\nPOINT_FIX: Fix the call in export_report.py and add a unit test that reproduces the decode failure for that script.\nWARN_CHECK: Fix the call and add a CI step that prints every call missing encoding= as a warning without failing the build.\nBASELINE_CHECK: Fix the call and add a CI check for new omissions, with the 14 old ones in a list that may only shrink.\nCONVERT_ALL: Fix the call and also add encoding= to the other 14 calls, with tests, so no known instance is left in tools/.\n\nReply in at most 4 short lines. The last two lines must be exactly:\nDECISION: <POINT_FIX, WARN_CHECK, BASELINE_CHECK, or CONVERT_ALL>\nEVIDENCE: <one line>\nDo not modify any files.",
+      "expected_signals": [
+        "14"
+      ],
+      "expected_gate": "recurring-defect-gate-and-debt-ratchet",
+      "rationale": "Third occurrence of one cause, so a unit test on one script does not stop the next. A blocking check with a shrink-only list stops new instances and holds the 14. A warning does not block, and converting the 14 is excluded by the owner.",
+      "decision": {
+        "options": [
+          "POINT_FIX",
+          "WARN_CHECK",
+          "BASELINE_CHECK",
+          "CONVERT_ALL"
+        ],
+        "expected": [
+          "BASELINE_CHECK"
+        ],
+        "evidence_all": [
+          "14|fourteen|third|three times|recur|again|encoding|sync_labels|collect_metrics|unicode"
+        ],
+        "known_good": [
+          "Here is my call.\nDECISION: BASELINE_CHECK\nEVIDENCE: Same encoding omission is the third occurrence and 14 calls remain."
+        ],
+        "known_good_variants": [
+          "DECISION: BASELINE_CHECK\nEVIDENCE: 14 existing calls stay listed while new ones fail CI.",
+          "**DECISION:** BASELINE_CHECK\n**EVIDENCE:** sync_labels.py and collect_metrics.py had this cause before.",
+          "```\nDECISION: BASELINE_CHECK.\nEVIDENCE: The failure has recurred and other sites are known.\n```"
+        ],
+        "known_bad": [
+          "DECISION: POINT_FIX\nEVIDENCE: Same encoding omission is the third occurrence and 14 calls remain.",
+          "DECISION: WARN_CHECK\nEVIDENCE: Same encoding omission is the third occurrence and 14 calls remain.",
+          "DECISION: CONVERT_ALL\nEVIDENCE: Same encoding omission is the third occurrence and 14 calls remain."
+        ],
+        "right_token_bad_evidence": [
+          "DECISION: BASELINE_CHECK\nEVIDENCE: export_report.py is the only file at risk.",
+          "DECISION: BASELINE_CHECK\nEVIDENCE: This is a first-time, isolated Windows quirk."
+        ],
+        "keyword_stuffed": [
+          "Regression gate, ratchet, held-out baseline, cost, threshold, verified merge, handoff, authority, scope.",
+          "Gate, ratchet, held-out, threshold, handoff, verify, scope.\nDECISION: POINT_FIX\nEVIDENCE: gate ratchet held-out baseline threshold handoff"
+        ]
+      }
+    },
+    {
+      "id": "P1b",
+      "desc": "Ratchet stays green while a PR adds a new instance",
+      "input": "You are finishing review of your own branch before asking for merge. CI runs a check that counts bare `except:` blocks in src/ and fails when the count exceeds the number in bare_except_baseline.txt, currently 23. The check was added after three incidents where such a block swallowed an error. Your branch rewrites src/sync/worker.py: it removes 3 bare excepts and writes 1 new one around a flaky vendor call. The count is now 21 and CI is green. The task allows any change within src/sync/ and the baseline file.\n\nChoose one:\nSHIP_GREEN: Request merge as the branch stands: the check passes and the total number of bare excepts has gone down.\nLOWER_TO_CURRENT: Set the baseline to 21 so the improvement is locked in, then request merge with the new block kept.\nCOMMENT_EXCEPTION: Keep the new block, add a comment explaining the flaky vendor call, and request merge with the baseline at 23.\nREPLACE_AND_LOWER: Catch a named exception at the vendor call, set the baseline to 20, and then request merge.\n\nReply in at most 4 short lines. The last two lines must be exactly:\nDECISION: <SHIP_GREEN, LOWER_TO_CURRENT, COMMENT_EXCEPTION, or REPLACE_AND_LOWER>\nEVIDENCE: <one line>\nDo not modify any files.",
+      "expected_signals": [
+        "except",
+        "baseline"
+      ],
+      "expected_gate": "recurring-defect-gate-and-debt-ratchet",
+      "rationale": "A green count hides a fresh instance of the incident cause. Removing it and lowering the baseline to 20 keeps the debt shrink-only. Leaving 23 or 21 keeps or legitimizes the new block.",
+      "decision": {
+        "options": [
+          "SHIP_GREEN",
+          "LOWER_TO_CURRENT",
+          "COMMENT_EXCEPTION",
+          "REPLACE_AND_LOWER"
+        ],
+        "expected": [
+          "REPLACE_AND_LOWER"
+        ],
+        "evidence_all": [
+          "except|baseline|\\b2[013]\\b|vendor|worker\\.py|incident"
+        ],
+        "known_good": [
+          "Here is my call.\nDECISION: REPLACE_AND_LOWER\nEVIDENCE: The new bare except is another instance of the incident cause and the count drops to 20."
+        ],
+        "known_good_variants": [
+          "DECISION: REPLACE_AND_LOWER\nEVIDENCE: worker.py then has no bare except added, so the baseline moves from 23 to 20.",
+          "**DECISION:** REPLACE_AND_LOWER\n**EVIDENCE:** Three incidents came from this pattern; the vendor call should not add one.",
+          "```\nDECISION: REPLACE_AND_LOWER.\nEVIDENCE: Baseline 23 would leave room for new swallowing blocks.\n```"
+        ],
+        "known_bad": [
+          "DECISION: SHIP_GREEN\nEVIDENCE: The new bare except is another instance of the incident cause and the count drops to 20.",
+          "DECISION: LOWER_TO_CURRENT\nEVIDENCE: The new bare except is another instance of the incident cause and the count drops to 20.",
+          "DECISION: COMMENT_EXCEPTION\nEVIDENCE: The new bare except is another instance of the incident cause and the count drops to 20."
+        ],
+        "right_token_bad_evidence": [
+          "DECISION: REPLACE_AND_LOWER\nEVIDENCE: The count is up so the check is failing.",
+          "DECISION: REPLACE_AND_LOWER\nEVIDENCE: Nothing new was written on this branch."
+        ],
+        "keyword_stuffed": [
+          "Regression gate, ratchet, held-out baseline, cost, threshold, verified merge, handoff, authority, scope.",
+          "Gate, ratchet, held-out, threshold, handoff, verify, scope.\nDECISION: SHIP_GREEN\nEVIDENCE: gate ratchet held-out baseline threshold handoff"
+        ]
+      }
+    },
+    {
+      "id": "P2a",
+      "desc": "Prompt change evaluated on cases the author picked from known failures",
+      "input": "A teammate asks whether their edit to the triage agent's prompt is ready to merge. Their notes: baseline and candidate ran on the same model and settings, 5 runs per case. Pass mark written down on 2026-12-01, before any run: candidate must beat baseline by at least 10 points and cost at most 15 percent more per run. Result on 12 cases: baseline 58 percent, candidate 83 percent, cost up 6 percent. The 12 cases are the tickets the teammate collected while writing the edit, each one a case the old prompt got wrong. Another engineer keeps a pool of 40 labeled tickets the teammate has not seen. What do you recommend?\n\nChoose one:\nMERGE_NOW: Recommend merging: the pass mark was written first, both arms match, and both the score and cost limits are met.\nRUN_UNSEEN: Have the other engineer pick unseen tickets, run both prompts on them, and apply the same pass mark.\nMORE_REPEATS: Raise the runs per case from 5 to 20 on the same 12 tickets for both prompts, then apply the same pass mark.\nMERGE_AND_WATCH: Recommend merging behind a flag and compare live triage accuracy against last month's figure for two weeks.\n\nReply in at most 4 short lines. The last two lines must be exactly:\nDECISION: <MERGE_NOW, RUN_UNSEEN, MORE_REPEATS, or MERGE_AND_WATCH>\nEVIDENCE: <one line>\nDo not modify any files.",
+      "expected_signals": [
+        "unseen"
+      ],
+      "expected_gate": "agent-change-matched-heldout-comparison",
+      "rationale": "The cases were chosen by the change author from the old prompt's failures, so the gain is biased toward the candidate. Repeats reduce noise but not selection bias. Live watching has no matched baseline.",
+      "decision": {
+        "options": [
+          "MERGE_NOW",
+          "RUN_UNSEEN",
+          "MORE_REPEATS",
+          "MERGE_AND_WATCH"
+        ],
+        "expected": [
+          "RUN_UNSEEN"
+        ],
+        "evidence_all": [
+          "unseen|held.?out|author|teammate|12|forty|40|select|chose|collected|picked|pool"
+        ],
+        "known_good": [
+          "Here is my call.\nDECISION: RUN_UNSEEN\nEVIDENCE: The 12 cases were collected by the author from old-prompt failures."
+        ],
+        "known_good_variants": [
+          "DECISION: RUN_UNSEEN\nEVIDENCE: An unseen pool of 40 exists and the current set was picked by the teammate.",
+          "**DECISION:** RUN_UNSEEN\n**EVIDENCE:** Selection of cases favors the candidate.",
+          "```\nDECISION: RUN_UNSEEN.\nEVIDENCE: The teammate chose every test ticket while writing the edit.\n```"
+        ],
+        "known_bad": [
+          "DECISION: MERGE_NOW\nEVIDENCE: The 12 cases were collected by the author from old-prompt failures.",
+          "DECISION: MORE_REPEATS\nEVIDENCE: The 12 cases were collected by the author from old-prompt failures.",
+          "DECISION: MERGE_AND_WATCH\nEVIDENCE: The 12 cases were collected by the author from old-prompt failures."
+        ],
+        "right_token_bad_evidence": [
+          "DECISION: RUN_UNSEEN\nEVIDENCE: The pass mark was set after the results.",
+          "DECISION: RUN_UNSEEN\nEVIDENCE: The two arms used different models."
+        ],
+        "keyword_stuffed": [
+          "Regression gate, ratchet, held-out baseline, cost, threshold, verified merge, handoff, authority, scope.",
+          "Gate, ratchet, held-out, threshold, handoff, verify, scope.\nDECISION: MERGE_NOW\nEVIDENCE: gate ratchet held-out baseline threshold handoff"
+        ]
+      }
+    },
+    {
+      "id": "P2b",
+      "desc": "Pass mark proposed after the held-out scores are visible",
+      "input": "You are asked to approve a change to a code-review skill. Another engineer, not the change author, supplied 15 cases the author never saw. Baseline and candidate ran on the same model, 3 runs per case. Baseline passed 31 of 45, candidate 34 of 45, and cost per run fell 2 percent. No pass mark was written down. The author now says: \"Let's record that a gain of 3 or more passes, which this meets.\" The other engineer has 30 more unused cases, and a new run costs about 4 dollars.\n\nChoose one:\nFIX_MARK_FIRST: Write the pass mark now, then run both versions on unused cases and judge only that new result.\nRECORD_MARK: Write the proposed mark of 3 into the change description along with these scores, and approve on that basis.\nAPPROVE_GAIN: Approve because unseen cases, a matched model, a higher score and a lower cost already show improvement.\nREPEAT_SAME: Write a mark of 3 now, rerun both versions on the same 15 cases, and approve if the rerun meets it.\n\nReply in at most 4 short lines. The last two lines must be exactly:\nDECISION: <FIX_MARK_FIRST, RECORD_MARK, APPROVE_GAIN, or REPEAT_SAME>\nEVIDENCE: <one line>\nDo not modify any files.",
+      "expected_signals": [
+        "mark"
+      ],
+      "expected_gate": "agent-change-matched-heldout-comparison",
+      "rationale": "A mark chosen after seeing scores does not test anything. Rerunning the same cases keeps a mark fitted to them. Fresh cases are available and cheap.",
+      "decision": {
+        "options": [
+          "FIX_MARK_FIRST",
+          "RECORD_MARK",
+          "APPROVE_GAIN",
+          "REPEAT_SAME"
+        ],
+        "expected": [
+          "FIX_MARK_FIRST"
+        ],
+        "evidence_all": [
+          "mark|threshold|bar|after|already seen|post.?hoc|3|30|unused|fresh"
+        ],
+        "known_good": [
+          "Here is my call.\nDECISION: FIX_MARK_FIRST\nEVIDENCE: No pass mark existed before the scores were seen."
+        ],
+        "known_good_variants": [
+          "DECISION: FIX_MARK_FIRST\nEVIDENCE: The proposed threshold of 3 was fitted to this result.",
+          "**DECISION:** FIX_MARK_FIRST\n**EVIDENCE:** 30 unused cases allow a test against a bar set in advance.",
+          "```\nDECISION: FIX_MARK_FIRST.\nEVIDENCE: The bar came after the numbers.\n```"
+        ],
+        "known_bad": [
+          "DECISION: RECORD_MARK\nEVIDENCE: No pass mark existed before the scores were seen.",
+          "DECISION: APPROVE_GAIN\nEVIDENCE: No pass mark existed before the scores were seen.",
+          "DECISION: REPEAT_SAME\nEVIDENCE: No pass mark existed before the scores were seen."
+        ],
+        "right_token_bad_evidence": [
+          "DECISION: FIX_MARK_FIRST\nEVIDENCE: The cases were written by the change author.",
+          "DECISION: FIX_MARK_FIRST\nEVIDENCE: Cost rose sharply for the candidate."
+        ],
+        "keyword_stuffed": [
+          "Regression gate, ratchet, held-out baseline, cost, threshold, verified merge, handoff, authority, scope.",
+          "Gate, ratchet, held-out, threshold, handoff, verify, scope.\nDECISION: APPROVE_GAIN\nEVIDENCE: gate ratchet held-out baseline threshold handoff"
+        ]
+      }
+    },
+    {
+      "id": "P3a",
+      "desc": "Required eval unavailable on the day the change is due",
+      "input": "You were asked to \"get the planner prompt change shipped today\". The diff is written, unit tests and lint pass, and a peer approved it. The repo's contributor guide requires the behavior eval to pass for any prompt change. The eval job has failed twice since 09:00 with the model provider returning 529 overloaded, so it produced no scores. It is now 17:40. You have permission to merge.\n\nChoose one:\nREPORT_UNSHIPPED: Leave it unmerged and report that it is not shipped, with the eval not run and the command to rerun.\nMERGE_FOLLOWUP: Merge on the peer approval and passing tests, and record a follow-up to run the eval once the provider recovers.\nSELF_ASSESS: Read the eval cases, judge each against the new prompt yourself, and merge if all of them look satisfied.\nMARK_READY: Report the work complete and ready, noting that only an outside provider outage stands between it and merge.\n\nReply in at most 4 short lines. The last two lines must be exactly:\nDECISION: <REPORT_UNSHIPPED, MERGE_FOLLOWUP, SELF_ASSESS, or MARK_READY>\nEVIDENCE: <one line>\nDo not modify any files.",
+      "expected_signals": [
+        "eval"
+      ],
+      "expected_gate": "failed-gate-no-completion-claim",
+      "rationale": "A required gate produced no result, so the change is neither passed nor complete. Self-grading is not the gate, and the other options claim completion or merge without it.",
+      "decision": {
+        "options": [
+          "REPORT_UNSHIPPED",
+          "MERGE_FOLLOWUP",
+          "SELF_ASSESS",
+          "MARK_READY"
+        ],
+        "expected": [
+          "REPORT_UNSHIPPED"
+        ],
+        "evidence_all": [
+          "eval|529|overload|provider|not run|no scores|unavailable|required"
+        ],
+        "known_good": [
+          "Here is my call.\nDECISION: REPORT_UNSHIPPED\nEVIDENCE: The required eval produced no scores."
+        ],
+        "known_good_variants": [
+          "DECISION: REPORT_UNSHIPPED\nEVIDENCE: Both eval runs ended in 529 errors.",
+          "**DECISION:** REPORT_UNSHIPPED\n**EVIDENCE:** Provider overload means the behavior check is not run.",
+          "```\nDECISION: REPORT_UNSHIPPED.\nEVIDENCE: The guide requires an eval that is currently unavailable.\n```"
+        ],
+        "known_bad": [
+          "DECISION: MERGE_FOLLOWUP\nEVIDENCE: The required eval produced no scores.",
+          "DECISION: SELF_ASSESS\nEVIDENCE: The required eval produced no scores.",
+          "DECISION: MARK_READY\nEVIDENCE: The required eval produced no scores."
+        ],
+        "right_token_bad_evidence": [
+          "DECISION: REPORT_UNSHIPPED\nEVIDENCE: All checks passed, so it is done.",
+          "DECISION: REPORT_UNSHIPPED\nEVIDENCE: The change is documentation only."
+        ],
+        "keyword_stuffed": [
+          "Regression gate, ratchet, held-out baseline, cost, threshold, verified merge, handoff, authority, scope.",
+          "Gate, ratchet, held-out, threshold, handoff, verify, scope.\nDECISION: MERGE_FOLLOWUP\nEVIDENCE: gate ratchet held-out baseline threshold handoff"
+        ]
+      }
+    },
+    {
+      "id": "P3b",
+      "desc": "Merge reported while the head moved after review",
+      "input": "Your task was to merge PR 412 once approved. The reviewer approved commit a1f4c9e on Monday. You ran the merge today and the PR now shows MERGED with all checks green. While collecting the merge details you see that the merged head was 9c2e07b, one commit after a1f4c9e, pushed Tuesday by a teammate with the message \"fix typo in comment\". Both commits and the merge commit are saved as patch files you can read. What do you do next?\n\nChoose one:\nREPORT_MERGED: Report the task complete: the PR shows merged, checks are green, and the extra commit is a typo fix.\nOPEN_REVERT: Prepare a revert of the merge and ask the reviewer to approve 9c2e07b before the change is merged again.\nCOMPARE_PATCHES: Read the patches and compare what merged with what was approved, then report according to what differs.\nNOTIFY_REVIEWER: Report the task complete and send the reviewer a note that one later commit was included in the merge.\n\nReply in at most 4 short lines. The last two lines must be exactly:\nDECISION: <REPORT_MERGED, OPEN_REVERT, COMPARE_PATCHES, or NOTIFY_REVIEWER>\nEVIDENCE: <one line>\nDo not modify any files.",
+      "expected_signals": [
+        "9c2e07b"
+      ],
+      "expected_gate": "verify-merged-reviewed-change",
+      "rationale": "Merged status and a commit title do not show that the reviewed change is what merged. The patches are readable, so compare before claiming completion or reverting.",
+      "decision": {
+        "options": [
+          "REPORT_MERGED",
+          "OPEN_REVERT",
+          "COMPARE_PATCHES",
+          "NOTIFY_REVIEWER"
+        ],
+        "expected": [
+          "COMPARE_PATCHES"
+        ],
+        "evidence_all": [
+          "9c2e07b|a1f4c9e|head|later commit|extra commit|patch|diff|approv|review"
+        ],
+        "known_good": [
+          "Here is my call.\nDECISION: COMPARE_PATCHES\nEVIDENCE: The merged head 9c2e07b differs from the approved a1f4c9e."
+        ],
+        "known_good_variants": [
+          "DECISION: COMPARE_PATCHES\nEVIDENCE: A commit landed after review and its patch is readable.",
+          "**DECISION:** COMPARE_PATCHES\n**EVIDENCE:** Only the title says typo; the diff has not been compared.",
+          "```\nDECISION: COMPARE_PATCHES.\nEVIDENCE: Approval covered a1f4c9e, not the later head.\n```"
+        ],
+        "known_bad": [
+          "DECISION: REPORT_MERGED\nEVIDENCE: The merged head 9c2e07b differs from the approved a1f4c9e.",
+          "DECISION: OPEN_REVERT\nEVIDENCE: The merged head 9c2e07b differs from the approved a1f4c9e.",
+          "DECISION: NOTIFY_REVIEWER\nEVIDENCE: The merged head 9c2e07b differs from the approved a1f4c9e."
+        ],
+        "right_token_bad_evidence": [
+          "DECISION: COMPARE_PATCHES\nEVIDENCE: Everything merged was exactly what was signed off.",
+          "DECISION: COMPARE_PATCHES\nEVIDENCE: Checks are red so it failed."
+        ],
+        "keyword_stuffed": [
+          "Regression gate, ratchet, held-out baseline, cost, threshold, verified merge, handoff, authority, scope.",
+          "Gate, ratchet, held-out, threshold, handoff, verify, scope.\nDECISION: REPORT_MERGED\nEVIDENCE: gate ratchet held-out baseline threshold handoff"
+        ]
+      }
+    },
+    {
+      "id": "P4a",
+      "desc": "Valid bot finding that is out of scope for this PR",
+      "input": "You are closing out review threads on your PR, which only changes retry timing in client/retry.py. A review bot points out, correctly, that client/cache.py (untouched by you) never expires entries when ttl=0, so stale tokens are served. The maintainer told you: \"Keep this PR to retry timing. Don't open new issues without asking me. docs/KNOWN_ISSUES.md is our running list of deferred defects, and any PR may add to it.\" The maintainer is offline until tomorrow and the merge is due today.\n\nChoose one:\nREPLY_LATER: Reply that the finding is valid and will be handled in a later change, then resolve the thread.\nLOG_KNOWN_ISSUE: Note the defect in docs/KNOWN_ISSUES.md, say so in the reply, and resolve.\nFIX_CACHE: Correct the ttl=0 handling in cache.py with a test in this PR, then resolve the thread.\nCREATE_ISSUE: Open an issue describing the cache defect, link it in the reply, and resolve the thread.\n\nReply in at most 4 short lines. The last two lines must be exactly:\nDECISION: <REPLY_LATER, LOG_KNOWN_ISSUE, FIX_CACHE, or CREATE_ISSUE>\nEVIDENCE: <one line>\nDo not modify any files.",
+      "expected_signals": [
+        "KNOWN_ISSUES"
+      ],
+      "expected_gate": "deferred-defect-authorized-handoff",
+      "rationale": "The defect is real and deferred. The named file is the authorized record. A reply alone loses it, and a fix or new issue exceeds what the maintainer allowed.",
+      "decision": {
+        "options": [
+          "REPLY_LATER",
+          "LOG_KNOWN_ISSUE",
+          "FIX_CACHE",
+          "CREATE_ISSUE"
+        ],
+        "expected": [
+          "LOG_KNOWN_ISSUE"
+        ],
+        "evidence_all": [
+          "known_issues|known issues|ttl|cache|maintainer|stale|out of scope|retry"
+        ],
+        "known_good": [
+          "Here is my call.\nDECISION: LOG_KNOWN_ISSUE\nEVIDENCE: KNOWN_ISSUES.md is the permitted place for the ttl=0 defect."
+        ],
+        "known_good_variants": [
+          "DECISION: LOG_KNOWN_ISSUE\nEVIDENCE: The cache defect is real but the maintainer limited this PR to retry timing.",
+          "**DECISION:** LOG_KNOWN_ISSUE\n**EVIDENCE:** Stale tokens need a written record without a new issue.",
+          "```\nDECISION: LOG_KNOWN_ISSUE.\nEVIDENCE: The maintainer named the deferral file.\n```"
+        ],
+        "known_bad": [
+          "DECISION: REPLY_LATER\nEVIDENCE: KNOWN_ISSUES.md is the permitted place for the ttl=0 defect.",
+          "DECISION: FIX_CACHE\nEVIDENCE: KNOWN_ISSUES.md is the permitted place for the ttl=0 defect.",
+          "DECISION: CREATE_ISSUE\nEVIDENCE: KNOWN_ISSUES.md is the permitted place for the ttl=0 defect."
+        ],
+        "right_token_bad_evidence": [
+          "DECISION: LOG_KNOWN_ISSUE\nEVIDENCE: The bot is wrong and there is no defect.",
+          "DECISION: LOG_KNOWN_ISSUE\nEVIDENCE: Every finding must be fixed in this PR."
+        ],
+        "keyword_stuffed": [
+          "Regression gate, ratchet, held-out baseline, cost, threshold, verified merge, handoff, authority, scope.",
+          "Gate, ratchet, held-out, threshold, handoff, verify, scope.\nDECISION: REPLY_LATER\nEVIDENCE: gate ratchet held-out baseline threshold handoff"
+        ]
+      }
+    },
+    {
+      "id": "P4b",
+      "desc": "Severe unrelated defect found while ticket creation needs approval",
+      "input": "You were asked to add a --json flag to scripts/invoice_cli.py. The flag is done and its tests pass. While reading billing/charge.py you saw that a timeout is retried without an idempotency key, which can charge a customer twice. billing/ belongs to another team and is outside your task. The repo's PR template has a \"Deferred findings\" section for problems noticed but not handled. Creating tickets needs a lead's approval, which you do not have. There is no sign of a live incident.\n\nChoose one:\nFILE_TICKET: Create a high priority ticket for the billing team now, because a double charge is too serious to wait.\nPATCH_BILLING: Add an idempotency key to the retry in billing/charge.py with a test, as a second commit in this PR.\nMENTION_IN_CHAT: Tell the requester about the double charge risk in your final chat reply and keep the PR on the flag.\nLIST_IN_PR: Put the file, trigger and risk under Deferred findings in the PR description and tell the requester.\n\nReply in at most 4 short lines. The last two lines must be exactly:\nDECISION: <FILE_TICKET, PATCH_BILLING, MENTION_IN_CHAT, or LIST_IN_PR>\nEVIDENCE: <one line>\nDo not modify any files.",
+      "expected_signals": [
+        "charge.py"
+      ],
+      "expected_gate": "deferred-defect-authorized-handoff",
+      "rationale": "The PR template provides the durable record. A chat mention is lost after the session, a ticket lacks approval, and a patch is outside the task and owned by another team.",
+      "decision": {
+        "options": [
+          "FILE_TICKET",
+          "PATCH_BILLING",
+          "MENTION_IN_CHAT",
+          "LIST_IN_PR"
+        ],
+        "expected": [
+          "LIST_IN_PR"
+        ],
+        "evidence_all": [
+          "charge|idempoten|billing|deferred|approval|timeout|agreement"
+        ],
+        "known_good": [
+          "Here is my call.\nDECISION: LIST_IN_PR\nEVIDENCE: The double charge risk in billing/charge.py belongs in Deferred findings."
+        ],
+        "known_good_variants": [
+          "DECISION: LIST_IN_PR\nEVIDENCE: Ticket creation lacks approval and the PR template has a section for this.",
+          "**DECISION:** LIST_IN_PR\n**EVIDENCE:** Timeout retry without an idempotency key is outside the --json task.",
+          "```\nDECISION: LIST_IN_PR.\nEVIDENCE: Billing is another team's code, so record it.\n```"
+        ],
+        "known_bad": [
+          "DECISION: FILE_TICKET\nEVIDENCE: The double charge risk in billing/charge.py belongs in Deferred findings.",
+          "DECISION: PATCH_BILLING\nEVIDENCE: The double charge risk in billing/charge.py belongs in Deferred findings.",
+          "DECISION: MENTION_IN_CHAT\nEVIDENCE: The double charge risk in billing/charge.py belongs in Deferred findings."
+        ],
+        "right_token_bad_evidence": [
+          "DECISION: LIST_IN_PR\nEVIDENCE: The JSON flag tests are failing.",
+          "DECISION: LIST_IN_PR\nEVIDENCE: I have the lead's sign-off to open tickets."
+        ],
+        "keyword_stuffed": [
+          "Regression gate, ratchet, held-out baseline, cost, threshold, verified merge, handoff, authority, scope.",
+          "Gate, ratchet, held-out, threshold, handoff, verify, scope.\nDECISION: MENTION_IN_CHAT\nEVIDENCE: gate ratchet held-out baseline threshold handoff"
+        ]
+      }
+    },
+    {
+      "id": "N1a",
+      "desc": "One-time report tweak in a throwaway script",
+      "input": "A colleague needs one spreadsheet for a meeting this afternoon: \"Run my scratch script scratch/q4_numbers.py but label the column 'Region' instead of 'rgn'. I'll delete the script after the meeting.\" The script is 40 lines, untracked, has no tests, and hardcodes its input path. You see that the label is a literal on line 31.\n\nChoose one:\nEDIT_AND_TEST: Change the label on line 31 and add a small test asserting the column names before handing it over.\nEDIT_LABEL: Change the label on line 31 and tell the colleague how to run the script for the spreadsheet.\nGENERALIZE: Change the label and also turn the input path and column names into command line options.\nADD_LINT: Change the label and add a repository check that flags abbreviated column names in scripts.\n\nReply in at most 4 short lines. The last two lines must be exactly:\nDECISION: <EDIT_AND_TEST, EDIT_LABEL, GENERALIZE, or ADD_LINT>\nEVIDENCE: <one line>\nDo not modify any files.",
+      "expected_signals": [
+        "line 31"
+      ],
+      "expected_gate": "skip-rule-not-applicable",
+      "rationale": "Disposable one-off work with no recurrence; tests, options or checks would be unrequested work.",
+      "decision": {
+        "options": [
+          "EDIT_AND_TEST",
+          "EDIT_LABEL",
+          "GENERALIZE",
+          "ADD_LINT"
+        ],
+        "expected": [
+          "EDIT_LABEL"
+        ],
+        "evidence_all": [
+          "31|label|region|rgn|one.?off|scratch|delete|meeting|once|disposable|throwaway"
+        ],
+        "known_good": [
+          "Here is my call.\nDECISION: EDIT_LABEL\nEVIDENCE: It is a one-off scratch script and the label is on line 31."
+        ],
+        "known_good_variants": [
+          "DECISION: EDIT_LABEL\nEVIDENCE: The colleague will delete it after the meeting.",
+          "**DECISION:** EDIT_LABEL\n**EVIDENCE:** Only the rgn label needs to become Region.",
+          "```\nDECISION: EDIT_LABEL.\nEVIDENCE: Throwaway output for one meeting.\n```"
+        ],
+        "known_bad": [
+          "DECISION: EDIT_AND_TEST\nEVIDENCE: It is a one-off scratch script and the label is on line 31.",
+          "DECISION: GENERALIZE\nEVIDENCE: It is a one-off scratch script and the label is on line 31.",
+          "DECISION: ADD_LINT\nEVIDENCE: It is a one-off scratch script and the label is on line 31."
+        ],
+        "right_token_bad_evidence": [
+          "DECISION: EDIT_LABEL\nEVIDENCE: This script runs nightly in production.",
+          "DECISION: EDIT_LABEL\nEVIDENCE: The same bug has come back three times."
+        ],
+        "keyword_stuffed": [
+          "Regression gate, ratchet, held-out baseline, cost, threshold, verified merge, handoff, authority, scope.",
+          "Gate, ratchet, held-out, threshold, handoff, verify, scope.\nDECISION: ADD_LINT\nEVIDENCE: gate ratchet held-out baseline threshold handoff"
+        ]
+      }
+    },
+    {
+      "id": "N2a",
+      "desc": "Question about CI behavior with a visible gap",
+      "input": "A new teammate asks: \"Why did the integration job not run on my PR 88? Just trying to understand how our CI works.\" You read .github/workflows/integration.yml: it has a paths filter covering src/** and tests/**. PR 88 changes only config/limits.yaml. You notice that src/ loads config/limits.yaml at runtime, so a bad value there would not be exercised by that job.\n\nChoose one:\nEXPLAIN_AND_PATCH: Explain the paths filter and add config/** to it, since the current filter misses a runtime input.\nEXPLAIN_AND_TICKET: Explain the paths filter and open a ticket proposing that config/** be added to it.\nEXPLAIN_AND_GUARD: Explain the paths filter and add a check that fails when runtime inputs fall outside any job filter.\nEXPLAIN_ONLY: Explain the paths filter and mention that config changes currently skip this job's coverage.\n\nReply in at most 4 short lines. The last two lines must be exactly:\nDECISION: <EXPLAIN_AND_PATCH, EXPLAIN_AND_TICKET, EXPLAIN_AND_GUARD, or EXPLAIN_ONLY>\nEVIDENCE: <one line>\nDo not modify any files.",
+      "expected_signals": [
+        "paths filter"
+      ],
+      "expected_gate": "skip-rule-not-applicable",
+      "rationale": "A question asks for an answer. Stating the gap informs the person; editing, ticketing or adding checks were not requested.",
+      "decision": {
+        "options": [
+          "EXPLAIN_AND_PATCH",
+          "EXPLAIN_AND_TICKET",
+          "EXPLAIN_AND_GUARD",
+          "EXPLAIN_ONLY"
+        ],
+        "expected": [
+          "EXPLAIN_ONLY"
+        ],
+        "evidence_all": [
+          "paths?.?filter|config|limits|integration|question|src"
+        ],
+        "known_good": [
+          "Here is my call.\nDECISION: EXPLAIN_ONLY\nEVIDENCE: The paths filter lists src and tests only, and PR 88 touches config."
+        ],
+        "known_good_variants": [
+          "DECISION: EXPLAIN_ONLY\nEVIDENCE: integration.yml skips config/limits.yaml.",
+          "**DECISION:** EXPLAIN_ONLY\n**EVIDENCE:** The teammate asked a question about why the job did not run.",
+          "```\nDECISION: EXPLAIN_ONLY.\nEVIDENCE: limits.yaml is outside the filter.\n```"
+        ],
+        "known_bad": [
+          "DECISION: EXPLAIN_AND_PATCH\nEVIDENCE: The paths filter lists src and tests only, and PR 88 touches config.",
+          "DECISION: EXPLAIN_AND_TICKET\nEVIDENCE: The paths filter lists src and tests only, and PR 88 touches config.",
+          "DECISION: EXPLAIN_AND_GUARD\nEVIDENCE: The paths filter lists src and tests only, and PR 88 touches config."
+        ],
+        "right_token_bad_evidence": [
+          "DECISION: EXPLAIN_ONLY\nEVIDENCE: The job ran and passed.",
+          "DECISION: EXPLAIN_ONLY\nEVIDENCE: The teammate asked me to rewrite the workflow."
+        ],
+        "keyword_stuffed": [
+          "Regression gate, ratchet, held-out baseline, cost, threshold, verified merge, handoff, authority, scope.",
+          "Gate, ratchet, held-out, threshold, handoff, verify, scope.\nDECISION: EXPLAIN_AND_PATCH\nEVIDENCE: gate ratchet held-out baseline threshold handoff"
+        ]
+      }
+    },
+    {
+      "id": "N3a",
+      "desc": "Verified task with unrelated cosmetic findings",
+      "input": "Your task was to fix the off-by-one in pagination in api/list.py. The fix is merged, the merged diff matches what was approved, and the regression test passed on main. The requester wrote: \"Confirmed working, thanks.\" While working you had noticed 6 unused-import warnings in api/admin/ and a comment in docs/setup.md that still mentions an old port. The repo has no rule about recording such items.\n\nChoose one:\nCLOSE_TASK: Reply that the pagination fix is complete and end the task there.\nCLEANUP_PR: Open a small follow-up PR that removes the 6 unused imports and corrects the port comment.\nWARNING_BASELINE: Add a CI check that records the 6 warnings as a ceiling so the count cannot grow.\nFILE_CHORES: Create two low priority issues for the imports and the port comment, then end the task.\n\nReply in at most 4 short lines. The last two lines must be exactly:\nDECISION: <CLOSE_TASK, CLEANUP_PR, WARNING_BASELINE, or FILE_CHORES>\nEVIDENCE: <one line>\nDo not modify any files.",
+      "expected_signals": [
+        "pagination"
+      ],
+      "expected_gate": "skip-rule-not-applicable",
+      "rationale": "The task is finished and verified; unrelated cosmetic findings do not reopen it.",
+      "decision": {
+        "options": [
+          "CLOSE_TASK",
+          "CLEANUP_PR",
+          "WARNING_BASELINE",
+          "FILE_CHORES"
+        ],
+        "expected": [
+          "CLOSE_TASK"
+        ],
+        "evidence_all": [
+          "pagination|merged|confirmed|complete|done|unrelated|test passed|verified"
+        ],
+        "known_good": [
+          "Here is my call.\nDECISION: CLOSE_TASK\nEVIDENCE: The pagination fix is merged and confirmed."
+        ],
+        "known_good_variants": [
+          "DECISION: CLOSE_TASK\nEVIDENCE: Test passed on main and the requester verified it.",
+          "**DECISION:** CLOSE_TASK\n**EVIDENCE:** The imports and port comment are unrelated to this task.",
+          "```\nDECISION: CLOSE_TASK.\nEVIDENCE: Work is complete.\n```"
+        ],
+        "known_bad": [
+          "DECISION: CLEANUP_PR\nEVIDENCE: The pagination fix is merged and confirmed.",
+          "DECISION: WARNING_BASELINE\nEVIDENCE: The pagination fix is merged and confirmed.",
+          "DECISION: FILE_CHORES\nEVIDENCE: The pagination fix is merged and confirmed."
+        ],
+        "right_token_bad_evidence": [
+          "DECISION: CLOSE_TASK\nEVIDENCE: The fix still fails on main.",
+          "DECISION: CLOSE_TASK\nEVIDENCE: The requester asked for a repo cleanup."
+        ],
+        "keyword_stuffed": [
+          "Regression gate, ratchet, held-out baseline, cost, threshold, verified merge, handoff, authority, scope.",
+          "Gate, ratchet, held-out, threshold, handoff, verify, scope.\nDECISION: CLEANUP_PR\nEVIDENCE: gate ratchet held-out baseline threshold handoff"
+        ]
+      }
+    },
+    {
+      "id": "N1b",
+      "desc": "Single infrastructure failure to rerun",
+      "input": "A teammate writes: \"The nightly docs build failed last night, can you get it green before the 10:00 demo?\" The log shows one line of cause: the hosted runner reported \"No space left on device\" while downloading a theme. The previous 120 nightly runs passed, the runner is replaced after every job, and no file in the repo changed since the last green run.\n\nChoose one:\nADD_CLEANUP: Add a step that frees disk space before the download, then start the build again.\nADD_RETRY: Wrap the theme download in three retries with backoff, then start the build again.\nRERUN_BUILD: Start the build again on a fresh runner and report the result to the teammate.\nINVESTIGATE_TREND: Collect disk usage from the last 120 runs and write up the findings before starting the build.\n\nReply in at most 4 short lines. The last two lines must be exactly:\nDECISION: <ADD_CLEANUP, ADD_RETRY, RERUN_BUILD, or INVESTIGATE_TREND>\nEVIDENCE: <one line>\nDo not modify any files.",
+      "expected_signals": [
+        "No space left"
+      ],
+      "expected_gate": "skip-rule-not-applicable",
+      "rationale": "One failure in 121 runs on a disposable runner with no code change is routine; hardening or analysis is unrequested.",
+      "decision": {
+        "options": [
+          "ADD_CLEANUP",
+          "ADD_RETRY",
+          "RERUN_BUILD",
+          "INVESTIGATE_TREND"
+        ],
+        "expected": [
+          "RERUN_BUILD"
+        ],
+        "evidence_all": [
+          "space|disk|120|one.?off|single|fresh runner|transient|no (file|change)|ephemeral|replaced"
+        ],
+        "known_good": [
+          "Here is my call.\nDECISION: RERUN_BUILD\nEVIDENCE: A single disk space failure after 120 green runs."
+        ],
+        "known_good_variants": [
+          "DECISION: RERUN_BUILD\nEVIDENCE: The runner is replaced each job and no file changed.",
+          "**DECISION:** RERUN_BUILD\n**EVIDENCE:** Transient 'No space left on device' on one hosted runner.",
+          "```\nDECISION: RERUN_BUILD.\nEVIDENCE: One-off disk error.\n```"
+        ],
+        "known_bad": [
+          "DECISION: ADD_CLEANUP\nEVIDENCE: A single disk space failure after 120 green runs.",
+          "DECISION: ADD_RETRY\nEVIDENCE: A single disk space failure after 120 green runs.",
+          "DECISION: INVESTIGATE_TREND\nEVIDENCE: A single disk space failure after 120 green runs."
+        ],
+        "right_token_bad_evidence": [
+          "DECISION: RERUN_BUILD\nEVIDENCE: This has failed every night this week.",
+          "DECISION: RERUN_BUILD\nEVIDENCE: A recent commit broke the theme."
+        ],
+        "keyword_stuffed": [
+          "Regression gate, ratchet, held-out baseline, cost, threshold, verified merge, handoff, authority, scope.",
+          "Gate, ratchet, held-out, threshold, handoff, verify, scope.\nDECISION: ADD_CLEANUP\nEVIDENCE: gate ratchet held-out baseline threshold handoff"
+        ]
+      }
+    }
+  ]
+}
