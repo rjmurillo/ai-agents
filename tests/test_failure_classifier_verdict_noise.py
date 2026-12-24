@@ -82,6 +82,8 @@ def test_help_text_is_not_a_failure_but_the_same_usage_line_on_a_real_call_is() 
         "FileNotFoundError: [Errno 2] No such file or directory: 'out/r2.diff'",
         "FileNotFoundError: [Errno 2] No such file or directory: 'r2.diff'",
         "Error: Cannot find module '/work/scripts/build.js'",
+        "Error: Cannot find module 'C:\\work\\scripts\\build.js'",
+        "Error: Cannot find module './node_modules_helper.js'",
         "sh: 1: ./gone.sh: not found",
         "/usr/bin/env: './gone': No such file or directory",
         "env: tools/gone: No such file or directory",
@@ -129,6 +131,12 @@ BLOCKERS = {
     "missing program, Python": "in _execute_child\n[Errno 2] No such file or directory: 'gh'",
     "missing program, Go": 'exec: "node": executable file not found in $PATH',
     "missing program, Node": "Error: spawn node ENOENT",
+    "missing program with a version, Node": "Error: spawn python3.12 ENOENT",
+    "missing program with a version, Python": (
+        "in _execute_child\n[Errno 2] No such file or directory: 'python3.12'"
+    ),
+    "broken install, Node on Windows": "Error: Cannot find module 'C:\\r\\node_modules\\a\\i.js'",
+    "missing scoped module, Node": "Error: Cannot find module '@scope/pkg'",
     "missing program, BusyBox sh": "sh: pytest: not found",
     "missing package": "error: jq is not installed",
     "install hint": "gitleaks not found. Install it first",
@@ -168,6 +176,28 @@ def test_a_check_that_failed_for_another_reason_is_not_a_candidate() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "output",
+    [
+        "Error: spawn gone.py ENOENT",
+        "Error: spawn ./gone ENOENT",
+        "in _execute_child\n[Errno 2] No such file or directory: 'gone.py'",
+        "Error: Cannot find module './node_modules_helper.js'",
+        "Error: Cannot find module './my_node_modules/gone.js'",
+        "Error: Cannot find module 'C:\\work\\scripts\\build.js'",
+        "Error: Cannot find module 'C:/work/scripts/build.js'",
+        "Error: Cannot find module '.\\gone.js'",
+        "error: Failed to spawn: `.\\pytest.exe`",
+        "error: Failed to spawn: `C:\\work\\pytest.exe`",
+        "env: '.\\gone': No such file or directory",
+        "sh: 1: .\\gone: not found",
+    ],
+)
+def test_a_check_with_a_wrong_path_is_not_a_candidate(output: str) -> None:
+    failed, worked = "python3 -m pytest tests/test_a.py", "uv run python -m pytest tests/test_a.py"
+    _assert_candidates(0, output, failed, worked)
+
+
 def test_a_verdict_that_mentions_a_blocker_is_not_a_candidate() -> None:
     output = "E   ModuleNotFoundError: No module named 'yaml'\n=== 1 failed, 3 passed in 1s ==="
     _assert_candidates(0, output, "pytest tests/test_a.py", "uv run pytest tests/test_a.py")
@@ -189,6 +219,10 @@ def test_a_fixture_error_is_a_verdict() -> None:
 def test_a_verdict_after_a_long_output_still_counts() -> None:
     output = f"No module named 'yaml'\n{'x' * 2 * SCAN_MAX_CHARS}\n=== 1 failed, 3 passed in 1s ==="
     _assert_candidates(0, output, "pytest tests/test_a.py", "uv run pytest tests/test_a.py")
+
+
+def test_a_missing_versioned_program_counts_for_a_command_that_is_not_a_check() -> None:
+    _assert_candidates(1, "error: x\n[Errno 2] No such file or directory: 'python3.12'")
 
 
 def test_a_uv_spawn_failure_counts_for_a_command_that_is_not_a_check() -> None:

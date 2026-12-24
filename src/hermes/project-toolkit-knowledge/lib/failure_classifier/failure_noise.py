@@ -97,18 +97,21 @@ _HELP_FLAG = re.compile(r"\s(?:--help|-h)(?![\w-])")
 _USAGE_LINE = re.compile(r"(?mi)^[ \t]*usage:")
 # A name such as ``gone.py`` is a file, not a program on the PATH.
 _NOT_A_SCRIPT = r"(?!\S*(?:" + "|".join(map(re.escape, _PROBE_SUFFIXES)) + r")\b)"
-# ``env`` and the bare name it could not run. A name with a slash is a path.
-_ENV_PROGRAM = (
-    r"(?:/\S*/)?env: (?:can't execute )?" + _NOT_A_SCRIPT + r"['\u2018]?[^\s'\u2019/:]+['\u2019]?: "
-)
+# A bare name that the system tried to run. A name with a separator or a drive is a path.
+_PROGRAM = _NOT_A_SCRIPT + r"[^\s'\"`\u2018\u2019/\\:]+"
+_ENV_PROGRAM = r"(?:/\S*/)?env: (?:can't execute )?['\u2018]?" + _PROGRAM + r"['\u2019]?: "
+# Node names a local file by path. A path inside an installed package is a broken install.
+_LOCAL_MODULE = r"(?!(?:[^'\n]*[/\\])?node_modules[/\\])(?:[./\\]|[a-z]:[/\\])"
 # ``env: 'node': No such file or directory`` is a missing program, not a missing path.
-# A bare name in Python can be either one, so it is not dropped here.
+# A bare name in Python can be either one, so it is not dropped here. Its only dots
+# are in a version (``python3.12``), because ``r2.diff`` is a file.
 _MISSING_PATH = re.compile(
-    r"(?mi)^(?!" + _ENV_PROGRAM + r"|.*No such file or directory: '[\w-]+')"
+    r"(?mi)^(?!" + _ENV_PROGRAM + r"|.*No such file or directory: '[\w-]+(?:\.\d+)*')"
     r".*(?:No such file or directory|cannot access)"
-    r"|\bcannot find (?:module|package) '(?![^'\n]*node_modules)[./]"
-    r"|^(?:/\S*/)?(?:da|ba)?sh: (?:(?:line )?\d+: )?"
-    r"(?:\S*/\S*|declare|local|shopt|source|typeset|\[\[): not found$"
+    r"|\bcannot find (?:module|package) '"
+    + _LOCAL_MODULE
+    + r"|^(?:/\S*/)?(?:da|ba)?sh: (?:(?:line )?\d+: )?"
+    r"(?:\S*[/\\]\S*|declare|local|shopt|source|typeset|\[\[): not found$"
 )
 _CUT_INLINE_TRACEBACK = re.compile(r'File "<(?:string|stdin)>"')
 _SAFETY_MARKERS: tuple[str, ...] = (
@@ -147,12 +150,12 @@ _BLOCKER = re.compile(
     r"|\bcommand not found\b|\bnot installed\b|\bnot found\. Install\b"
     r"|^" + _ENV_PROGRAM + r"No such file|\bbad interpreter: No such file\b"
     # A path in place of a bare name is a wrong path. A Bash builtin under sh is a wrong shell.
-    r"|\bcannot find (?:module|package) '(?:[^'./\n]|[^'\n]*node_modules)[^'\n]*'"
-    r"|\bfailed to spawn: `" + _NOT_A_SCRIPT + r"[^`/\n]+`"
-    r"|\b_execute_child\b[\s\S]{0,600}?No such file or directory: '[\w-]+'"
-    r"|\bexecutable file not found in\b|\bspawn [\w-]+ ENOENT\b"
+    r"|\bcannot find (?:module|package) '(?!" + _LOCAL_MODULE + r")[^'\n]+'"
+    r"|\bfailed to spawn: `" + _PROGRAM + r"`"
+    r"|\b_execute_child\b[\s\S]{0,600}?No such file or directory: '" + _PROGRAM + r"'"
+    r"|\bexecutable file not found in\b|\bspawn " + _PROGRAM + r" ENOENT\b"
     r"|^(?:/\S*/)?(?:da|ba)?sh: (?:(?:line )?\d+: )?"
-    r"(?!(?:declare|local|shopt|source|typeset|\[\[):)" + _NOT_A_SCRIPT + r"[^\s:/]+: not found$"
+    r"(?!(?:declare|local|shopt|source|typeset|\[\[):)" + _PROGRAM + r": not found$"
     r"|\.lock['\"]?: File exists|\bcould not (?:get|acquire)\b[^\n]{0,40}\block\b"
     r"|\bdatabase is locked\b|\bexecutables? already exist"
     r"|\bpermission denied\b|\bread-only file ?system\b|\boperation not permitted\b"
