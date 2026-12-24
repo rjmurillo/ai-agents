@@ -47,3 +47,12 @@ Controls: one run without the plugin on each of the first four projects. A `Skil
 - The held-out set has 5 typed non-PR prompts. The author of the descriptions cannot read them to build projects, so question 1 has no held-out gate.
 - The 9 detailed PR prompts are button templates from one app, not typed text.
 - The stand-in forge serves no releases. The draft-release prompt can show a start, not a finished release.
+
+## Addendum: held-out rule, written before any held-out run
+
+The first candidate `pr` text reached 27 of 27 on the detailed requests, against 9 of 27 for the text on `main` (2026-12-24). The tuning regression run was not finished when this was written.
+
+- The held-out set runs only if the regression run passes: no more than 1 extra typed prompt that should start none starts a wrong skill.
+- Every held-out prompt (55) runs once on each text, on the baseline project. The runner prints counts only, and the author does not read the prompts or the transcripts.
+- Pass: at least 17 of 21 PR-type prompts start an acceptable skill (80 percent), no more than 1 fewer than on the `main` text, and no more than 1 extra wrong start on the 34 or fewer prompts that should start none.
+- The held-out set has 2 detailed button prompts. So it tests for harm on short prompts. It cannot prove the gain on detailed ones.
