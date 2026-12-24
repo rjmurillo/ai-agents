@@ -148,6 +148,7 @@ Exit codes (per ADR-035):
     0 - no violation outside the baseline (improvements pass and are reported)
     1 - at least one violation identity is absent from the baseline
     2 - config error (ADR directory missing, baseline missing/malformed/stale)
+    3 - the base refresh timed out twice, so nothing was compared
 """
 
 from __future__ import annotations
@@ -175,6 +176,7 @@ if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
 from checks_common import (  # noqa: E402
+    BaseRefreshTimeoutError,
     _refresh_remote_base,
     _resolve_default_base_ref,
     _run_subprocess,
@@ -200,6 +202,7 @@ from scripts.validation.check_adr_uniqueness import ADR_FILENAME_RE  # noqa: E40
 EXIT_OK = 0
 EXIT_REGRESSION = 1
 EXIT_CONFIG = 2
+EXIT_EXTERNAL = 3
 
 CHECKS: tuple[str, ...] = (
     "frontmatter-parses",
@@ -1909,10 +1912,24 @@ def validate_adr_lifecycle(repo_root: Path) -> bool:
     A config error (exit 2) returns False. A gate that cannot read its own
     baseline has not run, and reporting that as a pass is the silent-pass failure
     `.claude/skills/ai-agents-validation-and-qa/references/rule-ci-scripts.md` MUST 11 and 12 exist
-    to stop.
+    to stop. A base refresh that times out raises ``BaseRefreshTimeoutError``,
+    which the runner records as BLOCKED (issue #7863).
     """
     return main(["--repo-root", str(repo_root)]) == EXIT_OK
 
 
+def cli(argv: list[str] | None = None) -> int:
+    """Run :func:`main` for the command line, where a refresh timeout is exit 3.
+
+    Returns:
+        The process exit code.
+    """
+    try:
+        return main(argv)
+    except BaseRefreshTimeoutError as exc:
+        print(f"[BLOCKED] ADR lifecycle: {exc}", file=sys.stderr)
+        return EXIT_EXTERNAL
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(cli())

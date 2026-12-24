@@ -38,16 +38,28 @@ if TYPE_CHECKING:
     # top-level name after inserting ``_SCRIPT_DIR`` on ``sys.path``.
     # ``classify_subprocess_failure`` reads that wrapper's return contract, so
     # it lives beside it and is re-exported here to keep one shared subprocess
-    # surface for the ``checks_*`` modules. Unused here by design (noqa below).
+    # surface for the ``checks_*`` modules. Unused here by design (``__all__`` below).
+    from scripts.validation.base_refresh import (
+        BaseRefreshTimeoutError,
+        reset_refresh_timeouts,
+        run_with_timeout_retry,
+    )
     from scripts.validation.subprocess_runner import (
         _run_subprocess,
         classify_subprocess_failure,
     )
 else:
-    from subprocess_runner import (  # noqa: F401
+    from base_refresh import (
+        BaseRefreshTimeoutError,
+        reset_refresh_timeouts,
+        run_with_timeout_retry,
+    )
+    from subprocess_runner import (
         _run_subprocess,
         classify_subprocess_failure,
     )
+
+__all__ = ["BaseRefreshTimeoutError", "classify_subprocess_failure"]
 
 
 class MissingScriptSkip(Exception):  # noqa: N818 - control-flow signal, not an error condition
@@ -215,6 +227,7 @@ def _reset_gh_base_cache() -> None:
     _gh_pr_base_cache.clear()
     _gh_pr_base_logged_failures.clear()
     reset_noted()
+    reset_refresh_timeouts()
 
 
 def _gh_base_ref(repo_root: Path) -> str | None:
@@ -392,7 +405,7 @@ def _resolve_default_base_ref(repo_root: Path) -> str | None:
 
 
 def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
-    """Best-effort fetch of ``origin/<branch>`` to keep the base ref fresh (#2453).
+    """Fetch ``origin/<branch>`` to keep the base ref fresh (#2453).
 
     A stale local ``origin/<branch>`` lets a validator false-PASS a bump
     that is insufficient against the real remote; refreshing here keeps the
@@ -400,8 +413,9 @@ def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
 
     Returns: None when no fetch was attempted (non-``origin/<branch>`` ref,
     or under CI where the runner already fetched); a short error string on
-    a failed attempt (callers decide: ci_parity and ratchets fail, the build-script gate warns,
-    check_adr_lifecycle ignores it); empty string on success.
+    a failed attempt (ci_parity and ratchets fail, the build-script and NL debt gates
+    warn, check_adr_lifecycle ignores it); empty string on success. A second timeout
+    raises ``BaseRefreshTimeoutError`` for every caller (issue #7863).
     """
     if not base_ref.startswith("origin/"):
         return None
@@ -414,24 +428,11 @@ def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
         # Refuse pathological inputs ("origin/", "origin/foo/bar/..."); a
         # straight branch name is the only safe target for a refresh.
         return None
-    clean_env = os.environ.copy()
-    for var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"):
-        clean_env.pop(var, None)
-    clean_env["LC_ALL"] = "C"
-
-    exit_code, _, stderr = _run_subprocess(
-        [
-            "git",
-            "-C",
-            str(repo_root),
-            "fetch",
-            "--no-tags",
-            "--quiet",
-            "origin",
-            branch,
-        ],
-        env=clean_env,
-        timeout=15,
+    exit_code, _, stderr = run_with_timeout_retry(
+        _run_subprocess,
+        ["git", "-C", str(repo_root), "fetch", "--no-tags", "--quiet", "origin", branch],
+        base_ref,
+        _git_subprocess_env(),
     )
     if exit_code == 0:
         return ""
@@ -477,9 +478,8 @@ def _run_build_script_gate(
         )
         return False
 
-    # Issue #2453: refresh origin/<branch> bases before validating so a stale
-    # local ref does not false-PASS a bump that is actually insufficient
-    # against the real remote. Best-effort; failure does not block.
+    # Issue #2453: refresh first, so a stale local ref does not false-PASS a bump the
+    # remote would reject. A timeout blocks (issue #7863); other failures warn.
     fetch_result = _refresh_remote_base(base_ref, repo_root)
     if fetch_result is not None and fetch_result != "":
         print(
