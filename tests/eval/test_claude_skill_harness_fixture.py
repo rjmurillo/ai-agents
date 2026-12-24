@@ -48,7 +48,7 @@ def test_the_workspace_stays_private(fixture_dir: Path, skill_dir: Path, mode: i
     fixture_dir.chmod(mode)
     workspace = _fill(fixture_dir.parent, MODULE.fixture_installer(fixture_dir), skill_dir)
     expect_equal(stat.S_IMODE(workspace.stat().st_mode), stat.S_IRWXU)
-    assert (workspace / INSTALLED / "SKILL.md").is_file()
+    expect_equal([(workspace / INSTALLED / "SKILL.md").is_file()], [True])
 
 
 @pytest.mark.parametrize("name", ["notes.md", ".claude"])

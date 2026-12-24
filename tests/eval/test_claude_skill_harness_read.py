@@ -163,7 +163,7 @@ def test_a_reference_the_skill_lacks_is_refused(skill_dir: Path) -> None:
 def test_a_reference_no_read_could_match_is_refused(skill_dir: Path, prefix: str) -> None:
     """Each names the real file, but `reference_read` would then always be False."""
     spelled = prefix.format(name=skill_dir.name, root=skill_dir) + REF
-    assert (skill_dir / spelled).is_file()
+    expect_equal([(skill_dir / spelled).is_file()], [True])
     with pytest.raises(ValueError, match="has no reference"):
         run(skill_dir, reference=spelled)
 
