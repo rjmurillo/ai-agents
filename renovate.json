@@ -87,6 +87,15 @@
       "automerge": true
     },
     {
+      "matchPackageNames": [
+        "plugin-scanner",
+        "hashgraph-online/ai-plugin-scanner-action"
+      ],
+      "description": "The scanner lock in build/plugin-scanner and the scanner action must name the same scanner. Separate PRs turned main red on 2026-11-12, 2026-11-27 and 2026-12-17 (#7835), so updates that are ready together share one PR. Every scanner bump, grouped or not, fails tests/validation/test_check_plugin_scanner_score.py until a person checks the new release and updates the pins there.",
+      "groupName": "plugin scanner",
+      "minimumReleaseAge": "7 days"
+    },
+    {
       "matchManagers": [
         "devcontainer"
       ],

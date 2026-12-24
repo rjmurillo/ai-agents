@@ -101,7 +101,7 @@ Need GitHub data?
 ├─ PR info/diff → get_pr_context.py
 ├─ CI check status → get_pr_checks.py
 ├─ Failing check also red on main? → triage_red_check.py
-├─ CI failure logs → get_pr_check_logs.py --pull-request <n>; no PR (red push run on main) → --run-id <id>
+├─ CI failure logs → get_pr_check_logs.py --pull-request <n>; no PR (red push run on main) → --run-id <id>; a run attempt before the latest → add --attempt <n>
 ├─ Review comments → get_pr_review_comments.py
 ├─ Review threads → get_pr_review_threads.py
 ├─ Review verdicts (approved / changes requested) → get_pr_reviews.py
@@ -181,12 +181,14 @@ PR scripts and `github_core` import with the SDK blocked.
 
 ### PR Operations (`scripts/pr/`)
 
+Every command here accepts `--output-format {json,human,auto}`. Pass `json` when you parse stdout.
+
 | Script | Purpose | Key Parameters |
 |--------|---------|----------------|
 | `get_pull_requests.py` | List PRs with filters | `--state`, `--label`, `--author`, `--base`, `--head`, `--search`, `--limit` |
 | `get_pr_context.py` | PR metadata, diff, files | `--pull-request`, `--include-changed-files`, `--include-diff` |
 | `get_pr_checks.py` | CI check status; `--wait` listens or polls (see `references/script-catalog.md`) | `--pull-request`, `--wait`, `--timeout-seconds`, `--missing-grace-seconds`, `--required-only`, `--output-format {json,human,auto}` |
-| `get_pr_check_logs.py` | Failing CI log text for a PR, or for a run ID with no PR; names each failed step (`FailedSteps`) and says if the text is one job's or the whole run's (`LogScope`) | `--pull-request` or `--run-id` (optional `--job-id`), `--check-name` (repeatable, case-insensitive), `--max-lines`, `--context-lines` |
+| `get_pr_check_logs.py` | Failing CI log text for a PR or a run ID; names each failed step (`FailedSteps`) and the text's scope, job or run (`LogScope`) | `--pull-request` or `--run-id` (optional `--job-id`, `--attempt`), `--check-name` (repeatable, case-insensitive), `--tail-lines`, `--max-lines`, `--context-lines` |
 | `triage_red_check.py` | CI triage step 1: is a failing PR check also red on main? Exit 0 green on main, 1 red on main, 3 cannot determine | `--check-name`, `--branch`, `--history-depth`, `--pull-request` |
 | `get_pr_review_comments.py` | Paginated review comments with stale detection | `--pull-request`, `--include-issue-comments`, `--detect-stale`, `--exclude-stale`, `--only-stale` |
 | `get_pr_review_threads.py` | Thread-level review data | `--pull-request`, `--unresolved-only` |
@@ -284,7 +286,7 @@ PR scripts and `github_core` import with the SDK blocked.
 
 ### More Scripts
 
-Parameters: `references/script-catalog.md`. Gate-script usage and exit codes: `references/gate-script-usage.md`. PR: `check_pr_live_state.py`, `get_pr_code_scanning_alerts.py`, `check_pr_round_cap.py`, `run_completion_gate.py`, `check_review_thread_resolution_shas.py`, `check_suppressed_review_findings.py`, `detect_stale_pr_comments.py`, `get_pr_comments_by_reviewer.py`, `prepare_pr_body.py`. Issue: `check_existing_pr_for_issue.py`, `claim_issue.py`, `edit_issue_body.py`, `redact_secrets.py`.
+Parameters, gate-script usage, and exit codes: `references/script-catalog.md`. PR: `check_pr_live_state.py`, `get_pr_code_scanning_alerts.py`, `check_pr_round_cap.py`, `run_completion_gate.py`, `check_review_thread_resolution_shas.py`, `check_suppressed_review_findings.py`, `detect_stale_pr_comments.py`, `get_pr_comments_by_reviewer.py`, `prepare_pr_body.py`. Issue: `check_existing_pr_for_issue.py`, `claim_issue.py`, `edit_issue_body.py`, `redact_secrets.py`.
 
 ### Workflow Testing (`scripts/`)
 
@@ -296,7 +298,8 @@ Parameters: `references/script-catalog.md`. Gate-script usage and exit codes: `r
 
 ## Output Format
 
-All scripts output structured JSON wrapped in a standard envelope per ADR-051.
+Most scripts print the ADR-103 envelope below; many `pr/` scripts print a flat object. Key case differs too.
+Before you parse `pr/` output, open `references/output-shapes.md` with Read and use the script's row. Never copy a path from a sibling script: a wrong path prints `null`, not an error.
 
 **Success envelope:**
 
@@ -337,7 +340,7 @@ Exit codes follow ADR-035: 0=success, 1=logic error, 2=config error, 3=external 
 1. Identify the operation needed using the Decision Tree
 2. Find the corresponding script in the Script Reference
 3. Call the script with required parameters
-4. Parse the JSON output
+4. Parse the JSON output; for a `pr/` script, take the path from its row in `references/output-shapes.md`
 5. Reading an issue or PR: read the full discussion, open every linked item, recurse until no new links
 
 ---
@@ -464,8 +467,8 @@ author gets `source:human`. It only labels.
 |----------|---------|
 | [examples.md](references/examples.md) | Script examples |
 | [patterns.md](references/patterns.md) | Reusable workflow patterns |
-| [copilot-prompts.md](references/copilot-prompts.md) | Creating @copilot directives |
 | [copilot-synthesis-guide.md](references/copilot-synthesis-guide.md) | Copilot context synthesis |
+| [output-shapes.md](references/output-shapes.md) | Parsing `pr/` script output: envelope or flat, key case, keys |
 | [api-reference.md](references/api-reference.md) | Exit codes, endpoints, body-file rule, troubleshooting |
 | [transport-routing.md](references/transport-routing.md) | Picking gh or the MCP tools, and the script-to-tool map |
 | [issue-relationships.md](references/issue-relationships.md) | Choosing parent, sub-issue, blocked-by, blocking, or relates-to |

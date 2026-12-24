@@ -27,6 +27,10 @@ that no failing checks exist. This addresses the pagination-cliff
 masking failure documented in retrospective
 2026-05-05-pr-1887-iteration-paradox.md.
 
+``ResolvedThreadFixes`` lists resolved threads whose cited fix commit is in the
+head but whose change is not (status ``change-absent``). It is advisory: it
+never changes ``CanMerge``, ``Tier``, or the exit code (issue #7897).
+
 Exit codes follow ADR-035:
     0 - PR is ready to merge
     1 - PR is not ready to merge
@@ -36,6 +40,10 @@ Exit codes follow ADR-035:
         a JSON error envelope on stdout with ``Error.Type`` ``NotFound``. A
         caller that retries on 3 must not retry when that Type is NotFound.
     4 - Auth error
+
+``--output-format human`` prints the verdict and its reasons on stdout, with no
+JSON and no error envelope. ``json`` prints the flat result object on stdout and
+the verdict on stderr. The exit codes are the same in every format.
 """
 
 from __future__ import annotations
@@ -50,7 +58,8 @@ import sys
 import time
 from collections import defaultdict
 from datetime import datetime, timezone
-from typing import Any, NoReturn
+from pathlib import Path
+from typing import Any, NoReturn, TextIO
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +79,11 @@ from skill_bootstrap import ensure_plugin_paths
 
 ensure_plugin_paths(__file__, (".claude", "lib"))
 
+_script_dir = str(Path(__file__).resolve().parent)
+if _script_dir not in sys.path:
+    sys.path.insert(0, _script_dir)
+
+from fix_presence import Record, advisory, summarize_thread_fixes
 from github_core.api import (
     assert_gh_authenticated,
     count_unresolved_threads,
@@ -85,6 +99,7 @@ from github_core.checks_rollup import (
     partition_rows_by_run,
 )
 from github_core.not_found import is_pr_not_found
+from github_core.output import add_output_format_arg, get_output_format
 from github_core.review_thread_pager import ReviewThreadsIncompleteError, collect_all_review_threads
 
 # ---------------------------------------------------------------------------
@@ -106,7 +121,12 @@ query($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
             reviewThreads(first: 100, after: $cursor) {
                 totalCount
                 pageInfo { hasNextPage endCursor }
-                nodes { id isResolved }
+                nodes {
+                    id
+                    isResolved
+                    path
+                    comments(last: 1) { nodes { body } }
+                }
             }
         }
     }
@@ -180,6 +200,8 @@ query($owner: String!, $repo: String!, $number: Int!) {
                 nodes {
                     id
                     isResolved
+                    path
+                    comments(last: 1) { nodes { body } }
                 }
             }
             commits(last: 1) {
@@ -574,8 +596,10 @@ def _count_passed_checks(
 # ---------------------------------------------------------------------------
 
 
-def _exit_pr_not_found(message: str, pr_number: int) -> NoReturn:
+def _exit_pr_not_found(message: str, pr_number: int, output_format: str = "json") -> NoReturn:
     """Exit 3 (ADR-035 external) with a NotFound envelope on stdout.
+
+    ``human`` output gets the stderr message only.
 
     Exit 3 also means a retryable ruleset lookup failure or a transport fault,
     so ``Error.Type`` is the signal that tells a deleted PR from an outage.
@@ -587,6 +611,8 @@ def _exit_pr_not_found(message: str, pr_number: int) -> NoReturn:
     (``scripts/github_core/output.py``): Success, Data, Error, Metadata.
     """
     print(message, file=sys.stderr)
+    if output_format == "human":
+        raise SystemExit(3)
     print(
         json.dumps(
             {
@@ -605,7 +631,9 @@ def _exit_pr_not_found(message: str, pr_number: int) -> NoReturn:
     raise SystemExit(3)
 
 
-def _fetch_pr_data(owner: str, repo: str, pr_number: int, op_start: float) -> dict:
+def _fetch_pr_data(
+    owner: str, repo: str, pr_number: int, op_start: float, output_format: str = "json"
+) -> dict:
     """Run the merge-ready GraphQL query. Exits on auth/transport/missing PR.
 
     Emits a structured `op=merge_ready_failed reason=... duration_ms=...`
@@ -628,7 +656,9 @@ def _fetch_pr_data(owner: str, repo: str, pr_number: int, op_start: float) -> di
                 repo,
                 duration_ms,
             )
-            _exit_pr_not_found(f"PR #{pr_number} not found in {owner}/{repo}", pr_number)
+            _exit_pr_not_found(
+                f"PR #{pr_number} not found in {owner}/{repo}", pr_number, output_format
+            )
         logger.warning(
             "op=merge_ready_failed pr=%d owner=%s repo=%s "
             "reason=graphql_error duration_ms=%d error=%s",
@@ -654,7 +684,7 @@ def _fetch_pr_data(owner: str, repo: str, pr_number: int, op_start: float) -> di
             repo,
             duration_ms,
         )
-        _exit_pr_not_found(f"PR #{pr_number} not found", pr_number)
+        _exit_pr_not_found(f"PR #{pr_number} not found", pr_number, output_format)
     return pr
 
 
@@ -943,14 +973,15 @@ def _evaluate_review_threads(
     owner: str,
     repo: str,
     pr_number: int,
-) -> tuple[int, int, bool]:
+) -> tuple[int, int, bool, list[Record] | None]:
     """Verify the whole connection and retain known blockers even on page failure.
 
     Returns:
-        Unresolved count, reported total, and whether all threads are proven resolved.
+        Unresolved count, reported total, whether all threads are proven resolved,
+        and every thread, or None when the threads were skipped or not all read.
     """
     if ignore_threads:
-        return 0, 0, True
+        return 0, 0, True, None
 
     inline = pr.get("reviewThreads")
     total_threads = _thread_total(inline) or 0
@@ -977,6 +1008,7 @@ def _evaluate_review_threads(
         reasons.append("Incomplete review thread data")
         unresolved_count = inline_unresolved_count + count_unresolved_threads(observed)
         pages_complete = False
+        threads = None
     else:
         unresolved_count = max(inline_unresolved_count, count_unresolved_threads(threads))
         pages_complete = True
@@ -984,7 +1016,7 @@ def _evaluate_review_threads(
     if unresolved_count > 0:
         reasons.append(f"{unresolved_count} unresolved review thread(s)")
         pages_complete = False
-    return unresolved_count, total_threads, pages_complete
+    return unresolved_count, total_threads, pages_complete, threads
 
 
 def _paginate_contexts(
@@ -1873,6 +1905,7 @@ def check_merge_readiness(
     dispositions_file: str | None = None,
     is_bot: bool = False,
     expected_head_sha: str = "",
+    output_format: str = "json",
 ) -> dict:
     """Check if a PR is ready to merge. Sergeant orchestrator.
 
@@ -1881,13 +1914,13 @@ def check_merge_readiness(
     result describe a commit the caller never saw, and the PR is not ready.
     """
     op_start = time.monotonic()
-    pr = _fetch_pr_data(owner, repo, pr_number, op_start)
+    pr = _fetch_pr_data(owner, repo, pr_number, op_start, output_format)
 
     reasons: list[str] = []
     _evaluate_head_pin(pr, expected_head_sha, reasons)
     merge_state = _merge_state_status(pr)
     mergeable = _evaluate_pr_state(pr, reasons)
-    unresolved_count, total_threads, threads_pages_complete = _evaluate_review_threads(
+    unresolved_count, total_threads, threads_pages_complete, threads = _evaluate_review_threads(
         pr,
         ignore_threads,
         reasons,
@@ -1931,6 +1964,7 @@ def check_merge_readiness(
         reasons.append("Incomplete CI check data")
     can_merge = len(reasons) == 0
     fetched_pages_complete = threads_pages_complete and contexts_pages_complete
+    thread_fixes = summarize_thread_fixes(threads, str(pr.get("headRefOid") or ""), ".")
     _emit_merge_ready_log(
         pr_number,
         owner,
@@ -1958,6 +1992,7 @@ def check_merge_readiness(
         "StaleDirtySuspected": stale_dirty_suspected(mergeable or "", merge_state),
         "UnresolvedThreads": unresolved_count,
         "TotalThreads": total_threads,
+        "ResolvedThreadFixes": thread_fixes,
         "FailedRequiredChecks": failed_required,
         "PendingRequiredChecks": pending_required,
         "FailedNonRequiredChecks": failed_non_required,
@@ -2193,12 +2228,20 @@ def build_parser() -> argparse.ArgumentParser:
         default="",
         help="Head SHA the caller reviewed. A different head makes the PR not ready.",
     )
+    add_output_format_arg(parser)
     return parser
+
+
+# After the reasons: a caller that shortens stderr keeps its start.
+def _warn_absent_changes(result: Record, stream: TextIO) -> None:
+    for fix in result["ResolvedThreadFixes"]["References"]:
+        print(advisory(fix["ThreadId"], fix["Path"], fix["Sha"], fix["Detail"]), file=stream)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     assert_gh_authenticated()
+    output_format = get_output_format(args.output_format)
 
     resolved = resolve_repo_params(args.owner, args.repo)
     owner = resolved.owner
@@ -2214,17 +2257,30 @@ def main(argv: list[str] | None = None) -> int:
         dispositions_file=args.dispositions_file,
         is_bot=args.is_bot,
         expected_head_sha=args.expected_head_sha,
+        output_format=output_format,
     )
 
-    print(json.dumps(result, indent=2))
+    # The verdict lines are the whole answer in human output, and a side note
+    # to the JSON object otherwise.
+    verdict_stream = sys.stdout
+    if output_format == "json":
+        print(json.dumps(result, indent=2))
+        verdict_stream = sys.stderr
+    else:
+        # A character outside stdout's encoding is replaced, so it cannot change the exit code.
+        reconfigure = getattr(sys.stdout, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="replace")
 
     if result["CanMerge"]:
-        print(f"PR #{args.pull_request} is READY to merge", file=sys.stderr)
+        print(f"PR #{args.pull_request} is READY to merge", file=verdict_stream)
+        _warn_absent_changes(result, verdict_stream)
         return 0
 
-    print(f"PR #{args.pull_request} is NOT ready to merge", file=sys.stderr)
+    print(f"PR #{args.pull_request} is NOT ready to merge", file=verdict_stream)
     for reason in result["Reasons"]:
-        print(f"  - {reason}", file=sys.stderr)
+        print(f"  - {reason}", file=verdict_stream)
+    _warn_absent_changes(result, verdict_stream)
     # The lookup failure adds exactly one reason. When it is the only reason,
     # readiness is unknown and the caller may retry (ADR-035: 3). Any other
     # reason is a definite block, so retrying cannot help and exit 1 stands.

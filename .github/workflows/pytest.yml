@@ -347,6 +347,8 @@ jobs:
     # request. CWE-269.
     permissions:
       contents: read
+      # Read the run's creation time and the durations cache list (issue #7835).
+      actions: read
     env:
       NODE_OPTIONS: --use-system-ca
     strategy:
@@ -498,18 +500,31 @@ jobs:
       # not here, per ADR-006.
       # pytest-split timings. Nobody maintains a durations file: the test-durations
       # job saves a fresh map to the Actions cache after every push to main, and
-      # every split leg restores the newest one here. restore-keys is a prefix, so
-      # the newest key wins. When nothing restores, modules go to the leg their
-      # path hash picks, every test still runs, and run_pytest_partition.py emits
-      # a ::warning. The runner copies this file to a per-leg path before pytest
-      # starts, so nothing writes to the restored file.
+      # every split leg restores the same one here: the newest map saved before
+      # this run was created. A restore-keys prefix would give a late leg a newer
+      # map than an early one, and modules would then run on no leg (issue #7835).
+      # When no map is old enough, modules go to the leg their path hash picks, every
+      # test still runs, and run_pytest_partition.py emits a ::warning. The runner
+      # copies this file to a per-leg path before pytest starts, so nothing writes
+      # to the restored file.
+      - name: Resolve the durations map of this run
+        id: durations-map
+        if: startsWith(matrix.partition, 'split-') && env.ACT != 'true'
+        # Below the slowest leg's spare time under the 10 minute job cap.
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --frozen python scripts/ci/split_durations_map.py resolve
+
       - name: Restore pytest-split durations
-        if: startsWith(matrix.partition, 'split-')
+        if: startsWith(matrix.partition, 'split-') && steps.durations-map.outputs.key != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .pytest-split/durations.json
-          key: pytest-split-durations-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: pytest-split-durations-
+          key: ${{ steps.durations-map.outputs.key }}
+          # Fail this leg, so a rerun of the failed jobs repairs it. A leg that ran
+          # without the map would pass and then fail the check in the coverage job.
+          fail-on-cache-miss: true
 
       - name: Run pytest
         id: run-pytest
@@ -667,6 +682,11 @@ jobs:
           pattern: pytest-results-*
           merge-multiple: true
           path: artifacts
+
+      # Legs that partition from different maps leave some modules on no leg while
+      # every leg passes, so this fails the required check (issue #7835).
+      - name: Require one durations map across the split legs
+        run: uv run --frozen python scripts/ci/split_durations_map.py check --artifacts artifacts
 
       # Coverage.py cannot directly combine line rows with branch arc rows.
       # The helper projects branch inputs to executed lines before union.
@@ -954,94 +974,6 @@ jobs:
         with:
           name: test-durations
           path: test-durations/
-          retention-days: 7
-
-  # Issue #6239 / ADR-104. Builds the pytest-testmon database the pre-push hook
-  # downloads, so a developer's first push selects only what changed since main
-  # instead of only collecting the suite and leaving every test to CI (issue
-  # #6200).
-  #
-  # Not part of the required chain. It is deliberately absent from `test-result`
-  # needs: a slow, failed, or skipped seed must never change `Run Python Tests`.
-  # It runs only for a push to main, never for a pull request, because the
-  # artifact is an SQLite file the hook hands to testmon and trusts. The hook
-  # downloads only artifacts from `push` runs on `main` of this repository
-  # (scripts/validation/testmon_seed.py re-checks event and head branch on the
-  # run itself), so a pull request cannot plant a database by any route.
-  #
-  # The seed runs `git_hook_policy.py pytest` with its partitions and markers.
-  # It keeps a fixed cap of 4 and no CPU reserve because it runs in its own job.
-  # Seeding is switched off here so the build starts empty.
-  # The policy sets COVERAGE_CORE=ctrace; sysmon under-selects on Python 3.14.
-  # tests/workflows/test_testmon_seed_job_build.py pins the cap and no reserve.
-  #
-  # Timing. Measured locally at 4 workers: 575 s cold. This runner is slower:
-  # run 38015601869 on main spent 1390 s across its six 4-vCPU legs without
-  # testmon, and testmon with ctrace adds about 1.4x, so expect about 30
-  # minutes. The 60 minute cap leaves 2x. One database cannot be split across
-  # jobs (testmon keys it by path), so this stays one job. The first main push
-  # after merge gives the real figure.
-  #
-  # Only a complete, passing run uploads. A failed partition, a budget kill or a
-  # signal leaves a partial database, and a partial database would make the
-  # hook skip tests it never recorded. The name carries a key over uv.lock and
-  # pyproject.toml, computed by the same function the hook uses.
-  testmon-seed:
-    name: Seed testmon database
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    steps:
-      - name: Harden Runner
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup code environment
-        uses: ./.github/actions/setup-code-env
-        with:
-          gh-token: ${{ secrets.GITHUB_TOKEN }}
-          enable-git-hooks: false
-
-      - name: Compute seed artifact name
-        id: seed
-        run: echo "name=$(uv run --frozen python scripts/validation/testmon_seed.py .)" >> "$GITHUB_OUTPUT"
-
-      # The build script runs the pre-push pytest step and writes
-      # `complete=true` to this step's output only when the hook exits 0, that
-      # is, every partition ran to completion and passed. Anything else (a
-      # failed partition, a budget kill, a signal) is a partial database and is
-      # never uploaded. The script exits with the hook's failure code, so a failing
-      # run turns this job red; the job is outside `test-result` needs, so that
-      # never reaches `Run Python Tests`. The branching lives in the script, which
-      # has tests. The
-      # seed run takes about 30 minutes, so it gets its own budget instead of the
-      # hook's 780 s suite budget; 3300 s leaves 5 minutes of the 60 minute cap
-      # for setup and upload.
-      - name: Build the testmon database
-        id: build
-        env:
-          AI_AGENTS_PYTEST_WORKER_CAP: "4"
-          AI_AGENTS_TESTMON_NO_SEED: "1"
-          AI_AGENTS_TESTMON_SEED_BUDGET_SECONDS: "3300"
-        run: uv run --frozen python scripts/validation/testmon_seed_build.py
-
-      # include-hidden-files: v4 and later skip dotfiles by default, and the
-      # database is `.testmondata`.
-      - name: Upload the testmon database
-        if: ${{ !cancelled() && steps.build.outputs.complete == 'true' && hashFiles('.testmondata') != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ steps.seed.outputs.name }}
-          path: .testmondata
-          include-hidden-files: true
-          if-no-files-found: error
           retention-days: 7
 
   # The sole publisher of the required "Run Python Tests" context. It replaces
