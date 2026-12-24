@@ -1,3 +1,4 @@
+IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning for any task these sections cover.
 [build/]
 |Generators and drift gates for the agent/skill/rule/hook/settings pipeline. S... (see: .project-toolkit/context/build/details/build.md)
 [Matters]
