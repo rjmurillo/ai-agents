@@ -342,7 +342,7 @@ controls which writes and worker actions each mode permits. See the dispatcher's
 
 | Body names | T3 task uses |
 |---|---|
-| T3 relay client `client.py call-tool --name <tool>` | The native T3 tools in the run's session: `t3_thread_read`, `t3_thread_send`, `t3_thread_launch`, `t3_thread_list` |
+| T3 relay client `client.py call-tool --name <tool>` | The native T3 tools in the run's session: `t3_thread_read`, `t3_thread_send`, `t3_thread_launch`, `t3_thread_list`, `t3_thread_configure` |
 | `gh` CLI working as rjmurillo | Same: `gh` on the workstation, logged in as `rjmurillo` |
 | `gh issue list ... --milestone <m> --state open` (body step 3) | The same command with `--limit 1000`. Without it `gh` returns only 30 issues, and Future held 188 open issues on 2026-12-19, so the oldest issues in a tier would never be seen. If the command returns 1000 rows, treat the queue read as incomplete and stop queue-dependent actions. Include the failure in the cycle receipt and record it in state only when the cycle may write dispatch state. |
 | Queue skips (body step 3) | Read current and archived finished entries for the merge and abandon skips. Also skip any issue whose number has a verified `merged` entry, including merges that step 2 recorded in the current cycle. In live dispatch, record the issue number under `already merged` in the ledger's compact skip list. The finished entry holds the PR link. A PR can merge while the issue stays open. |
