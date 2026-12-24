@@ -323,6 +323,7 @@ JUDGE_PATHS = (
     # The whole package: a new module or subpackage could shadow an imported one.
     "scripts/hook_utilities/",
     "scripts/validation/__init__.py",
+    "scripts/validation/base_refresh.py",
     "scripts/validation/check_skill_rewrite_evidence.py",
     "scripts/validation/checks_common.py",
     "scripts/validation/evidence.py",
