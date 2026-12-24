@@ -66,7 +66,16 @@ def _fake_repo():
 
 
 def _run_main(fake, argv=None, comments=((), "")):
-    """Run main() with every GitHub read faked. *comments* is gh_api_get's (payload, error)."""
+    """Run main() with every GitHub read faked.
+
+    Args:
+        fake: Stands in for _run_sibling.
+        argv: Command line, or None for JSON output on PR 7.
+        comments: What gh_api_get returns, as (payload, error).
+
+    Returns:
+        The exit code.
+    """
     payload, error = comments
     page = list(payload) if isinstance(payload, tuple) else payload
     with (

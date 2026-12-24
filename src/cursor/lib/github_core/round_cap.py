@@ -30,7 +30,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, NamedTuple
 
 #: Hidden marker prefix that makes every round-cap state comment findable in
 #: one timeline scan, using the same marker-comment pattern.
@@ -343,7 +343,6 @@ def _stored_head_sha(prior_state: dict[str, Any] | None) -> str | None:
     return sha if isinstance(sha, str) and sha else None
 
 
-# ---------------------------------------------------------------------------
 # Rounds one bot spent on one diff hunk (issue #7858).
 #
 # The caps above count passes over the whole PR. A bot can also answer every fix
@@ -359,15 +358,16 @@ def _stored_head_sha(prior_state: dict[str, Any] | None) -> str | None:
 #
 # Limit: a merge from the base branch can shift base-side lines and count low.
 # The PR round cap still bounds that case.
-# ---------------------------------------------------------------------------
 MAX_HUNK_ROUNDS = 3
 NEW_LINE_WINDOW = 10
 
-_HUNK_HEADER = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@")
+_HUNK_HEADER = re.compile(r"^@@ -(?P<start>\d+)(?:,(?P<length>\d+))? \+\d+(?:,\d+)? @@")
+
+# One inline review comment, as the GitHub REST API returns it.
+ReviewComment = dict[str, Any]
 
 
-@dataclass(frozen=True, slots=True)
-class HunkSpan:
+class HunkSpan(NamedTuple):
     """Line range one finding sits in. ``side`` is ``base`` or ``head``."""
 
     path: str
@@ -376,68 +376,77 @@ class HunkSpan:
     end: int
 
     def overlaps(self, other: HunkSpan) -> bool:
-        return (
-            self.path == other.path
-            and self.side == other.side
-            and self.start <= other.end
-            and other.start <= self.end
-        )
+        """Check whether both spans touch the same lines.
+
+        Returns:
+            True on the same path and side with a shared line.
+        """
+        same_text = (self.path, self.side) == (other.path, other.side)
+        return same_text and self.start <= other.end and other.start <= self.end
 
 
-def finding_span(comment: dict[str, Any]) -> HunkSpan | None:
-    """Return the span of a REST review comment, or None when it has no usable hunk."""
+def finding_span(comment: ReviewComment) -> HunkSpan | None:
+    """Locate the hunk a review comment sits on.
+
+    Returns:
+        The span, or None when the comment has no usable hunk.
+    """
     path = comment.get("path")
-    match = _HUNK_HEADER.match(str(comment.get("diff_hunk") or ""))
-    if not isinstance(path, str) or not path or match is None:
+    match = _HUNK_HEADER.match(comment.get("diff_hunk") or "")
+    if not path or match is None:
         return None
-    start = int(match[1])
-    length = 1 if match[2] is None else int(match[2])
-    if length > 0:
+    start, length = int(match["start"]), int(match["length"] or 1)
+    if length:
         return HunkSpan(path, "base", start, start + length - 1)
     line = comment.get("original_line")
-    if not isinstance(line, int):
-        return None
-    return HunkSpan(path, "head", line - NEW_LINE_WINDOW, line + NEW_LINE_WINDOW)
+    window = HunkSpan(path, "head", (line or 0) - NEW_LINE_WINDOW, (line or 0) + NEW_LINE_WINDOW)
+    return window if line else None
 
 
-def _findings_by_review(comments: list[dict[str, Any]]) -> dict[object, list[dict[str, Any]]]:
-    """Group top-level review comments by review id. Replies are not findings."""
-    grouped: dict[object, list[dict[str, Any]]] = {}
-    for comment in comments:
-        if not comment.get("in_reply_to_id"):
-            grouped.setdefault(comment.get("pull_request_review_id"), []).append(comment)
-    return grouped
+def _findings(review_id: int, comments: list[ReviewComment]) -> list[ReviewComment]:
+    """Select the top-level comments of one review.
+
+    Returns:
+        The findings. A reply is not a finding.
+    """
+    return [
+        c
+        for c in comments
+        if c.get("pull_request_review_id") == review_id and not c.get("in_reply_to_id")
+    ]
 
 
 def finding_rounds(
-    review_id: object,
-    prior_review_ids: list[object],
-    comments: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    """Return each finding of *review_id* with its round count on that hunk.
+    review_id: int, prior_review_ids: list[int], comments: list[ReviewComment]
+) -> list[ReviewComment]:
+    """Count the rounds one bot spent on the hunk of each finding.
 
-    *prior_review_ids* are the same bot's earlier CHANGES_REQUESTED reviews. The
-    count includes *review_id* itself. A finding whose hunk cannot be read counts
-    as round 1, so it never reaches the cap on missing evidence.
+    Args:
+        review_id: The review whose findings are counted.
+        prior_review_ids: The same bot's earlier CHANGES_REQUESTED reviews.
+        comments: Every inline review comment on the PR.
+
+    Returns:
+        One entry per finding of *review_id*, with ``rounds`` including that
+        review. A finding whose hunk cannot be read counts as round 1, so it
+        never reaches the cap on missing evidence.
     """
-    grouped = _findings_by_review(comments)
     prior_spans = [
-        [span for c in grouped.get(prior, []) if (span := finding_span(c)) is not None]
+        [span for c in _findings(prior, comments) if (span := finding_span(c))]
         for prior in prior_review_ids
     ]
-    results: list[dict[str, Any]] = []
-    for comment in grouped.get(review_id, []):
+
+    def rounds(comment: ReviewComment) -> int:
         span = finding_span(comment)
-        earlier = 0
-        if span is not None:
-            earlier = sum(any(span.overlaps(p) for p in spans) for spans in prior_spans)
-        results.append(
-            {
-                "comment_id": comment.get("id"),
-                "path": comment.get("path"),
-                "line": comment.get("original_line"),
-                "url": comment.get("html_url"),
-                "rounds": earlier + 1,
-            }
-        )
-    return results
+        return 1 + sum(any(span and span.overlaps(p) for p in spans) for spans in prior_spans)
+
+    return [
+        {
+            "comment_id": c.get("id"),
+            "path": c.get("path"),
+            "line": c.get("original_line"),
+            "url": c.get("html_url"),
+            "rounds": rounds(c),
+        }
+        for c in _findings(review_id, comments)
+    ]
