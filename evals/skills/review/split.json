@@ -49,6 +49,9 @@
       "report-RV04-round-five-warn",
       "report-RV05-flagged-notes-round-two",
       "report-RV06-scope-check-round-two",
+      "report-RV07-citation-check-before-axes",
+      "report-RV08-stale-citation-stops",
+      "report-RV09-citation-check-not-run",
       "security-detection-S1",
       "security-detection-S3",
       "security-detection-S4",
@@ -63,8 +66,8 @@
   "exposed": [],
   "seed": "review",
   "sel_ratio": "0.8",
-  "split_fingerprint": "f931c2e29e2afdae3503530d5d41dacf847d518b474217253e6499908b4213a0",
-  "corpus_sha256": "2a6f65d1a6e21037891fea4b865b54760ad250c8b8d89c16279df3f43717d0dc",
+  "split_fingerprint": "4fdf529d0599b2d339b2ed770e6f5b0d41c9cd79eb2b71e26930d037108004c3",
+  "corpus_sha256": "2d8a80c09c2979e868906fe032182dab27e65d53f36b7272595b48e89543636c",
   "sel_budget": 3,
   "tasks": {
     "S1": {
@@ -191,6 +194,15 @@
       "gated": true
     },
     "report-RV06-scope-check-round-two": {
+      "gated": true
+    },
+    "report-RV07-citation-check-before-axes": {
+      "gated": true
+    },
+    "report-RV08-stale-citation-stops": {
+      "gated": true
+    },
+    "report-RV09-citation-check-not-run": {
       "gated": true
     },
     "security-detection-S1": {
