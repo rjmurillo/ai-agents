@@ -35,6 +35,8 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _EVAL_DIR = Path(__file__).resolve().parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 if str(_EVAL_DIR) not in sys.path:
     sys.path.insert(0, str(_EVAL_DIR))
 
@@ -412,7 +414,7 @@ def _read_agent_prompt(agent: str) -> str:
     path = _assert_under_repo_root(REPO_ROOT / "templates" / "agents" / f"{agent}.shared.md")
     if not path.exists():
         raise FileNotFoundError(f"agent prompt not found: {path}")
-    return str(importlib.import_module("_agent_source").read_agent_source(path))
+    return str(importlib.import_module("scripts.utils.agent_source").read_agent_source(path))
 
 
 def build_parser() -> argparse.ArgumentParser:

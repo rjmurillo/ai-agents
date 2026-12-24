@@ -84,6 +84,7 @@ EXIT CODES (ADR-035)
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import sys
 from pathlib import Path
@@ -120,7 +121,6 @@ from detect_agent_drift import (  # noqa: E402
     normalize_content,
     remove_yaml_frontmatter,
 )
-from skill_template_grammar import read_shared_source  # noqa: E402
 
 from scripts.hook_utilities.frontmatter_block import (  # noqa: E402
     FrontmatterStatus,
@@ -274,9 +274,11 @@ def _render(tmpl: Path, partials: Path, table: dict[str, object] | None = None) 
 
 def _read_shared(shared: Path) -> str:
     try:
-        return str(read_shared_source(shared))
+        grammar = importlib.import_module("skill_template_grammar")
+        return str(grammar.read_shared_source(shared))
     except (*_RENDER_ERRORS, OSError, UnicodeDecodeError) as exc:
-        raise ConfigError(f"cannot read {shared}: {exc}") from exc
+        problem = f"cannot read {shared}: {exc}"
+        raise ConfigError(problem) from exc
 
 
 _MEMBER_SUFFIXES = (".shared.md", ".claude.md.tmpl", ".copilot.md.tmpl")

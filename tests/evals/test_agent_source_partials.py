@@ -9,7 +9,7 @@ import pytest
 _SAVED_PATH = list(sys.path)
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "eval"))
 try:
-    source = importlib.import_module("_agent_source")
+    source = importlib.import_module("scripts.utils.agent_source")
     ROLES = importlib.import_module("_adr_catch_rate_core").ROLES
 finally:
     sys.path[:] = _SAVED_PATH

@@ -1,7 +1,7 @@
 """Read an agent prompt for the eval runners that take any agent name.
 
-This stays out of ``_eval_common``: the evidence check for skill rewrites walks the
-imports of that module and refuses a dynamic one.
+This stays out of ``scripts/eval/_eval_common.py``: the evidence check for skill
+rewrites walks the imports of that module and refuses a dynamic one.
 """
 
 from __future__ import annotations

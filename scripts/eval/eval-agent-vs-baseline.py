@@ -445,7 +445,7 @@ def _read_agent_prompt(agent: str) -> tuple[str, str]:
     path = _assert_under_repo_root(REPO_ROOT / rel)
     if not path.exists():
         raise FileNotFoundError(f"agent prompt not found at {path} (looked for {agent}.shared.md)")
-    source = importlib.import_module("_agent_source").read_agent_source(path)
+    source = importlib.import_module("scripts.utils.agent_source").read_agent_source(path)
     return _strip_frontmatter(source), rel
 
 
