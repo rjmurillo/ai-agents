@@ -166,7 +166,10 @@ def test_delivery_requires_the_verification_checklist(root: str) -> None:
         verify(route in checklist, f"{root}: {route}")
 
 
-@pytest.mark.parametrize("root", SHIPPED_ROOTS)
+REFERENCE_ROOTS = (*SHIPPED_ROOTS, "src/cursor", "src/muse", "src/hermes/project-toolkit-authoring")
+
+
+@pytest.mark.parametrize("root", REFERENCE_ROOTS)
 def test_capability_eval_reference_points_at_the_optimization_order(root: str) -> None:
     gates = (_skill_dir(root) / "references/authoring-and-gates.md").read_text(encoding="utf-8")
     link = "(review-and-report.md#context-optimizer-then-skillopt)"
