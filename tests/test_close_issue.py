@@ -7,6 +7,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 from unittest.mock import patch
 
 import pytest
@@ -1527,18 +1528,19 @@ class TestDryRun:
             rc = main(argv)
         return rc, mock_run
 
+    @staticmethod
+    def _plan(capsys):
+        """Return (action, dryRun, wouldComment, commented) from the envelope."""
+        data = _envelope(capsys)["Data"]
+        return data["action"], data["dryRun"], data["wouldComment"], data["commented"]
+
     def test_open_issue_reports_would_close_and_makes_no_write_call(self, capsys):
         rc, mock_run = self._run(
             ["--issue", "50", "--comment", "done", "--dry-run"], [_state_open()]
         )
 
-        data = _envelope(capsys)["Data"]
-        assert rc == 0
-        assert data["action"] == "would_close"
-        assert data["dryRun"] is True
-        assert data["wouldComment"] is True
-        assert data["commented"] is False
-        assert mock_run.call_count == 1
+        assert self._plan(capsys) == ("would_close", True, True, False)
+        assert (rc, mock_run.call_count) == (0, 1)
 
     def test_closed_issue_with_missing_comment_posts_nothing(self, capsys):
         rc, mock_run = self._run(
@@ -1546,13 +1548,8 @@ class TestDryRun:
             [_state_closed(), _paginated_comments(["unrelated"])],
         )
 
-        data = _envelope(capsys)["Data"]
-        assert rc == 0
-        assert data["action"] == "already_closed"
-        assert data["dryRun"] is True
-        assert data["wouldComment"] is True
-        assert data["commented"] is False
-        assert mock_run.call_count == 2
+        assert self._plan(capsys) == ("already_closed", True, True, False)
+        assert (rc, mock_run.call_count) == (0, 2)
 
     def test_closed_issue_with_duplicate_comment_would_not_comment(self, capsys):
         rc, _ = self._run(
@@ -1596,3 +1593,233 @@ class TestDryRun:
         assert rc == 1
         assert mock_run.call_count == 1
         assert "not merged" in _envelope(capsys)["Error"]["Message"]
+
+
+class FakeGitHub:
+    """Holds issues o/r#50, o/r#40 and x/y#7, and pull request o/r#60.
+
+    It answers ``gh`` calls by their arguments, so a test checks the recorded
+    state and not a call order.
+    """
+
+    def __init__(self, state="OPEN", link="", comments=(), fault=""):
+        self.state = state
+        self.link = link
+        self.comments = list(comments)
+        self.fault = fault
+        self.issue_ids = {"o/r#50": "ID50", "o/r#40": "ID40", "x/y#7": "ID7"}
+        if fault == "source is a pull request":
+            del self.issue_ids["o/r#50"]
+
+    def run(self, argv, **kwargs):
+        if argv[1:3] == ["issue", "view"]:
+            return self._reply({"state": self.state})
+        if argv[1:3] == ["issue", "close"]:
+            self.state = "CLOSED"
+            return self._reply({})
+        if argv[2] == "graphql":
+            return self._graphql(dict(arg.split("=", 1) for arg in argv if "=" in arg))
+        if "POST" in argv:
+            self.comments.append(json.loads(kwargs["input"])["body"])
+        return self._reply([[{"body": body} for body in self.comments]])
+
+    @staticmethod
+    def _reply(payload):
+        return _completed(stdout=json.dumps(payload))
+
+    def _graphql(self, fields):
+        step = "close" if "closeIssue" in fields["query"] else "read"
+        if self.fault == f"{step} times out":
+            raise subprocess.TimeoutExpired(cmd=["gh"], timeout=30)
+        if self.fault.startswith(f"{step}: "):
+            return _completed(stderr=self.fault, rc=1)
+        return self._close(fields) if step == "close" else self._read(fields)
+
+    def _read(self, fields):
+        # GitHub ignores case in owner and repository names.
+        label = f"{fields['owner']}/{fields['repo']}#{fields['number']}".lower()
+        node = {"__typename": "Issue", "id": self.issue_ids.get(label), "parent": None}
+        if label == "o/r#60" and "issueOrPullRequest" in fields["query"]:
+            node = {"__typename": "PullRequest"}
+        elif label not in self.issue_ids:
+            return _completed(stderr="gh: Could not resolve to an Issue", rc=1)
+        repository = {"issue": {**node, **self._link()}, "issueOrPullRequest": node}
+        if self.fault == "read is empty":
+            repository = None
+        return self._reply({"data": {"repository": repository}})
+
+    def _close(self, fields):
+        by_id = {node_id: label for label, node_id in self.issue_ids.items()}
+        if by_id[fields["issue"]] == "o/r#50" and "stateReason: DUPLICATE" in fields["query"]:
+            self.state = "CLOSED"
+            self.link = "" if self.fault == "link is dropped" else by_id[fields["duplicateOf"]]
+        return self._reply(
+            {"data": {"closeIssue": {"issue": {"state": self.state, **self._link()}}}}
+        )
+
+    def _link(self):
+        name, _, number = self.link.partition("#")
+        canonical = {"number": int(number), "repository": {"nameWithOwner": name}} if name else None
+        return {"duplicateOf": canonical}
+
+
+class Outcome(NamedTuple):
+    """What a run reports, and what GitHub holds after it."""
+
+    code: int
+    result: str
+    state: str
+    link: str
+    comments: list[str]
+
+
+_MARKED = Outcome(0, "closed", "CLOSED", "o/r#40", [])
+_REFUSED = Outcome(1, "InvalidParams", "OPEN", "", [])
+_API_ERROR = Outcome(3, "ApiError", "OPEN", "", [])
+_NOTE = ["--comment", "note"]
+
+
+class TestDuplicateOf:
+    """``--duplicate-of`` (issue #8277), checked on the state GitHub ends up with."""
+
+    @staticmethod
+    def _run(github, capsys, *argv):
+        with (
+            patch("close_issue.assert_gh_authenticated"),
+            patch("close_issue.resolve_repo_params", return_value=RepoInfo(owner="o", repo="r")),
+            patch("subprocess.run", side_effect=github.run),
+        ):
+            try:
+                code = main(["--issue", "50", *argv])
+            except SystemExit as exc:
+                code = exc.code
+        return code, _envelope(capsys)
+
+    @pytest.mark.parametrize(
+        ("github", "argv", "expected"),
+        [
+            pytest.param({}, ["40"], _MARKED, id="open"),
+            pytest.param({}, ["#40"], _MARKED, id="hash-number"),
+            pytest.param({}, ["O/R#40"], _MARKED, id="other-case"),
+            pytest.param({}, ["x/y#7"], _MARKED._replace(link="x/y#7"), id="other-repo"),
+            pytest.param({}, ["40", *_NOTE], _MARKED._replace(comments=["note"]), id="comment"),
+            # Issue #7905 was closed as not planned, with no link recorded.
+            pytest.param(
+                {"state": "CLOSED"},
+                ["40", *_NOTE],
+                _MARKED._replace(result="marked_duplicate", comments=["note"]),
+                id="closed-without-link",
+            ),
+            pytest.param(
+                {"state": "CLOSED", "comments": ["note"]},
+                ["40", *_NOTE],
+                _MARKED._replace(result="marked_duplicate", comments=["note"]),
+                id="closed-keeps-one-comment",
+            ),
+            pytest.param(
+                {"state": "CLOSED", "link": "x/y#7"},
+                ["40"],
+                _MARKED._replace(result="marked_duplicate"),
+                id="closed-with-other-link",
+            ),
+            # A write would time out, so this also proves that none is sent.
+            pytest.param(
+                {"state": "CLOSED", "link": "o/r#40", "fault": "close times out"},
+                ["40"],
+                _MARKED._replace(result="already_closed"),
+                id="closed-with-same-link",
+            ),
+            pytest.param(
+                {},
+                ["40", *_NOTE, "--dry-run"],
+                Outcome(0, "would_close", "OPEN", "", []),
+                id="dry-run-open",
+            ),
+            pytest.param(
+                {"state": "CLOSED"},
+                ["40", *_NOTE, "--dry-run"],
+                Outcome(0, "would_mark_duplicate", "CLOSED", "", []),
+                id="dry-run-closed",
+            ),
+            pytest.param({}, ["50"], _REFUSED, id="itself"),
+            pytest.param({}, ["60"], _REFUSED, id="pull-request-target"),
+            pytest.param({}, ["0"], _REFUSED, id="zero"),
+            pytest.param({}, [""], _REFUSED, id="blank"),
+            pytest.param({}, ["60", "--dry-run"], _REFUSED, id="dry-run-refuses-too"),
+            pytest.param({}, ["999"], _API_ERROR._replace(result="NotFound"), id="missing-target"),
+            pytest.param(
+                {"fault": "source is a pull request"},
+                ["40"],
+                _API_ERROR._replace(result="NotFound"),
+                id="source-is-not-an-issue",
+            ),
+            pytest.param({"fault": "read: HTTP 502"}, ["40"], _API_ERROR, id="read-fails"),
+            pytest.param({"fault": "read times out"}, ["40"], _API_ERROR, id="read-times-out"),
+            pytest.param({"fault": "read is empty"}, ["40"], _API_ERROR, id="read-is-empty"),
+            pytest.param(
+                {"fault": "close: rejected"}, ["40", *_NOTE], _API_ERROR, id="close-fails"
+            ),
+            pytest.param(
+                {"fault": "close times out"}, ["40", *_NOTE], _API_ERROR, id="close-times-out"
+            ),
+            pytest.param(
+                {"fault": "close: Bad credentials (HTTP 401)"},
+                ["40", *_NOTE],
+                _API_ERROR._replace(code=4, result="AuthError"),
+                id="close-is-unauthorized",
+            ),
+            pytest.param(
+                {"fault": "link is dropped"},
+                ["40", *_NOTE],
+                _API_ERROR._replace(state="CLOSED"),
+                id="link-not-recorded",
+            ),
+        ],
+    )
+    def test_outcome(self, capsys, github, argv, expected):
+        fake = FakeGitHub(**github)
+        code, envelope = self._run(fake, capsys, "--duplicate-of", *argv)
+        result = envelope["Data"].get("action") or envelope["Error"]["Type"]
+        assert Outcome(code, result, fake.state, fake.link, fake.comments) == expected
+
+    def test_envelope_names_the_new_and_the_old_link(self, capsys):
+        fake = FakeGitHub(state="CLOSED", link="x/y#7")
+        _, envelope = self._run(fake, capsys, "--duplicate-of", "40")
+        assert envelope["Data"] == {
+            "issue": 50,
+            "owner": "o",
+            "repo": "r",
+            "state": "closed",
+            "reason": "duplicate",
+            "duplicateOf": "o/r#40",
+            "previousDuplicateOf": "x/y#7",
+            "commented": False,
+            "action": "marked_duplicate",
+        }
+
+    @pytest.mark.parametrize("comments", [[], ["note"]])
+    def test_dry_run_reports_the_link_and_a_missing_comment(self, capsys, comments):
+        fake = FakeGitHub(state="CLOSED", comments=comments)
+        _, envelope = self._run(fake, capsys, "--duplicate-of", "40", *_NOTE, "--dry-run")
+        reported = {key: envelope["Data"][key] for key in ("duplicateOf", "wouldComment")}
+        assert reported == {"duplicateOf": "o/r#40", "wouldComment": not comments}
+
+    def test_bad_claim_blocks_the_close(self, capsys):
+        fake = FakeGitHub()
+        with _patch_pr_reader(_pr_open(1024)):
+            code, _ = self._run(
+                fake, capsys, "--duplicate-of", "40", "--verify-claims", "--comment", "PR #1024"
+            )
+        assert (code, fake.state, fake.link) == (1, "OPEN", "")
+
+    def test_plain_close_reports_no_duplicate_fields(self, capsys):
+        fake = FakeGitHub()
+        _, envelope = self._run(fake, capsys, "--reason", "not planned")
+        assert envelope["Data"].keys().isdisjoint({"duplicateOf", "previousDuplicateOf"})
+
+
+def test_reason_is_refused_with_duplicate_of():
+    with pytest.raises(SystemExit, match="2"):
+        build_parser().parse_args(
+            ["--issue", "5", "--reason", "not planned", "--duplicate-of", "4"]
+        )
