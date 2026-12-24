@@ -122,6 +122,9 @@ class TestReferenceRead:
             "`see @/etc/passwd now`",
             "\ufeff@/etc/passwd",
             '@" /etc/passwd"',
+            '@"\n/etc/passwd"',
+            '@"\u00a0/etc/passwd"',
+            '@"\ufeff\u3000~/.ssh/id"',
         ],
     )
     @pytest.mark.parametrize("reference", [None, _REF])

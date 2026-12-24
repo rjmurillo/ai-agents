@@ -86,7 +86,9 @@ _INERT_FRONTMATTER = frozenset(
 )
 #: One `@` file mention, read both as a bare word and as a quoted path. Only a
 #: character measured to stop the expansion may stand before a skipped `@`.
-_MENTION_RE = re.compile(r"""(?<![A-Za-z0-9_"`\[(^,>:])@(?=(\S*))(?=(?:"([^"\n]*)|'([^'\n]*))?)""")
+_MENTION_RE = re.compile(r"""(?<![A-Za-z0-9_"`\[(^,>:])@(?=(\S*))(?=(?:"([^"]*)|'([^'\n]*))?)""")
+#: What the CLI trims from a mention: quotes, any whitespace, a byte order mark.
+_MENTION_EDGE_RE = re.compile(r"""^[\s\ufeff"']+|[\s\ufeff"']+$""")
 #: A value the CLI fills into a skill body. PowerShell's `$env:` is not one.
 _PLACEHOLDER_RE = re.compile(r"\$(?!env:)(?:\w+|\{[^}\n]*\})(?:\[\d+\])?")
 
@@ -341,8 +343,11 @@ def _mentions_outside_file(text: str) -> bool:
     Measured 2026-12-24 on claude 2.1.357, 4 of 4 runs: the CLI expands a mention
     at the start of a line or after a space, code fences and longer backtick spans
     included. It does not expand one after a letter, quote, bracket, or backtick.
+    In 4 of 4 more runs it trimmed a double-quoted path and read it across lines.
     """
-    paths = [part.strip("\"'\ufeff \t") for match in _MENTION_RE.findall(text) for part in match]
+    paths = [
+        _MENTION_EDGE_RE.sub("", part) for match in _MENTION_RE.findall(text) for part in match
+    ]
     return any(
         path.startswith(("~", "/", "\\"))
         or re.match(r"[A-Za-z]:[\\/]", path) is not None
