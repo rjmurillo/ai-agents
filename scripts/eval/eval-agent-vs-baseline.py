@@ -13,6 +13,7 @@ DESIGN-004 §5. Pipeline:
 T4-1 shipped scaffolding (validator, plan runner, scoring engine).
 T4-2 wires the live run loop with retry, idempotency, and `--resume`.
 T4-3 adds report aggregation + writing.
+`--watch` reads a run's records and status, and makes no model call.
 
 Exit codes (AGENTS.md):
     0 = success
@@ -20,6 +21,7 @@ Exit codes (AGENTS.md):
     2 = config / fixture invalid
     3 = external (API) failure
     4 = auth
+    130 = interrupted (--watch detached, or the run it followed was interrupted)
 """
 
 from __future__ import annotations
@@ -33,20 +35,16 @@ import os
 import re
 import sys
 import uuid
+from functools import partial
 from itertools import product
 from pathlib import Path
 from typing import Any, cast
 
+import _billing_matrix as billing_matrix
 import _eval_api_adapter as api_adapter
 import _plan_runner as plan_runner
+import _report_aggregator as report_aggregator
 import _scoring_engine
-from _billing_matrix import (
-    BILLING_MODES,
-    HARNESSES,
-    BillingMatrixError,
-    apply_selection,
-    provider_help_text,
-)
 from _cli_credentials import recorded_steps
 from _eval_agent_types import (
     SCHEMA_VERSION,
@@ -60,7 +58,6 @@ from _eval_agent_types import (
     SchemaVersionError,
     VariantLiteral,
 )
-from _report_aggregator import EmptyRunError, ReportAggregator, compute_form_factor
 from _report_writer import ReportWriter
 from _run_persistence import (
     DuplicateRunError,
@@ -69,6 +66,12 @@ from _run_persistence import (
     RunPersistence,
     RunSeedMismatchError,
 )
+
+if str(Path(__file__).resolve().parents[2]) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts import eval_run_watch as run_watch
+from scripts.hook_utilities.frontmatter_block import split_frontmatter
 
 # Entry-point tests read these names from this module, so they stay module
 # attributes while the calls go through the imported modules.
@@ -81,6 +84,7 @@ EXIT_LOGIC = 1
 EXIT_CONFIG = 2
 EXIT_EXTERNAL = 3
 EXIT_AUTH = 4
+EXIT_INTERRUPTED = 130  # 128 + SIGINT
 
 DEFAULT_MODEL = "claude-sonnet-4-6"
 DEFAULT_N_RUNS = 3
@@ -89,10 +93,6 @@ ALLOWED_PROVENANCE = frozenset({"synthetic", "public-cve", "paraphrased-from-pub
 TAG_RE = re.compile(r"^[a-z0-9][a-z0-9_:-]{0,63}$")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-
-from scripts.hook_utilities.frontmatter_block import split_frontmatter  # noqa: E402
 
 # DESIGN-004 §Technology Decisions: deliberately naive baseline. Role-
 # neutralization only. The output-shape contract (verdict vocabulary and
@@ -520,11 +520,20 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         type=_agent_name_arg,
         help="agent name (allow-listed; e.g. security)",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
         "--fixtures",
-        required=True,
         type=Path,
         help="directory of fixture JSON files",
+    )
+    mode.add_argument(
+        "--watch",
+        type=_run_id_arg,
+        metavar="RUN_ID",
+        help=(
+            "follow a run started elsewhere: print each model's mean score and cost per "
+            "task as results land, then the report path. Takes only --agent"
+        ),
     )
     parser.add_argument(
         "--n-runs",
@@ -600,13 +609,13 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         "--provider",
         type=str,
         default=None,
-        help=provider_help_text(),
+        help=billing_matrix.provider_help_text(),
     )
     parser.add_argument(
         "--harness",
         type=str,
         default=None,
-        choices=list(HARNESSES),
+        choices=list(billing_matrix.HARNESSES),
         help=(
             "Harness axis of the transport matrix. Pair with --billing; either alone is refused."
         ),
@@ -615,7 +624,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         "--billing",
         type=str,
         default=None,
-        choices=list(BILLING_MODES),
+        choices=list(billing_matrix.BILLING_MODES),
         help=(
             "Billing axis of the transport matrix: a metered vendor account "
             "or a subscription seat reached through that vendor's CLI."
@@ -789,6 +798,7 @@ def _run_live(
     fixtures: list[Fixture],
     fixture_paths: list[Path],
     plan: plan_runner.ExecutionPlan,
+    status: run_watch.RunStatus,
 ) -> int:
     """Execute the live run loop. Returns exit code."""
     try:
@@ -839,6 +849,11 @@ def _run_live(
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
 
+    status.start(
+        run_dir,
+        _report_path(args.agent, run_id),
+        has_records=any(True for _ in persistence.iter_records()),
+    )
     fixture_path_by_id = {f.id: p for f, p in zip(fixtures, fixture_paths, strict=True)}
     engine = _scoring_engine.build_default_engine()
     if args.resume:
@@ -952,6 +967,7 @@ def _run_live(
             )
             return EXIT_AUTH
         try:
+            status.bill(plan.cost_basis)
             persistence.write_record(record)
         except DuplicateRunError as exc:
             print(f"error: {exc}", file=sys.stderr)
@@ -1050,7 +1066,7 @@ def _generate_report(
     # CLI writes --provider into EVAL_PROVIDER before the run starts, so
     # the cost basis is read from the one place that already names the
     # transport that will be billed.
-    aggregator = ReportAggregator(
+    aggregator = report_aggregator.ReportAggregator(
         records,
         model_id=model_id,
         provider=os.environ.get("EVAL_PROVIDER"),
@@ -1067,7 +1083,7 @@ def _generate_report(
     try:
         incomplete = spend_ceiling is not None and spend_ceiling["incomplete"]
         aggregate = aggregator.aggregate(incomplete=incomplete)
-    except EmptyRunError as exc:
+    except report_aggregator.EmptyRunError as exc:
         print(
             json.dumps(
                 {
@@ -1101,11 +1117,11 @@ def _generate_report(
     has_skill_records = any(record.variant == "skill" for record in records)
     if has_skill_records and not incomplete:
         try:
-            form_factor = compute_form_factor(
+            form_factor = report_aggregator.compute_form_factor(
                 records,
                 exclude_fixture_ids=set(aggregate.flaky_fixtures_excluded),
             )
-        except (EmptyRunError, ValueError) as exc:
+        except (report_aggregator.EmptyRunError, ValueError) as exc:
             json_path, md_path = writer.write(
                 aggregate=aggregate,
                 run_id=run_id,
@@ -1256,13 +1272,13 @@ def _format_assertion_grade(result: AssertionResult) -> str:
     return f"  {status} {result.kind.value} {target} extracted={result.extracted!r}"
 
 
-def _emit_pilot_line(line: str) -> None:
-    """Print one line of provider-derived text so it cannot steer or crash stdout.
+def _emit_line(line: str) -> None:
+    """Print one line of untrusted text so it cannot steer or crash stdout.
 
     Control characters (an ANSI escape, a carriage return) are shown as
     escapes instead of reaching the terminal. Characters the stdout encoding
     cannot hold (CP932 on a redirected Windows stream) become backslash
-    escapes instead of raising UnicodeEncodeError mid-pilot.
+    escapes instead of raising UnicodeEncodeError.
     """
     visible = "".join(
         char if char.isprintable() or char == "\t" else char.encode("unicode_escape").decode()
@@ -1278,15 +1294,15 @@ def _print_pilot_record(record: RunRecord) -> None:
         f"run={record.run_index} outcome={record.outcome}"
     )
     if record.outcome != "success":
-        _emit_pilot_line(f"{head} error={record.error_category}")
+        _emit_line(f"{head} error={record.error_category}")
         return
     passed = sum(1 for result in record.assertions if result.passed)
-    _emit_pilot_line(f"{head} grade={passed}/{len(record.assertions)}")
+    _emit_line(f"{head} grade={passed}/{len(record.assertions)}")
     for result in record.assertions:
-        _emit_pilot_line(_format_assertion_grade(result))
-    _emit_pilot_line("  response:")
+        _emit_line(_format_assertion_grade(result))
+    _emit_line("  response:")
     for line in (record.raw_response or "").splitlines() or [""]:
-        _emit_pilot_line(f"    {line}")
+        _emit_line(f"    {line}")
 
 
 def _run_pilot(
@@ -1370,9 +1386,11 @@ def _run_live_with_metadata_exit(
     plan: plan_runner.ExecutionPlan,
 ) -> int:
     """Map typed provenance refusal to a child-visible external failure."""
-    runner = _run_pilot if getattr(args, "pilot", None) else _run_live
+    status = run_watch.RunStatus()
+    runner = _run_pilot if getattr(args, "pilot", None) else partial(_run_live, status=status)
+    exit_code = EXIT_LOGIC
     try:
-        return runner(
+        exit_code = runner(
             args=args,
             fixtures=fixtures,
             fixture_paths=fixture_paths,
@@ -1388,7 +1406,45 @@ def _run_live_with_metadata_exit(
             ),
             file=sys.stderr,
         )
-        return EXIT_EXTERNAL
+        exit_code = EXIT_EXTERNAL
+    except KeyboardInterrupt:
+        exit_code = EXIT_INTERRUPTED
+        raise
+    finally:
+        status.finish(exit_code)
+    return exit_code
+
+
+def _report_path(agent: str, run_id: str) -> Path:
+    reports_dir = REPO_ROOT / REPORTS_DIR_TEMPLATE.format(agent=agent)
+    return _assert_under_repo_root(reports_dir / run_id / "REPORT.md")
+
+
+def _watch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    """Follow a run without a model call or a write.
+
+    Returns:
+        The run's exit code, EXIT_CONFIG on an unreadable run, or
+        EXIT_INTERRUPTED when the operator detaches.
+    """
+    ignored = [
+        f"--{name.replace('_', '-')}"
+        for name, value in vars(args).items()
+        if name not in {"agent", "watch"} and value != parser.get_default(name)
+    ]
+    if ignored:
+        parser.error(f"--watch takes only --agent, not {', '.join(ignored)}")
+    run_dir = REPO_ROOT / RUNS_DIR_TEMPLATE.format(agent=args.agent, run_id=args.watch)
+    try:
+        run_dir = _assert_under_repo_root(run_dir)
+        report_path = _report_path(args.agent, args.watch)
+        exit_code: int = run_watch.watch_run(run_dir, report_path, _emit_line)
+    except KeyboardInterrupt:
+        return EXIT_INTERRUPTED
+    except (OSError, run_watch.UnreadableRunError) as exc:
+        print(f"error: cannot watch {run_dir}: {exc}", file=sys.stderr)
+        return EXIT_CONFIG
+    return exit_code
 
 
 def _spend_ceiling_for(args: argparse.Namespace, model_id: str) -> plan_runner.SpendCeiling | None:
@@ -1438,16 +1494,19 @@ def _resolve_pilot_args(args: argparse.Namespace) -> bool:
     return True
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = _build_arg_parser()
-    args = parser.parse_args(argv)
+def _produce(args: argparse.Namespace) -> int:
+    """Validate the inputs, then print the plan or execute the run.
+
+    Returns:
+        The process exit code.
+    """
     try:
-        apply_selection(
+        billing_matrix.apply_selection(
             provider=getattr(args, "provider", None),
             harness=getattr(args, "harness", None),
             billing=getattr(args, "billing", None),
         )
-    except BillingMatrixError as exc:
+    except billing_matrix.BillingMatrixError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
 
@@ -1506,6 +1565,12 @@ def main(argv: list[str] | None = None) -> int:
         )
     finally:
         api_adapter.ACTIVE_SPEND_CEILING.reset(token)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _build_arg_parser()
+    args = parser.parse_args(argv)
+    return _watch(args, parser) if args.watch else _produce(args)
 
 
 if __name__ == "__main__":

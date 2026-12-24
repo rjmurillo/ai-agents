@@ -300,6 +300,7 @@ Copilot equivalent.
 | `eval-reviewer-asymmetry.py` | Statistical-significance test for `templates/agents/{critic,qa,implementer}.shared.md` reviewer-asymmetry framing. Fisher's exact (verdict-pass) + Mann-Whitney U (findings-count). | Complementary |
 | `eval_adr_review_catch_rate.py` | Replay defects already on record against the six adr-review roles on the pre-fix text and publish a per-role catch rate. Deterministic match rules, no judge model. Core in `_adr_catch_rate_core.py`. See `evals/adr-review-catch-rate/README.md`. | #5248, ADR-101 |
 | `eval_code_review_catch_rate.py` | Replay bugs this repository fixed against the `code-reviewer` on the diff that introduced each one, and publish the top-5 catch rate with a Wilson interval. Deterministic match rule (same file and defect class), no judge model. Core in `_code_review_catch_rate_core.py`. See `evals/code-review-catch-rate/README.md`. | #7149 |
+| `model_watch.py`, `model_watch_catalog.py`, `model_watch_check.py`, `model_watch_corpus.py`, `model_watch_gate.py`, `model_watch_issues.py`, `model_watch_registry.py`, `model_watch_report.py`, `model_watch_run.py`, `model_watch_transport.py`, `model_watch_values.py` | Detect a new model in a pinned provider family from a public catalog, plan each enrolled corpus with its own `--dry-run`, and with `--live` re-run it and diff the headline metrics against the saved baseline. Files one issue per new model. Registry and opt out in `evals/model-watch/`. | #8325 |
 | `measure_actionability_band.py` | Count how many review comments the reviewer-signal heuristic scores in the 0.4 to 0.6 fallback band, split by thread opener and reply, with fetch truncation and the PR `updatedAt` window stated. Offline with `--from-json`. See `evals/comment-actionability/README.md`. | Plan M1 |
 | `actionability_corpus.py` | Build the labeled comment actionability corpus: `sample` (seeded, secret-scanned), `fetch-hunks`, `sheet` (blinded labeling sheet), `merge-labels`. Shared code in `actionability_sheet.py`, `actionability_io.py`, `actionability_scan.py`, `actionability_band.py`, `actionability_validate.py`, `actionability_labels.py`. See `evals/comment-actionability/README.md`. | Plan M1 |
 | `actionability_arms.py` | Score the heuristic and model-fallback arms on the labeled corpus: `predict` (model calls, resumable) and `score` (accuracy, paired bootstrap CI, minimum detectable gap). Core in `actionability_predict.py`, `actionability_score.py`, `actionability_verdict.py`. See `evals/comment-actionability/README.md`. | Plan M1 |
@@ -984,7 +985,26 @@ Both arms need `EVAL_PROVIDER=claude-cli`, so the judge runs on the same
 transport. `skill-routed` needs a `skill_path` target. Each harness cell
 records `input_tokens_total`, which shows whether the skill body was loaded.
 Both arms require Claude Code 2.1.91 or later to disable project hooks and
-skill shell expansion.
+skill shell expansion. Every harness arm refuses a prompt or skill whose `@`
+mention names a file outside the workspace. The CLI expands such a mention
+without a tool call, even with `--tools ""`. They also refuse a skill that
+holds a link out of its directory or its own `CLAUDE.md` or `AGENTS.md`, and any
+prompt with an `@` when the skill body holds a placeholder such as `$1` or
+`${NAME}`, because the CLI could fill the mention in.
+
+A third harness arm, `skill-read` (issue #7927), measures text that lives in a
+skill's reference file. `skill-routed` cannot, because `--tools ""` leaves the
+model no way to open one. `skill-read` installs and invokes the skill the same
+way, grants the `Read` tool and nothing else, and needs a target with both
+`skill_path` and `reference_path`. Each cell records `harness.reference_read`:
+true only when the stream holds a `Read` of that file and its result came back
+without an error. A read of a line range counts too. `harness.file_reads` lists every `Read` with its
+workspace-relative path. The arm exits 2 for a skill whose frontmatter holds anything
+but inert keys, and a run that got text from outside the workspace errors instead of
+being judged or saved. A run that never opens the reference is scored and reads
+false, since a skill that fails to send the model there is a finding. Compare
+`skill-read` at two `--skill-ref` revisions. `harness-baseline` has no `Read`
+tool, so that pair differs by more than the skill.
 
 A scenario may declare `proof_points`: a list of `{id, desc, pattern}`. The
 loader refuses an empty list, a repeated id, or a pattern that does not
@@ -1012,7 +1032,7 @@ unused arm. A failed arm reports `null` when there is no evidence that the
 harness loaded the skill or that a skill-bearing text prompt got a response.
 `run.skill_ref` records the requested commit even if a run fails, while
 `run.git_commit` names the runner's checkout. With a `reference_path`, use
-the text arms so the eval can verify reference selection.
+the text arms or `skill-read` so the eval can verify reference selection.
 
 Per-rule or per-reference scenario files live in `tests/evals/rule-scenarios/{rule}.json`:
 

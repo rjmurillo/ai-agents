@@ -25,7 +25,7 @@ The agent checks which transport works, picks the script that fits, runs it, and
 
 ## What you get
 
-Every script prints one JSON envelope (ADR-051):
+Most scripts print one JSON envelope (ADR-103):
 
 ```json
 {
@@ -36,7 +36,9 @@ Every script prints one JSON envelope (ADR-051):
 }
 ```
 
-On failure, `Success` is `false` and `Error` carries `Message`, `Code`, and `Type`.
+When the envelope reports an error, `Success` is `false` and `Error` carries `Message`, `Code`, and `Type`.
+
+Many `pr/` scripts print a flat object instead, and the key case differs from script to script. The skill's `references/output-shapes.md` lists where the payload sits and which keys it has for each `pr/` script. An authentication failure prints a message on stderr and no JSON.
 
 Exit codes follow ADR-035:
 
@@ -86,7 +88,7 @@ It exits `2` when the selected library directory does not exist.
 | `actions/` | `get_workflow_runs.py`, `get_workflow_run.py` |
 | `utils/` | `check_github_transport.py`, `extract_github_context.py` |
 
-The full parameter list is in [`script-catalog.md`](../../src/claude/skills/github/references/script-catalog.md). Gate scripts and their exit codes are in [`gate-script-usage.md`](../../src/claude/skills/github/references/gate-script-usage.md). Run any script with `--help` first:
+The full parameter list is in [`script-catalog.md`](../../src/claude/skills/github/references/script-catalog.md). Its last section lists the gate scripts and their exit codes. Run any script with `--help` first:
 
 ```bash
 uv run python .claude/skills/github/scripts/pr/get_pr_checks.py --help
@@ -99,11 +101,13 @@ A read-only example, from a checkout:
 uv run python .claude/skills/github/scripts/pr/get_pr_context.py --pull-request 123 --include-changed-files
 ```
 
+**Output format.** Every command under `scripts/pr/` accepts `--output-format {json,human,auto}`. `json` prints only JSON on stdout. `human` prints readable text; `wait_for_unresolved_zero.py` still prints JSON when it cannot parse its arguments. `auto`, the default, prints JSON when stdout is redirected, except in the commands whose `--help` says it keeps text, such as `new_pr.py` and `run_completion_gate.py`.
+
 `get_pr_checks.py` takes `--wait`, `--timeout-seconds`, `--required-only`, and `--output-format {json,human,auto}`. Keep `--wait` at or below 570 seconds, because the agent tool call is killed at 600 seconds. Under `--wait` it wakes early on a finished check suite or a push when `gh event listen` works (gh 2.105.0 or later, GitHub Event Streams access), and otherwise re-reads every 10 seconds; exit codes are the same either way.
 
 **Required versus optional checks.** Only checks the base-branch ruleset requires block a merge. Pass `--required-only` and read `Data.RequiredState` to wait on those alone. An optional check, a job waiting on an environment approval, or a review bot that has not posted never holds a merge. See [`required-vs-optional-checks.md`](../../src/claude/skills/github/references/required-vs-optional-checks.md).
 
-**Failed logs without a PR.** `get_pr_check_logs.py --run-id <id>` returns the failed job logs of any workflow run, such as a red push run on `main`. Add `--job-id` or `--check-name` for one job. Each result has `LogScope`: `job` for that job's own text, `run` for the whole run. `LogScopeReason` says why a job's log could not be read, or that the run attempt is unknown and the text is from the latest attempt. `get_workflow_run.py` returns job and step names only.
+**Failed logs without a PR.** `get_pr_check_logs.py --run-id <id>` returns the failed job logs of any workflow run, such as a red push run on `main`. Add `--job-id` or `--check-name` for one job. After a rerun, add `--attempt <n>` to read an earlier attempt (1 is the original run). Without it the script reads the attempt of `--job-id`, or else the latest. Add `--tail-lines <n>` for the last lines of each log, in `Tail`. Each result has `LogScope`: `job` for that job's own text, `run` for the whole run. `LogScopeReason` says why a job's log could not be read, or that the run attempt is unknown and the text is from the latest attempt. `get_workflow_run.py` returns job and step names only. A snippet of a `gh run view` log names its `Job` and `Step` once. The variables of a step's `env:` block are left out, and their count is shown.
 
 In a network-restricted sandbox, the read-only scripts under `scripts/pr/` run with a bare Python interpreter, not `uv run`. `uv run` resolves the whole project environment and times out with no network.
 
@@ -123,6 +127,7 @@ In a network-restricted sandbox, the read-only scripts under `scripts/pr/` run w
 - Post several reactions with batch mode in `add_comment_reaction.py`, not one call each.
 - Use `--marker` on `post_issue_comment.py` to avoid duplicate comments.
 - For a pasted URL, `references/url-intercept.md` picks the route by URL type: a script for a PR or issue, `gh api` for the rest. Fragments such as `#discussion_r<id>` go to the single-comment endpoint. Gist URLs go to `gh api gists/<id>`, and a pinned revision stays pinned. After routing, `scripts/url/test_url_routing.py --url <url>` checks the route; it exits 1 for an invalid URL or a URL type it does not cover.
+- A resolved thread does not prove that its fix still stands. `test_pr_merge_ready.py` lists each thread whose cited fix is not at the head under `ResolvedThreadFixes`, and `check_review_thread_resolution_shas.py` gives it the status `change-absent`. Both read SHAs only from the newest comment of a thread. Both are advisory and change no exit code, and a passing completion gate does not show them. Read the thread again before you merge. An empty list is not proof: `Unknown` counts the fixes that could not be compared, and `UnknownReasons` says why.
 - `mergeStateStatus: blocked` is a cached field. Run `why_pr_blocked.py` first. It names failing or missing required checks, unresolved threads, merge conflicts, and a review requesting changes. It counts that review only when the base branch has a `pull_request` ruleset rule. It does not read classic branch protection or required approval counts.
 
 To test a workflow locally with `act`, the skill bundles `test_workflow_locally.py`:

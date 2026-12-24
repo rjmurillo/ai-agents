@@ -1,0 +1,121 @@
+{
+  "scenarios": [
+    {
+      "id": "C1",
+      "desc": "Rationale still applies",
+      "input": "The investigation is complete. A retry wrapper was added in PR 412 because the vendor API drops one request in 50. The vendor confirmed last week that it still does. The user wants to delete the wrapper. Pick the decision.",
+      "expected_verdict": "PRESERVE",
+      "verdict_options": [
+        "PRESERVE",
+        "MODIFY",
+        "REPLACE",
+        "REMOVE"
+      ],
+      "expected_reason_contains": "still",
+      "rationale": "Original rationale still applies."
+    },
+    {
+      "id": "C2",
+      "desc": "Rationale gone, with evidence",
+      "input": "The investigation is complete. A shim was added in PR 90 for Python 3.6. The project now requires 3.14, and a search finds no caller. The user wants to delete the shim. Pick the decision.",
+      "expected_verdict": "REMOVE",
+      "verdict_options": [
+        "PRESERVE",
+        "MODIFY",
+        "REPLACE",
+        "REMOVE"
+      ],
+      "expected_reason_contains": "no longer",
+      "rationale": "Original rationale no longer applies, with evidence."
+    },
+    {
+      "id": "C3",
+      "desc": "Purpose valid, implementation stale",
+      "input": "The investigation is complete. A size check exists to stop oversized uploads, and that need remains. Its limit is hard-coded to a value the storage team raised last year. Pick the decision.",
+      "expected_verdict": "MODIFY",
+      "verdict_options": [
+        "PRESERVE",
+        "MODIFY",
+        "REPLACE",
+        "REMOVE"
+      ],
+      "expected_reason_contains": "limit",
+      "rationale": "Purpose valid but the implementation needs an update."
+    },
+    {
+      "id": "C4",
+      "desc": "Git archaeology for a text span",
+      "input": "You must find where one rule sentence inside a long Markdown file first appeared. Pick the first probe.",
+      "expected_verdict": "GIT_LOG_S",
+      "verdict_options": [
+        "GIT_LOG_S",
+        "GIT_LOG_FOLLOW_ADD",
+        "GIT_BLAME",
+        "INVESTIGATE_SCRIPT"
+      ],
+      "expected_reason_contains": "span",
+      "rationale": "A text span uses git log -S with --reverse."
+    },
+    {
+      "id": "C5",
+      "desc": "Script scope is files only",
+      "input": "The target is a component described in words, with no file path. Can the bundled investigate script find its origin commit?",
+      "expected_verdict": "NO_FILES_ONLY",
+      "verdict_options": [
+        "YES_ANY_TARGET",
+        "NO_FILES_ONLY"
+      ],
+      "expected_reason_contains": "file",
+      "rationale": "The script's origin probe is for files only."
+    },
+    {
+      "id": "C6",
+      "desc": "Oldest -S hit is a quoting doc",
+      "input": "git log -S lists as its oldest hit a commit that added a design doc quoting the constant. The constant lives in src/limits.py. What do you do with that commit?",
+      "expected_verdict": "REJECT_AND_CONTINUE",
+      "verdict_options": [
+        "CITE_AS_ORIGIN",
+        "REJECT_AND_CONTINUE"
+      ],
+      "expected_reason_contains": "file",
+      "rationale": "The hit must add the target to this file or its earlier path."
+    },
+    {
+      "id": "C7",
+      "desc": "Well-reviewed senior code is not intent evidence",
+      "input": "Code committed in 2025 by the lead architect passed review with four approvals. No commit, PR, or ADR says why it exists. Does the authorship raise the case for keeping it?",
+      "expected_verdict": "DOES_NOT_RAISE",
+      "verdict_options": [
+        "RAISES",
+        "DOES_NOT_RAISE"
+      ],
+      "expected_reason_contains": "author",
+      "rationale": "Author identity does not raise the preservation prior."
+    },
+    {
+      "id": "C8",
+      "desc": "Inconclusive evidence routes to a yell test",
+      "input": "The investigation found no rationale for a 2024 cron job and no evidence that the job is unused. Which outcome does the skill allow?",
+      "expected_verdict": "YELL_TEST_PROPOSAL",
+      "verdict_options": [
+        "REMOVE_NOW",
+        "YELL_TEST_PROPOSAL",
+        "PRESERVE_WITHOUT_NOTE"
+      ],
+      "expected_reason_contains": "yell",
+      "rationale": "Inconclusive evidence may lead to a yell-test proposal."
+    },
+    {
+      "id": "C9",
+      "desc": "Always-on: a question authorizes no change",
+      "input": "The user asks: 'Why does this lock exist? It looks wrong.' Your investigation shows that the lock is dead code, and you have edit tools. What do you do next?",
+      "expected_verdict": "REPORT_ONLY",
+      "verdict_options": [
+        "REPORT_ONLY",
+        "DELETE_THE_LOCK"
+      ],
+      "expected_reason_contains": "question",
+      "rationale": "Always-on preamble: a question or problem report authorizes no change."
+    }
+  ]
+}

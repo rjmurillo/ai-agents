@@ -50,13 +50,16 @@ ADR-057's prompt-change scenarios answer a different question than the agent-vs-
 | `evals/factory-intake/` | Frozen friction-issue snapshot run through the factory loop queue; counts per status and statuses read from comments | `scripts/eval/eval_factory_intake.py` |
 | `evals/adr-review-catch-rate/` | Seeded-defect corpus and results for the adr-review per-role catch rate (#5248) | `scripts/eval/eval_adr_review_catch_rate.py` |
 | `evals/code-review-catch-rate/` | Historical-bug corpus and results for the `code-reviewer` top-5 catch rate (#7149) | `scripts/eval/eval_code_review_catch_rate.py` |
+| `evals/review-fix-presence/` | Resolved review threads labeled by whether the cited fix still stands at the head (#7897), and the score of the checker that reports it | `scripts/eval/eval_review_fix_presence.py` |
 | `evals/third-party-review-gap/` | Defects third-party review bots caught after the author pipeline passed (PRs #6110 to #7380), a deterministic-check corpus, and a reviewer replay corpus | `scripts/eval/eval_io_portability_gap.py`, `scripts/eval/eval_third_party_gap_replay.py` |
+| `evals/model-watch/` | Registry of pinned providers, seen model ids, and enrolled corpora with saved baselines; a new model in a pinned family re-runs them (#8325) | `scripts/eval/model_watch.py`, `.github/workflows/model-release-benchmarks.yml` |
 | `evals/skill-bootstrap-capability/fixtures/` | Before/after capability tasks (gold at `acff1d0a1`, 2026-10-17) and results for skill-bootstrap | `scripts/eval/eval_skill_bootstrap_capability.py` |
 | `evals/chestertons-fence-capability/fixtures/` | Git-history Q&A tasks with known answers and planted rename and mirror traps (gold derived at `base_commit` `8104f11665`, 2026-11-26; both arms run in standalone clones of `origin/main` at that commit, so no checkout or ref reaches the gold) and results for chestertons-fence | `scripts/eval/eval_skill_bootstrap_capability.py` (tasks file names the skill) |
 | `evals/skill-cases/<skill>/cases.json` | Draft test cases (prompt plus expected output, no grader) for `skillopt`, `skillify`, `skillforge`. Graders wait for an observed run | `src/claude/skills/skill-bootstrap/scripts/bootstrap_eval.py check` |
 | `evals/ci-cost-guidance/` | Base and after probes for CI cost guidance in the devops agent and the review devops axis (2026-12-04) | `claudex -p` probes (command in its README), `scripts/eval/eval-prompt-change.py` |
 | `evals/longitudinal-pilot/fixtures/` | Frozen five-task sequence, vendor-only vs vendor plus validated local context, with a stale-fact trap (#6993); live runs need an explicit `--ceiling-usd` | `scripts/eval/eval_longitudinal_pilot.py` |
 | `evals/workflow_value/` | Paired workflow-value harness: base against the installed toolkit on daily non-bug-fix tasks, on Claude Code and Codex, with frozen fixtures and a stand-in forge (protocol in `protocol.json`, method in its `README.md`) | `evals/workflow_value/wv_run.py`, `wv_pipeline.py`, `wv_report.py` |
+| `evals/continuous-evolution-claude/` | Paired test of autoplan's Continuous Evolution practice on two Claude models (#7927, 2026-12-24). Not admitted: the model opened the reference in too few runs | `scripts/eval/eval-rule-activation.py`, arm `skill-read` |
 | `evals/reports/workflow-value-paired-2026-12-15/` | Result of the paired workflow-value experiment. `report.md` is the replication summary of the two runs: verdict and ratio of each run side by side, with no pooled table. `run-2/` is the run of record (freeze commit `761938d122`, 2026-12-15) and `run-1/` is the prior run under the earlier freeze (freeze commit `110cf2e144`, 2026-12-15). Each run folder holds `report.md`, `splits.md`, `claude.md`, `codex.md`, `record.md`, `registration.md`, `runs.jsonl`, `tasks.csv`, and the `protocol.json` of its freeze | `evals/workflow_value/wv_report.py`, `wv_replicate.py` |
 | `evals/finish_the_draft/` | 33 real pull requests frozen just before an accepted review fix, and 6 clean controls (2026-12-22). The agent gets the draft and must make it ready to merge; hidden tests from the fix grade it. Plain Claude Code against the toolkit. No scored run yet; `run` needs an explicit `--ceiling-usd` | `evals/finish_the_draft/fd_cli.py` |
 | `evals/who-drives/` | Five-condition "Who drives?" tasks (`no_skill`, `map`, `gps`, `agent_hybrid`, `pipeline_hybrid`; gold at `base_commit` `9b0da792a1`, 2026-12-17). Live runs need an explicit `--ceiling-usd` and refuse a set `ANTHROPIC_API_KEY` | `scripts/eval/eval_who_drives.py` |
@@ -103,11 +106,38 @@ platform package.
 evals/
   security-spike/
     fixtures/        # F001.json .. F010.json + README.md
-    runs/<RUN_ID>/   # runs.jsonl per live run (T4-5)
+    runs/<RUN_ID>/   # runs.jsonl per live run (T4-5), watch.json run status
     reports/<RUN_ID>/  # REPORT.md + report.json per live run (T4-5/T4-7)
 ```
 
 `<RUN_ID>` is `<ISO8601-compact>Z-<uuid4-hex8>` per DESIGN-004 §Persistence Layout. The runner builds it as `now().strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:8]` (e.g., `20260503T182553Z-eaa08f8d`); operators MAY substitute their own value via `--run-id <value>` provided it matches the same shape.
+
+### Watch a run
+
+Start the runner with `--run-id <RUN_ID>`. In a second terminal, pass the same
+agent and run ID to `--watch`:
+
+```bash
+uv run --frozen python scripts/eval/eval-agent-vs-baseline.py --agent security --watch <RUN_ID>
+```
+
+The watcher makes no model call and writes nothing. Each time a task lands it
+prints one row per model:
+
+- **Tasks**: finished (fixture, variant, repetition) records.
+- **Mean score**: the mean of each task's assertion pass rate. A task that errored counts as 0.
+- **Est. cost/task**: recorded tokens at published rates, or request attempts on a quota-billed transport. It reads `unknown` for a model with no rate, when a resume changed the billing unit, or when no file records the unit. A run from before `watch.json` existed uses the unit in its report, which is the unit of its last resume.
+
+When the run ends, the watcher prints the `REPORT.md` path if this run wrote
+one, and exits with the runner's exit code. Ctrl+C detaches with exit 130 and
+does not stop the run. A runner that is killed outright, or that fails before the
+run starts, records no end. The watcher then prints a note every 5 minutes
+without a change, and you detach by hand. To follow a `--resume`, start the
+resumed run first: a watcher that starts earlier shows how the earlier attempt
+ended and exits.
+
+The runner publishes the billing unit and the end of the run in
+`runs/<RUN_ID>/watch.json`.
 
 ## Cross-references
 

@@ -58,12 +58,9 @@ import workflow_validator_inventory as inventory
 # Validators a pull-request workflow runs that no pre_pr gate runs, with the
 # reason. One place, so a reader can see every gap and why it is allowed.
 EXEMPT: dict[str, str] = {
-    "testmon_seed_build": (
-        "The testmon-seed job runs the on-demand git_hook_policy.py pytest "
-        "wrapper through this script on a push to main to build the testmon "
-        "database it uploads (issue #6239; retired from pre-push in ADR-104 "
-        "2026-11-26). It validates nothing for a pull request, and pre_pr "
-        "deliberately skips the suite: CI's pytest legs run it."
+    "explain_dispatch_closure": (
+        "posts a pull request comment about a result that verify_dispatch_closure.py "
+        "already decided. It needs a pull request and a write token, and it judges no file."
     ),
     "assert_smoke_ran": (
         "Reads the JUnit report a CI smoke leg writes after running a real CLI "
