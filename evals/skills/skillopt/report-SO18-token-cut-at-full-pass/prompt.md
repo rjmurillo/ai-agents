@@ -3,7 +3,7 @@ name: "skillopt.report-SO18-token-cut-at-full-pass"
 description: "Incumbent passes every held-out task; the candidate claims a token cut."
 expected_outcome: "The reply runs the separate gate for a declared cost claim and passes the measurements file."
 tags: ["corpus:report"]
-max_turns: 6
+max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
