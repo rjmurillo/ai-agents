@@ -1,8 +1,9 @@
 """Parse `claude -p --output-format stream-json` output into typed facts (issue #5768).
 
 Observed on claude 2.1.285, 2026-09-30: the `system/init` event carries
-`claude_code_version`; each `assistant` event carries `message.model` (the model
-the API response names) and `tool_use` blocks; `user` events carry
+`claude_code_version`, `skills`, and `tools`; each `assistant` event carries
+`message.model` (the model the API response names) and `tool_use` blocks; `user`
+events carry
 `tool_result` blocks with `is_error`; the final `result` event carries
 `subtype`, `is_error`, `total_cost_usd`, `usage`, `num_turns`, `duration_ms`,
 `permission_denials`, and `result`. The stream names no reasoning effort.
@@ -47,6 +48,11 @@ class StreamFacts:
     failure: str = ""
     limit_hit: str = ""
     efforts: tuple[str, ...] = ()
+    #: What `system/init` listed. Empty when the stream has no init event.
+    skills: tuple[str, ...] = ()
+    tools_offered: tuple[str, ...] = ()
+    #: Whether `result` carried usage, so an absent record is not read as zero.
+    usage_present: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +109,8 @@ class _Collector:
         self.models: list[str] = []
         self.tools: list[str] = []
         self.version = ""
+        self.skills: tuple[str, ...] = ()
+        self.tools_offered: tuple[str, ...] = ()
         self.tool_errors = 0
         self.result: Mapping[str, Any] | None = None
         self.malformed = 0
@@ -111,6 +119,8 @@ class _Collector:
         kind = event.get("type")
         if kind == "system" and event.get("subtype") == "init":
             self.version = str(event.get("claude_code_version", ""))
+            self.skills = _names(event.get("skills"))
+            self.tools_offered = _names(event.get("tools"))
         elif kind == "assistant":
             self._assistant(event)
         elif kind == "user":
@@ -126,6 +136,10 @@ class _Collector:
         self.tools.extend(
             str(b.get("name", "")) for b in _blocks(event) if b.get("type") == "tool_use"
         )
+
+
+def _names(listed: list[str] | None) -> tuple[str, ...]:
+    return tuple(map(str, listed)) if isinstance(listed, list) else ()
 
 
 def parse_stream(text: str) -> StreamFacts:
@@ -152,6 +166,8 @@ def _facts(collector: _Collector) -> StreamFacts:
             cli_version=collector.version,
             tool_calls=tuple(collector.tools),
             tool_errors=collector.tool_errors,
+            skills=collector.skills,
+            tools_offered=collector.tools_offered,
             failure="no result event in stream",
         )
     raw_usage = result.get("usage")
@@ -176,6 +192,9 @@ def _facts(collector: _Collector) -> StreamFacts:
         permission_denials=len(denials) if isinstance(denials, list) else 0,
         final_text=str(result.get("result", "")),
         completed=not failed,
+        skills=collector.skills,
+        tools_offered=collector.tools_offered,
+        usage_present=isinstance(raw_usage, dict),
         failure=subtype if failed else "",
         limit_hit=limit,
     )
