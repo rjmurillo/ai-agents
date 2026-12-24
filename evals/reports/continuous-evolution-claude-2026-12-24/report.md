@@ -102,14 +102,20 @@ eligible GPT-6.2 Sol cells. That run used another model and another runner, so t
 - Each run is one planning answer in an empty workspace, not a finished task.
 - There is no GPT leg on these cases. A `gpt-6.2-sol` probe through this harness failed at the provider on 2026-12-24.
 - The scored runs used the harness at `9f30b40cbf` and earlier (2026-12-24). The guards on file mentions, instruction
-  files and frontmatter came later. They refuse none of the measured inputs.
+  files and frontmatter came later. On 2026-12-24 they refused 0 of the 72 pairs of measured input and arm.
 
 ## Files
 
 - `round1.json`, `round2.json`: every run, with the response, grade, reads, served model and tokens, plus the gate reports.
 - `round2-first-attempts.json`: first-attempt pass counts and the 15 replaced runs.
 - `format-probe.json`: the 8 unscored probe runs.
-- `continuous-evolution.json` was registered with SHA-256 `abae1165...` (2026-12-24). After scoring, its option lists
-  moved onto one line each to meet the file size limit. The parsed content is equal.
+
+Two files changed form after scoring. The content is equal.
+
+- `continuous-evolution.json` was registered with SHA-256 `abae1165f3c084422a45f0f3489850f6bcf7bfb4a4c89759ea16d6fcdc665ec7` (2026-12-24).
+  Its option lists moved onto one line each to meet the 500-line limit, so it is now
+  `62a32b3b16c371f1d4f9b0fa69761b6724285468d928204c5ac626b8032fac60` (2026-12-24).
+- In the receipts, each `file_reads` list sits under `calls`. The staged-count check compared numbers quoted in model
+  responses with the length of that list.
 
 The registrations for both rounds are comments on #7927, each posted before its scored runs.
