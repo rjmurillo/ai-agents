@@ -251,6 +251,21 @@ Measured on 2026-12-04: without `DOCKER_HOST`,
 `gh act -n -W .github/workflows/cli-smoke.yml` failed with the `gh act` error
 in Symptom. With it, the same command exited 0.
 
+**The `mutation-safety` job reports incomplete mutation harness state.** A
+killed mutation run left a marker. After the mutation process stops, run the
+command that the job prints:
+
+```bash
+uv run --frozen python -m scripts.testing.mutation_workspace recover
+```
+
+`recover` clears a marker when each target matches the marker or matches
+`HEAD`, so a commit or a rebase that changed a target does not block it. It
+refuses a target with an uncommitted change, because that change may be a
+leftover mutant. Inspect the change with `git diff HEAD -- <path>`. Commit the
+change if it is yours, or restore the path if it is a mutant. Then run
+`recover` again.
+
 **The pre-push gate asks for a review marker.** Follow
 [the review marker guide](../../.claude/skills/review/resources/marker-and-no-task.md).
 

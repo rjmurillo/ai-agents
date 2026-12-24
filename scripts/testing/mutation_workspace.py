@@ -178,39 +178,54 @@ def _snapshot_targets(repo_root: Path, targets: Sequence[Path | str]) -> tuple[T
     )
 
 
+def _head_object(repo_root: Path, path: str) -> str | None:
+    """Return the object id ``HEAD`` records for ``path``, or None when ``HEAD`` lacks it."""
+    entry = _run_git(repo_root, "ls-tree", "HEAD", "--", path)
+    if entry.returncode != 0:
+        raise MutationWorkspaceError(
+            f"cannot read mutation target from HEAD {path}: {entry.stderr.strip()}"
+        )
+    return entry.stdout.split()[2] if entry.stdout.strip() else None
+
+
+def _target_matches_head(repo_root: Path, path: str) -> bool:
+    """Return True when the index and the working tree both hold the ``HEAD`` state of ``path``.
+
+    ``git status`` alone is not proof: it skips paths flagged assume-unchanged or
+    skip-worktree, so the content is hashed too. A path that is absent everywhere matches.
+    """
+    status = _run_git(
+        repo_root,
+        "status",
+        "--porcelain=v1",
+        "--untracked-files=no",
+        "--",
+        path,
+    )
+    if status.returncode != 0:
+        raise MutationWorkspaceError(
+            f"cannot inspect mutation target state {path}: {status.stderr.strip()}"
+        )
+    if status.stdout:
+        return False
+    head_object = _head_object(repo_root, path)
+    if not os.path.lexists(repo_root / path):
+        return head_object is None
+    if head_object is None or not (repo_root / path).is_file():
+        return False
+    active_object = _require_git_stdout(
+        repo_root,
+        "hash-object",
+        "--",
+        path,
+        error=f"cannot hash active mutation target {path}",
+    )
+    return active_object == head_object
+
+
 def _require_targets_match_head(repo_root: Path, targets: Sequence[TargetSnapshot]) -> None:
     for target in targets:
-        status = _run_git(
-            repo_root,
-            "status",
-            "--porcelain=v1",
-            "--untracked-files=no",
-            "--",
-            target.path,
-        )
-        if status.returncode != 0:
-            raise MutationWorkspaceError(
-                f"cannot inspect mutation target state {target.path}: {status.stderr.strip()}"
-            )
-        if status.stdout:
-            raise MutationWorkspaceError(
-                f"mutation target has uncommitted changes: {target.path}. "
-                "Commit or stash it before running the harness."
-            )
-        head_object = _require_git_stdout(
-            repo_root,
-            "rev-parse",
-            f"HEAD:{target.path}",
-            error=f"cannot read mutation target from HEAD {target.path}",
-        )
-        active_object = _require_git_stdout(
-            repo_root,
-            "hash-object",
-            "--",
-            target.path,
-            error=f"cannot hash active mutation target {target.path}",
-        )
-        if active_object != head_object:
+        if not _target_matches_head(repo_root, target.path):
             raise MutationWorkspaceError(
                 f"mutation target has uncommitted changes: {target.path}. "
                 "Commit or stash it before running the harness."
@@ -272,6 +287,25 @@ def _require_active_targets_unchanged(repo_root: Path, targets: Sequence[TargetS
         joined = ", ".join(changed)
         raise MutationWorkspaceError(
             f"active mutation targets changed during isolated run: {joined}"
+        )
+
+
+def _require_targets_recoverable(repo_root: Path, targets: Sequence[TargetSnapshot]) -> None:
+    """Refuse recovery while a target may hold a leftover mutant.
+
+    A target that differs from its snapshot is safe when it matches ``HEAD``: a commit or
+    a rebase changed it after the harness died (issue #7809).
+    """
+    uncommitted = [
+        f"{path} [{state}]"
+        for path, state in _validate_active_targets(repo_root, targets)
+        if state != "UNCHANGED" and not _target_matches_head(repo_root, path)
+    ]
+    if uncommitted:
+        raise MutationWorkspaceError(
+            f"mutation targets differ from both the marker and HEAD: {', '.join(uncommitted)}. "
+            "The difference may be a leftover mutant. Inspect it with "
+            "`git diff HEAD -- <path>`, commit or restore the path, then rerun recover."
         )
 
 
@@ -524,7 +558,7 @@ def recover_marker(
         if _pid_is_running(payload.get("pid")):
             raise MutationWorkspaceError(f"mutation process {payload.get('pid')} is still running")
         targets = _read_target_snapshots(payload, resolved_marker)
-        _require_active_targets_unchanged(root, targets)
+        _require_targets_recoverable(root, targets)
         scratch = _scratch_root_from_marker(root, payload, resolved_marker)
         marker_mtime = resolved_marker.stat().st_mtime
         _unlock_stale_worktree(root, scratch, marker_mtime)
