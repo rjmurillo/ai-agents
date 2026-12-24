@@ -225,7 +225,7 @@ def pool_directory() -> Generator[str]:
         The path of the pool's directory.
     """
     with tempfile.TemporaryDirectory(prefix="pre-pr-", ignore_cleanup_errors=True) as directory:
-        owner = os.stat(directory).st_uid
+        owner = Path(directory).stat().st_uid
         try:
             yield directory
         finally:

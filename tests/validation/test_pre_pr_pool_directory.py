@@ -27,7 +27,6 @@ import logging
 import os
 import shutil
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -97,9 +96,11 @@ def _another_user_owns(monkeypatch: pytest.MonkeyPatch, renamed: Path) -> None:
     """Make ``renamed`` read as a tree that another user made first."""
     lstat = Path.lstat
 
-    def owner(path: Path) -> object:
+    def owner(path: Path) -> os.stat_result:
         found = lstat(path)
-        return SimpleNamespace(st_uid=found.st_uid + 1) if path == renamed else found
+        if path != renamed:
+            return found
+        return os.stat_result((*found[:4], found.st_uid + 1, *found[5:10]))
 
     monkeypatch.setattr(Path, "lstat", owner)
 
@@ -173,21 +174,19 @@ def test_the_pool_removes_a_tree_that_the_first_removal_left(
     monkeypatch.setattr(pre_pr_pool, "ProcessPoolExecutor", Mock())
     monkeypatch.setattr(pre_pr_pool, "can_track", lambda: True)
     remove_tree = shutil.rmtree
-    removals: list[str] = []
-
-    def leaves_the_first_tree(path: str | Path, **_options: object) -> None:
-        # A worker that still writes makes the removal in ``close`` leave the tree.
-        removals.append(str(path))
-        if len(removals) > 1:
-            remove_tree(path, ignore_errors=True)
-
-    monkeypatch.setattr("shutil.rmtree", leaves_the_first_tree)
+    # A worker that still writes makes the removal in ``close`` leave the tree.
+    removal = Mock()
+    removal.side_effect = lambda *args, **options: (
+        remove_tree(*args, **options) if removal.call_count > 1 else None
+    )
+    monkeypatch.setattr("shutil.rmtree", removal)
     args = argparse.Namespace(quick=False)
 
     with pytest.raises(KeyboardInterrupt), pre_pr_pool.open_gate_pool(REGISTRY, tmp_path, args, 2):
         raise KeyboardInterrupt
 
-    expect(removals[0].endswith(".gone"), "The close did not remove the renamed tree first")
+    first = str(removal.call_args_list[0].args[0])
+    expect(first.endswith(".gone"), "The close did not remove the renamed tree first")
     expect_equal(list(tmp_path.iterdir()), [])
 
 
