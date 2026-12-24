@@ -414,3 +414,48 @@ once after a timeout.
 commits "answer findings of the bot reviews of pull request 8376". Three
 of them do. The fourth, `87082c2063` (2026-12-23), answers a finding of an
 independent review of this branch, not of a bot review.
+
+### Stop of the session of set 10 and how it continues, 2026-12-24 UTC
+
+The session of set 10 started at 10:31 UTC on 2026-12-24 and stopped at
+13:31 UTC under "Runs that do not exit 0" in `gate-latency-w8.md`: the
+arm B run of pair 1 of the warm `workflows` sample did not exit 0. This
+note was committed before any further run. It reads the exit codes, the
+job names and the stop times of the two runs of that pair, and no time of
+a run that reached the `pre-pr-validation` job.
+
+- **What failed.** In both arms the job `security-suppression-policy`
+  failed, and the hook ended after less than 1 s, before the
+  `pre-pr-validation` job started. Run by hand in the arm B worktree at
+  13:32 UTC, the job printed `ERROR: push validation requires complete Git
+  history.` and named `.git/shallow` of the shared clone.
+- **Cause.** The shared clone was shallow from 13:30:44 UTC, the time on
+  its `.git/shallow` file, to about 13:33 UTC. That file is shared by every
+  worktree of the clone. The process that wrote it was not found. Two other
+  sessions on this host, in other worktrees, met the same error in the same
+  minutes, and one of them ran `git fetch --unshallow origin`. A search of
+  `lefthook.yml` and `scripts/validation/` in the tree of arm B finds no
+  fetch with a depth limit that the hook runs. At 13:34 UTC
+  `git rev-parse --is-shallow-repository` printed `false`, and the same job
+  exited 0 in the arm B worktree.
+- **The 62 runs before the stop stand.** They are the whole warm `python`
+  sample, the whole warm `markdown` sample, and the unscored pair 0 of the
+  warm `workflows` sample. Each exited 0.
+- **Pair 1 of the warm `workflows` sample is kept in the records and is not
+  scored.** Results list both runs with their numbers. Neither run enters
+  any p50 or p95 figure of either arm, the every-run figures included: a
+  run of under 1 s that never reached the measured job would make its arm
+  look faster.
+- **The warm `workflows` sample starts again whole.** Pair 2 is the
+  unscored pair, and pairs 3 to 7 are the 5 scored pairs. The cold `python`
+  sample follows, as registered. Every other rule of the entry above stays.
+- **A second stop of an arm B run in this set is reported as a defect of
+  the branch until a cause outside it is shown.** No run is dropped to get
+  a better sample.
+
+During the session the local `origin/main` moved from `bd693088fc` to
+`f642ebf660`, both of 2026-12-24. In the range `ebaf4a80d7..f642ebf660`
+five commits of 2026-12-24 change files on the list of "What makes the
+numbers void": `bd7e536aee`, `a46e57e65b`, `0f4ed420ac`, `9612cb263a` and
+`f642ebf660`. Neither arm holds them. Arm A stays at `ebaf4a80d7`, so both
+arms measure the same base. Results give each move.
