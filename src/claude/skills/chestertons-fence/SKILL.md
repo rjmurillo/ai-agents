@@ -13,7 +13,7 @@ metadata:
   routing:
     role: conditional-adjunct
     invoker: memory
-    trigger: the memory skill's gate operation points here for the full four-phase investigation framework
+    trigger: the memory skill's gate operation points here for the full investigation
     user-facing: true
 ---
 
@@ -37,13 +37,13 @@ Understand the original purpose before you propose a change.
 
 ## Triggers
 
-`why does this exist`, `chestertons fence`, `before removing`, `investigate history`, `prior art investigation` (ADR-required).
+`why does this exist`, `chestertons fence`, `before removing`, `investigate history`, `prior art investigation`.
 
 ## Process
 
 **Step 1: Identify Structure.** Locate the exact file, function, pattern, or constraint. Record its current form.
 
-**Step 2: Git Archaeology.** Pick the probe by target kind. For a whole file, run `git log --follow --diff-filter=A -- <path>`; the bundled investigate script does this. For a text span (a section, a rule line, a constant), run `git log -S '<literal>' --reverse` and read the oldest hits. Use `git blame` for the last touch, not the origin. Identify the commit that introduced the target, the author, and the date. Probe the repo's merge convention before you cite a PR: `git log --oneline -5` shows whether subjects carry `(#NNNN)`.
+**Step 2: Git Archaeology.** Pick the probe by target kind. For a whole file, run `git log --follow --diff-filter=A -- <path>`; the bundled investigate script does this, for files only. For a text span (a section, a rule line, a constant), run `git log -S '<literal>' --reverse` and read the oldest hits. Use `git blame` for the last touch, not the origin. Record the origin commit, author, and date. Probe the repo's merge convention before you cite a PR: `git log --oneline -5` shows whether subjects carry `(#NNNN)`.
 
 **Checker.** Confirm the origin with a second probe that lacks the first one's blind spot, then run `git show <sha>` on the candidate. It passes when both probes name the same commit and its diff adds the target as new text, not as a rename, mirror copy, or template move. When they disagree, probe the older candidate. Stop after three rounds and report every candidate with its evidence.
 
@@ -51,7 +51,7 @@ Understand the original purpose before you propose a change.
 
 **Step 4: Dependency Analysis.** Grep for all references. Map upstream and downstream dependencies, and what breaks on removal.
 
-**Step 5: Generate Report.** Fill all sections of the bundled `templates/chestertons-fence-investigation.md` with evidence from steps 1 through 4. Save it to `.project-toolkit/analysis/NNN-chestertons-fence-TOPIC.md`.
+**Step 5: Generate Report.** Fill all sections of the bundled `templates/chestertons-fence-investigation.md` with evidence from steps 1 through 4. Save it to `.project-toolkit/analysis/NNN-chestertons-fence-TOPIC.md`. For a component description, print a summary instead.
 
 **Step 6: Decision.** Recommend one action:
 
@@ -77,7 +77,7 @@ For code committed in 2023 or later:
 
 ## Scripts
 
-[`scripts/investigate.py`](scripts/investigate.py) gathers the origin commit, recent changes, related ADRs, and dependents. It prints a Markdown or JSON report. Exit codes: 0 success, 1 error.
+[`scripts/investigate.py`](scripts/investigate.py) reports the origin commit, related ADRs, and dependents as `text` (Markdown) or `json`. Exit codes: 0 success, 1 error.
 
 ```bash
 python3 scripts/investigate.py --target path/to/file.py --change "remove unused validation" --format json
@@ -86,7 +86,7 @@ python3 scripts/investigate.py --target path/to/file.py --change "remove unused 
 ## Gotchas
 
 - A file a build step mirrored or moved has a newer add commit at its current path. Without `--follow`, `--diff-filter=A` returns that copy.
-- `git log -S` searches every path, so the oldest hit can be a doc that quoted the text. The Checker catches this.
+- `git log -S` searches every path, so the oldest hit can be a doc that quoted the text. Confirm with `git show` that it adds the target to this file or its earlier path.
 - Fetched PR refs hold pre-squash commits. Cite commits on the default branch unless asked about the PR branch.
 
 ## Verification
@@ -98,8 +98,8 @@ python3 scripts/investigate.py --target path/to/file.py --change "remove unused 
 
 ## References
 
-- `references/chestertons-fence-mental-model.md`: principle, checklist
+- `references/chestertons-fence-mental-model.md`: principle
 - `references/boy-scout-rule.md`: scope of improvements
 - `references/legacy-code-techniques.md`: refactoring legacy code
 
-<!-- vendor-portability: declared. Writes reports to .project-toolkit/analysis/ (created on demand). Reads .project-toolkit/architecture/ if present. -->
+<!-- vendor-portability: declared. Writes .project-toolkit/analysis/; reads .project-toolkit/architecture/ if present. -->

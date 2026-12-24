@@ -30,7 +30,7 @@ The first argument is the target. The second describes the change you plan. The 
 | Input | Output | Destination |
 | --- | --- | --- |
 | File path or ADR number | Investigation report | `.project-toolkit/analysis/NNN-chestertons-fence-TOPIC.md` |
-| Component description | Historical context summary | stdout (JSON) |
+| Component description | Historical context summary | Printed in the reply |
 
 The report ends in one of four decisions:
 
