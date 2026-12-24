@@ -42,16 +42,15 @@ else:
         Raises:
             PermissionError: The path breaks either rule.
         """
-        resolved = path.resolve()
         reason = None
         if ".." in str(path):
             reason = "contains prohibited '..' sequence"
-        elif not path.is_absolute() and not resolved.is_relative_to(Path.cwd().resolve()):
+        elif not path.is_absolute() and not path.resolve().is_relative_to(Path.cwd().resolve()):
             reason = "resolves outside the working directory"
         if reason:
             message = f"Path traversal attempt detected in {context}: '{path}' {reason}."
             raise PermissionError(message)
-        return resolved
+        return path.resolve()
 
 
 @dataclass
@@ -398,7 +397,8 @@ examples:
 
 exit codes:
   0  investigation report printed
-  1  target path contains '..', or the target is not readable text
+  1  target path contains '..' or resolves outside the working directory, or an
+     ADR or the report template is not UTF-8
 """
 
 

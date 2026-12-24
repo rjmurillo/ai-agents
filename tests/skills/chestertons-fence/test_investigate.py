@@ -309,13 +309,15 @@ def test_standalone_copy_investigates_a_valid_target(
 
 @pytest.mark.parametrize("variable", PLUGIN_ROOT_VARS)
 @pytest.mark.parametrize("content", ["lib", "docs"])
+@pytest.mark.parametrize("layout", ["installed", "lib-absent"])
 def test_plugin_root_without_the_helper_does_not_crash(
-    variable: str, content: str, tmp_path: Path, repo: Path
+    variable: str, content: str, layout: str, tmp_path: Path, repo: Path
 ) -> None:
+    script = SCRIPT if layout == "installed" else _standalone_copy(tmp_path, layout)
     foreign = tmp_path / "foreign"
     (foreign / content).mkdir(parents=True)
 
-    result = _run_script(SCRIPT, "helper.js", repo, **{variable: str(foreign)})
+    result = _run_script(script, "helper.js", repo, **{variable: str(foreign)})
 
     expect_equal((result.returncode, result.stderr), (0, ""))
 
@@ -412,6 +414,16 @@ def test_standalone_guard_matches_the_shared_helper(
         "ps1",
         "yml",
         "yaml",
+        "bash",
+        "psm1",
+        "c",
+        "cc",
+        "cpp",
+        "h",
+        "hpp",
+        "kt",
+        "php",
+        "swift",
     ],
 )
 def test_dependents_include_source_files(extension: str, repo: Path) -> None:
