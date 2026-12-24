@@ -5,6 +5,7 @@ The tests drive the runner between two polls, by replacing the watcher's sleep.
 
 from __future__ import annotations
 
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -135,6 +136,16 @@ def test_model_without_a_rate_shows_unknown_cost(run):
     run.watch()
 
     expect_equal(run.rows(), [["claude-unpriced", "1", "100.0%", "unknown"]])
+
+
+def test_view_is_flushed_before_the_watcher_sleeps(run):
+    flushes: list[str] = []
+    seen: list[int] = []
+    run.monkeypatch.setattr(sys.stdout, "flush", lambda: flushes.append("flush"))
+
+    run.watch(lambda: seen.append(len(flushes)))
+
+    expect_equal(seen, [1])
 
 
 def test_idle_watch_says_so_once_per_interval(run):

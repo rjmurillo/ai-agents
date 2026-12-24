@@ -120,6 +120,17 @@ def test_resume_of_records_with_no_known_billing_shows_unknown_cost(run):
     expect_equal(run.rows(), [[SONNET, "2", "100.0%", "unknown"]])
 
 
+def test_resume_offers_the_report_it_wrote_again(run):
+    run.produce(lambda _: result())
+    os.utime(run.report, (0, 0))
+    expect_equal(run.produce(lambda _: result(), run_flag="--resume"), cli_mod.EXIT_OK)
+    run.output()
+
+    expect_equal(run.watch(), cli_mod.EXIT_OK)
+
+    expect_equal(run.output().splitlines()[-1], f"Report: {run.report}")
+
+
 def test_failed_resume_does_not_offer_the_earlier_report(run):
     run.produce(lambda _: result())
     expect(run.report.exists(), "the first run wrote no report")
@@ -183,10 +194,6 @@ def test_run_file_that_cannot_open_is_a_config_error(run, name):
     [
         ("runs.jsonl", b"{\n"),
         ("runs.jsonl", b"\xff\n"),
-        ("runs.jsonl", b'{"schemaVersion": 99}\n'),
-        ("runs.jsonl", b'{"schemaVersion": []}\n'),
-        ("runs.jsonl", b'{"schemaVersion": true}\n'),
-        ("runs.jsonl", b'{"schemaVersion": 2.0}\n'),
         ("watch.json", b"\xff"),
         ("watch.json", b"{"),
         ("watch.json", b"[]"),
@@ -206,6 +213,7 @@ def test_unreadable_run_is_a_config_error(run, name, content):
     "wrong",
     [
         {"schemaVersion": 2},
+        {"schemaVersion": True},
         {"exit_code": True},
         {"exit_code": -1},
         {"exit_code": 256},
@@ -225,12 +233,16 @@ def test_status_with_a_wrong_value_is_a_config_error(run, wrong):
     expect_equal(run.watch(), cli_mod.EXIT_CONFIG)
 
 
-@pytest.mark.parametrize("version", ["2.0", "[]", "true"])
-def test_resume_refuses_a_journal_with_an_unknown_schema(run, version):
-    run.run_dir.mkdir(parents=True)
+@pytest.mark.parametrize("version", [99, 2.0, [], True])
+def test_journal_with_an_unknown_schema_is_a_config_error(run, version):
+    expect_equal(run.produce(lambda _: result()), cli_mod.EXIT_OK)
     journal = run.run_dir / "runs.jsonl"
-    journal.write_text(f'{{"schemaVersion": {version}}}\n', encoding="utf-8")
+    # Every other field stays valid, so only the version can be refused.
+    records = map(json.loads, journal.read_text(encoding="utf-8").splitlines())
+    changed = [json.dumps(entry | {"schemaVersion": version}) + "\n" for entry in records]
+    journal.write_text("".join(changed), encoding="utf-8")
 
+    expect_equal(run.watch(), cli_mod.EXIT_CONFIG)
     expect_equal(run.produce(lambda _: result(), run_flag="--resume"), cli_mod.EXIT_CONFIG)
 
 

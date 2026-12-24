@@ -109,7 +109,7 @@ def read_status(run_dir: Path, report_path: Path) -> Status:
     match published:
         case None:
             return _status_from_report(report_path)
-        case {"exit_code": bool()}:
+        case {"schemaVersion": bool()} | {"exit_code": bool()}:
             # A JSON true would match int() below.
             pass
         case {

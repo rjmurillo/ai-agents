@@ -9,12 +9,11 @@ DESIGN-004 §5. Pipeline:
         (dry-run path: print plan, exit)
     or
         (live path: AnthropicAPIAdapter + _scoring_engine.ScoringEngine + RunPersistence)
-    or
-        (watch path: eval_run_watch reads a live run's records and status, no model call)
 
 T4-1 shipped scaffolding (validator, plan runner, scoring engine).
 T4-2 wires the live run loop with retry, idempotency, and `--resume`.
 T4-3 adds report aggregation + writing.
+`--watch` reads a run's records and status, and makes no model call.
 
 Exit codes (AGENTS.md):
     0 = success
