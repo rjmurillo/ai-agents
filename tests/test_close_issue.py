@@ -1660,7 +1660,8 @@ class FakeGitHub:
         if label == pull_request and "issueOrPullRequest" in fields["query"]:
             node = {"__typename": "PullRequest"}
         elif label not in self._issue_ids:
-            missing = "a Repository" if label.startswith("no/repo#") else "an Issue"
+            repository = f"a Repository with the name '{fields['owner']}/{fields['repo']}'."
+            missing = repository if label.startswith("no/") else "an Issue"
             return _completed(stderr=f"gh: Could not resolve to {missing}", rc=1)
         repository = {"issueOrPullRequest": {**node, **self._recorded()}}
         if self._fault == "read is empty":
@@ -1785,7 +1786,8 @@ class TestDuplicateOf:
             pytest.param({}, [""], _REFUSED, id="blank"),
             pytest.param({}, ["60", "--dry-run"], _REFUSED, id="dry-run-refuses-too"),
             pytest.param({}, ["999"], _API_ERROR._replace(result="NotFound"), id="missing-target"),
-            pytest.param({}, ["no/repo#5"], _API_ERROR, id="missing-target-repository"),
+            # GitHub's text quotes this name, which reads like an auth failure.
+            pytest.param({}, ["no/authentication#5"], _API_ERROR, id="missing-target-repository"),
             pytest.param(
                 {"fault": "source is missing"},
                 ["40"],

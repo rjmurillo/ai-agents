@@ -469,6 +469,9 @@ def _resolve_comment(comment: str, comment_file: str, fmt: str) -> str:
     return comment
 
 
+_NO_REPOSITORY = "Could not resolve to a Repository"
+
+
 def _write_subprocess_error(
     message: str, issue: int, fmt: str, *, not_found: bool = False, context: str = ""
 ) -> int:
@@ -476,7 +479,8 @@ def _write_subprocess_error(
 
     ``context`` goes before the message and does not affect the code. Put
     repository names there: ``o/authentication-service`` reads like an auth
-    failure.
+    failure. GitHub quotes the name itself when the repository is missing, so
+    that text is never an auth failure.
 
     Returns:
         3 for a missing issue or an API failure, 4 for an auth failure.
@@ -484,7 +488,7 @@ def _write_subprocess_error(
     if not_found:
         code = 3
         error_type = "NotFound"
-    elif is_auth_failure_text(message):
+    elif is_auth_failure_text(message) and _NO_REPOSITORY not in message:
         code = 4
         error_type = "AuthError"
     else:
