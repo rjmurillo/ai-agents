@@ -13,7 +13,6 @@ Stdlib only: this runs under a bare `python3` in CI.
 
 from __future__ import annotations
 
-import importlib
 import re
 import sys
 from pathlib import Path
@@ -23,19 +22,17 @@ from model_watch_values import RunResult
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
-    from types import ModuleType
 
     from model_watch_values import RunCmd
 
 SECRET_NAME_RE = re.compile(r"TOKEN|KEY|SECRET|PASSWORD", re.IGNORECASE)
 MIN_SECRET_LEN = 8
 _REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
 
-
-def _repo_module(name: str) -> ModuleType:
-    if str(_REPO_ROOT) not in sys.path:
-        sys.path.insert(0, str(_REPO_ROOT))
-    return importlib.import_module(name)
+from scripts import run_with_receipt_child  # noqa: E402
+from scripts.redact_secrets import redact_ci_sink  # noqa: E402
 
 
 def run_command(argv: Sequence[str], timeout_s: int) -> RunResult:
@@ -46,9 +43,8 @@ def run_command(argv: Sequence[str], timeout_s: int) -> RunResult:
     Returns:
         The exit code (-1 on a timeout or a missing executable) and the captured output.
     """
-    runner = _repo_module("scripts.run_with_receipt_child")
     try:
-        code, capture, timed_out = runner.run_child(list(argv), timeout_s)
+        code, capture, timed_out = run_with_receipt_child.run_child(list(argv), timeout_s)
     except OSError as exc:
         return RunResult(-1, "", f"cannot start {argv[0]}: {exc}")
     out = capture.stream_bytes("out").decode("utf-8", errors="replace")
@@ -77,8 +73,7 @@ def redact_text(text: str, environ: Mapping[str, str]) -> str:
     Returns:
         The text with secrets replaced.
     """
-    redact = _repo_module("scripts.redact_secrets").redact_ci_sink
-    return str(redact(text, secret_values=secret_values(environ)).text)
+    return str(redact_ci_sink(text, secret_values=secret_values(environ)).text)
 
 
 def redacting(run_cmd: RunCmd, environ: Mapping[str, str]) -> RunCmd:
@@ -88,14 +83,13 @@ def redacting(run_cmd: RunCmd, environ: Mapping[str, str]) -> RunCmd:
         A `RunCmd` with the same exit code and redacted stdout and stderr.
     """
     secrets = secret_values(environ)
-    redact = _repo_module("scripts.redact_secrets").redact_ci_sink
 
     def run(argv: Sequence[str], timeout_s: int) -> RunResult:
         result = run_cmd(argv, timeout_s)
         return RunResult(
             result.returncode,
-            str(redact(result.stdout, secret_values=secrets).text),
-            str(redact(result.stderr, secret_values=secrets).text),
+            str(redact_ci_sink(result.stdout, secret_values=secrets).text),
+            str(redact_ci_sink(result.stderr, secret_values=secrets).text),
         )
 
     return run
