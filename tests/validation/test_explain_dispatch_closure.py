@@ -99,7 +99,16 @@ def test_every_red_comment_states_the_policy_and_the_remaining_halt(changed) -> 
     body = _body(changed=changed)
 
     expect("It needs no owner approval" in body, body)
+    expect("The local completion gate also halts on them" in body, body)
     expect("A disposition does not lift that halt" in body, body)
+
+
+def test_a_symlink_alone_is_not_said_to_halt_the_local_gate() -> None:
+    body = _body(symlinks=["docs/latest"])
+
+    expect("This check stays red until" in body, body)
+    expect("halts only if a file that it reads is behind the new symlink" in body, body)
+    expect("also halts on them" not in body, body)
 
 
 def test_the_disposition_step_names_the_fields_to_change() -> None:
@@ -164,8 +173,9 @@ def test_a_file_name_cannot_run_an_older_form_workflow_command(name, capsys) -> 
 
 @pytest.fixture
 def api(monkeypatch):
-    # Replaces the three GitHub calls; ``comments`` is what the pull request holds.
-    fake = SimpleNamespace(comments=[], created=[], updated=[])
+    # Replaces the GitHub calls; ``comments`` and ``pull`` are what the pull request holds.
+    fake = SimpleNamespace(comments=[], created=[], updated=[], pull=({"head": {"sha": SHA}}, ""))
+    monkeypatch.setattr(explain, "gh_api_get", lambda _: fake.pull)
     monkeypatch.setattr(explain, "get_issue_comments", lambda *_: fake.comments)
     monkeypatch.setattr(explain, "create_issue_comment", lambda *call: fake.created.append(call))
     monkeypatch.setattr(explain, "update_issue_comment", lambda *call: fake.updated.append(call))
@@ -233,6 +243,26 @@ def test_an_unusable_report_changes_no_comment_and_exits_2(report, api, run_main
     api.comments = [OLD]
 
     expect_equal(run_main(report), explain.EXIT_CONFIG)
+    expect("ERROR:" in capsys.readouterr().err, "no error was printed")
+    expect_equal((api.created, api.updated), ([], []))
+
+
+@pytest.mark.parametrize("report", [RED, GREEN])
+def test_a_report_on_an_old_commit_changes_no_comment(report, api, run_main, capsys) -> None:
+    api.comments = [OLD]
+    api.pull = ({"head": {"sha": "b" * 40}}, "")
+
+    expect_equal(run_main(report), explain.EXIT_OK)
+    expect("no longer the head" in capsys.readouterr().out, "the skip was not logged")
+    expect_equal((api.created, api.updated), ([], []))
+
+
+@pytest.mark.parametrize("pull", [(None, "HTTP 502"), ({"head": None}, ""), ([], "")])
+def test_an_unreadable_head_changes_no_comment_and_exits_3(pull, api, run_main, capsys) -> None:
+    api.comments = [OLD]
+    api.pull = pull
+
+    expect_equal(run_main(RED), explain.EXIT_EXTERNAL)
     expect("ERROR:" in capsys.readouterr().err, "no error was printed")
     expect_equal((api.created, api.updated), ([], []))
 

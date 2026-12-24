@@ -60,7 +60,7 @@ class TestTriggers:
         assert "pull_request" not in triggers
         assert "push" not in triggers
 
-    def test_the_two_jobs_split_by_event(self, document: dict[Any, Any]) -> None:
+    def test_the_closure_jobs_split_by_event(self, document: dict[Any, Any]) -> None:
         jobs = _jobs(document)
 
         assert jobs["closure-manifest"]["if"] == "github.event_name != 'pull_request_target'"

@@ -11,17 +11,18 @@ from the head, so each one is escaped again before it enters Markdown.
 
   * findings: post the comment, or update the earlier one;
   * no findings: update an earlier comment, and never post a new one;
-  * no report: change no comment and exit 2, so the wrapper raises a warning. A re-run
-    of an old commit writes no report, and it must not replace a current comment.
+  * no report: change no comment and exit 2, so the wrapper raises a warning;
+  * a report on a commit that is no longer the head: change no comment. A re-run of
+    only this job on an old run gets that run's old report again.
 
 Only a comment that the workflow's own account wrote is updated. Anyone can paste
 the marker into a comment, and its author could edit the text later.
 
 EXIT CODES (ADR-035):
-  0 - the comment is current, or none is needed
-  1 - a GitHub call timed out or gave an unreadable answer; the traceback names it
+  0 - the comment is current, none is needed, or the report is on an old commit
+  1 - a post or an update timed out or gave an unreadable answer; the traceback names it
   2 - configuration: a bad argument, or a bad or missing report
-  3 - external: the GitHub API refused a call
+  3 - external: the GitHub API refused a call, or a read gave no usable answer
   4 - auth: the token cannot update the comment (a refused first post exits 3)
 """
 
@@ -37,6 +38,7 @@ from typing import TYPE_CHECKING
 from scripts.github_core.api import (
     create_issue_comment,
     get_issue_comments,
+    gh_api_get,
     update_issue_comment,
 )
 from scripts.validation.dispatch_closure_report import (
@@ -52,6 +54,7 @@ if TYPE_CHECKING:
 
 EXIT_OK = 0
 EXIT_CONFIG = 2
+EXIT_EXTERNAL = 3
 CHECK_NAME = "Verify dispatch closure against base"
 MARKER = "<!-- DISPATCH-CLOSURE-EXPLANATION -->"
 BOT_LOGIN = "github-actions[bot]"
@@ -85,11 +88,16 @@ Add this pull request's number to `pull_requests`. Add the files above and why t
 `reason`. Make sure that `expires` is a future date.
 4. Merge that pull request first. Then merge the base branch into this one. The merge \
 readiness check reads the registry from this branch, and it must match the base branch."""
-_STAYS_RED = (
-    "This check stays red until this pull request merges. The local completion gate also "
-    "halts on these files until then. A disposition does not lift that halt: a person must "
+_STAYS_RED = "This check stays red until this pull request merges. "
+_GATE_HALTS = (
+    f"{_STAYS_RED}The changed, removed and new files above are gate files. The local completion "
+    "gate also halts on them until then. A disposition does not lift that halt: a person must "
     "inspect the diff and approve the run. An agent must not pass "
     "`--approve-untrusted-config` on its own."
+)
+_GATE_MAY_HALT = (
+    f"{_STAYS_RED}The local completion gate halts only if a file that it reads is behind the "
+    "new symlink."
 )
 _STALE_NOTE = (
     "The base branch also moved some gate files after this branch started. The log lists "
@@ -123,9 +131,11 @@ def _next_steps(report: ClosurePayload, repo_url: str) -> list[str]:
         "The agent that works on this pull request decides the disposition. "
         f"It needs no owner approval ([policy]({repo_url}/blob/main/{POLICY}))."
     )
+    kinds = {key for key in FINDINGS if report.totals[key]}
+    remaining = _GATE_MAY_HALT if kinds == {"symlinks"} else _GATE_HALTS
     if report.registry_changed and sum(report.totals[key] for key in FINDINGS) == 1:
-        return [_REGISTRY_ONLY, policy, _STAYS_RED]
-    steps = [_STEPS, policy, _STAYS_RED]
+        return [_REGISTRY_ONLY, policy, remaining]
+    steps = [_STEPS, policy, remaining]
     if report.registry_changed:
         steps.append("The registry change in this pull request cannot waive this pull request.")
     return steps
@@ -242,7 +252,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.dry_run:
         print(body)
         return EXIT_OK
-    done = sync(args.repo, args.pull_number, body, clean=report.clean)
+    pull, error = gh_api_get(f"repos/{args.repo}/pulls/{args.pull_number}")
+    match pull:
+        case {"head": {"sha": args.head_sha}}:
+            done = sync(args.repo, args.pull_number, body, clean=report.clean)
+        case {"head": {"sha": str()}}:
+            done = f"{args.head_sha} is no longer the head; no comment was changed"
+        case _:
+            reason = error or "the answer has no head commit"
+            print(plain(f"ERROR: cannot read the pull request: {reason}"), file=sys.stderr)
+            return EXIT_EXTERNAL
     print(f"dispatch-closure: {done}")
     return EXIT_OK
 
