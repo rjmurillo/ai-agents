@@ -90,37 +90,50 @@ def test_the_selection_budget_plus_the_recorded_earlier_stages_is_under_the_targ
     )
 
 
-def test_the_seed_budget_applies_only_to_the_seed_job(
+def test_the_build_budget_replaces_the_selection_budget(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The seed run takes about 30 minutes, so it needs its own budget (issue #6239).
-
-    The override is read only when the seed job's marker is set, so a developer
-    who exports it by accident keeps the suite budget.
-    """
-    monkeypatch.setenv(git_hook_policy.TESTMON_SEED_BUDGET_ENV, "3300")
-    ignored = _captured_children(monkeypatch, tmp_path)[0]["timeout_seconds"]
-    assert ignored <= git_hook_policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS
-    monkeypatch.setenv(git_hook_policy.TESTMON_NO_SEED_ENV, "1")
-    seeded = _captured_children(monkeypatch, tmp_path)[0]["timeout_seconds"]
-    assert 3290 < seeded <= 3300
+    """A cold build runs every test, so it needs its own budget (issue #7833)."""
+    monkeypatch.setenv(git_hook_policy.TESTMON_BUILD_BUDGET_ENV, "3300")
+    children = _captured_children(monkeypatch, tmp_path)
+    assert 3290 < children[0]["timeout_seconds"] <= 3300
+    assert all("--testmon" in child["command"] for child in children)
 
 
-@pytest.mark.parametrize("value", ["0", "-5", "abc", "1.5", " "])
-def test_a_bad_seed_budget_is_a_config_error(
+@pytest.mark.parametrize("value", ["", " "])
+def test_a_blank_build_budget_counts_as_unset(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, value: str
 ) -> None:
-    monkeypatch.setenv(git_hook_policy.TESTMON_NO_SEED_ENV, "1")
-    monkeypatch.setenv(git_hook_policy.TESTMON_SEED_BUDGET_ENV, value)
+    monkeypatch.setenv(git_hook_policy.TESTMON_BUILD_BUDGET_ENV, value)
+    timeout = _captured_children(monkeypatch, tmp_path)[0]["timeout_seconds"]
+    assert timeout <= git_hook_policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS
+
+
+@pytest.mark.parametrize("value", ["0", "-5", "abc", "1.5"])
+def test_a_bad_build_budget_is_a_config_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, value: str
+) -> None:
+    monkeypatch.setenv(git_hook_policy.TESTMON_BUILD_BUDGET_ENV, value)
     seen = record_runs(monkeypatch)
     assert git_hook_policy.run_pytest(tmp_path) == 2
     assert seen == []
 
 
-def test_the_seed_budget_is_not_handed_to_pytest(
+def test_a_build_with_the_full_suite_opt_in_is_a_config_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The full-suite run has no testmon, so it would build nothing and say nothing."""
+    monkeypatch.setenv(git_hook_policy.TESTMON_BUILD_BUDGET_ENV, "3300")
+    monkeypatch.setenv(git_hook_policy.PYTEST_FULL_SUITE_LOCALLY_ENV, "1")
+    seen = record_runs(monkeypatch)
+    assert git_hook_policy.run_pytest(tmp_path) == 2
+    assert seen == []
+    assert "builds no database" in capsys.readouterr().err
+
+
+def test_the_build_budget_is_not_handed_to_pytest(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv(git_hook_policy.TESTMON_NO_SEED_ENV, "1")
-    monkeypatch.setenv(git_hook_policy.TESTMON_SEED_BUDGET_ENV, "3300")
+    monkeypatch.setenv(git_hook_policy.TESTMON_BUILD_BUDGET_ENV, "3300")
     for child in _captured_children(monkeypatch, tmp_path):
-        assert git_hook_policy.TESTMON_SEED_BUDGET_ENV not in child["process_env"]
+        assert git_hook_policy.TESTMON_BUILD_BUDGET_ENV not in child["process_env"]

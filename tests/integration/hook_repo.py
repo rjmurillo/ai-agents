@@ -104,11 +104,6 @@ SUPPORT_FILES = (
     "scripts/validation/session_scope.py",
     "scripts/validation/sha_pinning.py",
     "scripts/validation/testmon_lane_db.py",
-    "scripts/validation/testmon_seed.py",
-    "scripts/validation/testmon_seed_archive.py",
-    "scripts/validation/testmon_seed_gh.py",
-    "scripts/validation/testmon_seed_runs.py",
-    "scripts/validation/testmon_seed_trust.py",
     "scripts/validation/validate_review_marker.py",
 )
 

@@ -29,9 +29,9 @@ zero-collection check; CI `pytest.yml` gates both. An on-demand
 `git_hook_policy.py pytest` run uses `pytest --testmon` over the suite partitions
 (`_testmon_commands` in `scripts/validation/git_hook_policy.py`), so only the
 tests pytest-testmon selects run. Selection is best effort and misses code a test
-reaches only through a subprocess. With no `.testmondata` the hook first fetches
-main's CI seed (`scripts/validation/testmon_seed.py`) and otherwise runs
-everything (575 s at 4 workers). Full execution without selection is opt-in
+reaches only through a subprocess. With no `.testmondata` the command only collects
+the suite; `AI_AGENTS_TESTMON_BUILD_BUDGET_SECONDS=<seconds>` builds one (575 s
+at 4 workers). The CI seed was retired in issue #7833. Full execution without selection is opt-in
 through `AI_AGENTS_PYTEST_FULL_SUITE_LOCALLY`, per ADR-104. To match CI locally:
 
 ```bash

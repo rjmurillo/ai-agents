@@ -73,7 +73,7 @@ def test_the_total_is_unknown_when_any_partition_is_unreadable(
 
 
 def test_the_notice_names_the_count_the_ci_run_and_the_opt_in() -> None:
-    notice = pytest_deferral.deferral_notice(49595, 180, "THE_OPT_IN")
+    notice = pytest_deferral.deferral_notice(49595, 180, "THE_OPT_IN", "THE_BUILD")
     assert "all 49,595 tests" in notice
     assert "180s budget" in notice
     assert "CI runs every test" in notice
@@ -81,15 +81,17 @@ def test_the_notice_names_the_count_the_ci_run_and_the_opt_in() -> None:
     assert "pull request" in notice
     assert "every push" not in notice
     assert "THE_OPT_IN=1" in notice
+    assert "THE_BUILD=<seconds>" in notice
+    assert "seed" not in notice
 
 
 def test_an_unknown_total_still_says_the_whole_suite_was_not_run() -> None:
-    notice = pytest_deferral.deferral_notice(None, 150, "OPT_IN")
+    notice = pytest_deferral.deferral_notice(None, 150, "OPT_IN", "BUILD")
     assert "Not run locally: the whole suite" in notice
     assert "150s budget" in notice
 
 
 def test_the_notice_uses_no_em_or_en_dash() -> None:
-    notice = pytest_deferral.deferral_notice(10, 180, "OPT_IN")
+    notice = pytest_deferral.deferral_notice(10, 180, "OPT_IN", "BUILD")
     assert chr(0x2014) not in notice
     assert chr(0x2013) not in notice

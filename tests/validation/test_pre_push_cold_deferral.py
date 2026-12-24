@@ -30,7 +30,7 @@ REAL_DEFER = git_hook_policy._should_defer_cold_selection
 
 
 def _cold(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """No local database, and the seed fetch (stubbed by the fixture) found nothing."""
+    """No local database."""
     assert not (tmp_path / ".testmondata").exists()
     monkeypatch.setattr(git_hook_policy, "_should_defer_cold_selection", REAL_DEFER)
     monkeypatch.setattr(git_hook_policy, "_container_clamped", lambda seconds: seconds)
@@ -206,13 +206,12 @@ def test_the_opt_in_runs_everything_without_a_database_and_keeps_the_suite_budge
     assert budget - 5 < calls[0]["timeout_seconds"] <= budget
 
 
-def test_the_ci_seed_job_still_builds_the_database_from_nothing(
+def test_a_requested_build_runs_the_suite_from_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The seed job exists to build it. Deferring there would upload nothing."""
+    """The caller asked for the database. Deferring would build nothing."""
     _cold(monkeypatch, tmp_path)
-    monkeypatch.setenv(git_hook_policy.TESTMON_NO_SEED_ENV, "1")
-    monkeypatch.setenv(git_hook_policy.TESTMON_SEED_BUDGET_ENV, "3300")
+    monkeypatch.setenv(git_hook_policy.TESTMON_BUILD_BUDGET_ENV, "3300")
     calls, _printed = _stub(monkeypatch)
     assert git_hook_policy.run_pytest(tmp_path) == 0
     assert all("--testmon" in call["command"] for call in calls)
@@ -238,7 +237,7 @@ def test_a_selection_that_spends_the_budget_blocks_the_push_and_says_what_to_do(
     capsys: pytest.CaptureFixture[str],
     overlapping: bool,
 ) -> None:
-    """Both run paths report it. The sequence path is reached in production only by the seed job.
+    """Both run paths report it. In production only a requested build runs in sequence.
 
     The default path with no database collects instead, so the sequence case here
     switches the cold deferral off the way the fixture does.

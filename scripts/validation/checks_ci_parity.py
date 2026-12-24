@@ -211,8 +211,8 @@ def validate_unused_dependencies(repo_root: Path) -> bool:
 
     Uses ``--isolated`` so ``--extra eval`` (which pulls in ``openai``) never
     mutates the worktree's ``.venv`` in place; leaving ``openai`` in ``.venv``
-    causes pytest-testmon to reject CI's ``--extra dev`` seed DB and fall back
-    to running the entire test suite locally.
+    changes testmon's package list, so its next run rejects the local database
+    and selects the entire test suite.
     """
     return _run_workflow_validator(
         repo_root,
