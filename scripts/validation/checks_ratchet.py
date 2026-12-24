@@ -70,6 +70,7 @@ if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
 from checks_common import (  # noqa: E402
+    BaseRefreshTimeoutError,
     MissingScriptSkip,
     _refresh_remote_base,
     _resolve_default_base_ref,
@@ -429,12 +430,18 @@ def _report(results: dict[str, tuple[int, str, str]], deadline_seconds: float) -
 
 
 def main(repo_root: Path | None = None, deadline_seconds: float | None = None) -> int:
-    """Exit 0 when every ratchet passes, 1 on a failure, 2 when ``uv`` is absent."""
+    """Exit 0 when every ratchet passes, 1 on a failure, 2 when ``uv`` is absent.
+
+    Exit 3 when the base refresh times out: the remote is slow, not the counts.
+    """
     try:
         passed = validate_count_ratchets(repo_root or Path.cwd(), deadline_seconds)
     except MissingScriptSkip as exc:
         print(f"[ERROR] count ratchets: {exc}", file=sys.stderr)
         return 2
+    except BaseRefreshTimeoutError as exc:
+        print(f"[BLOCKED] count ratchets: {exc}", file=sys.stderr)
+        return 3
     return 0 if passed else 1
 
 
