@@ -1,4 +1,4 @@
-"""Claude Code CLI run with one project skill installed, for the skill-routed arm.
+"""Claude Code CLI run for the harness arms: one project skill, fixture files, or neither.
 
 Issue #6737. The `full` arm of `eval-rule-activation.py` pastes SKILL.md into
 the system field of the text-eval envelope. That is not how Claude Code loads
@@ -43,6 +43,8 @@ files needs `tools` and `prepare` (issue #7877). Measured 2026-12-24 on claude 2
   `allowed-tools` grant for each tool, a forked agent, an `@path` in the skill
   body, and a symlink in the workspace. None of the 8 did with
   `permissions.blockReadsOutsideWorkingDirectories`, so a run with tools sets it.
+- With no tools, a skill in the fixture still read a file outside through an `@path`,
+  in 3 of 3 runs, so a run with a fixture sets it too.
 - It dropped an unknown tool name without an error, so a run fails here when
   `system/init` does not list every requested tool.
 
@@ -83,17 +85,6 @@ _SKILL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 _READ_ONLY_TOOLS = frozenset({"Read", "Glob", "Grep"})
 
 _EMPTY_MCP_CONFIG = '{"mcpServers":{}}'
-_READ_ONLY_SETTINGS = '{"disableAllHooks":true,"disableSkillShellExecution":true}'
-#: Settings for a run with tools: the same, plus a read block that beats a grant
-#: in a skill or agent.
-_CONFINED_SETTINGS = (
-    _READ_ONLY_SETTINGS.removesuffix("}")
-    + ',"permissions":{"blockReadsOutsideWorkingDirectories":true}}'
-)
-# Claude Code 2.1.91 added disableSkillShellExecution.
-_MIN_SAFE_VERSION = (2, 1, 91)
-# 2.1.257 added blockReadsOutsideWorkingDirectories. An older CLI ignores the key.
-_MIN_CONFINED_VERSION = (2, 1, 257)
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,7 +150,7 @@ def _requested_tools(tools: str, reference: str | None = None) -> tuple[str, ...
     )
 
 
-def build_argv(executable: str, model: str, tools: str = "") -> list[str]:
+def build_argv(executable: str, model: str, tools: str = "", *, fixture: bool = False) -> list[str]:
     """Build the shell-free argv. Every arm of one comparison passes the same `tools`."""
     _requested_tools(tools)
     return [
@@ -173,7 +164,7 @@ def build_argv(executable: str, model: str, tools: str = "") -> list[str]:
         "--setting-sources",
         "project",
         "--settings",
-        _CONFINED_SETTINGS if tools else _READ_ONLY_SETTINGS,
+        confinement.policy(confined=bool(tools) or fixture).settings,
         "--strict-mcp-config",
         "--mcp-config",
         _EMPTY_MCP_CONFIG,
@@ -222,16 +213,17 @@ def run_harness(
     """Run one turn. With `skill_dir`, install that skill and invoke it by name.
 
     `tools` is a comma-separated subset of the read-only tools. `prepare` puts
-    fixture files in the workspace; `fixture_installer` builds one from a directory.
+    fixture files in the workspace, and raises only OSError or RuntimeError;
+    `fixture_installer` builds one from a directory.
     `reference` is a path inside the skill. It adds `Read` and fills `reference_read`.
 
     Raises ValueError on a tool that is not read-only or a reference the skill lacks.
     Raises RuntimeError on instruction files above the sandbox, a failed install or
-    process, an unsafe prompt, skill, or fixture, a read outside the workspace, an
+    process, an unsafe prompt, skill, or fixture, a `Read` outside the workspace, an
     incomplete or limit-cut stream, a skill or tool the CLI did not list, an empty
     answer, or a served model outside the requested family.
     """
-    requested = _requested_tools(tools, reference)
+    requested, fixture = _requested_tools(tools, reference), prepare is not None
     if (skill_dir is None) != (skill_name is None):
         raise ValueError("skill_dir and skill_name are set together or not at all")
     if skill_dir is not None and not (skill_dir / "SKILL.md").is_file():
@@ -253,10 +245,10 @@ def run_harness(
         # Allowlisted, not inherited: this child loads the skill under test with
         # slash commands on, so no unrelated parent secret may reach it.
         env = provider._build_env(Path(profile), credential, inherit=False)
-        minimum = _MIN_CONFINED_VERSION if requested else _MIN_SAFE_VERSION
-        workspace.require_version(executable, env, minimum)
+        policy = confinement.policy(confined=bool(requested) or fixture)
+        workspace.require_version(executable, env, policy.minimum)
         stdout = workspace.run_claude(
-            build_argv(executable, model, ",".join(requested)),
+            build_argv(executable, model, ",".join(requested), fixture=fixture),
             prompt,
             env=env,
             timeout=timeout,

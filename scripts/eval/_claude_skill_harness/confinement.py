@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from itertools import takewhile
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import _claude_stream
 
@@ -17,10 +17,29 @@ __all__ = [
     "child_reads",
     "frontmatter_error",
     "opened_reference",
+    "policy",
     "refuse_outside_mentions",
     "refuse_unsafe_files",
     "refuse_unsafe_inputs",
 ]
+
+
+class Policy(NamedTuple):
+    """The CLI settings of a run, and the first CLI version that honors them all."""
+
+    settings: str
+    minimum: tuple[int, int, int]
+
+
+# Claude Code 2.1.91 added disableSkillShellExecution.
+_BASE = Policy('{"disableAllHooks":true,"disableSkillShellExecution":true}', (2, 1, 91))
+#: The same, plus a read block that beats a grant in a skill or agent. 2.1.257
+#: added it, and an older CLI ignores the key.
+_CONFINED = Policy(
+    _BASE.settings.removesuffix("}")
+    + ',"permissions":{"blockReadsOutsideWorkingDirectories":true}}',
+    (2, 1, 257),
+)
 
 #: A frontmatter line a skill-read target may start with. Any other key, such as
 #: `allowed-tools` or `hooks`, could widen what the child may do.
@@ -37,6 +56,15 @@ _MENTION_RE = re.compile(r"""(?<![A-Za-z"`\[(^,>:])@(?=(\S*))(?=(?:"([^"]*)|'([^
 _MENTION_EDGE_RE = re.compile(r"""^[\s\ufeff"']+|[\s\ufeff"']+$""")
 #: A value the CLI fills into a skill body. PowerShell's `$env:` is not one.
 _PLACEHOLDER_RE = re.compile(r"\$(?!env:)(?:\w+|\{[^}\n]*\})(?:\[\d+\])?")
+
+
+def policy(*, confined: bool) -> Policy:
+    """Pick the policy. A run with tools or fixture files is confined.
+
+    Returns:
+        The settings and version floor, which belong together.
+    """
+    return _CONFINED if confined else _BASE
 
 
 def frontmatter_error(skill_dir: Path) -> str | None:
@@ -157,6 +185,9 @@ def refuse_unsafe_files(source: Path, skill_name: str) -> None:
 
 def child_reads(stdout: str, *, can_read: bool) -> tuple[_claude_stream.FileRead, ...]:
     """List what a run with the `Read` tool opened. Other runs have none, so nothing.
+
+    A `Grep` or `Glob` outside the workspace is not checked here. The read block
+    in the CLI settings is the only guard for those two.
 
     Returns:
         The reads in stream order.

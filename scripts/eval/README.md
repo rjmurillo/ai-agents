@@ -1028,14 +1028,17 @@ print(reply.text, reply.tool_calls)
 ```
 
 `tool_calls` names each call, and `tool_errors` counts the calls that failed or
-that the CLI refused. `file_reads` lists every `Read`, as for `skill-read`. The run fails when the CLI does not offer a requested tool,
-or when the fixture carries `.claude/settings.json` or
-`.claude/settings.local.json`. A run with tools, `skill-read` included, needs
-Claude Code 2.1.257 or later, for the setting that blocks reads outside the
-workspace. A skill's own `allowed-tools` does not lift that block.
+that the CLI refused. `file_reads` lists every `Read`, as for `skill-read`. The
+run fails when the CLI does not offer a requested tool, or when the fixture
+carries `.claude/settings.json` or `.claude/settings.local.json`.
 
-A symlink in the fixture must have its target in the workspace, or the run stops
-before the model starts.
+A run with tools or a fixture, `skill-read` included, needs Claude Code 2.1.257
+or later, for the setting that blocks reads outside the workspace. A skill's own
+`allowed-tools` does not lift that block. After the run, only `Read` calls are
+checked again for a path outside; `Grep` and `Glob` are not.
+
+A symlink in the fixture is copied as a link. It must be relative and have its
+target in the fixture, or the run stops before the model starts.
 
 A scenario may declare `proof_points`: a list of `{id, desc, pattern}`. The
 loader refuses an empty list, a repeated id, or a pattern that does not

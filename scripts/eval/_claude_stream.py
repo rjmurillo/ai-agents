@@ -1,8 +1,9 @@
 """Parse `claude -p --output-format stream-json` output into typed facts (issue #5768).
 
 Observed on claude 2.1.285, 2026-09-30: the `system/init` event carries
-`claude_code_version`; each `assistant` event carries `message.model` (the model
-the API response names) and `tool_use` blocks; `user` events carry
+`claude_code_version`, `skills`, and `tools`; each `assistant` event carries
+`message.model` (the model the API response names) and `tool_use` blocks; `user`
+events carry
 `tool_result` blocks with `is_error`; the final `result` event carries
 `subtype`, `is_error`, `total_cost_usd`, `usage`, `num_turns`, `duration_ms`,
 `permission_denials`, and `result`. The stream names no reasoning effort.

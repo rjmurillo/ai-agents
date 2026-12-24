@@ -343,7 +343,7 @@ Common: every verdict needs arms, runs, a registered rule, and validity checks. 
 ## Buy-vs-build decision
 
 Context, not core: an eval runner serves one decision.
-Alternatives: (a) `claude plugin eval` with `--ablation`, Assumption that it cannot run edit-tool tasks in a fixture workspace; (b) the evidence run's scripts, which are not in the repository; (c) the skill harness extended by #7877.
+Alternatives: (a) `claude plugin eval` with `--ablation`, Assumption that it cannot run edit-tool tasks in a fixture workspace; (b) the evidence run's scripts, which are not in the repository; (c) the skill harness extended by #7877 and #8416.
 Recommendation: build on (c), which keeps the isolation and init checks already in the repository.
 
 ## Complexity classification

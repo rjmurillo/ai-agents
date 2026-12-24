@@ -28,6 +28,7 @@ skill_dir = shared.skill_dir
 
 READ_TOOLS = "Read,Glob,Grep"
 INSTALLED = ".claude/skills/demo"
+REF = "references/ref.md"
 
 
 def _never(record: dict[str, list[str]]) -> None:
@@ -99,9 +100,34 @@ def test_tools_change_only_the_tools_and_the_read_block() -> None:
     )
 
 
-@pytest.mark.parametrize("tools", ["Bash", "Read,Write", "default", "Read, Grep", "Read,", ","])
+def test_a_fixture_without_tools_changes_only_the_read_block() -> None:
+    """A skill in the fixture reads outside through an `@path`, with no tool at all."""
+    bare = harness.build_argv("claude", shared.MODEL)
+    filled = harness.build_argv("claude", shared.MODEL, fixture=True)
+    tooled = harness.build_argv("claude", shared.MODEL, READ_TOOLS)
+    at = bare.index("--settings") + 1
+    expect_equal(filled, [*bare[:at], tooled[at], *bare[at + 1 :]])
+
+
+@pytest.mark.parametrize(
+    "tools",
+    [
+        "Bash",
+        "Read,Write",
+        "Edit",
+        "Skill",
+        "WebFetch",
+        "Agent",
+        "default",
+        "Read, Grep",
+        "Read,",
+        ",",
+    ],
+)
 def test_refuses_a_tool_that_is_not_read_only(tools: str) -> None:
-    with pytest.raises(ValueError, match="comma-separated subset"):
+    """The message names the whole allowlist, so a wider list fails here."""
+    allowed = r"comma-separated subset of \['Glob', 'Grep', 'Read'\]"
+    with pytest.raises(ValueError, match=allowed):
         harness.build_argv("claude", shared.MODEL, tools)
 
 
@@ -116,16 +142,24 @@ def test_refuses_an_unsafe_tool_before_any_process_starts(claude_env: pytest.Mon
 
 
 @pytest.mark.parametrize(
-    ("version", "tools", "outcome"),
+    ("version", "arm", "outcome"),
     [
-        ("2.1.256", "Read", "requires Claude Code 2.1.257 or later"),
-        ("2.1.257", "Read", "did not complete"),
-        ("2.1.90", "", "requires Claude Code 2.1.91 or later"),
-        ("2.1.91", "", "did not complete"),
+        ("2.1.256", {"tools": "Read"}, "requires Claude Code 2.1.257 or later"),
+        ("2.1.257", {"tools": "Read"}, "did not complete"),
+        ("2.1.256", {"prepare": lambda _: None}, "requires Claude Code 2.1.257 or later"),
+        ("2.1.257", {"prepare": lambda _: None}, "did not complete"),
+        ("2.1.256", {"reference": REF}, "requires Claude Code 2.1.257 or later"),
+        ("2.1.257", {"reference": REF}, "did not complete"),
+        ("2.1.90", {}, "requires Claude Code 2.1.91 or later"),
+        ("2.1.91", {}, "did not complete"),
     ],
 )
-def test_the_version_floor_follows_the_tools(
-    monkeypatch: pytest.MonkeyPatch, version: str, tools: str, outcome: str
+def test_the_version_floor_follows_the_read_block(
+    monkeypatch: pytest.MonkeyPatch,
+    skill_dir: Path,
+    version: str,
+    arm: dict[str, str | Callable[[Path], None]],
+    outcome: str,
 ) -> None:
     """An older CLI ignores the read block. At the floor the run goes on to an empty stream."""
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "fixture")
@@ -137,7 +171,7 @@ def test_the_version_floor_follows_the_tools(
     )
     with pytest.raises(RuntimeError, match=outcome):
         harness.run_harness(
-            "do X", model=shared.MODEL, skill_dir=None, skill_name=None, tools=tools
+            "do X", model=shared.MODEL, skill_dir=skill_dir, skill_name="demo", **arm
         )
 
 
@@ -158,8 +192,10 @@ def test_runs_with_tools_and_a_fixture_and_records_the_calls(
         skill_name=None,
         tools=READ_TOOLS,
         prepare=MODULE.fixture_installer(fixture_dir),
+        timeout=41.0,
     )
 
+    expect_equal(recorder.calls[-1]["timeout"], 41.0)
     expect_equal(seen["files"], ["CLAUDE.md", "docs/retry.md"])
     expect_equal(recorder.argv, harness.build_argv("claude", shared.MODEL, READ_TOOLS))
     expect_equal((reply.tool_calls, reply.tool_errors), (("Grep", "Read"), 0))
@@ -184,17 +220,22 @@ def test_refuses_a_run_whose_init_does_not_offer_a_requested_tool(
         )
 
 
+def test_a_reference_is_refused_when_read_is_not_offered(
+    claude_env: pytest.MonkeyPatch, skill_dir: Path
+) -> None:
+    install_runner(claude_env, Recorder(stdout=_stream()))
+    with pytest.raises(RuntimeError, match="did not offer every requested tool: no Read"):
+        harness.run_harness(
+            "do X", model=shared.MODEL, skill_dir=skill_dir, skill_name="demo", reference=REF
+        )
+
+
 def test_a_fixture_and_a_skill_share_the_workspace(
     claude_env: pytest.MonkeyPatch, fixture_dir: Path, skill_dir: Path
 ) -> None:
     seen: dict[str, list[str]] = {}
-    install_runner(
-        claude_env,
-        Recorder(
-            stdout=_stream(),
-            on_call=lambda record: _workspace_snapshot(record, seen),
-        ),
-    )
+    recorder = Recorder(stdout=_stream(), on_call=lambda record: _workspace_snapshot(record, seen))
+    install_runner(claude_env, recorder)
 
     harness.run_harness(
         "do X",
@@ -204,6 +245,7 @@ def test_a_fixture_and_a_skill_share_the_workspace(
         prepare=MODULE.fixture_installer(fixture_dir),
     )
 
+    expect_equal(recorder.argv, harness.build_argv("claude", shared.MODEL, fixture=True))
     expect_equal(
         seen["files"],
         [
@@ -217,7 +259,7 @@ def test_a_fixture_and_a_skill_share_the_workspace(
 
 def _fill(tmp_path: Path, prepare: Callable[[Path], None], skill: Path) -> Path:
     workspace = tmp_path / "workspace"
-    workspace.mkdir()
+    workspace.mkdir(parents=True)
     MODULE.workspace_filler(prepare, skill, "demo")(workspace)
     return workspace
 
@@ -234,6 +276,15 @@ def test_refuses_a_fixture_link_that_leaves_the_workspace(
     with pytest.raises(RuntimeError, match=f"no target in the workspace: {name}"):
         _fill(fixture_dir.parent, install, skill_dir)
     expect_equal(list(outside.iterdir()), [])
+
+
+def test_refuses_a_fixture_link_to_a_missing_sibling(fixture_dir: Path, skill_dir: Path) -> None:
+    """The copy moves the link, so a sibling of the fixture is not there."""
+    (fixture_dir.parent / "sibling.md").write_text("x\n", encoding="utf-8")
+    _plant_link(fixture_dir / "notes.md", Path("../sibling.md"))
+    install = MODULE.fixture_installer(fixture_dir)
+    with pytest.raises(RuntimeError, match=r"no target in the workspace: notes\.md"):
+        _fill(fixture_dir.parent / "elsewhere", install, skill_dir)
 
 
 def test_a_link_that_stays_inside_is_usable(
