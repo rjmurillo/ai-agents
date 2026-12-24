@@ -118,7 +118,10 @@ Round 3 ran on 2026-12-24. It reviewed the rejection and the trial in `evals/adr
 | High-level advisor | Disagree-and-Commit | 0 | 7 |
 
 Consensus: all six seats agreed to reject. Each asked for its P1 fixes first.
-The P1 column counts per seat. Seats raised the same points, so the table below lists each point once.
+The P1 column counts per seat. Several seats raised the same points, so the table below merges them.
+It leaves out two points. The independent thinker asked the record to cite a later replay on #7501 with 167
+findings, none of them C#. The record does not cite it, because it changes no choice here. The analyst asked for
+a current status and vote record in this log, which this section and the Summary now give.
 
 | P1 finding | Resolution |
 | --- | --- |
