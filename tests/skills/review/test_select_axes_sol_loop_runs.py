@@ -31,13 +31,19 @@ ledger = import_skill_script(
     ".claude/skills/sol-loop/scripts/sol_ledger.py",
     module_name="sol_ledger_for_select_axes",
 )
+sol_loop = import_skill_script(
+    ".claude/skills/sol-loop/scripts/sol_loop.py",
+    module_name="sol_loop_for_select_axes",
+)
 
 REFERENCES_DIR = PROJECT_ROOT / ".claude" / "skills" / "review" / "references"
 CANDIDATES = tuple(mod.discover_canonical_axes(REFERENCES_DIR))
 ALWAYS_ON = sorted(mod.ALWAYS_ON_CANONICAL)
 CATEGORY = "sol-loop-run-logs"
 
-LOG_DIR = ".project-toolkit/metrics/sol-loop"
+# From the writer's own constant, so moving the log directory reds these tests.
+LOG_DIR = f".project-toolkit/{sol_loop.LOG_SUBDIR}"
+JSON_READERS = ["doc-accuracy", "taste-lints"]
 RUN = f"{LOG_DIR}/20261212T160622Z-t3-a3-agent-receipts-r1-ok.json"
 SECURITY_RUN = (
     f"{LOG_DIR}/20261126T060417Z-t3-ws2b-retire-invoke-precommit-security-r1-unavailable.json"
@@ -95,8 +101,11 @@ def test_pinned_axis_still_selects():
     expect("security" in select([RUN], pinned=["security"])["canonical_selected"], "pin was lost")
 
 
-def test_deep_still_selects_every_canonical_axis():
-    expect_equal(select([RUN], deep=True)["canonical_selected"], sorted(CANDIDATES))
+def test_deep_still_reviews_the_run_file():
+    """Every canonical axis, plus the two local scanners that read JSON."""
+    result = select([RUN], deep=True)
+    expect_equal(result["canonical_selected"], sorted(CANDIDATES))
+    expect_equal(result["local_selected"], JSON_READERS)
 
 
 @pytest.mark.parametrize("run", [RUN, SECURITY_RUN])
@@ -131,7 +140,10 @@ def test_other_json_beside_code_still_routes_doc_accuracy():
     [
         ".project-toolkit/metrics/summary.json",
         f"{LOG_DIR}/notes.json",
+        f"{LOG_DIR}/notes-r1-ok.json",
         f"{LOG_DIR}/20261212T160622Z-branch-ok.json",
+        f"{LOG_DIR}/20261212T160622Z-branch-r1-ok.v2.json",
+        f"{LOG_DIR}/20261212T160622Z-x/y-r1-ok.json",
         f"{LOG_DIR}/20261212T160622Z-branch-r1-ok.bin",
         f"{LOG_DIR}/20261212T160622Z-branch-r1-ok.json.bak",
         f"{LOG_DIR}/nested/20261212T160622Z-branch-r1-ok.json",
@@ -158,7 +170,9 @@ def test_other_file_in_the_log_directory_keeps_its_own_category(name, category):
 def test_unknown_path_beside_a_run_file_still_fails_closed():
     """Negative control: a run file must not launder its neighbor."""
     blob = "some/unclassifiable/blob.bin"
-    expect_fail_closed(select([RUN, blob]), [blob])
+    result = select([RUN, blob])
+    expect_fail_closed(result, [blob])
+    expect_equal(result["local_selected"], JSON_READERS)
 
 
 def test_unknown_effect_beside_a_run_file_still_fails_closed():

@@ -33,6 +33,7 @@ try:
 finally:
     sys.path.remove(_SCRIPTS_PATH)
 
+from tests.lib.expectations import expect_equal
 from tests.lib.vendored_copy import copy_vendored_entry
 
 mod = import_skill_script(
@@ -275,6 +276,12 @@ def test_review_categories_drive_the_decision() -> None:
         "zz/plain.dat"
     ]
     assert mod.decide(["zz/plain.dat"], [], BASE, as_code)["decision"] == "skip"
+
+
+def test_sol_loop_run_file_alone_makes_no_durable_claim(classifier) -> None:
+    """The review classifier places a run file, so Gate 5 skips it (issue #8125)."""
+    run = ".project-toolkit/metrics/sol-loop/20261212T160622Z-t3-a3-agent-receipts-r1-ok.json"
+    expect_equal(_decide(classifier, [run])["decision"], "skip")
 
 
 def test_every_review_category_the_trigger_names_exists(classifier) -> None:

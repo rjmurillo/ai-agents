@@ -610,7 +610,7 @@ def _without_run_logs(paths: Sequence[str]) -> list[str]:
 
     A run log is JSON, so doc-accuracy can read it. Left in, it would route
     that axis beside code, or keep it for an effect no other path supports.
-    Deep and fail-closed runs do not call this: they review every path.
+    Deep and fail-closed runs ignore the filtered list: they review every path.
 
     Returns:
         The remaining paths, in their original order and spelling.
@@ -640,7 +640,8 @@ def scannable_local_axes(paths: Sequence[str]) -> set[str]:
     and it reports PASS over a file that never selected it while skipping the
     one that did. Only `_RISK_TABLE` paths are judged here. An axis routed by a
     diff effect or by the prose-and-code combination has no single routing path,
-    so `select_axes` asks `readable_local_axes` about the whole list for those.
+    so `select_axes` asks `readable_local_axes` about every path except sol-loop
+    run logs for those.
     """
     return {
         axis
@@ -667,7 +668,8 @@ def readable_local_axes(paths: Sequence[str]) -> set[str]:
 
 # Ordered risk table. Each row is (category, predicate, canonical axes, local
 # axes). Every row whose predicate matches contributes its axes, so a single
-# path can select several axes and several paths accumulate.
+# path can select several axes and several paths accumulate. A sol-loop run log
+# is the exception: `_matched_rows` gives it its own row alone.
 _RISK_TABLE: tuple[_RiskRow, ...] = (
     ("tests-or-fixtures", _is_test_path, ("qa",), ()),
     ("auth-secrets-execution", _is_security_path, ("security",), ()),

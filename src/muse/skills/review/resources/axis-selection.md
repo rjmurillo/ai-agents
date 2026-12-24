@@ -120,11 +120,15 @@ count as prose beside code. `--deep` and fail-closed runs still count it. Any
 other file in that directory, and a run file under a custom
 `AI_AGENTS_ARTIFACT_ROOT`, is judged by the other rows and fails closed when
 none matches.
+The selector sees a path, not an operation. sol-loop counts its rounds from
+these files, so pass `--effect agent-behavior` for a diff that edits or deletes
+an existing one.
 
 ## Doc-accuracy for prose beside code
 
 Two rules route `doc-accuracy` beyond the `docs-and-instructions` row, because
-prose can drift from the code changed beside it (`doc_accuracy.py --same-pr`):
+prose can drift from the code changed beside it (`doc_accuracy.py --same-pr`).
+Neither rule counts a `sol-loop-run-logs` path:
 
 - **Combination.** Any changed prose path it reads (`.md`, `.mdx`, `.tmpl`,
   `.json`, `.yaml`, `.yml`) plus any changed code path selects it, with the reason
