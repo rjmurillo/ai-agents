@@ -37,8 +37,9 @@ def test_main_exits_four_on_snapshot_auth_failure(
     assert pw.main(["5", "--repo", "o/r"]) == 4
 
 
+@pytest.mark.usefixtures("isolated_state")
 def test_a_credential_hang_logs_its_whole_remedy(
-    isolated_state: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     remedy, _, _ = describe_gh_auth_failure(GhAuthResult(GhAuthStatus.CREDENTIAL_HANG))
     monkeypatch.setattr(pw, "fetch_snapshot", Mock(return_value=(_pr(), "me")))
