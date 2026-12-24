@@ -40,10 +40,11 @@ from typing import Literal, Protocol, cast
 
 # Sibling import; loaded under the same EVAL_DIR sys.path entry that the CLI uses.
 import _eval_api_adapter_constants as _constants
+import _eval_common
 from _anthropic_api import call_api, load_api_key
 from _anthropic_response import NON_SCOREABLE_TERMINATIONS
-from _eval_common import MalformedProviderMetadataError, require_str_or_none
 
+MalformedProviderMetadataError = _eval_common.MalformedProviderMetadataError
 OutcomeLiteral = Literal["success", "error"]
 
 ERR_RATE_LIMIT: str = _constants.ERR_RATE_LIMIT
@@ -608,19 +609,20 @@ class AnthropicAPIAdapter:
                 self._sleep(backoff)
                 continue
 
-            fingerprint = require_str_or_none(
+            fingerprint = _eval_common.require_str_or_none(
                 getattr(transport, "system_fingerprint", None), "system_fingerprint"
             )
             termination_raw = getattr(transport, "termination", None)
             termination = termination_raw if isinstance(termination_raw, str) else None
             cache_usage = _cache_usage_of(transport)
-            # Success path. Token counts are estimated from text length until
-            # `_anthropic_api.call_api` surfaces a `usage` envelope; callers
-            # see `tokens_estimated=True` so cost numbers carry that caveat.
+            # This adapter estimates from text length across transports and
+            # marks the result so downstream cost reports carry that caveat.
             latency_ms = (self._clock() - attempt_start) * 1000.0
             total_latency_ms = (self._clock() - start_total) * 1000.0
-            tokens_in = _estimate_tokens(prompt) + _estimate_tokens(system)
-            tokens_out = _estimate_tokens(raw)
+            tokens_in = _eval_common.estimate_text_tokens(
+                prompt
+            ) + _eval_common.estimate_text_tokens(system)
+            tokens_out = _eval_common.estimate_text_tokens(raw)
             if termination is not None and termination in NON_SCOREABLE_TERMINATIONS:
                 return _blocked_termination_result(
                     fixture_id=fixture_id,
@@ -669,11 +671,3 @@ class AnthropicAPIAdapter:
         # least once and every path through it returns. Kept to satisfy the
         # type checker; reaching it means the guard was removed.
         raise AssertionError("retry loop exited without returning a result")
-
-
-def _estimate_tokens(text: str) -> int:
-    """Token count approximation: ~4 chars per token. Used until the API
-    helper surfaces real `usage` from the response envelope."""
-    if not text:
-        return 0
-    return max(1, len(text) // 4)

@@ -14,7 +14,7 @@ One present-tense requester: the repository owner (`rjmurillo`), who asked for t
 
 ### Q2 Status Quo
 
-Today an author edits a skill, then runs `scripts/eval/eval-prompt-change.py` against `tests/evals/skill-scenarios/<skill>.json`. The runner puts the SKILL.md in the system prompt and asks the model to "classify your action" with one label (`eval-prompt-change.py:328`, `judge_scenario`). An LLM judge scores the label. For a rewrite, the runner writes an identity block that `check_skill_rewrite_evidence.py` reads (ADR-127 decision 9). skillopt then tunes the skill against the same corpus.
+Today an author edits a skill, then runs `scripts/eval/eval-prompt-change.py` against `tests/evals/skill-scenarios/<skill>.json`. The runner puts the SKILL.md in the system prompt and asks the model to "classify your action" with one label (`eval-prompt-change.py:346`, `judge_scenario`). An LLM judge scores the label. For a rewrite, the runner writes an identity block that `check_skill_rewrite_evidence.py` reads (ADR-127 decision 9). skillopt then tunes the skill against the same corpus.
 
 Reframing: capability invention, check: in the C1 smoke pass, at least one converted route case shows a nonzero with-versus-without delta on a `tool_used` Skill grader. Today's runner cannot observe tool use at all. `claude plugin eval` can.
 

@@ -25,21 +25,16 @@ from typing import TYPE_CHECKING, Any, cast
 # uses. A package-qualified import would bind a second copy of the module
 # when a caller has the repo root on sys.path, and a monkeypatch applied to
 # one copy would not reach the other.
+import _anthropic_response
 import _eval_api_adapter_constants as _constants
-from _eval_common import (
-    call_with_temperature_fallback,
-    is_temperature_deprecated_message,
-    safe_http_error_message,
-)
+import _eval_common
 
 if TYPE_CHECKING:  # imported lazily at runtime; typed here for the client factory
     from anthropic.types import MessageParam
     from openai import OpenAI
 
-# GitHub Models inference endpoint (OpenAI-compatible). Verified 2026-06:
-# https://models.github.ai/inference with a GitHub PAT as the bearer token.
-# Retired 2026-07-30; the endpoint answered HTTP 410 when re-probed
-# 2026-09-16. Kept so an archived run's provider string still resolves.
+# The GitHub Models endpoint returned HTTP 410 on 2026-09-16.
+# Kept so archived provider strings resolve.
 GITHUB_MODELS_BASE_URL = "https://models.github.ai/inference"
 # The openai SDK's own default endpoint, named so an empty OPENAI_BASE_URL can
 # be replaced with it: the SDK would otherwise read the empty string itself.
@@ -156,7 +151,7 @@ def _normalize_and_raise(provider_label: str, exc: Exception) -> None:
     code = _http_code_from_exc(exc)
     if code is not None:
         raise RuntimeError(
-            safe_http_error_message(f"{provider_label} API", code, _body_from_exc(exc))
+            _eval_common.safe_http_error_message(f"{provider_label} API", code, _body_from_exc(exc))
         ) from None
     raise RuntimeError(
         f"{provider_label} API network error: error=network_failure; provider details redacted"
@@ -177,7 +172,7 @@ def _is_temperature_deprecated_sdk_error(exc: Exception) -> bool:
     # mypy cannot resolve without a package `__init__.py` and reads as `Any`
     # under `ignore_missing_imports`. The function itself is typed `-> bool`;
     # this only satisfies `no-any-return` at the call site.
-    return bool(is_temperature_deprecated_message(message))
+    return bool(_eval_common.is_temperature_deprecated_message(message))
 
 
 # OpenAI reasoning models (o1/o3/o4 series, gpt-5 and gpt-6 families) reject
@@ -430,6 +425,8 @@ class _AnthropicSDKProvider:
     # The request carries `max_tokens`, so a long answer can be cut (#5405).
     applies_max_tokens = True
     finish_reason: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
 
     def complete(
         self,
@@ -442,6 +439,8 @@ class _AnthropicSDKProvider:
         seed: int | None = None,
     ) -> str:
         self.finish_reason = None
+        self.input_tokens = None
+        self.output_tokens = None
         try:
             from anthropic import Anthropic
         except ModuleNotFoundError as exc:  # pragma: no cover - env-dependent
@@ -474,7 +473,9 @@ class _AnthropicSDKProvider:
             return create_message(**kwargs)
 
         try:
-            resp = call_with_temperature_fallback(_send, _is_temperature_deprecated_sdk_error)
+            resp = _eval_common.call_with_temperature_fallback(
+                _send, _is_temperature_deprecated_sdk_error
+            )
         except Exception as exc:
             _normalize_and_raise(self._provider_label, exc)
             raise  # unreachable
@@ -485,4 +486,15 @@ class _AnthropicSDKProvider:
         ]
         stop_reason = getattr(resp, "stop_reason", None)
         self.finish_reason = stop_reason if isinstance(stop_reason, str) else None
+        usage = getattr(resp, "usage", None)
+        self.input_tokens = _anthropic_response.read_anthropic_input_tokens(
+            {
+                "input_tokens": getattr(usage, "input_tokens", None),
+                "cache_creation_input_tokens": getattr(usage, "cache_creation_input_tokens", None),
+                "cache_read_input_tokens": getattr(usage, "cache_read_input_tokens", None),
+            }
+        )
+        self.output_tokens = _anthropic_response.read_token_count(
+            getattr(usage, "output_tokens", None)
+        )
         return "".join(parts)
