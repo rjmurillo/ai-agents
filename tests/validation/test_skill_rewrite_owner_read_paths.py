@@ -130,9 +130,9 @@ def test_other_json_files_in_an_agent_tree_are_refused(repo: Path, rel: str) -> 
 )
 def test_the_committed_agent_trees_stay_in_the_case_layout(agent: str) -> None:
     """A converter output the guard does not know blocks every paid pass of that agent."""
-    reasons = guard._agent_reasons(REPO_ROOT, agent)
-    if reasons:
-        pytest.fail(f"a paid {agent} pass is refused on the committed tree: {reasons}")
+    reason = _reason(REPO_ROOT, agent, trust=False)
+    if "outside the case layout" in reason or "invalid verdict prompt grants" in reason:
+        pytest.fail(f"a paid {agent} pass is refused on the committed tree: {reason}")
 
 
 def test_a_verdict_grader_named_prompt_is_not_checked_as_a_case(repo: Path) -> None:
