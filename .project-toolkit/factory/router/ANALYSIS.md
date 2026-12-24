@@ -4,7 +4,7 @@ The snapshot contains **5,379 T3 runs across 325 threads** in the ai-agents
 project on this environment. **3,648/5,379** runs match live hub usage
 (**142,889 requests**). **1/5,379** runs have attributable terminal PR evidence
 (1 merged, 0 closed unmerged). **0/5,379** have a dollar cost in the hub schema.
-The six routes are provisional. The available cases cannot establish a
+The routes are provisional. The available cases cannot establish a
 quality or cost ranking.
 
 ## Population and attribution
@@ -147,12 +147,18 @@ orchestrator output needs its own recorded task outcome.
 
 | Task class | Default decision | Evidence |
 | --- | --- | --- |
-| worker | Most recent observed worker route with this effort (PR n=0, observed n=10). Six runs completed, three were running and one had an unknown status at cutoff. | C38, M19 |
+| worker | `claude-opus-5-6` at high effort, set by Richard's 2026-12-23 ruling. The snapshot holds no runs of this model (observed n=0). | None |
+| worker_harder | `gpt-6.2-sol` at high effort, set by the same ruling. It was the most recent observed worker route with this effort (PR n=0, observed n=10). Six runs completed, three were running and one had an unknown status at cutoff. | C38, M19 |
 | judge | Only observed judge route (PR n=0, observed n=84). | C01, M07 |
 | loop | Most observed loop route (PR n=0, observed n=116). | C02, M07 |
 | orchestrator | Most observed orchestrator route (PR n=0, observed n=53). | C05, M04 |
 | verify | Only observed verify route (PR n=0, observed n=8). | C36, M22 |
 | other | Only observed route in this class with a structured merge receipt (PR n=1, observed n=82). | C26, M19 |
+
+From 2026-12-19 to 2026-12-23 the `worker` default was `gpt-6.2-sol` at high
+effort, a quota stand-in. The
+[2026-12-23 ruling](../dispatcher/dispatcher.md#worker-model-routing)
+supersedes it. The ruling sets the pick and is not a measured quality result.
 
 The only qualifying PR outcome for the nominated `other` route is a merge.
 Different task assignments, censoring,
