@@ -480,3 +480,30 @@ One start rule is added for the rest of the session. It reads no run time.
 - The clone can become shallow between the check and the first job of the
   hook. An arm B run that then does not exit 0 stops the session again,
   and the rule of the note above applies.
+
+**Second stop, 2026-12-24, before any further run.** The session started
+again at 13:37 UTC on 2026-12-24 and stopped at 14:00 UTC: the arm B run of
+pair 5 of the warm `workflows` sample did not exit 0. This note reads the
+exit code, the gate states and the start and end times of that run, and no
+time of another run.
+
+- **What failed.** The gate `Security Suppressions Diff` of the
+  `pre-pr-validation` job failed. The other 137 gates had the states of a
+  run that exits 0, and the `worker_pool` object held the three conditions.
+- **Cause.** The run started at 13:58:55 UTC in a clone with complete
+  history and ended at 14:00:29 UTC in a shallow one. The `.git/shallow`
+  file carried the time 13:59:36 UTC. At 13:59:34 UTC the session in the
+  other worktree started a command in the worktree where it runs
+  `scripts/ci/verify_dispatch_closure.py`. Run by hand in the arm B
+  worktree at 14:02 UTC, in the shallow clone, the policy check behind that
+  gate printed `ERROR: push validation requires complete Git history.` and
+  exited 2. This workstream then ran `git fetch --unshallow origin`.
+- **Pair 5 is kept in the records and is not scored.** Its arm A run
+  exited 0. Neither run enters any p50 or p95 figure of either arm.
+  Results list both runs with their numbers.
+- **The sample continues.** Pairs 3 and 4 stand. Pair 2 stays the unscored
+  pair. The session runs new pairs from pair 6 until 5 scored pairs are
+  whole, then the cold `python` sample.
+- **A third stop ends the attempt.** The workstream then reports that the
+  set cannot be made on this host while that session runs, and it starts no
+  further run without a new entry here.
