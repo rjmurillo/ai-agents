@@ -237,9 +237,9 @@
       }
     }
   },
-  "scanner_cost": {"wall_seconds": 3.36, "index_seconds": 2.98, "peak_rss_kib": 303832},
-  "proof_cost": {"wall_seconds": 0.97, "peak_rss_kib": 118408},
-  "tool_sha256": {"dotnet": "99eb018192769d9964612afa04914e3c56187d87de1918426c0ade866db467a8", "csc.dll": "1c70425ebcac3cff69b46f93b2e46ce8f4367ab57559e9678fe8f54afe925b08", "Microsoft.CodeAnalysis.dll": "d650a8c8f2555bbe0b344740d1470911c9e352556847807029fbbe68613c5686", "Microsoft.CodeAnalysis.CSharp.dll": "a64522b3578106b2c426df3b4e80e03523a4b97dda4b05151be24a22ad88f308", "reference_pack": "c0f4a287be5289c2c5822fd0dde6e5461313bdaa2ba13e9c12b0b52f5c7c4f38", "doc_accuracy.py": "314ef69ccf41062640d57c7b086e843d728d21fda1f81f6e8ccbc04f9e8c76ae"},
+  "scanner_cost": {"wall_seconds": 5.46, "index_seconds": 5.04, "peak_rss_kib": 298956},
+  "proof_cost": {"wall_seconds": 0.88, "peak_rss_kib": 118160},
+  "tool_sha256": {"dotnet": "99eb018192769d9964612afa04914e3c56187d87de1918426c0ade866db467a8", "csc.dll": "1c70425ebcac3cff69b46f93b2e46ce8f4367ab57559e9678fe8f54afe925b08", "Microsoft.CodeAnalysis.dll": "d650a8c8f2555bbe0b344740d1470911c9e352556847807029fbbe68613c5686", "Microsoft.CodeAnalysis.CSharp.dll": "a64522b3578106b2c426df3b4e80e03523a4b97dda4b05151be24a22ad88f308", "reference_pack": "c0f4a287be5289c2c5822fd0dde6e5461313bdaa2ba13e9c12b0b52f5c7c4f38", "BindFences.cs": "515b1b397187c79c3c9b78e03e22cfbda4180746623d9ef1b85f75996d0e9ab0", "doc_accuracy.py": "314ef69ccf41062640d57c7b086e843d728d21fda1f81f6e8ccbc04f9e8c76ae"},
   "markers": {
     ".agents/governance/DOTNET-BCL-STANDARDS.md": {"sdk": "dotnet", "scanner_csharp": 82, "proof_csharp": 9, "package": 9, "example": 0, "other_languages": 0, "framework_names": 175, "retirable": false},
     ".project-toolkit/analysis/claude-pwsh-performance-strategic.md": {"sdk": "PowerShell-SDK", "scanner_csharp": 19, "proof_csharp": 6, "package": 6, "example": 0, "other_languages": 0, "framework_names": 13, "retirable": false},

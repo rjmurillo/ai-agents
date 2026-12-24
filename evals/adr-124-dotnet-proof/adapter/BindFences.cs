@@ -45,8 +45,8 @@ internal static class FenceBinder
     private static BoundName Classify(SimpleNameSyntax name, SemanticModel model)
     {
         var info = model.GetSymbolInfo(name);
-        // An argument of an unknown type stops overload choice, not the proof that the name exists.
-        var symbol = info.Symbol ?? (info.CandidateReason == CandidateReason.OverloadResolutionFailure
+        // An argument of an unknown type stops overload choice, and nameof makes none. The name still exists.
+        var symbol = info.Symbol ?? (info.CandidateReason is CandidateReason.OverloadResolutionFailure or CandidateReason.MemberGroup
             ? info.CandidateSymbols[0]
             : null);
         var (kind, bound) = symbol is not null and not IErrorTypeSymbol

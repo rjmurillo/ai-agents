@@ -5,7 +5,7 @@ assemblies prove framework names in C# documentation better than the shipped
 Phase 3 scanner, and whether that proof finds enough to earn a release bundle.
 
 The protocol, corpus, cases, and targets below were committed before the
-adapter existed. Results are in `results/`.
+adapter was. Results are in `results/`.
 
 ## Corpus
 
@@ -17,7 +17,10 @@ scanner arms take their repository symbol index from the checkout.
 
 The 65 fences sit in 24 of the 27 documents. The other 3 hold only nested C#
 examples, 7 in all. The scanner reads a nested example as part of the outer
-block, so no arm measured them.
+block, so no arm measured them. The corpus also leaves out
+`src/claude/skills/technical-writing/references/site-profiles/aspire-dev/site-specific-rules.md`.
+Its one C# fence is indented inside a list, and the scanner reads only fences that
+start a line. That fence uses Aspire names.
 
 ## Cases
 
@@ -103,10 +106,11 @@ fence. T4 holds on both counts.
 
 | Cost, 27 canonical documents | `unmarked` | `proof` |
 | --- | ---: | ---: |
-| Wall time | 3.36 s | 0.97 s |
-| Peak RSS | 303,832 KiB | 118,408 KiB |
+| Wall time | 5.46 s | 0.88 s |
+| Peak RSS | 298,956 KiB | 118,160 KiB |
 
-The harness measured both on one busy 48-core Linux host. The scanner spent 2.98
+The harness measured both on one busy 48-core Linux host. Five runs there took 3.0
+to 7.1 seconds for the scanner and 0.8 to 1.4 for the proof. The scanner spent 5.04
 of its seconds on the repository index. Building the adapter is not in the proof
 time. The `shipped` arm runs the same scan and then drops marked files, so it has
 no separate cost. An earlier one-off scanner run, on a busy host, took 9.3 seconds.
@@ -178,9 +182,10 @@ repository tracked no C# source, so no C# example here could name a repository t
 Iterations 3 and 4 ended the climb and were removed. One more variant ran in the
 same batch as iteration 4: one finding per unproven `using`. It scored 30 of 43.
 
-A later code review found two adapter bugs that could hide an invented name: a
-chained `?.`, and a named argument, attribute property, or pattern property. Both
-were fixed after the climb ended. No score, finding, or target result changed. The
+Later code reviews found two adapter bugs that could hide an invented name: a
+chained `?.`, and a named argument, attribute property, or pattern property. They
+also found that a method inside `nameof` counted as missing. All three were fixed
+after the climb ended. No score, finding, or target result changed. The
 adapter now reads 5 more names, 4 current and 1 older.
 
 ## Limits
@@ -195,6 +200,10 @@ adapter now reads 5 more names, 4 current and 1 older.
   give an error rate.
 - No recorded run shows the T6 limit of 331,036 KiB. The recorded full scan peaked
   at 328,940 KiB. The proof is under both.
+- Every document comes from this repository. The result says nothing about the
+  documents of people who install the plugin.
+- CI does not install the pinned SDK, so the tests that run the real adapter skip
+  there. They ran on the trial host.
 - The trial covers C# only. Python and TypeScript have no evidence here.
 
 ## Run it

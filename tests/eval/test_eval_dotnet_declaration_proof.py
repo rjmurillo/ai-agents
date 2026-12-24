@@ -277,11 +277,43 @@ def test_main_scores_a_whole_trial_and_reports_the_missed_payoff(
 def test_main_exits_2_on_a_bad_corpus_and_3_on_a_missing_tool(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(arms.doc_accuracy, "run_assessment", lambda *_: {"source_symbols": []})
+    monkeypatch.setattr(arms.doc_accuracy, "run_assessment", lambda *_: {"source_symbols": SYMBOLS})
     monkeypatch.setattr(arms, "read_blob", lambda _: DOC)
     expect_equal(proof.main(["--trial", str(tmp_path)]), 2)
     arguments = ["--trial", str(trial(tmp_path)), "--dotnet-root", str(tmp_path / "none")]
     expect_equal(proof.main(arguments), 3)
+
+
+@pytest.mark.parametrize(
+    ("name", "content", "problem"),
+    [("labels", "{", "labels.json is not JSON"), ("corpus", "[]", "TypeError")],
+)
+def test_main_exits_2_and_says_what_is_wrong_with_a_frozen_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str, content: str, problem: str
+) -> None:
+    (trial(tmp_path) / f"{name}.json").write_text(content, encoding="utf-8")
+    expect_equal(proof.main(["--trial", str(tmp_path)]), 2)
+    expect(problem in capsys.readouterr().err, "the error does not say what is wrong")
+
+
+@needs_posix
+def test_main_names_every_leftover_without_a_cause_in_one_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = trial(tmp_path)
+    rows = [{"path": path, "blob": "b"} for path in ("a.md", "d.md")]
+    corpus = {"corpus_commit": "c", "canonical": rows, "generated": rows}
+    (folder / "corpus.json").write_text(json.dumps(corpus), encoding="utf-8")
+    (folder / "labels.json").write_text('{"canonical": {}, "before_repairs": {}}', encoding="utf-8")
+    fake_run(monkeypatch, bind_like_roslyn)
+    monkeypatch.setattr(arms, "read_blob", lambda _: MARKED)
+    monkeypatch.setattr(proof, "score_cases", lambda *_: [])
+    symbols = {"source_symbols": SYMBOLS}
+    monkeypatch.setattr(arms.doc_accuracy, "run_assessment", lambda *_: symbols)
+    code = proof.main(["--trial", str(folder), "--dotnet-root", str(fake_sdk(tmp_path / "sdk"))])
+    error = capsys.readouterr().err
+    expect_equal(code, 2)
+    expect("a.md#L2 Xunit" in error and "d.md#L2 Xunit" in error, error)
 
 
 @needs_posix
@@ -290,7 +322,7 @@ def test_main_prints_the_result_and_exits_2_when_the_report_cannot_be_written(
 ) -> None:
     fake_run(monkeypatch, bind_like_roslyn)
     monkeypatch.setattr(arms, "read_blob", lambda _: DOC)
-    monkeypatch.setattr(arms.doc_accuracy, "run_assessment", lambda *_: {"source_symbols": []})
+    monkeypatch.setattr(arms.doc_accuracy, "run_assessment", lambda *_: {"source_symbols": SYMBOLS})
     code = proof.main(
         [
             *("--dotnet-root", str(fake_sdk(tmp_path / "sdk"))),

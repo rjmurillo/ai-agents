@@ -22,7 +22,7 @@ def test_csharp_fences_keeps_only_csharp_and_its_opening_line() -> None:
 
 
 def test_csharp_fences_runs_an_unclosed_fence_to_the_end_like_the_scanner() -> None:
-    expect_equal(arms.csharp_fences("```cs\nMath.Abs(1);\n"), {1: "Math.Abs(1);"})
+    expect_equal(arms.csharp_fences("```cs\nMath.Abs(1);\n"), {1: "Math.Abs(1);\n"})
     expect_equal(arms.csharp_fences("```python\nx\n"), {})
 
 
@@ -116,7 +116,7 @@ def real_arm(tmp_path_factory: pytest.TempPathFactory) -> ProofArm:
         pytest.skip("the adapter needs GNU time and timeout")
     try:
         return ProofArm(Path.home() / ".dotnet", tmp_path_factory.mktemp("adapter"))
-    except ToolError as exc:
+    except arms.MissingInputError as exc:
         pytest.skip(f"the pinned .NET SDK is absent: {exc}")
 
 
@@ -126,6 +126,8 @@ def real_arm(tmp_path_factory: pytest.TempPathFactory) -> ProofArm:
         ("System.Math.Abs(1);", "Abs", "proven"),
         ("System.Math.Absolute(1);", "Absolute", "missing"),
         ("var n = 1; System.Math.Abs(n);", "n", "local"),
+        ("_ = nameof(System.Math.Abs);", "Abs", "proven"),
+        ("_ = nameof(System.Math.Absolute);", "Absolute", "missing"),
         ("new Widget().Spin();", "Widget", "unresolved"),
         ("new Widget().Spin();", "Spin", "dependent"),
         ('string? s = "a"; _ = s?.Trim()?.Length;', "Length", "proven"),
@@ -151,6 +153,19 @@ def test_the_real_adapter_skips_a_name_that_only_introduces_something(real_arm: 
     code = "using Text = System.String; _ = new { Size = 1 }; _ = (left: 1, right: 2);"
     names = {found["name"] for found in real_arm.bind({"f": code})["f"]}
     expect_equal(names & {"Text", "Size", "left", "right"}, set())
+
+
+def test_csharp_fences_match_the_fences_the_scanner_reads() -> None:
+    marks = ("csharp", "cs", "C#", "CSharp", "python", "")
+    text = "".join(f"```{mark}\nnew Widget();\n```\n" for mark in marks) + "```cs\nnew Widget();"
+    found = scanner(honor_markers=False)({"d.md": text})
+    expect_equal(set(found), set(arms.all_fences({"d.md": text})))
+    expect_equal(len(found), 5)
+
+
+def test_scanner_arm_refuses_a_scan_that_did_not_run() -> None:
+    with pytest.raises(CorpusError, match="did not run"):
+        arms.ScannerArm([], honor_markers=False)({"d.md": DOC})
 
 
 def test_proof_arm_refuses_a_missing_pin(tmp_path: Path) -> None:

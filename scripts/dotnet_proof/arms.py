@@ -24,8 +24,9 @@ sys.path.insert(0, str(SCANNER.parent))
 
 doc_accuracy = import_module("doc_accuracy")
 run_process = import_module("_durable_process").run_process
-# The scanner has no public name for this rule, and both arms must drop the same names.
+# The scanner has no public name for these rules, and both arms must read a document alike.
 example_definitions = vars(doc_accuracy)["_doc_example_definitions"]
+detect_language = vars(doc_accuracy)["_detect_language"]
 
 TRIAL = REPO_ROOT / "evals" / "adr-124-dotnet-proof"
 SDK_VERSION = "10.0.404"
@@ -35,7 +36,7 @@ TIMEOUT_SECONDS = 120
 ADAPTER_SECONDS = 100
 # A tool sees only these. An inherited GIT_DIR or DOTNET_ROOT could swap a pinned input.
 PASSED_ENVIRONMENT = ("HOME", "PATH", "TMPDIR", "SYSTEMROOT")
-CSHARP = frozenset({"csharp", "cs", "c#"})
+CSHARP = "csharp"
 OBJECT_ID = re.compile(r"[0-9a-f]{40}")
 
 Record = dict[str, Any]
@@ -55,6 +56,13 @@ class ToolError(Exception):
 
     def __init__(self, detail: str) -> None:
         super().__init__(f"tool unavailable: {detail}")
+
+
+class MissingInputError(ToolError):
+    """The pinned SDK or reference pack is not installed."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(f"missing pinned input: {path}")
 
 
 def run_tool(command: list[str], label: str = "") -> str:
@@ -101,18 +109,18 @@ def csharp_fences(text: str) -> dict[int, str]:
     fences: dict[int, str] = {}
     body: list[str] = []
     opened, language = 0, ""
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(text.split("\n"), 1):
         if not opened:
             match = re.match(r"^```(\S*)", line)
             if match:
-                opened, language, body = number, match[1].lower(), []
+                opened, language, body = number, detect_language(match[1]), []
         elif line.startswith("```"):
-            if language in CSHARP:
+            if language == CSHARP:
                 fences[opened] = "\n".join(body)
             opened = 0
         else:
             body.append(line)
-    if opened and language in CSHARP:
+    if opened and language == CSHARP:
         fences[opened] = "\n".join(body)
     return fences
 
@@ -131,10 +139,10 @@ def edit_fence(text: str, case: Record) -> str:
     if code is None or find not in code:
         message = f"fence {fence} does not contain {find!r}"
         raise CorpusError(message)
-    lines = text.splitlines()
+    lines = text.split("\n")
     end = fence + code.count("\n") + 1
     lines[fence:end] = code.replace(find, case["replace"], 1).split("\n")
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines)
 
 
 def fence_key(doc: str, fence: int) -> str:
@@ -190,7 +198,7 @@ class ScannerArm:
     def __call__(self, docs: dict[str, str]) -> Findings:
         found: Findings = {}
         for claim, symbol in self.scan(docs)[0]:
-            if claim["language"] == "csharp":
+            if claim["language"] == CSHARP:
                 found.setdefault(fence_key(claim["file"], claim["line"]), set()).add(symbol)
         return found
 
@@ -201,7 +209,7 @@ class ScannerArm:
             Each claim with its unresolved symbol, and the SDK that each marked document names.
 
         Raises:
-            CorpusError: A document path leaves the scan folder.
+            CorpusError: A document path leaves the scan folder, or the scanner did not run.
         """
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()
@@ -221,6 +229,9 @@ class ScannerArm:
         if not self._honor_markers:
             claims["external_sdk_files"] = {}
         result = doc_accuracy.run_compilability_check(assessment, claims)
+        if result.get("status") == "DID_NOT_RUN":
+            message = "the scanner did not run, so it has no score"
+            raise CorpusError(message)
         by_id = {claim["id"]: claim for claim in claims["claims"]}
         unresolved = [
             (by_id[finding["claim_id"]], finding["evidence"]["symbol"])
@@ -244,8 +255,7 @@ class ProofArm:
         tools = [host, roslyn / "csc.dll", *libraries]
         for needed in (*tools, self._references):
             if not needed.exists():
-                message = f"missing pinned input: {needed}"
-                raise ToolError(message)
+                raise MissingInputError(needed)
         self._pins = {path.name: file_digest(path) for path in tools}
         self._pins["reference_pack"] = tree_digest(self._references)
         self._adapter = build_dir / "BindFences.dll"
@@ -323,7 +333,7 @@ class ProofArm:
         """
         found: Findings = {}
         for doc, text in docs.items():
-            declared = example_definitions(text.splitlines()).get("csharp", set())
+            declared = example_definitions(text.split("\n")).get(CSHARP, set())
             for line in csharp_fences(text):
                 key = fence_key(doc, line)
                 unproven = unproven_names(names[key], declared)

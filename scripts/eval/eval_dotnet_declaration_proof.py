@@ -332,6 +332,23 @@ def measure_scanner(docs: dict[str, str]) -> tuple[dict[str, float], list[Record
     return cost, symbols
 
 
+def load_json(path: Path) -> Record:
+    """Read one frozen file.
+
+    Returns:
+        The parsed object.
+
+    Raises:
+        CorpusError: The file is not JSON.
+    """
+    try:
+        value: Record = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        message = f"{path.name} is not JSON: {exc}"
+        raise CorpusError(message) from exc
+    return value
+
+
 def load_trial(trial: Path) -> tuple[Record, Record]:
     """Read the frozen files and the documents they name.
 
@@ -339,7 +356,7 @@ def load_trial(trial: Path) -> tuple[Record, Record]:
         The parsed JSON files, and the text of each document set.
     """
     names = ("corpus", "history", "cases", "labels")
-    data = {n: json.loads((trial / f"{n}.json").read_text(encoding="utf-8")) for n in names}
+    data = {n: load_json(trial / f"{n}.json") for n in names}
     sets = {
         "canonical": data["corpus"]["canonical"],
         "generated": data["corpus"]["generated"],
@@ -395,6 +412,11 @@ def evaluate(dotnet_root: Path, trial: Path) -> Record:
         # T5 and T6 bound this run, one pass over the canonical corpus.
         proof_cost = proof.cost
         older = proof.bind(arms.all_fences(docs["before_repairs"]), PAYOFF_IMPORTS)
+    # The payoff reads every document, so a name without a cause is reported with all the others.
+    payoff = {
+        name: count_payoff(docs[name], names, labels[name])
+        for name, names in (("canonical", current), ("before_repairs", older))
+    }
     markers = audit_markers(docs["canonical"], unmarked, current, labels["canonical"])
     report = {
         "corpus_commit": data["corpus"]["corpus_commit"],
@@ -403,20 +425,18 @@ def evaluate(dotnet_root: Path, trial: Path) -> Record:
         "proof_cost": proof_cost,
         "tool_sha256": {
             **proof.tool_digests,
+            "BindFences.cs": arms.file_digest(arms.TRIAL / "adapter" / "BindFences.cs"),
             "doc_accuracy.py": arms.file_digest(arms.SCANNER),
         },
         "markers": markers,
         "marker_summary": summarize_markers(markers),
-        "payoff": {
-            name: count_payoff(docs[name], names, labels[name])
-            for name, names in (("canonical", current), ("before_repairs", older))
-        },
+        "payoff": payoff,
     }
     return {**report, "targets": check_targets(report)}
 
 
 def print_summary(report: Record) -> None:
-    """Print every number the trial README quotes."""
+    """Print the scores, costs, and targets. The JSON report holds the rest."""
     for name, arm in report["arms"].items():
         print(name, {key: value for key, value in arm.items() if key not in {"wrong", "findings"}})
     for key in ("scanner_cost", "proof_cost", "marker_summary"):
@@ -442,10 +462,10 @@ def main(argv: list[str] | None = None) -> int:
         print_summary(report)
         if args.output:
             args.output.write_text(dump_rows(report) + "\n", encoding="utf-8")
-    except (CorpusError, KeyError, ValueError, OSError) as exc:
+    except (CorpusError, LookupError, TypeError, AttributeError, ValueError, OSError) as exc:
         print(f"error: {exc!r}", file=sys.stderr)
         return 2
-    except ToolError as exc:
+    except (ToolError, ImportError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 3
     return 0 if all(report["targets"].values()) else 1
