@@ -163,26 +163,18 @@ jobs:
         with:
           persist-credentials: false
 
-      # A failed post must not add a second red check that nothing explains.
+      # A failed post is a warning: it must not add a second red check that nothing explains.
       - name: Update the pull request comment
-        id: comment
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           CLOSURE_REPORT: ${{ needs.dispatch-closure.outputs.report }}
         run: >-
-          python3 scripts/ci/explain_dispatch_closure.py
-          --pull-number "$PR_NUMBER" --head-sha "$HEAD_SHA"
-
-      - name: Report the comment result
-        env:
-          COMMENT_OUTCOME: ${{ steps.comment.outcome }}
-        run: >-
-          python3 scripts/ci/report_advisory_result.py step
+          python3 scripts/ci/report_advisory_result.py run
           --validator dispatch-closure-comment
-          --scope "Dispatch closure explanation comment"
-          --outcome "$COMMENT_OUTCOME"
+          --scope "dispatch closure explanation comment"
           --failure-state BLOCKED
-          --failure-reason script.failed
+          --timeout 180
+          -- python3 scripts/ci/explain_dispatch_closure.py
+          --pull-number "$PR_NUMBER" --head-sha "$HEAD_SHA"

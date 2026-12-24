@@ -222,14 +222,15 @@ class TestExplanationJob:
         ]
         assert holders == [step["name"]]
 
-    def test_a_failed_post_is_reported_and_adds_no_red_check(
+    def test_a_failed_post_is_a_warning_and_adds_no_red_check(
         self, document: dict[Any, Any]
     ) -> None:
-        steps = _steps(document, self.JOB)
+        step = self._comment_step(document)
 
-        assert self._comment_step(document)["continue-on-error"] is True
-        assert "report_advisory_result.py step" in steps[-1]["run"]
-        assert steps[-1]["env"] == {"COMMENT_OUTCOME": "${{ steps.comment.outcome }}"}
+        assert step["run"].startswith("python3 scripts/ci/report_advisory_result.py run ")
+        assert " -- python3 scripts/ci/explain_dispatch_closure.py " in step["run"]
+        assert "--propagate-errors" not in step["run"]
+        assert "continue-on-error" not in step
 
 
 class TestManifestJob:
