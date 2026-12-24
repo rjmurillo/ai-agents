@@ -31,7 +31,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Literal, NoReturn
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, NoReturn
 
 if TYPE_CHECKING:
     from scripts.github_core.protocol import GitHubClient
@@ -1976,3 +1976,132 @@ def wait_for_pr_event(
     if left > 0:
         sleep(left)
     return "timeout" if outcome == "timeout" else "fallback"
+
+
+# "#" is required after owner/repo; without it "o/repo12" splits as repo1#2.
+_TARGET_RE = re.compile(r"^(?:(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#|#)?(?P<number>\d+)$")
+
+TARGET_QUERY = """
+query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    issueOrPullRequest(number: $number) {
+      __typename
+      ... on Issue { id number parent { number repository { nameWithOwner } } }
+    }
+  }
+}
+"""
+
+
+class IssueNotFoundError(RuntimeError):
+    """The repository has no issue with the requested number."""
+
+    def __init__(self, label: str) -> None:
+        super().__init__(f"{label} not found")
+
+
+def query_or_not_found(query: str, variables: dict[str, str | int], label: str) -> dict[str, Any]:
+    """Run a GraphQL query, mapping GitHub's unresolved-number error to not found.
+
+    GitHub answers an unknown issue number with a GraphQL error ("Could not
+    resolve to an issue"), not a null node, so gh_graphql raises.
+
+    Returns:
+        The ``data`` object of the reply.
+
+    Raises:
+        IssueNotFoundError: The number does not exist.
+        RuntimeError: Any other API failure.
+    """
+    try:
+        return gh_graphql(query, variables)
+    except RuntimeError as exc:
+        if "Could not resolve to" in str(exc):
+            raise IssueNotFoundError(label) from exc
+        raise
+
+
+class UsageError(ValueError):
+    """The request is malformed or conflicts with current state (exit 1)."""
+
+
+class Target(NamedTuple):
+    """An issue that a command names, and what GitHub says about it."""
+
+    owner: str
+    repo: str
+    number: int
+    node_id: str = ""
+    parent: str = ""
+
+    @property
+    def key(self) -> str:
+        return self.label.lower()
+
+    @property
+    def label(self) -> str:
+        return f"{self.owner}/{self.repo}#{self.number}"
+
+
+def parse_target(text: str, owner: str, repo: str) -> Target:
+    """Parse "123", "#123", or "owner/repo#123" into a Target.
+
+    Returns:
+        The target, in ``owner/repo`` when the text names no repository.
+
+    Raises:
+        UsageError: The text has another form, or the number is zero.
+    """
+    match = _TARGET_RE.match(text.strip())
+    if not match or int(match["number"]) <= 0:
+        message = f"Invalid target '{text}'. Use 123, #123, or owner/repo#123"
+        raise UsageError(message)
+    return Target(match["owner"] or owner, match["repo"] or repo, int(match["number"]))
+
+
+def resolve_target(target: Target) -> Target:
+    """Look up the target's node id and parent; reject pull requests.
+
+    Returns:
+        The target with ``node_id`` and ``parent`` filled in.
+
+    Raises:
+        IssueNotFoundError: The number does not exist.
+        UsageError: The number is a pull request.
+    """
+    data = query_or_not_found(
+        TARGET_QUERY,
+        {"owner": target.owner, "repo": target.repo, "number": target.number},
+        target.label,
+    )
+    node = (data.get("repository") or {}).get("issueOrPullRequest")
+    if not node:
+        raise IssueNotFoundError(target.label)
+    if node["__typename"] == "Issue":
+        parent = node.get("parent")
+        label = f"{parent['repository']['nameWithOwner']}#{parent['number']}" if parent else ""
+        return target._replace(node_id=node["id"], parent=label)
+    message = (
+        f"{target.label} is a pull request, and this link takes issues only. "
+        "To link a PR to an issue, put a closing keyword in the PR body."
+    )
+    raise UsageError(message)
+
+
+def comment_bodies(payload: object) -> list[str]:
+    """Collect the comment texts from a paginated API reply.
+
+    Returns:
+        Every comment body, in reply order.
+    """
+    if isinstance(payload, dict):
+        return comment_bodies(payload.get("comments"))
+    if not isinstance(payload, list):
+        return []
+    bodies: list[str] = []
+    for item in payload:
+        if isinstance(item, list):
+            bodies.extend(comment_bodies(item))
+        elif isinstance(item, dict) and isinstance(item.get("body"), str):
+            bodies.append(item["body"])
+    return bodies

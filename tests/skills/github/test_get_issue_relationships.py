@@ -89,7 +89,7 @@ class TestGetIssueRelationships:
         with (
             patch("get_issue_relationships.assert_gh_authenticated"),
             patch("get_issue_relationships.resolve_repo_params", return_value=_mock_repo()),
-            patch("get_issue_relationships.gh_graphql", return_value=data),
+            patch("github_core.api.gh_graphql", return_value=data),
         ):
             rc = mod.main(["--issue", "5", "--output-format", "json"])
         assert rc == 0
@@ -115,7 +115,7 @@ class TestGetIssueRelationships:
         with (
             patch("get_issue_relationships.assert_gh_authenticated"),
             patch("get_issue_relationships.resolve_repo_params", return_value=_mock_repo()),
-            patch("get_issue_relationships.gh_graphql", return_value=data),
+            patch("github_core.api.gh_graphql", return_value=data),
         ):
             rc = mod.main(["--issue", "5", "--output-format", "json"])
         assert rc == 0
@@ -128,7 +128,7 @@ class TestGetIssueRelationships:
             patch("get_issue_relationships.assert_gh_authenticated"),
             patch("get_issue_relationships.resolve_repo_params", return_value=_mock_repo()),
             patch(
-                "get_issue_relationships.gh_graphql",
+                "github_core.api.gh_graphql",
                 return_value={"repository": {"issue": None}},
             ),
         ):
@@ -145,7 +145,7 @@ class TestGetIssueRelationships:
             patch("get_issue_relationships.assert_gh_authenticated"),
             patch("get_issue_relationships.resolve_repo_params", return_value=_mock_repo()),
             patch(
-                "get_issue_relationships.gh_graphql",
+                "github_core.api.gh_graphql",
                 side_effect=RuntimeError("Could not resolve to an Issue"),
             ),
         ):
@@ -159,7 +159,7 @@ class TestGetIssueRelationships:
         with (
             patch("get_issue_relationships.assert_gh_authenticated"),
             patch("get_issue_relationships.resolve_repo_params", return_value=_mock_repo()),
-            patch("get_issue_relationships.gh_graphql", side_effect=RuntimeError("boom")),
+            patch("github_core.api.gh_graphql", side_effect=RuntimeError("boom")),
         ):
             rc = mod.main(["--issue", "5", "--output-format", "json"])
         assert rc == 3
@@ -172,7 +172,7 @@ class TestGetIssueRelationships:
         with (
             patch("get_issue_relationships.assert_gh_authenticated"),
             patch("get_issue_relationships.resolve_repo_params", return_value=_mock_repo()),
-            patch("get_issue_relationships.gh_graphql", side_effect=RuntimeError("")),
+            patch("github_core.api.gh_graphql", side_effect=RuntimeError("")),
         ):
             rc = mod.main(["--issue", "5", "--output-format", "json"])
         assert rc == 3
@@ -205,7 +205,7 @@ class TestGetIssueRelationships:
         with (
             patch("get_issue_relationships.assert_gh_authenticated"),
             patch("get_issue_relationships.resolve_repo_params", return_value=_mock_repo()),
-            patch("get_issue_relationships.gh_graphql", return_value=data),
+            patch("github_core.api.gh_graphql", return_value=data),
         ):
             rc = mod.main(["--issue", "5", "--output-format", "human"])
         assert rc == 0

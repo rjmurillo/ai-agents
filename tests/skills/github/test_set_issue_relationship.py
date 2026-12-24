@@ -129,7 +129,7 @@ def _run(mod, argv, stub):
     with (
         patch("set_issue_relationship.assert_gh_authenticated"),
         patch("set_issue_relationship.resolve_repo_params", return_value=_mock_repo()),
-        patch("get_issue_relationships.gh_graphql", side_effect=stub),
+        patch("github_core.api.gh_graphql", side_effect=stub),
         patch("set_issue_relationship.gh_graphql", side_effect=stub),
     ):
         return mod.main(argv)

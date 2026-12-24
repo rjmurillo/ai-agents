@@ -37,13 +37,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
 
 ensure_plugin_paths(__file__, (".claude", "lib"))
-_script_dir = str(Path(__file__).resolve().parent)
-if _script_dir not in sys.path:
-    sys.path.insert(0, _script_dir)
 
-from close_issue import comment_bodies
 from github_core.api import (
     assert_gh_authenticated,
+    comment_bodies,
     resolve_repo_params,
 )
 from github_core.output import (

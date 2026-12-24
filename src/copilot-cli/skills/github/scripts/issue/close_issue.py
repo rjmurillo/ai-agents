@@ -13,7 +13,7 @@ Metadata}).
 Exit codes follow ADR-035:
     0 - Success (issue closed, or already closed)
     1 - Invalid parameters / logic error (for example, --duplicate-of names
-        the issue itself or a pull request)
+        the issue itself, or either number is a pull request)
     2 - Config or usage error (for example, the comment file is missing)
     3 - External error (API failure, or an issue was not found;
         Error.Type is NotFound for a missing issue, ApiError otherwise)
@@ -44,16 +44,19 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
 
 ensure_plugin_paths(__file__, (".claude", "lib"))
-_script_dir = str(Path(__file__).resolve().parent)
-if _script_dir not in sys.path:
-    sys.path.insert(0, _script_dir)
 
-from get_issue_relationships import IssueNotFoundError, query_or_not_found
 from github_core.api import (
+    IssueNotFoundError,
+    Target,
+    UsageError,
     assert_gh_authenticated,
+    comment_bodies,
     gh_graphql,
     is_auth_failure_text,
+    parse_target,
+    query_or_not_found,
     resolve_repo_params,
+    resolve_target,
     sanitize_failure_detail,
 )
 from github_core.output import (
@@ -68,7 +71,6 @@ from github_core.pr_merge_state import (
     read_pr_merge_state,
 )
 from github_core.validation import is_allowed_body_file_path, read_body_file_text
-from set_issue_relationship import Target, UsageError, parse_target, resolve_target
 
 # gh issue close --reason accepts exactly these two values. "not planned" is the
 # spelling gh expects (with a space), so we pass the value through verbatim.
@@ -83,7 +85,7 @@ examples:
 
 exit codes:
   0  success (issue closed, or already closed)
-  1  invalid parameters / logic error (for example, a pull request as --duplicate-of)
+  1  invalid parameters / logic error (for example, --duplicate-of with a pull request)
   2  config or usage error (for example, the comment file is missing)
   3  external error (API failure, or an issue was not found; see Error.Type)
   4  auth error (not authenticated)
@@ -575,25 +577,6 @@ def _post_comment(owner: str, repo: str, issue: int, body: str) -> str:
     if result.returncode == 0:
         return ""
     return f"Failed to post closing comment: {result.stderr.strip() or result.stdout.strip()}"
-
-
-def comment_bodies(payload: object) -> list[str]:
-    """Collect the comment texts from a paginated API reply.
-
-    Returns:
-        Every comment body, in reply order.
-    """
-    if isinstance(payload, dict):
-        return comment_bodies(payload.get("comments"))
-    if not isinstance(payload, list):
-        return []
-    bodies: list[str] = []
-    for item in payload:
-        if isinstance(item, list):
-            bodies.extend(comment_bodies(item))
-        elif isinstance(item, dict) and isinstance(item.get("body"), str):
-            bodies.append(item["body"])
-    return bodies
 
 
 def _comment_exists(owner: str, repo: str, issue: int, body: str, fmt: str) -> bool:
