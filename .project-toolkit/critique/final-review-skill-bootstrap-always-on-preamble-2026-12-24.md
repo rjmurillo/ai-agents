@@ -7,8 +7,9 @@
 | Date | 2026-12-24 |
 | Reviewed SHA | `f52bbac95026a43cab2d327040939647f0f652da` (2026-12-24), full branch diff |
 | Delta checks | `6ce39fbafa` (2026-12-24): CHANGES. `8147bad914` (2026-12-24): APPROVE |
+| Evidence check | `97f1beb6bb` (2026-12-24), second candidate pass: APPROVE |
 | Base | `main` at `06d26c174a` (2026-12-24) |
-| Rounds | 1 full review, then 2 delta checks of the fixes that followed |
+| Rounds | 1 full review, 2 delta checks of the fixes that followed, then 1 check of the second candidate pass |
 | Verdict | APPROVE |
 
 This is not a Sol verdict. The brief was the round 1 brief of the `sol-loop` skill, on the full branch diff.
@@ -45,6 +46,19 @@ The first check, on `6ce39fbafa`, returned CHANGES with one should and two nits:
 
 The second check, on `8147bad914`, returned APPROVE with two test nits (pin the new order line; pin the budget sentence). Both are applied in `e07f4911f5`.
 
+## Evidence Check of the Second Candidate Pass
+
+The fixes after `f52bbac950` changed skill text, so the first candidate pass went stale and a second pass ran on the head tree. The reviewer checked `evals/skill-rewrites/skill-bootstrap/2026-12-24-candidate-2` on `97f1beb6bb` and returned APPROVE with two should and two nits:
+
+| ID | Severity | Claim | Outcome |
+|---|---|---|---|
+| E1 | should | The gate scores deterministic graders only. The PR body must quote the judged figures of the second candidate pass and say the gate cannot see them. | Stated in the PR body. |
+| E2 | should | The baseline ran at `1ccf63a751` (2026-12-24). Both candidate passes ran on trees merged with `06d26c174a` (2026-12-24). Other files under `src/claude` and `scripts/eval` differ between the two, so the evidence does not separate the skill's effect from that base drift. | Stated in the PR body. |
+| E3 | nit | The second baseline is author output, not committed evidence. | Stated in the PR body (see F3). |
+| E4 | nit | Cite this check in the PR body or in this record. | This section. |
+
+The reviewer recomputed these rule facts from the committed aggregates: a case passes at 2 of 3 runs; the mean gated pass rate moved from 0.9444 to 0.9259, a drop of 0.0185 under the floor of 0.0714; two first runs sit inside the limit of three, and both outputs stay committed.
+
 ## Not Checked by the Reviewer
 
-The PR body, the second baseline and the probe aggregates, the traces, the served model, why judged runs failed, the full `pre_pr.py` run, the count ratchets, the generator drift gate, CI, and any candidate pass that ran after `f52bbac950`.
+The PR body, the second baseline and the probe aggregates, the traces, the served model, why judged runs failed, the full `pre_pr.py` run, the count ratchets, the generator drift gate, CI, and any pass that ran after the second candidate pass.
