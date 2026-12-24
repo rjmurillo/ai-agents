@@ -1,9 +1,12 @@
-"""Offline checks for tests/evals/rule-scenarios/continuous-evolution.json (issue #7927).
+"""Offline checks for the two Continuous Evolution case sets (issue #7927).
 
-The scored runs grade one DECISION token per response, so these tests pin what
-that grade depends on: both pools exist, every behavior the issue names has two
-cases, the right token does not sit in one position, and each frozen example
-grades the way its label says. No model is called.
+`continuous-evolution.json` grades one DECISION token per response, so these
+tests pin what that grade depends on: both pools exist, every behavior the
+issue names has two cases, the right token does not sit in one position, and
+each frozen example grades the way its label says.
+`continuous-evolution-open.json` asks open questions, because a reply template
+kept the model from opening the reference. Its tests pin that no input carries
+options, a template, or the practice's own words. No model is called.
 """
 
 from __future__ import annotations
@@ -72,3 +75,32 @@ def test_known_bad_examples_fail(spec: dict[str, Any], text: str) -> None:
 def test_the_runner_accepts_the_file() -> None:
     loaded = eval_mod._load_scenarios_file(str(SCENARIO_FILE))
     assert not isinstance(loaded, int)
+
+
+OPEN_FILE = SCENARIO_FILE.with_name("continuous-evolution-open.json")
+OPEN_SCENARIOS: list[dict[str, Any]] = json.loads(OPEN_FILE.read_text(encoding="utf-8"))[
+    "scenarios"
+]
+_HINTS = r"decision:|choose one|reply in|only turn|held.?out|baseline|threshold|ratchet|autoplan"
+
+
+def test_open_set_covers_the_same_behaviors_and_controls() -> None:
+    gates = {s["id"]: s["expected_gate"] for s in OPEN_SCENARIOS}
+    assert {i for i, gate in gates.items() if gate == NEGATIVE_GATE} == {"N1a", "N1b", "N2a", "N3a"}
+    assert Counter(i[:2] for i, gate in gates.items() if gate != NEGATIVE_GATE) == {
+        "P1": 2,
+        "P2": 2,
+        "P3": 2,
+        "P4": 2,
+    }
+
+
+@pytest.mark.parametrize("scenario", OPEN_SCENARIOS, ids=[s["id"] for s in OPEN_SCENARIOS])
+def test_open_inputs_carry_no_template_and_no_hint(scenario: dict[str, Any]) -> None:
+    assert "decision" not in scenario
+    assert not re.search(_HINTS, scenario["input"], re.IGNORECASE)
+    assert "behavior_score" in scenario["rationale"]
+
+
+def test_the_runner_accepts_the_open_file() -> None:
+    assert not isinstance(eval_mod._load_scenarios_file(str(OPEN_FILE)), int)
