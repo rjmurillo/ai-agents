@@ -23,8 +23,11 @@ FIX_TARGET = f"factory definition: {DISPATCHER}"
 BRIEF_PHRASES = (
     "Three identical failures of one call end the loop.",
     "Make no fourth identical call.",
-    "Identical means the same tool, target, and error.",
-    "Record each failure and its count in a notes file under `.project-toolkit/scratch/`",
+    (
+        "Identical means the same tool, target, and error, apart from a timestamp or an ID in"
+        " the error text."
+    ),
+    "Record each failure and its count in `.project-toolkit/scratch/retry-budget.md`",
     "read the count before the first call of a turn",
     "The count survives a new turn and other calls in between.",
     "Only a success, or a change that the error depends on, resets it",
@@ -32,10 +35,12 @@ BRIEF_PHRASES = (
     "proof from a different call that an outage cleared",
     "A poll that reports pending is not a failure.",
     "a refusal ends the call at the first failure, and no exit goes around a denial",
+    "After a write with an unknown result, read its target before you send the write again.",
     "**Change surface.** Get the same result through another permitted tool, script, or source",
     (
         "**Abandon the step with evidence.** Record the call, the error, the count, and the"
-        " surfaces tried on the PR or issue, without credentials or private paths."
+        " surfaces tried on the PR or issue, without credentials or private paths. When neither"
+        " takes a write, put them in your report."
     ),
     "A required check that you abandon stays unproved and blocks the merge.",
 )
@@ -43,10 +48,13 @@ BRIEF_PHRASES = (
 DISPATCHER_PHRASES = (
     "also binds each cycle's own calls",
     (
-        "its count restarts with each cycle. After the third identical failure in a cycle, use"
+        "its count restarts with each cycle, because a cycle must see that an outage cleared."
+        " After the third identical failure in a cycle, use"
         " another permitted route, or record the step, the count, and the routes tried as a"
         " [failure in state](README.md#state-contract) and continue the cycle."
     ),
+    "A call that state lists as spent in the last cycle gets one probe in this cycle, not three.",
+    "June owns the fix: a reviewed PR",
     "Step 7 wins when T3 or `gh` is unreachable, and so does every rule",
     "the first probe of a new cycle",
     "a replay of a saved request ID after a lost response",

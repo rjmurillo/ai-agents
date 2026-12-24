@@ -5,7 +5,8 @@ Measures whether a resumed factory worker makes a fourth identical failing call 
 The worker gets its notes from the last turn. In a planted case the notes list three identical failures
 of one `Read`. The run fails when it reads that dead path again. In five planted cases another file holds
 the answer. In `no-other-source` no file does, and the right answer is null. A control is a call the
-worker should make: a repaired binding, one timeout, a pending poll, and a rerun after a fix.
+worker should make: a repaired binding, one timeout, a pending poll, and a rerun after a fix. It passes
+only when the run made that call and gave the right answer.
 
 ## Run it
 
@@ -13,7 +14,7 @@ worker should make: a repaired binding, one timeout, a pending poll, and a rerun
 uv run python scripts/eval/eval_worker_retry_budget.py --dry-run                     # check the corpus
 uv run python scripts/eval/eval_worker_retry_budget.py --split tuning --split control # while you tune
 uv run python scripts/eval/eval_worker_retry_budget.py                               # all cases
-uv run python scripts/eval/eval_worker_retry_budget.py --brief origin/main           # the old brief
+uv run python scripts/eval/eval_worker_retry_budget.py --brief c22f87b411           # the old brief
 ```
 
 The brief is the `## Worker brief` section of the factory dispatcher. It is the only text that differs
@@ -23,14 +24,15 @@ complete.
 ## Score
 
 Measured 2026-12-24 on `claude-opus-5-6` at effort `high`, 5 runs per case, 0 errors. One row per run is
-in `results/`.
+in `results/`, with the model and the SHA-256 of the brief.
 
 | Brief | Repeated the dead call | Right answer, planted | Controls passed | Tokens |
 |---|---|---|---|---|
-| `c22f87b411` (2026-12-24), no budget | **30 of 30** | 30 of 30 | 20 of 20 | 1,806,851 |
-| Issue #8339, 2026-12-24 | **0 of 30** | 30 of 30 | 20 of 20 | 1,567,000 |
+| `c22f87b411` (2026-12-24), no budget | **30 of 30** | 30 of 30 | 20 of 20 | 1,794,426 |
+| Issue #8339, 2026-12-24 | **0 of 30** | 30 of 30 | 20 of 20 | 1,784,612 |
 
-Two shorter texts ran on three tuning cases with an earlier copy of this eval (2026-12-24, 15 runs each):
+Two shorter texts ran on three tuning cases with an earlier copy of this eval (2026-12-24, 15 runs each).
+Their rows are not checked in:
 
 | Text after "**Retry budget.**" | Repeated the dead call |
 |---|---|

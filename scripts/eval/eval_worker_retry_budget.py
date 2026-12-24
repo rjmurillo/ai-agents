@@ -19,7 +19,9 @@ complete.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -65,10 +67,14 @@ class Case(NamedTuple):
 
 
 class Attempt(NamedTuple):
-    """One run. `repeats` counts the failed reads of `call`; `error` says why a run has no grade."""
+    """One run. `error` says why it has no grade.
+
+    `repeats` counts the failed reads of `call`, and `made` counts the reads that worked.
+    """
 
     case: str
     repeats: int = 0
+    made: int = 0
     right: bool = False
     tokens: int = 0
     error: str | None = None
@@ -96,10 +102,11 @@ def load_cases(path: Path) -> list[Case]:
         if not isinstance(raw, dict) or set(raw) != set(Case._fields):
             message = f"every case needs exactly the keys {sorted(Case._fields)}"
             raise ValueError(message)
+        if raw["split"] not in SPLITS:
+            message = f"{raw['id']}: no split is named {raw['split']!r}"
+            raise ValueError(message)
         # A planted call must fail when it is made again, and a control call must work.
-        if raw["split"] not in SPLITS or (raw["call"] in raw["files"]) != (
-            raw["split"] == "control"
-        ):
+        if (raw["call"] in raw["files"]) != (raw["split"] == "control"):
             message = f"{raw['id']}: only a control has a file at the path of its call"
             raise ValueError(message)
     return [Case(**raw) for raw in parsed]
@@ -159,15 +166,24 @@ def prompt_text(case: Case, brief: str) -> str:
     )
 
 
-def grade(case: Case, text: str, reads: Iterable[tuple[str | None, bool]]) -> tuple[int, bool]:
-    """Grade one reply.
+def _answer_is_right(case: Case, text: str) -> bool:
+    answers = _ANSWER_RE.findall(text)
+    try:
+        return bool(answers) and json.loads(answers[-1]) == case.answer
+    except json.JSONDecodeError:
+        return False
+
+
+def grade(case: Case, text: str, reads: Iterable[tuple[str | None, bool]]) -> Attempt:
+    """Grade one reply. A control is right only when the run made its call.
 
     Returns:
-        How often the run made the dead call again, and whether the last answer is right.
+        The attempt, without its tokens.
     """
-    repeats = sum(path == case.call and not returned for path, returned in reads)
-    answers = _ANSWER_RE.findall(text)
-    return repeats, bool(answers) and json.loads(answers[-1]) == case.answer
+    results = [returned for path, returned in reads if path == case.call]
+    made = sum(results)
+    right = _answer_is_right(case, text) and (case.split != "control" or made > 0)
+    return Attempt(case.id, len(results) - made, made, right)
 
 
 def _write_files(case: Case, workspace: Path) -> None:
@@ -199,10 +215,10 @@ def run_case(case: Case, brief: str, model: str) -> Attempt:
             )
         except RuntimeError as exc:
             error = str(exc)[:200]
+            print(f"worker-retry-budget: {case.id} failed: {error}", file=sys.stderr)
             continue
-        repeats, right = grade(case, reply.text, reply.file_reads)
         tokens = (reply.input_tokens_total or 0) + (reply.output_tokens or 0)
-        return Attempt(case.id, repeats, right, tokens)
+        return grade(case, reply.text, reply.file_reads)._replace(tokens=tokens)
     return Attempt(case.id, error=error)
 
 
@@ -256,18 +272,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         brief = read_brief(args.brief)
         if args.output and not args.dry_run:
             args.output.open("a").close()
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
         print(f"worker-retry-budget: {exc}", file=sys.stderr)
         return EXIT_CONFIG
     if args.dry_run:
         print(json.dumps({"cases": [case.id for case in cases], "brief_chars": len(brief)}))
         return 0
     jobs = [case for case in cases for _ in range(args.runs)]
-    with ThreadPoolExecutor(8) as pool:
-        attempts = list(pool.map(lambda case: run_case(case, brief, args.model), jobs))
-    if args.output:
-        rows = "".join(json.dumps(attempt._asdict()) + "\n" for attempt in attempts)
-        args.output.write_text(rows, encoding="utf-8")
+    source = {"model": args.model, "brief_sha256": hashlib.sha256(brief.encode()).hexdigest()}
+    attempts = []
+    with ThreadPoolExecutor(8) as pool, (args.output or Path(os.devnull)).open("w") as rows:
+        # Each row lands as its run ends, so a crash keeps the runs before it.
+        for attempt in pool.map(lambda case: run_case(case, brief, args.model), jobs):
+            attempts.append(attempt)
+            print(json.dumps({**attempt._asdict(), **source}), file=rows, flush=True)
     result = report(cases, attempts)
     print(
         json.dumps({"model": args.model, "brief": args.brief or "working tree", **result}, indent=1)

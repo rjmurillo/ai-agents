@@ -12,15 +12,16 @@ not make the call again.
 
 ## First-principles position
 
-A new turn reads as a fresh start, so the agent checks the dead route once more before it changes
-route. A general rule about strategies does not name that one call. A direct ban on the fourth
-identical call does.
+Hypothesis, not tested by itself: a new turn reads as a fresh start, so the agent checks the dead route
+once more before it changes route. A general rule about strategies does not name that one call. A text
+that bans the fourth identical call does. The texts compared below differ in more than that sentence.
 
 ## Evidence
 
 Measured 2026-12-24 with `claude-opus-5-6` at effort `high`, `core.md` and `universal.md` loaded in
 every arm. Only the worker brief text changed. Five runs per case. The notes in the prompt list three
-identical failures. Texts, cases, and rows: `evals/worker-retry-budget/`.
+identical failures. Cases, texts, and the rows of the first two arms: `evals/worker-retry-budget/`. The
+other two arms ran on an earlier copy of the eval, and their rows are not checked in.
 
 | Brief text | Runs that repeated the dead call | Controls passed |
 |---|---|---|
