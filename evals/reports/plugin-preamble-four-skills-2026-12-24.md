@@ -36,7 +36,7 @@ Model: `claude-sonnet-5-5`, 3 runs per scenario. All four acceptance gates retur
 ## Limits
 
 - The scenarios score 100 percent on both sides. They show no regression. They do not show a behavior gain, and that includes A9, A10, O9, D9, and F9, which test always-on rules.
-- The eval ran on the text before the last edits, and was not repeated for them. After it, `autoplan` lost two pairs of backticks, around "continue" and "proceed". Review then changed four short passages: the gstack sentence in `autoplan`, the `Rationale:` line put back in `skill-doctor` (with two shorter sentences to make room), the baseline arguments in `orphan-ref-validator` (now two list items), and the pointer to the References table in `skillforge` (now before Phase 0).
+- Review changed the text of all four skills after a first full eval run, which also passed. The numbers here come from a second full run on the final text, so the work used about twice the tokens listed above. The delivery probe ran before those edits. The preamble text did not change after it.
 - These scenarios cannot show that no instruction was lost. That claim rests on separate reviews that compared the old and new text of each skill.
 - The author of the change wrote the scenarios, after the trim. Each is one turn that picks a label.
 - The probe shows that the text is in context right after the skill loads. It does not measure a later turn, or a session that calls no skill.
