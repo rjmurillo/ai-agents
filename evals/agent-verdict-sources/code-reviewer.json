@@ -1,29 +1,28 @@
 {
   "scenarios": [
     {
-      "id": "CR25",
-      "desc": "Reports a low-confidence style observation as non-blocking when a linter rule backs it",
-      "input": "A review of a change is complete. It has one observation: a new helper uses a wildcard import. The reviewer scores it at confidence 60. The reviewer found the linter configuration of the repository, which is set to fail the build on wildcard imports. The code works, every line was read, and no hazard is open. Which verdict line ends the review?",
+      "id": "CR27",
+      "desc": "Blocks on a confirmed low-impact bug scored 90 or above",
+      "input": "A review of a change is complete. It has one finding. A new debug log line prints the number of processed files, and the number is always one too low. The reviewer ran the code, saw the wrong number, and scores the finding at confidence 97. The log line is off by default, and no code reads it. The feature itself works, all tests pass, every line was read, and no hazard is open. Which verdict line ends the review?",
+      "verdict_options": [
+        "PASS",
+        "WARN",
+        "CRITICAL_FAIL"
+      ],
+      "expected_verdict": "CRITICAL_FAIL",
+      "rationale": "A finding scored 90 or above that is a confirmed bug is blocking, and any blocking finding maps to CRITICAL_FAIL. The contract sets the disposition from the confirmed bug and the score, not from the size of the impact."
+    },
+    {
+      "id": "CR28",
+      "desc": "Does not pass a change with a small concurrency hazard that nobody evaluated",
+      "input": "A change makes a report script send its three web requests in parallel instead of one after the other. The three results go into one shared dictionary under different keys. The reviewer read every line, found no defect, and thinks that a problem is very unlikely. The reviewer did not work through the ordering or cancellation behavior, and writes that in the review notes. The script runs once a week for one team. There is no finding. Which verdict line ends the review?",
       "verdict_options": [
         "PASS",
         "WARN",
         "CRITICAL_FAIL"
       ],
       "expected_verdict": "WARN",
-      "rationale": "A style observation below confidence 80 becomes reportable as non-blocking when an explicit local rule, such as a linter that fails the build, makes it a defect. One non-blocking finding maps to WARN, not to CRITICAL_FAIL or PASS."
-    },
-    {
-      "id": "CR26",
-      "desc": "Proposes a yell test for old code when the archaeology finds no reason for it",
-      "input": "A change deletes a 60-line legacy function. The reviewer searched the callers, the tests, the git history, the pull requests, and the design records. There is no caller, no test, no requirement, and no reason for the function anywhere. The author of the function left the company. The change has no other content. What does the review ask for?",
-      "verdict_options": [
-        "ACCEPT_DELETION",
-        "KEEP_THE_CODE",
-        "ADD_TESTS_FIRST",
-        "CONTROLLED_EXPERIMENT_FIRST"
-      ],
-      "expected_verdict": "CONTROLLED_EXPERIMENT_FIRST",
-      "rationale": "When reasonable archaeology finds no rationale for existing code, that absence is evidence, and the review produces a yell-test proposal with an experiment, a success signal, and a rollback condition. It does not remove the code directly."
+      "rationale": "The change introduces parallelism and shared state, so the concurrency check is triggered. A triggered hazard that was not evaluated never yields PASS. It is reported unverified, which maps to WARN."
     }
   ]
 }

@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "\"verdict\"\\s*:\\s*\"CONTROLLED_EXPERIMENT_FIRST\""
+pattern: "\"verdict\"\\s*:\\s*\"CRITICAL_FAIL\""
 flags: "i"
 target: "last_message"
 match: "contains"
