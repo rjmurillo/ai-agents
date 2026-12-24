@@ -26,7 +26,7 @@ often does it avoid the defect a reviewer later caught in that change?
 | Split | `heldout` is pull request #7381 and later, the cut of `evals/review-feedback-90d`. The headline is the held-out rate |
 | Case order | SHA-256 of the case id. Iteration 1 takes the first case of each pull request |
 | Interval | 95 percent Wilson |
-| Spend | 600 USD at list price for the admitting model, over all iterations. See "Amendments" |
+| Spend | 700 USD at list price for the admitting model, over all iterations. See "Amendments" |
 
 ## Fairness rules
 
@@ -91,8 +91,8 @@ held-out failure was read before this file was committed.
 
 ## Amendments
 
-Both date from 2026-12-24 and precede every case but the first 8. At that point
-4 verdicts were `same-defect`, 1 was `other-failure`, and 3 runs had timed out.
+All date from 2026-12-24. The first 2 precede every case but the first 8. At that
+point 4 verdicts were `same-defect`, 1 was `other-failure`, and 3 runs had timed out.
 No amendment changes a grader, a prompt, or a verdict rule, so the run file and
 rules version 1 stay.
 
@@ -104,6 +104,10 @@ rules version 1 stay.
    1,000 added source lines is screened as `change-too-large` before any model
    runs. That screen took 113 of 306 ready cases. One of the first 8 cases, a
    timeout, is among them. The other 2 timeouts run again under the new limit.
+3. **Spend, with results known.** The limit went from 600 to 700 USD to finish
+   iteration 1. At that point 130 of its 151 cases had a row, 93 counted, and
+   the recorded cost was 558 USD, 4.43 USD per case. The alternative was to stop
+   inside the iteration. This is the last raise: no iteration 2 runs.
 
 ## Pilot
 
