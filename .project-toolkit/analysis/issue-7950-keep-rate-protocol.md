@@ -67,3 +67,36 @@ DROP when any holds:
 - retry: the same call was simply run again.
 
 When the packet leaves you unsure, label DROP.
+
+# Round 2
+
+Written 2026-12-23, after round 1 failed and before any round 2 candidate was labeled.
+
+## Why a second round
+
+Round 1 removed noise by error text. It scored 30 of 35 on the tune set and 13 of 35 on the held set (2026-12-23), so it failed rules 2 and 3. The wrong survivors were mostly the agent's own slips, whose error text looks like a tool gap.
+
+Round 2 changes what the hook counts. It counts a candidate only when the error names an outside blocker: a missing module or program, a held lock, or a denied write. The report still lists every candidate.
+
+## Corpus
+
+Every round 1 label is now tune data. The new sets hold only candidates that nobody labeled in round 1: failed shell calls whose error names a blocker, that are not a test verdict, and that a later call got past. The id of a candidate is a hash. An id divisible by 3 goes to tune, the rest to held.
+
+| Set | Claude Code main | Claude Code subagent | Codex main | Codex subagent | Total (2026-12-23) |
+|---|---|---|---|---|---|
+| Tune 2 | 7 | 4 | 4 | 8 | 23 |
+| Held 2 | 6 | 12 | 6 | 16 | 40 |
+
+Three limits, stated up front:
+
+- In the Claude Code sessions, a shell script run through the `ctx_execute` tool is read as a shell call. The Stop hook does not read those calls. They stand in for shell calls, as the Codex sessions do.
+- The author knows the counts above and has read no packet of either set. In round 1 the author printed one-line excerpts of some failed calls from Claude Code main sessions. A few may be in these sets.
+- This is the second look at the question. A pass here is weaker evidence than a first-round pass.
+
+## Method
+
+The judge, the rubric, the packet shape, and the redaction are those of round 1. Label tune 2, settle the finder on tune data, and commit it. Then label held 2 once and score it once. Only the candidates that the committed hook would count are scored.
+
+## Pass rule
+
+The three rules of round 1, on held 2: at least 20 counted, at least 60 percent of them KEEP, and at least 60 percent of the Claude Code ones KEEP. There is no round 3 on this corpus. If a rule fails, the count does not ship.
