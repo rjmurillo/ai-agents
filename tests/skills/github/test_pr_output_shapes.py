@@ -200,7 +200,8 @@ SHAPE_NODES = {
         "::TestUnknown::test_incomplete_pagination_is_unknown_even_with_green_row_visible"
     ),
     "unresolve_pr_review_thread.py": (
-        "tests/test_unresolve_pr_review_thread.py::TestMain::test_all_threads_none_resolved"
+        "tests/test_unresolve_pr_review_thread.py"
+        "::TestStreams::test_bulk_progress_goes_to_stderr_and_stdout_is_json_only"
     ),
     "unresolve_pr_review_thread.py with --thread-id": (
         "tests/test_unresolve_pr_review_thread.py::TestMain::test_single_thread_success"

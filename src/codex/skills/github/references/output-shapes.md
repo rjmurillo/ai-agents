@@ -12,21 +12,26 @@ write a `jq` filter or read a field. Do not copy a path from a sibling script.
 - **List items** are the keys of one entry in a list of objects. If the row does
   not name a list, print one entry before you read its fields.
 - Other flags, a dry run, or a skipped write can add or drop keys. No single key
-  marks a dry run: it is `dryRun`, `dry_run`, `DryRun`, or `action: "dry-run"`.
+  marks a dry run: it is `dryRun`, `dry_run`, `DryRun`, `action: "dry-run"`, or
+  `outcome: "would_dismiss"` (`dismiss_code_scanning_alert.py`).
 - `pr_evidence_rules.py` and `run_completion_gate.py` print JSON only with
   `--json`. For the other flags, read the script's `--help`.
 
 A wrong path does not fail. `jq` prints `null` or nothing, and an empty result
-can look like "no failures". Make the filter fail when the key is absent:
+can look like "no failures". Make the filter fail when the key is absent or the
+script reports a failure:
 
 ```bash
-jq -e 'if has("threads") then [.threads[].thread_id] else error("no threads key") end'
+jq -e 'if .success and has("threads") then [.threads[].thread_id] else error("failed or no threads key") end'
 ```
 
 The exit code and the JSON are separate facts:
 
 - A gate script can exit nonzero with a normal payload. `get_pr_checks.py` exits
   1 for a failed check and 7 for an incomplete check set, with `Success: true`.
+- A script can exit 0 after a failed fetch. `get_unresolved_review_threads.py`
+  then prints `success: false`, the cause in `api_error`, and a partial or empty
+  `threads`.
 - An error envelope has `Success: false` and the cause in `Error`. Two flat
   scripts also print it when the PR does not exist: `test_pr_merged.py` and
   `test_pr_merge_ready.py`.
