@@ -106,6 +106,17 @@ class TestWorkersShareTheCallersTimeouts:
         expect_equal(state[4], ((_COMMAND, _TIMED_OUT),))
 
     @staticmethod
+    def test_a_worker_holds_the_results_of_the_caller_and_no_other() -> None:
+        other = ("git", "ls-remote")
+        base_refresh._retried[other] = (0, "", "")
+
+        pre_pr_jobs.adopt_base_ref_state(
+            REPO_ROOT, {}, frozenset(), frozenset(), ((_COMMAND, _TIMED_OUT),)
+        )
+
+        expect_equal(base_refresh._retried, {_COMMAND: _TIMED_OUT})
+
+    @staticmethod
     def test_a_caller_with_no_results_hands_over_none() -> None:
         _adopt, state = pre_pr_jobs.base_ref_worker_state(REPO_ROOT)
 

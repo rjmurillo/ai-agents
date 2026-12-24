@@ -51,7 +51,6 @@ from typing import TYPE_CHECKING
 
 # Bare names, as ``pre_pr.py`` imports them: one module object each, so the
 # caches below are the ones the gates read.
-import base_refresh
 import checks_ci_parity
 import checks_common
 import pre_pr_console
@@ -73,10 +72,13 @@ if TYPE_CHECKING:
 
     from pre_pr_sequence import Gate
 
+    from scripts.validation import base_refresh
     from scripts.validation.evidence import GateResult
     from scripts.validation.pre_pr_pool import WorkerState
     from scripts.validation.pre_pr_pool_worker import Registry
     from scripts.validation.pre_pr_state import ValidationState
+else:
+    import base_refresh  # by bare name at run time, as its docstring asks: one module, one class
 
 _BaseRefCache = dict[tuple[str, str, str], str | None]
 _Started = dict[str, Callable[[], "GateResult"]]
@@ -172,16 +174,15 @@ def adopt_base_ref_state(
     fetches_in_turn(repo_root)
     checks_common.adopt_base_ref_state(cache, failures)
     pre_pr_console.reset_noted(printed)
-    base_refresh.adopt_retried(retried)
+    base_refresh.reset_refresh_timeouts(retried)
 
 
 def base_ref_worker_state(repo_root: Path) -> WorkerState:
     """Caller side: resolve and fetch the base ref now; return what each worker adopts.
 
-    The return value is the ``worker_state`` shape ``open_gate_pool`` takes: an
-    importable function and its arguments. The arguments are copies, so a
-    worker never shares a mutable object with the caller. An error from the
-    resolver or the fetch is noted and does not stop the state.
+    The return value is the ``worker_state`` shape ``open_gate_pool`` takes: an importable function
+    and its arguments. The arguments are copies, so a worker never shares a mutable object with the
+    caller. An error from the resolver or the fetch is noted and does not stop the state.
 
     Returns:
         The initializer and its snapshot of the parent process.

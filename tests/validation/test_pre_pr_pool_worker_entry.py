@@ -54,7 +54,7 @@ _ARGS = argparse.Namespace(quick=False)
 # ``Exception`` branch.
 _MAPPED_ERRORS = [
     pytest.param(checks_common.MissingScriptSkip("a.py not present"), id="skip"),
-    pytest.param(BaseRefreshTimeoutError("could not refresh origin/main"), id="timeout"),
+    pytest.param(BaseRefreshTimeoutError("origin/main", " git fetch timed out\n"), id="timeout"),
     pytest.param(checks_ci_parity.BaseRefUnavailable("no base ref"), id="unavailable"),
     pytest.param(RuntimeError("boom"), id="any-exception"),
 ]

@@ -44,9 +44,18 @@ _retried: dict[tuple[str, ...], _Result] = {}
 class BaseRefreshTimeoutError(Exception):
     """The remote did not answer a base refresh within the retry limit.
 
-    It takes the one message only. A gate that raises in a pool worker sends this
-    exception to the caller through a pickle, which rebuilds it from ``args``.
+    Raise it with the base ref and the stderr of the last attempt. Both stay in
+    ``args``: a gate that raises in a pool worker sends this exception to the caller
+    through a pickle, which rebuilds it from ``args``.
     """
+
+    def __str__(self) -> str:
+        base_ref, detail = self.args
+        return (
+            f"could not refresh {base_ref} after {len(REFRESH_TIMEOUTS_SECONDS)} attempts "
+            f"({detail.strip()}). The remote or this host is slow, so this gate gave no "
+            "verdict on the diff. Re-run when the load drops."
+        )
 
 
 def _timed_out(result: _Result) -> bool:
@@ -88,18 +97,18 @@ def run_with_timeout_retry(
         result = run(command, env=env, timeout=retry_limit)
         _retried[key] = result
     if _timed_out(result):
-        message = (
-            f"could not refresh {base_ref} after {len(REFRESH_TIMEOUTS_SECONDS)} attempts "
-            f"({result[2].strip()}). The remote or this host is slow, so this gate gave no "
-            "verdict on the diff. Re-run when the load drops."
-        )
-        raise BaseRefreshTimeoutError(message)
+        raise BaseRefreshTimeoutError(base_ref, result[2])
     return result
 
 
-def reset_refresh_timeouts() -> None:
-    """Forget remembered results so the next run asks the remote again."""
+def reset_refresh_timeouts(adopted: Retried = ()) -> None:
+    """Forget remembered results so the next run asks the remote again.
+
+    A pool worker passes ``adopted``, the :func:`retried_snapshot` of the caller, and
+    remembers those results in place of none.
+    """
     _retried.clear()
+    _retried.update(adopted)
 
 
 def retried_snapshot() -> Retried:
@@ -115,8 +124,3 @@ def retried_snapshot() -> Retried:
         The command and result of each remembered retry, as a tuple that pickles.
     """
     return tuple(_retried.items())
-
-
-def adopt_retried(snapshot: Retried) -> None:
-    """Worker side of :func:`retried_snapshot`: remember what the caller remembered."""
-    _retried.update(snapshot)
