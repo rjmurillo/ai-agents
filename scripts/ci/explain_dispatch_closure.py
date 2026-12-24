@@ -2,9 +2,9 @@
 """Keep one pull request comment that explains a red dispatch closure check.
 
 `Verify dispatch closure against base` goes red on every deliberate change to the
-completion gate's own code, and on a change to the checker itself. Without an
-explanation on the pull request, an author cannot tell that result from a
-regression (issue #7852).
+completion gate's own code. Without an explanation on the pull request, an author
+cannot tell that result from a regression (issue #7852). When the pull request also
+changes the checker, the comment says that the base branch's copy ran.
 
 The report arrives in ``CLOSURE_REPORT``, a job output `_closure_report.py` wrote.
 This script never reads the pull request head. File names in the report come from
@@ -20,7 +20,7 @@ EXIT CODES (ADR-035):
   0 - the comment is current, or none is needed
   2 - configuration: a bad argument, environment value or report
   3 - external: the GitHub API failed
-  4 - auth: the token cannot write the comment
+  4 - auth: the token cannot update the comment (a refused first post exits 3)
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -38,7 +39,7 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
-from scripts.ci._closure_report import POLICY, plain  # noqa: E402
+from scripts.ci._closure_report import MAX_ITEM_CHARS, POLICY, plain  # noqa: E402
 from scripts.github_core.api import (  # noqa: E402
     create_issue_comment,
     get_issue_comments,
@@ -47,6 +48,7 @@ from scripts.github_core.api import (  # noqa: E402
 
 EXIT_OK = 0
 EXIT_CONFIG = 2
+EXIT_EXTERNAL = 3
 CHECK_NAME = "Verify dispatch closure against base"
 MARKER = "<!-- DISPATCH-CLOSURE-EXPLANATION -->"
 BOT_LOGIN = "github-actions[bot]"
@@ -85,8 +87,13 @@ def parse_report(text: str) -> dict[str, Any] | None:
 
 
 def _code(name: str) -> str:
-    """``name`` as a code span that it cannot close."""
-    return "`" + plain(name).replace("`", "\\x60") + "`"
+    """``name`` as a code span that it cannot close, capped after it is escaped.
+
+    `<` is escaped because `post_issue_comment.py` finds its own comment by an HTML
+    marker anywhere in the text, so a file name could make it overwrite this one.
+    """
+    escaped = plain(name).replace("`", "\\x60").replace("<", "\\x3c")
+    return f"`{escaped[:MAX_ITEM_CHARS]}`"
 
 
 def _finding_lines(report: dict[str, Any]) -> list[str]:
@@ -110,15 +117,18 @@ def _next_steps(report: dict[str, Any], policy_url: str) -> list[str]:
         return [
             f"The only finding is the disposition registry, {_code(REGISTRY)}. "
             "The gate reads that file, so every change to it turns this check red. "
-            "A registry change cannot waive itself, and it needs no second disposition. "
-            "Review the entry, then use the required checks to decide on the merge.",
+            "A registry change cannot waive itself, so the readiness gate still lists this check "
+            "as a failure without a disposition. "
+            "Do not open another registry pull request for it, because that one is red too. "
+            "Review the entry, and decide on the merge from the required checks.",
         ]
     steps = [
         "1. Read each file above. If this pull request did not mean to change it, revert it.",
         "2. If the change is deliberate, keep it. "
         "Do not edit the file only to turn this check green.",
-        f"3. Record a disposition: add this pull request to the `{CHECK_NAME}` entry in "
-        f"{_code(REGISTRY)}, with the files above and the reason. The readiness gate reads "
+        f"3. Record a disposition in the `{CHECK_NAME}` entry of {_code(REGISTRY)}. "
+        "Add this pull request's number to `pull_requests`. Add the files above and why they "
+        "change to `reason`. Make sure that `expires` is a future date. The readiness gate reads "
         "the registry from the base branch, so that edit merges first, in its own pull request.",
         "",
         "The agent that works on this pull request decides the disposition. "
@@ -238,7 +248,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.dry_run:
         print(body)
         return EXIT_OK
-    print(f"dispatch-closure: {sync(owner, repo, args.pull_number, report, body)}")
+    try:
+        done = sync(owner, repo, args.pull_number, report, body)
+    except (subprocess.TimeoutExpired, RuntimeError) as exc:
+        print(plain(f"ERROR: the GitHub API call failed: {exc}"), file=sys.stderr)
+        return EXIT_EXTERNAL
+    print(f"dispatch-closure: {done}")
     return EXIT_OK
 
 

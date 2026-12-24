@@ -30,7 +30,7 @@ STALE_REMEDY = (
 FINDING_REMEDY = (
     "dispatch-closure: a deliberate change to these files is reported here by design. "
     "Do not revert it only to turn this check green. "
-    f"Record a disposition, as {POLICY} describes"
+    f"{POLICY} says what to do next"
 )
 CHECKER_REMEDY = (
     "dispatch-closure: this pull request changes the checker itself. "
@@ -59,10 +59,13 @@ def plain(line: str) -> str:
 
     A head file name reaches this output through a literal dynamic load. A line
     feed followed by `::error::` or `::stop-commands::` would start a workflow
-    command at the beginning of a log line, so a name is never printed raw.
+    command at the beginning of a log line, so a name is never printed raw. The
+    runner also reads the older `##[command]` form anywhere in a line: a file named
+    `##[add-mask]clean` would mask that word and make the runner drop the report.
     """
     ascii_line = line.encode("ascii", "backslashreplace").decode("ascii")
-    return re.sub(r"[\x00-\x1f\x7f]", lambda m: f"\\x{ord(m.group()):02x}", ascii_line)
+    escaped = re.sub(r"[\x00-\x1f\x7f]", lambda m: f"\\x{ord(m.group()):02x}", ascii_line)
+    return escaped.replace("##[", "#\\x23[")
 
 
 def print_text(data: dict[str, Any], clean: bool) -> None:

@@ -7,6 +7,7 @@ each of 73 pull requests, 2026-10-24 to 2026-12-23, read from the job logs.
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -70,7 +71,7 @@ class TestRedRunReplay:
 
         assert all(f"- `{item}`" in body for item in blocking)
         registry_only = blocking == [explain.REGISTRY]
-        assert ("needs no second disposition" in body) is registry_only
+        assert ("Do not open another registry pull request" in body) is registry_only
         assert ("Record a disposition" in body) is not registry_only
         assert ("also changes the checker" in body) is bool(checker)
 
@@ -89,6 +90,19 @@ class TestRender:
         assert line.startswith("- `a")
         assert line.count("`") == 2
         assert line.endswith("`")
+
+    def test_a_file_name_cannot_carry_another_workflows_comment_marker(self) -> None:
+        assert "<!-- PR-VALIDATION -->" not in _body(symlinks=["<!-- PR-VALIDATION -->"])
+
+    def test_the_longest_hostile_comment_fits_the_github_limit(self) -> None:
+        body = _body(**{key: ["`<" * 2000] * 100 for key in (*BLOCKING, "checker_changed")})
+
+        assert len(body) < 65_536
+
+    def test_the_disposition_step_names_every_field_the_gate_reads(self) -> None:
+        body = _body(changed=["a.py"])
+
+        assert all(f"`{field}`" in body for field in ("pull_requests", "reason", "expires"))
 
     def test_a_long_list_says_how_many_items_are_hidden(self) -> None:
         body = _body(changed=[f"f{i}.py" for i in range(closure_report.MAX_ITEMS + 5)])
@@ -132,6 +146,17 @@ class TestPayload:
         lines = target.read_text(encoding="utf-8").splitlines()
         assert len(lines) == 1
         assert explain.parse_report(lines[0].removeprefix("report=")) is not None
+
+    @pytest.mark.parametrize("name", ["##[add-mask]clean", "###[error]x"])
+    def test_a_file_name_cannot_run_an_older_form_workflow_command(
+        self, name: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        data = _data(symlinks=[name])
+
+        closure_report.print_text(data, False)
+
+        assert "##[" not in capsys.readouterr().out
+        assert "##[" not in json.dumps(closure_report.payload(data, False))
 
     @pytest.mark.parametrize("value", [None, "missing/dir/out"])
     def test_an_unwritable_output_prints_a_note_and_does_not_raise(
@@ -269,6 +294,24 @@ class TestMain:
         assert _main(monkeypatch, report) == explain.EXIT_CONFIG
         assert "ERROR:" in capsys.readouterr().err
         assert api.created == []
+
+    @pytest.mark.parametrize(
+        "error", [subprocess.TimeoutExpired("gh", 30), RuntimeError("not valid JSON")]
+    )
+    def test_a_failed_api_call_is_an_external_error(
+        self,
+        error: Exception,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        def fail(*_: object) -> None:
+            raise error
+
+        FakeComments(monkeypatch)
+        monkeypatch.setattr(explain, "create_issue_comment", fail)
+
+        assert _main(monkeypatch, RED) == explain.EXIT_EXTERNAL
+        assert "ERROR:" in capsys.readouterr().err
 
     def test_a_bad_repository_or_sha_is_a_config_error(
         self, monkeypatch: pytest.MonkeyPatch
