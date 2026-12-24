@@ -52,6 +52,10 @@ use evidence and the options moved, unchanged in substance, to
 `.project-toolkit/analysis/testmon-seed-review-2026-12-24.md`. The ADR keeps the
 decision, the override, the reasons and the consequences. No decision changed.
 
+A later spec review found that the Consequences named one job outside `test-result`
+that can fail alone. The ADR now names all three and says it narrows the second
+criterion of issue #7833 to the seed. No decision changed.
+
 ## Strategic checks
 
 - Chesterton's Fence: PASS. The seed served the pre-push pytest step, which was removed on 2026-11-26.

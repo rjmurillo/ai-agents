@@ -972,9 +972,9 @@ Rejected, with reasons in the analysis file: fix each failing test,
 
 ### Consequences
 
-- A seed failure can no longer turn a `Python Tests` run red. Issue #7833 asks
-  that a green `Run Python Tests` always give a green workflow. `Test duration
-  trend` still breaks that (run 51476636820, 2026-12-24) and stays by policy.
+- The seed can no longer turn a run red when `Run Python Tests` is green, which narrows #7833's
+  criterion. `Test duration trend` (run 51476636820, 2026-12-24), `Python Security Checks` (run
+  51166131657, 2026-12-22) and the Windows path tests still can: each reports a real defect.
 - A cold checkout loses download-and-select. The first build runs every test. A
   managed container clamps it to 150 s, too short (whole-suite runs: 462 s, 575 s).
 - A test that fails only under tracing now shows up only in a local build.

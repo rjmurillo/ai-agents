@@ -27,6 +27,7 @@ Tree: branch `fix/testmon-seed-review` at `280fdb9a84` (2026-12-24, base
 | 15 | The 2026-12-15 selection use was a measurement, and its unscoped run stopped at the budget | quote | the file in row 7, key `unscoped_full_command_run` | VERIFIED: exit 3, 187.7 s, "regression test never reached" |
 | 16 | Cold, build and warm runs behave as Decision 3 says | behavior | `run_pytest` with real pytest and testmon 2.4.1 over one 22-test file, 2026-12-24 | VERIFIED: cold run collects and creates no database; build runs 22 tests; next run selects 0 of 22; both variables set exits 2. A whole-suite build: NOT RUN |
 | 17 | A container clamps the build to 150 s | behavior | `_container_clamped` and `run_pytest` bodies | VERIFIED by reading; no container run |
+| 18 | Run 51166131657 went red on `Python Security Checks`, not on the seed | behavior | `gh run view 51166131657 --json jobs`, failed jobs | VERIFIED 2026-12-24: failures are `Python Security Checks` and the `Main failure alert` it triggers |
 
 ## Refuting seat
 
