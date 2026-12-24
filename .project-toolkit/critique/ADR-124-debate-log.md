@@ -2,11 +2,11 @@
 
 ## Summary
 
-- **Rounds**: 1 of 10. Round 2 has not run.
+- **Rounds**: 3 of 10.
 - **Prior debate log**: None. Round 1 ran on the draft numbered ADR-123.
-- **Outcome**: Blocked in round 1. The owner narrowed scope afterward.
-- **Final Status**: proposed.
-- **Date**: 2026-11-20.
+- **Outcome**: Consensus in round 3 to reject. Rounds 1 and 2 blocked.
+- **Final Status**: rejected.
+- **Date**: 2026-12-24.
 - **Claims ledger**: [ADR-124-claims-ledger.md](ADR-124-claims-ledger.md).
 
 ## Renumbering
@@ -96,7 +96,46 @@ The author revised the draft to the residual scope on 2026-11-20.
 Open for round 2: bundle owner, hosting, refresh cadence, and rollback.
 Open for round 2: the Python stub reader versus mypy.
 
-## Next Step
+## Round 2 Votes
 
-Round 2 must review the revised draft with the full panel.
-The change touches a rule that `/build` and `/test` gates read.
+Round 2 ran on 2026-12-19 against the draft at `d4510de0169eb496f40f359bca6a7f136324e303`.
+All six seats voted Block. The record is the
+[disposition comment on #7501](https://github.com/rjmurillo/ai-agents/issues/7501).
+Three gaps carried forward: provisioning for a clean plugin install, the verdict for
+incomplete proof, and which exemptions the proof could retire.
+
+## Round 3
+
+Round 3 ran on 2026-12-24. It reviewed the rejection and the trial in `evals/adr-124-dotnet-proof/`.
+
+| Seat | Vote | P0 | P1 |
+| --- | --- | ---: | ---: |
+| Architect | Disagree-and-Commit | 0 | 3 |
+| Critic | Disagree-and-Commit | 0 | 6 |
+| Independent thinker | Disagree-and-Commit | 0 | 4 |
+| Security | Disagree-and-Commit | 0 | 2 |
+| Analyst | Disagree-and-Commit | 0 | 2 |
+| High-level advisor | Disagree-and-Commit | 0 | 7 |
+
+Consensus: all six seats agreed to reject. Each asked for its P1 fixes first.
+
+| P1 finding | Resolution |
+| --- | --- |
+| Issue #8244 does not itself delegate the choice. | Status names the task brief, the recorder, and the owner who did not vote. |
+| Python and TypeScript were never tested. | Decision item 2 says "not adopt" and gives the reason. |
+| The table hid the option being kept. | A column shows the scanner as shipped. |
+| Unjudged names were stated for one set only. | Both counts appear. |
+| "No invented name" was too broad. | The record cites `LogInfo` and `DoesNotThrow` and says the bundle would have missed both. |
+| A timeout could switch the proof off (CWE-636). | Incomplete proof with a valid bundle exits 1. |
+| The stated gap covered marked documents only. | Consequences also name the shortcuts. |
+| The declared rule stops at "Do not ship a release bundle". | Evidence quotes it and calls the rejection a further step. |
+| Two alternatives were missing. | The table adds an advisory report and staying Proposed. |
+| The old draft read as live text. | A permalink replaces it. |
+| A frozen trial cannot find a new invention. | Decision item 5 says so. A refreshed corpus is a reopening fact. |
+
+Security also asked for harness fixes. The scan folder now refuses outside paths (CWE-22),
+blob IDs use a full match, and the report records tool digests.
+
+Dissent: the independent thinker marked Path Dependence as Fail until the scope and reopening
+facts changed. Both changed as asked. The seats did not vote again on the final text.
+Every other seat passed all four strategic checks.

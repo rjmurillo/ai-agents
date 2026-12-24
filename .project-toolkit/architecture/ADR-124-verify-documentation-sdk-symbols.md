@@ -1,7 +1,7 @@
 ---
 id: ADR-124
-status: proposed
-date: 2026-11-20
+status: rejected
+date: 2026-12-24
 decision-makers:
   - rjmurillo
 supersedes: []
@@ -10,14 +10,16 @@ explainer: null
 implemented: false
 ---
 
-# ADR-124: Verify Documentation SDK Symbols
+# ADR-124: Verify Documentation SDK Symbols (rejected)
 
 ## Status
 
-Proposed. Round 1 blocked, and the owner then narrowed the scope.
-Panel round 2 and owner acceptance are required before implementation.
+Rejected. A C# trial on 2026-12-24 showed that the .NET proof works and found no invented name for it to catch.
+Issue [#8244](https://github.com/rjmurillo/ai-agents/issues/8244) asked for a disposition after an evidence review.
+An agent recorded this one under a task brief that routed open choices to it.
+`rjmurillo` is the accountable owner, did not vote, and can reopen the record.
+Issue [#7501](https://github.com/rjmurillo/ai-agents/issues/7501) holds the original request.
 The debate appears in `.project-toolkit/critique/ADR-124-debate-log.md`.
-Issue [#7501](https://github.com/rjmurillo/ai-agents/issues/7501) tracks the residual work.
 
 ## Context
 
@@ -30,6 +32,7 @@ Round 1 of the panel blocked the first draft with six votes.
 The owner then chose to repair documents first (D24).
 The owner kept the legacy local and stdlib shortcuts (D25).
 Phase 3 blocks only the `/build` and `/test` exit gates; pre-PR stays advisory (D26).
+`/review` also runs Phase 3 and fails on exit 10.
 The branch fixed reproduced false passes in the current scanner (D27).
 D28 narrowly amended D25 to allow occurrence binding and positive member checks.
 D29 shipped those changes with this residual tracked.
@@ -53,114 +56,90 @@ These passed without a finding:
 
 ## Decision
 
-Prove framework symbols from pinned declarations bound to each occurrence.
-Limit this to the .NET BCL, the Python standard library, and TypeScript and Node libraries.
-Keep package SDKs as findings unless the document's own lock file pins them.
+Ship no declaration bundle, adapter, or new gate rule.
 
-### Scope
+1. Reject the .NET bundle. The trial tested it.
+2. Do not adopt the Python and TypeScript bundles. Nobody tested them, so they lack evidence either way.
+3. Phase 3 keeps its current behavior in `/build`, `/test`, and `/review`. Pre-PR stays advisory.
+4. The `external-sdk` markers stay. D-SDK1 planned to remove them when this proof landed. That exit no longer exists.
+5. The trial stays in `evals/adr-124-dotnet-proof/`. It gates nothing. It reads frozen documents, so a new
+   invented name needs a refreshed corpus before a rerun can find it.
 
-1. Apply declaration proof to occurrences that a legacy shortcut accepts today.
-   This covers C-family receivers with a known framework root.
-   It covers Python stdlib imports and stdlib alias attribute chains.
-2. Prove C# namespace imports such as `using System.Buffers;` from the reference graph.
-3. Keep the D25 shortcuts for local types and repository code.
-   A follow-up ADR owns their removal.
-4. Leave package SDKs such as EF Core, Azure, Stripe, and Prisma out of the bundle.
-   Their names stay findings unless a document's own lock file pins the package.
+### Evidence
 
-### Proof inputs
+Commit `777e89842b` (2026-12-24) set the targets and the decision rule before the adapter was committed.
+The trial ran on 65 C# fences in 27 canonical documents at `9ab622853b` (2026-12-24).
 
-1. Resolve one bundle at `~/.project-toolkit/doc-accuracy/<manifest-digest>`.
-   The scanner release pins the expected manifest SHA-256.
-   Never read a pin, bundle, or manifest from the checkout under review.
-   Never search PATH, the target tree, or package caches for proof tools.
-   The scanner neither downloads nor changes the bundle.
-2. Start with the probed versions.
-   Use .NET 10.0.15 reference assemblies with a Roslyn adapter from SDK 10.0.404.
-   Use TypeScript 5.9.3 on Node 26.13.1 for declaration queries.
-   Use the Python 3.14 typeshed stubs from the locked mypy 2.4.1 distribution.
-3. Verify each manifest field and artifact hash before running a tool or reading a declaration.
-   Input manifests list tool, package, and file identities only.
-   They hold no approved symbols, findings, fence hashes, or prior verdicts.
+| Measure | Scanner as shipped | Scanner, markers off | .NET proof | Target |
+| --- | ---: | ---: | ---: | --- |
+| Invented names caught, held-out | 0 of 18 | 12 of 18 | 18 of 18 | at least 90% |
+| Valid names preserved, held-out | 18 of 18 | 5 of 18 | 18 of 18 | at least 97% |
+| Drift and package cases reported, held-out | 0 of 7 | 7 of 7 | 7 of 7 | all |
+| Findings left, canonical documents | 0 | 382 | 76 | at most 191 |
+| Wall time | not measured | 9.3 s | 0.81 s | at most 10 s |
+| Peak RSS | not measured | 297,488 KiB | 116,364 KiB | at most 331,036 KiB |
+| Invented names the proof found in real documents | not measured | not measured | 0 | at least 1 |
 
-### Verification
+The scanner time includes 8.7 seconds that index the repository. The proof time leaves out the adapter build.
 
-1. Bind each in-scope occurrence to its own declaration.
-   A valid occurrence never covers another occurrence with the same spelling.
-   Lexical shadowing decides which declaration can bind.
-2. Prove a member access through its immediate receiver and declared type.
-   Reject missing members, ambiguous bindings, unknown receivers, `any`, and `dynamic`.
-3. Run at most one adapter process per language per scan.
-   Bound each adapter by time, memory, and output size.
-   The scan installs, restores, builds, and executes nothing.
+The last row failed. It covers the current corpus and the 65 fences from before the D24 repairs, at
+`d41431afe6` (2026-11-25). Every leftover name was a package SDK or a name the example made up.
+The trial agent wrote those labels, with no second reviewer.
+Names behind a receiver that did not bind stay unjudged: 122 of 1,618 current and 111 of 570 older.
+Zero hits in 65 fences still allows an error in up to about 4.6% of fences.
 
-### Gate behavior
+The panel found two invented names among the unjudged older ones: `LogInfo` on a Microsoft.Extensions logger
+and `Assert.DoesNotThrow` in xUnit. The D24 repairs removed both. Both belong to package SDKs, which the draft
+kept out of the bundle, so the bundle would have caught neither.
 
-1. With a valid bundle, in-scope occurrences need declaration proof.
-   An unproven occurrence is a high finding.
-2. Without a valid bundle, the scanner keeps the shortcut behavior.
-   It reports `proof_unavailable` with the count of occurrences that lacked proof.
-3. The `/build` and `/test` exit gates require a valid bundle.
-   A missing or invalid bundle there returns exit 1, not a pass.
-   This keeps their verdict independent of the host.
-4. Pre-PR keeps its advisory prose check. This ADR adds no pre-PR blocker.
-5. Exit 10 still means a finding met the threshold.
-   Exit 1 still means Phase 3 could not reach a conclusive result.
+The declared rule for this result says "Do not ship a release bundle." Rejecting the ADR goes one step further.
+The agent and the panel took that step because no scheduled event would change the evidence.
 
-## Prior Art Investigation
+Proof would clear 10 of the 22 marked C# documents. The other 12 would keep a marker for package names,
+example names, or another language. At `9ab622853b` (2026-12-24) this repository tracked no C# source,
+so a C# marker hid no drift in repository C# types.
 
-The original scan verifies repository symbols and named parameters.
-Commit `f915118ec` added scope and literal handling to reduce false findings.
-It kept root-type inference as a fast way to recognize non-repository code.
-Commit `3c2a56c1b` added the documented exemption for vendored SDK docs.
+### What would reopen it
 
-The current scanner trusts some framework roots without checking members.
-The Python scan blanks attribute chains rooted at stdlib aliases.
-It also accepts names from recognized stdlib modules without checking exports.
-Round 1 measured 223 added raw findings if they were removed.
-D25 kept them.
-This ADR leaves them in place and adds proof on top of them.
+A new ADR can propose this again with one of these facts:
+
+- An invented standard-library name reached a published document, or a trial on a refreshed corpus found one.
+- A plugin user reports false `unresolved_symbol` findings on framework names in their own documents.
+- A proposal covers package SDKs, where the only two real inventions appeared.
+
+It must also settle what Round 2 found missing:
+
+| Question | Required answer |
+| --- | --- |
+| Trust root | The scanner release carries the bundle digest. A pin, bundle, or scanner from the checkout under review never counts. |
+| Provisioning | An explicit command in the installed plugin fetches the bundle by digest. A scan never downloads. |
+| Hosts | Each supported operating system passes the trial before the bundle ships there. This trial ran on Linux only. |
+| Rollout and rollback | It starts as a report beside the scanner. Removing the pin restores the scanner's verdict. |
+| Missing bundle | The scan reports `proof_unavailable`, and `/build`, `/test`, and `/review` use the scanner's verdict. |
+| Incomplete proof | With a valid bundle, a timeout, crash, or partial output is inconclusive and exits 1 in all three. A pull request must not be able to switch the proof off. |
+| Languages | Python and TypeScript each need their own pinned provider and their own trial. |
 
 ## Rationale
 
+The [full draft](https://github.com/rjmurillo/ai-agents/blob/d4510de0169eb496f40f359bca6a7f136324e303/.project-toolkit/architecture/ADR-124-verify-documentation-sdk-symbols.md)
+stays readable at `d4510de016` (2026-12-19). None of it is in force.
+
 | Alternative | Benefit | Cost | Decision |
 | --- | --- | --- | --- |
-| Repair documents alone | Keeps the current toolchain. | Real framework calls still fail against the repo index. | Done first under D24. Not enough alone. |
-| Remove the shortcuts now | Ends unproven passes at once. | Round 1 measured 223 added raw findings with no proof source. | Rejected under D25. |
-| Index framework member names | Gives fast lookups. | Cannot prove the member on the actual receiver. | Rejected. |
-| Search installed SDKs at runtime | Needs less setup. | The same tree can pass on one host and fail on another. | Rejected. |
-| Include package SDKs in the bundle | Clears more findings. | Grows the bundle and its refresh duty without a pin source. | Rejected. Lock files can pin them. |
-| Pinned framework declarations | Uses the framework as the authority. | Setup must provision and refresh a pinned bundle. | Selected. |
+| Keep the scanner and its markers | Needs no new release artifact. | Marked documents stay exempt for their whole file. | Selected. |
+| Ship the pinned bundle as drafted | Makes the framework the authority. | Every platform needs a bundle to publish, refresh, and roll back. | Rejected. No measured payoff. |
+| Ship a .NET-only advisory report | Smaller first step. | It needs the same bundle and trust root. | Rejected. It would have reported 0 invented names. |
+| Stay Proposed with a review date | Keeps the option open. | Nothing scheduled would change the evidence. | Rejected. The reopening facts do this job. |
+| Index framework member names | Gives fast lookups. | Cannot prove the member on the actual receiver. | Rejected in the draft. |
+| Search installed SDKs at run time | Needs less setup. | The same tree can pass on one host and fail on another. | Rejected in the draft. |
 
 ## Consequences
 
-- Real framework references can clear without a hand-kept allowlist.
-- The probe's invented framework names become findings where a bundle exists.
-- Hosts without a bundle keep today's behavior and see the unproven count.
-- `/build` and `/test` fail closed when the bundle is missing.
-- Release maintenance must publish and verify bundles for each supported platform.
-- Package SDK findings remain until documents pin those packages.
-
-## Impact on Dependent Components
-
-| Component | Change after acceptance |
-| --- | --- |
-| Six scanner copies | Regenerate the same logic and pins from the canonical Claude source. |
-| Hermes delivery pack | Keep proof inputs outside installed packs and within the 399-file budget. |
-| Repository setup | Provision the locked bundle before `/build` and `/test` run Phase 3. |
-| `/build` Gate 3 and `/test` Gate 5 | Require a valid bundle and surface blocking results. |
-| Pre-PR | No change. The prose check stays advisory. |
-
-## Implementation and Acceptance
-
-1. Add .NET BCL, Python stdlib, and TypeScript and Node proof.
-2. Turn each probe case above into a failing test before the change.
-3. Keep passing tests for real names such as `datetime.UTC` and `StringBuilder.Append`.
-4. Test runs with a valid bundle, no bundle, and a mismatched digest.
-5. Compare results across all six shipped copies.
-6. Replay the full corpus and group remaining findings by cause.
-7. Measure Phase 3 wall time and peak RSS beside the `6a8c7e8c8` replay.
-   That replay took 12 minutes 56 seconds and 328,940 KiB peak RSS.
+- No bundle to build, host, refresh, or roll back.
+- An invented framework name still passes in a marked document. It also passes in any document through a
+  shortcut listed in Context.
+- The 22 marked C# documents stay exempt for their whole file, and future drift in them stays hidden.
+- Python and TypeScript findings keep their current behavior.
 
 ## Related Decisions
 
