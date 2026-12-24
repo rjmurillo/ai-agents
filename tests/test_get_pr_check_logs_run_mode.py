@@ -229,6 +229,17 @@ def test_one_job_of_a_run_can_be_selected(capsys, flags: list[str], names: list[
     expect_equal((rc, _names(out)), (0, names))
 
 
+def test_cancelled_job_with_no_log_exits_3_and_keeps_its_job_id(capsys) -> None:
+    """The triage_red_check.py guidance reads JobId from this output (issue #7851)."""
+    rc, out = _main(
+        capsys,
+        ["--run-id", "111", "--check-name", "x"],
+        _FakeActions([_job(4, "x", "cancelled")]),
+        _FakeGh(),
+    )
+    expect_equal((rc, [log["JobId"] for log in out["Data"]["CheckLogs"]]), (3, ["4"]))
+
+
 def test_failed_job_on_the_second_page_is_found(capsys) -> None:
     jobs = [_job(n, f"j{n}", "success") for n in range(1, 101)] + [_job(500, "late", "failure")]
     rc, out = _main(capsys, ["--run-id", "111"], _FakeActions(jobs))
