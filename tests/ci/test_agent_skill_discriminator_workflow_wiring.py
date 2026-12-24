@@ -209,6 +209,9 @@ class TestRenderedAgentIsScored:
             "Both the diff branch and the ls-files branch must list src/claude/agents."
         )
 
+    def test_a_rendered_agent_change_starts_the_run(self) -> None:
+        assert "src/claude/agents/**.md" in _agent_filter_patterns()
+
     def test_a_rendered_agent_is_scored_under_its_baseline_path(self) -> None:
         rendered = "src/claude/agents/architect.md"
         link = ".claude/agents/architect.md"
