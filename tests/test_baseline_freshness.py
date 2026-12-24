@@ -167,7 +167,7 @@ def _run_readiness(capsys, evaluate, reasons=(), *, ruleset_failed=False) -> tup
 
     def threads(_pr, _ignore, out, *_args):
         out.extend(reasons)
-        return 0, 0, True
+        return 0, 0, True, []
 
     with (
         patch.object(_ready, "assert_gh_authenticated"),
