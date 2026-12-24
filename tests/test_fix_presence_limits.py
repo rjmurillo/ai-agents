@@ -223,6 +223,25 @@ def test_a_name_reaches_git_unchanged(
     expect("filler" not in outputs[-1], "the big file was read")
 
 
+# Pull requests with many files spent the whole time budget on repeated work.
+def test_other_files_do_not_repeat_the_work_on_the_fix(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fix = repo.commit({_PATH: _FIXED})
+    repo.commit({_PATH: None})
+    seen: list[str] = []
+    lines = fix_presence._lines
+    monkeypatch.setattr(fix_presence, "_lines", lambda text: [seen.append(text), lines(text)][1])
+    counts = []
+    for number in (1, 9):
+        others = {f"n{number}-{index}.txt": f"note {index}\n" for index in range(number)}
+        repo.commit(others)
+        seen.clear()
+        _expect(repo, fix, ("absent", "thread-path-deleted"))
+        counts.append(seen.count(_FIXED))
+    expect_equal(counts[0], counts[1])
+
+
 @pytest.mark.skipif(
     git_version(Path.cwd()) < (2, 45), reason="git before 2.45 ignores GIT_NO_LAZY_FETCH"
 )

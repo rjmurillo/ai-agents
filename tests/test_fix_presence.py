@@ -103,20 +103,19 @@ def test_path_of_a_removal_only_fix_deleted(repo: Repo) -> None:
 
 
 # The line of the fix is unchanged in the renamed file, but the line below it is not.
-@pytest.mark.parametrize(
-    ("before", "fixed", "head"),
-    [
-        ("guard()\npass\nx\n", "guard()\nguard()\npass\nx\n", "guard()\nguard()\nrun()\nx\n"),
-        ("timeout: 10\nretries: 3\n", "timeout: 30\nretries: 3\n", "timeout: 30\ndebug: no\n"),
-    ],
-)
-def test_a_small_fix_renamed_with_an_edit_next_to_it(
-    repo: Repo, before: str, fixed: str, head: str
-) -> None:
-    repo.commit({"x": before})
-    fix = repo.commit({"x": fixed})
-    repo.commit({"x": None, "y": head})
+def test_a_small_fix_renamed_with_an_edit_next_to_it(repo: Repo) -> None:
+    repo.commit({"x": "timeout: 10\nretries: 3\n"})
+    fix = repo.commit({"x": "timeout: 30\nretries: 3\n"})
+    repo.commit({"x": None, "y": "timeout: 30\ndebug: no\n"})
     _expect(repo, fix, ("present", "moved-to-another-file"), "x")
+
+
+def test_a_common_line_in_another_file_does_not_hide_a_revert(repo: Repo) -> None:
+    before = "def load():\n    work()\n\ndef other():\n    work()\n"
+    repo.commit({"a.py": before})
+    fix = repo.commit({"a.py": before.replace("work()\n\n", "work()\n    return None\n\n")})
+    repo.commit({"a.py": "import os\n" + before, "b.py": "if x:\n    return None\n"})
+    _expect(repo, fix, ("absent", "change-not-at-head"), "a.py")
 
 
 def test_a_removal_too_small_to_compare(repo: Repo) -> None:
@@ -126,7 +125,8 @@ def test_a_removal_too_small_to_compare(repo: Repo) -> None:
     _expect(repo, fix, ("unknown", "no-new-text-to-compare"), "x.txt")
 
 
-# "level = 2" at the end of a file brings one new triple, and a move needs two.
+# "level = 2" at the end of a file brings one new triple. The share needs two, so only a
+# file that holds the whole line counts.
 @pytest.mark.parametrize(
     ("line", "expected"),
     [

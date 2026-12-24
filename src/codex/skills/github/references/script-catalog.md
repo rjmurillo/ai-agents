@@ -240,8 +240,8 @@ completion gate does not show it.
   the status `invalid` or `unreachable`.
 - Read the thread again before you act on `change-absent`. A fix that was reworded
   from the first word to the last looks the same as a revert. So does a fix that moved
-  into a file over 1 MiB, and a fix of a few words when its file was renamed and a
-  line of the fix changed.
+  into a file over 1 MiB, and a fix of a few words that moved to another file next to
+  other text. If its old file is gone and its lines did not change, it is found.
 - An empty list does not prove that every fix stands. Other new text can match a
   reverted fix by chance. For a match in another file, the checker's `fix_detail` shows
   `moved-to-another-file`. A match in the thread's own file shows nothing, and
