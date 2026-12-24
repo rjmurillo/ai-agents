@@ -298,6 +298,9 @@ If the diff is empty, use the case that matches:
   git switch -
   ```
 
+  If you started on a detached `HEAD`, the last command is
+  `git switch --detach -`.
+
 **The pre-push gate asks for a review marker.** Follow
 [the review marker guide](../../.claude/skills/review/resources/marker-and-no-task.md).
 

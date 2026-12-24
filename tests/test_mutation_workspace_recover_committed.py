@@ -224,6 +224,18 @@ def test_recover_clears_a_removed_target_from_the_commit_before_the_removal(
     _expect_cleared(repo, run)
 
 
+def test_recover_refuses_an_untracked_file_at_a_removed_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, target = _create_repository(tmp_path / "repo")
+    run = _stale_run(repo, target)
+    target.unlink()
+    _commit(repo)
+    target.write_text("VALUE = 3\n", encoding="utf-8")
+
+    _expect_refused(repo, run, capsys, "target.py [MODIFIED]")
+
+
 @pytest.mark.skipif(os.name == "nt", reason="Windows forbids a colon in a file name")
 @pytest.mark.parametrize(("name", "lookalike"), [("t[1].py", "t1.py"), (":/t.py", "t.py")])
 def test_recover_reads_a_target_name_as_a_literal_path(
