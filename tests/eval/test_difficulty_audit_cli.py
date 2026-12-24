@@ -235,7 +235,7 @@ def test_report_refuses_runs_of_two_models(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("reason", "shown"), [("cost ceiling", "cost ceiling"), ("@org\n[x](y)", "?org??x??y?")]
+    ("reason", "shown"), [("cost ceiling", "cost ceiling"), ("@org\n[x](www.y)", "?org??x??www?y?")]
 )
 def test_a_partial_run_is_named_and_exits_one(tmp_path: Path, reason: str, shown: str) -> None:
     repo = make_repo(tmp_path / "repo")
