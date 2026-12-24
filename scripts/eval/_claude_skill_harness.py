@@ -56,10 +56,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+import _harness_workspace
 from _claude_cli import PROVIDER_LABEL, _ClaudeCLIProvider
 from _claude_stream import parse_stream
-from _cli_transport import run_cli, validate_timeout
-from _harness_fixture import workspace_preparer
 
 __all__ = [
     "HarnessReply",
@@ -90,7 +89,6 @@ _MIN_SAFE_VERSION = (2, 1, 91)
 # Claude Code 2.1.257 added blockReadsOutsideWorkingDirectories. An older CLI
 # would ignore the key, so a run with tools refuses it.
 _MIN_CONFINED_VERSION = (2, 1, 257)
-_VERSION_RE = re.compile(r"^([0-9]+)\.([0-9]+)\.([0-9]+) \(Claude Code\)$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,20 +171,6 @@ def build_argv(executable: str, model: str, tools: str = "") -> list[str]:
     ]
 
 
-def _require_safe_skill_settings(
-    executable: str, env: dict[str, str], minimum: tuple[int, int, int]
-) -> None:
-    output = run_cli(
-        [executable, "--version"], None, provider_label=PROVIDER_LABEL, env=env, timeout=10
-    )
-    first_line, _, _ = output.stdout.strip().partition("\n")
-    match = _VERSION_RE.fullmatch(first_line)
-    if match is None or tuple(map(int, match.groups())) < minimum:
-        needed = ".".join(map(str, minimum))
-        message = f"The rule-activation harness requires Claude Code {needed} or later."
-        raise RuntimeError(message)
-
-
 #: Files the CLI reads from a working directory's ancestors. One of them above
 #: the sandbox would load into both arms, so the control would not be empty.
 _AMBIENT_NAMES = ("CLAUDE.md", "CLAUDE.local.md", ".claude", ".claude/CLAUDE.md")
@@ -247,25 +231,21 @@ def run_harness(
             "ancestors hold no CLAUDE.md, CLAUDE.local.md, or .claude directory. "
             "~/.claude itself is allowed, but ~/.claude/CLAUDE.md is not"
         )
-    seconds = validate_timeout(timeout)
-    provider = _ClaudeCLIProvider(executable=executable, timeout=seconds)
+    provider = _ClaudeCLIProvider(executable=executable, timeout=timeout)
+    fill = _harness_workspace.workspace_filler(
+        prepare, skill_dir, skill_name, keep_links=bool(requested)
+    )
     with tempfile.TemporaryDirectory(prefix="eval-claude-harness-") as profile:
         credential = provider._resolve_credential(executable)
         # Allowlisted, not inherited: this child loads the skill under test with
         # slash commands on, so no unrelated parent secret may reach it.
         env = provider._build_env(Path(profile), credential, inherit=False)
-        _require_safe_skill_settings(
-            executable, env, _MIN_CONFINED_VERSION if requested else _MIN_SAFE_VERSION
+        minimum = _MIN_CONFINED_VERSION if requested else _MIN_SAFE_VERSION
+        _harness_workspace.require_version(executable, env, minimum)
+        stdout = _harness_workspace.run_claude(
+            build_argv(executable, model, tools), prompt, env=env, timeout=timeout, fill=fill
         )
-        completed = run_cli(
-            build_argv(executable, model, tools),
-            prompt,
-            provider_label=PROVIDER_LABEL,
-            env=env,
-            timeout=seconds,
-            prepare=workspace_preparer(prepare, skill_dir, skill_name, keep_links=bool(requested)),
-        )
-    facts = parse_stream(completed.stdout)
+    facts = parse_stream(stdout)
     if not facts.completed or facts.limit_hit:
         raise RuntimeError(
             f"{PROVIDER_LABEL} harness run did not complete: "

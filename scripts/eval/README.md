@@ -994,7 +994,7 @@ tool-free.
 
 ```python
 from _claude_skill_harness import run_harness
-from _harness_fixture import fixture_installer
+from _harness_workspace import fixture_installer
 
 reply = run_harness(
     "What is the Zorble client retry limit?",

@@ -1,8 +1,6 @@
 """Tests for harness arms with read-only tools and fixture files (issue #7877).
 
-Offline, like `test_claude_skill_harness.py`, whose stream builder and fixtures
-these tests share. They pin the tool-free argv, the tool allowlist, and the
-settings and checks that keep a read-only tool inside the workspace.
+Offline, like `test_claude_skill_harness.py`, whose stream builder they share.
 """
 
 from __future__ import annotations
@@ -11,6 +9,7 @@ import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -19,10 +18,13 @@ from tests.eval._cli_transport_test_support import Recorder, install_runner
 from tests.eval.test_claude_skill_harness import _stream, _workspace_snapshot
 from tests.lib.expectations import expect_equal
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 _EVAL_DIR = str(Path(__file__).resolve().parents[2] / "scripts" / "eval")
 sys.path.insert(0, _EVAL_DIR)
 try:
-    import _harness_fixture
+    import _harness_workspace
 finally:
     sys.path.remove(_EVAL_DIR)
 
@@ -114,7 +116,7 @@ def test_refuses_an_unsafe_tool_before_any_process_starts(claude_env: pytest.Mon
     _install_never(claude_env)
     # The version probe is the first process of a run, so it must not start either.
     claude_env.setattr(
-        harness, "_require_safe_skill_settings", lambda *_: pytest.fail("version probe ran")
+        _harness_workspace, "require_version", lambda *_: pytest.fail("version probe ran")
     )
     with pytest.raises(ValueError, match="comma-separated subset"):
         harness.run_harness(
@@ -133,7 +135,7 @@ def test_the_version_floor_follows_the_tools(
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "fixture")
     monkeypatch.setattr(harness, "ambient_instruction_paths", lambda _: [])
     monkeypatch.setattr(
-        harness,
+        _harness_workspace,
         "run_cli",
         lambda *_args, **_kwargs: SimpleNamespace(stdout=f"{version} (Claude Code)"),
     )
@@ -159,7 +161,7 @@ def test_runs_with_tools_and_a_fixture_and_records_the_calls(
         skill_dir=None,
         skill_name=None,
         tools=READ_TOOLS,
-        prepare=_harness_fixture.fixture_installer(fixture_dir),
+        prepare=_harness_workspace.fixture_installer(fixture_dir),
     )
 
     expect_equal(seen["files"], ["CLAUDE.md", "docs/retry.md"])
@@ -203,7 +205,7 @@ def test_a_fixture_and_a_skill_share_the_workspace(
         model=shared.MODEL,
         skill_dir=skill_dir,
         skill_name="demo",
-        prepare=_harness_fixture.fixture_installer(fixture_dir),
+        prepare=_harness_workspace.fixture_installer(fixture_dir),
     )
 
     expect_equal(
@@ -217,72 +219,55 @@ def test_a_fixture_and_a_skill_share_the_workspace(
     )
 
 
-def test_a_skill_link_stays_a_link_when_the_run_has_tools(
+def _fill(tmp_path: Path, prepare: Callable[[Path], None], skill: Path, *, links: bool) -> Path:
+    """Fill a workspace as a run with the skill does, without a CLI process."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    _harness_workspace.workspace_filler(prepare, skill, "demo", keep_links=links)(workspace)
+    return workspace
+
+
+def test_a_run_with_tools_keeps_skill_links_and_a_run_without_follows_them(
     claude_env: pytest.MonkeyPatch, skill_dir: Path, tmp_path: Path
 ) -> None:
     """A followed link would put a file from outside inside the CLI's read block."""
     _plant_link(skill_dir / "notes.md", tmp_path)
     kept: list[bool] = []
     installed = ".claude/skills/demo/notes.md"
-    install_runner(
-        claude_env,
-        Recorder(
-            stdout=_stream(offered=("Read",)),
-            on_call=lambda record: kept.append(Path(record["cwd"], installed).is_symlink()),
-        ),
+    recorder = Recorder(
+        stdout=_stream(offered=("Read",)),
+        on_call=lambda record: kept.append(Path(record["cwd"], installed).is_symlink()),
     )
-    harness.run_harness(
-        "do X", model=shared.MODEL, skill_dir=skill_dir, skill_name="demo", tools="Read"
-    )
-    expect_equal(kept, [True])
+    install_runner(claude_env, recorder)
+    for tools in ("Read", ""):
+        harness.run_harness(
+            "do X", model=shared.MODEL, skill_dir=skill_dir, skill_name="demo", tools=tools
+        )
+    expect_equal(kept, [True, False])
 
 
-@pytest.mark.parametrize("tools", ["", "Read"])
+@pytest.mark.parametrize("links", [True, False])
 @pytest.mark.parametrize("name", ["notes.md", ".claude"])
 def test_refuses_a_fixture_link_that_leaves_the_workspace(
-    claude_env: pytest.MonkeyPatch,
-    fixture_dir: Path,
-    skill_dir: Path,
-    name: str,
-    tools: str,
+    fixture_dir: Path, skill_dir: Path, name: str, *, links: bool
 ) -> None:
     """A `.claude` link would send the skill copy to the link's target."""
     outside = fixture_dir.parent / "outside"
     outside.mkdir()
     (fixture_dir / name).symlink_to(outside)
-    _install_never(claude_env)
+    install = _harness_workspace.fixture_installer(fixture_dir)
     with pytest.raises(RuntimeError, match=f"links outside the workspace: {name}"):
-        harness.run_harness(
-            "do X",
-            model=shared.MODEL,
-            skill_dir=skill_dir,
-            skill_name="demo",
-            tools=tools,
-            prepare=_harness_fixture.fixture_installer(fixture_dir),
-        )
+        _fill(fixture_dir.parent, install, skill_dir, links=links)
     expect_equal(list(outside.iterdir()), [])
 
 
 def test_keeps_a_fixture_link_that_stays_in_the_workspace(
-    claude_env: pytest.MonkeyPatch, fixture_dir: Path
+    fixture_dir: Path, skill_dir: Path, tmp_path: Path
 ) -> None:
     (fixture_dir / "inner.md").symlink_to("CLAUDE.md")
-    kept: list[bool] = []
-    install_runner(
-        claude_env,
-        Recorder(
-            stdout=_stream(),
-            on_call=lambda record: kept.append(Path(record["cwd"], "inner.md").is_symlink()),
-        ),
-    )
-    harness.run_harness(
-        "do X",
-        model=shared.MODEL,
-        skill_dir=None,
-        skill_name=None,
-        prepare=_harness_fixture.fixture_installer(fixture_dir),
-    )
-    expect_equal(kept, [True])
+    install = _harness_workspace.fixture_installer(fixture_dir)
+    workspace = _fill(tmp_path, install, skill_dir, links=False)
+    expect_equal((workspace / "inner.md").readlink(), Path("CLAUDE.md"))
 
 
 @pytest.mark.parametrize("name", ["settings.json", "settings.local.json"])
@@ -298,21 +283,18 @@ def test_refuses_a_fixture_that_carries_project_settings(
             model=shared.MODEL,
             skill_dir=None,
             skill_name=None,
-            prepare=_harness_fixture.fixture_installer(fixture_dir),
+            prepare=_harness_workspace.fixture_installer(fixture_dir),
         )
 
 
-def test_a_prepare_failure_is_a_runtime_error(claude_env: pytest.MonkeyPatch) -> None:
+def test_a_prepare_failure_is_a_runtime_error(skill_dir: Path, tmp_path: Path) -> None:
     def broken(_workspace: Path) -> None:
         raise PermissionError
 
-    _install_never(claude_env)
     with pytest.raises(RuntimeError, match="could not prepare the workspace: PermissionError"):
-        harness.run_harness(
-            "do X", model=shared.MODEL, skill_dir=None, skill_name=None, prepare=broken
-        )
+        _fill(tmp_path, broken, skill_dir, links=False)
 
 
 def test_refuses_a_missing_fixture_directory(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="fixture directory does not exist"):
-        _harness_fixture.fixture_installer(tmp_path / "absent")
+        _harness_workspace.fixture_installer(tmp_path / "absent")
