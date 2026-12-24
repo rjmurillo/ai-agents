@@ -248,6 +248,46 @@ def test_text_that_returns_to_the_thread_file_is_not_a_move(repo: Repo) -> None:
     _expect(repo, fix, ("absent", "change-not-at-head"), "x.txt")
 
 
+# The kept share is 15% of the new pairs: 5 of 24 stand, 3 of 24 do not.
+@pytest.mark.parametrize(("kept", "verdict"), [(6, "present"), (4, "absent")])
+def test_the_share_of_the_text_that_must_stand(repo: Repo, kept: int, verdict: str) -> None:
+    words = [f"w{number}" for number in range(25)]
+    repo.commit({"x.txt": "start\n"})
+    fix = repo.commit({"x.txt": "start\n" + " ".join(words) + "\n"})
+    repo.commit({"x.txt": "begin\n" + " ".join(words[:kept]) + "\n"})
+    expect_equal(_check(repo, fix, "x.txt")[0], verdict)
+
+
+# The share for a move is 8% of the new triples: 4 of 48 are enough, 3 are not.
+@pytest.mark.parametrize(("moved", "verdict"), [(6, "present"), (5, "absent")])
+def test_the_share_of_the_text_that_must_move(repo: Repo, moved: int, verdict: str) -> None:
+    words = [f"w{number}" for number in range(50)]
+    repo.commit({"x.txt": "start\n"})
+    fix = repo.commit({"x.txt": "start\n" + " ".join(words) + "\n"})
+    repo.commit({"x.txt": "begin\n", "y.txt": " ".join(words[:moved]) + "\n"})
+    expect_equal(_check(repo, fix, "x.txt")[0], verdict)
+
+
+# Of 20 removed words, the runs of four that are back decide: half of them is enough.
+@pytest.mark.parametrize(("back", "verdict"), [(14, "absent"), (8, "present")])
+def test_the_share_of_removed_text_that_must_return(repo: Repo, back: int, verdict: str) -> None:
+    words = [f"w{number}" for number in range(20)]
+    repo.commit({"x.txt": "start\n" + " ".join(words) + "\n"})
+    fix = repo.commit({"x.txt": "start\n"})
+    repo.commit({"x.txt": "start\n" + " ".join(words[:back]) + "\n"})
+    expect_equal(_check(repo, fix, "x.txt")[0], verdict)
+
+
+# The neighbors of the removed lines stand elsewhere, which is not a move of the fix.
+def test_returned_lines_are_not_a_move(repo: Repo) -> None:
+    first, last = "alpha = one(two)\n", "omega = three(four)\n"
+    before = first + "legacy = True\nstale = False\n" + last
+    repo.commit({"x.py": before})
+    fix = repo.commit({"x.py": first + last})
+    repo.commit({"x.py": before + "z()\n", "y.py": first + last})
+    _expect(repo, fix, ("absent", "removed-lines-returned"), "x.py")
+
+
 # An unknown never claims that the fix is gone.
 
 

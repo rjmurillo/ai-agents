@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 import subprocess
-import tempfile
+import threading
 import time
 from typing import IO, TYPE_CHECKING
 
@@ -22,7 +22,6 @@ if TYPE_CHECKING:
 _GIT_TIMEOUT_SECONDS = 30
 # A tree can name one subtree many times, so a small push can list a billion paths.
 _MAX_OUTPUT_BYTES = 32 * 1024 * 1024
-_POLL_SECONDS = 0.05
 
 
 # Python encodes an argument for the locale, but git stores names as bytes, mostly UTF-8.
@@ -33,23 +32,46 @@ def _encode(arg: str) -> str | bytes:
     return arg.encode("utf-8", errors="surrogateescape")
 
 
-# Wait for the end. Returns why the process was stopped, or "" when it was not.
-def _stop_at_limit(process: subprocess.Popen[bytes], output: IO[bytes], timeout: float) -> str:
+# Read one stream in its own thread, so that a full pipe cannot block the other one.
+# Past the limit nobody needs the rest, and the kill also ends the other stream.
+def _start_reader(
+    process: subprocess.Popen[bytes], stream: IO[bytes]
+) -> tuple[threading.Thread, list[bytes]]:
+    read: list[bytes] = []
+
+    def run() -> None:
+        with stream:
+            read.append(stream.read(_MAX_OUTPUT_BYTES + 1))
+        if len(read[0]) > _MAX_OUTPUT_BYTES:
+            process.kill()
+
+    # A child of git can hold the pipe open after git is gone. Do not wait for it.
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    return thread, read
+
+
+def _collect(process: subprocess.Popen[bytes], timeout: float) -> tuple[int, bytes, bytes] | str:
+    """Wait for the process, at most ``timeout`` seconds.
+
+    Returns:
+        (returncode, stdout, stderr), or the reason why there is no complete output.
+    """
     deadline = time.monotonic() + timeout
-    reason = ""
-    while not reason:
-        try:
-            process.wait(min(_POLL_SECONDS, timeout))
-        except subprocess.TimeoutExpired:
-            if time.monotonic() >= deadline:
-                reason = f"timed out after {timeout:.0f}s"
-        if os.fstat(output.fileno()).st_size > _MAX_OUTPUT_BYTES:
-            reason = f"printed more than {_MAX_OUTPUT_BYTES} bytes"
-        if process.returncode is not None:
-            return reason
-    process.kill()
-    process.wait()
-    return reason
+    late = f"timed out after {timeout:.0f}s"
+    streams = [stream for stream in (process.stdout, process.stderr) if stream]
+    readers = [_start_reader(process, stream) for stream in streams]
+    for thread, _ in readers:
+        thread.join(max(0.0, deadline - time.monotonic()))
+    if any(thread.is_alive() for thread, _ in readers):
+        return late
+    stdout, stderr = (read[0] for _, read in readers)
+    if max(len(stdout), len(stderr)) > _MAX_OUTPUT_BYTES:
+        return f"printed more than {_MAX_OUTPUT_BYTES} bytes"
+    try:  # A process can close both streams and still run.
+        return process.wait(max(0.0, deadline - time.monotonic())), stdout, stderr
+    except subprocess.TimeoutExpired:
+        return late
 
 
 def run_git(
@@ -58,7 +80,7 @@ def run_git(
     timeout: float = _GIT_TIMEOUT_SECONDS,
     env: Mapping[str, str] | None = None,
 ) -> tuple[int, str, str]:
-    """Run git with a limit on its time and on the size of its output.
+    """Run git with a limit on its time and on the size of each output stream.
 
     Returns:
         (returncode, stdout, stderr). A git that cannot start, or that reached a
@@ -66,19 +88,21 @@ def run_git(
         text mode, which turns a carriage return into a newline. ``surrogateescape``
         keeps a file name that is not UTF-8 exact, so it can go back to git.
     """
-    with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
-        try:
-            command = ["git", "-C", repo_path, *map(_encode, args)]
-            process = subprocess.Popen(command, stdout=output, stderr=errors, env=env)
-        except (OSError, ValueError) as exc:
-            return -1, "", f"git could not run: {exc}"
-        reason = _stop_at_limit(process, output, timeout)
-        if reason:
-            return -1, "", f"git {args[0]} {reason}"
-        output.seek(0)
-        errors.seek(0)
-        stdout = output.read().decode("utf-8", errors="surrogateescape")
-        return process.returncode, stdout, errors.read().decode("utf-8", errors="replace")
+    try:
+        command = ["git", "-C", repo_path, *map(_encode, args)]
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+    except (OSError, ValueError) as exc:
+        return -1, "", f"git could not run: {exc}"
+    try:
+        result = _collect(process, timeout)
+    finally:
+        process.kill()  # Does nothing after a normal end.
+        process.wait()
+    if isinstance(result, str):
+        return -1, "", f"git {args[0]} {result}"
+    returncode, stdout, stderr = result
+    text = stdout.decode("utf-8", errors="surrogateescape")
+    return returncode, text, stderr.decode("utf-8", errors="replace")
 
 
 def git_error(stderr: str) -> str:

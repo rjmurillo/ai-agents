@@ -248,7 +248,7 @@ def test_check_ancestor_names_git_errors(
 
 def test_check_ancestor_survives_git_that_cannot_run() -> None:
     # 6195-A5: a missing git is a named git error, not a crash. The limits of a git
-    # that hangs or prints too much are tested in test_commit_ancestry.py.
+    # that hangs or prints too much are tested in test_git_process.py.
     with patch("subprocess.Popen", side_effect=FileNotFoundError("git")):
         reachable, status, detail = _mod.check_ancestor("abc1234", _HEAD, ".")
     assert (reachable, status) == (False, "invalid")

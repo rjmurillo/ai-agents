@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import itertools
 import sys
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -157,6 +159,41 @@ def test_a_carriage_return_does_not_end_an_added_line(repo: Repo) -> None:
     fix = repo.commit({"a.txt": text})
     repo.commit({"a.txt": None, "b.txt": text})
     _expect(repo, fix, ("present", "moved-to-another-file"), "a.txt")
+
+
+# The user's own diff settings must not hide a move or change the text.
+def test_the_diff_settings_of_the_user_do_not_count(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = "the signed reader checks every single field\n"
+    fix = repo.commit({"doc.md": text, ".gitattributes": "*.md diff=quiet\n"})
+    repo.commit({"doc.md": None, "kept.md": text})
+    settings = {
+        "diff.external": "true",
+        "diff.quiet.textconv": "true",
+        "diff.renames": "copies",
+        "color.ui": "always",
+    }
+    for name, value in settings.items():
+        repo.git("config", name, value)
+    monkeypatch.setenv("GIT_LITERAL_PATHSPECS", "1")
+    _expect(repo, fix, ("present", "moved-to-another-file"), "doc.md")
+
+
+# Git refuses a short name that a commit shares with a blob, unless it must be a commit.
+def test_a_short_sha_that_a_blob_shares(repo: Repo) -> None:
+    fix = repo.commit({_PATH: _FIXED})
+    short = fix[:4]
+    texts = (f"blob {number}\n".encode() for number in itertools.count())
+    twin = next(
+        text
+        for text in texts
+        if hashlib.sha1(b"blob %d\0" % len(text) + text, usedforsecurity=False)
+        .hexdigest()
+        .startswith(short)
+    )
+    repo.commit({_PATH: _BUGGY, "twin.txt": twin})
+    _expect(repo, short, ("absent", "file-back-to-before-fix"))
 
 
 def test_a_move_is_found_from_a_subdirectory(repo: Repo) -> None:

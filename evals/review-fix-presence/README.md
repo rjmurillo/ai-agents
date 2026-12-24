@@ -50,6 +50,8 @@ Later changes came from review, not from the score, and left it at 0.842 (2026-1
   file gained every line the fix added. Before that, a reverted reorder, repeat, or
   indentation kept its tokens and read as `present`.
 - A move needs at least two matching triples. On this corpus, three or more lowered F1.
+  With this rule, a share of 5% or 6% of the triples would give 0.865 instead of 0.842
+  (2026-12-24). The gain is one validation case, so the share stays at 8%.
 - The thread's own file cannot count as the file a fix moved to.
 - Lines are counted, so one more or one fewer copy of a line is a change. A fix that only
   repeats a line is `unknown` until the file is back to its text from before the fix.
@@ -74,6 +76,8 @@ Later changes came from review, not from the score, and left it at 0.842 (2026-1
   F1 is 0.800 for all cases and 0.762 for tuning (2026-12-23).
 - No `absent` case is a fix that only removed lines. The share of removed runs that must
   return (50%) is a judgment, not a measured threshold.
+- The counts of the 312 pull requests and of the 915 edits come from one-time scripts
+  that are not in the repository. The runner here reproduces only the scores.
 - Both sets were sampled toward hard cases, such as fixes with no surviving line. The
   precision here is not the rate in daily use. The 312 pull requests hold 1,696 references
   to a commit in the head (2026-12-23). The rule compared 1,208, flagged 20, and answered

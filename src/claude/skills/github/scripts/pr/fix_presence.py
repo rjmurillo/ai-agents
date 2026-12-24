@@ -105,6 +105,9 @@ _OUT_OF_TIME = "time-budget-spent"
 _MAX_FILE_BYTES = 1024 * 1024
 _FILES_PER_DIFF = 50
 _NOT_IN_CLONE = "blob-not-in-clone"
+# In a partial clone, git would fetch each missing object over the network. Git reads
+# the first variable since version 2.45. The second one would disable ":(literal)".
+_GIT_ENV = {"GIT_NO_LAZY_FETCH": "1", "GIT_LITERAL_PATHSPECS": "0"}
 
 _TOKEN_RE = re.compile(r"\w+|[^\w\s]")
 
@@ -125,9 +128,8 @@ class _Clone(NamedTuple):
             raise _CannotCompareError(_OUT_OF_TIME)
         return left
 
-    # In a partial clone, git would fetch each missing object over the network.
     def git(self, *args: str) -> tuple[int, str, str]:
-        env = {**os.environ, "GIT_NO_LAZY_FETCH": "1"}
+        env = {**os.environ, **_GIT_ENV}
         result = run_git(self.path, *args, timeout=self.seconds_left(), env=env)
         if result[0] != 0:
             self.seconds_left()  # A timeout means that the budget is spent.
@@ -274,7 +276,9 @@ def _compare_text(before: str, fixed: str, head: str) -> Verdict:
 
 
 def _compare(clone: _Clone, sha: str, head_sha: str, path: str) -> Verdict:
-    parents = _run(clone, "rev-list", "--parents", "-n", "1", sha, "--").split()[1:]
+    # A short SHA can also be the start of a blob's id. Only this call says "commit".
+    named = f"{sha}^{{commit}}"
+    sha, *parents = _run(clone, "rev-list", "--parents", "-n", "1", named, "--").split()
     if len(parents) != 1:
         return UNKNOWN, "merge-commit" if parents else "root-commit"
     blobs = [_blob_at(clone, revision, path) for revision in (parents[0], sha, head_sha)]
@@ -317,12 +321,13 @@ def presence_checker(head_sha: str, repo_path: str) -> Callable[..., Verdict]:
         ``check(sha, path)`` for a commit that is already an ancestor of the head. It
         judges each pair once, since many threads cite one commit on one path. It
         answers (verdict, detail). verdict is present, absent, or unknown. detail
-        for present is empty or moved-to-another-file. detail for absent is one of file-back-to-before-fix, change-not-at-head,
-        thread-path-deleted, or removed-lines-returned. detail for unknown says why
-        no comparison was made: no-thread-path, merge-commit, root-commit,
-        path-not-changed-by-commit, binary-file, file-too-large, blob-not-in-clone
-        (a partial clone; nothing is fetched), no-new-text-to-compare, time-budget-spent, or git-error: <git's first
-        stderr line>. An unknown is never evidence that the fix is gone.
+        for present is empty or moved-to-another-file. detail for absent is one of
+        file-back-to-before-fix, change-not-at-head, thread-path-deleted, or
+        removed-lines-returned. detail for unknown says why no comparison was made:
+        no-thread-path, merge-commit, root-commit, path-not-changed-by-commit,
+        binary-file, file-too-large, blob-not-in-clone (a partial clone),
+        no-new-text-to-compare, time-budget-spent, or git-error: <the first line of
+        git's stderr>. An unknown is never evidence that the fix is gone.
     """
     clone = _open_clone(repo_path)
     return functools.cache(lambda sha, path: _check(clone, sha, head_sha, path))
