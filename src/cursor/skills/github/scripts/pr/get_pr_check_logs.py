@@ -12,6 +12,7 @@ optionally --job-id) for a run with no pull request, such as a red push on main.
 Each result carries ``LogScope``: ``job`` when the text belongs to that job only,
 ``run`` when only the log of the whole run was readable. A run-scope result for a
 known job also carries ``LogScopeReason``, the errors that forced the fallback.
+The reason also says when the run attempt is unknown and gh read the latest one.
 
 Exit codes follow ADR-035:
     0 - Success (logs retrieved, or no failing checks)
@@ -453,8 +454,8 @@ def fetch_workflow_run_logs(
 
     Returns:
         ``Content`` with its ``Source`` and ``Scope`` (what the text covers), or
-        ``Error``. ``ScopeReason`` is set when a job was asked for and only the
-        log of the whole run could be read.
+        ``Error``. ``ScopeReason`` is set when a job was asked for and the text
+        is the log of the whole run, or of an attempt that could not be pinned.
     """
     slug = f"{owner}/{repo}"
     view = ["gh", "run", "view", "--repo", slug]
@@ -481,6 +482,9 @@ def fetch_workflow_run_logs(
             errors.append(f"{source}: {exc}")
             continue
         found = {"Success": True, "Content": content, "Source": source, "Scope": scope}
+        if job_id and source != "job" and not attempt:
+            errors.append("run attempt unknown, so this is the latest attempt")
+            found["ScopeReason"] = "; ".join(errors)
         if job_id and scope == "run":
             found["ScopeReason"] = "; ".join(errors)
         return found
@@ -516,17 +520,18 @@ def get_failed_steps(owner: str, repo: str, job_id: str) -> _Json:
         job = json.loads(result.stdout)
     except json.JSONDecodeError as exc:
         return {"Steps": [], "Error": f"Failed to parse job steps: {exc}"}
-    steps = job.get("steps") if isinstance(job, dict) else None
+    fields = job if isinstance(job, dict) else {}
+    found: _Json = {"Steps": []}
+    if fields.get("run_attempt"):
+        found["RunAttempt"] = fields["run_attempt"]
+    steps = fields.get("steps")
     if not isinstance(steps, list):
-        return {"Steps": [], "Error": "Job payload has no steps list"}
-    failed = [
+        return {**found, "Error": "Job payload has no steps list"}
+    found["Steps"] = [
         {"Number": s.get("number"), "Name": s.get("name", ""), "Conclusion": s.get("conclusion")}
         for s in steps
         if isinstance(s, dict) and s.get("conclusion") in _FAILED_STEP_CONCLUSIONS
     ]
-    found: dict[str, object] = {"Steps": failed}
-    if job.get("run_attempt"):
-        found["RunAttempt"] = job["run_attempt"]
     return found
 
 
@@ -586,10 +591,10 @@ def get_check_logs(
             continue
 
         check_result["RunId"] = run_id
-        attempt = None
+        attempt = check.get("RunAttempt")
         if job_id:
             check_result["JobId"] = job_id
-            attempt = _attach_failed_steps(check_result, owner, repo, job_id)
+            attempt = _attach_failed_steps(check_result, owner, repo, job_id) or attempt
 
         log_result = fetch_workflow_run_logs(owner, repo, run_id, job_id, attempt)
 
@@ -796,6 +801,7 @@ def _job_to_check(job: _Json) -> _Json:
         "Conclusion": conclusion,
         "IsFailing": conclusion in _FAILING_CONCLUSIONS,
         "DetailsUrl": job.get("html_url") or "",
+        "RunAttempt": job.get("run_attempt"),
     }
 
 
@@ -986,7 +992,9 @@ def _write_no_failing_output(
 def _check_log_summary(check_logs: list[_Json]) -> str:
     logs_found = sum(1 for log in check_logs if log.get("Snippets"))
     external = sum(1 for log in check_logs if log.get("LogSource") == "external")
-    run_scope = sum(1 for log in check_logs if log.get("LogScopeReason"))
+    run_scope = sum(
+        1 for log in check_logs if log.get("LogScopeReason") and log["LogScope"] == "run"
+    )
     if external > 0:
         summary = (
             f"Analyzed {len(check_logs)} failing check(s): "

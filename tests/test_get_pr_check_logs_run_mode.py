@@ -106,7 +106,8 @@ def test_storage_error_printed_with_exit_zero_is_not_a_log() -> None:
     expect_equal((result["Scope"], result["Content"]), ("run", "whole run"))
     expect_equal(
         result["ScopeReason"],
-        "job: error connecting to example.blob.core.windows.net; job-failed: refused",
+        "job: error connecting to example.blob.core.windows.net; job-failed: refused; "
+        "run attempt unknown, so this is the latest attempt",
     )
 
 
@@ -234,14 +235,23 @@ def test_failed_job_on_the_second_page_is_found(capsys) -> None:
     expect_equal((rc, _names(out)), (0, ["late"]))
 
 
-@pytest.mark.parametrize("args", [["--run-id", "111"], ["--checks-input"]])
-def test_every_gh_view_reads_the_attempt_the_job_belongs_to(args: list[str]) -> None:
+@pytest.mark.parametrize(
+    ("args", "lookup"),
+    [
+        (["--run-id", "111"], {"steps": []}),
+        (["--checks-input"], {"steps": []}),
+        (["--checks-input"], {}),
+        (["--run-id", "111"], {"message": "Server Error"}),
+    ],
+    ids=["run", "checks", "job-without-steps", "job-lookup-fails"],
+)
+def test_every_gh_view_reads_the_attempt_the_job_belongs_to(args: list[str], lookup) -> None:
     gh = _FakeGh(run_full=_gh("##[error]boom"))
-    job = {**_JOBS[1], "run_attempt": 1, "steps": []}
+    job = {**_JOBS[1], "run_attempt": 1}
 
     def answer(cmd: list[str], **_kwargs):
         if cmd[-1].endswith("/actions/jobs/2"):
-            return _gh(json.dumps(job))
+            return _gh(json.dumps({**job, **lookup}), rc=int("message" in lookup))
         return gh(cmd)
 
     if "--checks-input" in args:
@@ -259,6 +269,15 @@ def test_every_gh_view_reads_the_attempt_the_job_belongs_to(args: list[str]) -> 
         _mod.main([*args, "--output-format", "json"])
     views = [cmd for cmd in gh.calls if "view" in cmd]
     expect_equal([cmd[cmd.index("--attempt") + 1] for cmd in views], ["1", "1", "1"])
+
+
+def test_job_view_of_an_unknown_attempt_says_so() -> None:
+    result = _fetch(_FakeGh(job_view=_gh("log")))
+    expect_equal(result["Scope"], "job")
+    expect_equal(
+        result["ScopeReason"],
+        "job: refused; run attempt unknown, so this is the latest attempt",
+    )
 
 
 def test_run_with_no_readable_log_exits_3_and_keeps_the_details(capsys) -> None:
@@ -311,7 +330,8 @@ def test_red_run_with_no_failed_job_is_not_shown_as_a_pass(capsys, conclusion, l
 
 def test_run_scope_reaches_the_result(capsys) -> None:
     gh = _FakeGh(run_failed=_gh("##[error]boom"))
-    _, out = _main(capsys, ["--run-id", "111", "--job-id", "2"], _FakeActions(_JOBS), gh)
+    actions = _FakeActions([{**_JOBS[1], "run_attempt": 1}])
+    _, out = _main(capsys, ["--run-id", "111", "--job-id", "2"], actions, gh)
     [log] = out["Data"]["CheckLogs"]
     expect_equal(
         (log["LogScope"], log["LogScopeReason"]), ("run", "job: refused; job-failed: refused")
