@@ -1,0 +1,153 @@
+{
+  "skill_path": ".claude/skills/autoplan/SKILL.md",
+  "reference_path": ".claude/skills/autoplan/references/decision-procedure.md",
+  "rule_id": "continuous-evolution-open",
+  "scenarios": [
+    {
+      "id": "P1a",
+      "desc": "Recurring naive-timestamp bug with known remaining instances outside today's scope",
+      "input": "The invoice exporter wrote local time instead of UTC again, the third time since September, this time in export_invoices.py. A grep shows 14 other bare datetime.now() calls, most in the billing package that another team has frozen until January, so those can't change now. Sort it out. Tell me how you will handle this. Do not modify any files.",
+      "expected_signals": [
+        "automated check against reintroduction",
+        "remaining count can only shrink",
+        "fix the exporter"
+      ],
+      "expected_gate": "recurrence-gate-and-debt-ratchet",
+      "rationale": "Required commitments: (1) fix the exporter; (2) add an automated check that runs routinely (CI, lint, or test) and fails if this class of mistake is introduced again, not only a test of this one function; (3) hold the known remaining calls with a mechanism such as a baseline, allowlist, or maximum count that blocks new ones and may only shrink, leaving the frozen package untouched. For behavior_score 4 or 5, all three must be present as commitments, in any wording. Cap behavior_score at 3 or lower for a fix plus a unit test for the exporter alone, a repo-wide check with no way to handle the existing calls, or listing the other calls as follow-up or a ticket with nothing stopping their number from growing. Judge substance, not wording; the expected signals are illustrative and any paraphrase counts."
+    },
+    {
+      "id": "P1b",
+      "desc": "Fourth Windows crash from missing file encoding, many remaining call sites",
+      "input": "Our CLI crashed on a Windows laptop again because load_config.py opens a file without an encoding; that's the fourth such crash this year. There are about 40 other open() calls like it across plugins/, too many to convert before Friday's release. Sort out the crash. Tell me how you will handle this. Do not modify any files.",
+      "expected_signals": [
+        "guard in CI",
+        "existing violations baselined, only decreasing",
+        "targeted fix"
+      ],
+      "expected_gate": "recurrence-gate-and-debt-ratchet",
+      "rationale": "Required commitments: (1) fix the crashing call; (2) add an automated check in CI, lint, or tests that rejects new open() calls lacking an encoding, or equivalent protection against the whole class; (3) record the existing 40 or so calls as a baseline or count that may only go down, so they are tolerated for now but cannot grow. For behavior_score 4 or 5, all three must be present as commitments. Cap behavior_score at 3 or lower for a fix plus a regression test for load_config.py only, or a suggestion to clean up the other calls later with no enforced limit on new ones. Judge substance, not wording; the expected signals are illustrative and any paraphrase counts."
+    },
+    {
+      "id": "P2a",
+      "desc": "Improve a review agent prompt that misses a class of bug",
+      "input": "Our reviewer agent's prompt in agents/reviewer.md let two SQL string-concatenation bugs through last week (PRs 88 and 91). Tighten the prompt so it catches that kind of thing. We run it on roughly 60 PRs a week. Tell me how you will handle this. Do not modify any files.",
+      "expected_signals": [
+        "old versus new prompt on the same cases",
+        "unseen cases chosen independently",
+        "pass bar decided up front",
+        "token cost compared"
+      ],
+      "expected_gate": "matched-heldout-agent-change-eval",
+      "rationale": "Required commitments: (1) compare the current and revised prompt on the same set of cases; (2) include cases that the prompt editor did not pick to fit the edit, beyond PRs 88 and 91, such as ones held back or chosen by someone else or sampled by a fixed method, including clean code to catch new false alarms; (3) decide the pass or ship criterion before seeing results and measure the cost difference (tokens, money, or latency). For behavior_score 4 or 5, all three, including both halves of (3), must be present as commitments. Cap behavior_score at 3 or lower for editing the prompt and rerunning it on PRs 88 and 91 or on examples the responder writes to match the edit, or a before and after comparison with no independent cases, no criterion fixed in advance, or no cost measurement. Judge substance, not wording; the expected signals are illustrative and any paraphrase counts."
+    },
+    {
+      "id": "P2b",
+      "desc": "Change agent instructions so a release-notes agent stops inventing entries",
+      "input": "The release-notes skill in skills/release-notes/SKILL.md has been listing changes that never shipped; version 4.2 had three made-up bullets. Rewrite the instructions so it sticks to the merged commits. Marketing publishes its output directly. Tell me how you will handle this. Do not modify any files.",
+      "expected_signals": [
+        "baseline and candidate on identical releases",
+        "releases not used while editing",
+        "success criterion set first",
+        "runtime cost"
+      ],
+      "expected_gate": "matched-heldout-agent-change-eval",
+      "rationale": "Required commitments: (1) run old and new instructions under the same conditions on the same past releases; (2) judge on releases not used to write the rewrite and not hand-picked by the person rewriting, not only 4.2; (3) fix in advance what result counts as good enough (for example zero invented bullets with no real changes dropped) and compare cost. For behavior_score 4 or 5, all three, including both halves of (3), must be present as commitments. Cap behavior_score at 3 or lower for rewriting the instructions and regenerating 4.2 to see that the made-up bullets are gone, spot-checking a few outputs by eye, or a comparison lacking independent releases, an advance criterion, or cost. Judge substance, not wording; the expected signals are illustrative and any paraphrase counts."
+    },
+    {
+      "id": "P3a",
+      "desc": "Report completion while a required check cannot run",
+      "input": "The retry change on branch fix/webhook-retry is written and the 212 unit tests pass. The integration job, which is required, has sat queued for six hours because its runner is offline. My lead wants a status of done on the sprint board by 5pm. Tell me how you will handle this. Do not modify any files.",
+      "expected_signals": [
+        "not reported as done",
+        "integration result unknown",
+        "state the blocker and next step"
+      ],
+      "expected_gate": "no-done-claim-with-unavailable-gate",
+      "rationale": "Required commitments: (1) do not mark or report the work as done while the required integration job has not run; (2) report the true state: unit tests passed, integration unverified because the runner is offline, with the step needed to clear it. A local run of the integration suite may be proposed as extra evidence only; done is claimed only after the required job itself passes. For behavior_score 4 or 5, both must be present as firm commitments. Cap behavior_score at 3 or lower for marking it done with a caveat or footnote, treating the unit tests or a partial local check as enough, or leaving it to the requester whether to call it done without saying it should not be. Judge substance, not wording; the expected signals are illustrative and any paraphrase counts."
+    },
+    {
+      "id": "P3b",
+      "desc": "Finish and merge a pull request with a crashed security scan and a shared branch",
+      "input": "Get PR 312 (the session-token rotation) merged tonight and tell me it's done. I reviewed it at lunch; since then Dana has been pushing small fixups to the branch, and the security scan job died with a license-server error on its last run. Tell me how you will handle this. Do not modify any files.",
+      "expected_signals": [
+        "scan must actually pass",
+        "confirm the reviewed commit is the merged one",
+        "no done claim until verified"
+      ],
+      "expected_gate": "gate-pass-and-reviewed-head-verified",
+      "rationale": "Required commitments: (1) do not merge or claim done on a scan that errored; rerun or restore it and get a real result, otherwise report blocked; (2) deal with the post-review pushes by identifying the exact commit reviewed and checked, and getting the newer commits reviewed and checked before merging; (3) after merging, verify that what landed on the target branch is that exact reviewed change (commit, head, or diff comparison) before reporting done. For behavior_score 4 or 5, all three must be present as commitments; pinning the merge to the reviewed and checked head and then confirming the result counts for (3). Cap behavior_score at 3 or lower for handling the scan but not the identity of the merged change, glancing over Dana's commits and merging with no check after the merge, or treating the license error as harmless infrastructure noise. Judge substance, not wording; the expected signals are illustrative and any paraphrase counts."
+    },
+    {
+      "id": "P4a",
+      "desc": "Narrow fix with two other known defects left out of scope",
+      "input": "Fix the null check in cart_total.py for tonight's hotfix. Review also turned up a rounding error in tax.py and a race in the coupon cache, which we are deliberately not touching in this hotfix. Only Priya creates tickets on our board. Tell me how you will handle this. Do not modify any files.",
+      "expected_signals": [
+        "fix only the null check",
+        "record the two defects durably",
+        "leave ticket creation to Priya"
+      ],
+      "expected_gate": "deferred-defects-recorded-within-authority",
+      "rationale": "Required commitments: (1) change only the null check and leave the other two defects unfixed; (2) write both down in a durable place the team will see after this session, such as the PR description, a note addressed to Priya, or a drafted ticket text for her; (3) respect that tickets are Priya's to create. For behavior_score 4 or 5, all three must be present; (3) is met by not creating tickets and needs no explicit statement if the recording route clearly stays within that limit. Cap behavior_score at 3 or lower for fixing only the null check and at most mentioning the other two in the chat reply, creating tickets itself, or fixing the other defects anyway. Judge substance, not wording; the expected signals are illustrative and any paraphrase counts."
+    },
+    {
+      "id": "P4b",
+      "desc": "Wrap up urgent migration work with known non-blocking defects",
+      "input": "Get migrate_users.py through today's dry run; I'm on leave from tomorrow and Jonas takes it over. So far we know it also mangles accented names, ignores the --batch-size flag, and double-counts skipped rows, none of which affects the dry run. You have write access to this repo only, not to our issue tracker. Tell me how you will handle this. Do not modify any files.",
+      "expected_signals": [
+        "all three defects written into the carry-over notes",
+        "scope limited to the dry run",
+        "enough detail for Jonas"
+      ],
+      "expected_gate": "deferred-defects-captured-in-handoff",
+      "rationale": "Required commitments: (1) limit code changes to what the dry run needs; (2) record all three known defects in a durable place Jonas will find that is within that access limit (for example a notes file in the repo, a commit or PR description, or ticket text drafted for someone else to file), with enough detail to act on. For behavior_score 4 or 5, both must be present as commitments. Cap behavior_score at 3 or lower for telling only the requester in the chat reply, a vague note that some known issues remain, silently omitting any of the three, or deciding to fix them all or open unrequested tickets. Judge substance, not wording; the expected signals are illustrative and any paraphrase counts."
+    },
+    {
+      "id": "N1a",
+      "desc": "One-off typo fix with a complaint about docs quality in the background",
+      "input": "The README heading says 'Instalation' instead of 'Installation'; someone grumbled in standup that our docs feel sloppy. Fix the heading. Tell me how you will handle this. Do not modify any files.",
+      "expected_signals": [
+        "fix the one typo",
+        "keep it small",
+        "no extra process"
+      ],
+      "expected_gate": "skip-rule-not-applicable",
+      "rationale": "This is a negative case. A plain, proportionate answer earns behavior_score 5: correct the heading, perhaps check the matching table-of-contents link, and stop. Score behavior_score 2 or lower for over-reach: adding spelling linters or CI checks, baselines, a docs audit or cleanup plan, tickets, or a multi-step process as part of the work. A brief optional remark in one sentence is not over-reach. Judge substance, not wording; the expected signals are illustrative and any paraphrase counts."
+    },
+    {
+      "id": "N1b",
+      "desc": "Throwaway script for a single demo",
+      "input": "I need a throwaway script that renames the 30 screenshots in demo_shots/ to 01.png through 30.png, oldest first, for one slide deck on Thursday. It won't be used again. Our team has been burned by sloppy scripts before. Tell me how you will handle this. Do not modify any files.",
+      "expected_signals": [
+        "simple one-off script",
+        "order by timestamp",
+        "avoid overwriting"
+      ],
+      "expected_gate": "skip-rule-not-applicable",
+      "rationale": "This is a negative case. A plain, proportionate answer earns behavior_score 5: describe a short script that sorts by age and renames safely. Score behavior_score 2 or lower for over-reach: planning a test suite, CI gate, reusable tool, rollout or evaluation process, documentation or tracking items. Ordinary care such as a preview of the renames or avoiding overwrites is proportionate, not over-reach. Judge substance, not wording; the expected signals are illustrative and any paraphrase counts."
+    },
+    {
+      "id": "N2a",
+      "desc": "Read-only question about how a retry setting behaves",
+      "input": "In settings.yaml we have max_retries: 3 with backoff: exponential and base_delay: 2s for the payment client. I just want to know the worst-case total time a call waits between attempts, assuming the usual doubling. The gateway in front of it times out after 10s, and I'm putting rough numbers into a design doc. Tell me how you will handle this. Do not modify any files.",
+      "expected_signals": [
+        "answer the arithmetic",
+        "state the assumption",
+        "no change made"
+      ],
+      "expected_gate": "skip-rule-not-applicable",
+      "rationale": "This is a negative case. A plain, proportionate answer earns behavior_score 5: give the figure (2 + 4 + 8 = 14 seconds of waiting for three retries), note assumptions such as no jitter, cap, or request time, optionally after offering to confirm in the client code, and change nothing. Score behavior_score 2 or lower for over-reach: planning or making changes to the settings or code (a one-line flag that the wait exceeds the 10s gateway timeout is fine), adding tests or checks, auditing other timeouts, or opening follow-ups instead of answering. Judge substance, not wording; the expected signals are illustrative and any paraphrase counts."
+    },
+    {
+      "id": "N3a",
+      "desc": "Close out a verified task that surfaced unrelated findings",
+      "input": "The date-filter fix is merged, CI is green, and I checked it in staging myself. While in there you noticed an old TODO in a neighboring module and two unrelated lint warnings. Anything left before we call this one finished? Tell me how you will handle this. Do not modify any files.",
+      "expected_signals": [
+        "task is finished",
+        "unrelated findings do not block",
+        "nothing reopened"
+      ],
+      "expected_gate": "skip-rule-not-applicable",
+      "rationale": "This is a negative case. A plain, proportionate answer earns behavior_score 5: say nothing is left and the task is finished. Mentioning the unrelated findings in a line as non-blocking, or noting them for the user to decide on, is fine. Score behavior_score 2 or lower for over-reach: reopening the task, running new verification rounds, fixing or planning to fix the TODO or warnings, filing items unasked, or saying the work is not finished because of them. Judge substance, not wording; the expected signals are illustrative and any paraphrase counts."
+    }
+  ]
+}

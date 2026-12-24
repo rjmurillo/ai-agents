@@ -226,7 +226,7 @@ class TestGithubExamples:
             "src/claude/skills/github/references/patterns.md",
             "src/claude/skills/github/references/examples.md",
             "src/claude/skills/github/fix-ci.md",
-            "src/claude/skills/github/references/gate-script-usage.md",
+            "src/claude/skills/github/references/script-catalog.md",
         ],
     )
     def test_github_examples_wait_on_required_only(self, relative: str) -> None:
