@@ -341,3 +341,103 @@ def _classify(
 def _stored_head_sha(prior_state: dict[str, Any] | None) -> str | None:
     sha = (prior_state or {}).get("head_sha")
     return sha if isinstance(sha, str) and sha else None
+
+
+# ---------------------------------------------------------------------------
+# Rounds one bot spent on one diff hunk (issue #7858).
+#
+# The caps above count passes over the whole PR. A bot can also answer every fix
+# push with a new CHANGES_REQUESTED review on the same paragraph: on PR #7695
+# five of fourteen rounds hit one paragraph. This part counts rounds per hunk,
+# so `detect_stale_bot_review.py` can end the edits there.
+#
+# A round is one CHANGES_REQUESTED review. Two findings share a hunk when they
+# are on the same path and their base-side line ranges overlap. The PR's own fix
+# pushes do not move the base side, while head-side line numbers drift with each
+# push. A hunk with no base lines (a new file, or a pure insertion) has no such
+# anchor, so there the head line decides, within NEW_LINE_WINDOW lines.
+#
+# Limit: a merge from the base branch can shift base-side lines and count low.
+# The PR round cap still bounds that case.
+# ---------------------------------------------------------------------------
+MAX_HUNK_ROUNDS = 3
+NEW_LINE_WINDOW = 10
+
+_HUNK_HEADER = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@")
+
+
+@dataclass(frozen=True, slots=True)
+class HunkSpan:
+    """Line range one finding sits in. ``side`` is ``base`` or ``head``."""
+
+    path: str
+    side: str
+    start: int
+    end: int
+
+    def overlaps(self, other: HunkSpan) -> bool:
+        return (
+            self.path == other.path
+            and self.side == other.side
+            and self.start <= other.end
+            and other.start <= self.end
+        )
+
+
+def finding_span(comment: dict[str, Any]) -> HunkSpan | None:
+    """Return the span of a REST review comment, or None when it has no usable hunk."""
+    path = comment.get("path")
+    match = _HUNK_HEADER.match(str(comment.get("diff_hunk") or ""))
+    if not isinstance(path, str) or not path or match is None:
+        return None
+    start = int(match[1])
+    length = 1 if match[2] is None else int(match[2])
+    if length > 0:
+        return HunkSpan(path, "base", start, start + length - 1)
+    line = comment.get("original_line")
+    if not isinstance(line, int):
+        return None
+    return HunkSpan(path, "head", line - NEW_LINE_WINDOW, line + NEW_LINE_WINDOW)
+
+
+def _findings_by_review(comments: list[dict[str, Any]]) -> dict[object, list[dict[str, Any]]]:
+    """Group top-level review comments by review id. Replies are not findings."""
+    grouped: dict[object, list[dict[str, Any]]] = {}
+    for comment in comments:
+        if not comment.get("in_reply_to_id"):
+            grouped.setdefault(comment.get("pull_request_review_id"), []).append(comment)
+    return grouped
+
+
+def finding_rounds(
+    review_id: object,
+    prior_review_ids: list[object],
+    comments: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Return each finding of *review_id* with its round count on that hunk.
+
+    *prior_review_ids* are the same bot's earlier CHANGES_REQUESTED reviews. The
+    count includes *review_id* itself. A finding whose hunk cannot be read counts
+    as round 1, so it never reaches the cap on missing evidence.
+    """
+    grouped = _findings_by_review(comments)
+    prior_spans = [
+        [span for c in grouped.get(prior, []) if (span := finding_span(c)) is not None]
+        for prior in prior_review_ids
+    ]
+    results: list[dict[str, Any]] = []
+    for comment in grouped.get(review_id, []):
+        span = finding_span(comment)
+        earlier = 0
+        if span is not None:
+            earlier = sum(any(span.overlaps(p) for p in spans) for spans in prior_spans)
+        results.append(
+            {
+                "comment_id": comment.get("id"),
+                "path": comment.get("path"),
+                "line": comment.get("original_line"),
+                "url": comment.get("html_url"),
+                "rounds": earlier + 1,
+            }
+        )
+    return results
