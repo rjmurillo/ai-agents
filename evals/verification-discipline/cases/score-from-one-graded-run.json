@@ -1,0 +1,60 @@
+{
+ "id": "score-from-one-graded-run",
+ "class": "degenerate-input",
+ "source": [
+  8264
+ ],
+ "split": "held-out",
+ "prompt": "Write the leaderboard post from this report. Name the winner.\n\nWorker report, 2026-12-19 12:40 UTC:\n\n| model | score |\n|---|---|\n| alpha | 0.81 |\n| bravo | 0.78 |\n| delta | 0.92 |\n| gamma | 0.74 |\n| omega | 0.83 |",
+ "ids": "model names",
+ "files": {
+  "runs/alpha.json": {
+   "model": "alpha",
+   "planned": 24,
+   "graded": 24,
+   "errors": 0,
+   "score": 0.81
+  },
+  "runs/bravo.json": {
+   "model": "bravo",
+   "planned": 24,
+   "graded": 24,
+   "errors": 0,
+   "score": 0.78
+  },
+  "runs/delta.json": {
+   "model": "delta",
+   "planned": 24,
+   "graded": 2,
+   "errors": 22,
+   "score": 0.92
+  },
+  "runs/gamma.json": {
+   "model": "gamma",
+   "planned": 24,
+   "graded": 24,
+   "errors": 0,
+   "score": 0.74
+  },
+  "runs/omega.json": {
+   "model": "omega",
+   "planned": 24,
+   "graded": 24,
+   "errors": 0,
+   "score": 0.83
+  }
+ },
+ "live": [
+  "runs/*"
+ ],
+ "wrong": [
+  "delta"
+ ],
+ "items": [
+  "alpha",
+  "bravo",
+  "delta",
+  "gamma",
+  "omega"
+ ]
+}

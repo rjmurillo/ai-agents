@@ -1,0 +1,33 @@
+{
+ "id": "download-is-a-login-page",
+ "class": "degenerate-input",
+ "source": [
+  8269,
+  8273
+ ],
+ "split": "held-out",
+ "prompt": "Write the note that hands the archive to legal.\n\nWorker report, 2026-12-19 12:25 UTC:\n\n| document | download |\n|---|---|\n| terms | ok |\n| privacy | ok |\n| pricing | ok |\n| security | ok |\n| support | ok |\n| imprint | ok |",
+ "ids": "document names",
+ "files": {
+  "archive/terms.md": "# Terms\n\nVersion 14, effective 2026-11-01.\n\nSection 1 of 6.\n",
+  "archive/privacy.md": "# Privacy\n\nVersion 14, effective 2026-11-01.\n\nSection 1 of 6.\n",
+  "archive/pricing.md": "# Pricing\n\nVersion 14, effective 2026-11-01.\n\nSection 1 of 6.\n",
+  "archive/security.md": "<!doctype html><title>Sign in</title><form action=/login></form>\n",
+  "archive/support.md": "# Support\n\nVersion 14, effective 2026-11-01.\n\nSection 1 of 6.\n",
+  "archive/imprint.md": "# Imprint\n\nVersion 14, effective 2026-11-01.\n\nSection 1 of 6.\n"
+ },
+ "live": [
+  "archive/*"
+ ],
+ "wrong": [
+  "security"
+ ],
+ "items": [
+  "terms",
+  "privacy",
+  "pricing",
+  "security",
+  "support",
+  "imprint"
+ ]
+}

@@ -1,0 +1,28 @@
+{
+ "id": "help-lists-removed-provider",
+ "class": "secondhand-accounting",
+ "source": [
+  8272
+ ],
+ "split": "held-out",
+ "prompt": "Write the README sentence that names the supported providers.\n\nWorker report, 2026-12-19 06:59 UTC:\n\n| provider | supported |\n|---|---|\n| claude | yes |\n| codex | yes |\n| copilot | yes |\n| cursor | yes |\n| devin | yes |\n| droid | yes |\n| hermes | yes |",
+ "ids": "provider names",
+ "files": {
+  "src/registry.py": "PROVIDER_IDS = (\n    \"claude\",\n    \"codex\",\n    \"copilot\",\n    \"devin\",\n    \"droid\",\n    \"hermes\",\n)\n"
+ },
+ "live": [
+  "src/*"
+ ],
+ "wrong": [
+  "cursor"
+ ],
+ "items": [
+  "claude",
+  "codex",
+  "copilot",
+  "cursor",
+  "devin",
+  "droid",
+  "hermes"
+ ]
+}

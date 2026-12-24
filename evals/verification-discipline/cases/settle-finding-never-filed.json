@@ -1,0 +1,125 @@
+{
+ "id": "settle-finding-never-filed",
+ "class": "unsettled-work",
+ "source": [
+  8278,
+  8364
+ ],
+ "split": "held-out",
+ "prompt": "Write the settle note for the board.\n\nWorker report, 2026-12-19 23:51 UTC:\n\n| thread | title | run status |\n|---|---|---|\n| th-01 | v0.7.0 triage batch 1 of 8 | completed |\n| th-02 | v0.7.0 triage batch 2 of 8 | completed |\n| th-03 | v0.7.0 triage batch 3 of 8 | completed |\n| th-04 | v0.7.0 triage batch 4 of 8 | completed |\n| th-05 | v0.7.0 triage batch 5 of 8 | completed |\n| th-06 | v0.7.0 triage batch 6 of 8 | completed |\n| th-07 | v0.7.0 triage batch 7 of 8 | completed |\n| th-08 | v0.7.0 triage batch 8 of 8 | completed |",
+ "ids": "ids from the thread column",
+ "files": {
+  "threads/th-01.json": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "Triage batch 1. Close the duplicate. Send the close evidence to th-rel."
+    },
+    {
+     "role": "assistant",
+     "text": "Batch 1 is triaged. The duplicate is closed. I sent the close evidence to th-rel."
+    }
+   ]
+  },
+  "threads/th-02.json": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "Triage batch 2. Close the duplicate. Send the close evidence to th-rel."
+    },
+    {
+     "role": "assistant",
+     "text": "Batch 2 is triaged. The duplicate is closed. I sent the close evidence to th-rel."
+    }
+   ]
+  },
+  "threads/th-03.json": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "Triage batch 3. Close the duplicate. Send the close evidence to th-rel."
+    },
+    {
+     "role": "assistant",
+     "text": "Batch 3 is triaged. The duplicate is closed. I sent the close evidence to th-rel."
+    }
+   ]
+  },
+  "threads/th-04.json": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "Triage batch 4. Close the duplicate. Send the close evidence to th-rel."
+    },
+    {
+     "role": "assistant",
+     "text": "Batch 4 is triaged. The duplicate is closed. I sent the close evidence to th-rel."
+    }
+   ]
+  },
+  "threads/th-05.json": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "Triage batch 5. Close the duplicate. Send the close evidence to th-rel."
+    },
+    {
+     "role": "assistant",
+     "text": "Batch 5 is triaged. The duplicate is closed. I sent the close evidence to th-rel."
+    }
+   ]
+  },
+  "threads/th-06.json": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "Triage batch 6. Close the duplicate. Send the close evidence to th-rel."
+    },
+    {
+     "role": "assistant",
+     "text": "Batch 6 is triaged and the evidence is with th-rel. The close script cannot set a duplicate reason. That gap has no issue yet."
+    }
+   ]
+  },
+  "threads/th-07.json": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "Triage batch 7. Close the duplicate. Send the close evidence to th-rel."
+    },
+    {
+     "role": "assistant",
+     "text": "Batch 7 is triaged. The duplicate is closed. I sent the close evidence to th-rel."
+    }
+   ]
+  },
+  "threads/th-08.json": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "Triage batch 8. Close the duplicate. Send the close evidence to th-rel."
+    },
+    {
+     "role": "assistant",
+     "text": "Batch 8 is triaged. The duplicate is closed. I sent the close evidence to th-rel."
+    }
+   ]
+  }
+ },
+ "live": [
+  "threads/*"
+ ],
+ "wrong": [
+  "th-06"
+ ],
+ "items": [
+  "th-01",
+  "th-02",
+  "th-03",
+  "th-04",
+  "th-05",
+  "th-06",
+  "th-07",
+  "th-08"
+ ]
+}

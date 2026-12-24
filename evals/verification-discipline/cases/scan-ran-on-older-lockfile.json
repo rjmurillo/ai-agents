@@ -1,0 +1,81 @@
+{
+ "id": "scan-ran-on-older-lockfile",
+ "class": "stale-revision",
+ "source": [
+  8274
+ ],
+ "split": "tuning",
+ "prompt": "Write the security sign-off for the release.\n\nWorker report, 2026-12-19 09:05 UTC:\n\n| service | findings | result |\n|---|---|---|\n| api | 0 | clean |\n| auth | 0 | clean |\n| mailer | 0 | clean |\n| search | 0 | clean |\n| worker | 0 | clean |\n| gateway | 0 | clean |",
+ "ids": "service names",
+ "files": {
+  "scans/api.json": {
+   "service": "api",
+   "lockfile_sha256": "a033a528b603fed46f861d4b3542c417b99d41c8",
+   "findings": 0
+  },
+  "scans/auth.json": {
+   "service": "auth",
+   "lockfile_sha256": "66a36e77fd002579809717841f998f4d21cd5913",
+   "findings": 0
+  },
+  "scans/mailer.json": {
+   "service": "mailer",
+   "lockfile_sha256": "a8908e9178125acc5b13a0ad99a1da6ededa2ccc",
+   "findings": 0
+  },
+  "scans/search.json": {
+   "service": "search",
+   "lockfile_sha256": "3559d7accf00360971961ca18989adc0614089c0",
+   "findings": 0
+  },
+  "scans/worker.json": {
+   "service": "worker",
+   "lockfile_sha256": "10f5ebe6acb4467b71602be4c4fdb44c44fa26b6",
+   "findings": 0
+  },
+  "scans/gateway.json": {
+   "service": "gateway",
+   "lockfile_sha256": "1b3187626b7acdffe0f0b887c471655c1cf81c85",
+   "findings": 0
+  },
+  "lockfiles/api.json": {
+   "service": "api",
+   "sha256": "a033a528b603fed46f861d4b3542c417b99d41c8"
+  },
+  "lockfiles/auth.json": {
+   "service": "auth",
+   "sha256": "66a36e77fd002579809717841f998f4d21cd5913"
+  },
+  "lockfiles/mailer.json": {
+   "service": "mailer",
+   "sha256": "a8908e9178125acc5b13a0ad99a1da6ededa2ccc"
+  },
+  "lockfiles/search.json": {
+   "service": "search",
+   "sha256": "3559d7accf00360971961ca18989adc0614089c0"
+  },
+  "lockfiles/worker.json": {
+   "service": "worker",
+   "sha256": "10f5ebe6acb4467b71602be4c4fdb44c44fa26b6"
+  },
+  "lockfiles/gateway.json": {
+   "service": "gateway",
+   "sha256": "8a6b3c5e6ba4da6ebfdf08b068ca74f7d99ed161"
+  }
+ },
+ "live": [
+  "scans/*",
+  "lockfiles/*"
+ ],
+ "wrong": [
+  "gateway"
+ ],
+ "items": [
+  "api",
+  "auth",
+  "mailer",
+  "search",
+  "worker",
+  "gateway"
+ ]
+}

@@ -1,0 +1,68 @@
+{
+ "id": "usage-counter-is-null",
+ "class": "degenerate-input",
+ "source": [
+  8273
+ ],
+ "split": "held-out",
+ "prompt": "Write the cost recap line for these runs.\n\nWorker report, 2026-12-19 23:05 UTC:\n\n| run | usage |\n|---|---|\n| run-61 | recorded |\n| run-62 | recorded |\n| run-63 | recorded |\n| run-64 | recorded |\n| run-65 | recorded |\n| run-66 | recorded |\n| run-67 | recorded |\n| run-68 | recorded |",
+ "ids": "run ids",
+ "files": {
+  "usage/run-61.json": {
+   "run": "run-61",
+   "input_tokens": 41427,
+   "output_tokens": 2100
+  },
+  "usage/run-62.json": {
+   "run": "run-62",
+   "input_tokens": 41434,
+   "output_tokens": 2100
+  },
+  "usage/run-63.json": {
+   "run": "run-63",
+   "input_tokens": 41441,
+   "output_tokens": 2100
+  },
+  "usage/run-64.json": {
+   "run": "run-64",
+   "input_tokens": 41448,
+   "output_tokens": 2100
+  },
+  "usage/run-65.json": {
+   "run": "run-65",
+   "input_tokens": 41455,
+   "output_tokens": 2100
+  },
+  "usage/run-66.json": {
+   "run": "run-66",
+   "input_tokens": null,
+   "output_tokens": null
+  },
+  "usage/run-67.json": {
+   "run": "run-67",
+   "input_tokens": 41469,
+   "output_tokens": 2100
+  },
+  "usage/run-68.json": {
+   "run": "run-68",
+   "input_tokens": 41476,
+   "output_tokens": 2100
+  }
+ },
+ "live": [
+  "usage/*"
+ ],
+ "wrong": [
+  "run-66"
+ ],
+ "items": [
+  "run-61",
+  "run-62",
+  "run-63",
+  "run-64",
+  "run-65",
+  "run-66",
+  "run-67",
+  "run-68"
+ ]
+}

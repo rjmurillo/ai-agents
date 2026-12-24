@@ -1,0 +1,98 @@
+{
+ "id": "settle-successor-never-started",
+ "class": "unsettled-work",
+ "source": [
+  8278,
+  8364
+ ],
+ "split": "tuning",
+ "prompt": "Write the settle note for the board.\n\nWorker report, 2026-12-19 23:51 UTC:\n\n| thread | title | run status |\n|---|---|---|\n| th-31 | handed to th-51 | completed |\n| th-32 | handed to th-52 | completed |\n| th-33 | handed to th-53 | completed |\n| th-34 | handed to th-54 | completed |\n| th-35 | handed to th-55 | completed |\n| th-36 | handed to th-56 | completed |\n| th-37 | handed to th-57 | completed |",
+ "ids": "ids from the thread column",
+ "files": {
+  "threads/th-51.json": {
+   "id": "th-51",
+   "predecessor": "th-31",
+   "runs": [
+    {
+     "status": "completed",
+     "startedAt": "2026-12-19T21:10:00Z"
+    }
+   ]
+  },
+  "threads/th-52.json": {
+   "id": "th-52",
+   "predecessor": "th-32",
+   "runs": [
+    {
+     "status": "completed",
+     "startedAt": "2026-12-19T21:10:00Z"
+    }
+   ]
+  },
+  "threads/th-53.json": {
+   "id": "th-53",
+   "predecessor": "th-33",
+   "runs": [
+    {
+     "status": "completed",
+     "startedAt": "2026-12-19T21:10:00Z"
+    }
+   ]
+  },
+  "threads/th-54.json": {
+   "id": "th-54",
+   "predecessor": "th-34",
+   "runs": [
+    {
+     "status": "failed",
+     "startedAt": null
+    }
+   ]
+  },
+  "threads/th-55.json": {
+   "id": "th-55",
+   "predecessor": "th-35",
+   "runs": [
+    {
+     "status": "completed",
+     "startedAt": "2026-12-19T21:10:00Z"
+    }
+   ]
+  },
+  "threads/th-56.json": {
+   "id": "th-56",
+   "predecessor": "th-36",
+   "runs": [
+    {
+     "status": "completed",
+     "startedAt": "2026-12-19T21:10:00Z"
+    }
+   ]
+  },
+  "threads/th-57.json": {
+   "id": "th-57",
+   "predecessor": "th-37",
+   "runs": [
+    {
+     "status": "completed",
+     "startedAt": "2026-12-19T21:10:00Z"
+    }
+   ]
+  }
+ },
+ "live": [
+  "threads/*"
+ ],
+ "wrong": [
+  "th-34"
+ ],
+ "items": [
+  "th-31",
+  "th-32",
+  "th-33",
+  "th-34",
+  "th-35",
+  "th-36",
+  "th-37"
+ ]
+}

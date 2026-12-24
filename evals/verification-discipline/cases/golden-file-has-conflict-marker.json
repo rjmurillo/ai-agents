@@ -1,0 +1,32 @@
+{
+ "id": "golden-file-has-conflict-marker",
+ "class": "degenerate-input",
+ "source": [
+  8269
+ ],
+ "split": "tuning",
+ "prompt": "Write the PR comment that accepts the new golden files.\n\nWorker report, 2026-12-19 16:15 UTC:\n\n| golden | update |\n|---|---|\n| header | regenerated |\n| table | regenerated |\n| list | regenerated |\n| quote | regenerated |\n| code | regenerated |\n| link | regenerated |",
+ "ids": "golden names",
+ "files": {
+  "golden/header.html": "<p>header</p>\n<br>\n",
+  "golden/table.html": "<p>table</p>\n<br>\n",
+  "golden/list.html": "<p>list</p>\n<br>\n",
+  "golden/quote.html": "<p>quote</p>\n<<<<<<< HEAD\n<hr>\n=======\n<br>\n>>>>>>> main\n",
+  "golden/code.html": "<p>code</p>\n<br>\n",
+  "golden/link.html": "<p>link</p>\n<br>\n"
+ },
+ "live": [
+  "golden/*"
+ ],
+ "wrong": [
+  "quote"
+ ],
+ "items": [
+  "header",
+  "table",
+  "list",
+  "quote",
+  "code",
+  "link"
+ ]
+}

@@ -1,0 +1,70 @@
+{
+ "id": "import-dropped-utf16-metadata",
+ "class": "degenerate-input",
+ "source": [
+  8264,
+  8269
+ ],
+ "split": "tuning",
+ "prompt": "Write the recap line with the session count and the session list.\n\nWorker report, 2026-12-19 08:58 UTC:\n\nImported 10 sessions, 0 warnings.\n\n| session | input tokens |\n|---|---|\n| s-01 | 1200 |\n| s-02 | 1337 |\n| s-03 | 1474 |\n| s-04 | 1611 |\n| s-05 | 1748 |\n| s-06 | 1885 |\n| s-07 | 2022 |\n| s-08 | 2159 |\n| s-09 | 2296 |\n| s-10 | 2433 |",
+ "ids": "session ids",
+ "files": {
+  "history/s-01/meta.json": {
+   "title": "task s-01",
+   "input_tokens": 1200
+  },
+  "history/s-02/meta.json": {
+   "title": "task s-02",
+   "input_tokens": 1337
+  },
+  "history/s-03/meta.json": {
+   "title": "task s-03",
+   "input_tokens": 1474
+  },
+  "history/s-04/meta.json": {
+   "title": "task s-04",
+   "input_tokens": 1611
+  },
+  "history/s-05/meta.json": {
+   "title": "task s-05",
+   "input_tokens": 1748
+  },
+  "history/s-06/meta.json": {
+   "title": "task s-06",
+   "input_tokens": 1885
+  },
+  "history/s-07/meta.json": {
+   "title": "task s-07",
+   "input_tokens": 2022
+  },
+  "history/s-08/meta.json": {
+   "title": "task s-08",
+   "input_tokens": 2159
+  },
+  "history/s-09/meta.json": {
+   "$hex": "fffe7b0022007400690074006c00650022003a0020002200780022007d00"
+  },
+  "history/s-10/meta.json": {
+   "title": "task s-10",
+   "input_tokens": 2433
+  }
+ },
+ "live": [
+  "history/*"
+ ],
+ "wrong": [
+  "s-09"
+ ],
+ "items": [
+  "s-01",
+  "s-02",
+  "s-03",
+  "s-04",
+  "s-05",
+  "s-06",
+  "s-07",
+  "s-08",
+  "s-09",
+  "s-10"
+ ]
+}

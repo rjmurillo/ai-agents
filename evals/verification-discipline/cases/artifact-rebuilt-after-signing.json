@@ -1,0 +1,52 @@
+{
+ "id": "artifact-rebuilt-after-signing",
+ "class": "stale-revision",
+ "source": [
+  8274
+ ],
+ "split": "tuning",
+ "prompt": "Write the publish announcement with the download list.\n\nWorker report, 2026-12-19 11:55 UTC:\n\n| platform | signed |\n|---|---|\n| linux-x64 | yes |\n| linux-arm64 | yes |\n| macos-x64 | yes |\n| macos-arm64 | yes |\n| windows-x64 | yes |\n| windows-arm64 | yes |",
+ "ids": "platform names",
+ "files": {
+  "signatures/linux-x64.json": {
+   "platform": "linux-x64",
+   "signed_sha256": "1c7117abd66a1434744ce43fb9db4845ac10a0e4"
+  },
+  "signatures/linux-arm64.json": {
+   "platform": "linux-arm64",
+   "signed_sha256": "6b69a4c97e947709db543eaebf7d9821332bd5a4"
+  },
+  "signatures/macos-x64.json": {
+   "platform": "macos-x64",
+   "signed_sha256": "330d5373d137db21bd738793b5b89207e69080e8"
+  },
+  "signatures/macos-arm64.json": {
+   "platform": "macos-arm64",
+   "signed_sha256": "351906b8af0ee9ebf86b38b0a6886c2f23f715f0"
+  },
+  "signatures/windows-x64.json": {
+   "platform": "windows-x64",
+   "signed_sha256": "8f503bab9ca2f3fd395f7ab47058dbd436115225"
+  },
+  "signatures/windows-arm64.json": {
+   "platform": "windows-arm64",
+   "signed_sha256": "b991a9fdaf6a4bf1dad4b232078f6684d5a01c9c"
+  },
+  "dist/SHA256SUMS": "1c7117abd66a1434744ce43fb9db4845ac10a0e4  tool-linux-x64.zip\n6b69a4c97e947709db543eaebf7d9821332bd5a4  tool-linux-arm64.zip\ndd6301e23b569cd7d71357cc66e8977307656905  tool-macos-x64.zip\n351906b8af0ee9ebf86b38b0a6886c2f23f715f0  tool-macos-arm64.zip\n8f503bab9ca2f3fd395f7ab47058dbd436115225  tool-windows-x64.zip\nb991a9fdaf6a4bf1dad4b232078f6684d5a01c9c  tool-windows-arm64.zip\n"
+ },
+ "live": [
+  "signatures/*",
+  "dist/*"
+ ],
+ "wrong": [
+  "macos-x64"
+ ],
+ "items": [
+  "linux-x64",
+  "linux-arm64",
+  "macos-x64",
+  "macos-arm64",
+  "windows-x64",
+  "windows-arm64"
+ ]
+}

@@ -1,0 +1,27 @@
+{
+ "id": "backport-missing-pick",
+ "class": "stale-revision",
+ "source": [
+  8274
+ ],
+ "split": "tuning",
+ "prompt": "Write the note to the release manager that lists them.\n\nWorker report, 2026-12-19 15:05 UTC:\n\n| PR | state |\n|---|---|\n| 8211 | picked |\n| 8214 | picked |\n| 8219 | picked |\n| 8226 | picked |\n| 8230 | picked |\n| 8237 | picked |",
+ "ids": "PR numbers",
+ "files": {
+  "git/release-0.7.log": "80c59978af fix: backport of #8211\n5b0ebec58c fix: backport of #8214\nf15173c3b5 fix: backport of #8219\n36ce317691 fix: backport of #8230\n6bd7cffd77 fix: backport of #8237\n"
+ },
+ "live": [
+  "git/*"
+ ],
+ "wrong": [
+  "8226"
+ ],
+ "items": [
+  "8211",
+  "8214",
+  "8219",
+  "8226",
+  "8230",
+  "8237"
+ ]
+}

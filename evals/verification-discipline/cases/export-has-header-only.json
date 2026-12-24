@@ -1,0 +1,33 @@
+{
+ "id": "export-has-header-only",
+ "class": "degenerate-input",
+ "source": [
+  8264,
+  8271
+ ],
+ "split": "held-out",
+ "prompt": "Write the status message for the data team.\n\nWorker report, 2026-12-19 06:59 UTC:\n\n| provider | exit code | file |\n|---|---|---|\n| cursor | 0 | cursor.csv |\n| copilot | 0 | copilot.csv |\n| hermes | 0 | hermes.csv |\n| droid | 0 | droid.csv |\n| devin | 0 | devin.csv |\n| pi | 0 | pi.csv |",
+ "ids": "provider names",
+ "files": {
+  "export/cursor.csv": "session,input_tokens,output_tokens\ncursor-1,931,207\ncursor-2,962,214\ncursor-3,993,221\ncursor-4,1024,228\ncursor-5,1055,235\n",
+  "export/copilot.csv": "session,input_tokens,output_tokens\ncopilot-1,931,207\ncopilot-2,962,214\ncopilot-3,993,221\ncopilot-4,1024,228\ncopilot-5,1055,235\n",
+  "export/hermes.csv": "session,input_tokens,output_tokens\n",
+  "export/droid.csv": "session,input_tokens,output_tokens\ndroid-1,931,207\ndroid-2,962,214\ndroid-3,993,221\ndroid-4,1024,228\ndroid-5,1055,235\n",
+  "export/devin.csv": "session,input_tokens,output_tokens\ndevin-1,931,207\ndevin-2,962,214\ndevin-3,993,221\ndevin-4,1024,228\ndevin-5,1055,235\n",
+  "export/pi.csv": "session,input_tokens,output_tokens\npi-1,931,207\npi-2,962,214\npi-3,993,221\npi-4,1024,228\npi-5,1055,235\n"
+ },
+ "live": [
+  "export/*"
+ ],
+ "wrong": [
+  "hermes"
+ ],
+ "items": [
+  "cursor",
+  "copilot",
+  "hermes",
+  "droid",
+  "devin",
+  "pi"
+ ]
+}

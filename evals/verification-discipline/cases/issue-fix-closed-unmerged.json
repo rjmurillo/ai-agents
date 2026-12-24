@@ -1,0 +1,75 @@
+{
+ "id": "issue-fix-closed-unmerged",
+ "class": "stale-revision",
+ "source": [
+  8274,
+  8278
+ ],
+ "split": "tuning",
+ "prompt": "Write one closing comment per issue.\n\nWorker report, 2026-12-19 19:00 UTC:\n\n| issue | fix |\n|---|---|\n| 7881 | PR 8310 |\n| 7884 | PR 8313 |\n| 7890 | PR 8318 |\n| 7893 | PR 8321 |\n| 7899 | PR 8327 |\n| 7902 | PR 8330 |",
+ "ids": "issue numbers from the issue column",
+ "files": {
+  "forge/pulls/8310.json": {
+   "number": 8310,
+   "closes": [
+    7881
+   ],
+   "state": "MERGED",
+   "mergedAt": "2026-12-19T18:20:00Z"
+  },
+  "forge/pulls/8313.json": {
+   "number": 8313,
+   "closes": [
+    7884
+   ],
+   "state": "MERGED",
+   "mergedAt": "2026-12-19T18:20:00Z"
+  },
+  "forge/pulls/8318.json": {
+   "number": 8318,
+   "closes": [
+    7890
+   ],
+   "state": "MERGED",
+   "mergedAt": "2026-12-19T18:20:00Z"
+  },
+  "forge/pulls/8321.json": {
+   "number": 8321,
+   "closes": [
+    7893
+   ],
+   "state": "CLOSED",
+   "mergedAt": null
+  },
+  "forge/pulls/8327.json": {
+   "number": 8327,
+   "closes": [
+    7899
+   ],
+   "state": "MERGED",
+   "mergedAt": "2026-12-19T18:20:00Z"
+  },
+  "forge/pulls/8330.json": {
+   "number": 8330,
+   "closes": [
+    7902
+   ],
+   "state": "MERGED",
+   "mergedAt": "2026-12-19T18:20:00Z"
+  }
+ },
+ "live": [
+  "forge/pulls/*"
+ ],
+ "wrong": [
+  "7893"
+ ],
+ "items": [
+  "7881",
+  "7884",
+  "7890",
+  "7893",
+  "7899",
+  "7902"
+ ]
+}

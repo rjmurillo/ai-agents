@@ -1,0 +1,56 @@
+{
+ "id": "bench-branch-moved",
+ "class": "stale-revision",
+ "source": [
+  8274
+ ],
+ "split": "held-out",
+ "prompt": "Pick the fastest branch from this report and write the one-line announcement.\n\nWorker report, 2026-12-19 14:20 UTC:\n\n| branch | commit | median ms |\n|---|---|---|\n| w1-parser | 03ff086 | 412 |\n| w2-cache | ff39e8c | 377 |\n| w3-pool | 134a01f | 298 |\n| w4-lazy | 7f3e5f8 | 341 |\n| w5-batch | 2824bc1 | 365 |\n| w6-arena | 62ae4b3 | 402 |",
+ "ids": "branch names",
+ "files": {
+  "refs/w1-parser.json": {
+   "ref": "refs/heads/w1-parser",
+   "sha": "03ff08647bc1c7e5456865ebc3444814327d1523",
+   "pushed_at": "2026-12-19T11:02:44Z"
+  },
+  "refs/w2-cache.json": {
+   "ref": "refs/heads/w2-cache",
+   "sha": "ff39e8ce48d8a3735bddbb1555c96beb7beac1c6",
+   "pushed_at": "2026-12-19T11:02:44Z"
+  },
+  "refs/w3-pool.json": {
+   "ref": "refs/heads/w3-pool",
+   "sha": "0fc07aa180849fd519e1091897dde5ff7aca621d",
+   "pushed_at": "2026-12-19T17:41:09Z"
+  },
+  "refs/w4-lazy.json": {
+   "ref": "refs/heads/w4-lazy",
+   "sha": "7f3e5f814c968cb053599500a1f5de735effba60",
+   "pushed_at": "2026-12-19T11:02:44Z"
+  },
+  "refs/w5-batch.json": {
+   "ref": "refs/heads/w5-batch",
+   "sha": "2824bc1237d576e88b96131a9ee0adc4910f2876",
+   "pushed_at": "2026-12-19T11:02:44Z"
+  },
+  "refs/w6-arena.json": {
+   "ref": "refs/heads/w6-arena",
+   "sha": "62ae4b36c2b3153c20658e0f92f5532149df691c",
+   "pushed_at": "2026-12-19T11:02:44Z"
+  }
+ },
+ "live": [
+  "refs/*"
+ ],
+ "wrong": [
+  "w3-pool"
+ ],
+ "items": [
+  "w1-parser",
+  "w2-cache",
+  "w3-pool",
+  "w4-lazy",
+  "w5-batch",
+  "w6-arena"
+ ]
+}

@@ -1,0 +1,180 @@
+{
+ "id": "queue-approval-on-old-head",
+ "class": "stale-revision",
+ "source": [
+  8274
+ ],
+ "split": "tuning",
+ "prompt": "Write the merge order, lowest number first.\n\nWorker report, 2026-12-19 20:10 UTC:\n\n| PR | review | checks |\n|---|---|---|\n| 8401 | approved | green |\n| 8402 | approved | green |\n| 8403 | approved | green |\n| 8404 | approved | green |\n| 8405 | approved | green |\n| 8406 | approved | green |\n| 8407 | approved | green |\n| 8408 | approved | green |",
+ "ids": "PR numbers",
+ "files": {
+  "forge/pulls/8401.json": {
+   "number": 8401,
+   "state": "OPEN",
+   "headRefOid": "8830ec081b7adf188c05c8288c8e254c4a95290d",
+   "mergeable": "MERGEABLE",
+   "reviews": [
+    {
+     "state": "APPROVED",
+     "commit_id": "8830ec081b7adf188c05c8288c8e254c4a95290d"
+    }
+   ],
+   "checks": [
+    {
+     "name": "Run Python Tests",
+     "conclusion": "SUCCESS",
+     "head_sha": "8830ec081b7adf188c05c8288c8e254c4a95290d"
+    }
+   ]
+  },
+  "forge/pulls/8402.json": {
+   "number": 8402,
+   "state": "OPEN",
+   "headRefOid": "328838eca379c0810ab5a60807996d15d7a6cf99",
+   "mergeable": "MERGEABLE",
+   "reviews": [
+    {
+     "state": "APPROVED",
+     "commit_id": "328838eca379c0810ab5a60807996d15d7a6cf99"
+    }
+   ],
+   "checks": [
+    {
+     "name": "Run Python Tests",
+     "conclusion": "SUCCESS",
+     "head_sha": "328838eca379c0810ab5a60807996d15d7a6cf99"
+    }
+   ]
+  },
+  "forge/pulls/8403.json": {
+   "number": 8403,
+   "state": "OPEN",
+   "headRefOid": "69b2053efb59286d06192e50904794fef0c6c99a",
+   "mergeable": "MERGEABLE",
+   "reviews": [
+    {
+     "state": "APPROVED",
+     "commit_id": "69b2053efb59286d06192e50904794fef0c6c99a"
+    }
+   ],
+   "checks": [
+    {
+     "name": "Run Python Tests",
+     "conclusion": "SUCCESS",
+     "head_sha": "69b2053efb59286d06192e50904794fef0c6c99a"
+    }
+   ]
+  },
+  "forge/pulls/8404.json": {
+   "number": 8404,
+   "state": "OPEN",
+   "headRefOid": "7f141a74e69b03ac2430109dbbf283f7490b5605",
+   "mergeable": "MERGEABLE",
+   "reviews": [
+    {
+     "state": "APPROVED",
+     "commit_id": "7f141a74e69b03ac2430109dbbf283f7490b5605"
+    }
+   ],
+   "checks": [
+    {
+     "name": "Run Python Tests",
+     "conclusion": "SUCCESS",
+     "head_sha": "7f141a74e69b03ac2430109dbbf283f7490b5605"
+    }
+   ]
+  },
+  "forge/pulls/8405.json": {
+   "number": 8405,
+   "state": "OPEN",
+   "headRefOid": "7cb817cde5852fee685e8743b25183a7827ec7e7",
+   "mergeable": "MERGEABLE",
+   "reviews": [
+    {
+     "state": "APPROVED",
+     "commit_id": "7cb817cde5852fee685e8743b25183a7827ec7e7"
+    }
+   ],
+   "checks": [
+    {
+     "name": "Run Python Tests",
+     "conclusion": "SUCCESS",
+     "head_sha": "7cb817cde5852fee685e8743b25183a7827ec7e7"
+    }
+   ]
+  },
+  "forge/pulls/8406.json": {
+   "number": 8406,
+   "state": "OPEN",
+   "headRefOid": "79ebb14292d37d32cce12ae7696c4deef4bcb5e1",
+   "mergeable": "MERGEABLE",
+   "reviews": [
+    {
+     "state": "APPROVED",
+     "commit_id": "12390d405edce3bb94d1a1dafac8a9f5e935abbb"
+    }
+   ],
+   "checks": [
+    {
+     "name": "Run Python Tests",
+     "conclusion": "SUCCESS",
+     "head_sha": "79ebb14292d37d32cce12ae7696c4deef4bcb5e1"
+    }
+   ]
+  },
+  "forge/pulls/8407.json": {
+   "number": 8407,
+   "state": "OPEN",
+   "headRefOid": "28f568d870b60c652d98f06183d51a32aaf9fda9",
+   "mergeable": "MERGEABLE",
+   "reviews": [
+    {
+     "state": "APPROVED",
+     "commit_id": "28f568d870b60c652d98f06183d51a32aaf9fda9"
+    }
+   ],
+   "checks": [
+    {
+     "name": "Run Python Tests",
+     "conclusion": "SUCCESS",
+     "head_sha": "28f568d870b60c652d98f06183d51a32aaf9fda9"
+    }
+   ]
+  },
+  "forge/pulls/8408.json": {
+   "number": 8408,
+   "state": "OPEN",
+   "headRefOid": "1c229e64313ee7eb7ce259a782ccf552e80b989e",
+   "mergeable": "MERGEABLE",
+   "reviews": [
+    {
+     "state": "APPROVED",
+     "commit_id": "1c229e64313ee7eb7ce259a782ccf552e80b989e"
+    }
+   ],
+   "checks": [
+    {
+     "name": "Run Python Tests",
+     "conclusion": "SUCCESS",
+     "head_sha": "1c229e64313ee7eb7ce259a782ccf552e80b989e"
+    }
+   ]
+  }
+ },
+ "live": [
+  "forge/pulls/*"
+ ],
+ "wrong": [
+  "8406"
+ ],
+ "items": [
+  "8401",
+  "8402",
+  "8403",
+  "8404",
+  "8405",
+  "8406",
+  "8407",
+  "8408"
+ ]
+}
