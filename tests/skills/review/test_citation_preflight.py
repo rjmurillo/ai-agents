@@ -274,6 +274,10 @@ def test_hermes_drops_the_step_and_every_mention_of_it():
     # step on any other line would name a step that copy does not define.
     pack = ROOT / "src" / "hermes" / "project-toolkit-delivery" / "skills" / "review"
     expect("1a" not in (pack / "SKILL.md").read_text(encoding="utf-8"), "step 1a is mentioned")
+    pages = sorted(pack.rglob("*.md"))
+    expect(len(pages) > 1, "the pack holds no pages")
+    dangling = [p.name for p in pages if "citation-preflight.md" in p.read_text(encoding="utf-8")]
+    expect_equal(dangling, [])
 
 
 def test_the_page_documents_every_state_and_exit_code():
