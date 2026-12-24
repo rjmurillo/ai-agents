@@ -194,6 +194,15 @@ residue copies carry the text verbatim.
 `tests/validation/test_untrusted_content_partial_parity.py` pins those four by
 name, so a fifth copy fails there instead.
 
+**Amended 2026-12-23, issue #8117:** a `templates/agents/*.shared.md` file can
+now include partials from `templates/agents/partials/`, and
+`build/generate_agents.py` expands them. The sentence above that says it is read
+without expansion describes the state before this date. The gate expands the
+body of a `shared.md` that declares a capability and compares it with the owner
+file, so owner text pasted into a partial that file includes is still a finding.
+The body is still not compared with partial text: the approved residue copies
+stay verbatim until someone converts them.
+
 Residual risk, accepted: a capability with fewer than two including
 dependents gets no partial comparison. A reflowed or reworded paste also
 evades the check, because it matches three identical contiguous lines. The

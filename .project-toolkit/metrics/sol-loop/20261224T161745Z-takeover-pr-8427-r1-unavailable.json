@@ -1,0 +1,26 @@
+{
+  "author_family": "anthropic",
+  "branch": "takeover/pr-8427",
+  "completes": "20261224T160720Z-takeover-pr-8427-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "833e8a02490e5e3a40a43973de74306d502c5c1c231363323be226386858cc74",
+  "dropped": [],
+  "failure_class": "rate-limit",
+  "findings": [],
+  "head_sha": "57629f2248ae2905ce4920a961090d3c89158aa6",
+  "key": "takeover/pr-8427",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "8427",
+  "round": 1,
+  "schema_version": 2,
+  "status": "unavailable",
+  "timestamp": "2026-12-24T16:17:45Z",
+  "verdict": ""
+}
