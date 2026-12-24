@@ -194,6 +194,7 @@ _MOVED_ELSEWHERE = 0.08
 _MOVED_AFTER_EXACT_REVERT = 0.5
 # A commit that only removed lines is undone when most of them are back.
 _REMOVED_LINES_BACK = 0.5
+_REMOVED_LINES_RETURNED = "removed-lines-returned"
 
 _TOKEN_RE = re.compile(r"\w+|[^\w\s]")
 
@@ -272,40 +273,45 @@ def _removal_undone(before: str, fixed: str, head: str) -> bool:
     return len(removed & _lines(head)) >= _REMOVED_LINES_BACK * len(removed)
 
 
-def _compare(repo_path: str, sha: str, head_sha: str, path: str) -> tuple[str, str]:
-    parents = _run(repo_path, "rev-list", "--parents", "-n", "1", sha, "--").split()[1:]
-    if len(parents) != 1:
-        return UNKNOWN, "merge-commit" if parents else "root-commit"
-    before_blob = _blob_at(repo_path, parents[0], path)
-    fixed_blob = _blob_at(repo_path, sha, path)
-    head_blob = _blob_at(repo_path, head_sha, path)
-    if before_blob == fixed_blob:
-        return UNKNOWN, "path-not-changed-by-commit"
-    if fixed_blob == head_blob:
-        return PRESENT, ""
-
-    before, fixed, head = (_text(repo_path, blob) for blob in (before_blob, fixed_blob, head_blob))
-    if "\0" in before + fixed + head:
-        return UNKNOWN, "binary-file"
-    triples = _runs(fixed, 3) - _runs(before, 3)
-    if head_blob == before_blob:
-        if _moved_to_another_file(repo_path, sha, head_sha, triples, _MOVED_AFTER_EXACT_REVERT):
-            return PRESENT, "moved-to-another-file"
-        return ABSENT, "file-back-to-before-fix" if head_blob else "thread-path-deleted"
+def _compare_text(before: str, fixed: str, head: str) -> tuple[str, str]:
+    """Judge from the thread's file alone whether the change still stands."""
     if not _lines(fixed) - _lines(before):
         if not _lines(before) - _lines(fixed):
             return UNKNOWN, "no-new-text-to-compare"
         if _removal_undone(before, fixed, head):
-            return ABSENT, "removed-lines-returned"
+            return ABSENT, _REMOVED_LINES_RETURNED
         return PRESENT, ""
     introduced = _runs(fixed, 2) - _runs(before, 2)
     if not introduced:
         return UNKNOWN, "no-new-text-to-compare"
     if len(introduced & _runs(head, 2)) > _KEPT_IN_FILE * len(introduced):
         return PRESENT, ""
-    if _moved_to_another_file(repo_path, sha, head_sha, triples, _MOVED_ELSEWHERE):
-        return PRESENT, "moved-to-another-file"
-    return ABSENT, "change-not-at-head" if head_blob else "thread-path-deleted"
+    return ABSENT, "change-not-at-head" if head else "thread-path-deleted"
+
+
+def _compare(repo_path: str, sha: str, head_sha: str, path: str) -> tuple[str, str]:
+    parents = _run(repo_path, "rev-list", "--parents", "-n", "1", sha, "--").split()[1:]
+    if len(parents) != 1:
+        return UNKNOWN, "merge-commit" if parents else "root-commit"
+    blobs = [_blob_at(repo_path, revision, path) for revision in (parents[0], sha, head_sha)]
+    before_blob, fixed_blob, head_blob = blobs
+    if before_blob == fixed_blob:
+        return UNKNOWN, "path-not-changed-by-commit"
+    if fixed_blob == head_blob:
+        return PRESENT, ""
+
+    before, fixed, head = (_text(repo_path, blob) for blob in blobs)
+    if "\0" in before + fixed + head:
+        return UNKNOWN, "binary-file"
+    verdict, detail = _compare_text(before, fixed, head)
+    share = _MOVED_ELSEWHERE
+    if head_blob and head_blob == before_blob:
+        verdict, detail, share = ABSENT, "file-back-to-before-fix", _MOVED_AFTER_EXACT_REVERT
+    if verdict == ABSENT and detail != _REMOVED_LINES_RETURNED:
+        triples = _runs(fixed, 3) - _runs(before, 3)
+        if _moved_to_another_file(repo_path, sha, head_sha, triples, share):
+            return PRESENT, "moved-to-another-file"
+    return verdict, detail
 
 
 def check_fix_present(sha: str, head_sha: str, path: str | None, repo_path: str) -> tuple[str, str]:
@@ -313,10 +319,10 @@ def check_fix_present(sha: str, head_sha: str, path: str | None, repo_path: str)
 
     verdict is present, absent, or unknown. detail for absent is one of
     file-back-to-before-fix, change-not-at-head, thread-path-deleted, or
-    removed-lines-returned. detail for unknown says why no comparison was made: no-thread-path, merge-commit,
-    root-commit, path-not-changed-by-commit, binary-file, no-new-text-to-compare,
-    or git-error: <git's first stderr line>. An unknown is never evidence that
-    the fix is gone.
+    removed-lines-returned. detail for unknown says why no comparison was made:
+    no-thread-path, merge-commit, root-commit, path-not-changed-by-commit,
+    binary-file, no-new-text-to-compare, or git-error: <git's first stderr line>.
+    An unknown is never evidence that the fix is gone.
     """
     if not path:
         return UNKNOWN, "no-thread-path"

@@ -103,6 +103,12 @@ class TestStillPresent:
         repo.commit({_PATH: None, "lib/app.py": _FIXED})
         assert repo.check(fix) == ("present", "moved-to-another-file")
 
+    def test_created_file_split_into_smaller_files(self, repo: Repo) -> None:
+        parts = [f"{word} opens the {word} report for each {word} owner\n" for word in "abc"]
+        fix = repo.commit({"doc.md": "".join(parts)})
+        repo.commit({"doc.md": None, "a.md": parts[0], "b.md": parts[1], "c.md": parts[2]})
+        assert repo.check(fix, "doc.md") == ("present", "moved-to-another-file")
+
     def test_reworded_line(self, repo: Repo) -> None:
         before = "Run the tool before each release of the package.\n"
         fix = repo.commit({"doc.md": before})
