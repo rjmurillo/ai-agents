@@ -194,21 +194,34 @@ def process_comments() -> Callable[..., int]:
 @pytest.mark.parametrize(
     ("comments", "verdict", "expected"),
     [
-        ([{"id": 1, "classification": "stale"}], "WARN", (0, "processed", True)),
-        ([{"classification": "stale"}], "WARN", (3, "processed", False)),
-        ([], "PASS", (0, "no_comments", True)),
-        ([], "FAIL", (0, "skipped", True)),
+        ([{"id": 1, "classification": "stale"}], "WARN", (0, "processed")),
+        ([{"classification": "stale"}], "WARN", (3, "processed")),
+        ([], "PASS", (0, "no_comments")),
+        ([], "FAIL", (0, "skipped")),
     ],
 )
 def test_comment_processing_json_is_alone_on_stdout(
     comments, verdict, expected, process_comments, capsys
 ):
+    exit_code, action = expected
+
     rc = process_comments(comments, "--verdict", verdict, "--dry-run", *_AS_JSON)
 
     captured = capsys.readouterr()
     result = json.loads(captured.out)
-    expect_equal((rc, result["action"], result["success"]), expected)
-    expect_equal(bool(result["stats"]), bool(comments))
+    stats = result.pop("stats")
+    expect_equal(rc, exit_code)
+    expect_equal(
+        result,
+        {
+            "success": not exit_code,
+            "pr_number": 7,
+            "verdict": verdict,
+            "dry_run": True,
+            "action": action,
+        },
+    )
+    expect_equal(stats and bool(stats["errors"]), bool(exit_code) if comments else None)
     expect("=== PR Comment Processing ===" in captured.err, captured.err)
 
 

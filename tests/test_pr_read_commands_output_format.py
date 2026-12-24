@@ -322,3 +322,32 @@ def test_a_failed_unresolve_exits_1_in_human_output(monkeypatch, capsys) -> None
     expect_equal(mod.main(["--thread-id", "PRRT_a", "--output-format", "human"]), 1)
     out = capsys.readouterr().out
     expect("Thread PRRT_a was not unresolved" in out, out)
+
+
+@pytest.mark.parametrize(("fmt", "stream"), [("human", "out"), ("json", "err")])
+def test_history_summary_counts_the_comments_it_leaves_out(fmt, stream, monkeypatch, capsys):
+    mod = _load("get_thread_conversation_history")
+    _stub_repo(monkeypatch, mod)
+    info = {"ThreadId": "PRRT_x", "IsOutdated": True, "Path": "a.py", "Line": 3, "TotalComments": 7}
+    comments = [{"body": f"body {n}", "author": {"login": "octocat"}} for n in range(6)]
+    minimized = {"body": "spam", "isMinimized": True}
+    monkeypatch.setattr(mod, "fetch_thread_comments", lambda _: (info, [*comments, minimized]))
+
+    rc = mod.main(["--thread-id", "PRRT_x", "--output-format", fmt])
+
+    expect_equal(rc, 0)
+    expect_equal(
+        getattr(capsys.readouterr(), stream).splitlines(),
+        [
+            "Thread Conversation: PRRT_x",
+            "  Status: Unresolved (Outdated)",
+            "  Path: a.py",
+            "  Line: 3",
+            "  Total Comments: 7",
+            "  Hidden (minimized): 1 (use --include-minimized to show)",
+            "",
+            "Conversation:",
+            *(f"  [{n + 1}] @octocat: body {n}" for n in range(5)),
+            "  ... and 1 more comment(s)",
+        ],
+    )

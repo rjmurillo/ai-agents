@@ -845,7 +845,8 @@ def test_the_result_follows_the_output_format(result, exit_code, text, monkeypat
     expect_equal((rc, capsys.readouterr().out), (exit_code, f"{text}\n"))
     for argv in ([], ["--output-format", "json"]):
         rc = wfz.main(["--pull-request", "7", *argv])
-        expect_equal((rc, json.loads(capsys.readouterr().out)), (exit_code, payload))
+        expected = json.dumps(payload, indent=2) + "\n"
+        expect_equal((rc, capsys.readouterr().out), (exit_code, expected))
 
 
 @pytest.mark.parametrize("bad", [["--pull-request", "0"], ["--interval-seconds", "0"]])
@@ -856,7 +857,9 @@ def test_a_refused_argument_follows_the_output_format(bad, capsys):
     expect(re.match(r"PR #\d: not settled: .+ must be positive$", out), out)
 
     rc = wfz.main(["--pull-request", "7", *bad])
-    expect_equal((rc, json.loads(capsys.readouterr().out)["success"]), (2, False))
+    out = capsys.readouterr().out
+    expect_equal((rc, json.loads(out)["success"]), (2, False))
+    expect_equal(out.count("\n"), 1)  # A refusal is one line.
 
 
 if __name__ == "__main__":
