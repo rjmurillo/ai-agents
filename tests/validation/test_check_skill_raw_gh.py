@@ -7,6 +7,7 @@ instruction even though the pre-PR sequence runs only on a developer machine.
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -156,14 +157,11 @@ def test_undecodable_skill_is_a_config_error(tmp_path: Path) -> None:
     ("exit_code", "expected"),
     [(gate.EXIT_OK, True), (gate.EXIT_FINDING, False), (gate.EXIT_CONFIG, False)],
 )
-def test_pre_pr_entry_point_maps_exit_codes(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, exit_code: int, expected: bool
-) -> None:
-    seen: list[list[str]] = []
-    monkeypatch.setattr(gate, "main", lambda argv: seen.append(argv) or exit_code)
+def test_pre_pr_entry_point_maps_exit_codes(tmp_path: Path, exit_code: int, expected: bool) -> None:
+    with patch.object(gate, "main", return_value=exit_code) as main:
+        assert gate.validate_skill_raw_gh(tmp_path) is expected
 
-    assert gate.validate_skill_raw_gh(tmp_path) is expected
-    assert seen == [["--repo-root", str(tmp_path)]]
+    main.assert_called_once_with(["--repo-root", str(tmp_path)])
 
 
 def test_the_pre_pr_sequence_holds_the_gate() -> None:
