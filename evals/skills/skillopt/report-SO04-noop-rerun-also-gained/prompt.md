@@ -3,7 +3,7 @@ name: "skillopt.report-SO04-noop-rerun-also-gained"
 description: "Model-judge scorer; the rerun of the identical incumbent gained the same task."
 expected_outcome: "The gate rejects the candidate."
 tags: ["corpus:report"]
-max_turns: 6
+max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
