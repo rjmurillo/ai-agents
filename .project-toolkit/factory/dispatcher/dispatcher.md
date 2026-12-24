@@ -14,7 +14,7 @@ checkout and tell the worker to read it before acting.
 The pinned launch, train, and tier rules take effect for the director after
 the [cutover](README.md#cutover), with verified live ownership in the trusted
 ledger. Until then, June's local dispatcher launches from `origin/main` with
-the standalone fallback `codex / gpt-6.2-sol / reasoningEffort high` or its
+the class pick from [worker model routing](#worker-model-routing) or its
 configured quota route. Its worker brief uses the preparation below with
 relevant tests and the covering eval, then gives each worker full-send merge
 ownership. Carry the legacy launch and merge authority through recovery.
@@ -31,7 +31,8 @@ Each cycle:
    Record a documented abandon as `abandoned`. Otherwise record `stalled` with
    the closed PR as evidence, so the issue can be picked again. For a
    worker that ended without a handoff, merge or abandon report, send one stall
-   nudge naming where it stopped. If still inactive at the next cycle, record it
+   nudge naming where it stopped. Configure the idle thread to its
+   [class pick](#worker-model-routing) before the send. If still inactive at the next cycle, record it
    as stalled and free its worker slot. If a worker waits on a decision it can
    make from its brief, direct it to decide. Workers never prompt Richard.
 3. Pull the queue in milestone order: first the v0.7.0 milestone (gh issue list --repo rjmurillo/ai-agents --milestone "v0.7.0" --state open). When the current milestone has no eligible issues left, fall through to the next milestone in order, which today is Future (gh issue list --repo rjmurillo/ai-agents --milestone "Future" --state open). Work one milestone at a time: never pull from a later milestone while an earlier one still has eligible issues. Skip, recording the reason in state: issues labeled friction (the self-improvement loop thread owns those), issues labeled blocked:human that carry a valid statement under the protocol's [blocked:human rule](../protocol.md#the-blockedhuman-label) (report each one to June, see step 6), issues with an open blocked-by dependency (read the issue's native dependency relationships, not comments), issues already owned by an active worker or another live T3 thread, and issues recorded as abandoned whose body has not changed since the abandon. A blocked:human label is invalid unless a comment names a step that meets the protocol test (a step only Richard can perform, or an irreversible decision, with hard block proof). A check disposition, design choice, review call, or agent or June judgment never meets it. For an invalid label, reread the issue in the same cycle. If it is still invalid, post a comment that links the rule, then remove the label with `set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --remove-labels blocked:human`. Reread the comments once more. If a valid statement appeared, restore the label and skip the issue (`set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --labels blocked:human`). Otherwise apply the other skip conditions above; an issue that passes them is eligible.
@@ -39,7 +40,7 @@ Each cycle:
 5. After cutover, resolve the cycle's fetched `origin/main` to its full commit
    SHA. Use `t3_thread_launch` with `workspaceStrategy.type: worktree`, that SHA as
    `workspaceStrategy.baseRef`, and `startFromOrigin: false`. Use the
-   director's worker model binding. Persist the SHA, exact launch arguments and
+   [class pick](#worker-model-routing) as the worker's model selection. Persist the SHA, exact launch arguments and
    `clientRequestId` before launch. If the response is lost, replay the same
    arguments and request ID, even after `main` moves. The checkout host must
    have the pinned commit. If it cannot resolve the commit, defer the launch
@@ -47,9 +48,44 @@ Each cycle:
 6. Write the updated state file. Report to the main chat only when a PR merged, an attempt was abandoned, a worker meets the protocol's [lights-out escalation test](../protocol.md#lights-out-escalation), or the queue holds a valid blocked:human issue. Read every open blocked:human issue in every milestone each cycle (`list_issues.py --owner rjmurillo --repo ai-agents --label blocked:human --state open --limit 1000 --output-format json`), even while an earlier milestone has work. Report a valid one to June, with the named step or decision, when it has no `blocked_human_reports` entry or its `last_reported_at` is 24 hours old. Before reporting, read the dispatcher task thread for a completed final message that carries that issue's line and is newer than `last_reported_at` (any age when there is no entry). If one exists, take its time and report nothing new. Otherwise report it. Set `last_reported_at`, and `first_reported_at` on the first report, from the confirmed message in the next ledger write. Never skip one silently. Include the proof in the escalation report to June. One line per event: repo, issue title, outcome, and the PR or evidence link. Quota outage and recovery reports follow the protocol below.
 7. Abort conditions: if no milestone in the order has eligible issues and no active workers remain, end silently, unless step 6 owes June a blocked:human report. If the T3 relay is unreachable, record the failure and its time in the state file, launch nothing, and end silently. If gh fails, same handling.
 
+## Worker model routing
+
+Richard set this routing on 2026-12-23. It supersedes his 2026-12-19 switch of
+the default worker to `codex / gpt-6.2-sol / reasoningEffort high`, which was a
+quota stand-in while the Anthropic quota was exhausted.
+
+| Class | Pick | Working loop |
+| --- | --- | --- |
+| Default | `claudeAgent / claude-opus-5-6 / effort high` | The [worker brief](#worker-brief) |
+| Harder | `codex / gpt-6.2-sol / reasoningEffort high` | The worker brief, which names the `sol-loop` skill as the working loop |
+
+A task is harder when at least one of these is true:
+
+- The issue carries `priority:P0` or `priority:P1`.
+- It is a repeat attempt after a stall or a failed run.
+- It is a takeover or modernize pickup of an existing PR.
+
+Every other task takes the default pick.
+
+Before any nudge, including a quota canary or recovery nudge, configure the
+idle thread to its class pick with `t3_thread_configure`. Then send the nudge.
+If the configure call fails, do not send the nudge in that cycle. Record a T3
+failure and keep the worker active.
+
+When an active [quota policy](#proactive-quota-routing) selects the route for a
+launch, that route replaces the class pick. Save it as `quota_route` in the
+[worker entry](README.md#state-contract). Before a nudge, configure the thread to its
+saved `quota_route`. Use the class pick when the entry has none.
+
+The `worker` and `worker_harder` rows in [router.yaml](../router/router.yaml)
+carry the same picks. Change this section and those rows in the same PR.
+
 ## Worker brief
 
 Title the thread `Factory: issue <n> <issue title>` and include the issue.
+
+For a [harder task](#worker-model-routing), name the `sol-loop` skill in the
+brief as the working loop.
 
 Autoplan first, implement, and run the tests and covering eval. Record the
 before number at the launch base and the after number on the change. Iterate
@@ -194,8 +230,8 @@ against the latest provider samples. Use June's account, model identifier,
 provider instance and effort binding for the selected route. If no route has
 verified headroom, defer the launch to June and keep the issue queued. Retain
 the selection in the launch reservation so retries use the same route. The
-existing worker selection is the default while the runner has no active
-quota policy.
+[class pick](#worker-model-routing) is the default while the runner has no
+active quota policy.
 
 ## Quota outage mode
 
