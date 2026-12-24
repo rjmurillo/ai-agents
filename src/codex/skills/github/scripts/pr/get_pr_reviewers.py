@@ -38,6 +38,7 @@ from github_core.api import (
     resolve_repo_params,
 )
 from github_core.bot_config import canonicalize_login, is_bot
+from github_core.output import add_output_format_arg, get_output_format
 
 _PR_AUTHOR_AND_REQUESTS_QUERY = """\
 query($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
@@ -114,6 +115,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Exclude the PR author",
     )
+    add_output_format_arg(parser)
     return parser
 
 
@@ -476,7 +478,11 @@ def main(argv: list[str] | None = None) -> int:
         "reviewers": reviewers,
     }
 
-    print(json.dumps(output, indent=2))
+    if get_output_format(args.output_format) == "json":
+        print(json.dumps(output, indent=2))
+    else:
+        names = ", ".join(f"{r['login']}({r['total_comments']})" for r in reviewers) or "none"
+        print(f"PR #{pr}: {human_count} human and {bot_count} bot reviewer(s): {names}")
     return 0
 
 

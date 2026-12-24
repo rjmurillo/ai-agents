@@ -37,6 +37,7 @@ if _script_dir not in sys.path:
 
 from close_pr_steps import close_pull_request, post_closing_comment, pr_state, read_comment
 from github_core.api import assert_gh_authenticated, resolve_repo_params
+from github_core.output import add_output_format_arg, get_output_format
 from pr_comment_lookup import find_existing_comment
 
 _HELP_EPILOG = """\
@@ -84,7 +85,13 @@ def build_parser() -> argparse.ArgumentParser:
             "comment and close nothing"
         ),
     )
+    add_output_format_arg(parser)
     return parser
+
+
+def _emit(payload: str, summary: str, output_format: str) -> None:
+    """Print the JSON object (json) or its one-line summary (human)."""
+    print(payload if get_output_format(output_format) == "json" else summary)
 
 
 def _report_noop_or_plan(
@@ -124,11 +131,16 @@ def _report_noop_or_plan(
                 result["existingCommentId"] = existing_comment.get("id")
     else:
         return None
-    print(json.dumps(result, indent=2))
+    _emit(json.dumps(result, indent=2), f"PR #{pr}: {result['message']}", args.output_format)
     return 0
 
 
-def _print_closed_envelope(pr: int, comment: str, existing_comment: dict[str, Any] | None) -> int:
+def _print_closed_envelope(
+    pr: int,
+    comment: str,
+    existing_comment: dict[str, Any] | None,
+    output_format: str = "auto",
+) -> int:
     """Print the success envelope for a close and return 0."""
     result: dict[str, object] = {
         "success": True,
@@ -142,7 +154,7 @@ def _print_closed_envelope(pr: int, comment: str, existing_comment: dict[str, An
         result["commentSkipped"] = existing_comment is not None
         if existing_comment is not None:
             result["existingCommentId"] = existing_comment.get("id")
-    print(json.dumps(result, indent=2))
+    _emit(json.dumps(result, indent=2), f"PR #{pr}: {result['message']}", output_format)
     return 0
 
 
@@ -169,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
         post_closing_comment(pr, repo_flag, comment)
 
     close_pull_request(pr, repo_flag)
-    return _print_closed_envelope(pr, comment, existing_comment)
+    return _print_closed_envelope(pr, comment, existing_comment, args.output_format)
 
 
 if __name__ == "__main__":
