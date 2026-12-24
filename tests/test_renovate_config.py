@@ -127,6 +127,18 @@ def test_devcontainer_updates_automerge(config: dict[str, Any]) -> None:
     assert matches[-1] == len(rules) - 1
 
 
+def test_scanner_lock_and_action_share_one_pull_request(config: RenovateConfig) -> None:
+    """The lock and the action must name one scanner, so they move together (#7835)."""
+    grouped = [
+        (rule["matchPackageNames"], rule["groupName"], rule.get("minimumReleaseAge"))
+        for rule in config["packageRules"]
+        if "groupName" in rule
+    ]
+    scanner = ["plugin-scanner", "hashgraph-online/ai-plugin-scanner-action"]
+    if grouped != [(scanner, "plugin scanner", "7 days")]:
+        pytest.fail(f"Unexpected Renovate groups: {grouped}")
+
+
 def test_no_package_rule_excludes_packages_from_automerge(config: dict[str, Any]) -> None:
     for rule in config["packageRules"]:
         names = rule.get("matchPackageNames", [])
