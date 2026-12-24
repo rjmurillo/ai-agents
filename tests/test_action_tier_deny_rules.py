@@ -25,8 +25,6 @@ shared matcher model in `tests/claude_permission_matcher.py`:
 
 from __future__ import annotations
 
-import string
-
 import pytest
 
 from tests.claude_permission_matcher import (
@@ -55,8 +53,8 @@ def _consequential_rules() -> list[str]:
 # (`*`, and `?` in the context-mode plugin) or need a backslash to end a shell
 # word. `git push * -f -*` catches any of them when an option follows `-f`.
 # KNOWN_GAPS pins the force pushes that still pass.
-_ASCII_WORD_CHARS = set(string.ascii_letters + string.digits + string.punctuation)
-_WORD_ENDS = sorted(_ASCII_WORD_CHARS - set("[(*?\\;|&<>"))
+_PRINTABLE_ASCII = {chr(code) for code in range(33, 127)}
+_WORD_ENDS = sorted(_PRINTABLE_ASCII - set("[(*?\\;|&<>"))
 FORCE_FLAG_MID_COMMAND = tuple(f"git push x{char} -f main" for char in _WORD_ENDS)
 
 HISTORY_REWRITE = (
