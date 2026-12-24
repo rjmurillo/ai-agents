@@ -7,7 +7,6 @@ result must say whether its text is one job's log or the log of the whole run.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
 from unittest.mock import patch
 
 import pytest
@@ -25,7 +24,7 @@ _ESCAPE_FLAG = "--allow-escape-sequences"
 _ESCAPE_REFUSAL = f"the response contains terminal escape sequences; pass {_ESCAPE_FLAG}"
 
 
-def _gh(stdout: str = "", stderr: str = "", rc: int = 0) -> CompletedProcess[str]:
+def _gh(stdout: str = "", stderr: str = "", rc: int = 0):
     return CompletedProcess([], rc, stdout, stderr)
 
 
@@ -54,7 +53,7 @@ class _FakeGh:
         answer = self.answers[scope]
         if isinstance(answer, Exception):
             raise answer
-        return answer(cmd) if isinstance(answer, Callable) else answer
+        return answer(cmd) if callable(answer) else answer
 
 
 def _fetch(gh: _FakeGh, job_id: str | None = "222"):
