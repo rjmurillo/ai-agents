@@ -43,9 +43,7 @@ MAX_PARTIAL_BYTES = 3_000
 DEFERRED = frozenset(
     {
         "autoplan",
-        "chestertons-fence",
         "orphan-ref-validator",
-        "security-review",
         "skill-bootstrap",
         "skill-doctor",
         "skillforge",
