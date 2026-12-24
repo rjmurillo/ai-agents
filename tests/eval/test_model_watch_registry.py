@@ -146,8 +146,8 @@ def test_shipped_error_paths_resolve_in_each_saved_baseline() -> None:
 def test_shipped_adr_corpus_checks_errors_in_both_arms_it_runs() -> None:
     reg = mwr.load_registry(REPO / mwr.DEFAULT_REGISTRY)
     adr = next(corpus for corpus in reg.corpora if corpus.id == "adr-review-catch-rate")
-    roles = ("analyst", "architect", "critic", "high-level-advisor", "independent-thinker")
-    roles += ("security",)
+    roles = ["analyst", "architect", "critic", "high-level-advisor", "independent-thinker"]
+    roles.append("security")
     wanted = {f"table.{arm}.{role}.errors" for arm in ("assisted", "unassisted") for role in roles}
     expect(wanted <= set(adr.error_paths), f"missing: {sorted(wanted - set(adr.error_paths))}")
 
