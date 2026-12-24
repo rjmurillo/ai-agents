@@ -17,7 +17,8 @@ Exit codes follow ADR-035:
     0 - Success (logs retrieved, or no failing checks)
     1 - Invalid parameters
     2 - Config or usage error
-    3 - External error (API failure, or the PR, run, or job was not found)
+    3 - External error (API failure, the PR, run, or job was not found, or no
+        log of the run could be read)
     4 - Auth error
 """
 
@@ -30,6 +31,7 @@ import re
 import subprocess
 import sys
 from typing import Any
+from urllib.parse import urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
@@ -139,8 +141,10 @@ def get_job_id_from_url(url: str) -> str | None:
 
 
 def is_github_actions_url(url: str) -> bool:
-    """Check if URL points to GitHub Actions."""
-    return bool(re.search(r"github\.com/.+/actions/runs/", url or ""))
+    """Check if URL points to GitHub Actions on github.com or the ``GH_HOST`` server."""
+    enterprise_host = os.environ.get("GH_HOST", "").strip().lower().partition(":")[0]
+    parts = urlsplit(url or "")
+    return "/actions/runs/" in parts.path and parts.hostname in {"github.com", enterprise_host}
 
 
 # ---------------------------------------------------------------------------
@@ -440,8 +444,8 @@ def fetch_workflow_run_logs(
 ) -> dict[str, object]:
     """Fetch logs for a GitHub Actions workflow run, narrowest scope first.
 
-    ``attempt`` pins the run-scope reads. Without it gh reads the latest attempt,
-    which is the wrong log for a job of an earlier one.
+    ``attempt`` pins every ``gh run view`` read. Without it gh reads the latest
+    attempt, which is the wrong log for a job of an earlier one.
 
     Returns:
         ``Content`` with its ``Source`` and ``Scope`` (what the text covers), or
@@ -450,7 +454,9 @@ def fetch_workflow_run_logs(
     """
     slug = f"{owner}/{repo}"
     view = ["gh", "run", "view", "--repo", slug]
-    run = [*view, run_id, *(["--attempt", str(attempt)] if attempt else [])]
+    if attempt:
+        view += ["--attempt", str(attempt)]
+    run = [*view, run_id]
     reads = [
         ("run-failed", "run", [*run, "--log-failed"], 60),
         ("run-full", "run", [*run, "--log"], 120),
@@ -825,7 +831,7 @@ exit codes:
   0  success (logs retrieved, or no failing checks)
   1  invalid parameters
   2  config or usage error
-  3  external error (API failure, or PR, run, or job not found)
+  3  external error (API failure; PR, run, or job not found; no run log readable)
   4  auth error
 """
 
@@ -985,6 +991,22 @@ def _check_log_summary(check_logs: list[_Json]) -> str:
     return summary
 
 
+def _log_text(check_logs: list[_Json]) -> str:
+    """Lay out the failure snippets for a terminal, one block per check.
+
+    Returns:
+        The text, with the reason in place of a log that could not be read.
+    """
+    lines: list[str] = []
+    for log in check_logs:
+        scope = log.get("LogScope")
+        lines.append(f"\n=== {log['Name']}{f' ({scope} log)' if scope else ''} ===")
+        lines.extend(snippet["Context"] for snippet in log["Snippets"])
+        if not log["Snippets"]:
+            lines.append(log.get("Error") or log.get("Note") or "No failure text in the log")
+    return "\n".join(lines)
+
+
 def _load_payload(
     args: argparse.Namespace,
     owner: str,
@@ -1003,6 +1025,39 @@ def _load_payload(
         return _payload_from_checks_input(args.checks_input, pr_number, fmt)
     payload, exit_code = _payload_from_pull_request(owner, repo, pr_number, fmt)
     return payload, pr_number, exit_code
+
+
+def _write_check_logs(output: _Json, fmt: str) -> int:
+    """Write the logs of the failing checks.
+
+    Returns:
+        The exit code.
+    """
+    check_logs = output["CheckLogs"]
+    run_id = output.get("RunId")
+    # The caller asked for this run's logs, so reading none of them is a failure.
+    if run_id and all(log["LogSource"] == "error" for log in check_logs):
+        write_skill_error(
+            f"No log could be read for run {run_id}: {check_logs[0]['Error']}",
+            3,
+            error_type="ApiError",
+            output_format=fmt,
+            script_name="get_pr_check_logs.py",
+            extra=output,
+        )
+        return 3
+
+    write_skill_output(
+        output,
+        output_format=fmt,
+        human_summary=_check_log_summary(check_logs),
+        status="FAIL",
+        script_name="get_pr_check_logs.py",
+    )
+    if fmt == "human":
+        print(_log_text(check_logs))
+
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1052,15 +1107,7 @@ def main(argv: list[str] | None = None) -> int:
     if merge_ref_warning:
         output["MergeRefWarning"] = merge_ref_warning
 
-    write_skill_output(
-        output,
-        output_format=fmt,
-        human_summary=_check_log_summary(check_logs),
-        status="FAIL",
-        script_name="get_pr_check_logs.py",
-    )
-
-    return 0
+    return _write_check_logs(output, fmt)
 
 
 if __name__ == "__main__":

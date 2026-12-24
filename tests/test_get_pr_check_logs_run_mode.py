@@ -234,12 +234,42 @@ def test_failed_job_on_the_second_page_is_found(capsys) -> None:
     expect_equal((rc, _names(out)), (0, ["late"]))
 
 
-def test_run_scope_reads_the_attempt_the_job_belongs_to(capsys) -> None:
+def test_every_gh_view_reads_the_attempt_the_job_belongs_to(capsys) -> None:
     gh = _FakeGh(run_full=_gh("##[error]boom"))
     earlier = {**_JOBS[1], "run_attempt": 1}
     _main(capsys, ["--run-id", "111", "--job-id", "2"], _FakeActions([earlier]), gh)
-    run_reads = [cmd for cmd in gh.calls if "view" in cmd and "--job" not in cmd]
-    expect_equal([cmd[6:8] for cmd in run_reads], [["--attempt", "1"], ["--attempt", "1"]])
+    views = [cmd for cmd in gh.calls if "view" in cmd]
+    expect_equal([cmd[cmd.index("--attempt") + 1] for cmd in views], ["1", "1", "1"])
+
+
+def test_run_with_no_readable_log_exits_3_and_keeps_the_details(capsys) -> None:
+    rc, out = _main(capsys, ["--run-id", "111"], _FakeActions(_JOBS), _FakeGh())
+    expect_equal((rc, out["Success"], out["Error"]["Type"]), (3, False, "ApiError"))
+    expect_equal(_names(out), ["split-2", "seed"])
+
+
+def test_one_readable_log_is_enough_for_exit_0(capsys) -> None:
+    def second_job_only(cmd: list[str]):
+        return _gh("##[error]boom") if "jobs/3" in cmd[2] else _REFUSED
+
+    rc, out = _main(capsys, ["--run-id", "111"], _FakeActions(_JOBS), _FakeGh(job=second_job_only))
+    sources = [log["LogSource"] for log in out["Data"]["CheckLogs"]]
+    expect_equal((rc, sources), (0, ["error", "job"]))
+
+
+def test_enterprise_server_job_is_not_treated_as_external_ci(capsys, monkeypatch) -> None:
+    url = "https://ghe.example.com/o/r/actions/runs/111/job/2"
+    actions = _FakeActions([{**_JOBS[1], "html_url": url}])
+    monkeypatch.setenv("GH_HOST", "ghe.example.com")
+    _, out = _main(capsys, ["--run-id", "111"], actions)
+    expect_equal([log["LogSource"] for log in out["Data"]["CheckLogs"]], ["job"])
+
+
+@pytest.mark.parametrize("gh_host", ["", "ghe.example.com"])
+def test_other_hosts_are_not_github_actions(monkeypatch, gh_host: str) -> None:
+    monkeypatch.setenv("GH_HOST", gh_host)
+    for url in ("https://ci.example.org/o/r/actions/runs/1", "/actions/runs/1", ""):
+        expect(not _mod.is_github_actions_url(url), url)
 
 
 @pytest.mark.parametrize(
@@ -279,13 +309,14 @@ def test_human_summary_counts_run_scope_results(capsys) -> None:
         ),
         patch(
             "get_pr_check_logs_run_mode_copy.subprocess.run",
-            side_effect=_FakeGh(run_failed=_gh("boom")),
+            side_effect=_FakeGh(run_failed=_gh("boom failure")),
         ),
     ):
         payload = json.dumps({"Success": True, "Checks": [check]})
         _mod.main(["--checks-input", payload, "--output-format", "human"])
     out = capsys.readouterr().out
     expect("1 show the log of the whole run, not of the job" in out, out)
+    expect("=== j (run log) ===\nboom failure" in out, out)
 
 
 def test_job_of_another_run_exits_1(capsys) -> None:

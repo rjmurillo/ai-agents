@@ -43,6 +43,7 @@ uv run --frozen python .claude/skills/github/scripts/pr/get_pr_check_logs.py --r
 Add `--job-id <job id>` or `--check-name "<job name>"` for one job. `LogScope`
 says whether the text is from that job (`job`) or the whole run (`run`). When it
 is `run`, `LogScopeReason` says why the job log could not be read.
+Exit 3 means that no log of the run could be read.
 
 ## Recover
 
