@@ -118,15 +118,35 @@ config:
     - scripts/factory/**
     - tests/factory/**
     - scripts/ci/**
+    - scripts/ci.*
     - .agents/governance/**
     - src/claude/skills/skillopt/scripts/_skillopt_trust.py
+    # The loop imports friction_schema through src, which has no __init__.py files. A new
+    # initializer, or a module or package of the same name, would run in its place. The
+    # wildcards cover compiled modules and a symlink that stands in for a package.
+    - src.*
+    - src/__init__.*
+    - src/claude.*
+    - src/claude/__init__.*
+    - src/claude/skills.*
+    - src/claude/skills/__init__.*
+    - src/claude/skills/friction.*
+    - src/claude/skills/friction/__init__.*
+    - src/claude/skills/friction/scripts.*
+    - src/claude/skills/friction/scripts/__init__.*
+    - src/claude/skills/friction/scripts/friction_schema*
+    - src/claude/skills/friction/scripts/friction_schema/**
     - scripts/github_core/**
-    - scripts/__init__.py
-    - scripts/hook_utilities/__init__.py
-    - scripts/hook_utilities/frontmatter_block.py
-    - scripts/hook_utilities/guards.py
-    - scripts/hook_utilities/utilities.py
-    - scripts/cli_exec.py
+    - scripts/__init__.*
+    - scripts/hook_utilities/__init__.*
+    - scripts/hook_utilities/frontmatter_block*
+    - scripts/hook_utilities/frontmatter_block/**
+    - scripts/hook_utilities/guards*
+    - scripts/hook_utilities/guards/**
+    - scripts/hook_utilities/utilities*
+    - scripts/hook_utilities/utilities/**
+    - scripts/cli_exec*
+    - scripts/cli_exec/**
     - pyproject.toml
     - uv.lock
   # Scoreboard, reported every cycle. A metric with no measured source reads NOT MEASURED.
