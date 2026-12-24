@@ -300,9 +300,10 @@ def frontmatter_error(skill_dir: Path) -> str | None:
 def _mentions_outside_file(text: str) -> bool:
     """Find an `@` mention of a home, absolute, or parent-relative path.
 
-    Measured 2026-12-24 on claude 2.1.357, 4 of 4 runs: the CLI expands a mention
+    Measured 2026-12-24 on claude 2.1.357, 8 of 8 runs: the CLI expands a mention
     at the start of a line or after a space, code fences and longer backtick spans
-    included. It does not expand one after a letter, quote, bracket, or backtick.
+    included. It does not expand one after a letter, a backtick, or any of these:
+    `"`, `[`, `(`, `^`, `,`, `>`, `:`. Every other character counts as unmeasured.
     In 4 of 4 more runs it trimmed a double-quoted path and read it across lines.
 
     Returns:
