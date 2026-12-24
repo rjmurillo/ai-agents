@@ -11,8 +11,8 @@ and the required check passed.
 `resolve` runs on each leg before the restore. It names the newest map saved on
 main before this workflow run was created, so legs and reruns agree without a
 job the matrix would have to wait for (ADR-101 requirement 1). A rerun of one leg
-after GitHub evicted that map can still get another one; `check` then fails, and
-a rerun of all jobs repairs it.
+after GitHub evicted that map, or after CACHES_PER_PAGE newer maps, can still get
+another one; `check` then fails, and a rerun of all jobs repairs it.
 
 `check` runs in the coverage job, which the required check needs. It fails when
 the legs report different maps, whatever the cause.
@@ -44,6 +44,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised via direct file exec
     from scripts.testing.duration_render import escape_command_data
 
 KEY_PREFIX = "pytest-split-durations-"
+# One page is enough: main held 27 maps, about a day of pushes, on 2026-12-24.
 CACHES_PER_PAGE = 100
 
 

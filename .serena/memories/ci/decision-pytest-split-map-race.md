@@ -35,8 +35,8 @@ to main that saved a new map in between split the legs over two maps.
 `scripts/ci/split_durations_map.py resolve` picks the newest map saved before the
 run was created, so legs and reruns agree without a `needs:` on the matrix
 (ADR-101 requirement 1). `check` in the coverage job fails the required check when
-the legs' digests differ. A rerun of one leg after GitHub evicted the map also
-fails `check`; rerun all jobs then. The Renovate group ships too, because the lock and the
+the legs' digests differ. A rerun of one leg after GitHub evicted the map, or
+after 100 newer maps, also fails `check`; rerun all jobs then. The Renovate group ships too, because the lock and the
 action still have to move together.
 
 Before you trust a green split run from before this change, compare the
