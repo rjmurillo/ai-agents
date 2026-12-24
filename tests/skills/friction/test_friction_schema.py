@@ -17,7 +17,7 @@ def _section(text: str) -> friction_schema.Section:
 
 def test_a_repeated_heading_adds_its_lines_to_the_first_section() -> None:
     found = friction_schema.sections("## A\n- x: 1\n## B\nb\n## A\n- y: 2\n")
-    expect_equal(friction_schema.bullets(found["A"]), ["- x: 1", "- y: 2"])
+    expect_equal(found["A"].bullets, ["- x: 1", "- y: 2"])
     expect_equal(list(found), ["A", "B"])
 
 
@@ -25,13 +25,12 @@ def test_a_heading_inside_a_fence_is_text_of_the_open_section() -> None:
     found = friction_schema.sections("## A\n~~~\n## B\n~~~\nend\n")
     expect_equal(list(found), ["A"])
     expect("## B" in found["A"].lines, "the fenced text was dropped")
-    expect_equal([line for line in found["A"].visible if line], ["end"])
 
 
 @pytest.mark.parametrize("ending", ["\n", "\r\n", "\r"])
 def test_every_line_ending_reads_the_same(ending: str) -> None:
     body = ending.join(["## A", "- x: 1", "- y: 2"])
-    expect_equal(friction_schema.bullets(friction_schema.sections(body)["A"]), ["- x: 1", "- y: 2"])
+    expect_equal(friction_schema.sections(body)["A"].bullets, ["- x: 1", "- y: 2"])
 
 
 def test_a_body_with_no_heading_has_no_sections() -> None:
@@ -41,21 +40,38 @@ def test_a_body_with_no_heading_has_no_sections() -> None:
 
 @pytest.mark.parametrize("indent", ["", " ", "  ", "   "])
 def test_a_bullet_may_have_up_to_three_spaces(indent: str) -> None:
-    expect_equal(friction_schema.bullets(_section(f"{indent}- x: 1  ")), ["- x: 1"])
+    expect_equal(_section(f"{indent}- x: 1  ").bullets, ["- x: 1"])
 
 
 @pytest.mark.parametrize("indent", ["    ", "\t", "      "])
 def test_a_deeper_indent_is_code_or_a_nested_item(indent: str) -> None:
-    expect_equal(friction_schema.bullets(_section(f"{indent}- x: 1")), [])
+    expect_equal(_section(f"{indent}- x: 1").bullets, [])
 
 
 def test_a_nested_item_is_not_read() -> None:
     text = "- 100 tokens\n  - 60 tokens\n   - 40 tokens\n- 5 retries\n"
-    expect_equal(friction_schema.bullets(_section(text)), ["- 100 tokens", "- 5 retries"])
+    expect_equal(_section(text).bullets, ["- 100 tokens", "- 5 retries"])
+
+
+@pytest.mark.parametrize("parent", ["+ total", "1. total", "* total"])
+def test_an_item_nested_under_another_marker_is_not_read(parent: str) -> None:
+    found = _section(f"{parent}\n   - 60 tokens\n").bullets
+    expect("- 60 tokens" not in found, str(found))
+
+
+@pytest.mark.parametrize("between", ["\nRetries on main:\n\n", "### Counts\n", "\nCounts:\n"])
+def test_an_indented_item_after_the_list_ends_is_read(between: str) -> None:
+    text = f"- 100 tokens\n{between}  - 50 tokens\n"
+    expect_equal(_section(text).bullets, ["- 100 tokens", "- 50 tokens"])
+
+
+def test_a_repeated_section_starts_a_new_list() -> None:
+    found = friction_schema.sections("## A\n- x: 1\n## A\n  - y: 2\n")
+    expect_equal(found["A"].bullets, ["- x: 1", "- y: 2"])
 
 
 def test_items_one_space_apart_are_siblings() -> None:
-    expect_equal(friction_schema.bullets(_section("- x: 1\n - y: 2")), ["- x: 1", "- y: 2"])
+    expect_equal(_section("- x: 1\n - y: 2").bullets, ["- x: 1", "- y: 2"])
 
 
 @pytest.mark.parametrize(
@@ -65,12 +81,16 @@ def test_items_one_space_apart_are_siblings() -> None:
         "  - ~~~\n    ## log\n    ~~~",
         "1. ```\n   ## log\n   ```",
         "- ```\n  ## never closed",
+        "- log:\n  ```\n  never closed",
+        "- log:\n   ```\n   x\n    ```",
+        "- ```\n\tboom\n  ```",
+        "- a\n  - b\n    ```\n    x\n    ```",
     ],
 )
 def test_a_fence_inside_a_list_item_ends_with_the_item(fence: str) -> None:
     found = friction_schema.sections(f"## A\n{fence}\n## B\n- y: 2\n")
     expect_equal(list(found), ["A", "B"])
-    expect_equal(friction_schema.bullets(found["B"]), ["- y: 2"])
+    expect_equal(found["B"].bullets, ["- y: 2"])
 
 
 def test_unfenced_drops_only_the_fenced_lines() -> None:
@@ -80,7 +100,7 @@ def test_unfenced_drops_only_the_fenced_lines() -> None:
 def test_an_unclosed_fence_hides_the_rest_of_the_body() -> None:
     found = friction_schema.sections("## A\n```\n- x: 1\n## B\n- y: 2\n")
     expect_equal(list(found), ["A"])
-    expect_equal(friction_schema.bullets(found["A"]), [])
+    expect_equal(found["A"].bullets, [])
 
 
 @pytest.mark.parametrize(

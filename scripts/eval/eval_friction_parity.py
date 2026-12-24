@@ -128,13 +128,8 @@ def _file(body: str, source: str, failing: str = "") -> _Filing:
     """
     file_issue = _module(f"{SKILL}.file_issue")
     seen = _Filing([], [], [])
-    real_validate = file_issue.validate
 
-    def validate(text: str) -> object:
-        seen.checked.append(text)
-        return real_validate(text)
-
-    def runner(script: str, args: Sequence[str]) -> object:
+    def runner(script: str, args: Sequence[str]) -> tuple[int, str, str]:
         code = 0
         if script == "new_issue.py":
             seen.published.append(_published(args))
@@ -143,15 +138,18 @@ def _file(body: str, source: str, failing: str = "") -> _Filing:
             seen.labels.extend(name for name in wanted if name != failing)
             code = 3 if failing in wanted else 0
         reply = {"Success": code == 0, "Data": {"number": CREATED}, "Error": None}
-        return file_issue.call_json.__globals__["RunResult"](code, json.dumps(reply), "")
+        result = file_issue.call_json.__globals__["RunResult"](code, json.dumps(reply), "")
+        return cast("tuple[int, str, str]", result)
 
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "body.md"
         path.write_text(body, encoding="utf-8")
         argv = ["--title", "T", "--body-file", str(path), "--milestone", "M", "--source", source]
         quiet = contextlib.redirect_stdout(io.StringIO())
-        with mock.patch.object(file_issue, "validate", validate), quiet:
+        gate = mock.patch.object(file_issue, "validate", wraps=file_issue.validate)
+        with gate as validate, quiet:
             file_issue.main(argv, runner=runner)
+        seen.checked.extend(call.args[0] for call in validate.call_args_list)
     return seen
 
 

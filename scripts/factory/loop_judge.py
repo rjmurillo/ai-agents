@@ -58,7 +58,7 @@ def _cost(
     known = {*judge["cost_units"], *judge["superseded_units"], *judge["metrics"]}
     rows = [
         (row.value, row.unit)
-        for row in map(schema.cost_row, schema.bullets(section))
+        for row in map(schema.cost_row, section.bullets)
         if row and (row.unit in known or schema.cost_number(row.value) is not None)
     ]
     units = {unit for _, unit in rows}
@@ -84,37 +84,33 @@ def _cost(
     return dict(totals), notes, problems, metric
 
 
-def _count_values(section: schema.Section) -> dict[str, list[str]]:
-    """Read the distinct value texts of each Evidence key, without a window in parentheses.
+def _count_texts(section: schema.Section, key: str) -> list[str]:
+    """Read the value texts of one Evidence key, without a time window in parentheses.
 
     Returns:
-        The values by key. A line with no text before its parentheses is left out.
+        One text per line of that key. A line with no text before its parentheses is left out.
     """
-    found: dict[str, list[str]] = {}
-    for row in filter(None, map(schema.count_row, schema.bullets(section))):
-        words = row.value.partition("(")[0].split()
-        values = found.setdefault(row.key, []) if words else []
-        if words and words[0] not in values:
-            values.append(words[0])
-    return found
+    rows = [row for row in map(schema.count_row, section.bullets) if row and row.key == key]
+    return [words[0] for row in rows if (words := row.value.partition("(")[0].split())]
 
 
 def _run_count(section: schema.Section, keys: Sequence[str]) -> RunCount:
-    found = _count_values(section)
-    key = next((name for name in keys if name in found), None)
-    if key is None:
-        return RunCount(None, [])
-    if len(found[key]) > 1:
-        return RunCount(None, [f"{key}: {len(found[key])} different values, keep one"])
-    text = found[key][0]
-    count = schema.whole_number(text)
-    if count is None:
-        return RunCount(None, [f"{key}: {text[:MAX_PROBLEM_TEXT]!r} is not a whole number"])
-    return RunCount(count, [])
+    key, texts = next(
+        ((name, found) for name in keys if (found := _count_texts(section, name))), ("", [])
+    )
+    counts = {schema.whole_number(text) for text in texts}
+    if len(counts) > 1:
+        return RunCount(None, [f"{key}: {len(texts)} lines with different values, keep one"])
+    problems = [
+        f"{key}: {text[:MAX_PROBLEM_TEXT]!r} is not a whole number"
+        for text in texts[:1]
+        if None in counts
+    ]
+    return RunCount(next(iter(counts), None), problems)
 
 
 def _evidence(section: schema.Section) -> list[str]:
-    bullets = [line for line in schema.bullets(section) if line.startswith("- ")]
+    bullets = [line for line in section.bullets if line.startswith("- ")]
     ids = [
         item for line in bullets if line.startswith(_IDS_PREFIX) for item in _ID_RE.findall(line)
     ]

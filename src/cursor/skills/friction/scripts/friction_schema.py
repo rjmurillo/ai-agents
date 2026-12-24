@@ -25,12 +25,15 @@ MAX_COST_VALUE = 10**12
 FINDING_FENCE = re.compile(r"```friction-finding[ \t]*\r?\n(.*?)\r?\n[ \t]*```", re.DOTALL)
 
 _HEADING = re.compile(r"## (.+?)\s*")
-# The prefix holds the list markers of a fence that opens inside a list item.
-_FENCE_OPEN = re.compile(r"( {0,3}(?:(?:[-*+]|\d{1,9}[.)]) {1,4})*)(`{3,}(?=[^`]*$)|~{3,})")
-_FENCE_CLOSE = re.compile(r" {0,3}(`{3,}|~{3,})[ \t]*")
-# Four spaces or a tab before the marker make code, so that line is no bullet.
-_BULLET = re.compile(r"( {0,3})([-*] .*)")
-_MARKER_WIDTH = 2
+_LIST_MARKER = r"(?:[-*+]|\d{1,9}[.)])"
+_ITEM = re.compile(rf" {{0,3}}{_LIST_MARKER}(?= |$)")
+_MARKERS = re.compile(rf"(?:{_LIST_MARKER} +)*")
+_FENCE_OPEN = re.compile(r"(`{3,}(?=[^`]*$)|~{3,})")
+_SUBHEADING = re.compile(r"#{1,6}(?: |$)")
+_BULLET = re.compile(r"[-*] .*")
+_TAB_WIDTH = 4
+# Four columns before a marker or a fence make indented code. So do five after a marker.
+_CODE_INDENT = 4
 _COST_ROW = re.compile(r"- (\S+) (\w+)(.*)")
 _COUNT_ROW = re.compile(r"- (\w+): (.*)")
 _DECIMAL = re.compile(r"\d[\d,]{0,40}(?:\.\d{1,40})?")
@@ -40,10 +43,10 @@ _RATE = re.compile(r"(\d+)/(\d+) \((\d+(?:\.\d)?)%\)")
 
 
 class Section(NamedTuple):
-    """The lines under one heading. ``visible`` leaves out fenced code blocks."""
+    """The lines under one heading, and the top-level list items among them."""
 
     lines: list[str]
-    visible: list[str]
+    bullets: list[str]
 
 
 class CostRow(NamedTuple):
@@ -81,39 +84,81 @@ def normalize(body: str) -> str:
     return body.replace("\r\n", "\n").replace("\r", "\n")
 
 
-def _closes(line: str, opener: str) -> bool:
-    match = _FENCE_CLOSE.fullmatch(line)
-    if match is None:
-        return False
-    return match[1][0] == opener[0] and len(match[1]) >= len(opener)
+class _Line(NamedTuple):
+    """One body line: whether a code fence holds it, and its text as a top-level bullet."""
+
+    text: str
+    fenced: bool
+    bullet: str
 
 
-def _leaves_item(line: str, content: int) -> bool:
-    return bool(line.strip()) and len(line) - len(line.lstrip(" ")) < content
+class _Scanner:
+    """Read a body line by line, as CommonMark nests lists and code fences.
 
-
-def _mark_fences(lines: list[str]) -> list[tuple[str, bool]]:
-    """Pair each line with whether it belongs to a fenced code block.
-
-    A fence opens with three or more backticks or tildes and closes with a line of the
-    same character, at least as long, and nothing else. An unclosed fence runs to the end
-    of the list item that holds it, or of the body, as CommonMark reads it.
-
-    Returns:
-        The lines in order, each with its flag. A fence line itself counts as fenced.
+    ``item`` is the column where the text of the open top-level list item starts, 0 outside
+    a list. A line indented to it belongs to the item. ``fence`` is the opener of the open
+    code fence, empty outside one. A fence inside an item ends with the item.
     """
-    marked = []
-    opener, content = "", 0
-    for line in lines:
-        if opener and not _leaves_item(line, content):
-            marked.append((line, True))
-            opener = "" if _closes(line[content:], opener) else opener
-            continue
-        match = _FENCE_OPEN.match(line)
-        opener = match[2] if match else ""
-        content = len(match[1]) if match and match[1].strip() else 0
-        marked.append((line, bool(match)))
-    return marked
+
+    def __init__(self) -> None:
+        self.item = 0
+        self.fence = ""
+        self.after_blank = True
+
+    def read(self, text: str) -> _Line:
+        line = text.expandtabs(_TAB_WIDTH)
+        blank = not line.strip()
+        indent = len(line) - len(line.lstrip(" "))
+        if self.fence and (blank or indent >= self.item):
+            self._close_fence(line.strip(), indent)
+            return _Line(text, fenced=True, bullet="")
+        # A line that leaves the item of an open fence ends both.
+        self.after_blank = self.after_blank or bool(self.fence)
+        self.fence = ""
+        starts_item = self._track_item(line, indent) if not blank else False
+        self.after_blank = blank
+        if self._open_fence(line, indent):
+            return _Line(text, fenced=True, bullet="")
+        bullet = line.strip() if starts_item and _BULLET.fullmatch(line.strip()) else ""
+        return _Line(text, fenced=False, bullet=bullet)
+
+    def _close_fence(self, stripped: str, indent: int) -> None:
+        run = len(stripped) >= len(self.fence) and not stripped.strip(self.fence[0])
+        if run and (self.item or indent < _CODE_INDENT):
+            self.fence = ""
+            # Text after a closed fence starts a new block, as it does after a blank line.
+            self.after_blank = True
+
+    def _track_item(self, line: str, indent: int) -> bool:
+        """Update the open item for a line outside a fence.
+
+        Returns:
+            True when the line starts a new top-level item.
+        """
+        if self.item and indent >= self.item:
+            return False
+        marker = _ITEM.match(line)
+        stripped = line.lstrip()
+        if marker:
+            rest = line[marker.end() :]
+            gap = len(rest) - len(rest.lstrip(" "))
+            self.item = marker.end() + (gap if rest.strip() and gap <= _CODE_INDENT else 1)
+        elif self.after_blank or _SUBHEADING.match(stripped) or _FENCE_OPEN.match(stripped):
+            self.item = 0
+        return marker is not None
+
+    def _open_fence(self, line: str, indent: int) -> bool:
+        if not self.item and indent >= _CODE_INDENT:
+            return False
+        stripped = line.lstrip()
+        match = _FENCE_OPEN.match(_MARKERS.sub("", stripped, count=1) if self.item else stripped)
+        self.fence = match[1] if match else ""
+        return bool(match)
+
+
+def _scan(body: str) -> list[_Line]:
+    scanner = _Scanner()
+    return [scanner.read(text) for text in normalize(body).split("\n")]
 
 
 def unfenced(body: str) -> str:
@@ -122,49 +167,30 @@ def unfenced(body: str) -> str:
     Returns:
         The other lines, with LF endings.
     """
-    lines = _mark_fences(normalize(body).split("\n"))
-    return "\n".join(line for line, fenced in lines if not fenced)
+    return "\n".join(line.text for line in _scan(body) if not line.fenced)
 
 
 def sections(body: str) -> dict[str, Section]:
     """Map each level-2 heading to its lines, up to the next level-2 heading.
 
     A heading inside a code fence is text. A heading that repeats adds its lines to the
-    first section of that name, so no line is dropped.
+    first section of that name, so no line is dropped. ``bullets`` holds each ``- `` or
+    ``* `` item with at most three spaces before it. An item nested under another one
+    details its parent and must not count twice, so it is left out.
 
     Returns:
         The sections by title.
     """
     found: dict[str, Section] = {}
-    current: Section | None = None
-    for line, fenced in _mark_fences(normalize(body).split("\n")):
-        heading = None if fenced else _HEADING.fullmatch(line)
+    current = Section([], [])
+    for line in _scan(body):
+        heading = None if line.fenced else _HEADING.fullmatch(line.text)
         if heading:
             current = found.setdefault(heading[1], Section([], []))
-        elif current is not None:
-            current.lines.append(line)
-            if not fenced:
-                current.visible.append(line)
-    return found
-
-
-def bullets(section: Section) -> list[str]:
-    """Read the section's top-level list items outside code fences.
-
-    An item indented to the text of the item before it is nested, so it is not read: its
-    value details the parent and must not count twice.
-
-    Returns:
-        Each ``- `` or ``* `` line, without its indent of at most three spaces.
-    """
-    found: list[str] = []
-    content: int | None = None
-    for match in filter(None, map(_BULLET.fullmatch, section.visible)):
-        indent = len(match[1])
-        if content is not None and indent >= content:
             continue
-        content = indent + _MARKER_WIDTH
-        found.append(match[2].rstrip())
+        current.lines.append(line.text)
+        if line.bullet:
+            current.bullets.append(line.bullet)
     return found
 
 
@@ -174,7 +200,7 @@ def is_unmeasured(section: Section) -> bool:
     Returns:
         True when the line is there, outside code fences.
     """
-    return UNMEASURED_COST in bullets(section)
+    return UNMEASURED_COST in section.bullets
 
 
 def cost_row(line: str) -> CostRow | None:

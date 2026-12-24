@@ -67,7 +67,7 @@ try:
         read_relationships,
         set_labels,
     )
-    from validate_issue import LABEL_FRICTION, validate
+    from validate_issue import LABEL_FRICTION, Result, validate
 finally:
     sys.path.remove(_HERE)
 
@@ -389,6 +389,22 @@ def _read_body(path: str) -> str | None:
         return None
 
 
+def _load(args: argparse.Namespace) -> tuple[str, Result] | int:
+    """Read the body file and check the text that will be published from it.
+
+    Returns:
+        The body and its verdict, or an exit code after printing why there is none.
+    """
+    body = _read_body(args.body_file)
+    if body is None:
+        return EXIT_CONFIG
+    try:
+        return body, validate(published_text(args, body))
+    except GithubScriptError as exc:
+        print(str(exc), file=sys.stderr)
+        return int(exc.code)
+
+
 def main(argv: list[str] | None = None, runner: Runner = default_runner) -> int:
     args: argparse.Namespace | int = parse_args(build_parser(), argv)
     if isinstance(args, int):
@@ -397,15 +413,10 @@ def main(argv: list[str] | None = None, runner: Runner = default_runner) -> int:
     if label_error:
         print(label_error, file=sys.stderr)
         return EXIT_CONFIG
-    body = _read_body(args.body_file)
-    if body is None:
-        return EXIT_CONFIG
-    try:
-        published = published_text(args, body)
-    except GithubScriptError as exc:
-        print(str(exc), file=sys.stderr)
-        return int(exc.code)
-    result = validate(published)
+    loaded = _load(args)
+    if isinstance(loaded, int):
+        return loaded
+    body, result = loaded
     if not result.valid:
         print(json.dumps({"created": None, "valid": False, "errors": result.errors}))
         return EXIT_INVALID

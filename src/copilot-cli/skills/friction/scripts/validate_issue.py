@@ -182,7 +182,7 @@ def _check_unmeasured_cost(section: schema.Section) -> list[str]:
     if any(map(_is_cost, lines)):
         return ["Measured cost mixes number lines with 'cost: unmeasured'"]
     # Every line has to be a bullet the schema reads: not fenced, not indented as code.
-    exact = lines == schema.bullets(section) and len(lines) == len(shapes)
+    exact = lines == section.bullets and len(lines) == len(shapes)
     if not exact or not all(s.fullmatch(x) for s, x in zip(shapes, lines, strict=True)):
         return [
             (
@@ -195,8 +195,7 @@ def _check_unmeasured_cost(section: schema.Section) -> list[str]:
 
 def _cost_line_error(line: str) -> str:
     row = schema.cost_row(line)
-    value = schema.cost_number(row.value) if row else None
-    if row is None or value is None or not row.rest.startswith(" ("):
+    if not row or not _is_cost(line):
         return f"unrecognized cost line: {line}"
     if not _COST_BASIS.fullmatch(row.rest):
         return f"cost line must say measured or estimated first in parentheses: {line}"
@@ -225,7 +224,7 @@ def _check_measured_cost(bullets: list[str]) -> list[str]:
 def _check_cost(section: schema.Section | None) -> tuple[list[str], bool]:
     if section is None:
         return ["missing section: ## Measured cost"], False
-    bullets = schema.bullets(section)
+    bullets = section.bullets
     errors = _asterisk_errors(bullets)
     if schema.is_unmeasured(section):
         return [*errors, *_check_unmeasured_cost(section)], True
@@ -256,13 +255,11 @@ def _rate_errors(failed: int, total: int, rate: str) -> list[str]:
     parts = schema.rate_parts(rate)
     if parts is None:
         return ["failure_rate must look like '<failed>/<total> (<pct>%)'"]
-    rate_failed, rate_total = schema.plain_count(parts.failed), schema.plain_count(parts.total)
     try:
         # CPython raises ValueError for a number past its digit limit.
+        rate_failed, rate_total = int(parts.failed), int(parts.total)
         pct = Fraction(parts.percent)
     except ValueError:
-        pct = None
-    if rate_failed is None or rate_total is None or pct is None:
         return ["failure_rate holds a number too large to read"]
     if (rate_failed, rate_total) != (failed, total):
         mismatch = f"failure_rate {rate_failed}/{rate_total} does not match "
@@ -275,18 +272,17 @@ def _rate_errors(failed: int, total: int, rate: str) -> list[str]:
 
 
 def _check_numeric_counts(counts: dict[str, str]) -> list[str]:
-    failed = schema.plain_count(counts["failed_runs"])
-    total = schema.plain_count(counts["total_runs"])
-    if failed is None or total is None:
+    texts = (counts["failed_runs"], counts["total_runs"])
+    numbers = [n for text in texts if (n := schema.plain_count(text)) is not None]
+    if len(numbers) != len(texts):
         return [
             "failed_runs and total_runs must be integers in plain digits, or all three unmeasured"
         ]
-    if total <= 0:
-        return ["total_runs must be greater than 0"]
+    failed, total = numbers
+    if not 0 < total <= schema.MAX_COUNT:
+        return [f"total_runs must be greater than 0 and at most {schema.MAX_COUNT}"]
     if failed > total:
         return [f"failed_runs {failed} is greater than total_runs {total}"]
-    if total > schema.MAX_COUNT:
-        return [f"total_runs is above {schema.MAX_COUNT}, the most the factory loop reads"]
     return _rate_errors(failed, total, counts["failure_rate"])
 
 
@@ -306,7 +302,7 @@ def _check_counts(counts: dict[str, str], *, cost_unmeasured: bool) -> list[str]
 def _check_evidence(section: schema.Section | None, *, cost_unmeasured: bool) -> list[str]:
     if section is None:
         return ["missing section: ## Evidence"]
-    bullets = schema.bullets(section)
+    bullets = section.bullets
     errors = [
         *_asterisk_errors(bullets),
         *_repeated_counts(bullets),

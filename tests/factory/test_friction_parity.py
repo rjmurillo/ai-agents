@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
+from operator import itemgetter
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -41,7 +42,7 @@ READERS = (
 )
 
 
-@pytest.mark.parametrize("case", SCORED, ids=lambda case: case["id"])
+@pytest.mark.parametrize("case", SCORED, ids=itemgetter("id"))
 def test_the_gate_and_the_factory_agree(case: JsonObject) -> None:
     empty: JsonObject = {"bodies": [], "flows": [], "known_open": []}
     kind = "flows" if "flow" in case else "bodies"
@@ -96,6 +97,7 @@ def _judge_body(evidence: str, cost: str = "- 4 failed_requests (w)") -> str:
     ("evidence", "expected"),
     [
         ("- sessions: 5 (w)\n- sessions: 5 (w)", 5),
+        ("- sessions: 5,000 (w)\n- sessions: 5000 (w)", 5000),
         ("- failed_runs: 7 (w)\n  - failed_runs: 3 on main", 7),
         ("- failed_runs: (see log)\n- sessions: 5 (w)", 5),
     ],
@@ -124,7 +126,9 @@ def test_a_repeated_count_key_is_not_read() -> None:
         body + "- failed_runs: 7 (w)\n- failed_runs: 40 (w)\n", CONFIG["judge_format"]
     )
     check_equal(finding.failed_runs, None, "failed_runs")
-    check_contains("\n".join(finding.problems), "failed_runs: 2 different values, keep one")
+    check_contains(
+        "\n".join(finding.problems), "failed_runs: 2 lines with different values, keep one"
+    )
 
 
 def test_a_fenced_block_in_the_root_cause_stays_in_the_text() -> None:

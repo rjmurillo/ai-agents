@@ -282,7 +282,9 @@ def test_the_largest_count_the_factory_reads_passes() -> None:
 @pytest.mark.parametrize("total", ["1000000001", "1" + "0" * 24])
 def test_a_count_above_the_factory_maximum_is_refused(total: str) -> None:
     errors = _errors(build(evidence=_count_evidence(total)))
-    expect(_has_error(errors, "total_runs is above 1000000000"), str(errors))
+    expect(
+        _has_error(errors, "total_runs must be greater than 0 and at most 1000000000"), str(errors)
+    )
 
 
 def _cost(*values: str) -> str:

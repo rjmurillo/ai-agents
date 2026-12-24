@@ -122,7 +122,7 @@ config:
     - .agents/governance/**
     - src/claude/skills/skillopt/scripts/_skillopt_trust.py
     # The loop imports friction_schema through src, which has no __init__.py files. A new
-    # initializer or a module of the same name would run in its place.
+    # initializer, or a module or package of the same name, would run in its place.
     - src.py
     - src/__init__.py
     - src/claude.py
@@ -133,13 +133,18 @@ config:
     - src/claude/skills/friction/__init__.py
     - src/claude/skills/friction/scripts/__init__.py
     - src/claude/skills/friction/scripts/friction_schema.py
+    - src/claude/skills/friction/scripts/friction_schema/**
     - scripts/github_core/**
     - scripts/__init__.py
     - scripts/hook_utilities/__init__.py
     - scripts/hook_utilities/frontmatter_block.py
+    - scripts/hook_utilities/frontmatter_block/**
     - scripts/hook_utilities/guards.py
+    - scripts/hook_utilities/guards/**
     - scripts/hook_utilities/utilities.py
+    - scripts/hook_utilities/utilities/**
     - scripts/cli_exec.py
+    - scripts/cli_exec/**
     - pyproject.toml
     - uv.lock
   # Scoreboard, reported every cycle. A metric with no measured source reads NOT MEASURED.

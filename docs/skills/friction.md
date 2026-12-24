@@ -58,7 +58,7 @@ Labels:
 
 Schema v1 needs a header (`Friction class` and `Scan window` lines) and four sections: `## Measured cost`, `## Evidence`, `## Suspected root cause`, and `## Fix target`. The fix target is one of `skill files`, `AGENTS.md and rules`, `codebase`, `environment and runner config`, `model routing`, or `factory definition`, followed by `:` and a detail. [`SKILL.md`](../../src/claude/skills/friction/SKILL.md) holds the full line shapes.
 
-`friction_schema.py` is the one parser of the schema. The gate and the factory loop both import it, so the gate refuses a body the loop cannot read: a required line in a code fence or indented four spaces, a total above 10^9, costs that add up to more than 10^12, or a `friction-finding` code block. The gate checks the text `new_issue.py` publishes, with the Step 0 block and the source marker.
+`friction_schema.py` is the one parser of the schema. The gate and the factory loop both import it, so the gate refuses a body the loop cannot read: a required line in a code fence, indented four spaces, or nested under another bullet, a total above 10^9, costs that add up to more than 10^12, or a `friction-finding` code block. The gate checks the text `new_issue.py` publishes, with the Step 0 block and the source marker.
 
 `total_runs` is the canonical evidence key. The validator reads `completed_runs` as an alias when a body has no `total_runs` line.
 

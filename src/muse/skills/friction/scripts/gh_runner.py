@@ -189,7 +189,7 @@ def issue_provenance() -> ModuleType:
     """
     path = PLUGIN_ROOT / ISSUE_SCRIPT_DIR / PROVENANCE
     spec = importlib.util.spec_from_file_location("friction_issue_provenance", path)
-    if spec is None or spec.loader is None:
+    if not (spec and spec.loader):
         raise GithubScriptError(PROVENANCE, f"cannot load {path}", EXIT_CONFIG)
     module = importlib.util.module_from_spec(spec)
     try:
