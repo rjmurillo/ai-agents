@@ -147,8 +147,12 @@ _CONTEXT_LIMITS = {
 _US_INFERENCE_MULTIPLIER = Decimal("1.1")
 
 
-def _billed(value: object) -> bool:
-    """True unless a usage field is absent or all zero, as on a plain text call."""
+def _billed(value: int | str | dict[str, int] | None) -> bool:
+    """Tell whether a usage field records billed work.
+
+    Returns:
+        False when the field is absent or holds only zeros, as on a plain text call.
+    """
     if value is None or value == 0:
         return False
     if isinstance(value, dict):

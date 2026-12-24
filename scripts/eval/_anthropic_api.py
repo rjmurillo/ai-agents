@@ -33,11 +33,8 @@ if TYPE_CHECKING:
 
 ACTIVE_SPEND_CEILING: ContextVar[SpendCeiling | None] = ContextVar("spend_ceiling", default=None)
 
-# Single source of truth for the default eval model (issue #2858): a model
-# bump is a one-line change here. `claude-sonnet-5-5` is priced in
-# `_eval_common.py`. It replaced `claude-sonnet-5`, which the local CLIProxy
-# hub rejects with HTTP 400 "unknown provider for model" (2026-11-25).
-# `call_api` retries once without `temperature` when the API rejects it.
+# Default eval model, one source of truth (issue #2858). It replaced
+# `claude-sonnet-5`, which the CLIProxy hub rejects with HTTP 400 (2026-11-25).
 DEFAULT_MODEL = "claude-sonnet-5-5"
 
 _MODELS_ENDPOINT = "https://api.anthropic.com/v1/models"
@@ -257,13 +254,8 @@ def call_api_response(
 ) -> MessageResponse:
     """Call the selected provider and return the structured response.
 
-    ``provider`` overrides ``EVAL_PROVIDER``. The default uses Anthropic
-    urllib; other values route through ``_providers``. Provider-controlled
-    failure details and exception causes are not serialized.
-
-    A non-default provider carries no stop metadata: termination ``"unknown"``.
-    While ``ACTIVE_SPEND_CEILING`` holds a ceiling, every urllib attempt
-    reserves its maximum cost first and settles it against reported usage.
+    ``provider`` overrides ``EVAL_PROVIDER``; non-default values route through
+    ``_providers``, carry termination ``"unknown"``, and serialize no failure detail.
     """
     selected = provider if provider is not None else os.environ.get("EVAL_PROVIDER")
     record_provider_metadata(None, metadata)  # a reused dict keeps no stale provider keys
