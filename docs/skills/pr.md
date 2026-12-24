@@ -15,6 +15,7 @@ The six procedures were the `pr-comment-responder`, `pr-babysit`, `reviewer-find
 
 ## When to use it
 
+- A PR you own or watch has failed checks, or a watcher tells you about new comments on it.
 - A PR has unanswered review comments from people or bots such as CodeRabbit, Copilot, or cursor.
 - You want each comment triaged by domain and reviewer, not answered ad hoc, and each finding checked before you change code.
 - You have comments on several PRs, or you want a merge verdict at the end.
