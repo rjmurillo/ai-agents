@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""Find eval corpora the best model passes cold on the first try (issue #8334).
+
+    run     run the active cases with an empty plugin, so the model has no help
+    report  score one or more runs, plan the saturated corpora, and file the follow-up
+
+`run` spends model calls. `--dry-run` prints the planned calls and an estimate, and spends none.
+`report` reads files. Pass every `run` directory of one audit to it: the earliest run of a case
+is its first try, and later runs only confirm a retirement. `run --confirm REPORT` runs again
+only the cases whose plan still says "harden" for lack of cold runs.
+
+    python3 scripts/eval/difficulty_audit.py run --model claude-opus-5-6 --out ~/scratch/a1 \
+        --max-cost-usd 150
+    python3 scripts/eval/difficulty_audit.py report ~/scratch/a1 --out evals/difficulty-audit/x
+
+Rules and the repeat on each model release: `evals/difficulty-audit/README.md`.
+
+Exit codes (AGENTS.md):
+    0 - ok, including "a corpus is saturated"
+    1 - incomplete: a cold pass stopped early, or an active case has no first-try score
+    2 - config: bad argument, or a result, report, or case tree that cannot be used
+    3 - external: a GitHub call failed
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from _difficulty_audit_core import (
+    RETIRE_RUNS,
+    THRESHOLD,
+    TREES,
+    AuditError,
+    CaseInfo,
+    audit,
+    crossed,
+    read_cases,
+    read_runs,
+)
+from _difficulty_audit_report import IssueError, Report, file_follow_up, render, run_gh
+from _difficulty_audit_run import (
+    USD_PER_RUN,
+    ColdPass,
+    load_result,
+    load_skills_runner,
+    run_cold,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from _difficulty_audit_report import GhRun
+    from _difficulty_audit_run import SkillsRunner
+
+EXIT_OK, EXIT_INCOMPLETE, EXIT_CONFIG, EXIT_EXTERNAL = 0, 1, 2, 3
+REPO = Path(__file__).resolve().parents[2]
+AUDIT_DIR = "evals/difficulty-audit"
+JUDGE_MODEL = "claude-sonnet-5-5"
+
+
+def _confirm_cases(path: Path) -> set[tuple[str, str]]:
+    """Name the cases that need more cold runs before they can retire.
+
+    Returns:
+        The (corpus, case) pairs.
+
+    Raises:
+        AuditError: The file is not an audit report.
+    """
+    try:
+        return {
+            (row["corpus"], item["case"])
+            for row in load_result(path)["corpora"]
+            for item in row["plan"]
+            if item["action"] == "harden" and item["cold_runs"] < RETIRE_RUNS
+        }
+    except (KeyError, TypeError) as exc:
+        msg = f"{path} is not an audit report: {exc!r}"
+        raise AuditError(msg) from exc
+
+
+def _select(args: argparse.Namespace, corpora: Mapping[str, list[CaseInfo]]) -> list[CaseInfo]:
+    chosen = [c for cases in corpora.values() for c in cases]
+    known = {*corpora, *(f"{c.corpus}/{c.case}" for c in chosen)}
+    if unknown := sorted(set(args.only) - known):
+        msg = f"unknown corpus or case: {', '.join(unknown)}"
+        raise AuditError(msg)
+    if args.only:
+        chosen = [c for c in chosen if {c.corpus, f"{c.corpus}/{c.case}"} & set(args.only)]
+    if args.confirm:
+        wanted = _confirm_cases(args.confirm)
+        chosen = [c for c in chosen if (c.corpus, c.case) in wanted]
+    if not chosen:
+        msg = "no case selected"
+        raise AuditError(msg)
+    return chosen
+
+
+def cmd_run(args: argparse.Namespace, runner: SkillsRunner | None = None) -> int:
+    """Run the selected cases cold, one pass per tree, under one cost ceiling.
+
+    Returns:
+        0, or 1 when a pass is incomplete.
+
+    Raises:
+        AuditError: Nothing to run, or an output directory that is already used.
+    """
+    chosen = _select(args, read_cases(args.root))
+    by_tree = {tree: [c for c in chosen if c.corpus.startswith(f"{tree}/")] for tree in TREES}
+    calls = len(chosen) * args.runs
+    plan = {
+        "model": args.model,
+        "cases": len(chosen),
+        "corpora": len({c.corpus for c in chosen}),
+        "planned_calls": calls,
+        "estimated_usd_upper": round(calls * USD_PER_RUN, 2),
+        "ceiling_usd": args.max_cost_usd,
+    }
+    print(json.dumps(plan, indent=2))
+    if args.dry_run:
+        return EXIT_OK
+    out = args.out.expanduser().resolve()
+    ledger = args.root / AUDIT_DIR / "ledger.jsonl"
+    host = runner or load_skills_runner(args.root)
+    code = EXIT_OK
+    for tree, cases in by_tree.items():
+        if not cases:
+            continue
+        share = args.max_cost_usd * len(cases) / len(chosen)
+        settings = ColdPass(tree, args.model, args.judge_model, args.runs, share, out / tree)
+        if reason := run_cold(settings, cases, host, ledger):
+            print(f"INCOMPLETE: {tree}: {reason}", file=sys.stderr)
+            code = EXIT_INCOMPLETE
+    return code
+
+
+def _one(results: Sequence[Mapping[str, Any]], key: str) -> str:
+    values = {str((r.get("suite") or {}).get(key)) for r in results}
+    if len(values) != 1:
+        msg = f"the runs do not share one {key}: {sorted(values)}"
+        raise AuditError(msg)
+    return values.pop()
+
+
+def _head(root: Path) -> str:
+    argv = ["git", "-C", str(root), "rev-parse", "HEAD"]
+    done = subprocess.run(argv, capture_output=True, text=True, timeout=30, check=False)
+    return done.stdout.strip() if done.returncode == 0 else "unknown"
+
+
+def _cost(results: Sequence[Mapping[str, Any]]) -> float:
+    runs = [r for d in results for c in d["cases"] for arm in c["arms"].values() for r in arm]
+    return sum(float(r.get("costUsd") or 0) + float(r.get("judgeCostUsd") or 0) for r in runs)
+
+
+def build_report(args: argparse.Namespace) -> Report:
+    """Score the run directories against the cases on disk.
+
+    Returns:
+        The report.
+
+    Raises:
+        AuditError: No result was found, or the runs mix models or judges.
+    """
+    found = [(t, d / t / "result.json") for d in args.runs_dir for t in TREES]
+    loaded = [(tree, load_result(path)) for tree, path in found if path.is_file()]
+    if not loaded:
+        msg = "no <run>/<tree>/result.json under the given directories"
+        raise AuditError(msg)
+    results = [result for _, result in loaded]
+    runs: dict[Any, list[Any]] = {}
+    for tree, result in loaded:
+        for key, items in read_runs(result, tree).items():
+            runs.setdefault(key, []).extend(items)
+    rows = audit(read_cases(args.root), runs)
+    previous = load_result(args.previous).get("corpora", []) if args.previous else []
+    report = Report(
+        schema=1,
+        model=_one(results, "modelOverride"),
+        judge_model=_one(results, "judgeModel"),
+        claude_version=", ".join(sorted({str(r.get("claudeVersion")) for r in results})),
+        started_at=min(str(r.get("startedAt")) for r in results),
+        commit=args.commit or _head(args.root),
+        threshold=THRESHOLD,
+        cost_usd=round(_cost(results), 2),
+        corpora=rows,
+        crossed=crossed(rows, previous),
+        retired=sorted(args.retired),
+        hardened=sorted(args.hardened),
+    )
+    gaps = [str(r.get("partialReason")) for r in results if r.get("partial")]
+    if missing := sum(row["not_run"] + row["errored"] for row in rows):
+        gaps.append(f"{missing} active cases have no first-try score")
+    return report | {"incomplete": gaps} if gaps else report
+
+
+def cmd_report(args: argparse.Namespace, gh: GhRun = run_gh) -> int:
+    """Write `report.json` and `report.md`, and with `--file-issue` file the follow-up.
+
+    Returns:
+        0, or 1 when a run stopped early or an active case has no first-try score.
+    """
+    report = build_report(args)
+    args.out.mkdir(parents=True, exist_ok=True)
+    text = render(report)
+    (args.out / "report.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+    (args.out / "report.md").write_text(text, encoding="utf-8")
+    print(text.split("## Hardening plan", maxsplit=1)[0], end="")
+    if args.file_issue:
+        url = file_follow_up(report, args.out / "issue.md", gh)
+        print(f"follow-up: {url or 'none filed (nothing crossed, or the issue exists)'}")
+    return EXIT_INCOMPLETE if report.get("incomplete") else EXIT_OK
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build the CLI parser.
+
+    Returns:
+        The parser with the `run` and `report` subcommands.
+    """
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n", maxsplit=1)[0])
+    parser.add_argument("--root", type=Path, default=REPO, help="repository root")
+    sub = parser.add_subparsers(dest="command", required=True)
+    run = sub.add_parser("run", help="run the cases cold; spends model calls")
+    run.add_argument("--model", required=True, help="the current best model")
+    run.add_argument("--judge-model", default=JUDGE_MODEL)
+    run.add_argument("--out", type=Path, required=True, help="new directory outside the repository")
+    run.add_argument("--max-cost-usd", type=float, required=True, help="ceiling for the whole run")
+    run.add_argument("--runs", type=int, default=1, choices=range(1, 6))
+    run.add_argument(
+        "--only", action="append", default=[], help="skills/github, or one case: skills/github/S1"
+    )
+    run.add_argument("--confirm", type=Path, help="run only the unconfirmed cases of this report")
+    run.add_argument("--dry-run", action="store_true")
+    rep = sub.add_parser("report", help="score runs; spends nothing")
+    rep.add_argument("runs_dir", type=Path, nargs="+", help="--out of each run")
+    rep.add_argument("--out", type=Path, required=True)
+    rep.add_argument("--commit", help="commit the cases were read at; default is HEAD")
+    rep.add_argument("--previous", type=Path, help="report.json of the audit before this one")
+    rep.add_argument("--retired", action="append", default=[], help="case retired in this change")
+    rep.add_argument("--hardened", action="append", default=[], help="case hardened in this change")
+    rep.add_argument("--file-issue", action="store_true", help="file the follow-up issue")
+    return parser
+
+
+def main(
+    argv: Sequence[str] | None = None, *, runner: SkillsRunner | None = None, gh: GhRun = run_gh
+) -> int:
+    """Run one subcommand.
+
+    Returns:
+        The exit code from the module docstring.
+    """
+    args = build_parser().parse_args(argv)
+    try:
+        return cmd_run(args, runner) if args.command == "run" else cmd_report(args, gh)
+    except (AuditError, OSError) as exc:
+        print(f"config error: {exc}", file=sys.stderr)
+        return EXIT_CONFIG
+    except IssueError as exc:
+        print(f"external error: {exc}", file=sys.stderr)
+        return EXIT_EXTERNAL
+
+
+if __name__ == "__main__":
+    sys.exit(main())
