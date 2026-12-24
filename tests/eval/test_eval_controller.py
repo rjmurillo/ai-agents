@@ -562,15 +562,15 @@ def _hold_limit_until_ready(monkeypatch: pytest.MonkeyPatch, ready: Path) -> Non
     One limit covers the scorer and the proposer. On a loaded runner a 1 second
     limit can expire before either one does its work (#7900).
     """
-    real_popen = subprocess.Popen
 
-    def popen_then_settle(*args: Any, **kwargs: Any) -> subprocess.Popen[bytes]:
-        proc = real_popen(*args, **kwargs)
-        while proc.poll() is None and not (ready.exists() and ready.stat().st_size):
-            time.sleep(0.01)
-        return proc
+    class HeldPopen(subprocess.Popen[bytes]):
+        def wait(self, timeout: float | None = None) -> int:
+            if timeout is not None:
+                while self.poll() is None and not (ready.exists() and ready.stat().st_size):
+                    time.sleep(0.01)
+            return super().wait(timeout)
 
-    monkeypatch.setattr(subprocess, "Popen", popen_then_settle)
+    monkeypatch.setattr(subprocess, "Popen", HeldPopen)
 
 
 def test_proposer_timeout_is_external(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
