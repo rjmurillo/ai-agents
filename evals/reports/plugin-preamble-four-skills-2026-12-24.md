@@ -39,7 +39,7 @@ Model: `claude-sonnet-5-5`, 3 runs per scenario. All four acceptance gates retur
 - After the eval, `autoplan` lost two pairs of backticks, around "continue" and "proceed". The eval was not repeated for that.
 - The author of the change wrote the scenarios, after the trim. Each is one turn that picks a label.
 - The probe shows that the text is in context right after the skill loads. It does not measure a later turn, or a session that calls no skill.
-- `autoplan` has almost no room left. The F3 fixture is 3 B under its ceiling, so any growth in `autoplan` needs an equal cut.
+- `autoplan` has almost no room left. The F3 fixture is 7 B under its ceiling, so any growth in `autoplan` needs an equal cut.
 
 ## Why two skills wait
 
