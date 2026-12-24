@@ -79,6 +79,8 @@ def test_help_text_is_not_a_failure_but_the_same_usage_line_on_a_real_call_is() 
         "python3: can't open file '/work/x.py': [Errno 2] No such file or directory",
         "(eval):1: no such file or directory: out/r2.diff",
         "ls: cannot access 'tests/test_x.py'",
+        "ls: cannot access 'tests/x': No such file or directory",
+        "ls: cannot access 'README.md/x': Not a directory",
         "FileNotFoundError: [Errno 2] No such file or directory: 'out/r2.diff'",
         "FileNotFoundError: [Errno 2] No such file or directory: 'r2.diff'",
         "Error: Cannot find module '/work/scripts/build.js'",
@@ -93,6 +95,23 @@ def test_help_text_is_not_a_failure_but_the_same_usage_line_on_a_real_call_is() 
 )
 def test_a_wrong_path_is_not_a_candidate(output: str) -> None:
     _assert_candidates(0, f"error: see below\n{output}")
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "Stale file handle",
+        "Permission denied",
+        "Input/output error",
+        "Transport endpoint is not connected",
+    ],
+)
+def test_a_path_that_the_system_cannot_reach_stays_a_candidate(reason: str) -> None:
+    _assert_candidates(1, f"ls: cannot access '/mnt/share': {reason}")
+
+
+def test_a_header_that_the_compiler_cannot_find_stays_a_candidate() -> None:
+    _assert_candidates(1, "a.c:1:10: fatal error: Python.h: No such file or directory")
 
 
 def test_a_harness_outage_is_not_a_candidate() -> None:

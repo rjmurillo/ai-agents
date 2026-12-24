@@ -140,10 +140,13 @@ _ENV_PROGRAM = (
 _LOCAL_MODULE = r"(?!(?:[^'\n]*[/\\:])?node_modules[/\\])(?:[./\\]|[a-z]:)"
 # ``env: 'node': No such file or directory`` is a missing program, not a missing path.
 # A bare name in Python can be either one, so it is not dropped here. Its only dots
-# are in a version (``python3.12``), because ``r2.diff`` is a file.
+# are in a version (``python3.12``), because ``r2.diff`` is a file. ``cannot access`` with
+# another reason, such as ``Stale file handle``, is a fault in the system. A header that
+# gcc cannot find is often a package that is not installed.
 _MISSING_PATH = re.compile(
-    r"(?mi)^(?!" + _ENV_PROGRAM + r"|.*No such file or directory: '[\w-]+(?:\.\d+)*')"
-    r".*(?:No such file or directory|cannot access)"
+    r"(?mi)^(?!" + _ENV_PROGRAM + r"|.*No such file or directory: '[\w-]+(?:\.\d+)*'"
+    r"|.*\bfatal error: [^\s:]+: No such file)"
+    r".*(?:No such file or directory|cannot access (?!.*: (?!Not a directory)\w))"
     r"|\bcannot find (?:module|package) '"
     + _LOCAL_MODULE
     + r"|"
