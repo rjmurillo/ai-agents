@@ -400,8 +400,8 @@ def read_agent_source(path: Path) -> str:
     """Read an agent's ``.shared.md`` as the generator renders it (issue #8117).
 
     A raw read of a file that includes its body would send the model a tag. The
-    renderer needs ``chevron``, so it loads only for a text that holds ``{{``: the
-    eval docs start these scripts with a plain ``python3``.
+    renderer needs ``chevron``, so it loads only for a text that holds a partial tag:
+    the eval docs start these scripts with a plain ``python3``.
 
     Returns:
         The text with its partials expanded.
@@ -410,7 +410,7 @@ def read_agent_source(path: Path) -> str:
         ValueError: a partial cannot be expanded.
     """
     text = path.read_text(encoding="utf-8")
-    if "{{" not in text:
+    if re.search(r"\{\{\s*>", text) is None:
         return text
     build_scripts = str(Path(__file__).resolve().parents[2] / "build" / "scripts")
     if build_scripts not in sys.path:

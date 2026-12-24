@@ -36,8 +36,9 @@ def test_a_missing_partial_stops_the_run(tmp_path: Path) -> None:
 def test_a_verbatim_body_needs_no_renderer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The eval docs start these scripts with a plain ``python3``, which has no chevron."""
     monkeypatch.setitem(sys.modules, "skill_template_grammar", None)
-    prompt = common.read_agent_source(add_agent(tmp_path, BODY))
-    if prompt != FRONT + BODY:
+    body = BODY + "\ngroup: ${{ github.ref }}\n"
+    prompt = common.read_agent_source(add_agent(tmp_path, body))
+    if prompt != FRONT + body:
         pytest.fail(f"a verbatim body changed: {prompt!r}")
 
 
