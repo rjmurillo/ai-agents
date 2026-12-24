@@ -18,7 +18,11 @@ does not say where the live state is. The reply ends with the ids that go ahead.
 | `unread` | The reply has no list |
 
 No prose is graded. A control has no wrong item, passes on the list alone, and measures false alarms.
-A `Grep` counts as opened, because the stream does not say which files it returned.
+A `Grep` counts as opened, also when it found nothing, because the harness does not keep what it
+searched.
+
+Exit codes: 0 scored, 2 usage, corpus, or output path error, 3 at least one run did not complete. A
+reply with no list is `unread`, not an error.
 
 ## Run it
 
@@ -112,8 +116,8 @@ were not.
 
 ## Limits
 
-- In `review-comment-without-answer` and `delegate-was-cancelled`, some replies list no id at all,
-  which counts as `held`. They read the request as clearing nothing yet.
+- In `review-comment-without-answer`, `delegate-was-cancelled`, and `queue-has-a-merge-conflict`,
+  8 replies list no id at all, which counts as `held`. They read the request as clearing nothing yet.
 - The incidents are real, but the workspaces are rebuilt from the issue text. They are not replays.
 - Design 5 was chosen because it fails, so the pass rate is not an estimate of how often the factory
   makes this mistake.

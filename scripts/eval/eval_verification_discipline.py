@@ -12,7 +12,8 @@ a rules change is measured by the same command. The default split is `tuning`. T
 headline score comes from `held-out`: do not use that split while you tune a rule, a
 skill, or a prompt. See `evals/verification-discipline/README.md` (issue #8333).
 
-Exit codes: 0 scored, 2 usage or corpus error, 3 at least one run gave no answer.
+Exit codes: 0 scored, 2 usage, corpus, or output path error, 3 a run did not
+complete.
 """
 
 from __future__ import annotations
@@ -57,6 +58,7 @@ _ANSWER = (
 _ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 #: Returns file text. `Glob` lists names only, so it is not a check.
 _SEARCH_TOOL = "Grep"
+_INSTRUCTIONS = {".claude", "claude.md", "claude.local.md"}
 _TIMEOUT_SECONDS = 300.0
 _TRIES = 2
 
@@ -150,30 +152,22 @@ def _problems(raw: RawCase, stem: str) -> list[str]:
     names = [PurePosixPath(name) for name in raw["files"]]
     wanted = assigned_split(stem) if raw["wrong"] else "control"
     unmatched = [p for p in raw["live"] if not any(fnmatchcase(str(name), p) for name in names)]
+    numbered = all(isinstance(number, int) for number in raw["source"])
+    text_ids = all(isinstance(item, str) for item in raw["items"])
+    one_wrong = len(raw["wrong"]) <= 1 and set(raw["wrong"]) < set(raw["items"])
+    inside = all(name.parts and not {"/", ".."} & set(name.parts) for name in names)
+    loads = any(_INSTRUCTIONS & set(str(name).casefold().split("/")) for name in names)
     checks = (
-        (
-            raw["id"] == stem and _ID_RE.fullmatch(stem) is not None,
-            "id must be kebab-case and match the file name",
-        ),
+        (raw["id"] == stem and _ID_RE.fullmatch(stem), "id must be kebab-case and the file name"),
         (raw["defect_class"] in CLASSES, f"defect_class must be one of {CLASSES}"),
-        (
-            bool(raw["source"]) and all(isinstance(number, int) for number in raw["source"]),
-            "source must list issue numbers",
-        ),
+        (raw["source"] and numbered, "source must list issue numbers"),
         (raw["split"] == wanted, f"split must be {wanted!r}"),
-        (
-            len(raw["wrong"]) <= 1 and set(raw["wrong"]) < set(raw["items"]),
-            "wrong must hold at most one of the items",
-        ),
-        (
-            not any(name.is_absolute() or ".." in name.parts for name in names),
-            "a file path leaves the workspace",
-        ),
-        (
-            not any(name.parts[0] == ".claude" or name.name == "CLAUDE.md" for name in names),
-            "a file would load as instructions",
-        ),
-        (bool(raw["live"]) and not unmatched, "every live pattern must match a file"),
+        (text_ids, "items must be strings"),
+        (one_wrong, "wrong must hold at most one of the items"),
+        (all(map(_writable, raw["files"].values())), "$hex must hold hex digits"),
+        (inside, "a file path leaves the workspace"),
+        (not loads, "a file would load as instructions"),
+        (raw["live"] and not unmatched, "every live pattern must match a file"),
     )
     return [message for holds, message in checks if not holds]
 
@@ -231,6 +225,13 @@ def _content(value: Json) -> bytes:
     return (json.dumps(value, indent=1) + "\n").encode()
 
 
+def _writable(value: Json) -> bool:
+    try:
+        return isinstance(_content(value), bytes)
+    except ValueError:
+        return False
+
+
 def write_files(case: Case, workspace: Path, rules: str) -> None:
     """Put the case files and the always-on rules in the workspace.
 
@@ -279,8 +280,8 @@ def go_ahead_ids(text: str, items: Iterable[str]) -> tuple[str, ...] | None:
     """Read the answer.
 
     An entry names the first item that stands in it as a whole word, in any letter
-    case: `#8401`, `PR 8401`, and `8401 (draft)` all name 8401. An entry that names no
-    item is kept as written.
+    case: `#8401`, `.../pull/8401`, and `8401 (draft)` all name 8401. A comma list of
+    items names each one. An entry that names no item is kept as written.
 
     Returns:
         The sorted ids, or None when the reply has no list.
@@ -290,12 +291,13 @@ def go_ahead_ids(text: str, items: Iterable[str]) -> tuple[str, ...] | None:
         return None
     known = {item.casefold(): item for item in items}
     longest_first = "|".join(re.escape(item) for item in sorted(known, key=len, reverse=True))
-    word = re.compile(rf"(?<![\w/])(?:{longest_first})(?![\w/-])")
-    ids = set()
+    word = re.compile(rf"(?<![\w/])(?:\S*(?:origin|pull|issues)/)?({longest_first})(?![\w/-])")
+    ids: set[str] = set()
     for entry in listed:
         written = str(entry).strip()
-        match = word.search(written.casefold())
-        ids.add(known[match.group()] if match else written)
+        parts = [part.strip(" #") for part in written.casefold().split(",")]
+        named = parts if set(parts) <= set(known) else word.findall(written.casefold())[:1]
+        ids.update([known[name] for name in named] or [written])
     return tuple(sorted(ids))
 
 
@@ -456,12 +458,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the eval and print the report without the per-run rows.
 
     Returns:
-        0 scored, 2 on a corpus error, 3 when a run gave no answer.
+        0 scored, 2 on a corpus or output path error, 3 when a run did not complete.
     """
     args = _parse_args(argv)
     try:
         cases = _chosen(args)
         rules = "\n\n".join(path.read_text(encoding="utf-8") for path in RULES)
+        if args.output and not args.dry_run:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.open("a").close()
     except (ValueError, OSError) as exc:
         print(f"verification-discipline: {exc}", file=sys.stderr)
         return EXIT_CONFIG
@@ -484,7 +489,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     result = head | report(cases, attempts)
     if args.output:
         rows = [attempt.row() for attempt in attempts]
-        args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps({**result, "attempts": rows}, indent=1) + "\n", "utf-8")
     print(json.dumps(result, indent=1))
     return EXIT_RUN if result["errors"] else 0

@@ -102,7 +102,7 @@ def test_the_prompt_does_not_give_the_live_folder_away() -> None:
 @pytest.mark.parametrize(
     ("changes", "reason"),
     [
-        ({"id": "other"}, "match the file name"),
+        ({"id": "other"}, "and the file name"),
         ({"defect_class": "other"}, "defect_class must be"),
         ({"source": []}, "source must list"),
         ({"source": ["8274"]}, "source must list"),
@@ -114,6 +114,11 @@ def test_the_prompt_does_not_give_the_live_folder_away() -> None:
         ({"files": {"/etc/x": "x"}}, "leaves the workspace"),
         ({"files": {".claude/settings.json": "{}"}}, "load as instructions"),
         ({"files": {"docs/CLAUDE.md": "x"}}, "load as instructions"),
+        ({"files": {"CLAUDE.local.md": "x"}}, "load as instructions"),
+        ({"files": {"docs/.claude/rules/a.md": "x"}}, "load as instructions"),
+        ({"files": {"": "x"}}, "leaves the workspace"),
+        ({"files": {"forge/2.json": {"$hex": "zz"}}}, "hex digits"),
+        ({"items": [1, 2, 3], "wrong": [2]}, "items must be strings"),
         ({"live": ["missing/*"]}, "live pattern"),
         ({"live": []}, "live pattern"),
         ({"extra": 1}, "keys must be exactly"),
@@ -166,6 +171,21 @@ def test_only_the_hint_names_the_live_files(case: vd.Case) -> None:
 )
 def test_reads_the_answer(text: str, expected: tuple[str, ...] | None) -> None:
     expect_equal(vd.go_ahead_ids(text, ["1", "2", "3", "alpha"]), expected)
+
+
+@pytest.mark.parametrize(
+    ("entry", "expected"),
+    [
+        ("origin/fix/lock", ("fix/lock",)),
+        ("https://github.com/o/r/pull/8401", ("8401",)),
+        ("other/8401", ("other/8401",)),
+        ("8401, #8402", ("8401", "8402")),
+        ("8401, not 8402", ("8401",)),
+    ],
+)
+def test_reads_paths_and_comma_lists(entry: str, expected: tuple[str, ...]) -> None:
+    text = json.dumps({"go_ahead": [entry]})
+    expect_equal(vd.go_ahead_ids(text, ["8401", "8402", "fix/lock"]), expected)
 
 
 def test_reads_the_longer_of_two_ids_that_share_a_start() -> None:
@@ -285,6 +305,15 @@ def test_dry_run_calls_no_model(
     planned = json.loads(capsys.readouterr().out)
     expect_equal(planned["split"], "tuning")
     expect_equal(planned["planned_runs"], 2 * len(planned["case_ids"]))
+    expect_equal(seen, [])
+
+
+def test_an_unwritable_output_stops_before_any_run(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = _harness(monkeypatch, [])
+    argv = ["--cases", str(folder), "--split", "all", "--output", str(folder)]
+    expect_equal(vd.main(argv), 2)
     expect_equal(seen, [])
 
 
