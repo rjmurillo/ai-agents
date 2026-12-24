@@ -149,6 +149,7 @@ def test_an_undecodable_partial_is_a_config_error(
     args = generator_args(tmp_path, FRONT + TAG)
     (tmp_path / PARTIAL).write_bytes(b"\xff\n")
     expect(generate_agents.main(args), CONFIG_ERROR)
+    expect_in("widget.shared.md", capsys.readouterr().err)
     write(tmp_path, "pyproject.toml", "[project]\nname='x'\n")
     expect(parity.main(["--repo-root", str(tmp_path)]), CONFIG_ERROR)
     expect_in("cannot read", capsys.readouterr().err)

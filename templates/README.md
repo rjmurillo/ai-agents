@@ -199,7 +199,7 @@ The pre-commit hook regenerates only after an edit to `agents/*.shared.md` or `p
    ---
    ```
 
-3. Add agent content following existing patterns
+3. Add agent content to the body partial, following existing patterns
 4. Add `templates/agents/{name}.claude.md.tmpl` and `templates/agents/{name}.copilot.md.tmpl`. A stem with only one of the two is a configuration error.
 5. Run `uv run python build/scripts/build_all.py`
 6. Add the reference page `docs/agents/{name}.md`, and update documentation (README.md, CLAUDE.md)

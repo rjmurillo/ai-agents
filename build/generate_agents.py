@@ -61,7 +61,7 @@ from generate_agents_common import (  # noqa: E402
 )
 from model_pin_manifest import load_pin_manifest  # noqa: E402
 from regen_guard import detect_reason as regen_detect_reason  # noqa: E402
-from skill_template_grammar import RENDER_ERRORS, read_shared_source  # noqa: E402
+from shared_agent_source import expand_shared  # noqa: E402
 from yaml_loader import ConfigError, load_platform_config  # noqa: E402
 
 
@@ -395,7 +395,7 @@ def generate_agents(
         except ValueError:
             source_unit = None
 
-        content = _expand_shared(shared_file)
+        content = expand_shared(shared_file)
         if content is None:
             # Return now: validate mode reports differences only, so a counted
             # error would pass the check.
@@ -594,19 +594,6 @@ def generate_agents(
 
     print()
     return 0
-
-
-def _expand_shared(shared_file: Path) -> str | None:
-    """Expand a shared source, or print why a partial in it cannot be expanded.
-
-    Returns:
-        The text with its partials expanded, or None after a printed error.
-    """
-    try:
-        return str(read_shared_source(shared_file))
-    except RENDER_ERRORS as exc:
-        print(f"  Error: {exc}", file=sys.stderr)
-        return None
 
 
 def _atomic_write_bytes(path: Path, content: bytes) -> None:
