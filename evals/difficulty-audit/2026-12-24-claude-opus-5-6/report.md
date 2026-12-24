@@ -1,15 +1,15 @@
 # Eval difficulty audit: claude-opus-5-6, 2026-12-24
 
 Each case ran cold: the model alone, with an empty plugin and no repository rules.
-Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $117.21. Cases read at d40e1d57c4 (2026-12-24).
+Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $117.44. Cases read at b64f0e80bb (2026-12-24).
 
 ## Summary
 
 | Measure | Value |
 |---|---|
 | Active corpora | 93 |
-| Active cases | 865 |
-| First-try passes over scored cases | 392 of 865 (45.3%) |
+| Active cases | 868 |
+| First-try passes over scored cases | 392 of 868 (45.2%) |
 | Cases with no score (errored or not run) | 0 |
 | Cases left out (they need a scaffold) | 7 |
 | Corpora above 90% | 1 |
@@ -157,7 +157,7 @@ Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $117.21. Cases read at d40e1
 | `skills/steering-matcher` | 3 | 3 | 1 | 33.3% |
 | `skills/windows-image-updater` | 3 | 3 | 1 | 33.3% |
 | `skills/pr` | 52 | 52 | 16 | 30.8% |
-| `skills/review` | 56 | 56 | 16 | 28.6% |
+| `skills/review` | 59 | 59 | 16 | 27.1% |
 | `skills/agent-harness-reference` | 4 | 4 | 1 | 25.0% |
 | `skills/research` | 12 | 12 | 3 | 25.0% |
 | `skills/skillify` | 5 | 5 | 1 | 20.0% |
