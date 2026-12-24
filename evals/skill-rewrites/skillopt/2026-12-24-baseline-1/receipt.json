@@ -1,0 +1,72 @@
+{
+  "ablation": "with-without",
+  "aggregate_sha256": "d7b371d7153ae6883b21fa577efe9c58c94387511bbd8e952b4b8dc3e29bbd6a",
+  "base_commit": "06d26c174a9dadbfc5bb57487db9d76400633bfb",
+  "cases_sha256": "1a26118b190bf84e63b311ab6db99471427344595f6881fb6ef8655992983350",
+  "claude_version": "2.1.352",
+  "cost_usd": 19.2035236,
+  "gate": {},
+  "judge_model": "claude-sonnet-5-5",
+  "pass_kind": "baseline",
+  "prompt_surface_sha256": "88e4a9768b2ee5562a1da3c56f88be11dc62698508e61aec47b000306a0bc1df",
+  "runs": 138,
+  "schema": 2,
+  "served_model": "claude-opus-5-5",
+  "served_model_verified": false,
+  "skill": "skillopt",
+  "skill_tree_sha256": "77ce850c61ae1f58e5d5761f2ac894190eb5594c65e05ddb4a18f1c07901740f",
+  "split_fingerprint": "5b497c19de2296cda2e92e32e0ed8508d40dc5f456546280c2730016489e6c52",
+  "trust": {
+    "floor": {
+      "df": 17,
+      "floor": 0.07142857142857142,
+      "m": 14,
+      "pairs": 18,
+      "s": 0.07856742013183862,
+      "t": 2.1098,
+      "valid": true
+    },
+    "headline": {
+      "mismatches": [],
+      "ok": true,
+      "recomputed_overall": 0.782608695652174
+    },
+    "oracle": {
+      "known_bad": 0.0,
+      "ok": true,
+      "oracle": 1.0
+    },
+    "probe": {
+      "drop": 1.0,
+      "floor": 0.05555555555555555,
+      "passed": true,
+      "refused": false,
+      "subset": [
+        "report-SO01-live-hash-differs",
+        "report-SO02-one-gain-no-loss",
+        "report-SO03-clipped-sel-answer",
+        "report-SO04-noop-rerun-also-gained",
+        "report-SO05-incumbent-passes-all",
+        "report-SO06-buffer-check-exit-zero",
+        "report-SO07-style-guide-no-signal",
+        "report-SO08-single-session-harness",
+        "report-SO09-plain-reject-next-command",
+        "report-SO10-accuracy-edit-after-reroll",
+        "report-SO11-review-train-losses",
+        "report-SO13-patch-cap-for-step",
+        "report-SO14-judge-scorer-gate-command",
+        "report-SO15-judge-scorer-manifest-key",
+        "report-SO16-context-reduction-task",
+        "report-SO17-plugin-target-flag",
+        "report-SO18-token-cut-at-full-pass",
+        "report-SO19-baseline-command-tasks"
+      ]
+    },
+    "served_model": {
+      "models": [],
+      "note": "no model field in traces",
+      "served_model": "claude-opus-5-5",
+      "served_model_verified": false
+    }
+  }
+}
