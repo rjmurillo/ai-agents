@@ -91,6 +91,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+import _anthropic_response
 from _claude_gateway import (
     AUTH_TOKEN_ENV,
     BASE_URL_ENV,
@@ -197,6 +198,7 @@ class _ClaudeCLIProvider:
         #: the envelope carried no usable count. Includes thinking tokens, as
         #: the Messages API count does. Never defaults to 0 (see `_read_output_tokens`).
         self.output_tokens: int | None = None
+        self.input_tokens: int | None = None
         self.credential_step: str | None = None
 
     def _build_argv(self, model: str) -> list[str]:
@@ -330,6 +332,9 @@ class _ClaudeCLIProvider:
             )
         model_used = self._confirm_model(payload, model)
         self.output_tokens = self._read_output_tokens(payload)
+        self.input_tokens = _anthropic_response.read_anthropic_input_tokens(
+            _anthropic_response.anthropic_usage_fields(payload)
+        )
         return answer, model_used
 
     @staticmethod
@@ -410,8 +415,8 @@ class _ClaudeCLIProvider:
         # determinism belongs on an HTTP provider.
         del max_tokens, temperature, seed
 
-        # Reset before anything can raise, so a failed call keeps no count
-        # from the call before it.
+        # A failed call must keep no counts from the last call.
+        self.input_tokens = None
         self.output_tokens = None
         prompt = build_envelope(PROVIDER_LABEL, messages, system)
         self.system_fingerprint = None
