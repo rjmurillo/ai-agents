@@ -42,7 +42,8 @@ _PARALLEL = ["-n", "auto", "--dist", PYTEST_DIST_MODE]
 # (scripts/ci/pytest_module_split.py, loaded with `-p`).
 #
 # Nobody maintains a durations file. Timings ride in the Actions cache:
-# pytest.yml restores the newest map to DURATIONS_RESTORE_PATH on every split
+# pytest.yml restores the newest map saved before the run was created
+# (scripts/ci/split_durations_map.py) to DURATIONS_RESTORE_PATH on every split
 # leg, and the test-durations job saves a fresh one only on a push to main.
 # pytest-split records the timings, and its single `--durations-path` is both
 # what the split reads and what `--store-durations` writes, so this runner
@@ -56,7 +57,8 @@ _PARALLEL = ["-n", "auto", "--dist", PYTEST_DIST_MODE]
 # When nothing restored, no module has a recorded cost, so each module goes to
 # the leg its path hash picks, and this runner emits a CI warning annotation. A
 # module missing from the map goes to its hashed leg with no cost. Either way
-# every test still runs; only the balance degrades.
+# every test still runs, as long as all legs read the same map; only the balance
+# degrades. scripts/ci/split_durations_map.py keeps the maps equal (issue #7835).
 #
 # Each group must stay under the ten minute job contract of issue #4854.
 # split-1 is the `primary` matrix leg and carries the extra pin, lint, and
@@ -114,6 +116,15 @@ def split_names() -> list[str]:
 def _leg_durations_path(partition: str) -> str:
     """Where one split leg stores its timings, uploaded with that leg's artifacts."""
     return f"{LEG_DURATIONS_DIR}/durations-{partition}.json"
+
+
+def leg_digest_name(partition: str) -> str:
+    """The artifact that names the durations map one split leg partitioned from.
+
+    Returns:
+        A file name inside LEG_DURATIONS_DIR.
+    """
+    return f"durations-map-{partition}.txt"
 
 
 def split_flags(group: int, durations_path: str) -> list[str]:
@@ -178,6 +189,11 @@ def _seed_leg_durations(partition: str) -> None:
         leg_file.write_bytes(restored.read_bytes())
     else:
         leg_file.unlink(missing_ok=True)
+    # The coverage job compares these across legs: two maps in one run mean
+    # some modules ran on no leg (issue #7835).
+    leg_file.with_name(leg_digest_name(partition)).write_text(
+        f"{_durations_digest()}\n", encoding="utf-8"
+    )
 
 
 def _summary_line(partition: str) -> str:

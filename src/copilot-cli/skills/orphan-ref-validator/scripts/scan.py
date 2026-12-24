@@ -68,6 +68,8 @@ OPT_IN_SKILL_TARGETS = (".claude/skills/*/SKILL.md",)
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from counts import (
+        SkillCatalog,
+        enumerate_plugin_skills,
         enumerate_sibling_artifacts,
         enumerate_skills,
         skills_dir,
@@ -107,12 +109,15 @@ if __package__ in (None, ""):
         extract_skill_script_refs,
         extract_typed_skill_refs,
         is_explicit_skill_route,
+        is_plugin_attributed,
         owner_skills_for_script,
         retired_surface_applies,
     )
     from walking import collect_walk_targets
 else:
     from .counts import (
+        SkillCatalog,
+        enumerate_plugin_skills,
         enumerate_sibling_artifacts,
         enumerate_skills,
         skills_dir,
@@ -152,6 +157,7 @@ else:
         extract_skill_script_refs,
         extract_typed_skill_refs,
         is_explicit_skill_route,
+        is_plugin_attributed,
         owner_skills_for_script,
         retired_surface_applies,
     )
@@ -206,27 +212,19 @@ class FileScanOutcome:
     skipped: bool = False
 
 
-def scan_file(
-    target_path: Path,
-    repo_root: Path,
-    known_skills: set[str],
-    skill_catalog_present: bool = True,
-    sibling_names: frozenset[str] | None = None,
-) -> FileScanOutcome:
+def scan_file(target_path: Path, catalog: SkillCatalog) -> FileScanOutcome:
     """Scan one file. Returns findings and count of refs checked.
 
     Thin orchestrator: read text, check for the file-scope ignore directive,
     delegate the three reference checks to private helpers. Each helper is
     small enough to unit-test in isolation.
 
-    ``skill_catalog_present`` distinguishes "no skills directory exists"
-    (warn) from "empty catalog" (critical).
-
-    ``sibling_names`` holds non-skill artifact names (agents, commands,
-    review axes, Serena memories) that a backticked token may legally
-    reference; see ``enumerate_sibling_artifacts``. Defaults to empty so
-    existing callers keep the previous behavior.
+    ``catalog.local`` distinguishes "no skills directory exists" (``None``,
+    warn) from "empty catalog" (critical). ``catalog.siblings`` holds non-skill
+    artifact names (agents, commands, review axes, Serena memories) that a
+    backticked token may legally reference; see ``enumerate_sibling_artifacts``.
     """
+    repo_root = catalog.repo_root
     findings: list[Finding] = []
     refs_checked = 0
     rel = _path_under(repo_root, target_path)
@@ -253,12 +251,18 @@ def scan_file(
         )
 
     skill_findings, skill_refs = _check_skill_refs(
-        text, rel, known_skills, skill_catalog_present, sibling_names
+        text,
+        rel,
+        set().union(catalog.local or (), catalog.plugin or ()),
+        catalog.local is not None,
+        catalog.siblings,
     )
+    if catalog.plugin is not None:
+        skill_findings = _mark_unverified(skill_findings, text)
     findings.extend(skill_findings)
     refs_checked += skill_refs
 
-    script_findings, script_refs = _check_script_refs(text, rel, repo_root)
+    script_findings, script_refs = _check_script_refs(text, rel, repo_root, catalog.plugin)
     findings.extend(script_findings)
     refs_checked += script_refs
 
@@ -375,7 +379,7 @@ def _check_skill_refs(
     - Hyphenated tokens (``alpha-skill``): candidate when the line carries an
       explicit type claim or when the token is listed in
       ``KNOWN_RETIRED_KEBAB_SKILLS``, flagged when absent from
-      ``.claude/skills/``. Prose-heavy memory files under ``.serena/memories``
+      ``known_skills``. Prose-heavy memory files under ``.serena/memories``
       are stricter still and require both, because those notes use backticked
       kebab-case for workflow values, labels, models, headers, hooks, and
       config keys (issue #3637, PR #3698).
@@ -398,7 +402,7 @@ def _check_skill_refs(
     Sibling resolution applies only to references that make no type claim.
     When the prose explicitly calls the token a skill ("the ``ship`` skill",
     ``skill=`ship` ``), REQ-009 AC-2 governs and the token must resolve
-    against ``.claude/skills/`` alone: a same-named agent or memory does not
+    against ``known_skills`` alone: a same-named agent or memory does not
     make the sentence true. Skipping that distinction would trade a false
     positive for a wrong pass.
 
@@ -482,6 +486,33 @@ def _skill_ref_finding(ref: str, rel: str, lineno: int, skill_catalog_present: b
     )
 
 
+def _mark_unverified(findings: list[Finding], text: str) -> list[Finding]:
+    """Downgrade each missing skill that the text credits to the installed plugin.
+
+    The installed version may differ from the one the author meant, so the
+    lookup proves nothing about the reference (REQ-009 AC-9). Any other
+    missing name stays an orphan.
+
+    Returns:
+        The findings, with a credited one at ``warn`` and marked unverified.
+    """
+    lines = text.splitlines()
+    return [
+        replace(
+            f,
+            severity="warn",
+            recommendation=(
+                f"Skill `{f.referenced_entity}` is unverified: the text credits it to the "
+                "project-toolkit plugin, but the installed copy does not ship it. Check "
+                "the name and the installed version."
+            ),
+        )
+        if is_plugin_attributed(lines, f.line, f.referenced_entity)
+        else f
+        for f in findings
+    ]
+
+
 def _owning_skill_dir(rel: str) -> Path | None:
     """Return the skill directory a skill document cites scripts relative to.
 
@@ -502,7 +533,13 @@ def _owning_skill_dir(rel: str) -> Path | None:
     return Path(*parts[:root])
 
 
-def _script_ref_resolves(script_ref: str, rel: str, repo_root: Path, line: str = "") -> bool:
+def _script_ref_resolves(
+    script_ref: str,
+    rel: str,
+    repo_root: Path,
+    line: str = "",
+    plugin_skills: dict[str, Path] | None = None,
+) -> bool:
     """True when a script reference resolves on disk.
 
     Tries repo-root-relative first (the historical contract). For a reference
@@ -519,10 +556,12 @@ def _script_ref_resolves(script_ref: str, rel: str, repo_root: Path, line: str =
     skill_dir = _owning_skill_dir(rel)
     if skill_dir is not None and _exists_under_repo(repo_root, repo_root / skill_dir / script_ref):
         return True
-    return _resolves_in_named_skill(script_ref, repo_root, line)
+    return _resolves_in_named_skill(script_ref, repo_root, line, plugin_skills or {})
 
 
-def _resolves_in_named_skill(script_ref: str, repo_root: Path, line: str) -> bool:
+def _resolves_in_named_skill(
+    script_ref: str, repo_root: Path, line: str, plugin_skills: dict[str, Path]
+) -> bool:
     """True when the line names this script's owner skill and the file exists.
 
     Prose such as "``scripts/resolve_route.py`` in the ``autoplan`` skill"
@@ -530,14 +569,21 @@ def _resolves_in_named_skill(script_ref: str, repo_root: Path, line: str) -> boo
     Only an owner bound to this reference counts: a script missing from its
     stated owner still yields a finding even when another skill on the line
     ships a file of that name (issue #5872).
+
+    An owner the repository does not hold is looked up in the installed plugin
+    (issue #8069). ``enumerate_plugin_skills`` leaves local skills out, so a
+    same-named plugin skill cannot hide a script the repository lost.
     """
+    owners = owner_skills_for_script(line, script_ref)
+    installed = [plugin_skills[name] for name in owners if name in plugin_skills]
     return any(
-        _exists_under_repo(repo_root, skills_dir(repo_root) / name / script_ref)
-        for name in owner_skills_for_script(line, script_ref)
-    )
+        _exists_under_repo(repo_root, skills_dir(repo_root) / name / script_ref) for name in owners
+    ) or any(_exists_under_repo(skill, skill / script_ref) for skill in installed)
 
 
-def _check_script_refs(text: str, rel: str, repo_root: Path) -> tuple[list[Finding], int]:
+def _check_script_refs(
+    text: str, rel: str, repo_root: Path, plugin_skills: dict[str, Path] | None = None
+) -> tuple[list[Finding], int]:
     """Emit script_path findings for backticked repo-relative ``.py`` paths
     that do not exist on disk."""
     findings: list[Finding] = []
@@ -545,7 +591,7 @@ def _check_script_refs(text: str, rel: str, repo_root: Path) -> tuple[list[Findi
     lines = text.splitlines()
     for lineno, script_ref in extract_script_refs(text):
         refs_checked += 1
-        if _script_ref_resolves(script_ref, rel, repo_root, lines[lineno - 1]):
+        if _script_ref_resolves(script_ref, rel, repo_root, lines[lineno - 1], plugin_skills):
             continue
         findings.append(
             Finding(
@@ -811,14 +857,27 @@ def _deduplicate_findings(findings: list[Finding]) -> None:
     findings[:] = kept
 
 
+def _local_catalog(repo_root: Path) -> SkillCatalog:
+    """Read the catalog of ``repo_root`` alone.
+
+    Returns:
+        A catalog with no plugin skills.
+    """
+    root = repo_root.resolve()
+    return SkillCatalog(root, enumerate_skills(root), enumerate_sibling_artifacts(root))
+
+
 def scan(
     targets: list[Path],
-    repo_root: Path,
+    repo_root: Path | SkillCatalog,
     max_findings: int = MAX_FINDINGS,
     baseline: set[str] | None = None,
     allow_missing_targets: bool = False,
 ) -> ScanResult:
     """Scan all targets relative to repo_root.
+
+    A bare path means the repository's own catalog is the only authority. Pass
+    a ``SkillCatalog`` to resolve installed plugin skills too.
 
     ``max_findings`` bounds memory growth on pathologically large
     catalogs. When reached, scanning halts early and a synthetic warning
@@ -831,12 +890,12 @@ def scan(
     not drive the verdict, so a default repo-wide scan does not fail on debt
     that predates the gate (issue #2371). A new finding not in the baseline
     still yields CRITICAL_FAIL.
+
+    Returns:
+        Findings, counts, and incomplete-scan records for every target.
     """
-    repo_root = repo_root.resolve()
-    skills = enumerate_skills(repo_root)
-    skill_catalog_present = skills is not None
-    known_skills: set[str] = skills if skills is not None else set()
-    sibling_names = enumerate_sibling_artifacts(repo_root)
+    catalog = repo_root if isinstance(repo_root, SkillCatalog) else _local_catalog(repo_root)
+    repo_root = catalog.repo_root
     result = ScanResult()
     for target in targets:
         expanded = _expand_target(target, repo_root)
@@ -879,13 +938,7 @@ def scan(
                         )
                     )
                     continue
-                outcome = scan_file(
-                    path,
-                    repo_root,
-                    known_skills,
-                    skill_catalog_present=skill_catalog_present,
-                    sibling_names=sibling_names,
-                )
+                outcome = scan_file(path, catalog)
                 if outcome.directive_suppressed is not None:
                     result.directive_suppressed.extend(outcome.directive_suppressed)
                 else:
@@ -1130,7 +1183,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = scan(
             targets,
-            repo_root,
+            _local_catalog(repo_root)._replace(plugin=enumerate_plugin_skills(repo_root)),
             baseline=baseline,
             allow_missing_targets=args.allow_missing_targets,
         )
