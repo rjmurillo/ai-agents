@@ -28,6 +28,7 @@ from github_core.api import (
     error_and_exit,
     gh_graphql,
 )
+from github_core.output import add_output_format_arg, get_output_format
 
 # ---------------------------------------------------------------------------
 # GraphQL operations
@@ -81,7 +82,7 @@ def unresolve_review_thread(thread_id: str) -> bool:
 
     thread = data.get("unresolveReviewThread", {}).get("thread")
     if thread is not None and thread.get("isResolved") is False:
-        print(f"Unresolved thread: {thread_id}")
+        print(f"Unresolved thread: {thread_id}", file=sys.stderr)
         return True
 
     print(
@@ -175,7 +176,16 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="List the threads that would be unresolved; unresolve nothing",
     )
+    add_output_format_arg(parser)
     return parser
+
+
+def _emit(result: dict[str, object], summary: str, output_format: str) -> None:
+    """Print the result object (json) or the one-line summary (human)."""
+    if get_output_format(output_format) == "json":
+        print(json.dumps(result, indent=2))
+    else:
+        print(summary)
 
 
 def _validate_scope_flags(args: argparse.Namespace) -> None:
@@ -210,7 +220,7 @@ query($threadId: ID!) {
 }"""
 
 
-def _preview_single(thread_id: str) -> int:
+def _preview_single(thread_id: str, output_format: str = "auto") -> int:
     """Read the thread and report the plan; exit 1 where a real run's mutation would fail."""
     try:
         data = gh_graphql(_THREAD_QUERY, {"threadId": thread_id})
@@ -229,7 +239,8 @@ def _preview_single(thread_id: str) -> int:
         result["AlreadyUnresolved"] = node.get("isResolved") is False
     else:
         print(f"WARNING: Thread {thread_id} not found or not readable.", file=sys.stderr)
-    print(json.dumps(result, indent=2))
+    verdict = "would unresolve" if found else "cannot unresolve"
+    _emit(result, f"Dry run: {verdict} thread {thread_id}", output_format)
     return 0 if found else 1
 
 
@@ -237,14 +248,15 @@ def _unresolve_single(args: argparse.Namespace) -> int:
     """Unresolve one thread, or report the plan under --dry-run."""
     _validate_thread_id(args.thread_id)
     if args.dry_run:
-        return _preview_single(args.thread_id)
+        return _preview_single(args.thread_id, args.output_format)
     success = unresolve_review_thread(args.thread_id)
-    result = {
+    result: dict[str, object] = {
         "Success": success,
         "ThreadId": args.thread_id,
         "Action": "unresolve",
     }
-    print(json.dumps(result, indent=2))
+    verdict = "is unresolved" if success else "was not unresolved"
+    _emit(result, f"Thread {args.thread_id} {verdict}", args.output_format)
     return 0 if success else 1
 
 
@@ -259,7 +271,7 @@ def _report_nothing_resolved(args: argparse.Namespace) -> int:
     }
     if args.dry_run:
         result["DryRun"] = True
-    print(json.dumps(result, indent=2))
+    _emit(result, f"PR #{args.pull_request}: no resolved threads", args.output_format)
     return 0
 
 
@@ -287,17 +299,17 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     if args.dry_run:
-        print(
-            json.dumps(
-                {
-                    "Success": True,
-                    "Action": "would_unresolve",
-                    "DryRun": True,
-                    "TotalResolved": len(resolved_threads),
-                    "ThreadIds": [t["id"] for t in resolved_threads],
-                },
-                indent=2,
-            )
+        _emit(
+            {
+                "Success": True,
+                "Action": "would_unresolve",
+                "DryRun": True,
+                "TotalResolved": len(resolved_threads),
+                "ThreadIds": [t["id"] for t in resolved_threads],
+            },
+            f"Dry run: would unresolve {len(resolved_threads)} thread(s) "
+            f"on PR #{args.pull_request}",
+            args.output_format,
         )
         return 0
 
@@ -327,13 +339,17 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"Summary: {unresolved_count} unresolved, {failed_count} failed", file=sys.stderr)
 
-    result = {
+    result: dict[str, object] = {
         "TotalResolved": len(resolved_threads),
         "Unresolved": unresolved_count,
         "Failed": failed_count,
         "Success": failed_count == 0,
     }
-    print(json.dumps(result, indent=2))
+    _emit(
+        result,
+        f"PR #{args.pull_request}: {unresolved_count} unresolved, {failed_count} failed",
+        args.output_format,
+    )
     return 0 if failed_count == 0 else 1
 
 

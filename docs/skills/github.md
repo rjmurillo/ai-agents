@@ -99,6 +99,8 @@ A read-only example, from a checkout:
 uv run python .claude/skills/github/scripts/pr/get_pr_context.py --pull-request 123 --include-changed-files
 ```
 
+**Output format.** Every command under `scripts/pr/` accepts `--output-format {json,human,auto}`. `json` prints only JSON on stdout. `human` prints a short text summary. `auto`, the default, prints JSON when stdout is redirected, except in the commands whose `--help` says it keeps text, such as `new_pr.py` and `run_completion_gate.py`.
+
 `get_pr_checks.py` takes `--wait`, `--timeout-seconds`, `--required-only`, and `--output-format {json,human,auto}`. Keep `--wait` at or below 570 seconds, because the agent tool call is killed at 600 seconds. Under `--wait` it wakes early on a finished check suite or a push when `gh event listen` works (gh 2.105.0 or later, GitHub Event Streams access), and otherwise re-reads every 10 seconds; exit codes are the same either way.
 
 **Required versus optional checks.** Only checks the base-branch ruleset requires block a merge. Pass `--required-only` and read `Data.RequiredState` to wait on those alone. An optional check, a job waiting on an environment approval, or a review bot that has not posted never holds a merge. See [`required-vs-optional-checks.md`](../../src/claude/skills/github/references/required-vs-optional-checks.md).

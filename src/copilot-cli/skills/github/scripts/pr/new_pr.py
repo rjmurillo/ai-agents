@@ -15,12 +15,15 @@ Exit codes follow ADR-035:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
+import json
 import os
 import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 
 def _load_sibling(name: str):
@@ -313,16 +316,31 @@ def build_parser() -> argparse.ArgumentParser:
             "created. Writes no audit log and creates no PR."
         ),
     )
+    parser.add_argument(
+        "--output-format",
+        choices=["json", "human", "auto"],
+        default="auto",
+        help=(
+            "Output format. 'json' prints one JSON object on stdout and moves the "
+            "progress text to stderr. 'human' and 'auto' print the progress text, "
+            "or the bare path with --prepare-body-file (default: auto)."
+        ),
+    )
     return parser
 
 
-def _prepare_body_file(repo_root: str, base_ref: str | None = None) -> int:
-    """Create a secure prepared-body path and print it."""
+def _prepare_body_file(
+    repo_root: str, base_ref: str | None = None, outcome: dict[str, Any] | None = None
+) -> int:
+    """Create a secure prepared-body path, print it, and record it in ``outcome``."""
     try:
-        print(prepare_pr_body(Path(repo_root), base_ref or None).as_posix())
+        body_file = prepare_pr_body(Path(repo_root), base_ref or None).as_posix()
     except (OSError, PreparePrBodyError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
+    print(body_file)
+    if outcome is not None:
+        outcome["body_file"] = body_file
     return 0
 
 
@@ -513,13 +531,21 @@ def _build_gh_args(
     return arguments
 
 
-def _create_pr(args: argparse.Namespace, head: str, body: str) -> int:
-    """Create the pull request and report the result."""
+def _create_pr(
+    args: argparse.Namespace, head: str, body: str, outcome: dict[str, Any] | None = None
+) -> int:
+    """Create the pull request and report the result.
+
+    ``gh`` writes the PR URL to its stdout. JSON output captures it, so the URL
+    lands in ``outcome`` and the JSON object stays alone on this process's stdout.
+    """
+    capture = args.output_format == "json"
     print("Creating PR...")
     sys.stdout.flush()
     result = subprocess.run(
         _build_gh_args(args, head, body),
         input=body if body or args.body_file else None,
+        stdout=subprocess.PIPE if capture else None,
         text=True,
         encoding="utf-8",
         errors="replace",
@@ -527,6 +553,9 @@ def _create_pr(args: argparse.Namespace, head: str, body: str) -> int:
         check=False,
     )
     exit_code = result.returncode
+    if capture and outcome is not None:
+        urls = [line for line in result.stdout.split() if line.startswith("https://")]
+        outcome["url"] = urls[-1] if urls else None
 
     if exit_code == 0:
         print()
@@ -542,8 +571,43 @@ def _create_pr(args: argparse.Namespace, head: str, body: str) -> int:
     return exit_code
 
 
+def _requested_action(args: argparse.Namespace) -> str:
+    """Name the operation the flags ask for, in the order ``_run`` checks them."""
+    if args.prepare_body_file:
+        return "prepare_body_file"
+    if args.preflight:
+        return "preflight"
+    return "would_create" if args.dry_run else "create"
+
+
+def _run_json(args: argparse.Namespace) -> int:
+    """Run with the progress text on stderr, then print one JSON object on stdout.
+
+    A validation stops the run with ``SystemExit``, so its code is read here and
+    a failed run still prints an object with ``success`` false.
+    """
+    outcome: dict[str, Any] = {"action": _requested_action(args)}
+    with contextlib.redirect_stdout(sys.stderr):
+        try:
+            exit_code = _run(args, outcome)
+        except SystemExit as exc:
+            if exc.code is None:
+                exit_code = 0
+            else:
+                exit_code = exc.code if isinstance(exc.code, int) else 1
+    print(json.dumps({"success": exit_code == 0, "exit_code": exit_code, **outcome}, indent=2))
+    return exit_code
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.output_format == "json":
+        return _run_json(args)
+    return _run(args, {})
+
+
+def _run(args: argparse.Namespace, outcome: dict[str, Any]) -> int:
+    """Run the requested operation and record its facts in ``outcome``."""
     repo_root = get_repo_root()
 
     if args.prepare_body_file and args.dry_run:
@@ -559,7 +623,7 @@ def main(argv: list[str] | None = None) -> int:
         base = args.base
         if base and not base.startswith("origin/"):
             base = f"origin/{base}"
-        return _prepare_body_file(repo_root, base or None)
+        return _prepare_body_file(repo_root, base or None, outcome)
 
     if args.preflight:
         return _preflight(args, repo_root)
@@ -577,6 +641,7 @@ def main(argv: list[str] | None = None) -> int:
     if head is None or not _pr_val.require_head_on_origin(head, preflight_warnings):
         return 2
 
+    outcome.update(head=head, base=args.base, draft=args.draft)
     validation_exit = _run_pre_creation_validations(args, repo_root, head, body, preflight_warnings)
     if validation_exit is not None:
         return validation_exit
@@ -586,7 +651,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Dry run: would create PR {head} -> {args.base}{draft}; nothing changed")
         return 0
 
-    return _create_pr(args, head, body)
+    return _create_pr(args, head, body, outcome)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ Exit codes follow ADR-035:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import re
 import sys
@@ -161,6 +162,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--fail-on-violation",
         action="store_true",
         help="Exit with code 1 on any validation failure",
+    )
+    p.add_argument(
+        "--output-format",
+        choices=["json", "human", "auto"],
+        default="auto",
+        help=(
+            "Output format. 'json' and 'auto' print the JSON object on stdout and "
+            "the report on stderr. 'human' prints only the report, on stdout "
+            "(default: auto)."
+        ),
     )
     return p
 
@@ -375,8 +386,12 @@ def main(argv: list[str] | None = None) -> int:
         body,
         fail_on_violation=args.fail_on_violation,
     )
-    print(json.dumps(result, indent=2))
-    _print_human_summary(result)
+    if args.output_format == "human":
+        with contextlib.redirect_stderr(sys.stdout):
+            _print_human_summary(result)
+    else:
+        print(json.dumps(result, indent=2))
+        _print_human_summary(result)
     return _exit_code(result)
 
 

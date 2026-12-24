@@ -27,6 +27,7 @@ from github_core.api import (
     error_and_exit,
     resolve_repo_params,
 )
+from github_core.output import add_output_format_arg, get_output_format
 
 # ---------------------------------------------------------------------------
 # GraphQL query
@@ -184,6 +185,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Include minimized (hidden) comments in output",
     )
+    add_output_format_arg(parser)
     return parser
 
 
@@ -229,36 +231,41 @@ def main(argv: list[str] | None = None) -> int:
             }
         )
 
-    # Console summary
+    # Console summary: the whole answer in human output, a side note to the JSON otherwise.
+    as_json = get_output_format(args.output_format) == "json"
+    summary_stream = sys.stderr if as_json else sys.stdout
     status = "Resolved" if thread_info.get("IsResolved") else "Unresolved"
     outdated = " (Outdated)" if thread_info.get("IsOutdated") else ""
-    print(f"Thread Conversation: {args.thread_id}", file=sys.stderr)
-    print(f"  Status: {status}{outdated}", file=sys.stderr)
-    print(f"  Path: {thread_info.get('Path')}", file=sys.stderr)
-    print(f"  Line: {thread_info.get('Line')}", file=sys.stderr)
-    print(f"  Total Comments: {thread_info.get('TotalComments')}", file=sys.stderr)
+    print(f"Thread Conversation: {args.thread_id}", file=summary_stream)
+    print(f"  Status: {status}{outdated}", file=summary_stream)
+    print(f"  Path: {thread_info.get('Path')}", file=summary_stream)
+    print(f"  Line: {thread_info.get('Line')}", file=summary_stream)
+    print(f"  Total Comments: {thread_info.get('TotalComments')}", file=summary_stream)
 
     if not args.include_minimized:
         minimized_count = len(all_comments) - len(output_comments)
         if minimized_count > 0:
             print(
                 f"  Hidden (minimized): {minimized_count} (use --include-minimized to show)",
-                file=sys.stderr,
+                file=summary_stream,
             )
 
     # Brief conversation preview
-    print("", file=sys.stderr)
-    print("Conversation:", file=sys.stderr)
+    print("", file=summary_stream)
+    print("Conversation:", file=summary_stream)
     for c in output_comments[:5]:
         body = c["Body"] or ""
         preview = body[:60] + "..." if len(body) > 60 else body
         preview = preview.replace("\n", " ").replace("\r", "")
-        print(f"  [{c['Sequence']}] @{c['Author']}: {preview}", file=sys.stderr)
+        print(f"  [{c['Sequence']}] @{c['Author']}: {preview}", file=summary_stream)
     if len(output_comments) > 5:
         print(
             f"  ... and {len(output_comments) - 5} more comment(s)",
-            file=sys.stderr,
+            file=summary_stream,
         )
+
+    if not as_json:
+        return 0
 
     # Structured output
     output = {

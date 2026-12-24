@@ -117,6 +117,16 @@ def _build_parser() -> argparse.ArgumentParser:
             "observation (default: True; disable with --no-strict-pagination)."
         ),
     )
+    parser.add_argument(
+        "--output-format",
+        choices=["json", "human", "auto"],
+        default="auto",
+        help=(
+            "Output format. 'json' and 'auto' print one JSON object on stdout. "
+            "'human' prints one summary line. Unparseable arguments always "
+            "produce JSON (default: auto)."
+        ),
+    )
     return parser
 
 
@@ -356,6 +366,15 @@ def _failure(reason: str, pull_request: int, observations: list[dict]) -> dict:
     }
 
 
+def _emit(result: dict[str, object], output_format: str, indent: int | None = None) -> None:
+    """Print the result object, or one summary line for ``human``."""
+    if output_format != "human":
+        print(json.dumps(result, indent=indent))
+        return
+    verdict = "settled at zero" if result["settled"] else f"not settled: {result['reason']}"
+    print(f"PR #{result['pull_request']}: {verdict}")
+
+
 def main(argv: list[str] | None = None) -> int:
     # Issue #2069 Finding A: the CLI contract is single-channel JSON on
     # stdout for every RUN outcome (success or failure). Earlier code
@@ -399,7 +418,7 @@ def main(argv: list[str] | None = None) -> int:
             args.pull_request,
             [],
         )
-        print(json.dumps(failure))
+        _emit(failure, args.output_format)
         print("error: pull_request must be positive", file=sys.stderr)
         return 2
     if args.interval_seconds <= 0 or args.max_wait_seconds <= 0:
@@ -408,7 +427,7 @@ def main(argv: list[str] | None = None) -> int:
             args.pull_request,
             [],
         )
-        print(json.dumps(failure))
+        _emit(failure, args.output_format)
         print(
             "error: interval-seconds and max-wait-seconds must be positive",
             file=sys.stderr,
@@ -423,7 +442,7 @@ def main(argv: list[str] | None = None) -> int:
         repo=args.repo,
         strict_pagination=args.strict_pagination,
     )
-    print(json.dumps(result, indent=2))
+    _emit(result, args.output_format, indent=2)
     if result["settled"]:
         return 0
     # PR #1989 copilot/coderabbit: propagate underlying-script exit code so
