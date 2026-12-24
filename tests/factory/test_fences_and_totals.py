@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from scripts.factory import loop_judge, loop_queue
-from scripts.factory.loop_queue import UNMEASURED_COST_RE
+from src.claude.skills.friction.scripts import friction_schema
 from tests.factory.factory_helpers import CONFIG, check_equal, check_flag, issue
 
 COST_HEAD = "## Measured cost\n\n- 8 failed_tool_calls (w)\n\n"
@@ -20,7 +20,7 @@ def _status(body: str) -> str:
 
 
 def _unmeasured(body: str) -> bool:
-    return bool(UNMEASURED_COST_RE.search(loop_judge.measured_cost_section(body)))
+    return friction_schema.is_unmeasured(friction_schema.sections(body)["Measured cost"])
 
 
 @pytest.mark.parametrize(

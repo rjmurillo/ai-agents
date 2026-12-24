@@ -268,11 +268,19 @@ class GitHub:
     def set_labels(self, number: int, labels: Sequence[str]) -> None:
         """Apply ``labels`` to an existing issue. A missing label is created.
 
+        The first label puts the issue in the factory queue, so it goes last, in its own
+        call. ``set_issue_labels.py`` goes on after a label fails, so one call could queue
+        an issue without its ``friction:unmeasured`` label.
+
         Raises:
             LabelError: The labels did not apply.
         """
         try:
-            self.call("issue/set_issue_labels.py", "--issue", str(number), "--labels", *labels)
+            for batch in (labels[1:], labels[:1]):
+                if batch:
+                    self.call(
+                        "issue/set_issue_labels.py", "--issue", str(number), "--labels", *batch
+                    )
         except GitHubError as exc:
             message = f"issue #{number} exists without labels: {exc}"
             raise LabelError(number, message) from exc

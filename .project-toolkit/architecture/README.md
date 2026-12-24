@@ -154,7 +154,7 @@ These bind today.
 | [ADR-098](ADR-098-agent-role-metadata-replaces-tier-hierarchy.md) | Agent Role Metadata Replaces the Tier Hierarchy | 2026-08-20 | Retire the four-tier agent hierarchy. |
 | [ADR-099](ADR-099-remove-commit-limit-bypass-gate.md) | Remove the commit-count block and its commit-limit-bypass label | 2026-08-21 | Remove the commit-count block and the `commit-limit-bypass` label mechanism entirely, from both the CI workflow (`pr-validation.yml`, `scripts/ci/enforce_pr_validation.py`) and the local pre-push... |
 | [ADR-100](ADR-100-retire-pr-size-ceilings.md) | Retire the Pull Request Size Ceilings | 2026-08-20 | Retire both size ceilings as blocking gates. |
-| [ADR-101](ADR-101-enforcement-planes.md) | Enforcement Planes | 2026-12-22 | Adopt enforcement plane classification as this repository's rule for gate design, and treat the control plane's current gaps as prerequisites rather than as background. |
+| [ADR-101](ADR-101-enforcement-planes.md) | Enforcement Planes | 2026-12-24 | Adopt enforcement plane classification as this repository's rule for gate design, and treat the control plane's current gaps as prerequisites rather than as background. |
 | [ADR-102](ADR-102-session-qa-binding-field-precedence.md) | Replace session_qa_binding()'s Field-Equality Raise with Documented Precedence and a Diagnostic | 2026-08-21 | Delete the equality raise. |
 | [ADR-103](ADR-103-skill-output-python-contract-correction.md) | Skill Output Format Standardization, Python Contract Correction | 2026-08-25 | Supersede ADR-056 items 2 and 6, and its enforcement scope, as follows. |
 | [ADR-104](ADR-104-gate-tier-placement-and-budgets.md) | Gate Tier Placement | 2026-12-24 | Three tiers, each with a stated job. |
@@ -191,7 +191,6 @@ Recorded, not yet binding. The last column is what each record says is holding i
 | ADR | Title | Date | Decision | Blocking acceptance |
 | --- | --- | --- | --- | --- |
 | [ADR-087](ADR-087-held-out-validated-improvement.md) | Held-Out Validation for Iterated Improvement Claims | 2026-12-20 | An improvement claim about an authored artifact, made by a loop that reads its own evaluation results, MUST be validated against a group whose number of consultations is bounded and counted by a... | Requested by two independent adversarial reviews on PR #3430 (gpt-5.6-sol and gemini-3.1-pro-preview), both of which concluded that the mechanism that PR adds asserts a norm the repository has not... |
-| [ADR-124](ADR-124-verify-documentation-sdk-symbols.md) | Verify Documentation SDK Symbols | 2026-11-20 | Prove framework symbols from pinned declarations bound to each occurrence. | Round 1 blocked, and the owner then narrowed the scope. Panel round 2 and owner acceptance are required before implementation. The debate appears in `.project-toolkit/critique/ADR-124-debate-log.md`.... |
 | [ADR-128](ADR-128-receipts-copilot-block-once.md) | The Receipts Stop Hook Blocks Once on Copilot CLI and Advises on Claude Code | 2026-11-25 | Claude Code stays advisory. | review by 2027-02-25; The Copilot hook stays unregistered until the Decision 7 gate passes and the owner accepts ADR-084 rule 2b. The debate record is... |
 | [ADR-130](ADR-130-plugin-skills-carry-always-on-preamble.md) | Plugin Skills Carry a Condensed Always-On Preamble | 2026-11-28 | `templates/skills/partials/always-on-preamble.mustache` holds a condensed statement of the `core` and `universal` MUSTs. | review by 2027-02-28 |
 
@@ -239,6 +238,7 @@ Considered and declined. Kept visible so the proposal is findable and does not r
 | [ADR-065](ADR-065-orchestrator-as-router.md) | Orchestrator Is a Deterministic Router and Retry Policy, Not a Supervisor | 2026-12-04 | The orchestrator is a deterministic router with a retry policy. |
 | [ADR-090](ADR-090-pr-branch-holder-lease.md) | PR Branch Holder Lease | 2026-10-13 | Adopt a fail-closed, PR-comment-backed holder lease for PR branch mutation. |
 | [ADR-095](ADR-095-scoped-re-review-axes.md) | Scoped re-review runs only the axes that flagged (rejected) | 2026-08-15 | - |
+| [ADR-124](ADR-124-verify-documentation-sdk-symbols.md) | Verify Documentation SDK Symbols (rejected) | 2026-12-24 | Ship no declaration bundle, adapter, or new gate rule. |
 
 ## Needs backfill
 

@@ -29,9 +29,9 @@ zero-collection check; CI `pytest.yml` gates both. An on-demand
 `git_hook_policy.py pytest` run uses `pytest --testmon` over the suite partitions
 (`_testmon_commands` in `scripts/validation/git_hook_policy.py`), so only the
 tests pytest-testmon selects run. Selection is best effort and misses code a test
-reaches only through a subprocess. With no `.testmondata` the hook first fetches
-main's CI seed (`scripts/validation/testmon_seed.py`) and otherwise runs
-everything (575 s at 4 workers). Full execution without selection is opt-in
+reaches only through a subprocess. With no `.testmondata` the command only collects
+the suite; `AI_AGENTS_TESTMON_BUILD_BUDGET_SECONDS=<seconds>` builds one (575 s
+at 4 workers). The CI seed was retired in issue #7833. Full execution without selection is opt-in
 through `AI_AGENTS_PYTEST_FULL_SUITE_LOCALLY`, per ADR-104. To match CI locally:
 
 ```bash
@@ -68,7 +68,7 @@ PYTEST_NON_TMP_ROOT=/tmp/harness-check \
 - `scripts/ci/run_pytest_non_tmp.py` points pytest's temp roots and `TMPDIR` at
   `PYTEST_NON_TMP_ROOT`. CI uses `${{ runner.temp }}/ai-agents-pytest`
   (`.github/workflows/pytest.yml`), and its runner has no `~/.claude/CLAUDE.md`.
-- `ambient_instruction_paths` in `scripts/eval/_claude_skill_harness.py` walks
+- `ambient_instruction_paths` in `scripts/eval/_claude_skill_harness/run.py` walks
   from `tempfile.gettempdir()` up through every ancestor. It looks for
   `CLAUDE.md`, `CLAUDE.local.md`, and a `.claude` entry. It skips `~/.claude`
   itself and still finds `~/.claude/CLAUDE.md`, because an ancestor's

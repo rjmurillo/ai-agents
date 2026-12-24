@@ -467,7 +467,6 @@ author gets `source:human`. It only labels.
 |----------|---------|
 | [examples.md](references/examples.md) | Script examples |
 | [patterns.md](references/patterns.md) | Reusable workflow patterns |
-| [copilot-prompts.md](references/copilot-prompts.md) | Creating @copilot directives |
 | [copilot-synthesis-guide.md](references/copilot-synthesis-guide.md) | Copilot context synthesis |
 | [output-shapes.md](references/output-shapes.md) | Parsing `pr/` script output: envelope or flat, key case, keys |
 | [api-reference.md](references/api-reference.md) | Exit codes, endpoints, body-file rule, troubleshooting |

@@ -23,9 +23,12 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 # Allowed tracked layout for an agent corpus directory (minus `split.json`):
-# the prompt and graders of every verdict case whose agent name does not start with `_`.
+# the prompt, graders, and `reason-signal.json` diagnostic of every verdict case whose agent name
+# does not start with `_`. `build_root` in `evals/skills/run.py` drops every `*.json` file, so the
+# diagnostic never reaches the session.
 _BOUND = re.compile(
-    r"evals/agents/[^_/][^/]*/verdict-[^/]+/(?:(?P<prompt>prompt\.md)|graders/[^/]+\.md)"
+    r"evals/agents/[^_/][^/]*/verdict-[^/]+/"
+    r"(?:(?P<prompt>prompt\.md)|graders/[^/]+\.md|reason-signal\.json)"
 )
 # Allowed tracked layout for `evals/agents/_trust/`: the probe agent that `build_trust_root` copies,
 # and the prompt and graders of each trust case. test_trust_probe_name_matches_the_runner pins

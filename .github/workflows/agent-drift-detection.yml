@@ -72,6 +72,8 @@ jobs:
               - 'build/drift_allowlist.py'
               - '.agents/governance/drift-allowlist.json'
               - 'build/generate_agents_common.py'
+              - 'build/shared_agent_source.py'
+              - 'build/scripts/skill_template_grammar.py'
               - 'build/scripts/build_all.py'
               - 'build/scripts/check_plugin_manifest_parity.py'
               - 'build/scripts/lib_mirror.py'

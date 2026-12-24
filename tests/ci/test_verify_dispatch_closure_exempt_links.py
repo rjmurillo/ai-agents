@@ -5,7 +5,8 @@ A pull request that adds a skill adds `.claude/skills/<name>` and
 `scripts/ci/_link_exemption.py` holds. Every other new link still fails, and each
 negative case below changes exactly one condition. A pull request that adds a
 rule adds `.claude/rules/<name>.md` and `.github/instructions/<name>.instructions.md`
-(#7730), under the same conditions.
+(#7730), and one that adds an agent adds `.claude/agents/<name>.md` and
+`.github/agents/<name>.agent.md` (#8129, #8135), under the same conditions.
 """
 
 from __future__ import annotations
@@ -18,51 +19,21 @@ import yaml
 
 from scripts.ci import verify_dispatch_closure as vdc
 from tests.ci.dispatch_closure_helpers import (
+    AGENT_LINKS,
+    BINPLACE,
     CONFIG,
     GATE,
     REPO_ROOT,
+    ROWS,
+    RULE_LINKS,
     VERIFIER,
     git,
     link_demo_skill,
+    new_file_links,
     rev,
     write,
 )
 from tests.ci.dispatch_closure_runner import check
-
-BINPLACE = "templates/platforms/binplace.yaml"
-ROWS = [
-    {
-        "class": "skills",
-        "plugin_tree": "src/claude/skills",
-        "install_tree": ".claude/skills",
-        "link": True,
-    },
-    {
-        "class": "skills-codex",
-        "plugin_tree": "src/codex/skills",
-        "install_tree": ".agents/skills",
-        "link": True,
-    },
-    {
-        "class": "rules",
-        "plugin_tree": "src/claude/rules",
-        "install_tree": ".claude/rules",
-        "link": True,
-    },
-    {
-        "class": "instructions-github",
-        "plugin_tree": "src/copilot-cli/instructions",
-        "install_tree": ".github/instructions",
-        "link": True,
-    },
-    {"class": "lib", "plugin_tree": "src/claude/lib", "install_tree": ".claude/lib", "link": True},
-    {
-        "class": "hooks-github",
-        "plugin_tree": "src/copilot-cli/hooks",
-        "install_tree": ".github/hooks",
-        "link": True,
-    },
-]
 
 
 def _commit(root: Path, message: str) -> None:
@@ -93,21 +64,6 @@ def _new_skill(
     return link
 
 
-def _new_rule_links(head: Path) -> tuple[Path, Path]:
-    write(head, "src/claude/rules/core.md", "# Core\n")
-    write(head, "src/copilot-cli/instructions/core.instructions.md", "# Core\n")
-    claude = head / ".claude/rules/core.md"
-    github = head / ".github/instructions/core.instructions.md"
-    claude.parent.mkdir(parents=True, exist_ok=True)
-    github.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        claude.symlink_to("../../src/claude/rules/core.md")
-        github.symlink_to("../../src/copilot-cli/instructions/core.instructions.md")
-    except OSError as exc:
-        pytest.skip(f"symlink creation unsupported: {exc}")
-    return claude, github
-
-
 def _main(base: Path, head: Path) -> int:
     return vdc.main(["--tool-root", str(base), "--base-ref", "HEAD", "--head-root", str(head)])
 
@@ -130,6 +86,32 @@ def _rebase_head(base: Path, head: Path, message: str) -> None:
     git(head, "checkout", "--detach", "-q", "--force", rev(base))
 
 
+def _run_with(
+    trees: tuple[Path, Path], capsys: pytest.CaptureFixture[str], links: dict[str, str]
+) -> tuple[int, set[str], bool]:
+    base, head = trees
+    new_file_links(head, links)
+    code = _main(base, head)
+    out = capsys.readouterr().out
+    mark = "dispatch-closure: EXEMPT "
+    exempt = {x.removeprefix(mark) for x in out.splitlines() if x.startswith(mark)}
+    return code, exempt, f"{len(links)} exempt install links" in out
+
+
+def _under_import_root(
+    trees: tuple[Path, Path], script: str, links: dict[str, str]
+) -> tuple[int, list[str], list[str]]:
+    base, head = trees
+    config = yaml.safe_load((base / CONFIG).read_text(encoding="utf-8"))
+    config["scripts"]["claude_code"]["top"] = f"python3 {script}"
+    write(base, CONFIG, yaml.safe_dump(config))
+    write(base, script, "X = 1\n")
+    _rebase_head(base, head, "a verifier in the install tree makes it an import root")
+    new_file_links(head, links)
+    report = vdc.verify(base, head, "HEAD")
+    return _main(base, head), report.symlinks, report.exempt
+
+
 class TestExemptInstallLinks:
     def test_a_new_skill_and_its_codex_link_exit_zero(
         self, skill_trees: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
@@ -147,14 +129,7 @@ class TestExemptInstallLinks:
     def test_new_rule_and_instruction_links_exit_zero(
         self, skill_trees: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
     ) -> None:
-        base, head = skill_trees
-        _new_rule_links(head)
-
-        assert _main(base, head) == 0
-        out = capsys.readouterr().out
-        assert "dispatch-closure: EXEMPT .claude/rules/core.md" in out
-        assert "dispatch-closure: EXEMPT .github/instructions/core.instructions.md" in out
-        assert "2 exempt install links" in out
+        assert _run_with(skill_trees, capsys, RULE_LINKS) == (0, set(RULE_LINKS), True)
 
     def test_a_committed_new_skill_is_exempt_with_a_head_sha(
         self, skill_trees: tuple[Path, Path]
@@ -256,26 +231,6 @@ class TestLinksThatStillFail:
         _new_skill(head, "fresh")
 
         self._reported(base, head, ".claude/skills/fresh")
-
-    @pytest.mark.parametrize(
-        ("script", "link"),
-        [
-            (".claude/rules/run.py", ".claude/rules/core.md"),
-            (".github/instructions/run.py", ".github/instructions/core.instructions.md"),
-        ],
-    )
-    def test_a_rule_link_under_an_import_root(
-        self, skill_trees: tuple[Path, Path], script: str, link: str
-    ) -> None:
-        base, head = skill_trees
-        config = yaml.safe_load((base / CONFIG).read_text(encoding="utf-8"))
-        config["scripts"]["claude_code"]["top"] = f"python3 {script}"
-        write(base, CONFIG, yaml.safe_dump(config))
-        write(base, script, "X = 1\n")
-        _rebase_head(base, head, "a verifier in the install tree makes it an import root")
-        _new_rule_links(head)
-
-        self._reported(base, head, link)
 
     def test_a_link_under_a_lib_install_tree(self, skill_trees: tuple[Path, Path]) -> None:
         base, head = skill_trees
@@ -403,15 +358,17 @@ class TestLinksThatStillFail:
         base, head = skill_trees
         rows = [
             *ROWS,
-            {"class": "x", "plugin_tree": "src/x", "install_tree": ".github/agents", "link": True},
+            {"class": "x", "plugin_tree": "src/x", "install_tree": ".github/x", "link": True},
         ]
         write(head, BINPLACE, yaml.safe_dump({"rows": [r for r in rows if r["class"] != "skills"]}))
         _new_skill(head, "fresh")
+        _new_skill(head, "own", plugin="src/x", install=".github/x")
         report = vdc.verify(base, head, "HEAD")
 
-        assert report.exempt == [".claude/skills/fresh"], (
-            "the base manifest decides, not the head's"
-        )
+        assert (report.exempt, report.symlinks) == (
+            [".claude/skills/fresh"],
+            [".github/x/own"],
+        ), "the base manifest decides, not the head's"
 
     def test_a_base_without_a_manifest_exempts_nothing(self, trees: tuple[Path, Path]) -> None:
         base, head = trees
@@ -432,6 +389,40 @@ class TestLinksThatStillFail:
         report = vdc.verify(base, head, "HEAD")
         assert report.exempt == [".claude/skills/fresh"]
         assert report.symlinks == ["README.link"]
+
+
+def test_new_agent_links_exit_zero(
+    skill_trees: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _run_with(skill_trees, capsys, AGENT_LINKS) == (0, set(AGENT_LINKS), True)
+
+
+@pytest.mark.parametrize(
+    ("script", "link"),
+    [
+        (".claude/rules/run.py", ".claude/rules/core.md"),
+        (".github/instructions/run.py", ".github/instructions/core.instructions.md"),
+    ],
+)
+def test_a_rule_link_under_an_import_root(
+    skill_trees: tuple[Path, Path], script: str, link: str
+) -> None:
+    sibling = [x for x in RULE_LINKS if x != link]
+    assert _under_import_root(skill_trees, script, RULE_LINKS) == (1, [link], sibling)
+
+
+@pytest.mark.parametrize(
+    ("script", "link"),
+    [
+        (".claude/agents/run.py", ".claude/agents/judge.md"),
+        (".github/agents/run.py", ".github/agents/judge.agent.md"),
+    ],
+)
+def test_an_agent_link_under_an_import_root(
+    skill_trees: tuple[Path, Path], script: str, link: str
+) -> None:
+    sibling = [x for x in AGENT_LINKS if x != link]
+    assert _under_import_root(skill_trees, script, AGENT_LINKS) == (1, [link], sibling)
 
 
 def test_the_demo_verifier_stays_in_the_closure(skill_trees: tuple[Path, Path]) -> None:
@@ -475,6 +466,8 @@ def test_the_live_closure_stays_clear_of_every_exempt_install_tree(
         ".agents/skills",
         ".claude/rules",
         ".github/instructions",
+        ".claude/agents",
+        ".github/agents",
     }
     reach = {*roots, *closure, *(import_roots - {"."})}
     overlap = sorted(

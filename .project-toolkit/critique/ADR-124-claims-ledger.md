@@ -23,3 +23,24 @@ The draft proposes a design. This ledger records claims about the current tree a
 | The scanner has six tracked copies. | count | Round 1 ledger row for `git ls-files '*doc-accuracy/scripts/doc_accuracy.py'` | Claude, Codex, Copilot CLI, Cursor, Hermes delivery, and Muse. |
 | The probe versions are .NET SDK 10.0.404, reference pack 10.0.15, TypeScript 5.9.3, Node 26.13.1, and mypy 2.4.1. | behavior | Round 1 ledger probe rows | Versions match the Linux probe host. |
 | The related ADR links resolve. | path | `ls` each linked ADR file | ADR-115, ADR-121, and ADR-122 exist. |
+
+## Rejection claims (2026-12-24)
+
+| Claim | Kind | Check | Result |
+| --- | --- | --- | --- |
+| Targets landed before the adapter. | behavior | `git show --stat 777e89842b`. After a squash merge, fetch the pull request ref first. | Adds `README.md`, `cases.json`, and `corpus.json` only. |
+| 27 canonical documents hold 65 C# fences at `9ab622853b`. | count | Sum `fences` in `evals/adr-124-dotnet-proof/corpus.json` | 27 and 65. |
+| Every score and finding count for the proof arm. | count | `uv run python scripts/eval/eval_dotnet_declaration_proof.py --output report.json` | Exit 1. T1 to T6 met, T7 missed. Scores and counts match `results/report.json`. Wall time and peak RSS change on every run, so the record quotes the committed run. |
+| The scanner took 5.46 seconds and 298,956 KiB on the 27 documents. | count | `scanner_cost` in `results/report.json`, measured by the same command | 5.04 seconds of it indexed the repository. |
+| Occurrences are 597 and 114 in canonical documents, 770 and 120 in copies. | count | `canonical_occurrences` and `generated_occurrences` in `results/report.json` | Match. |
+| No invented .NET name in either document set. | absence | `payoff` in `results/report.json`, causes in `labels.json` | 0 of 76 and 0 of 70 leftover names. |
+| 124 of 1,622 current and 111 of 571 older names had no bound receiver. | count | `kinds` under `payoff` in `results/report.json` | dependent 124, sum 1,622. dependent 111, sum 571. |
+| The proof drops 3 current and 93 older bare names. | count | `dropped` under `payoff` in `results/report.json` | 3 and 93. |
+| 3 canonical documents hold no measured fence and 7 nested C# examples. | count | Rows with `fences` 0 in `corpus.json`, then a read of each document at its blob | `BCL-REVIEW-METHODOLOGY.md` 2, the CVA skill 1, the Aspire integration guide 4. |
+| One canonical document with a C# fence is outside the corpus. | count | `git grep -lE '^\s+```(csharp\|cs\|c#)' 9ab622853b -- '*.md'`, less the copies | `aspire-dev/site-specific-rules.md`, one indented fence with Aspire names. |
+| No recorded run shows the 331,036 KiB limit of T6. | absence | `git grep -n -e 331036 -e 331,036 -e 331_036` over the branch | Only the harness and trial documents hold it. The recorded replay peak is 328,940 KiB. |
+| Two invented package names existed before the repairs. | behavior | `git grep -nE 'LogInfo\(\|DoesNotThrow' d41431afe6`, then the XML documentation of Microsoft.Extensions.Logging 10.0.9 and xunit.assert 2.9.3 | `security-best-practices.md` line 156 and `DOTNET-BCL-STANDARDS.md` line 266 at that commit. Neither member is documented. |
+| Proof would clear 10 of 22 marked documents. | count | `markers` in `results/report.json` | 10 retirable, 12 not. `marker_summary` splits the 12 into 10, 1, and 1, and counts 9 mixed. |
+| Four more marked source documents hold no C#. | count | `git grep -n "doc-accuracy: external-sdk" 9ab622853b`, less the corpus, copies, tests, evals, and marker syntax examples | PyYAML, python-frontmatter, Stripe, and NextAuth. |
+| This repository tracked no C# source at `9ab622853b`. | absence | `git ls-tree -r --name-only 9ab622853b`, filtered on `.cs`, `.csx`, and `.csproj` | No rows. |
+| Round 2 returned six Block votes on 2026-12-19. | quote | Issue #7501 disposition comment and the body of #8244 | Both state it. |

@@ -175,7 +175,7 @@ cloud switches), `ANTHROPIC_API_KEY`, and `ANTHROPIC_BASE_URL`,
 `gateway`. Isolation does not
 come from the environment: the config directory is relocated, and settings,
 MCP, tools (`--tools ""`), and slash commands are off. The skill harness
-(`_claude_skill_harness.py`) is the exception: its child loads the skill under
+(`_claude_skill_harness/`) is the exception: its child loads the skill under
 test with slash commands on, so it gets the allowlist, plus the gateway pair and
 `ANTHROPIC_CUSTOM_HEADERS` on the `gateway` step, and never inherits other
 parent secrets. Proxy variables such as `HTTPS_PROXY` do not reach it.
@@ -300,6 +300,7 @@ Copilot equivalent.
 | `eval-reviewer-asymmetry.py` | Statistical-significance test for `templates/agents/{critic,qa,implementer}.shared.md` reviewer-asymmetry framing. Fisher's exact (verdict-pass) + Mann-Whitney U (findings-count). | Complementary |
 | `eval_adr_review_catch_rate.py` | Replay defects already on record against the six adr-review roles on the pre-fix text and publish a per-role catch rate. Deterministic match rules, no judge model. Core in `_adr_catch_rate_core.py`. See `evals/adr-review-catch-rate/README.md`. | #5248, ADR-101 |
 | `eval_code_review_catch_rate.py` | Replay bugs this repository fixed against the `code-reviewer` on the diff that introduced each one, and publish the top-5 catch rate with a Wilson interval. Deterministic match rule (same file and defect class), no judge model. Core in `_code_review_catch_rate_core.py`. See `evals/code-review-catch-rate/README.md`. | #7149 |
+| `model_watch.py`, `model_watch_catalog.py`, `model_watch_check.py`, `model_watch_corpus.py`, `model_watch_gate.py`, `model_watch_issues.py`, `model_watch_registry.py`, `model_watch_report.py`, `model_watch_run.py`, `model_watch_transport.py`, `model_watch_values.py` | Detect a new model in a pinned provider family from a public catalog, plan each enrolled corpus with its own `--dry-run`, and with `--live` re-run it and diff the headline metrics against the saved baseline. Files one issue per new model. Registry and opt out in `evals/model-watch/`. | #8325 |
 | `measure_actionability_band.py` | Count how many review comments the reviewer-signal heuristic scores in the 0.4 to 0.6 fallback band, split by thread opener and reply, with fetch truncation and the PR `updatedAt` window stated. Offline with `--from-json`. See `evals/comment-actionability/README.md`. | Plan M1 |
 | `actionability_corpus.py` | Build the labeled comment actionability corpus: `sample` (seeded, secret-scanned), `fetch-hunks`, `sheet` (blinded labeling sheet), `merge-labels`. Shared code in `actionability_sheet.py`, `actionability_io.py`, `actionability_scan.py`, `actionability_band.py`, `actionability_validate.py`, `actionability_labels.py`. See `evals/comment-actionability/README.md`. | Plan M1 |
 | `actionability_arms.py` | Score the heuristic and model-fallback arms on the labeled corpus: `predict` (model calls, resumable) and `score` (accuracy, paired bootstrap CI, minimum detectable gap). Core in `actionability_predict.py`, `actionability_score.py`, `actionability_verdict.py`. See `evals/comment-actionability/README.md`. | Plan M1 |
@@ -974,7 +975,7 @@ judge failed. Each repeat keeps the whole response text in `response`. The
 file must still hold both pools, because that check costs no call: an
 unselected scenario is never sent.
 
-Two harness arms run Claude Code itself, through `_claude_skill_harness.py`
+Two harness arms run Claude Code itself, through `_claude_skill_harness/`
 (issue #6737). `skill-routed` copies the target skill under
 `.claude/skills/<name>/` in a fresh workspace and sends `/<name> <input>`. The
 CLI discovers the skill and expands it, as it does for a user. `harness-baseline`
@@ -1004,6 +1005,41 @@ being judged or saved. A run that never opens the reference is scored and reads
 false, since a skill that fails to send the model there is a finding. Compare
 `skill-read` at two `--skill-ref` revisions. `harness-baseline` has no `Read`
 tool, so that pair differs by more than the skill.
+
+An instruction that works only when the model reads files, such as a docs index
+in CLAUDE.md, needs tools and files. Call `run_harness` from your own runner with
+`tools` (a comma-separated subset of `Read`, `Glob`, and `Grep`) and `prepare`
+(issue #7877). `eval-rule-activation.py` passes neither: its `skill-read` arm gets
+`Read` through `reference`, and its other arms stay tool-free.
+
+```python
+from pathlib import Path
+
+from _claude_skill_harness import fixture_installer, run_harness
+
+reply = run_harness(
+    "What is the Zorble client retry limit?",
+    model="claude-sonnet-5-6",
+    skill_dir=None,
+    skill_name=None,
+    tools="Read,Glob,Grep",
+    prepare=fixture_installer(Path("my-fixture")),  # holds CLAUDE.md and docs/
+)
+print(reply.text, reply.tool_calls)
+```
+
+`tool_calls` names each call, and `tool_errors` counts the calls that failed or
+that the CLI refused. `file_reads` lists every `Read`, as for `skill-read`. The
+run fails when the CLI does not offer a requested tool, or when the fixture
+carries `.claude/settings.json` or `.claude/settings.local.json`.
+
+A run with tools or a fixture, `skill-read` included, needs Claude Code 2.1.257
+or later, for the setting that blocks reads outside the workspace. A skill's own
+`allowed-tools` does not lift that block. After the run, only `Read` calls are
+checked again for a path outside; `Grep` and `Glob` are not.
+
+A symlink in the fixture is copied as a link. It must be relative and have its
+target in the fixture, or the run stops before the model starts.
 
 A scenario may declare `proof_points`: a list of `{id, desc, pattern}`. The
 loader refuses an empty list, a repeated id, or a pattern that does not

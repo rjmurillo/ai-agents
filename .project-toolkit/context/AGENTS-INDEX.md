@@ -1,3 +1,4 @@
+IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning for any task these sections cover.
 [AGENTS]
 |Memory|recall `memory-search`|change/retain `memory` (gate)|scoped tools or `... (see: .project-toolkit/context/AGENTS-details/agents.md)
 [Routing]
