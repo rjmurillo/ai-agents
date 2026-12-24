@@ -11770,6 +11770,7 @@ def test_semgrep_push_decides_from_reported_severities(
         pytest.fail(f"Expected findings {severities}, got {reported}")
 
 
+@pytest.mark.skipif(SEMGREP is None, reason="semgrep executable is unavailable")
 @pytest.mark.parametrize(
     ("names", "expected"),
     [(("TABLE",), 0), (("runtime",), 1), (("TABLE", "runtime"), 1), (("TABLE", "TABLE"), 0)],

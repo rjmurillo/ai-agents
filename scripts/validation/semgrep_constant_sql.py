@@ -17,6 +17,7 @@ from __future__ import annotations
 import ast
 import codecs
 import io
+import sys
 import tokenize
 from collections import Counter, defaultdict
 from functools import lru_cache
@@ -66,8 +67,16 @@ def constant_sql_location(finding: JsonValue, base_dir: Path) -> str | None:
             try:
                 if _proves_constant((base_dir / path).read_bytes(), first, last):
                     location = f"{path}:{first}"
-            except (LookupError, MemoryError, OSError, RecursionError, SyntaxError, ValueError):
-                location = None
+            except (
+                LookupError,
+                MemoryError,
+                OSError,
+                RecursionError,
+                SyntaxError,
+                ValueError,
+            ) as error:
+                reason = type(error).__name__
+                sys.stderr.write(f"NOTE: {path}: constant-SQL proof failed: {reason}\n")
     return location
 
 
@@ -161,7 +170,7 @@ def _target_names(target: ast.expr) -> list[str]:
 class _ConstantNames:
     """Decide which expressions in one file can only hold constants.
 
-    A name counts only when every binding of it in the file, in any scope, is a
+    A name counts only when every binding of it in the file, in any scope, is an
     assignment of a constant or a loop over one. An item of a constant is also a
     constant. That rejects parameters, shadowing, and rebinding without a model
     of Python scopes.

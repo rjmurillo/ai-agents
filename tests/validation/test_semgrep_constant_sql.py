@@ -193,10 +193,13 @@ def test_other_rules_and_malformed_findings_keep_blocking(
 @pytest.mark.parametrize(
     "source", [b"def broken(:\n", b"\xff\xfe\n", b"x = 1\0\n", b"-" * 100_000 + b"1\n"]
 )
-def test_unparseable_source_keeps_blocking(tmp_path: Path, source: bytes) -> None:
+def test_unparseable_source_keeps_blocking(
+    tmp_path: Path, source: bytes, capsys: pytest.CaptureFixture[str]
+) -> None:
     target = tmp_path / "source.py"
     target.write_bytes(source)
     _expect(actual=_proved(_finding(target, 1, 1), tmp_path), cleared=False)
+    _expect(actual="constant-SQL proof failed" in capsys.readouterr().err, cleared=True)
 
 
 @pytest.mark.parametrize(
