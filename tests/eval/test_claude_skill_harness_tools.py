@@ -6,6 +6,7 @@ Offline, like `test_claude_skill_harness.py`, whose stream builder they share.
 from __future__ import annotations
 
 import json
+import sys
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,7 +22,7 @@ from tests.lib.expectations import expect_equal
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-harness = shared.harness
+harness = sys.modules["_claude_skill_harness.run"]
 MODULE = harness.workspace
 claude_env = shared.claude_env
 skill_dir = shared.skill_dir
