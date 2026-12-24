@@ -38,7 +38,7 @@ Most scripts print one JSON envelope (ADR-103):
 
 When the envelope reports an error, `Success` is `false` and `Error` carries `Message`, `Code`, and `Type`.
 
-Many `pr/` scripts print a flat object instead, and the key case differs from script to script. The skill's `references/api-reference.md` lists where the payload sits and which keys it has for each `pr/` script. An authentication failure prints a message on stderr and no JSON.
+Many `pr/` scripts print a flat object instead, and the key case differs from script to script. The skill's `references/output-shapes.md` lists where the payload sits and which keys it has for each `pr/` script. An authentication failure prints a message on stderr and no JSON.
 
 Exit codes follow ADR-035:
 
@@ -88,7 +88,7 @@ It exits `2` when the selected library directory does not exist.
 | `actions/` | `get_workflow_runs.py`, `get_workflow_run.py` |
 | `utils/` | `check_github_transport.py`, `extract_github_context.py` |
 
-The full parameter list is in [`script-catalog.md`](../../src/claude/skills/github/references/script-catalog.md). Gate scripts and their exit codes are in [`gate-script-usage.md`](../../src/claude/skills/github/references/gate-script-usage.md). Run any script with `--help` first:
+The full parameter list is in [`script-catalog.md`](../../src/claude/skills/github/references/script-catalog.md). Its last section lists the gate scripts and their exit codes. Run any script with `--help` first:
 
 ```bash
 uv run python .claude/skills/github/scripts/pr/get_pr_checks.py --help

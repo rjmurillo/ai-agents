@@ -1,7 +1,7 @@
 """Pin the JSON shape of each github `pr/` script to its documented row (issue #7860).
 
-The scripts print different shapes, so callers read the "JSON Output Shapes"
-table in `references/api-reference.md` before they parse. These tests fail when
+The scripts print different shapes, so callers read the table in
+`references/output-shapes.md` before they parse. These tests fail when
 a script and its row disagree.
 
 Each entry in `SHAPE_NODES` maps the first cell of a row, a script and an optional
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SKILL = REPO_ROOT / "src" / "claude" / "skills" / "github"
 SCRIPTS = SKILL / "scripts" / "pr"
-REFERENCE = SKILL / "references" / "api-reference.md"
+REFERENCE = SKILL / "references" / "output-shapes.md"
 ENVELOPE_KEYS = ["Success", "Data", "Error", "Metadata"]
 CHILD_TIMEOUT_SECONDS = 100
 
