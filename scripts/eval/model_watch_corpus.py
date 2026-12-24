@@ -54,7 +54,8 @@ class CheckOptions(NamedTuple):
     `live_gate(model)` is asked right before a model's live runs. It returns
     None to go ahead, or the reason to defer the model: `RACED_REASON` when
     another run filed it since the pass began, `TIME_REASON` when the job
-    clock leaves too little time for a live run.
+    clock leaves too little time for a live run, `CREDENTIAL_REASON` when the
+    live run has no API key in the environment.
     `transport` is the run's canonical transport name. `clock` times each live
     row for `elapsed_s`.
     """
