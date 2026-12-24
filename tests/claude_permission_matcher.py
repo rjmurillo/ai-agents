@@ -125,6 +125,9 @@ def _denied_by_whole_line(command: str, rules: list[str]) -> list[str]:
     to a subshell loop holding `[ -f x ]`, and ran a push chained to a plain
     `[ -f x ]` (issue #7864, probed 2026-12-24). A rule is safe beside a
     compound command only when it stays quiet here too.
+
+    Returns:
+        The matching rules, in the order given.
     """
     line = _normalize(command)
     return [

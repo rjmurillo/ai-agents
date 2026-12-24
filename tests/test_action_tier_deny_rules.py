@@ -26,6 +26,7 @@ shared matcher model in `tests/claude_permission_matcher.py`:
 from __future__ import annotations
 
 import string
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -34,6 +35,9 @@ from tests.claude_permission_matcher import (
     _denied_by_whole_line,
     _deny_rules,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 _SHA = "0123456789abcdef0123456789abcdef01234567"
 
@@ -239,55 +243,39 @@ KNOWN_GAPS = (
 )
 
 
-@pytest.mark.parametrize("command", CONSEQUENTIAL)
+@pytest.mark.parametrize("command", CONSEQUENTIAL + EVASION_SHAPES)
 def test_consequential_command_is_denied(command: str) -> None:
     assert _denied_by(command, _deny_rules()), (
-        f"{command!r} is a consequential action (ADR-112) and no rule in "
+        f"{command!r} is a consequential action (ADR-112), or hides one behind "
+        f"an assignment, wrapper, or compound separator, and no rule in "
         f".claude/settings.json denies it. Add the rule to "
         f"templates/hooks/settings.tmpl and regenerate."
     )
 
 
-@pytest.mark.parametrize("command", EVASION_SHAPES)
-def test_evasion_shape_is_still_denied(command: str) -> None:
-    assert _denied_by(command, _deny_rules()), (
-        f"{command!r} hides a consequential command behind an assignment, "
-        f"wrapper, or compound separator, and slipped past every rule."
-    )
-
-
-@pytest.mark.parametrize("command", NEIGHBORS)
+@pytest.mark.parametrize("command", NEIGHBORS + PUSH_THEN_FILE_TEST)
 def test_legitimate_neighbor_is_not_denied(command: str) -> None:
-    assert not _denied_by(command, _deny_rules()), (
-        f"{command!r} is ordinary work and is denied by "
-        f"{_denied_by(command, _deny_rules())}. A session-wide deny that "
-        f"reaches normal work is the #5013 failure shape."
-    )
-
-
-@pytest.mark.parametrize("command", PUSH_THEN_FILE_TEST)
-def test_push_then_file_test_is_not_a_force_push(command: str) -> None:
     rules = _deny_rules()
-    denied = _denied_by_whole_line(command, rules) + _denied_by(command, rules)
+    denied = _denied_by(command, rules) + _denied_by_whole_line(command, rules)
 
-    assert denied == [], f"{command!r} has no force flag and is denied by {denied}."
+    assert denied == [], (
+        f"{command!r} is ordinary work and is denied by {denied}. A "
+        f"session-wide deny that reaches normal work is the #5013 failure shape."
+    )
 
 
 @pytest.mark.parametrize("command", KNOWN_FALSE_DENIALS)
-def test_recorded_false_denial_stays_recorded(command: str) -> None:
-    assert _denied_by(command, _deny_rules()) == []
-    assert _denied_by_whole_line(command, _deny_rules()), (
-        f"{command!r} is no longer refused. Move it to PUSH_THEN_FILE_TEST and "
-        f"update the ADR-112 Negative consequences."
+def test_only_a_whole_line_matcher_refuses_a_recorded_false_denial(command: str) -> None:
+    rules = _deny_rules()
+    refused = {
+        "split": bool(_denied_by(command, rules)),
+        "whole line": bool(_denied_by_whole_line(command, rules)),
+    }
+
+    assert refused == {"split": False, "whole line": True}, (
+        f"{command!r} changed. If nothing refuses it now, move it to "
+        f"PUSH_THEN_FILE_TEST and update the ADR-112 Negative consequences."
     )
-
-
-def test_whole_line_matcher_reproduces_the_issue_7864_denial() -> None:
-    """Negative control: the retired rule still trips the whole-line matcher."""
-    retired = "Bash(git push * -f *)"
-
-    assert _denied_by_whole_line(PUSH_THEN_FILE_TEST[0], [retired]) == [retired]
-    assert retired not in _deny_rules()
 
 
 def test_every_consequential_rule_denies_a_probed_command() -> None:
@@ -319,6 +307,20 @@ def test_recorded_gap_stays_recorded(command: str) -> None:
     )
 
 
-def test_matcher_would_detect_a_closed_gap() -> None:
-    """Negative control for the absence test above."""
-    assert _denied_by("git push origin :feat/x", ["Bash(git push * :*)"])
+@pytest.mark.parametrize(
+    ("matcher", "command", "rule"),
+    [
+        pytest.param(_denied_by, "git push origin :feat/x", "Bash(git push * :*)", id="closed-gap"),
+        pytest.param(
+            _denied_by_whole_line,
+            PUSH_THEN_FILE_TEST[0],
+            "Bash(git push * -f *)",
+            id="retired-rule-7864",
+        ),
+    ],
+)
+def test_matcher_fires_on_a_rule_the_settings_lack(
+    matcher: Callable[[str, list[str]], list[str]], command: str, rule: str
+) -> None:
+    """Negative control for the absence tests above."""
+    assert matcher(command, [rule]) == [rule]
