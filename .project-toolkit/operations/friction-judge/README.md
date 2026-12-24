@@ -381,7 +381,9 @@ does the counting. The scheduled agent does the judgment.
    before it creates anything.
 3. **Orphan check.** A `v0.7.0` open issue that no workstream or thread owns is
    flagged by name to the v0.7.0 orchestrator thread.
-4. **Weekly queue health line.** One line, with drift as a finding.
+4. **Weekly queue health line.** One line, with drift as a finding. It carries the
+   factory quality number: the monthly share of merged pull requests that drew a
+   changes-requested review.
 
 ### Milestones and the necessity test
 
@@ -420,7 +422,8 @@ uv run --frozen python -m scripts.friction_judge queue
 
 The command is read-only. It reads GitHub through the github skill scripts and
 prints one JSON object: `health_line`, `counts`, `truncated`, `drift`,
-`unmilestoned` (number, url), and `orphan_candidates` (number, url). The
+`unmilestoned` (number, url), `orphan_candidates` (number, url), and
+`changes_requested` (one record per month). The
 report leaves out issue titles: a title is untrusted text. Exit codes follow ADR-035: 0 success (drift included), 2 unreadable
 config, 3 GitHub failed, 4 GitHub rejected the credentials.
 
@@ -433,10 +436,10 @@ or a workstream can own an issue with neither signal.
 ### Health line
 
 ```text
-queue 2026-12-18T16:11Z: open=209 unmilestoned=0 opened_7d=40 closed_7d=11 median_age_days=20.5 v0.7.0=8 DRIFT=growing_queue
+queue 2026-12-24T22:35Z: open=171 unmilestoned=0 opened_7d=115 closed_7d=127 median_age_days=6.8 v0.7.0=0 changes_requested_2026-10=45/752(6.0%) changes_requested_2026-11=56/570(9.8%)
 ```
 
-That line is the live output of 2026-12-18T16:11Z. Fields:
+That line is the live output of 2026-12-24T22:35Z. Fields:
 
 | Field | Source |
 |---|---|
@@ -446,6 +449,14 @@ That line is the live output of 2026-12-18T16:11Z. Fields:
 | `closed_7d` | search `is:issue closed:>=<now minus 7 days>`, any state |
 | `median_age_days` | median of `now - createdAt` over the open issues |
 | `<release_milestone>` (`v0.7.0` now) | open issues in the milestone `release_milestone` names in `config.json`; the JSON counts key is `release` |
+| `changes_requested_<YYYY-MM>` | pull requests merged in that UTC month that drew a changes-requested review, over all pull requests merged in it |
+
+The line prints the last two finished months, so each report compares two
+consecutive months. A review that somebody dismissed later still counts, because
+a dismissal must not lower the rate. That makes the rate higher than a count of
+current review states: over the 94 pull requests merged before
+2026-12-22T19:04Z, 11 still showed the state and 17 drew it at some time
+(measured 2026-12-24). The rate has no drift finding, because no target exists.
 
 `DRIFT=` appears only when a drift finding fires:
 
@@ -453,7 +464,8 @@ That line is the live output of 2026-12-18T16:11Z. Fields:
 - `unmilestoned`: `unmilestoned` is greater than 0.
 
 A list that reaches the 1000-row search cap prints as a lower bound (`>=N`), and
-the median prints with `~` when the open list is truncated. A truncated
+the median prints with `~` when the open list is truncated. A month that GitHub
+did not return in full prints `>=` on both counts and `~` on the rate. A truncated
 `closed_7d` is a lower bound, so it cannot prove `growing_queue`; the check
 stays silent rather than guess.
 
