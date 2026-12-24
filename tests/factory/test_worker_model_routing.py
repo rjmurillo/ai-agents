@@ -85,6 +85,17 @@ def test_dispatcher_states_the_ruling(phrase: str) -> None:
     expect(phrase in _section(), f"the routing section lost: {phrase}")
 
 
+def test_nudge_keeps_the_quota_route_saved_at_launch() -> None:
+    section = _section()
+    expect("Save it as `quota_route`" in section, "the launch does not save the route")
+    expect("configure the thread to its saved `quota_route`" in section, "a nudge drops the route")
+    runner = _read("dispatcher/README.md")
+    expect(
+        "with the returned thread ID and any `quota_route` in one state write" in runner,
+        "the route is lost when the reservation clears",
+    )
+
+
 def test_standing_ruling_repeats_both_picks() -> None:
     ruling = _read("threads.md").split("### Worker model routing")[1].split("### ")[0]
     expect(f"The default worker pick is `{DEFAULT_PICK}`" in ruling, "wrong default pick")

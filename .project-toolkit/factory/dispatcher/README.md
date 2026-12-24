@@ -32,10 +32,10 @@ The state record holds five things:
 
 1. Active workers: issue number, thread id, launch time, and PR number when
    known. A pinned worker also records `launch_base_sha`, carried forward from
-   the reservation only after verifying its checkout. A worker entry keeps the last stall-nudge request and its T3 run ID
-   in `stall_nudge`. `nudged_at` records a stall nudge that spent the worker's
-   allowance and requires the matching `stall_nudge.run_id`. A send
-   acknowledgement alone does not spend it.
+   the reservation only after verifying its checkout. A worker launched on a quota policy route records that
+   provider instance, model and effort in `quota_route`. A worker entry keeps the last stall-nudge request and its T3 run ID
+   in `stall_nudge`. `nudged_at` records a stall nudge that spent the worker's allowance and
+   requires the matching `stall_nudge.run_id`. A send acknowledgement alone does not spend it.
 2. Finished attempts: issue number, outcome (`merged`, `abandoned`, or
    `stalled`), and evidence links. An abandoned entry also stores
    `abandoned_at` (UTC). The skip rule "body has not changed since the abandon"
@@ -149,7 +149,7 @@ How the ledger meets the contract:
   Persist `pending_launch` with the issue number, reservation time and exact
   T3 launch arguments, including a new `clientRequestId`. Confirm this write
   before launching. After T3 returns, move the reservation into `active_workers`
-  with the returned thread ID in one state write, even if the thread's run
+  with the returned thread ID and any `quota_route` in one state write, even if the thread's run
   failed. If state cannot be written,
   stop launching and leave the last persisted reservation for recovery.
 - **Recover an interrupted launch.** Evaluate the quota outage gate before
@@ -402,7 +402,7 @@ Cutover steps:
    `7859077862` as `rjmurillo` with the validated, fenced JSON document.
 
    - Populate `active_workers` with the issue number, thread ID, launch time,
-     PR number if known, and `launch_base_sha` when recorded. Import the
+     PR number if known, and `launch_base_sha` and `quota_route` when recorded. Import the
      `stall_nudge` record separately from the spent timestamp. Preserve every recorded nudge run ID, including
      queued runs and runs whose status is unknown, with any available request
      arguments. The first live cycle reconciles that run before sending a

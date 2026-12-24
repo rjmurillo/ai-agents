@@ -72,8 +72,10 @@ idle thread to its class pick with `t3_thread_configure`. Then send the nudge.
 If the configure call fails, do not send the nudge in that cycle. Record a T3
 failure and keep the worker active.
 
-When an active [quota policy](#proactive-quota-routing) selects another route
-for a worker, that route replaces the class pick for its launch and its nudges.
+When an active [quota policy](#proactive-quota-routing) selects the route for a
+launch, that route replaces the class pick. Save it as `quota_route` in the
+[worker entry](README.md#state-contract). Before a nudge, configure the thread to its
+saved `quota_route`. Use the class pick when the entry has none.
 
 The `worker` and `worker_harder` rows in [router.yaml](../router/router.yaml)
 carry the same picks. Change this section and those rows in the same PR.
