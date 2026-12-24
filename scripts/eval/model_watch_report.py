@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Required, TypedDict
+from typing import TYPE_CHECKING, NotRequired, Required, TypedDict
 
 from model_watch_registry import EXIT_EXTERNAL, WatchError, parse_json, tail_text
 
@@ -26,6 +26,8 @@ ISSUE_TITLE_PREFIX = "Model release benchmarks: "
 GH_TIMEOUT_S = 120
 ISSUE_LIST_LIMIT = 1000
 SUMMARY_ENV = "GITHUB_STEP_SUMMARY"
+NOT_RECORDED = "not recorded"
+NOISE_LINE = "Each live row is one run with no noise floor."
 
 
 class MetricDiff(TypedDict):
@@ -46,6 +48,8 @@ class CorpusRow(TypedDict, total=False):
     planned_calls: int
     reason: str
     diff: list[MetricDiff]
+    baseline_transport: str
+    transport: str
 
 
 class ModelEntry(TypedDict):
@@ -55,8 +59,16 @@ class ModelEntry(TypedDict):
     model: str
     name: str
     release_date: str
-    has_issue: bool
+    issue: str
     corpora: list[CorpusRow]
+
+
+class ProviderCount(TypedDict):
+    """How many catalog ids one pinned provider had, and how many were in its family."""
+
+    provider: str
+    catalog_ids: int
+    matched: int
 
 
 class Report(TypedDict):
@@ -65,11 +77,39 @@ class Report(TypedDict):
     checked_at: str
     catalog: str
     live: bool
+    providers: list[ProviderCount]
     new_models: list[ModelEntry]
+    error: NotRequired[str]
 
 
 def _fmt(value: float | None) -> str:
     return f"{value:.4f}" if value is not None else "n/a"
+
+
+def md_code(text: str) -> str:
+    """Put child-derived text in one Markdown code span.
+
+    Backticks become apostrophes and pipes are escaped, so the text cannot
+    close the span, break the table cell, or mention anyone.
+
+    Returns:
+        The code span, or "" for empty text.
+    """
+    return f"`{text.replace('`', chr(39)).replace('|', chr(92) + '|')}`" if text else ""
+
+
+def _transport_note(row: CorpusRow) -> list[str]:
+    if "transport" not in row:
+        return []
+    recorded = row["baseline_transport"]
+    note = f"transport: baseline {recorded}, run {row['transport']}"
+    if recorded == NOT_RECORDED:
+        verdict = "baseline transport not recorded"
+    elif recorded != row["transport"]:
+        verdict = "transport differs from baseline: delta is not a model-only change"
+    else:
+        return [note]
+    return [note, verdict]
 
 
 def _detail(row: CorpusRow) -> str:
@@ -77,8 +117,8 @@ def _detail(row: CorpusRow) -> str:
         f"{d['metric']} {_fmt(d['baseline'])} -> {_fmt(d['new'])} ({_fmt(d['delta'])})"
         for d in row.get("diff") or []
     )
-    reason = row.get("reason", "")
-    return f"{diff}. {reason}" if diff and reason else diff or reason
+    parts = [diff, row.get("reason", ""), *_transport_note(row)]
+    return ". ".join(part for part in parts if part)
 
 
 def render_model(model: ModelEntry) -> str:
@@ -87,18 +127,30 @@ def render_model(model: ModelEntry) -> str:
     Returns:
         A heading and one table row per corpus, with each metric diff.
     """
+    rows = model["corpora"]
     lines = [
         f"## {model['model']} ({model['provider']}, released {model['release_date']})",
         "",
         "| Corpus | Status | Planned calls | Detail |",
         "|---|---|---|---|",
     ]
-    for row in model["corpora"]:
+    for row in rows:
         planned = row.get("planned_calls", "n/a")
-        lines.append(f"| `{row['corpus']}` | {row['status']} | {planned} | {_detail(row)} |")
-    if any(row["status"] == "SMOKE" for row in model["corpora"]):
+        detail = md_code(_detail(row))
+        lines.append(f"| `{row['corpus']}` | {row['status']} | {planned} | {detail} |")
+    if any(row["status"] == "SMOKE" for row in rows):
         lines += ["", "SMOKE rows ran a corpus subset. They prove the path, not the score."]
+    if any("transport" in row for row in rows):
+        lines += ["", NOISE_LINE]
     return "\n".join(lines)
+
+
+def _catalog_line(report: Report) -> str:
+    counts = "; ".join(
+        f"{p['provider']}: {p['matched']} of {p['catalog_ids']} ids in a pinned family"
+        for p in report.get("providers") or []
+    )
+    return f"Catalog: {report['catalog']}" + (f" ({counts})" if counts else "")
 
 
 def render_report(report: Report) -> str:
@@ -107,12 +159,9 @@ def render_report(report: Report) -> str:
     Returns:
         The report text, ending in a newline.
     """
-    head = [
-        f"# Model release benchmarks, {report['checked_at']}",
-        "",
-        f"Catalog: {report['catalog']}",
-        "",
-    ]
+    head = [f"# Model release benchmarks, {report['checked_at']}", "", _catalog_line(report), ""]
+    if "error" in report:
+        return "\n".join([*head, f"Run stopped: {md_code(report['error'])}"]) + "\n"
     if not report["new_models"]:
         return "\n".join([*head, "No new model in a pinned family."]) + "\n"
     return (
@@ -207,8 +256,12 @@ class GitHubIssues:
 
 
 def _issue_body(model: ModelEntry, checked_at: str) -> str:
+    banner = ""
+    if any(row["status"] == "FAILED" for row in model["corpora"]):
+        command = f"python3 scripts/eval/model_watch.py check --model {model['model']} --live"
+        banner = f"One or more corpora FAILED. Fix the cause, then re-run with `{command}`.\n\n"
     return (
-        f"{render_model(model)}\n\n"
+        f"{banner}{render_model(model)}\n\n"
         f"Found by `scripts/eval/model_watch.py check` at {checked_at}.\n"
         "Registry and opt out: `evals/model-watch/registry.json`.\n"
     )

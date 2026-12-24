@@ -17,6 +17,7 @@ from tests.eval.model_watch_helpers import (
     catalog,
     corpus_entry,
     mw,
+    mwc,
     mwr,
     read_markdown,
     read_report,
@@ -68,7 +69,7 @@ def test_deferred_models_do_not_turn_the_exit_red(tmp_path: Path) -> None:
     expect_equal(rows_of(tmp_path, 1)[0]["status"], "DEFERRED")
 
 
-def test_dry_runs_are_not_capped(tmp_path: Path) -> None:
+def test_dry_runs_under_the_plan_cap_are_not_deferred(tmp_path: Path) -> None:
     write_baseline(tmp_path)
     expect_equal(run_main(tmp_path, registry_dict(), THREE_NEW, run=StubRun()), 0)
     statuses = [rows_of(tmp_path, i)[0]["status"] for i in range(3)]
@@ -85,8 +86,8 @@ def test_forced_models_are_not_capped(tmp_path: Path) -> None:
 
 def budget_s() -> int:
     fetches = sum(1 for corpus in SHIPPED if corpus.prepare_fetch)
-    live_and_dry = len(SHIPPED) * (mw.LIVE_TIMEOUT_S + mw.DRY_RUN_TIMEOUT_S)
-    return live_and_dry + fetches * mw.FETCH_TIMEOUT_S
+    live_and_dry = len(SHIPPED) * (mwc.LIVE_TIMEOUT_S + mwc.DRY_RUN_TIMEOUT_S)
+    return live_and_dry + fetches * mwc.FETCH_TIMEOUT_S
 
 
 def test_live_budget_fits_the_job_timeout() -> None:
@@ -96,6 +97,17 @@ def test_live_budget_fits_the_job_timeout() -> None:
         pytest.fail("no timeout-minutes in the workflow")
     job_s = int(found.group(1)) * 60
     expect(budget_s() < job_s, f"one live model needs {budget_s()}s, the job allows {job_s}s")
+
+
+def test_plan_budget_fits_the_job_timeout() -> None:
+    text = WORKFLOW.read_text(encoding="utf-8")
+    found = re.search(r"^\s*timeout-minutes:\s*(\d+)\s*$", text, re.MULTILINE)
+    if found is None:
+        pytest.fail("no timeout-minutes in the workflow")
+    fetches = sum(1 for corpus in SHIPPED if corpus.prepare_fetch)
+    planned = mw.MAX_PLANNED_MODELS_PER_RUN * len(SHIPPED) * mwc.DRY_RUN_TIMEOUT_S
+    need = planned + fetches * mwc.FETCH_TIMEOUT_S
+    expect(need < int(found.group(1)) * 60, f"a capped planning run needs {need}s")
 
 
 @pytest.mark.parametrize("path", [README, WORKFLOW], ids=["readme", "workflow"])

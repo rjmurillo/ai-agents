@@ -10,7 +10,8 @@ from tests.eval.model_watch_helpers import (
     REPO,
     catalog,
     corpus_entry,
-    mw,
+    mwc,
+    mwcat,
     mwr,
     no_fetch,
     registry_dict,
@@ -88,7 +89,7 @@ def test_registry_cli_reports_valid_and_invalid_files(
 
 def test_https_source_uses_fetch() -> None:
     expect_equal(
-        mwr.load_catalog("https://x.test/a.json", fetch=lambda _url: b'{"a": {}}'), {"a": {}}
+        mwcat.load_catalog("https://x.test/a.json", fetch=lambda _url: b'{"a": {}}'), {"a": {}}
     )
 
 
@@ -97,30 +98,30 @@ def test_fetch_error_is_unavailable_not_empty() -> None:
         raise OSError(url)
 
     with pytest.raises(mwr.WatchError, match="UNAVAILABLE") as info:
-        mwr.load_catalog("https://x.test/a.json", fetch=boom)
+        mwcat.load_catalog("https://x.test/a.json", fetch=boom)
     expect_equal(info.value.exit_code, mwr.EXIT_EXTERNAL)
 
 
 def test_non_https_scheme_is_refused() -> None:
     with pytest.raises(mwr.WatchError, match="https"):
-        mwr.load_catalog("http://x.test/a.json", fetch=no_fetch)
+        mwcat.load_catalog("http://x.test/a.json", fetch=no_fetch)
 
 
 def test_fetch_url_refuses_plain_http() -> None:
     with pytest.raises(mwr.WatchError, match="must be https"):
-        mwr.fetch_url("http://x.test/a.json")
+        mwcat.fetch_url("http://x.test/a.json")
 
 
 @pytest.mark.parametrize("body", [b"not json", b"[1, 2]", b"\xff\xfe"])
 def test_malformed_body_is_external_error(body: bytes) -> None:
     with pytest.raises(mwr.WatchError):
-        mwr.load_catalog("https://x.test/a.json", fetch=lambda _url: body)
+        mwcat.load_catalog("https://x.test/a.json", fetch=lambda _url: body)
 
 
 def test_oversized_body_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(mwr, "MAX_CATALOG_BYTES", 4)
+    monkeypatch.setattr(mwcat, "MAX_CATALOG_BYTES", 4)
     with pytest.raises(mwr.WatchError, match="larger"):
-        mwr.load_catalog("https://x.test/a.json", fetch=lambda _url: b'{"a": 1}')
+        mwcat.load_catalog("https://x.test/a.json", fetch=lambda _url: b'{"a": 1}')
 
 
 def test_detect_returns_new_ids_in_the_family_oldest_first(tmp_path: Path) -> None:
@@ -134,7 +135,7 @@ def test_detect_returns_new_ids_in_the_family_oldest_first(tmp_path: Path) -> No
             "claude-opus-5-6;rm": "2026-12-22",
         }
     )
-    found = mwr.detect(
+    found = mwcat.detect(
         mwr.load_registry(write_registry(tmp_path, registry_dict())), data, handled=set()
     )
     expect_equal([m.model for m in found], ["claude-haiku-5-6", "claude-sonnet-5-6"])
@@ -144,7 +145,9 @@ def test_detect_returns_new_ids_in_the_family_oldest_first(tmp_path: Path) -> No
 def test_detect_skips_models_with_a_watch_issue(tmp_path: Path) -> None:
     reg = mwr.load_registry(write_registry(tmp_path, registry_dict()))
     expect_equal(
-        mwr.detect(reg, catalog(**{"claude-opus-5-6": "2026-12-21"}), handled={"claude-opus-5-6"}),
+        mwcat.detect(
+            reg, catalog(**{"claude-opus-5-6": "2026-12-21"}), handled={"claude-opus-5-6"}
+        ),
         [],
     )
 
@@ -152,7 +155,7 @@ def test_detect_skips_models_with_a_watch_issue(tmp_path: Path) -> None:
 def test_detect_fails_closed_on_a_missing_provider(tmp_path: Path) -> None:
     reg = mwr.load_registry(write_registry(tmp_path, registry_dict()))
     with pytest.raises(mwr.WatchError, match="no models"):
-        mwr.detect(reg, {"openai": {"models": {"gpt-6": {}}}}, handled=set())
+        mwcat.detect(reg, {"openai": {"models": {"gpt-6": {}}}}, handled=set())
 
 
 @pytest.mark.parametrize(
@@ -177,7 +180,7 @@ def test_shipped_registry_loads_and_every_baseline_metric_resolves() -> None:
     for corpus in reg.corpora:
         expect((REPO / corpus.runner).is_file(), f"runner missing: {corpus.runner}")
         try:
-            mw.read_baseline(corpus, REPO)
+            mwc.read_baseline(corpus, REPO)
         except mwr.CorpusError as exc:
             pytest.fail(f"{corpus.id}: {exc.reason}")
 
@@ -192,7 +195,7 @@ def test_a_trailing_newline_or_non_ascii_digit_is_not_a_model_id(tmp_path: Path)
             "claude-sonnet-5-6": "2026-12-21",
         }
     )
-    found = mwr.detect(reg, data, handled=set())
+    found = mwcat.detect(reg, data, handled=set())
     expect_equal([m.model for m in found], ["claude-sonnet-5-6"])
     expect(mwr.MODEL_ID_RE.fullmatch("claude-opus-9\n") is None, "newline refused")
 
@@ -215,7 +218,7 @@ def test_release_date_is_kept_only_when_it_is_a_plain_date(tmp_path: Path) -> No
         "claude-sonnet-5-7": {"release_date": "\uff12\uff10\uff12\uff16-12-21"},
         "claude-sonnet-5-8": {"release_date": 20261221},
     }
-    found = mwr.detect(reg, {"anthropic": {"models": models}}, handled=set())
+    found = mwcat.detect(reg, {"anthropic": {"models": models}}, handled=set())
     dates = {m.model: m.release_date for m in found}
     expect_equal(dates["claude-haiku-5-6"], "2026-12-01")
     expect_equal({d for m, d in dates.items() if m != "claude-haiku-5-6"}, {"unknown"})
@@ -314,23 +317,25 @@ def test_catalog_read_stops_at_the_deadline_when_a_read_blocks() -> None:
     made: list[FakeConn] = []
     connect = fake_connect(made, clock, step=100)
     with pytest.raises(mwr.WatchError, match="deadline") as info:
-        mwr.fetch_url("https://x.test/a.json", clock=clock, connect=connect)
+        mwcat.fetch_url("https://x.test/a.json", clock=clock, connect=connect)
     expect_equal(info.value.exit_code, mwr.EXIT_EXTERNAL)
     expect_equal([conn.closed for conn in made], [True])
     expect_equal(made[0].response.reads, 2)
-    expect_equal(made[0].sock.timeouts, [mwr.CATALOG_TIMEOUT_S, 20])
+    expect_equal(made[0].sock.timeouts, [mwcat.CATALOG_TIMEOUT_S, 20])
 
 
 def test_catalog_read_inside_the_deadline_stops_at_the_size_cap(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(mwr, "MAX_CATALOG_BYTES", 5)
+    monkeypatch.setattr(mwcat, "MAX_CATALOG_BYTES", 5)
     clock = FakeClock()
     made: list[FakeConn] = []
-    body = mwr.fetch_url("https://x.test/a.json", clock=clock, connect=fake_connect(made, clock, 0))
+    body = mwcat.fetch_url(
+        "https://x.test/a.json", clock=clock, connect=fake_connect(made, clock, 0)
+    )
     expect_equal(body, b"xxxxxx")
     expect(made[0].request_line.startswith("GET /a.json"), "the request line is built")
-    expect_equal(made[0].dialed, ("x.test", None, mwr.CATALOG_TIMEOUT_S))
+    expect_equal(made[0].dialed, ("x.test", None, mwcat.CATALOG_TIMEOUT_S))
 
 
 def test_socket_timeout_never_drops_below_a_tenth_of_a_second() -> None:
@@ -338,8 +343,8 @@ def test_socket_timeout_never_drops_below_a_tenth_of_a_second() -> None:
     made: list[FakeConn] = []
     connect = fake_connect(made, clock, step=119.95)
     with pytest.raises(mwr.WatchError, match="deadline"):
-        mwr.fetch_url("https://x.test/a.json", clock=clock, connect=connect)
-    expect_equal(made[0].sock.timeouts, [mwr.CATALOG_TIMEOUT_S, 0.1])
+        mwcat.fetch_url("https://x.test/a.json", clock=clock, connect=connect)
+    expect_equal(made[0].sock.timeouts, [mwcat.CATALOG_TIMEOUT_S, 0.1])
 
 
 def test_parse_json_turns_hostile_input_into_value_error() -> None:
@@ -368,5 +373,5 @@ def test_shipped_error_paths_resolve_in_each_saved_baseline() -> None:
 @pytest.mark.parametrize("body", [b"[" * 100_000, b'{"a": ' + b"9" * 5_000 + b"}"])
 def test_hostile_json_is_catalog_unavailable(body: bytes) -> None:
     with pytest.raises(mwr.WatchError, match="UNAVAILABLE") as info:
-        mwr.load_catalog("https://x.test/a.json", fetch=lambda _url: body)
+        mwcat.load_catalog("https://x.test/a.json", fetch=lambda _url: body)
     expect_equal(info.value.exit_code, mwr.EXIT_EXTERNAL)

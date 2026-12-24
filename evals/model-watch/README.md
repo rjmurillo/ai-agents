@@ -38,25 +38,35 @@ file a second issue.
 ## Issues and the live cap
 
 Each model's issue is filed as soon as its corpora finish, after the issue list
-is read again, so an overlapping run does not file a duplicate. A model with
-any FAILED row gets no issue, so the next daily run detects it again and
-retries. A model with any DEFERRED or SMOKE row is not filed either.
+is read again, so an overlapping run does not file a duplicate. The report's
+`issue` field per model is `filed` (this run), `existing` (another run or a
+prior issue), or `none`.
 
-A model whose row FAILED is retried on every run, and the job stays red until
-the cause is fixed or someone files its watch issue by hand. With live on, the
-oldest such model keeps the single live slot, so a persistent live failure also
-defers every newer model. Fix the cause, or run the failing id by hand with
-`check --model <id> --live` and file its issue.
+One automatic paid attempt per model. If live work ran for a model (any corpus
+reached the live run step, whatever the outcome), its issue is filed even when
+a row FAILED, so the next daily run does not pay for it again. The job still
+exits 1, and the issue body opens with "One or more corpora FAILED. Fix the
+cause, then re-run with `python3 scripts/eval/model_watch.py check --model <id>
+--live`." A FAILED row before any live work (fetch, dry run, baseline) files
+nothing, so the next run retries it for free. A model with any DEFERRED or
+SMOKE row is never filed.
+
+Right before a model's first live corpus run, the issue list is read again. If
+a watch issue appeared, the row is DEFERRED with the reason "another run filed
+this model" and no live call is made.
 
 With live re-runs on, one run evaluates at most one detected model (oldest
 release first, unknown dates last). The others report DEFERRED with the reason
 "live cap of 1 model per run; the next run picks it up", and do not turn the
-exit code red. `check --model` ids are not capped, and dry runs are not capped.
+exit code red. Without live, one run plans at most 5 detected models (same
+order); the rest report DEFERRED with "plan cap of 5 models per run; the next
+run picks it up". `check --model` ids are not capped.
 
 Time budget: one live model costs at most 330 min: 3 x (90 + 10) min of live
 and dry runs (`LIVE_TIMEOUT_S`, `DRY_RUN_TIMEOUT_S`) plus 2 x 15 min of fetch
-(`FETCH_TIMEOUT_S`, two corpora have `prepare_fetch`). The job timeout is 360 min. `tests/eval/test_model_watch_live.py` fails if the
-workflow timeout stops covering that sum.
+(`FETCH_TIMEOUT_S`, two corpora have `prepare_fetch`). The job timeout is 360 min. A planning run of 5 models costs at most 5 x 3 x 10 min plus 2 x 15 min.
+`tests/eval/test_model_watch_live.py` fails if the workflow timeout stops
+covering either sum.
 
 Child output is passed through `scripts/redact_secrets.py` before it reaches a
 report, with the values of environment variables named like `*TOKEN*`,
@@ -67,7 +77,8 @@ is kept in `report.json` only; no rendered report shows it, and a catalog
 ## Spend
 
 The workflow runs live only when the repository variable `MODEL_WATCH_LIVE`
-is `true`. The runners pick their transport from `EVAL_PROVIDER` (repository
+is `true` and the run is on the default branch; the workflow blanks both the
+flag and `ANTHROPIC_API_KEY` on any other ref. The runners pick their transport from `EVAL_PROVIDER` (repository
 variable `MODEL_WATCH_EVAL_PROVIDER`); the default transport needs the secret
 `ANTHROPIC_API_KEY`. The workflow runs a bare `python3` with no packages
 installed, so only the default Anthropic transport (stdlib `urllib`, read from
@@ -83,6 +94,50 @@ code-review baseline records `claude-cli`. The adr-review baseline records no
 transport, and the third-party baseline records "not recorded". A run on
 another transport is a different measurement (see `scripts/eval/README.md`,
 section "Providers: the harness x billing matrix").
+
+Each live row in `report.json` records `baseline_transport` and `transport`
+(`EVAL_PROVIDER`, empty meaning the default Anthropic API). `report.md` shows
+both. When they differ, or the baseline records none, the row detail ends with
+"transport differs from baseline: delta is not a model-only change" or
+"baseline transport not recorded". Each model section with a live row ends with
+"Each live row is one run with no noise floor."
+
+## Scan evidence
+
+`report.json` has `providers`: per pinned provider, `catalog_ids` (ids in the
+catalog) and `matched` (ids matching its `model_pattern`). `report.md` shows
+`Catalog: <url> (<provider>: <matched> of <total> ids in a pinned family)`. A
+provider with known models that matches 0 catalog ids fails the run with exit
+3, because a renamed scheme would otherwise read as "no new model". If
+detection fails before the model loop (catalog, scan, or issue list), the
+report files still get written, with an `error` field and a "Run stopped:" line.
+
+Text that came from a child process (reasons, details) is rendered in a code
+span with backticks changed to `'` and `|` escaped, so it cannot break a table
+or mention a user.
+
+`auto-runs on|off` writes the registry through a temp file and `os.replace`, so
+a failed write leaves the registry as it was.
+
+## Design decisions
+
+- **Detection source: models.dev.** Rejected: each provider's own `/v1/models`
+  endpoint. It needs a key per provider and covers one provider. models.dev
+  needs no key and covers every pinned provider. If models.dev goes away,
+  detection exits 3 and the job stays red.
+- **Watch issues are the handled-state.** A model with a watch issue is handled,
+  so the workflow never commits to the repository.
+- **One live model and five planned models per run.** Bounds spend and job time.
+- **One automatic paid attempt per model.** A live FAILED still files the issue;
+  a retry is a human decision (`check --model <id> --live`).
+- **No `concurrency` group.** `.github/AGENTS.md` (line 34) sets
+  `cancel-in-progress: true` for any group unless an ADR says otherwise, and
+  that would cancel a paid run mid-way.
+- **Live only on the default branch.** A dispatch from another ref cannot spend
+  money or read the key.
+- **Only the default transport in CI.** The runner has no packages or CLIs.
+- **Models seen while live was off** already have an issue, so the daily pass
+  skips them. After live is turned on, run `check --model <id> --live` for each.
 
 ## Enrolled corpora
 

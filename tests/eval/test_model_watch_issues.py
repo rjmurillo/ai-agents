@@ -81,17 +81,52 @@ class CreateFailsForSonnet(StubRun):
         return result
 
 
-def test_failed_row_files_no_issue_but_is_reported_and_exits_one(tmp_path: Path) -> None:
+BANNER = (
+    "One or more corpora FAILED. Fix the cause, then re-run with "
+    "`python3 scripts/eval/model_watch.py check --model claude-opus-5-6 --live`."
+)
+
+
+def test_live_failed_row_files_one_issue_with_the_banner_and_exits_one(tmp_path: Path) -> None:
     write_baseline(tmp_path)
     summary = tmp_path / "summary.md"
     run = StubRun(Canned(live_rc=2), environ={mwrep.SUMMARY_ENV: str(summary)})
     argv = ("--live", "--file-issues")
     expect_equal(run_main(tmp_path, registry_dict(), NEW, *argv, run=run), 1)
-    expect_equal(creates(run), [])
-    expect(not (tmp_path / "out" / "issue-claude-opus-5-6.md").exists(), "no issue body written")
+    expect_equal(len(creates(run)), 1)
+    body = (tmp_path / "out" / "issue-claude-opus-5-6.md").read_text(encoding="utf-8")
+    expect(body.startswith(BANNER), f"the banner opens the issue body: {body[:120]!r}")
     expect_equal(rows_of(tmp_path)[0]["status"], "FAILED")
+    expect_equal(read_report(tmp_path)["new_models"][0]["issue"], "filed")
     expect("claude-opus-5-6" in read_markdown(tmp_path), "the model stays in report.md")
     expect("FAILED" in summary.read_text(encoding="utf-8"), "the job summary carries the row")
+
+
+def test_issue_body_has_no_banner_when_no_row_failed(tmp_path: Path) -> None:
+    write_baseline(tmp_path)
+    run = StubRun()
+    expect_equal(run_main(tmp_path, registry_dict(), NEW, "--live", "--file-issues", run=run), 0)
+    body = (tmp_path / "out" / "issue-claude-opus-5-6.md").read_text(encoding="utf-8")
+    expect("FAILED" not in body, "a clean run carries no failure banner")
+
+
+@pytest.mark.parametrize("stage", ["dry", "fetch", "baseline"])
+def test_non_live_failure_files_no_issue(tmp_path: Path, stage: str) -> None:
+    corpora = (
+        [corpus_entry(prepare_fetch=["refs/pull/12/head"])]
+        if stage == "fetch"
+        else [corpus_entry()]
+    )
+    if stage != "baseline":
+        write_baseline(tmp_path)
+    canned = Canned(dry_rc=2) if stage == "dry" else Canned(fetch_rc=1)
+    run = StubRun(canned)
+    expect_equal(
+        run_main(tmp_path, registry_dict(corpora), NEW, "--live", "--file-issues", run=run), 1
+    )
+    expect_equal(creates(run), [])
+    expect_equal(rows_of(tmp_path)[0]["status"], "FAILED")
+    expect_equal(read_report(tmp_path)["new_models"][0]["issue"], "none")
 
 
 def test_issue_is_filed_before_the_next_model_runs(tmp_path: Path) -> None:
@@ -122,7 +157,7 @@ def test_issue_list_is_read_again_and_a_raced_issue_wins(tmp_path: Path) -> None
     expect_equal(creates(run), [])
     lists = [call for call in run.calls if call[:3] == ["gh", "issue", "list"]]
     expect_equal(len(lists), 2)
-    expect(read_report(tmp_path)["new_models"][0]["has_issue"], "report notes the raced issue")
+    expect_equal(read_report(tmp_path)["new_models"][0]["issue"], "existing")
 
 
 @pytest.mark.parametrize(("count", "code"), [(1000, 3), (999, 0)])

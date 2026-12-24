@@ -31,6 +31,8 @@ mw = importlib.import_module("model_watch")
 mwr = importlib.import_module("model_watch_registry")
 mwrep = importlib.import_module("model_watch_report")
 mwrun = importlib.import_module("model_watch_run")
+mwcat = importlib.import_module("model_watch_catalog")
+mwc = importlib.import_module("model_watch_corpus")
 
 
 def catalog(**models: str) -> JsonObject:
@@ -88,11 +90,19 @@ def write_registry(tmp_path: Path, data: JsonObject) -> Path:
     return path
 
 
-def write_baseline(root: Path, corpus_id: str = "alpha", rate: float = 0.25) -> None:
-    """Write a saved baseline whose headline `caught` rate is `rate`."""
+def write_baseline(
+    root: Path, corpus_id: str = "alpha", rate: float = 0.25, provider: str | None = None
+) -> None:
+    """Write a saved baseline whose headline `caught` rate is `rate`.
+
+    `provider`, when given, is recorded as the baseline's `meta.provider`.
+    """
     path = root / "evals" / corpus_id / "baseline.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"aggregate": {"caught": {"rate": rate}}}), encoding="utf-8")
+    data: JsonObject = {"aggregate": {"caught": {"rate": rate}}}
+    if provider is not None:
+        data["meta"] = {"provider": provider}
+    path.write_text(json.dumps(data), encoding="utf-8")
 
 
 class Canned(NamedTuple):

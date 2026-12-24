@@ -15,6 +15,7 @@ from tests.eval.model_watch_helpers import (
     catalog,
     corpus_entry,
     mw,
+    mwc,
     mwrep,
     no_fetch,
     read_markdown,
@@ -61,7 +62,7 @@ def test_dry_run_plans_and_reports_not_run(tmp_path: Path) -> None:
         "--dry-run",
     ]
     expect_equal(run.calls, [[sys.executable, *runner_args]])
-    expect_equal(run.timeouts, [mw.DRY_RUN_TIMEOUT_S])
+    expect_equal(run.timeouts, [mwc.DRY_RUN_TIMEOUT_S])
 
 
 def test_opted_out_corpus_runs_nothing(tmp_path: Path) -> None:
@@ -111,7 +112,7 @@ def test_live_run_diffs_against_the_baseline(tmp_path: Path) -> None:
     expect_equal(row["status"], "RAN")
     expect_equal(row["diff"], [{"metric": "caught", "baseline": 0.25, "new": 0.5, "delta": 0.25}])
     expect("--entries" not in run.calls[-1], "a full run carries no smoke subset")
-    expect_equal(run.timeouts[-1], mw.LIVE_TIMEOUT_S)
+    expect_equal(run.timeouts[-1], mwc.LIVE_TIMEOUT_S)
     expect(
         "caught 0.2500 -> 0.5000 (0.2500)" in read_markdown(tmp_path), "diff reaches the markdown"
     )
@@ -281,7 +282,7 @@ def test_forced_model_reruns_without_the_catalog_or_a_second_issue(tmp_path: Pat
     argv += ["--root", str(tmp_path), "--out-dir", str(tmp_path / "out")]
     expect_equal(mw.main(argv, run, no_fetch, {}), 0)
     model = read_report(tmp_path)["new_models"][0]
-    expect_equal((model["model"], model["has_issue"]), ("claude-opus-5-6", True))
+    expect_equal((model["model"], model["issue"]), ("claude-opus-5-6", "existing"))
     expect_equal(model["corpora"][0]["status"], "RAN")
     expect_equal([c[1:3] for c in run.calls if c[0] == "gh"], [["issue", "list"]])
 
