@@ -41,13 +41,16 @@ ACTIONS_METHOD_NAMES = frozenset(
 )
 ACTIONS_READ_TOOLS = frozenset({"actions_list", "actions_get", "get_job_logs"})
 
-AGENT_GLOBS = (
-    "src/claude/agents/*.md",
-    "src/copilot-cli/agents/*.agent.md",
-    "src/cursor/agents/*.md",
-    "src/vs-code-agents/*.agent.md",
+# Found on disk, so the checks cover a new host tree without an edit here. The
+# `.claude/agents` and `.github/agents` entries are links to these files.
+AGENT_FILES = tuple(
+    sorted(
+        path
+        for tree in (REPO_ROOT / "src").rglob("*agents")
+        for path in tree.glob("*")
+        if path.suffix in {".md", ".toml"}
+    )
 )
-AGENT_FILES = tuple(sorted(path for glob in AGENT_GLOBS for path in REPO_ROOT.glob(glob)))
 ANALYST_FILES = tuple(path for path in AGENT_FILES if path.name.startswith("analyst."))
 # A Cursor agent has no `tools` list: it inherits the tools of the session.
 GRANTING_ANALYST_FILES = tuple(
@@ -93,8 +96,8 @@ def _dead_names(text: str) -> set[str]:
     return set(_GRANT.findall(text)) & ACTIONS_METHOD_NAMES
 
 
-def test_every_shipped_tree_is_scanned() -> None:
-    """An empty glob would make the checks below pass without a file."""
+def test_the_analyst_trees_are_the_known_ones() -> None:
+    """An empty scan would pass every check below, and a new tree needs a grant decision."""
     trees = {path.parent.relative_to(REPO_ROOT).as_posix() for path in ANALYST_FILES}
     expected = {
         "src/claude/agents",
