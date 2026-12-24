@@ -10,6 +10,7 @@ from __future__ import annotations
 import pytest
 
 from scripts.failure_classifier import FailureEvent, workaround_candidates
+from scripts.failure_classifier.failure_noise import SCAN_MAX_CHARS
 from tests.require_support import require_equal
 
 FAILED = "tools/publish.py --title one --body-file a.md"
@@ -112,6 +113,8 @@ BLOCKERS = {
     "missing interpreter, macOS env": "env: node: No such file or directory",
     "missing interpreter, BusyBox env": "env: can't execute 'node': No such file or directory",
     "missing interpreter, other env path": "/bin/env: 'node': No such file or directory",
+    "missing program, uv": "error: Failed to spawn: `pytest`\n  Caused by: No such file",
+    "missing program, sh": "/bin/sh: 1: pytest: not found",
     "missing interpreter, bash": "bash: ./t.sh: /bin/zsh: bad interpreter: No such file",
     "stale lock": "fatal: Unable to create '/r/.git/index.lock': File exists.",
     "read-only disk": "error: cannot open '/r/FETCH_HEAD': Read-only file system",
@@ -129,6 +132,10 @@ def test_a_check_that_failed_for_another_reason_is_not_a_candidate() -> None:
     failed, worked = "python3 -m pytest tests/test_a.py", "uv run python -m pytest tests/test_a.py"
     _assert_candidates(0, "error: the run stopped early", failed, worked)
     _assert_candidates(0, "env: unrecognized option '--x'", failed, worked)
+    _assert_candidates(0, "/usr/bin/sh: 4: declare: not found", failed, worked)
+    _assert_candidates(
+        0, "error: Failed to spawn: `./gone.py`\n  Caused by: No such file", failed, worked
+    )
 
 
 def test_a_verdict_that_mentions_a_blocker_is_not_a_candidate() -> None:
@@ -141,6 +148,22 @@ def test_a_suite_that_ran_and_hit_a_blocker_is_not_a_candidate(summary: str) -> 
     output = f"PermissionError: [Errno 13] Permission denied: 'a'\n{summary}"
     _assert_candidates(
         0, output, "python3 -m pytest tests/test_a.py", "python3 -m pytest tests/test_a.py -v"
+    )
+
+
+def test_a_fixture_error_is_a_verdict() -> None:
+    output = "E   ModuleNotFoundError: No module named 'yaml'\nERROR tests/test_a.py::test_b - x"
+    _assert_candidates(0, output, "pytest tests/test_a.py", "uv run pytest tests/test_a.py")
+
+
+def test_a_verdict_after_a_long_output_still_counts() -> None:
+    output = f"No module named 'yaml'\n{'x' * 2 * SCAN_MAX_CHARS}\n=== 1 failed, 3 passed in 1s ==="
+    _assert_candidates(0, output, "pytest tests/test_a.py", "uv run pytest tests/test_a.py")
+
+
+def test_a_uv_spawn_failure_counts_for_a_command_that_is_not_a_check() -> None:
+    _assert_candidates(
+        1, "error: Failed to spawn: `sometool`\n  Caused by: No such file or directory"
     )
 
 

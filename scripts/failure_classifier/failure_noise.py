@@ -26,8 +26,9 @@ sessions hit is a finding there:
 that the environment stood in the way. ``workarounds`` asks it first, so a named
 blocker counts even from a check command or an inline program.
 
-Each pattern was seen in local transcripts, on 2026-11-28 or 2026-12-23. A miss
-here leaves a noisy lead in the report; a wrong match drops a real one.
+The patterns come from local transcripts, read on 2026-11-28 and 2026-12-23, and
+from other standard wordings of the same messages. A miss here leaves a noisy lead
+in the report; a wrong match drops a real one.
 
 Stdlib only, plus ``command_shape``.
 """
@@ -80,10 +81,11 @@ def is_self_inflicted(command: str, error: str) -> bool:
     )
 
 
+_TAIL_MAX_CHARS = 4_000
 _ANSI = re.compile(r"\x1b\[[\d;]*m")
 # A test runner, linter, compiler, or Git hook that ran and reported a failure.
 _VERDICT = re.compile(
-    r"(?m)\[FAIL\]|^[ \t]*FAIL\b|^FAILED \S+::|\bFailed![ \t]+- Failed:"
+    r"(?m)\[FAIL\]|^[ \t]*FAIL\b|^(?:FAILED|ERROR) \S+::|\bFailed![ \t]+- Failed:"
     r"|\b[1-9]\d* failed\b(?! to\b)|\bfailed: tests?\b"
     r"|^FAILED \((?:failures|errors)=|\b\d+ passed\b[^\n]{0,80}\b[1-9]\d* errors?\b"
     r"|^\S{0,3} ?fail [1-9]\d*[ \t]*$|^Found [1-9]\d* errors?\b"
@@ -104,13 +106,20 @@ _SAFETY_MARKERS: tuple[str, ...] = (
 )
 
 
+def _scan_text(error: str) -> str:
+    """The start and the end of ``error`` without color codes: a summary comes last."""
+    if len(error) > SCAN_MAX_CHARS + _TAIL_MAX_CHARS:
+        error = f"{error[:SCAN_MAX_CHARS]}\n{error[-_TAIL_MAX_CHARS:]}"
+    return _ANSI.sub("", error)
+
+
 def is_workaround_noise(command: str, error: str) -> bool:
     """True when the failed ``command`` with output ``error`` is a poor workaround lead.
 
     Returns:
         True for every ``is_self_inflicted`` failure and for the finder-only kinds.
     """
-    text = _ANSI.sub("", error[:SCAN_MAX_CHARS])
+    text = _scan_text(error)
     return is_self_inflicted(command, error) or bool(
         _VERDICT.search(text)
         or _MISSING_PATH.search(text)
@@ -126,6 +135,10 @@ _BLOCKER = re.compile(
     r"No module named|ModuleNotFoundError|\bpackages? (?:is|are) missing\b"
     r"|\bcommand not found\b|\bnot installed\b|\bnot found\. Install\b"
     r"|^(?:/\S*/)?env: [^\n]*(?:No such file|can't execute)|\bbad interpreter: No such file\b"
+    # A path after "spawn" is a wrong path. A Bash builtin under sh is a wrong shell.
+    r"|\bfailed to spawn: `[^`/\n]+`"
+    r"|^(?:/\S*/)?(?:da|ba)?sh: (?:line )?\d+: (?!(?:declare|local|shopt|source|typeset|\[\[):)"
+    r"[^\s:/]+: not found$"
     r"|\.lock['\"]?: File exists|\bcould not (?:get|acquire)\b[^\n]{0,40}\block\b"
     r"|\bdatabase is locked\b|\bexecutables? already exist"
     r"|\bpermission denied\b|\bread-only file ?system\b|\boperation not permitted\b"
@@ -143,7 +156,7 @@ def names_a_blocker(error: str) -> bool:
     Returns:
         True when ``error`` names a missing program, a held lock, or a denied write.
     """
-    text = _ANSI.sub("", error[:SCAN_MAX_CHARS])
+    text = _scan_text(error)
     return (
         _BLOCKER.search(text) is not None
         and _VERDICT.search(text) is None
