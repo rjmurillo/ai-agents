@@ -92,7 +92,11 @@
       "runner": "scripts/eval/eval_third_party_gap_replay.py",
       "args": [
         "--split",
-        "heldout"
+        "heldout",
+        "--trials",
+        "2",
+        "--prompt-ref",
+        "c98e82b21"
       ],
       "prepare_fetch": [
         "refs/pull/7080/head",

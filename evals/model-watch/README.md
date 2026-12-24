@@ -215,9 +215,11 @@ takes `--model` and `--dry-run` and that has a saved result.
 |---|---|---|
 | `code-review-catch-rate` | 32 | `caught_top5`, `file_only_top5` |
 | `adr-review-catch-rate` | 150 | assisted union `mentioned`, `flagged`, `blocked` |
-| `third-party-review-gap-heldout` | 51 | `caught`, `same_file` |
+| `third-party-review-gap-heldout` | 102 | `caught`, `same_file` |
 
-The ADR corpus counts errors in both arms (`table.unassisted.*` and
+The third-party gap corpus runs with `--trials 2 --prompt-ref c98e82b21`, as
+its saved baseline did: 51 revisions times 2 trials is 102 calls. The ADR
+corpus counts errors in both arms (`table.unassisted.*` and
 `table.assisted.*`).
 
 - **Every live diff in CI carries the transport note.** All three saved
