@@ -140,8 +140,8 @@ gh run list --repo rjmurillo/ai-agents --branch "$B" --limit 25 \
 - `github/github-t3-required-check-count-can-omit-a-late-context.md` covers
   the T3 watcher count and `merge_pr.py --dry-run`, which do not see a late context.
 
-## Count unresolved threads before labeling a PR blocked:human
+## A blocked PR is agent work, not a blocked:human label
 
-Statement: before an agent labels a PR `blocked:human`, it reads the unresolved review thread count and the required check state from the PR. It names the exact blocker in the label comment. A non-required advisory check is not a blocker.
+Statement: an unresolved review thread, a failing or pending check, and a check disposition are agent work. None of them justifies `blocked:human`. That label marks only a step only Richard can perform or an irreversible decision, under `.project-toolkit/factory/protocol.md#the-blockedhuman-label` (Richard, 2026-12-23). Before calling a PR blocked, read the unresolved review thread count and the required check state, then work the real cause.
 
-Evidence: OBSERVED 2026-10-24 on the PR for issue #6896, which is #6899 (INFERRED from matching titles; the label itself is not re-checked). The agent labeled it `blocked:human` and blamed a non-required advisory check. The real block was one unresolved review thread. `get_pr_context.py` reports `review_thread_unresolved_count`, and `get_pr_checks.py` reports required check state.
+Evidence: OBSERVED 2026-10-24 on the PR for issue #6896, which is #6899 (INFERRED from matching titles; the label itself is not re-checked). The agent labeled it `blocked:human` and blamed a non-required advisory check. The real block was one unresolved review thread, which the agent could work itself. OBSERVED 2026-12-23: issue #7840 carried `blocked:human` for a dispatch-closure check disposition on PR #8312, and the factory dispatcher skipped it silently until Richard removed the label. `get_pr_context.py` reports `review_thread_unresolved_count`, and `get_pr_checks.py` reports required check state.
