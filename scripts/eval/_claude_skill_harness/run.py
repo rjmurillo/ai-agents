@@ -33,26 +33,22 @@ parent environment: it gets `BASE_ENV_ALLOWLIST` only, plus the gateway pair and
 with slash commands on, so an unrelated parent secret such as `GH_TOKEN` must
 not reach it. Only project settings load, and by default the workspace holds
 nothing but the copied skill. The CLI also disables native hooks and skill shell
-expansion before loading the project skill. Every arm refuses a prompt or skill
-whose `@` mention names a file outside the workspace, because the CLI expands one
-without a tool call.
+expansion. Every arm refuses a prompt or skill whose `@` mention names a file
+outside the workspace, because the CLI expands one without a tool call.
 
-By default `--tools ""` leaves the model no tool to call. An instruction that
-works only when the model reads files, such as a docs index in CLAUDE.md, needs
-`tools` and `prepare` (issue #7877). Measured 2026-12-24 on claude 2.1.357:
+By default `--tools ""` leaves the model no tool to call. An instruction to read
+files needs `tools` and `prepare` (issue #7877). Measured 2026-12-24 on claude 2.1.357:
 - The CLI refused `Read`, `Glob`, and `Grep` on a path outside the workspace.
 - A skill lifted that refusal and read a file outside it in 6 of 8 probes: an
   `allowed-tools` grant for each tool, a forked agent, an `@path` in the skill
-  body, and a symlink in the workspace. With
-  `permissions.blockReadsOutsideWorkingDirectories` none of the 8 did, so a run
-  with `tools` sets it.
+  body, and a symlink in the workspace. None of the 8 did with
+  `permissions.blockReadsOutsideWorkingDirectories`, so a run with tools sets it.
 - It dropped an unknown tool name without an error, so a run fails here when
   `system/init` does not list every requested tool.
 
-With `reference`, for the skill-read arm (issue #7927), the run offers `Read`, and
-the reply records whether it returned that file of the skill. A run that never
-opens it is a result, not an error. A skill with other than inert frontmatter is
-refused. A run that got text from outside the workspace raises, so nobody judges it.
+With `reference`, for the skill-read arm (issue #7927), the run offers `Read`, and the
+reply records whether it returned that file of the skill. A run that never opens it
+is a result, not an error. A skill with other than inert frontmatter is refused.
 """
 
 from __future__ import annotations
@@ -67,7 +63,7 @@ import _claude_stream
 from _claude_cli import _ClaudeCLIProvider
 
 from . import confinement, workspace
-from .errors import harness_error
+from .provider import PROVIDER_LABEL
 
 __all__ = [
     "HarnessReply",
@@ -229,12 +225,11 @@ def run_harness(
     fixture files in the workspace; `fixture_installer` builds one from a directory.
     `reference` is a path inside the skill. It adds `Read` and fills `reference_read`.
 
-    Raises ValueError on a tool that is not read-only or a reference the skill
-    lacks. Raises RuntimeError on instruction files above the sandbox, a failed
-    install or process, an unsafe prompt, skill, or fixture, a read outside the
-    workspace, an incomplete or limit-cut stream, a skill or tool
-    the CLI did not list, an empty answer, or a served model outside the
-    requested family.
+    Raises ValueError on a tool that is not read-only or a reference the skill lacks.
+    Raises RuntimeError on instruction files above the sandbox, a failed install or
+    process, an unsafe prompt, skill, or fixture, a read outside the workspace, an
+    incomplete or limit-cut stream, a skill or tool the CLI did not list, an empty
+    answer, or a served model outside the requested family.
     """
     requested = _requested_tools(tools, reference)
     if (skill_dir is None) != (skill_name is None):
@@ -245,8 +240,8 @@ def run_harness(
     confinement.refuse_unsafe_inputs(prompt, skill_dir, reference)
     ambient = ambient_instruction_paths(Path(tempfile.gettempdir()))
     if ambient:
-        raise harness_error(
-            "harness sandbox sits under instruction files "
+        raise RuntimeError(
+            f"{PROVIDER_LABEL} harness sandbox sits under instruction files "
             f"({', '.join(str(path) for path in ambient)}); set TMPDIR to a directory whose "
             "ancestors hold no CLAUDE.md, CLAUDE.local.md, or .claude directory. "
             "~/.claude itself is allowed, but ~/.claude/CLAUDE.md is not"
@@ -269,18 +264,24 @@ def run_harness(
         )
     facts = _claude_stream.parse_stream(stdout)
     if not facts.completed or facts.limit_hit:
-        cause = facts.failure or facts.limit_hit or "unknown"
-        raise harness_error(f"harness run did not complete: error={cause}; response redacted")
+        raise RuntimeError(
+            f"{PROVIDER_LABEL} harness run did not complete: "
+            f"error={facts.failure or facts.limit_hit or 'unknown'}; response redacted"
+        )
     if skill_name is not None and skill_name not in facts.skills:
-        raise harness_error(
-            f"did not list the installed skill {skill_name!r}, so the turn did not load it"
+        raise RuntimeError(
+            f"{PROVIDER_LABEL} did not list the installed skill {skill_name!r}, "
+            "so the turn did not load it"
         )
     if missing := sorted(set(requested) - set(facts.tools_offered)):
-        raise harness_error(f"did not offer every requested tool: no {', '.join(missing)}")
+        message = f"{PROVIDER_LABEL} did not offer every requested tool: no {', '.join(missing)}"
+        raise RuntimeError(message)
     if not facts.final_text.strip():
-        raise harness_error("harness run returned no answer text")
+        raise RuntimeError(f"{PROVIDER_LABEL} harness run returned no answer text")
     if not all(_ClaudeCLIProvider._model_matches(served, model) for served in facts.models):
-        raise harness_error("model attribution mismatch; model identifiers redacted")
+        raise RuntimeError(
+            f"{PROVIDER_LABEL} model attribution mismatch; model identifiers redacted"
+        )
     reads = confinement.child_reads(stdout, can_read=_claude_stream.READ_TOOL in requested)
     served = sorted(facts.models, key=len, reverse=True)
     total = facts.input_tokens + facts.cache_read_tokens + facts.cache_write_tokens

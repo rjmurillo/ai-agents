@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from _cli_transport import run_cli
 
 from .confinement import refuse_unsafe_files
-from .errors import PROVIDER_LABEL, harness_error
+from .provider import PROVIDER_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -55,7 +55,8 @@ def _install_fixture(prepare: Callable[[Path], None], workspace: Path) -> None:
     """
     prepare(workspace)
     if any((workspace / name).exists() for name in _PROJECT_SETTINGS):
-        raise harness_error("harness fixture carries project settings")
+        message = f"{PROVIDER_LABEL} harness fixture carries project settings"
+        raise RuntimeError(message)
     _refuse_outside_links(workspace)
 
 
@@ -74,7 +75,8 @@ def _refuse_outside_links(workspace: Path) -> None:
         inside = path.exists() and path.resolve().is_relative_to(root)
         if path.is_symlink() and not inside:
             name = path.relative_to(workspace)
-            raise harness_error(f"harness link has no target in the workspace: {name}")
+            message = f"{PROVIDER_LABEL} harness link has no target in the workspace: {name}"
+            raise RuntimeError(message)
 
 
 def _install_skill(source: Path, skill_name: str, workspace: Path) -> None:
@@ -106,7 +108,8 @@ def workspace_filler(
                 step = f"install skill {skill_name!r}"
                 _install_skill(skill_dir.resolve(), str(skill_name), workspace)
         except (OSError, shutil.Error) as exc:
-            raise harness_error(f"harness could not {step}: {type(exc).__name__}") from None
+            message = f"{PROVIDER_LABEL} harness could not {step}: {type(exc).__name__}"
+            raise RuntimeError(message) from None
 
     return _fill
 
