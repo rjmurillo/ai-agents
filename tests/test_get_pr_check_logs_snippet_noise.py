@@ -26,6 +26,9 @@ _STEP = [
     f"{_T}##[error]Process completed with exit code 1.",
 ]
 
+_MARKER = f"{_T}env: [2 lines left out]"
+_KEPT = [*_STEP[:3], _MARKER, *_STEP[6:]]
+
 
 def _prefixed(lines: list[str], job: str = "Validate PR", step: str = "Enforce") -> list[str]:
     return [f"{job}\t{step}\t{line}" for line in lines]
@@ -78,6 +81,21 @@ def test_line_without_a_prefix_is_kept_whole() -> None:
     assert "Step" not in snippet
 
 
+def test_context_stops_at_a_step_that_did_not_fail() -> None:
+    lines = _prefixed([f"{_T}ERROR: one"], "build", "Compile")
+    lines += _prefixed([f"{_T}all good"], "lint", "Ruff")
+    [snippet] = _logs(lines, "run-failed")["Snippets"]
+    assert (snippet["Job"], snippet["Context"]) == ("build", f"{_T}ERROR: one")
+
+
+def test_context_does_not_jump_to_a_later_step_of_the_same_name() -> None:
+    lines = _prefixed([f"{_T}ERROR: one"], step="Run make")
+    lines += _prefixed([f"{_T}ok"], step="Setup")
+    lines += _prefixed([f"{_T}all good"], step="Run make")
+    [snippet] = _logs(lines, "run-failed")["Snippets"]
+    assert snippet["Context"] == f"{_T}ERROR: one"
+
+
 def test_snippet_does_not_cross_into_another_job() -> None:
     lines = _prefixed([f"{_T}ERROR: one"], "build", "Compile")
     lines += _prefixed([f"{_T}ERROR: two"], "lint", "Ruff")
@@ -92,7 +110,7 @@ def test_snippet_does_not_cross_into_another_job() -> None:
 def test_env_dump_is_left_out_and_line_numbers_match_the_log(source: str) -> None:
     result = _logs(_STEP if source == "job" else _prefixed(_STEP), source)
     [snippet] = result["Snippets"]
-    assert snippet["Context"].split("\n") == _STEP[:3] + _STEP[6:]
+    assert snippet["Context"].split("\n") == _KEPT
     assert (snippet["StartLine"], snippet["LineNumber"], snippet["EndLine"]) == (1, 8, 9)
     assert result["TotalLogLines"] == 9
 
@@ -100,17 +118,25 @@ def test_env_dump_is_left_out_and_line_numbers_match_the_log(source: str) -> Non
 def test_multi_line_env_value_is_part_of_the_dump() -> None:
     lines = [*_STEP[:5], "second line of the value", *_STEP[5:]]
     [snippet] = _logs(lines, "job")["Snippets"]
-    assert snippet["Context"].split("\n") == _STEP[:3] + _STEP[6:]
+    marker = f"{_T}env: [3 lines left out]"
+    assert snippet["Context"].split("\n") == [*_STEP[:3], marker, *_STEP[6:]]
+
+
+def test_env_text_inside_a_value_does_not_restart_the_dump() -> None:
+    lines = [*_STEP[:6], f"{_T}  YAML: a: 1", "env:", "  B: 2", *_STEP[6:]]
+    [snippet] = _logs(lines, "job")["Snippets"]
+    marker = f"{_T}env: [5 lines left out]"
+    assert snippet["Context"].split("\n") == [*_STEP[:3], marker, *_STEP[6:]]
 
 
 def test_failure_word_in_the_env_dump_is_no_match() -> None:
     assert _logs(_STEP[:7], "job")["Snippets"] == []
 
 
-def test_env_dump_does_not_use_the_line_budget() -> None:
+def test_env_dump_uses_one_line_of_the_budget() -> None:
     snippets = _logs(_STEP, "job", max_lines=4, context_lines=3)["Snippets"]
     kept = "\n".join(s["Context"] for s in snippets).split("\n")
-    assert kept == [_STEP[2], *_STEP[6:]]
+    assert kept == [_MARKER, *_STEP[6:]]
 
 
 @pytest.mark.parametrize(
@@ -119,6 +145,10 @@ def test_env_dump_does_not_use_the_line_budget() -> None:
         pytest.param(
             [f"{_T}##[group]Run tests", f"{_T}env:", f"{_T}  A: 1", f"{_T}ERROR: x", _STEP[6]],
             id="tool output in its own Run group",
+        ),
+        pytest.param(
+            [f"{_T}##[group]Run smoke", f"{_T}env:", f"{_T}  FAILED test_login: x", _STEP[6]],
+            id="indented tool output",
         ),
         pytest.param(
             [f"{_T}##[group]Run a", f"{_T}env:", f"{_T}  A: 1", f"{_T}shell: ERROR", _STEP[6]],

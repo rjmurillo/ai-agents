@@ -125,7 +125,7 @@ For failing GitHub Actions checks, retrieve logs:
 }
 ```
 
-`Job` and `Step` are present when `LogSource` starts with `run-` or is `job-failed`. A `job` log names neither, so read `FailedSteps`. Every snippet leaves out the `env:` dump of a step. To check an environment value, read the workflow file.
+`Job` and `Step` are present when `LogSource` starts with `run-` or is `job-failed`. A `job` log names neither, and `gh` often gives the step as `UNKNOWN STEP`. Read `FailedSteps` in both cases. Every snippet leaves out the variables of a step's `env:` block and gives their count. To check an environment value, read the workflow file.
 
 ### Phase 4: Analyze Failures
 

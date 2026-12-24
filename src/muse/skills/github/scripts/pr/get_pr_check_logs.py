@@ -16,8 +16,9 @@ The reason also says when the run attempt is unknown and gh read the latest one.
 
 ``gh run view`` starts every line with the job and step name. Each snippet of such
 a log names them once, in ``Job`` and ``Step``, and its lines carry neither. The
-``env:`` dump that the runner prints before a step is left out of every snippet.
-Line numbers still count the lines of the log as fetched.
+variables that the runner prints under ``env:`` before a step are left out of every
+snippet, and the ``env:`` line gives their count. Line numbers still count the lines of
+the log as fetched.
 
 Exit codes follow ADR-035:
     0 - Success (logs retrieved, or no failing checks)
@@ -337,30 +338,30 @@ def _split_gh_prefix(content: str) -> tuple[list[str], list[_Origin]]:
 
 
 # The runner opens a step with a ``Run`` group: the command, its shell or inputs,
-# then the environment. Every variable is indented by two spaces, and the later
-# lines of a multi-line value have no timestamp. A step's first line may start
-# with a byte order mark.
+# then the environment. Every variable is ``  NAME: value``, and the later lines of
+# a multi-line value have no timestamp. A step's first line may start with a byte
+# order mark.
 _TIMESTAMP = r"\d{4}-\d\d-\d\dT[\d:.]+Z "
 _LINE_START = rf"^\ufeff?(?:{_TIMESTAMP})?"
 _GROUP_START = re.compile(_LINE_START + r"##\[group\]")
 _RUN_GROUP_START = re.compile(_LINE_START + r"##\[group\]Run ")
 _GROUP_END = re.compile(_LINE_START + r"##\[endgroup\]")
-_ENV_LINE = re.compile(_LINE_START + r"env:\s*$")
-_UNINDENTED_LINE = re.compile(rf"^\ufeff?{_TIMESTAMP}(?!  )")
+_ENV_LINE = re.compile(rf"^\ufeff?{_TIMESTAMP}env:\s*$")
+_NOT_A_VARIABLE = re.compile(rf"^\ufeff?{_TIMESTAMP}(?!  [^\s:]+:(?: |$))")
 
 
-def _env_dump_lines(log_lines: list[str]) -> set[int]:
+def _env_dumps(log_lines: list[str]) -> dict[int, int]:
     """Find the ``env:`` dump at the end of each ``Run`` group.
 
-    An unindented line after ``env:`` shows that the text is not a dump: it is an
-    echoed command, or the output of a tool that opened its own ``Run`` group and
-    may hold the failure. A group with no end marker gives nothing, because its
+    A line of another shape after ``env:`` shows that the text is not a dump: it
+    is an echoed command, or the output of a tool that opened its own ``Run`` group
+    and may hold the failure. An ``env:`` line with no timestamp is part of a value. A group with no end marker gives nothing, because its
     extent is unknown.
 
     Returns:
-        The indices from each ``env:`` line up to its ``##[endgroup]``.
+        The index of each ``env:`` line, mapped to that of its ``##[endgroup]``.
     """
-    dumped: set[int] = set()
+    dumps: dict[int, int] = {}
     in_run_group = False
     env_start: int | None = None
     for i, line in enumerate(log_lines):
@@ -371,21 +372,21 @@ def _env_dump_lines(log_lines: list[str]) -> set[int]:
             continue
         elif _GROUP_END.match(line):
             if env_start is not None:
-                dumped.update(range(env_start, i))
+                dumps[env_start] = i
             in_run_group = False
         elif _ENV_LINE.match(line):
             env_start = i
-        elif _UNINDENTED_LINE.match(line):
+        elif _NOT_A_VARIABLE.match(line):
             env_start = None
-    return dumped
+    return dumps
 
 
 def _searchable_lines(content: str, source: object) -> tuple[list[str], list[_Origin]]:
     """Return the log lines worth searching, and the origin of each.
 
     Only the ``job`` source is free of the gh prefix, and a tab in it is log text.
-    The ``env:`` dump goes before the search, so a variable such as
-    ``OVERALL_STATUS: FAIL`` is no match and the dump uses none of ``max_lines``.
+    The variables under ``env:`` go before the search, so ``OVERALL_STATUS: FAIL``
+    is no match and the dump uses one line of ``max_lines``, which gives the count.
 
     Returns:
         The kept lines and their origins, in log order.
@@ -395,8 +396,11 @@ def _searchable_lines(content: str, source: object) -> tuple[list[str], list[_Or
         origins = [_Origin(number) for number in range(1, len(lines) + 1)]
     else:
         lines, origins = _split_gh_prefix(content)
-    dumped = _env_dump_lines(lines)
-    kept = [i for i in range(len(lines)) if i not in dumped]
+    left_out: set[int] = set()
+    for start, end in _env_dumps(lines).items():
+        lines[start] += f" [{end - start - 1} lines left out]"
+        left_out.update(range(start + 1, end))
+    kept = [i for i in range(len(lines)) if i not in left_out]
     return [lines[i] for i in kept], [origins[i] for i in kept]
 
 
@@ -411,6 +415,18 @@ def _rank_matches(log_lines: list[str]) -> list[int]:
         matches,
         key=lambda i: (0 if _AUTHORITATIVE_PATTERN.search(log_lines[i]) else 1, -i),
     )
+
+
+def _step_window(match: int, origins: list[_Origin], context_lines: int) -> range:
+    """Return the lines around a match, up to the first line of another step."""
+    section = origins[match].section
+    start = end = match
+    while start > max(0, match - context_lines) and origins[start - 1].section == section:
+        start -= 1
+    last = min(len(origins) - 1, match + context_lines)
+    while end < last and origins[end + 1].section == section:
+        end += 1
+    return range(start, end + 1)
 
 
 def _claim_lines(
@@ -429,13 +445,7 @@ def _claim_lines(
             break
         if i in claimed:
             continue
-        start = max(0, i - context_lines)
-        end = min(len(origins) - 1, i + context_lines)
-        fresh = [
-            n
-            for n in range(start, end + 1)
-            if n not in claimed and origins[n].section == origins[i].section
-        ]
+        fresh = [n for n in _step_window(i, origins, context_lines) if n not in claimed]
         remaining = max_lines - len(claimed)
         claimed.update(fresh[:remaining])
     return claimed
