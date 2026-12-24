@@ -2861,22 +2861,18 @@ class TestOrphanEnforcesFailure:
         assert report.orphans == []
 
 
-# ---------------------------------------------------------------------------
-# Blocking findings close the report (issue #7857)
-# ---------------------------------------------------------------------------
-
+# Blocking findings close the report (issue #7857).
 _HOOK_TAIL_LINES = 10
 _ORPHAN_COUNT = 50
 _REPAIR_COMMAND = "update_memory_index_tokens.py"
 
 
 @pytest.fixture
-def no_base_references() -> object:
-    with patch(
+def no_base_references(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
         "scripts.validation.memory_index._load_base_reference_counts",
-        return_value=(Counter(), None),
-    ):
-        yield
+        lambda *_args: (Counter(), None),
+    )
 
 
 def _write_merge_duplicates(tmp_path: Path, duplicates: int) -> None:
