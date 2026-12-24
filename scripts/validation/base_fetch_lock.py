@@ -49,11 +49,11 @@ else:
     fcntl = _fcntl
 
 #: The longest a fetch waits for the lock, counted from its own start. One
-#: holder's fetch ends within the 15 s timeout of
-#: ``checks_common._refresh_remote_base`` plus the 5 s stop grace of
-#: ``subprocess_runner``. A wait this long means that a holder stopped, or that
-#: several slow fetches were ahead in the queue. In both cases the fetch then
-#: runs without the lock.
+#: holder's first attempt ends within the first limit of
+#: ``base_refresh.REFRESH_TIMEOUTS_SECONDS`` plus the 5 s stop grace of
+#: ``subprocess_runner``. A wait this long means that a holder stopped, that it
+#: retries after a timeout, or that several slow fetches were ahead in the
+#: queue. In each case the fetch then runs without the lock.
 WAIT_SECONDS = 30.0
 _POLL_SECONDS = 0.05
 
