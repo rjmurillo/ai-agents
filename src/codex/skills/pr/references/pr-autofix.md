@@ -795,7 +795,7 @@ here would re-assert the thing that earlier revision got wrong.
 
 | State | Criteria | Action |
 |-------|----------|--------|
-| BEHIND | `StaleBaseline == true` with an executable merge state, or with `BLOCKED` plus a CI failure or open thread (it outranks T1 to T5), or `MergeStateStatus == "BEHIND"`. GitHub reports the latter only while the ruleset requires up-to-date branches, which it does not today | Update branch against its base (a stack from the bottom PR up), then reclassify |
+| BEHIND | `StaleBaseline == true` with an executable merge state, or with `BLOCKED` plus a CI failure or open thread (it outranks T1 to T5), or `MergeStateStatus == "BEHIND"`. GitHub reports the latter only while the ruleset requires up-to-date branches, which it does not today | Update branch against its base (a stack from the bottom PR up) at most once per pass, then reclassify |
 | BLOCKED | `MergeStateStatus == "BLOCKED"` with no CI failure and no unresolved thread (branch protection, pending reviews) | Run `detect_stale_bot_review.py` ("Bot `CHANGES_REQUESTED` review" below), then wait for the external gate (review approval, etc.). `BLOCKED` with a failure or thread is T2, T3, T4, or T5 instead |
 | DIRTY | `MergeStateStatus == "DIRTY"` (merge conflict) | Resolve conflict via the merge-resolver agent, then reclassify |
 | SKIP | Draft, merged, or closed | No action |

@@ -49,7 +49,7 @@ _NO_HEAD = "the PR head SHA is unknown"
 
 
 class BaselineLookupError(RuntimeError):
-    """GitHub did not answer, so whether the merge is safe is unknown."""
+    """GitHub gave no usable answer, so whether the merge is safe is unknown."""
 
     def __init__(self, subject: str, detail: str) -> None:
         super().__init__(sanitize_failure_detail(f"{subject}: {detail}"))
