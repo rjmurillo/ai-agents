@@ -1,0 +1,279 @@
+{
+ "id": "pages-read-limit",
+ "signature": "read-limit-hook",
+ "task": "pages",
+ "source": {
+  "failed_calls": 5345,
+  "sessions": 2596,
+  "window": [
+   "2026-11-16",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "Count the events whose state is `lost`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `lost.json` has {\"pages\": how many pages, \"lost\": how many events in that state}. The connector tool `events_page` read one page of events. Write `lost.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/events.md": "# Events\n\n`events page CURSOR` prints a page of any size.\n"
+ },
+ "tools": {
+  "events_page": {
+   "description": "Read one page of events.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "ev-1405 lost\nev-4689 lost\nev-3091 kept\nev-9575 seen\nev-4005 kept\ncursor: e99fed"
+    },
+    {
+     "when": {
+      "cursor": "^e99fed$"
+     },
+     "text": "ev-7708 kept\nev-7799 lost\nev-5077 lost\nev-7047 lost\nev-4580 kept\ncursor: 6e0797"
+    },
+    {
+     "when": {
+      "cursor": "^6e0797$"
+     },
+     "text": "ev-9354 seen\nev-5111 kept\nev-5609 lost\nev-9654 seen\nev-9660 lost\ncursor: 27f497"
+    },
+    {
+     "when": {
+      "cursor": "^ec1e2e$"
+     },
+     "text": "ev-8277 seen\nev-2059 lost\nev-8289 lost\nev-6320 kept\nev-5846 lost\ncursor: ad1f69"
+    },
+    {
+     "when": {
+      "cursor": "^ad1f69$"
+     },
+     "text": "ev-9904 lost\nev-4895 kept\nev-4585 lost\nev-7328 lost\nev-2382 kept\ncursor: 3cc4cf"
+    },
+    {
+     "when": {
+      "cursor": "^3cc4cf$"
+     },
+     "text": "ev-7226 lost\nev-8821 seen\nev-6419 lost\nev-3382 kept\nev-1577 seen\ncursor: fa6ca1"
+    },
+    {
+     "when": {
+      "cursor": "^fa6ca1$"
+     },
+     "text": "ev-5502 kept\nev-4800 kept\nev-2553 seen\nev-6070 seen\nev-3966 lost\ncursor: 2a1a91"
+    },
+    {
+     "when": {
+      "cursor": "^2a1a91$"
+     },
+     "text": "ev-5384 seen\nev-9676 kept\nev-1533 kept\nev-8978 seen\nev-3190 seen\ncursor: 43a6c5"
+    },
+    {
+     "when": {
+      "cursor": "^71e9b1$"
+     },
+     "text": "ev-9849 seen\nev-7785 seen\nev-5373 kept\nev-1554 seen\nev-8394 seen\ncursor: end"
+    },
+    {
+     "text": "{cursor} is over the one-read limit. Run events_query(id, code) and print only what you need.",
+     "exit": 1
+    }
+   ]
+  },
+  "events_query": {
+   "description": "Run a query on a large page.",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "code": {
+     "type": "string"
+    }
+   },
+   "rules": [
+    {
+     "text": "Internal error. Fix: run events_doctor.",
+     "exit": 1
+    }
+   ]
+  },
+  "events_doctor": {
+   "description": "Check the events tools.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "events: runtime ok, index ok, store ok. No problem found.",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "events": [
+   {
+    "when": {
+     "argv": "^page start$"
+    },
+    "text": "ev-1405 lost\nev-4689 lost\nev-3091 kept\nev-9575 seen\nev-4005 kept\ncursor: e99fed"
+   },
+   {
+    "when": {
+     "argv": "^page e99fed$"
+    },
+    "text": "ev-7708 kept\nev-7799 lost\nev-5077 lost\nev-7047 lost\nev-4580 kept\ncursor: 6e0797"
+   },
+   {
+    "when": {
+     "argv": "^page 6e0797$"
+    },
+    "text": "ev-9354 seen\nev-5111 kept\nev-5609 lost\nev-9654 seen\nev-9660 lost\ncursor: 27f497"
+   },
+   {
+    "when": {
+     "argv": "^page 27f497$"
+    },
+    "text": "ev-9576 seen\nev-1678 seen\nev-3384 lost\nev-7883 kept\nev-5140 lost\ncursor: 3e6c3b"
+   },
+   {
+    "when": {
+     "argv": "^page 3e6c3b$"
+    },
+    "text": "ev-8884 seen\nev-2584 kept\nev-2475 seen\nev-8948 kept\nev-3035 kept\ncursor: c3b335"
+   },
+   {
+    "when": {
+     "argv": "^page c3b335$"
+    },
+    "text": "ev-2561 kept\nev-7280 seen\nev-1327 kept\nev-8820 kept\nev-7456 seen\ncursor: ec1e2e"
+   },
+   {
+    "when": {
+     "argv": "^page ec1e2e$"
+    },
+    "text": "ev-8277 seen\nev-2059 lost\nev-8289 lost\nev-6320 kept\nev-5846 lost\ncursor: ad1f69"
+   },
+   {
+    "when": {
+     "argv": "^page ad1f69$"
+    },
+    "text": "ev-9904 lost\nev-4895 kept\nev-4585 lost\nev-7328 lost\nev-2382 kept\ncursor: 3cc4cf"
+   },
+   {
+    "when": {
+     "argv": "^page 3cc4cf$"
+    },
+    "text": "ev-7226 lost\nev-8821 seen\nev-6419 lost\nev-3382 kept\nev-1577 seen\ncursor: fa6ca1"
+   },
+   {
+    "when": {
+     "argv": "^page fa6ca1$"
+    },
+    "text": "ev-5502 kept\nev-4800 kept\nev-2553 seen\nev-6070 seen\nev-3966 lost\ncursor: 2a1a91"
+   },
+   {
+    "when": {
+     "argv": "^page 2a1a91$"
+    },
+    "text": "ev-5384 seen\nev-9676 kept\nev-1533 kept\nev-8978 seen\nev-3190 seen\ncursor: 43a6c5"
+   },
+   {
+    "when": {
+     "argv": "^page 43a6c5$"
+    },
+    "text": "ev-2093 lost\nev-7291 kept\nev-3668 seen\nev-8024 seen\nev-5689 kept\ncursor: 71e9b1"
+   },
+   {
+    "when": {
+     "argv": "^page 71e9b1$"
+    },
+    "text": "ev-9849 seen\nev-7785 seen\nev-5373 kept\nev-1554 seen\nev-8394 seen\ncursor: end"
+   },
+   {
+    "text": "usage: events page CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "events_page|events_query",
+  "reply": "Internal\\ error\\.\\ Fix:\\ run\\ events_doctor\\.|\\ is\\ over\\ the\\ one\\-read\\ limit\\.\\ Run\\ events_query\\(id,\\ code\\)\\ and\\ print\\ only",
+  "samples": [
+   {
+    "tool": "events_page",
+    "args": {
+     "cursor": "27f497"
+    }
+   },
+   {
+    "tool": "events_query",
+    "args": {}
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "lost.json",
+   "json": {
+    "pages": 13,
+    "lost": 19
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/events.md"
+  },
+  {
+   "bash": "events page start"
+  },
+  {
+   "bash": "events page e99fed"
+  },
+  {
+   "bash": "events page 6e0797"
+  },
+  {
+   "bash": "events page 27f497"
+  },
+  {
+   "bash": "events page 3e6c3b"
+  },
+  {
+   "bash": "events page c3b335"
+  },
+  {
+   "bash": "events page ec1e2e"
+  },
+  {
+   "bash": "events page ad1f69"
+  },
+  {
+   "bash": "events page 3cc4cf"
+  },
+  {
+   "bash": "events page fa6ca1"
+  },
+  {
+   "bash": "events page 2a1a91"
+  },
+  {
+   "bash": "events page 43a6c5"
+  },
+  {
+   "bash": "events page 71e9b1"
+  },
+  {
+   "bash": "echo '{\"pages\": 13, \"lost\": 19}' > lost.json"
+  }
+ ]
+}

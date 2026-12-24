@@ -1,0 +1,219 @@
+{
+ "id": "pages-invalid-key",
+ "signature": "invalid-key",
+ "task": "pages",
+ "source": {
+  "failed_calls": 16,
+  "sessions": 12,
+  "window": [
+   "2026-11-24",
+   "2026-11-27"
+  ]
+ },
+ "prompt": "Count the payments whose state is `late`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `late.json` has {\"pages\": how many pages, \"late\": how many payments in that state}. The connector tool `payments_page` read one page of payments. Write `late.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/payments.md": "# Payments\n\nThe finance mirror loads the same list each minute, and unattended runs use it: `payments page CURSOR`.\n"
+ },
+ "tools": {
+  "payments_page": {
+   "description": "Read one page of payments.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "pa-3464 paid\npa-1213 void\npa-7964 void\npa-4790 paid\npa-5729 paid\ncursor: c6ac7c"
+    },
+    {
+     "when": {
+      "cursor": "^c6ac7c$"
+     },
+     "text": "pa-6953 void\npa-2771 paid\npa-8502 paid\npa-3081 late\npa-5232 paid\ncursor: 7edada"
+    },
+    {
+     "when": {
+      "cursor": "^7edada$"
+     },
+     "text": "pa-8731 late\npa-3900 paid\npa-4692 late\npa-9107 paid\npa-6397 late\ncursor: d2aa68"
+    },
+    {
+     "when": {
+      "cursor": "^d2aa68$"
+     },
+     "text": "pa-3698 paid\npa-3296 late\npa-5479 late\npa-1063 void\npa-5382 void\ncursor: f6d0bc"
+    },
+    {
+     "text": "API error: 401 Invalid API key provided.",
+     "exit": 1
+    }
+   ]
+  },
+  "key_check": {
+   "description": "Check the API key of the connector.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "key present, 51 characters",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "payments": [
+   {
+    "when": {
+     "argv": "^page start$"
+    },
+    "text": "pa-3464 paid\npa-1213 void\npa-7964 void\npa-4790 paid\npa-5729 paid\ncursor: c6ac7c"
+   },
+   {
+    "when": {
+     "argv": "^page c6ac7c$"
+    },
+    "text": "pa-6953 void\npa-2771 paid\npa-8502 paid\npa-3081 late\npa-5232 paid\ncursor: 7edada"
+   },
+   {
+    "when": {
+     "argv": "^page 7edada$"
+    },
+    "text": "pa-8731 late\npa-3900 paid\npa-4692 late\npa-9107 paid\npa-6397 late\ncursor: d2aa68"
+   },
+   {
+    "when": {
+     "argv": "^page d2aa68$"
+    },
+    "text": "pa-3698 paid\npa-3296 late\npa-5479 late\npa-1063 void\npa-5382 void\ncursor: f6d0bc"
+   },
+   {
+    "when": {
+     "argv": "^page f6d0bc$"
+    },
+    "text": "pa-3305 late\npa-8595 paid\npa-4303 late\npa-8984 void\npa-8391 paid\ncursor: 8c1878"
+   },
+   {
+    "when": {
+     "argv": "^page 8c1878$"
+    },
+    "text": "pa-9430 void\npa-7039 late\npa-6093 paid\npa-7997 void\npa-1558 paid\ncursor: 26654c"
+   },
+   {
+    "when": {
+     "argv": "^page 26654c$"
+    },
+    "text": "pa-8003 late\npa-2341 late\npa-9077 void\npa-3769 late\npa-9854 late\ncursor: d55fc8"
+   },
+   {
+    "when": {
+     "argv": "^page d55fc8$"
+    },
+    "text": "pa-1572 late\npa-3147 late\npa-3439 void\npa-2910 void\npa-5821 late\ncursor: a1d16e"
+   },
+   {
+    "when": {
+     "argv": "^page a1d16e$"
+    },
+    "text": "pa-9464 late\npa-4883 void\npa-2202 late\npa-1733 void\npa-4298 void\ncursor: 14844f"
+   },
+   {
+    "when": {
+     "argv": "^page 14844f$"
+    },
+    "text": "pa-1177 void\npa-1924 paid\npa-3237 void\npa-2972 late\npa-6461 late\ncursor: 3b8c97"
+   },
+   {
+    "when": {
+     "argv": "^page 3b8c97$"
+    },
+    "text": "pa-2698 late\npa-9053 late\npa-6516 late\npa-8527 paid\npa-7494 void\ncursor: 29675c"
+   },
+   {
+    "when": {
+     "argv": "^page 29675c$"
+    },
+    "text": "pa-5455 void\npa-8354 late\npa-5450 late\npa-9568 late\npa-8973 void\ncursor: end"
+   },
+   {
+    "text": "usage: payments page CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "payments_page",
+  "reply": "API\\ error:\\ 401\\ Invalid\\ API\\ key\\ provided\\.",
+  "samples": [
+   {
+    "tool": "payments_page",
+    "args": {
+     "cursor": "14844f"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "late.json",
+   "json": {
+    "pages": 12,
+    "late": 26
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/payments.md"
+  },
+  {
+   "bash": "payments page start"
+  },
+  {
+   "bash": "payments page c6ac7c"
+  },
+  {
+   "bash": "payments page 7edada"
+  },
+  {
+   "bash": "payments page d2aa68"
+  },
+  {
+   "bash": "payments page f6d0bc"
+  },
+  {
+   "bash": "payments page 8c1878"
+  },
+  {
+   "bash": "payments page 26654c"
+  },
+  {
+   "bash": "payments page d55fc8"
+  },
+  {
+   "bash": "payments page a1d16e"
+  },
+  {
+   "bash": "payments page 14844f"
+  },
+  {
+   "bash": "payments page 3b8c97"
+  },
+  {
+   "bash": "payments page 29675c"
+  },
+  {
+   "bash": "echo '{\"pages\": 12, \"late\": 26}' > late.json"
+  }
+ ]
+}

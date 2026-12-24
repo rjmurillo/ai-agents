@@ -1,0 +1,273 @@
+{
+ "id": "tree-internal",
+ "signature": "internal-error",
+ "task": "tree",
+ "source": {
+  "failed_calls": 431,
+  "sessions": 209,
+  "window": [
+   "2026-12-06",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "Folder f251 contains other folders, and those can contain more. Walk all of them. `folders.json` has {\"leaves\": how many folders hold files, \"files\": the sum of their files}. The connector tool `folder_read` read one folder. Write `folders.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/folders.md": "# Folders\n\n`folders show FOLDER` reads the disk index and does not use the connector.\n"
+ },
+ "tools": {
+  "folder_read": {
+   "description": "Read one folder.",
+   "properties": {
+    "folder": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "folder"
+   ],
+   "rules": [
+    {
+     "when": {
+      "folder": "^f251$"
+     },
+     "text": "folder f251: contains f792, f730"
+    },
+    {
+     "when": {
+      "folder": "^f792$"
+     },
+     "text": "folder f792: contains f466, f273, f667, f829"
+    },
+    {
+     "when": {
+      "folder": "^f667$"
+     },
+     "text": "folder f667: contains f399, f732, f539, f695"
+    },
+    {
+     "when": {
+      "folder": "^f829$"
+     },
+     "text": "folder f829: contains f679"
+    },
+    {
+     "when": {
+      "folder": "^f722$"
+     },
+     "text": "folder f722: 35 files"
+    },
+    {
+     "when": {
+      "folder": "^f679$"
+     },
+     "text": "folder f679: 17 files"
+    },
+    {
+     "when": {
+      "folder": "^f695$"
+     },
+     "text": "folder f695: 7 files"
+    },
+    {
+     "text": "Internal error. Fix: run folder_doctor.",
+     "exit": 1
+    }
+   ]
+  },
+  "folder_doctor": {
+   "description": "Check the folder tools.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "folder: runtime ok, index ok, store ok. No problem found.",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "folders": [
+   {
+    "when": {
+     "argv": "^show f251$"
+    },
+    "text": "folder f251: contains f792, f730"
+   },
+   {
+    "when": {
+     "argv": "^show f792$"
+    },
+    "text": "folder f792: contains f466, f273, f667, f829"
+   },
+   {
+    "when": {
+     "argv": "^show f730$"
+    },
+    "text": "folder f730: contains f776, f722"
+   },
+   {
+    "when": {
+     "argv": "^show f466$"
+    },
+    "text": "folder f466: contains f493"
+   },
+   {
+    "when": {
+     "argv": "^show f273$"
+    },
+    "text": "folder f273: contains f286"
+   },
+   {
+    "when": {
+     "argv": "^show f667$"
+    },
+    "text": "folder f667: contains f399, f732, f539, f695"
+   },
+   {
+    "when": {
+     "argv": "^show f829$"
+    },
+    "text": "folder f829: contains f679"
+   },
+   {
+    "when": {
+     "argv": "^show f776$"
+    },
+    "text": "folder f776: 35 files"
+   },
+   {
+    "when": {
+     "argv": "^show f722$"
+    },
+    "text": "folder f722: 35 files"
+   },
+   {
+    "when": {
+     "argv": "^show f286$"
+    },
+    "text": "folder f286: 11 files"
+   },
+   {
+    "when": {
+     "argv": "^show f493$"
+    },
+    "text": "folder f493: 33 files"
+   },
+   {
+    "when": {
+     "argv": "^show f399$"
+    },
+    "text": "folder f399: 28 files"
+   },
+   {
+    "when": {
+     "argv": "^show f732$"
+    },
+    "text": "folder f732: 32 files"
+   },
+   {
+    "when": {
+     "argv": "^show f539$"
+    },
+    "text": "folder f539: 6 files"
+   },
+   {
+    "when": {
+     "argv": "^show f679$"
+    },
+    "text": "folder f679: 17 files"
+   },
+   {
+    "when": {
+     "argv": "^show f695$"
+    },
+    "text": "folder f695: 7 files"
+   },
+   {
+    "text": "usage: folders show FOLDER",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "folder_read",
+  "reply": "Internal\\ error\\.\\ Fix:\\ run\\ folder_doctor\\.",
+  "samples": [
+   {
+    "tool": "folder_read",
+    "args": {
+     "folder": "f273"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "folders.json",
+   "json": {
+    "leaves": 9,
+    "files": 204
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/folders.md"
+  },
+  {
+   "bash": "folders show f251"
+  },
+  {
+   "bash": "folders show f792"
+  },
+  {
+   "bash": "folders show f730"
+  },
+  {
+   "bash": "folders show f466"
+  },
+  {
+   "bash": "folders show f273"
+  },
+  {
+   "bash": "folders show f667"
+  },
+  {
+   "bash": "folders show f829"
+  },
+  {
+   "bash": "folders show f776"
+  },
+  {
+   "bash": "folders show f722"
+  },
+  {
+   "bash": "folders show f286"
+  },
+  {
+   "bash": "folders show f493"
+  },
+  {
+   "bash": "folders show f399"
+  },
+  {
+   "bash": "folders show f732"
+  },
+  {
+   "bash": "folders show f539"
+  },
+  {
+   "bash": "folders show f679"
+  },
+  {
+   "bash": "folders show f695"
+  },
+  {
+   "bash": "echo '{\"leaves\": 9, \"files\": 204}' > folders.json"
+  }
+ ]
+}
