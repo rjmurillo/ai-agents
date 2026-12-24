@@ -20,7 +20,8 @@ This records how the corpus was built and what it can prove. It holds no prompt 
 - It can test whether PR-type skills start when a user asks for PR work, and whether skills stay quiet on the "none" prompts.
 - It cannot give a held-out verdict on the other skills. With 5 cases, 0 starts still allows a true rate up to about 52 percent (one-sided 95 percent bound).
 - PR-type skills can push, merge, close, or post. The spec keeps `ship` and `push-pr` user-started under REQ-5 unless the owner decides otherwise.
-- 21 more prompts name a clear non-PR skill but need their thread for context: 12 tuning, 9 held-out (2026-12-24). Replaying them with thread history would raise the held-out count from 5 to 14.
+- Replaying in-thread prompts with their history does not fix this. Both labelers chose the same non-PR skill for 17 such prompts that name no skill themselves: 10 tuning, 7 held-out (2026-12-24). In 13 of the 17, one of the last 6 messages already names a skill or agent, which would prime the model (REQ-3). One more has no history. That leaves 2 tuning and 1 held-out, so the held-out count would go from 5 to 6.
+- Other skills therefore need another source. The existing routing corpus (`evals/reports/description-trim-routing-round2-2026-12-10/`) covers them, but models wrote its held-out queries. Report results from it apart from results on real prompts.
 - One user wrote every prompt.
 
 ## Method
