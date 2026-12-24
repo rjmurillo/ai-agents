@@ -34,9 +34,9 @@ binds to constants. It can join them with an f-string, `+`, `%`, or `.format()`.
 Any other shape keeps the finding blocking: a parameter, another call, an
 attribute, a rebound or shadowed name, a star import, or a file that does not
 parse. A file that uses a listed dynamic binder, such as `locals`, `exec`, or
-`setattr`, also keeps it blocking. The proof and the list are in
-`scripts/validation/semgrep_constant_sql.py`. The gate prints a `NOTE` with the
-path, line, and rule for each finding it clears.
+`setattr`, clears literals only. The proof and the list are in
+`scripts/validation/semgrep_constant_sql.py`. When it lets a push
+through, the gate prints a `NOTE` with the path and line of each cleared finding.
 
 Issue #7876, opened by the repository owner, asks for this exception in the hook
 policy.
@@ -50,7 +50,7 @@ added after the first candidate, so the set is not held out.
 |---|---:|
 | Base `ae0544be06` (2026-12-23) | 16/24 |
 | Rule excluded for files without a SQLAlchemy import | 11/24 |
-| This amendment, `f3b03ad23e` (2026-12-23) | 24/24 |
+| This amendment, `f03ef73de9` (2026-12-23) | 24/24 |
 
 Alternatives rejected:
 

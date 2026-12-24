@@ -19,12 +19,13 @@
 | The raw-query rule reports at `ERROR` and does not check for SQLAlchemy or runtime input. | Behavior | Read the rule from `https://semgrep.dev/c/r/python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query`. Its patterns name only `$CONNECTION.execute` and SQL built with `+`, `%`, `.format`, or an f-string. | VERIFIED |
 | `formatted-sql-query` reports at `WARNING`. | Behavior | Scanned eight fixtures with Semgrep 1.189.0 and `--config auto`. Every hit from that rule carried `WARNING`. | VERIFIED |
 | Excluding the rule by import unblocks 13 injection and unproved cases. | Behavior | Paired eval, 11/24. Each miss named an unsafe case that exited 0. | VERIFIED |
-| The base scores 16/24 and the candidate 24/24. | Behavior | Paired eval on `ae0544be0624a477d0f5f0d5f130239ee91554cb` and `f3b03ad23ee8287557a6e9bf534f176a48e4aaa4` (2026-12-23). The cases are listed below. | VERIFIED |
-| Every listed dynamic binder, a lone carriage return, an encoding other than UTF-8, and an unparseable file keep the finding blocking. | Contract | `tests/validation/test_semgrep_constant_sql.py`, 80 tests at `f3b03ad23e` (2026-12-23), 100% line and branch coverage of the proof module. | VERIFIED |
+| The base scores 16/24 and the candidate 24/24. | Behavior | Paired eval on `ae0544be0624a477d0f5f0d5f130239ee91554cb` and `f03ef73de964dd2fdf71408a8b64e28eec5c6431` (2026-12-23). The cases are listed below. | VERIFIED |
+| Every listed dynamic binder keeps a named constant unproved. A lone carriage return, an encoding other than UTF-8, and an unparseable file each keep the finding blocking. | Contract | `tests/validation/test_semgrep_constant_sql.py`, 82 tests at `f03ef73de9` (2026-12-23), 100% line and branch coverage of the proof module. | VERIFIED |
 | Both pushes in issue #7876 have the stated shapes. | History | Read `bbd2d4b90b^` (2026-11-27 issue report) for push 1 and `06a551c786^` for push 2. Push 1 uses module constants. Push 2 uses the `columns` parameter. | VERIFIED |
 
 Eval cases. `pr7870_push1` and `pr7870_push2_parameter` are the two files that
-issue #7876 reports. The other cases are short files, and
+issue #7876 reports. The other cases are short files. The
+eval script is not in the repository, and
 `tests/validation/test_semgrep_constant_sql.py` holds the same shapes.
 
 - Must pass: `const_fstring`, `const_concat`, `const_percent`, `const_format`,

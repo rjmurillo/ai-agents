@@ -42,7 +42,8 @@ The panel reviewed the draft amendment and commit `17241d27ce` (2026-12-23).
 A separate code review of `f42bc9019b` (2026-12-23) led to `f3b03ad23e`
 (2026-12-23). The gate prints a `NOTE` for each cleared finding, refuses source
 encodings other than UTF-8, and tests every listed binder. Closure cells moved to
-Limits. None of these widens the exception.
+Limits. None of these widens the exception. A second review led to `f03ef73de9` (2026-12-23), which
+prints notes only for a push that passes.
 
 ### Deferred
 
