@@ -23,7 +23,8 @@ EXIT CODES (ADR-035):
   1 - the comment list, a post or an update timed out, or a post or an update gave an
       unreadable answer; the traceback names it
   2 - configuration: a bad argument, or a bad or missing report
-  3 - external: the GitHub API refused a call, or the head could not be read
+  3 - external: the GitHub API refused a call, or the head or the comment list could
+      not be read
   4 - auth: the token cannot update the comment (a refused first post exits 3)
 """
 
@@ -34,7 +35,10 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.github_core.api import (
     create_issue_comment,
