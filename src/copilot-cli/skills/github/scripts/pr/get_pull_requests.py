@@ -118,7 +118,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _list_command(args: argparse.Namespace) -> list[str]:
-    """Return the gh argv for a filtered list."""
+    """Build the gh command for a filtered list.
+
+    Returns:
+        The gh argv.
+    """
     resolved = resolve_repo_params(args.owner, args.repo)
     list_args = [
         "gh",

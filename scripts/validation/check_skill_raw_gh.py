@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Fail when a shipped SKILL.md tells an agent to run raw ``gh``.
 
 Issue #7865. ``AGENTS.md`` bans raw ``gh`` when a github skill script exists,
@@ -36,8 +35,8 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 EXIT_OK = 0
 EXIT_FINDING = 1
@@ -53,8 +52,7 @@ _FENCE_RE = re.compile(
 )
 
 
-@dataclass(frozen=True)
-class Allowed:
+class Allowed(NamedTuple):
     """One permitted command: the skill, the exact text around it, and why."""
 
     skill: str
@@ -62,8 +60,7 @@ class Allowed:
     reason: str
 
 
-@dataclass(frozen=True)
-class Finding:
+class Finding(NamedTuple):
     """One raw gh instruction in a shipped skill."""
 
     skill: str
@@ -92,9 +89,22 @@ def _closes(marker: re.Match[str], fence: str) -> bool:
     return same_character and len(marker["fence"]) >= len(fence) and bare
 
 
-def raw_gh_commands(text: str) -> list[tuple[int, str, int, str]]:
-    """Return (line number, command, column, line) for each raw gh command in code."""
-    found: list[tuple[int, str, int, str]] = []
+class Command(NamedTuple):
+    """One raw gh command in code, and where it starts."""
+
+    number: int
+    text: str
+    column: int
+    line: str
+
+
+def raw_gh_commands(text: str) -> list[Command]:
+    """Find each raw gh command in a code span or a fenced block.
+
+    Returns:
+        The commands in reading order.
+    """
+    found: list[Command] = []
     fence = ""
     for number, line in enumerate(text.splitlines(), 1):
         marker = _FENCE_RE.match(line)
@@ -111,7 +121,7 @@ def raw_gh_commands(text: str) -> list[tuple[int, str, int, str]]:
         if not fence:
             spans = [(m.start("code"), m["code"]) for m in _CODE_SPAN_RE.finditer(line)]
         found.extend(
-            (number, match.group(0).strip(), start + match.start(), line)
+            Command(number, match.group(0).strip(), start + match.start(), line)
             for start, code in spans
             for match in _RAW_GH_RE.finditer(code)
         )
@@ -119,31 +129,40 @@ def raw_gh_commands(text: str) -> list[tuple[int, str, int, str]]:
 
 
 def _excuses(entry: Allowed, line: str, column: int) -> bool:
-    """Return whether the entry's text appears in the line and covers the column."""
-    start = line.find(entry.text)
-    while start != -1:
-        if start <= column < start + len(entry.text):
-            return True
-        start = line.find(entry.text, start + 1)
-    return False
+    """Check that the entry's text appears in the line and covers the column.
+
+    Returns:
+        True when the entry excuses the command at that column.
+    """
+    spans = re.finditer(re.escape(entry.text), line)
+    return any(span.start() <= column < span.end() for span in spans)
 
 
 def collect_findings(
     skills_root: Path, allowed: tuple[Allowed, ...] = ALLOWED
 ) -> tuple[int, list[Finding], list[Allowed]]:
-    """Return the examined file count, the findings, and stale allowlist entries."""
+    """Scan every shipped SKILL.md.
+
+    Returns:
+        The examined file count, the findings, and the stale allowlist entries.
+    """
     findings: list[Finding] = []
     used: set[Allowed] = set()
     skills: set[str] = set()
     for path in sorted(skills_root.glob("*/SKILL.md")):
         skill = path.parent.name
         skills.add(skill)
-        for number, command, column, line in raw_gh_commands(path.read_text(encoding="utf-8")):
+        for command in raw_gh_commands(path.read_text(encoding="utf-8")):
             excuse = next(
-                (a for a in allowed if a.skill == skill and _excuses(a, line, column)), None
+                (
+                    a
+                    for a in allowed
+                    if a.skill == skill and _excuses(a, command.line, command.column)
+                ),
+                None,
             )
             if excuse is None:
-                findings.append(Finding(skill, number, command))
+                findings.append(Finding(skill, command.number, command.text))
             else:
                 used.add(excuse)
     # A partial tree (a test fixture, a trimmed checkout) proves nothing about
@@ -153,7 +172,11 @@ def collect_findings(
 
 
 def format_report(count: int, findings: list[Finding], stale: list[Allowed]) -> str:
-    """Render the examined count, each finding, and each stale entry."""
+    """Render the examined count, each finding, and each stale entry.
+
+    Returns:
+        The report text, one line per finding or stale entry.
+    """
     header = f"{len(findings)} raw gh instruction(s) in {count} shipped SKILL.md file(s)."
     if not findings and not stale:
         return f"[PASS] {header}"
@@ -175,7 +198,11 @@ def format_report(count: int, findings: list[Finding], stale: list[Allowed]) -> 
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point. Returns an ADR-035 exit code."""
+    """Run the gate from the command line.
+
+    Returns:
+        An ADR-035 exit code.
+    """
     parser = argparse.ArgumentParser(
         description="Fail when a shipped SKILL.md tells an agent to run raw gh."
     )
@@ -206,7 +233,11 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def validate_skill_raw_gh(repo_root: Path) -> bool:
-    """Pre-PR entry point. A finding, a stale entry, or a config error is False."""
+    """Run the gate for the pre-PR sequence.
+
+    Returns:
+        False on a finding, a stale entry, or a config error.
+    """
     return main(["--repo-root", str(repo_root)]) == EXIT_OK
 
 
