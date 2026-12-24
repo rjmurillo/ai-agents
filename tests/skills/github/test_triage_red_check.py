@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import re
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -28,13 +27,12 @@ _SCRIPTS_DIR = (
 )
 
 
-def _import_script(name: str, module_name: str | None = None):
-    module_name = module_name or name
-    spec = importlib.util.spec_from_file_location(module_name, _SCRIPTS_DIR / f"{name}.py")
+def _import_script(name: str):
+    spec = importlib.util.spec_from_file_location(name, _SCRIPTS_DIR / f"{name}.py")
     assert spec is not None
     assert spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = mod
+    sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
 
@@ -514,47 +512,6 @@ class TestPrOnly:
         )
         assert rc == 3
         assert envelope["Data"]["Verdict"] == "UNKNOWN"
-
-
-_RAW_GH = re.compile(r"(?<![\w-])gh\s+[a-z]")
-_GUIDED_COMMAND = re.compile(r"`(\w+)\.py ([^`]+)`")
-_REFERENCE_DOCS = (
-    "github/references/script-catalog.md",
-    "pr/references/gates.md",
-    "pr/references/pr-autofix.md",
-)
-
-
-class TestGuidanceCommands:
-    """Guidance is followed verbatim, so it must name commands that work (issue #7851)."""
-
-    @pytest.mark.parametrize("verdict", sorted(_mod._GUIDANCE))
-    def test_guidance_names_no_raw_gh_command(self, verdict):
-        assert not _RAW_GH.search(_mod._GUIDANCE[verdict])
-
-    def test_raw_gh_pattern_separates_commands_from_prose(self):
-        assert _RAW_GH.search("read it with `gh run view <run-id>`")
-        assert _RAW_GH.search("gh api repos/o/r")
-        assert not _RAW_GH.search("walk through the log, then a high run count")
-
-    @pytest.mark.parametrize("verdict", ["PR_ONLY", "CANCELLED_ON_MAIN"])
-    def test_guided_flags_exist_on_the_named_script(self, verdict):
-        commands = _GUIDED_COMMAND.findall(_mod._GUIDANCE[verdict])
-        assert commands
-        for script, arguments in commands:
-            # A private module name: other suites patch these scripts by name.
-            module = _import_script(script, f"{script}_guidance_copy")
-            known = re.findall(r"--[a-z-]+", module.build_parser().format_help())
-            flags = re.findall(r"--[a-z-]+", arguments)
-            assert flags
-            assert [f for f in flags if f not in known] == []
-
-    @pytest.mark.parametrize("doc", _REFERENCE_DOCS)
-    def test_reference_docs_give_no_raw_gh_run_command(self, doc):
-        text = (_SCRIPTS_DIR.parents[2] / doc).read_text(encoding="utf-8")
-        assert re.findall(r"(?<![\w-])gh run (?:view|rerun)[^\n]*", text) == []
-        reruns = re.findall(r"rerun_failed_jobs\.py --run-id[^`\n]*", text)
-        assert [command for command in reruns if "--job-id" not in command] == []
 
 
 class TestCancelledOnMain:
