@@ -42,7 +42,12 @@ class WatchError(Exception):
     def __init__(self, message: str, exit_code: int) -> None:
         """Keep the message and the process exit code that `main` returns."""
         super().__init__(message)
-        self.exit_code = exit_code
+        self._exit_code = exit_code
+
+    @property
+    def exit_code(self) -> int:
+        """The process exit code that `main` returns."""
+        return self._exit_code
 
 
 class CorpusError(Exception):
@@ -51,7 +56,12 @@ class CorpusError(Exception):
     def __init__(self, reason: str) -> None:
         """Keep the one-line reason for the report."""
         super().__init__(reason)
-        self.reason = reason
+        self._reason = reason
+
+    @property
+    def reason(self) -> str:
+        """The one-line reason for the report row."""
+        return self._reason
 
 
 class Provider(NamedTuple):

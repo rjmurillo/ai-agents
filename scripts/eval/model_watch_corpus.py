@@ -40,6 +40,9 @@ RACED_REASON = "another run filed this model"
 TIME_REASON = "not enough job time left for a live run"
 #: The workflow's `timeout-minutes` in seconds. A test keeps it equal to the workflow.
 JOB_BUDGET_S = 360 * 60
+#: Job time kept free of live work: runner start, checkout, setup-python, the final
+#: `gh issue edit`, and the artifact upload all sit outside the run clock.
+JOB_RESERVE_S = 15 * 60
 DEFAULT_TRANSPORT = "anthropic"
 #: The names that select the built-in urllib Anthropic transport. A test keeps this equal to
 #: DEFAULT_ANTHROPIC_NAMES in scripts/eval/_providers.py.
@@ -55,8 +58,9 @@ class CheckOptions(NamedTuple):
     `prepared` maps a corpus id to the reason its fetch failed, or "" when it
     succeeded, so each corpus is fetched once across all new models.
     `live_gate(model)` is asked right before a model's live runs. It returns
-    None to go ahead, or the reason to defer the model (another run filed it
-    since the pass began).
+    None to go ahead, or the reason to defer the model: `RACED_REASON` when
+    another run filed it since the pass began, `TIME_REASON` when the job
+    clock leaves too little time for a live run.
     `transport` is the run's canonical transport name.
     """
 

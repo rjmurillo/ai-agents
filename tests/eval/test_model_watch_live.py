@@ -116,6 +116,28 @@ def test_job_budget_constant_matches_the_workflow_timeout() -> None:
     if found is None:
         pytest.fail("no timeout-minutes in the workflow")
     expect_equal(mwc.JOB_BUDGET_S, int(found.group(1)) * 60)
+    expect_equal(mwc.JOB_RESERVE_S, 15 * 60)
+    expect(
+        mwc.live_budget_s(SHIPPED) + mwc.JOB_RESERVE_S < mwc.JOB_BUDGET_S,
+        "one live model plus the reserve fits the job timeout",
+    )
+
+
+def plan_budget_s() -> int:
+    fetches = sum(1 for corpus in SHIPPED if corpus.prepare_fetch)
+    planned = mw.MAX_PLANNED_MODELS_PER_RUN * len(SHIPPED) * mwc.DRY_RUN_TIMEOUT_S
+    return planned + fetches * mwc.FETCH_TIMEOUT_S
+
+
+@pytest.mark.parametrize("path", [README, WORKFLOW], ids=["readme", "workflow"])
+def test_prose_states_the_planning_sum_and_the_reserve(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    planning = re.search(r"[Pp]lanning[\s#]+takes[\s#]+at[\s#]+most[\s#]+(\d+)[\s#]+min", text)
+    reserve = re.search(r"reserve[\s#]+of[\s#]+(\d+)[\s#]+min", text)
+    if planning is None or reserve is None:
+        pytest.fail(f"{path.name} does not state the planning sum and the reserve")
+    expect_equal(int(planning.group(1)), plan_budget_s() // 60)
+    expect_equal(int(reserve.group(1)), mwc.JOB_RESERVE_S // 60)
 
 
 def test_runtime_live_budget_matches_the_prose_budget() -> None:

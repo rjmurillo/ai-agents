@@ -62,6 +62,7 @@ class ModelEntry(TypedDict):
     issue: str
     corpora: list[CorpusRow]
     issue_error: NotRequired[str]
+    claim_url: NotRequired[str]
 
 
 class ProviderCount(TypedDict):
@@ -90,13 +91,15 @@ def _fmt(value: float | None) -> str:
 def md_code(text: str) -> str:
     """Put child-derived text in one Markdown code span.
 
-    Backticks become apostrophes and pipes are escaped, so the text cannot
-    close the span, break the table cell, or mention anyone.
+    Whitespace collapses to one line and the text keeps its last `TAIL_CHARS`
+    characters. Backticks become apostrophes and pipes are escaped, so the
+    text cannot close the span, break the table cell, or mention anyone.
 
     Returns:
         The code span, or "" for empty text.
     """
-    return f"`{text.replace('`', chr(39)).replace('|', chr(92) + '|')}`" if text else ""
+    one_line = tail_text(text)
+    return f"`{one_line.replace('`', chr(39)).replace('|', chr(92) + '|')}`" if one_line else ""
 
 
 def _transport_note(row: CorpusRow) -> list[str]:

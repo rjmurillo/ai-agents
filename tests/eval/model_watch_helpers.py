@@ -179,6 +179,15 @@ class StubRun:
         return mwr.RunResult(canned.live_rc, "", canned.live_err)
 
 
+def is_live(call: list[str]) -> bool:
+    """Say whether a recorded argv is a live corpus run.
+
+    Returns:
+        True when the argv writes a result with `--output`.
+    """
+    return "--output" in call
+
+
 def no_fetch(url: str) -> bytes:
     """Fail the test: no test may reach the network.
 
@@ -245,3 +254,54 @@ def rows_of(tmp_path: Path, index: int = 0) -> list[CorpusRow]:
         The rows, one per enrolled corpus.
     """
     return read_report(tmp_path)["new_models"][index]["corpora"]
+
+
+class RecordingRun(StubRun):
+    """Keep what each issue body file held at the moment of the gh call, and fail on request."""
+
+    def __init__(
+        self,
+        canned: Canned = DEFAULT_ANSWERS,
+        *,
+        fail: str = "",
+        environ: dict[str, str] | None = None,
+    ) -> None:
+        """Bind the canned answers and the gh subcommand (`create` or `edit`) to fail."""
+        super().__init__(canned, environ)
+        self.fail = fail
+        self.bodies: list[tuple[str, str]] = []
+
+    def __call__(self, argv: Sequence[str], timeout_s: int) -> RunResult:
+        """Answer like StubRun, recording bodies and failing the chosen subcommand.
+
+        Returns:
+            The StubRun result, or a failed result for the chosen subcommand.
+        """
+        command = list(argv)
+        if command[:2] == ["gh", "issue"] and command[2] in {"create", "edit"}:
+            body = Path(command[command.index("--body-file") + 1]).read_text(encoding="utf-8")
+            self.bodies.append((command[2], body))
+            if command[2] == self.fail:
+                self._log.append((command, timeout_s))
+                return mwr.RunResult(1, "", "HTTP 500")
+        return super().__call__(argv, timeout_s)
+
+
+class LiveBoom(RecordingRun):
+    """The live run raises something that is not a WatchError."""
+
+    message = "kaboom"
+
+    def __call__(self, argv: Sequence[str], timeout_s: int) -> RunResult:
+        """Answer like RecordingRun, except the live run raises.
+
+        Returns:
+            The RecordingRun result.
+
+        Raises:
+            RuntimeError: On the live run.
+        """
+        if is_live(list(argv)):
+            self._log.append((list(argv), timeout_s))
+            raise RuntimeError(self.message)
+        return super().__call__(argv, timeout_s)

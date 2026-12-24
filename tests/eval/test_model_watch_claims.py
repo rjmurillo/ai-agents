@@ -3,18 +3,19 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
 from tests.eval.model_watch_helpers import (
-    DEFAULT_ANSWERS,
     ISSUE_URL,
     Canned,
+    LiveBoom,
+    RecordingRun,
     StubRun,
     catalog,
     corpus_entry,
+    is_live,
     mw,
     mwr,
     mwrep,
@@ -30,6 +31,7 @@ from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from pathlib import Path
 
     from model_watch_registry import JsonObject, RunResult
 
@@ -42,41 +44,6 @@ LIVE = ("--live", "--file-issues")
 
 def kinds(run: StubRun, *words: str) -> list[list[str]]:
     return [call for call in run.calls if call[:3] == ["gh", *words]]
-
-
-def is_live(call: list[str]) -> bool:
-    return "--output" in call
-
-
-class RecordingRun(StubRun):
-    """Keep what each issue body file held at the moment of the gh call, and fail on request."""
-
-    def __init__(
-        self,
-        canned: Canned = DEFAULT_ANSWERS,
-        *,
-        fail: str = "",
-        environ: dict[str, str] | None = None,
-    ) -> None:
-        """Bind the canned answers and the gh subcommand (`create` or `edit`) to fail."""
-        super().__init__(canned, environ)
-        self.fail = fail
-        self.bodies: list[tuple[str, str]] = []
-
-    def __call__(self, argv: Sequence[str], timeout_s: int) -> RunResult:
-        """Answer like StubRun, recording bodies and failing the chosen subcommand.
-
-        Returns:
-            The StubRun result, or a failed result for the chosen subcommand.
-        """
-        command = list(argv)
-        if command[:2] == ["gh", "issue"] and command[2] in {"create", "edit"}:
-            body = Path(command[command.index("--body-file") + 1]).read_text(encoding="utf-8")
-            self.bodies.append((command[2], body))
-            if command[2] == self.fail:
-                self._log.append((command, timeout_s))
-                return mwr.RunResult(1, "", "HTTP 500")
-        return super().__call__(argv, timeout_s)
 
 
 class DryFailsFor(StubRun):
@@ -222,25 +189,6 @@ def test_a_non_watch_error_inside_the_loop_is_reported_then_raised(tmp_path: Pat
 
 
 RERUN = f"python3 scripts/eval/model_watch.py check --model {OLD} --live"
-
-
-class LiveBoom(RecordingRun):
-    """The live run raises something that is not a WatchError."""
-
-    def __call__(self, argv: Sequence[str], timeout_s: int) -> RunResult:
-        """Answer like RecordingRun, except the live run raises.
-
-        Returns:
-            The RecordingRun result.
-
-        Raises:
-            RuntimeError: On the live run.
-        """
-        if is_live(list(argv)):
-            self._log.append((list(argv), timeout_s))
-            msg = "kaboom"
-            raise RuntimeError(msg)
-        return super().__call__(argv, timeout_s)
 
 
 def test_an_exception_after_a_claim_leaves_a_stop_notice(tmp_path: Path) -> None:

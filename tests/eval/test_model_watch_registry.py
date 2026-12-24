@@ -230,7 +230,7 @@ class FakeClock:
 
     def __init__(self) -> None:
         """Start at zero."""
-        self.now = 0.0
+        self._now = 0.0
 
     def __call__(self) -> float:
         """Read the time.
@@ -238,7 +238,11 @@ class FakeClock:
         Returns:
             The simulated time in seconds.
         """
-        return self.now
+        return self._now
+
+    def advance(self, seconds: float) -> None:
+        """Move the clock forward."""
+        self._now += seconds
 
 
 class FakeSock:
@@ -246,11 +250,16 @@ class FakeSock:
 
     def __init__(self) -> None:
         """Start with no timeouts."""
-        self.timeouts: list[float] = []
+        self._timeouts: list[float] = []
+
+    @property
+    def timeouts(self) -> list[float]:
+        """Every timeout set so far, in order."""
+        return self._timeouts
 
     def settimeout(self, value: float) -> None:
         """Record one timeout."""
-        self.timeouts.append(value)
+        self._timeouts.append(value)
 
 
 class FakeResponse:
@@ -260,9 +269,14 @@ class FakeResponse:
 
     def __init__(self, clock: FakeClock, step: float) -> None:
         """Bind the clock to advance and the blocking time per read."""
-        self.clock = clock
-        self.step = step
-        self.reads = 0
+        self._clock = clock
+        self._step = step
+        self._reads = 0
+
+    @property
+    def reads(self) -> int:
+        """How many times `read1` ran."""
+        return self._reads
 
     def read1(self, amount: int) -> bytes:
         """Block, then return one byte.
@@ -270,8 +284,8 @@ class FakeResponse:
         Returns:
             A single byte, or nothing when zero bytes are asked.
         """
-        self.reads += 1
-        self.clock.now += self.step
+        self._reads += 1
+        self._clock.advance(self._step)
         return b"x" if amount else b""
 
 
@@ -280,14 +294,44 @@ class FakeConn:
 
     def __init__(self, clock: FakeClock, step: float) -> None:
         """Start open, with a socket and the response ready."""
-        self.closed = False
-        self.sock = FakeSock()
-        self.dialed: tuple[str, int | None, int] = ("", None, 0)
-        self.response = FakeResponse(clock, step)
+        self._closed = False
+        self._dialed: tuple[str, int | None, int] = ("", None, 0)
+        self._line = ""
+        self._sock = FakeSock()
+        self._response = FakeResponse(clock, step)
+
+    @property
+    def sock(self) -> FakeSock:
+        """The socket whose timeouts are recorded."""
+        return self._sock
+
+    @property
+    def response(self) -> FakeResponse:
+        """The endless response."""
+        return self._response
+
+    @property
+    def closed(self) -> bool:
+        """Whether `close` ran."""
+        return self._closed
+
+    @property
+    def dialed(self) -> tuple[str, int | None, int]:
+        """The host, port, and timeout this connection was made with."""
+        return self._dialed
+
+    @property
+    def request_line(self) -> str:
+        """The method, target, and sorted header names of the request."""
+        return self._line
+
+    def dial(self, host: str, port: int | None, timeout: int) -> None:
+        """Record where the connection was made."""
+        self._dialed = (host, port, timeout)
 
     def request(self, method: str, target: str, headers: dict[str, str]) -> None:
         """Record the request line."""
-        self.request_line = f"{method} {target} {sorted(headers)}"
+        self._line = f"{method} {target} {sorted(headers)}"
 
     def getresponse(self) -> FakeResponse:
         """Answer with the endless response.
@@ -295,17 +339,17 @@ class FakeConn:
         Returns:
             The response.
         """
-        return self.response
+        return self._response
 
     def close(self) -> None:
         """Record the close."""
-        self.closed = True
+        self._closed = True
 
 
 def fake_connect(made: list[FakeConn], clock: FakeClock, step: float) -> Callable[..., FakeConn]:
     def connect(host: str, port: int | None, timeout: int) -> FakeConn:
         conn = FakeConn(clock, step)
-        conn.dialed = (host, port, timeout)
+        conn.dial(host, port, timeout)
         made.append(conn)
         return conn
 

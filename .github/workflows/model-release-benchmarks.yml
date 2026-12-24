@@ -9,17 +9,19 @@
 # watch issue names. It plans each enrolled corpus with the corpus's own
 # --dry-run and files one issue per new model with the plan, or with the
 # diff against the saved baseline when the re-run is live. The same report
-# goes to the job summary. A live run files the model's watch issue as a claim
-# before it spends (the issue list is read again first, so an overlapping run
-# usually defers the model; GitHub has no create-if-absent call, so the claim
-# narrows the race to about one gh round trip and does not close it), then
-# replaces the body with the report when the corpora finish. An exception after
-# a claim edits it to a stop notice with the re-run command. A claim never gets repeated paid work: the issue exists even when a
-# row FAILED, the job stays red, and the cause is fixed by hand with
-# `check --model <id> --live`. If the final edit fails the job exits 3 and the
-# model stays handled. A failure before any live work (fetch, dry run,
-# baseline) files nothing, so the next daily run retries it for free. A
-# --smoke run files nothing. A DEFERRED model is never filed.
+# goes to the job summary. A live run files the model's watch issue as a
+# claim before it spends. The issue list is read again first, so an
+# overlapping run usually defers the model; GitHub has no create-if-absent
+# call, so the claim narrows the race to about one gh round trip and does not
+# close it. The claim body is replaced by the report when the corpora finish.
+# An exception after a claim edits it to a stop notice with the re-run
+# command. A claimed model gets no second automatic paid attempt: its issue
+# exists even when a row FAILED, the job stays red, and the cause is fixed by
+# hand with `check --model <id> --live`. If the final edit fails the job exits
+# 3 and the model stays handled. A failure before any live work (fetch, dry
+# run, baseline) files nothing, so the next daily run retries it for free. A
+# --smoke run files nothing. A DEFERRED model (cap, race, or time) is never
+# filed.
 #
 # Spend: live re-runs are off by default. They run only when the repository
 # variable MODEL_WATCH_LIVE is "true" and a model credential is configured
@@ -31,16 +33,19 @@
 # Budget: a live run evaluates at most one new model per run, oldest release
 # first. The live slot goes to the first model that reaches a live run, so a
 # model that fails its free steps does not use it. No more than 5 models are
-# evaluated per run (the plan cap bounds dry-run time: 5 x corpora x the
-# dry-run limit plus the fetches fits the job timeout). The rest report
-# DEFERRED and the next run picks them up. Two phases share the job: planning
-# (at most 5 x 3 x 10 min of dry runs plus 2 x 15 min of fetch) and then live.
-# One live model costs at most 330 min: 3 x (90 + 10) min of live and dry runs
-# plus 2 x 15 min of fetch, under the 360 min job timeout below. A run clock
-# starts with the job: before a model takes the live slot and claims, it is
-# DEFERRED (and not filed) when the elapsed time plus 330 min exceeds 360 min,
-# so the job is never killed mid paid run. A test keeps the prose and the
-# timeout in step (tests/eval/test_model_watch_live.py).
+# evaluated per run, which bounds dry-run time. The rest report DEFERRED and
+# the next run picks them up. Two phases share the job. Planning takes at most
+# 180 min: 5 x 3 x 10 min of dry runs plus 2 x 15 min of fetch. One live model
+# costs at most 330 min: 3 x (90 + 10) min of live and dry runs plus 2 x 15
+# min of fetch. The job timeout below is 360 min.
+#
+# The run clock starts when `model_watch.py check` starts, so runner start,
+# checkout, setup-python, the final gh edit and the artifact upload sit
+# outside it. Before a model takes the live slot and claims, it is DEFERRED
+# (and not filed) when the elapsed time plus the live budget exceeds the job
+# timeout minus a reserve of 15 min. The gate therefore keeps the worst-case
+# sum of timeouts plus that reserve under the job timeout. A test keeps the
+# prose and the timeout in step (tests/eval/test_model_watch_live.py).
 #
 # Live only on the default branch: MODEL_WATCH_LIVE and ANTHROPIC_API_KEY are
 # both empty on any other ref, so a dispatch from a feature branch cannot spend

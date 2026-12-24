@@ -25,8 +25,8 @@ With `--file-issues`, a live run files each model's issue as a claim right
 before the model's first live corpus run, after the issue list is read again
 (a model another run filed is DEFERRED; GitHub has no create-if-absent call, so
 the claim narrows the race to about one `gh` round trip) and after a run clock
-check (a model is DEFERRED when the elapsed time plus one live budget exceeds
-the job budget), and replaces the body with the final
+check (a model is DEFERRED when the time since `check` started plus one live
+budget exceeds the job budget minus a 15 min reserve), and replaces the body with the final
 report when the model's corpora finish. A failed claim raises before any spend.
 A failed final edit marks the model `claimed`, records `issue_error`, keeps
 going, and makes the run exit 3. A non-live run files after the rows. A
@@ -130,7 +130,7 @@ def _defer_reason(opts: CheckOptions, tools: Tools, index: int) -> str:
     """
     if opts.forced:
         return ""
-    if opts.live and tools.gate.slot_used:
+    if opts.live and tools.gate.slot_taken():
         return f"live cap of {MAX_LIVE_MODELS_PER_RUN} model per run; the next run picks it up"
     if index >= MAX_PLANNED_MODELS_PER_RUN:
         return f"plan cap of {MAX_PLANNED_MODELS_PER_RUN} models per run; the next run picks it up"
@@ -139,6 +139,23 @@ def _defer_reason(opts: CheckOptions, tools: Tools, index: int) -> str:
 
 def _deferred_rows(corpora: list[Corpus], reason: str) -> list[CorpusRow]:
     return [row_head(corpus, "DEFERRED") | {"reason": reason} for corpus in corpora]
+
+
+def _stop_after_failed_edit(
+    model: str, url: str, error: str, opts: CheckOptions, tools: Tools
+) -> str:
+    """Try a stop notice so the claim does not stay "in progress" after a failed final edit.
+
+    Returns:
+        The final edit error, plus the notice error when the notice failed too.
+    """
+    if tools.issues is None:
+        return error
+    try:
+        tools.issues.stop_claim(model, url, opts.out_dir, error)
+    except (WatchError, OSError) as exc:
+        return f"{error}; stop notice failed: {exc}"
+    return error
 
 
 def _finalize(
@@ -150,15 +167,13 @@ def _finalize(
         tools.issues.finalize(entry, url, opts.out_dir, checked_at)
     except (WatchError, OSError) as exc:
         entry["issue"] = "claimed"
-        entry["issue_error"] = str(exc)
+        entry["issue_error"] = _stop_after_failed_edit(entry["model"], url, str(exc), opts, tools)
     else:
         entry["issue"] = "filed"
-    tools.gate.claims.pop(entry["model"], None)
+    tools.gate.release_claim(entry["model"])
 
 
-def _close_claims(
-    report: Report, opts: CheckOptions, tools: Tools, environ: Mapping[str, str]
-) -> None:
+def _close_claims(report: Report, opts: CheckOptions, tools: Tools) -> None:
     """Best effort: give each claim that has no final edit a stop notice.
 
     A failed edit is recorded in the report error and never masks the original.
@@ -166,19 +181,19 @@ def _close_claims(
     issues = tools.issues
     if issues is None:
         return
-    error = redact_text(report["error"], environ)
+    error = report["error"]
     failures = []
-    for model, url in tools.gate.claims.items():
+    for model, url in tools.gate.open_claims().items():
         try:
             issues.stop_claim(model, url, opts.out_dir, error)
         except (WatchError, OSError) as exc:
             failures.append(f"claim edit for {model} failed: {exc}")
-    tools.gate.claims.clear()
+    tools.gate.clear_claims()
     report["error"] = "; ".join([report["error"], *failures])
 
 
 def _file_issue(entry: ModelEntry, opts: CheckOptions, tools: Tools, checked_at: str) -> None:
-    claim_url = tools.gate.claims.get(entry["model"])
+    claim_url = tools.gate.claim_url(entry["model"])
     if claim_url is not None:
         _finalize(entry, claim_url, opts, tools, checked_at)
         return
@@ -213,14 +228,40 @@ def _entry(new: NewModel, rows: list[CorpusRow], *, existing: bool) -> ModelEntr
     return ModelEntry(**new._asdict(), issue=issue, corpora=rows)
 
 
+def _evaluate_all(
+    registry: Registry,
+    new: NewModel,
+    opts: CheckOptions,
+    tools: Tools,
+    partial: tuple[list[CorpusRow], Report, set[str]],
+) -> None:
+    """Evaluate each corpus into `rows`; on an exception, record the finished rows first.
+
+    A stopped run keeps the rows already paid for, and the claim URL, in the report.
+    """
+    rows, report, handled = partial
+    try:
+        for corpus in registry.corpora:
+            rows += [evaluate_corpus(corpus, new.model, opts, tools.run_cmd)]
+    except Exception:
+        entry = _entry(new, rows, existing=new.model in handled)
+        claim_url = tools.gate.claim_url(new.model)
+        if claim_url is not None:
+            entry["issue"] = "claimed"
+            entry["claim_url"] = claim_url
+        report["new_models"].append(entry)
+        raise
+
+
 def _run_models(registry: Registry, opts: CheckOptions, tools: Tools, report: Report) -> None:
     handled = tools.issues.handled_models() if tools.issues else set()
-    tools.gate.known = handled
+    tools.gate.set_known(handled)
     for index, new in enumerate(_select_targets(registry, opts, tools, handled, report)):
+        rows: list[CorpusRow] = []
         if reason := _defer_reason(opts, tools, index):
             rows = _deferred_rows(registry.corpora, reason)
         else:
-            rows = [evaluate_corpus(c, new.model, opts, tools.run_cmd) for c in registry.corpora]
+            _evaluate_all(registry, new, opts, tools, (rows, report, handled))
         entry = _entry(new, rows, existing=new.model in handled)
         report["new_models"].append(entry)
         _file_issue(entry, opts, tools, report["checked_at"])
@@ -252,8 +293,8 @@ def check(
     try:
         _run_models(registry, opts, tools, report)
     except Exception as exc:
-        report["error"] = str(exc) or type(exc).__name__
-        _close_claims(report, opts, tools, environ)
+        report["error"] = redact_text(str(exc) or type(exc).__name__, environ)
+        _close_claims(report, opts, tools)
         raise
     finally:
         write_outputs(report, opts.out_dir, environ)

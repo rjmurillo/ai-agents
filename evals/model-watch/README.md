@@ -71,7 +71,7 @@ still exits 1, and the issue body opens with "One or more corpora FAILED. Fix
 the cause, then re-run with `python3 scripts/eval/model_watch.py check --model
 <id> --live`." A FAILED row before any live work (fetch, dry run, baseline)
 files nothing, so the next run retries it for free. A model with a DEFERRED row
-from the cap or the race is not filed.
+from the cap, the race, or the time check is not filed.
 
 Detected models are evaluated oldest release first (unknown dates last). With
 live re-runs on, a model takes the single live slot only when it reaches a live
@@ -86,22 +86,29 @@ picks it up". Five models that keep failing their free steps would hold the
 whole plan cap on every run, and the job is red while they do. `check --model`
 ids are not capped.
 
-Time budget, two phases. Planning: the run evaluates at most 5 models, each
-planned with a dry run per corpus, so it costs at most 5 x 3 x 10 min plus
+Time budget, two phases. Planning takes at most 180 min: the run evaluates at
+most 5 models, each planned with a dry run per corpus, so 5 x 3 x 10 min plus
 2 x 15 min of fetch (fetches run once per corpus). Live: one live model
-costs at most 330 min: 3 x (90 + 10) min of live and dry runs (`LIVE_TIMEOUT_S`,
-`DRY_RUN_TIMEOUT_S`) plus 2 x 15 min of fetch (`FETCH_TIMEOUT_S`, two corpora
-have `prepare_fetch`). The job timeout is 360 min (`JOB_BUDGET_S`).
+costs at most 330 min: 3 x (90 + 10) min of live and dry runs
+(`LIVE_TIMEOUT_S`, `DRY_RUN_TIMEOUT_S`) plus 2 x 15 min of fetch
+(`FETCH_TIMEOUT_S`, two corpora have `prepare_fetch`). The job timeout is
+360 min (`JOB_BUDGET_S`).
 
 The two phases share the job, because the live slot goes to the first model
-that reaches a live run, after earlier models have spent their dry runs. So the
-run keeps a monotonic clock from the start of `check`. Before a non-forced,
-non-smoke model takes the slot and claims, the gate defers it (DEFERRED, "not
-enough job time left for a live run") when the elapsed time plus the live
-budget exceeds the job budget. A deferred model is not filed and retries on the
-next run, so the job is never killed after a claim.
+that reaches a live run, after earlier models have spent their dry runs. So
+the run keeps a monotonic clock that starts when `model_watch.py check`
+starts. Runner start, checkout, setup-python, the final `gh issue edit`, and
+the artifact upload sit outside that clock, so the gate keeps a reserve of
+15 min (`JOB_RESERVE_S`). Before a non-forced, non-smoke model takes the slot
+and claims, the gate defers it (DEFERRED, "not enough job time left for a
+live run") when the elapsed time plus the live budget exceeds the job budget
+minus the reserve. A deferred model is not filed and retries on the next run.
+The gate keeps the worst-case sum of timeouts plus the reserve under the job
+timeout. The live budget counts the first corpus's fetch and dry run again
+although they are already on the clock; that is deliberate extra slack.
 `tests/eval/test_model_watch_live.py` fails if the workflow timeout stops
-covering either sum or `JOB_BUDGET_S` drifts from the timeout.
+covering either sum, or `JOB_BUDGET_S` or `JOB_RESERVE_S` drift from the
+prose.
 
 Child output is passed through `scripts/redact_secrets.py` before it reaches a
 report, with the values of environment variables named like `*TOKEN*`,
