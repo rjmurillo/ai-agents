@@ -77,13 +77,7 @@ Read only the named reference.
 
 ## Step 0: Classify PR Type
 
-Detect the base branch: `base` of the `PullRequests` entry, or `main` when the list is empty or the read fails. Report the base and, for `main` by fallback, the reason.
-
-```bash
-( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/pr/get_pull_requests.py --current-branch --output-format json; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
-```
-
-Run `git diff origin/<base-branch> --name-only` and classify changed files:
+Detect the base branch: `base` of its PR (`github` skill: `get_pull_requests.py --current-branch`), else `main`. Report the base and why. Run `git diff origin/<base-branch> --name-only` and classify changed files:
 
 | Type | Patterns | Gates to Run |
 |------|----------|--------------|
@@ -98,8 +92,6 @@ and still a developer interface, so the Gate 5 DX trigger, not the file
 extension, decides whether `dx-review` runs.
 
 Print: `PR TYPE: [type]. Running gates: [list].`
-
-Skip gates that do not apply.
 
 {{> host-delegation}}
 
