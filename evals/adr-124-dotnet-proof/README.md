@@ -91,7 +91,7 @@ decision rule says not to ship a release bundle. The full report is
 | Findings, canonical documents | 0 | 382 | 76 |
 | Findings, generated copies | 0 | 515 | 105 |
 
-One proof run over the canonical corpus took 0.91 seconds and 118,788 KiB peak
+One proof run over the canonical corpus took 0.83 seconds and 118,576 KiB peak
 RSS on a 48-core Linux host. Building the adapter is not in that figure. The scanner took 9.3 seconds and
 297,488 KiB on the same 27 documents, 8.7 seconds of it to index the repository.
 

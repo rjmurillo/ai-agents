@@ -91,9 +91,9 @@ def test_score_cases_rewards_a_judge_that_separates_the_names() -> None:
     def judge(docs: dict[str, str]) -> proof.Findings:
         assert set(docs) == {"d.md", "pair-01/d.md", "drift-01/d.md"}
         return {
-            "d.md:2": {"Xunit"},
-            "pair-01/d.md:2": {"Absolute"},
-            "drift-01/d.md:2": {"Ledger"},
+            "d.md#L2": {"Xunit"},
+            "pair-01/d.md#L2": {"Absolute"},
+            "drift-01/d.md#L2": {"Ledger"},
         }
 
     counts = proof.tally(proof.score_cases(judge, {"d.md": DOC}, CASES), "dev")
@@ -105,7 +105,7 @@ def test_score_cases_penalizes_silence_and_noise() -> None:
     silent = proof.tally(proof.score_cases(lambda _: {}, {"d.md": DOC}, CASES), "dev")
     assert silent["caught"] == silent["drift"] == silent["packages"] == [0, 1]
     assert silent["preserved"] == [1, 1]
-    noisy = proof.score_cases(lambda d: {f"{k}:2": {"Abs"} for k in d}, {"d.md": DOC}, CASES)
+    noisy = proof.score_cases(lambda d: {f"{k}#L2": {"Abs"} for k in d}, {"d.md": DOC}, CASES)
     assert proof.tally(noisy, "dev")["preserved"] == [0, 1]
     assert proof.tally(noisy, "heldout") == {"correct": [0, 0]}
 
@@ -190,7 +190,7 @@ MARKED = "<!-- doc-accuracy: external-sdk dotnet -- .NET examples -->\n" + (
 
 def test_scanner_arm_honors_markers_only_when_asked() -> None:
     assert scanner(honor_markers=True)({"d.md": MARKED}) == {}
-    assert scanner(honor_markers=False)({"d.md": MARKED}) == {"d.md:2": {"Widget"}}
+    assert scanner(honor_markers=False)({"d.md": MARKED}) == {"d.md#L2": {"Widget"}}
 
 
 def test_audit_markers_counts_what_a_removed_marker_would_expose() -> None:
@@ -206,7 +206,7 @@ def test_audit_markers_counts_what_a_removed_marker_would_expose() -> None:
             "retirable": True,
         }
     }
-    assert not proof.audit_markers(docs, arm, {"d.md:2": {"Widget"}})["d.md"]["retirable"]
+    assert not proof.audit_markers(docs, arm, {"d.md#L2": {"Widget"}})["d.md"]["retirable"]
 
 
 @pytest.mark.parametrize("path", ["../escape.md", "/tmp/escape.md"])
@@ -258,8 +258,13 @@ def test_proof_arm_binds_with_pinned_inputs_and_records_cost(
     rows = [row("Absolute", "missing"), row("Math", "proven")]
     calls = fake_run(monkeypatch, lambda fences: json.dumps(dict.fromkeys(fences, rows)))
     arm = proof.ProofArm(fake_sdk(tmp_path / "sdk"), build)
-    assert arm({"d.md": DOC}, ("System",)) == {"d.md:2": {"Absolute"}}
-    assert arm.peak_rss_kib == 2048
+    assert arm({"d.md": DOC}, ("System",)) == {"d.md#L2": {"Absolute"}}
+    assert arm.cost["peak_rss_kib"] == 2048
+    assert set(arm.tool_digests) == {
+        "csc.dll",
+        "Microsoft.CodeAnalysis.CSharp.dll",
+        "reference_pack",
+    }
     assert calls[-1][-1] == "System"
     assert arms.PACK_VERSION in calls[-1][-2]
 

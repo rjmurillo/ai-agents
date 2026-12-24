@@ -87,7 +87,8 @@ def edit_fence(text: str, fence: int, find: str, replace: str) -> str:
 
 
 def fence_key(doc: str, fence: int) -> str:
-    return f"{doc}:{fence}"
+    """Name a fence. `#L` keeps the citation gate from reading a report as prose."""
+    return f"{doc}#L{fence}"
 
 
 def file_digest(path: Path) -> str:
@@ -154,7 +155,7 @@ class ProofArm:
         for needed in (self._dotnet, roslyn / "csc.dll", self._references):
             if not needed.exists():
                 raise ToolError(f"missing pinned input: {needed}")
-        self.pins = {
+        self._pins = {
             "csc.dll": file_digest(roslyn / "csc.dll"),
             "Microsoft.CodeAnalysis.CSharp.dll": file_digest(
                 roslyn / "Microsoft.CodeAnalysis.CSharp.dll"
@@ -163,8 +164,8 @@ class ProofArm:
         }
         self._adapter = build_dir / "BindFences.dll"
         self._build(roslyn, build_dir)
-        self.wall_seconds = 0.0
-        self.peak_rss_kib = 0
+        self._wall_seconds = 0.0
+        self._peak_rss_kib = 0
 
     def _build(self, roslyn: Path, build_dir: Path) -> None:
         libraries = [
@@ -207,6 +208,16 @@ class ProofArm:
             raise ToolError(f"exit {done.returncode}: {(done.stderr or done.stdout)[-2000:]}")
         return done.stdout
 
+    @property
+    def cost(self) -> dict[str, float]:
+        """Wall time and peak memory of the last adapter run."""
+        return {"wall_seconds": round(self._wall_seconds, 2), "peak_rss_kib": self._peak_rss_kib}
+
+    @property
+    def tool_digests(self) -> dict[str, str]:
+        """SHA-256 of each tool and of the reference pack."""
+        return dict(self._pins)
+
     def bind(
         self, fences: dict[str, str], imports: tuple[str, ...] = ()
     ) -> dict[str, list[dict[str, Any]]]:
@@ -218,8 +229,8 @@ class ProofArm:
         output = self._run(
             ["/usr/bin/time", "-f", "%M", "-o", str(peak), *command], json.dumps(fences)
         )
-        self.wall_seconds = time.monotonic() - started
-        self.peak_rss_kib = int(peak.read_text(encoding="utf-8").split()[-1])
+        self._wall_seconds = time.monotonic() - started
+        self._peak_rss_kib = int(peak.read_text(encoding="utf-8").split()[-1])
         names = json.loads(output)
         if set(names) != set(fences):
             raise ToolError("adapter output is incomplete")

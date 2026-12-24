@@ -154,7 +154,7 @@ def audit_markers(docs: dict[str, str], scanner: ScannerArm, proof: Findings) ->
             continue
         languages = [claim["language"] for _, claim in findings if claim["file"] == doc]
         other = sum(language != "csharp" for language in languages)
-        left = sum(len(names) for key, names in proof.items() if key.rsplit(":", 1)[0] == doc)
+        left = sum(len(names) for key, names in proof.items() if key.rsplit("#L", 1)[0] == doc)
         audit[doc] = {
             "sdk": marker,
             "scanner_csharp": len(languages) - other,
@@ -224,11 +224,8 @@ def evaluate(dotnet_root: Path, trial: Path) -> dict[str, Any]:
                 "findings": {key: sorted(names) for key, names in sorted(left.items())},
             }
         # The last proof run was the canonical corpus, which is what T5 and T6 bound.
-        report["proof_cost"] = {
-            "wall_seconds": round(proof.wall_seconds, 2),
-            "peak_rss_kib": proof.peak_rss_kib,
-        }
-        report["tool_sha256"] = proof.pins
+        report["proof_cost"] = proof.cost
+        report["tool_sha256"] = proof.tool_digests
         report["proof_kinds"] = count_kinds(proof.bind(all_fences(canonical)))
         repaired = proof(canonical)
         report["markers"] = audit_markers(canonical, unmarked, repaired)
