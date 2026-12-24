@@ -76,8 +76,8 @@ The trial ran on 65 C# fences in 27 canonical documents at `9ab622853b` (2026-12
 | Valid names preserved, held-out | 18 of 18 | 5 of 18 | 18 of 18 | at least 97% |
 | Drift and package cases reported, held-out | 0 of 7 | 7 of 7 | 7 of 7 | all |
 | Findings left, canonical documents | 0 | 382 | 76 | at most 191 |
-| Wall time | not measured | 9.3 s | 0.81 s | at most 10 s |
-| Peak RSS | not measured | 297,488 KiB | 116,364 KiB | at most 331,036 KiB |
+| Wall time | not measured | 9.3 s | 0.83 s | at most 10 s |
+| Peak RSS | not measured | 297,488 KiB | 118,576 KiB | at most 331,036 KiB |
 | Invented names the proof found in real documents | not measured | not measured | 0 | at least 1 |
 
 The scanner time includes 8.7 seconds that index the repository. The proof time leaves out the adapter build.

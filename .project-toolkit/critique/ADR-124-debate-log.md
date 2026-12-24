@@ -139,3 +139,10 @@ blob IDs use a full match, and the report records tool digests.
 Dissent: the independent thinker marked Path Dependence as Fail until the scope and reopening
 facts changed. Both changed as asked. The seats did not vote again on the final text.
 Every other seat passed all four strategic checks.
+
+### Figure change after round 3
+
+The harness changed how it writes fence locations in the report, so the trial ran again on 2026-12-24.
+Every count and verdict stayed the same. The cost cells now match the committed report:
+0.83 s and 118,576 KiB, where the reviewed text said 0.81 s and 116,364 KiB. Both limits still hold,
+so the decision did not change and no seat voted again.
