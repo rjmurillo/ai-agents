@@ -7,9 +7,9 @@ from pathlib import Path
 
 from context_output_parsing import Section, _update_fence_marker
 
-# The headings and pointers alone do not make every model open the detail files
-# (issue #7878). This line does. Keep "(see:" out of it: the drift checker reads
-# that marker as a detail reference.
+# With headings and pointers alone, some models skip the detail files and answer
+# from memory (issue #7878). Keep "(see:" out of this line: the drift checker
+# reads that marker as a detail reference.
 RETRIEVAL_INSTRUCTION = (
     "IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning "
     "for any task these sections cover."

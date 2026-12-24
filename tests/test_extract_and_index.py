@@ -298,6 +298,13 @@ class TestBuildIndex:
             "|Calls. (see: .d/api.md)",
         ]
 
+    def test_documented_format_shows_the_generated_first_line(self):
+        """The skill's Output Index Format must match what the script writes."""
+        sections = [Section(heading="API", level=2, content="Calls.", slug="api")]
+        skill = (SCRIPTS_DIR.parent / "SKILL.md").read_text(encoding="utf-8")
+
+        assert build_index(sections, ".d").split("\n")[0] in skill.split("\n")
+
     @pytest.mark.parametrize(
         "sections",
         [[], [Section(heading="preamble", level=0, content="", slug="preamble")]],

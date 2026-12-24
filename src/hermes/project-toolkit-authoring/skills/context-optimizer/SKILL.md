@@ -294,8 +294,8 @@ IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning for an
 |Coverage required for business logic (see: .agents-details/testing.md)
 ```
 
-Keep the `IMPORTANT` line. Without it, the headings and pointers alone do not
-make every model open the detail files, and it answers from memory instead.
+Keep the `IMPORTANT` line. Without it, some models skip the detail files and
+answer from memory.
 
 Works with CLAUDE.md @import mechanism. Reference via `@AGENTS-INDEX.md`.
 
