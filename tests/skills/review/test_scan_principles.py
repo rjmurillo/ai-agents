@@ -352,7 +352,15 @@ def test_adopting_scan_keeps_script_language_error(tmp_path: Path) -> None:
 
 
 def _scan_agent(tmp_path: Path, frontmatter: str) -> list[tuple[str, str, str, str]]:
-    """Return (principle, severity, message, remediation) for each GP-004 finding."""
+    """Scan one agent file with the agent-definition rule only.
+
+    Args:
+        tmp_path: The directory that holds the agent file.
+        frontmatter: The text to put before the agent body.
+
+    Returns:
+        The principle, severity, message, and remediation of each finding.
+    """
     agent = _write(tmp_path, _AGENT_DEMO, f"{frontmatter}# Demo\n")
     found = _mod.run_scan([agent], ("agent-definition",)).violations
     return [(v.principle, v.severity, v.message, v.remediation) for v in found]
