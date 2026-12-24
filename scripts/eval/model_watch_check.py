@@ -23,12 +23,21 @@ with an `error` field, and edits each unfinished claim to a stop notice.
 from __future__ import annotations
 
 import datetime as dt
+import sys
 from typing import TYPE_CHECKING, NamedTuple
 
 from model_watch_catalog import Fetch, forced_models, load_catalog, scan
 from model_watch_corpus import RACED_REASON, CheckOptions, evaluate_corpus, row_head
 from model_watch_registry import Corpus, NewModel, Registry, WatchError
-from model_watch_report import CorpusRow, ModelEntry, ProviderCount, Report, write_outputs
+from model_watch_report import (
+    CorpusRow,
+    ModelEntry,
+    ProviderCount,
+    Report,
+    progress_line,
+    run_url,
+    write_outputs,
+)
 from model_watch_run import redact_text
 
 if TYPE_CHECKING:
@@ -171,28 +180,25 @@ def _entry(new: NewModel, rows: list[CorpusRow], *, existing: bool) -> ModelEntr
 
 
 def _evaluate_all(
-    registry: Registry,
-    new: NewModel,
-    opts: CheckOptions,
-    tools: Tools,
-    partial: tuple[list[CorpusRow], Report, set[str]],
+    registry: Registry, new: NewModel, opts: CheckOptions, tools: Tools, rows: list[CorpusRow]
 ) -> None:
-    """Evaluate each corpus into `rows`; on an exception, record the finished rows first.
+    """Evaluate each corpus into `rows`, with one stderr progress line per finished row."""
+    for corpus in registry.corpora:
+        row = evaluate_corpus(corpus, new.model, opts, tools.run_cmd)
+        rows.append(row)
+        print(progress_line(new.model, row), file=sys.stderr, flush=True)
 
-    A stopped run keeps the rows already paid for, and the claim URL, in the report.
-    """
-    rows, report, handled = partial
-    try:
-        for corpus in registry.corpora:
-            rows += [evaluate_corpus(corpus, new.model, opts, tools.run_cmd)]
-    except Exception:
-        entry = _entry(new, rows, existing=new.model in handled)
-        claim_url = tools.gate.claim_url(new.model)
-        if claim_url is not None:
-            entry["issue"] = "claimed"
-            entry["claim_url"] = claim_url
-        report["new_models"].append(entry)
-        raise
+
+def _record_partial(
+    new: NewModel, rows: list[CorpusRow], report: Report, handled: set[str], tools: Tools
+) -> None:
+    """Keep the rows already paid for, and the claim URL, in a stopped run's report."""
+    entry = _entry(new, rows, existing=new.model in handled)
+    claim_url = tools.gate.claim_url(new.model)
+    if claim_url is not None:
+        entry["issue"] = "claimed"
+        entry["claim_url"] = claim_url
+    report["new_models"].append(entry)
 
 
 def _run_models(registry: Registry, opts: CheckOptions, tools: Tools, report: Report) -> None:
@@ -203,7 +209,11 @@ def _run_models(registry: Registry, opts: CheckOptions, tools: Tools, report: Re
         if reason := _defer_reason(opts, tools, index):
             rows = _deferred_rows(registry.corpora, reason)
         else:
-            _evaluate_all(registry, new, opts, tools, (rows, report, handled))
+            try:
+                _evaluate_all(registry, new, opts, tools, rows)
+            except Exception:
+                _record_partial(new, rows, report, handled, tools)
+                raise
         entry = _entry(new, rows, existing=new.model in handled)
         report["new_models"].append(entry)
         _file_issue(entry, opts, tools, report["checked_at"])
@@ -231,6 +241,8 @@ def check(
         providers=[],
         new_models=[],
     )
+    if link := run_url(environ):
+        report["run_url"] = link
     tools.gate.start()
     try:
         _run_models(registry, opts, tools, report)

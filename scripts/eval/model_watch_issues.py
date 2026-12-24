@@ -27,9 +27,11 @@ ISSUE_LIST_LIMIT = 1000
 class GitHubIssues:
     """One watch issue per new model, found by label and exact title."""
 
-    def __init__(self, run_cmd: RunCmd, repo: str | None) -> None:
-        """Bind the command runner and an optional `owner/name`."""
+    def __init__(self, run_cmd: RunCmd, repo: str | None, run_url: str = "") -> None:
+        """Bind the command runner, an optional `owner/name`, and the workflow run URL."""
         self._run = run_cmd
+        self._run_url = run_url
+        self._link = f"Workflow run: {run_url}\n" if run_url else ""
         self._repo = ["--repo", repo] if repo else []
 
     def _gh(self, *args: str) -> str:
@@ -111,7 +113,7 @@ class GitHubIssues:
         body.write_text(
             f"The live re-run started at {started_at} and is in progress.\n"
             "This issue becomes the report when the run ends. If the job was killed,\n"
-            f"fix the cause and re-run with `{rerun_command(model_id)}`.\n",
+            f"fix the cause and re-run with `{rerun_command(model_id)}`.\n{self._link}",
             encoding="utf-8",
         )
         url = self._create(model_id, body)
@@ -129,7 +131,7 @@ class GitHubIssues:
         body.write_text(
             "The live re-run stopped before it finished.\n"
             f"Error: {md_code(error)}\n"
-            f"Fix the cause, then re-run with `{rerun_command(model_id)}`.\n",
+            f"Fix the cause, then re-run with `{rerun_command(model_id)}`.\n{self._link}",
             encoding="utf-8",
         )
         self._gh("issue", "edit", url, "--body-file", str(body))
@@ -143,7 +145,7 @@ class GitHubIssues:
         body.write_text(
             "The live re-run finished, but replacing this issue's body with the report failed.\n"
             "The result is in the job summary and in the model-watch artifact of the run.\n"
-            f"Do not re-run: the paid run is done. Error: {md_code(error)}\n",
+            f"Do not re-run: the paid run is done. Error: {md_code(error)}\n{self._link}",
             encoding="utf-8",
         )
         self._gh("issue", "edit", url, "--body-file", str(body))
@@ -151,7 +153,7 @@ class GitHubIssues:
     def finalize(self, model: ModelEntry, url: str, out_dir: Path, checked_at: str) -> None:
         """Replace a claim issue's body with the final report."""
         body = out_dir / f"issue-{model['model']}.md"
-        body.write_text(_issue_body(model, checked_at), encoding="utf-8")
+        body.write_text(_issue_body(model, checked_at, self._run_url), encoding="utf-8")
         self._gh("issue", "edit", url, "--body-file", str(body))
 
     def file_if_new(self, model: ModelEntry, out_dir: Path, checked_at: str) -> bool:
@@ -166,7 +168,7 @@ class GitHubIssues:
         if model["model"] in self.handled_models():
             return False
         body = out_dir / f"issue-{model['model']}.md"
-        body.write_text(_issue_body(model, checked_at), encoding="utf-8")
+        body.write_text(_issue_body(model, checked_at, self._run_url), encoding="utf-8")
         self.file(model, body)
         return True
 
@@ -180,13 +182,14 @@ def rerun_command(model_id: str) -> str:
     return f"python3 scripts/eval/model_watch.py check --model {model_id} --live"
 
 
-def _issue_body(model: ModelEntry, checked_at: str) -> str:
+def _issue_body(model: ModelEntry, checked_at: str, run_url: str) -> str:
     banner = ""
     if any(row["status"] == "FAILED" for row in model["corpora"]):
         command = rerun_command(model["model"])
         banner = f"One or more corpora FAILED. Fix the cause, then re-run with `{command}`.\n\n"
+    link = f"Workflow run: {run_url}\n" if run_url else ""
     return (
         f"{banner}{render_model(model)}\n\n"
-        f"Found by `scripts/eval/model_watch.py check` at {checked_at}.\n"
+        f"Found by `scripts/eval/model_watch.py check` at {checked_at}.\n{link}"
         "Registry and opt out: `evals/model-watch/registry.json`.\n"
     )

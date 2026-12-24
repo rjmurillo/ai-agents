@@ -50,6 +50,8 @@
 # Live only on the default branch: MODEL_WATCH_LIVE and ANTHROPIC_API_KEY are
 # both empty on any other ref, so a dispatch from a feature branch cannot spend
 # money or read the key. Every expression stays in env: and never in run:.
+# A live model with no ANTHROPIC_API_KEY on the default transport is DEFERRED
+# before its claim, so a missing secret files no issue and spends nothing.
 #
 # The job has no concurrency group on purpose: .github/AGENTS.md says "A workflow
 # adding a concurrency group ... sets cancel-in-progress: true unless an ADR

@@ -9,7 +9,13 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING, NamedTuple
 
-from model_watch_corpus import JOB_BUDGET_S, JOB_RESERVE_S, RACED_REASON, TIME_REASON
+from model_watch_corpus import (
+    CREDENTIAL_REASON,
+    JOB_BUDGET_S,
+    JOB_RESERVE_S,
+    RACED_REASON,
+    TIME_REASON,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -23,6 +29,8 @@ class GateConfig(NamedTuple):
 
     `live_cost_s` is the budget of one live model and `clock` a monotonic
     clock in seconds, so a test can fake the passing of time.
+    `missing_credential` is True when the run uses the default Anthropic
+    transport and `ANTHROPIC_API_KEY` is empty.
     """
 
     out_dir: Path
@@ -30,6 +38,7 @@ class GateConfig(NamedTuple):
     claim: bool
     live_cost_s: int
     clock: Callable[[], float]
+    missing_credential: bool = False
 
 
 class LiveGate:
@@ -40,7 +49,8 @@ class LiveGate:
     budget exceeds `JOB_BUDGET_S` minus `JOB_RESERVE_S`, so the worst-case sum
     of timeouts plus the reserve stays under the job timeout. The clock starts
     when `check` calls `start()`, not at job start, which is what the reserve
-    covers. A deferred model is not filed. `live_cost_s` counts the first
+    covers. A model with no API key for the default transport is deferred the
+    same way. A deferred model is not filed. `live_cost_s` counts the first
     corpus's fetch and dry run again although they are already on the clock;
     that is deliberate extra slack.
 
@@ -105,6 +115,10 @@ class LiveGate:
         limit = JOB_BUDGET_S - JOB_RESERVE_S
         return not config.forced and config.claim and spent + config.live_cost_s > limit
 
+    def _unauthorized(self) -> bool:
+        config = self._config
+        return not config.forced and config.claim and config.missing_credential
+
     def _exists(self, model: str) -> bool:
         if self._issues is None:
             return False
@@ -125,15 +139,18 @@ class LiveGate:
         Returns:
             None to go ahead, or the reason to defer: `RACED_REASON` when
             another run has filed a watch issue for the model, `TIME_REASON`
-            when the run clock leaves too little time for a live run.
+            when the run clock leaves too little time for a live run,
+            `CREDENTIAL_REASON` when the live run has no API key.
         """
         deferral: str | None = None
         if model not in self._cleared:
             exists = self._exists(model)
             if exists and not self._config.forced:
-                deferral = str(RACED_REASON)
+                deferral = RACED_REASON
             elif self._out_of_time():
-                deferral = str(TIME_REASON)
+                deferral = TIME_REASON
+            elif self._unauthorized():
+                deferral = CREDENTIAL_REASON
             else:
                 self._admit(model, exists=exists)
         return deferral

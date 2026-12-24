@@ -45,6 +45,7 @@ class CorpusRow(TypedDict, total=False):
     diff: list[MetricDiff]
     baseline_transport: str
     transport: str
+    elapsed_s: int
 
 
 class ModelEntry(TypedDict):
@@ -77,6 +78,7 @@ class Report(TypedDict):
     providers: list[ProviderCount]
     new_models: list[ModelEntry]
     error: NotRequired[str]
+    run_url: NotRequired[str]
 
 
 def _fmt(value: float | None) -> str:
@@ -116,8 +118,29 @@ def _detail(row: CorpusRow) -> str:
         f"{d['metric']} {_fmt(d['baseline'])} -> {_fmt(d['new'])} ({_fmt(d['delta'])})"
         for d in row.get("diff") or []
     )
-    parts = [diff, row.get("reason", ""), *_transport_note(row)]
+    elapsed = f"took {row['elapsed_s']}s" if "elapsed_s" in row else ""
+    parts = [diff, row.get("reason", ""), elapsed, *_transport_note(row)]
     return ". ".join(part for part in parts if part)
+
+
+def progress_line(model: str, row: CorpusRow) -> str:
+    """Build the one-line stderr progress record for a finished corpus row.
+
+    Returns:
+        The line, built only from values the row already holds (the caller redacted them).
+    """
+    return f"model-watch: {model} {row['corpus']} {row['status']}: {tail_text(_detail(row))}"
+
+
+def run_url(environ: Mapping[str, str]) -> str:
+    """Build the workflow run URL from the Actions environment.
+
+    Returns:
+        The URL, or "" when any of the three variables is unset or empty.
+    """
+    server = environ.get("GITHUB_SERVER_URL", "").rstrip("/")
+    repo, run_id = environ.get("GITHUB_REPOSITORY", ""), environ.get("GITHUB_RUN_ID", "")
+    return f"{server}/{repo}/actions/runs/{run_id}" if server and repo and run_id else ""
 
 
 def render_model(model: ModelEntry) -> str:
@@ -161,6 +184,8 @@ def render_report(report: Report) -> str:
         The report text, ending in a newline.
     """
     head = [f"# Model release benchmarks, {report['checked_at']}", "", _catalog_line(report), ""]
+    if report.get("run_url"):
+        head += [f"Run: {report['run_url']}", ""]
     if "error" in report:
         head += [f"Run stopped: {md_code(report['error'])}", ""]
     elif not report["new_models"]:
@@ -176,8 +201,11 @@ def write_outputs(report: Report, out_dir: Path, environ: Mapping[str, str]) -> 
     markdown = render_report(report)
     (out_dir / "report.md").write_text(markdown, encoding="utf-8")
     if summary := environ.get(SUMMARY_ENV):
-        with Path(summary).open("a", encoding="utf-8") as handle:
-            handle.write(markdown)
+        try:
+            with Path(summary).open("a", encoding="utf-8") as handle:
+                handle.write(markdown)
+        except OSError as exc:
+            print(f"model-watch: job summary append failed: {exc}", file=sys.stderr)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

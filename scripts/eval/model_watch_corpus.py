@@ -13,6 +13,7 @@ Stdlib only: this runs under a bare `python3` in CI.
 from __future__ import annotations
 
 import sys
+import time
 from typing import TYPE_CHECKING, NamedTuple
 
 from model_watch_registry import (
@@ -37,6 +38,7 @@ FETCH_TIMEOUT_S = 900
 LIVE_TIMEOUT_S = 90 * 60
 RACED_REASON = "another run filed this model"
 TIME_REASON = "not enough job time left for a live run"
+CREDENTIAL_REASON = "live run needs ANTHROPIC_API_KEY"
 #: The workflow's `timeout-minutes` in seconds. A test keeps it equal to the workflow.
 JOB_BUDGET_S = 360 * 60
 #: Job time the live budget does not count: runner start, checkout, setup-python, the
@@ -92,10 +94,14 @@ def prepare(corpus: Corpus, run_cmd: RunCmd) -> None:
         raise CorpusError(msg)
 
 
-def _runner_argv(corpus: Corpus, model: str, extra: Sequence[str]) -> list[str]:
+def _require_plain_id(model: str) -> None:
     if not MODEL_ID_RE.fullmatch(model):
         msg = f"model id {model!r} is not a plain id"
         raise WatchError(msg, EXIT_CONFIG)
+
+
+def _runner_argv(corpus: Corpus, model: str, extra: Sequence[str]) -> list[str]:
+    _require_plain_id(model)
     return [sys.executable, corpus.runner, *corpus.args, "--model", model, *extra]
 
 
@@ -178,6 +184,7 @@ def run_corpus(corpus: Corpus, model: str, opts: CheckOptions, run_cmd: RunCmd) 
     Raises:
         CorpusError: The run exited non-zero or wrote no readable results.
     """
+    _require_plain_id(model)
     out = opts.out_dir / f"{corpus.id}--{model}.json"
     out.unlink(missing_ok=True)
     extra = ["--output", str(out), *(corpus.smoke_args if opts.smoke else ())]
@@ -229,16 +236,25 @@ def _run_live(
         "baseline_transport": baseline_transport(baseline) or NOT_RECORDED,
         "transport": opts.transport,
     }
+    started = time.monotonic()
     try:
         new = run_corpus(corpus, model, opts, run_cmd)
     except CorpusError as exc:
-        return row_head(corpus, "FAILED") | {"reason": exc.reason} | seen
+        failed = row_head(corpus, "FAILED") | {"reason": exc.reason} | seen
+        return failed | {"elapsed_s": round(time.monotonic() - started)}
+    elapsed = {"elapsed_s": round(time.monotonic() - started)}
+    return _judge_live(corpus, opts, baseline, new) | seen | elapsed
+
+
+def _judge_live(
+    corpus: Corpus, opts: CheckOptions, baseline: JsonValue, new: JsonValue
+) -> CorpusRow:
     diff = diff_metrics(corpus, baseline, new)
     failure = _live_failure(corpus, new)
     if failure is not None:
-        return row_head(corpus, "FAILED") | {"reason": failure, "diff": diff} | seen
+        return row_head(corpus, "FAILED") | {"reason": failure, "diff": diff}
     status = "SMOKE" if opts.smoke and corpus.smoke_args else "RAN"
-    return row_head(corpus, status) | {"diff": diff} | seen
+    return row_head(corpus, status) | {"diff": diff}
 
 
 def evaluate_corpus(corpus: Corpus, model: str, opts: CheckOptions, run_cmd: RunCmd) -> CorpusRow:

@@ -58,9 +58,9 @@ from model_watch_registry import (
     WatchError,
     load_registry,
 )
-from model_watch_report import render_report
+from model_watch_report import render_report, run_url
 from model_watch_run import redacting, run_command
-from model_watch_transport import run_transport
+from model_watch_transport import DEFAULT_TRANSPORT, run_transport
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -71,6 +71,16 @@ EXIT_OK = 0
 EXIT_FAILED = 1
 
 LIVE_ENV = "MODEL_WATCH_LIVE"
+KEY_ENV = "ANTHROPIC_API_KEY"
+
+
+def _keyless(environ: Mapping[str, str]) -> bool:
+    """Say whether the default Anthropic transport would run with no API key.
+
+    Returns:
+        True when the transport is the default one and `ANTHROPIC_API_KEY` is empty.
+    """
+    return run_transport(environ) == DEFAULT_TRANSPORT and not environ.get(KEY_ENV, "").strip()
 
 
 def cmd_check(
@@ -94,11 +104,16 @@ def cmd_check(
         msg = "--smoke needs --live"
         raise WatchError(msg, EXIT_CONFIG)
     safe_run = redacting(run_cmd, environ)
-    issues = GitHubIssues(safe_run, args.repo) if args.file_issues else None
+    issues = GitHubIssues(safe_run, args.repo, run_url(environ)) if args.file_issues else None
     forced = tuple(dict.fromkeys(args.model))
     out_dir = Path(args.out_dir)
     config = GateConfig(
-        out_dir, bool(forced), not args.smoke, live_budget_s(registry.corpora), clock
+        out_dir,
+        bool(forced),
+        not args.smoke,
+        live_budget_s(registry.corpora),
+        clock,
+        _keyless(environ),
     )
     gate = LiveGate(issues, config)
     opts = CheckOptions(
@@ -118,7 +133,7 @@ def cmd_check(
     code = EXIT_FAILED if failed else EXIT_OK
     if any("issue_error" in model for model in report["new_models"]):
         code = EXIT_EXTERNAL
-    return int(code)
+    return code
 
 
 def write_registry(path: Path, text: str) -> None:

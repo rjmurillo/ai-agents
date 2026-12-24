@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.eval.model_watch_fakes import FakeClock, FakeConn, fake_connect
 from tests.eval.model_watch_helpers import (
     catalog,
     mwcat,
@@ -17,7 +18,6 @@ from tests.eval.model_watch_helpers import (
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     from pathlib import Path
 
 
@@ -123,137 +123,6 @@ def test_release_date_is_kept_only_when_it_is_a_plain_date(tmp_path: Path) -> No
     expect_equal(found[0].model, "claude-haiku-5-6")
 
 
-class FakeClock:
-    """A clock that only moves when a fake read blocks."""
-
-    def __init__(self) -> None:
-        """Start at zero."""
-        self._now = 0.0
-
-    def __call__(self) -> float:
-        """Read the time.
-
-        Returns:
-            The simulated time in seconds.
-        """
-        return self._now
-
-    def advance(self, seconds: float) -> None:
-        """Move the clock forward."""
-        self._now += seconds
-
-
-class FakeSock:
-    """A socket that records each timeout set on it."""
-
-    def __init__(self) -> None:
-        """Start with no timeouts."""
-        self._timeouts: list[float] = []
-
-    @property
-    def timeouts(self) -> list[float]:
-        """Every timeout set so far, in order."""
-        return self._timeouts
-
-    def settimeout(self, value: float) -> None:
-        """Record one timeout."""
-        self._timeouts.append(value)
-
-
-class FakeResponse:
-    """A 200 response whose `read1` blocks for `step` seconds, then yields one byte."""
-
-    status = 200
-
-    def __init__(self, clock: FakeClock, step: float) -> None:
-        """Bind the clock to advance and the blocking time per read."""
-        self._clock = clock
-        self._step = step
-        self._reads = 0
-
-    @property
-    def reads(self) -> int:
-        """How many times `read1` ran."""
-        return self._reads
-
-    def read1(self, amount: int) -> bytes:
-        """Block, then return one byte.
-
-        Returns:
-            A single byte, or nothing when zero bytes are asked.
-        """
-        self._reads += 1
-        self._clock.advance(self._step)
-        return b"x" if amount else b""
-
-
-class FakeConn:
-    """A connection that answers with one endless response and records its close."""
-
-    def __init__(self, clock: FakeClock, step: float) -> None:
-        """Start open, with a socket and the response ready."""
-        self._closed = False
-        self._dialed: tuple[str, int | None, int] = ("", None, 0)
-        self._line = ""
-        self._sock = FakeSock()
-        self._response = FakeResponse(clock, step)
-
-    @property
-    def sock(self) -> FakeSock:
-        """The socket whose timeouts are recorded."""
-        return self._sock
-
-    @property
-    def response(self) -> FakeResponse:
-        """The endless response."""
-        return self._response
-
-    @property
-    def closed(self) -> bool:
-        """Whether `close` ran."""
-        return self._closed
-
-    @property
-    def dialed(self) -> tuple[str, int | None, int]:
-        """The host, port, and timeout this connection was made with."""
-        return self._dialed
-
-    @property
-    def request_line(self) -> str:
-        """The method, target, and sorted header names of the request."""
-        return self._line
-
-    def dial(self, host: str, port: int | None, timeout: int) -> None:
-        """Record where the connection was made."""
-        self._dialed = (host, port, timeout)
-
-    def request(self, method: str, target: str, headers: dict[str, str]) -> None:
-        """Record the request line."""
-        self._line = f"{method} {target} {sorted(headers)}"
-
-    def getresponse(self) -> FakeResponse:
-        """Answer with the endless response.
-
-        Returns:
-            The response.
-        """
-        return self._response
-
-    def close(self) -> None:
-        """Record the close."""
-        self._closed = True
-
-
-def fake_connect(made: list[FakeConn], clock: FakeClock, step: float) -> Callable[..., FakeConn]:
-    def connect(host: str, port: int | None, timeout: int) -> FakeConn:
-        conn = FakeConn(clock, step)
-        conn.dial(host, port, timeout)
-        made.append(conn)
-        return conn
-
-    return connect
-
-
 def test_catalog_read_stops_at_the_deadline_when_a_read_blocks() -> None:
     clock = FakeClock()
     made: list[FakeConn] = []
@@ -294,3 +163,15 @@ def test_hostile_json_is_catalog_unavailable(body: bytes) -> None:
     with pytest.raises(mwr.WatchError, match="UNAVAILABLE") as info:
         mwcat.load_catalog("https://x.test/a.json", fetch=lambda _url: body)
     expect_equal(info.value.exit_code, mwr.EXIT_EXTERNAL)
+
+
+@pytest.mark.parametrize("status", [301, 404, 503])
+def test_a_catalog_status_other_than_200_is_an_external_error(status: int) -> None:
+    clock = FakeClock()
+    made: list[FakeConn] = []
+    connect = fake_connect(made, clock, 0, status)
+    with pytest.raises(mwr.WatchError, match=f"HTTP {status}") as info:
+        mwcat.fetch_url("https://x.test/a.json", clock=clock, connect=connect)
+    expect_equal(info.value.exit_code, mwr.EXIT_EXTERNAL)
+    expect_equal([conn.closed for conn in made], [True])
+    expect_equal(made[0].response.reads, 0)

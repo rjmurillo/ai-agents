@@ -132,6 +132,10 @@ DEFAULT_ANSWERS = Canned()
 ISSUE_URL = "https://github.test/o/r/issues/7"
 
 
+KEY_ENV = "ANTHROPIC_API_KEY"
+STUB_KEY = "stub-anthropic-credential"
+
+
 class StubRun:
     """Record each argv and timeout, and answer commands from a `Canned` set.
 
@@ -143,7 +147,7 @@ class StubRun:
     ) -> None:
         """Bind the canned answers and the environment."""
         self.canned = canned
-        self.environ: Mapping[str, str] = environ if environ is not None else {}
+        self.environ: Mapping[str, str] = {KEY_ENV: STUB_KEY, **(environ or {})}
         self._log: list[tuple[list[str], int]] = []
 
     @property

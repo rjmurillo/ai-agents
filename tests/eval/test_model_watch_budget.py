@@ -96,6 +96,12 @@ def test_budget_prose_states_the_computed_minutes(path: Path) -> None:
 
 def test_readme_quotes_each_deferral_reason_as_the_code_says_it() -> None:
     readme = " ".join(README.read_text(encoding="utf-8").split())
-    reasons = [mwck.LIVE_CAP_REASON, mwck.PLAN_CAP_REASON, mwc.TIME_REASON, mwc.RACED_REASON]
+    reasons = [
+        mwck.LIVE_CAP_REASON,
+        mwck.PLAN_CAP_REASON,
+        mwc.TIME_REASON,
+        mwc.RACED_REASON,
+        mwc.CREDENTIAL_REASON,
+    ]
     for reason in reasons:
         expect(reason in readme, f"the README does not quote {reason!r}")

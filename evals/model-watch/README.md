@@ -33,7 +33,8 @@ python3 scripts/eval/model_watch.py check --model claude-opus-5-6 --live --out-d
 
 `check --model` re-runs a named id even when it is known or already has an
 issue, such as a model first seen while live re-runs were off. It does not
-file a second issue.
+file a second issue and does not edit the existing one: the result goes to
+stdout, the job summary, and the report artifact.
 
 ## Issues and the live cap
 
@@ -113,6 +114,17 @@ covering either sum, or `JOB_BUDGET_S` or `JOB_RESERVE_S` drift from the
 prose. `tests/eval/test_model_watch_clock.py` pins the threshold, and the
 deferral reasons quoted above must match the code.
 
+A live run with the default Anthropic transport and an empty
+`ANTHROPIC_API_KEY` defers a non-forced, non-smoke model before the claim
+(DEFERRED, "live run needs ANTHROPIC_API_KEY"), so a missing secret files no
+issue and spends nothing. A forced `--model` re-run and a run on another
+transport skip this check.
+
+Each finished corpus row prints one progress line to stderr (model, corpus,
+status, detail, seconds). A live row keeps `elapsed_s` in `report.json`. In
+the workflow, `report.json`, the report, the claim, and the final and stop
+notices link the run URL.
+
 Child output is passed through `scripts/redact_secrets.py` before it reaches a
 report, with the values of environment variables named like `*TOKEN*`,
 `*KEY*`, `*SECRET*`, or `*PASSWORD*` redacted exactly. The catalog `name` field
@@ -176,7 +188,10 @@ a failed write leaves the registry as it was.
 - **One automatic paid attempt per model.** A live FAILED still files the issue;
   a retry is a human decision (`check --model <id> --live`).
 - **No `concurrency` group.** `.github/AGENTS.md` says "A workflow adding a concurrency group ... sets `cancel-in-progress: true` unless an ADR says otherwise", and
-  that would cancel a paid run mid-way.
+  that would cancel a paid run mid-way. A group with `cancel-in-progress: false`
+  is not used either: the rule needs an ADR for it, and a new ADR for one leaf
+  workflow is heavier than the residual it removes, which is two overlapping
+  runs claiming the same model within one `gh` round trip.
 - **Live only on the default branch.** A dispatch from another ref cannot spend
   money or read the key.
 - **Only the default transport in CI.** The runner has no packages or CLIs.
