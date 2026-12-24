@@ -1545,11 +1545,12 @@ def _emit_merge_ready_log(
     unresolved_threads: int,
     can_merge: bool,
     op_start: float,
+    baseline: str,
 ) -> None:
     """Boundary log: one structured INFO line per check_merge_readiness call."""
     logger.info(
         "op=merge_ready pr=%d owner=%s repo=%s rollup_rows=%d "
-        "distinct_blocked=%d unresolved_threads=%d can_merge=%s "
+        "distinct_blocked=%d unresolved_threads=%d baseline=%s can_merge=%s "
         "duration_ms=%d",
         pr_number,
         owner,
@@ -1557,6 +1558,7 @@ def _emit_merge_ready_log(
         rollup_rows,
         len(set(blocked_names)),
         unresolved_threads,
+        baseline,
         can_merge,
         int((time.monotonic() - op_start) * 1000),
     )
@@ -1967,6 +1969,7 @@ def check_merge_readiness(
         unresolved_count,
         can_merge,
         op_start,
+        baseline,
     )
     result = {
         "Success": True,
@@ -2115,6 +2118,10 @@ def classify_tier(result: dict[str, Any], *, is_bot: bool = False) -> str:
     true and a work tier (``T2``, ``T3``, ``T4``, ``T5``) otherwise. Every
     other value, ``UNKNOWN`` and a missing value today plus anything GitHub
     adds later, returns the terminal ``UNSUPPORTED`` tier.
+
+    ``StaleBaseline`` returns ``BEHIND`` for every PR that would otherwise reach
+    ``T1``, ``STACKED``, or a work tier, because the base update comes first
+    (issue #7896). The merge-state tiers above still win.
 
     ``STACKED`` is the terminal tier for a PR that would be ``T1`` except that
     its base branch is not the repository default branch, or that base cannot be

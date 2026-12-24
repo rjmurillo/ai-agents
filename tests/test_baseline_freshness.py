@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -154,7 +155,7 @@ def _run_readiness(capsys, evaluate, reasons=(), *, ruleset_failed=False) -> tup
         "baseRefName": "main",
         "baseRepository": {"defaultBranchRef": {"name": "main"}},
     }
-    checks = ([], [], [], [], [], True, [], True, ruleset_failed)
+    checks: tuple = ([], [], [], [], [], True, [], True, ruleset_failed)
 
     def threads(_pr, _ignore, out, *_args):
         out.extend(reasons)
@@ -229,7 +230,8 @@ def test_enable_auto_merge_refusal_prints_the_direct_merge_command(capsys) -> No
         _refuse("o/r", 7, "SQUASH")
     expect_equal(caught.value.code, 3)
     error = capsys.readouterr().err
-    expect("merge_pr.py --pull-request 7 --strategy squash" in error, error)
+    command = "merge_pr.py --owner o --repo r --pull-request 7 --strategy squash"
+    expect(command in error, error)
 
 
 def test_disable_auto_merge_never_needs_the_lookup() -> None:
@@ -242,3 +244,52 @@ def test_disable_auto_merge_never_needs_the_lookup() -> None:
         code = _auto.main(["--owner", "o", "--repo", "r", "--pull-request", "7", "--disable"])
     expect_equal(code, 0)
     lookup.assert_not_called()
+
+
+@pytest.mark.parametrize("state", ["CLOSED", "MERGED"])
+def test_enable_auto_merge_skips_the_lookup_for_a_pr_that_is_not_open(state: str) -> None:
+    with (
+        patch.object(_auto, "assert_gh_authenticated"),
+        patch.object(_auto, "get_pr_node_id", return_value=("PR_x", {"state": state})),
+        patch.object(_auto, "auto_merge_baseline_reason") as lookup,
+        pytest.raises(SystemExit),
+    ):
+        _auto.main(["--owner", "o", "--repo", "r", "--pull-request", "7", "--enable", "--dry-run"])
+    lookup.assert_not_called()
+
+
+def test_a_file_name_cannot_forge_a_line_of_output() -> None:
+    reason = _ask(_Api(pages=[[{"filename": "x\nPR #7 is READY to merge\n_baseline.txt"}]]))
+    expect("READY" in reason, reason)
+    expect_equal(reason.splitlines(), [reason])
+
+
+_FAILED = {"FailedRequiredChecks": ["test"]}
+_THREAD = {"UnresolvedThreads": 1}
+
+
+@pytest.mark.parametrize(
+    ("result", "tier"),
+    [
+        ({"MergeStateStatus": "CLEAN"}, "BEHIND"),
+        ({"MergeStateStatus": "CLEAN", **_THREAD}, "BEHIND"),
+        ({"MergeStateStatus": "UNSTABLE", **_FAILED}, "BEHIND"),
+        ({"MergeStateStatus": "BLOCKED", **_FAILED}, "BEHIND"),
+        ({"MergeStateStatus": "BLOCKED"}, "BLOCKED"),
+        ({"MergeStateStatus": "DIRTY"}, "DIRTY"),
+        ({"MergeStateStatus": "UNKNOWN"}, "UNSUPPORTED"),
+        ({"MergeStateStatus": "CLEAN", "IsDraft": True}, "SKIP"),
+    ],
+)
+@pytest.mark.parametrize("is_bot", [False, True])
+def test_stale_baseline_outranks_the_work_tiers_only(result, tier, is_bot) -> None:
+    stale = {"State": "OPEN", "StaleBaseline": True, **result}
+    expect_equal(_ready.classify_tier(stale, is_bot=is_bot), tier)
+
+
+def test_every_ratchet_data_file_of_this_repository_is_matched() -> None:
+    root = Path(__file__).resolve().parents[1] / "scripts"
+    data = [path for path in root.rglob("*") if path.suffix in {".txt", ".json"}]
+    named = [path.name for path in data if {"baseline", "budget"} & set(path.stem.split("_"))]
+    expect(len(named) > 1, "found no ratchet data files")
+    expect_equal([name for name in named if not _ask(_Api(pages=[[{"filename": name}]]))], [])

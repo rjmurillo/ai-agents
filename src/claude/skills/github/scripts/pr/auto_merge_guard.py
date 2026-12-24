@@ -4,7 +4,8 @@
 Two guards share this module. The first disarms auto-merge before the final
 review thread is resolved. The second refuses a merge that lands a violation
 baseline measured on an old base (issue #7896); see the note above
-``_BASELINE_FILE``.
+``_BASELINE_FILE``. They share a file because the Hermes delivery pack is at its
+file cap; move the second to its own module when the pack has a free slot.
 """
 
 from __future__ import annotations
@@ -366,8 +367,10 @@ def _baseline_edit(repo_flag: str, pr: int, changed_files: int) -> str:
     paths, entries = _changed_paths(repo_flag, pr)
     found = sorted({path for path in paths if _BASELINE_FILE.search(path)})
     if found:
+        # The PR author picks these names, so one could forge a line of output.
+        names = ", ".join(sanitize_failure_detail(path) for path in found[:_FILES_NAMED])
         more = f" and {len(found) - _FILES_NAMED} more" if len(found) > _FILES_NAMED else ""
-        return f"edits baseline file(s) {', '.join(found[:_FILES_NAMED])}{more}"
+        return f"edits baseline file(s) {names}{more}"
     if entries < changed_files:
         return f"may edit a baseline file (GitHub listed {entries} of {changed_files} files)"
     return ""

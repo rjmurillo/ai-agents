@@ -367,7 +367,7 @@ class _StackGitHub(_GitHub):
         return self._ok(answer) if answer else super().__call__(cmd, **kwargs)
 
     def _stack_answer(self, endpoint: str):
-        answers = {"/stacks/9": {"pull_requests": [self._member(n) for n in self.members]}}
+        answers: dict = {"/stacks/9": {"pull_requests": [self._member(n) for n in self.members]}}
         for number, (base, head) in self.members.items():
             names = _git(self.repo, "diff", "--name-only", f"{base}...{head}").splitlines()
             answers[f"/pulls/{number}/files"] = [{"filename": name} for name in names]

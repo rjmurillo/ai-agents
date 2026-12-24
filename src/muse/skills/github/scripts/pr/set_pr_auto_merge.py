@@ -15,7 +15,8 @@ Exit codes follow ADR-035:
     0 - Success
     1 - Operation failed or invalid parameters
     2 - Config or usage error
-    3 - External error (API failure, or the PR was not found)
+    3 - External error (API failure, or the PR was not found), or auto-merge is
+        refused and stderr prints the merge_pr.py command to use instead
     4 - Auth error
 
 ``--output-format`` is the shared ADR-056 flag every sibling ``pr/`` script
@@ -381,10 +382,11 @@ def _refuse_baseline_edit(repo_flag: str, pr_number: int, merge_method: str) -> 
         error_and_exit(f"Could not check PR #{pr_number} for a baseline edit: {exc}", 3)
     if reason:
         merge_script = shlex.quote(str(Path(__file__).resolve().parent / "merge_pr.py"))
+        owner, _, repo = repo_flag.partition("/")
         error_and_exit(
             f"Cannot enable auto-merge: {reason}:\n"
-            f"  python3 {merge_script} --pull-request {pr_number} "
-            f"--strategy {merge_method.lower()}",
+            f"  python3 {merge_script} --owner {shlex.quote(owner)} --repo {shlex.quote(repo)} "
+            f"--pull-request {pr_number} --strategy {merge_method.lower()}",
             3,
         )
 
