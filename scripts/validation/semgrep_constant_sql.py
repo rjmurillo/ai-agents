@@ -22,12 +22,12 @@ import sys
 import tokenize
 from collections import Counter, defaultdict
 from functools import lru_cache
-from typing import TYPE_CHECKING, TypeAlias, TypeGuard
+from typing import TYPE_CHECKING, TypeGuard
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-JsonValue: TypeAlias = "str | int | float | bool | list[JsonValue] | dict[str, JsonValue] | None"
+    from scripts.validation.semgrep_findings import JsonValue
 
 RAW_SQL_RULE_ID = (
     "python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query"

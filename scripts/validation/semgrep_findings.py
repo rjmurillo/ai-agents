@@ -3,22 +3,23 @@
 from __future__ import annotations
 
 import sys
-from typing import TYPE_CHECKING
-
-from scripts.validation.semgrep_constant_sql import constant_sql_location
+from typing import TYPE_CHECKING, TypeAlias
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
-    from scripts.validation.semgrep_constant_sql import JsonValue
+    from collections.abc import Callable
 
 ADVISORY_SEVERITIES = frozenset({"WARNING", "MEDIUM", "INFO", "LOW", "INVENTORY", "EXPERIMENT"})
+JsonValue: TypeAlias = "str | int | float | bool | list[JsonValue] | dict[str, JsonValue] | None"
 
 
-def findings_are_nonblocking(report: dict[str, JsonValue], base_dir: Path) -> bool:
-    """Check every finding in a verified report. Relative paths resolve from ``base_dir``.
+def findings_are_nonblocking(
+    report: dict[str, JsonValue], constant_sql_location: Callable[[JsonValue], str | None]
+) -> bool:
+    """Check every finding in a verified report.
 
-    A report that passes prints a note for each finding cleared as constant SQL.
+    ``constant_sql_location`` returns the location of a finding whose SQL the
+    source proves constant, or None. A report that passes prints a note for each
+    finding cleared that way.
 
     Returns:
         True if the report contains findings and each is a known advisory or
@@ -26,18 +27,18 @@ def findings_are_nonblocking(report: dict[str, JsonValue], base_dir: Path) -> bo
     """
     results = report.get("results")
     findings = results if isinstance(results, list) else []
-    cleared = [
-        constant_sql_location(finding, base_dir)
-        for finding in findings
-        if not _is_advisory(finding)
-    ]
-    nonblocking = bool(findings) and None not in cleared
-    if nonblocking:
-        sys.stderr.writelines(
-            f"NOTE: {location}: cleared, the file proves this SQL constant\n"
-            for location in cleared
-        )
-    return nonblocking
+    cleared: list[str] = []
+    for finding in findings:
+        if _is_advisory(finding):
+            continue
+        location = constant_sql_location(finding)
+        if location is None:
+            return False
+        cleared.append(location)
+    sys.stderr.writelines(
+        f"NOTE: {location}: cleared, the file proves this SQL constant\n" for location in cleared
+    )
+    return bool(findings)
 
 
 def _is_advisory(finding: JsonValue) -> bool:

@@ -11,7 +11,7 @@ from scripts.validation.semgrep_constant_sql import RAW_SQL_RULE_ID, constant_sq
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from scripts.validation.semgrep_constant_sql import JsonValue
+    from scripts.validation.semgrep_findings import JsonValue
 
 HEADER = 'import sqlite3\nTABLE = "rows"\nCOLUMNS = "a, b"\n'
 
@@ -31,9 +31,9 @@ def _proved(finding: dict[str, JsonValue], base_dir: Path) -> bool:
     return constant_sql_location(finding, base_dir) is not None
 
 
-def _expect(*, actual: bool, cleared: bool) -> None:
-    if actual is not cleared:
-        pytest.fail(f"Expected cleared={cleared}, got {actual}")
+def _expect(*, actual: JsonValue, expected: JsonValue) -> None:
+    if actual != expected:
+        pytest.fail(f"Expected {expected!r}, got {actual!r}")
 
 
 def _clears(tmp_path: Path, body: str, header: str = HEADER) -> bool:
@@ -75,7 +75,7 @@ def _clears(tmp_path: Path, body: str, header: str = HEADER) -> bool:
     ],
 )
 def test_constant_sql_clears(tmp_path: Path, body: str) -> None:
-    _expect(actual=_clears(tmp_path, body), cleared=True)
+    _expect(actual=_clears(tmp_path, body), expected=True)
 
 
 @pytest.mark.parametrize(
@@ -118,7 +118,7 @@ def test_constant_sql_clears(tmp_path: Path, body: str) -> None:
     ],
 )
 def test_runtime_sql_keeps_blocking(tmp_path: Path, body: str) -> None:
-    _expect(actual=_clears(tmp_path, body), cleared=False)
+    _expect(actual=_clears(tmp_path, body), expected=False)
 
 
 @pytest.mark.parametrize(
@@ -169,7 +169,7 @@ def test_runtime_sql_keeps_blocking(tmp_path: Path, body: str) -> None:
 def test_any_other_binding_of_the_name_keeps_blocking(tmp_path: Path, binding: str) -> None:
     _expect(
         actual=_clears(tmp_path, 'c.execute(f"SELECT {TABLE}")', header=f"{HEADER}{binding}\n"),
-        cleared=False,
+        expected=False,
     )
 
 
@@ -187,7 +187,7 @@ def test_any_other_binding_of_the_name_keeps_blocking(tmp_path: Path, binding: s
     ],
 )
 def test_unresolvable_names_keep_blocking(tmp_path: Path, header: str) -> None:
-    _expect(actual=_clears(tmp_path, 'c.execute(f"SELECT {TABLE}")', header=header), cleared=False)
+    _expect(actual=_clears(tmp_path, 'c.execute(f"SELECT {TABLE}")', header=header), expected=False)
 
 
 @pytest.mark.parametrize(
@@ -205,20 +205,27 @@ def test_other_rules_and_malformed_findings_keep_blocking(
 ) -> None:
     target = tmp_path / "source.py"
     target.write_text(f'{HEADER}c.execute(f"SELECT {{TABLE}}")\n', encoding="utf-8")
-    _expect(actual=_proved(_finding(target, 4, 4), tmp_path), cleared=True)
-    _expect(actual=_proved(_finding(target, 4, 4, **changes), tmp_path), cleared=False)
+    _expect(actual=_proved(_finding(target, 4, 4), tmp_path), expected=True)
+    _expect(actual=_proved(_finding(target, 4, 4, **changes), tmp_path), expected=False)
 
 
 @pytest.mark.parametrize(
-    "source", [b"def broken(:\n", b"\xff\xfe\n", b"x = 1\0\n", b"-" * 100_000 + b"1\n"]
+    "source",
+    [
+        b"def broken(:\n",
+        b"\xff\xfe\n",
+        b"x = 1\0\n",
+        b"-" * 100_000 + b"1\n",
+        b"c.execute(" + b"a+" * 5_000 + b"a)\n",
+    ],
 )
 def test_unparseable_source_keeps_blocking(
     tmp_path: Path, source: bytes, capsys: pytest.CaptureFixture[str]
 ) -> None:
     target = tmp_path / "source.py"
     target.write_bytes(source)
-    _expect(actual=_proved(_finding(target, 1, 1), tmp_path), cleared=False)
-    _expect(actual="constant-SQL proof failed" in capsys.readouterr().err, cleared=True)
+    _expect(actual=_proved(_finding(target, 1, 1), tmp_path), expected=False)
+    _expect(actual="constant-SQL proof failed" in capsys.readouterr().err, expected=True)
 
 
 @pytest.mark.parametrize(
@@ -228,7 +235,7 @@ def test_unparseable_source_keeps_blocking(
 def test_only_utf8_source_clears(tmp_path: Path, encoding: str, *, cleared: bool) -> None:
     target = tmp_path / "source.py"
     target.write_bytes(f"# coding: {encoding}\nT = 'a'\nc.execute(f'{{T}}')\n".encode())
-    _expect(actual=_proved(_finding(target, 3, 3), tmp_path), cleared=cleared)
+    _expect(actual=_proved(_finding(target, 3, 3), tmp_path), expected=cleared)
 
 
 @pytest.mark.parametrize(
@@ -243,28 +250,35 @@ def test_refused_file_names_the_reason(
 ) -> None:
     target = tmp_path / "source.py"
     target.write_bytes(source.encode())
-    _expect(actual=_proved(_finding(target, 1, 1), tmp_path), cleared=False)
-    _expect(actual=reason in capsys.readouterr().err, cleared=True)
+    _expect(actual=_proved(_finding(target, 1, 1), tmp_path), expected=False)
+    _expect(actual=reason in capsys.readouterr().err, expected=True)
 
 
 def test_printed_path_escapes_control_characters(tmp_path: Path) -> None:
     target = tmp_path / "a\u202e\x9b\n\x1b.py"
     target.write_text('c.execute("a" + "b")\n', encoding="utf-8")
     location = constant_sql_location(_finding(target, 1, 1), tmp_path)
-    _expect(actual=str(location).endswith("a\\u202e\\x9b\\n\\x1b.py:1"), cleared=True)
+    _expect(actual=str(location).endswith("a\\u202e\\x9b\\n\\x1b.py:1"), expected=True)
+
+
+def test_location_is_the_first_line_of_a_relative_path(tmp_path: Path) -> None:
+    body = 'c.execute(\n    "a"\n    + "b"\n)\n'
+    (tmp_path / "source.py").write_text(body, encoding="utf-8")
+    finding = _finding(tmp_path, 2, 3, path="source.py")
+    _expect(actual=constant_sql_location(finding, tmp_path), expected="source.py:2")
 
 
 def test_encoded_newline_cannot_hide_a_runtime_call(tmp_path: Path) -> None:
     """UTF-7 decodes ``+AAo-`` to a newline, which moves a decoy to the finding's line."""
     target = tmp_path / "source.py"
     target.write_bytes(b"# coding: utf-7\n# +AAo-c.execute('a')\nc.execute(f'{name}')\n")
-    _expect(actual=_proved(_finding(target, 3, 3), tmp_path), cleared=False)
+    _expect(actual=_proved(_finding(target, 3, 3), tmp_path), expected=False)
 
 
 def test_lone_carriage_return_keeps_blocking(tmp_path: Path) -> None:
     """Python counts a lone CR as a line end, so a decoy call could take the finding's line."""
     target = tmp_path / "source.py"
     target.write_bytes(b"#\rc.execute('a')\nc.execute(f'{name}')\n")
-    _expect(actual=_proved(_finding(target, 2, 2), tmp_path), cleared=False)
+    _expect(actual=_proved(_finding(target, 2, 2), tmp_path), expected=False)
     target.write_bytes(b"T = 'a'\r\nc.execute(f'{T}')\r\n")
-    _expect(actual=_proved(_finding(target, 2, 2), tmp_path), cleared=True)
+    _expect(actual=_proved(_finding(target, 2, 2), tmp_path), expected=True)

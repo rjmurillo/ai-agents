@@ -29,7 +29,7 @@ from contextlib import ExitStack, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from fnmatch import fnmatch
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path, PurePosixPath
 from typing import AnyStr, NamedTuple, TextIO, cast
 
@@ -128,6 +128,7 @@ from scripts.validation.evidence import (
     CheckOutcome,
 )
 from scripts.validation.object_id import ZERO_SHA_LENGTHS, is_full_object_id
+from scripts.validation.semgrep_constant_sql import constant_sql_location
 from scripts.validation.semgrep_findings import findings_are_nonblocking
 from scripts.validation.session_scope import (
     added_session_paths_in_index,
@@ -5376,7 +5377,8 @@ def _verify_semgrep_targets(
     if any(not _is_tolerated_semgrep_parse_error(error, expected, repo_root) for error in errors):
         return _semgrep_target_failure(result, "Semgrep reported scan errors")
     # --severity ERROR drops HIGH and CRITICAL. Clear only nonblocking finding exits.
-    if result.returncode == 1 and findings_are_nonblocking(payload, repo_root):
+    prove_constant = partial(constant_sql_location, base_dir=repo_root)
+    if result.returncode == 1 and findings_are_nonblocking(payload, prove_constant):
         result.returncode = 0
     return result
 

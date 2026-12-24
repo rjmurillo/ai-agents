@@ -25,7 +25,6 @@ import yaml
 
 from scripts.validation import check_git_hook_health, lefthook_shim_staleness
 from scripts.validation import git_hook_policy as policy
-from scripts.validation.semgrep_constant_sql import RAW_SQL_RULE_ID
 from tests.support.lefthook_binary import resolve_lefthook
 
 pytestmark = pytest.mark.windows_path
@@ -11779,8 +11778,10 @@ def test_semgrep_push_clears_only_proved_constant_sql(
     names: tuple[str, ...], expected: int, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Issue #7876: a local rule under the registry id drives the real scanner."""
+    rule_name = "sqlalchemy-execute-raw-query"
+    rule_id = f"python.sqlalchemy.security.{rule_name}.{rule_name}"
     rule = {
-        "id": RAW_SQL_RULE_ID,
+        "id": rule_id,
         "languages": ["python"],
         "message": "SQL built from parts",
         "severity": "ERROR",
@@ -11793,7 +11794,7 @@ def test_semgrep_push_clears_only_proved_constant_sql(
 
     result = _scan_semgrep_fixture(tmp_path, _semgrep_fixture_command("rules.json", target))
     reported = [finding["check_id"] for finding in json.loads(result.stdout)["results"]]
-    if reported != [RAW_SQL_RULE_ID] * len(names):
+    if reported != [rule_id] * len(names):
         pytest.fail(f"Expected one finding for each of {names}, got {reported}")
     outcome = _verify_semgrep_fixture_report(result, [str(target)], tmp_path)
     notes = capsys.readouterr().err.count("the file proves this SQL constant")
