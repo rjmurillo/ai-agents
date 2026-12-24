@@ -2,7 +2,7 @@
 
 ## Goal
 
-You will add one rule and change one skill by editing `templates/`, never the rendered copies. You are done when `build_all.py --check` exits 0 on a committed branch and the rule activation check exits 0. This page is for contributors who change agents, skills, rules, or hooks.
+You will add one rule and change one skill by editing `templates/`, never the rendered copies. You are done when `uv run python build/scripts/build_all.py --check` exits 0 on a committed branch and the rule activation check exits 0. This page is for contributors who change agents, skills, rules, or hooks.
 
 You work on a throwaway branch and delete it at the end. Nothing here ships.
 
