@@ -91,7 +91,7 @@ uv run python .claude/skills/review/scripts/claim_fresh_invocation.py --help
 
 | Script | Purpose | Exit codes |
 | --- | --- | --- |
-| `citation_preflight.py` | Finds citations your diff made stale, with the base branch's own checker. Reads commits, not uncommitted edits. Flags: `--base-branch`, `--repo-root`. | `0` clean, or no checker on the base branch, `1` stale citations, `2` check did not run |
+| `citation_preflight.py` | Finds citations your diff made stale, with the base branch's own checker. Reads commits, not uncommitted edits. Flags: `--base-branch`, `--repo-root`. | `0` clean, or no checker on the base branch, `1` stale citations, `2` check did not run, such as a base branch that is not fetched |
 | `select_axes.py` | Picks axes. Flags: `--changed-path`, `--effect`, `--pin`, `--deep`, `--references-dir`. Prints JSON. | `0` selection printed, `2` unknown pinned axis or no references directory |
 | `validate_review_marker.py` | Checks the SHA-bound marker. Flags: `--ref`, `--base-ref`, `--require-axis`, `--digest REPORT_FILE`, `--repo-root`, `--references-dir`. `--isolation STREAM_JSONL` (with `--out`, `--allowed-tools`) reads a path 2 `claude -p` reviewer's stream-json output, writes its answer, and reports open channels for outside context: hooks, MCP servers, tools outside Read, Grep, Glob, auto-memory, skills. | `0` valid, `1` missing, stale, or bad, `2` config error. `--isolation`: `0` isolated, `1` a channel was open (no marker), `2` no `init` or `result` event, an `init` without its tool, MCP, or skill list, or `--out` unwritable (axis `UNKNOWN`) |
 | `review_depth_tier.py` | Reads a diff on stdin and prints a depth tier as JSON. Flag: `--exclude GLOB`. | `0` tier printed, `2` no diff headers |

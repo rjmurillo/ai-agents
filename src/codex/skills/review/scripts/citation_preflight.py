@@ -75,20 +75,22 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
 
 
 def resolve_base(root: Path, base_branch: str) -> str:
-    """Resolve ``origin/<base>`` first, then the value as given.
+    """Resolve the remote-tracking branch by its full name.
+
+    A short name is not safe here, because this commit supplies the code that runs:
+    git reads ``origin/main`` as a tag of that name before the remote branch.
 
     Returns:
-        The commit SHA of the base branch.
+        The commit SHA of ``refs/remotes/origin/<base>``.
 
     Raises:
-        NotRunError: no candidate names a commit.
+        NotRunError: the remote-tracking branch does not exist.
     """
-    if base_branch and not base_branch.startswith("-"):
-        for ref in (f"origin/{base_branch}", base_branch):
-            probe = _git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
-            if probe.returncode == 0:
-                return probe.stdout.decode("ascii").strip()
-    raise NotRunError(f"base branch {base_branch!r} does not resolve; fetch it")
+    ref = f"refs/remotes/origin/{base_branch.removeprefix('origin/')}"
+    probe = _git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+    if probe.returncode != 0:
+        raise NotRunError(f"{ref} does not resolve; fetch it")
+    return probe.stdout.decode("ascii").strip()
 
 
 def base_has_checker(root: Path, base_sha: str) -> bool:
@@ -199,7 +201,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--base-branch",
         required=True,
-        help="Base branch, bare (main) or remote-prefixed (origin/main).",
+        help="Base branch on origin, as main or origin/main.",
     )
     parser.add_argument("--repo-root", type=Path, default=Path("."), help="Default: current dir.")
     return parser

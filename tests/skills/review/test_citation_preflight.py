@@ -106,6 +106,19 @@ class TestTrust:
         assert "base copy ran" in capsys.readouterr().out
         assert not canary.exists()
 
+    @pytest.mark.parametrize("kind", ["tag", "branch"])
+    def test_a_ref_that_shadows_the_base_never_supplies_the_checker(self, tmp_path, capsys, kind):
+        repo = make_repo(tmp_path, "print('base copy ran')\n")
+        canary = tmp_path / "canary"
+        write(repo, preflight.CHECKER, f"open({str(canary)!r}, 'w').close()\n")
+        commit(repo, "hostile checker")
+        git(repo, kind, "origin/main")
+
+        for base in ("main", "origin/main"):
+            assert preflight.main(["--base-branch", base, "--repo-root", str(repo)]) == 0
+        assert "base copy ran" in capsys.readouterr().out
+        assert not canary.exists()
+
     def test_a_link_in_the_base_scripts_is_refused(self, tmp_path, monkeypatch):
         buffer = io.BytesIO()
         with tarfile.open(fileobj=buffer, mode="w") as tar:
@@ -141,7 +154,7 @@ class TestNoResult:
         assert preflight.main(["--base-branch", "main", "--repo-root", str(repo)]) == 0
         assert last_line(capsys).startswith("Citation preflight: NOT APPLICABLE")
 
-    @pytest.mark.parametrize("base", ["missing", "", "--output=x"])
+    @pytest.mark.parametrize("base", ["missing", "", "--output=x", "HEAD"])
     def test_an_unresolved_base_exits_2(self, tmp_path, capsys, base):
         repo = make_repo(tmp_path, None)
         assert preflight.main([f"--base-branch={base}", "--repo-root", str(repo)]) == 2
